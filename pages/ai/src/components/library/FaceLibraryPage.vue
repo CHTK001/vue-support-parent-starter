@@ -538,7 +538,13 @@
           </div>
         </template>
 
-        <el-empty v-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸"
+        <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
+          <el-icon :size="30"><Warning /></el-icon>
+          <b>底库加载失败</b>
+          <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
+          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
+        </div>
+        <el-empty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸"
           class="lib-empty" />
       </div>
 
@@ -601,7 +607,13 @@
           </div>
         </template>
 
-        <el-empty v-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸" />
+        <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
+          <el-icon :size="30"><Warning /></el-icon>
+          <b>底库加载失败</b>
+          <span>网络或服务暂时不可用，请重试。</span>
+          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
+        </div>
+        <el-empty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸" />
       </div>
 
       <!--
@@ -623,7 +635,7 @@
           :pagination="true"
           row-key="id"
           :row-class-name="tableRowClassName"
-          empty-text="没有符合条件的人脸"
+          :empty-text="loadError ? '底库加载失败，请点「刷新」重试' : '没有符合条件的人脸'"
           @sort-change="onTableSort"
           @row-click="onTableRowClick"
           @selection-change="onTableSelection"
@@ -938,6 +950,8 @@ interface Row {
 }
 
 const loading = ref(false)
+/** 列表加载失败：失败要亮「重新加载」入口，不能伪装成空库。 */
+const loadError = ref(false)
 const busy = ref(false)
 /** 一键修复「onnx: 前缀模型名 → 裸模型名」的进行中状态 */
 const fixingModels = ref(false)
@@ -1577,6 +1591,7 @@ function formatGeo(item: Row): string {
  */
 async function load(target = 1) {
   loading.value = true
+  loadError.value = false
   try {
     const data = await apiService.listFaces({
       page: target,
@@ -1622,6 +1637,8 @@ async function load(target = 1) {
       tableRef.value?.reload()
     }
   } catch (e: any) {
+    // 失败与「没有数据」是两回事：置错误态，模板里给重试入口
+    loadError.value = true
     message.error('加载人脸底库失败：' + toErrorMessage(e))
   } finally {
     loading.value = false

@@ -141,7 +141,8 @@
           <figure v-for="item in filtered" :key="item.id" class="lib-cell"
             :class="{ 'is-selected': selected.has(item.id) }">
             <div class="lib-thumb">
-              <img v-if="item.thumbnail" :src="item.thumbnail" :alt="labelOf(item)" loading="lazy" />
+              <img v-if="item.thumbnail && !isThumbBroken(item.id)" :src="item.thumbnail" :alt="labelOf(item)"
+                loading="lazy" title="点击放大" @click="preview(item)" @error="markThumbBroken(item.id)" />
               <div v-else class="rl-thumb-fallback">
                 <el-icon :size="26"><UserFilled /></el-icon>
               </div>
@@ -174,8 +175,14 @@
             </figcaption>
           </figure>
 
-          <el-empty v-if="!loading && filtered.length === 0" class="lib-empty"
-            description="还没有导入人员：点上方『登记入库』添加" />
+          <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
+            <el-icon :size="30"><Warning /></el-icon>
+            <b>列表加载失败</b>
+            <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
+            <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
+          </div>
+          <el-empty v-else-if="!loading && filtered.length === 0" class="lib-empty"
+            :description="keyword.trim() ? '没有匹配的人员：换个关键词再试' : '还没有导入人员：点上方『登记入库』添加'" />
         </div>
 
         <!-- 列表 -->
@@ -185,8 +192,8 @@
             <span class="lib-check is-inline" @click.stop="toggleSelect(item)">
               <el-icon v-if="selected.has(item.id)"><Select /></el-icon>
             </span>
-            <img v-if="item.thumbnail" class="lib-row-thumb" :src="item.thumbnail" :alt="labelOf(item)"
-              loading="lazy" @click="preview(item)" />
+            <img v-if="item.thumbnail && !isThumbBroken(item.id)" class="lib-row-thumb" :src="item.thumbnail"
+              :alt="labelOf(item)" loading="lazy" @click="preview(item)" @error="markThumbBroken(item.id)" />
             <div v-else class="lib-row-thumb rl-thumb-fallback">
               <el-icon><UserFilled /></el-icon>
             </div>
@@ -209,7 +216,14 @@
             </button>
           </div>
 
-          <el-empty v-if="!loading && filtered.length === 0" description="还没有导入人员" />
+          <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
+            <el-icon :size="30"><Warning /></el-icon>
+            <b>列表加载失败</b>
+            <span>网络或服务暂时不可用，请重试。</span>
+            <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
+          </div>
+          <el-empty v-else-if="!loading && filtered.length === 0"
+            :description="keyword.trim() ? '没有匹配的人员' : '还没有导入人员'" />
         </div>
       </section>
 
@@ -279,6 +293,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from '@repo/core'
 import ReDialog from '@repo/ui/re-dialog'
+import Viewer from 'viewerjs'
+import 'viewerjs/dist/viewer.css'
 import {
   CircleCheck, Delete, Files, Grid, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
   Upload, UploadFilled, UserFilled, Warning, ZoomIn,
@@ -333,6 +349,8 @@ const modelConfig = useModelConfigStore()
 const rows = ref<ReidLibraryRow[]>([])
 /** 加载中。 */
 const loading = ref(false)
+/** 列表加载失败：失败要亮「重新加载」入口，不能伪装成空库。 */
+const loadError = ref(false)
 /** 提交中。 */
 const busy = ref(false)
 /** 当前视图。 */
@@ -401,6 +419,7 @@ function formatMeta(item: ReidLibraryRow) {
 /** 载入列表。 */
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const list = (await apiService.listReidLibrary({ group: group.value })) as unknown as ReidLibraryRow[]
     rows.value = Array.isArray(list) ? list : []
@@ -409,6 +428,8 @@ async function load() {
     const ids = new Set(rows.value.map((r) => r.id))
     selected.value = new Set([...selected.value].filter((id) => ids.has(id)))
   } catch (e) {
+    // 失败与「没有数据」是两回事：置错误态，模板里给重试入口
+    loadError.value = true
     message.error(`加载重识别库失败：${(e as Error)?.message ?? e}`)
     rows.value = []
   } finally {
@@ -429,16 +450,50 @@ function clearSelection() {
   selected.value = new Set()
 }
 
-/** 查看大图。 */
+/* ── 缩略图加载失败兜底：改画占位图标，不出现裂图 ── */
+
+const brokenThumbs = ref<Set<string>>(new Set())
+
+function markThumbBroken(id: string) {
+  if (brokenThumbs.value.has(id)) return
+  const next = new Set(brokenThumbs.value)
+  next.add(id)
+  brokenThumbs.value = next
+}
+
+function isThumbBroken(id: string): boolean {
+  return brokenThumbs.value.has(id)
+}
+
+/**
+ * 查看大图（viewerjs）：与人脸底库同一条预览通路。
+ *
+ * <p>原先用 {@code window.open + document.write} 开新窗口：容易被弹窗拦截器
+ * 吃掉、没有缩放与库内切换；缩略图本是随列表带回的 base64，直接挂临时容器
+ * 交给 viewerjs 放大，还能在同一批人员里左右浏览。</p>
+ */
 function preview(item: ReidLibraryRow) {
   if (!item.thumbnail) return
-  const w = window.open('', '_blank', 'width=720,height=560')
-  if (!w) return
-  w.document.write(
-    `<title>${labelOf(item)}</title><body style="margin:0;background:#111;display:flex;align-items:center;justify-content:center;height:100vh">`
-    + `<img src="${item.thumbnail}" style="max-width:100%;max-height:100%;object-fit:contain" /></body>`,
-  )
-  w.document.close()
+  const list = filtered.value.filter((x) => !!x.thumbnail)
+  const index = Math.max(0, list.findIndex((x) => x.id === item.id))
+  const holder = document.createElement('div')
+  holder.style.display = 'none'
+  for (const it of list) {
+    const img = document.createElement('img')
+    img.src = it.thumbnail as string
+    img.alt = labelOf(it)
+    holder.appendChild(img)
+  }
+  document.body.appendChild(holder)
+  const temp = new Viewer(holder, {
+    navbar: false,
+    title: (image: HTMLImageElement) => image.alt || '',
+    hidden: () => {
+      temp.destroy()
+      holder.remove()
+    },
+  })
+  temp.view(index)
 }
 
 /** 删除一条。 */

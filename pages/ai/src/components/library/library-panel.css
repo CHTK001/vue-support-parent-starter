@@ -581,6 +581,31 @@
   grid-column: 1 / -1;
 }
 
+/* 加载失败态：与空态同一落点，但要亮出「重新加载」入口（失败 ≠ 没有数据） */
+.lib-empty--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 12px;
+  color: var(--lib-text-secondary, var(--el-text-color-secondary));
+  text-align: center;
+  grid-column: 1 / -1;
+}
+
+.lib-empty--error b {
+  color: var(--lib-text-primary, var(--el-text-color-primary));
+  font-size: 14px;
+}
+
+.lib-empty--error span {
+  font-size: 12px;
+}
+
+.lib-empty--error .il-btn {
+  margin-top: 4px;
+}
+
 /* ── 列表视图 ─────────────────────────────────────────── */
 .lib-list {
   display: flex;

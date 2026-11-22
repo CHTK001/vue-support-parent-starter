@@ -277,7 +277,7 @@
                     </td>
                     <td>
                       <div class="il-file">
-                        <img class="il-file__ph" :src="resolveUrl(item)" :alt="item.name || ''" loading="lazy" />
+                        <img class="il-file__ph" :src="thumbUrl(item)" :alt="item.name || ''" loading="lazy" @error="markThumbBroken(item.id)" />
                         <div class="il-file__tx">
                           <b :title="item.name || ''">{{ item.name || '未命名' }}</b>
                           <span>{{ fileFormat(item) }} · {{ resolutionOf(item) }}</span>
@@ -325,7 +325,15 @@
                 </tbody>
               </table>
 
-              <div v-if="!loading && !visibleItems.length" class="il-empty">
+              <div v-if="!loading && loadError" class="il-empty">
+                <ImageMultiple24Regular class="il-empty__ico" />
+                <b>图像库加载失败</b>
+                <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
+                <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">
+                  重新加载
+                </button>
+              </div>
+              <div v-else-if="!loading && !visibleItems.length" class="il-empty">
                 <ImageMultiple24Regular class="il-empty__ico" />
                 <b>{{ items.length || hasQuery ? '没有符合筛选条件的图片' : '当前分组还没有图片' }}</b>
                 <span>{{ items.length || hasQuery ? '换一个特征状态，或清空检索词。' : '上传后自动提取特征，随后就能以图搜同款。' }}</span>
@@ -367,7 +375,7 @@
               </div>
 
               <div class="il-canvas__frame" @dblclick="preview(activeItem)">
-                <img class="il-canvas__img" :src="resolveUrl(activeItem)" :alt="activeItem.name || ''" />
+                <img class="il-canvas__img" :src="fullUrl(activeItem)" :alt="activeItem.name || ''" @error="markThumbBroken(activeItem.id)" />
                 <div class="il-canvas__corner">
                   <span class="il-tag il-tag--onphoto">{{ activeItem.tags && activeItem.tags[0] ? activeItem.tags[0] : '无关键词' }}</span>
                   <span class="il-tag il-tag--onphoto">{{ groupLabel }}</span>
@@ -450,7 +458,7 @@
                   :title="item.name || ''"
                   @click="activeId = item.id"
                 >
-                  <img class="il-film__ph" :src="resolveUrl(item)" :alt="item.name || ''" loading="lazy" />
+                  <img class="il-film__ph" :src="thumbUrl(item)" :alt="item.name || ''" loading="lazy" @error="markThumbBroken(item.id)" />
                   <span class="il-film__cap">
                     <b>{{ shortName(item) }}</b>
                     <span class="il-mono">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -459,6 +467,12 @@
               </div>
             </template>
 
+            <div v-else-if="loadError" class="il-empty il-empty--stage">
+              <ImageMultiple24Regular class="il-empty__ico" />
+              <b>图像库加载失败</b>
+              <span>网络或服务暂时不可用，请重试。</span>
+              <button type="button" class="il-btn" @click="load(page)">重新加载</button>
+            </div>
             <div v-else class="il-empty il-empty--stage">
               <ImageMultiple24Regular class="il-empty__ico" />
               <b>当前页没有可展示的图片</b>
@@ -527,7 +541,7 @@
           <div class="il-eyebrow">检查器 · 当前选中</div>
           <template v-if="activeItem">
             <div class="il-insp__preview">
-              <img :src="resolveUrl(activeItem)" :alt="activeItem.name || ''" />
+              <img :src="fullUrl(activeItem)" :alt="activeItem.name || ''" @error="markThumbBroken(activeItem.id)" />
             </div>
             <div class="il-insp__name" :title="activeItem.name || ''">{{ activeItem.name || '未命名' }}</div>
             <div class="il-insp__path">{{ groupLabel }} · {{ activeItem.vectorId || `img-${activeItem.id}` }}</div>
@@ -619,7 +633,7 @@
             :style="{ left: n.x, top: n.y }"
           >
             <div class="il-node__ph" :style="{ width: n.size + 'px', height: n.size + 'px' }">
-              <img :src="n.src" :alt="n.name" loading="lazy" />
+              <img :src="n.src" :alt="n.name" loading="lazy" @error="markThumbBroken(n.id)" />
             </div>
             <div class="il-node__lb">
               <b>#{{ n.id }}</b>
@@ -651,7 +665,7 @@
             <div class="il-eyebrow">库概览</div>
             <div class="il-sp-head">
               <div class="il-sp-head__ph">
-                <img v-if="activeItem" :src="resolveUrl(activeItem)" :alt="activeItem.name || ''" />
+                <img v-if="activeItem" :src="fullUrl(activeItem)" :alt="activeItem.name || ''" @error="markThumbBroken(activeItem.id)" />
               </div>
               <div>
                 <b>{{ formatNumber(total) }} 张 · {{ groupLabel }}</b>
@@ -740,7 +754,7 @@ import PageHeader from '../PageHeader.vue'
 import { apiService } from '@/services/ApiService'
 import type { ImageItem, ImageSearchStatus } from '@/services/modules/image-search.api'
 import { resolveImageUrl } from '@/utils/imageSearchUrl'
-import { createAuthImageLoader, downloadAuthenticatedFile } from '@/utils/authImage'
+import { createAuthImageLoader, downloadAuthenticatedFile, toThumbnailDataUrl } from '@/utils/authImage'
 import { toErrorMessage } from '@/utils/errors'
 import { downloadCsv, fileTimestamp, formatDateTime as formatDateTimeBase } from '@repo/utils'
 import { IMAGE_UPLOAD_ACCEPT } from '@/utils/imageAccept'
@@ -1137,7 +1151,7 @@ const spaceNodes = computed(() => {
         x: `${Math.min(84, Math.max(4, x)).toFixed(2)}%`,
         y: `${Math.min(90, Math.max(6, y)).toFixed(2)}%`,
         size: item.hasOriginal ? 46 : 38,
-        src: resolveUrl(item),
+        src: thumbUrl(item),
         name: item.name || '',
         short: shortName(item),
         cls: isDuplicate(item) ? 'is-dup' : item.hasOriginal ? 'is-ok' : 'is-warn',
@@ -1272,7 +1286,53 @@ function resolveUrl(item: ImageItem): string {
   return resolveImageUrl(item, authImages)
 }
 
+/* ── 缩略图兜底：加载失败的记录改画内联占位图，不出现裂图 ── */
+
+/** 破图占位（内联 SVG，无额外请求） */
+const BROKEN_THUMB =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
+    + '<rect width="96" height="96" fill="#f2f3f5"/>'
+    + '<circle cx="34" cy="36" r="7" fill="#c9cdd4"/>'
+    + '<path d="M18 70l20-24 14 16 10-12 16 20z" fill="#c9cdd4"/></svg>',
+  )
+
+const brokenThumbs = ref<Set<number>>(new Set())
+
+function markThumbBroken(id: number) {
+  if (brokenThumbs.value.has(id)) return
+  const next = new Set(brokenThumbs.value)
+  next.add(id)
+  brokenThumbs.value = next
+}
+
+function isThumbBroken(id: number): boolean {
+  return brokenThumbs.value.has(id)
+}
+
+/**
+ * 列表小图地址：优先用随列表带回的 base64 缩略图，缺缩略图才解析原图。
+ *
+ * <p>台账行 / 胶片条这类 30px 小图若也走原图解析，一页 200 条就是 200 次
+ * 原图下载（带鉴权 fetch + blob 转换），纯属浪费；base64 缩略图随列表一次
+ * 带回，零额外请求。画布主图 / 检查器 / 预览 / 下载仍走 {@link resolveUrl} 取原图。</p>
+ */
+function thumbUrl(item: ImageItem): string {
+  if (isThumbBroken(item.id)) return BROKEN_THUMB
+  return toThumbnailDataUrl(item.thumbnail) || resolveUrl(item)
+}
+
+/** 原图地址（带破图兜底）：画布 / 检查器等需要看清细节的位置用。 */
+function fullUrl(item: ImageItem): string {
+  if (isThumbBroken(item.id)) return BROKEN_THUMB
+  return resolveUrl(item)
+}
+
 /* ─────────────────────── 数据加载 ─────────────────────── */
+
+/** 列表加载失败：失败要亮「重新加载」入口，不能伪装成空库。 */
+const loadError = ref(false)
 
 /**
  * 拉当前页。
@@ -1281,6 +1341,7 @@ function resolveUrl(item: ImageItem): string {
  */
 async function load(target = 1): Promise<void> {
   loading.value = true
+  loadError.value = false
   try {
     const data = await apiService.listImage({
       page: target,
@@ -1297,6 +1358,8 @@ async function load(target = 1): Promise<void> {
       activeId.value = items.value[0]?.id ?? null
     }
   } catch (e: unknown) {
+    // 失败与「没有数据」是两回事：置错误态，模板里给重试入口
+    loadError.value = true
     items.value = []
     total.value = 0
     toast.error(toErrorMessage(e, '加载图像库失败'))
@@ -1669,13 +1732,16 @@ async function upload(files: File[]): Promise<void> {
     toast.error(`${failed.length} 张全部被拒：${failed.slice(0, 3).join('；')}`)
     return
   }
+  // 整批用同一个分组快照：上传是串行慢操作（逐张跑特征提取），中途切分组
+  // 若每次现读 group.value，本批剩下的文件会悄悄落到新分组里
+  const targetGroup = group.value
   try {
     for (let i = 0; i < accepted.length; i++) {
       const file = accepted[i]
       progressText.value = `正在入库 ${i + 1}/${accepted.length}：${file.name}`
       try {
         // 必须带当前分组：传到别的组，本页就看不到了
-        await apiService.indexImage(file, file.name, group.value)
+        await apiService.indexImage(file, file.name, targetGroup)
         ok++
       } catch (e: unknown) {
         failed.push(`${file.name}：${toErrorMessage(e, '未知错误')}`)
@@ -1702,19 +1768,28 @@ async function upload(files: File[]): Promise<void> {
 
 /* ─────────────────────── 预览 / 下载 / 跳转 ─────────────────────── */
 
+/** 预览窗口半径：目标两侧各带 2 张，避免一次把整页（最多 200 张）原图全注入 DOM */
+const PREVIEW_WINDOW = 2
+
 /**
- * viewerjs 预览：把当页可见项都塞进临时容器，支持缩放与左右切换。
+ * viewerjs 预览：只把目标 ± {@link PREVIEW_WINDOW} 张塞进临时容器，
+ * 支持缩放与窗口内左右切换。
+ *
+ * <p>原先把当页全部可见项都注入临时容器，翻到 200 条/页时一次创建 200 个
+ * img 去拉原图，内存与带宽都被预览拖垮；窗口化后每次最多 5 张。</p>
  *
  * @param item 要打开的那张
  */
 function preview(item: ImageItem): void {
   const list = visibleItems.value
   const index = Math.max(0, list.findIndex((x) => x.id === item.id))
+  const from = Math.max(0, index - PREVIEW_WINDOW)
+  const to = Math.min(list.length, index + PREVIEW_WINDOW + 1)
   const holder = document.createElement('div')
   holder.style.display = 'none'
-  for (const it of list) {
+  for (const it of list.slice(from, to)) {
     const img = document.createElement('img')
-    img.src = resolveUrl(it)
+    img.src = fullUrl(it)
     img.alt = it.name || ''
     holder.appendChild(img)
   }
@@ -1727,7 +1802,7 @@ function preview(item: ImageItem): void {
       holder.remove()
     },
   })
-  temp.view(index)
+  temp.view(index - from)
 }
 
 /**
