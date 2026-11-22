@@ -29,6 +29,13 @@
       padding: 0;
       height: 100%;
     }
+
+    /* 高度链补全：html/body → #app → .fs-app(height:100%)。
+       缺 #app 这一级时 .fs-app 的百分比高度退化为 auto，
+       左侧导航、中间面板与分隔线只到内容底部，吃不满可视高度。 */
+    #app {
+      height: 100%;
+    }
   </style>
 </head>
 <body>
