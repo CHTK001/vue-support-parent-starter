@@ -88,6 +88,8 @@ export interface FetchEventsParams {
   cursor?: string;
   limit?: number;
   app?: string;
+  /** 实例过滤 */
+  instance?: string;
   level?: string[];
   keyword?: string;
   /** 链路追踪标识过滤 */
@@ -108,8 +110,11 @@ export function fetchEvents(params: FetchEventsParams): Promise<LoggerEventsPage
   });
 }
 
-export function fetchStats(): Promise<LoggerStats> {
-  return loggerHttp.get<LoggerStats>("/stats");
+/**
+ * 统计概览：后端支持按应用 / 实例过滤（空为全部）。
+ */
+export function fetchStats(app?: string, instance?: string): Promise<LoggerStats> {
+  return loggerHttp.get<LoggerStats>("/stats", { app: app || undefined, instance: instance || undefined });
 }
 
 /**
@@ -122,7 +127,7 @@ export function fetchTraces(app?: string, limit = 50): Promise<LoggerTraceSummar
   return loggerHttp.get<LoggerTraceSummary[]>("/traces", { app: app || undefined, limit });
 }
 
-export function clearEvents(params?: { app?: string; level?: string[] }): Promise<unknown> {
+export function clearEvents(params?: { app?: string; instance?: string; level?: string[] }): Promise<unknown> {
   const { level, ...rest } = params ?? {};
   return loggerHttp.del<unknown>("/events", {
     ...rest,
@@ -132,7 +137,11 @@ export function clearEvents(params?: { app?: string; level?: string[] }): Promis
 
 export interface LogStreamHandlers {
   app?: string;
+  /** 实例过滤（服务端过滤） */
+  instance?: string;
   level?: string[];
+  /** 关键字过滤（服务端过滤，对消息 / logger 匹配） */
+  keyword?: string;
   onEvent: (event: LoggerEvent) => void;
   onHeartbeat?: () => void;
   onOpen?: () => void;
@@ -146,7 +155,9 @@ export interface LogStreamHandlers {
 export function openLogStream(handlers: LogStreamHandlers): () => void {
   const search = new URLSearchParams();
   if (handlers.app) search.set("app", handlers.app);
+  if (handlers.instance) search.set("instance", handlers.instance);
   if (handlers.level && handlers.level.length > 0) search.set("level", handlers.level.join(","));
+  if (handlers.keyword) search.set("keyword", handlers.keyword);
   // SSE 的 EventSource 带不了自定义请求头：令牌由 withLoggerToken 拼到查询参数
   // （宿主注入 tokenProvider 时生效；独立运行无令牌则与旧版一致）。
   const source = new EventSource(withLoggerToken(`/v2/logger/stream${search.size > 0 ? `?${search.toString()}` : ""}`));

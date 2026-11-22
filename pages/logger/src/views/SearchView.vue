@@ -9,26 +9,29 @@
  *     让分页器在 cursor 耗尽前始终认为还有下一页）；
  *   - 每次搜索/重置清空游标链并用 :key 重挂表格，从第 1 页重新拉取。
  */
-import { onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoader } from "@repo/ui/re-table";
 import { LOG_LEVELS, fetchApps, fetchEvents, type LoggerAppInfo } from "../api/logger";
 import { formatTs } from "../utils/format";
+import { goTrace as goTraceRoute } from "../utils/navigation";
 import LevelTag from "../components/LevelTag.vue";
 
 interface SearchQuery {
   app: string;
+  instance: string;
   levels: string[];
   keyword: string;
   traceId: string;
   range: [number, number] | null;
 }
 
+const route = useRoute();
 const router = useRouter();
-const form = reactive<SearchQuery>({ app: "", levels: [], keyword: "", traceId: "", range: null });
+const form = reactive<SearchQuery>({ app: "", instance: "", levels: [], keyword: "", traceId: "", range: null });
 /** 已提交的查询快照：点搜索/重置才更新（loader 闭包读取） */
-const submitted = ref<SearchQuery>({ app: "", levels: [], keyword: "", traceId: "", range: null });
+const submitted = ref<SearchQuery>({ app: "", instance: "", levels: [], keyword: "", traceId: "", range: null });
 const searchSeq = ref(0);
 const apps = ref<LoggerAppInfo[]>([]);
 
@@ -49,6 +52,7 @@ const loader: ReTableLoader = async ({ page, pageSize }) => {
     cursor: cursorByPage.get(page) ?? "",
     limit: pageSize,
     app: query.app || undefined,
+    instance: query.instance || undefined,
     level: query.levels,
     keyword: query.keyword || undefined,
     traceId: query.traceId || undefined,
@@ -63,9 +67,26 @@ const loader: ReTableLoader = async ({ page, pageSize }) => {
   return { total, items };
 };
 
+/** 实例选项：选中应用时只列该应用实例，未选应用时列全部 */
+const instanceOptions = computed<string[]>(() => {
+  const list = form.app ? apps.value.filter((item) => item.app === form.app) : apps.value;
+  return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
+});
+
+/** 应用变化收窄实例选项：失效实例过滤复位 */
+watch(
+  () => form.app,
+  () => {
+    if (form.instance && !instanceOptions.value.includes(form.instance)) {
+      form.instance = "";
+    }
+  },
+);
+
 function snapshot(): void {
   submitted.value = {
     app: form.app,
+    instance: form.instance,
     levels: [...form.levels],
     keyword: form.keyword,
     traceId: form.traceId,
@@ -81,6 +102,7 @@ function doSearch(): void {
 
 function resetSearch(): void {
   form.app = "";
+  form.instance = "";
   form.levels = [];
   form.keyword = "";
   form.traceId = "";
@@ -88,11 +110,9 @@ function resetSearch(): void {
   snapshot();
 }
 
-/** 跳链路追踪页：宿主路由为 /logger/trace，独立运行为 /trace（按实际注册的路由判定） */
+/** 跳链路追踪页（?traceId= 直达；宿主/独立路由前缀判定见 utils/navigation） */
 function goTrace(traceId: string): void {
-  if (!traceId) return;
-  const target = router.resolve("/logger/trace").matched.length > 0 ? "/logger/trace" : "/trace";
-  router.push({ path: target, query: { traceId } });
+  goTraceRoute(router, traceId);
 }
 
 onMounted(async () => {
@@ -100,6 +120,24 @@ onMounted(async () => {
     apps.value = (await fetchApps()) ?? [];
   } catch {
     // 错误提示由 http 层统一弹出
+  }
+  // 其它页下钻预置条件（?app=&instance=&level=ERROR,WARN&keyword=&traceId=），有预置即自动检索
+  const query = route.query;
+  const presetApp = String(query.app ?? "");
+  const presetInstance = String(query.instance ?? "");
+  const presetLevels = String(query.level ?? "")
+    .split(",")
+    .map((lv) => lv.trim())
+    .filter((lv) => LOG_LEVELS.includes(lv));
+  const presetKeyword = String(query.keyword ?? "");
+  const presetTraceId = String(query.traceId ?? "");
+  if (presetApp) form.app = presetApp;
+  if (presetInstance) form.instance = presetInstance;
+  if (presetLevels.length > 0) form.levels = presetLevels;
+  if (presetKeyword) form.keyword = presetKeyword;
+  if (presetTraceId) form.traceId = presetTraceId;
+  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId) {
+    snapshot();
   }
 });
 </script>
@@ -112,6 +150,11 @@ onMounted(async () => {
         <el-form-item label="应用">
           <el-select v-model="form.app" clearable filterable placeholder="全部应用" style="width: 180px">
             <el-option v-for="item in apps" :key="item.app" :label="item.app" :value="item.app ?? ''" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="实例">
+          <el-select v-model="form.instance" clearable filterable placeholder="全部实例" style="width: 180px">
+            <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
           </el-select>
         </el-form-item>
         <el-form-item label="级别">

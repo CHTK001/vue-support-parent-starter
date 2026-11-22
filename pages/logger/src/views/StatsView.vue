@@ -3,13 +3,18 @@
  * 统计概览：GET /v2/logger/stats。
  * - 级别分布：水平条形（CSS，按 --log-level-* 着色）；
  * - eps 吞吐趋势：轻量 SVG 自绘折线（不引图表库）；
- * - topLoggers：带比例条的榜单。
+ * - topLoggers：带比例条的榜单；
+ * - 支持按应用 / 实例过滤；30s 自动刷新可开关。
  */
-import { computed, onMounted, ref } from "vue";
-import { LOG_LEVELS, fetchStats, normLevel, type LoggerStats } from "../api/logger";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { LOG_LEVELS, fetchApps, fetchStats, normLevel, type LoggerAppInfo, type LoggerStats } from "../api/logger";
 
 const stats = ref<LoggerStats | null>(null);
 const loading = ref(false);
+const appInfos = ref<LoggerAppInfo[]>([]);
+const appFilter = ref("");
+const instanceFilter = ref("");
+const autoRefresh = ref(false);
 
 /** 级别分布条形：按 LOG_LEVELS 顺序排列，未知级别排尾部 */
 const levelBars = computed(() => {
@@ -65,10 +70,46 @@ const topLoggers = computed(() => {
   return list.map((item) => ({ ...item, pct: Math.round((item.count / max) * 100) }));
 });
 
+/** 应用选项（去重） */
+const appOptions = computed<string[]>(() =>
+  Array.from(new Set(appInfos.value.map((item) => item.app || "").filter(Boolean))),
+);
+
+/** 实例选项：选中应用时只列该应用实例，未选应用时列全部 */
+const instanceOptions = computed<string[]>(() => {
+  const list = appFilter.value ? appInfos.value.filter((item) => item.app === appFilter.value) : appInfos.value;
+  return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
+});
+
+/** 服务端过滤条件变化：重新拉取统计；应用变化收窄实例选项，失效实例过滤复位 */
+watch([appFilter, instanceFilter], () => {
+  if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
+    instanceFilter.value = "";
+    return; // 复位会再次触发本 watch，由下一次触发完成重查
+  }
+  load();
+});
+
+/** 自动刷新：30s 轮询，开关切换即重建定时器；统计为轻查询，无需节流 */
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+function stopRefresh(): void {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+}
+watch(autoRefresh, (on) => {
+  stopRefresh();
+  if (on) {
+    refreshTimer = setInterval(() => {
+      if (!loading.value) load();
+    }, 30_000);
+  }
+});
+onBeforeUnmount(stopRefresh);
+
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    stats.value = await fetchStats();
+    stats.value = await fetchStats(appFilter.value || undefined, instanceFilter.value || undefined);
   } catch {
     // 错误提示由 http 层统一弹出
   } finally {
@@ -76,12 +117,26 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  load();
+  try {
+    appInfos.value = (await fetchApps()) ?? [];
+  } catch {
+    // 错误提示由 http 层统一弹出
+  }
+});
 </script>
 
 <template>
   <div class="stats-view logger-scope">
     <div class="stats-toolbar">
+      <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
+        <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
+      </el-select>
+      <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
+        <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
+      </el-select>
+      <el-switch v-model="autoRefresh" active-text="30s 自动刷新" />
       <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
     </div>
     <div class="stats-grid">

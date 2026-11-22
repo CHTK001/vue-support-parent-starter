@@ -2,14 +2,15 @@
 /**
  * 实时控制台：/v2/logger/stream（原生 EventSource，event = "log" / "heartbeat"）。
  *
- * - 级别 / 应用过滤走服务端（变化时重建 EventSource 并清空旧缓冲）；
- * - 关键字为前端过滤（不重连）；
+ * - 级别 / 应用 / 实例 / 关键字过滤全部走服务端（变化时重建 EventSource 并清空旧缓冲，
+ *   关键字 600ms 防抖后重连，避免逐键重建）；
  * - 缓冲上限 MAX_BUFFER = 1000，超出丢弃最旧；
  * - 原生 EventSource 断线自动重连；重连成功后弹出「已自动重连」提示；
  * - 暂停 = 主动 close，恢复 = 重建连接；
- * - 点击行展开详情（thread / instance / mdc / stacktrace）。
+ * - 点击行展开详情（thread / instance / mdc / stacktrace），支持复制与跳转链路。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   LOG_LEVELS,
@@ -17,9 +18,12 @@ import {
   fetchApps,
   normLevel,
   openLogStream,
+  type LoggerAppInfo,
   type LoggerEvent,
 } from "../api/logger";
 import { formatTs } from "../utils/format";
+import { goTrace } from "../utils/navigation";
+import CopyButton from "../components/CopyButton.vue";
 import LevelTag from "../components/LevelTag.vue";
 
 /** 缓冲上限：超出丢弃最旧 */
@@ -30,10 +34,12 @@ interface BufferItem {
   event: LoggerEvent;
 }
 
+const router = useRouter();
 const buffer = ref<BufferItem[]>([]);
-const apps = ref<string[]>([]);
+const appInfos = ref<LoggerAppInfo[]>([]);
 const levelFilter = ref<string[]>([]);
 const appFilter = ref("");
+const instanceFilter = ref("");
 const keyword = ref("");
 const autoScroll = ref(true);
 const paused = ref(false);
@@ -46,14 +52,20 @@ let seq = 0;
 let stopStream: (() => void) | null = null;
 let hadError = false;
 
-/** 关键字前端过滤：匹配消息 / logger / 应用 / 线程 / traceId */
-const filteredItems = computed<BufferItem[]>(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  if (!kw) return buffer.value;
-  return buffer.value.filter((item) => {
-    const { message = "", logger = "", app = "", thread = "", traceId = "" } = item.event;
-    return `${message}\n${logger}\n${app}\n${thread}\n${traceId}`.toLowerCase().includes(kw);
-  });
+/** 过滤已全部下沉服务端：缓冲区即展示列表（关键字 600ms 防抖后由服务端过滤） */
+const filteredItems = computed<BufferItem[]>(() => buffer.value);
+
+/** 应用选项（去重） */
+const appOptions = computed<string[]>(() =>
+  Array.from(new Set(appInfos.value.map((item) => item.app || "").filter(Boolean))),
+);
+
+/** 实例选项：选中应用时只列该应用实例，未选应用时列全部 */
+const instanceOptions = computed<string[]>(() => {
+  const list = appFilter.value
+    ? appInfos.value.filter((item) => item.app === appFilter.value)
+    : appInfos.value;
+  return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
 });
 
 function pushEvent(event: LoggerEvent): void {
@@ -69,7 +81,9 @@ function startStream(): void {
   if (paused.value) return;
   stopStream = openLogStream({
     app: appFilter.value || undefined,
+    instance: instanceFilter.value || undefined,
     level: levelFilter.value.length > 0 ? levelFilter.value : undefined,
+    keyword: keyword.value.trim() || undefined,
     onEvent: pushEvent,
     onHeartbeat: () => {
       connected.value = true;
@@ -88,11 +102,29 @@ function startStream(): void {
   });
 }
 
-/** 服务端过滤条件变化：清空旧缓冲并重建流 */
-watch([levelFilter, appFilter], () => {
+/** 服务端过滤条件变化：清空旧缓冲并重建流；应用变化收窄实例选项，失效实例过滤复位 */
+watch([levelFilter, appFilter, instanceFilter], () => {
+  if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
+    instanceFilter.value = "";
+    return; // 复位会再次触发本 watch，由下一次触发完成重建
+  }
   buffer.value = [];
   expandedSeq.value = null;
   startStream();
+});
+
+/** 关键字防抖重建流：600ms 内连续输入只重连一次 */
+let keywordTimer: ReturnType<typeof setTimeout> | null = null;
+watch(keyword, () => {
+  if (keywordTimer) clearTimeout(keywordTimer);
+  keywordTimer = setTimeout(() => {
+    keywordTimer = null;
+    if (!paused.value) {
+      buffer.value = [];
+      expandedSeq.value = null;
+      startStream();
+    }
+  }, 600);
 });
 
 function togglePause(): void {
@@ -114,7 +146,11 @@ function clearBuffer(): void {
 async function clearServerEvents(): Promise<void> {
   clearing.value = true;
   try {
-    await clearEvents({ app: appFilter.value || undefined, level: levelFilter.value });
+    await clearEvents({
+      app: appFilter.value || undefined,
+      instance: instanceFilter.value || undefined,
+      level: levelFilter.value,
+    });
     buffer.value = [];
     expandedSeq.value = null;
     ElMessage.success("服务端日志已清除");
@@ -129,7 +165,7 @@ async function clearServerEvents(): Promise<void> {
 async function confirmClearServer(): Promise<void> {
   try {
     await ElMessageBox.confirm(
-      "将删除服务端缓冲的日志事件（受当前应用/级别过滤影响），该操作不可恢复。是否继续？",
+      "将删除服务端日志事件（受当前应用/实例/级别过滤影响），该操作不可恢复。是否继续？",
       "清空服务端日志",
       { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" },
     );
@@ -141,6 +177,11 @@ async function confirmClearServer(): Promise<void> {
 
 function toggleExpand(itemSeq: number): void {
   expandedSeq.value = expandedSeq.value === itemSeq ? null : itemSeq;
+}
+
+/** 详情面板跳链路追踪页（?traceId= 直达） */
+function openTrace(traceId: unknown): void {
+  goTrace(router, String(traceId ?? ""));
 }
 
 /** 新日志到达后按开关自动滚动到底部 */
@@ -157,14 +198,15 @@ watch(
 onMounted(async () => {
   startStream();
   try {
-    const list = await fetchApps();
-    apps.value = Array.from(new Set((list ?? []).map((item) => item.app || "").filter(Boolean)));
+    appInfos.value = (await fetchApps()) ?? [];
   } catch {
     // 错误提示由 http 层统一弹出
   }
 });
 
 onBeforeUnmount(() => {
+  if (keywordTimer) clearTimeout(keywordTimer);
+  keywordTimer = null;
   stopStream?.();
   stopStream = null;
 });
@@ -172,7 +214,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="console-view logger-scope">
-    <!-- 工具条：级别/应用（服务端过滤）+ 关键字（前端过滤）+ 自动滚动/暂停/清空 -->
+    <!-- 工具条：级别/应用/实例/关键字（全部服务端过滤）+ 自动滚动/暂停/清空 -->
     <div class="logger-card console-toolbar">
       <div class="toolbar-field">
         <span class="field-label">级别</span>
@@ -191,12 +233,18 @@ onBeforeUnmount(() => {
       <div class="toolbar-field">
         <span class="field-label">应用</span>
         <el-select v-model="appFilter" clearable filterable placeholder="全部应用" class="field-mid">
-          <el-option v-for="app in apps" :key="app" :label="app" :value="app" />
+          <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
+        </el-select>
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">实例</span>
+        <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" class="field-mid">
+          <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
         </el-select>
       </div>
       <div class="toolbar-field">
         <span class="field-label">关键字</span>
-        <el-input v-model="keyword" clearable placeholder="前端过滤：消息 / logger / 线程" class="field-wide" />
+        <el-input v-model="keyword" clearable placeholder="服务端过滤：消息 / logger" class="field-wide" />
       </div>
       <div class="toolbar-field toolbar-switch">
         <el-switch v-model="autoScroll" />
@@ -246,15 +294,26 @@ onBeforeUnmount(() => {
               <div class="detail-cell detail-cell--trace">
                 <label>链路 traceId</label>
                 <span class="trace-id">{{ item.event.traceId || "-" }}</span>
+                <el-link
+                  v-if="item.event.traceId"
+                  type="primary"
+                  :underline="false"
+                  class="trace-link"
+                  @click="openTrace(item.event.traceId)"
+                >
+                  查看链路
+                </el-link>
               </div>
             </div>
             <div class="detail-block">
               <label>消息</label>
               <pre>{{ item.event.message || "-" }}</pre>
+              <CopyButton :text="item.event.message || ''" label="消息" />
             </div>
             <div v-if="item.event.stacktrace" class="detail-block">
               <label>堆栈</label>
               <pre class="detail-stack">{{ item.event.stacktrace }}</pre>
+              <CopyButton :text="item.event.stacktrace || ''" label="堆栈" />
             </div>
             <div v-if="item.event.mdc && Object.keys(item.event.mdc).length > 0" class="detail-block">
               <label>MDC</label>

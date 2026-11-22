@@ -6,7 +6,8 @@
  * - 点根节点左侧箭头懒加载该链路的事件（GET /events?traceId=...），父子按 traceId 关联；
  * - 事件行再点左侧箭头展开详情：完整消息 / 堆栈 / MDC / 线程 / 实例；
  * - 点根行仍联动下方瀑布时间轴（保留原有时间轴视图）；
- * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）。
+ * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
+ * - 「仅看含错误链路」开关：前端按摘要 errorCount 过滤（/traces 无该服务端参数）。
  *
  * 实现说明：element-plus 表格的「expand 展开列」与「lazy 树形」互斥——
  * table-body 渲染器只要存在 expand 列就不再走树形分支，树形会整体退化为平铺，
@@ -51,6 +52,7 @@ type TraceTreeRow = Record<string, unknown> & {
 const traces = ref<LoggerTraceSummary[]>([]);
 const apps = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
+const errorOnly = ref(false);
 const limit = ref(50);
 const loading = ref(false);
 const traceInput = ref("");
@@ -106,10 +108,15 @@ function toEventRow(traceId: string, event: LoggerEvent, index: number): TraceTr
   };
 }
 
+/** 仅看含错误链路：按摘要 errorCount 前端过滤（/traces 暂无该服务端参数） */
+const filteredTraces = computed<LoggerTraceSummary[]>(() =>
+  errorOnly.value ? traces.value.filter((item) => Number(item.errorCount ?? 0) > 0) : traces.value,
+);
+
 /** 铺平后的表格数据：trace 根 + （已展开根的）事件子行 + （已展开详情的）事件详情行 */
 const treeRows = computed<Record<string, unknown>[]>(() => {
   const rows: TraceTreeRow[] = [];
-  for (const summary of traces.value) {
+  for (const summary of filteredTraces.value) {
     const root = toTraceRow(summary);
     rows.push(root);
     if (!expandedTraces.value[root.key]) continue;
@@ -303,6 +310,7 @@ onMounted(async () => {
         <el-button type="primary" plain @click="selectByTraceId">查询链路</el-button>
       </div>
       <div class="toolbar-actions">
+        <el-switch v-model="errorOnly" active-text="仅看含错误链路" />
         <el-button size="small" plain :loading="loading" @click="loadTraces">刷新</el-button>
       </div>
     </div>
