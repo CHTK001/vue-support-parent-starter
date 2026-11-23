@@ -161,6 +161,16 @@
                 >低于阈值</span>
                 <span class="mw-item-tail">
                   <span class="mw-item-status" :class="enabledOf(p) > 0 ? 'on' : 'off'"></span>
+                  <!-- 克隆：连同模型与连接复制一份，用于快速搭一个同款渠道调参数 -->
+                  <button
+                    v-if="canWrite && p.id !== 'agent'"
+                    class="mw-item-clone"
+                    type="button"
+                    :title="t('settings.providerDetail.cloneProvider')"
+                    @click.stop="handleCloneProvider(p)"
+                  >
+                    <el-icon :size="15"><ContentCopyOutlined /></el-icon>
+                  </button>
                   <button
                     v-if="canWrite && p.id !== 'agent'"
                     class="mw-item-del"
@@ -265,7 +275,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { AddOutlined, CloudOutlined, StorefrontOutlined, DeleteOutlined, SearchOutlined, ExpandMoreOutlined, UploadOutlined } from '@vicons/material'
+import { AddOutlined, CloudOutlined, StorefrontOutlined, DeleteOutlined, ContentCopyOutlined, SearchOutlined, ExpandMoreOutlined, UploadOutlined } from '@vicons/material'
 import {
   TextT24Regular, Image24Regular, Video24Regular, Speaker224Regular,
 } from '@vicons/fluent'
@@ -277,7 +287,7 @@ import ProviderFormDialog from './ProviderFormDialog.vue'
 import TemplateCatalogDialog from './TemplateCatalogDialog.vue'
 import ConfigImportDialog from './ConfigImportDialog.vue'
 import { apiService } from '../../services/ApiService'
-import { aiNewsApi } from '../../services/javaApi'
+import { aiNewsApi, modelApi } from '../../services/javaApi'
 import { adminApi } from '@/framework/context'
 import { message, isAdmin } from '@repo/core'
 import { usePopup } from '../../composables/usePopup'
@@ -359,6 +369,33 @@ const handleDeleteProvider = async (p: any) => {
   } catch (e: any) {
     console.error('删除供应商失败:', e)
     message.error(e?.message || '请稍后重试')
+  }
+}
+
+// 克隆供应商：后端连同模型与连接一起复制，成功后切到新渠道行。
+// 与删除相同：内置 Agent 供应商不可克隆。
+const handleCloneProvider = async (p: any) => {
+  if (!p || p.id === 'agent') return
+  const ok = await confirm(
+    t('settings.providerDetail.cloneProvider'),
+    t('settings.providerDetail.cloneConfirm', { name: p.name }),
+    { type: 'info', confirmText: t('settings.providerDetail.cloneProvider') },
+  )
+  if (!ok) return
+  try {
+    const res: any = await modelApi.cloneProvider(p.id)
+    // javaApi 的 apiHttp 不拆信封：ApiResult{success,data,...}，失败走 success=false
+    const body = res?.data ?? res
+    if (body?.success === false) throw new Error(body?.error || body?.msg || '克隆失败')
+    const data = body?.data ?? body
+    const newId = data?.provider_id ?? data?.providerId
+    if (!newId) throw new Error(data?.error || data?.msg || '克隆失败')
+    message.success(t('settings.providerDetail.cloneSuccess', { name: data?.name || p.name }))
+    currentProviderId.value = String(newId)
+    await reload()
+  } catch (e: any) {
+    console.error('克隆供应商失败:', e)
+    message.error(e?.message || '克隆失败，请稍后重试')
   }
 }
 
@@ -1205,6 +1242,29 @@ onMounted(async () => {
   color: var(--el-color-danger);
   background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
+/* 克隆按钮：与删除同款显隐，悬停在删除左侧一格 */
+.mw-item-clone {
+  position: absolute;
+  right: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--el-radius-md, 8px);
+  background: transparent;
+  color: var(--color-text-gray);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.mw-item:hover .mw-item-clone { opacity: 1; }
+.mw-item:focus-visible .mw-item-clone { opacity: 1; }
+.mw-item-clone:hover {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
 .mw-list-empty {
   padding: 30px 12px;
   text-align: center;
@@ -1365,6 +1425,7 @@ onMounted(async () => {
   .mw-item-status,
   .mw-item-check,
   .mw-item-del,
+  .mw-item-clone,
   .mw-store {
     transition: none;
   }
@@ -1494,6 +1555,7 @@ onMounted(async () => {
   .mw-item-status,
   .mw-item-check,
   .mw-item-del,
+  .mw-item-clone,
   .mw-store { transition: none; }
 }
 </style>

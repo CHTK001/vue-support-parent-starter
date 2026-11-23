@@ -2975,7 +2975,7 @@ function vendorLabel(vendor?: string): string {
 }
 
 
-/** 全量刷新：索引 + 表格重新取数（页码/筛选由 ReTable loader 维持） */
+/** 全量刷新：索引 + 台账取数（页码/筛选由 ReTable loader 维持） */
 async function fetchAll() {
   quickFilter.value = 'all'
   tagFilter.value = undefined
@@ -2983,7 +2983,13 @@ async function fetchAll() {
   loading.value = true
   try {
     await loadIndex()
-    await tableRef.value?.reload()
+    if (viewMode.value === 'table') {
+      await tableRef.value?.reload()
+    } else {
+      // 卡片台账视图没有 ReTable 实例（表格分支才挂载），首进/刷新时
+      // 直接走同一 loader 拉首页，避免卡片恒为空态（rows 是共享数据源）
+      await pageLoader({ page: 1, pageSize: PAGE_SIZE, params: {} })
+    }
   } finally {
     loading.value = false
   }

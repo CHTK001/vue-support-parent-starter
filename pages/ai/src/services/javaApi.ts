@@ -46,6 +46,18 @@ export const modelApi = {
    */
   syncProvider: (providerId: string, data?: any) =>
     apiHttp.post(`/api/providers/${encodeURIComponent(providerId)}/sync`, data ?? {}),
+  /**
+   * 批量验钥：把渠道配置的全部 Key 逐个真连上游测一遍（只读、不改数据）。
+   * 返回 {provider_id,total,ok_count,results[]}，results 项含 index/key_mask/ok/error/latency_ms。
+   */
+  testProviderKeys: (providerId: string) =>
+    apiHttp.post(`/api/providers/${encodeURIComponent(providerId)}/test-keys`),
+  /** 克隆供应商：连同模型与连接一起复制，返回新渠道行（data.provider_id 可用于选中切换） */
+  cloneProvider: (providerId: string, name?: string) =>
+    apiHttp.post(`/api/providers/${encodeURIComponent(providerId)}/clone`, name ? { name } : {}),
+  /** 创建前试拉上游模型清单（不入库）：供应商表单里「试拉模型」预览用，返回 {models:[...]} */
+  fetchModelsPreview: (payload: Record<string, any>) =>
+    apiHttp.post('/api/providers/fetch-models', payload),
   pipelines: () => http.get('/models/pipelines'),
   get: (id: string) => http.get(`/models/${id}`),
 };

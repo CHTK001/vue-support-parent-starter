@@ -667,6 +667,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
       id?: string;
       content?: string;
       files?: string[];
+      /** 附件元数据（TurnItem 渲染形状）：web 推理落库 + 用户气泡附件展示共用 */
+      filesMeta?: any[];
       replaceMessageId?: string;
       knowledgeBaseIds?: string[];
     },
@@ -692,7 +694,10 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     // 发送失败／被会话忙拒绝时由 finally 兜底删除，界面上不会留一条假的记录。
     // 仅在「新发送」时乐观插入：重答/订阅（regenerationMode 非空）传的是既有消息的 id，
     // 那条已经在列表里了，再插一条就会重复。
-    if (regenerationMode == null && userMessage?.content?.trim()) {
+    if (
+      regenerationMode == null &&
+      (userMessage?.content?.trim() || userMessage?.filesMeta?.length)
+    ) {
       const localId = `local-user-${Date.now()}`;
       sessionStore.addMessage(streamingSessionId, {
         id: localId,
@@ -702,6 +707,9 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
             id: `${localId}-content`,
             content: userMessage.content,
             state: { isStreaming: false },
+            ...(userMessage.filesMeta?.length
+              ? { files: userMessage.filesMeta }
+              : {}),
           },
         ],
         state: { isStreaming: false },
@@ -711,6 +719,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
 
     let message: Message | null = null;
     let contentIndex = 0;
+    // user_message 认领后本地用户消息的真实 id（web 推理落库回填时按它查找）
+    let claimedUserId: string | null = null;
     // 修复：添加标志位，确保一次流式会话只更新一次时间戳
     let hasUpdatedActiveTime = false;
     // 工具执行阶段计时：tool_call 到达时开始，tool_calls_response 到达时结算
@@ -827,6 +837,7 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
               if (pending) {
                 (pending as any).id = userMsg.id;
                 (pending as any)._localPending = false;
+                claimedUserId = userMsg.id;
                 if (userMsg.contents?.length) {
                   pending.contents = userMsg.contents;
                 }
@@ -1058,6 +1069,17 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
         // 注意：sub_agent_start / sub_agent_finish 事件通过 SessionEventsService
         // 全局广播（SSE 用户级事件流），不经过消息流，因此此处无需处理。
       }
+
+      // web 浏览器推理：不经过后端 SSE 编排，推理成功后把本轮「用户消息 + 助手回复」
+      // 补记进会话历史（见 importWebTurn）。重答/订阅复用既有消息，不重复导入。
+      // 走到这里说明流正常结束（中止/异常会进 catch，不落库半截对话）。
+      if (
+        isWebChatModel(chatParams.model) &&
+        regenerationMode == null &&
+        message
+      ) {
+        void importWebTurn(streamingSessionId, userMessage, message, contentIndex, chatParams.model, claimedUserId);
+      }
     } catch (error) {
       handleStreamCatchError(error as Error, message, contentIndex);
       // 如果是会话忙碌错误，不抛出异常，由调用者处理通知
@@ -1131,13 +1153,85 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     characterId?: string | null,
     mcpServerIds?: string,
     mode?: string | null,
+    /** 附件元数据（TurnItem 渲染形状）：随 userMessage 透传给 web 推理链路 */
+    filesMeta?: any[],
   ): Promise<void> {
     await processStreamLoop(streamingSessionId, null, null, {
       content,
       files: fileIds,
+      filesMeta,
       replaceMessageId: replaceMessageId || undefined,
       knowledgeBaseIds,
     }, null, think, search, model, skillNames, characterId, mcpServerIds, mode);
+  }
+
+  /**
+   * web 浏览器推理落库：推理成功后把本轮「用户消息 + 助手回复」经
+   * POST /v2/sessions/{id}/messages/import 补记进会话历史。
+   *
+   * <p>web 推理在前端执行，后端看不到这轮对话；不补记则刷新后整轮消失。
+   * 成功后把后端真实主键回填到本地消息（parentId 同步改挂，保证重新回答/
+   * 分叉/删除等按 id 的操作在本次页面会话里也能直接用）；失败只告警，
+   * 不影响本次前端会话。</p>
+   */
+  async function importWebTurn(
+    sessionId: string,
+    userMessage: { id?: string; content?: string; files?: string[]; filesMeta?: any[] } | undefined,
+    assistantMessage: Message,
+    assistantContentIndex: number,
+    modelId?: string | null,
+    claimedUserId?: string | null,
+  ): Promise<void> {
+    try {
+      const payload: any[] = [];
+      const userText = String(userMessage?.content ?? "");
+      if (userText.trim() || (userMessage?.filesMeta?.length ?? 0) > 0) {
+        payload.push({
+          role: "user",
+          content: userText,
+          files: userMessage?.filesMeta ?? [],
+        });
+      }
+      const assistantText = String(
+        assistantMessage?.contents?.[assistantContentIndex]?.content ?? "",
+      );
+      if (assistantText.trim()) {
+        const rawModel = String(modelId ?? "");
+        payload.push({
+          role: "assistant",
+          content: assistantText,
+          modelName: rawModel.startsWith("web:") ? rawModel.slice(4) : rawModel,
+        });
+      }
+      if (!payload.length) return;
+
+      // messageApi 等领域模块经 Object.assign 混入 ApiService.prototype，
+      // 实例上直接调用 importMessages（apiService.messageApi 属性并不存在）。
+      const res: any = await apiService.importMessages(sessionId, payload);
+      const rows: any[] = Array.isArray(res?.items) ? res.items : [];
+      const userRow = rows.find((r) => r?.role === "user");
+      const assistantRow = rows.find((r) => r?.role === "assistant");
+      const localUserId = claimedUserId || userMessage?.id;
+      const localUser = sessionStore
+        .getMessages(sessionId)
+        .find((m: Message) => m.id === localUserId);
+      if (userRow?.id && localUser) {
+        localUser.id = String(userRow.id);
+      }
+      if (assistantRow?.id) {
+        const assistantId = String(assistantRow.id);
+        // create 帧把用户消息的 currentVersionId 指向助手的本地临时 id（web-*）；
+        // 回填后端主键后必须同步改指，否则 TurnItem.activeAssistant 按旧 id
+        // find 落空返回 undefined，助手气泡（含结果图）会整体从界面上消失。
+        if (localUser?.currentVersionId) {
+          localUser.currentVersionId = assistantId;
+        }
+        assistantMessage.id = assistantId;
+        if (userRow?.id) assistantMessage.parentId = String(userRow.id);
+      }
+    } catch (error) {
+      console.warn("[web-chat] 会话消息落库失败（不影响本次会话）:", error);
+    }
   }
 
   /**

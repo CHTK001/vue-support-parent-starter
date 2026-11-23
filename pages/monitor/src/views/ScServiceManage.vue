@@ -39,6 +39,7 @@ import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext } from '@repo/ui/re-table';
 import ReTabs from '@repo/ui/re-tabs';
 import type { ReTabsContextItem, ReTabsItem } from '@repo/ui/re-tabs';
+import ReEmpty from '@repo/ui/re-empty';
 import { RoomView } from '@pages/room';
 import ScServerFormDrawer from '../components/ScServerFormDrawer.vue';
 import ScServerDetailDrawer from '../components/ScServerDetailDrawer.vue';
@@ -117,6 +118,22 @@ function backendText(node: ServerNodeView): string {
 
 function endpointText(node: ServerNodeView): string {
   return node.serverUrl || backendText(node) || '-';
+}
+
+/**
+ * 异常节点的错误首行：直接挂在服务卡上，排障不必先开详情再翻。
+ *
+ * <p>只做一行摘要（取第一个非空行，超长截断）；完整报错仍以节点详情为准，
+ * 由 title 带全文。非 ERROR 状态恒为空串，模板侧无需再判状态。</p>
+ */
+function errorBrief(node: ServerNodeView): string {
+  if (node.status !== 'ERROR') return '';
+  const line =
+    String(node.error ?? '')
+      .split(/\r?\n/)
+      .map(part => part.trim())
+      .find(Boolean) ?? '';
+  return line.length > 72 ? `${line.slice(0, 71)}…` : line;
 }
 
 function statusDotClass(node: ServerNodeView): string {
@@ -662,7 +679,36 @@ function tabCtx(name: string): ServiceTab | undefined {
                   <div class="svc-row__ep svm-mono" :title="endpointText(rowOf(row))">
                     {{ endpointText(rowOf(row)) }}
                   </div>
+                  <div
+                    v-if="errorBrief(rowOf(row))"
+                    class="svc-row__err"
+                    :title="rowOf(row).error || errorBrief(rowOf(row))"
+                  >
+                    {{ errorBrief(rowOf(row)) }}
+                  </div>
                 </div>
+              </div>
+            </template>
+
+            <!-- 空态二分：仓库还没有服务 → 新建 CTA；有筛选条件但没命中 → 清空筛选 CTA -->
+            <template #empty>
+              <div class="svm-empty">
+                <ReEmpty
+                  layout="modern"
+                  style="padding: 18px 8px"
+                  :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有命中条件的服务'"
+                >
+                  <ReButton
+                    v-if="vm.summary.total === 0"
+                    show-text
+                    type="primary"
+                    icon="Plus"
+                    @click="vm.openCreate()"
+                  >
+                    新建第一个服务
+                  </ReButton>
+                  <ReButton v-else show-text icon="RefreshLeft" @click="vm.resetFilters()">清空筛选</ReButton>
+                </ReEmpty>
               </div>
             </template>
           </ReTable>
@@ -1028,6 +1074,26 @@ function tabCtx(name: string): ServiceTab | undefined {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 异常节点的错误首行：红字直接挂在卡片上，排障不用先开详情 */
+.svc-row__err {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--el-color-danger, #f56c6c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 空态：图形 + 一颗行动按钮（无服务 → 新建；有条件没命中 → 清空筛选） */
+.svm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 10px;
 }
 
 .svm-mono {

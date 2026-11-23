@@ -62,6 +62,26 @@ export interface Question {
 }
 
 /**
+ * AI 出题草稿（尚未入库），对应后端 QuestionDraftVO。
+ *
+ * 由「AI 出题」对话框展示与编辑；教师勾选采纳后按普通保存接口
+ * 逐条入库（来源标为「AI 生成」，进入待审核队列）。
+ */
+export interface QuestionDraft {
+  /** 题型（系统码值，与 Question.questionType 同域） */
+  questionType: string;
+  questionStem: string;
+  /** 选项内容列表（仅选择题非空；不带「A.」字母前缀） */
+  questionOptions?: string[];
+  questionAnswer: string;
+  questionAnalysis?: string;
+  /** 难度 1-5 */
+  questionDifficulty?: number;
+  /** 建议分值 */
+  questionScore?: number;
+}
+
+/**
  * 题库广场列表项
  *
  * 与既有 {@link Question} 中市场列表实际使用的字段一致（edu_question 实体字段），

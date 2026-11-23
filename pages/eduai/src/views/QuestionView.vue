@@ -86,6 +86,7 @@
         <div class="table-toolbar__left">
           <el-button type="primary" :icon="Plus" @click="openCreate" text>新增题目</el-button>
           <el-button :icon="Upload" @click="openImport" text>批量导入</el-button>
+          <el-button type="warning" :icon="MagicStick" @click="openAiGenerate" text>AI 出题</el-button>
           <template v-if="isAdmin()">
             <el-button
               type="success"
@@ -690,6 +691,9 @@
         <el-button type="primary" :loading="configSaving" @click="saveConfig">保存</el-button>
       </template>
     </ReDialog>
+
+    <!-- AI 出题对话框：AI 生成草稿 → 教师审核修订 → 勾选采纳入库（来源「AI 生成」，待审核） -->
+    <AiGenerateDialog ref="aiGenRef" @success="refreshList(true)" />
   </div>
 </template>
 
@@ -710,6 +714,7 @@ import {
   Document,
   EditPen,
   Grid,
+  MagicStick,
   Menu,
   Plus,
   RefreshLeft,
@@ -735,10 +740,15 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
 import RePromptDialog from "../components/shared/RePromptDialog.vue";
+import AiGenerateDialog from "../components/question/AiGenerateDialog.vue";
 
 /** 统一确认/输入弹窗（ReDialog 实现，替代 ElMessageBox.confirm / prompt） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);
 const promptDialog = ref<InstanceType<typeof RePromptDialog> | null>(null);
+
+/** AI 出题对话框（AI 生成草稿 → 教师审核修订 → 采纳入库） */
+const aiGenRef = ref<InstanceType<typeof AiGenerateDialog> | null>(null);
+const openAiGenerate = () => aiGenRef.value?.open();
 
 const QUESTION_TYPES = [
   { value: "SINGLE_CHOICE", label: "单选题" },

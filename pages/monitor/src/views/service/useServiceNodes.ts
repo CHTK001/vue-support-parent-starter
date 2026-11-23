@@ -27,6 +27,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { message } from '@repo/core'
 import { useRouter } from 'vue-router'
 import type { RePageResult, ReTableLoadParams } from '@repo/ui/re-table'
+import { usePersistentFilters } from '@repo/utils'
 import type { SseClient } from '@repo/utils'
 import {
   deleteServerNode,
@@ -53,6 +54,14 @@ export type ServiceStatusFilter = '' | 'RUNNING' | 'STOPPED' | 'ERROR'
 
 /** 排序口径：名称 / 端口 / 状态 */
 export type ServiceSort = 'name' | 'port' | 'status'
+
+/** 持久化的筛选字段（localStorage：koi:filters:monitor.service-manage） */
+interface ServiceFilters {
+  keyword: string
+  protocol: string
+  status: ServiceStatusFilter
+  sort: ServiceSort
+}
 
 /** 页面可用的全部状态与动作 */
 export interface ServiceNodesVm {
@@ -196,10 +205,37 @@ export function useServiceNodes(): ServiceNodesVm {
   const formVisible = ref(false)
   const editingNode = ref<ServerNodeView | null>(null)
 
-  const keyword = ref('')
-  const protocol = ref('')
-  const status = ref<ServiceStatusFilter>('')
-  const sort = ref<ServiceSort>('name')
+  // 筛选条件持久化：刷新 / 切走再回来不丢（仅 localStorage 记忆，不同步 URL，
+  // 避免与 ?roomId= 深链争抢 query）。模板仍按单个字段 v-model 读写，
+  // 这里用可写 computed 做桥，写入落到持久化对象上由它统一落库。
+  const { filters } = usePersistentFilters<ServiceFilters>({
+    key: 'monitor.service-manage',
+    defaults: { keyword: '', protocol: '', status: '', sort: 'name' },
+  })
+  const keyword = computed({
+    get: () => filters.keyword,
+    set: value => {
+      filters.keyword = value
+    },
+  })
+  const protocol = computed({
+    get: () => filters.protocol,
+    set: value => {
+      filters.protocol = value
+    },
+  })
+  const status = computed({
+    get: () => filters.status,
+    set: value => {
+      filters.status = value
+    },
+  })
+  const sort = computed({
+    get: () => filters.sort,
+    set: value => {
+      filters.sort = value
+    },
+  })
 
   const notice = ref<MetaLoadNotice>({ show: false, tone: 'warning', text: '' })
 

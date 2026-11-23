@@ -84,6 +84,11 @@
             <template #icon><Timer /></template>
             同步
           </el-button>
+          <!-- 批量验钥：把渠道配置的全部 Key 逐个真连上游测一遍（只读，不改数据） -->
+          <el-button v-if="!isOnnx && !isRouterGroup && canWrite" round :loading="keyTestLoading" @click="handleTestKeys">
+            <template #icon><Key /></template>
+            {{ t('settings.providerDetail.testKeys') }}
+          </el-button>
         </div>
       </section>
 
@@ -728,6 +733,29 @@
       </template>
     </el-dialog>
 
+    <!-- 批量验钥结果：汇总 + 逐 Key 的有效性 / 掩码 / 耗时 / 失败原因 -->
+    <el-dialog v-model="keyTestVisible" :title="t('settings.providerDetail.testKeysTitle')" width="560px" append-to-body>
+      <div v-if="keyTestReport" class="sync-report">
+        <div class="sync-section">
+          <div class="sync-section-title">
+            {{ t('settings.providerDetail.testKeysSummary', { ok: keyTestReport.ok_count ?? 0, total: keyTestReport.total ?? 0 }) }}
+          </div>
+        </div>
+        <div v-for="r in (keyTestReport.results ?? [])" :key="r.index" class="sync-section">
+          <div class="sync-line kt-row">
+            <span class="kt-mask">{{ r.key_mask }}</span>
+            <el-tag v-if="r.ok" type="success" size="small">OK</el-tag>
+            <el-tag v-else type="danger" size="small">FAIL</el-tag>
+            <span v-if="r.latency_ms != null" class="sync-muted">{{ r.latency_ms }} ms</span>
+          </div>
+          <div v-if="r.error" class="sync-muted">{{ r.error }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button type="primary" round @click="keyTestVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
     <!--
       模型对比：把勾中的 2~4 个模型并排成一张表。
       维度行 = 类型 / 状态 / cardMeta 的恒定指标格（输入·输出·价格·速度·RPM）/ 能力；
@@ -821,7 +849,7 @@ import {
   Speaker224Regular, Video24Regular, Group24Regular, Scan24Regular,
   Folder24Regular,
 } from '@vicons/fluent'
-import { Timer, Download, CopyDocument } from '@element-plus/icons-vue'
+import { Timer, Download, CopyDocument, Key } from '@element-plus/icons-vue'
 import { apiService } from '../../services/ApiService'
 import { modelApi } from '@/services/javaApi'
 import { usePopup } from '../../composables/usePopup'
@@ -2068,6 +2096,10 @@ const handleDelete = async (model: any) => {
 const syncLoading = ref(false)
 const syncReportVisible = ref(false)
 const syncReport = ref<any>(null)
+// 批量验钥：结果弹窗与加载态
+const keyTestLoading = ref(false)
+const keyTestVisible = ref(false)
+const keyTestReport = ref<any>(null)
 
 /** 限制里可量化的维度：拿不到的维度不写 0，也不占位 */
 const limitCoreLines = (limit: any): string[] => {
@@ -2250,6 +2282,31 @@ const handleSyncProvider = async () => {
     message.error(String(detail), { duration: 3000 })
   } finally {
     syncLoading.value = false
+  }
+}
+
+/**
+ * 批量验钥：把渠道配置的全部 Key 逐个真连上游测一遍（后端只读，不改数据）。
+ * 结果弹窗逐 Key 展示有效性 / 掩码 / 耗时 / 失败原因，用户能直接看出该删哪个 Key。
+ */
+const handleTestKeys = async () => {
+  const providerId = props.provider?.id ?? props.provider?.provider_id
+  if (!providerId) return
+  keyTestLoading.value = true
+  try {
+    const res: any = await modelApi.testProviderKeys(providerId)
+    const body = res?.data ?? res
+    if (body?.success === false) throw new Error(body?.message || body?.error || '验钥失败')
+    keyTestReport.value = body?.data ?? body
+    keyTestVisible.value = true
+  } catch (error: any) {
+    const detail = error?.response?.data?.message
+      || error?.response?.data?.msg
+      || error?.message
+      || '验钥失败'
+    message.error(String(detail), { duration: 3000 })
+  } finally {
+    keyTestLoading.value = false
   }
 }
 
@@ -3709,6 +3766,9 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 .sync-section-title { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
 .sync-line { font-size: 12px; line-height: 1.7; color: var(--color-text-gray); word-break: break-all; }
 .sync-muted { font-size: 12px; line-height: 1.7; color: var(--color-text-gray); opacity: .75; word-break: break-all; }
+/* 批量验钥结果行：掩码 + 有效性标签 + 耗时横排 */
+.kt-row { display: flex; align-items: center; gap: 8px; }
+.kt-mask { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--color-text-primary); }
 
 /* 动效降级：系统开启「减少动态效果」时，模型卡的描边/底色/阴影与卡片按钮的颜色直接到位。
    逐个列出，不写 `*` / .mc * 通配，

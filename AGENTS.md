@@ -36,6 +36,16 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
 `pnpm build` / 类型检查通过；改动页面的关键控件必须真点验证（含删除类：点到确认框后取消）；写入类操作验证后必须还原数据。
 
+## 浏览器验收组件 DOM 速查（packages/ui）
+
+Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜（2026-11-23 collect 调度台 P1 验收实证）：
+
+- **ReTable** 默认引擎是 vxe-table：行选择器用 `.vxe-body--row`，`.el-table__body tr` 落空；除非页面显式传 `engine="element"`。
+- **ReButton** `layout="square"` 走自绘 Square 布局：真实类名 `button.rs-btn.rs-btn--<type>`（如 danger → `.rs-btn--danger`），没有 `el-button--danger`；`tip` 不保证落成 aria-label，优先按类名定位。
+- **ReInputNumber** 默认 modern 布局：输入框是 `.rm-number__input`，aria-label 落在根容器上。
+- **ReTable 内置自动刷新**默认关闭（`autoRefresh` 不传 `defaultOn: true` 就不起轮询）：开关是 ReSwitch popover（`.re-switch-popover__trigger` 触发、`.re-switch-popover` 浮层），档位文案「不自动刷新 / 每 5 秒 / 每 10 秒 / 每 30 秒 / 每 1 分钟」；「已开启」徽标在浮层内，浮层关闭后读不到，验开启态要在浮层打开时读或用行为断言（不刷新页面等行数增长）。
+- **hash 路由应用内导航别用 `page.goto('#/x')`**：首次落点可能停在骨架屏、误用 history 路径会把应用拽回首页；像用户一样点侧边栏 `.el-menu-item`，失败再退 `location.hash`。
+
 ## 提交
 
 只提交自己的文件，避开其它会话的在途改动。

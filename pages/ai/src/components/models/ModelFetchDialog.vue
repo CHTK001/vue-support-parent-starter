@@ -45,8 +45,8 @@
           @click="toggleSelectFiltered"
         >
           {{ allFilteredSelected
-            ? '取消全选'
-            : `全选当前 ${filteredImportable.length} 条` }}
+            ? t('settings.providerDetail.clearFilteredSelection')
+            : t('settings.providerDetail.selectAllFiltered', { n: filteredImportable.length }) }}
         </el-button>
         <!--
           只看未加入：一次拉取常带回上百条，其中大半库里已经有了。
@@ -59,18 +59,18 @@
           size="small"
           class="fetch-only-new"
         >
-          只看未加入
+          {{ t('settings.providerDetail.onlyImportable') }}
         </el-checkbox>
       </div>
       <div class="fetch-actions">
         <span class="fetch-selected-count">
           <!-- 拉到的总数 / 已加入 / 已选：三个数字回答「还差多少」，比只给已选有用。
                「已加入」只统计本次拉取里已经在库的行，不把库内其它模型算进来。 -->
-          共 {{ fetched.length }} 条
+          {{ t('settings.providerDetail.fetchTotal', { n: fetched.length }) }}
           <template v-if="knownInFetched > 0">
-            · 已加入 {{ knownInFetched }}
+            · {{ t('settings.providerDetail.fetchKnownCount', { n: knownInFetched }) }}
           </template>
-          · 已选 {{ selected.length }}
+          · {{ t('settings.providerDetail.fetchSelectedCount', { n: selected.length }) }}
         </span>
         <el-button
           type="primary"
@@ -121,7 +121,7 @@
               <span class="fetch-group-count">{{ group.rows.length }}</span>
             </header>
             <ul class="fetch-list">
-              <li v-for="model in group.rows" :key="model.modelName" class="fetch-row"
+              <li v-for="model in visibleRowsOf(group)" :key="model.modelName" class="fetch-row"
                 :class="{ 'is-picked': isSelected(model), 'is-known': isKnown(model) }"
                 @click="toggleRow(model)">
                 <!-- 多选：默认不勾，用户逐条勾选后「录入选中」批量落库。
@@ -202,28 +202,39 @@
                 </div>
                 <!-- 已加入的行给出明确的静止状态，不再给「选择」按钮：
                      点了只会预填一个已经存在的模型，用户会以为没生效。 -->
-                <span v-if="isKnown(model)" class="fetch-known-badge">已加入</span>
+                <span v-if="isKnown(model)" class="fetch-known-badge">{{ t('settings.providerDetail.alreadyImported') }}</span>
                 <el-button v-else link type="primary" @click.stop="handleSelect(model)">
                   {{ t('settings.providerDetail.select') }}
                 </el-button>
               </li>
             </ul>
+            <!-- 渐进渲染：大组先只渲染前 N 条，其余收进「展开全部」按钮 -->
+            <button
+              v-if="group.rows.length > visibleRowsOf(group).length || expandedGroups.has(group.key)"
+              type="button"
+              class="fetch-group-more"
+              @click="toggleGroupExpand(group)"
+            >
+              {{ expandedGroups.has(group.key)
+                ? t('settings.providerDetail.collapseGroup')
+                : t('settings.providerDetail.expandAll', { n: group.rows.length }) }}
+            </button>
           </section>
         </div>
         <!-- 拉取失败时显示错误信息，并提供「重新拉取」按钮（Connection 失败等可恢复错误） -->
         <ReErrorBar
           v-else-if="loadError"
           :message="loadError"
-          retryText="重新拉取"
+          :retry-text="t('settings.providerDetail.retryFetch')"
           @retry="retryFetch"
         />
         <!-- 无模型不是「操作成功」：统一 ReEmpty，保留明确的重新拉取动作 -->
         <ReEmpty v-else-if="hasFetched && routeHint" :text="routeHint">
-          <el-button type="primary" @click="retryFetch">重新拉取</el-button>
+          <el-button type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</el-button>
         </ReEmpty>
         <!-- 只有真正拉取过且无数据时才显示空状态；初始未拉取时不显示任何列表内容 -->
-        <ReEmpty v-else-if="hasFetched && fetched.length === 0" text="该提供商没有返回模型">
-          <el-button type="primary" @click="retryFetch">重新拉取</el-button>
+        <ReEmpty v-else-if="hasFetched && fetched.length === 0" :text="t('settings.providerDetail.noModelsReturned')">
+          <el-button type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</el-button>
         </ReEmpty>
         <!-- 有数据但当前搜索词筛不出结果 -->
         <ReEmpty v-else-if="hasFetched" :text="t('settings.providerDetail.noMatchFound')" />
@@ -331,16 +342,19 @@ const listOr = (primary: any, fallback: any) =>
   Array.isArray(primary) && primary.length ? primary : fallback
 
 /**
- * 归一错误文案。
+ * 归一错误文案，并按失败成因归类。
  *
  * <p>后端信封的成功 msg 是「操作成功」，个别链路会把它带进 error.message；
  * 这种成功文案绝不能当成错误展示，否则会出现「操作成功 + 重新拉取」的怪状态。
+ * 在拿到真实错误后，再按 HTTP 状态 / 错误码 / 文案特征分成鉴权、地址、超时、
+ * 网络四类，让用户知道「下一步该查什么」，而不是只回显上游错误原文。
  * 拿不到真实错误时返回空串，交给上层走「无数据 / 正常」分支。</p>
  *
  * @param error 捕获到的异常
  * @returns 可展示的错误文案；无有效错误时为空串
  */
 const normalizeLoadError = (error: any): string => {
+  if (!error) return ''
   const candidates = [
     error?.response?.data?.error,
     error?.response?.data?.msg,
@@ -349,11 +363,32 @@ const normalizeLoadError = (error: any): string => {
     error?.error,
     error?.message,
   ]
+  let detail = ''
   for (const c of candidates) {
     const text = String(c ?? '').trim()
-    if (text && text !== t('common.operationSuccess')) return text
+    if (text && text !== t('common.operationSuccess')) {
+      detail = text
+      break
+    }
   }
-  return ''
+  if (!detail) return ''
+  const status = Number(error?.response?.status ?? error?.status ?? 0)
+  const code = String(error?.code ?? error?.response?.data?.code ?? '').toUpperCase()
+  if (status === 401 || status === 403
+    || /401|403|unauthorized|forbidden|invalid.{0,12}key|api.?key|认证|鉴权|授权/i.test(detail)) {
+    return t('settings.providerDetail.loadErrorAuth', { detail })
+  }
+  if (status === 404 || code === 'NOT_FOUND' || /404|not.?found/i.test(detail)) {
+    return t('settings.providerDetail.loadErrorNotFound', { detail })
+  }
+  if (code === 'ETIMEDOUT' || code === 'ECONNABORTED'
+    || /timeout|timed?.?out|超时/i.test(detail)) {
+    return t('settings.providerDetail.loadErrorTimeout', { detail })
+  }
+  if (/network|socket|ECONNREFUSED|ENOTFOUND|ECONNRESET|ERR_NETWORK|Failed to fetch|连接/i.test(detail)) {
+    return t('settings.providerDetail.loadErrorNetwork', { detail })
+  }
+  return t('settings.providerDetail.loadErrorGeneric', { detail })
 }
 
 /** 勾选状态 */
@@ -443,13 +478,20 @@ const toggleSelectFree = () => {
 const priceText = (m: any): string => {
   const price = modelPriceOf(m)
   if (!price.known) return ''
-  if (price.free) return '免费'
+  if (price.free) return t('settings.providerDetail.freeModel')
   const fmt = (v: number | null) => (v == null ? '—' : `$${Number(v.toFixed(4))}`)
-  return `收费 · ${fmt(price.input)} / ${fmt(price.output)} / 1M`
+  return t('settings.providerDetail.paidPrice', { input: fmt(price.input), output: fmt(price.output) })
 }
 
-const MODALITY_LABELS: Record<string, string> = {
-  text: '文本', image: '图片', audio: '音频', video: '视频', file: '文件', vector: '向量',
+/** 模态 → i18n 键（settings.providerDetail 下）：展示文案统一走 t()，不再硬编码中文 */
+const MODALITY_LABEL_KEYS: Record<string, string> = {
+  text: 'modalityText', image: 'modalityImage', audio: 'modalityAudio',
+  video: 'modalityVideo', file: 'modalityFile', vector: 'modalityVector',
+}
+/** 模态展示名：未知模态回退原值，不编一个假名字 */
+const modalityLabelOf = (k: string): string => {
+  const key = MODALITY_LABEL_KEYS[k]
+  return key ? t(`settings.providerDetail.${key}`) : k
 }
 
 const MODALITY_ICON: Record<string, any> = {
@@ -488,8 +530,8 @@ const ioOf = (m: any): { input: string[]; output: string[] } => {
 const ioTitleOf = (m: any): string => {
   const io = ioOf(m)
   const label = (list: string[]) =>
-    list.length ? list.map((v) => MODALITY_LABELS[v] || v).join(' + ') : '—'
-  return `输入：${label(io.input)} → 输出：${label(io.output)}`
+    list.length ? list.map((v) => modalityLabelOf(v)).join(' + ') : '—'
+  return t('settings.providerDetail.ioTitle', { input: label(io.input), output: label(io.output) })
 }
 
 const filtered = computed(() => {
@@ -512,15 +554,7 @@ const filtered = computed(() => {
 /** 输入模态的展示顺序，同时是「具体程度」顺序：越靠后越具体（文本 → 向量） */
 const GROUP_PRIORITY = ['text', 'image', 'audio', 'video', 'file', 'vector']
 
-/** 输入模态短名：组标题用它拼成「文本 + 图片输入」 */
-const GROUP_LABELS: Record<string, string> = {
-  text: '文本',
-  image: '图片',
-  audio: '音频',
-  video: '视频',
-  file: '文件',
-  vector: '向量',
-}
+/** 输入模态短名：组标题用它拼成「文本 + 图片输入」；文案与行内模态同源（走 i18n） */
 
 /** 分组图标：与行内「输入 → 输出」的模态图标同一套 */
 const GROUP_ICONS: Record<string, any> = {
@@ -574,11 +608,32 @@ const groups = computed(() => {
       || a[1].inputs.length - b[1].inputs.length)
     .map(([key, value]) => ({
       key,
-      label: `${value.inputs.map((k) => GROUP_LABELS[k] || k).join(' + ')}输入`,
+      label: t('settings.providerDetail.groupInputsLabel', {
+        inputs: value.inputs.map((k) => modalityLabelOf(k)).join(' + '),
+      }),
       icon: GROUP_ICONS[value.inputs[value.inputs.length - 1]] || TextT24Regular,
       rows: sortByName(value.rows),
     }))
 })
+
+/**
+ * 渐进渲染：一次拉取常带回上百条模型，全量挂载会卡住弹窗滚动。
+ * 每组先只渲染前 {@link GROUP_PREVIEW_COUNT} 条，其余点「展开全部」再看；
+ * 展开状态记在组键上（搜索过滤后组会重建，但键不变，展开态仍保留）。
+ */
+const GROUP_PREVIEW_COUNT = 30
+const expandedGroups = reactive(new Set<string>())
+/** 该组当前实际渲染的行：未展开时只取前 N 条 */
+const visibleRowsOf = (group: any) => {
+  const rows = group.rows || []
+  if (rows.length <= GROUP_PREVIEW_COUNT || expandedGroups.has(group.key)) return rows
+  return rows.slice(0, GROUP_PREVIEW_COUNT)
+}
+/** 展开 / 收起一组的全部行 */
+const toggleGroupExpand = (group: any) => {
+  if (expandedGroups.has(group.key)) expandedGroups.delete(group.key)
+  else expandedGroups.add(group.key)
+}
 
 /** 宽松布尔：上游元数据有 boolean / 字符串 / 数字三种形态 */
 const flagOn = (value: any): boolean =>
@@ -612,17 +667,17 @@ const fmtWindow = (value: any): string => {
 const specsOf = (m: any): string[] => {
   const specs: string[] = []
   const context = fmtWindow(m?.context_window ?? m?.contextWindow)
-  if (context) specs.push(`${context} 上下文`)
+  if (context) specs.push(t('settings.providerDetail.specContext', { n: context }))
   const maxOutput = fmtWindow(m?.max_tokens ?? m?.maxTokens)
-  if (maxOutput) specs.push(`${maxOutput} 输出`)
+  if (maxOutput) specs.push(t('settings.providerDetail.specOutput', { n: maxOutput }))
   const knowledge = String(m?.knowledge ?? '').trim()
-  if (knowledge) specs.push(`知识截止 ${knowledge}`)
+  if (knowledge) specs.push(t('settings.providerDetail.specKnowledge', { v: knowledge }))
   const family = String(m?.family ?? '').trim()
   if (family) specs.push(family)
   const cacheHit = Number(m?.price_cache_hit_per_musd ?? NaN)
-  if (Number.isFinite(cacheHit) && cacheHit > 0) specs.push(`缓存 $${cacheHit}/M`)
-  if (flagOn(m?.open_weights ?? m?.config?.open_weights)) specs.push('开源权重')
-  if (flagOn(m?.attachment ?? m?.config?.attachment)) specs.push('支持附件')
+  if (Number.isFinite(cacheHit) && cacheHit > 0) specs.push(t('settings.providerDetail.specCachePrice', { v: cacheHit }))
+  if (flagOn(m?.open_weights ?? m?.config?.open_weights)) specs.push(t('settings.providerDetail.specOpenWeights'))
+  if (flagOn(m?.attachment ?? m?.config?.attachment)) specs.push(t('settings.providerDetail.specAttachment'))
   return specs
 }
 
@@ -638,20 +693,20 @@ const specTitleOf = (m: any): string => {
     const text = value === null || value === undefined ? '' : String(value).trim()
     if (text) parts.push(`${label} ${text}`)
   }
-  push('上下文', m?.context_window ?? m?.contextWindow)
-  push('最大输出', m?.max_tokens ?? m?.maxTokens)
-  push('知识截止', m?.knowledge)
-  push('发布日期', m?.release_date)
-  push('最后更新', m?.last_updated)
-  push('缓存命中 $/M', m?.price_cache_hit_per_musd)
-  push('缓存写入 $/M', m?.price_cache_write_per_musd)
-  push('家族', m?.family)
+  push(t('settings.providerDetail.ttContext'), m?.context_window ?? m?.contextWindow)
+  push(t('settings.providerDetail.ttMaxOutput'), m?.max_tokens ?? m?.maxTokens)
+  push(t('settings.providerDetail.ttKnowledge'), m?.knowledge)
+  push(t('settings.providerDetail.ttReleaseDate'), m?.release_date)
+  push(t('settings.providerDetail.ttLastUpdated'), m?.last_updated)
+  push(t('settings.providerDetail.ttCacheHit'), m?.price_cache_hit_per_musd)
+  push(t('settings.providerDetail.ttCacheWrite'), m?.price_cache_write_per_musd)
+  push(t('settings.providerDetail.ttFamily'), m?.family)
   const tasks = Array.isArray(m?.tasks) ? m.tasks.filter((task: any) => typeof task === 'string') : []
-  if (tasks.length) parts.push(`任务 ${tasks.join(', ')}`)
-  if (flagOn(m?.open_weights)) parts.push('开源权重')
-  if (flagOn(m?.attachment)) parts.push('支持附件')
-  if (flagOn(m?.reasoning)) parts.push('推理')
-  if (flagOn(m?.tool_call)) parts.push('函数调用')
+  if (tasks.length) parts.push(`${t('settings.providerDetail.ttTasks')} ${tasks.join(', ')}`)
+  if (flagOn(m?.open_weights)) parts.push(t('settings.providerDetail.specOpenWeights'))
+  if (flagOn(m?.attachment)) parts.push(t('settings.providerDetail.specAttachment'))
+  if (flagOn(m?.reasoning)) parts.push(t('settings.providerDetail.ttReasoning'))
+  if (flagOn(m?.tool_call)) parts.push(t('settings.providerDetail.ttToolCall'))
   return parts.join(' · ')
 }
 
@@ -734,7 +789,7 @@ const open = async (provider: any, models: any[], fallbackToManual = true) => {
       // /api/channels 只列「需要登录账号」的 AI 渠道；文生图 / 视频 / 3D 这类免登录
       // 内置渠道不在里面，但它们在 /api/providers 里同样是 oauth 形态的行。
       // 所以这里不再一找不到就报错：先按渠道标识问一次内置目录，能拿到就照常展示。
-      if (hit && hit.enabled === false) throw new Error('该渠道当前未启用，请在渠道管理页开启总开关')
+      if (hit && hit.enabled === false) throw new Error(t('settings.providerDetail.errChannelDisabled'))
       // 渠道摘要里的 models 是「这个渠道已导入的模型行」（含未启用），不是「已启用」。
       // 获取模型要回答的是「这个渠道有哪些模型」：只取 enabled 会让 82 个模型的渠道
       // 只显示 1 个，其它渠道看起来一个都没有。
@@ -779,13 +834,13 @@ const open = async (provider: any, models: any[], fallbackToManual = true) => {
       // 也没有对应 SPI，报一条能指导操作的话，而不是给一个空列表。
       if (!hit && liveModels.length === 0 && rawModels.length === 0) {
         throw new Error(liveKeyless
-          ? '该渠道的实现尚未声明模型清单，无法从上游获取'
-          : '未找到该渠道信息，请先到渠道管理页确认渠道已启用')
+          ? t('settings.providerDetail.errKeylessNoCatalog')
+          : t('settings.providerDetail.errChannelNotFound'))
       }
       // 免登录渠道的清单为空但库里已有行：说明实现没声明目录，展示已落库的模型，
       // 顶部说明原因，而不是把用户已有模型藏起来。
       if (liveKeyless && liveModels.length === 0 && rawModels.length > 0 && !routeHint.value) {
-        routeHint.value = '该渠道实现未声明模型清单，以下为已落库的模型'
+        routeHint.value = t('settings.providerDetail.hintKeylessNoCatalog')
       }
       // 以模型名为键合并：库里行优先（带 enabled / alias / 价格 / 上下文窗口），
       // 实时目录补上「还没导入」的模型。这样每个渠道都能列出自己的 chat + image 模型。
@@ -962,35 +1017,35 @@ const open = async (provider: any, models: any[], fallbackToManual = true) => {
 }
 
 /**
- * 上游 task → 中文标签（与 TYPE_META / DefaultModelSettings 的 TYPE_LABELS 同义，
- * 这里只为弹窗服务，不动那两处）。
+ * 上游 task → i18n 键（settings.providerDetail 下）。与 TYPE_META /
+ * DefaultModelSettings 的 TYPE_LABELS 同义，这里只为弹窗服务，不动那两处。
  */
-const FETCH_TASK_LABELS: Record<string, string> = {
-  embedding: '嵌入',
-  rerank: '重排序',
-  image_generation: '文生图',
-  image_edit: '文生图',
-  video_generation: '文生视频',
-  speech_recognition: '语音识别',
-  speech_synthesis: '语音合成',
-  asr: '语音识别',
-  tts: '语音合成',
-  image: '文生图',
-  video: '文生视频',
-  image_cv: '图片识别',
-  detection: '检测',
-  detect: '检测',
-  object_detection: '检测',
-  ocr: 'OCR识别',
-  ocr_recognition: 'OCR识别',
-  face: '人脸识别',
-  face_recognition: '人脸识别',
-  layout: '布局识别',
+const FETCH_TASK_LABEL_KEYS: Record<string, string> = {
+  embedding: 'taskEmbedding',
+  rerank: 'taskRerank',
+  image_generation: 'taskImageGeneration',
+  image_edit: 'taskImageGeneration',
+  video_generation: 'taskVideoGeneration',
+  speech_recognition: 'taskSpeechRecognition',
+  speech_synthesis: 'taskSpeechSynthesis',
+  asr: 'taskSpeechRecognition',
+  tts: 'taskSpeechSynthesis',
+  image: 'taskImageGeneration',
+  video: 'taskVideoGeneration',
+  image_cv: 'taskImageCv',
+  detection: 'taskDetection',
+  detect: 'taskDetection',
+  object_detection: 'taskDetection',
+  ocr: 'taskOcr',
+  ocr_recognition: 'taskOcr',
+  face: 'taskFace',
+  face_recognition: 'taskFace',
+  layout: 'taskLayout',
 }
-const typeLabelFor = (t: any): string => {
-  const tl = String(t || '').toLowerCase()
-  if (FETCH_TASK_LABELS[tl]) return FETCH_TASK_LABELS[tl]
-  return String(t || '')
+const typeLabelFor = (task: any): string => {
+  const tl = String(task || '').toLowerCase()
+  const key = FETCH_TASK_LABEL_KEYS[tl]
+  return key ? t(`settings.providerDetail.${key}`) : String(task || '')
 }
 
 const subTypeFor = (m: any): string => {
@@ -1120,7 +1175,7 @@ const rowTags = (m: any) => {
   if (hint) {
     tags.push({
       key: `hint:${hint}`,
-      label: `管线角色：${hint}`,
+      label: t('settings.providerDetail.pipelineRole', { role: hint }),
       icon: HINT_ICONS[hint] || Scan24Regular,
       kind: 'doc',
     })
@@ -1450,6 +1505,19 @@ const doImport = async (rows: any[], isAll: boolean) => {
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
 }
+/* 渐进渲染的「展开全部 / 收起」：低调的链接式按钮，不抢列表主体 */
+.fetch-group-more {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+}
+.fetch-group-more:hover { text-decoration: underline; }
 /* 分组图标沿用「输入 → 输出」的模态配色，同一模态在标题和行里同一个颜色 */
 .fetch-group-icon.kind-text { color: var(--el-color-primary); }
 .fetch-group-icon.kind-image { color: var(--el-color-warning); }

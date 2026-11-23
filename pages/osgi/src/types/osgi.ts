@@ -140,3 +140,49 @@ export interface OsgiSnapshot {
   rejected?: Record<string, unknown>;
   [key: string]: unknown;
 }
+
+/** 批量操作中单个 bundle 的执行结果 */
+export interface OsgiBatchItem {
+  /** bundle 符号名 */
+  symbolicName: string;
+  /** 该项是否执行成功 */
+  success?: boolean;
+  /** 失败原因（success=false 时存在） */
+  error?: string;
+}
+
+/** 批量启停 / 卸载的汇总结果（`/osgi/bundles/batch-*`） */
+export interface OsgiBatchResult {
+  /** 提交的符号名个数 */
+  total?: number;
+  /** 执行成功的个数 */
+  successCount?: number;
+  /** 执行失败的个数 */
+  failureCount?: number;
+  /** 逐项执行结果（与提交顺序一致） */
+  items?: OsgiBatchItem[];
+}
+
+/**
+ * bundle 详情（`GET /osgi/bundles/{symbolicName}`）。
+ *
+ * <p>在清单字段基础上追加 Manifest 头与该 bundle 已注册的服务类型，
+ * 供模块详情抽屉展示。</p>
+ */
+export interface OsgiBundleDetail {
+  /** 框架内 bundle 标识 */
+  bundleId?: number;
+  /** 符号名 */
+  symbolicName?: string;
+  /** bundle 版本 */
+  version?: string;
+  /** ACTIVE / RESOLVED / INSTALLED / STARTING / STOPPING / UNINSTALLED */
+  state?: string;
+  /** 安装来源位置 */
+  location?: string;
+  /** Manifest 头（Bundle-SymbolicName、Import-Package、Export-Package 等） */
+  headers?: Record<string, string>;
+  /** 该 bundle 注册到服务注册表的接口类型名 */
+  registeredServiceTypes?: string[];
+  [key: string]: unknown;
+}

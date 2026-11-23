@@ -38,7 +38,7 @@
           <el-button type="primary" @click="openFederationDialog()">新建联邦</el-button>
           <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新</el-button>
         </div>
-        <el-table :data="federations" border size="small">
+        <el-table v-loading="listLoading" :data="federations" border size="small">
           <el-table-column prop="schemaName" label="Schema 名" min-width="130" />
           <el-table-column prop="defaultSchema" label="默认 Schema" min-width="120" />
           <el-table-column label="成员数" width="80">
@@ -46,9 +46,8 @@
           </el-table-column>
           <el-table-column label="状态" width="80">
             <template #default="{ row }">
-              <el-tag :type="row.enabled === 1 ? 'success' : 'info'" size="small">
-                {{ row.enabled === 1 ? "启用" : "停用" }}
-              </el-tag>
+              <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `f-${row.id}`"
+                @change="(v) => toggleFederation(row as DsCalciteFederation, Boolean(v))" />
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
@@ -69,8 +68,13 @@
             placeholder="SELECT * FROM 联邦Schema.物理表名 LIMIT 10" />
           <div class="sql-actions">
             <el-button type="primary" :loading="running === 'calcite'" @click="runCalciteQuery">试跑</el-button>
+            <el-button :disabled="!calciteSample" @click="fillCalciteSample">填入示例</el-button>
           </div>
           <QueryResultTable :result="calciteResult" />
+          <div v-if="calciteError" class="sql-error">
+            <div class="sql-error-title">试跑失败</div>
+            <div>{{ calciteError }}</div>
+          </div>
         </div>
       </el-tab-pane>
 
@@ -80,7 +84,7 @@
           <el-button type="primary" @click="openRuleDialog()">新建分片规则</el-button>
           <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新</el-button>
         </div>
-        <el-table :data="rules" border size="small">
+        <el-table v-loading="listLoading" :data="rules" border size="small">
           <el-table-column prop="logicTable" label="逻辑表" min-width="130" />
           <el-table-column prop="shardingColumn" label="分片列" min-width="110" />
           <el-table-column label="算法" width="170">
@@ -95,9 +99,8 @@
           </el-table-column>
           <el-table-column label="状态" width="80">
             <template #default="{ row }">
-              <el-tag :type="row.enabled === 1 ? 'success' : 'info'" size="small">
-                {{ row.enabled === 1 ? "启用" : "停用" }}
-              </el-tag>
+              <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `s-${row.id}`"
+                @change="(v) => toggleRule(row as DsShardingRule, Boolean(v))" />
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
@@ -118,8 +121,13 @@
             placeholder="SELECT * FROM 逻辑表名 LIMIT 10" />
           <div class="sql-actions">
             <el-button type="primary" :loading="running === 'sharding'" @click="runShardingQuery">试跑</el-button>
+            <el-button :disabled="!shardingSample" @click="fillShardingSample">填入示例</el-button>
           </div>
           <QueryResultTable :result="shardingResult" />
+          <div v-if="shardingError" class="sql-error">
+            <div class="sql-error-title">试跑失败</div>
+            <div>{{ shardingError }}</div>
+          </div>
         </div>
       </el-tab-pane>
 
@@ -136,7 +144,7 @@
         <template v-if="ptRule">
           <div class="pt-section">
             <div class="pt-title">已存在物理表（information_schema 前缀匹配）</div>
-            <el-table :data="ptRows" border size="small">
+            <el-table v-loading="ptLoading" :data="ptRows" border size="small">
               <el-table-column prop="db" label="分库" width="220" />
               <el-table-column label="物理表" min-width="400">
                 <template #default="{ row }">
@@ -158,7 +166,7 @@
               <el-button type="primary" @click="doApplyCreate">执行补建</el-button>
               <span class="pt-hint">补建成功后自动刷新分片数据源，使新表纳入路由</span>
             </div>
-            <DdlResultTable :rows="createResults" />
+            <DdlResultTable :rows="createResults" :mode="createMode" />
           </div>
 
           <div class="pt-section">
@@ -169,7 +177,7 @@
               <el-button @click="doPreviewAddColumn">预览 DDL</el-button>
               <el-button type="primary" @click="doApplyAddColumn">执行追加</el-button>
             </div>
-            <DdlResultTable :rows="addColumnResults" />
+            <DdlResultTable :rows="addColumnResults" :mode="addColumnMode" />
           </div>
         </template>
       </el-tab-pane>
@@ -347,6 +355,7 @@ const rules = ref<DsShardingRule[]>([]);
 const saving = ref(false);
 const refreshing = ref<"" | "calcite" | "sharding">("");
 const running = ref<"" | "calcite" | "sharding">("");
+const listLoading = ref(false);
 
 // 台账（惰性加载）
 const ledger = ref<DataSourceInfo[]>([]);
@@ -398,13 +407,32 @@ const QueryResultTable = defineComponent({
   },
 });
 
-/** DDL 执行/预览结果表 */
+/** DDL 执行/预览结果表（顶部汇总 + 预览/已执行徽标） */
 const DdlResultTable = defineComponent({
-  props: { rows: { type: Array as PropType<DdlStepResult[]>, default: () => [] } },
+  props: {
+    rows: { type: Array as PropType<DdlStepResult[]>, default: () => [] },
+    mode: { type: String as PropType<"preview" | "applied">, default: "applied" },
+  },
   setup(props) {
+    const stat = computed(() => ({
+      success: props.rows.filter((r) => !r.skipped && r.success === true).length,
+      failed: props.rows.filter((r) => r.success === false).length,
+      skipped: props.rows.filter((r) => r.skipped).length,
+      pending: props.rows.filter((r) => !r.skipped && r.success !== true && r.success !== false).length,
+    }));
     return () => {
       if (!props.rows.length) return null as unknown as VNode;
-      return h(ElTable, { data: props.rows, border: true, size: "small", class: "ddl-result" }, {
+      const s = stat.value;
+      const summary = h("div", { class: "ddl-summary" }, [
+        h(ElTag, { size: "small", type: props.mode === "preview" ? "info" : "success" },
+          () => (props.mode === "preview" ? "预览（未执行）" : "已执行")),
+        h("span", `共 ${props.rows.length} 项`),
+        h("span", { class: "ddl-stat ddl-ok" }, `成功 ${s.success}`),
+        h("span", { class: "ddl-stat ddl-bad" }, `失败 ${s.failed}`),
+        h("span", { class: "ddl-stat ddl-warn" }, `跳过 ${s.skipped}`),
+        s.pending > 0 ? h("span", { class: "ddl-stat ddl-mute" }, `待执行 ${s.pending}`) : null,
+      ]);
+      const table = h(ElTable, { data: props.rows, border: true, size: "small", class: "ddl-result" }, {
         default: () => [
           h(ElTableColumn, { prop: "db", label: "分库", minWidth: 160 }),
           h(ElTableColumn, { prop: "table", label: "物理表", minWidth: 160 }),
@@ -420,6 +448,7 @@ const DdlResultTable = defineComponent({
           h(ElTableColumn, { prop: "sql", label: "SQL", minWidth: 260, showOverflowTooltip: true }),
         ],
       });
+      return h("div", [summary, table]);
     };
   },
 });
@@ -450,7 +479,12 @@ async function loadRules() {
 }
 
 async function loadAll() {
-  await Promise.all([loadOverview(), loadFederations(), loadRules()]);
+  listLoading.value = true;
+  try {
+    await Promise.all([loadOverview(), loadFederations(), loadRules()]);
+  } finally {
+    listLoading.value = false;
+  }
 }
 
 onMounted(loadAll);
@@ -557,6 +591,37 @@ async function removeFederation(row: DsCalciteFederation) {
   }
 }
 
+// ==================== 行内启停（翻转 enabled 直接保存生效） ====================
+const togglingKey = ref("");
+
+async function toggleFederation(row: DsCalciteFederation, next: boolean) {
+  if (!row.id || togglingKey.value) return;
+  togglingKey.value = `f-${row.id}`;
+  try {
+    await saveFederation({ ...row, enabled: next ? 1 : 0 });
+    ElMessage.success(`联邦「${row.schemaName}」已${next ? "启用" : "停用"}`);
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(`启停失败：${errMsg(e)}`);
+  } finally {
+    togglingKey.value = "";
+  }
+}
+
+async function toggleRule(row: DsShardingRule, next: boolean) {
+  if (!row.id || togglingKey.value) return;
+  togglingKey.value = `s-${row.id}`;
+  try {
+    await saveShardingRule({ ...row, enabled: next ? 1 : 0 });
+    ElMessage.success(`分片规则「${row.logicTable}」已${next ? "启用" : "停用"}`);
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(`启停失败：${errMsg(e)}`);
+  } finally {
+    togglingKey.value = "";
+  }
+}
+
 // ==================== 分片规则编辑 ====================
 const ruleDialogVisible = ref(false);
 const ruleEnabled = ref(true);
@@ -656,6 +721,7 @@ async function removeRule(row: DsShardingRule) {
     ElMessage.success("分片规则已删除并即时生效");
     if (ptRuleId.value === row.id) {
       ptRuleId.value = null;
+      resetPhysicalEditor();
     }
     await loadAll();
   } catch (e) {
@@ -668,6 +734,33 @@ const calciteSql = ref("");
 const shardingSql = ref("");
 const calciteResult = ref<DsQueryResult | null>(null);
 const shardingResult = ref<DsQueryResult | null>(null);
+const calciteError = ref("");
+const shardingError = ref("");
+
+/** 联邦示例 SQL：取第一个可用联邦的成员 schema，列出其物理表（SHOW 属于允许试跑的语句） */
+const calciteSample = computed(() => {
+  const fed = federations.value.find((f) => f.enabled === 1) ?? federations.value[0];
+  const schema = fed?.memberList?.find((m) => !!m.schemaName)?.schemaName ?? fed?.defaultSchema ?? "";
+  return schema ? `SHOW TABLES FROM ${schema}` : "";
+});
+
+function fillCalciteSample() {
+  if (calciteSample.value) {
+    calciteSql.value = calciteSample.value;
+  }
+}
+
+/** 分片示例 SQL：按当前逻辑表生成（走真实分片路由） */
+const shardingSample = computed(() => {
+  const rule = rules.value.find((r) => r.enabled === 1) ?? rules.value[0];
+  return rule ? `SELECT * FROM ${rule.logicTable} LIMIT 10` : "";
+});
+
+function fillShardingSample() {
+  if (shardingSample.value) {
+    shardingSql.value = shardingSample.value;
+  }
+}
 
 async function runCalciteQuery() {
   if (!calciteSql.value.trim()) {
@@ -675,10 +768,12 @@ async function runCalciteQuery() {
     return;
   }
   running.value = "calcite";
+  calciteError.value = "";
   try {
     calciteResult.value = await queryFederation(calciteSql.value.trim());
   } catch (e) {
     calciteResult.value = null;
+    calciteError.value = errMsg(e);
     ElMessage.error(`试跑失败：${errMsg(e)}`);
   } finally {
     running.value = "";
@@ -691,10 +786,12 @@ async function runShardingQuery() {
     return;
   }
   running.value = "sharding";
+  shardingError.value = "";
   try {
     shardingResult.value = await querySharding(shardingSql.value.trim());
   } catch (e) {
     shardingResult.value = null;
+    shardingError.value = errMsg(e);
     ElMessage.error(`试跑失败：${errMsg(e)}`);
   } finally {
     running.value = "";
@@ -704,28 +801,43 @@ async function runShardingQuery() {
 // ==================== 物理表管理 ====================
 const ptRuleId = ref<number | null>(null);
 const ptTables = ref<Record<string, string[]>>({});
+const ptLoading = ref(false);
 const createDdl = ref("");
 const addColumnDdl = ref("");
 const createResults = ref<DdlStepResult[]>([]);
 const addColumnResults = ref<DdlStepResult[]>([]);
+const createMode = ref<"preview" | "applied">("preview");
+const addColumnMode = ref<"preview" | "applied">("preview");
 
 const ptRule = computed(() => rules.value.find((r) => r.id === ptRuleId.value) ?? null);
 const ptRows = computed(() =>
   Object.entries(ptTables.value).map(([db, tables]) => ({ db, tables })),
 );
 
-async function loadPhysicalTables() {
+/** 切换规则/删除规则后清空上一规则的 DDL 草稿与结果，避免误用残留内容 */
+function resetPhysicalEditor() {
+  ptTables.value = {};
+  createDdl.value = "";
+  addColumnDdl.value = "";
   createResults.value = [];
   addColumnResults.value = [];
+  createMode.value = "preview";
+  addColumnMode.value = "preview";
+}
+
+async function loadPhysicalTables() {
+  resetPhysicalEditor();
   if (!ptRuleId.value) {
-    ptTables.value = {};
     return;
   }
+  ptLoading.value = true;
   try {
     ptTables.value = await listPhysicalTables(ptRuleId.value);
   } catch (e) {
     ptTables.value = {};
     ElMessage.error(`加载物理表失败：${errMsg(e)}`);
+  } finally {
+    ptLoading.value = false;
   }
 }
 
@@ -733,6 +845,7 @@ async function doPreviewCreate() {
   if (!ptRuleId.value) return;
   try {
     createResults.value = await previewCreate(ptRuleId.value, createDdl.value.trim());
+    createMode.value = "preview";
   } catch (e) {
     ElMessage.error(`预览失败：${errMsg(e)}`);
   }
@@ -749,6 +862,7 @@ async function doApplyCreate() {
   }
   try {
     createResults.value = await applyCreate(ptRuleId.value, createDdl.value.trim());
+    createMode.value = "applied";
     const failed = createResults.value.filter((r) => r.success === false).length;
     if (failed) {
       ElMessage.warning(`补建完成，${failed} 个分库执行失败，详见结果表`);
@@ -771,6 +885,7 @@ async function doPreviewAddColumn() {
   if (!ptRuleId.value) return;
   try {
     addColumnResults.value = await previewAddColumn(ptRuleId.value, addColumnDdl.value.trim());
+    addColumnMode.value = "preview";
   } catch (e) {
     ElMessage.error(`预览失败：${errMsg(e)}`);
   }
@@ -787,6 +902,7 @@ async function doApplyAddColumn() {
   }
   try {
     addColumnResults.value = await applyAddColumn(ptRuleId.value, addColumnDdl.value.trim());
+    addColumnMode.value = "applied";
     const skipped = addColumnResults.value.filter((r) => r.skipped).length;
     const failed = addColumnResults.value.filter((r) => r.success === false).length;
     if (failed) {
@@ -929,5 +1045,43 @@ async function doApplyAddColumn() {
 
 :deep(.ddl-result) {
   margin-top: 4px;
+}
+
+.sql-error {
+  margin-top: 8px;
+  border: 1px solid var(--el-color-danger-light-7);
+  background: var(--el-color-danger-light-9);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+
+.sql-error-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.ddl-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.ddl-stat.ddl-ok {
+  color: var(--el-color-success);
+}
+
+.ddl-stat.ddl-bad {
+  color: var(--el-color-danger);
+}
+
+.ddl-stat.ddl-warn {
+  color: var(--el-color-warning);
 }
 </style>

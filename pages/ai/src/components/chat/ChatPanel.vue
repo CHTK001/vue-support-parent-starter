@@ -1528,6 +1528,8 @@ async function handleStreamResponseWithCreate(
   characterId?: string | null,
   mcpServerIds?: string,
   mode?: string | null,
+  /** 附件元数据（TurnItem 渲染形状）：用户气泡展示 + web 推理落库共用 */
+  filesMeta?: any[],
 ) {
   try {
     const handler = useStreamResponse(sessionStore, apiService)
@@ -1544,6 +1546,7 @@ async function handleStreamResponseWithCreate(
       characterId,
       mcpServerIds,
       mode,
+      filesMeta,
     )
   } catch (error) {
     if ((error as Error).message.includes('SessionBusyError')) {
@@ -1876,6 +1879,19 @@ async function handleSendMessage(payload?: InputMessageState) {
     // 发起流式请求（后端会自动创建消息并启动流）
     if (currentSessionId.value) {
       expectingNewMessage = true;
+      // 附件元数据（TurnItem 渲染形状）：只带已落盘（有 id）的文件。
+      // 用户气泡立即展示 + web 浏览器推理落库都靠它；字段做防御性映射，
+      // 兼容输入态（fileName/fileType）与上传响应（name/size/url）两种来源。
+      const filesMeta = (prepared.updatedFiles || [])
+        .filter((f: any) => f?.id)
+        .map((f: any) => ({
+          id: String(f.id),
+          displayName: f.displayName ?? f.fileName ?? f.name ?? '',
+          fileType: f.fileType ?? f.type ?? 'file',
+          fileExtension: f.fileExtension ?? f.ext ?? '',
+          fileSize: f.fileSize ?? f.size ?? 0,
+          previewUrl: f.previewUrl ?? f.url ?? '',
+        }));
       handleStreamResponseWithCreate(
         currentSessionId.value,
         prepared.content,
@@ -1890,6 +1906,7 @@ async function handleSendMessage(payload?: InputMessageState) {
         // 前端本地模型（web/webllm）无后端 MCP 链路：发送时强制剥离
         isFrontendModelId(currentModelId.value) ? '' : (currentSession.value?.mcpServerIds || ''),
         currentRunMode.value,
+        filesMeta,
       );
     }
   } catch (error: any) {

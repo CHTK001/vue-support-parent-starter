@@ -568,6 +568,8 @@ function changePage(delta: number): void {
 
 /** 正在执行动作的行键，用于禁用同行按钮（同一时刻只允许一个远端写操作） */
 const busyRow = ref("");
+/** 批量动作进行中的进度文案（如「结束中 3/12…」），透传给进程分区做横幅反馈 */
+const busyText = ref("");
 
 /** 当前主机 ID：动作端点据此路由通道，undefined 表示管控机本机 */
 function actionHostId(): number | undefined {
@@ -578,22 +580,46 @@ function actionHostId(): number | undefined {
 /**
  * 执行一次远端写操作：成功回显后端文案并重拉分区；失败提示由传输层统一负责，这里只返回 false。
  *
- * @param key  行键，用于 loading
- * @param task 后端调用
+ * @param key   行键，用于 loading
+ * @param task  后端调用
+ * @param opts  skipReload: true 时跳过整表重拉（调用方自行做局部收尾，如进程结束后的移除行）
  * @returns 是否成功
  */
-async function runAction(key: string, task: Promise<string>): Promise<boolean> {
+async function runAction(
+  key: string,
+  task: Promise<string>,
+  opts?: { skipReload?: boolean },
+): Promise<boolean> {
   busyRow.value = key;
   try {
     const msg = await task;
     message.success(String(msg || "操作已完成"));
-    await loadSection();
+    if (!opts?.skipReload) await loadSection();
     return true;
   } catch {
     // 传输层已按后端 msg 弹过一次提示，这里再弹就是同义重复
     return false;
   } finally {
     busyRow.value = "";
+  }
+}
+
+/**
+ * 从当前页局部移除一行进程并修正总数，替代整表重拉（进程分区全量加载实测 ~40s）。
+ *
+ * <p>进程被结束后不会再出现在列表里，直接移除即与后端真相一致；
+ * 仅当当前页被删空且不在第一页时才回退一页重拉（边界场景才付整表请求的代价）。</p>
+ *
+ * @param pid 已结束的进程号
+ */
+function removeProcessRow(pid: number): void {
+  const before = rows.value.length;
+  rows.value = rows.value.filter(r => Number(r.pid) !== pid);
+  if (rows.value.length === before) return;
+  sectionTotal.value = Math.max(0, sectionTotal.value - 1);
+  if (pagedSection.value && page.value > 1 && rows.value.length === 0) {
+    page.value -= 1;
+    void loadSection();
   }
 }
 
@@ -612,10 +638,12 @@ async function confirmAction(msg: string): Promise<boolean> {
   }
 }
 
-/** 结束进程 */
+/** 结束进程：成功后局部移除该行，不做整表重拉 */
 async function onKillProcess(row: Record<string, any>): Promise<void> {
   if (!await confirmAction(`确定结束进程 ${row.name ?? ""}（PID ${row.pid}）？该操作不可恢复。`)) return;
-  await runAction(`kill-${row.pid}`, killProcess(Number(row.pid), actionHostId()));
+  const pid = Number(row.pid);
+  const ok = await runAction(`kill-${pid}`, killProcess(pid, actionHostId()), { skipReload: true });
+  if (ok) removeProcessRow(pid);
 }
 
 /** 重启进程（后端读取原命令行与工作目录后重新拉起） */
@@ -640,19 +668,21 @@ async function onKillProcessMany(rows: Record<string, any>[]): Promise<void> {
   const failed: string[] = [];
   try {
     for (const r of list) {
+      busyText.value = `结束中 ${ok + 1}/${list.length}…`;
       try {
         await killProcess(Number(r.pid), actionHostId());
         ok++;
+        removeProcessRow(Number(r.pid));
       } catch {
         failed.push(`${r.name ?? "?"}(${r.pid})`);
       }
     }
   } finally {
     busyRow.value = "";
+    busyText.value = "";
   }
   if (failed.length) message.warning(`已结束 ${ok} 个，失败 ${failed.length} 个：${failed.slice(0, 5).join("、")}`);
   else message.success(`已结束 ${ok} 个进程`);
-  await loadSection();
 }
 
 /**
@@ -1243,6 +1273,7 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             :total="sectionTotal"
             :truncated="sectionTruncated"
             :busy-key="busyRow"
+            :busy-text="busyText"
             @search="onSearch"
             @commit="onCommit"
             @page="changePage"

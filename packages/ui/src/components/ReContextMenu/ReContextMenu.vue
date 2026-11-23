@@ -27,7 +27,12 @@
           v-else-if="!item.children"
           v-show="item.visible !== false"
           class="re-ctx-item"
-          :class="{ 'is-danger': item.danger, 'is-disabled': item.disabled, 'is-checked': !!item.checked }"
+          :class="{
+            'is-danger': item.danger,
+            'is-disabled': item.disabled,
+            'is-checked': !!item.checked,
+            'is-kbd-active': isKbdActive(item),
+          }"
           @click="handleSelect(item)"
         >
           <span v-if="item.checked !== undefined" class="re-ctx-check">{{ item.checked ? "✓" : "" }}</span>
@@ -41,7 +46,11 @@
           v-else
           v-show="item.visible !== false"
           class="re-ctx-item has-sub"
-          :class="{ 'is-open': openSubKey === subKey(item, index), 'is-disabled': item.disabled }"
+          :class="{
+            'is-open': openSubKey === subKey(item, index),
+            'is-disabled': item.disabled,
+            'is-kbd-active': isKbdActive(item),
+          }"
           @click="toggleSub(item, index)"
           @mouseenter="openSub(item, index)"
         >
@@ -69,6 +78,7 @@
                   'is-danger': child.danger,
                   'is-disabled': child.disabled,
                   'is-checked': !!child.checked,
+                  'is-kbd-active': isKbdActive(child),
                 }"
                 @click.stop="handleSelect(child)"
               >
@@ -96,7 +106,7 @@
  * 通过 defineExpose 暴露 open(x, y) / close() 方法，
  * 父组件用 ref 调用 open 在指定坐标弹出菜单。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, reactive } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, reactive, watch } from "vue";
 import ReIcon from "../ReIcon";
 import type { ReContextMenuItem } from "./types";
 
@@ -156,6 +166,7 @@ function subKey(item: ReContextMenuItem, index: number): string {
  */
 function open(x: number, y: number): void {
   openSubKey.value = null;
+  kbdIndex.value = -1;
   subFlip.v = false;
   subFlip.h = false;
   ctxX.value = Math.max(8, x);
@@ -179,6 +190,7 @@ function open(x: number, y: number): void {
 function close(): void {
   visible.value = false;
   openSubKey.value = null;
+  kbdIndex.value = -1;
   subFlip.v = false;
   subFlip.h = false;
   emit("close");
@@ -296,11 +308,129 @@ function handleSelect(item: ReContextMenuItem): void {
   close();
 }
 
-/* ==================== 生命周期：ESC 关闭菜单 ==================== */
+/* ==================== 键盘导航（↑/↓ 移动 · Enter 确认 · → 展开子菜单 · ← 收起） ==================== */
 
-/** Esc 关闭当前菜单（与 ReTabs 页签右键菜单同口径）；菜单未开时不动作、不误发 close */
+/**
+ * 扁平化的可导航项：顶层项 + 已展开子菜单的子项。
+ *
+ * <p>分隔线 / 分组标题 / 说明行不可点，不进导航序列；隐藏项（visible=false）同样跳过。
+ * 子菜单只在展开时并入 —— 焦点走到分组项上按 → 才展开，展开后 ↓ 落到第一个子项。</p>
+ */
+interface KbdNavEntry {
+  item: ReContextMenuItem;
+  /** 顶层项在 visibleItems 里的下标（开子菜单要对齐模板的 subKey 口径） */
+  topIndex: number;
+  /** 所属顶层分组项；顶层项自身为 null */
+  parent: ReContextMenuItem | null;
+}
+
+const kbdEntries = computed<KbdNavEntry[]>(() => {
+  const list: KbdNavEntry[] = [];
+  visibleItems.value.forEach((item, topIndex) => {
+    if (item.separator || item.group || item.note) return;
+    list.push({ item, topIndex, parent: null });
+    if (item.children?.length && openSubKey.value === subKey(item, topIndex)) {
+      for (const child of item.children) {
+        if (child.separator || child.group || child.note || child.visible === false) continue;
+        list.push({ item: child, topIndex, parent: item });
+      }
+    }
+  });
+  return list;
+});
+
+/** 当前键盘焦点项下标（-1 = 未选中；菜单开合时复位） */
+const kbdIndex = ref(-1);
+
+// 序列变短（如鼠标划过又收起子菜单）时把焦点收回有效范围，避免指向已消失的项
+watch(kbdEntries, entries => {
+  if (kbdIndex.value >= entries.length) kbdIndex.value = entries.length - 1;
+});
+
+/** 高亮判定：按对象引用比对，模板三类条目（叶子 / 分组 / 子项）共用 */
+function isKbdActive(item: ReContextMenuItem): boolean {
+  return kbdIndex.value >= 0 && kbdEntries.value[kbdIndex.value]?.item === item;
+}
+
+/** 焦点项滚进可视范围（菜单贴边翻转后可能只有一部分在视口内） */
+function scrollKbdIntoView(): void {
+  void nextTick(() => {
+    const el = menuEl.value?.querySelector(".re-ctx-item.is-kbd-active") as HTMLElement | null;
+    el?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+/** 激活焦点项：分组项展开子菜单并把焦点移交第一个子项；叶子项走既有 select 流程 */
+function activateKbdEntry(entry: KbdNavEntry): void {
+  const { item, topIndex, parent } = entry;
+  if (item.disabled) return;
+  if (!parent && item.children?.length) {
+    openSub(item, topIndex);
+    void nextTick(() => {
+      const idx = kbdEntries.value.findIndex(e => e.parent === item);
+      if (idx >= 0) {
+        kbdIndex.value = idx;
+        scrollKbdIntoView();
+      }
+    });
+    return;
+  }
+  handleSelect(item);
+}
+
+/* ==================== 生命周期：键盘事件（Esc 关闭 + 方向键导航） ==================== */
+
+/**
+ * 键盘事件：菜单未开时只放行 Esc 判定、不消费任何键；开着时接管方向键与 Enter。
+ *
+ * <p>Esc 关闭当前菜单（与 ReTabs 页签右键菜单同口径）；↑/↓ 在可导航序列里循环移动
+ * 焦点并 preventDefault（避免页面滚动）；Enter 等价点击；→ 展开焦点项的子菜单、
+ * ← 从子菜单退回分组项。菜单开着时它盖着整屏，这些键不会再有别的作用域。</p>
+ */
 function onKeyDown(e: KeyboardEvent): void {
-  if (e.key === "Escape" && visible.value) close();
+  if (!visible.value) return;
+  if (e.key === "Escape") {
+    close();
+    return;
+  }
+  const entries = kbdEntries.value;
+  if (!entries.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const delta = e.key === "ArrowDown" ? 1 : -1;
+    kbdIndex.value =
+      kbdIndex.value < 0
+        ? delta === 1
+          ? 0
+          : entries.length - 1
+        : (kbdIndex.value + delta + entries.length) % entries.length;
+    scrollKbdIntoView();
+    return;
+  }
+  if (e.key === "Enter") {
+    if (kbdIndex.value >= 0) {
+      e.preventDefault();
+      activateKbdEntry(entries[kbdIndex.value]);
+    }
+    return;
+  }
+  if (e.key === "ArrowRight") {
+    const cur = kbdIndex.value >= 0 ? entries[kbdIndex.value] : null;
+    if (cur && !cur.parent && cur.item.children?.length) {
+      e.preventDefault();
+      activateKbdEntry(cur);
+    }
+    return;
+  }
+  if (e.key === "ArrowLeft") {
+    const cur = kbdIndex.value >= 0 ? entries[kbdIndex.value] : null;
+    if (cur?.parent) {
+      e.preventDefault();
+      const parentIdx = entries.findIndex(en => en.item === cur.parent);
+      leaveSub();
+      if (parentIdx >= 0) kbdIndex.value = parentIdx;
+    }
+  }
 }
 
 onMounted(() => {
@@ -397,6 +527,13 @@ defineExpose({ open, close });
 }
 .re-ctx-item:hover {
   background: var(--el-fill-color-light, #f3f4f6);
+  color: var(--el-color-primary, #409eff);
+}
+/* 键盘焦点项：与 hover 同底色，↑/↓ 选中项肉眼可辨；危险项保持红字只垫底色 */
+.re-ctx-item.is-kbd-active {
+  background: var(--el-fill-color-light, #f3f4f6);
+}
+.re-ctx-item.is-kbd-active:not(.is-danger) {
   color: var(--el-color-primary, #409eff);
 }
 .re-ctx-item.is-danger {

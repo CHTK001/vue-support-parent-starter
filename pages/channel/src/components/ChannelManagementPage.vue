@@ -1726,7 +1726,7 @@ const chatProbeToken = ref('')
 const chatProbeBusy = ref(false)
 /** 最近一次试对话的回答 */
 const chatProbeAnswer = ref('')
-/** 回答耗时（秒）：优先用后端统计的 elapsedMs */
+/** 回答耗时（秒）：发送中实时跳动，回答落地后优先用后端统计的 elapsedMs */
 const chatProbeElapsed = ref(0)
 /** 试对话失败原因；429 限流 / 鉴权失败 / 地址错误单独给友好提示 */
 const chatProbeError = ref('')
@@ -1736,6 +1736,75 @@ const chatProbeModel = ref('')
 const chatProbeBaseUrl = ref('')
 /** 回答已复制到剪贴板的短暂标记 */
 const chatProbeCopied = ref(false)
+/** 高级参数：系统提示词，随请求透传给上游 system 角色，仅本次请求生效、不落任何存储 */
+const chatProbeSystem = ref('')
+/** 高级参数折叠开关：默认收起，点开才出现系统提示词输入 */
+const chatProbeAdvancedOpen = ref(false)
+/** 在途试对话的中止句柄：点「取消」或切渠道时中断请求 */
+const chatProbeAbort = ref<AbortController | null>(null)
+/** 试对话会话序号：切渠道 / 重发都会自增，旧请求的迟到结果不再写回面板 */
+let chatProbeSeq = 0
+/** 发送中实时计时器句柄 */
+let chatProbeTimer: number | null = null
+
+/** 预设提示词：一键填充，免得每次现想验证语 */
+const CHAT_PROBE_PRESETS = [
+  { label: '打招呼', text: '你好，请用一句话介绍你自己' },
+  { label: '写首诗', text: '以「小雨」为题写一首五言绝句' },
+  { label: '算术题', text: '计算 17 × 23 等于多少？' },
+  { label: '中译英', text: '把「今天天气不错」翻译成英文' },
+]
+
+/** 套用预设提示词（直接覆盖当前输入，填完即可发送） */
+function applyChatProbePreset(text: string): void {
+  chatProbePrompt.value = text
+}
+
+/** 提示词框内 Ctrl/⌘ + Enter 直接发送（与聊天软件一致的肌肉记忆） */
+function onChatProbeKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault()
+    void runChatProbe()
+  }
+}
+
+/**
+ * 把试对话失败翻译成可操作的人话；上游原文附在后面便于定位。
+ *
+ * <p>后端把上游异常统一包成「渠道试对话失败：…」抛出，上游网关的报错细节
+ * （invalid key / insufficient quota / model not found 等）都在消息文本里，
+ * 这里按状态码与关键词分级映射，不吞原文。</p>
+ */
+function chatProbeErrorText(e: unknown): string {
+  const err = e as { message?: string; status?: number; code?: string; name?: string }
+  const raw = String(err?.message ?? e ?? '').trim() || '请求失败'
+  if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED' || /cancel|abort/i.test(raw)) {
+    return '已取消本次试对话'
+  }
+  const status = Number(err?.status)
+  if (status === 401 || /401|unauthorized|invalid.{0,12}key|incorrect api key/i.test(raw)) {
+    return '鉴权失败（401）：API Key 或令牌无效，请检查后重试'
+  }
+  if (status === 402 || /payment required|insufficient|余额不足|额度不足|quota exceeded/i.test(raw)) {
+    return `余额不足（402）：上游账户额度耗尽或未充值 —— ${raw}`
+  }
+  if (status === 403 || /403|forbidden/i.test(raw)) {
+    return '访问被拒（403）：该凭据无权访问此模型或网关'
+  }
+  if (status === 404 || /404|not found/i.test(raw)) {
+    return '上游不存在（404）：请检查接口地址与模型名'
+  }
+  if (status === 429 || /429|rate.?limit|限流|too many/i.test(raw)) {
+    return '触发上游限流：免费渠道有调用频率限制，请稍等片刻再试'
+  }
+  if (err?.code === 'ECONNABORTED' || /timed? ?out|timeout|超时/i.test(raw)) {
+    return `上游超时：网关长时间未返回回答 —— ${raw}`
+  }
+  if (/network|failed to fetch|econnrefused|socket|connection/i.test(raw)) {
+    return `网络错误：连不上上游或后端代理 —— ${raw}`
+  }
+  return raw
+}
 
 /** 当前渠道是不是免登录对话渠道（kind=CHAT，后端 ChatChannelProvider SPI） */
 const isChatChannel = computed(() => builtinKindOf(activeSummary()) === 'chat')
@@ -1750,10 +1819,18 @@ const isCustomEndpointChannel = computed(() => activeChannel.value === 'chat-cus
 const chatProbeTokenLabel = computed(() =>
   isCustomEndpointChannel.value ? 'API Key（Bearer，仅本次请求生效）' : '登录令牌（需要登录态的渠道才填）')
 
-/** 换渠道时清掉上一渠道的试对话输入与回答 */
+/** 换渠道时清掉上一渠道的试对话输入与回答；在途请求一并中止，回答不会落错面板 */
 function resetChatProbe(): void {
+  chatProbeSeq += 1
+  chatProbeAbort.value?.abort()
+  if (chatProbeTimer !== null) {
+    window.clearInterval(chatProbeTimer)
+    chatProbeTimer = null
+  }
+  chatProbeAbort.value = null
   chatProbePrompt.value = ''
   chatProbeToken.value = ''
+  chatProbeSystem.value = ''
   chatProbeAnswer.value = ''
   chatProbeElapsed.value = 0
   chatProbeError.value = ''
@@ -1767,27 +1844,36 @@ function resetChatProbe(): void {
  * 发一次试对话。
  *
  * <p>后端 {@code POST /api/channels/{channel}/chat} 同步返回完整回答；
- * 429 限流 / 401 鉴权失败 / 404 地址或模型错误给友好提示，其余错误原样展示，
- * 不做「对话成功」的假提示。</p>
+ * 常见失败（限流 / 鉴权 / 余额 / 地址 / 超时）映射成人话，其余原样展示，
+ * 不做「对话成功」的假提示。发送中实时计时，可点「取消」中止在途请求。</p>
  */
 async function runChatProbe(): Promise<void> {
   const prompt = chatProbePrompt.value.trim()
   if (!prompt || chatProbeBusy.value) return
   const channel = activeChannel.value
   if (!channel) return
+  const seq = ++chatProbeSeq
   chatProbeBusy.value = true
   chatProbeError.value = ''
   chatProbeAnswer.value = ''
   chatProbeElapsed.value = 0
   const startedAt = Date.now()
+  // 发送中实时计时：慢渠道不再黑盒干等
+  chatProbeTimer = window.setInterval(() => {
+    chatProbeElapsed.value = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+  }, 1000)
+  const controller = new AbortController()
+  chatProbeAbort.value = controller
   try {
     const res = await channelApi.chat(channel, {
       prompt,
+      ...(chatProbeSystem.value.trim() ? { system: chatProbeSystem.value.trim() } : {}),
       ...(chatProbeModel.value ? { model: chatProbeModel.value } : {}),
       ...(chatProbeToken.value.trim() ? { token: chatProbeToken.value.trim() } : {}),
       ...(isCustomEndpointChannel.value && chatProbeBaseUrl.value.trim()
         ? { baseUrl: chatProbeBaseUrl.value.trim() } : {}),
-    })
+    }, { signal: controller.signal })
+    if (seq !== chatProbeSeq) return
     const out = (res as any)?.data ?? res
     chatProbeAnswer.value = String(out?.answer ?? '')
     const elapsedMs = Number(out?.elapsedMs)
@@ -1795,22 +1881,24 @@ async function runChatProbe(): Promise<void> {
       ? Math.max(1, Math.round(elapsedMs / 1000))
       : Math.max(1, Math.round((Date.now() - startedAt) / 1000))
     if (!chatProbeAnswer.value) chatProbeError.value = '上游没有返回回答内容，请稍后再试'
-  } catch (e: any) {
-    const msg = e?.message ?? String(e)
-    if (/429|rate.?limit|限流|too many/i.test(msg)) {
-      chatProbeError.value = '触发上游限流：免费渠道有调用频率限制，请稍等片刻再试'
-    } else if (/401|unauthorized|invalid.{0,12}key|incorrect api key/i.test(msg)) {
-      chatProbeError.value = '鉴权失败（401）：API Key 或令牌无效，请检查后重试'
-    } else if (/403|forbidden/i.test(msg)) {
-      chatProbeError.value = '访问被拒（403）：该凭据无权访问此模型或网关'
-    } else if (/404|not found/i.test(msg)) {
-      chatProbeError.value = '上游不存在（404）：请检查接口地址与模型名'
-    } else {
-      chatProbeError.value = msg
-    }
+  } catch (e) {
+    if (seq !== chatProbeSeq) return
+    chatProbeError.value = chatProbeErrorText(e)
   } finally {
-    chatProbeBusy.value = false
+    if (seq === chatProbeSeq) {
+      if (chatProbeTimer !== null) {
+        window.clearInterval(chatProbeTimer)
+        chatProbeTimer = null
+      }
+      chatProbeAbort.value = null
+      chatProbeBusy.value = false
+    }
   }
+}
+
+/** 取消在途试对话：中止请求并停表，回答区保持为空 */
+function cancelChatProbe(): void {
+  chatProbeAbort.value?.abort()
 }
 
 /** 把回答复制到剪贴板（非安全上下文等场景静默失败，不打断阅读） */
@@ -6094,7 +6182,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                 <div class="chm-panel__sect-title">
                   <el-icon aria-hidden="true"><ChatDotRoundIcon /></el-icon>
                   试对话
-                  <span class="chm-img__tip">写一句话，点「发送」，验证渠道连通</span>
+                  <span class="chm-img__tip">写一句话，点「发送」或 Ctrl+Enter，验证渠道连通</span>
                 </div>
                 <!-- 自定义提供商：网关地址由使用方自备，随本次请求生效、不落库 -->
                 <label v-if="isCustomEndpointChannel" class="chm-img__field">
@@ -6105,6 +6193,19 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     placeholder="留空使用 https://api.openai.com/v1"
                   />
                 </label>
+                <!-- 快速验证：一键填充预设提示词，免得每次现想验证语 -->
+                <div class="chm-chatprobe__presets">
+                  <span class="chm-img__label">快速验证</span>
+                  <button
+                    v-for="p in CHAT_PROBE_PRESETS"
+                    :key="p.label"
+                    type="button"
+                    class="chm-chatprobe__chip"
+                    @click="applyChatProbePreset(p.text)"
+                  >
+                    {{ p.label }}
+                  </button>
+                </div>
                 <label class="chm-img__field">
                   <span class="chm-img__label">提示词</span>
                   <el-input
@@ -6112,9 +6213,30 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     type="textarea"
                     :rows="2"
                     resize="vertical"
-                    placeholder="例如：用一句话介绍你自己"
+                    placeholder="例如：用一句话介绍你自己（Ctrl+Enter 发送）"
+                    @keydown="onChatProbeKeydown"
                   />
                 </label>
+                <!-- 高级参数：默认收起，需要约束回答风格时才展开 -->
+                <div class="chm-chatprobe__advanced">
+                  <button
+                    type="button"
+                    class="chm-models__op"
+                    @click="chatProbeAdvancedOpen = !chatProbeAdvancedOpen"
+                  >
+                    高级参数 {{ chatProbeAdvancedOpen ? '收起 ▴' : '展开 ▾' }}
+                  </button>
+                  <label v-show="chatProbeAdvancedOpen" class="chm-img__field">
+                    <span class="chm-img__label">系统提示词（约束回答的角色与风格，仅本次请求生效）</span>
+                    <el-input
+                      v-model="chatProbeSystem"
+                      type="textarea"
+                      :rows="2"
+                      resize="vertical"
+                      placeholder="可留空。例如：你是一名严谨的技术顾问，回答尽量简短"
+                    />
+                  </label>
+                </div>
                 <div class="chm-img__row">
                   <label v-if="chatProbeModelOptions.length" class="chm-img__field is-inline">
                     <span class="chm-img__label">模型</span>
@@ -6148,7 +6270,11 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     :disabled="!chatProbePrompt.trim() || chatProbeBusy"
                     @click="runChatProbe()"
                   >
-                    {{ chatProbeBusy ? '发送中…' : '发送' }}
+                    {{ chatProbeBusy ? `发送中 ${chatProbeElapsed}s` : '发送' }}
+                  </el-button>
+                  <!-- 发送中才出现的取消：中止在途请求，慢渠道不必干等 -->
+                  <el-button v-if="chatProbeBusy" class="chm-img__run" @click="cancelChatProbe()">
+                    取消
                   </el-button>
                 </div>
                 <p v-if="chatProbeError" class="chm-img__error">{{ chatProbeError }}</p>
@@ -7965,6 +8091,36 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
   color: var(--text-primary, #0f172a);
   white-space: pre-wrap;
   word-break: break-word;
+}
+/* 快速验证 chips：轻量圆角按钮排，点一下把预设提示词填进输入框 */
+.chm-chatprobe__presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.chm-chatprobe__chip {
+  border: 1px solid var(--border-default, #e2e9f3);
+  background: var(--bg-container, #fff);
+  color: var(--text-regular, #475569);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.chm-chatprobe__chip:hover {
+  border-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary, #409eff);
+}
+/* 高级参数：默认收起的一小块，展开后只多一个系统提示词输入 */
+.chm-chatprobe__advanced {
+  margin-bottom: 10px;
+}
+.chm-chatprobe__advanced .chm-img__field {
+  margin-top: 8px;
 }
 .chm-models {
   display: flex;

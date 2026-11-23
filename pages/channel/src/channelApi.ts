@@ -667,15 +667,23 @@ export const channelApi = {
    *
    * 每次调用后端新建客户端、结束即关闭，不产生凭据与会话。
    * `token`（登录态渠道）与 `baseUrl`（仅 chat-custom 自定义网关）都只随本次请求生效。
+   * `options.signal` 透传给 axios：发送中点「取消」即中止在途请求。
    */
-  chat: (channel: string, body: { prompt: string; model?: string; system?: string; token?: string; baseUrl?: string }) =>
-    unwrapPayload<{
+  chat: (
+    channel: string,
+    body: { prompt: string; model?: string; system?: string; token?: string; baseUrl?: string },
+    options?: { signal?: AbortSignal },
+  ) => {
+    let request = apiHttp.post(`/api/channels/${channel}/chat`).data(body)
+    if (options?.signal) request = request.signal(options.signal)
+    return unwrapPayload<{
       ok: boolean
       channel: string
       model?: string | null
       answer: string
       elapsedMs?: number
-    }>(apiHttp.post(`/api/channels/${channel}/chat`).data(body)),
+    }>(request)
+  },
   /**
    * GET /api/channels/{channel}/image-models —— 文生图渠道的可选模型。
    */

@@ -41,10 +41,13 @@
       </div>
     </div>
 
-    <!-- 操作行 -->
+    <!-- 操作行（「上传文件夹」必须位于「上传」之前：浏览器探针按 .we-action:has-text("上传") 取最后一个） -->
     <div class="we-actions">
       <button class="we-action" @click="openMkdir">
         <el-icon><FolderAdd /></el-icon><span>新建文件夹</span>
+      </button>
+      <button class="we-action" @click="pickFolder">
+        <el-icon><FolderOpened /></el-icon><span>上传文件夹</span>
       </button>
       <button class="we-action" @click="pickFiles">
         <el-icon><Upload /></el-icon><span>上传</span>
@@ -52,12 +55,35 @@
       <button class="we-action" @click="load">
         <el-icon><Refresh /></el-icon><span>刷新</span>
       </button>
+      <button class="we-action" @click="openUsage">
+        <el-icon><PieChart /></el-icon><span>占用分析</span>
+      </button>
+      <template v-if="selectedSet.size">
+        <button class="we-action" @click="batchDelete">
+          <el-icon><Delete /></el-icon><span>批量删除</span>
+        </button>
+        <button class="we-action" @click="batchDownload">
+          <el-icon><Download /></el-icon><span>批量下载</span>
+        </button>
+        <button v-if="selectedSet.size > 1" class="we-action" @click="batchMove">
+          <el-icon><Position /></el-icon><span>批量移动</span>
+        </button>
+      </template>
       <input
         ref="fileInput"
         type="file"
         multiple
         class="we-file-input"
         @change="onFilePicked"
+      />
+      <input
+        ref="dirInput"
+        type="file"
+        multiple
+        webkitdirectory
+        directory
+        class="we-file-input"
+        @change="onDirPicked"
       />
     </div>
 

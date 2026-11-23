@@ -39,6 +39,8 @@ interface Props {
   truncated?: boolean;
   /** 正在执行动作的行键（restart-<pid> / kill-<pid>），用于禁用按钮 */
   busyKey?: string;
+  /** 批量动作进行中的进度文案（如「结束中 3/12…」），驱动进度横幅与按钮禁用 */
+  busyText?: string;
   /** 目标主机 ID，用于拉取线程/子进程 */
   hostId?: number;
 }
@@ -53,6 +55,7 @@ const props = withDefaults(defineProps<Props>(), {
   total: 0,
   truncated: false,
   busyKey: "",
+  busyText: "",
   hostId: undefined as number | undefined,
 });
 
@@ -266,6 +269,13 @@ function rowToneClass(p: ProcView): string {
   return p.tone ? `t-${p.tone}` : "";
 }
 
+/** 行级动作反馈：单行动作按 pid 精确匹配（kill-<pid>/restart-<pid>），命中即整行降透明度并挂「结束中…」胶囊 */
+function busyLabelOf(p: ProcView): string {
+  if (props.busyKey === `kill-${p.pid}`) return "结束中…";
+  if (props.busyKey === `restart-${p.pid}`) return "重启中…";
+  return "";
+}
+
 /** 状态展示文本：空状态说明该通道没有这一列（Windows），不显示成异常 */
 function stateLabelOf(row: Record<string, any> | null | undefined): string {
   const s = String(row?.state ?? "").trim();
@@ -425,13 +435,14 @@ const ctxItems = computed<CtxItem[]>(() => {
     {
       label: "重启进程",
       icon: "RefreshRight",
-      disabled: !row || !canRestart(row),
+      disabled: !row || !canRestart(row) || !!props.busyKey || !!props.busyText,
       action: () => rowCommand("restart"),
     },
     {
       label: multi ? `结束所选 ${n} 个进程` : "结束进程",
       icon: "CircleClose",
       danger: true,
+      disabled: !!props.busyKey || !!props.busyText,
       action: () => rowCommand("kill"),
     },
     { label: "", action: () => undefined },
@@ -592,19 +603,24 @@ onBeforeUnmount(() => {
         <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--el-color-warning-light-7, #f8d49a)"></i>负载偏高</span>
       </div>
 
+      <!-- 动作进度横幅：批量结束会逐条移除行并清空选择，进度必须挂在选择之外才不会中途消失 -->
+      <div v-if="busyText" class="proc-busy-banner" role="status">
+        <span class="proc-busy-banner__spin" aria-hidden="true"></span>{{ busyText }}
+      </div>
+
       <!-- 批量条：有选择时才出现，动作与右键菜单同源（都最终落到同一个 emit） -->
       <div v-if="selected.size" class="proc-batch">
         <span class="proc-batch__n">已选 <b class="pf-mono">{{ selected.size }}</b> 个</span>
         <button
           type="button"
           class="pf-btn"
-          :disabled="!!busyKey"
+          :disabled="!!busyKey || !!busyText"
           @click="emit('restart-many', selectedRows)"
         >重启所选</button>
         <button
           type="button"
           class="pf-btn is-bad"
-          :disabled="!!busyKey"
+          :disabled="!!busyKey || !!busyText"
           @click="emit('kill-many', selectedRows)"
         >结束所选</button>
         <span class="proc-batch__spacer"></span>
@@ -614,7 +630,7 @@ onBeforeUnmount(() => {
       <div
         v-for="p in view"
         :key="p.pid"
-        :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid) }]"
+        :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid), busy: !!busyLabelOf(p) }]"
         @contextmenu.prevent.stop="onRowContextMenu($event, p)"
       >
         <el-popover
@@ -645,6 +661,7 @@ onBeforeUnmount(() => {
               <span class="proc-name-cell">
                 <span class="proc-name pf-mono pf-ellipsis">{{ p.raw.name || "—" }}</span>
                 <span v-if="isZombie(p.raw)" class="proc-zombie pf-pill t-bad" title="进程已退出，仅剩进程表项等待父进程回收">僵尸</span>
+                <span v-if="busyLabelOf(p)" class="proc-busy pf-pill">{{ busyLabelOf(p) }}</span>
               </span>
 
               <span class="proc-bar-wrap">
@@ -740,13 +757,13 @@ onBeforeUnmount(() => {
           <div class="pf-actions proc-acts">
             <button
               class="pf-btn"
-              :disabled="!canRestart(p.raw) || busyKey === `restart-${p.pid}`"
+              :disabled="!canRestart(p.raw) || busyKey === `restart-${p.pid}` || !!busyText"
               :title="canRestart(p.raw) ? '' : '该进程读不到命令行，无法按原样重启'"
               @click="emit('restart', p.raw)"
             >{{ busyKey === `restart-${p.pid}` ? "重启中…" : "重启进程" }}</button>
             <button
               class="pf-btn is-bad"
-              :disabled="p.pid <= 0 || busyKey === `kill-${p.pid}`"
+              :disabled="p.pid <= 0 || busyKey === `kill-${p.pid}` || !!busyText"
               @click="emit('kill', p.raw)"
             >{{ busyKey === `kill-${p.pid}` ? "结束中…" : "结束进程" }}</button>
           </div>
@@ -897,6 +914,41 @@ onBeforeUnmount(() => {
 }
 .proc-row.open {
   background: var(--el-color-primary-light-9, #f6f4ff);
+}
+/* ===== 动作执行中：整行降透明度 + 名称旁「结束中…」胶囊 + 批量进度横幅 ===== */
+.proc-row.busy .proc-main {
+  opacity: 0.6;
+}
+.proc-busy {
+  margin-left: 6px;
+  background: var(--el-fill-color-dark, #e9e9eb);
+  color: var(--el-text-color-secondary, #5c6270);
+}
+.proc-busy-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 4px 0;
+  border-radius: 7px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-regular, #4e5160);
+  font-size: 12.5px;
+}
+.proc-busy-banner__spin {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--el-color-info-light-5, #b1b3b8);
+  border-top-color: var(--el-color-primary, #5a4bd9);
+  animation: proc-busy-spin 0.8s linear infinite;
+}
+@keyframes proc-busy-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proc-busy-banner__spin { animation: none; }
 }
 /* ===== 行背景着色：僵尸（黑底白字）/ 无主（粉底黑字）/ 高负载（浅红）/ 偏高（浅黄） ===== */
 .proc-row.t-bad {

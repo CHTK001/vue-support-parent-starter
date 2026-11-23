@@ -172,10 +172,11 @@ export const fetchProcesses = (params?: { keyword?: string; sortBy?: string; sor
     .query(params ?? {})
     .then(r => unwrap<{ list: ProcessInfo[]; total: number }>(r));
 
-/** 关闭进程 */
+/** 关闭进程（后端 taskkill 最长 25s 还有回查，超时上限与重启对齐为 60s，避免全局 30s 先到误报失败） */
 export const killProcess = (pid: number, hostId?: number) =>
   http()
     .post(`/ms/system/process/${pid}/kill${hostId ? `?hostId=${hostId}` : ""}`)
+    .timeout(60_000)
     .then(r => unwrap<string>(r));
 
 /** 获取进程子进程 */

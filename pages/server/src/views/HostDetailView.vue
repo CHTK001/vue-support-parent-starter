@@ -1107,21 +1107,53 @@ function changeProfilePage(delta: number): void {
 
 /** 正在执行动作的行键（同一时刻只允许一个远端写操作） */
 const profileBusyRow = ref("");
+/** 批量动作进行中的进度文案（如「结束中 3/12…」），透传给进程分区做横幅反馈 */
+const profileBusyText = ref("");
 /** 环境变量新增弹窗 */
 const profileEnvDialog = ref(false);
 const profileEnvForm = ref<{ name: string; value: string }>({ name: "", value: "" });
-/** 执行一次远端写操作：成功回显后端文案并重拉分区；失败由传输层统一提示 */
-async function runProfileAction(key: string, task: Promise<string>): Promise<boolean> {
+/**
+ * 执行一次远端写操作：成功回显后端文案并重拉分区；失败由传输层统一提示。
+ *
+ * @param key   行键，用于 loading
+ * @param task  后端调用
+ * @param opts  skipReload: true 时跳过整表重拉（调用方自行做局部收尾，如进程结束后的移除行）
+ * @returns 是否成功
+ */
+async function runProfileAction(
+  key: string,
+  task: Promise<string>,
+  opts?: { skipReload?: boolean },
+): Promise<boolean> {
   profileBusyRow.value = key;
   try {
     const msg = await task;
     message.success(String(msg || "操作已完成"));
-    await loadProfileSection();
+    if (!opts?.skipReload) await loadProfileSection();
     return true;
   } catch {
     return false;
   } finally {
     profileBusyRow.value = "";
+  }
+}
+
+/**
+ * 从当前页局部移除一行进程并修正总数，替代 ~40s 的整表重拉。
+ *
+ * <p>进程被结束后不会再出现在列表里，直接移除即与后端真相一致；
+ * 仅当当前页被删空且不在第一页时才回退一页重拉（边界场景才付整表请求的代价）。</p>
+ *
+ * @param pid 已结束的进程号
+ */
+function removeProcessRow(pid: number): void {
+  const before = profileRows.value.length;
+  profileRows.value = profileRows.value.filter(r => Number(r.pid) !== pid);
+  if (profileRows.value.length === before) return;
+  profileTotal.value = Math.max(0, profileTotal.value - 1);
+  if (profilePaged.value && profilePage.value > 1 && profileRows.value.length === 0) {
+    profilePage.value -= 1;
+    void loadProfileSection();
   }
 }
 /** 破坏性动作前确认，取消返回 false */
@@ -1198,10 +1230,12 @@ async function copyText(text: string, label: string): Promise<void> {
   else message.warning("复制失败，请手动选择文本");
 }
 
-/** 结束进程（ProfileProcesses @kill） */
+/** 结束进程（ProfileProcesses @kill）：成功后局部移除该行，不做整表重拉 */
 async function onProfileKill(row: Record<string, any>): Promise<void> {
   if (!await confirmProfileAction(`确定结束进程 ${row.name ?? ""}（PID ${row.pid}）？该操作不可恢复。`)) return;
-  await runProfileAction(`kill-${row.pid}`, killProcess(Number(row.pid), hostId.value));
+  const pid = Number(row.pid);
+  const ok = await runProfileAction(`kill-${pid}`, killProcess(pid, hostId.value), { skipReload: true });
+  if (ok) removeProcessRow(pid);
 }
 
 /** 重启进程（ProfileProcesses @restart） */
@@ -1224,19 +1258,26 @@ async function onProfileKillMany(rows: Record<string, any>[]): Promise<void> {
   const names = list.slice(0, 3).map(r => `${r.name ?? "?"}(${r.pid})`).join("、");
   const more = list.length > 3 ? ` 等 ${list.length} 个` : "";
   if (!await confirmProfileAction(`确定结束 ${list.length} 个进程？${names}${more}。该操作不可恢复。`)) return;
+  profileBusyRow.value = "kill-many";
   let ok = 0;
   const failed: string[] = [];
-  for (const r of list) {
-    try {
-      await killProcess(Number(r.pid), hostId.value);
-      ok++;
-    } catch {
-      failed.push(`${r.name ?? "?"}(${r.pid})`);
+  try {
+    for (const r of list) {
+      profileBusyText.value = `结束中 ${ok + 1}/${list.length}…`;
+      try {
+        await killProcess(Number(r.pid), hostId.value);
+        ok++;
+        removeProcessRow(Number(r.pid));
+      } catch {
+        failed.push(`${r.name ?? "?"}(${r.pid})`);
+      }
     }
+  } finally {
+    profileBusyRow.value = "";
+    profileBusyText.value = "";
   }
   if (failed.length) message.warning(`已结束 ${ok} 个，失败 ${failed.length} 个：${failed.slice(0, 5).join("、")}`);
   else message.success(`已结束 ${ok} 个进程`);
-  await loadProfileSection();
 }
 
 /**
@@ -1701,6 +1742,7 @@ function onProfileCommit(kw: string): void {
           :total="profileTotal"
           :truncated="profileTruncated"
           :busy-key="profileBusyRow"
+          :busy-text="profileBusyText"
           @search="onProfileSearch"
           @commit="onProfileCommit"
           @page="changeProfilePage"

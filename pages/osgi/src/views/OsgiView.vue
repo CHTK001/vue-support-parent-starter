@@ -19,7 +19,7 @@
 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ElInput, ElOption, ElSelect, ElSwitch, ElTooltip } from "element-plus";
+import { ElDrawer, ElInput, ElOption, ElSelect, ElSwitch, ElTooltip } from "element-plus";
 import {
   Delete,
   Download,
@@ -37,14 +37,19 @@ import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
 import {
   OsgiError,
+  batchStartBundles,
+  batchStopBundles,
+  batchUninstallBundles,
   deleteJar,
   downloadBundle,
+  getBundleDetail,
   getSnapshot,
   installBundle,
   listBundles,
   listJars,
   listServices,
   listStats,
+  refreshFramework,
   startBundle,
   stopBundle,
   uninstallBundle,
@@ -52,6 +57,7 @@ import {
 } from "../api/osgiApi";
 import type {
   OsgiBundle,
+  OsgiBundleDetail,
   OsgiJar,
   OsgiLogEntry,
   OsgiService,
@@ -135,9 +141,6 @@ const traySearch = computed({
     filters.traySearch = value;
   },
 });
-/** 车辆段抽屉是否拉出 */
-const drawerOpen = ref(false);
-
 /** 框架统计（遥测读数） */
 const stats = ref<OsgiStats | null>(null);
 /** 容器侧桥接快照（遥测读数） */
@@ -169,12 +172,14 @@ const sortKey = computed({
     filters.sortKey = value;
   },
 });
-/** 模块点击定位后临时高亮的行符号名 */
-const highlightName = ref("");
-/** 悬停联动的符号名：轨道天体与 1U 模块互相点亮 */
-const hoverName = ref("");
-/** 当前展开详情的模块符号名 */
-const detailName = ref("");
+/** 详情抽屉：当前查看的模块符号名 */
+const inspectName = ref("");
+/** 详情抽屉是否打开 */
+const inspectOpen = ref(false);
+/** 详情读取中 */
+const inspectLoading = ref(false);
+/** bundle 详情（基本信息 + Manifest 头 + 已注册服务类型） */
+const inspectDetail = ref<OsgiBundleDetail | null>(null);
 /** 拖拽悬停于上传坞时点亮（通电反馈） */
 const dockHot = ref(false);
 
@@ -197,8 +202,6 @@ const logs = ref<OsgiLogEntry[]>([]);
 const LOG_LIMIT = 200;
 /** 是否已接入 socket 通道（接入前日志区显示提示，避免误以为是后端没推） */
 const logChannelReady = ref(false);
-/** 最近一帧 socket 原始载荷，用于展示载荷形状 */
-const lastFrame = ref<{ module: string; event: string; dataId: string; timestamp: string } | null>(null);
 /** 日志滚动容器 */
 const logBox = ref<HTMLElement | null>(null);
 /** 只保留失败与警告 */
@@ -268,11 +271,16 @@ const rejectedText = computed(() => {
   return rejected && Object.keys(rejected).length ? JSON.stringify(rejected, null, 2) : "{}";
 });
 
-/** 测控带上显示的最近若干条（倒序，最新在最下） */
-const tapeTicks = computed(() => logs.value.slice(-7).reverse());
-
-/** 运行中的 bundle 数（总览口径：按 state 统计全部 bundle） */
-const activeCount = computed(() => rows.value.filter(row => row.state === "ACTIVE").length);
+/** 自动刷新档位（秒），配合 autoRefresh 开关使用 */
+const refreshInterval = ref(30);
+/** 自动刷新档位选项 */
+const REFRESH_OPTIONS = [15, 30, 60];
+/** 最近一次完成刷新的时间（毫秒），0 = 尚未刷新 */
+const lastRefreshAt = ref(0);
+/** 页面是否处于后台（visibilitychange），后台时暂停自动刷新轮询 */
+const pageHidden = ref(document.visibilityState === "hidden");
+/** 框架 Refresh 执行中 */
+const refreshing = ref(false);
 
 /** 框架系统 bundle（bundleId === 0）：不可停止/卸载/升级，界面上只展示 */
 const framework = computed(() => rows.value.find(row => row.bundleId === 0));
@@ -455,78 +463,6 @@ function jarFlag(jar: OsgiJar): { text: string; tone: "warning" | "danger" | "in
   return null;
 }
 
-/** 轨道总览天体 */
-interface OrbitBody {
-  row: OsgiBundle;
-  ring: "inner" | "mid" | "outer";
-  x: number;
-  y: number;
-  /** 该环天体过多时缩小半径，避免相互重叠 */
-  small: boolean;
-}
-
-/**
- * 轨道总览布点：运行中在内环、启动/解析在中环、其余在外缘；
- * 每条环上按序号均匀铺开角度，坐标为面板百分比。
- */
-const orbitBodies = computed<OrbitBody[]>(() => {
-  const groups: Record<OrbitBody["ring"], OsgiBundle[]> = { inner: [], mid: [], outer: [] };
-  for (const row of rows.value) {
-    if (row.state === "ACTIVE") {
-      groups.inner.push(row);
-    } else if (row.state === "STARTING" || row.state === "RESOLVED") {
-      groups.mid.push(row);
-    } else {
-      groups.outer.push(row);
-    }
-  }
-  const radii: Record<OrbitBody["ring"], number> = { inner: 23, mid: 36, outer: 48 };
-  const bodies: OrbitBody[] = [];
-  (Object.keys(groups) as Array<OrbitBody["ring"]>).forEach(ring => {
-    const list = groups[ring];
-    list.forEach((row, index) => {
-      const angle = (index / list.length) * Math.PI * 2 - Math.PI / 2;
-      bodies.push({
-        row,
-        ring,
-        x: 50 + radii[ring] * Math.cos(angle),
-        y: 50 + radii[ring] * Math.sin(angle),
-        small: list.length > 12,
-      });
-    });
-  });
-  return bodies;
-});
-
-/** 轨道图例计数，与 orbitBodies 的分层口径一致 */
-const orbitLegend = computed(() => [
-  { key: "inner", label: "运行中", count: activeCount.value },
-  {
-    key: "mid",
-    label: "启动/解析",
-    count: rows.value.filter(row => row.state === "STARTING" || row.state === "RESOLVED").length,
-  },
-  {
-    key: "outer",
-    label: "待命/外缘",
-    count: rows.value.filter(row => !["ACTIVE", "STARTING", "RESOLVED"].includes(row.state)).length,
-  },
-]);
-
-/** 状态颜色图例：只展示当前出现过的状态（与轨道天体 / 状态徽章同一套配色） */
-const stateLegend = computed(() =>
-  [
-    { key: "active", label: "运行中" },
-    { key: "starting", label: "启动中" },
-    { key: "resolved", label: "已解析" },
-    { key: "stopping", label: "停止中" },
-    { key: "installed", label: "已安装" },
-    { key: "uninstalled", label: "已卸载" },
-  ]
-    .map(item => ({ ...item, count: rows.value.filter(row => row.state === item.key.toUpperCase()).length }))
-    .filter(item => item.count > 0),
-);
-
 /**
  * 服务登记视图：标注每条服务是否为「同类型中 ranking 最高」的当前生效项。
  *
@@ -639,37 +575,6 @@ function stateLevel(state: string): number {
 }
 
 /**
- * LED 电平灯条分段样式：底部起点亮，高段用警示色。
- *
- * @param state OSGi bundle 状态
- * @param index 分段序号（1 起，自下而上）
- * @return 样式类名，未点亮返回空串
- */
-function ladderClass(state: string, index: number): string {
-  const level = stateLevel(state);
-  if (index > level) {
-    return "";
-  }
-  if (index >= 8) {
-    return "max";
-  }
-  if (index >= 6) {
-    return "hot";
-  }
-  return "on";
-}
-
-/**
- * 模块槽位号：两位补零，与 bundleId 一一对应（1U 起算）。
- *
- * @param id bundleId
- * @return 展示文本
- */
-function chNo(id: number): string {
-  return String(id).padStart(2, "0");
-}
-
-/**
  * 状态中文名，未知状态原样返回。
  *
  * @param state OSGi bundle 状态
@@ -724,35 +629,6 @@ function errText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * 把名称按当前搜索词切分为命中 / 未命中片段，供芯片名高亮。
- *
- * @param name 原始名称
- * @return 片段序列（保持原名称顺序）
- */
-function namePieces(name: string): Array<{ text: string; hit: boolean }> {
-  const kw = searchText.value.trim().toLowerCase();
-  if (!kw) {
-    return [{ text: name, hit: false }];
-  }
-  const lower = name.toLowerCase();
-  const pieces: Array<{ text: string; hit: boolean }> = [];
-  let cursor = 0;
-  while (cursor < name.length) {
-    const hit = lower.indexOf(kw, cursor);
-    if (hit === -1) {
-      pieces.push({ text: name.slice(cursor), hit: false });
-      break;
-    }
-    if (hit > cursor) {
-      pieces.push({ text: name.slice(cursor, hit), hit: false });
-    }
-    pieces.push({ text: name.slice(hit, hit + kw.length), hit: true });
-    cursor = hit + kw.length;
-  }
-  return pieces;
-}
-
 /** 清空搜索与状态筛选（空态引导用） */
 function clearFilters(): void {
   searchInput.value = "";
@@ -761,12 +637,46 @@ function clearFilters(): void {
 }
 
 /**
- * 展开 / 收起模块详情（jar 来源、大小、修改时间）。
+ * 打开模块详情抽屉（基本信息 + 已注册服务 + Manifest 头）。
  *
- * @param row bundle
+ * @param row bundle 行
  */
-function toggleDetail(row: OsgiBundle): void {
-  detailName.value = detailName.value === row.symbolicName ? "" : row.symbolicName;
+function openInspect(row: OsgiBundle): void {
+  inspectName.value = row.symbolicName;
+  inspectOpen.value = true;
+  void loadInspect(row.symbolicName);
+}
+
+/**
+ * 拉取 bundle 详情；失败时保留抽屉并提示原因，不静默吞错。
+ *
+ * @param symbolicName bundle 符号名
+ */
+async function loadInspect(symbolicName: string): Promise<void> {
+  inspectLoading.value = true;
+  inspectDetail.value = null;
+  try {
+    inspectDetail.value = (await getBundleDetail(symbolicName)) ?? null;
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    inspectLoading.value = false;
+  }
+}
+
+/** 详情抽屉的 Manifest 头条目（保持后端返回顺序） */
+const inspectHeaders = computed(() => Object.entries(inspectDetail.value?.headers ?? {}));
+
+/** 详情抽屉的已注册服务类型清单 */
+const inspectServiceTypes = computed(() => inspectDetail.value?.registeredServiceTypes ?? []);
+
+/** 详情抽屉对应的部署 jar（不在部署目录时为 undefined） */
+const inspectJar = computed(() => (inspectName.value ? jarOf(inspectName.value) : undefined));
+
+/** 详情抽屉关闭后清空状态，避免下次打开闪现上一次的内容 */
+function onInspectClosed(): void {
+  inspectDetail.value = null;
+  inspectName.value = "";
 }
 
 /**
@@ -837,10 +747,61 @@ async function loadMetrics(): Promise<void> {
   }
 }
 
+/** reloadAll 请求序号：连发 / 并发刷新时只让最新一次写「最近刷新时间」 */
+let reloadSeq = 0;
+
 /** 刷新全部数据：变更操作后调用，避免「卸载了但车辆段还显示在框架中」 */
 async function reloadAll(): Promise<void> {
+  const seq = ++reloadSeq;
   await Promise.all([reload(), reloadJars()]);
+  if (seq !== reloadSeq) {
+    return; // 期间又发起了更新的刷新，本次不再重复拉低频遥测
+  }
   await loadMetrics();
+  lastRefreshAt.value = Date.now();
+}
+
+/** 轻量刷新：只刷易变的模块与 jar 清单（自动刷新降频轮次用） */
+async function refreshFast(): Promise<void> {
+  await Promise.all([reload(), reloadJars()]);
+  lastRefreshAt.value = Date.now();
+}
+
+/**
+ * 框架 Refresh：重新解析全部 bundle 的装配关系（热更新 / 卸载后收尾用）。
+ *
+ * <p>等待后端刷新完成事件（最长 30 秒）后再整体刷新页面数据；
+ * completed=false 说明限时内未收敛，如实提示，不假装成功。</p>
+ */
+async function onRefreshFramework(): Promise<void> {
+  if (refreshing.value) {
+    return;
+  }
+  try {
+    await message.confirm(
+      "框架 Refresh 会重新解析全部 bundle 的依赖与类空间，期间框架内服务可能短暂抖动。确认执行？",
+      "框架 Refresh",
+      "刷新",
+      "取消",
+      "warning",
+    );
+  } catch {
+    return;
+  }
+  refreshing.value = true;
+  try {
+    const result = await refreshFramework(true);
+    if (result?.completed === false) {
+      msgError(result.note || "框架刷新未在 30 秒内完成，请稍后观察框架状态");
+    } else {
+      msgSuccess("框架刷新完成");
+    }
+    await reloadAll();
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    refreshing.value = false;
+  }
 }
 
 /**
@@ -948,15 +909,6 @@ function bindLogChannel(): void {
   }
   logChannelReady.value = true;
   unsubscribeLog = socket.subscribe("osgi", "operation-log", (msg: unknown) => {
-    const frame = msg as Record<string, unknown> | null;
-    if (frame && typeof frame === "object") {
-      lastFrame.value = {
-        module: typeof frame.module === "string" ? frame.module : "osgi",
-        event: typeof frame.event === "string" ? frame.event : "",
-        dataId: typeof frame.dataId === "string" ? frame.dataId : "",
-        timestamp: typeof frame.timestamp === "string" ? frame.timestamp : "",
-      };
-    }
     const entry = toLogEntry(msg);
     if (entry) {
       appendLog(entry);
@@ -1252,9 +1204,10 @@ function clearPicks(): void {
 /**
  * 批量执行启停 / 卸载。
  *
- * <p>后端只有单插件接口，这里按勾选顺序逐个调用；任一失败不中断其余，
- * 最后汇总成功 / 失败并整体刷新一次。批量卸载不可逆，与单体卸载一样必须
- * 二次确认；确认文案把影响范围（个数与后果）写全。</p>
+ * <p>调用后端批量端点一次提交：服务端按序逐项执行并返回逐项结果，前端只做
+ * 汇总提示与一次整体刷新。相比逐个调用单插件接口，网络往返从 N 次收敛为 1 次，
+ * 也消除了「逐项执行间隙里清单已变化」的竞态窗口。批量卸载不可逆，与单体
+ * 卸载一样必须二次确认；确认文案把影响范围（个数与后果）写全。</p>
  *
  * @param kind 操作类型
  */
@@ -1279,66 +1232,26 @@ async function runBatch(kind: "start" | "stop" | "uninstall"): Promise<void> {
   }
   batchRunning.value = true;
   names.forEach(beginBusy);
-  const failed: string[] = [];
-  let ok = 0;
   try {
-    for (const name of names) {
-      try {
-        if (kind === "start") {
-          await startBundle(name);
-        } else if (kind === "stop") {
-          await stopBundle(name);
-        } else {
-          await uninstallBundle(name);
-        }
-        ok += 1;
-      } catch (error) {
-        failed.push(`${name}（${errText(error)}）`);
-      }
-    }
+    const submit =
+      kind === "start" ? batchStartBundles : kind === "stop" ? batchStopBundles : batchUninstallBundles;
+    const result = await submit(names);
+    const ok = result?.successCount ?? 0;
+    const failures = (result?.items ?? []).filter(item => item.success === false);
     await reloadAll();
+    if (!failures.length) {
+      msgSuccess(`批量${label}完成：${ok} 个`);
+    } else {
+      const failed = failures.map(item => `${item.symbolicName}（${item.error || "失败"}）`);
+      msgError(`批量${label}：成功 ${ok} 个，失败 ${failures.length} 个 —— ${failed.join("；")}`);
+    }
+  } catch (error) {
+    msgError(errText(error));
   } finally {
     names.forEach(endBusy);
     batchRunning.value = false;
     clearPicks();
   }
-  if (!failed.length) {
-    msgSuccess(`批量${label}完成：${ok} 个`);
-  } else {
-    msgError(`批量${label}：成功 ${ok} 个，失败 ${failed.length} 个 —— ${failed.join("；")}`);
-  }
-}
-
-/** 轨道天体点击：滚动定位到对应 1U 模块并临时高亮 */
-function locate(row: OsgiBundle): void {
-  highlightName.value = row.symbolicName;
-  window.setTimeout(() => {
-    if (highlightName.value === row.symbolicName) {
-      highlightName.value = "";
-    }
-  }, 2400);
-  const el = document.getElementById(`osgi-ch-${row.bundleId}`);
-  el?.scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
-/**
- * 从车辆段跳到对应的运行时模块。
- *
- * <p>文件与 bundle 的对应关系唯一可靠的键是符号名（文件名可以随便改），
- * 因此先按符号名找 bundle，找不到就只提示，不改视图——静默无反应会让人以为是点了没生效。</p>
- *
- * @param symbolicName bundle 符号名
- */
-function locateBySymbolic(symbolicName: string): void {
-  const row = rows.value.find(item => item.symbolicName === symbolicName);
-  if (!row) {
-    msgError(`框架中已找不到 ${symbolicName}，请刷新后再看`);
-    return;
-  }
-  drawerOpen.value = true;
-  void nextTick(() => {
-    locate(row);
-  });
 }
 
 /**
@@ -1387,31 +1300,47 @@ watch(searchInput, value => {
   }, 200);
 });
 
-watch(autoRefresh, on => {
+/** 按当前档位重启自动刷新定时器（开关切换 / 档位切换共用） */
+function restartRefreshTimer(): void {
   if (refreshTimer !== undefined) {
     window.clearInterval(refreshTimer);
     refreshTimer = undefined;
   }
-  if (on) {
-    let ticks = 0;
-    refreshTimer = window.setInterval(() => {
-      ticks += 1;
-      if (ticks % 3 === 1) {
-        // 每第 1/4/7… 轮全量刷新（含统计 / 快照 / 服务总线）
-        void reloadAll();
-      } else {
-        // 其余轮次只刷易变的模块与 jar 清单；统计类低频观测数据降频跟随
-        void (async () => {
-          await Promise.all([reload(), reloadJars()]);
-        })();
-      }
-    }, 30_000);
+  if (!autoRefresh.value) {
+    return;
   }
+  let ticks = 0;
+  refreshTimer = window.setInterval(() => {
+    if (pageHidden.value) {
+      return; // 页面在后台：暂停轮询，回到前台时由 visibilitychange 补刷一次
+    }
+    ticks += 1;
+    if (ticks % 3 === 1) {
+      // 每第 1/4/7… 轮全量刷新（含统计 / 快照 / 服务总线）
+      void reloadAll();
+    } else {
+      // 其余轮次只刷易变的模块与 jar 清单；统计类低频观测数据降频跟随
+      void refreshFast();
+    }
+  }, refreshInterval.value * 1000);
+}
+
+watch([autoRefresh, refreshInterval], () => {
+  restartRefreshTimer();
 });
+
+/** 页面前后台切换：后台暂停自动刷新，回到前台立即补刷一次 */
+function onPageVisibilityChange(): void {
+  pageHidden.value = document.visibilityState === "hidden";
+  if (!pageHidden.value && autoRefresh.value) {
+    void refreshFast();
+  }
+}
 
 onMounted(() => {
   void reloadAll();
   bindLogChannel();
+  document.addEventListener("visibilitychange", onPageVisibilityChange);
 });
 
 onBeforeUnmount(() => {
@@ -1420,6 +1349,7 @@ onBeforeUnmount(() => {
     refreshTimer = undefined;
   }
   window.clearTimeout(searchTimer);
+  document.removeEventListener("visibilitychange", onPageVisibilityChange);
   unsubscribeLog?.();
   unsubscribeLog = undefined;
 });
@@ -1495,11 +1425,23 @@ onBeforeUnmount(() => {
         <div class="cr-section">
           <div class="cr-section__title">运维</div>
           <div class="cr-ops__row">
-            <span>自动刷新（30s）</span>
-            <el-switch v-model="autoRefresh" />
+            <span>自动刷新</span>
+            <div class="cr-ops__switch">
+              <el-select v-model="refreshInterval" size="small" class="cr-ops__interval" :disabled="!autoRefresh" aria-label="刷新档位">
+                <el-option v-for="s in REFRESH_OPTIONS" :key="s" :label="`${s}s`" :value="s" />
+              </el-select>
+              <el-switch v-model="autoRefresh" />
+            </div>
+          </div>
+          <div class="cr-ops__meta cr-mono">
+            <span>{{ lastRefreshAt ? `最近刷新 ${formatTime(lastRefreshAt)}` : "尚未刷新" }}</span>
+            <span v-if="pageHidden">后台暂停中</span>
           </div>
           <div class="cr-ops__btns">
             <ReButton icon="Refresh" :loading="loading" :disabled="loading" @click="reloadAll">手动刷新</ReButton>
+            <ReButton icon="Refresh" :loading="refreshing" :disabled="refreshing || globalBusy" @click="onRefreshFramework">
+              框架 Refresh
+            </ReButton>
             <ReButton icon="Upload" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
           </div>
         </div>
@@ -1627,7 +1569,7 @@ onBeforeUnmount(() => {
                   :class="{ 'cr-led--breath': row.state === 'ACTIVE' }"
                   :style="{ background: stateColor(row.state) }"
                 ></i>
-                <span class="cr-name__text" :title="row.location">{{ row.symbolicName }}</span>
+                <span class="cr-name__text is-link" title="点击查看模块详情" @click="openInspect(row)">{{ row.symbolicName }}</span>
                 <i v-if="failedStarts.has(row.symbolicName)" class="cr-name__fail" title="本会话观测到启动失败">!</i>
               </span>
               <span class="cr-ver cr-mono">{{ row.version }}</span>
@@ -1758,6 +1700,49 @@ onBeforeUnmount(() => {
         </div>
       </aside>
     </div>
+
+    <!-- 模块详情抽屉：基本信息 + 部署来源 + 已注册服务 + Manifest 头 -->
+    <el-drawer v-model="inspectOpen" :title="inspectName || '模块详情'" size="480px" append-to-body @closed="onInspectClosed">
+      <div v-if="inspectLoading" class="cr-none">详情读取中…</div>
+      <template v-else-if="inspectDetail">
+        <div class="cr-drawer__section">
+          <div class="cr-drawer__title">基本信息</div>
+          <div class="cr-kv"><span>bundleId</span><code class="cr-mono">{{ inspectDetail.bundleId ?? "—" }}</code></div>
+          <div class="cr-kv"><span>符号名</span><code class="cr-mono">{{ inspectDetail.symbolicName }}</code></div>
+          <div class="cr-kv"><span>版本</span><code class="cr-mono">{{ inspectDetail.version }}</code></div>
+          <div class="cr-kv">
+            <span>状态</span>
+            <ReTag :type="stateTagType(inspectDetail.state ?? '')" size="small">{{ stateText(inspectDetail.state ?? "") }}</ReTag>
+          </div>
+          <div class="cr-kv"><span>安装位置</span><code class="cr-mono cr-kv__wrap">{{ inspectDetail.location }}</code></div>
+        </div>
+        <div class="cr-drawer__section">
+          <div class="cr-drawer__title">部署目录 jar</div>
+          <div v-if="inspectJar" class="cr-kv">
+            <span>文件</span>
+            <code class="cr-mono cr-kv__wrap">
+              {{ inspectJar.fileName }}（{{ formatSize(inspectJar.size) }} · {{ formatTime(inspectJar.lastModified) }}）
+            </code>
+          </div>
+          <div v-else class="cr-none">部署目录中没有该符号名的 jar 文件</div>
+        </div>
+        <div class="cr-drawer__section">
+          <div class="cr-drawer__title">已注册服务（{{ inspectServiceTypes.length }}）</div>
+          <div v-if="inspectServiceTypes.length === 0" class="cr-none">该模块未注册任何服务</div>
+          <ul v-else class="cr-drawer__list">
+            <li v-for="t in inspectServiceTypes" :key="t" class="cr-mono">{{ t }}</li>
+          </ul>
+        </div>
+        <div class="cr-drawer__section">
+          <div class="cr-drawer__title">Manifest 头（{{ inspectHeaders.length }}）</div>
+          <div v-for="[k, v] in inspectHeaders" :key="k" class="cr-kv">
+            <span class="cr-mono">{{ k }}</span>
+            <code class="cr-mono cr-kv__wrap">{{ v }}</code>
+          </div>
+        </div>
+      </template>
+      <div v-else class="cr-none">未读取到模块详情</div>
+    </el-drawer>
 
     <!-- 隐藏文件入口：安装 / 升级共用（拖拽安装走同一处理链） -->
     <input ref="installInput" type="file" accept=".jar" hidden @change="onInstallFile" />
@@ -1997,6 +1982,61 @@ onBeforeUnmount(() => {
 .cr-ops__btns > * {
   flex: 1;
 }
+.cr-ops__switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cr-ops__interval {
+  width: 76px;
+}
+.cr-ops__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* 模块详情抽屉（append-to-body，内容元素仍带 scoped 属性） */
+.cr-drawer__section {
+  margin-bottom: 18px;
+}
+.cr-drawer__title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.cr-kv {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+.cr-kv > span:first-child {
+  flex: 0 0 84px;
+  color: var(--text-secondary);
+}
+.cr-kv code {
+  font-family: inherit;
+}
+.cr-kv__wrap {
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.cr-drawer__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-drawer__list li {
+  padding: 3px 0;
+  font-size: 12.5px;
+  word-break: break-all;
+}
 
 /* 车辆段（拖拽投放下通电高亮） */
 .cr-depot {
@@ -2168,6 +2208,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.cr-name__text.is-link {
+  cursor: pointer;
+}
+.cr-name__text.is-link:hover {
+  color: var(--brand-500);
+  text-decoration: underline;
 }
 .cr-name__fail {
   flex-shrink: 0;

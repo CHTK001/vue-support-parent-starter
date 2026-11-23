@@ -18,6 +18,7 @@
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+      empty-text="暂无Agent，点击右上角「新增Agent」创建"
     >
       <template #col-type="{ row }">
         <el-tag :type="row.type === 'master' ? 'warning' : 'info'" >
@@ -55,6 +56,7 @@
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+      empty-text="暂无已安装的智能体包，点击右上角「安装智能体」导入"
     >
       <template #col-source="{ row }">
         <el-tag :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</el-tag>
@@ -93,7 +95,14 @@
           <el-input v-model="editForm.description" type="textarea" :rows="2" />
         </el-form-item>
         <el-form-item label="绑定模型">
-          <el-input v-model="editForm.model" placeholder="请输入模型名称" />
+          <el-autocomplete
+            v-model="editForm.model"
+            :fetch-suggestions="queryModelSuggestions"
+            :trigger-on-focus="true"
+            clearable
+            placeholder="输入或选择模型名称"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="Agent类型">
           <el-select :model-value="editForm.type" disabled style="width: 100%">
@@ -136,6 +145,7 @@
             :layout-table="{ minHeight: 0 }"
             style="width: 100%; margin-top: 10px"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+            empty-text="暂无子Agent，点击「添加子Agent」创建"
           >
             <template #col-actions="{ row }">
               <div class="row-actions">
@@ -202,7 +212,14 @@
           <el-input v-model="subAgentForm.name" placeholder="请输入子Agent名称" />
         </el-form-item>
         <el-form-item label="绑定模型">
-          <el-input v-model="subAgentForm.model" placeholder="请输入模型名称" />
+          <el-autocomplete
+            v-model="subAgentForm.model"
+            :fetch-suggestions="queryModelSuggestions"
+            :trigger-on-focus="true"
+            clearable
+            placeholder="输入或选择模型名称"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="角色">
           <el-input v-model="subAgentForm.role" placeholder="如：分析、总结、翻译" />
@@ -240,6 +257,7 @@
             :layout-table="{ minHeight: 0 }"
             style="width: 100%; margin-top: 10px"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+            empty-text="未匹配到市场智能体，可调整关键词后重试"
           >
             <template #col-actions="{ row }">
               <div class="row-actions">
@@ -278,10 +296,11 @@
 <script setup lang="ts">
 import { message } from "@repo/core";
 import { ref, onMounted } from 'vue';
-import { ElMessageBox } from 'element-plus';
+import { ElAutocomplete } from 'element-plus';
 import { Plus, Refresh, Download, Edit, Delete, Share, Promotion } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
+import { adminApi } from '@/framework/context';
 import { agentApi } from '@/services/javaApi';
 import ReDialog from '@repo/ui/re-dialog';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
@@ -417,13 +436,52 @@ const handleTogglePackage = async (row: any, enabled: boolean) => {
 
 const handleUninstallPackage = async (row: any) => {
   try {
-    await ElMessageBox.confirm(`确定卸载智能体包 "${row.name}" 吗？将同时删除库中记录。`, '确认卸载', { type: 'warning' });
+    await message.confirm(`确定卸载智能体包 "${row.name}" 吗？将同时删除库中记录。`, '确认卸载');
+  } catch {
+    return;
+  }
+  try {
     await agentApi.uninstallPackage(row.name);
     message.success('已卸载');
     await Promise.all([loadPackages(), loadAgents()]);
-  } catch (e) {
-    if (e !== 'cancel') message.error('卸载失败');
+  } catch (e: any) {
+    message.error('卸载失败: ' + (e?.message || ''));
   }
+};
+
+// ==================== 绑定模型候选（新增/编辑、子Agent 弹窗共用） ====================
+/** 全量模型名候选（含停用模型；来源 /api/providers?enabled_only=0 的 models 行）。 */
+const modelOptions = ref<string[]>([]);
+
+const loadModelOptions = async () => {
+  try {
+    const body: any = await adminApi.get('/api/providers?enabled_only=0');
+    const providers = Array.isArray(body) ? body : body?.data || [];
+    const names: string[] = [];
+    for (const p of providers) {
+      if (!Array.isArray(p?.models)) continue;
+      for (const m of p.models) {
+        if (m?.model && !names.includes(m.model)) names.push(String(m.model));
+      }
+    }
+    modelOptions.value = names.sort((a, b) => a.localeCompare(b));
+  } catch {
+    // 候选拉取失败只影响联想，不影响自由输入与保存
+    modelOptions.value = [];
+  }
+};
+
+/** el-autocomplete 联想：本地过滤 + 保留当前输入兜底（自由输入不丢）。 */
+const queryModelSuggestions = (
+  queryString: string,
+  cb: (items: Array<{ value: string }>) => void,
+) => {
+  const q = (queryString || '').trim().toLowerCase();
+  const hit = modelOptions.value.filter((n) => n.toLowerCase().includes(q));
+  const items: Array<{ value: string }> = [];
+  if (q && !hit.some((n) => n.toLowerCase() === q)) items.push({ value: queryString.trim() });
+  for (const n of hit) items.push({ value: n });
+  cb(items);
 };
 
 // ==================== 安装弹窗 ====================
@@ -574,12 +632,16 @@ const saveAgent = async () => {
 
 const handleDelete = async (row: any) => {
   try {
-    await ElMessageBox.confirm(`确定删除Agent "${row.name}" 吗？`, '确认删除', { type: 'warning' });
+    await message.confirm(`确定删除Agent "${row.name}" 吗？`, '确认删除');
+  } catch {
+    return;
+  }
+  try {
     await agentApi.delete(row.id);
     message.success('删除成功');
     await loadAgents();
-  } catch (e) {
-    if (e !== 'cancel') message.error('删除失败');
+  } catch (e: any) {
+    message.error('删除失败: ' + (e?.message || ''));
   }
 };
 
@@ -700,12 +762,16 @@ const saveSubAgent = async () => {
 const handleDeleteSubAgent = async (row: any) => {
   if (!currentAgent.value?.id) return;
   try {
-    await ElMessageBox.confirm(`确定删除子Agent "${row.name}" 吗？`, '确认删除', { type: 'warning' });
+    await message.confirm(`确定删除子Agent "${row.name}" 吗？`, '确认删除');
+  } catch {
+    return;
+  }
+  try {
     await agentApi.deleteSubAgent(currentAgent.value.id, row.id);
     message.success('删除成功');
     await loadSubAgents();
-  } catch (e) {
-    if (e !== 'cancel') message.error('删除失败');
+  } catch (e: any) {
+    message.error('删除失败: ' + (e?.message || ''));
   }
 };
 
@@ -823,6 +889,7 @@ onMounted(() => {
   loadAgents();
   loadPackages();
   loadMarketSources();
+  loadModelOptions();
 });
 </script>
 

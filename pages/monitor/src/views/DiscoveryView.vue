@@ -6,8 +6,9 @@
  * @author CH
  * @since 4.0.0
  */
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
+import ReIcon from "@repo/ui/re-icon";
 import {
   getDiscoveryStatus, queryDiscoveryInstances, listDiscoveryProtocols,
   type DiscoveryStatus, type DiscoveryInstance,
@@ -27,12 +28,51 @@ const queryProtocol = ref("");
 const queryUriSpec = ref("");
 /** 加载中 */
 const loading = ref(false);
+/** 是否按服务标识（uriSpec）分组展示实例 */
+const groupByService = ref(false);
+/** 分组模式下被折叠的组 key 集合（按 key 保留，重新查询不打断） */
+const collapsedGroups = ref<ReadonlySet<string>>(new Set());
 
 /** 下拉选项（首项为空 = 全部） */
 const protocolSelectOptions = () => [
   { label: "全部", value: "" },
   ...protocolOptions.value.map(p => ({ label: p, value: p })),
 ];
+
+/** 实例表列定义（平铺与分组子表共用） */
+const instanceColumns = [
+  { prop: "id", label: "ID", width: 100 },
+  { prop: "host", label: "主机", width: 150 },
+  { prop: "port", label: "端口", width: 80 },
+  { prop: "protocol", label: "协议", width: 100 },
+  { prop: "weight", label: "权重", width: 80 },
+  { prop: "env", label: "环境", width: 90 },
+  { prop: "uriSpec", label: "服务标识", minWidth: 140, showOverflowTooltip: true },
+  { prop: "metadata", label: "元数据", minWidth: 160, slot: "metadata", showOverflowTooltip: true },
+];
+
+/** 按 uriSpec 分组（保持出现顺序，空标识归入「（未设置）」） */
+const groupedInstances = computed(() => {
+  const map = new Map<string, DiscoveryInstance[]>();
+  for (const item of instances.value) {
+    const key = item.uriSpec || "（未设置）";
+    const bucket = map.get(key);
+    if (bucket) bucket.push(item);
+    else map.set(key, [item]);
+  }
+  return Array.from(map, ([key, items]) => ({ key, items }));
+});
+
+/** 组是否处于折叠态 */
+const isGroupCollapsed = (key: string) => collapsedGroups.value.has(key);
+
+/** 切换分组折叠/展开 */
+function toggleGroup(key: string) {
+  const next = new Set(collapsedGroups.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  collapsedGroups.value = next;
+}
 
 /**
  * 加载状态 + 协议列表
@@ -127,23 +167,49 @@ onMounted(refresh);
         />
         <ReInput v-model="queryUriSpec" placeholder="服务标识 uriSpec（可选）" clearable style="width: 240px" />
         <ReButton icon="Search" type="primary" :loading="loading" @click="loadServices">查询</ReButton>
-        <span class="count">共 {{ instances.length }} 条</span>
+        <div class="group-toggle" title="按服务标识分组展示实例，点击组头可折叠/展开">
+          <span class="muted">按服务分组</span>
+          <ReSwitch v-model="groupByService" />
+        </div>
+        <span class="count">
+          {{ groupByService ? `共 ${groupedInstances.length} 组 / ${instances.length} 条` : `共 ${instances.length} 条` }}
+        </span>
       </div>
       <ReEmpty v-if="message" :description="message" :image-size="70" style="padding: 16px 0" />
       <ReEmpty v-else-if="!instances.length" description="暂无服务实例" :image-size="70" style="padding: 16px 0" />
+      <!-- 分组模式：按 uriSpec 分组，组头可折叠/展开，组内为子表 -->
+      <template v-else-if="groupByService">
+        <div
+          v-for="group in groupedInstances"
+          :key="group.key"
+          class="group-block"
+        >
+          <div class="group-head" @click="toggleGroup(group.key)">
+            <ReIcon
+              :name="isGroupCollapsed(group.key) ? 'CaretRight' : 'CaretBottom'"
+              :size="12"
+              class="group-arrow"
+            />
+            <span class="group-uri mono">{{ group.key }}</span>
+            <span class="group-count">{{ group.items.length }} 个实例</span>
+          </div>
+          <ReTable
+            v-if="!isGroupCollapsed(group.key)"
+            :data="group.items"
+            :columns="instanceColumns"
+            :loading="loading"
+            table-id="discovery-instances"
+          >
+            <template #col-metadata="{ row }">
+              <span class="mono">{{ row.metadata ? JSON.stringify(row.metadata) : "—" }}</span>
+            </template>
+          </ReTable>
+        </div>
+      </template>
       <ReTable
         v-else
         :data="instances"
-        :columns="[
-          { prop: 'id', label: 'ID', width: 100 },
-          { prop: 'host', label: '主机', width: 150 },
-          { prop: 'port', label: '端口', width: 80 },
-          { prop: 'protocol', label: '协议', width: 100 },
-          { prop: 'weight', label: '权重', width: 80 },
-          { prop: 'env', label: '环境', width: 90 },
-          { prop: 'uriSpec', label: '服务标识', minWidth: 140, showOverflowTooltip: true },
-          { prop: 'metadata', label: '元数据', minWidth: 160, slot: 'metadata', showOverflowTooltip: true },
-        ]"
+        :columns="instanceColumns"
         :loading="loading"
 
         table-id="discovery-instances"
@@ -201,4 +267,29 @@ onMounted(refresh);
   flex-wrap: wrap;
 }
 .count { margin-left: auto; font-size: 12px; color: var(--text-muted, #94a3b8); }
+.group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.group-block {
+  margin-bottom: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(148, 163, 184, 0.08);
+  transition: background 0.15s;
+  &:hover { background: rgba(148, 163, 184, 0.16); }
+}
+.group-arrow { flex-shrink: 0; color: var(--text-muted, #94a3b8); }
+.group-uri { font-size: 13px; font-weight: 600; }
+.group-count { margin-left: auto; font-size: 12px; color: var(--text-muted, #94a3b8); }
 </style>

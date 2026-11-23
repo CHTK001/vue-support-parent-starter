@@ -11,7 +11,9 @@ import { getRouter } from "@repo/core";
 import { clearAllAuthData, getAccessToken } from "@repo/utils";
 import type {
   OsgiAction,
+  OsgiBatchResult,
   OsgiBundle,
+  OsgiBundleDetail,
   OsgiJar,
   OsgiJarDeleteResult,
   OsgiService,
@@ -124,6 +126,35 @@ async function request<T>(method: string, path: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(base() + path, { method, headers: authHeaders(), credentials: "same-origin" });
+  } catch {
+    throw new OsgiError("无法连接后端服务，请确认已启动");
+  }
+  if (response.status === 401) {
+    handleSessionExpired();
+    throw new OsgiError("请先登录", 401);
+  }
+  if (!response.ok) {
+    throw await toError(response);
+  }
+  return unwrap(await response.json()) as T;
+}
+
+/**
+ * 发送 JSON 请求体（POST），复用统一的信封剥壳与错误处理。
+ *
+ * @param path 相对路径
+ * @param body 请求体（序列化为 JSON）
+ * @return 业务数据
+ */
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(base() + path, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body),
+    });
   } catch {
     throw new OsgiError("无法连接后端服务，请确认已启动");
   }
@@ -260,3 +291,46 @@ export const listServices = () => request<OsgiService[]>("GET", "/osgi/services"
 
 /** 容器侧桥接快照（框架版本、定义数、验收拒绝记录） */
 export const getSnapshot = () => request<OsgiSnapshot>("GET", "/osgi/snapshot");
+
+/**
+ * 批量启动 bundle（服务端逐项执行，返回逐项结果与汇总计数）。
+ *
+ * @param symbolicNames bundle 符号名清单
+ */
+export const batchStartBundles = (symbolicNames: string[]) =>
+  postJson<OsgiBatchResult>("/osgi/bundles/batch-start", symbolicNames);
+
+/**
+ * 批量停止 bundle。
+ *
+ * @param symbolicNames bundle 符号名清单
+ */
+export const batchStopBundles = (symbolicNames: string[]) =>
+  postJson<OsgiBatchResult>("/osgi/bundles/batch-stop", symbolicNames);
+
+/**
+ * 批量卸载 bundle（不可逆；jar 文件仍保留在部署目录）。
+ *
+ * @param symbolicNames bundle 符号名清单
+ */
+export const batchUninstallBundles = (symbolicNames: string[]) =>
+  postJson<OsgiBatchResult>("/osgi/bundles/batch-uninstall", symbolicNames);
+
+/**
+ * 刷新框架装配（FrameworkWiring.refreshBundles）。
+ *
+ * @param wait 是否等待刷新完成事件（后端最多等 30 秒）
+ */
+export const refreshFramework = (wait = true) =>
+  request<{ initiated?: boolean; completed?: boolean; note?: string }>(
+    "POST",
+    `/osgi/framework/refresh?wait=${wait}`,
+  );
+
+/**
+ * 读取单个 bundle 详情（基本信息 + Manifest 头 + 已注册服务类型）。
+ *
+ * @param symbolicName bundle 符号名
+ */
+export const getBundleDetail = (symbolicName: string) =>
+  request<OsgiBundleDetail>("GET", `/osgi/bundles/${encodeURIComponent(symbolicName)}`);

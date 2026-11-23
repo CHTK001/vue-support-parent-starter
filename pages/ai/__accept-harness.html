@@ -36,10 +36,10 @@
     for (let attempt = 1; attempt <= 40 && !mod; attempt++) {
       try {
         if (!vue) {
-          const src = await (await fetch(compUrl)).text();
-          const vm = src.match(/from\s*"([^"]*deps\/vue\.js[^"]*)"/);
-          const vueUrl = vm ? vm[1] : '/node_modules/.vite/vue-support-ai-starter/deps/vue.js';
-          vue = await import(vueUrl);
+          // 裸说明符由 vite 在运行时改写到优化依赖 chunk（与组件内 vue 同一模块实例）。
+          // 不要硬编码 /node_modules/.vite/**/deps/vue.js：冷缓存时扫描期该文件不存在，
+          // 会以 UNLOADABLE_DEPENDENCY 毒化依赖扫描，导致跳过预打包、优化集残缺。
+          vue = await import('vue');
           log('vue loaded');
         }
         for (const dep of DEPS) await import(dep);

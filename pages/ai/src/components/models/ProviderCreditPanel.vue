@@ -45,7 +45,7 @@
       <span v-if="kindLabel" class="pc-kind">{{ kindLabel }}</span>
       <span v-if="levelLabel" class="pc-level" :title="levelHint">{{ levelLabel }}</span>
       <span v-if="rows.length" class="pc-scope">{{ rows.length }} 个 Key</span>
-      <span v-if="cacheText" class="pc-cache" :title="cacheTitle">{{ cacheText }}</span>
+      <span v-if="cacheText" class="pc-cache" :class="{ 'is-stale': cacheStale }" :title="cacheTitle">{{ cacheText }}</span>
 
       <span
         v-for="t in totals"
@@ -81,12 +81,17 @@
         <b v-else>—</b>
       </span>
 
-      <span v-if="error" class="pc-bar__err" :title="error">{{ error }}</span>
+      <span
+        v-if="shownError"
+        class="pc-bar__err"
+        :class="`is-${errorKind}`"
+        :title="errorTitle"
+      >{{ errorLabel }}</span>
       <span v-else-if="!rows.length" class="pc-bar__err">
         {{ loading ? '正在查询余额…' : '没有可查的 Key' }}
       </span>
       <!-- 全部 Key 都没查到数：把自动识别试过哪几条口径摆出来（单条失败原因在胶囊的 tooltip 里） -->
-      <span v-else-if="!anyOk && attempted" class="pc-bar__chain" :title="firstError">
+      <span v-else-if="!revalidating && !anyOk && attempted" class="pc-bar__chain" :title="firstError">
         已尝试：{{ attempted }}
       </span>
 
@@ -110,7 +115,7 @@
         <span v-if="kindLabel" class="pc-kind">{{ kindLabel }}</span>
         <span v-if="levelLabel" class="pc-level" :title="levelHint">{{ levelLabel }}</span>
         <span v-if="rows.length" class="pc-scope">{{ rows.length }} 个 Key</span>
-        <span v-if="cacheText" class="pc-cache" :title="cacheTitle">{{ cacheText }}</span>
+        <span v-if="cacheText" class="pc-cache" :class="{ 'is-stale': cacheStale }" :title="cacheTitle">{{ cacheText }}</span>
         <!-- 余额低量告警徽标：后端按分级阈值实时判定，触发时详情卡头部可见；点开告警设置浮层 -->
         <span
           v-if="warnTriggered"
@@ -367,7 +372,25 @@
       </template>
     </div>
 
-    <p v-if="error" class="pc-error">{{ error }}</p>
+    <div v-if="shownError" class="pc-error" :class="`is-${errorKind}`">
+      <div class="pc-error__head">
+        <b class="pc-error__label">{{ errorLabel }}</b>
+        <button
+          v-if="errorAction === 'config'"
+          class="pc-error__act"
+          type="button"
+          @click="emit('edit-provider', { focusSection: 'balance' })"
+        >{{ errorPresentation.actionLabel }}</button>
+        <button
+          v-else-if="errorAction === 'retry'"
+          class="pc-error__act"
+          type="button"
+          @click="load(true)"
+        >{{ errorPresentation.actionLabel }}</button>
+      </div>
+      <span class="pc-error__msg" :title="shownError">{{ shownError }}</span>
+      <span v-if="errorHint" class="pc-error__hint">{{ errorHint }}</span>
+    </div>
     <!-- 账密登录：待登录 / 令牌失效时显示「登录」；已有可用账号时显示「添加账号」（多账号追加式）。
          点击后在页面内弹层打开服务端无头浏览器画面，用户在画面里手动登录上游门户，
          会话令牌自动截获并追加为余额密钥 -->
@@ -377,10 +400,10 @@
       </button>
       <span v-if="loginTip" class="pc-login__tip" :class="{ 'is-ok': loginOk }">{{ loginTip }}</span>
     </div>
-    <p v-if="!loading && !anyOk && attempted" class="pc-chain">已尝试：{{ attempted }}</p>
+    <p v-if="!loading && !revalidating && !anyOk && attempted" class="pc-chain">已尝试：{{ attempted }}</p>
 
     <div v-if="!rows.length" class="pc-empty">
-      {{ loading ? '正在查询余额…' : (error ? '这次没查到读数' : '没有可查的 Key。') }}
+      {{ loading ? '正在查询余额…' : (shownError ? '这次没查到读数' : '没有可查的 Key。') }}
     </div>
 
     <!-- 一行两个 Key（容器窄于 860px 时自动退回一列，和渠道管理页同口径） -->
@@ -1399,21 +1422,32 @@ const pillTitle = (row: any) => {
 const metricTitle = (m: { label?: string; amount?: number | string | null; currency?: string | null }) =>
   `${m.label || '读数'}：${money(m.amount)}${m.currency ? ' ' + m.currency : ''}`
 
-/** 读数缓存标识：命中时显示「缓存 · 多久前」 */
-const cacheText = computed(() => {
-  if (!meta.value.cached) return ''
+/** 读数缓存标识：命中时显示「缓存 · 多久前」。年龄用秒级时钟（now）随停留时间动态重算，
+ *  不再定格在刷新那一刻；没有 cached_at 时退回后端给的 age_seconds 静态值 */
+const cacheAgeSeconds = computed(() => {
+  if (!meta.value.cached) return -1
+  const at = Number(meta.value.cached_at)
+  if (Number.isFinite(at) && at > 0) return Math.max(0, Math.floor((now.value - at) / 1000))
   const s = Number(meta.value.age_seconds)
-  const age = !Number.isFinite(s)
-    ? ''
-    : s < 90 ? '刚刚' : s < 3600 ? `${Math.round(s / 60)} 分钟前` : `${Math.round(s / 3600)} 小时前`
-  return age ? `缓存 · ${age}` : '缓存'
+  return Number.isFinite(s) ? Math.max(0, Math.floor(s)) : -1
 })
+
+const cacheText = computed(() => {
+  const s = cacheAgeSeconds.value
+  if (s < 0) return ''
+  const age = s < 90 ? '刚刚' : s < 3600 ? `${Math.round(s / 60)} 分钟前` : `${Math.round(s / 3600)} 小时前`
+  return `缓存 · ${age}`
+})
+
+/** 缓存读数已超过后端 5 分钟复用窗口：胶囊转警示色，提示「可能已过期，点刷新回源」 */
+const cacheStale = computed(() => cacheAgeSeconds.value > 300)
 
 const cacheTitle = computed(() => {
   if (!meta.value.cached) return ''
   const at = Number(meta.value.cached_at)
   const when = Number.isFinite(at) && at > 0 ? new Date(at).toLocaleString() : ''
-  return `本次读数来自缓存（5 分钟内复用，避免逐 Key 出网）${when ? '，查询于 ' + when : ''}；点「刷新」强制回源`
+  const stale = cacheStale.value ? '；已超过 5 分钟缓存窗口，读数可能过期' : ''
+  return `本次读数来自缓存（5 分钟内复用，避免逐 Key 出网）${when ? '，查询于 ' + when : ''}${stale}；点「刷新」强制回源`
 })
 
 /** 余额口径分级：告诉用户「这家凭什么能查 / 为什么查不到」 */
@@ -2667,6 +2701,61 @@ const load = async (force = false) => {
   }
 }
 
+/** 首刷回源中：命中缓存却带回上一次的失败时自动强制回源，期间不把缓存旧错画出来 */
+const revalidating = ref(false)
+/** 展示用错误：自动回源期间吞掉缓存旧错，避免「先闪一次失败再变好」 */
+const shownError = computed(() => (revalidating.value ? '' : error.value))
+
+/** 首次拉取（挂载 / 切换供应商）：先按缓存拉一次，若缓存里是上一次的失败
+ *  （带错误信息，或 Key 都没查到数）则自动强制回源一次。只补这一轮，不循环重试 */
+const loadFresh = async () => {
+  revalidating.value = true
+  try {
+    await load()
+    const keyFailed = rows.value.length > 0 && !rows.value.some((r) => r.ok)
+    if (meta.value.cached && (error.value || keyFailed)) await load(true)
+  } finally {
+    revalidating.value = false
+  }
+}
+
+/** 错误分类：把网络 / 鉴权 / 限流 / 口径 / 服务端错误归成用户能读懂的一句 + 下一步动作 */
+type CreditErrKind = 'auth' | 'network' | 'quota' | 'parse' | 'server' | 'generic'
+
+const errorKind = computed<CreditErrKind>(() => {
+  const msg = String(shownError.value || '')
+  if (!msg) return 'generic'
+  if (/(401|403)|未授权|无权|无效的?.?(密钥|令牌)|invalid\s*(api\s*)?(key|token)|unauthorized|forbidden|api\s*key|鉴权|认证/i.test(msg)) return 'auth'
+  if (/timed?\s?out|econn|enotfound|dns|network|net::|网络|超时|不可达|连接失败|failed to fetch/i.test(msg)) return 'network'
+  if (/限流|429|rate\s?limit|too many requests|配额|quota/i.test(msg)) return 'quota'
+  if (/解析|parse|格式|未匹配到|不支持|unsupported|口径|not implemented/i.test(msg)) return 'parse'
+  if (/(5\d\d)|internal|服务器|服务端|bad gateway|service unavailable/i.test(msg)) return 'server'
+  return 'generic'
+})
+
+/** 分类 → 展示结论 + 提示 + 动作（config=打开供应商编辑的余额区，retry=强制回源） */
+const ERROR_PRESENTATIONS: Record<CreditErrKind, { label: string; hint: string; actionLabel: string; action: 'config' | 'retry' }> = {
+  auth: { label: '密钥无效或未授权', hint: '检查余额密钥是否正确、是否仍有查询权限', actionLabel: '去配置密钥', action: 'config' },
+  network: { label: '网络不可达或超时', hint: '上游地址 / 代理可能不通，可稍后重试', actionLabel: '重试', action: 'retry' },
+  quota: { label: '查询被限流', hint: '上游返回限流，稍后再试', actionLabel: '重试', action: 'retry' },
+  parse: { label: '余额口径未适配', hint: '能连通但没解析出余额：该渠道可能暂不支持自动查询', actionLabel: '查看配置', action: 'config' },
+  server: { label: '上游服务异常', hint: '供应商服务端返回错误，稍后再试', actionLabel: '重试', action: 'retry' },
+  generic: { label: '查询失败', hint: '可点「刷新」强制回源重试', actionLabel: '重试', action: 'retry' },
+}
+
+const errorPresentation = computed(() => ERROR_PRESENTATIONS[errorKind.value])
+const errorLabel = computed(() => errorPresentation.value.label)
+const errorHint = computed(() => errorPresentation.value.hint)
+const errorAction = computed(() => errorPresentation.value.action)
+/** 吸底条错误胶囊的悬浮说明：分类结论 + 提示 + 原始错误全文 */
+const errorTitle = computed(() => {
+  const raw = String(shownError.value || '')
+  const bits = [errorLabel.value]
+  if (errorHint.value) bits.push(errorHint.value)
+  if (raw) bits.push(`原始错误：${raw}`)
+  return bits.join('\n')
+})
+
 /** 空态「立即刷新」：强制回源一次余额（顺带重拉历史）——走势读数就是这么积累出来的 */
 const refreshTrend = () => {
   void load(true)
@@ -2684,7 +2773,7 @@ watch(() => props.providerId, () => {
   attrOpen.value = false
   attribution.value = null
   attributionError.value = ''
-  load()
+  loadFresh()
 })
 
 // 供应商保存成功后重拉：密钥 / 口径 / 告警阈值都可能已变；force 跳过 5 分钟缓存，
@@ -2693,7 +2782,7 @@ watch(() => props.refreshTick, (tick, prev) => {
   if (tick !== prev && tick > 0) load(true)
 })
 
-onMounted(load)
+onMounted(loadFresh)
 </script>
 
 <style scoped>
@@ -3151,6 +3240,11 @@ onMounted(load)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 错误分类分色：鉴权 / 口径类是「配置可修」，用琥珀；网络 / 服务端类保持危险红 */
+.pc-bar__err.is-auth,
+.pc-bar__err.is-parse {
+  color: var(--el-color-warning);
+}
 /* 全 Key 都没查到时的一行「已尝试」链路：灰字，不抢错误色 */
 .pc-bar__chain {
   font-size: 11px;
@@ -3170,6 +3264,11 @@ onMounted(load)
   color: var(--text-tertiary, var(--el-text-color-placeholder));
   white-space: nowrap;
   cursor: help;
+}
+/* 缓存读数超过 5 分钟复用窗口：转琥珀提示可能过期（title 里有完整说明） */
+.pc-cache.is-stale {
+  color: var(--el-color-warning);
+  border-color: var(--el-color-warning);
 }
 .pc-bar__reload { margin-left: auto; }
 
@@ -3313,6 +3412,41 @@ onMounted(load)
   line-height: 1.6;
   color: var(--el-color-danger);
   word-break: break-all;
+}
+/* 错误分类分色：鉴权 / 口径类是「配置可修」，标题转琥珀 */
+.pc-error.is-auth .pc-error__label,
+.pc-error.is-parse .pc-error__label {
+  color: var(--el-color-warning);
+}
+.pc-error__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pc-error__label {
+  font-weight: 600;
+}
+.pc-error__msg {
+  display: block;
+  color: var(--text-tertiary, var(--el-text-color-placeholder));
+}
+.pc-error__hint {
+  display: block;
+  color: var(--el-text-color-secondary);
+}
+.pc-error__act {
+  padding: 2px 10px;
+  font-size: 11px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px solid var(--el-color-primary);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pc-error__act:hover {
+  color: var(--el-color-white);
+  background: var(--el-color-primary);
 }
 /* 账密登录：待登录 / 令牌失效时的「登录」入口行 */
 .pc-login {

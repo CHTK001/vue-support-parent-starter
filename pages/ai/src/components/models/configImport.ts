@@ -1,16 +1,18 @@
 /**
  * 配置文件导入的纯解析逻辑：把 opencode 的 jsonc 配置、cc-switch 的
- * SQLite providers 行，统一解析成「供应商草稿 + 模型清单」。
+ * SQLite providers 行、Claude Code 的 settings.json 与 .env 环境变量文件，
+ * 统一解析成「供应商草稿 + 模型清单」。
  *
  * <p>刻意保持<b>零依赖、不碰 DOM / 网络</b>：JSONC 注释剥离、cc-switch 三种
- * settings_config 形态（claude env / codex auth+TOML / openclaw baseUrl+models）
- * 的判定全部收在本文件，Node 探针可直接加载验证；Vue 组件
- * （ConfigImportDialog）只负责文件读取、预览与创建请求。</p>
+ * settings_config 形态（claude env / codex auth+TOML / openclaw baseUrl+models）、
+ * Claude settings.json 的 env 键与 .env 的 KEY=VALUE 行，判定全部收在本文件，
+ * Node 探针可直接加载验证；Vue 组件（ConfigImportDialog）只负责文件读取、
+ * 预览与创建请求。</p>
  *
- * <p>平台映射口径：cc-switch 的 claude 条目来自 Claude Code 的
- * ANTHROPIC_BASE_URL（Anthropic Messages 协议）→ platform=anthropic；
- * codex / openclaw / opencode 默认都是 OpenAI 兼容网关 → platform=custom
- * （与 ProviderFormDialog 自定义添加一致）。</p>
+ * <p>平台映射口径：cc-switch 的 claude 条目与 Claude settings.json /
+ * ANTHROPIC_* 环境变量来自 Anthropic Messages 协议 → platform=anthropic；
+ * codex / openclaw / opencode 与 OPENAI_* / BASE_URL 环境变量默认都是
+ * OpenAI 兼容网关 → platform=custom（与 ProviderFormDialog 自定义添加一致）。</p>
  */
 
 /** 模型能力任务类型（与 buildProviderModelBody 的 capabilities[].task 对齐） */
@@ -35,7 +37,7 @@ export interface ImportEntry {
   /** 来源内唯一键（opencode 的 provider id / cc-switch 的 `${app}:${id}`），勾选用 */
   key: string
   /** 来源 */
-  source: 'opencode' | 'cc-switch'
+  source: 'opencode' | 'cc-switch' | 'claude-settings' | 'env'
   /** 建议供应商名（同批重名时已追加序号后缀） */
   name: string
   /** 平台：custom（OpenAI 兼容）/ anthropic（Anthropic Messages） */
@@ -285,6 +287,179 @@ export function ccSwitchRowsToEntries(rows: CcSwitchRow[]): ImportEntry[] {
   }
   dedupeEntryNames(out)
   return out
+}
+
+// ==================== Claude settings.json ====================
+
+/**
+ * 解析 Claude Code 的 settings.json：`{ env: { ANTHROPIC_AUTH_TOKEN,
+ * ANTHROPIC_BASE_URL, ANTHROPIC_DEFAULT_SONNET_MODEL, ... } }`。
+ *
+ * <p>兼容把 ANTHROPIC_* 直接写在根上的写法（部分衍生工具不套 env）。
+ * 单文件只描述一条上游，返回 0 或 1 个条目；地址与密钥全空 → 空数组
+ * （调用方提示「没有解析出供应商配置」）。</p>
+ */
+export function parseClaudeSettings(text: string): ImportEntry[] {
+  const root = objOf(parseJsonc(text))
+  // env 优先在 env 字段里找，其次兼容直接铺在根上的 ANTHROPIC_*（后者不覆盖前者）
+  const env = { ...pickAnthropicKeys(root), ...objOf(root.env) }
+  const baseUrl = str(env.ANTHROPIC_BASE_URL)
+  const apiKey = str(env.ANTHROPIC_AUTH_TOKEN) || str(env.ANTHROPIC_API_KEY)
+  const mid =
+    str(env.ANTHROPIC_DEFAULT_SONNET_MODEL) ||
+    str(env.ANTHROPIC_DEFAULT_OPUS_MODEL) ||
+    str(env.ANTHROPIC_DEFAULT_HAIKU_MODEL) ||
+    str(env.ANTHROPIC_MODEL)
+  if (!baseUrl && !apiKey) return []
+  const entry: ImportEntry = {
+    key: 'claude-settings:main',
+    source: 'claude-settings',
+    name: nameFromUrl(baseUrl) || 'Claude 配置',
+    platform: 'anthropic',
+    baseUrl,
+    apiKey,
+    hasKey: !!apiKey,
+    models: mid ? [draftModel(mid, mid, null, null, 'chat')] : [],
+  }
+  if (!baseUrl) entry.skip = '未配置 ANTHROPIC_BASE_URL，无法导入'
+  return [entry]
+}
+
+/** 取对象里 ANTHROPIC_* 开头的键（Claude settings 兼容根级写法） */
+function pickAnthropicKeys(v: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (k.startsWith('ANTHROPIC_')) out[k] = val
+  }
+  return out
+}
+
+// ==================== .env 环境变量 ====================
+
+/**
+ * .env 文本 → 键值对。容忍 `export KEY=VALUE`、成对引号、行内
+ * `#` 注释（仅未加引号时）、空行与 `#` 注释行。
+ */
+export function parseEnvText(text: string): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const rawLine of String(text ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const key = line.slice(0, eq).trim().replace(/^export\s+/i, '')
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue
+    let val = line.slice(eq + 1).trim()
+    const quoted =
+      val.length >= 2 &&
+      ((val[0] === '"' && val[val.length - 1] === '"') || (val[0] === "'" && val[val.length - 1] === "'"))
+    if (quoted) {
+      val = val.slice(1, -1)
+    } else {
+      const hash = val.indexOf(' #')
+      if (hash >= 0) val = val.slice(0, hash).trim()
+    }
+    map[key] = val
+  }
+  return map
+}
+
+/**
+ * 解析 .env 环境变量文件为 0/1 个导入条目。
+ *
+ * <p>识别口径：出现 ANTHROPIC_* → platform=anthropic，读 ANTHROPIC_BASE_URL /
+ * ANTHROPIC_AUTH_TOKEN（或 ANTHROPIC_API_KEY）；否则按 OpenAI 兼容网关读
+ * OPENAI_BASE_URL / OPENAI_API_BASE / API_BASE_URL / BASE_URL 与
+ * OPENAI_API_KEY / API_KEY → platform=custom。模型取 ANTHROPIC_*_MODEL /
+ * OPENAI_MODEL / MODEL。地址与密钥全无 → 空数组。</p>
+ */
+export function parseDotEnv(text: string): ImportEntry[] {
+  const env = parseEnvText(text)
+  const isAnthropic = !!(env.ANTHROPIC_BASE_URL || env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY)
+  const baseUrl = isAnthropic
+    ? str(env.ANTHROPIC_BASE_URL)
+    : str(env.OPENAI_BASE_URL) || str(env.OPENAI_API_BASE) || str(env.API_BASE_URL) || str(env.BASE_URL)
+  const apiKey = isAnthropic
+    ? str(env.ANTHROPIC_AUTH_TOKEN) || str(env.ANTHROPIC_API_KEY)
+    : str(env.OPENAI_API_KEY) || str(env.API_KEY)
+  if (!baseUrl && !apiKey) return []
+  const mid = isAnthropic
+    ? str(env.ANTHROPIC_DEFAULT_SONNET_MODEL) || str(env.ANTHROPIC_MODEL)
+    : str(env.OPENAI_MODEL) || str(env.MODEL)
+  const entry: ImportEntry = {
+    key: 'env:main',
+    source: 'env',
+    name: nameFromUrl(baseUrl) || (isAnthropic ? 'Anthropic（.env）' : 'OpenAI 兼容（.env）'),
+    platform: isAnthropic ? 'anthropic' : 'custom',
+    baseUrl,
+    apiKey,
+    hasKey: !!apiKey,
+    models: mid ? [draftModel(mid, mid, null, null, 'chat')] : [],
+  }
+  if (!baseUrl) entry.skip = '未配置上游地址（BASE_URL），无法导入'
+  return [entry]
+}
+
+// ==================== 形态自动识别 ====================
+
+/**
+ * 自动识别配置文本形态并解析：opencode jsonc / Claude settings.json / .env。
+ *
+ * <p>判定顺序：`{` 开头且 JSON 里带 provider(s) → opencode；带 ANTHROPIC_*
+ * 密钥 → Claude settings；文本呈 KEY=VALUE 行 → .env；其余按 opencode jsonc
+ * 解析（非法 JSON 在此抛错，由调用方提示解析失败）。</p>
+ */
+export function parseAnyConfig(text: string): ImportEntry[] {
+  const trimmed = String(text ?? '').trim()
+  if (!trimmed) return []
+  if (trimmed.startsWith('{')) {
+    let root: unknown = null
+    try {
+      root = parseJsonc(trimmed)
+    } catch {
+      root = null
+    }
+    if (root && typeof root === 'object' && !Array.isArray(root)) {
+      const o = root as Record<string, unknown>
+      if (o.provider || o.providers) return parseOpencodeConfig(trimmed)
+      const envLike = { ...pickAnthropicKeys(root), ...objOf(o.env) }
+      if (envLike.ANTHROPIC_BASE_URL || envLike.ANTHROPIC_AUTH_TOKEN || envLike.ANTHROPIC_API_KEY) {
+        return parseClaudeSettings(trimmed)
+      }
+    }
+    // JSON 解析失败或形态不认识：仍走 opencode 解析，让错误信息向上冒
+    return parseOpencodeConfig(trimmed)
+  }
+  if (/^[A-Za-z_][A-Za-z0-9_]*\s*=/m.test(trimmed)) return parseDotEnv(trimmed)
+  return parseOpencodeConfig(trimmed)
+}
+
+// ==================== 通用工具（导出给组件复用） ====================
+
+/**
+ * 密钥脱敏展示：保留首 4 尾 4，中间打码；过短只留前 2 位。
+ * 预览行展示用，避免整段密钥暴露在界面上。
+ */
+export function maskSecret(v: string): string {
+  const s = String(v ?? '').trim()
+  if (!s) return ''
+  if (s.length <= 8) return `${s.slice(0, 2)}••••`
+  return `${s.slice(0, 4)}••••••${s.slice(-4)}`
+}
+
+/** 从 URL 提取可读名：https://api.deepseek.com/v1 → Deepseek；解析不出返回空串 */
+export function nameFromUrl(url: string): string {
+  const u = String(url ?? '').trim()
+  if (!u) return ''
+  try {
+    const host = new URL(u).hostname.toLowerCase()
+    const parts = host.split('.').filter((p) => p && p !== 'www' && p !== 'api')
+    const head = parts[0] || ''
+    return head ? head[0].toUpperCase() + head.slice(1) : ''
+  } catch {
+    return ''
+  }
 }
 
 // ==================== 工具函数 ====================

@@ -6,10 +6,26 @@ import { http } from "@repo/utils";
 import type {
   PageResult,
   Question,
+  QuestionDraft,
   QuestionGradeDimension,
   QuestionImportResult,
 } from "../types";
 import { unwrap } from "./unwrap";
+
+/** AI 出题请求载荷，对应后端 QuestionAiGenerateDTO */
+export interface QuestionAiGeneratePayload {
+  subject: string;
+  gradeLevel: string;
+  grade?: string;
+  /** 限定题型；空 = 不限，由模型搭配 */
+  types?: string[];
+  /** 目标难度 1-5；空 = 模型自定 */
+  difficulty?: number;
+  /** 知识点 ID 列表；空 = 不限 */
+  knowledgePointIds?: number[];
+  /** 期望题目数（1-20） */
+  count?: number;
+}
 
 export const questionApi = {
   // 题库
@@ -58,4 +74,15 @@ export const questionApi = {
       .query({ passed, ...(remark ? { remark } : {}) })
       .data(ids as unknown as Record<string, unknown>)
       .then<number>(unwrap),
+  /**
+   * AI 出题：按条件让 AI 原创一批题目草稿（未入库）。
+   *
+   * 与 aiSelectQuestions 的区别：选题是模型从已有题库挑题号；出题是生成新题内容。
+   * 草稿由教师审核修订后走 saveQuestion 逐条采纳入库。AI 未配置/生成失败时后端抛业务异常。
+   */
+  aiGenerateQuestions: (data: QuestionAiGeneratePayload) =>
+    http()
+      .post("/v2/edu/question/ai-generate")
+      .data(data as unknown as Record<string, unknown>)
+      .then<QuestionDraft[]>(unwrap),
 };

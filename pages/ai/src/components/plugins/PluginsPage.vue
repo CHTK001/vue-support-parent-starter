@@ -3,9 +3,11 @@
         <div class="flex-1 flex flex-col overflow-hidden">
             <div class="flex-1 overflow-auto pb-4" style="scrollbar-gutter: stable both-edges;">
                 <!-- 内容区：与助手工作台（CharactersPage）同口径，始终吃满剩余宽高（2026-11-21 定版） -->
-                <div class="py-3 px-4 w-full">
+                <div class="py-3 px-4 w-full min-h-full flex flex-col">
                     <!-- 方案 10 · 双仓工作台：左「我的托盘」+ 渐变轴 + 右「市场」 -->
-                    <div class="pm-split" :class="{ 'pm-split--rail-hidden': activeSlice.railHidden }">
+                    <!-- pm-split flex:1：市场内容不足一屏时整块（含渐变轴）仍吃满可视高度；
+                         内容超出一屏时按内容高正常滚动（min-height:auto 兜底），托盘 sticky 吸附不变 -->
+                    <div class="pm-split flex-1" :class="{ 'pm-split--rail-hidden': activeSlice.railHidden }">
                         <!-- 索引栏收起后的左缘展开钮 -->
                         <button v-if="activeSlice.railHidden" type="button" class="pm-rail-expand"
                             :title="t('plugins.market.expandRail')"

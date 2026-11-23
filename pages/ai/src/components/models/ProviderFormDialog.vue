@@ -18,7 +18,7 @@ import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
 import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS } from './model.constants'
 import { parseHeaders, validateHeadersText, resolveProviderBrand, headersToText } from './model.utils'
-import { channelApi, type ChannelSummary } from '@/services/javaApi'
+import { channelApi, modelApi, type ChannelSummary } from '@/services/javaApi'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 
 const { t } = useI18n()
@@ -31,6 +31,9 @@ const providerId = ref('')
 const providerType = ref('')
 const testing = ref(false)
 const testResult = ref<null | { success: boolean; message: string }>(null)
+// 试拉模型预览：创建前用表单里的地址 / Key 真连一次上游，看能拉到哪些模型（不入库）
+const previewLoading = ref(false)
+const previewResult = ref<null | { ok: boolean; lines: string[] }>(null)
 
 // API 地址 suffix 的「检测协议」：对同一地址按 4 种协议各发一次只读探测；
 // 判定口径：只要不是 404 都算该协议形态被支持（405/401 等也显示可用）
@@ -1112,6 +1115,63 @@ const handleTestConnection = async () => {
     testResult.value = { success: false, message: e?.message || t('settings.models.connectionFailed') }
   } finally {
     testing.value = false
+  }
+}
+
+/**
+ * 试拉模型：创建前用表单里「即将落库」的地址 / Key / 认证三件套 / 代理 / extra，
+ * 真连一次上游模型目录（POST /providers/fetch-models，不入库），
+ * 让用户在保存前就知道这套配置能拉到哪些模型、省得存完再改。
+ */
+const handleFetchPreview = async () => {
+  if (!form.apiUrl.trim()) {
+    previewResult.value = { ok: false, lines: [t('settings.models.apiUrlFirst')] }
+    return
+  }
+  const keys = apiKeyList.value.map(k => k.trim()).filter(Boolean)
+  const auth = resolvedAuth.value
+  previewLoading.value = true
+  previewResult.value = null
+  try {
+    // 与 testConnection 同口径：空串发 undefined（JSON 缺字段），避免 auth_prefix=""
+    // 被后端当成「显式不要前缀」；extra 用 buildExtra() 的落库口径
+    const payload = {
+      platform: providerType.value,
+      base_url: form.apiUrl,
+      credentials: {
+        api_key: keys[0] || undefined,
+        auth_scheme: auth.authScheme,
+        auth_header: auth.authHeader || undefined,
+        auth_prefix: auth.authPrefix || undefined,
+      },
+      proxy: form.proxyUrl.trim() || undefined,
+      extra: buildExtra(),
+    }
+    const res: any = await modelApi.fetchModelsPreview(payload)
+    const body = res?.data ?? res
+    if (body?.success === false) throw new Error(body?.error || body?.msg || t('settings.providerDetail.fetchPreviewFailed', { detail: '' }))
+    const data = body?.data ?? body
+    const models: any[] = Array.isArray(data?.models) ? data.models : []
+    if (!models.length) {
+      previewResult.value = { ok: false, lines: [t('settings.providerDetail.fetchPreviewNone')] }
+      return
+    }
+    // 行名与 ModelFetchDialog 同源：modelName ?? name ?? id；只列前 8 个 + 总数
+    const nameOf = (m: any) => String(m?.modelName ?? m?.name ?? m?.id ?? '').trim()
+    const names = models.map(nameOf).filter(Boolean)
+    previewResult.value = {
+      ok: true,
+      lines: [
+        t('settings.providerDetail.fetchPreviewCount', { n: models.length }),
+        ...names.slice(0, 8),
+        ...(names.length > 8 ? ['…'] : []),
+      ],
+    }
+  } catch (e: any) {
+    const detail = e?.response?.data?.message || e?.response?.data?.msg || e?.message || ''
+    previewResult.value = { ok: false, lines: [t('settings.providerDetail.fetchPreviewFailed', { detail })] }
+  } finally {
+    previewLoading.value = false
   }
 }
 
@@ -2300,11 +2360,19 @@ const protocolOptions = [
     <template #footer>
       <div class="pf-footer">
         <span v-if="testing" class="pf-testing">连接测试中…</span>
+        <span v-else-if="previewLoading" class="pf-testing">{{ t('settings.providerDetail.fetchPreviewing') }}</span>
+        <!-- 试拉结果：条数 + 前几个模型名；失败给原因，指导改地址 / Key -->
+        <div v-else-if="previewResult" class="pf-preview" :class="previewResult.ok ? 'is-ok' : 'is-bad'">
+          <span v-for="line in previewResult.lines" :key="line" class="pf-preview-line">{{ line }}</span>
+        </div>
         <div class="pf-footer-btns">
           <el-button @click="dialogVisible = false">取消</el-button>
           <!-- 免登录渠道没有上游地址与 Key：连接测试必然报「请先填写地址」，直接不给入口；
                验证方式是用「从提供商获取模型列表」，它能列出内置客户端返回的模型 -->
           <el-button v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="testing" @click="handleTestConnection">测试连接</el-button>
+          <el-button v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="previewLoading" @click="handleFetchPreview">
+            {{ t('settings.providerDetail.fetchPreview') }}
+          </el-button>
           <el-button type="primary" @click="handleSave">保存</el-button>
         </div>
       </div>
@@ -2746,6 +2814,20 @@ const protocolOptions = [
 }
 .pf-testing { font-size: 12px; color: var(--el-color-primary); }
 .pf-footer-btns { display: flex; justify-content: flex-end; gap: 10px; margin-left: auto; }
+/* 试拉结果：压在页脚左侧，最多看 9 行，再多的用 … 收住 */
+.pf-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-height: 172px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pf-preview.is-ok { color: var(--el-color-success); }
+.pf-preview.is-bad { color: var(--el-color-danger); }
+.pf-preview-line { word-break: break-all; }
 /* 按钮配色回归 Element Plus 默认：此前这里自造了背景色 / 边框色 / 主色阴影，
    与全局按钮口径不一致（悬停还会整块变色）。 */
 .pf-proto-icon { display: inline-flex; align-items: center; justify-content: center; }

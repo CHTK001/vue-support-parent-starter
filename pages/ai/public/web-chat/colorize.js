@@ -16,6 +16,11 @@
  * 走 streamOut 的逐块节奏会拖到分钟级，因此状态行走 onDelta、图片 Markdown
  * 整块一次吐出（SSE 对单块大小无限制，前端按 Markdown 渲染成图）。
  *
+ * 增强：① 色彩风格提示词——用户文本里的「浓/淡/暖/冷/复古」等关键词在
+ * 后处理阶段对 ab 色度做缩放/偏移（DDColor 只输出自然色，模型听不懂文字）；
+ * ② 渐进加载——推理完成先用模型原生 256×256 合成一张小预览图吐进会话，
+ * 全尺寸后处理+编码完成后由 finish 事件整体覆盖，避免大图渲染前白屏等待。
+ *
  * 契约同 echo-demo.js：默认导出 createClient(modelInfo) → { chat, dispose? }。
  * 权重与参数可经模型行 js_path 查询参数覆盖：
  *   /web-chat/colorize.js?model=<权重URL>&fmt=jpeg|png&max=2048&ep=webgpu|wasm
@@ -23,7 +28,7 @@
  * model 参数换成同源 URL 即可。
  */
 
-import { resolveInputImages, loadImage } from './_shared.js'
+import { resolveInputImages, loadImage, lastUserText } from './_shared.js'
 
 /** onnxruntime-web CDN（多候选依次兜底）
  *
@@ -174,6 +179,74 @@ function upsampleAB(ab, size, w, h) {
   return { a, b }
 }
 
+/* ---------------- 色彩风格提示词（浓/淡/暖/冷/复古） ----------------
+ *
+ * DDColor 只会输出「自然色」，用户发的文字模型本身听不见。这里在后处理
+ * 阶段对预测的 ab 色度通道做缩放与偏移，让提示词真正影响成片：
+ *   饱和度：绕中性轴（a=b=0）缩放 ab——浓/鲜艳放大，淡/柔和收缩；
+ *   色温：a 通道偏品红/青、b 通道偏黄/蓝——暖调正向偏移，冷调负向。
+ * 只动色度、不动明度（L 恒取自原图），不会破坏老照片的影调层次。
+ */
+function parseColorStyle(text) {
+  const t = String(text || '').toLowerCase()
+  const style = { sat: 1, temp: 0, vintage: false }
+  if (/(浓|鲜艳|饱和|浓郁|深色调|vivid|rich|saturat)/.test(t)) style.sat = 1.3
+  else if (/(淡|浅色|柔和|素雅|pale|soft|muted)/.test(t)) style.sat = 0.72
+  const warm = /(暖|温暖|夕阳|黄昏|秋日|怀旧|复古|老照片|sepia|warm|vintage)/.test(t)
+  const cool = /(冷|清冷|冷色|冷调|cool|cold|icy)/.test(t)
+  if (warm && !cool) style.temp = 1
+  else if (cool && !warm) style.temp = -1
+  if (/(怀旧|复古|sepia|vintage)/.test(t)) {
+    style.vintage = true
+    style.temp = 1
+    style.sat = Math.min(style.sat, 0.85)
+  }
+  return style
+}
+
+/** 把风格施加到 [1,2,size,size] 输出的 ab 平面（原地修改，a 平面在前 b 平面在后） */
+function applyColorStyle(ab, size, style) {
+  const plane = size * size
+  const sat = style.sat
+  const da = style.temp * 6
+  const db = style.temp * 10 + (style.vintage ? 4 : 0)
+  for (let i = 0; i < plane; i++) {
+    const av = ab[i] * sat + da
+    const bv = ab[plane + i] * sat + db
+    ab[i] = av < -128 ? -128 : av > 127 ? 127 : av
+    ab[plane + i] = bv < -128 ? -128 : bv > 127 ? 127 : bv
+  }
+}
+
+/** 风格的人类可读描述（无风格时返回空串，拼进完成文案供用户确认） */
+function styleLabel(style) {
+  const parts = []
+  if (style.sat > 1) parts.push('浓郁')
+  else if (style.sat < 1) parts.push('清淡')
+  if (style.temp > 0) parts.push(style.vintage ? '复古暖调' : '暖色调')
+  else if (style.temp < 0) parts.push('冷色调')
+  return parts.join('、')
+}
+
+/** 用模型原生 size×size 的 ab 直接合成小预览 dataURL（渐进加载的第一帧） */
+function composePreviewDataUrl(ab, size, grayL) {
+  const plane = size * size
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  const im = ctx.createImageData(size, size)
+  for (let i = 0; i < plane; i++) {
+    const rgb = lab2rgb(grayL[i], ab[i], ab[plane + i])
+    im.data[i * 4] = Math.round(rgb[0] * 255)
+    im.data[i * 4 + 1] = Math.round(rgb[1] * 255)
+    im.data[i * 4 + 2] = Math.round(rgb[2] * 255)
+    im.data[i * 4 + 3] = 255
+  }
+  ctx.putImageData(im, 0, 0)
+  return canvas.toDataURL('image/jpeg', 0.72)
+}
+
 /** 画布工具：把图片画到指定尺寸并取 ImageData 的像素数据 */
 function drawToImageData(img, w, h) {
   const canvas = document.createElement('canvas')
@@ -213,6 +286,43 @@ async function fetchModelBytes(url, onProgress, signal) {
   return out
 }
 
+/* ---------------- 权重/会话缓存：跨实例、跨刷新复用 ----------------
+ *
+ * webChatClient 每条消息都会 mod.default() 新建一个 client 实例；若不缓存，
+ * 每条消息都要重新下载 108MB 权重并重建推理会话（实测分钟级等待）。两级缓存：
+ *
+ * 1) 模块级 sessionCache：同一次页面会话内跨实例复用已建好的 InferenceSession
+ *    （权重由 session 内部持有，不再另存一份 bytes，避免双份 108MB 常驻内存）。
+ * 2) Cache Storage（colorize-weights-v1）：权重 bytes 持久化到磁盘，
+ *    刷新/重开后命中缓存直接跳过网络下载（仍需重建 session，秒级）。
+ */
+const WEIGHTS_CACHE_NAME = 'colorize-weights-v1'
+const sessionCache = new Map() // key: modelUrl + '|' + epPref → { ort, session, ep }
+const sessionInflight = new Map() // 同 key 并发加载去重：只下载/建会话一次
+
+async function readCachedWeights(url) {
+  try {
+    if (typeof caches === 'undefined') return null
+    const cache = await caches.open(WEIGHTS_CACHE_NAME)
+    const hit = await cache.match(url)
+    if (!hit) return null
+    const buf = await hit.arrayBuffer()
+    return buf && buf.byteLength > 0 ? new Uint8Array(buf) : null
+  } catch (e) {
+    return null // 隐私模式/配额异常时不阻塞正常下载链路
+  }
+}
+
+async function writeCachedWeights(url, bytes) {
+  try {
+    if (typeof caches === 'undefined') return
+    const cache = await caches.open(WEIGHTS_CACHE_NAME)
+    await cache.put(url, new Response(bytes, {
+      headers: { 'content-type': 'application/octet-stream' },
+    }))
+  } catch (e) { /* 写缓存失败不影响本次推理 */ }
+}
+
 export default function createClient(modelInfo) {
   const name = (modelInfo && (modelInfo.name || modelInfo.id)) || 'web-colorize'
   const q = pathOptions()
@@ -229,21 +339,27 @@ export default function createClient(modelInfo) {
   let session = null
   let usingEP = ''
 
-  /** 懒加载：拉库 → 下载权重 → 创建推理会话（WebGPU 优先，失败回退 WASM） */
-  async function ensureSession(emit, signal) {
-    if (session) return
-    ort = await loadOrtScript()
+  /** 实际执行「下载权重 → 创建推理会话」，结果写入模块级缓存 */
+  async function buildSession(emit, signal) {
+    const ortLib = await loadOrtScript()
     try {
-      ort.env.wasm.wasmPaths = ORT_WASM_PATHS
+      ortLib.env.wasm.wasmPaths = ORT_WASM_PATHS
     } catch (e) { /* 某些构建的 env 只读，忽略 */ }
 
-    emit('⏳ [' + name + '] 正在下载 DDColor fp16 权重（约 108MB，首次较慢）…\n')
-    const bytes = await fetchModelBytes(modelUrl, (loaded, total) => {
-      emit(total
-        ? '　下载进度 ' + Math.floor((loaded / total) * 100) + '%（' + Math.round(loaded / 1048576) + 'MB）\n'
-        : '　已下载 ' + Math.round(loaded / 1048576) + 'MB…\n')
-    }, signal)
-    if (signal && signal.aborted) throw new Error('aborted')
+    let bytes = await readCachedWeights(modelUrl)
+    if (bytes) {
+      emit('✅ 命中本地权重缓存（' + Math.round(bytes.length / 1048576) + 'MB，跳过下载）\n')
+    } else {
+      emit('⏳ [' + name + '] 正在下载 DDColor fp16 权重（约 108MB，首次较慢）…\n')
+      bytes = await fetchModelBytes(modelUrl, (loaded, total) => {
+        emit(total
+          ? '　下载进度 ' + Math.floor((loaded / total) * 100) + '%（' + Math.round(loaded / 1048576) + 'MB）\n'
+          : '　已下载 ' + Math.round(loaded / 1048576) + 'MB…\n')
+      }, signal)
+      if (signal && signal.aborted) throw new Error('aborted')
+      // 下载完成后落盘缓存（异步写，不阻塞建会话；下次刷新免下载）
+      writeCachedWeights(modelUrl, bytes)
+    }
 
     const hasWebGPU = typeof navigator !== 'undefined' && !!navigator.gpu
     const candidates = epPref === 'wasm' || !hasWebGPU
@@ -253,17 +369,41 @@ export default function createClient(modelInfo) {
     for (const ep of candidates) {
       try {
         emit('⏳ 正在以 ' + ep.toUpperCase() + ' 初始化推理会话…\n')
-        session = await ort.InferenceSession.create(bytes, { executionProviders: [ep] })
-        usingEP = ep
-        break
+        const created = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep] })
+        return { ort: ortLib, session: created, ep }
       } catch (e) {
         lastErr = e
-        session = null
       }
     }
-    if (!session) {
-      throw new Error('推理会话创建失败（WebGPU/WASM 均不可用）: ' + String((lastErr && lastErr.message) || lastErr))
+    throw new Error('推理会话创建失败（WebGPU/WASM 均不可用）: ' + String((lastErr && lastErr.message) || lastErr))
+  }
+
+  /** 懒加载：优先复用模块级缓存会话，未命中则下载权重并创建（WebGPU 优先，失败回退 WASM） */
+  async function ensureSession(emit, signal) {
+    if (session) return
+    const cacheKey = modelUrl + '|' + epPref
+    const cached = sessionCache.get(cacheKey)
+    if (cached) {
+      ort = cached.ort
+      session = cached.session
+      usingEP = cached.ep
+      emit('✅ 模型就绪（' + usingEP.toUpperCase() + '，复用缓存会话）\n\n')
+      return
     }
+    let inflight = sessionInflight.get(cacheKey)
+    if (!inflight) {
+      inflight = buildSession(emit, signal)
+      sessionInflight.set(cacheKey, inflight)
+      // 成功/失败都移除在途标记：成功后走 sessionCache，失败允许下次重试
+      inflight.catch(() => {}).finally(() => sessionInflight.delete(cacheKey))
+    } else {
+      emit('⏳ 模型正在由其它消息加载，等待复用…\n')
+    }
+    const built = await inflight
+    ort = built.ort
+    session = built.session
+    usingEP = built.ep
+    sessionCache.set(cacheKey, built)
     emit('✅ 模型就绪（' + usingEP.toUpperCase() + '）\n\n')
   }
 
@@ -316,6 +456,27 @@ export default function createClient(modelInfo) {
       const ab = results[outputName].data
       emit('✅ 推理完成（' + inferMs + 'ms）\n')
 
+      // 色彩风格提示词：对预测 ab 施加饱和度/色温偏好（原地修改输出张量）
+      const style = parseColorStyle(lastUserText(messages))
+      if (style.sat !== 1 || style.temp !== 0) {
+        applyColorStyle(ab, size, style)
+        emit('🎨 风格提示生效：' + styleLabel(style) + '\n')
+      }
+
+      // 渐进加载：先用模型原生 256×256 的 ab 合成小预览图吐进会话。全尺寸
+      // 后处理对大图是百毫秒~秒级的同步计算，会阻塞主线程，因此双 rAF 让
+      // 浏览器先把预览帧画出来再继续；全图就绪后 finish 事件整体覆盖本条消息。
+      if (onDelta) {
+        try {
+          const previewL = imageDataToL(drawToImageData(img, size, size))
+          emit('\n\n![上色预览](' + composePreviewDataUrl(ab, size, previewL) + ')\n\n')
+          await new Promise((resolve) => {
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            else setTimeout(resolve, 32)
+          })
+        } catch (e) { /* 预览失败不阻断主链路 */ }
+      }
+
       emit('⏳ 后处理：ab 上采样 → Lab 合成 → sRGB…\n')
       const { a, b } = upsampleAB(ab, size, w, h)
       const outCanvas = document.createElement('canvas')
@@ -333,8 +494,9 @@ export default function createClient(modelInfo) {
       octx.putImageData(outData, 0, 0)
       const dataUrl = outCanvas.toDataURL(fmt, fmtQuality)
 
+      const styleTxt = styleLabel(style)
       const head = [
-        '🎨 [' + name + '] DDColor 上色完成：' + w + '×' + h + '，推理 ' + inferMs + 'ms（' + usingEP.toUpperCase() + '）',
+        '🎨 [' + name + '] DDColor 上色完成：' + w + '×' + h + '，推理 ' + inferMs + 'ms（' + usingEP.toUpperCase() + '）' + (styleTxt ? '，风格：' + styleTxt : ''),
         '',
       ].join('\n')
       const imageMd = '![' + name + ' 上色结果](' + dataUrl + ')'
@@ -347,9 +509,9 @@ export default function createClient(modelInfo) {
     },
 
     dispose() {
-      try {
-        if (session) session.release()
-      } catch (e) { /* 忽略重复释放 */ }
+      // 会话已提升为模块级缓存（跨消息/跨实例复用），这里只解除本实例引用，
+      // 不再 release——释放后下一条消息会从 sessionCache 拿到已释放的会话。
+      // 生命周期跟随页面：刷新/关闭时浏览器整体回收。
       session = null
       ort = null
     },
