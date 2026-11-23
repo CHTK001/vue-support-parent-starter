@@ -9,6 +9,7 @@ import { usePopup } from "@/composables/usePopup";
 import { t } from "@/locales";
 import { updateTokenStatsFromSSE } from "@/composables/useSessionTokenStats";
 import { isWebChatModel, webChatEventSource } from "@/services/webChatClient";
+import { ensurePlatformKeyForModel, platformOfModel } from "@/services/platformKey";
 
 // 类型定义
 interface StreamingState {
@@ -681,6 +682,13 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     mcpServerIds?: string,
     mode?: string | null,
   ): Promise<void> {
+    // 平台访问密钥门禁：web:/onnx: 模型开聊前先经后端 /v2/platform-keys/verify 校验
+    // （安全校验在后端，前端只把用户输入的密钥送后端比对）。用户取消输入或校验
+    // 未通过时直接返回：此时尚未置流式状态、尚未插入乐观用户消息，界面零残留。
+    if (model && platformOfModel(model)) {
+      const allowed = await ensurePlatformKeyForModel(model);
+      if (!allowed) return;
+    }
     sessionStore.setSessionIsStreaming(streamingSessionId, true);
 
     // 【本地乐观渲染用户消息，2026-10-21】用户按发送／点「AI 建议的下一步」之后，
@@ -1251,6 +1259,11 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
       feedback?: string;
     },
   ): Promise<void> {
+    // 平台访问密钥门禁：同 processStreamLoop，web:/onnx: 模型先经后端校验
+    if (req.model && platformOfModel(req.model)) {
+      const allowed = await ensurePlatformKeyForModel(req.model);
+      if (!allowed) return;
+    }
     sessionStore.setSessionIsStreaming(streamingSessionId, true);
 
     let message: Message | null = null;

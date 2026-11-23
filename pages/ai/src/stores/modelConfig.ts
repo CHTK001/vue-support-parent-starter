@@ -9,6 +9,7 @@ import { ref } from 'vue'
 import { getAccessToken } from '@repo/utils'
 import { toMergedMap, isFieldConfigured, configuredValue, getItem, type MergedMapLike, type MergedSettingItem } from '../utils/modelConfigStatus'
 import { MODEL_REQUIRED_FIELDS } from '../config/modelRequiredFields'
+import { platformKeyHeadersForUrl } from '../services/platformKey'
 
 /** 可被选为默认模型的注册 id 集合，来自 /api/providers（仅前端发货用的原始字段）。 */
 interface RegisteredOnnxModel {
@@ -126,7 +127,11 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
   async function fetchRegisteredModelIds(): Promise<void> {
     try {
       const tk = getAccessToken()
-      const r = await fetch('/api/providers', { headers: { 'x-oauth-token': tk || '' } })
+      // /api/providers 是受限端点（平台密钥门禁）：原生 fetch 绕过了统一客户端，
+      // 必须在这里手动附带已保存的平台密钥头，否则配置了 AppKey 后清单拉取会被后端过滤/拒绝。
+      const r = await fetch('/api/providers', {
+        headers: { 'x-oauth-token': tk || '', ...platformKeyHeadersForUrl('/api/providers') },
+      })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       const j = await r.json()
       const providers = Array.isArray(j) ? j : (j?.data ?? [])

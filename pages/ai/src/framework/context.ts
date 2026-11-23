@@ -13,6 +13,7 @@
 import { createApp } from '@repo/core';
 import type { AppContext } from '@repo/core';
 import { getClientId } from '@/utils/clientId';
+import { platformKeyHeadersForUrl } from '@/services/platformKey';
 import {
   clearAllAuthData,
   createHttp,
@@ -161,7 +162,9 @@ export function createClient(getHttp: () => Http, options: { unwrap?: boolean } 
             : method === 'DELETE' ? client.delete(url)
               : client.get(url);
     if (options.params) builder.query(options.params);
-    if (options.headers) builder.headers(options.headers);
+    // 平台访问密钥：受限端点（模型目录 / 对话）自动附带；调用方显式 headers 优先
+    const withKeyHeaders = { ...platformKeyHeadersForUrl(url), ...(options.headers ?? {}) };
+    if (Object.keys(withKeyHeaders).length) builder.headers(withKeyHeaders);
     if (options.responseType) builder.responseType(options.responseType);
     if (options.timeout !== undefined) builder.timeout(options.timeout);
     if (options.loading !== undefined) builder.loading(options.loading);

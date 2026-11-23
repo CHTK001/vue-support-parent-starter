@@ -299,6 +299,10 @@
                         <template v-else-if="currentTabValue === 'alert-rules'">
                             <AlertRulesSettings />
                         </template>
+                        <template v-else-if="currentTabValue === 'platform-keys'">
+                            <!-- 平台访问密钥（ONNX / Web 推理 AppKey）：platform 分组，仅管理员可配可看 -->
+                            <PlatformKeySettings />
+                        </template>
                         </template>
                     </ScrollContainer>
                 </div>
@@ -354,6 +358,8 @@ import FaceLibraryPage from '../library/FaceLibraryPage.vue'
 import ReidLibraryPage from '../library/ReidLibraryPage.vue'
 // 告警规则管理面板（/v2/alerts，管理员专属）
 import AlertRulesSettings from './AlertRulesSettings.vue'
+// 平台访问密钥（ONNX / Web 浏览器推理的 AppKey，platform 分组，管理员专属）
+import PlatformKeySettings from './PlatformKeySettings.vue'
 // AI 检测配置面板（detect 分组：开关/阈值/大小上限，不依赖模型）
 import DetectConfigSettings from './DetectConfigSettings.vue'
 
@@ -382,6 +388,7 @@ import {
     Fingerprint24Regular,
     BrainCircuit20Regular,
     Alert24Regular,
+    Key24Regular,
     History24Regular,
 } from '@vicons/fluent'
 
@@ -452,6 +459,8 @@ const groupMap = computed<Record<string, string>>(() => ({
     'menu-manage': t('settings.system.groups.system'),
     // 告警规则：写的是全局告警配置，归「系统」分组（仅管理员）
     'alert-rules': t('settings.system.groups.system'),
+    // 平台访问密钥：ONNX / Web 推理的 AppKey（platform 分组，仅管理员）
+    'platform-keys': t('settings.system.groups.system'),
     // 底库：图像底库与人脸底库归到同一个分组。
     // 原先图像底库挂在「系统」组、人脸库挂在外侧主导航，两个同类功能分处两地；
     // 收进同一个「底库」分组后，入口位置与语义一致。
@@ -742,6 +751,15 @@ const sidebarItems = computed(() => [
         label: '告警规则',
         path: 'alert-rules',
         icon: Alert24Regular,
+        roles: ['primary'],
+        adminOnly: true,
+    },
+    {
+        // 平台访问密钥：ONNX / Web 浏览器推理平台的 AppKey（platform 分组）。
+        // 密钥是全局凭据且字段 adminOnly（非管理员读被剔除、写被拒），入口同标 adminOnly。
+        label: '平台访问密钥',
+        path: 'platform-keys',
+        icon: Key24Regular,
         roles: ['primary'],
         adminOnly: true,
     },

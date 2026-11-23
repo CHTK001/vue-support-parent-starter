@@ -15,6 +15,7 @@ import { getClientId } from "@/utils/clientId";
 import { t } from "@/locales";
 import { createClient, httpAt } from "@/framework/context";
 import type { HttpClient } from "@/framework/context";
+import { platformKeyHeadersForUrl } from "@/services/platformKey";
 import { chatSocketManager } from "./ChatSocketManager";
 
 /**
@@ -150,6 +151,8 @@ export class ChatStreamService {
       const streamClient = this.client.sse<StreamEvent>("/chat/stream", {
         method: "POST",
         body: requestBody,
+        // 平台访问密钥（web:/onnx: 模型）：后端逐请求校验
+        headers: platformKeyHeadersForUrl("/chat/stream"),
         // 后端一次请求对应一次 Agent 运行，不做自动重连（重连会重复触发）
         reconnect: false,
         credentials: "same-origin",
@@ -303,6 +306,8 @@ export class ChatStreamService {
     const streamClient = this.client.sse<StreamEvent>(url, {
       method: "POST",
       body: requestBody,
+      // 平台访问密钥（web:/onnx: 模型）：后端逐请求校验
+      headers: platformKeyHeadersForUrl(url),
       reconnect: false,
       credentials: "same-origin",
       onMessage: (event) => {
