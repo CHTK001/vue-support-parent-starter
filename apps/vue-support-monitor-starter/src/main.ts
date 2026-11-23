@@ -60,9 +60,10 @@ import "@pages/logger/src/styles/logger.css";
 // REST 走 Authorization 头，SSE（EventSource 带不了头）走 x-oauth-token 查询参数。
 import { setLoggerTokenProvider } from "@pages/logger/src/api/http";
 import { getAccessToken } from "@repo/utils";
+// 顶栏告警角标数据源：业务只提供「取数 + 归一化」，UI/轮询/挂载由 koi ReAlerts 封装
+import { registerHeaderAlertSource } from "@repo/theme/koi/layouts/components/Header/components/alertSourceRegistry";
+import { monitorAlertSource } from "./alerts/monitorAlertSource";
 import ProcessHost from "./components/ProcessHost.vue";
-// 顶栏告警角标：koi 布局渲染出 #koi-header-extra 后由组件自身 Teleport 注入
-import HeaderAlarmBadge from "./components/HeaderAlarmBadge.vue";
 import monitorRoutes from "./router";
 // 监控大屏卡片的领域贡献：卡片元数据 + 组件加载器留在各自 pages 包里，
 // 由应用入口在 mount 前注册（与首页 widget 同一套 contributions 机制）。
@@ -77,6 +78,10 @@ import { datasourceWidgets } from "@pages/datasource/src/widgets/datasourceWidge
 
 // 日志中心令牌桥接（见上方 import 说明）：惰性读取，登录前后调用都安全。
 setLoggerTokenProvider(() => getAccessToken() || undefined);
+
+// 顶栏告警角标：注册 monitor 告警数据源后，koi ReAlerts 自动挂到顶栏
+// （无需 app.yaml 声明，也不写任何组件/Teleport/轮询代码）。
+registerHeaderAlertSource(monitorAlertSource);
 
 const app = await createContextApp({
   appName: "vue-support-monitor-starter",

@@ -33,6 +33,8 @@
         「无可用天气数据源」弹成全局 toast。该组件已删除，需要时从 git 历史取回。
       -->
       <slot name="actions" />
+      <!-- 站内消息顶栏铃铛：message.toolbarEnabled（默认开启），与右下角浮窗（floatingEnabled）功能一致 -->
+      <ReStationMessage v-if="showStationToolbar" mode="toolbar" />
     </div>
 
     <!-- Electron 窗口控制按钮 -->
@@ -43,11 +45,17 @@
 <script setup lang="ts">
 import { useLayoutStore } from '@/stores/layout'
 import { useI18n } from 'vue-i18n'
+import { resolveMessageDisplay } from '@repo/config'
+import ReStationMessage from '@repo/ui/re-station-message'
 import LeftBarIcon from './icons/LeftBarIcon.vue'
 import WindowControls from '@/components/WindowControls.vue'
 import LTooltip from '@/components/ui/LTooltip.vue'
 
 const { t } = useI18n()
+
+// 站内消息顶栏铃铛开关（app.yaml message.toolbarEnabled，缺省开）；
+// 右下角浮窗走 MainLayout 的 floatingEnabled，两处功能一致、可同时开启。
+const showStationToolbar = resolveMessageDisplay().toolbar
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined
 

@@ -182,6 +182,27 @@ export function resolveHttpShowLoading(value?: unknown): boolean {
 }
 
 /**
+ * 站内消息展示入口解析（app.yaml `message`）。
+ *
+ * 两个入口相互独立、功能一致，可同时开启：
+ *   - toolbar  顶栏铃铛（PageHeader 右侧）
+ *   - floating 右下角浮窗
+ *
+ * 解析优先级：显式开关（toolbarEnabled / floatingEnabled）>
+ * 旧单选字段 position（toolbar / right-bottom / hidden）> 默认（仅顶栏）。
+ *
+ * @returns 各入口是否展示
+ */
+export function resolveMessageDisplay(): { toolbar: boolean; floating: boolean } {
+  const message = getConfig().message;
+  const position = message?.position;
+  return {
+    toolbar: message?.toolbarEnabled ?? position === "toolbar",
+    floating: message?.floatingEnabled ?? position === "right-bottom",
+  };
+}
+
+/**
  * 菜单折叠形态（app.yaml menuConfig.collapse，仅垂直布局生效；迭代自 collapseToButton）。
  *
  * <p>按此组合出折叠后的可见形态：</p>

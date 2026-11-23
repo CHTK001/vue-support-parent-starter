@@ -1408,6 +1408,10 @@ function isLastTurnUnfinished(sessionId: string): boolean {
  *
  * <p>只在前台标签页自动发：后台标签页替用户扣一轮 token 不可接受。</p>
  *
+ * <p>「打开时自动继续」开关（auto_continue_on_open）关闭时，打开会话不做上述任何
+ * 自动动作：不重发队列、也不挂确认条，续跑完全由用户手动触发。每次打开实时读一次
+ * 开关（进程内共享缓存，设置页保存后自动失效），改完即生效、无需刷新页面。</p>
+ *
  * @param sessionId 会话 ID
  */
 async function resumeQueuedMessagesOnLoad(sessionId: string) {

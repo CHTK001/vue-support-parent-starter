@@ -230,6 +230,21 @@ function unwrap<T>(res: any): T {
   return res as T;
 }
 
+/**
+ * 业务错误信封必须抛出，不能把 {@code data=null} 静默读成「空结果」。
+ *
+ * <p>后端约定：业务失败也是 HTTP 200 + 错误码信封（如模型未加载时 detect 返回
+ * {@code code!=00000、data=null}）。若只拆 data，调用方会把「服务故障」误判成
+ * 「照片里没有人脸」（预检把好图标成坏图）或「登记成功」（失败被静默吞掉）。
+ * 抛出后：预检走既定的「失败放行」交给 enroll 兜底，导入/登记按真实失败结算。</p>
+ */
+function assertBizOk(res: any): any {
+  if (res && typeof res === "object" && "code" in res && res.code && res.code !== "00000") {
+    throw new Error(String(res.msg ?? res.message ?? `人脸服务错误（${res.code}）`));
+  }
+  return res;
+}
+
 /** 拼 multipart；后端形参名固定为 file。 */
 function toForm(file: File | Blob, filename = "face.png"): FormData {
   const form = new FormData();
@@ -435,7 +450,7 @@ export const faceApi: FaceApi = {
   },
 
   async detectFace(this: ApiContext, file: File | Blob, filename = "face.png") {
-    const res = await this.client.post("/face/detect", toForm(file, filename), MULTIPART);
+    const res = assertBizOk(await this.client.post("/face/detect", toForm(file, filename), MULTIPART));
     const data = unwrap<FaceDetectResult>(res);
     return { count: data?.count ?? 0, faces: data?.faces ?? [] };
   },
@@ -502,7 +517,7 @@ export const faceApi: FaceApi = {
     if (g) {
       form.append("group", g);
     }
-    const res = await this.client.post("/face/enroll", form, MULTIPART);
+    const res = assertBizOk(await this.client.post("/face/enroll", form, MULTIPART));
     return unwrap<unknown>(res);
   },
 

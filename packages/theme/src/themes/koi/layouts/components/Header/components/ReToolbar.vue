@@ -67,6 +67,7 @@ import { useI18n } from "vue-i18n";
 import {
   HEADER_ITEMS,
   HEADER_ITEM_MAP,
+  autoEnabledExtraItems,
   type HeaderItemContext,
   type HeaderItemDef,
 } from "./headerItems";
@@ -153,8 +154,9 @@ const renderItems = computed<RenderedItem[]>(() => {
       source.push({ def, decl });
     }
   } else {
-    // 未配 items：沿用固有顺序，全部内置条目
-    for (const def of HEADER_ITEMS) source.push({ def });
+    // 未配 items：沿用固有顺序，渲染全部内置条目；注册了自定义告警源等
+    // 满足自动启用条件的扩展条目（autoEnabledExtraItems）一并纳入
+    for (const def of [...HEADER_ITEMS, ...autoEnabledExtraItems()]) source.push({ def });
   }
 
   return source.map(({ def, decl }) => {

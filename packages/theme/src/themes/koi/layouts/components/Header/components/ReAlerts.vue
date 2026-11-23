@@ -8,10 +8,10 @@
             v-for="alert in topAlerts"
             :key="alert.id"
             class="koi-alerts__row"
-            :class="`is-${alert.severity.toLowerCase()}`"
+            :class="`is-${alert.severity}`"
           >
             <span class="koi-alerts__row-msg">{{ alert.message }}</span>
-            <span class="koi-alerts__row-time">{{ clockOf(alert.ts) }}</span>
+            <span class="koi-alerts__row-time">{{ clockOf(alert.time) }}</span>
           </li>
         </ul>
         <div v-else class="koi-alerts__empty">{{ t("header.alerts.empty") }}</div>
@@ -35,14 +35,22 @@
 
 <script setup lang="ts">
 /**
- * 顶栏告警角标（APM 未处置告警数）
+ * 顶栏告警角标（APM 未处置告警数，或应用注册的自定义告警源）
  *
  * <p>只统计 OPEN（及后端未给 status 的历史数据）：ACKNOWLEDGED / MUTED / IGNORED
  * 都不该继续红着，否则角标会变成"永远有数"的噪音源。</p>
  *
- * <p>仅在 app.yaml `other.toolbar.items` 显式列出 `alerts` 时渲染
+ * <p>数据源二选一：
+ * <ul>
+ *   <li>应用入口调用了 {@code registerHeaderAlertSource(...)}（见 alertSourceRegistry.ts）
+ *       → 消费自定义快照，业务只提供「取数 + 归一化」；</li>
+ *   <li>否则回落内置 APM 源（getApmAlerts）。</li>
+ * </ul></p>
+ *
+ * <p>渲染条件：注册了自定义数据源的应用无需 yaml 声明即出现（autoEnabledExtraItems）；
+ * 未注册时仍仅在 app.yaml `other.toolbar.items` 显式列出 `alerts` 才渲染
  * （见 headerItems.ts 的 HEADER_EXTRA_ITEMS）。不登记 BACKEND_CAPABILITIES：
- * 这条靠 yaml 显式启用即代表"本应用后端有 APM"，没必要再给所有应用加一次启动探测。</p>
+ * 靠 yaml 显式启用即代表"本应用后端有 APM"，没必要再给所有应用加一次启动探测。</p>
  *
  * <p>options：
  * <ul>
@@ -56,6 +64,11 @@ import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { Bell } from "@element-plus/icons-vue";
 import { getApmAlerts, summarizeAlerts, type ApmAlert } from "@repo/core";
+import {
+  readHeaderAlertSource,
+  type HeaderAlertItem,
+  type HeaderAlertSnapshot,
+} from "./alertSourceRegistry";
 
 const props = defineProps<{
   /** 来自 app.yaml items[].options */
@@ -81,21 +94,34 @@ const intervalMs = computed(() => {
 const to = computed(() => (typeof props.options?.to === "string" ? props.options.to.trim() : ""));
 
 const alerts = ref<ApmAlert[]>([]);
+/** 自定义数据源快照（应用经 registerHeaderAlertSource 注册后走这里） */
+const customSnapshot = ref<HeaderAlertSnapshot | null>(null);
 let timer: ReturnType<typeof setInterval> | undefined;
 /** 卸载后不再写状态：请求可能比组件活得久 */
 let disposed = false;
 
 async function refresh(): Promise<void> {
+  // 优先消费应用注册的自定义数据源（monitor 告警等）；未注册回落内置 APM 源
+  const source = readHeaderAlertSource();
+  if (source) {
+    const snap = await source.load(limit.value);
+    if (disposed) return;
+    customSnapshot.value = snap;
+    return;
+  }
   const list = await getApmAlerts(limit.value);
   if (disposed) return;
   alerts.value = list;
 }
 
 const summary = computed(() => summarizeAlerts(alerts.value));
-const count = computed(() => summary.value.open);
+const count = computed(() =>
+  customSnapshot.value ? customSnapshot.value.count : summary.value.open,
+);
 const displayCount = computed(() => (count.value > 99 ? "99+" : String(count.value)));
 
 const tone = computed<"critical" | "warning" | "idle">(() => {
+  if (customSnapshot.value) return customSnapshot.value.tone;
   if (summary.value.maxSeverity === "CRITICAL") return "critical";
   if (summary.value.maxSeverity === "WARNING") return "warning";
   return "idle";
@@ -103,7 +129,17 @@ const tone = computed<"critical" | "warning" | "idle">(() => {
 
 /** 待处置告警（新的在后端就已经排前面） */
 const openAlerts = computed(() => alerts.value.filter((a) => (a.status ?? "OPEN") === "OPEN"));
-const topAlerts = computed(() => openAlerts.value.slice(0, 5));
+
+/** tooltip 明细行（统一为归一化结构，模板不再关心数据源差异） */
+const topAlerts = computed<HeaderAlertItem[]>(() => {
+  if (customSnapshot.value) return customSnapshot.value.items.slice(0, 5);
+  return openAlerts.value.slice(0, 5).map((a) => ({
+    id: a.id,
+    message: a.message,
+    time: a.ts,
+    severity: String(a.severity ?? "info").toLowerCase() as HeaderAlertItem["severity"],
+  }));
+});
 
 const titleText = computed(() =>
   count.value > 0 ? t("header.alerts.open", { n: count.value }) : t("header.alerts.none"),

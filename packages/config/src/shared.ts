@@ -363,6 +363,9 @@ export const defaultAppConfig: AppConfig = {
   },
   message: {
     position: "toolbar",
+    // 两个展示入口独立开关（可同时开启）：默认只开顶栏铃铛，右下角浮窗按需开启
+    toolbarEnabled: true,
+    floatingEnabled: false,
     maxUnread: 99,
     socket: true,
     listUrl: "/v2/message/sys-message/page",

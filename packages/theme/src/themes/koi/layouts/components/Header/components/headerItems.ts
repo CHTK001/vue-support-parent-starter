@@ -40,6 +40,7 @@ import ReTyphoon from "@repo/theme/koi/layouts/components/Header/components/ReTy
 import ReEnvBadge from "@repo/theme/koi/layouts/components/Header/components/ReEnvBadge.vue";
 import ReAlerts from "@repo/theme/koi/layouts/components/Header/components/ReAlerts.vue";
 import ReNoteEntry from "@repo/theme/koi/layouts/components/Header/components/ReNoteEntry.vue";
+import { hasHeaderAlertSource } from "./alertSourceRegistry";
 import { isToolbarUserEnabled } from "../toolbarPrefs";
 
 /** 注册表求值上下文（避免各条目自己重复读 getConfig / 能力开关） */
@@ -175,3 +176,18 @@ export const HEADER_EXTRA_ITEMS: readonly HeaderItemDef[] = [
 export const HEADER_ITEM_MAP: ReadonlyMap<string, HeaderItemDef> = new Map(
   [...HEADER_ITEMS, ...HEADER_EXTRA_ITEMS].map((def) => [def.key, def]),
 );
+
+/**
+ * 未配 app.yaml `other.toolbar.items` 时可自动出现的扩展条目。
+ *
+ * <p>alerts：应用注册了自定义告警源（registerHeaderAlertSource）即启用——
+ * 业务侧只声明「数据从哪来」，不该再被要求列 yaml。未注册的应用（含全部
+ * 存量应用）仍需在 items 里显式列出才出现，行为不变；envBadge 等其它
+ * 扩展条目也维持「必须 yaml 声明」的门槛。</p>
+ */
+export function autoEnabledExtraItems(): readonly HeaderItemDef[] {
+  return HEADER_EXTRA_ITEMS.filter((def) => {
+    if (def.key === "alerts") return hasHeaderAlertSource();
+    return false;
+  });
+}

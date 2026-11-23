@@ -2,8 +2,9 @@
   <!-- 全屏模式下悬浮对话面板（必须在 SidebarLayout 之前确保 #floating-chat 先于 Teleport 挂载） -->
   <FloatingChatPanel />
 
-  <!-- 站内消息右下角浮窗：告警规则触发后由后端写入消息中心，这里负责展示与未读弹通知 -->
-  <ReStationMessage mode="floating" />
+  <!-- 站内消息右下角浮窗（message.floatingEnabled，默认关）：告警规则触发后由后端写入消息中心，
+       这里负责展示与未读弹通知；顶栏铃铛入口在 PageHeader（message.toolbarEnabled，默认开），两处功能一致 -->
+  <ReStationMessage v-if="stationDisplay.floating" mode="floating" />
 
   <SidebarLayout :sidebarVisible="effectiveSidebarVisible" @update:sidebarVisible="handleSidebarUpdate"
     :sidebarWidth="285" :showToggleButton="false" sidebarPosition="left" :z-index="20" class="flex-1">
@@ -41,6 +42,7 @@ import BrowserWebviewLayer from './BrowserWebviewLayer.vue'
 import BrowserStandaloneHost from './browser/BrowserStandaloneHost.vue'
 import FloatingChatPanel from './chat/FloatingChatPanel.vue'
 import ReStationMessage from '@repo/ui/re-station-message'
+import { resolveMessageDisplay } from '@repo/config'
 import { useMessageStore } from '@repo/pinia'
 
 const layoutStore = useLayoutStore()
@@ -88,6 +90,10 @@ const handleGlobalShortcut = (e: KeyboardEvent) => {
   router.replace({ name: 'Chat', params: { sessionId: 'new-session' } })
 }
 
+// 站内消息展示入口（app.yaml message.toolbarEnabled / floatingEnabled，两个独立开关可同时开启）：
+// 顶栏铃铛在 PageHeader，右下角浮窗在本布局；两入口都关闭（hidden）时不启动轮询。
+const stationDisplay = resolveMessageDisplay()
+
 // 站内消息轮询兜底：8787 后端无 socket.io，实时推送不可用，改为定时刷新未读数。
 // 仅在未读数增加时才拉取历史——loadHistory 会重建消息数组（latest 引用必变），
 // 无谓拉取会让 ReStationMessage 的 latest watch 误弹「新消息」通知。
@@ -122,11 +128,14 @@ onMounted(() => {
 
   window.addEventListener('keydown', handleGlobalShortcut)
 
-  // 站内消息轮询（60s）：首拍只记录未读基线，之后未读增加才拉历史并弹通知
-  void pollStationMessages()
-  messagePollTimer = setInterval(() => {
+  // 站内消息轮询（60s）：首拍只记录未读基线，之后未读增加才拉历史并弹通知。
+  // 顶栏 / 浮窗两个入口都关闭（hidden）时，不启动轮询。
+  if (stationDisplay.toolbar || stationDisplay.floating) {
     void pollStationMessages()
-  }, 60_000)
+    messagePollTimer = setInterval(() => {
+      void pollStationMessages()
+    }, 60_000)
+  }
 })
 
 // 语言切换时重新拉取工具展示文案（后端按 lang 解析 %key% 引用）

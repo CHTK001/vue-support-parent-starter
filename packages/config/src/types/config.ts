@@ -1185,8 +1185,24 @@ export interface SocketConfig {
 
 /** 消息通知配置 */
 export interface MessageConfig {
-  /** 消息展示位置：right-bottom=右下角浮窗 / toolbar=顶栏铃铛 / hidden=全部隐藏 */
+  /**
+   * 消息展示位置（旧的单选口径，向后兼容保留）：
+   * right-bottom=右下角浮窗 / toolbar=顶栏铃铛 / hidden=全部隐藏。
+   * 新配置优先用 toolbarEnabled / floatingEnabled 两个独立开关（可同时开启）；
+   * 开关未配置时才按本字段回退。
+   */
   position: "right-bottom" | "toolbar" | "hidden";
+  /**
+   * 顶栏铃铛开关：true=展示 / false=隐藏。
+   * 缺省按 position === "toolbar" 回退（即默认展示在顶部）。
+   */
+  toolbarEnabled?: boolean;
+  /**
+   * 右下角浮窗开关：true=展示 / false=隐藏。
+   * 缺省按 position === "right-bottom" 回退（即默认不展示浮窗）。
+   * 与 toolbarEnabled 互不排斥，可同时开启，两处功能完全一致。
+   */
+  floatingEnabled?: boolean;
   /** 顶栏消息未读数量上限 */
   maxUnread: number;
   /** 是否依赖 Socket 实时推送（false 时仅 HTTP 拉取） */

@@ -27,8 +27,9 @@ const props = withDefaults(
     width?: number;
     /**
      * 渲染形态：
-     *  - toolbar（默认）：顶栏铃铛，由 Header 条目表挂载
-     *  - floating：右下角浮球，由布局层在 `message.position=right-bottom` 时挂载
+     *  - toolbar（默认）：顶栏铃铛（PageHeader 右侧，message.toolbarEnabled）
+     *  - floating：右下角浮球（message.floatingEnabled）
+     * 两个形态功能一致，可按配置同时各挂一个实例。
      */
     mode?: "toolbar" | "floating";
   }>(),
@@ -57,7 +58,20 @@ const popoverVisible = ref(false);
 /** 标记是否已加载过历史（避免每次打开面板都重新请求） */
 const historyLoaded = ref(false);
 
-// 收到新消息时弹出提示（首条不计，避免重复）
+// 收到新消息时弹出提示（首条不计，避免重复）。
+// 顶栏与右下角浮窗可能同时各挂一个实例（两个独立开关），同一条新消息只允许弹一次：
+// 通知游标放模块级，两个实例的 watch 先后触发时，后者命中同一游标即跳过。
+let lastNotifiedKey: string | number | null = null;
+function stationMessageKey(msg: {
+  id?: number | string;
+  sendTime?: string;
+  subject?: string;
+}): string | number | null {
+  if (msg.id !== undefined) {
+    return msg.id;
+  }
+  return msg.sendTime ? `${msg.sendTime}|${msg.subject ?? ""}` : null;
+}
 let initialized = false;
 watch(
   latest,
@@ -65,10 +79,16 @@ watch(
     if (!msg) {
       return;
     }
+    const key = stationMessageKey(msg);
     if (!initialized) {
       initialized = true;
+      lastNotifiedKey = key;
       return;
     }
+    if (key !== null && key === lastNotifiedKey) {
+      return;
+    }
+    lastNotifiedKey = key;
     ElNotification({
       title: msg.subject || "站内消息",
       message: msg.content || "",

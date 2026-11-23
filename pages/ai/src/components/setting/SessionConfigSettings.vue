@@ -318,7 +318,7 @@
       :providers="providers"
       :selected-id="tempModelId"
       empty-text="没有匹配「对话」类型的模型"
-      @update:visible="(v) => (modelDialogVisible = v)"
+      @update:visible="(v: boolean) => (modelDialogVisible = v)"
       @select="selectModel"
       @clear="clearModelField"
     />
