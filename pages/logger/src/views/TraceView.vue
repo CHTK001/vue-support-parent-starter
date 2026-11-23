@@ -7,7 +7,8 @@
  * - 事件行再点左侧箭头展开详情：完整消息 / 堆栈 / MDC / 线程 / 实例；
  * - 点根行仍联动下方瀑布时间轴（保留原有时间轴视图）；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
- * - 「仅看含错误链路」开关：前端按摘要 errorCount 过滤（/traces 无该服务端参数）。
+ * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）全部并入 ReTable 内置搜索区，
+ *   不再保留独立工具条；「仅看含错误链路」按摘要 errorCount 前端过滤（/traces 无该服务端参数）。
  *
  * 实现说明：element-plus 表格的「expand 展开列」与「lazy 树形」互斥——
  * table-body 渲染器只要存在 expand 列就不再走树形分支，树形会整体退化为平铺，
@@ -15,11 +16,11 @@
  * 因此这里不依赖 el-table 的 tree/lazy 模式，改为前端手动铺平：维护展开状态，
  * 把事件行 / 详情行插进扁平 data；详情行用 span-method 横跨全部列渲染面板。
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowRight, Loading } from "@element-plus/icons-vue";
 import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn } from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
 import { fetchApps, fetchEvents, fetchTraces, normLevel, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
 import { formatTs } from "../utils/format";
 import LevelTag from "../components/LevelTag.vue";
@@ -55,7 +56,6 @@ const appFilter = ref("");
 const errorOnly = ref(false);
 const limit = ref(50);
 const loading = ref(false);
-const traceInput = ref("");
 const selected = ref<LoggerTraceSummary | null>(null);
 const traceEvents = ref<LoggerEvent[]>([]);
 const detailLoading = ref(false);
@@ -76,19 +76,70 @@ const columns: ReTableColumn[] = [
   { prop: "instance", label: "实例", minWidth: 150, showOverflowTooltip: true },
 ];
 
-/** ReTable 内置搜索（应用过滤）：表格是本地铺平数据，选中应用同步为 /traces 查询参数并重新拉取 */
-const traceSearchModel = ref<Record<string, unknown>>({});
+/**
+ * ReTable 内置搜索：应用 / TraceId 直查 / 链路状态 / 返回条数全部收进搜索区。
+ * 表格是本地铺平数据，点「搜索」统一走 applyFilters 提交（草稿变化不即时查询）。
+ */
+const traceSearchModel = ref<Record<string, unknown>>({ app: "", traceId: "", errorOnly: "all", limit: 50 });
 /** 应用下拉选项（来自 /apps 清单） */
 const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
-watch(
-  () => traceSearchModel.value.app,
-  (val) => {
-    const app = String(val ?? "");
-    if (app === appFilter.value) return;
-    appFilter.value = app;
+
+/** 内置搜索区过滤项配置 */
+const traceSearchFilters = computed<ReTableSearchConfig>(() => ({
+  filters: [
+    { key: "app", label: "应用", type: "select", placeholder: "全部应用", options: appOptions.value },
+    {
+      key: "traceId",
+      label: "TraceId",
+      type: "input",
+      placeholder: "输入 traceId 直查链路",
+      attrs: { class: "logger-mono-input" },
+    },
+    {
+      key: "errorOnly",
+      label: "链路状态",
+      type: "select",
+      placeholder: "全部链路",
+      options: [
+        { label: "全部链路", value: "all" },
+        { label: "仅含错误", value: "error" },
+      ],
+    },
+    {
+      key: "limit",
+      label: "条数",
+      type: "select",
+      placeholder: "50 条",
+      options: [
+        { label: "50 条", value: 50 },
+        { label: "100 条", value: 100 },
+        { label: "200 条", value: 200 },
+      ],
+    },
+  ],
+}));
+
+/** 点「搜索」：草稿提交为查询条件；带 TraceId 时直查该链路，否则按条件拉链路列表 */
+function applyFilters(): void {
+  const model = traceSearchModel.value;
+  appFilter.value = String(model.app ?? "");
+  errorOnly.value = String(model.errorOnly ?? "all") === "error";
+  limit.value = Number(model.limit ?? 50) || 50;
+  const traceId = String(model.traceId ?? "").trim();
+  if (traceId) {
+    void selectByTraceId(traceId);
+  } else {
     void loadTraces();
-  },
-);
+  }
+}
+
+/** 点「重置」：条件复位后重查链路列表 */
+function resetFilters(): void {
+  appFilter.value = "";
+  errorOnly.value = false;
+  limit.value = 50;
+  void loadTraces();
+}
 
 /** trace 摘要 → 树根行 */
 function toTraceRow(summary: LoggerTraceSummary, index = 0): TraceTreeRow {
@@ -213,16 +264,15 @@ function onRowClick(row: Record<string, unknown>): void {
     apps: Array.isArray(traceRow.apps) ? (traceRow.apps as string[]) : [],
     instances: Array.isArray(traceRow.instances) ? (traceRow.instances as string[]) : [],
   };
-  traceInput.value = traceRow.traceId;
   void loadTraceEvents(traceRow.traceId);
 }
 
 /** 直查 traceId：事件拉回来后用事件本身合成摘要（不依赖 /traces 是否已收录） */
-async function selectByTraceId(): Promise<void> {
-  const traceId = traceInput.value.trim();
-  if (!traceId) return;
-  selected.value = { traceId };
-  await loadTraceEvents(traceId);
+async function selectByTraceId(traceId?: string): Promise<void> {
+  const id = (traceId ?? String(traceSearchModel.value.traceId ?? "")).trim();
+  if (!id) return;
+  selected.value = { traceId: id };
+  await loadTraceEvents(id);
 }
 
 async function loadTraceEvents(traceId: string): Promise<void> {
@@ -284,11 +334,11 @@ onMounted(async () => {
   } catch {
     // 错误提示由 http 层统一弹出
   }
-  // 检索页「查看链路」等入口：?traceId=xxx 直达
+  // 检索页「查看链路」等入口：?traceId=xxx 直达（预填进搜索区草稿）
   const queryTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
   if (queryTraceId) {
-    traceInput.value = queryTraceId;
-    await selectByTraceId();
+    traceSearchModel.value = { ...traceSearchModel.value, traceId: queryTraceId };
+    await selectByTraceId(queryTraceId);
   }
   await loadTraces();
 });
@@ -296,33 +346,6 @@ onMounted(async () => {
 
 <template>
   <div class="trace-view logger-scope">
-    <!-- 工具条：条数 + traceId 直查 + 刷新（应用过滤已迁入表格内置搜索） -->
-    <div class="logger-card trace-toolbar">
-      <div class="toolbar-field">
-        <span class="field-label">条数</span>
-        <el-select v-model="limit" class="field-mini" @change="loadTraces">
-          <el-option :value="50" label="50" />
-          <el-option :value="100" label="100" />
-          <el-option :value="200" label="200" />
-        </el-select>
-      </div>
-      <div class="toolbar-field trace-input-field">
-        <span class="field-label">TraceId</span>
-        <el-input
-          v-model="traceInput"
-          clearable
-          placeholder="输入 traceId 直查链路"
-          class="field-wide trace-input"
-          @keyup.enter="selectByTraceId"
-        />
-        <el-button type="primary" plain @click="selectByTraceId">查询链路</el-button>
-      </div>
-      <div class="toolbar-actions">
-        <el-switch v-model="errorOnly" active-text="仅看含错误链路" />
-        <el-button size="small" plain :loading="loading" @click="loadTraces">刷新</el-button>
-      </div>
-    </div>
-
     <!-- 链路树：trace 根 → 懒加载事件子节点 → 事件行展开详情（前端手动铺平） -->
     <div>
       <div class="trace-hint">最近链路（按 traceId 聚合，最近发生的排前；点根行左侧箭头展开事件，点事件行左侧箭头看详情，点根行在下方时间轴中定位）</div>
@@ -334,10 +357,13 @@ onMounted(async () => {
         :loading="loading"
         :pagination="false"
         v-model:search-model="traceSearchModel"
-        :search="{ filters: [{ key: 'app', type: 'select', label: '应用', placeholder: '全部应用', options: appOptions }] }"
+        :search="traceSearchFilters"
         :config="{ selection: { enable: false } }"
         :span-method="detailSpanMethod"
         @row-click="onRowClick"
+        @search="applyFilters"
+        @search-reset="resetFilters"
+        @refresh="loadTraces"
       >
         <template #col-name="{ row }">
           <template v-if="tr(row).kind === 'trace'">
@@ -472,50 +498,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.trace-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-}
-
-.toolbar-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.field-label {
-  font-size: 13px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.field-mid {
-  width: 180px;
-}
-
-.field-mini {
-  width: 96px;
-}
-
-.field-wide {
-  width: 320px;
-}
-
-.trace-input-field {
-  flex: 1;
-  min-width: 380px;
-}
-
-.trace-input :deep(.el-input__inner) {
-  font-family: var(--font-mono);
-}
-
-.toolbar-actions {
-  margin-left: auto;
-}
-
 .trace-hint {
   font-size: 12px;
   color: var(--text-muted);

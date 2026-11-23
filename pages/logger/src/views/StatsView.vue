@@ -17,9 +17,6 @@ const appFilter = ref("");
 const instanceFilter = ref("");
 const autoRefresh = ref(false);
 
-/** 首次加载未返回前 KPI 显示占位符，避免把 0 误读成「没有日志」 */
-const hasData = computed(() => stats.value !== null);
-
 /** 级别分布条形：按 LOG_LEVELS 顺序排列，未知级别排尾部 */
 const levelBars = computed(() => {
   const by = stats.value?.byLevel ?? {};
@@ -131,11 +128,6 @@ function fmtNum(value: number): string {
   return value.toLocaleString("en-US");
 }
 
-/** 空数据显示占位符 */
-function fmtOrDash(value: number): string {
-  return hasData.value ? fmtNum(value) : "—";
-}
-
 /** 应用选项（去重） */
 const appOptions = computed<string[]>(() =>
   Array.from(new Set(appInfos.value.map((item) => item.app || "").filter(Boolean))),
@@ -208,28 +200,28 @@ onMounted(async () => {
       <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
     </div>
 
-    <!-- KPI 仪表带 -->
+    <!-- KPI 仪表带：无数据按 0 展示，不显示空占位符 -->
     <div class="stats-kpis">
       <div class="kpi-card">
         <span class="kpi-label">日志总量</span>
-        <span class="kpi-value">{{ fmtOrDash(totalCount) }}</span>
+        <span class="kpi-value">{{ fmtNum(totalCount) }}</span>
         <span class="kpi-sub">统计窗口内全部级别</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">峰值吞吐</span>
-        <span class="kpi-value">{{ fmtOrDash(epsMax) }}<i class="kpi-unit">eps</i></span>
-        <span class="kpi-sub">区间合计 {{ hasData ? fmtNum(epsTotal) : "—" }}</span>
+        <span class="kpi-value">{{ fmtNum(epsMax) }}<i class="kpi-unit">eps</i></span>
+        <span class="kpi-sub">区间合计 {{ fmtNum(epsTotal) }}</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">错误占比</span>
-        <span class="kpi-value" :class="{ 'is-bad': hasData && errorCount > 0 }">
-          {{ hasData ? `${errorShare}%` : "—" }}
+        <span class="kpi-value" :class="{ 'is-bad': errorCount > 0 }">
+          {{ errorShare }}%
         </span>
-        <span class="kpi-sub">ERROR {{ hasData ? fmtNum(errorCount) : "—" }} 条</span>
+        <span class="kpi-sub">ERROR {{ fmtNum(errorCount) }} 条</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">上榜 Logger</span>
-        <span class="kpi-value">{{ hasData ? fmtNum(topLoggers.length) : "—" }}</span>
+        <span class="kpi-value">{{ fmtNum(topLoggers.length) }}</span>
         <span class="kpi-sub">Top Logger 榜单条目</span>
       </div>
     </div>
@@ -240,8 +232,8 @@ onMounted(async () => {
         <h3 class="stat-title">
           吞吐趋势（eps）
           <span class="stat-chips">
-            <span class="stat-chip">峰值 <b>{{ fmtOrDash(epsMax) }}</b></span>
-            <span class="stat-chip">合计 <b>{{ hasData ? fmtNum(epsTotal) : "—" }}</b></span>
+            <span class="stat-chip">峰值 <b>{{ fmtNum(epsMax) }}</b></span>
+            <span class="stat-chip">合计 <b>{{ fmtNum(epsTotal) }}</b></span>
           </span>
         </h3>
         <el-empty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
