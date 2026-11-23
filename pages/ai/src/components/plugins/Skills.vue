@@ -100,7 +100,9 @@
                                 <div class="pm-card-top">
                                     <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
                                     <div class="pm-card-meta">
-                                        <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        <el-tooltip :content="skill.name" placement="top" :show-after="150">
+                                            <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        </el-tooltip>
                                         <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
                                     </div>
                                 </div>
@@ -155,7 +157,9 @@
                                     <div class="pm-card-top">
                                         <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
                                         <div class="pm-card-meta">
+                                            <el-tooltip :content="skill.name" placement="top" :show-after="150">
                                             <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        </el-tooltip>
                                             <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
                                         </div>
                                     </div>
@@ -303,7 +307,9 @@
                                         <div class="pm-card-top">
                                             <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
                                             <div class="pm-card-meta">
-                                                <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                                <el-tooltip :content="skill.name" placement="top" :show-after="150">
+                                            <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        </el-tooltip>
                                                 <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
                                             </div>
                                         </div>

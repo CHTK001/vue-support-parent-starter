@@ -71,7 +71,9 @@
               class="pm-card-avatar"
             />
             <div class="pm-card-meta">
-              <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(tool.displayName, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+              <el-tooltip :content="tool.displayName" placement="top" :show-after="150">
+                <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(tool.displayName, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+              </el-tooltip>
               <div class="pm-card-cat">{{ sourceLabel(tool) }}</div>
             </div>
           </div>

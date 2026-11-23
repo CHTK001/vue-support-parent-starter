@@ -71,7 +71,9 @@
                   <div class="pm-card-top">
                     <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
                     <div class="pm-card-meta">
-                      <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                      <el-tooltip :content="card.name" placement="top" :show-after="150">
+                        <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                      </el-tooltip>
                       <div class="pm-card-cat">{{ firstLabel(card) }}</div>
                     </div>
                   </div>
@@ -119,7 +121,9 @@
                     <div class="pm-card-top">
                       <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
                       <div class="pm-card-meta">
+                        <el-tooltip :content="card.name" placement="top" :show-after="150">
                         <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                      </el-tooltip>
                         <div class="pm-card-cat">{{ firstLabel(card) }}</div>
                       </div>
                     </div>
@@ -146,7 +150,9 @@
                     <div class="pm-card-top">
                       <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
                       <div class="pm-card-meta">
+                        <el-tooltip :content="card.name" placement="top" :show-after="150">
                         <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                      </el-tooltip>
                         <div class="pm-card-cat">{{ firstLabel(card) }}</div>
                       </div>
                     </div>

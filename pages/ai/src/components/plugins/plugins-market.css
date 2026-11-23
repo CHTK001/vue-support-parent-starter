@@ -610,6 +610,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    /* 右侧让位收藏角标（26px 宽 + right:8px → 占右缘 34px），长标题不再压住收藏 */
+    padding-right: 24px;
 }
 .pm-card-avatar {
     flex: none;
