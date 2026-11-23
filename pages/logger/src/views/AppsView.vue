@@ -2,7 +2,7 @@
 /**
  * 应用实例：GET /v2/logger/apps。
  * errorCount > 0 的实例在应用列挂「异常」标签、错误数红色加粗（行级高亮）；
- * lastSeen 以相对时间展示，超过 OFFLINE_AFTER_MS 未上报灰显为离线；
+ * lastSeen 用 ReTime 组件展示（绝对时间 + 中文相对时间），超过 OFFLINE_AFTER_MS 未上报灰显为离线；
  * 点应用名下钻到日志检索页（有错误的实例预置 level=ERROR）；
  * 支持应用/实例关键字过滤与刷新。
  */
@@ -10,8 +10,8 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReTime from "@repo/ui/re-time";
 import { fetchApps, type LoggerAppInfo } from "../api/logger";
-import { relativeTime } from "../utils/format";
 import { goSearch } from "../utils/navigation";
 
 /** 超过该时长未上报视为离线（灰显） */
@@ -25,7 +25,7 @@ const searchModel = ref<Record<string, unknown>>({});
 const columns: ReTableColumn[] = [
   { prop: "app", label: "应用", minWidth: 200 },
   { prop: "instance", label: "实例", minWidth: 220, showOverflowTooltip: true },
-  { prop: "lastSeen", label: "最近上报", width: 140 },
+  { prop: "lastSeen", label: "最近上报", width: 150 },
   { prop: "eventCount", label: "日志数", width: 120, align: "right" },
   { prop: "errorCount", label: "错误数", width: 120, align: "right" },
 ];
@@ -101,7 +101,13 @@ onMounted(load);
         <span :class="{ 'is-offline': isOffline(row) }">{{ row.instance || "-" }}</span>
       </template>
       <template #col-lastSeen="{ row }">
-        <span :class="{ 'is-offline': isOffline(row) }">{{ relativeTime(row.lastSeen) }}</span>
+        <ReTime
+          :value="row.lastSeen"
+          format="YYYY-MM-DD HH:mm"
+          relative
+          placeholder="-"
+          :class="{ 'is-offline': isOffline(row) }"
+        />
       </template>
       <template #col-errorCount="{ row }">
         <span class="error-count" :class="{ 'is-error': Number(row.errorCount) > 0 }">{{ row.errorCount ?? 0 }}</span>
@@ -116,6 +122,12 @@ onMounted(load);
 }
 
 .is-offline {
+  color: var(--el-text-color-disabled, #a8abb2);
+}
+
+/* ReTime 主行/相对行各自上色，离线灰显需穿透覆盖到两行 */
+.is-offline :deep(.re-time__main),
+.is-offline :deep(.re-time__relative) {
   color: var(--el-text-color-disabled, #a8abb2);
 }
 </style>
