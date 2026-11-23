@@ -646,7 +646,6 @@ export default createVite({
     warmup: {
       clientFiles: [
         "src/main.ts",
-        "src/App.vue",
         "src/router/index.ts",
         "src/components/ProcessHost.vue",
         // 壳应用真实业务首屏（@pages/monitor），相对 app root 解析

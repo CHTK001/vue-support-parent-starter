@@ -809,64 +809,6 @@ html.dark {
   color: var(--text-primary);
 }
 
-/* App.vue 自定义顶栏补充适配 */
-.app .sidebar {
-  background: var(--bg-container);
-  border-right: 1px solid var(--border-subtle);
-}
-.app .topbar {
-  background: var(--bg-container);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.app .group-title { color: var(--text-tertiary); }
-.app .item { color: var(--text-secondary); }
-.app .item:hover { background: var(--bg-hover); color: var(--text-primary); }
-.app .item.active {
-  background: linear-gradient(90deg, var(--brand-100), var(--brand-50) 70%, transparent);
-  color: var(--brand-500);
-}
-.app .crumb { color: var(--text-secondary); }
-.app .gsearch {
-  background: var(--bg-page);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-tertiary);
-}
-.app .gsearch :deep(.el-input__wrapper) {
-  background: var(--bg-page);
-}
-.app .gsearch :deep(.el-input__wrapper) .el-input__inner {
-  background: transparent;
-}
-.app .gsearch:hover { border-color: var(--border-default); }
-.app .gsearch:focus-within {
-  background: var(--bg-container);
-  border-color: var(--brand-500);
-}
-.app .kbd {
-  color: var(--text-tertiary);
-  border: 1px solid var(--border-subtle);
-}
-.app .user-dropdown {
-  background: var(--bg-container);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-lg);
-}
-.app .user-info {
-  border-bottom: 1px solid var(--border-subtle);
-}
-.app .user-name { color: var(--text-primary); }
-.app .user-email { color: var(--text-tertiary); }
-.app .user-menu-item { color: var(--text-secondary); }
-.app .user-menu-item:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.app .user-menu-item.danger { color: var(--theme-color-error, #f04a5d); }
-.app .user-menu-item.danger:hover {
-  background: var(--status-error-bg);
-  color: var(--status-error-text);
-}
-
 /* ============================================================
    第八部分：响应式
    ============================================================ */

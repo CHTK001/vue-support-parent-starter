@@ -71,6 +71,7 @@ import {
   killDbProcess,
   killDbProcesses,
   mergeDataSource,
+  toggleDataSourceSharedCollect,
   toggleDataSourceTop,
   uploadFileDb,
   uploadJdbcDriverJar,
@@ -1018,7 +1019,9 @@ const openCreate = () => {
     remark: "",
     version: "",
     controlMode: "",
-    controlTarget: ""
+    controlTarget: "",
+    // 新增默认不共享：要不要开放给采集平台由用户显式打开
+    sharedCollect: 0
   };
   extraParams.value = [];
   advancedOpen.value = false;
@@ -1043,7 +1046,8 @@ const openEdit = (item: DataSourceInfo) => {
     return;
   }
   editing.value = item;
-  form.value = { ...item };
+  // sharedCollect 归一为 0/1：老数据没有该字段（undefined），开关需要确定的开/关值
+  form.value = { ...item, sharedCollect: item.sharedCollect === 1 ? 1 : 0 };
   // 整串 URL 形态的数据源：把已有 query 参数回显成可编辑行
   const dbText = typeof item.database === "string" ? item.database.trim() : "";
   extraParams.value = item.type === "jdbc" && dbText.toLowerCase().startsWith("jdbc:")
@@ -1495,6 +1499,11 @@ const ctxMenuItems = computed(() => {
       icon: "Top",
       divided: true,
     },
+    {
+      key: "shared",
+      label: item?.sharedCollect === 1 ? "取消共享给采集平台" : "共享给采集平台",
+      icon: "Share",
+    },
   ];
   // JDBC 内核能力：用户管理入口对全部 JDBC 数据源显示（MySQL/MariaDB 原生支持，
   // 其余内核进入面板后由 DbUserManagePanel 的 supported=false 降级提示，避免入口
@@ -1664,6 +1673,10 @@ const onItemMenuSelect = (key: string) => {
   }
   if (key === "top") {
     void toggleTop(item);
+    return;
+  }
+  if (key === "shared") {
+    void toggleSharedCollect(item);
     return;
   }
   if (key === "docs") {
@@ -2046,6 +2059,34 @@ const toggleTop = async (item: DataSourceInfo) => {
     message.error(`置顶失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     tryingTop.value = null;
+  }
+};
+
+/**
+ * 共享 / 取消共享数据源给采集平台。
+ *
+ * <p>注册标记只影响采集台的数据源下拉可见性，不改变数据源本身的连接配置；
+ * 切换成功后局部更新当前行，避免整表重拉。</p>
+ */
+const toggleSharedCollect = async (item: DataSourceInfo) => {
+  if (item.id == null) {
+    message.warning("数据源缺少 ID，无法切换共享状态");
+    return;
+  }
+  const next = item.sharedCollect === 1 ? false : true;
+  try {
+    const updated = await toggleDataSourceSharedCollect(item.id, next);
+    message.success(
+      next
+        ? `已将「${updated.name ?? item.name}」共享给采集平台`
+        : `已取消「${updated.name ?? item.name}」的采集平台共享`,
+    );
+    // 局部同步：列表里同一行的标记立即更新（含卡片徽标与右键菜单文案）
+    item.sharedCollect = next ? 1 : 0;
+    const index = list.value.findIndex(row => row.id === item.id);
+    if (index >= 0) list.value[index] = { ...list.value[index], sharedCollect: next ? 1 : 0 };
+  } catch (e) {
+    message.error(`切换共享状态失败: ${String((e as Error)?.message ?? e)}`);
   }
 };
 
@@ -3052,6 +3093,7 @@ onMounted(load);
                     <span class="ds-item__row">
                       <b class="ds-item__name" :title="item.name">{{ item.name }}</b>
                       <span v-if="item.topFlag === 1" class="ds-item__pin" title="已置顶">顶</span>
+                      <span v-if="item.sharedCollect === 1" class="ds-item__pin ds-item__pin--shared" title="已共享给采集平台">采</span>
                       <span class="ds-item__chip" :style="{ '--tile': typeMeta(item.type).color }">{{ sourceTypeChip(item) }}</span>
                     </span>
                     <span class="ds-item__addr mono">{{ formatAddress(item) }}</span>
@@ -3817,6 +3859,16 @@ onMounted(load);
                 <ReFormItem label="备注" class="is-full">
                   <ReInput v-model="form.remark" placeholder="可选备注信息" />
                 </ReFormItem>
+                <ReFormItem label="共享给采集平台" class="is-full">
+                  <ReSwitch
+                    v-model="form.sharedCollect"
+                    :active-value="1"
+                    :inactive-value="0"
+                    active-text="已注册：采集台数据源下拉只列已注册行"
+                    inactive-text="未注册"
+                    aria-label="共享给采集平台"
+                  />
+                </ReFormItem>
               </ReForm>
             </div>
           </ReForm>
@@ -4465,6 +4517,10 @@ onMounted(load);
   color: #fff;
   background: var(--metric-warn, var(--el-color-warning));
   border-radius: var(--el-border-radius-round, 9999px);
+}
+/* 共享给采集平台徽标：与置顶徽标同形不同色，一眼区分两种标记 */
+.ds-item__pin--shared {
+  background: var(--metric-ok, var(--el-color-success));
 }
 .ds-item__addr {
   overflow: hidden;

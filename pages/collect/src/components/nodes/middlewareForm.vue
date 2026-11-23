@@ -76,7 +76,7 @@ const typeOptions = computed(() =>
 onMounted(async () => {
   typeLoading.value = true;
   try {
-    allRows.value = (await fetchDataSources()) ?? [];
+    allRows.value = (await fetchDataSources(true)) ?? [];
   } catch (error) {
     typeError.value = error instanceof Error ? error.message : String(error);
   } finally {

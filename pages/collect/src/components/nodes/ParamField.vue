@@ -297,6 +297,7 @@ function typeOf(key: string): string {
       v-else-if="param.type === 'datasource'"
       class="pane-fill"
       placeholder="选择数据源"
+      shared-only
       :model-value="value || param.defaultValue || ''"
       :options="ctx.datasourceOptions"
       @update:model-value="(v: string) => emit('update', v)"

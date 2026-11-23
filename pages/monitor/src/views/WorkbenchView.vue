@@ -13,7 +13,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { getConfig, getGlobalSocketConfig, useSocketService } from "@repo/core";
 import { http, unwrapResult } from "@repo/utils";
-import ReTable from "@repo/ui/re-table";
+import ReCountup from "@repo/ui/re-countup";
+import ReSeamlessScroll from "@repo/ui/re-seamless-scroll";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { queryHosts, testConnectHost } from "@pages/server/src/api";
 import {
@@ -694,6 +695,19 @@ function openFalseAlarm(row: AlarmEvent): void {
   handleVisible.value = true;
 }
 
+/** 最近告警滚动带配置：≥3 条启动无缝滚动，hover 暂停便于点击 */
+const alarmStripOption = { limitMoveNum: 3, step: 0.5, hoverStop: true };
+
+/** 滚动带行点击（事件委托）：无缝滚动的复制行由 v-html 渲染、不带 Vue 事件，统一委托到外层容器 */
+function onAlarmStripClick(e: MouseEvent): void {
+  const el = (e.target as HTMLElement | null)?.closest?.("[data-action]") as HTMLElement | null;
+  if (!el) return;
+  const row = recentAlarms.value.find((r) => String(r.id) === el.dataset.id);
+  if (!row) return;
+  if (el.dataset.action === "handle") openHandle(row);
+  else openFalseAlarm(row);
+}
+
 async function submitHandle(): Promise<void> {
   const row = handleTarget.value;
   if (!row) return;
@@ -1041,7 +1055,7 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/assets')"
         >
           <div class="stat-label">资产总数</div>
-          <div class="stat-value">{{ hosts.length }}</div>
+          <div class="stat-value"><ReCountup :value="hosts.length" /></div>
           <div class="stat-trend">已启用 {{ enabledCount }} · 在线 {{ onlineCount }}</div>
         </div>
         <div
@@ -1054,7 +1068,7 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">未处理告警</div>
-          <div class="stat-value">{{ unhandledCount }}</div>
+          <div class="stat-value"><ReCountup :value="unhandledCount" /></div>
           <div class="stat-trend">累计待办 · 今日新增 {{ totalAlarms }}</div>
         </div>
         <div
@@ -1067,7 +1081,7 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">高危累计 P0+P1</div>
-          <div class="stat-value">{{ highRiskCount }}</div>
+          <div class="stat-value"><ReCountup :value="highRiskCount" /></div>
           <div class="stat-trend">含已处理/误报 · 占累计 {{ highRiskShare }}</div>
         </div>
         <div
@@ -1080,7 +1094,7 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">中危累计 P2</div>
-          <div class="stat-value">{{ midRiskCount }}</div>
+          <div class="stat-value"><ReCountup :value="midRiskCount" /></div>
           <div class="stat-trend">含已处理/误报 · 占累计 {{ midRiskShare }}</div>
         </div>
       </div>
@@ -1256,53 +1270,25 @@ onBeforeUnmount(() => {
         <div v-else-if="!recentAlarms.length" class="empty-state">
           <ReEmpty description="暂无告警事件，系统运行平稳" />
         </div>
-        <ReTable
-          v-else
-          :data="recentAlarms"
-          row-key="id"
-          class="alarm-table"
-          :layout-table="{ minHeight: 0 }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
-          table-id="workbench-alarms"
-        >
-          <ReTableColumn label="级别" width="70" align="center">
-            <template #default="{ row }">
+        <div v-else class="alarm-strip" @click="onAlarmStripClick">
+          <ReSeamlessScroll :data="recentAlarms" :class-option="alarmStripOption">
+            <div v-for="row in recentAlarms" :key="row.id" class="alarm-strip-row">
               <span class="tag" :class="`sev-${alarmLevel(row)}`">{{ alarmLevel(row) }}</span>
-            </template>
-          </ReTableColumn>
-          <ReTableColumn label="主机" min-width="110">
-            <template #default="{ row }">{{ row.msMonitorAlarmEventMonitorName || "—" }}</template>
-          </ReTableColumn>
-          <ReTableColumn label="指标" min-width="130">
-            <template #default="{ row }">
-              <span class="truncate">{{ metricLabel(row.msMonitorAlarmEventMetricName) }}</span>
-            </template>
-          </ReTableColumn>
-          <ReTableColumn label="实际值/阈值" width="128">
-            <template #default="{ row }">
-              <span class="mono">{{ fmtNum(row.msMonitorAlarmEventAlarmValue) }}/{{ fmtNum(row.msMonitorAlarmEventThreshold) }}</span>
-            </template>
-          </ReTableColumn>
-          <ReTableColumn label="处理态" width="76" align="center">
-            <template #default="{ row }">
+              <span class="strip-host" :title="row.msMonitorAlarmEventMonitorName || ''">{{ row.msMonitorAlarmEventMonitorName || "—" }}</span>
+              <span class="strip-metric truncate" :title="metricLabel(row.msMonitorAlarmEventMetricName)">{{ metricLabel(row.msMonitorAlarmEventMetricName) }}</span>
+              <span class="mono strip-val">{{ fmtNum(row.msMonitorAlarmEventAlarmValue) }}/{{ fmtNum(row.msMonitorAlarmEventThreshold) }}</span>
               <span class="tag" :class="`tone-${alarmStatusLabel(row).tone}`">{{ alarmStatusLabel(row).label }}</span>
-            </template>
-          </ReTableColumn>
-          <ReTableColumn label="处理耗时" width="92" align="right">
-            <template #default="{ row }">
-              <span class="mono dim">{{ mttrText(row) }}</span>
-            </template>
-          </ReTableColumn>
-          <ReTableColumn label="操作" width="110" align="center">
-            <template #default="{ row }">
-              <span v-if="isUnhandled(row)" class="row-actions">
-                <ReButton text size="small" type="primary" @click.stop="openHandle(row)">处理</ReButton>
-                <ReButton text size="small" @click.stop="openFalseAlarm(row)">误报</ReButton>
+              <span class="mono dim strip-mttr">{{ mttrText(row) }}</span>
+              <span class="row-actions">
+                <template v-if="isUnhandled(row)">
+                  <button type="button" class="strip-btn is-primary" data-action="handle" :data-id="String(row.id)">处理</button>
+                  <button type="button" class="strip-btn" data-action="false" :data-id="String(row.id)">误报</button>
+                </template>
+                <span v-else class="dim">—</span>
               </span>
-              <span v-else class="dim">—</span>
-            </template>
-          </ReTableColumn>
-        </ReTable>
+            </div>
+          </ReSeamlessScroll>
+        </div>
       </section>
 
       <!-- 快捷操作：按能力可用性收敛 -->
@@ -1800,8 +1786,33 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-/* ── 最近告警表 ─────────────────────────────────────── */
-.alarm-table { font-size: 12px; }
+/* ── 最近告警滚动带 ─────────────────────────────────── */
+.alarm-strip { height: 146px; overflow: hidden; }
+.alarm-strip-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 32px;
+  padding: 0 4px;
+  font-size: 12px;
+  border-radius: var(--radius-md, 8px);
+}
+.alarm-strip-row:hover { background: color-mix(in srgb, var(--brand-500) 6%, transparent); }
+.strip-host { flex: 0 0 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.strip-metric { flex: 1 1 auto; min-width: 0; }
+.strip-val { flex: 0 0 auto; color: var(--text-secondary); }
+.strip-mttr { flex: 0 0 64px; text-align: right; }
+.strip-btn {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+.strip-btn.is-primary { color: var(--brand-500); border-color: color-mix(in srgb, var(--brand-500) 35%, transparent); }
+.strip-btn:hover { color: var(--brand-500); border-color: var(--brand-500); }
 .truncate { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mono { font-family: monospace; }
 .dim { color: var(--text-tertiary); }

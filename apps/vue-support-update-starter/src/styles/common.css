@@ -1,0 +1,129 @@
+/* UpdateProvider 控制台共享页面样式（全局类名统一 up- 前缀，避免与组件库冲突） */
+
+.up-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.up-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.up-toolbar:last-child {
+  margin-bottom: 0;
+}
+
+.up-msg {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.up-msg.ok {
+  color: var(--el-color-success);
+}
+
+.up-msg.err,
+.up-err {
+  color: var(--el-color-danger);
+}
+
+.up-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 4px 0 10px;
+}
+
+.up-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 10px;
+  color: var(--el-text-color-primary);
+}
+
+.up-q-input {
+  width: 320px;
+}
+
+.up-sel {
+  width: 170px;
+}
+
+.up-sel-s {
+  width: 120px;
+}
+
+.up-num {
+  width: 150px;
+}
+
+.up-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 4px 16px;
+}
+
+.up-meta {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.up-meta b {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+
+.up-meta .sep {
+  margin: 0 6px;
+}
+
+.up-name {
+  font-weight: 600;
+}
+
+.up-active-tag,
+.up-src-tag {
+  margin-left: 6px;
+}
+
+.up-mono {
+  font-family: var(--el-font-family, monospace);
+  font-size: 12px;
+}
+
+.up-pct {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.up-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.up-logs,
+.up-json {
+  background: #0f172a;
+  color: #d7e2f0;
+  padding: 14px;
+  border-radius: 10px;
+  overflow: auto;
+  font-size: 12px;
+  max-height: 420px;
+  margin: 0;
+}
+
+.up-link {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+
+.up-link:hover {
+  text-decoration: underline;
+}

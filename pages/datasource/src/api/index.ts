@@ -173,6 +173,8 @@ export interface DataSourceInfo {
   controlTarget?: string | null;
   /** 置顶标记：1 置顶、0 普通；列表按置顶在前、ID 升序排序 */
   topFlag?: number | null;
+  /** 共享给采集平台：1 已注册、0 未注册；采集台的数据源下拉只列已注册行 */
+  sharedCollect?: number | null;
 }
 
 /** 连通性测试结果 */
@@ -256,19 +258,21 @@ export interface CollectTable {
  * 后端因此收到两条一模一样的 {@code /list}。这里只合并<b>同一时刻</b>的重复请求：
  * 请求一结束就清空，新增/修改数据源后的刷新仍然拿最新数据。</p>
  */
-let dataSourcesInflight: { base: string; promise: Promise<DataSourceInfo[]> } | null = null;
+let dataSourcesInflight: { key: string; promise: Promise<DataSourceInfo[]> } | null = null;
 
 /**
  * 获取所有数据源。
+ * @param sharedOnly true 时只列已注册给采集平台的数据源（后端 sharedCollect 过滤）
  * @return 数据源列表
  */
-export function fetchDataSources(): Promise<DataSourceInfo[]> {
-  // base 变更（多入口共用同一封装）时不复用别的入口的在途请求
-  if (dataSourcesInflight && dataSourcesInflight.base === hubBase) {
+export function fetchDataSources(sharedOnly = false): Promise<DataSourceInfo[]> {
+  // base 变更（多入口共用同一封装）或过滤口径不同时，不复用别的调用的在途请求
+  const key = `${hubBase}|${sharedOnly ? "shared" : "all"}`;
+  if (dataSourcesInflight && dataSourcesInflight.key === key) {
     return dataSourcesInflight.promise;
   }
-  const promise = get<DataSourceInfo[]>(`${hubBase}/list`);
-  const entry = { base: hubBase, promise };
+  const promise = get<DataSourceInfo[]>(`${hubBase}/list`, sharedOnly ? { sharedCollect: true } : undefined);
+  const entry = { key, promise };
   dataSourcesInflight = entry;
   const clear = () => {
     if (dataSourcesInflight === entry) dataSourcesInflight = null;
@@ -332,6 +336,16 @@ export function testDataSource(id: number): Promise<DataSourceTestResult> {
  */
 export function toggleDataSourceTop(id: number, top: boolean): Promise<DataSourceInfo> {
   return post<DataSourceInfo>(`${hubBase}/${id}/top`, undefined, { top });
+}
+
+/**
+ * 切换数据源的「共享给采集平台」标记。
+ * @param id     数据源 ID
+ * @param shared true 注册共享、false 取消共享
+ * @return 更新后的数据源
+ */
+export function toggleDataSourceSharedCollect(id: number, shared: boolean): Promise<DataSourceInfo> {
+  return post<DataSourceInfo>(`${hubBase}/${id}/shared-collect`, undefined, { shared });
 }
 
 /**
@@ -656,15 +670,18 @@ export function fetchDatasourceOperLog(
 }
 
 /**
- * 采集侧数据源下拉：首项固定是应用主库 app，其后是数据源中心里的启用项。
+ * 采集侧数据源下拉：首项固定是应用主库 app，其后是数据源中心里
+ * 「已共享给采集平台」的启用项。
  *
  * <p>app 不是台账里的行（它解析的是容器主 DataSource，运行期才知道 URL），
- * 所以这里本地拼一个不可编辑的首项。</p>
+ * 所以这里本地拼一个不可编辑的首项。未注册共享的台账行对采集侧不可见：
+ * 采集流程只应使用明确开放给它的库（服务端按 sharedCollect 过滤，老后端
+ * 不识别该参数时返回全量，行为退化为旧口径，不报错）。</p>
  *
  * @return 下拉选项
  */
 export async function fetchDatasourceOptions(): Promise<CollectOption[]> {
-  const rows = (await fetchDataSources()) ?? [];
+  const rows = (await fetchDataSources(true)) ?? [];
   return [
     { value: APP_DATASOURCE, label: "应用主库" },
     ...rows

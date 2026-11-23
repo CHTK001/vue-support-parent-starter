@@ -30,6 +30,13 @@ const props = withDefaults(
      * 过滤发生在宿主侧；组件自拉台账会把那层过滤绕过去。</p>
      */
     options?: CollectOption[];
+    /**
+     * 只拉「已共享给采集平台」的台账行（后端 sharedCollect 过滤）。
+     *
+     * <p>采集侧的自拉场景（外部 options 未传时）应置 true：采集流程只应
+     * 使用明确开放给它的库。数据源中心自身的页面保持缺省 false 列全量。</p>
+     */
+    sharedOnly?: boolean;
   }>(),
   {
     modelValue: "",
@@ -37,6 +44,7 @@ const props = withDefaults(
     disabled: false,
     placeholder: "选择数据源",
     options: undefined,
+    sharedOnly: false,
   },
 );
 
@@ -92,7 +100,7 @@ async function load(): Promise<void> {
   loading.value = true;
   failed.value = "";
   try {
-    rows.value = (await fetchDataSources()) ?? [];
+    rows.value = (await fetchDataSources(props.sharedOnly)) ?? [];
     emit("loaded", options.value);
   } catch (error) {
     rows.value = [];

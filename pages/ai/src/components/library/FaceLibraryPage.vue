@@ -304,7 +304,7 @@
               <el-icon><Close /></el-icon>
             </span>
           </div>
-          <input :ref="(el) => setCmpInput(el, si)" type="file" accept="image/*" class="fl-file-input"
+          <input :ref="(el: unknown) => setCmpInput(el, si)" type="file" accept="image/*" class="fl-file-input"
             @change="onCmpPicked($event, si)" />
         </div>
       </div>

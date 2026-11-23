@@ -9,7 +9,10 @@
  * <p>搜索策略：主机量大且后端 {@code queryHosts} 原生支持 keyword，走后端直查；
  * 告警策略 / 规则总量小（单页管理），全量拉取后前端过滤。</p>
  */
-import type { PaletteSource } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
+import type {
+  PaletteSource,
+  PaletteSourceItem,
+} from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 import { queryHosts } from "@pages/server/src/api";
 import { fetchAlarmPolicies, fetchAlarmRules } from "@pages/monitor/src/api/monitorApi";
 
@@ -71,9 +74,59 @@ const ruleSource: PaletteSource = {
   },
 };
 
-/** 全部业务源（保持注册顺序：主机 → 策略 → 规则） */
+/** 快捷操作：动作型条目（action 选中即执行）+ 高频跳转（path），命令面板按关键字过滤 */
+const actionSource: PaletteSource = {
+  key: "monitor-actions",
+  groupLabel: "快捷操作",
+  icon: "Operation",
+  query: async (keyword) => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return [];
+    const items: PaletteSourceItem[] = [
+      {
+        id: "action:reload",
+        title: "刷新当前页面",
+        hint: "重新加载当前路由视图",
+        icon: "RefreshRight",
+        action: () => window.location.reload(),
+      },
+      {
+        id: "action:monitor-screen",
+        title: "打开监控大屏",
+        hint: "实时监控大屏",
+        icon: "Cpu",
+        path: "/monitor/server",
+      },
+      {
+        id: "action:alarms",
+        title: "打开告警中心",
+        hint: "查看与处置告警事件",
+        icon: "Bell",
+        path: "/alarms",
+      },
+      {
+        id: "action:assets",
+        title: "打开主机资产",
+        hint: "主机与指标监控",
+        icon: "Monitor",
+        path: "/assets",
+      },
+      {
+        id: "action:services",
+        title: "打开服务管理",
+        hint: "协议服务节点管理",
+        icon: "SetUp",
+        path: "/services",
+      },
+    ];
+    return items.filter((i) => i.title.toLowerCase().includes(kw));
+  },
+};
+
+/** 全部业务源（保持注册顺序：主机 → 策略 → 规则 → 快捷操作） */
 export const monitorPaletteSources: readonly PaletteSource[] = [
   hostSource,
   policySource,
   ruleSource,
+  actionSource,
 ];
