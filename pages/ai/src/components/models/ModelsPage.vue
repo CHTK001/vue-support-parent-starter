@@ -1049,8 +1049,9 @@ onMounted(async () => {
    卡片、边框、投影全部看不出来（用户反馈「像没有样式」）。
    这里让页面底色露出来，左右两栏各自成为一张带描边与投影的卡片。 */
 .models-workspace {
-  gap: 12px;
-  padding: 12px;
+  /* 整体间距 4px（2026-11-23 用户定版）：三栏卡片之间与页面边缘都收紧到 4px */
+  gap: 4px;
+  padding: 4px;
   background: var(--bg-page, var(--color-bg));
 }
 
