@@ -43,46 +43,35 @@
         @keydown.space.self.prevent="item.custom ? formRef?.openEdit(item) : openDetail(item)"
       >
         <MarketFavButton market="characters" :id="item.id" />
-        <!-- 内置角色：渐变封面带（与自建卡形成瀑布高低差）；自建卡无封面 -->
-        <div v-if="!item.custom" class="market-card-cover">
+        <!-- E·侧轨清单：头像+名称+类目一行，简介两行，右对齐紧凑操作；品牌左轨区分内置/自建 -->
+        <div class="market-card-top">
           <CardAvatar
             :src="item.avatar"
             :name="item.title"
             size="md"
             class="market-card-avatar"
           />
-        </div>
-        <CardAvatar
-          v-else
-          :src="item.avatar"
-          :name="item.title"
-          size="md"
-          class="market-card-avatar"
-        />
-        <div class="market-card-main">
-          <div class="market-card-title"><template v-for="(seg, i) in splitHighlight(item.title, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-          <div class="market-card-desc"><template v-for="(seg, i) in splitHighlight(item.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-          <div class="market-card-tags">
-            <span class="market-tag">{{ item.category }}</span>
+          <div class="market-card-meta">
+            <div class="market-card-title"><template v-for="(seg, i) in splitHighlight(item.title, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+            <div class="market-card-cat">{{ item.custom ? (item.category || t('plugins.characters.myCharacters')) : item.category }}<template v-if="!item.custom && item.added"> · {{ t('plugins.characters.summoned') }}</template></div>
           </div>
         </div>
-        <div class="market-card-action" @click.stop>
+        <div class="market-card-desc"><template v-for="(seg, i) in splitHighlight(item.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+        <div class="market-card-foot" @click.stop>
           <!-- 内置角色：召唤 -->
           <el-button
             v-if="!item.custom"
+            size="small"
             :type="item.added ? 'success' : 'primary'"
-
             :loading="quickLoadingId === item.id"
             @click="quickSummon(item)"
           >
             {{ item.added ? t('plugins.characters.summoned') : t('plugins.characters.summon') }}
           </el-button>
-          <!-- 自建角色：删除 + 去对话 -->
-          <div v-else class="market-custom-actions">
-            <el-button circle class="market-del" @click="handleDelete(item)">
-              <el-icon><Delete /></el-icon>
-            </el-button>
-          </div>
+          <!-- 自建角色：删除 -->
+          <el-button v-else size="small" circle class="market-del" @click="handleDelete(item)">
+            <el-icon><Delete /></el-icon>
+          </el-button>
         </div>
       </div>
     </div>
@@ -363,15 +352,25 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
 }
-/* 自建卡片操作区 */
-.market-custom-actions {
+/* E·侧轨清单：头像+名称+类目一行（档案条目式） */
+.market-card-top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  gap: 10px;
 }
-/* 原值 10px（距 8/12 等距）→ lg 档 */
-.market-custom-actions .market-go { flex: 1; border-radius: var(--el-radius-lg, 12px); }
+.market-card-meta {
+  flex: 1;
+  min-width: 0;
+}
+.market-card-cat {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .market-del {
   flex: none;
   /* 原值 10px（距 8/12 等距）→ lg 档 */
@@ -390,14 +389,14 @@ onMounted(() => {
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
   gap: 12px;
 }
-/* 卡片：div + @click，补键盘焦点环 */
+/* 卡片：div + @click，补键盘焦点环；E·侧轨清单——以品牌左轨替代旧封面带 */
 .market-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
   gap: 9px;
-  padding: 14px;
+  /* 左侧多留 5px 给渐变轨（轨宽 3px + 呼吸 2px） */
+  padding: 12px 12px 12px 17px;
   /* 原值 var(--mp-radius-lg, 14px)：--mp-radius-lg 是空令牌，实为 14px；
      按 radius-vars 档位语义（lg=卡片、xl=浮层）收敛到 lg(12px) 档，与 Skills/MCP/本地工具市场卡片同档 */
   border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
@@ -407,11 +406,29 @@ onMounted(() => {
   box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
   cursor: pointer;
   outline: none;
-  /* 封面带负边距贴边，靠 overflow 裁出上圆角 */
+  /* 裁出左轨贴边圆角 */
   overflow: hidden;
   transition:
     box-shadow var(--el-transition-duration-fast, 0.2s) ease,
     border-color var(--el-transition-duration-fast, 0.2s) ease;
+}
+/* 品牌左轨：内置=品牌渐变、自建=中性灰渐变，一眼区分来源 */
+.market-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: var(--el-radius-full, 9999px);
+  background: linear-gradient(180deg,
+    var(--brand-500, #3b82f6),
+    color-mix(in srgb, var(--brand-500, #3b82f6) 15%, transparent));
+}
+.market-card--custom::before {
+  background: linear-gradient(180deg,
+    var(--el-text-color-secondary, #94a3b8),
+    color-mix(in srgb, var(--el-text-color-secondary, #94a3b8) 15%, transparent));
 }
 
 .market-card:focus-visible {
@@ -423,42 +440,19 @@ onMounted(() => {
   box-shadow: var(--shadow-md, 0 4px 12px rgba(15, 23, 42, 0.06));
   border-color: color-mix(in srgb, var(--brand-500, #3b82f6) 45%, transparent);
 }
-/* 内置角色封面带：负边距抵消卡片内边距贴边；品牌色 14% → 透明渐变衬 --bg-fill */
-.market-card-cover {
-  height: 62px;
-  margin: -14px -14px 0;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background:
-    linear-gradient(120deg,
-      color-mix(in srgb, var(--brand-500, #3b82f6) 14%, transparent),
-      transparent 65%),
-    var(--bg-fill, #f1f5fb);
-}
-.market-card-cover .market-card-avatar {
-  align-self: center;
-}
 .market-card-avatar {
   flex: none;
-  align-self: flex-start;
-}
-.market-card-main {
-  flex: 1;
-  min-width: 0;
 }
 .market-card-title {
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--el-text-color-primary);
-  margin-bottom: 3px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
+  /* 档案条目式：单行省略 */
+  display: block;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   overflow-wrap: anywhere;
 }
 .market-card-desc {
@@ -466,36 +460,28 @@ onMounted(() => {
   line-height: 1.5;
   color: var(--el-text-color-secondary);
   margin-bottom: 0;
+  /* 撑满剩余高度，把操作行压到卡片底缘（等高网格下底边对齐） */
+  flex: 1;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.market-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.market-tag {
-  font-size: 11px;
-  line-height: 1;
-  padding: 4px 8px;
-  /* 原值 6px → sm 档 */
-  border-radius: var(--el-radius-sm, 6px);
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-}
-.market-card-action {
+/* 操作行：右对齐紧凑按钮（召唤 / 已召唤 / 删除） */
+.market-card-foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
-.market-card-action .el-button {
-  width: 100%;
+.market-card-foot .el-button {
   margin: 0;
 }
-.market-card-action .el-button--success,
-.market-card-action .el-button--success:hover,
-.market-card-action .el-button--success:focus {
+.market-card-foot .el-button--success,
+.market-card-foot .el-button--success:hover,
+.market-card-foot .el-button--success:focus {
   background: var(--el-color-success-light-9);
   color: var(--el-color-success);
   border-color: transparent;
@@ -505,7 +491,7 @@ onMounted(() => {
    故改为纯 CSS 画的勾（旋转 45° 的两段边框 + currentColor）。
    为什么不用 <ReIcon>：本应用没有全局注册 ReIcon，引入它必须改 <script setup>，
    而本次任务禁止触碰脚本块。 */
-.market-card-action .el-button--success::before {
+.market-card-foot .el-button--success::before {
   content: "";
   display: inline-block;
   box-sizing: border-box;
@@ -518,7 +504,8 @@ onMounted(() => {
   transform: rotate(45deg) translateY(-1px);
 }
 .skeleton-card {
-  height: 96px;
+  /* E·侧轨清单卡片高度：12+40(头像行)+9+36(简介两行)+9+24(小按钮)+12 ≈ 142px */
+  height: 142px;
 }
 .skeleton-avatar {
   width: 40px;

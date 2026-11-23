@@ -20,6 +20,12 @@
     top: 12px;
     flex: none;
     width: var(--pm-tray-w, 232px);
+    /* 卡片吃满双仓高度：市场内容不足一屏时随 split 拉伸、底边与渐变轴对齐；
+       超一屏时钳到可视高度（100vh − 上下留白 40px，与 split 拉伸高度同口径），sticky 吸附不失效 */
+    align-self: stretch;
+    max-height: calc(100vh - 40px);
+    /* 托盘内容高于钳制值时内部滚动兜底（清单/筛选不被顶出卡片） */
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -562,6 +568,10 @@
         flex-wrap: wrap;
         align-items: flex-start;
         gap: 10px;
+        /* 单列布局下撤掉桌面的拉伸/钳高/内滚，按内容自然排布 */
+        align-self: auto;
+        max-height: none;
+        overflow: visible;
     }
     .pm-tray-section {
         flex: 1 1 220px;

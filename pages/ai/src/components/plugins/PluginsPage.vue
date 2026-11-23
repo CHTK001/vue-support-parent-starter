@@ -40,7 +40,7 @@
                                 </ul>
                                 <div v-else class="pm-tray-empty">
                                     <p>{{ t('plugins.market.trayEmpty') }}</p>
-                                    <el-button link type="primary" size="small" @click="handleTabChange('characters')">
+                                    <el-button link type="primary" size="small" @click="goTrayBrowse">
                                         {{ t('plugins.market.trayGo') }}
                                     </el-button>
                                 </div>
@@ -61,13 +61,13 @@
                                 </div>
                                 <button type="button" class="pm-rail-item"
                                     :class="{ 'is-active': activeSlice.category === '' }"
-                                    @click="activeSlice.category = ''">
+                                    @click="setTrayCategory('')">
                                     <span class="pm-rail-label">{{ t('plugins.market.allCategories') }}</span>
                                     <span class="pm-rail-num">{{ activeSlice.total }}</span>
                                 </button>
                                 <button v-for="cat in activeSlice.categories" :key="cat" type="button"
                                     class="pm-rail-item" :class="{ 'is-active': activeSlice.category === cat }"
-                                    @click="activeSlice.category = cat">
+                                    @click="setTrayCategory(cat)">
                                     <span class="pm-rail-label">{{ cat }}</span>
                                     <span class="pm-rail-num">{{ activeSlice.categoryCounts[cat] || 0 }}</span>
                                 </button>
@@ -80,12 +80,12 @@
                                 <div class="pm-tray-title">{{ t('plugins.market.status') }}</div>
                                 <button type="button" class="pm-rail-item"
                                     :class="{ 'is-active': activeSlice.status === '' }"
-                                    @click="activeSlice.status = ''">
+                                    @click="setTrayStatus('')">
                                     <span class="pm-rail-label">{{ t('plugins.market.allStatus') }}</span>
                                 </button>
                                 <button v-for="st in activeSlice.statuses" :key="st.key" type="button"
                                     class="pm-rail-item" :class="{ 'is-active': activeSlice.status === st.key }"
-                                    @click="activeSlice.status = st.key">
+                                    @click="setTrayStatus(st.key)">
                                     <span class="pm-dot" :class="`pm-dot--${st.tone}`"></span>
                                     <span class="pm-rail-label">{{ st.label }}</span>
                                     <span class="pm-rail-num">{{ st.count }}</span>
@@ -141,9 +141,9 @@
                                     <button type="button" class="pm-chip-x"
                                         :title="t('plugins.market.removeFilter')"
                                         :aria-label="t('plugins.market.removeFilter')"
-                                        @click="chip.clear()">×</button>
+                                        @click="clearChip(chip)">×</button>
                                 </span>
-                                <button type="button" class="pm-chips-clear" @click="clearAllFilters">
+                                <button type="button" class="pm-chips-clear" @click="clearAllFiltersQuiet">
                                     {{ t('plugins.market.clearAll') }}
                                 </button>
                             </div>
@@ -173,6 +173,7 @@ import CharacterMarket from './CharacterMarket.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
 import { pluginsMarket, type MarketKey, type MarketTrayItem } from './plugins-market'
 import { useSelectedCharacter } from '@/composables/useSelectedCharacter'
+import { pauseRouteProgressOnce } from '@/utils/routeProgress'
 import { ResizeHandle } from '@repo/ui/re-split-layout'
 
 import {
@@ -375,6 +376,16 @@ function clearAllFilters() {
     slice.keyword = ''
 }
 
+/** 筛选 chip 单删 / 一键清空：与托盘筛选同口径，站内轻切换不弹顶部加载条 */
+function clearChip(chip: { clear: () => void }) {
+    pauseRouteProgressOnce()
+    chip.clear()
+}
+function clearAllFiltersQuiet() {
+    pauseRouteProgressOnce()
+    clearAllFilters()
+}
+
 /** Skills 可更新数（胶囊 tab 角标，P1 #5；来自市场组件回填的真实分桶） */
 const updatableCount = computed(() =>
     pluginsMarket.skills.statuses.find(s => s.key === 'updatable')?.count ?? 0)
@@ -435,12 +446,32 @@ const activeTray = computed<MarketTrayItem[]>(() => pluginsMarket.characters.tra
 
 /** 托盘点按：自建角色直达对话；其余（内置已召唤）切回助手市场查看 */
 function openTrayItem(member: MarketTrayItem) {
+    // 站内轻切换不弹顶部加载条（路由级 NProgress，HTTP 的 loading:false 管不到路由）
+    pauseRouteProgressOnce()
     if (member.roleId) {
         setSelectedCharacter(member.roleId)
         router.push({ name: 'Chat', params: { sessionId: 'new-session' } })
         return
     }
     handleTabChange('characters')
+}
+
+/** 托盘空态「去召唤」入口：同为托盘内轻切换，不弹顶部条 */
+function goTrayBrowse() {
+    pauseRouteProgressOnce()
+    handleTabChange('characters')
+}
+
+/** 托盘筛选索引（类目）：先压顶部条再落状态，状态 watcher 的 router.replace 不再弹条 */
+function setTrayCategory(value: string) {
+    pauseRouteProgressOnce()
+    activeSlice.value.category = value
+}
+
+/** 托盘筛选索引（状态）：同上 */
+function setTrayStatus(value: string) {
+    pauseRouteProgressOnce()
+    activeSlice.value.status = value
 }
 </script>
 

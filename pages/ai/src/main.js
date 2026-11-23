@@ -44,6 +44,8 @@ import { useAuthStore } from "./stores/auth";
 // 会话 ID 哈希：地址栏不暴露明文会话 ID（用户口径 2026-11-13）
 import { sessionHash, isSessionHash } from "./utils/sessionHash";
 import NProgress from "nprogress";
+// 路由级加载条按次暂停开关：托盘/筛选等站内轻切换不弹顶部条（见 utils/routeProgress.ts）
+import { consumeRouteProgressPause } from "./utils/routeProgress";
 
 // 反馈类命令式 API（ElMessage / ElMessageBox / ElNotification / ElLoading.service）
 // 不经模板编译，unplugin-vue-components 无法注入其样式 → 必须显式引入（会级联带上 base 变量）。
@@ -486,7 +488,9 @@ function createAiRouter() {
         return typeof meta.title === "string" ? meta.title : undefined;
       },
       onBeforeEach: () => {
-        if (!isElectron) NProgress.start();
+        // done() 在未 start 时是空操作（nprogress 源码 !status 直接 return），
+        // 故只需按次抑制 start：托盘/筛选轻切换经 consumeRouteProgressPause 压掉本次条
+        if (!isElectron && !consumeRouteProgressPause()) NProgress.start();
       },
       onAfterEach: () => {
         if (!isElectron) NProgress.done();
