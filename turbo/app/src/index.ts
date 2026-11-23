@@ -10,6 +10,9 @@
  *   // React 应用：
  *   import { createReactApp } from "@repo/app/react";
  *
+ * <p>小程序实现同理走 {@code @repo/app/wechat-miniapp} 专用入口（vite alias 解析），
+ * 包根不装配小程序运行时。</p>
+ *
  * 通用设计令牌（@repo/theme/styles/tokens.css）由本包统一注入，所有宿主 app 共享；
  * UnoCSS global 模式样式因需 per-app 配置，仍由各应用自行引入。
  */

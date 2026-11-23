@@ -6,6 +6,10 @@
  * 又被本文件静态 import，导致所有 Vue 应用首屏都要下载解析 react（dev 实测约 4MB，
  * 生产也会进 vendor chunk）。现在本文件不再引用任何 React 模块。</p>
  *
+ * <p>同理，<b>小程序实现不在包根装配</b>：小程序工程经 vite alias 把
+ * {@code @repo/app} 解析到 {@code @repo/app/wechat-miniapp} 专用入口，
+ * 包根不静态引入小程序适配器，Web 应用不会把小程序运行时代码拉进模块图。</p>
+ *
  * Vue（默认）：
  *   await createContextApp({ appName: "xxx" })
  *     .routes(routeTree)
@@ -31,10 +35,13 @@ export const ContextAppBuilder = VueAppBuilder;
 export type ContextAppBuilder = VueAppBuilder;
 
 /**
- * 入口：小程序平台（{@code platform: "wechat-miniapp"}）。
+ * 入口：小程序平台（{@code platform: "wechat-miniapp"}）——类型兼容重载。
  *
- * <p>返回 {@link MpAppBuilder}：装配 uni storage / uni.request / token / SSE，
- * 不触碰 vue-router、axios、localStorage。传 {@code uni} 即完成运行时注入。</p>
+ * <p>小程序实现已移到 {@code @repo/app/wechat-miniapp} 专用入口：小程序工程经
+ * vite alias 把 {@code @repo/app} 整体解析到该入口（见
+ * apps/vue-support-ai-miniapp-starter/vite.config.ts），装配 uni storage /
+ * uni.request / token / SSE，不触碰 vue-router、axios、localStorage。
+ * 包根不再装配小程序；Web 侧误传该平台会在运行时得到指路报错。</p>
  */
 export function createContextApp(options: CreateAppOptions & { platform: "wechat-miniapp" }): MpAppBuilder;
 /** 入口：Web 平台（缺省）—— 返回 Vue 链式构建器。 */
@@ -42,7 +49,8 @@ export function createContextApp(options?: CreateAppOptions & { platform?: "web"
 /** 入口：platform 运行时决定（动态取值时使用）。 */
 export function createContextApp(options?: CreateAppOptions): VueAppBuilder | MpAppBuilder;
 export function createContextApp(options: CreateAppOptions = {}): VueAppBuilder | MpAppBuilder {
-  // 平台差异由各自实现承担（./platform/web.adapter、./platform/wechat-miniapp.adapter），
+  // 平台差异由各自实现承担（Web：./platform/web.adapter；小程序：
+  // @repo/app/wechat-miniapp 专用入口，经 vite alias 解析）。
   // 这里只查表分发，不做 if/else 平台判断。
   return createByPlatform(options);
 }
