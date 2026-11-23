@@ -51,6 +51,8 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **hash 路由应用内导航别用 `page.goto('#/x')`**：首次落点可能停在骨架屏、误用 history 路径会把应用拽回首页；像用户一样点侧边栏 `.el-menu-item`，失败再退 `location.hash`。
 - **pages/device 厂商接入页验收坑（2026-11-23 云曜凭据验收实证）**：设备壳 `apps/vue-support-device-starter` 的 src 只有 main.ts，真身在 `pages/device`；19092 免登录直进工作台。侧边栏菜单点击在 vendors 描述符加载出来之前不触发导航，退 `location.hash = '#/device/provider'` 可靠；`DeviceProviderView`（138KB）冷编译慢，等「新增凭据」按钮要放宽到 90s；该按钮 `:disabled="!vendors.length"`——`fetchVendors` 失败会静默置空（按钮永远禁用），重试手段是整页 reload 后再等；海康云曜平台的显示名是「海康云**耀**」（code=cloud-yao），按「云曜」文本匹配下拉项会落空。
 - **插件市场四面板 v-show 全挂载坑（2026-11-23 标题 tip 验收实证）**：pm-tab 切换的四市场面板常驻挂载，`page.locator('.pm-card').filter({ has: ... }).first()` 按 DOM 序会取到**隐藏面板**里的元素（resolved 但不可见，hover/click 30s 超时）；必须用 `.pm-card:visible` 作用域，或在 `page.evaluate` 内按 `offsetParent !== null` 过滤后再断言。
+- **EP 2.14 `el-table` 的 `fixed="right"` 是 sticky 单表，没有镜像行（2026-11-23 update-provider 验收实证）**：页面里 `.el-table__fixed-right` 数量为 0，旧「镜像层兜底点击」套路落空。行内操作按钮点不到时先查按钮是否真的渲染——`v-if` 谓词传错形参（如把行对象传给期望 string 的 `jobCancellable(row)`）恒为 false，按钮根本不出现，点击超时再被 `.catch` 吞掉就会误判成「点击被镜像层拦截」。判别手段：`page.evaluate` 数 `.el-table__fixed-right` 个数 + 列出行内按钮文本。
+- **pages/ai 人脸库批量/登记验收三坑（2026-11-23 face2 段 11/11 实证）**：① 批量弹窗「重试失败」按钮受 `v-if="!batchRunning && batchFailCount"` 控制，而 `runBatchImport` 的 finally 里 `await load()` 刷列表滞后于失败明细——断言必须轮询等按钮出现，结算即查必假红；② `@repo/core` 的 message 底层是 ElMessage（duration 2s 且先 `closeAll()`），194 上 detect 单张可 30s+ 才返回——捕获提示要 1s 一拍长轮询到 detect 返回为止，固定短窗必漏；③ detect 按会话隔离：浏览器登录会话 detect=200/count=0（detector 模型未启用但能力门禁放行），无 cookie/Bearer 一律 S0503C0000——curl 对照不能替代浏览器断言。
 
 ## 提交
 
