@@ -7,7 +7,8 @@
                     <!-- 方案 10 · 双仓工作台：左「我的托盘」+ 渐变轴 + 右「市场」 -->
                     <!-- pm-split flex:1：市场内容不足一屏时整块（含渐变轴）仍吃满可视高度；
                          内容超出一屏时按内容高正常滚动（min-height:auto 兜底），托盘 sticky 吸附不变 -->
-                    <div class="pm-split flex-1" :class="{ 'pm-split--rail-hidden': activeSlice.railHidden }">
+                    <div class="pm-split flex-1" :class="{ 'pm-split--rail-hidden': activeSlice.railHidden }"
+                        :style="{ '--pm-tray-w': trayWidth + 'px' }">
                         <!-- 索引栏收起后的左缘展开钮 -->
                         <button v-if="activeSlice.railHidden" type="button" class="pm-rail-expand"
                             :title="t('plugins.market.expandRail')"
@@ -94,8 +95,11 @@
                             <div class="pm-tray-tip">{{ t('plugins.market.railTip') }}</div>
                         </aside>
 
-                        <!-- 渐变轴：左右仓分界（4px 品牌渐变，收起时一并隐藏） -->
-                        <div v-show="!activeSlice.railHidden" class="pm-axis" aria-hidden="true"></div>
+                        <!-- 渐变轴：左右仓分界（Re ResizeHandle 承接，拖动调节托盘宽度；收起时一并隐藏） -->
+                        <ResizeHandle v-show="!activeSlice.railHidden" direction="horizontal"
+                            class="pm-axis pm-axis--handle" :title="t('plugins.market.dragResize')"
+                            :aria-label="t('plugins.market.dragResize')" @resize="onTrayResize"
+                            @resize-end="onTrayResizeEnd" />
 
                         <!-- 右仓：市场（胶囊 tabs + 搜索 / 主操作 + 筛选 chips + 四市场） -->
                         <section class="pm-mkt">
@@ -169,6 +173,7 @@ import CharacterMarket from './CharacterMarket.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
 import { pluginsMarket, type MarketKey, type MarketTrayItem } from './plugins-market'
 import { useSelectedCharacter } from '@/composables/useSelectedCharacter'
+import { ResizeHandle } from '@repo/ui/re-split-layout'
 
 import {
     Dumbbell16Regular,
@@ -272,6 +277,11 @@ watch(() => route.query, (query) => {
 }, { immediate: true })
 
 onMounted(() => {
+    // 恢复上次的托盘宽度（夹紧到合法区间，脏数据回落默认值）
+    const savedTrayWidth = Number(localStorage.getItem(TRAY_WIDTH_KEY))
+    if (Number.isFinite(savedTrayWidth) && savedTrayWidth > 0) {
+        trayWidth.value = clampTrayWidth(savedTrayWidth)
+    }
     // 如果没有路由参数，则跳转到默认标签页
     if (!route.params.tab) {
         router.replace({ name: 'Plugins', params: { tab: getDefaultTabPath() } })
@@ -292,6 +302,27 @@ const localToolsRef = ref<InstanceType<typeof LocalTools> | null>(null)
 
 /** 当前市场的共享切片（keyword / category / status / counts） */
 const activeSlice = computed(() => pluginsMarket[currentTabValue.value as MarketKey])
+
+// ── 双仓宽度拖拽：渐变轴由 Re ResizeHandle 承接，托盘宽度可调并持久化 ──
+const TRAY_WIDTH_KEY = 'plugins-market:tray-width'
+const TRAY_WIDTH_MIN = 180
+const TRAY_WIDTH_MAX = 420
+const TRAY_WIDTH_DEFAULT = 232
+const clampTrayWidth = (v: number) =>
+    Math.min(TRAY_WIDTH_MAX, Math.max(TRAY_WIDTH_MIN, Math.round(v)))
+const trayWidth = ref(TRAY_WIDTH_DEFAULT)
+/** 拖动分隔条：按位移增量调宽托盘（右移加宽、左移收窄，市场侧 flex:1 自动让位） */
+const onTrayResize = (delta: number) => {
+    trayWidth.value = clampTrayWidth(trayWidth.value + delta)
+}
+/** 拖动结束落 localStorage，刷新 / 换 tab 后保持 */
+const onTrayResizeEnd = () => {
+    try {
+        localStorage.setItem(TRAY_WIDTH_KEY, String(trayWidth.value))
+    } catch {
+        /* 隐私模式等写入失败时静默降级为会话内生效 */
+    }
+}
 
 // 筛选状态 → URL 写回（P0 #13 + sort；replace 不产生历史记录，空值/默认值省略）
 watch(

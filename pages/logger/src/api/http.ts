@@ -2,7 +2,7 @@
  * 日志控制台轻量 HTTP 客户端（自包含，不依赖 @repo/core 鉴权框架）。
  *
  * - 统一 base：/v2/logger（dev 由 vite 代理转发到 LOGGER_API_TARGET）；
- * - 响应信封：{ code, message, data }，code === 0 视为成功，直接返回 data；
+ * - 响应信封：{ code, message, data }，code === 0 / "0" / "00000"（后端统一返回值信封）视为成功，直接返回 data；
  * - 失败统一 ElMessage 轻提示（同文案 2 秒节流，避免并发失败刷屏），
  *   异常继续抛给调用方（调用方无需重复弹错，静默 catch 即可）。
  */
@@ -95,7 +95,8 @@ async function request<T>(
     toastError("日志服务返回了无法解析的数据");
     throw cause;
   }
-  const ok = payload?.code === 0 || payload?.code === "0" || payload?.success === true;
+  const ok =
+    payload?.code === 0 || payload?.code === "0" || payload?.code === "00000" || payload?.success === true;
   if (!ok) {
     toastError(payload?.message || "日志服务返回错误");
     throw new Error(payload?.message || "logger api error");

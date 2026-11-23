@@ -41,6 +41,7 @@ export default {
     featuredCta: '查看详情',
     collapseRail: '收起索引',
     expandRail: '展开索引',
+    dragResize: '拖动调节托盘宽度',
     trayTitle: '我的托盘',
     trayChat: '进入对话',
     trayBrowse: '查看该助手',

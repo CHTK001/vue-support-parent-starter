@@ -12,4 +12,6 @@ const plugin: Plugin = {
 
 export { plugin as install };
 export default ReSplitLayout;
+/** 拖拽分隔条原语：供页面级双栏（如插件市场托盘 | 市场）直接承接拖拽调宽 */
+export { ResizeHandle } from './vendor';
 export type { PanelNode, PanelTab, SplitNode, LayoutNode } from './vendor';

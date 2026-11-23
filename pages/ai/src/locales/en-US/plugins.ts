@@ -41,6 +41,7 @@ export default {
     featuredCta: 'View details',
     collapseRail: 'Collapse index',
     expandRail: 'Expand index',
+    dragResize: 'Drag to resize tray width',
     trayTitle: 'My Tray',
     trayChat: 'Open chat',
     trayBrowse: 'View assistant',

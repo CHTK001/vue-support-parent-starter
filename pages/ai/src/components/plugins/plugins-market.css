@@ -14,12 +14,12 @@
     gap: 14px;
 }
 
-/* 左仓托盘：常驻「我的助手」清单 + 类目/状态筛选索引（232px，随滚动吸附） */
+/* 左仓托盘：常驻「我的助手」清单 + 类目/状态筛选索引（宽度由 --pm-tray-w 驱动、拖拽可调，随滚动吸附） */
 .pm-tray {
     position: sticky;
     top: 12px;
     flex: none;
-    width: 232px;
+    width: var(--pm-tray-w, 232px);
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -165,6 +165,35 @@
         var(--brand-500, #3b82f6) 0%,
         color-mix(in srgb, var(--brand-500, #3b82f6) 40%, transparent) 55%,
         transparent 100%);
+}
+
+/* 拖拽手柄：Re ResizeHandle 承接渐变轴（覆盖组件深色底，保留品牌渐变观感） */
+.pm-split .pm-axis.resize-handle {
+    position: relative;
+    width: 8px;
+    background: linear-gradient(180deg,
+        var(--brand-500, #3b82f6) 0%,
+        color-mix(in srgb, var(--brand-500, #3b82f6) 40%, transparent) 55%,
+        transparent 100%);
+    transition: box-shadow 0.15s;
+}
+/* 透明扩位：视觉仍 8px，命中区左右各外扩 5px，更好抓取 */
+.pm-split .pm-axis.resize-handle::before {
+    content: '';
+    position: absolute;
+    inset: 0 -5px;
+}
+.pm-split .pm-axis.resize-handle:hover,
+.pm-split .pm-axis.resize-handle.active {
+    background: linear-gradient(180deg,
+        var(--brand-500, #3b82f6) 0%,
+        color-mix(in srgb, var(--brand-500, #3b82f6) 40%, transparent) 55%,
+        transparent 100%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-500, #3b82f6) 18%, transparent);
+}
+.pm-split .pm-axis.resize-handle:focus-visible {
+    outline: 2px solid var(--brand-500, #3b82f6);
+    outline-offset: 2px;
 }
 
 /* 右仓市场：纵向流（头部 → chips → 市场组件） */
