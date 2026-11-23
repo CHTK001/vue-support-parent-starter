@@ -17,9 +17,9 @@
             热门模型
           </span>
           <span class="mp-hot__sub">近 30 天用量 {{
-            hotCount > 0 && hotModels.length < hotCount
-              ? `TOP ${hotModels.length} / 共 ${hotCount} 个`
-              : `共 ${hotCount} 个`
+            overview.hotCount > 0 && hotModels.length < overview.hotCount
+              ? `TOP ${hotModels.length} / 共 ${overview.hotCount} 个`
+              : `共 ${overview.hotCount} 个`
           }}</span>
         </header>
         <div class="mp-hot__chips">
