@@ -387,14 +387,14 @@ onMounted(() => {
 .market-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 12px;
+  gap: 4px;
 }
 /* 卡片：div + @click，补键盘焦点环；E·侧轨清单——以品牌左轨替代旧封面带 */
 .market-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 4px;
   /* 左侧多留 5px 给渐变轨（轨宽 3px + 呼吸 2px） */
   padding: 12px 12px 12px 17px;
   /* 原值 var(--mp-radius-lg, 14px)：--mp-radius-lg 是空令牌，实为 14px；

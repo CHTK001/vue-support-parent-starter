@@ -560,7 +560,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 4px;
     /* 左侧多留 5px 给渐变轨（轨宽 3px + 呼吸 2px） */
     padding: 12px 12px 12px 17px;
     border-radius: var(--radius-lg, var(--el-radius-lg, 12px));

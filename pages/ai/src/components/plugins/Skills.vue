@@ -1505,7 +1505,7 @@ onMounted(async () => {
 .market-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-    gap: 12px;
+    gap: 4px;
 }
 /* ───── 骨架屏 ───── */
 .skel {
@@ -1536,9 +1536,9 @@ onMounted(async () => {
 .skel--grouphead { width: 120px; height: 13px; margin-bottom: 12px; }
 .market-skeleton__grid {
     display: grid;
-    /* 与实体 .market-grid 同构（minmax(196px,1fr) + gap 12px），骨架→实体不回流 */
+    /* 与实体 .market-grid 同构（minmax(196px,1fr) + gap 4px），骨架→实体不回流 */
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-    gap: 12px;
+    gap: 4px;
 }
 .market-skeleton__cell {
     display: flex;

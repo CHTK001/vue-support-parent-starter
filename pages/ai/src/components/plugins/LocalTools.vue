@@ -373,15 +373,15 @@ onMounted(() => {
 .lt-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 12px;
+  gap: 4px;
 }
 
 /* 骨架屏 */
 .lt-skeleton-grid {
   display: grid;
-  /* 与实体 .lt-grid 同构（minmax(210px,1fr) + gap 12px），骨架→实体不回流 */
+  /* 与实体 .lt-grid 同构（minmax(210px,1fr) + gap 4px），骨架→实体不回流 */
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 12px;
+  gap: 4px;
 }
 .lt-skeleton-card {
   display: flex;
