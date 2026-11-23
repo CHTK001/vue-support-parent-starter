@@ -249,9 +249,6 @@ const provider = ref('')
 const band = ref('')
 const sortKey = ref<'price' | 'value' | 'index' | 'popularity'>('price')
 
-/** 只看热门（热门 = 近 30 天用量有排名；随 sort=popularity 可见） */
-const hotOnly = ref(false)
-
 /** 当前筛选结果中的热门模型名清单（来自后端 hotModels，含 keyword 命中过滤） */
 const hotModels = computed(() => overview.value.hotModels ?? [])
 
@@ -316,7 +313,6 @@ const load = async (append = false) => {
       sort: sortKey.value,
       // 价格升序找便宜；性价比 / 智能指数 / 热度降序找最强
       order: sortKey.value === 'price' ? 'asc' : 'desc',
-      hotOnly: hotOnly.value || undefined,
     })
     const data = (res?.data ?? res) as Overview
     if (!append) {

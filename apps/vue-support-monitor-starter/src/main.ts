@@ -61,6 +61,8 @@ import "@pages/logger/src/styles/logger.css";
 import { setLoggerTokenProvider } from "@pages/logger/src/api/http";
 import { getAccessToken } from "@repo/utils";
 import ProcessHost from "./components/ProcessHost.vue";
+// 顶栏告警角标：koi 布局渲染出 #koi-header-extra 后由组件自身 Teleport 注入
+import HeaderAlarmBadge from "./components/HeaderAlarmBadge.vue";
 import monitorRoutes from "./router";
 // 监控大屏卡片的领域贡献：卡片元数据 + 组件加载器留在各自 pages 包里，
 // 由应用入口在 mount 前注册（与首页 widget 同一套 contributions 机制）。

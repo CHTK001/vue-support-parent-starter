@@ -497,6 +497,15 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 搜索卡描边：链路追踪的工具条已并入 ReTable 内置搜索（separated 两卡模式），
+   而该搜索卡在 ReTable 全局样式里不带边框（402436e4a9 起注释、focus-within 的
+   border-color 因此空转），筛选区便失去卡片轮廓（用户反馈「表头边框没了」）。
+   这里页面级补回与主体卡同色的描边，恢复改版前「筛选卡 + 表格卡」的双卡观感；
+   内边距由卡内 koi-search 自带（12px 16px），只补描边，避免双重内距。 */
+.trace-view :deep(.re-table__search) {
+  border: 1px solid var(--el-border-color-lighter);
+}
+
 .trace-hint {
   font-size: 12px;
   color: var(--text-muted);

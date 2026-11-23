@@ -22,54 +22,49 @@
       </div>
     </template>
 
-    <!-- 第一步：选择来源与文件（支持拖拽与粘贴） -->
-    <div
-      v-if="entries.length === 0"
-      class="ci-pick"
-      :class="{ dragover }"
-      @dragover.prevent="dragover = true"
-      @dragleave="dragover = false"
-      @drop.prevent="onDrop"
-    >
+    <!-- 第一步：选择来源与文件（点击 / 拖拽 / 复制粘贴） -->
+    <div v-if="entries.length === 0" class="ci-pick">
       <p class="ci-pick-desc">选择配置来源：</p>
-      <el-segmented v-model="selectedSource" class="ci-src-seg" :options="sourceOptions">
-        <template #default="{ item }">
-          <span class="ci-src-item">
-            <el-icon class="ci-src-ico"><component :is="SOURCE_ICONS[item.value as ImportSource]" /></el-icon>
-            {{ item.label }}
-          </span>
-        </template>
-      </el-segmented>
-      <p class="ci-src-desc">{{ currentSourceMeta?.desc }}</p>
+      <div class="ci-src-cards">
+        <el-tooltip v-for="s in IMPORT_SOURCES" :key="s.value" placement="top" :show-after="120">
+          <template #content>
+            <div class="ci-src-tip">
+              <b>{{ s.label }}</b>
+              <div>{{ s.desc }}</div>
+              <div>期望文件：{{ s.files }}</div>
+            </div>
+          </template>
+          <button
+            type="button"
+            class="ci-src-card"
+            :class="{ active: selectedSource === s.value }"
+            :aria-label="s.label"
+            @click="selectSource(s.value)"
+          >
+            <el-icon :size="20"><component :is="SOURCE_ICONS[s.value]" /></el-icon>
+          </button>
+        </el-tooltip>
+      </div>
+      <p class="ci-src-desc"><b>{{ currentSourceMeta?.label }}</b>：{{ currentSourceMeta?.desc }}</p>
       <p class="ci-src-files">期望文件：{{ currentSourceMeta?.files }}</p>
       <p v-if="parseError" class="ci-error">{{ parseError }}</p>
-      <div v-if="pickedFiles.length" class="ci-picked">
-        <span v-for="(f, i) in pickedFiles" :key="f.name" class="ci-picked-item">
-          {{ f.name }}（{{ fmtSize(f.size) }}）
-          <el-icon class="ci-picked-x" title="移除" @click="removePicked(i)"><CloseOutlined /></el-icon>
-        </span>
-      </div>
-      <div class="ci-pick-actions">
-        <el-button type="primary" round :loading="reading" @click="fileInput?.click()">
-          <template #icon><UploadOutlined /></template>
-          选择配置文件
-        </el-button>
-        <el-button v-if="pickedFiles.length" round :loading="reading" @click="parsePicked">
-          解析配置
-        </el-button>
-        <input
-          ref="fileInput"
-          type="file"
-          multiple
-          :accept="sourceAccept"
-          class="ci-file-input"
-          @change="onFileChange"
-        />
+      <ReUpload
+        v-model="uploadFiles"
+        class="ci-upload"
+        drag
+        multiple
+        :auto-upload="false"
+        :paste="canPaste"
+        :accept="sourceAccept"
+        :max-size="200"
+        drag-text="将配置文件拖到此处，或点击选择"
+        :drag-hint="uploadHint"
+      />
+      <div v-if="uploadFiles.length" class="ci-pick-actions">
+        <el-button type="primary" round :loading="reading" @click="parsePicked">解析配置</el-button>
       </div>
       <p v-if="needMoreFiles" class="ci-pick-hint warn">{{ needMoreFiles }}</p>
-      <p class="ci-pick-hint">
-        也可把文件拖到此处<template v-if="canPaste">，或直接 Ctrl+V 粘贴配置内容</template>；文件上传到后端解析，确认预览后才会创建供应商。
-      </p>
+      <p class="ci-pick-hint">文件上传到后端解析，确认预览后才会创建供应商。</p>
     </div>
 
     <!-- 第二步：预览确认 -->
@@ -250,18 +245,18 @@
  * 从配置文件批量导入供应商（opencode / cc-switch / Claude settings /
  * .env / magpie / cursor / gemini-cli / codex-cli 八种来源）。
  *
- * <p>交互：el-segmented 选来源 → 选文件 / 拖拽 / 粘贴 → 文件以 base64
- * 上传后端（POST /api/providers/import/parse，account-starter 的
+ * <p>交互：图标卡片选来源 → ReUpload 选文件 / 拖拽 / 复制粘贴（本地
+ * 收集，auto-upload=false）→ 文件以 base64 上传后端（POST
+ * /api/providers/import/parse，account-starter 的
  * ChannelConfigImportParser SPI 按来源解析）→ 预览（按地址判重、密钥脱敏、
  * 平台可改、模型明细按模型勾选）→ 确认后逐个 createProvider /
  * updateProvider + createModel，带进度条与中途停止；结束后出结果报告，
  * 失败/不完整项可重试（复用已建供应商、只补缺失模型）。
  * 创建的共用逻辑在 model.api.ts，本组件只做编排。</p>
  */
-import { ref, computed, watch, onMounted, onBeforeUnmount, type Component } from 'vue'
+import { ref, computed, watch, type Component } from 'vue'
 import {
   UploadOutlined,
-  CloseOutlined,
   CodeOutlined,
   SwapHorizOutlined,
   SmartToyOutlined,
@@ -272,6 +267,8 @@ import {
   TerminalOutlined,
 } from '@vicons/material'
 import ReDialog from '@repo/ui/re-dialog'
+import ReUpload from '@repo/ui/re-upload'
+import type { UploadFileItem } from '@repo/ui/re-upload'
 import { message } from '@repo/core'
 import { adminApi } from '@/framework/context'
 import { apiService } from '../../services/ApiService'
@@ -310,12 +307,10 @@ const progressPct = ref(0)
 const cancelRequested = ref(false)
 /** 来源文件名（粘贴 / 拖入文本时为占位说明） */
 const fileName = ref('')
-const fileInput = ref<HTMLInputElement | null>(null)
-const dragover = ref(false)
+/** ReUpload 本地收集的文件（auto-upload=false，raw 为原始 File） */
+const uploadFiles = ref<UploadFileItem[]>([])
 /** 当前选择的配置来源（后端 SPI 扩展名） */
 const selectedSource = ref<ImportSource>('opencode')
-/** 已选择、待解析的文件（codex-cli 需两个文件，攒齐后自动解析） */
-const pickedFiles = ref<File[]>([])
 
 /** 各来源的文件选择过滤（按扩展名提示，内容正确性由后端校验） */
 const SOURCE_ACCEPT: Record<ImportSource, string> = {
@@ -328,7 +323,7 @@ const SOURCE_ACCEPT: Record<ImportSource, string> = {
   'gemini-cli': '.json,.txt',
   'codex-cli': '.toml,.json,.txt',
 }
-/** 来源 → 图标（el-segmented 选项内展示，随选中态同色） */
+/** 来源 → 图标（来源卡片内展示，随选中态同色） */
 const SOURCE_ICONS: Record<ImportSource, Component> = {
   opencode: CodeOutlined,
   'cc-switch': SwapHorizOutlined,
@@ -339,20 +334,26 @@ const SOURCE_ICONS: Record<ImportSource, Component> = {
   'gemini-cli': AutoAwesomeOutlined,
   'codex-cli': TerminalOutlined,
 }
-/** el-segmented 选项（顺序即 IMPORT_SOURCES 目录顺序） */
-const sourceOptions = IMPORT_SOURCES.map((s) => ({ label: s.label, value: s.value }))
 const currentSourceMeta = computed(() => IMPORT_SOURCES.find((s) => s.value === selectedSource.value))
 const sourceAccept = computed(() => SOURCE_ACCEPT[selectedSource.value])
 /** 粘贴只对纯文本来源开放（SQLite / 双文件来源需选择文件） */
 const canPaste = computed(() => !['cc-switch', 'cursor', 'codex-cli'].includes(selectedSource.value))
+const uploadHint = computed(() =>
+  canPaste.value ? '支持单个或批量选择，可直接 Ctrl+V 粘贴配置内容' : '支持单个或批量选择',
+)
 /** codex-cli 未攒齐两个文件时的提示 */
 const needMoreFiles = computed(() => {
-  if (selectedSource.value !== 'codex-cli' || pickedFiles.value.length >= 2) return ''
+  if (selectedSource.value !== 'codex-cli' || uploadFiles.value.length >= 2) return ''
   return 'Codex CLI 需要同时提供 config.toml 与 auth.json 两个文件（可一次多选）。'
 })
 
+const selectSource = (source: ImportSource) => {
+  if (selectedSource.value === source) return
+  selectedSource.value = source
+}
+
 watch(selectedSource, () => {
-  pickedFiles.value = []
+  uploadFiles.value = []
   parseError.value = ''
 })
 
@@ -434,7 +435,7 @@ const open = () => {
   progressPct.value = 0
   report.value = []
   fileName.value = ''
-  pickedFiles.value = []
+  uploadFiles.value = []
   cancelRequested.value = false
   dupStrategy.value = 'skip'
   visible.value = true
@@ -507,71 +508,36 @@ const resetFile = () => {
   importError.value = ''
   report.value = []
   fileName.value = ''
-  pickedFiles.value = []
+  uploadFiles.value = []
 }
 
 // ==================== 文件读取与解析（后端 SPI） ====================
 
-const onFileChange = async (ev: Event) => {
-  const input = ev.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  // 清空选择，同一文件重新选择也能触发 change
-  input.value = ''
-  if (files.length) await onFilesPicked(files)
-}
-
-/** 拖拽导入：文件进入待解析清单，纯文本走粘贴同款解析 */
-const onDrop = async (ev: DragEvent) => {
-  dragover.value = false
-  if (importing.value || reading.value) return
-  const dropped = Array.from(ev.dataTransfer?.files ?? [])
-  if (dropped.length) {
-    await onFilesPicked(dropped)
-    return
-  }
-  const text = ev.dataTransfer?.getData('text/plain') || ''
-  if (text.trim() && canPaste.value) parseText(text)
-}
-
-/** 预览前的粘贴导入：Ctrl+V 直接解析剪贴板文本（jsonc / settings.json / .env / providers.json） */
-const onDocPaste = (ev: ClipboardEvent) => {
-  if (!visible.value || entries.value.length > 0 || reading.value || importing.value) return
-  if (!canPaste.value) return
-  const text = ev.clipboardData?.getData('text/plain') || ''
-  if (!text.trim()) return
-  ev.preventDefault()
-  parseText(text)
-}
-onMounted(() => document.addEventListener('paste', onDocPaste))
-onBeforeUnmount(() => document.removeEventListener('paste', onDocPaste))
-
-/** 收集文件：按文件名去重；单文件来源选完即解析，codex-cli 攒齐两个文件后自动解析 */
-const onFilesPicked = async (files: File[]) => {
-  for (const f of files) {
-    if (!pickedFiles.value.some((x) => x.name === f.name)) pickedFiles.value.push(f)
-  }
-  const need = selectedSource.value === 'codex-cli' ? 2 : 1
-  if (pickedFiles.value.length >= need) await parsePicked()
-}
-
-/** 解析已选文件（多文件来源的手动入口；单文件来源由 onFilesPicked 自动触发） */
+/** 解析当前收集的文件（凑齐自动触发；也可点「解析配置」手动重析） */
 const parsePicked = async () => {
-  if (!pickedFiles.value.length || reading.value) return
+  const files = uploadFiles.value.map((f) => f.raw).filter((f): f is File => !!f)
+  if (!files.length || reading.value) return
   try {
-    const files = []
-    for (const f of pickedFiles.value) {
-      files.push({ name: f.name, dataBase64: bytesToBase64(await f.arrayBuffer()) })
+    const payload = []
+    for (const f of files) {
+      payload.push({ name: f.name, dataBase64: bytesToBase64(await f.arrayBuffer()) })
     }
-    await requestParse(files)
+    await requestParse(payload)
   } catch (err: any) {
     parseError.value = `读取文件失败：${err?.message || err}`
   }
 }
 
-/** 粘贴 / 拖入文本 → 合成单个文本文件送后端解析 */
-const parseText = (text: string) => {
-  requestParse([{ name: 'pasted-config.txt', dataBase64: bytesToBase64(new TextEncoder().encode(text)) }])
-}
+/** 文件凑齐自动解析：单文件来源 1 个即析，codex-cli 攒齐 config.toml + auth.json 两个后解析 */
+watch(
+  uploadFiles,
+  (items) => {
+    if (entries.value.length || reading.value || importing.value) return
+    const need = selectedSource.value === 'codex-cli' ? 2 : 1
+    if (items.length >= need) parsePicked()
+  },
+  { deep: true },
+)
 
 /** 调后端解析端点：POST /api/providers/import/parse { source, files } */
 const requestParse = async (files: { name: string; dataBase64: string }[]) => {
@@ -622,16 +588,6 @@ const bytesToBase64 = (data: ArrayBuffer | Uint8Array) => {
     bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
   }
   return btoa(bin)
-}
-
-const removePicked = (i: number) => {
-  pickedFiles.value.splice(i, 1)
-}
-
-const fmtSize = (n: number) => {
-  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)}MB`
-  if (n >= 1024) return `${(n / 1024).toFixed(1)}KB`
-  return `${n}B`
 }
 
 /** 解析结果落地：初始化勾选（跳过项、同地址项默认不选）与模型明细勾选 */
@@ -847,33 +803,44 @@ const reportDetail = (r: EntryOutcome) => {
   border-radius: var(--el-radius-lg, 12px);
   transition: border-color 0.15s, background-color 0.15s;
 }
-.ci-pick.dragover {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
 .ci-pick-desc {
   margin: 0 0 6px;
   font-size: 13px;
   color: var(--el-text-color-primary);
 }
-.ci-src-seg {
-  margin: 2px 0 10px;
-}
-.ci-src-seg :deep(.el-segmented__group) {
+.ci-src-cards {
+  display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 12px;
 }
-.ci-src-seg :deep(.el-segmented__item-label) {
+.ci-src-card {
   display: inline-flex;
   align-items: center;
-  padding: 0 2px;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--el-border-color);
+  border-radius: 10px;
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
 }
-.ci-src-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.ci-src-card:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
-.ci-src-ico {
-  font-size: 14px;
+.ci-src-card.active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: #fff;
+}
+.ci-src-tip {
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.7;
 }
 .ci-src-desc {
   margin: 0 0 2px;
@@ -885,35 +852,12 @@ const reportDetail = (r: EntryOutcome) => {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
 }
-.ci-picked {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 10px;
-}
-.ci-picked-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--el-fill-color);
-  font-size: 12px;
-  color: var(--el-text-color-primary);
-}
-.ci-picked-x {
-  cursor: pointer;
-  color: var(--el-text-color-secondary);
-}
-.ci-picked-x:hover {
-  color: var(--el-color-danger);
+.ci-upload {
+  margin: 0 0 4px;
 }
 .ci-pick-actions {
   display: flex;
   align-items: center;
-}
-.ci-file-input {
-  display: none;
 }
 .ci-pick-hint {
   margin: 12px 0 0;

@@ -11,9 +11,14 @@
     >
       <template v-if="drag" #default>
         <div class="re-upload-chunk__drag-content">
-          <el-icon class="re-upload-chunk__drag-icon"><UploadFilled /></el-icon>
+          <div class="re-upload-chunk__drag-badge">
+            <el-icon class="re-upload-chunk__drag-icon"><UploadFilled /></el-icon>
+          </div>
           <div class="re-upload-chunk__drag-text">{{ dragText }}</div>
           <div class="re-upload-chunk__drag-hint">{{ dragHint }}</div>
+          <div v-if="paste && !disabled" class="re-upload-chunk__paste-hint">
+            支持 <span class="re-upload-chunk__kbd">Ctrl</span> + <span class="re-upload-chunk__kbd">V</span> 粘贴剪贴板文件
+          </div>
         </div>
       </template>
       <template v-else #default>
@@ -109,13 +114,17 @@
  *   DELETE /chunk/{id}          取消
  *   GET /chunk/{id}/progress    进度
  *
+ * 支持点击 / 拖拽 / 复制粘贴（paste 开关，默认开启）三种录入通道。
+ * 注意：粘贴依赖 document 级监听，同一页面挂多个上传组件时只给一个开启。
+ *
  *   <ReUploadChunk v-model="files" base-url="/api/filesystem" />
  */
 import {http, message} from "@repo/core";
-import { ref, shallowRef, watch } from "vue";
+import { shallowRef, watch, onMounted, onBeforeUnmount } from "vue";
 
 import { Upload, UploadFilled, Document } from "@element-plus/icons-vue";
 import type { ChunkUploadFile } from "./types";
+import { isEditablePasteTarget, matchAccept } from "../shared/upload-paste";
 
 interface Props {
   /** 双向绑定的文件列表 */
@@ -146,6 +155,8 @@ interface Props {
   disabled?: boolean;
   /** 隐藏自带 trigger（外部自定义） */
   hideTrigger?: boolean;
+  /** 复制粘贴上传开关（默认开启）：粘贴剪贴板文件自动分片上传；同页多实例时只给一个开启 */
+  paste?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -159,6 +170,7 @@ const props = withDefaults(defineProps<Props>(), {
   triggerText: "选择文件",
   dragText: "将文件拖到此处，或点击上传",
   dragHint: "支持大文件分片上传",
+  paste: true,
 });
 
 interface Emits {
@@ -369,6 +381,23 @@ const handleCopy = (url: string) => {
   }
 };
 
+/** 复制粘贴入列（默认开启）：剪贴板中的文件自动走分片上传 */
+const onDocPaste = (ev: ClipboardEvent) => {
+  if (!props.paste || props.disabled) return;
+  // 输入框/文本域/富文本里的粘贴不拦截，避免破坏页面正常输入
+  if (isEditablePasteTarget(ev)) return;
+  const files = Array.from(ev.clipboardData?.files ?? []);
+  if (!files.length) return;
+  let list = props.accept ? files.filter((file) => matchAccept(file, props.accept)) : files;
+  if (!list.length) return;
+  if (!props.multiple) list = list.slice(0, 1);
+  ev.preventDefault();
+  list.forEach(addFile);
+};
+
+onMounted(() => document.addEventListener("paste", onDocPaste));
+onBeforeUnmount(() => document.removeEventListener("paste", onDocPaste));
+
 const uploadFile = (file: File) => addFile(file);
 defineExpose({ uploadFile });
 </script>
@@ -376,6 +405,18 @@ defineExpose({ uploadFile });
 <style scoped>
 .re-upload-chunk {
   width: 100%;
+}
+
+/* ---------- 拖拽区：与 ReUpload 同一视觉语言 ---------- */
+.re-upload-chunk :deep(.el-upload-dragger) {
+  border-radius: 10px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.re-upload-chunk :deep(.el-upload-dragger:hover),
+.re-upload-chunk :deep(.el-upload-dragger.is-dragover) {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .re-upload-chunk__list {
@@ -393,9 +434,14 @@ defineExpose({ uploadFile });
   justify-content: space-between;
   padding: 12px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
+  border-radius: 8px;
   background: var(--el-fill-color-blank);
-  transition: border-color 0.2s;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.re-upload-chunk__item:hover {
+  border-color: var(--el-border-color);
+  box-shadow: var(--el-box-shadow-light);
 }
 
 .re-upload-chunk__item.is-success {
@@ -406,6 +452,18 @@ defineExpose({ uploadFile });
 .re-upload-chunk__item.is-fail {
   border-color: var(--el-color-danger-light-5);
   background: var(--el-color-danger-light-9);
+}
+
+.re-upload-chunk__item.is-uploading .re-upload-chunk__item-icon {
+  color: var(--el-color-primary);
+}
+
+.re-upload-chunk__item.is-success .re-upload-chunk__item-icon {
+  color: var(--el-color-success);
+}
+
+.re-upload-chunk__item.is-fail .re-upload-chunk__item-icon {
+  color: var(--el-color-danger);
 }
 
 .re-upload-chunk__item-info {
@@ -462,17 +520,34 @@ defineExpose({ uploadFile });
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 12px 16px;
+}
+
+.re-upload-chunk__drag-badge {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  margin-bottom: 12px;
+  transition: transform 0.2s ease;
+}
+
+.re-upload-chunk :deep(.el-upload-dragger:hover) .re-upload-chunk__drag-badge,
+.re-upload-chunk :deep(.el-upload-dragger.is-dragover) .re-upload-chunk__drag-badge {
+  transform: translateY(-2px) scale(1.06);
 }
 
 .re-upload-chunk__drag-icon {
-  font-size: 48px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 12px;
+  font-size: 28px;
 }
 
 .re-upload-chunk__drag-text {
   font-size: 14px;
+  font-weight: 500;
   color: var(--el-text-color-primary);
   margin-bottom: 4px;
 }
@@ -480,5 +555,27 @@ defineExpose({ uploadFile });
 .re-upload-chunk__drag-hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+/* ---------- 粘贴提示 ---------- */
+.re-upload-chunk__paste-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.re-upload-chunk__kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--el-border-color);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--el-text-color-regular);
 }
 </style>
