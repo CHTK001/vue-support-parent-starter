@@ -18,9 +18,13 @@ import { getConfig } from "@repo/config";
 function resolveSseUrl(url: string): string {
   const u = (url ?? "").trim();
   if (!u || /^([a-z][a-z0-9+.-]*:)?\/\//i.test(u)) return u;
-  const base = getConfig().http.baseUrl ?? "";
+  const base = (getConfig().http.baseUrl ?? "").replace(/\/+$/, "");
   if (!base) return u;
-  return `${base.replace(/\/+$/, "")}/${u.replace(/^\/+/, "")}`;
+  // 调用方传入的往往已是拼好基址的完整路径（RequestBuilder 构造与 createSse 的
+  // resolveRequestUrl 都会先 normalizeUrl 一次），这里若再叠加会拼出
+  // /collect/api/collect/api/... 的双重前缀，后端按未知路径返回「资源不存在」。
+  if (u === base || u.startsWith(`${base}/`)) return u;
+  return `${base}/${u.replace(/^\/+/, "")}`;
 }
 
 /** 默认 JSON 解析 */
