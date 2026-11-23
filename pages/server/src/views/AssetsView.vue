@@ -3671,7 +3671,13 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           <ReIcon name="ArrowRight" class="host-ctx-arrow" />
           <div v-if="ctxSub === 'agent'" class="host-ctx-sub" @mouseenter="hoverCtxSub('agent')" @mouseleave="leaveCtxSub('agent')">
             <div class="host-ctx-label">采集模式 · {{ isAgentMode(ctxMenu.host) ? 'Agent' : 'SSH' }}</div>
-            <div v-if="!isAgentInstalled(ctxMenu.host)" class="host-ctx-item" @click="ctxCommand('agent-install')">
+            <!-- 推送模式：目标应用内嵌 monitor 客户端引擎主动上报，平台侧无 agent.jar 可装 -->
+            <div v-if="isAgentMode(ctxMenu.host) && !isAgentInstalled(ctxMenu.host)"
+              class="host-ctx-label"
+              title="目标应用引入 monitor-core-starter 依赖并配置 plugin.monitor.client.server-url / agent-key 后自动上报心跳与指标">
+              推送模式 · 无需安装 Agent
+            </div>
+            <div v-else-if="!isAgentInstalled(ctxMenu.host)" class="host-ctx-item" @click="ctxCommand('agent-install')">
               <ReIcon name="Download" /><span>安装 Agent</span>
             </div>
             <template v-else>

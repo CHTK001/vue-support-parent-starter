@@ -285,6 +285,9 @@ const agentVersion = computed(() => String(info.value.agentVersion
   || ""));
 const isAgentMode = computed(() =>
   String(selectedHost.value?.serverHostCollectMode ?? "").toUpperCase() === "AGENT");
+/** 推送模式（AGENT 采集且未装独立 agent.jar）：目标应用内嵌 monitor 客户端引擎主动上报，平台侧无 agent.jar 可装 */
+const pushOnly = computed(() =>
+  isAgentMode.value && Number(selectedHost.value?.serverHostAgentInstalled ?? 0) !== 1);
 /** 进程 / 服务 / 监听端口 / 防火墙 均由后端分页（后台只返回当前页） */
 const pagedSection = computed(() =>
   active.value === "processes" || active.value === "services"
@@ -1179,13 +1182,14 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             </span>
             <template v-if="isAgentMode">
               <span v-if="agentReady" class="pill pill-agent">Agent v{{ agentVersion || '?' }}</span>
+              <span v-else-if="pushOnly" class="pill pill-agent">推送模式</span>
               <span v-else class="pill pill-bad">Agent 未就绪</span>
             </template>
           </div>
           <div class="ph-actions">
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新主机</ReButton>
-            <ReButton v-if="isAgentMode && !agentReady && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
+            <ReButton v-if="isAgentMode && !agentReady && !pushOnly && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
               @click="emit('deploy-agent', selectedHost)">安装 Agent</ReButton>
             <ReButton v-if="selectedHost?.serverHostRemoteEnabled === 1" :disabled="selectedHost?.serverHostStatus !== 1" :title="selectedHost?.serverHostStatus !== 1 ? '主机已禁用，启用后才能远控' : '连接'" icon="Connection" layout="square" @click="emit('connect', selectedHost)">连接</ReButton>
             <ReButton icon="TrendCharts" layout="square" @click="emit('detail', selectedHost)">监控详情</ReButton>
@@ -1208,13 +1212,14 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             </span>
             <template v-if="isAgentMode">
               <span v-if="agentReady" class="pill pill-agent">Agent v{{ agentVersion || '?' }}</span>
+              <span v-else-if="pushOnly" class="pill pill-agent">推送模式</span>
               <span v-else class="pill pill-bad">Agent 未就绪</span>
             </template>
           </div>
           <div class="ph-actions">
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新</ReButton>
-            <ReButton v-if="isAgentMode && !agentReady && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
+            <ReButton v-if="isAgentMode && !agentReady && !pushOnly && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
               @click="emit('deploy-agent', selectedHost)">安装 Agent</ReButton>
             <label class="auto-switch" :title="autoRefresh ? '自动刷新中；可在右键菜单 → 系统 → 系统设置中调整间隔' : '自动刷新已关闭；可在右键菜单 → 系统 → 系统设置中开启'">
               <span>{{ autoRefresh ? `自动刷新 ${countdown}s` : '自动刷新已关闭' }}</span>
