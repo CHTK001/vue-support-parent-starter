@@ -38,6 +38,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
 - **定向类型检查跑法**：node 直跑 `node_modules/.pnpm/vue-tsc@*/node_modules/vue-tsc/bin/vue-tsc.js -p <包级tsconfig> --noEmit`；tsconfig 放工作区 `temp/`（include 触碰文件 + `pages/ai/src/types/**/*.d.ts`，extends `pages/ai/tsconfig.json`），勿跑 pages/ai 全量（3GB 内存红线）。`pnpm --dir <app> exec vue-tsc` 会误报 Command not found；本机 `bash` 解析到无发行版的 WSL，不可用。
 - **模板 el-switch 回调必须显式标型**：`@update:model-value="(v: string | number | boolean) => ..."`，否则 vue-tsc noImplicitAny 报 TS7006（口径同 LocalTools.vue）。
+- **Element Plus 图标名先查包再写**：`@element-plus/icons-vue` 没有 `HotOutlined` 这类 Ant 风格名，热门类图标是 `HotWater`；写错会构建失败，且多会话同文件并发时易互相覆盖（2026-11-23 价格页实证）。拿不准先查 `node_modules/@element-plus/icons-vue/dist/types/components/`。
 
 ## 浏览器验收组件 DOM 速查（packages/ui）
 
