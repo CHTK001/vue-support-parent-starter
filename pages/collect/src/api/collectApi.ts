@@ -239,6 +239,28 @@ export const deleteRecords = (recordIds: number[]) => post<number>(`${API}/recor
 export const clearRecords = (flowId?: number, taskId?: number) =>
   del<number>(`${API}/record/clear`, { flowId, taskId });
 
+/**
+ * 结果全文检索：后端走内嵌 Lucene 索引，匹配业务主键、抓取地址与 payload 全部单元格
+ * 文本；索引未启用或不可用时后端自动降级为数据库模糊查询。
+ *
+ * @param keyword 检索关键词（支持 Lucene 查询语法，非法语法后端自动转义）
+ * @param query   分页与过滤条件（流程 / 运行ID）
+ */
+export async function searchRecords(keyword: string, query: CollectRecordQuery): Promise<CollectPage<CollectRecord>> {
+  return toPage<CollectRecord>(
+    await get<unknown>(`${API}/record/search`, {
+      keyword,
+      flowId: query.collectRecordFlowId,
+      taskId: query.collectRecordTaskId,
+      page: query.page,
+      pageSize: query.pageSize,
+    }),
+  );
+}
+
+/** 全量重建结果全文索引（存量数据补索引），返回重建条数 */
+export const rebuildSearchIndex = () => post<number>(`${API}/record/search/rebuild`);
+
 /* -------------------------------- 结果字段定义 ------------------------------ */
 
 /** 字段定义列表，nodeId 为空表示流程级 */

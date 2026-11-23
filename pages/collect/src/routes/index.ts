@@ -9,7 +9,7 @@
  * 菜单结构：采集侧只贡献「一个分组 + 一个顶级项」。
  *
  *   平台总览                （宿主层 @repo/app 入口）
- *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果
+ *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果 / 结果检索
  *   数据源                    ← 顶级，不进「数据采集」组
  *   调度中心  ▸ 调度作业 / 远程节点 / 作业日志   （@pages/job）
  *
@@ -53,6 +53,14 @@ export const collectRoutes: RouteConfigsTable[] = [
         name: "CollectRecord",
         component: () => import("../views/RecordView.vue"),
         meta: { title: "采集结果", icon: "Files", showLink: true, keepAlive: true, rank: 3, isVisible: "1" },
+      },
+      {
+        // 全文检索：keyword 走后端内嵌 Lucene 索引（业务主键 / 来源地址 / payload 全文），
+        // 与「采集结果」的按列筛选互补；跨流程命中没有稳定 schema，固定列 + 详情弹窗。
+        path: "/collect/search",
+        name: "CollectRecordSearch",
+        component: () => import("../views/SearchView.vue"),
+        meta: { title: "结果检索", icon: "Search", showLink: true, keepAlive: true, rank: 4, isVisible: "1" },
       },
     ],
   },
