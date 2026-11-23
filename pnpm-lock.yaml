@@ -1048,6 +1048,9 @@ importers:
       '@pages/control':
         specifier: workspace:*
         version: link:../../pages/control
+      '@pages/datalake':
+        specifier: workspace:*
+        version: link:../../pages/datalake
       '@pages/datasource':
         specifier: workspace:*
         version: link:../../pages/datasource
@@ -2619,6 +2622,34 @@ importers:
       vue-tsc:
         specifier: 'catalog:'
         version: 2.2.12(typescript@5.9.3)
+
+  pages/datalake:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: 'catalog:'
+        version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@repo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@repo/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
+      element-plus:
+        specifier: 'catalog:'
+        version: 2.14.7(vue@3.5.45(typescript@5.9.3))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.45(typescript@5.9.3)
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   pages/datasource:
     dependencies:

@@ -274,8 +274,8 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="操作" width="140" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEditor(row)">编辑</el-button>
-              <el-button link type="danger" @click="confirmDelete(row)">删除</el-button>
+              <el-button link type="primary" @click="openEditor(row as DatalakePipeline)">编辑</el-button>
+              <el-button link type="danger" @click="confirmDelete(row as DatalakePipeline)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>

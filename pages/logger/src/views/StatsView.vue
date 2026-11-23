@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 统计概览：GET /v2/logger/stats。
- * - 级别分布：水平条形（CSS，按 --log-level-* 着色）；
- * - eps 吞吐趋势：轻量 SVG 自绘折线（不引图表库）；
- * - topLoggers：带比例条的榜单；
+ * 统计概览：GET /v2/logger/stats（方案 A · 指标前置）。
+ * - KPI 仪表带：日志总量 / 峰值吞吐 / 错误占比 / 上榜 Logger；
+ * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线，不引图表库）；
+ * - 级别分布：水平条形（按 --log-level-* 着色）；
+ * - Top Logger：全宽榜单（比例条 + 占比）；
  * - 支持按应用 / 实例过滤；30s 自动刷新可开关。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -15,6 +16,9 @@ const appInfos = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const instanceFilter = ref("");
 const autoRefresh = ref(false);
+
+/** 首次加载未返回前 KPI 显示占位符，避免把 0 误读成「没有日志」 */
+const hasData = computed(() => stats.value !== null);
 
 /** 级别分布条形：按 LOG_LEVELS 顺序排列，未知级别排尾部 */
 const levelBars = computed(() => {
@@ -39,10 +43,29 @@ const epsPoints = computed<number[]>(() => {
   return eps.map((point) => (typeof point === "number" ? point : Number(point?.count) || 0));
 });
 
+/** eps 时间轴端点：后端带 ts（毫秒数或可解析时间串）才显示 */
+const epsRange = computed<[string, string] | null>(() => {
+  const eps = stats.value?.eps ?? [];
+  const times: number[] = [];
+  for (const point of eps) {
+    if (typeof point === "number") continue;
+    const ts = point.ts;
+    if (ts === undefined) continue;
+    const ms = typeof ts === "number" ? ts : /^\d+$/.test(ts) ? Number(ts) : Date.parse(ts);
+    if (Number.isFinite(ms)) times.push(ms);
+  }
+  if (times.length === 0) return null;
+  const fmt = (ms: number) =>
+    new Date(ms).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return [fmt(Math.min(...times)), fmt(Math.max(...times))];
+});
+
 /* eps 折线几何：固定 viewBox，等比映射到像素坐标 */
 const EPS_W = 560;
-const EPS_H = 140;
-const EPS_PAD = 8;
+const EPS_H = 170;
+const EPS_PAD = 10;
+/** 水平网格线（25% / 50% / 75% 高度） */
+const EPS_GRID_YS = [0.25, 0.5, 0.75].map((f) => Number((EPS_PAD + (EPS_H - EPS_PAD * 2) * f).toFixed(1)));
 
 const epsPolyline = computed(() => {
   const points = epsPoints.value;
@@ -58,8 +81,37 @@ const epsPolyline = computed(() => {
     .join(" ");
 });
 
+/** 面积填充路径：折线两端落回基线 */
+const epsAreaPath = computed(() => {
+  const points = epsPoints.value;
+  if (points.length === 0) return "";
+  const max = Math.max(1, ...points);
+  const step = points.length > 1 ? (EPS_W - EPS_PAD * 2) / (points.length - 1) : 0;
+  const base = EPS_H - EPS_PAD;
+  const coords = points.map((value, index) => {
+    const x = EPS_PAD + index * step;
+    const y = base - (value / max) * (base - EPS_PAD);
+    return [x.toFixed(1), y.toFixed(1)] as const;
+  });
+  const path = coords.map(([x, y]) => `L ${x} ${y}`).join(" ");
+  return `M ${coords[0][0]} ${base} ${path} L ${coords[coords.length - 1][0]} ${base} Z`;
+});
+
 const epsMax = computed(() => Math.max(1, ...epsPoints.value));
 const epsTotal = computed(() => epsPoints.value.reduce((sum, value) => sum + value, 0));
+
+/** 日志总量：优先后端 total，缺省时按级别分布求和 */
+const totalCount = computed(() => {
+  if (typeof stats.value?.total === "number") return stats.value.total;
+  return levelBars.value.reduce((sum, bar) => sum + bar.count, 0);
+});
+
+const errorCount = computed(() => levelBars.value.find((bar) => bar.lv === "ERROR")?.count ?? 0);
+
+const errorShare = computed(() => {
+  const total = totalCount.value;
+  return total > 0 ? ((errorCount.value / total) * 100).toFixed(1) : "0.0";
+});
 
 const topLoggers = computed(() => {
   const list = (stats.value?.topLoggers ?? []).map((item) => ({
@@ -67,8 +119,22 @@ const topLoggers = computed(() => {
     count: Number(item.count) || 0,
   }));
   const max = Math.max(1, ...list.map((item) => item.count));
-  return list.map((item) => ({ ...item, pct: Math.round((item.count / max) * 100) }));
+  const total = list.reduce((sum, item) => sum + item.count, 0);
+  return list.map((item) => ({
+    ...item,
+    pct: Math.round((item.count / max) * 100),
+    share: total > 0 ? ((item.count / total) * 100).toFixed(1) : "0",
+  }));
 });
+
+function fmtNum(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
+/** 空数据显示占位符 */
+function fmtOrDash(value: number): string {
+  return hasData.value ? fmtNum(value) : "—";
+}
 
 /** 应用选项（去重） */
 const appOptions = computed<string[]>(() =>
@@ -130,32 +196,54 @@ onMounted(async () => {
 <template>
   <div class="stats-view logger-scope">
     <div class="stats-toolbar">
-      <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
-        <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
-      </el-select>
-      <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
-        <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
-      </el-select>
-      <el-switch v-model="autoRefresh" active-text="30s 自动刷新" />
+      <div class="stats-filters">
+        <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
+          <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
+        </el-select>
+        <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
+          <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
+        </el-select>
+        <el-switch v-model="autoRefresh" active-text="30s 自动刷新" />
+      </div>
       <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
     </div>
-    <div class="stats-grid">
-      <!-- 级别分布 -->
-      <div class="logger-card stat-card">
-        <h3 class="stat-title">级别分布</h3>
-        <el-empty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
-        <div v-for="bar in levelBars" :key="bar.lv" class="level-bar-row">
-          <span class="level-bar-label">{{ bar.lv }}</span>
-          <div class="level-bar-track">
-            <div class="level-bar-fill" :class="`level-fill--${bar.lv.toLowerCase()}`" :style="{ width: `${bar.pct}%` }"></div>
-          </div>
-          <span class="level-bar-value">{{ bar.count }}（{{ bar.share }}%）</span>
-        </div>
-      </div>
 
-      <!-- eps 吞吐趋势（自绘 SVG 折线） -->
+    <!-- KPI 仪表带 -->
+    <div class="stats-kpis">
+      <div class="kpi-card">
+        <span class="kpi-label">日志总量</span>
+        <span class="kpi-value">{{ fmtOrDash(totalCount) }}</span>
+        <span class="kpi-sub">统计窗口内全部级别</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">峰值吞吐</span>
+        <span class="kpi-value">{{ fmtOrDash(epsMax) }}<i class="kpi-unit">eps</i></span>
+        <span class="kpi-sub">区间合计 {{ hasData ? fmtNum(epsTotal) : "—" }}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">错误占比</span>
+        <span class="kpi-value" :class="{ 'is-bad': hasData && errorCount > 0 }">
+          {{ hasData ? `${errorShare}%` : "—" }}
+        </span>
+        <span class="kpi-sub">ERROR {{ hasData ? fmtNum(errorCount) : "—" }} 条</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">上榜 Logger</span>
+        <span class="kpi-value">{{ hasData ? fmtNum(topLoggers.length) : "—" }}</span>
+        <span class="kpi-sub">Top Logger 榜单条目</span>
+      </div>
+    </div>
+
+    <div class="stats-board">
+      <!-- 吞吐趋势（自绘 SVG 面积折线） -->
       <div class="logger-card stat-card">
-        <h3 class="stat-title">吞吐趋势（eps）</h3>
+        <h3 class="stat-title">
+          吞吐趋势（eps）
+          <span class="stat-chips">
+            <span class="stat-chip">峰值 <b>{{ fmtOrDash(epsMax) }}</b></span>
+            <span class="stat-chip">合计 <b>{{ hasData ? fmtNum(epsTotal) : "—" }}</b></span>
+          </span>
+        </h3>
         <el-empty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
         <template v-else>
           <svg
@@ -165,6 +253,22 @@ onMounted(async () => {
             role="img"
             aria-label="每秒日志条数趋势"
           >
+            <defs>
+              <linearGradient id="logger-eps-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" style="stop-color: var(--brand-500)" stop-opacity="0.2" />
+                <stop offset="1" style="stop-color: var(--brand-500)" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <line
+              v-for="y in EPS_GRID_YS"
+              :key="y"
+              class="eps-grid-line"
+              :x1="EPS_PAD"
+              :y1="y"
+              :x2="EPS_W - EPS_PAD"
+              :y2="y"
+            />
+            <path :d="epsAreaPath" fill="url(#logger-eps-grad)" />
             <polyline
               :points="epsPolyline"
               fill="none"
@@ -175,25 +279,38 @@ onMounted(async () => {
               vector-effect="non-scaling-stroke"
             />
           </svg>
-          <div class="eps-meta">
-            <span>峰值 {{ epsMax }} eps</span>
-            <span>区间合计 {{ epsTotal }}</span>
+          <div v-if="epsRange" class="eps-axis">
+            <span>{{ epsRange[0] }}</span>
+            <span>{{ epsRange[1] }}</span>
           </div>
         </template>
       </div>
 
-      <!-- Top Logger 榜单 -->
+      <!-- 级别分布 -->
       <div class="logger-card stat-card">
-        <h3 class="stat-title">Top Logger</h3>
-        <el-empty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
-        <div v-for="(item, index) in topLoggers" :key="item.logger" class="top-row">
-          <span class="top-rank">{{ index + 1 }}</span>
-          <span class="top-logger" :title="item.logger">{{ item.logger }}</span>
-          <div class="top-track">
-            <div class="top-fill" :style="{ width: `${item.pct}%` }"></div>
+        <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
+        <el-empty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
+        <div v-for="bar in levelBars" :key="bar.lv" class="level-bar-row">
+          <span class="level-bar-label">{{ bar.lv }}</span>
+          <div class="level-bar-track">
+            <div class="level-bar-fill" :class="`level-fill--${bar.lv.toLowerCase()}`" :style="{ width: `${bar.pct}%` }"></div>
           </div>
-          <span class="top-count">{{ item.count }}</span>
+          <span class="level-bar-value">{{ bar.count }}（{{ bar.share }}%）</span>
         </div>
+      </div>
+    </div>
+
+    <!-- Top Logger 榜单（全宽） -->
+    <div class="logger-card stat-card">
+      <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
+      <el-empty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
+      <div v-for="(item, index) in topLoggers" :key="item.logger" class="top-row">
+        <span class="top-rank">{{ index + 1 }}</span>
+        <span class="top-logger" :title="item.logger">{{ item.logger }}</span>
+        <div class="top-track">
+          <div class="top-fill" :style="{ width: `${item.pct}%` }"></div>
+        </div>
+        <span class="top-count">{{ fmtNum(item.count) }}<i class="top-share">{{ item.share }}%</i></span>
       </div>
     </div>
   </div>
