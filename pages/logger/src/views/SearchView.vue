@@ -72,7 +72,10 @@ const loader: ReTableLoader = async ({ page, pageSize }) => {
   return { total, items };
 };
 
-const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
+/** 应用选项（按 app 去重：/apps 同时返回应用行与实例行，同一 app 会重复出现） */
+const appOptions = computed(() =>
+  Array.from(new Set(apps.value.map((item) => item.app ?? "").filter(Boolean))).map((app) => ({ label: app, value: app })),
+);
 
 /** 实例选项：草稿里选中应用时只列该应用实例，未选应用时列全部 */
 const instanceOptions = computed<string[]>(() => {

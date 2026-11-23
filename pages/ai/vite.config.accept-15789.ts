@@ -1,0 +1,22 @@
+/**
+ * 【临时文件·验收专用】15789 隔离缓存 vite 配置（模型管理验收）。
+ *
+ * 仅由 temp/model-mgmt/run-accept-retry2.ps1 通过
+ * `vite --config vite.config.accept-15789.ts --port 15789 --strictPort` 引用；
+ * 验收结束后整文件删除。
+ *
+ * 存在原因：cacheDir 在 createVite 里按 appName 固化为
+ * `pages/ai/node_modules/.vite/vue-support-ai-starter`，同一应用的多个 dev
+ * 实例（本验收 15789 与他会话 15689/19096）共用同一份 deps 缓存，互相触发
+ * re-bundle → `504 (Outdated Optimize Dep)` 风暴，页面模块加载不出来。
+ * 本包装只把 cacheDir 指到 temp 下的独立目录，其余配置与生产 vite.config.ts
+ * 完全一致（代理目标仍读 AI_API_TARGET）。
+ */
+import base from "./vite.config";
+
+const resolved = await Promise.resolve(base);
+
+export default {
+  ...resolved,
+  cacheDir: "D:/ch/project/temp/model-mgmt/.vite-cache-accept15789",
+};

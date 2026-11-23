@@ -1217,20 +1217,26 @@ function convergeLoadError(raw: unknown): string {
   return cut.length > 120 ? cut.slice(0, 120) + "…" : cut;
 }
 
+/** 加载序号：只有最新一次目录请求允许写入 files，快速导航时旧响应不得覆盖新目录 */
+let loadSeq = 0;
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   clearSelection();
   try {
-    files.value = await fetchHostFiles(props.hostId, currentPath.value);
+    const list = await fetchHostFiles(props.hostId, currentPath.value);
+    if (seq !== loadSeq) return; // 期间又发起了新的目录加载，本次响应已过期
+    files.value = list;
     loadError.value = "";
   } catch (e: any) {
+    if (seq !== loadSeq) return;
     const friendly = convergeLoadError(e);
     console.error("[HostFileManager] 列目录失败:", e?.message ?? e);
     message.error("加载目录失败: " + friendly);
     files.value = [];
     loadError.value = friendly;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 function navigate(path: string, push = true) {
