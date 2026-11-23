@@ -6012,6 +6012,14 @@ const rootStyle = computed<Record<string, string>>(() => {
 const indexWidthResolved = computed<string | number>(() => props.indexWidth ?? 60);
 /** 展开列宽度（缺省 48） */
 const expandWidthResolved = computed<string | number>(() => props.expandWidth ?? 48);
+/**
+ * vxe 展开行配置。vxe-table 4.22 起全局默认 {@code expandConfig.mode = 'fixed'}：
+ * 展开内容不再渲染进行内 DOM，只留一个固定高度占位行（供虚拟滚动测量使用），
+ * 普通 #expand 插槽内容会整体丢失。这里在开启展开列时显式回落 {@code 'inside'}
+ * （内容内联渲染在展开行下方），保持 {@code expandable + #expand} 对页面的既有
+ * 语义；未开展开列时传 undefined，维持 vxe 默认行为。
+ */
+const vxeExpandConfig = computed<{ mode: "inside" } | undefined>(() => (props.expandable ? { mode: "inside" } : undefined));
 /** 序号列固定方式（element 认 boolean | 'left' | 'right'） */
 const indexFixedResolved = computed<boolean | "left" | "right">(() => props.indexFixed ?? false);
 /** 序号列固定方式（vxe 只认 'left' | 'right' | ''，不认 boolean） */
@@ -7487,6 +7495,7 @@ const iconSelect = Select;
       :edit-config="vxeEditConfig"
       :tree-config="vxeTreeConfig"
       :seq-config="vxeSeqConfig"
+      :expand-config="vxeExpandConfig"
       :virtual-y-config="vxeVirtualYConfig"
       :virtual-x-config="vxeVirtualXConfig"
       :show-overflow="forceCellEllipsis ? 'ellipsis' : undefined"
