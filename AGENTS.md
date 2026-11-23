@@ -50,6 +50,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **ReTable 内置自动刷新**默认关闭（`autoRefresh` 不传 `defaultOn: true` 就不起轮询）：开关是 ReSwitch popover（`.re-switch-popover__trigger` 触发、`.re-switch-popover` 浮层），档位文案「不自动刷新 / 每 5 秒 / 每 10 秒 / 每 30 秒 / 每 1 分钟」；「已开启」徽标在浮层内，浮层关闭后读不到，验开启态要在浮层打开时读或用行为断言（不刷新页面等行数增长）。
 - **hash 路由应用内导航别用 `page.goto('#/x')`**：首次落点可能停在骨架屏、误用 history 路径会把应用拽回首页；像用户一样点侧边栏 `.el-menu-item`，失败再退 `location.hash`。
 - **pages/device 厂商接入页验收坑（2026-11-23 云曜凭据验收实证）**：设备壳 `apps/vue-support-device-starter` 的 src 只有 main.ts，真身在 `pages/device`；19092 免登录直进工作台。侧边栏菜单点击在 vendors 描述符加载出来之前不触发导航，退 `location.hash = '#/device/provider'` 可靠；`DeviceProviderView`（138KB）冷编译慢，等「新增凭据」按钮要放宽到 90s；该按钮 `:disabled="!vendors.length"`——`fetchVendors` 失败会静默置空（按钮永远禁用），重试手段是整页 reload 后再等；海康云曜平台的显示名是「海康云**耀**」（code=cloud-yao），按「云曜」文本匹配下拉项会落空。
+- **插件市场四面板 v-show 全挂载坑（2026-11-23 标题 tip 验收实证）**：pm-tab 切换的四市场面板常驻挂载，`page.locator('.pm-card').filter({ has: ... }).first()` 按 DOM 序会取到**隐藏面板**里的元素（resolved 但不可见，hover/click 30s 超时）；必须用 `.pm-card:visible` 作用域，或在 `page.evaluate` 内按 `offsetParent !== null` 过滤后再断言。
 
 ## 提交
 
@@ -58,3 +59,4 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **pathspec 只能隔离到文件粒度，隔离不了同文件内的他人 hunk**：若目标文件里混有其它会话的未提交改动，`git commit -F msg -- <path>` 会把整份工作区内容一起提交（真实事故：ScDataSourceView.vue 混入他会话 +182 行驱动库特性）。提交前先 `git diff --stat -- <path>` 核对改动量是否与自己的编辑一致；不一致时按「备份工作区文件 → `git checkout -- <path>` 回基线 → 只重放自己的修改 → 提交 → 复原备份」处理。
 - 共享索引里可能残留他会话 `git add` 过的内容：裸 `git commit`（无 pathspec）会把整个索引一起提交；务必带显式 pathspec，并在提交后 `git show --stat HEAD` 复核文件清单。
 - **验收临时件会被 chore(sync) 扫进仓库（2026-11-23 实证）**：放在 `pages/<pkg>/` 下的验收临时配置（隔离 cacheDir 的 `vite.config.accept-*.ts`、定向类型检查 `tsconfig.*.json` 等）会被 sync 清扫会话当「在途改动」提交入库；收尾清理前先 `git ls-files -- <path>` 确认归属，已被提交的临时件要用 `git rm` + 显式 pathspec 提交删除（只删工作区文件会留下与仓库不一致的删除态）。能放工作区 `temp/`（根目录非 git 仓库、不会被扫）的临时件一律放 `temp/`。
+- **`test/` 整体在 .gitignore（2026-11-23 核实）**：ignore 末段先 `!test/`、`!test/**/*.mjs` 再 `test/` 收回，且注释明确「历史未 track 的 test/ 新增文件不要 `git add -f`」——验收探针/脚本放 `test/<领域>/` 保持**本地不入库**（`git ls-files test/` 为空可证）。带 `test/ai/...` pathspec 的 add/commit 会因「pathspec 未跟踪」直接失败，别把探针写进提交清单。
