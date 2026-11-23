@@ -244,12 +244,13 @@
           </div>
         </main>
 
-        <!-- 右侧：AIHOT 精选资讯（后端 sys_ai_news 无数据时整列不渲染）。
+        <!-- 右侧：AIHOT 精选资讯（无资讯、或当前选中的不是真实外部厂商时整列不渲染）。
              资讯按当前选中供应商/模型过滤（标题+摘要关键词匹配），无命中显示空态；
+             免费渠道/免登录渠道/路由组/本地推理不是真实厂商，不展示资讯；
              整列可折叠：收起后缩成一条竖列（标题竖排 + 展开按钮），
              给模型工作区腾出 300px；折叠态用 localStorage 记住。 -->
         <aside
-          v-if="aiNews.length"
+          v-if="showAiNews"
           class="mw-news"
           :class="{ 'is-collapsed': newsCollapsed }"
           data-testid="ai-news-panel"
@@ -330,7 +331,7 @@ import { aiNewsApi, modelApi } from '../../services/javaApi'
 import { adminApi } from '@/framework/context'
 import { message, isAdmin } from '@repo/core'
 import { usePopup } from '../../composables/usePopup'
-import { PROVIDER_TEMPLATES, sortTemplatesByHot, resolveVendorName } from './model.constants'
+import { PROVIDER_TEMPLATES, sortTemplatesByHot, resolveVendorName, isKeylessChannelProvider } from './model.constants'
 import ProviderLogo from './ProviderLogo.vue'
 import { mapProvider, mapModel, inferModelType } from './model.utils'
 
@@ -971,6 +972,25 @@ const toggleNewsCollapsed = () => {
   newsCollapsed.value = !newsCollapsed.value
   localStorage.setItem(NEWS_COLLAPSE_KEY, newsCollapsed.value ? '1' : '0')
 }
+
+/**
+ * 当前供应商是否为「有资讯可看」的真实外部厂商。
+ * 免费渠道（free-channel/free）、免登录渠道（duckduckgo 等）、路由组、
+ * 本地推理（ONNX / ollama / web 浏览器推理 / agent）都不是真实上游厂商，
+ * AI 资讯不跟随它们展示（2026-11-23 用户反馈）。口径与 ModelFetchDialog 的
+ * freeChannelProvider / keylessProvider、creditQueryable 的本地平台集合一致。
+ */
+const providerHasNews = (p: any): boolean => {
+  if (!p) return false
+  const raw = String(p.rawPlatform || '').toLowerCase()
+  if (['free-channel', 'free', 'router-group', 'onnx', 'ollama', 'web', 'agent'].includes(raw)) return false
+  return !isKeylessChannelProvider(p)
+}
+
+/** 资讯列显隐：有资讯，且未选中供应商（全局资讯）或选中的是真实外部厂商 */
+const showAiNews = computed(
+  () => aiNews.value.length > 0 && (!currentProvider.value || providerHasNews(currentProvider.value)),
+)
 
 /**
  * 资讯按当前模型过滤的关键词：当前供应商名 + 其全部模型名。
