@@ -20,6 +20,7 @@
 
 import { createClient, rootHttp } from '@/framework/context'
 import type { StreamEvent } from '@/types/service'
+import { TASK_TO_TYPE } from '@/components/models/model.constants'
 
 /** /api/** 管理接口客户端：不解包，返回值与后端统一响应体 {code,data,msg} 一致 */
 const rawApi = createClient(rootHttp, { unwrap: false })
@@ -41,7 +42,14 @@ export interface WebChatClientInstance {
 
 /** 模型脚本模块的最小契约（默认导出 createClient 工厂） */
 export interface WebChatModule {
-  default: (modelInfo: { id: string; name: string; jsPath: string }) => WebChatClientInstance
+  default: (modelInfo: {
+    id: string
+    /** 展示名（模型目录行别名优先） */
+    name: string
+    jsPath: string
+    /** 规范模型类型（text/image/ocr/face…，由能力任务推导），脚本可据此切换管线 */
+    type?: string
+  }) => WebChatClientInstance
 }
 
 /** 已加载脚本的模块缓存：同一 jsPath 只动态 import 一次 */
@@ -81,17 +89,27 @@ export function loadWebChatModule(jsPath: string): Promise<WebChatModule> {
 let catalogCache: { at: number; rows: any[] } | null = null
 const CATALOG_TTL_MS = 60_000
 
+/** 模型目录反查结果：脚本路径 + 规范类型 + 展示名 */
+interface WebModelInfo {
+  jsPath: string
+  type: string
+  name: string
+}
+
 /**
- * 从模型目录反查 web 模型的脚本路径。
+ * 从模型目录反查 web 模型的脚本路径 / 类型 / 展示名。
  *
  * <p>会话流里只拿得到模型复合 id，js_path 存在模型目录行
- * capabilities[0].js_path 里，这里经 /api/providers 目录反查（带短缓存）。</p>
+ * capabilities[0].js_path 里，这里经 /api/providers 目录反查（带短缓存）。
+ * 目录行以真实模型 id 落 model 列（旧口径行是展示名，同样按名称命中）；
+ * 类型由能力任务经 TASK_TO_TYPE 推导（chat→text、image→image…）。</p>
  *
  * @param modelId 模型复合 id（web:&lt;model&gt;，兼容裸模型名）
  */
-async function resolveWebModelJsPath(modelId: string): Promise<string> {
+async function resolveWebModelInfo(modelId: string): Promise<WebModelInfo> {
   const raw = String(modelId || '').trim()
   const modelName = raw.startsWith('web:') ? raw.slice(4) : raw
+  const miss: WebModelInfo = { jsPath: '', type: 'text', name: modelName }
   let rows = catalogCache?.rows ?? []
   if (!catalogCache || Date.now() - catalogCache.at > CATALOG_TTL_MS) {
     const body: any = await rawApi.get('/api/providers?enabled_only=0')
@@ -108,11 +126,16 @@ async function resolveWebModelJsPath(modelId: string): Promise<string> {
       const name = String(m?.model ?? m?.modelName ?? m?.name ?? '')
       if (name && (name === modelName || `web:${name}` === raw || name === raw)) {
         const caps = Array.isArray(m?.capabilities) ? m.capabilities : []
-        return String(caps[0]?.js_path || m?.js_path || '').trim()
+        const task = String(caps[0]?.task || m?.task || '').trim()
+        return {
+          jsPath: String(caps[0]?.js_path || m?.js_path || '').trim(),
+          type: TASK_TO_TYPE[task] || 'text',
+          name: String(m?.alias || m?.name || name).trim() || name,
+        }
       }
     }
   }
-  return ''
+  return miss
 }
 
 /**
@@ -126,16 +149,17 @@ export async function* webChatEventSource(
 ): AsyncGenerator<StreamEvent, void, unknown> {
   const rawModel = String(params?.model || '')
   const modelName = rawModel.startsWith('web:') ? rawModel.slice(4) : rawModel
-  const jsPath = await resolveWebModelJsPath(rawModel)
-  if (!jsPath) {
+  const modelInfo = await resolveWebModelInfo(rawModel)
+  if (!modelInfo.jsPath) {
     throw new Error(`未找到 Web 推理模型「${modelName}」的脚本路径（js_path），请在模型管理里补填`)
   }
+  const jsPath = modelInfo.jsPath
 
   const mod = await loadWebChatModule(jsPath)
   if (typeof mod?.default !== 'function') {
     throw new Error(`模型脚本「${jsPath}」缺少默认导出 createClient`)
   }
-  const client = mod.default({ id: modelName, name: modelName, jsPath })
+  const client = mod.default({ id: modelName, name: modelInfo.name || modelName, jsPath, type: modelInfo.type })
   if (!client || typeof client.chat !== 'function') {
     throw new Error(`模型脚本「${jsPath}」的 createClient 未返回 chat 方法`)
   }

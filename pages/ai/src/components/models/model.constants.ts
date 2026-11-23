@@ -225,6 +225,107 @@ export const WEB_PROVIDER_ID = 'web'
 export function isWebProviderId(id: any): boolean {
   return String(id || '').trim().toLowerCase() === WEB_PROVIDER_ID
 }
+
+/** Web 推理脚本目录条目：模型表单 js_path 下拉与供应商详情「Web 推理脚本」栏共用 */
+export interface WebChatScriptEntry {
+  /** 脚本加载路径（相对路径相对应用站点根，如 /web-chat/echo-demo.js） */
+  path: string
+  /** 展示名 */
+  label: string
+  /** 适配的模型规范类型（text / image / ocr / face …，与 MODEL_TYPE_OPTIONS 同词表） */
+  type: string
+  /** 来源：builtin=随前端发布的内置脚本；cdn=按 CDN 基址派生的远端候选 */
+  source: 'builtin' | 'cdn'
+  /** 是否推荐：内置主力脚本标推荐，演示脚本与 CDN 候选不标 */
+  recommended: boolean
+  /** 入库日期（取脚本在 git 的首次提交日期） */
+  created: string
+  /** 一句话说明（与后端目录 description 同口径） */
+  description: string
+}
+
+/**
+ * CDN 候选基址：目前没有真实发布源，留空 = 不派生 CDN 候选项；
+ * 用户提供基址（如 https://cdn.example.com）后，目录会按
+ * {@code <基址>/web-chat/<脚本名>} 自动派生同一批脚本的远端候选。
+ */
+export const WEB_CHAT_CDN_BASE: string = ''
+
+/** 内置脚本（public/web-chat/，随前端发布，加载零额外网络依赖） */
+const WEB_CHAT_BUILTIN_SCRIPTS: WebChatScriptEntry[] = [
+  {
+    path: '/web-chat/chat-local.js',
+    label: '浏览器本地对话（Chat Local）',
+    type: 'text',
+    source: 'builtin',
+    recommended: true,
+    created: '2026-11-20',
+    description: '基于 transformers.js（CDN 加载）在页面内推理，WebGPU 优先、WASM 兜底，权重按需从镜像下载。',
+  },
+  {
+    path: '/web-chat/echo-demo.js',
+    label: '浏览器回显演示（Echo Demo）',
+    type: 'text',
+    source: 'builtin',
+    recommended: false,
+    created: '2026-11-20',
+    description: '逐字回显输入的链路验证脚本，用于确认 Web 推理通路；也可作为自定义脚本的最小模板。',
+  },
+  {
+    path: '/web-chat/image-gen.js',
+    label: '浏览器文生图（Image Gen）',
+    type: 'image',
+    source: 'builtin',
+    recommended: true,
+    created: '2026-11-20',
+    description: '以提示词为种子经 Canvas 2D 程序化生图，结果以 Markdown 图片回显，无外部依赖。',
+  },
+  {
+    path: '/web-chat/colorize.js',
+    label: '浏览器图片上色（DDColor）',
+    type: 'image',
+    source: 'builtin',
+    recommended: true,
+    created: '2026-11-21',
+    description: '基于 DDColor fp16 ONNX（onnxruntime-web CDN 加载）把黑白照片本地还原成彩色，首次运行需下载约 108MB 权重。',
+  },
+  {
+    path: '/web-chat/ocr.js',
+    label: '浏览器 OCR 识别（Tesseract）',
+    type: 'ocr',
+    source: 'builtin',
+    recommended: true,
+    created: '2026-11-20',
+    description: '基于 Tesseract.js（CDN 加载）识别上传图片中的中英文文字，首次运行需下载语言包。',
+  },
+  {
+    path: '/web-chat/face-detect.js',
+    label: '浏览器人脸检测（Face Detect）',
+    type: 'face',
+    source: 'builtin',
+    recommended: true,
+    created: '2026-11-20',
+    description: '基于 face-api.js（CDN 加载）检测上传图片中的人脸数量、置信度与位置，首次运行需下载 tiny 权重。',
+  },
+]
+
+/**
+ * Web 推理脚本目录：内置脚本 + CDN 候选。
+ *
+ * <p>模型表单的 js_path 下拉按模型类型过滤本目录；allow-create 保留，
+ * 任意自定义脚本路径仍可手工输入。</p>
+ */
+export const WEB_CHAT_SCRIPT_CATALOG: WebChatScriptEntry[] = [
+  ...WEB_CHAT_BUILTIN_SCRIPTS,
+  ...(WEB_CHAT_CDN_BASE
+    ? WEB_CHAT_BUILTIN_SCRIPTS.map((s) => ({
+        ...s,
+        path: `${WEB_CHAT_CDN_BASE.replace(/\/+$/, '')}/web-chat/${s.path.split('/').pop()}`,
+        source: 'cdn' as const,
+        recommended: false,
+      }))
+    : []),
+]
 export const PROVIDER_SOURCE_LABEL: Record<string, string> = {
   local: '本地',
   cloud: '云 API',

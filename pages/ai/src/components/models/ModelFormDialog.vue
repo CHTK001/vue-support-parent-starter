@@ -78,10 +78,30 @@
             <!-- Web 浏览器推理专属：模型 = 前端动态加载的 ES Module 脚本。
                  路径存进 capabilities[0].js_path（复用 JSON 列，不新增数据库字段）。 -->
             <el-form-item v-if="isWebProvider" label="脚本路径 (js_path)" prop="jsPath">
-              <el-input v-model="form.jsPath" placeholder="/web-chat/echo-demo.js" clearable />
+              <el-select
+                v-model="form.jsPath"
+                class="w-full"
+                filterable
+                allow-create
+                default-first-option
+                clearable
+                placeholder="选择内置脚本，或输入自定义路径（如 /web-chat/echo-demo.js）"
+              >
+                <el-option-group v-for="g in webScriptOptionGroups" :key="g.label" :label="g.label">
+                  <el-option v-for="opt in g.options" :key="opt.value" :label="opt.label" :value="opt.value">
+                    <div class="js-opt" :title="opt.description">
+                      <span class="js-opt-label">
+                        {{ opt.label }}
+                        <i v-if="opt.recommended" class="js-opt-rec">推荐</i>
+                      </span>
+                      <span class="js-opt-meta">{{ opt.value }} · {{ opt.created }} 入库</span>
+                    </div>
+                  </el-option>
+                </el-option-group>
+              </el-select>
               <div class="field-hint mt-1">
                 浏览器端推理脚本的加载路径（ES Module，默认导出 createClient(modelInfo)）。
-                相对路径相对应用站点根，如 /web-chat/echo-demo.js。
+                相对路径相对应用站点根；内置目录按当前模型类型过滤，也允许手填任意脚本地址。
               </div>
             </el-form-item>
             <!--
@@ -498,7 +518,7 @@ import {
 } from '@vicons/fluent'
 import { apiService } from '../../services/ApiService'
 import { message } from '@repo/core'
-import { MODEL_TYPE_OPTIONS, MODEL_SUBTYPE_OPTIONS, TYPE_TO_TASK, THINKING_EFFORT_LEVELS, isChannelProvider, isWebProviderId } from './model.constants'
+import { MODEL_TYPE_OPTIONS, MODEL_SUBTYPE_OPTIONS, TYPE_TO_TASK, THINKING_EFFORT_LEVELS, isChannelProvider, isWebProviderId, WEB_CHAT_SCRIPT_CATALOG } from './model.constants'
 import { channelApi } from '@/services/javaApi'
 import {
   createDefaultModelConfig,
@@ -554,6 +574,35 @@ const isWebProvider = computed(() => {
   const p: any = props.provider || {}
   return isWebProviderId(p.id) || isWebProviderId(p.provider_id) || isWebProviderId(p.providerId)
     || isWebProviderId(p.platform) || isWebProviderId(p.provider)
+})
+
+/**
+ * Web 脚本下拉的选项组：内置脚本 + CDN 候选，按当前模型类型过滤。
+ *
+ * <p>与后端 fetchWebModelsCatalog 同一口径（模型类型 → 脚本）；
+ * 当前类型没有目录脚本时组为空，仅剩 allow-create 的手填入口，
+ * 任意自定义脚本路径仍可输入。</p>
+ */
+const webScriptOptionGroups = computed(() => {
+  const type = String(form.value.modelType || '').trim()
+  const pool = WEB_CHAT_SCRIPT_CATALOG.filter((s) => !type || s.type === type)
+  const toOption = (s: (typeof WEB_CHAT_SCRIPT_CATALOG)[number]) => ({
+    value: s.path,
+    label: s.label,
+    recommended: s.recommended,
+    created: s.created,
+    description: s.description,
+  })
+  const groups: Array<{ label: string; options: ReturnType<typeof toOption>[] }> = []
+  const builtin = pool.filter((s) => s.source === 'builtin')
+  const cdn = pool.filter((s) => s.source === 'cdn')
+  if (builtin.length) {
+    groups.push({ label: '内置脚本', options: builtin.map(toOption) })
+  }
+  if (cdn.length) {
+    groups.push({ label: 'CDN 候选', options: cdn.map(toOption) })
+  }
+  return groups
 })
 
 const form = ref<any>({
@@ -1116,6 +1165,33 @@ const handleSave = async () => {
   color: var(--el-color-primary);
   cursor: pointer;
   margin-top: 6px;
+}
+
+/* Web 脚本下拉选项：名称 + 推荐标记在上，路径 + 入库日期在下 */
+.js-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.4;
+  padding: 2px 0;
+}
+.js-opt-label { font-size: 13px; }
+.js-opt-rec {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  vertical-align: 1px;
+}
+.js-opt-meta {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--el-text-color-placeholder);
 }
 .api-key-input-wrapper { display: flex; gap: 8px; width: 100%; }
 

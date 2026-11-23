@@ -68,6 +68,9 @@
                 class="w-full h-full" @error="avatarFailed.add(model.id)" />
             </div>
             <span class="model-item__name">{{ model.alias || getModelDisplayName(model.modelName) }}</span>
+            <!-- 真实模型 id：展示名（别名/映射名）与 id 不同时补一枚小字，web 目录行 id ≠ 展示名时可见 -->
+            <span v-if="modelIdHintOf(model)" class="model-item__id" :title="modelIdTitleOf(model)">{{
+              modelIdHintOf(model) }}</span>
             <!-- 输入 → 输出能力图标：与模型管理卡片的 mc-caps 同一套 KIND_ICONS 与语义色，
                  这里只画图标不写文字（行高 30px，塞不下两行文案） -->
             <span class="model-item__io" :title="ioTitleOf(model)">
@@ -282,6 +285,29 @@ function getModelProviderName(model: Model): string {
   if (!pid) return ''
   const provider = props.providers.find(p => providerIdOfProvider(p) === pid)
   return provider ? provider.name : ''
+}
+
+/**
+ * 行内展示名与真实模型 id 不同时，补显真实模型 id。
+ *
+ * <p>web 目录行的 model 列存真实脚本模型 id、alias 存展示名，二者不同；
+ * 普通供应商无别名时展示名即 id，不重复占位。</p>
+ *
+ * @param model 模型行
+ * @returns 真实模型 id，与展示名一致时返回空串（不渲染）
+ */
+function modelIdHintOf(model: Model): string {
+  const id = String(model.modelName || model.model || '').trim()
+  if (!id) return ''
+  const shown = String(model.alias || getModelDisplayName(id)).trim()
+  return shown === id ? '' : id
+}
+
+/** id 小字的悬浮说明：真实 id + 目录描述（描述缺失时只给 id） */
+function modelIdTitleOf(model: Model): string {
+  const id = modelIdHintOf(model)
+  const desc = String(model.description || '').trim()
+  return desc ? `${id} — ${desc}` : id
 }
 
 /* ==================== 头像 / 输入输出能力图标 ==================== */
@@ -716,6 +742,19 @@ watch(searchKw, () => {
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
+}
+
+/* 真实模型 id 小字：等宽字体 + 三级色，行高仍 30px，超长省略、全文在 title */
+.model-item__id {
+  flex-shrink: 0;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-tertiary, var(--el-text-color-placeholder));
 }
 
 /* 输入 → 输出能力图标：与模型管理卡片的 mc-caps 同一套语义色，

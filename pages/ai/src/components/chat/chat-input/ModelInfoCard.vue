@@ -9,6 +9,12 @@
         <div v-if="providerName" class="mic-provider" :title="providerName">{{ providerName }}</div>
       </header>
 
+      <!-- 模型描述：目录行自带的一句话说明，有才显示（不占空节） -->
+      <section v-if="modelDescription" class="mic-sec">
+        <div class="mic-sec-title">描述</div>
+        <div class="mic-desc">{{ modelDescription }}</div>
+      </section>
+
       <!-- 能力：附加特性图标（工具调用 / 深度思考 / 在线检索） -->
       <section v-if="features.length" class="mic-sec">
         <div class="mic-sec-title">能力</div>
@@ -94,6 +100,8 @@ interface ModelInfoSource {
   modelName?: string
   /** 用户配置的模型别名：有则优先展示 */
   alias?: string
+  /** 目录行自带的一句话说明（web 目录 / 上游 description） */
+  description?: string
   modelType?: string
   providerId?: string
   provider_id?: string
@@ -175,6 +183,9 @@ const displayTitle = computed(() =>
     ? `${props.model.alias} · ${modelIdLabel.value}`
     : modelIdLabel.value,
 )
+
+/** 目录行自带的一句话说明（web 目录行 / 上游 description），空则整节不渲染 */
+const modelDescription = computed(() => String(props.model?.description || '').trim())
 
 const metrics = computed<Record<string, any>>(() => props.model?.metrics || {})
 
@@ -316,6 +327,17 @@ function onShowChange(next: boolean) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 描述：目录行自带的一句话说明，最多三行，超出截断 */
+.mic-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* 区块 */

@@ -111,6 +111,29 @@
         </div>
       </section>
 
+      <!--
+        Web 浏览器推理：内置脚本目录速览（与模型表单 js_path 下拉同源）。
+        web 供应商没有上游地址、不走同步/验钥，模型就是这些前端脚本 ——
+        让「这个供应商能跑什么脚本、脚本从哪来」在这里一眼可见。
+      -->
+      <section v-if="isWebProvider" class="d-web-scripts">
+        <div class="dws-head">
+          <el-icon :size="14"><ClipboardCode24Regular /></el-icon>
+          <span class="dws-title">Web 推理脚本</span>
+          <span class="dws-count">{{ webScriptCatalog.length }} 个内置</span>
+        </div>
+        <div class="dws-list">
+          <div v-for="s in webScriptCatalog" :key="s.path" class="dws-row" :title="`${s.path} — ${s.description}`">
+            <span class="dws-name">
+              {{ s.label }}
+              <i v-if="s.recommended" class="dws-rec">推荐</i>
+            </span>
+            <span class="dws-path">{{ s.path }}</span>
+            <span class="dws-date">{{ s.created }} 入库</span>
+          </div>
+        </div>
+      </section>
+
       <!-- 路由组供应商：成员来自已添加的模型库，策略配置在组内部处理，
            不显示空的「还没有模型」空态（那个按钮对路由组不适用） -->
       <RouterGroupLiveView
@@ -866,7 +889,7 @@ import {
   TextT24Regular, Image24Regular, DocumentText24Regular,
   WrenchScrewdriver24Regular, LightbulbFilament24Regular, Box16Regular,
   Speaker224Regular, Video24Regular, Group24Regular, Scan24Regular,
-  Folder24Regular,
+  Folder24Regular, ClipboardCode24Regular,
 } from '@vicons/fluent'
 import { Timer, Download, CopyDocument, Key } from '@element-plus/icons-vue'
 import { apiService } from '../../services/ApiService'
@@ -887,9 +910,10 @@ import ProviderCreditPanel from './ProviderCreditPanel.vue'
 import ReTag from '@/components/ui/ReTag.vue'
 import { modelPriceOf } from './model.utils'
 import {
-  isKeylessChannelProvider,
+  isKeylessChannelProvider, isWebProviderId,
   LOCAL_PROVIDER_IDS, MODEL_SUBTYPE_LABELS, MODEL_SUBTYPE_OPTIONS,
   MODEL_TYPE_ICON, MODEL_TYPE_KIND, MODEL_TYPE_OPTIONS,
+  WEB_CHAT_SCRIPT_CATALOG,
 } from './model.constants'
 import { ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit';
 
@@ -1250,6 +1274,22 @@ const isOnnx = computed(() => {
   if (p.id === 'onnx' || p.provider_id === 'onnx') return true
   return /onnx/i.test(String(p.rawPlatform || p.platform || ''))
 })
+
+/**
+ * 是否为 Web 浏览器推理供应商。
+ *
+ * <p>与 ModelFormDialog.isWebProvider 同一多字段口径：id / provider_id /
+ * platform 任一命中 web 即可（mapProvider 会把 platform 覆盖成品牌，
+ * 不能只看一个字段）。web 供应商没有上游地址，页面改用脚本目录展示。</p>
+ */
+const isWebProvider = computed(() => {
+  const p: any = props.provider || {}
+  return isWebProviderId(p.id) || isWebProviderId(p.provider_id) || isWebProviderId(p.providerId)
+    || isWebProviderId(p.rawPlatform) || isWebProviderId(p.platform) || isWebProviderId(p.provider)
+})
+
+/** Web 内置脚本目录：随前端发布（public/web-chat/），与模型表单下拉同源 */
+const webScriptCatalog = WEB_CHAT_SCRIPT_CATALOG.filter((s) => s.source === 'builtin')
 
 /**
  * 是否为路由组供应商。
@@ -2952,6 +2992,66 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 .d-band-limits .d-band-url-text {
   font-family: inherit;
   cursor: help;
+}
+
+/* Web 推理脚本目录：d-band 同族的轻量展示节，不抢模型列表的戏 */
+.d-web-scripts {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-surface-border, var(--el-border-color-lighter));
+  border-radius: 10px;
+  background: var(--color-surface, transparent);
+}
+.dws-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-gray, var(--el-text-color-secondary));
+}
+.dws-title { font-size: 12.5px; font-weight: 600; }
+.dws-count { font-size: 11px; color: var(--color-text-disabled, var(--el-text-color-placeholder)); }
+.dws-list { margin-top: 6px; display: flex; flex-direction: column; }
+.dws-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.dws-name {
+  flex-shrink: 0;
+  width: 220px;
+  color: var(--color-text, var(--el-text-color-primary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dws-rec {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  vertical-align: 1px;
+}
+.dws-path {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--color-text-disabled, var(--el-text-color-placeholder));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dws-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--color-text-disabled, var(--el-text-color-placeholder));
 }
 /* 能力标签行：名称下方、与地址/限制摘要同一列；放得下一行，放不下自动换行 */
 .d-band-tags {
