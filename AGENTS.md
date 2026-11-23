@@ -52,3 +52,4 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 
 - **pathspec 只能隔离到文件粒度，隔离不了同文件内的他人 hunk**：若目标文件里混有其它会话的未提交改动，`git commit -F msg -- <path>` 会把整份工作区内容一起提交（真实事故：ScDataSourceView.vue 混入他会话 +182 行驱动库特性）。提交前先 `git diff --stat -- <path>` 核对改动量是否与自己的编辑一致；不一致时按「备份工作区文件 → `git checkout -- <path>` 回基线 → 只重放自己的修改 → 提交 → 复原备份」处理。
 - 共享索引里可能残留他会话 `git add` 过的内容：裸 `git commit`（无 pathspec）会把整个索引一起提交；务必带显式 pathspec，并在提交后 `git show --stat HEAD` 复核文件清单。
+- **验收临时件会被 chore(sync) 扫进仓库（2026-11-23 实证）**：放在 `pages/<pkg>/` 下的验收临时配置（隔离 cacheDir 的 `vite.config.accept-*.ts`、定向类型检查 `tsconfig.*.json` 等）会被 sync 清扫会话当「在途改动」提交入库；收尾清理前先 `git ls-files -- <path>` 确认归属，已被提交的临时件要用 `git rm` + 显式 pathspec 提交删除（只删工作区文件会留下与仓库不一致的删除态）。能放工作区 `temp/`（根目录非 git 仓库、不会被扫）的临时件一律放 `temp/`。

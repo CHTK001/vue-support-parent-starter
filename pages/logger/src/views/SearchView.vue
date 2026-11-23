@@ -224,7 +224,7 @@ onMounted(async () => {
               <el-link
                 v-if="row.traceId"
                 type="primary"
-                :underline="false"
+                underline="never"
                 class="trace-link"
                 @click="goTrace(String(row.traceId))"
               >

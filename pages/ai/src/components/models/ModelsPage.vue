@@ -244,13 +244,33 @@
           </div>
         </main>
 
-        <!-- 右侧：AIHOT 精选资讯（后端 sys_ai_news 无数据时整列不渲染） -->
-        <aside v-if="aiNews.length" class="mw-news" data-testid="ai-news-panel">
+        <!-- 右侧：AIHOT 精选资讯（后端 sys_ai_news 无数据时整列不渲染）。
+             整列可折叠：收起后缩成一条竖列（标题竖排 + 展开按钮），
+             给模型工作区腾出 300px；折叠态用 localStorage 记住。 -->
+        <aside
+          v-if="aiNews.length"
+          class="mw-news"
+          :class="{ 'is-collapsed': newsCollapsed }"
+          data-testid="ai-news-panel"
+        >
           <div class="mw-news-head">
             <span class="mw-news-title">AI 资讯</span>
-            <span class="mw-news-src">AIHOT</span>
+            <div class="mw-news-head-side">
+              <span class="mw-news-src">AIHOT</span>
+              <button
+                type="button"
+                class="mw-news-toggle"
+                :class="{ 'is-open': !newsCollapsed }"
+                :title="newsCollapsed ? '展开资讯' : '收起资讯'"
+                :aria-expanded="!newsCollapsed"
+                aria-controls="ai-news-list"
+                @click="toggleNewsCollapsed"
+              >
+                <el-icon :size="14"><ExpandMoreOutlined /></el-icon>
+              </button>
+            </div>
           </div>
-          <ul class="mw-news-list">
+          <ul id="ai-news-list" class="mw-news-list">
             <li v-for="item in aiNews" :key="item.link" class="mw-news-item">
               <div class="mw-news-meta">
                 <span v-if="item.category" class="mw-news-cat">{{ item.category }}</span>
@@ -260,6 +280,18 @@
               <p v-if="item.summary" class="mw-news-summary">{{ item.summary }}</p>
             </li>
           </ul>
+          <!-- 收起态：整列缩成一条竖排标题条，点竖排标题或按钮都可重新展开 -->
+          <button
+            type="button"
+            class="mw-news-collapsed"
+            :title="`展开 AI 资讯（${aiNews.length} 条）`"
+            :aria-expanded="false"
+            @click="toggleNewsCollapsed"
+          >
+            <span class="mw-news-collapsed-title">AI 资讯</span>
+            <span class="mw-news-collapsed-count">{{ aiNews.length }}</span>
+            <el-icon :size="14" class="mw-news-collapsed-open"><ExpandMoreOutlined /></el-icon>
+          </button>
         </aside>
       </div>
     </div>

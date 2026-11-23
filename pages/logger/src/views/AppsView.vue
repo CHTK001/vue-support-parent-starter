@@ -91,7 +91,7 @@ onMounted(load);
     >
       <template #col-app="{ row }">
         <span class="app-cell">
-          <el-link type="primary" :underline="false" class="app-link" @click="drillToSearch(row)">
+          <el-link type="primary" underline="never" class="app-link" @click="drillToSearch(row)">
             {{ row.app || "-" }}
           </el-link>
           <el-tag v-if="Number(row.errorCount) > 0" type="danger" size="small" effect="light">异常</el-tag>
