@@ -245,6 +245,7 @@
         </main>
 
         <!-- 右侧：AIHOT 精选资讯（后端 sys_ai_news 无数据时整列不渲染）。
+             资讯按当前选中供应商/模型过滤（标题+摘要关键词匹配），无命中显示空态；
              整列可折叠：收起后缩成一条竖列（标题竖排 + 展开按钮），
              给模型工作区腾出 300px；折叠态用 localStorage 记住。 -->
         <aside
@@ -256,7 +257,10 @@
           <div class="mw-news-head">
             <span class="mw-news-title">AI 资讯</span>
             <div class="mw-news-head-side">
-              <span class="mw-news-src">AIHOT</span>
+              <span
+                class="mw-news-src"
+                title="已按当前模型过滤，只展示与其相关的资讯（来源：AIHOT）"
+              >{{ currentProvider?.name || 'AIHOT' }}</span>
               <button
                 type="button"
                 class="mw-news-toggle"
@@ -271,7 +275,7 @@
             </div>
           </div>
           <ul id="ai-news-list" class="mw-news-list">
-            <li v-for="item in aiNews" :key="item.link" class="mw-news-item">
+            <li v-for="item in relatedNews" :key="item.link" class="mw-news-item">
               <div class="mw-news-meta">
                 <span v-if="item.category" class="mw-news-cat">{{ item.category }}</span>
                 <span v-if="item.publishedAt" class="mw-news-date">{{ formatNewsTime(item.publishedAt) }}</span>
@@ -279,17 +283,20 @@
               <a class="mw-news-link" :href="item.originUrl || item.link" target="_blank" rel="noopener" :title="item.title">{{ item.title }}</a>
               <p v-if="item.summary" class="mw-news-summary">{{ item.summary }}</p>
             </li>
+            <li v-if="!relatedNews.length" class="mw-news-empty">
+              暂无「{{ currentProvider?.name || '当前模型' }}」相关资讯
+            </li>
           </ul>
           <!-- 收起态：整列缩成一条竖排标题条，点竖排标题或按钮都可重新展开 -->
           <button
             type="button"
             class="mw-news-collapsed"
-            :title="`展开 AI 资讯（${aiNews.length} 条）`"
+            :title="`展开 AI 资讯（${relatedNews.length} 条）`"
             :aria-expanded="false"
             @click="toggleNewsCollapsed"
           >
             <span class="mw-news-collapsed-title">AI 资讯</span>
-            <span class="mw-news-collapsed-count">{{ aiNews.length }}</span>
+            <span class="mw-news-collapsed-count">{{ relatedNews.length }}</span>
             <el-icon :size="14" class="mw-news-collapsed-open"><ExpandMoreOutlined /></el-icon>
           </button>
         </aside>
@@ -965,9 +972,48 @@ const toggleNewsCollapsed = () => {
   localStorage.setItem(NEWS_COLLAPSE_KEY, newsCollapsed.value ? '1' : '0')
 }
 
+/**
+ * 资讯按当前模型过滤的关键词：当前供应商名 + 其全部模型名。
+ * AIHOT 是行业级 RSS 流，与渠道没有结构化关联，只能按关键词匹配标题/摘要；
+ * 纯拉丁词至少 3 位（避免 ai/4o 之类泛匹配），中文词 2 位即可。
+ */
+const newsKeywords = computed<string[]>(() => {
+  const p: any = currentProvider.value
+  if (!p) return []
+  const keys = new Set<string>()
+  const push = (v: unknown) => {
+    const full = String(v ?? '').trim().toLowerCase()
+    if (!full) return
+    const min = /^[\x20-\x7e]+$/.test(full) ? 3 : 2
+    if (full.length >= min) keys.add(full)
+    // 渠道名常带前后缀（如「OpenAI（官方）」「我的OpenAI渠道」），
+    // 拆出其中的拉丁词根（openai / gpt / claude…）单独成词，提高命中率
+    for (const w of full.match(/[a-z0-9]+/g) || []) {
+      if (w.length >= 3) keys.add(w)
+    }
+  }
+  push(p.name)
+  ;(p.models || []).forEach((m: any) => {
+    push(m?.modelName)
+    push(m?.model)
+  })
+  return Array.from(keys)
+})
+
+/** 与当前模型相关的资讯：标题+摘要含任一关键词（忽略大小写）；未选中供应商时回退全量 */
+const relatedNews = computed<AiNewsItem[]>(() => {
+  const keys = newsKeywords.value
+  if (!keys.length) return aiNews.value
+  return aiNews.value.filter((n) => {
+    const hay = `${n.title || ''} ${n.summary || ''}`.toLowerCase()
+    return keys.some((k) => hay.includes(k))
+  })
+})
+
 const loadAiNews = async () => {
   try {
-    const res = await aiNewsApi.latest(20)
+    // 多取一些（后端上限 100）再由 relatedNews 按当前模型过滤，提高命中率
+    const res = await aiNewsApi.latest(100)
     aiNews.value = ((res?.data as AiNewsItem[]) || []).filter((n) => n && n.link && n.title)
   } catch (error) {
     // 资讯是锦上添花：后端未部署/接口 404 时静默降级，不弹错、不影响主流程
@@ -1376,6 +1422,18 @@ onMounted(async () => {
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   color: var(--color-primary);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 按当前模型过滤后无命中：空态占位（面板仍保留，折叠交互不变） */
+.mw-news-empty {
+  padding: 18px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-gray);
+  text-align: center;
 }
 /* 标题右侧：来源徽标 + 折叠开关排一行 */
 .mw-news-head-side {

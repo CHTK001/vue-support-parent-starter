@@ -33,6 +33,27 @@ export const submitAgentAction = (hostId: number, action: AgentLifecycleAction) 
     .then(r => unwrap<string>(r));
 };
 
+/**
+ * 一键接入本机结果
+ */
+export interface AgentOnboardResult {
+  /** 本机主机 ID（复用或新建），进度推送按此过滤 */
+  hostId: number;
+  /** 主机名称 */
+  hostName: string;
+  /** 本次是否新建了主机资产 */
+  hostCreated: boolean;
+  /** 受理提示信息 */
+  message: string;
+}
+
+/**
+ * 一键添加本机：后端幂等复用/创建本机主机与 SERVER 监控项，并触发 Agent 本地直装（免 SSH/WinRM 凭据）。
+ * <p>进度通过 socket 的 monitor/agent-deploy 事件推送，按返回的 hostId 过滤。</p>
+ */
+export const onboardLocalAgent = () =>
+  http().post(`/ms/server/host/agent/onboard-local`).then(r => unwrap<AgentOnboardResult>(r));
+
 // ==================== 主机文件管理（/ms/server/host/file，按采集通道路由） ====================
 
 /**

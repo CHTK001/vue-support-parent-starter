@@ -73,7 +73,7 @@ import { useDialogPrerender } from "../utils/dialogPrerender";
 import { osIconSvg } from "../utils/osIcon";
 import { useSocketService, message } from "@repo/core";
 import { privateIpTextOf } from "../utils/hostProfileUi";
-import { submitAgentAction } from "../api";
+import { submitAgentAction, onboardLocalAgent } from "../api";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
 import ReTabs from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
@@ -1813,6 +1813,38 @@ async function openDeploy(
   }
 }
 
+/**
+ * 一键添加本机：后端幂等复用/创建本机主机与 SERVER 监控项，并触发 Agent 本地直装。
+ *
+ * <p>服务端与 Agent 同机，部署走本地通道（免 SSH/WinRM 凭据）；进度仍走
+ * monitor/agent-deploy socket 推送，按返回的 hostId 过滤，展示复用同一部署弹窗。</p>
+ */
+async function openOnboardLocal(): Promise<void> {
+  try {
+    const res = await onboardLocalAgent();
+    deployInfo.hostId = res.hostId;
+    deployInfo.hostName = res.hostName || '本机';
+    deployInfo.action = 'install';
+    deployProgress.value = 0;
+    deployMessage.value = res.message || '准备中...';
+    deployStatus.value = 'info';
+    deployDialogVisible.value = true;
+    deployLogs.value = [`[${new Date().toLocaleTimeString()}] ${res.message || '开始安装 Agent...'}`];
+    deployTask.value = {
+      id: "agent-deploy",
+      title: `安装 Agent - ${deployInfo.hostName}`,
+      progress: 0.05,
+      status: "running",
+      text: res.message || "准备中...",
+      createdAt: Date.now(),
+      startedAt: Date.now(),
+      history: [{ time: Date.now(), progress: 0.05, status: "running" }],
+    };
+  } catch (e: any) {
+    message.error('添加本机失败: ' + (e?.message ?? e));
+  }
+}
+
 async function removeHost(h: Host): Promise<void> {
   await message.confirm(`删除主机「${h.serverHostName}」？`, "删除确认");
   try {
@@ -2901,6 +2933,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             </el-dropdown>
             <button v-if="!isControl" type="button" class="rail-tool is-primary" title="新增主机" @click="openAdd">
               <ReIcon name="Plus" :size="12" />
+            </button>
+            <button v-if="!isControl" type="button" class="rail-tool" title="添加本机（Agent 本地直装，免凭据）" @click="openOnboardLocal">
+              <ReIcon name="Monitor" :size="12" />
             </button>
           </div>
           <ReInput v-model="keyword" placeholder="搜索名称 / IP / 标签" clearable class="rail-head__search" />
