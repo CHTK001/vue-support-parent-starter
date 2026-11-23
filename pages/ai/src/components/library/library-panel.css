@@ -116,6 +116,39 @@
   border: 1px solid var(--lib-border);
   border-radius: var(--lib-radius);
   background: var(--lib-surface);
+  /* 统计卡可点（button）：继承页面字体与配色，去掉按钮默认样式 */
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+
+/* 可点的统计卡：hover 提示可交互，is-active 高亮当前筛选口径 */
+button.lib-stat {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+button.lib-stat:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--lib-border));
+}
+
+button.lib-stat:active {
+  transform: translateY(1px);
+}
+
+.lib-stat.is-active {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+  background: color-mix(in srgb, var(--el-color-primary) 8%, var(--lib-surface));
+}
+
+.lib-stat.is-active .lib-stat-label {
+  color: var(--el-color-primary);
+}
+
+.lib-stat:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 
 /* 图标彩底：用主色/语义色混透明，避免写死色值 */

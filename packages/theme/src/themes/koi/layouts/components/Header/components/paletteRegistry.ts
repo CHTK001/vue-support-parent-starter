@@ -22,8 +22,18 @@ export interface PaletteSourceItem {
   hint: string;
   /** 图标名（ReIcon；缺省回落到源级 {@link PaletteSource#icon}） */
   icon?: string;
-  /** 跳转目标（vue-router path，可带 ?query） */
-  path: string;
+  /**
+   * 跳转目标（vue-router path，可带 ?query）。
+   * <p>与 {@link action} 二选一：给了 {@link action} 时本条作为「动作」渲染（kind=action），
+   * 选中后直接执行而不跳转；否则按普通菜单项渲染（跳 {@link path}）。</p>
+   */
+  path?: string;
+  /**
+   * 动作执行体（可选）：业务源条目带动作时由命令面板在选中后执行。
+   * <p>典型场景：全量刷新、导出、运行诊断等无需落页面的操作。执行前面板先关闭
+   * （与内置动作同一时机，120ms 后执行）。</p>
+   */
+  action?: () => void;
 }
 
 /** 一个业务数据源：关键字 → 结果列表 */

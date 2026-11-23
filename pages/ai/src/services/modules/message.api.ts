@@ -19,11 +19,17 @@ const FIELD_INITIAL_LOAD_TURNS = "initial_load_turns";
 /** 「最后一条回复默认折叠」字段名：与后端 SessionGlobalSettingProvider 的 collapse_last_reply 逐字一致 */
 const FIELD_LAST_REPLY_COLLAPSE = "collapse_last_reply";
 
+/** 「打开时自动继续」字段名：与后端 SessionGlobalSettingProvider 的 auto_continue_on_open 逐字一致 */
+const FIELD_AUTO_CONTINUE_ON_OPEN = "auto_continue_on_open";
+
 /** 会话配置读不到时的兜底轮次：与后端 SPI 声明的默认值 10 对齐 */
 const DEFAULT_INITIAL_LOAD_TURNS = 10;
 
 /** 「最后一条回复默认折叠」读不到时的兜底：false＝一直展开全文 */
 const DEFAULT_COLLAPSE_LAST_REPLY = false;
+
+/** 「打开时自动继续」读不到时的兜底：true＝打开曾被打断的会话时自动续跑（与后端默认一致） */
+const DEFAULT_AUTO_CONTINUE_ON_OPEN = true;
 
 /**
  * 轮次数上限：与后端 MAX_INITIAL_TURNS 对齐。
@@ -74,6 +80,38 @@ export async function resolveCollapseLastReply(ctx: ApiContext): Promise<boolean
     });
   }
   return collapseLastReplyPromise;
+}
+
+/** 「打开时自动继续」的进程内缓存（含 in-flight 去重）。 */
+let autoContinueOnOpenPromise: Promise<boolean> | null = null;
+
+/** 让缓存的「打开时自动继续」失效，下次打开会话时重新拉取。 */
+export function invalidateAutoContinueOnOpenCache(): void {
+  autoContinueOnOpenPromise = null;
+}
+
+/**
+ * 取本人生效的「打开时自动继续」开关（默认 true＝打开曾被打断的会话时自动续跑）。
+ *
+ * <p>与 {@link resolveCollapseLastReply} 同源：读 session 分组合并视图（全局默认 + 本人覆盖），
+ * 设置页保存后会调 {@link invalidateAutoContinueOnOpenCache} 失效，改完即生效，无需刷新页面。</p>
+ */
+export async function resolveAutoContinueOnOpen(ctx: ApiContext): Promise<boolean> {
+  if (!autoContinueOnOpenPromise) {
+    autoContinueOnOpenPromise = (async () => {
+      const response: any = await ctx._request(`/settings/${SESSION_GROUP}/merged`);
+      const first = response?.data ?? response;
+      const items = Array.isArray(first) ? first : Array.isArray(first?.data) ? first.data : [];
+      const item = items.find((it: any) => it?.field === FIELD_AUTO_CONTINUE_ON_OPEN);
+      const raw = String(item?.value ?? item?.defaultValue ?? '').toLowerCase();
+      return raw === 'true';
+    })().catch((error) => {
+      autoContinueOnOpenPromise = null;
+      console.warn("[messages] 读取会话配置 auto_continue_on_open 失败，按默认自动继续:", error);
+      return DEFAULT_AUTO_CONTINUE_ON_OPEN;
+    });
+  }
+  return autoContinueOnOpenPromise;
 }
 
 

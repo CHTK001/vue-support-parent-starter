@@ -378,10 +378,17 @@ export const modelMetricsApi = {
   /**
    * 模型价格总览：按模型聚合各提供商报价（指标库 + 定价表 USD 行），
    * 供跨模型/跨提供商比价找便宜。价格单位 USD/百万 token。
+   *
+   * sort 额外支持 popularity（热门优先：近 30 天用量令牌高的排前）；
+   * hotOnly=true 时只返回热门模型（有热度排名的）。
+   * 响应含 hotModels（热门模型名清单）/ hotCount（热门数）；
+   * 每行带 popularityTokens / popularityRank（TOP 8 为 1..8，其余 0）；
+   * 每报价行带 website（登记表解析的官网地址，查不到为 null）。
    */
   priceOverview: (params: {
     page?: number; size?: number; keyword?: string;
     provider?: string; band?: string; sort?: string; order?: string;
+    hotOnly?: boolean;
   }) => apiHttp.get('/api/model-metrics/price-overview', { params }),
 };
 

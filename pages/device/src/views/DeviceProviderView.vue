@@ -37,76 +37,76 @@
           </ReButton>
         </div>
 
-        <!-- 厂商切换：横向胶囊条，置顶常驻，不随凭据表滚动 -->
-        <div class="dpv-chips" role="tablist" aria-label="厂商切换">
-          <button
-            type="button"
-            class="dpv-chip"
-            :class="{ 'is-active': !credentialFilter }"
-            role="tab"
-            :aria-selected="!credentialFilter"
-            @click="clearVendorFilter"
+        <!-- 厂商切换：顶部收敛为单个下拉（2026-11-23 定版，替代原横向胶囊条） -->
+        <div class="dpv-vendorpick">
+          <el-select
+            v-model="credentialFilter"
+            class="dpv-vendorpick__select"
+            size="small"
+            placeholder="全部厂商"
+            :disabled="!vendors.length"
+            aria-label="按厂商过滤凭据"
           >
-            <span class="dpv-chip__tile is-all"><ReIcon name="Grid" :size="13" /></span>
-            <span class="dpv-chip__name">全部厂商</span>
-            <span class="dpv-chip__meta">{{ credentials.length }}</span>
-          </button>
+            <el-option label="全部厂商" value="" />
+            <el-option
+              v-for="vendor in vendors"
+              :key="vendor.vendor"
+              :label="vendor.name"
+              :value="vendor.vendor"
+            >
+              <span class="dpv-vendorpick__opt">
+                <span class="dpv-chip__tile dpv-chip__tile--sm">{{ monogram(vendor.name) }}</span>
+                <span class="dpv-vendorpick__opt-name">{{ vendor.name }}</span>
+                <span class="dpv-chip__caps" :title="capabilityTitle(vendor)">
+                  <i v-for="cap in CAP_ORDER" :key="cap" :class="{ 'is-on': vendor.capabilities.includes(cap) }" />
+                </span>
+                <span class="dpv-vendorpick__opt-meta">{{ credentialsOf(vendor.vendor).length }}</span>
+              </span>
+            </el-option>
+          </el-select>
 
+          <!-- 悬停查看当前厂商的平台能力覆盖与同步效果（原胶囊条 popover 收敛到这里） -->
           <el-popover
-            v-for="vendor in vendors"
-            :key="vendor.vendor"
+            v-if="activeVendor"
             placement="bottom-start"
             :width="384"
             trigger="hover"
             popper-class="dpv-pop"
           >
             <template #reference>
-              <button
-                type="button"
-                class="dpv-chip"
-                :class="{ 'is-active': credentialFilter === vendor.vendor }"
-                role="tab"
-                :aria-selected="credentialFilter === vendor.vendor"
-                :data-vendor="vendor.vendor"
-                @click="filterByVendor(vendor.vendor)"
-              >
-                <span class="dpv-chip__tile">{{ monogram(vendor.name) }}</span>
-                <span class="dpv-chip__name">{{ vendor.name }}</span>
-                <span class="dpv-chip__meta">{{ credentialsOf(vendor.vendor).length }}</span>
-                <span class="dpv-chip__caps" :title="capabilityTitle(vendor)">
-                  <i v-for="cap in CAP_ORDER" :key="cap" :class="{ 'is-on': vendor.capabilities.includes(cap) }" />
-                </span>
+              <button type="button" class="dpv-vendorpick__info" aria-label="当前厂商能力与同步详情">
+                <ReIcon name="InfoFilled" :size="14" />
               </button>
             </template>
 
-            <!-- 悬停一个厂商 = 看这家厂商全部同步效果（按实例独立，未开启不出现） -->
-            <div class="dpv-pop__body" :data-vendor-pop="vendor.vendor">
+            <!-- 悬停 = 看当前厂商全部同步效果（按实例独立，未开启不出现） -->
+            <div class="dpv-pop__body" :data-vendor-pop="activeVendor.vendor">
               <header class="dpv-pop__head">
-                <span class="dpv-chip__tile">{{ monogram(vendor.name) }}</span>
-                <b>{{ vendor.name }}</b>
-                <span class="dpv-pop__count">{{ credentialsOf(vendor.vendor).length }} 套凭据</span>
+                <span class="dpv-chip__tile">{{ monogram(activeVendor.name) }}</span>
+                <b>{{ activeVendor.name }}</b>
+                <span class="dpv-pop__count">{{ credentialsOf(activeVendor.vendor).length }} 套凭据</span>
               </header>
 
               <!-- 平台能力：厂商并集只能粗判，这里按平台摊开覆盖率与缺口 -->
-              <div v-if="vendor.platforms.length" class="dpv-pop__plats">
+              <div v-if="activeVendor.platforms.length" class="dpv-pop__plats">
                 <div class="dpv-pop__plats-title">平台能力覆盖</div>
-                <div v-for="platform in vendor.platforms" :key="platform.code" class="dpv-pop__plat">
+                <div v-for="platform in activeVendor.platforms" :key="platform.code" class="dpv-pop__plat">
                   <span class="dpv-pop__pname" :title="platform.name">{{ platform.name }}</span>
                   <span class="dpv-pop__pbar">
                     <i
-                      :class="{ 'is-gap': briefOf(vendor.vendor, platform.code).todo > 0 }"
-                      :style="{ width: `${briefOf(vendor.vendor, platform.code).coverage}%` }"
+                      :class="{ 'is-gap': briefOf(activeVendor.vendor, platform.code).todo > 0 }"
+                      :style="{ width: `${briefOf(activeVendor.vendor, platform.code).coverage}%` }"
                     />
                   </span>
-                  <span class="dpv-pop__ppct">{{ briefOf(vendor.vendor, platform.code).coverage }}%</span>
+                  <span class="dpv-pop__ppct">{{ briefOf(activeVendor.vendor, platform.code).coverage }}%</span>
                   <span
                     class="dpv-pop__pgap"
-                    :class="{ 'is-clear': !briefOf(vendor.vendor, platform.code).todo }"
+                    :class="{ 'is-clear': !briefOf(activeVendor.vendor, platform.code).todo }"
                   >
                     {{
-                      briefOf(vendor.vendor, platform.code).declared
-                        ? briefOf(vendor.vendor, platform.code).todo
-                          ? `${briefOf(vendor.vendor, platform.code).todo} 项待实现`
+                      briefOf(activeVendor.vendor, platform.code).declared
+                        ? briefOf(activeVendor.vendor, platform.code).todo
+                          ? `${briefOf(activeVendor.vendor, platform.code).todo} 项待实现`
                           : '无缺口'
                         : '未登记'
                     }}
@@ -115,7 +115,7 @@
                 <button
                   type="button"
                   class="dpv-pop__more"
-                  @click="openCapabilityMatrix(vendor.vendor)"
+                  @click="openCapabilityMatrix(activeVendor.vendor)"
                 >
                   查看完整能力矩阵 →
                 </button>
@@ -123,7 +123,7 @@
 
               <div class="dpv-pop__list">
                 <div
-                  v-for="item in vendorEffects(vendor.vendor)"
+                  v-for="item in vendorEffects(activeVendor.vendor)"
                   :key="item.key"
                   class="dpv-pop__row"
                 >
@@ -147,10 +147,6 @@
           <span class="dpv-bar" />
           <span class="dpv-work__title">接入凭据</span>
           <span class="dpv-count">{{ filteredCredentials.length }}</span>
-          <button v-if="credentialFilter" type="button" class="dpv-filter" @click="clearVendorFilter">
-            {{ vendorLabel(credentialFilter) }}
-            <span class="dpv-filter__x">×</span>
-          </button>
           <span class="dpv-grow" />
           <ReButton
             icon="Key"
@@ -1768,15 +1764,6 @@ function secretText(row: ProviderCredential): string {
   return row.deviceCredentialAppSecretConfigured ? '已配置' : '未配置'
 }
 
-/* ==================== 过滤 ==================== */
-function filterByVendor(vendor: string): void {
-  credentialFilter.value = credentialFilter.value === vendor ? '' : vendor
-}
-
-function clearVendorFilter(): void {
-  credentialFilter.value = ''
-}
-
 /* ==================== 数据 ==================== */
 /** 平台能力摘要：覆盖率与缺口数，供厂商 popover 与凭据表复用 */
 interface PlatformBrief {
@@ -2732,41 +2719,64 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* 厂商切换：横向胶囊条（不换行、可横滚） */
-.dpv-chips {
+/* 厂商切换：顶部单个下拉 + 选中厂商详情入口 */
+.dpv-vendorpick {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  overflow-x: auto;
-  padding-bottom: 2px;
 }
 
-.dpv-chip {
+.dpv-vendorpick__select {
+  width: 264px;
+}
+
+/* 下拉选项：厂商名 + 能力点阵 + 凭据数 */
+.dpv-vendorpick__opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.dpv-vendorpick__opt-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.dpv-vendorpick__opt-meta {
+  flex: none;
+  font-family: var(--el-font-family-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 选中厂商的详情入口：悬停看平台能力覆盖与同步效果 */
+.dpv-vendorpick__info {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 999px;
   background: var(--el-bg-color);
-  color: inherit;
-  font: inherit;
+  color: var(--el-text-color-secondary);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
-.dpv-chip:hover {
-  border-color: var(--el-color-primary-light-7);
-  background: var(--el-fill-color-light);
-}
-
-.dpv-chip.is-active {
+.dpv-vendorpick__info:hover {
   border-color: var(--el-color-primary-light-5);
-  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
 }
 
+/* 厂商首字圆标：下拉选项 / 详情浮层 / 凭据表共用 */
 .dpv-chip__tile {
   display: inline-flex;
   flex: none;
@@ -2782,44 +2792,14 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 
-.dpv-chip__tile.is-all {
-  background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
-}
-
-/* 表格里的厂商图标：与顶部胶囊同款，只是小一号 */
+/* 表格里的厂商图标：小一号 */
 .dpv-chip__tile--sm {
   width: 20px;
   height: 20px;
   font-size: 10px;
 }
 
-.dpv-chip.is-active .dpv-chip__tile {
-  background: var(--el-color-primary);
-  color: var(--el-color-white);
-}
-
-.dpv-chip__name {
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.dpv-chip.is-active .dpv-chip__name {
-  color: var(--el-color-primary);
-  font-weight: 600;
-}
-
-.dpv-chip__meta {
-  font-family: var(--el-font-family-mono, ui-monospace, monospace);
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary);
-}
-
-/* 能力点阵：12 格（6×2），亮 = 支持；hover 有完整清单 */
+/* 能力点阵：12 格（6×2），亮 = 支持；下拉选项里带 title 完整清单 */
 .dpv-chip__caps {
   display: grid;
   flex: none;
@@ -2839,20 +2819,10 @@ onBeforeUnmount(() => {
   background: var(--el-color-primary);
 }
 
-.dpv-chip.is-active .dpv-chip__caps i {
-  background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
-}
-
-.dpv-chip.is-active .dpv-chip__caps i.is-on {
-  background: var(--el-color-primary);
-}
-
 .dpv-vendors__empty {
   margin: 0;
-  padding: 22px 12px;
   font-size: 12px;
-  line-height: 1.7;
-  text-align: center;
+  line-height: 1.6;
   color: var(--el-text-color-secondary);
 }
 
@@ -2951,26 +2921,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-
-.dpv-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 21px;
-  padding: 0 7px;
-  border: 1px solid color-mix(in srgb, var(--el-color-primary) 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
-  color: var(--el-color-primary);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.dpv-filter__x {
-  font-size: 12px;
-  line-height: 1;
-  opacity: 0.7;
 }
 
 .dpv-table-wrap {

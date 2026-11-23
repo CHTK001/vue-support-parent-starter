@@ -238,7 +238,11 @@
           <el-radio-button value="current">当前分组</el-radio-button>
           <el-radio-button value="all">全部分组</el-radio-button>
         </el-radio-group>
-        <span class="fl-search-hint">相似度 ≥ {{ dupThresholdPct }}% 视为疑似重复</span>
+        <!-- 查重阈值可调（默认 85%）：只影响「疑似重复」的提示口径，出结果后拖动会实时重筛 -->
+        <span class="fl-opt-label">查重阈值</span>
+        <el-slider v-model="dupThresholdPct" :min="60" :max="99" :step="1" class="fl-threshold-slider"
+          :disabled="dupChecking" title="相似度达到该阈值的已登记人脸会被判为疑似重复" />
+        <span class="fl-opt-value">≥ {{ dupThresholdPct }}%</span>
       </div>
       <div class="fl-search-bar">
         <button type="button" class="il-btn il-btn--primary" :disabled="!dupFile || dupChecking" @click="runDupCheck">
@@ -357,6 +361,10 @@
         </button>
         <button v-if="!batchRunning" type="button" class="il-btn" :disabled="!batchFiles.length"
           @click="batchFiles = []"><span>清空列表</span></button>
+        <button v-if="!batchRunning && batchFailCount" type="button" class="il-btn"
+          title="只重新导入失败的条目；已成功的保持不动，不会重复入库" @click="retryFailedBatch">
+          <el-icon class="il-ico"><RefreshRight /></el-icon><span>重试失败（{{ batchFailCount }}）</span>
+        </button>
         <span v-if="batchBadCount" class="fl-search-hint">{{ batchBadCount }} 张预检未通过，导入时将自动跳过</span>
         <span v-else class="fl-search-hint">入库前逐张预检人脸（无脸 / 多脸自动跳过，活体存疑仅提示）；单张失败不影响其余</span>
       </div>
@@ -898,7 +906,7 @@ import { formatBytes as formatBytesBase } from "@repo/utils";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Aim, Close, Delete, Download, EditPen, Files, Grid, Hide, Location, MagicStick, Menu, Plus,
-  Position, Refresh, Search, Select, Switch, Tickets, Upload, UserFilled, View, Warning, ZoomIn,
+  Position, Refresh, RefreshRight, Search, Select, Switch, Tickets, Upload, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
@@ -2360,16 +2368,18 @@ const dupPreviewUrl = ref('')
 const dupChecking = ref(false)
 const dupScope = ref<'current' | 'all'>('current')
 const dupResult = ref<FaceIdentifyResult | null>(null)
-/** 疑似重复判定阈值（与后端注册/比对常用阈值同源的经验值） */
-/** 疑似重复判定阈值（%）：与后端注册/比对常用阈值同源的经验值 */
-const dupThresholdPct = 85
+/**
+ * 疑似重复判定阈值（%）：可调（弹窗内滑块），默认 85 与后端注册/比对常用阈值同源。
+ * 阈值只影响前端「疑似重复」的提示口径，不改变后端检索结果。
+ */
+const dupThresholdPct = ref(85)
 
 /** 查重命中视图：按分数降序，只留 ≥ 阈值的条目，补齐展示字段 */
 const dupHits = computed(() => {
   const hits = dupResult.value?.hits ?? []
   return [...hits]
     .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0))
-    .filter((h) => scoreToPct(h.score) >= dupThresholdPct)
+    .filter((h) => scoreToPct(h.score) >= dupThresholdPct.value)
     .map((h) => {
       const meta = (h.metadata ?? {}) as Record<string, unknown>
       const id = String(h.id ?? '')
@@ -2449,7 +2459,7 @@ async function runDupCheck() {
     const res = await apiService.identifyFace(f, f.name || 'dup-check.png', groups)
     dupResult.value = res
     if (dupHits.value.length) {
-      message.warning(`发现 ${dupHits.value.length} 条疑似重复（相似度 ≥ ${dupThresholdPct}%），请先核对档案`)
+      message.warning(`发现 ${dupHits.value.length} 条疑似重复（相似度 ≥ ${dupThresholdPct.value}%），请先核对档案`)
     } else {
       message.success('未发现疑似重复，可以登记')
     }
@@ -2715,6 +2725,8 @@ const batchPercent = computed(() =>
 const batchPrechecking = computed(() => batchFiles.value.some((f) => f.pre === 'pending' || f.pre === 'checking'))
 /** 预检不通过（无脸 / 多脸）条数：导入时自动跳过 */
 const batchBadCount = computed(() => batchFiles.value.filter((f) => f.pre === 'bad').length)
+/** 失败条数（预检未通过与导入失败都算）：给「重试失败」按钮用 */
+const batchFailCount = computed(() => batchFiles.value.filter((f) => f.status === 'fail').length)
 
 function openBatchImport() {
   if (!modelConfig.faceReady) {
@@ -2813,7 +2825,8 @@ async function runBatchImport() {
   let fail = 0
   try {
     for (const item of batchFiles.value) {
-      if (item.status === 'ok') { ok++; continue }
+      // 已成功的条目直接跳过（重试失败时它们保持不动、不重复入库），也不计入本次结算
+      if (item.status === 'ok') continue
       if (item.pre === 'bad') {
         item.status = 'fail'
         item.error = `预检未通过：${item.preMsg || '人脸检测未通过'}`
@@ -2853,6 +2866,26 @@ async function runBatchImport() {
   } finally {
     batchRunning.value = false
   }
+}
+
+/**
+ * 只重试失败的条目：把 fail 复位为 pending 后走同一条导入管线。
+ *
+ * <p>已成功（ok）的条目保持不动，不会重复入库；预检未通过（无脸/多脸）的条目
+ * 复位后仍会被预检跳过、继续保持失败 —— 它们是坏图，重试没有意义。</p>
+ */
+async function retryFailedBatch() {
+  if (batchRunning.value) return
+  const failed = batchFiles.value.filter((f) => f.status === 'fail')
+  if (!failed.length) {
+    message.info('没有失败的条目')
+    return
+  }
+  for (const item of failed) {
+    item.status = 'pending'
+    item.error = undefined
+  }
+  await runBatchImport()
 }
 
 /** 字节数展示（批量导入清单用） */

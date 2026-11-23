@@ -384,6 +384,8 @@ export default {
     closeAll: "Close All",
     affix: "Affix Tab",
     unaffix: "Unfix Tab",
+    locateMenu: "Locate in Menu",
+    locateMenuNotFound: "This tab is not in the side menu",
     sleeping: "Asleep",
     sleepingHint: "Asleep (released from memory, click to reload)",
     memoryHint: "Estimated memory {size}",

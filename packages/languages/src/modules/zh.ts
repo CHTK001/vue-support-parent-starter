@@ -385,6 +385,10 @@ export default {
     closeAll: "关闭所有",
     affix: "固定标签",
     unaffix: "取消固定",
+    /** 右键菜单：定位到当前页签在左侧菜单中的位置 */
+    locateMenu: "定位菜单",
+    /** 右键菜单：定位失败，页签不在左侧菜单中 */
+    locateMenuNotFound: "当前页签未在左侧菜单中找到",
     /** 休眠标记的无障碍文案 */
     sleeping: "已休眠",
     /** 悬浮提示：休眠 */

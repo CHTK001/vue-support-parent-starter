@@ -330,11 +330,13 @@ function sourceItemsFrom(
 ): PaletteItem[] {
   return items.map((item, i) => ({
     id: item.id || `${key}:${i}`,
-    kind: "menu",
+    // 业务源条目带 action → 动作条目（选中直接执行）；否则按菜单条目跳 path
+    kind: item.action ? "action" : "menu",
     title: item.title,
-    hint: item.hint || String(item.path),
+    hint: item.hint || String(item.path ?? ""),
     icon: item.icon || groupIcon,
     path: item.path,
+    run: item.action,
     ...(i === 0 ? { groupLabel } : {}),
   }));
 }

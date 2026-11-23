@@ -9,7 +9,36 @@
     </PageHeader>
 
     <div v-loading="loading && models.length === 0" class="mp-body">
-      <!-- 概览：可比价模型数 / 提供商数 / 价格带分布（点选即筛选） -->
+      <!-- 热门 Top：当前筛选结果里热度最高的模型（近 30 天用量令牌 TOP 8） -->
+      <section v-if="hotModels.length > 0" class="mp-hot" aria-label="热门模型">
+        <header class="mp-hot__head">
+          <span class="mp-hot__title">
+            <el-icon :size="13" class="mp-hot__fire"><HotOutlined /></el-icon>
+            热门模型
+          </span>
+          <span class="mp-hot__sub">近 30 天用量 {{
+            hotCount > 0 && hotModels.length < hotCount
+              ? `TOP ${hotModels.length} / 共 ${hotCount} 个`
+              : `共 ${hotCount} 个`
+          }}</span>
+        </header>
+        <div class="mp-hot__chips">
+          <button
+            v-for="(m, i) in hotModels"
+            :key="m"
+            type="button"
+            class="mp-hot__chip"
+            :class="{ 'is-active': keyword === m }"
+            :title="`${m}（近 30 天用量 TOP ${rankOf(m)}）`"
+            @click="toggleHotFilter(m)"
+          >
+            <span class="mp-hot__rank">{{ i + 1 }}</span>
+            <span class="mp-hot__name">{{ m }}</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 概览：可比价模型数 / 提供商数 / 热度模型数 / 价格带分布（点选即筛选） -->
       <section class="mp-summary">
         <div class="mp-stat">
           <span class="mp-stat__num">{{ overview.withPrice }}</span>
@@ -18,6 +47,10 @@
         <div class="mp-stat">
           <span class="mp-stat__num">{{ overview.providerCount }}</span>
           <span class="mp-stat__label">提供商</span>
+        </div>
+        <div class="mp-stat">
+          <span class="mp-stat__num" data-stat="hot">{{ overview.hotCount ?? 0 }}</span>
+          <span class="mp-stat__label">热门模型</span>
         </div>
         <div class="mp-bands" role="group" aria-label="按价格带筛选">
           <button
@@ -57,6 +90,7 @@
           <el-option label="价格最低优先" value="price" />
           <el-option label="性价比最高优先" value="value" />
           <el-option label="智能指数最高优先" value="index" />
+          <el-option label="热门优先" value="popularity" />
         </el-select>
         <span class="mp-total">共 {{ overview.total }} 个模型</span>
       </section>
@@ -73,6 +107,9 @@
           <header class="mp-card__head">
             <div class="mp-card__title-wrap">
               <h3 class="mp-card__title" :title="m.model">{{ m.model }}</h3>
+              <span v-if="m.popularityRank && m.popularityRank > 0" class="mp-card__top" :title="`近 30 天用量 TOP ${m.popularityRank}`">
+                TOP {{ m.popularityRank }}
+              </span>
               <span v-if="m.band" class="mp-card__band" :data-band="m.band">{{ bandLabel(m.band) }}</span>
             </div>
             <div class="mp-card__price">
@@ -95,7 +132,19 @@
               :class="{ 'is-cheapest': q.cheapest }"
             >
               <div class="mp-quote__row">
-                <span class="mp-quote__provider" :title="q.provider ?? ''">{{ q.provider || '未标注' }}</span>
+                <span class="mp-quote__provider">
+                  <template v-if="q.website">
+                    <a
+                      class="mp-quote__site"
+                      :href="q.website"
+                      target="_blank"
+                      rel="noopener"
+                      :title="`打开 ${q.provider || '未标注'} 官网`"
+                      @click.stop
+                    >{{ q.provider || '未标注' }}</a>
+                  </template>
+                  <template v-else>{{ q.provider || '未标注' }}</template>
+                </span>
                 <span v-if="q.cheapest" class="mp-quote__tag">最便宜</span>
                 <span class="mp-quote__price">{{ fmtPrice(q.price) }}</span>
               </div>
@@ -131,9 +180,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
-import { Search, Refresh } from '@element-plus/icons-vue'
+import { Search, Refresh, HotOutlined } from '@element-plus/icons-vue'
 
 import PageHeader from '@/components/PageHeader.vue'
 import { modelMetricsApi } from '@/services/javaApi'
@@ -148,6 +197,8 @@ interface ProviderQuote {
   price: number | null
   source: string
   cheapest: boolean
+  /** 官网地址（登记表解析；查不到为 null，不渲染跳转入口） */
+  website?: string | null
 }
 
 /** 单个模型的聚合卡片（providers 按报价升序，最低价标 cheapest） */
@@ -158,6 +209,10 @@ interface ModelCard {
   minPrice: number | null
   maxPrice: number | null
   valueScore: number | null
+  /** 近 30 天用量令牌合计（无热度为 0/undefined） */
+  popularityTokens?: number
+  /** 近 30 天用量排名（TOP 8 为 1..8，其余为 0/undefined） */
+  popularityRank?: number
   providers: ProviderQuote[]
 }
 
@@ -169,6 +224,10 @@ interface Overview {
   totalModels: number
   withPrice: number
   providerCount: number
+  /** 当前筛选结果中有热度排名的模型数 */
+  hotCount: number
+  /** 当前筛选结果中热门模型（有热度排名）的模型名清单，按热度令牌降序 */
+  hotModels: string[]
   bands: Record<string, number>
   providers: { provider: string; count: number }[]
   cnyPricingSkipped: number
@@ -181,13 +240,32 @@ const loading = ref(false)
 const models = ref<ModelCard[]>([])
 const overview = ref<Overview>({
   total: 0, page: 1, size: PAGE_SIZE, totalModels: 0, withPrice: 0,
-  providerCount: 0, bands: {}, providers: [], cnyPricingSkipped: 0, models: [],
+  providerCount: 0, hotCount: 0, hotModels: [],
+  bands: {}, providers: [], cnyPricingSkipped: 0, models: [],
 })
 
 const keyword = ref('')
 const provider = ref('')
 const band = ref('')
-const sortKey = ref<'price' | 'value' | 'index'>('price')
+const sortKey = ref<'price' | 'value' | 'index' | 'popularity'>('price')
+
+/** 只看热门（热门 = 近 30 天用量有排名；随 sort=popularity 可见） */
+const hotOnly = ref(false)
+
+/** 当前筛选结果中的热门模型名清单（来自后端 hotModels，含 keyword 命中过滤） */
+const hotModels = computed(() => overview.value.hotModels ?? [])
+
+/** 某模型在热门榜的排名（1..8）；不在榜返回 null */
+const rankOf = (model: string) => {
+  const i = hotModels.value.indexOf(model)
+  return i >= 0 ? i + 1 : null
+}
+
+/** 点热门 chip 切换该模型的精准过滤（复用关键字搜索槽，命中即置顶） */
+const toggleHotFilter = (model: string) => {
+  const active = keyword.value === model
+  keyword.value = active ? '' : model
+}
 
 const bandChips = [
   { key: 'economy', label: '经济 <$1' },
@@ -236,8 +314,9 @@ const load = async (append = false) => {
       provider: provider.value || undefined,
       band: band.value || undefined,
       sort: sortKey.value,
-      // 价格升序找便宜；性价比 / 智能指数降序找最强
+      // 价格升序找便宜；性价比 / 智能指数 / 热度降序找最强
       order: sortKey.value === 'price' ? 'asc' : 'desc',
+      hotOnly: hotOnly.value || undefined,
     })
     const data = (res?.data ?? res) as Overview
     if (!append) {
@@ -274,6 +353,48 @@ onMounted(() => load(false))
   padding: 14px 20px 32px;
   display: flex; flex-direction: column; gap: 14px;
 }
+
+/* ===== 热门 Top 区块 ===== */
+.mp-hot {
+  padding: 10px 16px;
+  background: linear-gradient(135deg, var(--el-color-primary-light-9), var(--el-color-warning-light-9));
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.mp-hot__head { display: flex; align-items: center; gap: 8px; }
+.mp-hot__title {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 700; color: var(--el-text-color-primary);
+}
+.mp-hot__fire { color: #f97316; }
+.mp-hot__sub { font-size: 11px; color: var(--el-text-color-secondary); }
+.mp-hot__chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.mp-hot__chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 6px; border-radius: 999px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px; cursor: pointer; user-select: none;
+  transition: border-color .15s, background .15s;
+}
+.mp-hot__chip:hover { border-color: var(--el-color-primary); }
+.mp-hot__chip.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: #fff;
+}
+.mp-hot__rank {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 999px;
+  background: var(--el-color-primary-light-7);
+  color: var(--el-color-primary);
+  font-size: 11px; font-weight: 700;
+}
+.mp-hot__chip.is-active .mp-hot__rank { background: rgba(255,255,255,.25); color: #fff; }
+.mp-hot__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
 /* ===== 概览条 ===== */
 .mp-summary {
@@ -348,6 +469,11 @@ onMounted(() => load(false))
   flex: none; padding: 1px 8px; border-radius: 999px;
   font-size: 11px; line-height: 18px; color: #fff;
 }
+.mp-card__top {
+  flex: none; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; line-height: 18px; font-weight: 700;
+  color: #fff; background: linear-gradient(135deg, #f97316, #ef4444);
+}
 .mp-card__band[data-band='economy'] { background: #16a34a; }
 .mp-card__band[data-band='value'] { background: #3b82f6; }
 .mp-card__band[data-band='standard'] { background: #d97706; }
@@ -376,6 +502,13 @@ onMounted(() => load(false))
   font-size: 12px; font-weight: 600; color: var(--el-text-color-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.mp-quote__site {
+  color: var(--el-color-primary);
+  text-decoration: none;
+  border-bottom: 1px dashed transparent;
+  transition: border-color .15s;
+}
+.mp-quote__site:hover { border-bottom-color: currentColor; }
 .mp-quote__tag {
   flex: none; padding: 0 6px; border-radius: 999px;
   font-size: 10px; line-height: 16px;

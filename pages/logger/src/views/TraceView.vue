@@ -348,7 +348,6 @@ onMounted(async () => {
   <div class="trace-view logger-scope">
     <!-- 链路树：trace 根 → 懒加载事件子节点 → 事件行展开详情（前端手动铺平） -->
     <div>
-      <div class="trace-hint">最近链路（按 traceId 聚合，最近发生的排前；点根行左侧箭头展开事件，点事件行左侧箭头看详情，点根行在下方时间轴中定位）</div>
       <ReTable
         engine="element"
         row-key="key"

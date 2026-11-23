@@ -17,12 +17,12 @@
         </div>
         <div class="ci-header-text">
           <span class="ci-header-title">从配置导入供应商</span>
-          <span class="ci-header-sub">读取 opencode / cc-switch / Claude settings / .env，批量创建供应商与模型</span>
+          <span class="ci-header-sub">选择来源并上传配置文件，由后端解析出供应商草稿，确认后批量创建</span>
         </div>
       </div>
     </template>
 
-    <!-- 第一步：选择文件（支持拖拽与粘贴） -->
+    <!-- 第一步：选择来源与文件（支持拖拽与粘贴） -->
     <div
       v-if="entries.length === 0"
       class="ci-pick"
@@ -31,29 +31,44 @@
       @dragleave="dragover = false"
       @drop.prevent="onDrop"
     >
-      <p class="ci-pick-desc">支持以下配置来源：</p>
-      <ul class="ci-pick-list">
-        <li><b>opencode</b>：opencode.json / opencode.jsonc（读取其中的 provider 配置）</li>
-        <li><b>cc-switch</b>：cc-switch.db / .sqlite（读取 providers 表）</li>
-        <li><b>Claude</b>：settings.json（读取 env 中的 ANTHROPIC_* 配置）</li>
-        <li><b>.env</b>：环境变量文件（ANTHROPIC_* / OPENAI_* / BASE_URL 等）</li>
-      </ul>
+      <p class="ci-pick-desc">选择配置来源：</p>
+      <el-segmented v-model="selectedSource" class="ci-src-seg" :options="sourceOptions">
+        <template #default="{ item }">
+          <span class="ci-src-item">
+            <el-icon class="ci-src-ico"><component :is="SOURCE_ICONS[item.value as ImportSource]" /></el-icon>
+            {{ item.label }}
+          </span>
+        </template>
+      </el-segmented>
+      <p class="ci-src-desc">{{ currentSourceMeta?.desc }}</p>
+      <p class="ci-src-files">期望文件：{{ currentSourceMeta?.files }}</p>
       <p v-if="parseError" class="ci-error">{{ parseError }}</p>
+      <div v-if="pickedFiles.length" class="ci-picked">
+        <span v-for="(f, i) in pickedFiles" :key="f.name" class="ci-picked-item">
+          {{ f.name }}（{{ fmtSize(f.size) }}）
+          <el-icon class="ci-picked-x" title="移除" @click="removePicked(i)"><CloseOutlined /></el-icon>
+        </span>
+      </div>
       <div class="ci-pick-actions">
         <el-button type="primary" round :loading="reading" @click="fileInput?.click()">
           <template #icon><UploadOutlined /></template>
           选择配置文件
         </el-button>
+        <el-button v-if="pickedFiles.length" round :loading="reading" @click="parsePicked">
+          解析配置
+        </el-button>
         <input
           ref="fileInput"
           type="file"
-          accept=".json,.jsonc,.db,.sqlite,.sqlite3,.env"
+          multiple
+          :accept="sourceAccept"
           class="ci-file-input"
           @change="onFileChange"
         />
       </div>
+      <p v-if="needMoreFiles" class="ci-pick-hint warn">{{ needMoreFiles }}</p>
       <p class="ci-pick-hint">
-        也可把文件拖到此处，或直接 Ctrl+V 粘贴配置内容；解析在浏览器本地完成，确认预览后才会创建供应商。
+        也可把文件拖到此处<template v-if="canPaste">，或直接 Ctrl+V 粘贴配置内容</template>；文件上传到后端解析，确认预览后才会创建供应商。
       </p>
     </div>
 
@@ -70,7 +85,7 @@
         <span v-if="dupCount" class="ci-sep">·</span>
         <span v-if="dupCount"><b>{{ dupCount }}</b> 项与现有供应商同地址</span>
         <el-button size="small" text round class="ci-repick" :disabled="importing" @click="resetFile">
-          换一个文件
+          重新选择
         </el-button>
       </div>
 
@@ -142,7 +157,7 @@
             </div>
             <div v-if="!expanded[e.key]" class="ci-row-line3">
               <span v-if="e.models.length" class="ci-row-models" :title="modelSummary(e)">
-                已选 {{ e.models.filter((m) => isModelChecked(e, m)).length }}/{{ e.models.length }}
+                已选 {{ e.models.filter((m: ImportModelDraft) => isModelChecked(e, m)).length }}/{{ e.models.length }}
                 个模型：{{ modelSummary(e) }}
               </span>
               <span v-else class="ci-row-models none">无模型（可稍后手动添加）</span>
@@ -232,32 +247,42 @@
 
 <script setup lang="ts">
 /**
- * 从配置文件批量导入供应商（opencode jsonc / cc-switch SQLite /
- * Claude settings.json / .env）。
+ * 从配置文件批量导入供应商（opencode / cc-switch / Claude settings /
+ * .env / magpie / cursor / gemini-cli / codex-cli 八种来源）。
  *
- * <p>交互：选文件 / 拖拽 / 粘贴 → 本地解析（parseAnyConfig / sql.js WASM）→
- * 预览（按地址判重、密钥脱敏、平台可改、模型明细按模型勾选）→ 确认后逐个
- * createProvider / updateProvider + createModel，带进度条与中途停止；结束后出
- * 结果报告，失败/不完整项可重试（复用已建供应商、只补缺失模型）。
- * 解析与创建的共用逻辑分别在 {@link module:configImport} 与 model.api.ts，
- * 本组件只做编排。</p>
+ * <p>交互：el-segmented 选来源 → 选文件 / 拖拽 / 粘贴 → 文件以 base64
+ * 上传后端（POST /api/providers/import/parse，account-starter 的
+ * ChannelConfigImportParser SPI 按来源解析）→ 预览（按地址判重、密钥脱敏、
+ * 平台可改、模型明细按模型勾选）→ 确认后逐个 createProvider /
+ * updateProvider + createModel，带进度条与中途停止；结束后出结果报告，
+ * 失败/不完整项可重试（复用已建供应商、只补缺失模型）。
+ * 创建的共用逻辑在 model.api.ts，本组件只做编排。</p>
  */
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { UploadOutlined } from '@vicons/material'
+import { ref, computed, watch, onMounted, onBeforeUnmount, type Component } from 'vue'
+import {
+  UploadOutlined,
+  CloseOutlined,
+  CodeOutlined,
+  SwapHorizOutlined,
+  SmartToyOutlined,
+  DataObjectOutlined,
+  HubOutlined,
+  MouseOutlined,
+  AutoAwesomeOutlined,
+  TerminalOutlined,
+} from '@vicons/material'
 import ReDialog from '@repo/ui/re-dialog'
 import { message } from '@repo/core'
 import { adminApi } from '@/framework/context'
 import { apiService } from '../../services/ApiService'
 import ProviderLogo from './ProviderLogo.vue'
 import { resolveProviderBrand } from './providerIcons'
-import initSqlJs from 'sql.js'
-import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import {
-  parseAnyConfig,
-  ccSwitchRowsToEntries,
-  dedupeEntryNames,
+  IMPORT_SOURCES,
   maskSecret,
   type ImportEntry,
+  type ImportModelDraft,
+  type ImportSource,
 } from './configImport'
 
 const emit = defineEmits<{ imported: [count: number] }>()
@@ -287,6 +312,49 @@ const cancelRequested = ref(false)
 const fileName = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const dragover = ref(false)
+/** 当前选择的配置来源（后端 SPI 扩展名） */
+const selectedSource = ref<ImportSource>('opencode')
+/** 已选择、待解析的文件（codex-cli 需两个文件，攒齐后自动解析） */
+const pickedFiles = ref<File[]>([])
+
+/** 各来源的文件选择过滤（按扩展名提示，内容正确性由后端校验） */
+const SOURCE_ACCEPT: Record<ImportSource, string> = {
+  opencode: '.json,.jsonc,.txt',
+  'cc-switch': '.db,.sqlite,.sqlite3',
+  'claude-settings': '.json,.txt',
+  env: '.env,.txt',
+  magpie: '.json,.txt',
+  cursor: '.db,.sqlite,.sqlite3',
+  'gemini-cli': '.json,.txt',
+  'codex-cli': '.toml,.json,.txt',
+}
+/** 来源 → 图标（el-segmented 选项内展示，随选中态同色） */
+const SOURCE_ICONS: Record<ImportSource, Component> = {
+  opencode: CodeOutlined,
+  'cc-switch': SwapHorizOutlined,
+  'claude-settings': SmartToyOutlined,
+  env: DataObjectOutlined,
+  magpie: HubOutlined,
+  cursor: MouseOutlined,
+  'gemini-cli': AutoAwesomeOutlined,
+  'codex-cli': TerminalOutlined,
+}
+/** el-segmented 选项（顺序即 IMPORT_SOURCES 目录顺序） */
+const sourceOptions = IMPORT_SOURCES.map((s) => ({ label: s.label, value: s.value }))
+const currentSourceMeta = computed(() => IMPORT_SOURCES.find((s) => s.value === selectedSource.value))
+const sourceAccept = computed(() => SOURCE_ACCEPT[selectedSource.value])
+/** 粘贴只对纯文本来源开放（SQLite / 双文件来源需选择文件） */
+const canPaste = computed(() => !['cc-switch', 'cursor', 'codex-cli'].includes(selectedSource.value))
+/** codex-cli 未攒齐两个文件时的提示 */
+const needMoreFiles = computed(() => {
+  if (selectedSource.value !== 'codex-cli' || pickedFiles.value.length >= 2) return ''
+  return 'Codex CLI 需要同时提供 config.toml 与 auth.json 两个文件（可一次多选）。'
+})
+
+watch(selectedSource, () => {
+  pickedFiles.value = []
+  parseError.value = ''
+})
 
 /** 单个模型的导入结果 */
 interface ModelOutcome {
@@ -366,6 +434,7 @@ const open = () => {
   progressPct.value = 0
   report.value = []
   fileName.value = ''
+  pickedFiles.value = []
   cancelRequested.value = false
   dupStrategy.value = 'skip'
   visible.value = true
@@ -438,77 +507,131 @@ const resetFile = () => {
   importError.value = ''
   report.value = []
   fileName.value = ''
+  pickedFiles.value = []
 }
 
-// ==================== 文件读取与解析 ====================
+// ==================== 文件读取与解析（后端 SPI） ====================
 
 const onFileChange = async (ev: Event) => {
   const input = ev.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (file) await handleFile(file)
+  const files = Array.from(input.files ?? [])
   // 清空选择，同一文件重新选择也能触发 change
   input.value = ''
+  if (files.length) await onFilesPicked(files)
 }
 
-/** 拖拽导入：文件走 handleFile，纯文本走粘贴同款解析 */
+/** 拖拽导入：文件进入待解析清单，纯文本走粘贴同款解析 */
 const onDrop = async (ev: DragEvent) => {
   dragover.value = false
   if (importing.value || reading.value) return
-  const file = ev.dataTransfer?.files?.[0]
-  if (file) {
-    await handleFile(file)
+  const dropped = Array.from(ev.dataTransfer?.files ?? [])
+  if (dropped.length) {
+    await onFilesPicked(dropped)
     return
   }
   const text = ev.dataTransfer?.getData('text/plain') || ''
-  if (text.trim()) handleConfigText(text, '（拖入内容）')
+  if (text.trim() && canPaste.value) parseText(text)
 }
 
-/** 预览前的粘贴导入：Ctrl+V 直接解析剪贴板文本（jsonc / settings.json / .env） */
+/** 预览前的粘贴导入：Ctrl+V 直接解析剪贴板文本（jsonc / settings.json / .env / providers.json） */
 const onDocPaste = (ev: ClipboardEvent) => {
   if (!visible.value || entries.value.length > 0 || reading.value || importing.value) return
+  if (!canPaste.value) return
   const text = ev.clipboardData?.getData('text/plain') || ''
   if (!text.trim()) return
   ev.preventDefault()
-  handleConfigText(text, '（粘贴内容）')
+  parseText(text)
 }
 onMounted(() => document.addEventListener('paste', onDocPaste))
 onBeforeUnmount(() => document.removeEventListener('paste', onDocPaste))
 
-const handleFile = async (file: File) => {
+/** 收集文件：按文件名去重；单文件来源选完即解析，codex-cli 攒齐两个文件后自动解析 */
+const onFilesPicked = async (files: File[]) => {
+  for (const f of files) {
+    if (!pickedFiles.value.some((x) => x.name === f.name)) pickedFiles.value.push(f)
+  }
+  const need = selectedSource.value === 'codex-cli' ? 2 : 1
+  if (pickedFiles.value.length >= need) await parsePicked()
+}
+
+/** 解析已选文件（多文件来源的手动入口；单文件来源由 onFilesPicked 自动触发） */
+const parsePicked = async () => {
+  if (!pickedFiles.value.length || reading.value) return
+  try {
+    const files = []
+    for (const f of pickedFiles.value) {
+      files.push({ name: f.name, dataBase64: bytesToBase64(await f.arrayBuffer()) })
+    }
+    await requestParse(files)
+  } catch (err: any) {
+    parseError.value = `读取文件失败：${err?.message || err}`
+  }
+}
+
+/** 粘贴 / 拖入文本 → 合成单个文本文件送后端解析 */
+const parseText = (text: string) => {
+  requestParse([{ name: 'pasted-config.txt', dataBase64: bytesToBase64(new TextEncoder().encode(text)) }])
+}
+
+/** 调后端解析端点：POST /api/providers/import/parse { source, files } */
+const requestParse = async (files: { name: string; dataBase64: string }[]) => {
   reading.value = true
   parseError.value = ''
   importError.value = ''
   try {
-    const name = file.name.toLowerCase()
-    if (/\.(db|sqlite|sqlite3)$/.test(name)) {
-      applyParsed(await parseSqliteFile(await file.arrayBuffer()), file.name)
-      return
-    }
-    const text = await file.text()
-    // 扩展名不可信时的兜底：内容带 SQLite 魔数就按 cc-switch 库解析
-    if (text.slice(0, 15) === 'SQLite format 3') {
-      applyParsed(await parseSqliteFile(await file.arrayBuffer()), file.name)
-      return
-    }
-    handleConfigText(text, file.name)
+    const res: any = await adminApi.post('/api/providers/import/parse', {
+      source: selectedSource.value,
+      files,
+    })
+    const list = Array.isArray(res) ? res : res?.data || []
+    applyParsed(normalizeEntries(list), files.map((f) => f.name).join(' + '))
   } catch (err: any) {
-    parseError.value = `读取失败：${err?.message || err}`
+    parseError.value = `解析失败：${err?.message || err}`
     entries.value = []
   } finally {
     reading.value = false
   }
 }
 
-/** 文本形态配置（jsonc / settings.json / .env）→ 解析并进入预览 */
-const handleConfigText = (text: string, name: string) => {
-  parseError.value = ''
-  importError.value = ''
-  try {
-    applyParsed(parseAnyConfig(text), name)
-  } catch (err: any) {
-    parseError.value = `解析失败：${err?.message || err}`
-    entries.value = []
+/** 后端草稿 → 前端 ImportEntry（兼容 camelCase / snake_case 字段名） */
+const normalizeEntries = (list: any[]): ImportEntry[] =>
+  (Array.isArray(list) ? list : []).map((raw: any) => ({
+    key: String(raw?.key ?? ''),
+    source: (raw?.source ?? selectedSource.value) as ImportSource,
+    name: String(raw?.name ?? ''),
+    platform: String(raw?.platform ?? 'custom'),
+    baseUrl: String(raw?.baseUrl ?? raw?.base_url ?? ''),
+    apiKey: String(raw?.apiKey ?? raw?.api_key ?? ''),
+    hasKey: !!raw?.hasKey,
+    models: (Array.isArray(raw?.models) ? raw.models : []).map((m: any) => ({
+      id: String(m?.id ?? m?.model ?? ''),
+      name: String(m?.name ?? m?.id ?? ''),
+      contextWindow: m?.contextWindow ?? m?.context_window ?? null,
+      maxOutputTokens: m?.maxOutputTokens ?? m?.max_output_tokens ?? null,
+      task: (m?.task ?? 'chat') as ImportEntry['models'][number]['task'],
+    })),
+    skip: raw?.skip ? String(raw.skip) : undefined,
+  }))
+
+/** 字节 → base64（分块拼接，避免大文件一次 String.fromCharCode 栈溢出） */
+const bytesToBase64 = (data: ArrayBuffer | Uint8Array) => {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+  let bin = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
   }
+  return btoa(bin)
+}
+
+const removePicked = (i: number) => {
+  pickedFiles.value.splice(i, 1)
+}
+
+const fmtSize = (n: number) => {
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)}MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(1)}KB`
+  return `${n}B`
 }
 
 /** 解析结果落地：初始化勾选（跳过项、同地址项默认不选）与模型明细勾选 */
@@ -527,25 +650,6 @@ const applyParsed = async (parsed: ImportEntry[], name: string) => {
     // 判重项默认不勾选：是否导入同地址项由用户显式选择（配合「同地址处理」策略）
     checked.value[e.key] = !isDup(e)
     setAllModelsChecked(e, true)
-  }
-}
-
-/** cc-switch SQLite → providers 行 → 导入草稿（sql.js WASM，同 filesystem 预览口径） */
-const parseSqliteFile = async (buf: ArrayBuffer): Promise<ImportEntry[]> => {
-  const SQL = await initSqlJs({ locateFile: (f: string) => (f.endsWith('.wasm') ? sqlWasmUrl : f) })
-  const db = new SQL.Database(new Uint8Array(buf))
-  try {
-    const res = db.exec(
-      'SELECT id, app_type, name, settings_config, website_url, category FROM providers',
-    )
-    if (!res.length) return []
-    const cols = res[0].columns
-    const rows = res[0].values.map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])))
-    const list = ccSwitchRowsToEntries(rows)
-    dedupeEntryNames(list)
-    return list
-  } finally {
-    db.close()
   }
 }
 
@@ -752,12 +856,57 @@ const reportDetail = (r: EntryOutcome) => {
   font-size: 13px;
   color: var(--el-text-color-primary);
 }
-.ci-pick-list {
-  margin: 0 0 14px;
-  padding-left: 18px;
+.ci-src-seg {
+  margin: 2px 0 10px;
+}
+.ci-src-seg :deep(.el-segmented__group) {
+  flex-wrap: wrap;
+}
+.ci-src-seg :deep(.el-segmented__item-label) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+}
+.ci-src-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ci-src-ico {
+  font-size: 14px;
+}
+.ci-src-desc {
+  margin: 0 0 2px;
   font-size: 12.5px;
-  line-height: 1.9;
   color: var(--el-text-color-secondary);
+}
+.ci-src-files {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+.ci-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.ci-picked-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color);
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+}
+.ci-picked-x {
+  cursor: pointer;
+  color: var(--el-text-color-secondary);
+}
+.ci-picked-x:hover {
+  color: var(--el-color-danger);
 }
 .ci-pick-actions {
   display: flex;
@@ -771,6 +920,10 @@ const reportDetail = (r: EntryOutcome) => {
   font-size: 12px;
   line-height: 1.7;
   color: var(--el-text-color-placeholder);
+}
+.ci-pick-hint.warn {
+  margin: 8px 0 0;
+  color: var(--el-color-warning);
 }
 
 /* ---- 第二步：预览 ---- */

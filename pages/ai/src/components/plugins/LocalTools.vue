@@ -53,8 +53,8 @@
         <div
           v-for="tool in filteredTools"
           :key="tool.pluginId"
-          class="lt-card"
-          :class="{ 'lt-card--off': !tool.enabled }"
+          class="pm-card"
+          :class="{ 'pm-card--muted': !tool.enabled }"
           role="button"
           tabindex="0"
           @click="showDetail(tool)"
@@ -62,30 +62,29 @@
           @keydown.space.self.prevent="showDetail(tool)"
         >
           <MarketFavButton market="local-tools" :id="tool.pluginId" />
-          <!-- 顶部：图标 + 来源标签 -->
-          <div class="lt-card__top">
+          <!-- 顶部：图标 + 名称 + 来源类目行 -->
+          <div class="pm-card-top">
             <PluginIcon
               :icon="tool.icon ? `/api/v1/plugins/${tool.pluginId}/icon` : null"
               :name="tool.displayName"
               size="md"
-              class="lt-card__icon"
+              class="pm-card-avatar"
             />
-            <el-tag v-if="tool.source === 'dev'" type="warning" effect="light" class="lt-card__tag">{{ t('plugins.localTools.sourceDev') }}</el-tag>
-            <el-tag v-else-if="tool.source === 'user'" type="success" effect="light" class="lt-card__tag">{{ t('plugins.localTools.sourceUser') }}</el-tag>
+            <div class="pm-card-meta">
+              <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(tool.displayName, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+              <div class="pm-card-cat">{{ sourceLabel(tool) }}</div>
+            </div>
           </div>
 
-          <!-- 名称 -->
-          <div class="lt-card__name"><template v-for="(seg, i) in splitHighlight(tool.displayName, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-
           <!-- 描述（最多两行） -->
-          <p class="lt-card__desc"><template v-for="(seg, i) in splitHighlight(tool.description, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></p>
+          <p class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(tool.description, pluginsMarket['local-tools'].keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></p>
 
-          <!-- 底部：卸载 + 启用开关 -->
-          <div class="lt-card__footer">
+          <!-- 底部：卸载 + 启用开关（右对齐紧凑操作行） -->
+          <div class="pm-card-foot" @click.stop>
             <el-button
               v-if="tool.source === 'dev' || tool.source === 'user'"
               link
-
+              size="small"
               type="danger"
               @click.stop="handleUninstall(tool.pluginId)"
             >
@@ -305,6 +304,11 @@ const SOURCE_CATS: { label: string; source: ToolMetadata['source'] }[] = [
   { label: t('plugins.localTools.sourceUser'), source: 'user' },
 ]
 
+/** 卡片类目行文案：来源（内置 / 开发 / 用户，与左栏索引同口径） */
+function sourceLabel(tool: ToolMetadata): string {
+  return SOURCE_CATS.find(c => c.source === tool.source)?.label ?? t('plugins.localTools.sourceBuiltin')
+}
+
 /** 搜索 / 类目 / 状态过滤全部读市场壳共享状态（页头搜索框 + 左栏索引驱动） */
 const filteredTools = computed(() => {
   const slice = pluginsMarket['local-tools']
@@ -362,81 +366,12 @@ onMounted(() => {
   padding: 80px 0;
 }
 
-/* ===== 工具卡片（与 Skills/MCP 市场竖向卡片一致） ===== */
+/* ===== 工具卡片：统一走市场壳共享 .pm-card 家族（plugins-market.css） ===== */
 /* 等高网格：同行卡片自动拉伸对齐（旧「方案 10」双列瀑布流已撤，卡片高度参差） */
 .lt-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
-}
-.lt-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 9px;
-  padding: 14px;
-  border: 1px solid var(--border-subtle, #eef2f8);
-  /* 原值 var(--mp-radius-lg, 14px)：--mp-* 来自未引入的 modern-polish.css，是空令牌，
-     收敛到 12px 档（14px 距 12/16 等距，本仓统一取 12px） */
-  border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
-  background: var(--bg-container, #ffffff);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
-  min-width: 0;
-  cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-/* 文摘卡：静止态浅投影；悬浮浮起升一档 + 品牌描边 */
-.lt-card:hover {
-  border-color: color-mix(in srgb, var(--brand-500, #3b82f6) 45%, transparent);
-  box-shadow: var(--shadow-md, 0 4px 12px rgba(15, 23, 42, 0.06));
-}
-.lt-card--off { opacity: 0.6; }
-.lt-card__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-.lt-card__icon { flex: none; }
-.lt-card__tag {
-  flex: none;
-  margin-top: 1px;
-}
-.lt-card__name {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--el-text-color-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.lt-card__desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.lt-card__footer {
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 32px;
-}
-.lt-card__footer > .el-button {
-  margin-right: auto;
 }
 
 /* 骨架屏 */
@@ -475,18 +410,5 @@ onMounted(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .lt-skel { animation: none; }
-}
-
-/* 键盘焦点可见性：工具卡片是带 @click 的 div（不是可聚焦控件），浏览器不给默认焦点环。
-   指针样式原有 cursor: pointer 已在上面声明，不重复写。
-   环用主色 12% —— 卡底色是令牌化的 --el-bg-color，一档主色描边足够可见。
-   注：上面那条 .lt-skel 的 reduced-motion 规则是本文件既有的，本次未改动；
-   .lt-card 自带的 transition 也不在本次 A 段清单内，故未降级。 */
-.lt-card {
-  outline: none;
-}
-
-.lt-card:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
 </style>

@@ -9,6 +9,10 @@
         <div @click="handleMaximize()" class="tab-menu-item">
           <el-icon size="15" class="m-r-5px"><ReFullScreen class="icon-bounce" /></el-icon>{{ $t("tabs.maximize") }}
         </div>
+        <!-- 定位菜单：把左侧菜单平滑滚动到当前页签对应的菜单项（垂直导航 / 分组 / 经典布局） -->
+        <div @click="handleLocateMenu()" class="tab-menu-item" v-if="canLocateMenu">
+          <el-icon size="16" class="m-r-5px"><Aim class="icon-bounce" /></el-icon>{{ $t("tabs.locateMenu") }}
+        </div>
         <div @click="handleCloseCurrentTab()" class="tab-menu-item" v-if="(isCurrent || isAlone) && !isAffixed">
           <el-icon size="17" class="m-r-5px"><Close class="icon-bounce" /></el-icon>{{ $t("tabs.closeCurrent") }}
         </div>
@@ -44,13 +48,16 @@
 <script setup lang="ts">
 import { inject, nextTick, ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Moon, Remove } from "@element-plus/icons-vue";
+import { Aim, Moon, Remove } from "@element-plus/icons-vue";
 import ReIcon from "@repo/ui/components/ReIcon/theme/koi/ReIcon.vue";
 import ReFullScreen from "@repo/theme/koi/layouts/components/Header/components/ReFullScreen.vue";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
 import { isRouteKeepAlive, resolveKeepAliveName } from "../keepAliveName";
 import useGlobalStore from "@repo/pinia/modules/global";
+import { msgWarning } from "@repo/core";
+import { useScreenStore } from "@repo/utils";
+import { useI18n } from "vue-i18n";
 import { HOME_URL } from "@repo/config";
 import { TABS_SLEEP_KEY, type TabsSleepHandle } from "../useTabsSleep";
 
@@ -59,6 +66,12 @@ const router = useRouter();
 const keepAliveStore = useKeepAliveStore();
 const tabsStore = useTabsStore();
 const globalStore = useGlobalStore();
+const { t } = useI18n();
+const { isMobile } = useScreenStore();
+
+/** 「定位菜单」仅在带左侧纵向菜单的布局下显示：垂直导航 / 分组 / 经典（横向、dock 无左侧菜单） */
+const LOCATE_MENU_LAYOUTS = ["vertical", "group", "classic"];
+const canLocateMenu = computed(() => !isMobile.value && LOCATE_MENU_LAYOUTS.includes(globalStore.layout));
 
 // 点击鼠标右键点击出现菜单
 const menuCardRef = ref<HTMLElement | null>(null);
@@ -398,6 +411,89 @@ const handleSleepTab = () => {
   tabsSleep.sleepNow(choosePath.value);
 };
 
+/** 「定位菜单」目标项的短暂高亮类（动画样式在文件底部全局样式块，元素属于左侧菜单组件） */
+const MENU_LOCATE_FLASH_CLASS = "koi-menu-locate-flash";
+let menuLocateFlashTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 在 DOM 中找路由路径对应的左侧菜单项（ReAsideSubMenu 在 el-menu-item / el-sub-menu 上落了 data-menu-path） */
+const findMenuItemEl = (targetPath: string): HTMLElement | null => {
+  const matches = Array.from(document.querySelectorAll<HTMLElement>("[data-menu-path]")).filter(
+    el => el.dataset.menuPath === targetPath
+  );
+  if (!matches.length) return null;
+  // 隐藏子树里的元素 offsetParent 为 null，不可定位；同一菜单项可能同时出现在
+  // 左侧边栏与顶部菜单（ReTopMenus 复用 ReAsideSubMenu），优先取 <aside> 里的那一项
+  const visible = matches.filter(el => el.offsetParent !== null);
+  const pool = visible.length ? visible : matches;
+  return pool.find(el => el.closest("aside")) ?? pool[0];
+};
+
+/** 目标菜单项的全部祖先 el-sub-menu（外层在前），用于逐层展开折叠的分组。
+ *  注意 Element Plus 的嵌套子菜单 ul 也带 .el-menu 类，不能用它当停止边界，
+ *  否则从叶子向上第一步就会撞上内层 ul 提前中断；一路走到 body，收集全部分组层级。 */
+const getAncestorSubMenus = (el: HTMLElement): HTMLElement[] => {
+  const subs: HTMLElement[] = [];
+  let p = el.parentElement;
+  while (p && p !== document.body) {
+    if (p.classList.contains("el-sub-menu")) subs.unshift(p);
+    p = p.parentElement;
+  }
+  return subs;
+};
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/**
+ * 定位菜单：把左侧菜单平滑滚动到当前页签对应的菜单项。
+ * 针对垂直导航 / 分组 / 经典这类左侧 el-menu：
+ *  1) 整栏折叠（isCollapse）时先展开侧栏；
+ *  2) 沿祖先链逐层点开折叠的 el-sub-menu（外层 → 内层，兼容 unique-opened）；
+ *  3) 等展开动画结束再 scrollIntoView 平滑滚动到可视区中部，并短暂高亮目标项。
+ * 不改路由：页签本身已在 tabList 里，「定位」只负责让用户看清它在菜单里的位置。
+ */
+const handleLocateMenu = async () => {
+  const targetPath = choosePath.value || route.path;
+  if (!targetPath) return;
+
+  // 折叠成窄图标轨时先展开整栏，否则菜单项只剩图标，定位无意义
+  if (globalStore.isCollapse) {
+    globalStore.setCollapse(false);
+    await nextTick();
+    await delay(80);
+  }
+
+  const itemEl = findMenuItemEl(targetPath);
+  if (!itemEl) {
+    msgWarning(t("tabs.locateMenuNotFound"));
+    return;
+  }
+
+  // 逐层展开折叠的父级分组（已展开的跳过）
+  let expanded = false;
+  for (const sub of getAncestorSubMenus(itemEl)) {
+    if (sub.classList.contains("is-opened")) continue;
+    const title = sub.querySelector<HTMLElement>(":scope > .el-sub-menu__title");
+    if (!title) continue;
+    title.click();
+    expanded = true;
+    await nextTick();
+  }
+  // 等子菜单展开动画走完再滚动，避免目标项位置边滚边变
+  if (expanded) await delay(350);
+
+  const target = findMenuItemEl(targetPath) ?? itemEl;
+  target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+
+  // 短暂高亮，标出定位到了哪一项
+  if (menuLocateFlashTimer) clearTimeout(menuLocateFlashTimer);
+  document.querySelectorAll("." + MENU_LOCATE_FLASH_CLASS).forEach(el => el.classList.remove(MENU_LOCATE_FLASH_CLASS));
+  target.classList.add(MENU_LOCATE_FLASH_CLASS);
+  menuLocateFlashTimer = setTimeout(() => {
+    target.classList.remove(MENU_LOCATE_FLASH_CLASS);
+    menuLocateFlashTimer = null;
+  }, 1800);
+};
+
 /** 组件对外暴露 */
 defineExpose({
   handleKoiMenuParent,
@@ -515,4 +611,23 @@ defineExpose({
   }
 }
 /** 右键点击选项结束 */
+</style>
+
+<style lang="scss">
+/* 「定位菜单」：目标菜单项的短暂高亮。目标元素由 ReAsideSubMenu 渲染，
+   scoped 样式够不到，走全局；用主题变量，深浅色模式都成立。 */
+.koi-menu-locate-flash {
+  animation: koi-menu-locate-flash 0.9s ease-in-out 2;
+}
+
+@keyframes koi-menu-locate-flash {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--el-color-primary-light-5);
+    background-color: var(--el-color-primary-light-9);
+  }
+}
 </style>

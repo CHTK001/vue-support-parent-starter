@@ -211,6 +211,7 @@ import { useLayoutStore } from "@/stores/layout"
 import { useWorkspaceStore } from "@/stores/workspace"
 import { getCurrentTurns, flattenContentsForTimeline } from "@/utils/messageUtils"
 import { isFrontendModelId } from "@/utils/modelPlatform"
+import { resolveAutoContinueOnOpen } from "@/services/modules/message.api"
 import { getToolActionLabel, getToolIcon, getArgsText } from "@/utils/toolDisplay"
 import { hydrateInputHistoryDetailed, rememberInput, removeInputHistoryEntry, removeInputHistoryEntries, type MessageHistoryEntry } from "@/utils/inputHistory"
 import { useStreamResponse } from "@/composables/useStreamResponse"
@@ -1411,6 +1412,14 @@ function isLastTurnUnfinished(sessionId: string): boolean {
  */
 async function resumeQueuedMessagesOnLoad(sessionId: string) {
   if (resumeCheckedSessions.has(sessionId)) return
+  // 「打开时自动继续」开关：设置中心「会话 → 打开时自动继续」可关。
+  // 每次打开会话实时读一次（进程内共享缓存，设置页保存后自动失效重读），
+  // 关闭时不做任何自动续跑——打开场景全部交给用户手动。
+  const autoContinueOnOpen = await resolveAutoContinueOnOpen(apiService)
+  if (!autoContinueOnOpen) {
+    resumeCheckedSessions.add(sessionId)
+    return
+  }
   if (sessionStore.getMessageQueue(sessionId).length === 0) return
   // 后台标签页不判定、也不标记已判定：等用户回到前台再走一次（见 onPageVisible），
   // 否则「后台打开 → 永远不消费」会变成无声的死队列。

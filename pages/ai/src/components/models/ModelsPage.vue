@@ -953,6 +953,18 @@ interface AiNewsItem {
 }
 const aiNews = ref<AiNewsItem[]>([])
 
+/**
+ * 资讯列折叠态：收起后整列缩成一条竖排标题条，给模型工作区腾出 300px。
+ * 折叠偏好用 localStorage 记住，刷新 / 换页后保持，不随每次进入页面回弹。
+ */
+const NEWS_COLLAPSE_KEY = 'ai.news.collapsed'
+const newsCollapsed = ref(localStorage.getItem(NEWS_COLLAPSE_KEY) === '1')
+
+const toggleNewsCollapsed = () => {
+  newsCollapsed.value = !newsCollapsed.value
+  localStorage.setItem(NEWS_COLLAPSE_KEY, newsCollapsed.value ? '1' : '0')
+}
+
 const loadAiNews = async () => {
   try {
     const res = await aiNewsApi.latest(20)
@@ -1238,61 +1250,36 @@ onMounted(async () => {
 .mw-item.selected .mw-item-check,
 .mw-item-check:focus-within { opacity: 1; }
 .mw-item-tail {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
 }
-.mw-item-status { width: 8px; height: 8px; border-radius: 50%; transition: opacity 0.15s ease; }
+.mw-item-status { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .mw-item-status.on { background: var(--el-color-success); }
 .mw-item-status.off { background: var(--color-text-disabled); }
-.mw-item-del {
-  position: absolute;
+/* 克隆 / 删除：并排常驻卡片最右（不再绝对定位浮层，避免盖住左侧「余额/启用」汇总）。
+   只在可写且非内置 Agent 时渲染；与状态点同一行，hover 各自亮主色 / 红色。 */
+.mw-item-del,
+.mw-item-clone {
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: none;
   /* 原值 8px → md 档 */
   border-radius: var(--el-radius-md, 8px);
   background: transparent;
   color: var(--color-text-gray);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.mw-item:hover .mw-item-status { opacity: 0; }
-.mw-item:hover .mw-item-del { opacity: 1; }
-/* 键盘焦点同样切换显隐（此前仅 hover 显形，键盘用户看不到删除入口） */
-.mw-item:focus-visible .mw-item-status { opacity: 0; }
-.mw-item:focus-visible .mw-item-del { opacity: 1; }
 .mw-item-del:hover {
   color: var(--el-color-danger);
   background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
-/* 克隆按钮：与删除同款显隐，悬停在删除左侧一格 */
-.mw-item-clone {
-  position: absolute;
-  right: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: var(--el-radius-md, 8px);
-  background: transparent;
-  color: var(--color-text-gray);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-.mw-item:hover .mw-item-clone { opacity: 1; }
-.mw-item:focus-visible .mw-item-clone { opacity: 1; }
 .mw-item-clone:hover {
   color: var(--el-color-primary);
   background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
@@ -1390,6 +1377,84 @@ onMounted(async () => {
   background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   color: var(--color-primary);
 }
+/* 标题右侧：来源徽标 + 折叠开关排一行 */
+.mw-news-head-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 折叠开关：小圆钮，展开态箭头朝上，悬停亮主色 */
+.mw-news-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-gray);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.mw-news-toggle:hover {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+.mw-news-toggle .el-icon { transition: transform 0.15s ease; }
+.mw-news-toggle.is-open .el-icon { transform: rotate(180deg); }
+/* 收起态：整列缩成一条窄竖条（标题竖排 + 数量 + 展开钮）。
+   只有头部还留在外面，列表与折叠按钮互换可见性。 */
+.mw-news.is-collapsed {
+  width: 44px;
+  border: 1px solid var(--border-subtle, var(--color-surface-border));
+}
+.mw-news.is-collapsed .mw-news-head {
+  display: none;
+}
+.mw-news.is-collapsed .mw-news-list {
+  display: none;
+}
+.mw-news-collapsed {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--color-text-gray);
+}
+/* 只有整列收起时，竖排标题条才出现（替换头部 + 列表） */
+.mw-news.is-collapsed .mw-news-collapsed {
+  display: flex;
+}
+.mw-news-collapsed:hover {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
+.mw-news-collapsed-title {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.2em;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.mw-news-collapsed-count {
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+.mw-news-collapsed-open {
+  transform: rotate(-90deg);
+}
 .mw-news-list {
   flex: 1;
   min-height: 0;
@@ -1446,11 +1511,10 @@ onMounted(async () => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-/* 动效降级：系统开启「减少动态效果」时，左侧导航的底色、状态点/删除按钮显隐、
-   供应商入口的文字与描边全部改为瞬间切换。逐个列出，不写 `*` / .mw-item * 通配，
+/* 动效降级：系统开启「减少动态效果」时，左侧导航的底色、供应商入口的文字与描边
+   全部改为瞬间切换。逐个列出，不写 `*` / .mw-item * 通配，
    避免把 el-switch / el-dropdown / el-icon 内部 Element Plus 组件的合法过渡一起掐掉。
-   这些都只带 transition（无 animation）；.mw-item-status / .mw-item-del 的
-   opacity 0 与悬停时的 1 都是静态声明，停掉过渡后「悬停出删除按钮」照常成立。 */
+   这些都只带 transition（无 animation）。 */
 @media (prefers-reduced-motion: reduce) {
   .mw-round,
   .mw-item,
@@ -1465,9 +1529,7 @@ onMounted(async () => {
 
 /* 键盘焦点可见性：模型导航项是带 @click 的 div（不是可聚焦控件），浏览器不给默认焦点环。
    指针样式原有 cursor: pointer 已在上面声明，不重复写。
-   环用主色 12% —— 侧栏底色是令牌化的表面色，一档主色描边足够可见。
-   .mw-item-del 平时 opacity: 0、在 .mw-item:hover / :focus-visible 时显形，
-   键盘用户 Tab 聚焦导航项后同样能看到删除入口。 */
+   环用主色 12% —— 侧栏底色是令牌化的表面色，一档主色描边足够可见。 */
 .mw-item {
   outline: none;
 }

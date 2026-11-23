@@ -64,21 +64,26 @@
                 <span class="market-group-arrow" :class="{ collapsed: collapsed.has(g.cat) }">›</span>
               </div>
               <div v-show="!collapsed.has(g.cat)" class="market-grid">
-                <div v-for="card in g.items" :key="card.id" class="market-cell market-cell--clickable"
+                <div v-for="card in g.items" :key="card.id" class="pm-card"
                   role="button" tabindex="0" @click="openDetail(card)"
                   @keydown.enter.self.prevent="openDetail(card)" @keydown.space.self.prevent="openDetail(card)">
-                  <PluginIcon :icon="card.icon" :name="card.name" class="market-cell-icon" />
-                  <div class="market-cell-body">
-                    <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                    <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                  </div>
                   <MarketFavButton market="mcp" :id="String(card.id)" />
-                  <el-button class="market-cell-btn" plain
-                    :type="isInstalled(card) ? 'success' : ''"
-                    :disabled="isInstalled(card)" :loading="installingId === card.id"
-                    @click.stop="handleInstall(card)">
-                    {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
-                  </el-button>
+                  <div class="pm-card-top">
+                    <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
+                    <div class="pm-card-meta">
+                      <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                      <div class="pm-card-cat">{{ firstLabel(card) }}</div>
+                    </div>
+                  </div>
+                  <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                  <div class="pm-card-foot" @click.stop>
+                    <el-button size="small" plain
+                      :type="isInstalled(card) ? 'success' : ''"
+                      :disabled="isInstalled(card)" :loading="installingId === card.id"
+                      @click.stop="handleInstall(card)">
+                      {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
+                    </el-button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -109,18 +114,23 @@
                 </div>
                 <div class="market-grid">
                   <div v-for="card in searchBuiltin" :key="card.id"
-                    class="market-cell market-cell--clickable" role="button" tabindex="0" @click="openDetail(card)"
+                    class="pm-card" role="button" tabindex="0" @click="openDetail(card)"
                     @keydown.enter.self.prevent="openDetail(card)" @keydown.space.self.prevent="openDetail(card)">
-                    <PluginIcon :icon="card.icon" :name="card.name" class="market-cell-icon" />
-                    <div class="market-cell-body">
-                      <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                      <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                    <div class="pm-card-top">
+                      <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
+                      <div class="pm-card-meta">
+                        <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                        <div class="pm-card-cat">{{ firstLabel(card) }}</div>
+                      </div>
                     </div>
-                    <el-button class="market-cell-btn" plain
-                      :type="isInstalled(card) ? 'success' : ''" :disabled="isInstalled(card)"
-                      :loading="installingId === card.id" @click.stop="handleInstall(card)">
-                      {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
-                    </el-button>
+                    <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                    <div class="pm-card-foot" @click.stop>
+                      <el-button size="small" plain
+                        :type="isInstalled(card) ? 'success' : ''" :disabled="isInstalled(card)"
+                        :loading="installingId === card.id" @click.stop="handleInstall(card)">
+                        {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
+                      </el-button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -131,15 +141,20 @@
                 </div>
                 <div class="market-grid">
                   <div v-for="card in onlineResults" :key="card.id"
-                    class="market-cell market-cell--clickable" role="button" tabindex="0" @click="openDetail(card)"
+                    class="pm-card" role="button" tabindex="0" @click="openDetail(card)"
                     @keydown.enter.self.prevent="openDetail(card)" @keydown.space.self.prevent="openDetail(card)">
-                    <PluginIcon :icon="card.icon" :name="card.name" class="market-cell-icon" />
-                    <div class="market-cell-body">
-                      <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                      <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                    <div class="pm-card-top">
+                      <PluginIcon :icon="card.icon" :name="card.name" size="md" class="pm-card-avatar" />
+                      <div class="pm-card-meta">
+                        <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(card.name, keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                        <div class="pm-card-cat">{{ firstLabel(card) }}</div>
+                      </div>
                     </div>
-                    <el-button class="market-cell-btn" plain type="primary"
-                      @click.stop="handleConfigure(card)">{{ t('plugins.mcp.manualConfig') }}</el-button>
+                    <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                    <div class="pm-card-foot" @click.stop>
+                      <el-button size="small" plain type="primary"
+                        @click.stop="handleConfigure(card)">{{ t('plugins.mcp.manualConfig') }}</el-button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -642,72 +657,6 @@ onMounted(async () => {
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
   gap: 12px;
 }
-.market-cell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 9px;
-  padding: 14px;
-  border: 1px solid var(--border-subtle, #eef2f8);
-  /* 原值 var(--mp-radius-lg, 14px)：--mp-* 来自未引入的 modern-polish.css，是空令牌，
-     收敛到 12px 档（14px 距 12/16 等距，本仓统一取 12px） */
-  border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
-  background: var(--bg-container, #ffffff);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
-  min-width: 0;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.market-cell:hover {
-  border-color: color-mix(in srgb, var(--brand-500, #3b82f6) 45%, transparent);
-  box-shadow: var(--shadow-md, 0 4px 12px rgba(15, 23, 42, 0.06));
-}
-.market-cell-icon {
-  flex: none;
-  align-self: flex-start;
-}
-.market-cell-body { flex: 1; min-width: 0; }
-.market-cell-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--el-text-color-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.market-cell-desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-  margin-top: 3px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.market-cell-btn {
-  width: 100%;
-  margin: 0;
-}
-.market-cell-btn.el-button--success.is-disabled,
-.market-cell-btn.el-button--success.is-disabled:hover,
-.market-cell-btn.el-button--success.is-disabled:focus {
-  background: var(--el-color-success-light-9);
-  color: var(--el-color-success);
-  border-color: transparent;
-}
-.market-cell-btn.el-button--success.is-disabled::before {
-  content: "\2713";
-  margin-right: 5px;
-  font-weight: 700;
-}
-.market-cell--clickable { cursor: pointer; }
-
 /* ===== 骨架屏 ===== */
 .skel {
   flex: none;
@@ -831,24 +780,23 @@ onMounted(async () => {
 .source-item__name { font-size: 13px; font-weight: 600; }
 .source-item__desc { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px; }
 
-/* 键盘焦点可见性：分组头 / 市场单元 / 已装条目主区都是带 @click 的 div
+/* 键盘焦点可见性：分组头 / 已装条目主区都是带 @click 的 div
    （不是可聚焦控件），浏览器不给默认焦点环。
-   三者原有 cursor: pointer 都已在上面声明（.market-cell 走 .market-cell--clickable），
-   不重复写。环用既有 --focus-ring 令牌（themeColor.ts 随主题色动态注入），
-   明暗两套主题下都由令牌保证可见度，与角色市场卡片焦点环同源。 */
+   两者原有 cursor: pointer 都已在上面声明，不重复写。
+   环用既有 --focus-ring 令牌（themeColor.ts 随主题色动态注入），
+   明暗两套主题下都由令牌保证可见度，与角色市场卡片焦点环同源。
+   市场卡片统一走共享 .pm-card（plugins-market.css 已带焦点环）。 */
 .market-group-head,
-.market-cell,
 .manage-card__main {
   outline: none;
 }
 
 .market-group-head:focus-visible,
-.market-cell:focus-visible,
 .manage-card__main:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
 /* 注意：本文件不在 A 段清单内，所以 .market-group-arrow（折叠箭头旋转）/
-   .market-cell / .manage-card 自带的 transition 未做 reduced-motion 降级，
+   .manage-card 自带的 transition 未做 reduced-motion 降级，
    按「照清单做、不自行扩范围」的约定留待下一轮。 */
 </style>

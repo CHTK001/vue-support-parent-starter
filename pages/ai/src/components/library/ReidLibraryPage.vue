@@ -18,8 +18,19 @@
     <PageHeader v-if="!embedded" title="重识别库">
       <template #actions>
         <div class="lib-tools">
+          <!-- 隐私显示开关（口径同人脸底库：默认关闭 = 全部不预览；人员照片同属敏感个人信息） -->
+          <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
+            class="lib-privacy-switch">
+            <template #active><el-icon><View /></el-icon></template>
+            <template #inactive><el-icon><Hide /></el-icon></template>
+          </el-switch>
+          <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
           <button type="button" class="il-btn" :disabled="loading" @click="load">
             <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
+          </button>
+          <button type="button" class="il-btn" :disabled="loading || !filtered.length"
+            title="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">
+            <el-icon class="il-ico"><Download /></el-icon><span>导出 CSV</span>
           </button>
           <button v-if="!available" type="button" class="il-btn" @click="gotoModelConfig">
             <el-icon class="il-ico"><Setting /></el-icon><span>配置模型</span>
@@ -37,8 +48,18 @@
         <template v-if="!available"> · 模型未就绪，登记入口暂不可用</template>
       </span>
       <div class="lib-tools">
+        <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
+          class="lib-privacy-switch">
+          <template #active><el-icon><View /></el-icon></template>
+          <template #inactive><el-icon><Hide /></el-icon></template>
+        </el-switch>
+        <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
         <button type="button" class="il-btn il-btn--sm" :disabled="loading" @click="load">
           <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
+        </button>
+        <button type="button" class="il-btn il-btn--sm" :disabled="loading || !filtered.length"
+          title="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">
+          <el-icon class="il-ico"><Download /></el-icon><span>导出 CSV</span>
         </button>
         <button v-if="!available" type="button" class="il-btn il-btn--sm" @click="gotoModelConfig">
           <el-icon class="il-ico"><Setting /></el-icon><span>配置模型</span>
@@ -61,29 +82,39 @@
       :description="blockedDesc"
     />
 
-    <!-- ── 统计（全库口径，不受筛选影响）────────────────── -->
-      <section class="lib-stats">
-        <div class="lib-stat">
-          <el-icon class="lib-stat-icon is-primary"><UserFilled /></el-icon>
-          <span class="lib-stat-label">已导入</span>
-          <strong class="lib-stat-value">{{ items.length }}</strong>
-        </div>
-        <div class="lib-stat">
-          <el-icon class="lib-stat-icon is-success"><Postcard /></el-icon>
-          <span class="lib-stat-label">双特征齐全</span>
-          <strong class="lib-stat-value">{{ statDual }}</strong>
-        </div>
-        <div class="lib-stat">
-          <el-icon class="lib-stat-icon is-warning"><Warning /></el-icon>
-          <span class="lib-stat-label">缺人脸特征</span>
-          <strong class="lib-stat-value">{{ statNoFace }}</strong>
-        </div>
-        <div class="lib-stat">
-          <el-icon class="lib-stat-icon is-info"><Files /></el-icon>
-          <span class="lib-stat-label">分组</span>
-          <strong class="lib-stat-value">{{ groupCount }}</strong>
-        </div>
-      </section>
+    <!--
+      统计（全库口径，不受筛选影响）。前三格可点：按对应口径筛选列表
+      （已导入 = 全部；双特征齐全 / 缺人脸特征各筛各的，再点一次取消）。
+      「分组」只是数量统计，后端列表接口没有按分组数筛选的语义，保持纯展示。
+    -->
+    <section class="lib-stats">
+      <button type="button" class="lib-stat" :class="{ 'is-active': statFilter === '' }"
+        :aria-pressed="statFilter === '' ? 'true' : 'false'" title="已导入总数 · 点击查看全部"
+        @click="statFilter = ''">
+        <el-icon class="lib-stat-icon is-primary"><UserFilled /></el-icon>
+        <span class="lib-stat-label">已导入</span>
+        <strong class="lib-stat-value">{{ items.length }}</strong>
+      </button>
+      <button type="button" class="lib-stat" :class="{ 'is-active': statFilter === 'dual' }"
+        :aria-pressed="statFilter === 'dual' ? 'true' : 'false'" title="点击只看双特征齐全的人员"
+        @click="toggleStatFilter('dual')">
+        <el-icon class="lib-stat-icon is-success"><Postcard /></el-icon>
+        <span class="lib-stat-label">双特征齐全</span>
+        <strong class="lib-stat-value">{{ statDual }}</strong>
+      </button>
+      <button type="button" class="lib-stat" :class="{ 'is-active': statFilter === 'noface' }"
+        :aria-pressed="statFilter === 'noface' ? 'true' : 'false'" title="点击只看缺人脸特征的人员"
+        @click="toggleStatFilter('noface')">
+        <el-icon class="lib-stat-icon is-warning"><Warning /></el-icon>
+        <span class="lib-stat-label">缺人脸特征</span>
+        <strong class="lib-stat-value">{{ statNoFace }}</strong>
+      </button>
+      <div class="lib-stat">
+        <el-icon class="lib-stat-icon is-info"><Files /></el-icon>
+        <span class="lib-stat-label">分组</span>
+        <strong class="lib-stat-value">{{ groupCount }}</strong>
+      </div>
+    </section>
 
       <!-- ── 导入区（与人脸底库同版式：拖放区 → 打开登记弹窗）── -->
       <section class="lib-upload">
@@ -141,8 +172,9 @@
           <figure v-for="item in filtered" :key="item.id" class="lib-cell"
             :class="{ 'is-selected': selected.has(item.id) }">
             <div class="lib-thumb">
-              <img v-if="item.thumbnail && !isThumbBroken(item.id)" :src="item.thumbnail" :alt="labelOf(item)"
-                loading="lazy" title="点击放大" @click="preview(item)" @error="markThumbBroken(item.id)" />
+              <img v-if="showFaces && item.thumbnail && !isThumbBroken(item.id)" :src="item.thumbnail"
+                :alt="labelOf(item)" loading="lazy" title="点击放大" @click="preview(item)"
+                @error="markThumbBroken(item.id)" />
               <div v-else class="rl-thumb-fallback">
                 <el-icon :size="26"><UserFilled /></el-icon>
               </div>
@@ -182,7 +214,7 @@
             <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
           </div>
           <el-empty v-else-if="!loading && filtered.length === 0" class="lib-empty"
-            :description="keyword.trim() ? '没有匹配的人员：换个关键词再试' : '还没有导入人员：点上方『登记入库』添加'" />
+            :description="(keyword.trim() || statFilter) ? '没有匹配的人员：换个关键词、或再点一次统计卡清掉筛选' : '还没有导入人员：点上方『登记入库』添加'" />
         </div>
 
         <!-- 列表 -->
@@ -192,8 +224,9 @@
             <span class="lib-check is-inline" @click.stop="toggleSelect(item)">
               <el-icon v-if="selected.has(item.id)"><Select /></el-icon>
             </span>
-            <img v-if="item.thumbnail && !isThumbBroken(item.id)" class="lib-row-thumb" :src="item.thumbnail"
-              :alt="labelOf(item)" loading="lazy" @click="preview(item)" @error="markThumbBroken(item.id)" />
+            <img v-if="showFaces && item.thumbnail && !isThumbBroken(item.id)" class="lib-row-thumb"
+              :src="item.thumbnail" :alt="labelOf(item)" loading="lazy" @click="preview(item)"
+              @error="markThumbBroken(item.id)" />
             <div v-else class="lib-row-thumb rl-thumb-fallback">
               <el-icon><UserFilled /></el-icon>
             </div>
@@ -223,7 +256,7 @@
             <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
           </div>
           <el-empty v-else-if="!loading && filtered.length === 0"
-            :description="keyword.trim() ? '没有匹配的人员' : '还没有导入人员'" />
+            :description="(keyword.trim() || statFilter) ? '没有匹配的人员' : '还没有导入人员'" />
         </div>
       </section>
 
@@ -289,15 +322,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from '@repo/core'
 import ReDialog from '@repo/ui/re-dialog'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
-  CircleCheck, Delete, Files, Grid, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
-  Upload, UploadFilled, UserFilled, Warning, ZoomIn,
+  CircleCheck, Delete, Download, Files, Grid, Hide, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
+  Upload, UploadFilled, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
@@ -360,6 +393,29 @@ const keyword = ref('')
 /** 勾选集合（按记录 ID）。 */
 const selected = ref<Set<string>>(new Set())
 
+/**
+ * 是否显示人员照片。默认 **false**：底库照片属敏感个人信息，与人脸底库同一口径
+ * （页面常在投屏/录屏演示时打开，默认不应整屏铺开照片）。开关记在 localStorage，
+ * 用户主动开一次后保持。
+ */
+const SHOW_FACES_KEY = 'reid_library_show_faces'
+const showFaces = ref<boolean>(readShowFacesPref())
+
+function readShowFacesPref(): boolean {
+  try {
+    return localStorage.getItem(SHOW_FACES_KEY) === '1'
+  } catch {
+    // 隐私模式/存储被禁用时保持默认隐藏
+    return false
+  }
+}
+
+watch(showFaces, (v) => {
+  try {
+    localStorage.setItem(SHOW_FACES_KEY, v ? '1' : '0')
+  } catch { /* 存不了也只是下次不记住，不影响本次会话 */ }
+})
+
 /** 分组状态与人脸底库同源。 */
 const { group, groupOptions, loadGroups, rememberGroups } = useLibraryGroups('reid')
 
@@ -396,11 +452,25 @@ const statNoFace = computed(() => rows.value.length - statDual.value)
 /** 分组数。 */
 const groupCount = computed(() => new Set(rows.value.map((r) => r.group || 'default')).size)
 
-/** 关键词过滤。 */
+/**
+ * 统计卡筛选：'' = 全部；'dual' = 只看双特征齐全；'noface' = 只看缺人脸特征。
+ * 点对应统计卡切换，再点一次取消（与人脸底库的统计卡筛选同一交互口径）。
+ */
+const statFilter = ref<'' | 'dual' | 'noface'>('')
+
+/** 切换统计卡筛选；点已选中的卡即取消，回到全部。 */
+function toggleStatFilter(f: 'dual' | 'noface') {
+  statFilter.value = statFilter.value === f ? '' : f
+}
+
+/** 列表过滤：先按统计卡口径，再按关键词。 */
 const filtered = computed(() => {
+  let list = rows.value
+  if (statFilter.value === 'dual') list = list.filter((r) => !!r.faceVectorId)
+  else if (statFilter.value === 'noface') list = list.filter((r) => !r.faceVectorId)
   const k = keyword.value.trim().toLowerCase()
-  if (!k) return rows.value
-  return rows.value.filter((r) => `${r.name ?? ''} ${r.faceName ?? ''} ${r.cameraId ?? ''}`.toLowerCase().includes(k))
+  if (!k) return list
+  return list.filter((r) => `${r.name ?? ''} ${r.faceName ?? ''} ${r.cameraId ?? ''}`.toLowerCase().includes(k))
 })
 
 /** 展示名。 */
@@ -473,6 +543,8 @@ function isThumbBroken(id: string): boolean {
  * 交给 viewerjs 放大，还能在同一批人员里左右浏览。</p>
  */
 function preview(item: ReidLibraryRow) {
+  // 隐私开关关闭时不放大看图（缩略图不渲染时本就点不到，这里兜底防未来新入口）
+  if (!showFaces.value) return
   if (!item.thumbnail) return
   const list = filtered.value.filter((x) => !!x.thumbnail)
   const index = Math.max(0, list.findIndex((x) => x.id === item.id))
@@ -557,6 +629,57 @@ function gotoModelConfig() {
   router.push({ name: 'SystemSettings', params: { tab: 'reid-config' } })
 }
 
+/* ── 导出 CSV：导出当前筛选（统计卡 + 关键词）后的人员清单 ────────── */
+
+/**
+ * 生成并下载 CSV：带 BOM（\uFEFF）与 CRLF，Excel 直接打开不乱码。
+ * 只导当前分组、当前筛选下看得到的条目，字段与列表展示一致（人脸特征
+ * 按 faceVectorId 判「齐全 / 缺失」，ReID 特征登记即写入，恒为已入库）。
+ */
+function exportCsv() {
+  const list = filtered.value
+  if (!list.length) {
+    message.info('当前条件下没有可导出的人员')
+    return
+  }
+  const header = ['人员标识', '展示名', '分组', '摄像头', '人脸特征', 'ReID特征', '经度', '纬度', '登记时间']
+  const lines = [header.map(csvCell).join(',')]
+  for (const r of list) {
+    lines.push([
+      csvCell(r.id),
+      csvCell(labelOf(r)),
+      csvCell(r.group || 'default'),
+      csvCell(r.cameraId || ''),
+      csvCell(r.faceVectorId ? '齐全' : '缺失'),
+      csvCell('已入库'),
+      csvCell(r.lng ?? ''),
+      csvCell(r.lat ?? ''),
+      csvCell(r.createTime || ''),
+    ].join(','))
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  const ts = new Date()
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  const stamp = `${ts.getFullYear()}${pad(ts.getMonth() + 1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`
+  // 分组名直接进文件名：清掉文件系统非法字符，避免下载名被浏览器改写
+  const safeGroup = group.value.replace(/[\\/:*?"<>|]/g, '_')
+  a.href = url
+  a.download = `重识别库_${safeGroup}_${list.length}条_${stamp}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  message.success(`已导出 ${list.length} 条`)
+}
+
+/** CSV 单元格转义：含逗号 / 引号 / 换行的值包引号，内部引号翻倍。 */
+function csvCell(v: unknown): string {
+  const s = v == null ? '' : String(v)
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
 /* ==================== 登记入库 ==================== */
 
 /** 弹窗显隐。 */
@@ -602,16 +725,39 @@ function onEnrollPicked(e: Event) {
   ;(e.target as HTMLInputElement).value = ''
 }
 
-/** 提交登记：一次写两套向量，多脸由后端拒绝。 */
+/**
+ * 提交登记：先 detect 预检（无脸 / 多脸前置拦截，口径同人脸登记弹窗与批量导入），
+ * 预检接口异常不拦截、交给后端 enroll 兜底；通过后一次写两套向量。
+ */
 async function submitEnroll() {
   const id = enrollId.value.trim()
   if (!id) {
     message.warning('请填写人员标识')
     return
   }
-  if (!enrollFile.value) {
+  const file = enrollFile.value
+  if (!file) {
     message.warning('请选择一张单人脸照片')
     return
+  }
+  // 单脸预检：后端 enroll 虽会拒绝多脸，但前置探测能给出「检出几张、怎么办」的明确提示，
+  // 避免用户以为「A 和 B 都登了」实际只进了一张
+  try {
+    const det = await apiService.detectFace(file, file.name || 'reid-enroll.png')
+    const n = Number(det?.count ?? 0)
+    if (n === 0) {
+      message.warning('未在这张照片中检测到人脸，换一张正脸清晰、无遮挡的照片再试')
+      return
+    }
+    if (n > 1) {
+      message.error(
+        `检测到 ${n} 张人脸，底库只支持单人脸登记` +
+        '（一张照片只会入库其中一张，容易录错人）。请裁剪到只含目标人脸后重试',
+      )
+      return
+    }
+  } catch {
+    // 预检失败不拦截：交给后端 enroll 判定
   }
   enrolling.value = true
   try {
@@ -620,7 +766,7 @@ async function submitEnroll() {
     if (name) meta.name = name
     const cam = enrollCamera.value.trim()
     if (cam) meta.cameraId = cam
-    await apiService.enrollReid(enrollFile.value, id, meta, enrollFile.value.name || 'reid-enroll.png', group.value)
+    await apiService.enrollReid(file, id, meta, file.name || 'reid-enroll.png', group.value)
     message.success(`已登记「${name || id}」`)
     enrollVisible.value = false
     await load()

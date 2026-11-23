@@ -14,6 +14,7 @@
     <el-menu-item
       v-else-if="collapseSingleChild && item.children?.length === 1"
       :index="item.children[0].path"
+      :data-menu-path="item.children[0].path"
       @mouseenter="prefetch(item.children[0])"
       @click="handleMenuRouter(item.children[0])"
     >
@@ -39,7 +40,7 @@
       </template>
     </el-menu-item>
     <!-- 有下级且多于1个 -->
-    <el-sub-menu v-else-if="item.children?.length" :index="item.path">
+    <el-sub-menu v-else-if="item.children?.length" :index="item.path" :data-menu-path="item.path">
       <template #title>
         <el-tooltip :content="getMenuLanguage(item.meta?.title)" :show-after="1500" placement="right">
           <div class="menu-title-wrap">
@@ -58,6 +59,7 @@
     <el-menu-item
       v-else-if="!(item.meta?.isGroup && !groupChildren(item).length)"
       :index="item.path"
+      :data-menu-path="item.path"
       @mouseenter="prefetch(item)"
       @click="handleMenuRouter(item)"
     >

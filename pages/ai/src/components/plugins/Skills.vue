@@ -92,24 +92,29 @@
                             <span class="market-group-arrow" :class="{ collapsed: collapsedGroups.has(g.cat) }">›</span>
                         </div>
                         <div v-show="!collapsedGroups.has(g.cat)" class="market-grid">
-                            <div v-for="skill in g.items" :key="skill.id" class="market-cell market-cell--clickable"
+                            <div v-for="skill in g.items" :key="skill.id" class="pm-card"
                                 role="button" tabindex="0" @click="openSkillDetail(skill)"
                                 @keydown.enter.self.prevent="openSkillDetail(skill)"
                                 @keydown.space.self.prevent="openSkillDetail(skill)">
-                                <PluginIcon :icon="skill.icon" :name="skill.name" class="market-cell-icon" />
-                                <div class="market-cell-body">
-                                    <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                                    <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                                </div>
                                 <MarketFavButton market="skills" :id="skill.id" />
-                                <el-button class="market-cell-btn" plain
-                                    :type="skill.localStatus === 'installed' ? 'success'
-                                        : skill.localStatus === 'updatable' ? 'warning' : ''"
-                                    :disabled="skill.localStatus === 'installed'"
-                                    :loading="installingFromMarket.has(skill.id)"
-                                    @click.stop="handleInstallFromMarketUrl(skill)">
-                                    {{ getMarketButtonLabel(skill) }}
-                                </el-button>
+                                <div class="pm-card-top">
+                                    <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
+                                    <div class="pm-card-meta">
+                                        <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
+                                    </div>
+                                </div>
+                                <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                <div class="pm-card-foot" @click.stop>
+                                    <el-button size="small" plain
+                                        :type="skill.localStatus === 'installed' ? 'success'
+                                            : skill.localStatus === 'updatable' ? 'warning' : ''"
+                                        :disabled="skill.localStatus === 'installed'"
+                                        :loading="installingFromMarket.has(skill.id)"
+                                        @click.stop="handleInstallFromMarketUrl(skill)">
+                                        {{ getMarketButtonLabel(skill) }}
+                                    </el-button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -143,25 +148,30 @@
                             </div>
                             <div class="market-grid">
                                 <div v-for="skill in marketSearchResults" :key="'msr-'+skill.id"
-                                    class="market-cell market-cell--clickable" role="button" tabindex="0"
+                                    class="pm-card" role="button" tabindex="0"
                                     @click="openSkillDetail(skill)"
                                     @keydown.enter.self.prevent="openSkillDetail(skill)"
                                     @keydown.space.self.prevent="openSkillDetail(skill)">
-                                    <PluginIcon :icon="skill.icon" :name="skill.name" class="market-cell-icon" />
-                                    <div class="market-cell-body">
-                                        <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                                        <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                    <div class="pm-card-top">
+                                        <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
+                                        <div class="pm-card-meta">
+                                            <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                            <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
+                                        </div>
                                     </div>
-                                    <el-button class="market-cell-btn" plain
-                                        :type="skill.localStatus === 'installed' ? 'success'
-                                            : skill.localStatus === 'updatable' ? 'warning' : ''"
-                                        :disabled="skill.localStatus === 'installed'"
-                                        :loading="!!marketSearchLocalMap[skill.id]
-                                            ? installingCatalog === skill.id
-                                            : installingFromMarket.has(skill.id)"
-                                        @click.stop="handleSearchResultInstall(skill)">
-                                        {{ getMarketButtonLabel(skill) }}
-                                    </el-button>
+                                    <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                    <div class="pm-card-foot" @click.stop>
+                                        <el-button size="small" plain
+                                            :type="skill.localStatus === 'installed' ? 'success'
+                                                : skill.localStatus === 'updatable' ? 'warning' : ''"
+                                            :disabled="skill.localStatus === 'installed'"
+                                            :loading="!!marketSearchLocalMap[skill.id]
+                                                ? installingCatalog === skill.id
+                                                : installingFromMarket.has(skill.id)"
+                                            @click.stop="handleSearchResultInstall(skill)">
+                                            {{ getMarketButtonLabel(skill) }}
+                                        </el-button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -286,23 +296,28 @@
                                 <div v-if="localCatalog.length > 0" class="catalog-result-label">{{ t('plugins.skills.sourceOnline') }}</div>
                                 <div class="market-grid dialog-market-grid">
                                     <div v-for="skill in filteredMarketCatalog" :key="'o-'+skill.id"
-                                        class="market-cell market-cell--clickable" role="button" tabindex="0"
+                                        class="pm-card" role="button" tabindex="0"
                                         @click="openSkillDetail(skill)"
                                         @keydown.enter.self.prevent="openSkillDetail(skill)"
                                         @keydown.space.self.prevent="openSkillDetail(skill)">
-                                        <PluginIcon :icon="skill.icon" :name="skill.name" class="market-cell-icon" />
-                                        <div class="market-cell-body">
-                                            <div class="market-cell-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
-                                            <div class="market-cell-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        <div class="pm-card-top">
+                                            <PluginIcon :icon="skill.icon" :name="skill.name" size="md" class="pm-card-avatar" />
+                                            <div class="pm-card-meta">
+                                                <div class="pm-card-title"><template v-for="(seg, i) in splitHighlight(skill.name, marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                                <div class="pm-card-cat">{{ firstLabel(skill) }}</div>
+                                            </div>
                                         </div>
-                                        <el-button class="market-cell-btn" plain
-                                            :type="skill.localStatus === 'installed' ? 'success'
-                                                : skill.localStatus === 'updatable' ? 'warning' : 'primary'"
-                                            :disabled="skill.localStatus === 'installed'"
-                                            :loading="installingFromMarket.has(skill.id)"
-                                            @click.stop="handleInstallFromMarketUrl(skill)">
-                                            {{ getMarketButtonLabel(skill) }}
-                                        </el-button>
+                                        <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
+                                        <div class="pm-card-foot" @click.stop>
+                                            <el-button size="small" plain
+                                                :type="skill.localStatus === 'installed' ? 'success'
+                                                    : skill.localStatus === 'updatable' ? 'warning' : 'primary'"
+                                                :disabled="skill.localStatus === 'installed'"
+                                                :loading="installingFromMarket.has(skill.id)"
+                                                @click.stop="handleInstallFromMarketUrl(skill)">
+                                                {{ getMarketButtonLabel(skill) }}
+                                            </el-button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1208,8 +1223,8 @@ onMounted(async () => {
       与 highlight.js 的 foundation 主题是按「编辑器配色」设计的深浅色板，
       底色一旦跟随页面主题，代码高亮里的对比度就不再可控（浅底 + 浅色 token）。
       这里只把它交给 markdown.css 的既有规则，不自行换色。
-   3. 卡片 / 容器不加投影。.market-cell:hover 与 .install-mode-group 选中项
-      的投影属 koi 允许的第二类（悬浮反馈 / 抬起），只换色源。
+   3. 卡片 / 容器不加投影。.pm-card:hover（市场壳共享卡片）与
+      .install-mode-group 选中项的投影属 koi 允许的第二类（悬浮反馈 / 抬起），只换色源。
    4. 圆角、过渡统一取 --el-radius-* / --el-transition-duration-fast 令牌。
    ============================================================================ */
 
@@ -1486,86 +1501,6 @@ onMounted(async () => {
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
     gap: 12px;
 }
-/* 市场浏览区与安装弹窗统一用上面的等宽等高网格（旧「方案 10」瀑布流已撤） */
-.market-cell {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 9px;
-    padding: 14px;
-    border: 1px solid var(--border-subtle, #eef2f8);
-    /* 原值 var(--mp-radius-lg, 14px) —— --mp-radius-lg 只在未被引入的
-       modern-polish.css 里定义，故此前一直取兜底 14px；14 距 12px/16px
-       各 2px，技能卡片取 12px 档（与 ReCard 同档） */
-    border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
-    background: var(--bg-container, #ffffff);
-    box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.04));
-    min-width: 0;
-    transition:
-        border-color var(--el-transition-duration-fast, 0.2s) ease,
-        box-shadow var(--el-transition-duration-fast, 0.2s) ease;
-}
-/* hover 浮起：投影升一档（--shadow-md），描边转品牌色 */
-.market-cell:hover {
-    border-color: color-mix(in srgb, var(--brand-500, #3b82f6) 45%, transparent);
-    box-shadow: var(--shadow-md, 0 4px 12px rgba(15, 23, 42, 0.06));
-}
-.market-cell-icon {
-    flex: none;
-    align-self: flex-start;
-}
-.market-cell-body {
-    flex: 1;
-    min-width: 0;
-}
-.market-cell-title {
-    font-size: 13.5px;
-    font-weight: 600;
-    line-height: 1.35;
-    color: var(--el-text-color-primary);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-}
-.market-cell-desc {
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--el-text-color-secondary);
-    margin-top: 3px;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-.market-cell-btn {
-    width: 100%;
-    margin: 0;
-}
-.market-cell-btn.el-button--success.is-disabled,
-.market-cell-btn.el-button--success.is-disabled:hover,
-.market-cell-btn.el-button--success.is-disabled:focus {
-    background: var(--el-color-success-light-9);
-    color: var(--el-color-success);
-    border-color: transparent;
-}
-.market-cell-btn.el-button--success.is-disabled::before {
-    content: "\2713";
-    margin-right: 5px;
-    font-weight: 700;
-}
-.market-cell--clickable {
-    cursor: pointer;
-    outline: none;
-}
-.market-cell--clickable:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-
 /* ───── 骨架屏 ───── */
 .skel {
     flex: none;
@@ -1694,8 +1629,7 @@ onMounted(async () => {
     .catalog-item,
     .catalog-card,
     .market-group-head,
-    .market-group-arrow,
-    .market-cell {
+    .market-group-arrow {
         transition: none;
     }
     .skel {

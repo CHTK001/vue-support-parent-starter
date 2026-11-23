@@ -19,7 +19,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - Web 分支 = `createVueApp`（vue-router / pinia / axios / localStorage）；小程序分支 = `@repo/app/wechat-miniapp`（uni storage / uni.request / token / `ctx.sse`），源码在 `turbo/app/src/wechat-miniapp`。
 - 小程序上下文的出口是固定的：`storage` / `token` / `http`（只有 `request`）/ `sse`（只有 `stream` + `supported`）/ `unwrap`。**不做令牌续期**（无 refresh、无常驻定时器，401 直接清令牌回登录页）、**存储不加解密**（小程序沙箱本身隔离）；流式只能经 `ctx.sse`，业务层不得自己解析字节流或另开 `uni.request`。
 - 重载收窄：`{ platform: "wechat-miniapp" }` 字面量 → `MpAppBuilder`，其余 → `VueAppBuilder`；PC 应用保持不写 `platform`。
-- 平台差异用「接口 + 实现」表达：`turbo/app/src/platform/types.ts`（`AppPlatformAdapter`）+ `web.adapter.ts` / `wechat-miniapp.adapter.ts` + `registry.ts`（查表一行分发），入口不写 `if (platform === ...)`。新增平台 = 新增实现文件 + 注册一行。
+- 平台差异用「接口 + 实现」表达：`turbo/app/src/platform/types.ts`（`AppPlatformAdapter`）+ `web.adapter.ts` + `registry.ts`（查表一行分发），入口不写 `if (platform === ...)`。**包根只装配 web**：小程序适配器不进包根注册表（静态引入会把 uni 运行时拖进所有 Web 应用的模块图），小程序走 `@repo/app/wechat-miniapp` 专用入口 + vite alias（与 React 移到 `@repo/app/react` 同一先例），Web 侧误传 `platform: "wechat-miniapp"` 运行时指路报错。新增 Web 平台 = 新增实现文件 + 注册一行。
 - 小程序工程 `apps/vue-support-ai-miniapp-starter` 也只写 `import { createContextApp } from "@repo/app"`（与 PC 同一行）；构建期用 vite alias + tsconfig paths 把 `@repo/app` 解析到 `turbo/app/src/wechat-miniapp`，避开包根的 `virtual:uno.css` 等 Web 副作用，不新增 workspace 依赖链接。
 - 业务服务层复用 `@pages/ai/src/services/modules/*.api.ts`（只依赖 `this: ApiContext`），**不要**再建 `pages/wechat-miniapp-core`；平台差异只允许落在传输适配（`_request` / SSE）。
 - 小程序 UI 用 `wot-design-uni`，组件走 `pages.json` 的 easycom 通配符（`^wd-(.*)`）：模板里所有 `wd-*` 零 import 可用，按模板用量打包；**不要**用 `import.meta.glob` 收集全量组件（小程序编译器要求 `components` 静态可解析，glob 结果进不了 `usingComponents`）。需要严格校验某组件 props 时可单独局部 import，两者可共存。PC 用 `@repo/ui`；两端只共享设计令牌，**不要**把 `wd-*` 组件或 `@repo/ui` 组件互相搬。
@@ -45,6 +45,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **ReInputNumber** 默认 modern 布局：输入框是 `.rm-number__input`，aria-label 落在根容器上。
 - **ReTable 内置自动刷新**默认关闭（`autoRefresh` 不传 `defaultOn: true` 就不起轮询）：开关是 ReSwitch popover（`.re-switch-popover__trigger` 触发、`.re-switch-popover` 浮层），档位文案「不自动刷新 / 每 5 秒 / 每 10 秒 / 每 30 秒 / 每 1 分钟」；「已开启」徽标在浮层内，浮层关闭后读不到，验开启态要在浮层打开时读或用行为断言（不刷新页面等行数增长）。
 - **hash 路由应用内导航别用 `page.goto('#/x')`**：首次落点可能停在骨架屏、误用 history 路径会把应用拽回首页；像用户一样点侧边栏 `.el-menu-item`，失败再退 `location.hash`。
+- **pages/device 厂商接入页验收坑（2026-11-23 云曜凭据验收实证）**：设备壳 `apps/vue-support-device-starter` 的 src 只有 main.ts，真身在 `pages/device`；19092 免登录直进工作台。侧边栏菜单点击在 vendors 描述符加载出来之前不触发导航，退 `location.hash = '#/device/provider'` 可靠；`DeviceProviderView`（138KB）冷编译慢，等「新增凭据」按钮要放宽到 90s；该按钮 `:disabled="!vendors.length"`——`fetchVendors` 失败会静默置空（按钮永远禁用），重试手段是整页 reload 后再等；海康云曜平台的显示名是「海康云**耀**」（code=cloud-yao），按「云曜」文本匹配下拉项会落空。
 
 ## 提交
 

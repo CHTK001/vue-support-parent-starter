@@ -235,7 +235,7 @@
 
       <SettingsRow
         label="重启后自动继续"
-        description="服务重启时，如果有一轮「已经提问、助手还没回完」的对话，自动补发「继续」把它跑完；工作区终端也会自动输入一次「继续」"
+        description="服务重启时，如果有一轮「已经提问、助手还没回完」的对话，自动补发「继续」把它跑完"
       >
         <div class="session-config-controls">
           <el-switch
@@ -246,6 +246,22 @@
             @change="onAutoContinueChange"
           />
           <span class="session-config-state">{{ autoContinue ? '已开启' : '已关闭' }}</span>
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        label="打开时自动继续"
+        description="打开曾被打断的会话时，自动续跑未完成的回合（重发待发消息或弹「继续 / 忽略」确认条）；工作区终端打开时也会自动输入一次「继续」"
+      >
+        <div class="session-config-controls">
+          <el-switch
+            :model-value="autoContinueOnOpen"
+            :loading="saving"
+            :disabled="loading"
+            aria-label="打开会话或终端时是否自动继续未完成的回合"
+            @change="onAutoContinueOnOpenChange"
+          />
+          <span class="session-config-state">{{ autoContinueOnOpen ? '已开启' : '已关闭' }}</span>
         </div>
       </SettingsRow>
 
@@ -324,7 +340,7 @@ import { OpenAI } from '@/components/icons'
 import ModelPickerDialog from './dms/ModelPickerDialog.vue'
 import ModelRowLogo from '@/components/models/ModelRowLogo.vue'
 import { mapProviderModel, findPickedModel } from '@/components/models/modelMeta'
-import { invalidateInitialLoadTurnsCache, invalidateCollapseLastReplyCache } from '../../services/modules/message.api'
+import { invalidateInitialLoadTurnsCache, invalidateCollapseLastReplyCache, invalidateAutoContinueOnOpenCache } from '../../services/modules/message.api'
 import {
   DEFAULT_MESSAGE_HISTORY_LIMIT,
   MAX_MESSAGE_HISTORY_LIMIT,
@@ -402,6 +418,8 @@ const FIELD_RETRY_INTERVAL = 'stream_retry_interval_seconds'
 const FIELD_RETRY_BACKOFF = 'stream_retry_backoff'
 /** 重启后自动继续开关字段名 */
 const FIELD_AUTO_CONTINUE = 'auto_continue_on_restart'
+/** 打开时自动继续开关字段名 */
+const FIELD_AUTO_CONTINUE_ON_OPEN = 'auto_continue_on_open'
 
 /** 单轮执行超时默认值（秒）：与后端 SessionGlobalSettingProvider 的 600 对齐 */
 const DEFAULT_TURN_TIMEOUT = 600
@@ -638,6 +656,8 @@ const retryIntervalModel = ref(DEFAULT_RETRY_INTERVAL)
 const retryBackoff = ref(false)
 /** 重启后是否自动继续未完成的回合 */
 const autoContinue = ref(true)
+/** 打开时是否自动继续未完成的回合：打开曾被打断的会话时自动续跑，终端打开时也自动输入「继续」 */
+const autoContinueOnOpen = ref(true)
 const initialTurnsModel = ref(DEFAULT_INITIAL_TURNS)
 /** 「AI 正在思考…」占位文案（多行文本，一行一句）；空 = 用内置默认文案 */
 const thinkingPhrasesText = ref('')
@@ -800,6 +820,8 @@ const load = async () => {
     retryBackoff.value = String(backoffItem?.value ?? backoffItem?.defaultValue ?? 'false').toLowerCase() === 'true'
     const autoContinueItem = pickField(response, FIELD_AUTO_CONTINUE)
     autoContinue.value = String(autoContinueItem?.value ?? autoContinueItem?.defaultValue ?? 'true').toLowerCase() === 'true'
+    const autoContinueOnOpenItem = pickField(response, FIELD_AUTO_CONTINUE_ON_OPEN)
+    autoContinueOnOpen.value = String(autoContinueOnOpenItem?.value ?? autoContinueOnOpenItem?.defaultValue ?? 'true').toLowerCase() === 'true'
     const turnsItem = pickField(response, FIELD_INITIAL_TURNS)
     const turns = Number(turnsItem?.value ?? turnsItem?.defaultValue)
     initialTurns.value = Number.isFinite(turns) && turns >= 1
@@ -840,6 +862,7 @@ const saveOverrides = async (payload: Record<string, unknown>) => {
     // 不在这里失效的话，用户改完设置再开会话，读到的还是旧折叠值，得刷新页面才生效。
     invalidateInitialLoadTurnsCache()
     invalidateCollapseLastReplyCache()
+    invalidateAutoContinueOnOpenCache()
     await load()
   } catch (error) {
     console.error('保存 session 分组设置失败:', error)
@@ -980,6 +1003,12 @@ const onRetryBackoffChange = (value: boolean | string | number) => {
 const onAutoContinueChange = (value: boolean | string | number) => {
   autoContinue.value = value === true
   saveOverrides({ [FIELD_AUTO_CONTINUE]: autoContinue.value })
+}
+
+/** 打开时自动继续开关变更：写本人覆盖层 */
+const onAutoContinueOnOpenChange = (value: boolean | string | number) => {
+  autoContinueOnOpen.value = value === true
+  saveOverrides({ [FIELD_AUTO_CONTINUE_ON_OPEN]: autoContinueOnOpen.value })
 }
 
 onMounted(() => {
