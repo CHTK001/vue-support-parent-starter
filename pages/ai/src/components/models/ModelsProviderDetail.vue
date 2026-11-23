@@ -18,6 +18,25 @@
             <h1 class="d-band-name truncate">{{ provider?.name }}</h1>
           </div>
           <!--
+            能力标签（ReTag）：右栏顶部一眼看清「这个供应商有什么」——
+            是否支持余额、是否支持价格等，全部按真实数据动态判定，
+            不具备的维度不占位（本地推理 / 路由组只标身份，不标余额价格）。
+          -->
+          <div
+            v-if="capabilityTags.length"
+            class="d-band-tags"
+            role="list"
+            aria-label="供应商能力标签"
+          >
+            <ReTag
+              v-for="tag in capabilityTags"
+              :key="tag.label"
+              :type="tag.type"
+              role="listitem"
+              :title="tag.title"
+            >{{ tag.label }}</ReTag>
+          </div>
+          <!--
             ONNX 本地推理没有远端地址：后端写死的 ai.onnx.base-url（默认
             http://127.0.0.1:8080/v1）只是「与其它提供商同构」的占位值，对本地推理
             不起作用。把它显示成供应商地址，用户会以为模型是从这个 HTTP 地址来的 ——
@@ -865,7 +884,10 @@ import ModelTagStrip from './ModelTagStrip.vue'
 import RouterGroupPanel from './RouterGroupPanel.vue'
 import RouterGroupLiveView from './RouterGroupLiveView.vue'
 import ProviderCreditPanel from './ProviderCreditPanel.vue'
+import ReTag from '@/components/ui/ReTag.vue'
+import { modelPriceOf } from './model.utils'
 import {
+  isKeylessChannelProvider,
   LOCAL_PROVIDER_IDS, MODEL_SUBTYPE_LABELS, MODEL_SUBTYPE_OPTIONS,
   MODEL_TYPE_ICON, MODEL_TYPE_KIND, MODEL_TYPE_OPTIONS,
 } from './model.constants'
@@ -1301,6 +1323,66 @@ const ROUTER_GROUP_PLATFORM = 'router-group'
 const isLocalProvider = computed(() => {
   const id = String(props.provider?.id ?? props.provider?.provider_id ?? '').toLowerCase()
   return LOCAL_PROVIDER_IDS.has(id)
+})
+
+/**
+ * 是否配置了上游地址（余额 / 价格同步的共同前提，与 showCreditPanel 同口径）。
+ */
+const hasCreditUpstream = computed(
+  () => !!String(props.provider?.apiUrl || '').trim()
+    || !!String(props.provider?.extra?.credit_url || '').trim(),
+)
+
+/** 免登录渠道：内置 keyless 渠道（DuckDuckGo 等）或 FreeChannel 聚合渠道 */
+const isKeyless = computed(() => {
+  if (isKeylessChannelProvider(props.provider)) return true
+  const raw = String(props.provider?.rawPlatform || props.provider?.platform || '').toLowerCase()
+  return raw === 'free-channel' || raw === 'free'
+})
+
+/**
+ * 供应商能力标签（右栏顶部 ReTag）。
+ *
+ * <p>回答「这个供应商有什么」：是否支持余额、是否支持价格，外加身份类标签
+ * （免登录 / 本地推理 / 路由组）。全部按真实数据动态判定，不具备的维度不占位：</p>
+ * <ul>
+ *   <li>余额：配了余额密钥（extra.credit_key）且有上游地址 → 「支持余额」；
+ *       有上游但没配密钥 → 「余额未配置」（与底部 credit-missing-hint 同口径，
+ *       只是挪到顶部当标签看，不提供点击入口）；</li>
+ *   <li>价格：任一模型同步到价格（price_*_per_musd）→ 「支持价格」；
+ *       有模型但一个价都没有 → 「价格未同步」；</li>
+ *   <li>身份：路由组 / 本地推理只标身份，不再标余额价格（概念上不存在）。</li>
+ * </ul>
+ */
+const capabilityTags = computed(() => {
+  const tags: Array<{
+    label: string
+    type: 'primary' | 'success' | 'info' | 'warning' | 'danger'
+    title: string
+  }> = []
+  if (isRouterGroup.value) {
+    tags.push({ label: '路由组', type: 'warning', title: '路由组供应商：成员来自模型库，按组内策略路由，无余额/价格概念' })
+    return tags
+  }
+  if (isOnnx.value || isLocalProvider.value) {
+    tags.push({ label: '本地推理', type: 'info', title: '本地模型：不走远端 API，无余额/价格概念' })
+    return tags
+  }
+  if (hasCreditKey.value && hasCreditUpstream.value) {
+    tags.push({ label: '支持余额', type: 'success', title: '已配置余额密钥，可查询余额与用量' })
+  } else if (hasCreditUpstream.value) {
+    tags.push({ label: '余额未配置', type: 'info', title: '有上游地址但未配置余额密钥（extra.credit_key），暂不能查询余额' })
+  }
+  const priceCount = props.models.filter((m) => modelPriceOf(m).known).length
+  if (priceCount > 0) {
+    tags.push({ label: '支持价格', type: 'primary', title: `已同步 ${priceCount} 个模型的价格` })
+  } else if (props.models.length > 0) {
+    tags.push({ label: '价格未同步', type: 'info', title: '模型尚未同步到价格，可点「同步」补齐' })
+  }
+  if (isKeyless.value) {
+    tags.push({ label: '免登录', type: 'warning', title: '免登录渠道：无需 API 地址与 Key，模型目录由后端内置' })
+  }
+  return tags
 })
 
 /**
@@ -2870,6 +2952,14 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 .d-band-limits .d-band-url-text {
   font-family: inherit;
   cursor: help;
+}
+/* 能力标签行：名称下方、与地址/限制摘要同一列；放得下一行，放不下自动换行 */
+.d-band-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
 }
 .d-band-actions {
   display: flex;
