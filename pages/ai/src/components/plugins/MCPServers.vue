@@ -194,7 +194,7 @@
               </div>
             </div>
             <div class="manage-card__actions">
-              <el-switch :model-value="s.enabled" @update:model-value="(v) => handleToggle(s, !!v)" />
+              <el-switch :model-value="s.enabled" @update:model-value="(v: string | number | boolean) => handleToggle(s, !!v)" />
               <LTooltip :content="t('plugins.mcp.testConnection')" placement="top">
                 <el-button link :loading="testingId === s.mcp_server_id"
                   @click="handleTest(s)"><el-icon><WifiTetheringOutlined /></el-icon></el-button>
@@ -240,7 +240,7 @@
             <div class="source-item__desc">{{ t('plugins.mcp.sourceOnlineDesc') }}</div>
           </div>
           <el-switch :model-value="sourceState[o.key]"
-            @update:model-value="(v) => (sourceState[o.key] = !!v)" />
+            @update:model-value="(v: string | number | boolean) => (sourceState[o.key] = !!v)" />
         </div>
       </div>
       <template #footer>
