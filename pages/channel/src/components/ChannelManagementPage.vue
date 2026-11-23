@@ -1800,7 +1800,7 @@ function chatProbeErrorText(e: unknown): string {
   if (err?.code === 'ECONNABORTED' || /timed? ?out|timeout|超时/i.test(raw)) {
     return `上游超时：网关长时间未返回回答 —— ${raw}`
   }
-  if (/network|failed to fetch|econnrefused|socket|connection/i.test(raw)) {
+  if (/network|failed to fetch|connect|econnrefused|socket|连接|网络/i.test(raw)) {
     return `网络错误：连不上上游或后端代理 —— ${raw}`
   }
   return raw
