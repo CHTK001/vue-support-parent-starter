@@ -62,6 +62,8 @@ const historyLoaded = ref(false);
 // 顶栏与右下角浮窗可能同时各挂一个实例（两个独立开关），同一条新消息只允许弹一次：
 // 通知游标放模块级，两个实例的 watch 先后触发时，后者命中同一游标即跳过。
 let lastNotifiedKey: string | number | null = null;
+// 同一条消息对象的引用游标：兜底推送消息缺 id/sendTime（key 为 null）时，双实例仍不重复弹。
+let lastNotifiedRef: unknown = null;
 function stationMessageKey(msg: {
   id?: number | string;
   sendTime?: string;
@@ -83,12 +85,14 @@ watch(
     if (!initialized) {
       initialized = true;
       lastNotifiedKey = key;
+      lastNotifiedRef = msg;
       return;
     }
-    if (key !== null && key === lastNotifiedKey) {
+    if ((key !== null && key === lastNotifiedKey) || msg === lastNotifiedRef) {
       return;
     }
     lastNotifiedKey = key;
+    lastNotifiedRef = msg;
     ElNotification({
       title: msg.subject || "站内消息",
       message: msg.content || "",
