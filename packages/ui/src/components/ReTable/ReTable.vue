@@ -847,6 +847,8 @@ const paginationCfg = computed(() => {
     modePersist: g?.modePersist ?? props.paginationModePersist,
     autoReload: g?.autoReload ?? props.autoReload,
     remember: g?.remember,
+    hideOnSinglePage: g?.hideOnSinglePage,
+    hideWhenEmpty: g?.hideWhenEmpty,
   };
 });
 
@@ -2820,6 +2822,20 @@ const totalToShow = computed<number>(() => {
   if (isRemote.value) return remoteTotal.value;
   if (props.total > 0) return props.total;
   return dataList.value?.length ?? 0;
+});
+
+/**
+ * 分页器显隐（hideWhenEmpty / hideOnSinglePage）：无数据或不超过一页时隐藏页码区。
+ *
+ * <p>只收敛页码形态 —— footer 仍按 {@code paginationCfg.enable} 渲染，
+ * 工具栏里的列设置 / 表格设置等按钮不受影响；滚动分页状态条也不走这里。</p>
+ */
+const pagerHidden = computed<boolean>(() => {
+  const cfg = paginationCfg.value;
+  if (!cfg.hideWhenEmpty && !cfg.hideOnSinglePage) return false;
+  const total = totalToShow.value;
+  if (cfg.hideWhenEmpty && total <= 0) return true;
+  return !!cfg.hideOnSinglePage && total <= currentPageSize.value;
 });
 
 /** 表格外观设置：受控（v-model:settings），并写入 props.settings 响应 */
@@ -7737,7 +7753,7 @@ const iconSelect = Select;
         <div v-if="$slots['pagination-extra']" class="re-table__pagination-extra">
           <slot name="pagination-extra" />
         </div>
-        <div v-if="paginationCfg.enable && !isScrollPaging" class="re-table__pagination">
+        <div v-if="paginationCfg.enable && !isScrollPaging && !pagerHidden" class="re-table__pagination">
           <RePagination
             layout="modern"
             :total="totalToShow"

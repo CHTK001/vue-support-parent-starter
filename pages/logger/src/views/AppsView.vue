@@ -19,7 +19,8 @@ const OFFLINE_AFTER_MS = 5 * 60 * 1000;
 
 const rows = ref<LoggerAppInfo[]>([]);
 const loading = ref(false);
-const keyword = ref("");
+/** ReTable 内置搜索的过滤值；本地数据模式表格不自动过滤，由页面 watch 后自行计算 */
+const searchModel = ref<Record<string, unknown>>({});
 
 const columns: ReTableColumn[] = [
   { prop: "app", label: "应用", minWidth: 200 },
@@ -30,7 +31,7 @@ const columns: ReTableColumn[] = [
 ];
 
 const filteredRows = computed<LoggerAppInfo[]>(() => {
-  const kw = keyword.value.trim().toLowerCase();
+  const kw = String(searchModel.value.keyword ?? "").trim().toLowerCase();
   if (!kw) return rows.value;
   return rows.value.filter((row) => `${row.app ?? ""}\n${row.instance ?? ""}`.toLowerCase().includes(kw));
 });
@@ -74,34 +75,38 @@ onMounted(load);
 <template>
   <div class="apps-view logger-scope">
     <div class="logger-card apps-toolbar">
-      <el-input v-model="keyword" clearable placeholder="过滤应用 / 实例" style="width: 240px" />
       <div class="apps-summary">
         <span>实例 {{ rows.length }}</span>
         <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
         <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
-    <div class="logger-card">
-      <ReTable :columns="columns" :data="filteredRows">
-        <template #col-app="{ row }">
-          <span class="app-cell">
-            <el-link type="primary" :underline="false" class="app-link" @click="drillToSearch(row)">
-              {{ row.app || "-" }}
-            </el-link>
-            <el-tag v-if="Number(row.errorCount) > 0" type="danger" size="small" effect="light">异常</el-tag>
-          </span>
-        </template>
-        <template #col-instance="{ row }">
-          <span :class="{ 'is-offline': isOffline(row) }">{{ row.instance || "-" }}</span>
-        </template>
-        <template #col-lastSeen="{ row }">
-          <span :class="{ 'is-offline': isOffline(row) }">{{ relativeTime(row.lastSeen) }}</span>
-        </template>
-        <template #col-errorCount="{ row }">
-          <span class="error-count" :class="{ 'is-error': Number(row.errorCount) > 0 }">{{ row.errorCount ?? 0 }}</span>
-        </template>
-      </ReTable>
-    </div>
+    <ReTable
+      v-model:search-model="searchModel"
+      :columns="columns"
+      :data="filteredRows"
+      :loading="loading"
+      :search="{ filters: [{ key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' }] }"
+      :config="{ pagination: { hideOnSinglePage: true, hideWhenEmpty: true } }"
+    >
+      <template #col-app="{ row }">
+        <span class="app-cell">
+          <el-link type="primary" :underline="false" class="app-link" @click="drillToSearch(row)">
+            {{ row.app || "-" }}
+          </el-link>
+          <el-tag v-if="Number(row.errorCount) > 0" type="danger" size="small" effect="light">异常</el-tag>
+        </span>
+      </template>
+      <template #col-instance="{ row }">
+        <span :class="{ 'is-offline': isOffline(row) }">{{ row.instance || "-" }}</span>
+      </template>
+      <template #col-lastSeen="{ row }">
+        <span :class="{ 'is-offline': isOffline(row) }">{{ relativeTime(row.lastSeen) }}</span>
+      </template>
+      <template #col-errorCount="{ row }">
+        <span class="error-count" :class="{ 'is-error': Number(row.errorCount) > 0 }">{{ row.errorCount ?? 0 }}</span>
+      </template>
+    </ReTable>
   </div>
 </template>
 

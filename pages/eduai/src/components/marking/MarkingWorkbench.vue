@@ -21,6 +21,7 @@ import { failToast } from '../../api/errorText';
 import { createPageLoader } from '../../api/pageLoader';
 import { routeUrl } from '../../utils/routeUrl';
 import type {
+  BatchMarkingResult,
   EduStudent,
   MarkingProgressVO,
   MarkingResultVO,
@@ -201,7 +202,14 @@ const batchFinish = async () => {
     const results = await eduaiApi.batchFinishMarking(ids);
     const ok = results.filter((r) => r.success).length;
     const fail = results.length - ok;
-    message.success(`批量完成 ${ok} 个任务${fail ? `，${fail} 个失败` : ''}`);
+    if (fail) {
+      // 逐条失败原因必须让老师看到：哪个任务、为什么（还在阅卷中 / 有失败题 / 未识别学生…），
+      // 只报个数老师只能逐个任务试错
+      showBatchResult('批量完成', results);
+      message.warning(`批量完成 ${ok} 个任务，${fail} 个失败，原因见结果列表`);
+    } else {
+      message.success(`批量完成 ${ok} 个任务`);
+    }
     selectedTasks.value = [];
     void markingTaskTableRef.value?.reload();
   } catch (e) {
@@ -226,7 +234,12 @@ const batchUnfinish = async () => {
     const results = await eduaiApi.batchUnfinishMarking(ids);
     const ok = results.filter((r) => r.success).length;
     const fail = results.length - ok;
-    message.success(`批量撤销 ${ok} 个任务${fail ? `，${fail} 个失败` : ''}`);
+    if (fail) {
+      showBatchResult('批量撤销', results);
+      message.warning(`批量撤销 ${ok} 个任务，${fail} 个失败，原因见结果列表`);
+    } else {
+      message.success(`批量撤销 ${ok} 个任务`);
+    }
     selectedTasks.value = [];
     void markingTaskTableRef.value?.reload();
   } catch (e) {
@@ -236,10 +249,48 @@ const batchUnfinish = async () => {
   }
 };
 
-/** 导出成绩单 CSV：当前页已加载的任务 + 总分快照（缺失的按任务补齐一次结果） */
+/** 批量操作逐条结果弹窗：成功/失败与后端原因逐条列出 */
+const batchResultDialog = ref<{ visible: boolean; title: string; results: BatchMarkingResult[] }>({
+  visible: false,
+  title: '',
+  results: [],
+});
+const showBatchResult = (title: string, results: BatchMarkingResult[]) => {
+  batchResultDialog.value = { visible: true, title, results: [...results] };
+};
+
+/** 导出成绩单 CSV：当前筛选下的全部任务（分页拉全量，不再只导已加载页）+ 总分快照 */
 const exportingScore = ref(false);
+
+/** 拉取当前筛选条件下的全部阅卷任务：分页端点循环取全量；旧后端回落列表端点 */
+const fetchAllMarkingTasks = async (): Promise<TeacherMarkingTask[]> => {
+  const keyword = keywordFilter.value.trim() || undefined;
+  if (!markingTasksPagedSupported) {
+    const all = (await eduaiApi.teacherMarkingTasks(100)) as TeacherMarkingTask[];
+    const kw = String(keyword ?? '').toLowerCase();
+    if (!kw) return all;
+    return all.filter(
+      (t) =>
+        String(t.markingTaskTaskId || '').toLowerCase().includes(kw) ||
+        String(t.markingTaskStudentId || '').toLowerCase().includes(kw),
+    );
+  }
+  const pageSize = 200;
+  const fetchPage = (pageNum: number) =>
+    eduaiApi.pageTeacherMarkingTasks({ pageNum, pageSize, teacherFinished: finishFilter.value, keyword });
+  const first = await fetchPage(1);
+  const rows = [...((first.data ?? first.records ?? []) as TeacherMarkingTask[])];
+  const total = Number(first.total ?? rows.length);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  for (let p = 2; p <= totalPages; p++) {
+    const res = await fetchPage(p);
+    rows.push(...((res.data ?? res.records ?? []) as TeacherMarkingTask[]));
+  }
+  return rows;
+};
+
 const exportScoreCsv = async () => {
-  const rows = tasks.value ?? [];
+  const rows = await fetchAllMarkingTasks();
   if (!rows.length) {
     message.warning('当前没有可导出的阅卷记录');
     return;
@@ -610,6 +661,10 @@ const openDistribution = async () => {
   let excluded = 0;
   try {
     const all = (await eduaiApi.teacherMarkingTasks(100)) as TeacherMarkingTask[];
+    // 列表端点一次最多取 100 份：记录更多时分布只是样本，必须说明，不能装作全量
+    if (all.length >= 100) {
+      message.warning('阅卷记录较多，本次分布仅统计前 100 份');
+    }
     const finished = all.filter((t) => Number(t.markingTaskStatus) === 2 && t.markingTaskTaskId);
     const buckets = [0, 0, 0, 0, 0];
     const barNames: string[] = [];
@@ -978,6 +1033,22 @@ onUnmounted(() => {
         </div>
       </div>
     </ReDialog>
+
+    <!-- 批量完成/撤销逐条结果：失败任务与后端原因逐条列出，老师不用逐个任务试错 -->
+    <ReDialog v-model="batchResultDialog.visible" :title="`${batchResultDialog.title}结果`" width="560">
+      <div class="mw-batch-result">
+        <div v-for="r in batchResultDialog.results" :key="r.taskId" class="mw-batch-result__row">
+          <el-tag size="small" :type="r.success ? 'success' : 'danger'">{{ r.success ? '成功' : '失败' }}</el-tag>
+          <span class="mw-batch-result__id" :title="r.taskId">{{ r.taskId }}</span>
+          <span class="mw-batch-result__msg" :class="{ 'is-ok': r.success }">
+            {{ r.message || (r.success ? '操作成功' : '操作失败') }}
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="batchResultDialog.visible = false">知道了</el-button>
+      </template>
+    </ReDialog>
   </div>
 </template>
 
@@ -1079,5 +1150,37 @@ onUnmounted(() => {
 }
 .mw-spacer {
   flex: 1;
+}
+/* 批量操作逐条结果弹窗 */
+.mw-batch-result {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mw-batch-result__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+}
+.mw-batch-result__id {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+  flex-shrink: 0;
+  max-width: 40%;
+}
+.mw-batch-result__msg {
+  font-size: 12px;
+  color: var(--el-color-danger);
+  line-height: 1.5;
+}
+.mw-batch-result__msg.is-ok {
+  color: var(--el-text-color-secondary);
 }
 </style>

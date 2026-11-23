@@ -1,0 +1,183 @@
+/**
+ * 数据中台管理接口。
+ *
+ * 端点由 spring-support-datalake-starter 提供（`/v2/datalake/**`），走宿主统一
+ * 接口鉴权（Bearer accessToken，无免鉴权白名单）。仅当宿主 datalake.enabled=true
+ * 时控制器才装配；未启用时端点整体 404，调用方据 DatalakeError.status === 404
+ * 呈现「数据中台未启用」空态。
+ *
+ * 路径为相对路径：dev 由 vite 的 `/v2` 代理转发到后端，生产同源直出，
+ * 与 @pages/logger 的 `/v2/logger` 同款接法。
+ *
+ * 响应会经过统一 ReturnResult 信封，这里在传输层剥壳后返回业务数据。
+ */
+import { getRouter } from "@repo/core";
+import { clearAllAuthData, getAccessToken } from "@repo/utils";
+import type {
+  DatalakePipeline,
+  DatalakePipelineDetail,
+  DatalakeSink,
+  DatalakeStats,
+  DatalakeSubscriber,
+} from "../types/datalake";
+
+/** 数据中台接口基址 */
+const BASE = "/v2/datalake";
+
+/** 数据中台接口错误，携带 HTTP 状态供页面区分「未启用(404)」与业务失败 */
+export class DatalakeError extends Error {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "DatalakeError";
+    this.status = status;
+  }
+}
+
+/** 统一请求头：登录态交给框架，不在这里维护第二份令牌 */
+function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getAccessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+/** 令牌失效时清态并回登录页，语义与宿主传输层一致 */
+function handleSessionExpired(): void {
+  const loginPath = "/login";
+  const router = getRouter();
+  clearAllAuthData();
+  if (router.currentRoute.value.path !== loginPath) {
+    void router.replace(loginPath);
+  }
+}
+
+/**
+ * 把非 2xx 响应转成可展示的错误。
+ *
+ * 后端参数/状态类错误返回 400 + `{error: "..."}`（见 DatalakeManageController）。
+ *
+ * @param response 响应
+ * @return 错误对象
+ */
+async function toError(response: Response): Promise<DatalakeError> {
+  const payload = (await response.json().catch(() => null)) as
+    | { msg?: string; message?: string; error?: string }
+    | null;
+  const message = payload?.msg || payload?.message || payload?.error || `请求失败（HTTP ${response.status}）`;
+  return new DatalakeError(message, response.status);
+}
+
+/** 统一响应信封（后端 ResponseAdvice 会把原始返回值再包一层） */
+interface Envelope {
+  code?: string | number;
+  msg?: string;
+  message?: string;
+  data?: unknown;
+  ok?: boolean;
+  success?: boolean;
+}
+
+/** 成功业务码 */
+const SUCCESS_CODES: unknown[] = ["00000", "200", 0, "0"];
+
+/**
+ * 剥掉统一响应信封，返回业务数据。
+ *
+ * 后端控制器虽然直接返回 List/Map，但 ResponseAdvice 会统一包成
+ * `{code,msg,data,ok,success}`；前端不能假设拿到的是原始数组。
+ *
+ * @param value 响应体
+ * @return 业务数据
+ */
+function unwrap(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const env = value as Envelope;
+  const enveloped = env.code !== undefined || env.ok !== undefined || env.success !== undefined;
+  if (!enveloped) {
+    return value;
+  }
+  if (env.ok === false || env.success === false) {
+    throw new DatalakeError(env.msg || env.message || "请求失败");
+  }
+  if (env.code !== undefined && !SUCCESS_CODES.includes(env.code)) {
+    throw new DatalakeError(env.msg || env.message || "请求失败");
+  }
+  return env.data;
+}
+
+/**
+ * 发送 JSON 请求（GET/POST/DELETE 统一入口），复用信封剥壳与错误处理。
+ *
+ * @param method HTTP 方法
+ * @param path   相对路径（不含 BASE）
+ * @param body   请求体（序列化为 JSON；GET/DELETE 不传）
+ * @return 业务数据
+ */
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers = authHeaders();
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  let response: Response;
+  try {
+    response = await fetch(BASE + path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new DatalakeError("无法连接后端服务，请确认已启动");
+  }
+  if (response.status === 401) {
+    handleSessionExpired();
+    throw new DatalakeError("请先登录", 401);
+  }
+  if (!response.ok) {
+    throw await toError(response);
+  }
+  return unwrap(await response.json()) as T;
+}
+
+/** 全部管线（含 DSL 原文、审计时间与运行计数），按 id 升序 */
+export const listPipelines = () => request<DatalakePipeline[]>("GET", "/pipelines");
+
+/**
+ * 单条管线详情。
+ *
+ * @param id 管线标识
+ */
+export const getPipeline = (id: string) =>
+  request<DatalakePipelineDetail>("GET", `/pipelines/${encodeURIComponent(id)}`);
+
+/**
+ * 新建或更新管线：后端保存前会校验 DSL 可解析，失败返回 400 + 原因。
+ *
+ * @param id  管线唯一标识
+ * @param dsl 管线 DSL 原文（JSON 字符串）
+ */
+export const savePipeline = (id: string, dsl: string) =>
+  request<{ id: string }>("POST", "/pipelines", { id, dsl });
+
+/**
+ * 删除管线（后端同步清除数据库行与引擎编译缓存）。
+ *
+ * @param id 管线标识
+ */
+export const deletePipeline = (id: string) =>
+  request<{ id: string; deleted: boolean }>("DELETE", `/pipelines/${encodeURIComponent(id)}`);
+
+/** 运行统计快照（总吞吐、管线/订阅器/Sink 数量与单管线计数） */
+export const getStats = () => request<DatalakeStats>("GET", "/stats");
+
+/** 已登记订阅器清单 */
+export const listSubscribers = () => request<DatalakeSubscriber[]>("GET", "/subscribers");
+
+/** 已注册 Sink 清单（类型 + 是否带数据源） */
+export const listSinks = () => request<DatalakeSink[]>("GET", "/sinks");

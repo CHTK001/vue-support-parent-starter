@@ -623,14 +623,29 @@ const scrollToRow = async (id: number | null) => {
   rows?.[index]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 };
 
+/**
+ * 老师分是否相对原值发生变化。
+ *
+ * <p>空值（尚未给分）与 0 分是两种状态：判分失败行的老师分初始为空，
+ * 老师补 0 分也必须被识别为有改动，否则该行失败标记永远清不掉。</p>
+ */
+const scoreChanged = (row: any): boolean => {
+  const cur = row.editScore;
+  const orig = row.origScore;
+  const curEmpty = cur === '' || cur === null || cur === undefined;
+  const origEmpty = orig === '' || orig === null || orig === undefined;
+  if (curEmpty || origEmpty) return curEmpty !== origEmpty;
+  return Number(cur) !== Number(orig);
+};
+
 const onScoreChange = (row: any) => {
-  row.dirty = Number(row.editScore ?? 0) !== Number(row.origScore ?? 0)
+  row.dirty = scoreChanged(row)
     || String(row.editComment ?? '').trim() !== String(row.origComment ?? '').trim();
   dirty.value = questions.value.some((q) => q.dirty);
 };
 
 const onCommentChange = (row: any) => {
-  row.dirty = Number(row.editScore ?? 0) !== Number(row.origScore ?? 0)
+  row.dirty = scoreChanged(row)
     || String(row.editComment ?? '').trim() !== String(row.origComment ?? '').trim();
   dirty.value = questions.value.some((q) => q.dirty);
 };
@@ -932,7 +947,11 @@ const load = async (taskId: string, external: Promise<Record<string, any>> | nul
     }
     structure.value = data;
     questions.value = (data?.questions || []).map((q: any) => {
-      const initial = Number(q.teacherScore ?? q.score ?? 0);
+      // 判分失败行得分未知（teacherScore/score 均为 NULL）：老师分留空，
+      // 让「给 0 分」也是一次真实输入——若初始化成 0，老师给 0 分时值不变、
+      // 永远不会产生 dirty，该行的失败标记就清不掉。
+      const failed = Number(q.status) === 3;
+      const initial = failed ? undefined : Number(q.teacherScore ?? q.score ?? 0);
       // 老师评语只取真实老师已填写的值；AI 评语留在「AI 评语」列，不回落成老师评语。
       // 老师未填写时保持空白（表格显示 —），由真实老师来填。
       const initialComment = String(q.teacherComment ?? '');
@@ -979,6 +998,18 @@ watch(page, async (p) => {
  */
 const save = async (silent = false): Promise<boolean> => {
   if (!props.taskId) return false;
+  // 判分失败行必须给出明确分数（含 0 分）才能清除失败标记：
+  // 空着提交会被按 0 分静默落库，老师却以为还没给分。
+  const unscoredFailed = questions.value.find(
+    (q) => q.dirty && Number(q.status) === 3
+      && (q.editScore === '' || q.editScore === null || q.editScore === undefined),
+  );
+  if (unscoredFailed) {
+    // silent 只豁免「没有改动」的提示；失败题没给分是会阻塞保存/完成的硬问题，
+    // 静默模式（完成前自动保存）也必须让老师看到原因，否则点完成像「没反应」。
+    message.warning(`第 ${unscoredFailed.no || '?'} 题判分失败，请先给分（可为 0 分）再保存`);
+    return false;
+  }
   const adjustments = questions.value
     .filter((q) => {
       if (!q.dirty) return false;

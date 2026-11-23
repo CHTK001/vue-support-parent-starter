@@ -352,6 +352,9 @@ const TASK_LABEL: Record<string, string> = {
   video_generation: '文生视频',
 }
 
+/** 现有供应商加载 promise：粘贴/选文件可能早于接口返回，默认勾选前先等它落定（判重项默认不勾选） */
+let existingReady: Promise<void> = Promise.resolve()
+
 const open = () => {
   entries.value = []
   checked.value = {}
@@ -366,7 +369,7 @@ const open = () => {
   cancelRequested.value = false
   dupStrategy.value = 'skip'
   visible.value = true
-  loadExisting()
+  existingReady = loadExisting()
 }
 defineExpose({ open })
 
@@ -509,7 +512,7 @@ const handleConfigText = (text: string, name: string) => {
 }
 
 /** 解析结果落地：初始化勾选（跳过项、同地址项默认不选）与模型明细勾选 */
-const applyParsed = (parsed: ImportEntry[], name: string) => {
+const applyParsed = async (parsed: ImportEntry[], name: string) => {
   entries.value = parsed
   fileName.value = name
   checked.value = {}
@@ -517,6 +520,8 @@ const applyParsed = (parsed: ImportEntry[], name: string) => {
   expanded.value = {}
   report.value = []
   parseError.value = parsed.length ? '' : '没有从文件中解析出供应商配置'
+  // 粘贴/拖入可能发生在「现有供应商」接口返回之前，先等判重底表就绪再定默认勾选
+  await existingReady
   for (const e of parsed) {
     if (e.skip) continue
     // 判重项默认不勾选：是否导入同地址项由用户显式选择（配合「同地址处理」策略）

@@ -23,7 +23,7 @@ import {
 import type { PluginOption } from 'vite'
 
 const APP_NAME = 'vue-support-ai-starter'
-const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '../..')
+const WORKSPACE_ROOT = path.resolve("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", '../..')
 
 /**
  * 第一方豁免标记（与 packages/utils/src/http.ts 的 FIRST_PARTY_MARKER 保持一致）。
@@ -122,7 +122,7 @@ redirectEsbuildTempOnWindows()
  *    短路，直接回显裸名，别名会退化成 self-alias（等于没改），故障照旧。
  *    改用子路径 `events/events.js` 绕开内置短路（该包无 exports 字段，子路径可解析）。
  */
-const EVENTS_POLYFILL = createRequire(path.join(import.meta.dirname, 'package.json')).resolve('events/events.js')
+const EVENTS_POLYFILL = createRequire(path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'package.json')).resolve('events/events.js')
 const SHARED_PUBLIC_DIR = path.join(WORKSPACE_ROOT, 'public')
 // 后端地址。
 //
@@ -138,7 +138,7 @@ const AI_API_TARGET = process.env.AI_API_TARGET ?? 'http://127.0.0.1:8787'
 /** 精确映射：框架 createApp 约定按这些 URL 拉取配置与 wasm 产物 */
 const EXACT_ASSETS: Record<string, string> = {
   '/app.example.yaml': path.join(WORKSPACE_ROOT, 'app.example.yaml'),
-  [`/apps/${APP_NAME}/app.yaml`]: path.join(import.meta.dirname, 'app.yaml'),
+  [`/apps/${APP_NAME}/app.yaml`]: path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'app.yaml'),
   // 首屏 loader（共享 index.html 模板里两个 <script> 指向它们）：本应用 publicDir
   // 是自己的 public，不挂共享 public，缺了就是两条 404 且首屏失去防白屏遮罩。
   '/loader.js': path.join(SHARED_PUBLIC_DIR, 'loader.js'),
@@ -274,13 +274,13 @@ function frameworkSharedAssets(): PluginOption {
     closeBundle() {
       for (const [url, source] of Object.entries(EXACT_ASSETS)) {
         if (!fs.existsSync(source)) continue
-        const dest = path.join(import.meta.dirname, 'dist', url)
+        const dest = path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'dist', url)
         fs.mkdirSync(path.dirname(dest), { recursive: true })
         fs.copyFileSync(source, dest)
       }
       for (const [prefix, dir] of PREFIX_ASSETS) {
         if (!fs.existsSync(dir)) continue
-        const destDir = path.join(import.meta.dirname, 'dist', prefix)
+        const destDir = path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'dist', prefix)
         fs.mkdirSync(destDir, { recursive: true })
         for (const entry of fs.readdirSync(dir)) {
           const source = path.join(dir, entry)
@@ -306,7 +306,7 @@ function frameworkSharedAssets(): PluginOption {
  */
 function appIndexHtml(): PluginOption {
   const templatePath = path.join(WORKSPACE_ROOT, 'turbo/template/index.html')
-  const tmpPath = path.join(import.meta.dirname, 'index.html')
+  const tmpPath = path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'index.html')
   const title = 'AI 控制台'
   /** 共享模板默认入口是 /src/main.ts，本应用真实入口为 /src/main.js */
   const loadHtml = (): string => {
@@ -383,7 +383,7 @@ function webChatScripts(): PluginOption {
     },
     closeBundle() {
       if (!fs.existsSync(webChatDir)) return
-      const destDir = path.join(import.meta.dirname, 'dist', 'web-chat')
+      const destDir = path.join("D:/ch/project/vue-support-parent-starter/apps/vue-support-ai-starter", 'dist', 'web-chat')
       fs.mkdirSync(destDir, { recursive: true })
       for (const entry of fs.readdirSync(webChatDir)) {
         fs.cpSync(path.join(webChatDir, entry), path.join(destDir, entry), { recursive: true })
@@ -469,11 +469,7 @@ export default defineConfig({
     // 见 createVite sharedPublic 注释）：dev 启动时资产直接复制进根 public/vendor，
     // 不再写本应用 public；baseDir 锚定 vendor 子目录，与各 app 读取的 /vendor/** 一致。
     // 渲染器升级时在这里复制一次，其它 app 自动生效。
-    fileViewerRenderers({
-      inject: false,
-      preset: 'office',
-      copyAssets: { publicDir: path.join(WORKSPACE_ROOT, 'public'), baseDir: 'vendor' },
-    }) as PluginOption,
+    [] as PluginOption,
   ],
   optimizeDeps: {
     // 与 createVite 一致：ol-echarts 走默认导入 echarts，交给预打包会在

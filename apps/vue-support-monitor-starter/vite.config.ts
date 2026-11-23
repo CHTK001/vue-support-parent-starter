@@ -529,6 +529,10 @@ export default createVite({
     // OSGi 插件中心（@pages/osgi）：页面包自带视图/API/路由（分组「插件中心」+
     // 叶子 /collect/osgi），宿主只挂路由；与 collect-scheduler 同款接法。
     "@pages/osgi": "pages/osgi",
+    // 数据中台（@pages/datalake）：页面包自带视图/API/路由（分组「数据中台」+
+    // 叶子 /datalake/console），宿主只挂路由；后端 = monitor 进程内
+    // spring-support-datalake-starter（/v2/datalake/**，datalake.enabled 时装配）。
+    "@pages/datalake": "pages/datalake",
     "@pages/project": "pages/project",
     "@pages/room": "pages/room",
     "@pages/filesystem": "pages/filesystem",

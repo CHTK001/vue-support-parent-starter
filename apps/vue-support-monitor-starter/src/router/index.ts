@@ -52,6 +52,10 @@ import { createBigScreenRoutes } from "@pages/bigscreen/src/routes";
 // （/grp-plugin → /collect/osgi）。视图/API/路由同源，宿主只做一行展开
 // （与 collect-scheduler 同款接法，见 vite.config.ts 的 alias 说明）。
 import { osgiRoutes } from "@pages/osgi/src/routes";
+// 数据中台（@pages/datalake）：管线配置 CRUD + 运行统计 + 订阅器/Sink 清单，
+// 分组「数据中台」+ /datalake/console 叶子；后端接口在 monitor 自身
+// （spring-support-datalake-starter，/v2/datalake/**，datalake.enabled 时装配）。
+import { datalakeRoutes } from "@pages/datalake/src/routes";
 // 调试中心（CDP）：并进「分析管理」分组的叶子页（不再单开「运维管理」）。
 import { createCdpRoutes } from "@pages/debug/src/routes";
 // 日志中心（@pages/logger）：实时控制台 / 日志检索 / 应用实例 / 统计概览，
@@ -272,6 +276,10 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 后端接口在 monitor 自身（spring-support-osgi-starter，/osgi/**）。
   // osgiRoutes 是常量无需工厂参数；keepAlive/菜单分组由包内自带的 meta 决定。
   ...osgiRoutes,
+
+  // 数据中台：整包展开（/grp-datalake「数据中台」分组 + /datalake/console 叶子），
+  // datalakeRoutes 是常量无需工厂参数；keepAlive/菜单分组由包内自带的 meta 决定。
+  ...datalakeRoutes,
 
   // 可视化大屏展厅：/bigscreen 单页（七屏在页内目录 + 舞台切换），默认不进侧边栏。
   // 纯前端展示模块，无后端接口依赖；屏幕源码与拼装引擎都在 @pages/bigscreen 包内。

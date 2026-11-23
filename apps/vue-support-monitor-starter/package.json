@@ -25,6 +25,7 @@
     "@pages/cdp": "workspace:*",
     "@pages/channel": "workspace:*",
     "@pages/control": "workspace:*",
+    "@pages/datalake": "workspace:*",
     "@pages/datasource": "workspace:*",
     "@pages/datasource-hub": "workspace:*",
     "@pages/debug": "workspace:*",

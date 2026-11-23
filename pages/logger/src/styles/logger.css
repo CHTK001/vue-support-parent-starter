@@ -384,7 +384,8 @@ body.logger-standalone {
 /* ========== 日志检索 ========== */
 .search-view,
 .apps-view,
-.stats-view {
+.stats-view,
+.trace-view {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -392,6 +393,11 @@ body.logger-standalone {
 
 .search-table {
   min-height: 320px;
+}
+
+/* 内置搜索区里的 TraceId 输入框用等宽字体（原独立筛选卡 .trace-id-input 的口径随迁移保留） */
+.logger-mono-input .el-input__inner {
+  font-family: var(--font-mono);
 }
 
 .expand-detail {

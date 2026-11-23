@@ -186,8 +186,8 @@
     <!-- ==================== 联邦编辑弹窗 ==================== -->
     <el-dialog v-model="fedDialogVisible" :title="fedForm.id ? '编辑联邦' : '新建联邦'" width="920px" append-to-body
       destroy-on-close>
-      <el-form label-width="110px" size="default">
-        <el-form-item label="Schema 名" required>
+      <el-form ref="fedFormRef" :model="fedForm" :rules="fedRules" label-width="110px" size="default">
+        <el-form-item label="Schema 名" prop="schemaName">
           <el-input v-model="fedForm.schemaName" placeholder="联邦对外 schema 名，如 fed_core" style="width: 320px" />
         </el-form-item>
         <el-form-item label="默认 Schema">
@@ -204,7 +204,7 @@
         </el-form-item>
       </el-form>
       <div class="member-head">
-        成员库（从数据源台账选择自动带出连接参数；密码后端不回传，需手填）
+        成员库（从数据源台账选择自动带出连接参数；台账密码不回显，新成员需手填）
         <el-button size="small" type="primary" link @click="addFedMember">+ 添加成员</el-button>
       </div>
       <el-table :data="fedMembers" border size="small">
@@ -227,14 +227,16 @@
         </el-table-column>
         <el-table-column label="密码" min-width="110">
           <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
-              show-password /></template>
+              show-password placeholder="新成员/台账成员必填" /></template>
         </el-table-column>
         <el-table-column label="驱动类" min-width="170">
           <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
               placeholder="留空自动探测" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="60" fixed="right">
-          <template #default="{ $index }">
+        <el-table-column label="操作" width="100" fixed="right">
+          <template #default="{ row, $index }">
+            <el-button link type="primary" size="small" :loading="testingKey === `fed-${$index}`"
+              @click="testMemberConn('fed', row as FedMemberRow, $index)">测试</el-button>
             <el-button link type="danger" size="small" @click="fedMembers.splice($index, 1)">删</el-button>
           </template>
         </el-table-column>
@@ -248,15 +250,15 @@
     <!-- ==================== 分片规则编辑弹窗 ==================== -->
     <el-dialog v-model="ruleDialogVisible" :title="ruleForm.id ? '编辑分片规则' : '新建分片规则'" width="920px"
       append-to-body destroy-on-close>
-      <el-form label-width="110px" size="default">
-        <el-form-item label="逻辑表名" required>
+      <el-form ref="ruleFormRef" :model="ruleForm" :rules="ruleRules" label-width="110px" size="default">
+        <el-form-item label="逻辑表名" prop="logicTable">
           <el-input v-model="ruleForm.logicTable" placeholder="同时作为物理表名前缀，如 t_order" style="width: 320px" />
         </el-form-item>
-        <el-form-item label="分片列" required>
+        <el-form-item label="分片列" prop="shardingColumn">
           <el-input v-model="ruleForm.shardingColumn" placeholder="如 user_id" style="width: 320px" />
         </el-form-item>
         <el-form-item label="分片算法">
-          <el-radio-group v-model="ruleForm.algorithm">
+          <el-radio-group v-model="ruleForm.algorithm" @change="routePreviewResult = null">
             <el-radio-button value="MOD">MOD（取模）</el-radio-button>
             <el-radio-button value="INTERVAL">INTERVAL（时间范围）</el-radio-button>
           </el-radio-group>
@@ -310,18 +312,31 @@
         </el-table-column>
         <el-table-column label="密码" min-width="110">
           <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
-              show-password /></template>
+              show-password placeholder="新成员/台账成员必填" /></template>
         </el-table-column>
         <el-table-column label="驱动类" min-width="170">
           <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
               placeholder="留空自动探测" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="60" fixed="right">
-          <template #default="{ $index }">
+        <el-table-column label="操作" width="100" fixed="right">
+          <template #default="{ row, $index }">
+            <el-button link type="primary" size="small" :loading="testingKey === `rule-${$index}`"
+              @click="testMemberConn('rule', row as RuleDbRow, $index)">测试</el-button>
             <el-button link type="danger" size="small" @click="ruleDbs.splice($index, 1)">删</el-button>
           </template>
         </el-table-column>
       </el-table>
+      <div class="member-head">路由预览（按当前草稿推算示例分片值的落点，不执行 SQL）</div>
+      <div class="route-preview">
+        <el-input v-model="routePreviewValue" size="small" style="width: 220px"
+          :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23' : '示例分片值，如 1001'" />
+        <el-button size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</el-button>
+        <span v-if="routePreviewResult" class="route-preview-result">
+          物理表 <b>{{ routePreviewResult.physicalTable }}</b>
+          <template v-if="routePreviewResult.dbMember"> · 分库 <b>{{ routePreviewResult.dbMember }}</b></template>
+          <template v-if="routePreviewResult.note"> · {{ routePreviewResult.note }}</template>
+        </span>
+      </div>
       <template #footer>
         <el-button @click="ruleDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submitRule">保存并生效</el-button>
@@ -333,14 +348,15 @@
 <script setup lang="ts">
 import { computed, defineComponent, h, onMounted, reactive, ref, type PropType, type VNode } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
 import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag } from "element-plus";
 import { fetchDataSources, type DataSourceInfo } from "@pages/datasource/src/api";
 import {
   applyAddColumn, applyCreate, deleteFederation, deleteShardingRule, fetchOverview, listFederations,
   listPhysicalTables, listShardingRules, previewAddColumn, previewCreate, queryFederation, querySharding,
-  refreshFederations, refreshSharding, saveFederation, saveShardingRule,
+  refreshFederations, refreshSharding, routePreview, saveFederation, saveShardingRule, testConnection,
   type DdlStepResult, type DsCalciteFederation, type DsQueryResult, type DsRuntimeOverview,
-  type DsShardingRule, type FederationMember, type ShardingDbMember,
+  type DsShardingRule, type FederationMember, type RoutePreviewResult, type ShardingDbMember,
 } from "../api/dsHubApi";
 
 defineOptions({ name: "DsHubView" });
@@ -378,6 +394,11 @@ function fmtTime(epoch?: number | null): string {
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** 正则元字符转义（删除确认按名称精确匹配用） */
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** SQL 试跑结果表：rows 是数组的数组，按列下标转成行对象渲染 */
@@ -506,6 +527,13 @@ async function doRefresh(kind: "calcite" | "sharding") {
 const fedDialogVisible = ref(false);
 const fedEnabled = ref(true);
 const fedForm = reactive<DsCalciteFederation>({ schemaName: "", defaultSchema: "", enabled: 1, remark: "" });
+const fedFormRef = ref<FormInstance>();
+const fedRules: FormRules = {
+  schemaName: [
+    { required: true, message: "请填写联邦 Schema 名", trigger: "blur" },
+    { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, message: "仅限字母、数字、下划线，且以字母或下划线开头", trigger: "blur" },
+  ],
+};
 interface FedMemberRow extends FederationMember {
   sourceId?: number | null;
 }
@@ -536,8 +564,7 @@ function applyLedgerToFedMember(row: FedMemberRow, value: unknown) {
 }
 
 async function submitFederation() {
-  if (!fedForm.schemaName?.trim()) {
-    ElMessage.warning("请填写联邦 Schema 名");
+  if (fedFormRef.value && !(await fedFormRef.value.validate().then(() => true).catch(() => false))) {
     return;
   }
   const members = fedMembers.value.filter((m) => m.schemaName?.trim() || m.url?.trim());
@@ -576,9 +603,13 @@ async function submitFederation() {
 
 async function removeFederation(row: DsCalciteFederation) {
   try {
-    await ElMessageBox.confirm(`确认删除联邦「${row.schemaName}」？删除后立即生效且不可恢复。`, "删除联邦", {
-      type: "warning", confirmButtonText: "删除", cancelButtonText: "取消",
-    });
+    await ElMessageBox.prompt(
+      `高危操作：将删除联邦「${row.schemaName}」，立即生效且不可恢复。请输入 Schema 名「${row.schemaName}」确认：`,
+      "删除联邦", {
+        type: "warning", confirmButtonText: "确认删除", cancelButtonText: "取消",
+        inputPattern: new RegExp(`^${escapeRegExp(row.schemaName)}$`),
+        inputErrorMessage: `输入与「${row.schemaName}」不一致，未执行删除`,
+      });
   } catch {
     return; // 用户取消
   }
@@ -632,10 +663,23 @@ const ruleForm = reactive<DsShardingRule>({
   logicTable: "", shardingColumn: "", algorithm: "MOD", shardCount: 16,
   timeUnit: "MONTH", timeLower: "", timeUpper: "", enabled: 1, remark: "",
 });
+const ruleFormRef = ref<FormInstance>();
+const ruleRules: FormRules = {
+  logicTable: [
+    { required: true, message: "请填写逻辑表名", trigger: "blur" },
+    { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, message: "仅限字母、数字、下划线，且以字母或下划线开头", trigger: "blur" },
+  ],
+  shardingColumn: [{ required: true, message: "请填写分片列", trigger: "blur" }],
+};
 interface RuleDbRow extends ShardingDbMember {
   sourceId?: number | null;
 }
 const ruleDbs = ref<RuleDbRow[]>([]);
+
+// 路由预览（按当前草稿推算，不落库不执行 SQL）
+const routePreviewValue = ref("");
+const routePreviewing = ref(false);
+const routePreviewResult = ref<RoutePreviewResult | null>(null);
 
 function openRuleDialog(row?: DsShardingRule) {
   ensureLedger().catch(() => undefined);
@@ -650,6 +694,8 @@ function openRuleDialog(row?: DsShardingRule) {
   ruleTimeUpper.value = row?.timeUpper ?? "";
   ruleEnabled.value = row?.enabled !== 0;
   ruleDbs.value = (row?.dbMemberList ?? []).map((m) => ({ ...m, sourceId: null }));
+  routePreviewValue.value = "";
+  routePreviewResult.value = null;
   ruleDialogVisible.value = true;
 }
 
@@ -665,9 +711,77 @@ function applyLedgerToDb(row: RuleDbRow, value: unknown) {
   row.driverClassName = ds.driverClassName ?? "";
 }
 
+// ==================== 连接测试 / 路由预览 ====================
+const testingKey = ref("");
+
+/** 测试单个成员连接（保存前预检，不落库） */
+async function testMemberConn(kind: "fed" | "rule", row: FedMemberRow | RuleDbRow, index: number) {
+  const url = row.url?.trim();
+  if (!url) {
+    ElMessage.warning("请先填写该成员的 JDBC URL（URL 留空的引用型分库成员由后端按已注册数据源解析）");
+    return;
+  }
+  const key = `${kind}-${index}`;
+  testingKey.value = key;
+  try {
+    const r = await testConnection({
+      url,
+      username: row.username || null,
+      password: row.password || null,
+      driverClassName: row.driverClassName || null,
+    });
+    if (r.ok) {
+      ElMessage.success(`连接成功：${r.server ?? "unknown"} ${r.version ?? ""} · ${r.latencyMs}ms`);
+    } else {
+      ElMessage.error(`连接失败：${r.message}`);
+    }
+  } catch (e) {
+    ElMessage.error(`连接测试失败：${errMsg(e)}`);
+  } finally {
+    testingKey.value = "";
+  }
+}
+
+/** 按当前规则草稿预览路由（不执行 SQL） */
+async function doRoutePreview() {
+  if (!routePreviewValue.value.trim()) {
+    ElMessage.warning("请输入示例分片值");
+    return;
+  }
+  const dbs = ruleDbs.value.filter((m) => m.name?.trim());
+  if (!dbs.length) {
+    ElMessage.warning("请先添加分库成员");
+    return;
+  }
+  routePreviewing.value = true;
+  try {
+    routePreviewResult.value = await routePreview({
+      rule: {
+        ...ruleForm,
+        shardCount: ruleForm.algorithm === "MOD" ? ruleShardCount.value : undefined,
+        timeUnit: ruleForm.algorithm === "INTERVAL" ? ruleForm.timeUnit : undefined,
+        timeLower: ruleForm.algorithm === "INTERVAL" ? ruleTimeLower.value || null : undefined,
+        timeUpper: ruleForm.algorithm === "INTERVAL" ? ruleTimeUpper.value || null : undefined,
+        dbMemberList: dbs.map((m) => ({
+          name: m.name.trim(),
+          url: m.url?.trim() || null,
+          username: m.username || null,
+          password: m.password || null,
+          driverClassName: m.driverClassName || null,
+        })),
+      },
+      value: routePreviewValue.value.trim(),
+    });
+  } catch (e) {
+    routePreviewResult.value = null;
+    ElMessage.error(`路由预览失败：${errMsg(e)}`);
+  } finally {
+    routePreviewing.value = false;
+  }
+}
+
 async function submitRule() {
-  if (!ruleForm.logicTable?.trim() || !ruleForm.shardingColumn?.trim()) {
-    ElMessage.warning("请填写逻辑表名与分片列");
+  if (ruleFormRef.value && !(await ruleFormRef.value.validate().then(() => true).catch(() => false))) {
     return;
   }
   const dbs = ruleDbs.value.filter((m) => m.name?.trim());
@@ -710,9 +824,13 @@ async function submitRule() {
 
 async function removeRule(row: DsShardingRule) {
   try {
-    await ElMessageBox.confirm(`确认删除分片规则「${row.logicTable}」？删除后立即生效且不可恢复。`, "删除分片规则", {
-      type: "warning", confirmButtonText: "删除", cancelButtonText: "取消",
-    });
+    await ElMessageBox.prompt(
+      `高危操作：将删除分片规则「${row.logicTable}」，立即生效且不可恢复。请输入逻辑表名「${row.logicTable}」确认：`,
+      "删除分片规则", {
+        type: "warning", confirmButtonText: "确认删除", cancelButtonText: "取消",
+        inputPattern: new RegExp(`^${escapeRegExp(row.logicTable)}$`),
+        inputErrorMessage: `输入与「${row.logicTable}」不一致，未执行删除`,
+      });
   } catch {
     return; // 用户取消
   }
@@ -737,12 +855,8 @@ const shardingResult = ref<DsQueryResult | null>(null);
 const calciteError = ref("");
 const shardingError = ref("");
 
-/** 联邦示例 SQL：取第一个可用联邦的成员 schema，列出其物理表（SHOW 属于允许试跑的语句） */
-const calciteSample = computed(() => {
-  const fed = federations.value.find((f) => f.enabled === 1) ?? federations.value[0];
-  const schema = fed?.memberList?.find((m) => !!m.schemaName)?.schemaName ?? fed?.defaultSchema ?? "";
-  return schema ? `SHOW TABLES FROM ${schema}` : "";
-});
+/** 联邦示例 SQL：Calcite 不支持 SHOW TABLES，改用免表 SELECT 验证联邦链路连通（有联邦即给出） */
+const calciteSample = computed(() => (federations.value.length ? "SELECT 1 AS ping" : ""));
 
 function fillCalciteSample() {
   if (calciteSample.value) {
@@ -997,6 +1111,19 @@ async function doApplyAddColumn() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.route-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+
+.route-preview-result {
+  font-size: 13px;
+  color: var(--el-color-success);
 }
 
 .algo-detail {

@@ -33,12 +33,26 @@
       <div class="we-search">
         <el-icon class="we-search-ico"><Search /></el-icon>
         <input
+          ref="searchInput"
           v-model="filterText"
           class="we-search-input"
           :placeholder="'搜索 ' + currentName"
           spellcheck="false"
         />
       </div>
+    </div>
+
+    <!-- 面包屑层级条：地址栏始终保留，面包屑只做层级导航补充 -->
+    <div class="we-crumbs">
+      <template v-for="(c, i) in crumbs" :key="c.path + '-' + i">
+        <span v-if="i" class="we-crumb-sep">›</span>
+        <span
+          class="we-crumb"
+          :class="{ cur: i === crumbs.length - 1 }"
+          :title="c.path"
+          @click="navigate(c.path)"
+        >{{ c.label }}</span>
+      </template>
     </div>
 
     <!-- 操作行（「上传文件夹」必须位于「上传」之前：浏览器探针按 .we-action:has-text("上传") 取最后一个） -->
@@ -120,7 +134,7 @@
       <!-- 右侧内容窗格 -->
       <section
         class="we-content"
-        @click="selected = ''; closeMenu()"
+        @click="clearSelection(); closeMenu()"
         @contextmenu.prevent="onEmptyContextMenu($event)"
       >
         <!-- 列状视图（macOS Finder） -->
@@ -132,9 +146,15 @@
                 v-for="f in colSorted(col)"
                 :key="f.name"
                 class="we-col-row"
-                :class="{ selected: col.selected === f.name }"
+                :class="{ selected: col.selected === f.name, 'move-over': moveOver === f.name }"
+                draggable="true"
                 @click.stop="onColPick(ci, f)"
                 @contextmenu.prevent.stop="onFileContextMenu($event, f)"
+                @dragstart="onRowDragStart($event, f)"
+                @dragend="onRowDragEnd"
+                @dragover="onFolderDragOver($event, f)"
+                @dragleave="onFolderDragLeave(f)"
+                @drop="onColDrop($event, ci, f)"
               >
                 <span class="we-col-glyph" v-html="iconSvg(f, 17)"></span>
                 <span class="we-col-name">{{ f.name }}</span>
@@ -163,9 +183,9 @@
             v-for="file in displayFiles"
             :key="file.name"
             class="we-icon-cell"
-            :class="{ selected: selected === file.name, 'move-over': moveOver === file.name }"
+            :class="{ selected: isSelected(file.name), 'move-over': moveOver === file.name }"
             draggable="true"
-            @click.stop="selected = file.name"
+            @click.stop="onCellClick(file, $event)"
             @dblclick.stop="onOpen(file)"
             @contextmenu.prevent.stop="onFileContextMenu($event, file)"
             @dragstart="onRowDragStart($event, file)"
@@ -189,9 +209,9 @@
             v-for="file in displayFiles"
             :key="file.name"
             class="we-list-cell"
-            :class="{ selected: selected === file.name, 'move-over': moveOver === file.name }"
+            :class="{ selected: isSelected(file.name), 'move-over': moveOver === file.name }"
             draggable="true"
-            @click.stop="selected = file.name"
+            @click.stop="onCellClick(file, $event)"
             @dblclick.stop="onOpen(file)"
             @contextmenu.prevent.stop="onFileContextMenu($event, file)"
             @dragstart="onRowDragStart($event, file)"
@@ -217,15 +237,17 @@
                 <th class="col-date" @click="setSort('modified')">修改日期<span v-if="sortKey === 'modified'" class="we-sort-arrow">{{ sortAsc ? '▲' : '▼' }}</span></th>
                 <th class="col-type" @click="setSort('type')">类型<span v-if="sortKey === 'type'" class="we-sort-arrow">{{ sortAsc ? '▲' : '▼' }}</span></th>
                 <th class="col-size" @click="setSort('size')">大小<span v-if="sortKey === 'size'" class="we-sort-arrow">{{ sortAsc ? '▲' : '▼' }}</span></th>
+                <th class="col-owner">所有者</th>
+                <th class="col-perm">权限</th>
               </tr>
             </thead>
             <tbody>
               <tr
                 v-for="file in displayFiles"
                 :key="file.name"
-                :class="{ selected: selected === file.name, 'move-over': moveOver === file.name }"
+                :class="{ selected: isSelected(file.name), 'move-over': moveOver === file.name }"
                 draggable="true"
-                @click.stop="selected = file.name"
+                @click.stop="onCellClick(file, $event)"
                 @dblclick.stop="onOpen(file)"
                 @contextmenu.prevent.stop="onFileContextMenu($event, file)"
                 @dragstart="onRowDragStart($event, file)"
@@ -243,6 +265,8 @@
                 <td class="col-date">{{ formatDateShort(file.modified) }}</td>
                 <td class="col-type"><span class="we-type-tag">{{ typeLabel(file) }}</span></td>
                 <td class="col-size">{{ file.isDir ? '—' : formatSize(file.size) }}</td>
+                <td class="col-owner">{{ file.owner || '—' }}</td>
+                <td class="col-perm">{{ file.perms || '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -276,6 +300,7 @@
     <Teleport to="body">
       <div
         v-if="menu.visible"
+        ref="menuEl"
         class="we-menu"
         :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
         @click.stop
@@ -324,6 +349,7 @@
       width="70%"
       append-to-body
       class="we-editor-dialog"
+      :before-close="guardCloseEditor"
     >
       <el-input
         v-model="editorContent"
@@ -332,6 +358,7 @@
         class="we-editor-area"
       />
       <template #footer>
+        <span v-if="editorDirty" class="we-editor-dirty">有未保存的修改</span>
         <el-button type="primary" :loading="saving" @click="saveEditor">
           保存
         </el-button>
@@ -353,7 +380,13 @@
         <img v-if="previewUrl" :src="previewUrl" :alt="previewName" class="we-preview-img" />
       </div>
       <template #footer>
-        <span class="we-preview-meta dim">{{ previewName }} · {{ formatSize(previewSize) }}</span>
+        <div class="we-preview-foot">
+          <el-button size="small" :disabled="!canPrevImage" @click="stepPreview(-1)">上一张</el-button>
+          <span class="we-preview-meta dim">
+            {{ previewName }} · {{ formatSize(previewSize) }}<template v-if="previewList.length > 1"> · {{ previewIndex + 1 }}/{{ previewList.length }}</template>
+          </span>
+          <el-button size="small" :disabled="!canNextImage" @click="stepPreview(1)">下一张</el-button>
+        </div>
       </template>
     </ReDialog>
 
@@ -397,10 +430,51 @@
       </template>
     </ReDialog>
 
+    <!-- 磁盘占用分析 -->
+    <ReDialog
+      v-model="usageVisible"
+      title="磁盘占用分析"
+      width="560px"
+      top="8vh"
+      append-to-body
+      destroy-on-close
+      class="we-usage-dialog"
+    >
+      <div v-loading="usageLoading" class="we-usage">
+        <div v-if="usageError" class="we-usage-error">读取占用信息失败：{{ usageError }}</div>
+        <template v-else-if="usageRoot">
+          <div class="we-usage-summary">
+            <span class="we-usage-path" :title="usageRoot.path">{{ usageRoot.path }}</span>
+            <span v-if="usageRoot.totalSpace">总容量 {{ formatSize(usageRoot.totalSpace) }}</span>
+            <span v-if="usageRoot.freeSpace">可用 {{ formatSize(usageRoot.freeSpace) }}</span>
+            <span>占用 {{ formatSize(usageRoot.size) }}</span>
+          </div>
+          <el-tree
+            :data="usageTree"
+            node-key="path"
+            :props="{ label: 'name', children: 'children' }"
+            default-expand-all
+            :expand-on-click-node="false"
+            class="we-usage-tree"
+          >
+            <template #default="{ data }">
+              <span class="we-usage-node">
+                <span class="we-usage-name" :title="data.path">{{ data.isDir ? '📁' : '📄' }} {{ data.name }}</span>
+                <span class="we-usage-size">{{ formatSize(data.size) }}</span>
+                <span v-if="data.isDir && data.fileCount != null" class="we-usage-count">
+                  {{ data.dirCount || 0 }} 目录 / {{ data.fileCount || 0 }} 文件
+                </span>
+              </span>
+            </template>
+          </el-tree>
+        </template>
+      </div>
+    </ReDialog>
+
     <!-- 状态栏 -->
     <div class="we-status">
       <span class="we-status-count">
-        {{ displayFiles.length }} 个项目<span v-if="selected">　已选择 1 项</span>
+        {{ displayFiles.length }} 个项目<template v-if="selectedSet.size === 1">　已选择 1 项</template><template v-else-if="selectedSet.size > 1">　已选择 {{ selectedSet.size }} 项</template>
       </span>
       <div class="we-status-views">
         <button
@@ -445,7 +519,7 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
   FolderAdd, Upload, Refresh, Top, Search,
@@ -453,7 +527,7 @@ import {
   CircleCheck, CircleClose, Loading,
   View, Edit, Download, EditPen, Delete,
   Monitor, HomeFilled, CaretBottom, CaretRight,
-  Key,
+  Key, FolderOpened, PieChart, Position,
 } from "@element-plus/icons-vue";
 import {
   fetchHostFiles,
@@ -467,7 +541,9 @@ import {
   downloadHostFile,
   fetchHostPerms,
   saveHostPerms,
+  fetchDiskUsage,
   type HostFileItem,
+  type DiskUsageNode,
 } from "../api";
 import ReDialog from "@repo/ui/re-dialog";
 
@@ -504,6 +580,8 @@ const loading = ref(false);
 /** 当前目录的加载失败原因：非空表示「读不到」，不能显示成「此文件夹为空」 */
 const loadError = ref("");
 const selected = ref("");
+/** 多选集合：普通点击=单选替换，Ctrl+点击=切换，Shift+点击=范围连选，点空白=清空 */
+const selectedSet = ref<Set<string>>(new Set());
 const filterText = ref("");
 const viewMode = ref<"icons" | "list" | "details" | "columns">("icons");
 const navExpanded = ref(true);
@@ -559,11 +637,9 @@ async function refreshColumns(): Promise<void> {
     await loadColFiles(col);
   }
 }
-/** 列内文件：文件夹优先、名称排序 */
+/** 列内文件：与详细信息视图共用排序规则（文件夹优先 + 当前排序键） */
 function colSorted(col: Col): HostFileItem[] {
-  return [...col.files].sort((a, b) =>
-    a.isDir !== b.isDir ? (a.isDir ? -1 : 1)
-      : a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  return [...col.files].sort(cmpFiles);
 }
 /** 在某列点选：文件夹→截断并追加下一列；文件→追加预览列 */
 async function onColPick(colIndex: number, file: HostFileItem): Promise<void> {
@@ -601,6 +677,10 @@ const transfers = ref<Array<{ name: string; state: "doing" | "done" | "error" }>
 let dragCounter = 0;
 const dragging = ref(false);
 const fileInput = ref<HTMLInputElement>();
+/** 文件夹上传输入（webkitdirectory） */
+const dirInput = ref<HTMLInputElement>();
+/** 搜索框引用：Ctrl+F 聚焦 */
+const searchInput = ref<HTMLInputElement>();
 /** 内部拖拽移动：被拖动的文件（外部拖入上传时该值为空） */
 const moveFile = ref<HostFileItem | null>(null);
 /** 拖拽悬停的目标文件夹名，用于高亮 */
@@ -612,6 +692,22 @@ interface MenuItem {
 const menu = ref<{ visible: boolean; x: number; y: number; items: MenuItem[] }>({
   visible: false, x: 0, y: 0, items: [],
 });
+const menuEl = ref<HTMLElement>();
+/** 打开菜单：先按鼠标位置渲染，再按视口钳位，防止菜单溢出屏幕（右侧/底部翻转） */
+function showMenuAt(e: MouseEvent, items: MenuItem[]) {
+  const x = e.clientX;
+  const y = e.clientY;
+  menu.value = { visible: true, x, y, items };
+  void nextTick(() => {
+    const el = menuEl.value;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - r.width - 8);
+    const maxY = Math.max(8, window.innerHeight - r.height - 8);
+    menu.value.x = Math.min(x, maxX);
+    menu.value.y = Math.min(y, maxY);
+  });
+}
 /** 右键菜单已 teleport 到 body，组件外（左栏/命令栏/弹窗外）的左键点击也要能关闭 */
 function onDocPointerDown(e: MouseEvent) {
   if (!menu.value.visible) return;
@@ -619,7 +715,56 @@ function onDocPointerDown(e: MouseEvent) {
   if (t && t.closest && t.closest(".we-menu")) return; // 点在菜单内：交给菜单项
   menu.value.visible = false;
 }
-function onDocKeydown(e: KeyboardEvent) { if (e.key === "Escape") menu.value.visible = false; }
+/**
+ * 全局键盘快捷键：
+ * Escape 关菜单/编辑器；Ctrl+S 保存编辑器（先于输入框豁免）；
+ * Del 删除、F2 重命名、Enter 打开、Ctrl+A 全选、Alt+←/→ 后退/前进、F5 刷新、Ctrl+F 搜索。
+ * 输入框聚焦时豁免列表级快捷键，避免干扰正常输入。
+ */
+function onDocKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape") {
+    if (menu.value.visible) { menu.value.visible = false; return; }
+    if (editorVisible.value) guardCloseEditor(() => { editorVisible.value = false; });
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+    if (editorVisible.value) { e.preventDefault(); void saveEditor(); }
+    return;
+  }
+  // 任一弹窗打开时不做列表级快捷键，避免误触发
+  if (editorVisible.value || previewVisible.value || permVisible.value || mkdirVisible.value || usageVisible.value) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === "a" || e.key === "A") {
+      e.preventDefault();
+      selected.value = displayFiles.value[0]?.name || "";
+      selectedSet.value = new Set(displayFiles.value.map((f) => f.name));
+    } else if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
+      searchInput.value?.focus();
+    }
+    return;
+  }
+  if (e.altKey && e.key === "ArrowLeft" && canBack.value) { e.preventDefault(); goBack(); return; }
+  if (e.altKey && e.key === "ArrowRight" && canForward.value) { e.preventDefault(); goForward(); return; }
+  if (e.key === "F5") { e.preventDefault(); load(); void refreshColumns(); return; }
+  if (e.key === "Delete") {
+    const items = selectedItems.value;
+    if (items.length === 1) void confirmDelete(items[0]);
+    else if (items.length > 1) void batchDelete();
+    return;
+  }
+  if (e.key === "F2") {
+    const f = selectedItem.value;
+    if (f) { e.preventDefault(); void confirmRename(f); }
+    return;
+  }
+  if (e.key === "Enter") {
+    const f = selectedItem.value;
+    if (f) { e.preventDefault(); onOpen(f); }
+  }
+}
 function onDocScroll() { if (menu.value.visible) menu.value.visible = false; }
 onMounted(() => {
   document.addEventListener("mousedown", onDocPointerDown, true);
@@ -641,16 +786,18 @@ const editorName = ref("");
 const editorContent = ref("");
 const saving = ref(false);
 
-/* ---------- 图片预览 ---------- */
+/* ---------- 图片预览（当前目录图片可在弹窗内前后切换） ---------- */
 const previewVisible = ref(false);
 const previewName = ref("");
 const previewSize = ref(0);
 const previewUrl = ref("");
 const previewLoading = ref(false);
-async function openImagePreview(file: HostFileItem) {
-  previewName.value = file.name;
-  previewSize.value = file.size;
-  previewVisible.value = true;
+/** 当前目录下的图片清单与游标：支持「上一张 / 下一张」 */
+const previewList = ref<HostFileItem[]>([]);
+const previewIndex = ref(0);
+const canPrevImage = computed(() => previewIndex.value > 0);
+const canNextImage = computed(() => previewIndex.value < previewList.value.length - 1);
+async function loadPreviewBlob(file: HostFileItem) {
   previewLoading.value = true;
   if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = ""; }
   try {
@@ -661,6 +808,24 @@ async function openImagePreview(file: HostFileItem) {
   } finally {
     previewLoading.value = false;
   }
+}
+async function openImagePreview(file: HostFileItem) {
+  previewList.value = files.value.filter((f) => !f.isDir && isImageLike(f.name));
+  previewIndex.value = Math.max(0, previewList.value.findIndex((f) => f.name === file.name));
+  previewName.value = file.name;
+  previewSize.value = file.size;
+  previewVisible.value = true;
+  await loadPreviewBlob(file);
+}
+/** 在预览弹窗内切换到当前目录图片列表的上/下一张 */
+function stepPreview(delta: number) {
+  const next = previewIndex.value + delta;
+  if (next < 0 || next >= previewList.value.length) return;
+  previewIndex.value = next;
+  const f = previewList.value[next];
+  previewName.value = f.name;
+  previewSize.value = f.size;
+  void loadPreviewBlob(f);
 }
 function closePreview() {
   previewVisible.value = false;
@@ -711,6 +876,47 @@ async function savePerms() {
   }
 }
 
+/* ---------- 磁盘占用分析 ---------- */
+const usageVisible = ref(false);
+const usageLoading = ref(false);
+const usageError = ref("");
+const usageRoot = ref<DiskUsageNode | null>(null);
+async function openUsage() {
+  usageVisible.value = true;
+  usageLoading.value = true;
+  usageError.value = "";
+  usageRoot.value = null;
+  try {
+    usageRoot.value = await fetchDiskUsage(props.hostId, currentPath.value);
+  } catch (e: any) {
+    usageError.value = e?.message || String(e);
+  } finally {
+    usageLoading.value = false;
+  }
+}
+interface UsageTreeNode {
+  name: string;
+  path: string;
+  size: number;
+  isDir: boolean;
+  fileCount?: number;
+  dirCount?: number;
+  children?: UsageTreeNode[];
+}
+function toUsageNode(n: DiskUsageNode): UsageTreeNode {
+  return {
+    name: n.name || n.path,
+    path: n.path,
+    size: Number(n.size) || 0,
+    isDir: !!n.directory,
+    fileCount: n.fileCount,
+    dirCount: n.dirCount,
+    children: Array.isArray(n.children) ? n.children.map(toUsageNode) : [],
+  };
+}
+const usageTree = computed<UsageTreeNode[]>(() =>
+  usageRoot.value ? [toUsageNode(usageRoot.value)] : []);
+
 /* ---------- 历史（后退/前进） ---------- */
 const hist = ref<string[]>([currentPath.value]);
 const hIdx = ref(0);
@@ -729,6 +935,34 @@ const currentName = computed(() => {
   if (!isWindows.value && p === "/") return "根目录";
   const parts = p.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || "";
+});
+
+/* ---------- 面包屑（地址栏始终保留，面包屑只做层级导航补充） ---------- */
+const crumbs = computed<Array<{ label: string; path: string }>>(() => {
+  const p = currentPath.value;
+  const out: Array<{ label: string; path: string }> = [];
+  if (isWindows.value) {
+    const m = p.match(/^([a-zA-Z]:)(\\.*)?$/);
+    if (m) {
+      const root = m[1].toUpperCase() + "\\";
+      out.push({ label: root, path: root });
+      let acc = root;
+      for (const seg of (m[2] || "").split("\\").filter(Boolean)) {
+        acc = acc + seg + "\\";
+        out.push({ label: seg, path: acc });
+      }
+    } else {
+      out.push({ label: p, path: p });
+    }
+  } else {
+    out.push({ label: "/", path: "/" });
+    let acc = "";
+    for (const seg of p.split("/").filter(Boolean)) {
+      acc += "/" + seg;
+      out.push({ label: seg, path: acc });
+    }
+  }
+  return out;
 });
 
 /* ---------- 路径工具 ---------- */
@@ -819,7 +1053,7 @@ const pickableFile = computed(() => {
 });
 
 function pickCurrentDir() {
-  selected.value = "";
+  clearSelection();
   emit("pick", currentPath.value);
 }
 
@@ -857,6 +1091,100 @@ const displayFiles = computed<HostFileItem[]>(() => {
   return [...list].sort(cmpFiles);
 });
 
+/* ---------- 多选与批量操作 ---------- */
+function isSelected(name: string): boolean {
+  return selectedSet.value.has(name);
+}
+/** 单元格点击：普通=单选替换；Ctrl=切换；Shift=从锚点连选 */
+function onCellClick(file: HostFileItem, e: MouseEvent) {
+  if (e.ctrlKey || e.metaKey) {
+    const next = new Set(selectedSet.value);
+    if (next.has(file.name)) next.delete(file.name);
+    else next.add(file.name);
+    selectedSet.value = next;
+    selected.value = file.name; // 锚点跟随最后操作项
+    return;
+  }
+  if (e.shiftKey && selected.value) {
+    const names = displayFiles.value.map((f) => f.name);
+    const a = names.indexOf(selected.value);
+    const b = names.indexOf(file.name);
+    if (a >= 0 && b >= 0) {
+      const [lo, hi] = a <= b ? [a, b] : [b, a];
+      selectedSet.value = new Set(names.slice(lo, hi + 1));
+    }
+    return;
+  }
+  selected.value = file.name;
+  selectedSet.value = new Set([file.name]);
+}
+/** 清空选择（点空白 / 刷新目录时） */
+function clearSelection() {
+  selected.value = "";
+  selectedSet.value = new Set();
+}
+/** 当前选中的文件项（按展示顺序） */
+const selectedItems = computed<HostFileItem[]>(() =>
+  displayFiles.value.filter((f) => selectedSet.value.has(f.name)));
+
+async function batchDelete() {
+  const items = selectedItems.value;
+  if (!items.length) return;
+  try {
+    await message.confirm(`确定删除选中的 ${items.length} 项？`, "删除确认", "删除", "取消", "warning");
+  } catch { return; }
+  let ok = 0;
+  const failed: string[] = [];
+  for (const it of items) {
+    try {
+      await deleteHostFile(props.hostId, join(currentPath.value, it.name));
+      ok++;
+    } catch { failed.push(it.name); }
+  }
+  if (ok) message.success(`已删除 ${ok} 项`);
+  if (failed.length) message.error(`删除失败: ${failed.slice(0, 5).join("、")}${failed.length > 5 ? " 等" : ""}`);
+  clearSelection();
+  load();
+  void refreshColumns();
+}
+
+function batchDownload() {
+  const items = selectedItems.value;
+  if (!items.length) return;
+  // 复用单文件下载契约：目录打包 zip、文件直下，多选时逐项触发
+  for (const f of items) doDownload(f.name, join(currentPath.value, f.name), f.isDir);
+  if (items.length > 1) message.info(`已开始下载 ${items.length} 项`);
+}
+
+async function batchMove() {
+  const items = selectedItems.value;
+  if (items.length < 2) return;
+  let dir = "";
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `将 ${items.length} 项移动到目标目录（绝对路径）`,
+      "批量移动",
+      { confirmButtonText: "移动", cancelButtonText: "取消", inputValue: currentPath.value }
+    );
+    dir = value || "";
+  } catch { return; }
+  const target = normalize(dir.trim());
+  if (!target || isSamePath(target, currentPath.value)) return;
+  let ok = 0;
+  const failed: string[] = [];
+  for (const it of items) {
+    try {
+      await renameHostFile(props.hostId, join(currentPath.value, it.name), join(target, it.name));
+      ok++;
+    } catch { failed.push(it.name); }
+  }
+  if (ok) message.success(`已移动 ${ok} 项到 ${target}`);
+  if (failed.length) message.error(`移动失败: ${failed.slice(0, 5).join("、")}`);
+  clearSelection();
+  load();
+  void refreshColumns();
+}
+
 /* ---------- 加载 / 导航 ---------- */
 /**
  * 把后端抛的加载错误收敛成可执行的短提示。
@@ -891,7 +1219,7 @@ function convergeLoadError(raw: unknown): string {
 
 async function load() {
   loading.value = true;
-  selected.value = "";
+  clearSelection();
   try {
     files.value = await fetchHostFiles(props.hostId, currentPath.value);
     loadError.value = "";
@@ -1048,16 +1376,32 @@ function iconSvg(file: HostFileItem, px: number): string {
   return s;
 }
 
-/* ---------- 编辑器 ---------- */
+/* ---------- 编辑器（带脏检测：未保存关闭需确认，Ctrl+S 保存） ---------- */
+const editorSnapshot = ref("");
+/** 编辑器内容是否被修改（与打开时的快照比较） */
+const editorDirty = computed(() => editorContent.value !== editorSnapshot.value);
 async function openEditor(name: string, full: string) {
   editorName.value = name;
   editorContent.value = "";
+  editorSnapshot.value = "";
   editorVisible.value = true;
   try {
     editorContent.value = await readHostFileContent(props.hostId, full);
   } catch (e: any) {
     message.error("读取文件失败: " + (e?.message || e));
+  } finally {
+    // 读取完成（含失败）后快照：失败时内容为空串，未编辑关闭不触发确认
+    editorSnapshot.value = editorContent.value;
   }
+}
+/** 关闭前守卫：有未保存修改时弹确认框，用户取消则保持打开 */
+function guardCloseEditor(done: () => void) {
+  if (!editorDirty.value) { done(); return; }
+  ElMessageBox.confirm("编辑器中有未保存的修改，确定关闭吗？", "未保存的修改", {
+    confirmButtonText: "放弃修改", cancelButtonText: "继续编辑", type: "warning",
+  })
+    .then(() => done())
+    .catch(() => { /* 继续编辑：保持弹窗打开 */ });
 }
 async function saveEditor() {
   const full = join(currentPath.value, editorName.value);
@@ -1065,6 +1409,7 @@ async function saveEditor() {
   try {
     await writeHostFileContent(props.hostId, full, editorContent.value);
     message.success("已保存");
+    editorSnapshot.value = editorContent.value; // 保存后同步快照，直接关闭不触发确认
     editorVisible.value = false;
     load(); // 刷新修改时间等元数据
   } catch (e: any) {
@@ -1141,13 +1486,24 @@ async function confirmRename(file: HostFileItem) {
 async function uploadFiles(fileList: File[]) {
   for (const file of fileList) {
     transfers.value.push({ name: file.name, state: "doing" });
-    const idx = transfers.value.length - 1;
-    try {
-      await uploadOne(file);
-      transfers.value[idx].state = "done";
-    } catch {
-      // 含用户在覆盖确认框点取消：一律记为未完成
-      transfers.value[idx].state = "error";
+    let idx = transfers.value.length - 1;
+    // 失败可重试：用户取消（覆盖确认）不重试，网络/服务失败弹确认框询问
+    for (;;) {
+      try {
+        await uploadOne(file);
+        transfers.value[idx].state = "done";
+        break;
+      } catch (err: any) {
+        transfers.value[idx].state = "error";
+        if (err?.__cancelled) break; // 用户主动放弃覆盖
+        let retry = false;
+        try {
+          await message.confirm(`${file.name} 上传失败：${err?.message || err}，是否重试？`, "上传失败", "重试", "放弃", "warning");
+          retry = true;
+        } catch { retry = false; }
+        if (!retry) break;
+        transfers.value[idx].state = "doing";
+      }
     }
   }
   load(); void refreshColumns();
@@ -1168,15 +1524,82 @@ async function uploadOne(file: File, force = false) {
   if (res.status === "TARGET_NEWER") {
     // force 重传仍被拒（后端判定异常）时直接终止，避免无限递归弹窗
     if (force) throw new Error(res.message || "强制覆盖被拒绝");
-    await message.confirm(`${file.name}：${res.message}，是否强制覆盖？`, "覆盖确认", "强制覆盖", "取消", "warning");
+    try {
+      await message.confirm(`${file.name}：${res.message}，是否强制覆盖？`, "覆盖确认", "强制覆盖", "取消", "warning");
+    } catch {
+      // 用户取消覆盖：标记为主动放弃，外层不再询问重试
+      throw Object.assign(new Error("已取消覆盖"), { __cancelled: true });
+    }
     await uploadOne(file, true);
   }
 }
 function pickFiles() { fileInput.value?.click(); }
+/** 文件夹上传入口（webkitdirectory 隐式选择目录） */
+function pickFolder() { dirInput.value?.click(); }
 function onFilePicked(e: Event) {
   const input = e.target as HTMLInputElement;
   if (input.files && input.files.length) uploadFiles(Array.from(input.files));
   input.value = "";
+}
+/**
+ * 文件夹上传：webkitdirectory 选中的每个 File 带 webkitRelativePath（"根目录/子目录/文件"）。
+ * 先按层级逐段建目录（已存在则忽略），再按相对目录逐个上传文件。
+ */
+async function onDirPicked(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const list = input.files ? Array.from(input.files) : [];
+  input.value = "";
+  if (!list.length) return;
+  const dirs = new Set<string>();
+  const items: Array<{ file: File; relDir: string }> = [];
+  for (const f of list) {
+    const rel = (f as any).webkitRelativePath as string || f.name;
+    const segs = rel.split("/");
+    const relDir = segs.slice(0, -1).join("/");
+    dirs.add(relDir);
+    items.push({ file: f, relDir });
+  }
+  const rootName = items[0].relDir.split("/")[0] || "文件夹";
+  transfers.value.push({ name: `${rootName}（目录，${items.length} 个文件）`, state: "doing" });
+  const tIdx = transfers.value.length - 1;
+  const made = new Set<string>();
+  const ensureDir = async (relDir: string) => {
+    let acc = currentPath.value;
+    for (const seg of relDir.split("/")) {
+      if (!seg) continue;
+      acc = join(acc, seg);
+      const key = normalize(acc).toLowerCase();
+      if (made.has(key)) continue;
+      made.add(key);
+      try { await mkdirHostFile(props.hostId, acc); } catch { /* 已存在等，忽略 */ }
+    }
+  };
+  try {
+    const ordered = [...dirs].sort((a, b) =>
+      a.split("/").length - b.split("/").length || a.localeCompare(b));
+    for (const rel of ordered) { if (rel) await ensureDir(rel); }
+    let ok = 0;
+    let fail = 0;
+    for (const it of items) {
+      let acc = currentPath.value;
+      for (const seg of it.relDir.split("/")) { if (seg) acc = join(acc, seg); }
+      try {
+        await uploadHostFile(props.hostId, acc, it.file, {});
+        ok++;
+      } catch { fail++; }
+    }
+    transfers.value[tIdx].state = ok ? "done" : "error";
+    if (ok) message.success(`文件夹上传完成：成功 ${ok} 个文件${fail ? `，失败 ${fail} 个` : ""}`);
+    else message.error(`文件夹上传失败：${fail} 个文件均未成功`);
+    load(); void refreshColumns();
+  } catch (err: any) {
+    transfers.value[tIdx].state = "error";
+    message.error("文件夹上传失败: " + (err?.message || err));
+  } finally {
+    setTimeout(() => {
+      transfers.value = transfers.value.filter(t => t.state === "doing");
+    }, 8000);
+  }
 }
 function onDragEnter() { dragCounter++; dragging.value = true; }
 function onDragLeave() {
@@ -1204,15 +1627,41 @@ function onFolderDragOver(e: DragEvent, folder: HostFileItem) {
 function onFolderDragLeave(folder: HostFileItem) { if (moveOver.value === folder.name) moveOver.value = ""; }
 async function onFolderDrop(e: DragEvent, folder: HostFileItem) {
   e.stopPropagation();
+  const dragged = moveFile.value;
+  moveOver.value = ""; moveFile.value = null;
+  if (!dragged || !folder.isDir || dragged.name === folder.name) return;
+  // 拖动已选中的多项时整体移动；否则只移动被拖的这一项（保持单拖行为与提示文案）
+  const names = selectedSet.value.has(dragged.name) && selectedSet.value.size > 1
+    ? [...selectedSet.value].filter((n) => n !== folder.name)
+    : [dragged.name];
+  const targetDir = join(currentPath.value, folder.name);
+  let ok = 0;
+  const failed: string[] = [];
+  for (const name of names) {
+    try {
+      await renameHostFile(props.hostId, join(currentPath.value, name), join(targetDir, name));
+      ok++;
+    } catch { failed.push(name); }
+  }
+  if (ok) message.success(names.length > 1 ? `已移动 ${ok} 项到 ${folder.name}` : `已移动到 ${folder.name}`);
+  if (failed.length) message.error(`移动失败: ${failed.slice(0, 5).join("、")}`);
+  clearSelection();
+  load(); void refreshColumns();
+}
+/** 列状视图：把拖动的文件放入目标文件夹列（folder 为被拖放到的目录行） */
+async function onColDrop(e: DragEvent, colIndex: number, folder: HostFileItem) {
+  e.stopPropagation();
   const file = moveFile.value;
   moveOver.value = ""; moveFile.value = null;
   if (!file || !folder.isDir || file.name === folder.name) return;
-  const from = join(currentPath.value, file.name);
-  const to = join(join(currentPath.value, folder.name), file.name);
+  const fromCol = colStack.value[colIndex];
+  if (!fromCol) return;
+  const from = join(fromCol.path, file.name);
+  const to = join(join(fromCol.path, folder.name), file.name);
   try {
     await renameHostFile(props.hostId, from, to);
     message.success(`已移动到 ${folder.name}`);
-    load(); void refreshColumns();
+    await refreshColumns();
   } catch (err: any) {
     message.error("移动失败: " + (err?.message || err));
   }
@@ -1243,7 +1692,7 @@ function onFileContextMenu(e: MouseEvent, file: HostFileItem) {
   items.push({ divider: true });
   items.push({ label: "重命名", icon: EditPen, action: () => { closeMenu(); confirmRename(file); } });
   items.push({ label: "删除", icon: Delete, danger: true, action: () => { closeMenu(); confirmDelete(file); } });
-  menu.value = { visible: true, x: e.clientX, y: e.clientY, items };
+  showMenuAt(e, items);
 }
 function onEmptyContextMenu(e: MouseEvent) {
   menu.value = {
@@ -1255,6 +1704,7 @@ function onEmptyContextMenu(e: MouseEvent) {
       { label: "上传文件", icon: Upload, action: () => { closeMenu(); pickFiles(); } },
     ],
   };
+  showMenuAt(e, menu.value.items);
 }
 
 watch(
@@ -1267,10 +1717,39 @@ watch(
   }
 );
 
-/* 切到列状视图时按当前路径初始化；列状视图下用导航按钮则按新路径重建 */
+/* ---------- 偏好持久化：视图模式与排序写 localStorage，挂载即恢复 ---------- */
+const PREF_VIEW_KEY = "hostFileManager.viewMode";
+const PREF_SORT_KEY = "hostFileManager.sort";
+function writeViewPref() {
+  try { localStorage.setItem(PREF_VIEW_KEY, viewMode.value); } catch { /* 隐私模式等，忽略 */ }
+}
+function writeSortPref() {
+  try { localStorage.setItem(PREF_SORT_KEY, JSON.stringify({ key: sortKey.value, asc: sortAsc.value })); } catch { /* 忽略 */ }
+}
+function readPrefs() {
+  try {
+    const v = localStorage.getItem(PREF_VIEW_KEY);
+    if (v === "icons" || v === "list" || v === "details" || v === "columns") viewMode.value = v;
+  } catch { /* 忽略 */ }
+  try {
+    const raw = localStorage.getItem(PREF_SORT_KEY);
+    if (raw) {
+      const o = JSON.parse(raw) as { key?: string; asc?: boolean };
+      if (o && (o.key === "name" || o.key === "modified" || o.key === "type" || o.key === "size")) {
+        sortKey.value = o.key;
+        sortAsc.value = o.asc !== false;
+      }
+    }
+  } catch { /* 忽略 */ }
+}
+/* 切到列状视图时按当前路径初始化；列状视图下用导航按钮则按新路径重建；视图变更即落盘。
+   先注册监听再 readPrefs()，恢复为 columns 时能立即建列栈 */
 watch(viewMode, (m) => {
+  writeViewPref();
   if (m === "columns" && !colStack.value.length) startColumns(currentPath.value);
 });
+watch([sortKey, sortAsc], () => writeSortPref());
+readPrefs();
 watch(currentPath, (p) => {
   if (viewMode.value === "columns") startColumns(p);
 });
@@ -1479,10 +1958,12 @@ loadDrives();
 .we-table tbody tr:nth-child(even) td { background: var(--el-fill-color-lighter); }
 .we-table tbody tr:hover td { background: var(--el-fill-color); }
 .we-table tbody tr.selected td { background: var(--el-color-primary-light-9); }
-.col-name { width: 42%; }
-.col-date { width: 23%; white-space: nowrap; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
-.col-type { width: 19%; white-space: nowrap; }
-.col-size { width: 16%; text-align: right; }
+.col-name { width: 30%; }
+.col-date { width: 18%; white-space: nowrap; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.col-type { width: 15%; white-space: nowrap; }
+.col-size { width: 12%; text-align: right; }
+.col-owner { width: 14%; white-space: nowrap; color: var(--el-text-color-secondary); }
+.col-perm { width: 11%; white-space: nowrap; color: var(--el-text-color-secondary); }
 .we-table .col-size { text-align: right; color: var(--el-text-color-regular); font-variant-numeric: tabular-nums; }
 .we-table-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .we-name-inner { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1622,6 +2103,54 @@ loadDrives();
 }
 .we-status-btn:hover { background: var(--el-fill-color); }
 .we-status-btn.on { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+
+/* 面包屑层级条 */
+.we-crumbs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+  padding: 0 12px 4px; flex-shrink: 0;
+  font-size: 12px; color: var(--el-text-color-secondary);
+  min-height: 20px; line-height: 20px;
+}
+.we-crumb {
+  max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; border-radius: 4px; padding: 0 4px; color: var(--el-text-color-secondary);
+}
+.we-crumb:hover { background: var(--el-fill-color); color: var(--el-color-primary); }
+.we-crumb.cur { color: var(--el-text-color-primary); font-weight: 600; cursor: default; }
+.we-crumb-sep { color: var(--el-text-color-placeholder); margin: 0 2px; }
+
+/* 磁盘占用分析 */
+.we-usage { min-height: 220px; max-height: 60vh; overflow: auto; }
+.we-usage-summary {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+  font-size: 12.5px; color: var(--el-text-color-secondary);
+  padding: 2px 4px 10px; border-bottom: 1px solid var(--el-border-color-lighter);
+  margin-bottom: 6px;
+}
+.we-usage-path {
+  font-family: "Cascadia Code", Consolas, monospace;
+  max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--el-text-color-primary);
+}
+.we-usage-tree :deep(.el-tree-node__content) { height: 30px; }
+.we-usage-node {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  font-size: 12.5px; padding-right: 8px;
+}
+.we-usage-name {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--el-text-color-primary);
+}
+.we-usage-size { flex-shrink: 0; color: var(--el-text-color-regular); font-variant-numeric: tabular-nums; }
+.we-usage-count { flex-shrink: 0; font-size: 11.5px; color: var(--el-text-color-placeholder); }
+.we-usage-error { color: var(--el-color-danger); font-size: 13px; line-height: 1.6; padding: 12px 4px; }
+
+/* 预览页脚（上一张/下一张） */
+.we-preview-foot { display: flex; align-items: center; gap: 12px; width: 100%; }
+.we-preview-foot .we-preview-meta { flex: 1; text-align: center; }
+
+/* 编辑器脏标记 */
+.we-editor-dirty { margin-right: auto; font-size: 12px; color: var(--el-color-warning); }
 
 .we-pane::-webkit-scrollbar,
 .we-icons::-webkit-scrollbar,

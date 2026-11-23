@@ -188,3 +188,40 @@ export const previewAddColumn = (ruleId: number, columnDdl: string) =>
 /** 执行追加列（已存在同名列自动跳过） */
 export const applyAddColumn = (ruleId: number, columnDdl: string) =>
   post<DdlStepResult[]>(`${base}/tables/apply-add-column`, { ruleId, columnDdl }, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+// ==================== 连接测试 / 路由预览 ====================
+
+/** 连接测试结果（后端 DsConnectionTestService） */
+export interface ConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  server?: string | null;
+  version?: string | null;
+  message: string;
+}
+
+/** 连接测试（联邦成员/分库成员保存前预检，不落库；5 秒登录超时） */
+export const testConnection = (params: {
+  url: string;
+  username?: string | null;
+  password?: string | null;
+  driverClassName?: string | null;
+}) => post<ConnectionTestResult>(`${base}/test-connection`, params, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+/** 分片路由预览结果（后端 ShardingRuleManager.routePreview） */
+export interface RoutePreviewResult {
+  logicTable: string;
+  algorithm: string;
+  shardingColumn?: string | null;
+  shardCount?: number | null;
+  dbMembers: string[];
+  physicalTable: string;
+  tableIndex: number | string;
+  dbIndex?: number | null;
+  dbMember?: string | null;
+  note?: string | null;
+}
+
+/** 分片路由预览：传 ruleId 按已保存规则，或传 rule 草稿在保存前预览；value 为示例分片值 */
+export const routePreview = (params: { ruleId?: number; rule?: DsShardingRule; value: string }) =>
+  post<RoutePreviewResult>(`${base}/sharding/route-preview`, params, undefined, { timeoutMs: EXEC_TIMEOUT });

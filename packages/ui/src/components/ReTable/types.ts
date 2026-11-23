@@ -620,6 +620,15 @@ export interface ReTablePaginationConfig {
   autoReload?: boolean;
   /** 是否记住页码（写入表格设置，默认 true） */
   remember?: boolean;
+  /**
+   * 单页时隐藏分页器：总条数 ≤ 每页条数时不渲染页码区。
+   *
+   * <p>只收敛页码形态 —— footer 工具栏（列设置 / 表格设置等按钮）保留；
+   * mode="scroll" 的滚动状态条不受本项控制。</p>
+   */
+  hideOnSinglePage?: boolean;
+  /** 无数据时隐藏分页器（总条数为 0 时不渲染页码区，工具栏按钮同样保留） */
+  hideWhenEmpty?: boolean;
 }
 
 /**

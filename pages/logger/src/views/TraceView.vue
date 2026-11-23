@@ -15,7 +15,7 @@
  * 因此这里不依赖 el-table 的 tree/lazy 模式，改为前端手动铺平：维护展开状态，
  * 把事件行 / 详情行插进扁平 data；详情行用 span-method 横跨全部列渲染面板。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowRight, Loading } from "@element-plus/icons-vue";
 import ReTable from "@repo/ui/re-table";
@@ -75,6 +75,20 @@ const columns: ReTableColumn[] = [
   { prop: "app", label: "应用", minWidth: 150, showOverflowTooltip: true },
   { prop: "instance", label: "实例", minWidth: 150, showOverflowTooltip: true },
 ];
+
+/** ReTable 内置搜索（应用过滤）：表格是本地铺平数据，选中应用同步为 /traces 查询参数并重新拉取 */
+const traceSearchModel = ref<Record<string, unknown>>({});
+/** 应用下拉选项（来自 /apps 清单） */
+const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
+watch(
+  () => traceSearchModel.value.app,
+  (val) => {
+    const app = String(val ?? "");
+    if (app === appFilter.value) return;
+    appFilter.value = app;
+    void loadTraces();
+  },
+);
 
 /** trace 摘要 → 树根行 */
 function toTraceRow(summary: LoggerTraceSummary, index = 0): TraceTreeRow {
@@ -282,14 +296,8 @@ onMounted(async () => {
 
 <template>
   <div class="trace-view logger-scope">
-    <!-- 工具条：应用过滤 + 条数 + traceId 直查 + 刷新 -->
+    <!-- 工具条：条数 + traceId 直查 + 刷新（应用过滤已迁入表格内置搜索） -->
     <div class="logger-card trace-toolbar">
-      <div class="toolbar-field">
-        <span class="field-label">应用</span>
-        <el-select v-model="appFilter" clearable filterable placeholder="全部应用" class="field-mid" @change="loadTraces">
-          <el-option v-for="item in apps" :key="item.app" :label="item.app" :value="item.app ?? ''" />
-        </el-select>
-      </div>
       <div class="toolbar-field">
         <span class="field-label">条数</span>
         <el-select v-model="limit" class="field-mini" @change="loadTraces">
@@ -316,7 +324,7 @@ onMounted(async () => {
     </div>
 
     <!-- 链路树：trace 根 → 懒加载事件子节点 → 事件行展开详情（前端手动铺平） -->
-    <div class="logger-card">
+    <div>
       <div class="trace-hint">最近链路（按 traceId 聚合，最近发生的排前；点根行左侧箭头展开事件，点事件行左侧箭头看详情，点根行在下方时间轴中定位）</div>
       <ReTable
         engine="element"
@@ -325,6 +333,8 @@ onMounted(async () => {
         :data="treeRows"
         :loading="loading"
         :pagination="false"
+        v-model:search-model="traceSearchModel"
+        :search="{ filters: [{ key: 'app', type: 'select', label: '应用', placeholder: '全部应用', options: appOptions }] }"
         :config="{ selection: { enable: false } }"
         :span-method="detailSpanMethod"
         @row-click="onRowClick"
@@ -665,10 +675,6 @@ onMounted(async () => {
 
 .mdc-chip {
   font-family: var(--font-mono);
-}
-
-.trace-detail {
-  margin-top: 16px;
 }
 
 .trace-detail-head {
