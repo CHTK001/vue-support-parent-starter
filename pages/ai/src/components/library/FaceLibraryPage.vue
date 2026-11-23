@@ -623,7 +623,15 @@
         带总数/跳页/每页条数的完整分页器。勾选列接批量删除条。
       -->
       <div v-else class="lib-table">
+        <!-- 表格视图是默认视图，加载失败不能只靠 empty 文案：与网格/列表同款横幅 + 重试 -->
+        <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
+          <el-icon :size="30"><Warning /></el-icon>
+          <b>底库加载失败</b>
+          <span>网络或服务暂时不可用，请重试。</span>
+          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="retryTableLoad">重新加载</button>
+        </div>
         <ReTable
+          v-show="loading || !loadError"
           ref="tableRef"
           table-id="face-lib-table"
           toolbar
@@ -1684,15 +1692,23 @@ async function tableLoader(p: ReTableLoadParams): Promise<RePageResult> {
   const params = (p.params ?? {}) as Record<string, unknown>
   const kw = String(params.keyword ?? '').trim()
   const st = String(params.status ?? '')
-  const data = await apiService.listFaces({
-    page: p.page,
-    size: p.pageSize,
-    keyword: kw || undefined,
-    status: st || undefined,
-    sortField: String(params.sortField ?? '') || undefined,
-    sortOrder: String(params.sortOrder ?? '') || undefined,
-    group: group.value,
-  })
+  // 表格视图的检索/翻页只走这里：失败也要置 loadError，让表格分支的失败横幅能亮出来
+  let data: Awaited<ReturnType<typeof apiService.listFaces>>
+  try {
+    data = await apiService.listFaces({
+      page: p.page,
+      size: p.pageSize,
+      keyword: kw || undefined,
+      status: st || undefined,
+      sortField: String(params.sortField ?? '') || undefined,
+      sortOrder: String(params.sortOrder ?? '') || undefined,
+      group: group.value,
+    })
+  } catch (e) {
+    loadError.value = true
+    throw e
+  }
+  loadError.value = false
   const rows = data.items.map((s) => toRow(s as Record<string, unknown>))
   // 回填当前页行：表格 viewer 宿主按它渲染可放大的图片；行变了就重建 viewer
   tableRows.value = rows
@@ -1703,6 +1719,15 @@ async function tableLoader(p: ReTableLoadParams): Promise<RePageResult> {
     // 运行时值没有任何转换，ReTable 也只按列的 prop 取字段，不受这个断言影响。
     items: rows as unknown as Record<string, unknown>[],
   }
+}
+
+/**
+ * 表格视图（默认视图）的失败重试：页面级 {@link load} 复位 loadError 并刷新网格/列表数据，
+ * 表格自身的 loader 由 tableRef.reload() 重跑（表格的分页/排序状态独立维护）。
+ */
+async function retryTableLoad() {
+  await load(page.value)
+  void tableRef.value?.reload()
 }
 
 /**
