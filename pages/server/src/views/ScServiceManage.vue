@@ -236,6 +236,11 @@ function protocolLabel(row: ServerNodeView) {
   return row.protocolDesc || row.protocol;
 }
 
+/** 停止的服务整行置灰（经 ReTable 透传给表格引擎的 row-class-name），与运行中的行一眼区分 */
+function svcRowClass({ row }: { row: ServerNodeView }): string {
+  return row?.status === 'STOPPED' ? 'svc-row-stopped' : '';
+}
+
 function openCreate() {
   editingNode.value = null;
   formVisible.value = true;
@@ -462,6 +467,7 @@ function openDetailPage(row: ServerNodeView, index: number) {
       stripe
       size="default"
       empty-text="暂无服务，点击右上角「新增服务」创建"
+      :row-class-name="svcRowClass"
       @row-click="openDetail"
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
     >
@@ -649,6 +655,22 @@ function openDetailPage(row: ServerNodeView, index: number) {
   &.current-row td,
   &.hover-row td {
     background-color: color-mix(in srgb, var(--el-color-primary) 8%, transparent) !important;
+  }
+}
+
+/* 停止的服务整行置灰（覆盖斑马纹与悬浮色），状态灯仍保留各自语义色 */
+.service-manage :deep(.svc-row-stopped) {
+  background: var(--el-fill-color-light, #f5f7fa) !important;
+  & td {
+    background: transparent !important;
+    color: var(--el-text-color-regular);
+  }
+  & .vxe-cell {
+    color: var(--el-text-color-regular);
+  }
+  &:hover,
+  &:hover td {
+    background: var(--el-fill-color, #ebeef5) !important;
   }
 }
 

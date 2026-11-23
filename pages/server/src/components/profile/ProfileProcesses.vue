@@ -75,8 +75,50 @@ const emit = defineEmits<{
 /** 排名依据：CPU 还是内存 */
 const metric = ref<"cpu" | "mem">("cpu");
 
+/** 表头排序键：value 跟随当前指标（CPU/内存），另支持进程名 / PID / 用户 */
+const sortKey = ref<"value" | "name" | "pid" | "user">("value");
+/** 排序方向：数值列默认降序（占用最高的在前） */
+const sortDir = ref<"asc" | "desc">("desc");
+
+/**
+ * 点击表头排序：同键切换方向，换键按列型给默认方向（数值列降序、文本列升序在前）。
+ *
+ * @param key 表头列标识
+ */
+function sortBy(key: "value" | "name" | "pid" | "user"): void {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
+    return;
+  }
+  sortKey.value = key;
+  sortDir.value = key === "name" || key === "user" ? "asc" : "desc";
+}
+
+/** 表头排序指示符：未排序 ⇅，升序 ↑，降序 ↓ */
+function caretOf(key: "value" | "name" | "pid" | "user"): string {
+  if (sortKey.value !== key) return "⇅";
+  return sortDir.value === "asc" ? "↑" : "↓";
+}
+
+/** 页内排序：后端已按页返回，这里只决定「当前页内」的先后 */
+function applySort(list: ProcView[]): void {
+  const dir = sortDir.value === "asc" ? 1 : -1;
+  if (sortKey.value === "name") {
+    list.sort((a, b) => dir * String(a.raw.name ?? "").localeCompare(String(b.raw.name ?? ""), "zh-CN"));
+  } else if (sortKey.value === "pid") {
+    list.sort((a, b) => dir * (a.pid - b.pid));
+  } else if (sortKey.value === "user") {
+    list.sort((a, b) => dir * String(a.raw.user ?? "").localeCompare(String(b.raw.user ?? ""), "zh-CN"));
+  } else {
+    list.sort((a, b) => dir * (a.value - b.value));
+  }
+}
+
 /** PID 过滤关键字（本地过滤当前页） */
 const pidFilter = ref("");
+
+/** 行色图例默认折叠，点击「颜色说明」展开 */
+const legendOpen = ref(false);
 
 /** 展开的行（同一时刻只展开一个，避免长命令行把列表撑散） */
 const expandedPid = ref<number | null>(null);
@@ -120,11 +162,11 @@ const view = computed<ProcView[]>(() => {
       ratio: 0,
     };
   });
-  // 按当前指标降序：后端已按页返回，这里只保证「当前页内」头部靠前
-  list.sort((a, b) => b.value - a.value);
-  const max = list.length ? list[0].value : 0;
   // 条长按最大值归一：头部满格，尾部才看得出差距；最大值为 0 时全部空条
+  const max = list.reduce((m, it) => (it.value > m ? it.value : m), 0);
   list.forEach(it => { it.ratio = max > 0 ? it.value / max * 100 : 0; });
+  // 表头排序：后端已按页返回，这里只决定「当前页内」的先后
+  applySort(list);
   return list;
 });
 
@@ -262,11 +304,31 @@ function isZombie(row: Record<string, any> | null | undefined): boolean {
   return /^z/i.test(String(row?.state ?? "").trim());
 }
 
-/** 行背景着色：僵尸（黑底白字）优先，其次无主（粉底黑字），再按 CPU/内存负载给浅色底 */
+/**
+ * 行背景着色（按状态）：
+ * 僵尸（黑）> 结束中（红，动画过渡到移除）> 无主（青）> 运行（天蓝）/ 睡眠（湖蓝）/ 其它（浅黄）。
+ * 负载高低不再染行底色，由占用条与数值表达。
+ */
 function rowToneClass(p: ProcView): string {
   if (isZombie(p.raw)) return "t-zombie";
+  if (isDying(p)) return "t-dying";
   if (p.raw?.orphan) return "t-ownerless";
-  return p.tone ? `t-${p.tone}` : "";
+  return stateRowClass(p.raw);
+}
+
+/** 结束动作进行中：单行结束按 kill-<pid> 匹配；批量结束 busyKey 固定为 kill-many，用选择集判断 */
+function isDying(p: ProcView): boolean {
+  if (props.busyKey === `kill-${p.pid}`) return true;
+  return props.busyKey === "kill-many" && selected.value.has(p.pid);
+}
+
+/** 状态 → 行色：运行=天蓝、睡眠=湖蓝、停止/空闲/不可中断=浅黄；无状态列的通道（Windows）按运行处理，pid=0（Idle）归空闲 */
+function stateRowClass(row: Record<string, any> | null | undefined): string {
+  if (numOf(row?.pid) === 0) return "t-idle";
+  const s = String(row?.state ?? "").trim().charAt(0).toUpperCase();
+  if (s === "S") return "t-sleep";
+  if (s === "D" || s === "T" || s === "I") return "t-idle";
+  return "t-run";
 }
 
 /** 行级动作反馈：单行动作按 pid 精确匹配（kill-<pid>/restart-<pid>），命中即整行降透明度并挂「结束中…」胶囊 */
@@ -588,19 +650,59 @@ onBeforeUnmount(() => {
         </label>
         <span aria-hidden="true"></span>
         <span aria-hidden="true"></span>
-        <span class="proc-head__l">进程</span>
-        <span class="proc-head__l proc-head__bar">{{ metric === 'cpu' ? 'CPU 占用' : '内存占用' }}</span>
-        <span class="proc-head__r proc-head__val">{{ metric === 'cpu' ? 'CPU%' : '内存' }}</span>
-        <span class="proc-head__r proc-head__pid">PID</span>
-        <span class="proc-head__r proc-head__user">用户</span>
+        <span
+          class="proc-head__l proc-sort"
+          :class="{ on: sortKey === 'name' }"
+          title="按进程名排序"
+          @click="sortBy('name')"
+        >进程<i class="proc-sort__caret">{{ caretOf('name') }}</i></span>
+        <span
+          class="proc-head__l proc-head__bar proc-sort"
+          :class="{ on: sortKey === 'value' }"
+          :title="metric === 'cpu' ? '按 CPU 占用排序' : '按内存占用排序'"
+          @click="sortBy('value')"
+        >{{ metric === 'cpu' ? 'CPU 占用' : '内存占用' }}<i class="proc-sort__caret">{{ caretOf('value') }}</i></span>
+        <span
+          class="proc-head__r proc-head__val proc-sort"
+          :class="{ on: sortKey === 'value' }"
+          :title="metric === 'cpu' ? '按 CPU 占用排序' : '按内存占用排序'"
+          @click="sortBy('value')"
+        >{{ metric === 'cpu' ? 'CPU%' : '内存' }}<i class="proc-sort__caret">{{ caretOf('value') }}</i></span>
+        <span
+          class="proc-head__r proc-head__pid proc-sort"
+          :class="{ on: sortKey === 'pid' }"
+          title="按 PID 排序"
+          @click="sortBy('pid')"
+        >PID<i class="proc-sort__caret">{{ caretOf('pid') }}</i></span>
+        <span
+          class="proc-head__r proc-head__user proc-sort"
+          :class="{ on: sortKey === 'user' }"
+          title="按用户排序"
+          @click="sortBy('user')"
+        >用户<i class="proc-sort__caret">{{ caretOf('user') }}</i></span>
       </div>
 
-      <!-- 行色图例：与行着色口径一一对应（僵尸 / 无主 / 高负载 / 偏高） -->
+      <!-- 行色图例：与行着色口径一一对应；默认折叠，点「颜色说明」展开 -->
       <div class="proc-legend">
-        <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #1b1c20"></i>僵尸进程</span>
-        <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #ffd7e6"></i>无主进程（父进程已退出）</span>
-        <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--el-color-danger-light-7, #f9b7b3)"></i>高负载</span>
-        <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--el-color-warning-light-7, #f8d49a)"></i>负载偏高</span>
+        <button
+          type="button"
+          class="proc-legend__toggle"
+          :aria-expanded="legendOpen"
+          title="展开 / 收起颜色说明"
+          @click="legendOpen = !legendOpen"
+        >
+          <span class="proc-legend__swatches" aria-hidden="true"><i style="background: #6fc0f2"></i><i style="background: #35a7cb"></i><i style="background: #2fa898"></i><i style="background: #eed482"></i><i style="background: #1b1c20"></i><i style="background: #f0938a"></i></span>
+          颜色说明
+          <span class="proc-legend__chevron" aria-hidden="true">{{ legendOpen ? "▾" : "▸" }}</span>
+        </button>
+        <span v-show="legendOpen" class="proc-legend__body">
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #6fc0f2"></i>运行中</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #35a7cb"></i>睡眠</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #2fa898"></i>无主进程（父进程已退出）</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #eed482"></i>已停止 / 空闲 / 不可中断</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #1b1c20"></i>僵尸进程</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #f0938a"></i>结束中（变红渐隐后移除）</span>
+        </span>
       </div>
 
       <!-- 动作进度横幅：批量结束会逐条移除行并清空选择，进度必须挂在选择之外才不会中途消失 -->
@@ -735,7 +837,7 @@ onBeforeUnmount(() => {
                 v-for="c in allChildrenOf(p.pid)"
                 :key="c.pid"
                 class="proc-child"
-                :class="c.tone ? `t-${c.tone}` : ''"
+                :class="rowToneClass(c)"
                 :style="{ '--child-depth': c._depth ?? 0 }"
               >
                 <span
@@ -864,6 +966,23 @@ onBeforeUnmount(() => {
 }
 .proc-head__l { min-width: 0; }
 .proc-head__r { text-align: right; }
+/* 表头排序：全部列可点，当前排序列高亮 */
+.proc-sort {
+  cursor: pointer;
+  user-select: none;
+}
+.proc-sort:hover {
+  color: var(--el-text-color-primary, #303133);
+}
+.proc-sort.on {
+  color: var(--el-color-primary, #5a4bd9);
+}
+.proc-sort__caret {
+  font-style: normal;
+  font-size: 9px;
+  margin-left: 2px;
+  opacity: 0.75;
+}
 
 /* 批量条：与列表同一底色系，出现时不推开列表高度以外的内容 */
 .proc-batch {
@@ -950,22 +1069,34 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .proc-busy-banner__spin { animation: none; }
 }
-/* ===== 行背景着色：僵尸（黑底白字）/ 无主（粉底黑字）/ 高负载（浅红）/ 偏高（浅黄） ===== */
-.proc-row.t-bad {
-  background: var(--el-color-danger-light-7, #f9b7b3);
+/* ===== 行背景着色（按状态）：天蓝=运行 / 湖蓝=睡眠 / 青=无主 / 浅黄=停止·空闲·不可中断 / 黑=僵尸 / 红=结束中 ===== */
+/* 主列表行与展开区子进程行共用同一套状态色 */
+.proc-row.t-run,
+.proc-child.t-run {
+  background: #d9eefd;
 }
-.proc-row.t-warn {
-  background: var(--el-color-warning-light-7, #f8d49a);
+.proc-row.t-run:hover,
+.proc-row.t-run.open,
+.proc-row.t-run.picked {
+  background: #c5e4fb;
 }
-.proc-row.t-bad:hover,
-.proc-row.t-bad.open,
-.proc-row.t-bad.picked {
-  background: var(--el-color-danger-light-5, #f59a92);
+.proc-row.t-sleep,
+.proc-child.t-sleep {
+  background: #c8e6f0;
 }
-.proc-row.t-warn:hover,
-.proc-row.t-warn.open,
-.proc-row.t-warn.picked {
-  background: var(--el-color-warning-light-5, #f2c37e);
+.proc-row.t-sleep:hover,
+.proc-row.t-sleep.open,
+.proc-row.t-sleep.picked {
+  background: #b3dbe9;
+}
+.proc-row.t-idle,
+.proc-child.t-idle {
+  background: #faf0cb;
+}
+.proc-row.t-idle:hover,
+.proc-row.t-idle.open,
+.proc-row.t-idle.picked {
+  background: #f3e5a8;
 }
 .proc-row.t-zombie {
   background: #1b1c20;
@@ -986,14 +1117,15 @@ onBeforeUnmount(() => {
 .proc-row.t-zombie .pf-bar {
   background: rgba(255, 255, 255, 0.18);
 }
-.proc-row.t-ownerless {
-  background: #ffd7e6;
+.proc-row.t-ownerless,
+.proc-child.t-ownerless {
+  background: #c8ece7;
   color: #1c1c1e;
 }
 .proc-row.t-ownerless:hover,
 .proc-row.t-ownerless.open,
 .proc-row.t-ownerless.picked {
-  background: #ffc3da;
+  background: #b2e2da;
 }
 .proc-row.t-ownerless .proc-name,
 .proc-row.t-ownerless .proc-val,
@@ -1001,6 +1133,32 @@ onBeforeUnmount(() => {
 .proc-row.t-ownerless .proc-user,
 .proc-row.t-ownerless .proc-caret {
   color: inherit;
+}
+/* 结束中：整行变红并呼吸渐隐，进程移除后该行消失（先变红再消失） */
+.proc-row.t-dying,
+.proc-child.t-dying {
+  background: #f0938a;
+  animation: proc-dying 0.9s ease-in-out infinite;
+}
+.proc-row.t-dying:hover,
+.proc-row.t-dying.open,
+.proc-row.t-dying.picked {
+  background: #ec8076;
+}
+@keyframes proc-dying {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proc-row.t-dying,
+  .proc-child.t-dying {
+    animation: none;
+  }
 }
 
 /* ===== 行色图例 ===== */
@@ -1023,6 +1181,47 @@ onBeforeUnmount(() => {
   height: 10px;
   border-radius: 3px;
   border: 1px solid rgba(0, 0, 0, 0.12);
+}
+/* 折叠开关：常显一行小色卡 + 「颜色说明」，点击展开完整图例 */
+.proc-legend__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 7px 2px 5px;
+  margin-left: -5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.proc-legend__toggle:hover {
+  color: var(--el-text-color-primary, #303133);
+  background: var(--el-fill-color-light, #f5f7fa);
+}
+.proc-legend__swatches {
+  display: inline-flex;
+  align-items: center;
+}
+.proc-legend__swatches i {
+  width: 10px;
+  height: 10px;
+  margin-left: -3px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+.proc-legend__swatches i:first-child {
+  margin-left: 0;
+}
+.proc-legend__chevron {
+  font-size: 10px;
+  color: var(--el-text-color-placeholder, #a8abb2);
+}
+.proc-legend__body {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 /* 行右键菜单（Teleport 到 body，随位置钉住） */
 .pf-ctx {

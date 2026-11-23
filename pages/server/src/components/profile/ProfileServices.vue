@@ -169,7 +169,7 @@ function act(kind: "start" | "stop" | "restart", row: Record<string, any>): void
         <div
           v-for="(s, idx) in stoppedList"
           :key="`stop-${idx}`"
-          class="svc-row"
+          class="svc-row svc-row--stopped"
         >
           <span class="svc-tile" :style="{ background: s.tile.bg }">
             <span v-if="s.tile.glyph" class="svc-glyph" v-html="s.tile.glyph"></span>
@@ -248,6 +248,16 @@ function act(kind: "start" | "stop" | "restart", row: Record<string, any>): void
 }
 .svc-row:hover {
   background: var(--el-color-primary-light-9, #f6f4ff);
+}
+/* 已停止列：整行置灰，与运行中列一眼区分 */
+.svc-row--stopped {
+  background: var(--el-fill-color-lighter, #fafafa);
+}
+.svc-row--stopped:hover {
+  background: var(--el-fill-color-light, #f5f7fa);
+}
+.svc-row--stopped .svc-name {
+  color: var(--el-text-color-secondary, #5c6270);
 }
 .svc-tile {
   display: inline-flex;
