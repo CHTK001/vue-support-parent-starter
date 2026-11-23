@@ -161,13 +161,14 @@ function goTrace(traceId: string): void {
   goTraceRoute(router, traceId);
 }
 
-onMounted(async () => {
-  try {
-    apps.value = (await fetchApps()) ?? [];
-  } catch {
-    // 错误提示由 http 层统一弹出
-  }
-  // 其它页下钻预置条件（?app=&instance=&level=ERROR,WARN&keyword=&traceId=），有预置即自动检索
+/**
+ * 路由页参数预置（?app=&instance=&level=ERROR,WARN&keyword=&traceId=），有预置即自动检索。
+ *
+ * <p>必须在 setup 阶段同步执行：ReTable 的首批取数由其内部 useDataSource 的
+ * immediate watch 驱动，发生在子组件 setup 期，早于本组件 onMounted；若等
+ * onMounted 再预置，首屏已按空条件取数，URL 条件只改了草稿与快照、无人触发重查。</p>
+ */
+function presetFromRoute(): void {
   const query = route.query;
   const presetApp = String(query.app ?? "");
   const presetInstance = String(query.instance ?? "");
@@ -186,6 +187,15 @@ onMounted(async () => {
   searchModel.value = draft;
   if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId) {
     snapshot();
+  }
+}
+presetFromRoute();
+
+onMounted(async () => {
+  try {
+    apps.value = (await fetchApps()) ?? [];
+  } catch {
+    // 错误提示由 http 层统一弹出
   }
 });
 </script>
