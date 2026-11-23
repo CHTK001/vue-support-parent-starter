@@ -9,9 +9,12 @@
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import type { Component } from "vue";
 // 内置七屏自注册：本组件是注册表的唯一消费方，深导入（宿主只引 src/routes）
 // 不会经过包根 index.ts，必须在这里显式求值 builtin，否则目录为空。
 import "../builtin";
+// scifi 示例屏自注册：排在内置七屏之后，不抢默认激活屏。
+import "../scifi";
 import { getBigScreenRegistrations } from "../registry";
 import type { BigScreenRegistration } from "../types";
 import BigScreenFrame from "./BigScreenFrame.vue";
@@ -23,20 +26,23 @@ const CATEGORY_LABELS: Record<string, string> = {
   operations: "运营监测",
 };
 
-const screens = getBigScreenRegistrations();
-const activeId = ref(screens[0]?.id ?? "");
+/** 注册表响应式（registry 内部 version 计数驱动），目录随注册变化自动更新 */
+const screens = computed(() => getBigScreenRegistrations());
+const activeId = ref(screens.value[0]?.id ?? "");
 const active = computed(
-  () => screens.find((screen) => screen.id === activeId.value) ?? screens[0],
+  () => screens.value.find((screen) => screen.id === activeId.value) ?? screens.value[0],
 );
 
-/** 当前屏的拼装文档（srcdoc） */
+/** 当前屏的渲染载荷：document 屏为 srcdoc，component 屏为已解析组件 */
 const doc = shallowRef<string | null>(null);
+const resolvedComponent = shallowRef<Component | null>(null);
 const loading = ref(false);
 const loadError = ref("");
 let loadToken = 0;
 
-/** 文档缓存：每屏只拼装一次（Promise 级去重，并发切换安全） */
+/** 载荷缓存：每屏只解析一次（Promise 级去重，并发切换安全） */
 const docCache = new Map<string, Promise<string>>();
+const componentCache = new Map<string, Promise<Component>>();
 
 function documentOf(screen: BigScreenRegistration): Promise<string> {
   if (!screen.document) {
@@ -50,21 +56,49 @@ function documentOf(screen: BigScreenRegistration): Promise<string> {
   return cached;
 }
 
+/** 组件工厂归一：支持 Component / { default } / Promise 形态（与 monitor-cards 同规则） */
+function componentOf(screen: BigScreenRegistration): Promise<Component> {
+  if (!screen.component) {
+    return Promise.reject(new Error(`[bigscreen] 屏 "${screen.id}" 未提供 component 工厂`));
+  }
+  let cached = componentCache.get(screen.id);
+  if (!cached) {
+    cached = Promise.resolve(screen.component()).then((resolved) => {
+      const withDefault = resolved as { default?: Component };
+      return withDefault?.default ?? (resolved as Component);
+    });
+    componentCache.set(screen.id, cached);
+  }
+  return cached;
+}
+
 watch(
   activeId,
   async (id) => {
-    const screen = screens.find((item) => item.id === id);
+    const screen = screens.value.find((item) => item.id === id);
     if (!screen) return;
     const token = ++loadToken;
     loading.value = true;
     loadError.value = "";
     try {
-      const html = await documentOf(screen);
-      if (token === loadToken) doc.value = html;
+      if (screen.component) {
+        const component = await componentOf(screen);
+        if (token === loadToken) {
+          doc.value = null;
+          resolvedComponent.value = component;
+        }
+      } else {
+        const html = await documentOf(screen);
+        if (token === loadToken) {
+          resolvedComponent.value = null;
+          doc.value = html;
+        }
+      }
     } catch (error) {
-      console.error("[bigscreen] 大屏文档拼装失败：", error);
+      console.error("[bigscreen] 大屏装载失败：", error);
       if (token === loadToken) {
         doc.value = null;
+        resolvedComponent.value = null;
         loadError.value = error instanceof Error ? error.message : String(error);
       }
     } finally {
@@ -142,13 +176,22 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
 
       <section ref="stageEl" class="bs-gallery__stage">
         <template v-if="active">
+          <!-- component 屏：Vue 组件直接上舞台，按设计宽高比约束（内部缩放由组件自理） -->
+          <div
+            v-if="resolvedComponent"
+            class="bs-gallery__comp-stage"
+            :style="{ aspectRatio: `${active.width} / ${active.height}` }"
+          >
+            <component :is="resolvedComponent" />
+          </div>
           <BigScreenFrame
+            v-else
             :doc="doc"
             :width="active.width"
             :height="active.height"
             :loading="loading"
           />
-          <p v-if="loadError" class="bs-gallery__error" role="alert">大屏拼装失败：{{ loadError }}</p>
+          <p v-if="loadError" class="bs-gallery__error" role="alert">大屏装载失败：{{ loadError }}</p>
         </template>
       </section>
     </div>
@@ -302,6 +345,23 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+
+.bs-gallery__comp-stage {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  background: #0b0f1a;
+}
+
+.bs-gallery__comp-stage > :deep(*) {
+  width: 100%;
+  height: 100%;
 }
 
 .bs-gallery__error {

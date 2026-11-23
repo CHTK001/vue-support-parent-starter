@@ -370,6 +370,7 @@ export default {
       noPreviewContent: '该技能暂无可预览内容（源未返回 SKILL.md）',
       noZipPreview: '该技能未提供可预览的 ZIP 包',
       loadFailed: '加载 SKILL.md 失败',
+      noDoc: '未找到该技能的官方文档',
     },
   },
 

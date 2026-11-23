@@ -755,6 +755,8 @@ const detailTarget = ref<{
     description?: string
     installed: boolean
     zipUrl?: string
+    /** 内置技能：详情读后端 builtin doc 端点（全文不截断） */
+    builtin?: boolean
 } | null>(null)
 /** 打开详情时保留的原始市场技能对象（供详情内「添加」复用安装逻辑） */
 const detailSourceSkill = ref<MarketSkillWithStatus | null>(null)
@@ -772,6 +774,7 @@ function openSkillDetail(skill: MarketSkillWithStatus) {
         description: skill.description,
         installed: skill.localStatus === 'installed',
         zipUrl: getInstallUrl(skill, 'zip') || undefined,
+        builtin: skill.builtin === true,
     }
     showDetailDialog.value = true
 }
@@ -1135,7 +1138,9 @@ function mapBuiltinEntry(e: any): MarketSkillWithStatus {
         icon: e.icon ?? null,
         labels: Array.isArray(e.labels) ? e.labels.map(String) : [],
         installUrls: [],
+        detailUrl: e.detailUrl ?? undefined,
         version: e.version ?? undefined,
+        builtin: true,
         localStatus: 'installed',
     }
 }

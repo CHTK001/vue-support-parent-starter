@@ -434,6 +434,9 @@ export const skillsApi = {
   /** 预览市场条目：按 GitHub 仓库地址 + 子目录拉取 SKILL.md（不落盘） */
   marketContent: (data: { url: string; path?: string }) =>
     apiHttp.post('/api/skills/market/content', data),
+  /** 内置技能官方文档：/v2/skills/catalog/builtin/{id}/doc，返回 SKILL.md 全文（不截断） */
+  builtinDoc: (id: string) =>
+    http.get(`/skills/catalog/builtin/${encodeURIComponent(id)}/doc`),
 };
 
 // ==================== 插件管理 ====================

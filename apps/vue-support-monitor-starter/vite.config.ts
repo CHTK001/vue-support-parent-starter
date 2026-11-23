@@ -954,7 +954,10 @@ export default createVite({
       // 标签页固定(pin)图标全部空白（而 element-plus 图标、Iconify 图标正常）。
       // @repo/theme 也在 include 里且会内联 assets，故一并排除，确保 framework → assets
       // 整条链都走源码、glob 才能正常展开。
-      exclude: ["@repo/assets"],
+      // @techui/scifi 内含 wasm-bindgen 胶水（index.js → core/core.js → core_bg.wasm，
+      // 经 new URL(..., import.meta.url) 按模块地址取 wasm）：一旦被预打包，wasm 地址
+      // 会落到 .vite-cache/deps/ 之下而 404。排除后按真实 node_modules 路径按需加载。
+      exclude: ["@repo/assets", "@techui/scifi"],
       include: [
       "element-plus",
       "@repo/theme",

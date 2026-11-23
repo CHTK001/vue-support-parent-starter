@@ -79,7 +79,7 @@
  */
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { getProviders, saveProvider, deleteProvider, type ProviderConfig } from "@/api/update";
+import { getProviders, saveProvider as saveProviderApi, deleteProvider, type ProviderConfig } from "@/api/update";
 import { errMsg } from "@/api/http";
 
 const providers = ref<ProviderConfig[]>([]);
@@ -132,7 +132,7 @@ async function saveProvider() {
   const aliases = form.aliases.trim();
   if (aliases) body.aliases = aliases.split(",").map((s) => s.trim()).filter(Boolean);
   try {
-    await saveProvider(body);
+    await saveProviderApi(body);
     pMsg.value = "已保存 " + name;
     msgCls.value = "ok";
     await loadProviders();

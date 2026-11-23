@@ -60,6 +60,8 @@ interface SkillDetailTarget {
   /** GitHub 仓库地址 + 子目录（管理页市场结果，按 raw SKILL.md 拉取） */
   repoUrl?: string;
   subdir?: string;
+  /** 内置技能：走 /v2/skills/catalog/builtin/{id}/doc 读官方文档全文 */
+  builtin?: boolean;
 }
 
 const props = defineProps<{
@@ -105,7 +107,16 @@ async function load() {
   truncated.value = false;
   try {
     let raw = '';
-    if (props.skill.repoUrl) {
+    if (props.skill.builtin) {
+      // 内置技能：读后端官方文档端点（SKILL.md 全文，不截断）
+      const resp = await skillsApi.builtinDoc(props.skill.id);
+      const payload = resp?.data ?? resp;
+      if (!payload?.found) {
+        error.value = payload?.message || t('plugins.skills.detail.noDoc');
+        return;
+      }
+      raw = payload.content || '';
+    } else if (props.skill.repoUrl) {
       // 市场条目（无论是否已安装）：优先远程预览源 SKILL.md（不落盘）
       const resp = await skillsApi.marketContent({
         url: props.skill.repoUrl,
@@ -130,7 +141,7 @@ async function load() {
       raw = preview.content || '';
     }
     const text = stripFrontmatter(raw).trim();
-    if (text.length > MAX_CHARS) {
+    if (!props.skill.builtin && text.length > MAX_CHARS) {
       content.value = text.slice(0, MAX_CHARS);
       truncated.value = true;
     } else {

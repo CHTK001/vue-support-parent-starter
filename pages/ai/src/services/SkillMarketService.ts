@@ -32,6 +32,8 @@ export interface MarketSkill {
   installUrls: InstallUrl[];
   detailUrl?: string;
   version?: string;
+  /** 内置技能（详情走后端 builtin doc 端点，不截断） */
+  builtin?: boolean;
 }
 
 /** 本地状态 */

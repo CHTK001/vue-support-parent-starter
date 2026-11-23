@@ -370,6 +370,7 @@ export default {
       noPreviewContent: 'No preview available for this skill (the source returned no SKILL.md)',
       noZipPreview: 'This skill has no ZIP package to preview',
       loadFailed: 'Failed to load SKILL.md',
+      noDoc: 'Official documentation for this skill was not found',
     },
   },
 

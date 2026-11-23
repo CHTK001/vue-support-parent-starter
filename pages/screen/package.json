@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "@repo/core": "workspace:*",
+    "@techui/scifi": "catalog:",
+    "@techui/themes": "0.1.6",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },

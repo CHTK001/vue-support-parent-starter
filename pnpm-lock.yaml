@@ -3518,6 +3518,12 @@ importers:
       '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@techui/scifi':
+        specifier: 'catalog:'
+        version: 0.1.6-alpha.1(typescript@5.9.3)
+      '@techui/themes':
+        specifier: 0.1.6
+        version: 0.1.6
       vue:
         specifier: 'catalog:'
         version: 3.5.45(typescript@5.9.3)
