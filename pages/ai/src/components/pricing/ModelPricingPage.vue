@@ -13,7 +13,7 @@
       <section v-if="hotModels.length > 0" class="mp-hot" aria-label="热门模型">
         <header class="mp-hot__head">
           <span class="mp-hot__title">
-            <el-icon :size="13" class="mp-hot__fire"><HotOutlined /></el-icon>
+            <el-icon :size="13" class="mp-hot__fire"><HotWater /></el-icon>
             热门模型
           </span>
           <span class="mp-hot__sub">近 30 天用量 {{
@@ -182,7 +182,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
-import { Search, Refresh, HotOutlined } from '@element-plus/icons-vue'
+import { Search, Refresh, HotWater } from '@element-plus/icons-vue'
 
 import PageHeader from '@/components/PageHeader.vue'
 import { modelMetricsApi } from '@/services/javaApi'
