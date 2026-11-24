@@ -293,7 +293,9 @@ function toPagePaletteItems(kw: string): PaletteItem[] {
       icon: command.icon || command.groupIcon,
       path: command.path,
       run: command.action,
-      ...(opensGroup ? { groupLabel: command.groupLabel } : {}),
+      ...(opensGroup
+        ? { groupLabel: command.groupLabel || t("header.commandPalette.pageCommands") }
+        : {}),
     };
   });
 }
