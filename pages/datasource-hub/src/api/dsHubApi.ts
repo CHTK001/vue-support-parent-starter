@@ -229,3 +229,90 @@ export interface RoutePreviewResult {
 /** 分片路由预览：传 ruleId 按已保存规则，或传 rule 草稿在保存前预览；value 为示例分片值 */
 export const routePreview = (params: { ruleId?: number; rule?: DsShardingRule; value: string }) =>
   post<RoutePreviewResult>(`${base}/sharding/route-preview`, params, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+// ==================== SQL 物理化（物化视图，只读盘点） ====================
+
+/** 物理化配置快照（后端 materialized/config） */
+export interface MaterializedConfig {
+  enabled: boolean;
+  defaultThreshold: number;
+  refreshIntervalSeconds: number;
+  skipQueryInTransaction: boolean;
+  cacheDataSourcePrefix: string;
+}
+
+/** 物理化注解声明点（后端 materialized/routes） */
+export interface MaterializedRoutePoint {
+  beanName: string;
+  className: string;
+  /** 类级声明时为空串 */
+  method: string;
+  classLevel: boolean;
+  annotations: string[];
+  /** 注解未指定时为 null（使用全局默认阈值） */
+  threshold?: number | null;
+  dataSource?: string | null;
+}
+
+/** 物化缓存数据源（后端 materialized/caches） */
+export interface MaterializedCache {
+  name: string;
+  cacheKey: string;
+  dataSourceClass: string;
+}
+
+/** 刷新能力应答（当前实现为安全降级骨架，supported=false 并附原因） */
+export interface MaterializedRefreshResult {
+  supported: boolean;
+  message: string;
+}
+
+/** 物理化配置快照 */
+export const fetchMaterializedConfig = () => get<MaterializedConfig>(`${base}/materialized/config`);
+
+/** 注解声明点清单 */
+export const listMaterializedRoutes = () => get<MaterializedRoutePoint[]>(`${base}/materialized/routes`);
+
+/** 物化缓存数据源清单 */
+export const listMaterializedCaches = () => get<MaterializedCache[]>(`${base}/materialized/caches`);
+
+/** 尝试触发物化副本刷新（当前实现如实返回不支持） */
+export const refreshMaterialized = () =>
+  post<MaterializedRefreshResult>(`${base}/materialized/refresh`, undefined, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+// ==================== 分区路由（只读盘点 + 预览） ====================
+
+/** 分区盘点行（后端 partition/tables） */
+export interface PartitionTableInfo {
+  sourceTable: string;
+  partitionPrefix: string;
+  /** 配置表模式下为布尔值；information_schema 回退模式无该信息，为 null */
+  autoCreateEnabled?: boolean | null;
+  partitionTables: string[];
+}
+
+/** 分区盘点结果 */
+export interface PartitionInventory {
+  /** pay_partition_config | information_schema */
+  configSource: string;
+  total: number;
+  tables: PartitionTableInfo[];
+}
+
+/** 分区日期范围预览结果（后端 partition/preview） */
+export interface PartitionPreviewResult {
+  prefix: string;
+  granularity: string;
+  start: string;
+  end: string;
+  total: number;
+  existingCount: number;
+  tables: { name: string; exists: boolean }[];
+}
+
+/** 分区配置与实际分区表盘点 */
+export const listPartitionTables = () => get<PartitionInventory>(`${base}/partition/tables`);
+
+/** 按日期范围推算分区表名并核对存在性（不执行 DDL/DML） */
+export const previewPartitionRange = (params: { prefix: string; granularity: string; start: string; end: string }) =>
+  post<PartitionPreviewResult>(`${base}/partition/preview`, params, undefined, { timeoutMs: EXEC_TIMEOUT });

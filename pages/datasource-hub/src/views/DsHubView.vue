@@ -183,6 +183,138 @@
           </div>
         </template>
       </el-tab-pane>
+
+      <!-- ==================== 物化视图（SQL 物理化） ==================== -->
+      <el-tab-pane label="物化视图" name="materialized" lazy>
+        <el-alert type="info" :closable="false" show-icon class="pane-note"
+          title="只读盘点：查询按注解阈值命中内存副本，未命中回落源库；当前实现写后刷新为 no-op，不具备主动重建副本能力。" />
+        <template v-if="matConfig?.enabled">
+          <div class="ov-grid">
+            <div class="ov-card">
+              <div class="ov-num">{{ matConfig.defaultThreshold }}</div>
+              <div class="ov-label">默认行数阈值</div>
+            </div>
+            <div class="ov-card">
+              <div class="ov-num">{{ matConfig.refreshIntervalSeconds > 0 ? `${matConfig.refreshIntervalSeconds}s` : "关闭" }}</div>
+              <div class="ov-label">自动刷新间隔</div>
+            </div>
+            <div class="ov-card">
+              <div class="ov-num">{{ matRoutes.length }}</div>
+              <div class="ov-label">注解声明点</div>
+            </div>
+            <div class="ov-card">
+              <div class="ov-num">{{ matCaches.length }}</div>
+              <div class="ov-label">物化缓存数据源</div>
+            </div>
+          </div>
+          <div class="ov-actions">
+            <el-button :loading="matRefreshing" @click="doMaterializedRefresh">尝试触发刷新</el-button>
+            <el-button :loading="matLoading" @click="loadMaterialized">重新加载</el-button>
+          </div>
+          <div class="member-head">注解声明点（@MaterializedRoute / @MaterializedRefresh）</div>
+          <el-table :data="matRoutes" border size="small">
+            <el-table-column label="类" prop="className" min-width="280" show-overflow-tooltip />
+            <el-table-column label="方法" min-width="140">
+              <template #default="{ row }">{{ row.classLevel ? "（类级）" : row.method }}</template>
+            </el-table-column>
+            <el-table-column label="注解" min-width="200">
+              <template #default="{ row }">
+                <el-tag v-for="a in row.annotations" :key="a" size="small" class="detail-tag">{{ a }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="阈值" width="90">
+              <template #default="{ row }">{{ row.threshold ?? "默认" }}</template>
+            </el-table-column>
+            <el-table-column label="指定源库" min-width="120">
+              <template #default="{ row }">{{ row.dataSource || "上下文/master" }}</template>
+            </el-table-column>
+          </el-table>
+          <div class="member-head">
+            物化缓存数据源（按前缀 {{ matConfig.cacheDataSourcePrefix }} 命中；未列出的名字路由时回落源库）
+          </div>
+          <el-table :data="matCaches" border size="small">
+            <el-table-column label="数据源名" prop="name" min-width="200" />
+            <el-table-column label="缓存键" prop="cacheKey" min-width="160" />
+            <el-table-column label="实现类" prop="dataSourceClass" min-width="260" show-overflow-tooltip />
+          </el-table>
+        </template>
+        <el-empty v-else-if="!matLoading"
+          :description="matConfig === null ? '未取到物理化配置（后端未启用或接口异常）' : '后端未启用 SQL 物理化（plugin.datasource.materialized.enabled=false）'" />
+      </el-tab-pane>
+
+      <!-- ==================== 分区路由 ==================== -->
+      <el-tab-pane label="分区路由" name="partition" lazy>
+        <div class="pane-toolbar">
+          <el-button type="primary" :loading="partLoading" @click="loadPartition">加载分区盘点</el-button>
+          <span v-if="partInventory" class="pane-note-text">
+            配置来源：{{ partInventory.configSource === "pay_partition_config"
+              ? "pay_partition_config 配置表"
+              : "information_schema 扫描（无前缀配置，前缀按「模式名_part」推定）" }}
+          </span>
+        </div>
+        <template v-if="partInventory">
+          <el-table :data="partInventory.tables" border size="small">
+            <el-table-column label="源表" prop="sourceTable" min-width="150" />
+            <el-table-column label="分区前缀" prop="partitionPrefix" min-width="170" />
+            <el-table-column label="自动建分区" width="100">
+              <template #default="{ row }">{{ row.autoCreateEnabled == null ? "-" : row.autoCreateEnabled ? "是" : "否" }}</template>
+            </el-table-column>
+            <el-table-column label="分区表数" width="90">
+              <template #default="{ row }">{{ row.partitionTables?.length ?? 0 }}</template>
+            </el-table-column>
+            <el-table-column label="分区表明细" min-width="300">
+              <template #default="{ row }">
+                <template v-if="row.partitionTables?.length">
+                  <el-tag v-for="t in row.partitionTables" :key="t" size="small" class="detail-tag">{{ t }}</el-tag>
+                </template>
+                <span v-else class="detail-empty">未发现</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="fillPartitionPreview(row as PartitionTableInfo)">预览区间</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-empty v-if="!partInventory.tables.length" description="未发现分区配置或分区表" />
+        </template>
+        <div class="pane-preview">
+          <div class="member-head">日期范围预览（按前缀+粒度推算分区表名并核对存在性，不执行 DDL）</div>
+          <el-form inline>
+            <el-form-item label="分区前缀">
+              <el-input v-model="partPreviewForm.prefix" placeholder="如 t_order_part" style="width: 180px" />
+            </el-form-item>
+            <el-form-item label="粒度">
+              <el-select v-model="partPreviewForm.granularity" style="width: 110px">
+                <el-option label="MONTH" value="MONTH" />
+                <el-option label="DAY" value="DAY" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="开始日期">
+              <el-date-picker v-model="partPreviewForm.start" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
+            </el-form-item>
+            <el-form-item label="结束日期">
+              <el-date-picker v-model="partPreviewForm.end" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="partPreviewing" @click="doPartitionPreview">预览</el-button>
+            </el-form-item>
+          </el-form>
+          <template v-if="partPreviewResult">
+            <div class="route-preview-result">
+              覆盖 {{ partPreviewResult.start }} ~ {{ partPreviewResult.end }}：推算 {{ partPreviewResult.total }} 个表名，其中已存在 {{ partPreviewResult.existingCount }} 个
+            </div>
+            <el-table :data="partPreviewResult.tables" border size="small" max-height="320">
+              <el-table-column label="表名" prop="name" min-width="220" />
+              <el-table-column label="存在性" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.exists ? 'success' : 'info'" size="small">{{ row.exists ? "已存在" : "不存在" }}</el-tag>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- ==================== 联邦编辑弹窗 ==================== -->
@@ -356,17 +488,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref, type PropType, type VNode } from "vue";
+import { computed, defineComponent, h, onMounted, reactive, ref, watch, type PropType, type VNode } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
-import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag } from "element-plus";
+import { ElAlert, ElButton, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag } from "element-plus";
 import { fetchDataSources, type DataSourceInfo } from "@pages/datasource/src/api";
 import {
-  applyAddColumn, applyCreate, deleteFederation, deleteShardingRule, fetchOverview, listFederations,
-  listPhysicalTables, listShardingRules, previewAddColumn, previewCreate, queryFederation, querySharding,
-  refreshFederations, refreshSharding, routePreview, saveFederation, saveShardingRule, testConnection,
+  applyAddColumn, applyCreate, deleteFederation, deleteShardingRule, fetchMaterializedConfig, fetchOverview,
+  listFederations, listMaterializedCaches, listMaterializedRoutes, listPartitionTables, listPhysicalTables,
+  listShardingRules, previewAddColumn, previewCreate, previewPartitionRange, queryFederation, querySharding,
+  refreshFederations, refreshMaterialized, refreshSharding, routePreview, saveFederation, saveShardingRule,
+  testConnection,
   type DdlStepResult, type DsCalciteFederation, type DsQueryResult, type DsRuntimeOverview,
-  type DsShardingRule, type FederationMember, type RoutePreviewResult, type ShardingDbMember,
+  type DsShardingRule, type FederationMember, type MaterializedCache, type MaterializedConfig,
+  type MaterializedRoutePoint, type PartitionInventory, type PartitionPreviewResult, type PartitionTableInfo,
+  type RoutePreviewResult, type ShardingDbMember,
 } from "../api/dsHubApi";
 
 defineOptions({ name: "DsHubView" });
@@ -393,6 +529,103 @@ async function ensureLedger(): Promise<DataSourceInfo[]> {
   }
   return ledger.value;
 }
+
+// ==================== 物化视图 / 分区路由（页签首次激活时惰性加载） ====================
+const matConfig = ref<MaterializedConfig | null>(null);
+const matRoutes = ref<MaterializedRoutePoint[]>([]);
+const matCaches = ref<MaterializedCache[]>([]);
+const matLoading = ref(false);
+const matRefreshing = ref(false);
+let matLoaded = false;
+
+async function loadMaterialized() {
+  matLoading.value = true;
+  try {
+    const [config, routes, caches] = await Promise.all([
+      fetchMaterializedConfig(),
+      listMaterializedRoutes(),
+      listMaterializedCaches(),
+    ]);
+    matConfig.value = config;
+    matRoutes.value = routes ?? [];
+    matCaches.value = caches ?? [];
+  } catch (e) {
+    ElMessage.error(`物化盘点加载失败：${errMsg(e)}`);
+  } finally {
+    matLoading.value = false;
+  }
+}
+
+async function doMaterializedRefresh() {
+  matRefreshing.value = true;
+  try {
+    const r = await refreshMaterialized();
+    if (r?.supported) {
+      ElMessage.success("刷新已触发");
+    } else {
+      ElMessage.warning(r?.message || "当前实现不支持主动刷新");
+    }
+  } catch (e) {
+    ElMessage.error(`刷新失败：${errMsg(e)}`);
+  } finally {
+    matRefreshing.value = false;
+  }
+}
+
+const partInventory = ref<PartitionInventory | null>(null);
+const partLoading = ref(false);
+const partPreviewing = ref(false);
+const partPreviewResult = ref<PartitionPreviewResult | null>(null);
+const partPreviewForm = reactive({ prefix: "", granularity: "MONTH", start: "", end: "" });
+let partLoaded = false;
+
+async function loadPartition() {
+  partLoading.value = true;
+  try {
+    partInventory.value = await listPartitionTables();
+  } catch (e) {
+    ElMessage.error(`分区盘点加载失败：${errMsg(e)}`);
+  } finally {
+    partLoading.value = false;
+  }
+}
+
+/** 用盘点行的前缀填充预览表单 */
+function fillPartitionPreview(row: PartitionTableInfo) {
+  partPreviewForm.prefix = row.partitionPrefix;
+  partPreviewResult.value = null;
+}
+
+async function doPartitionPreview() {
+  if (!partPreviewForm.prefix?.trim()) {
+    ElMessage.warning("请先填写分区前缀");
+    return;
+  }
+  if (!partPreviewForm.start || !partPreviewForm.end) {
+    ElMessage.warning("请选择开始与结束日期");
+    return;
+  }
+  partPreviewing.value = true;
+  try {
+    partPreviewResult.value = await previewPartitionRange({ ...partPreviewForm });
+  } catch (e) {
+    ElMessage.error(`预览失败：${errMsg(e)}`);
+  } finally {
+    partPreviewing.value = false;
+  }
+}
+
+// 新页签首次激活时加载数据（与台账惰性加载同口径）
+watch(activeTab, (tab) => {
+  if (tab === "materialized" && !matLoaded) {
+    matLoaded = true;
+    loadMaterialized();
+  }
+  if (tab === "partition" && !partLoaded) {
+    partLoaded = true;
+    loadPartition();
+  }
+});
 
 // ==================== 工具 ====================
 function fmtTime(epoch?: number | null): string {
@@ -1300,5 +1533,24 @@ async function doApplyAddColumn() {
 
 .ddl-stat.ddl-warn {
   color: var(--el-color-warning);
+}
+.pane-note {
+  margin-bottom: 12px;
+}
+
+.pane-note-text {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.pane-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pane-preview {
+  margin-top: 16px;
 }
 </style>
