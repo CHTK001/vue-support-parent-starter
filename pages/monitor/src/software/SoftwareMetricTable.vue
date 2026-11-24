@@ -549,7 +549,7 @@ onBeforeUnmount(() => offSoftware?.());
 .sw-group__label.is-cache { background: color-mix(in srgb, var(--el-color-danger) 12%, transparent); color: var(--el-color-danger); }
 .sw-group__label.is-database { background: color-mix(in srgb, var(--el-color-primary) 12%, transparent); color: var(--el-color-primary); }
 .sw-group__label.is-middleware { background: color-mix(in srgb, var(--el-color-warning) 12%, transparent); color: var(--el-color-warning); }
-.sw-group__label.is-message { background: color-mix(in srgb, #8b5cf6 12%, transparent); color: #8b5cf6; }
+.sw-group__label.is-message { background: color-mix(in srgb, var(--metric-message) 12%, transparent); color: var(--metric-message); }
 .sw-group__label.is-search { background: color-mix(in srgb, var(--el-color-success) 12%, transparent); color: var(--el-color-success); }
 .sw-group__label.is-runtime { background: color-mix(in srgb, var(--el-color-info) 12%, transparent); color: var(--el-color-info); }
 
@@ -763,7 +763,7 @@ onBeforeUnmount(() => offSoftware?.());
 .sw-set__group-name.is-cache { color: var(--el-color-danger); }
 .sw-set__group-name.is-database { color: var(--el-color-primary); }
 .sw-set__group-name.is-middleware { color: var(--el-color-warning); }
-.sw-set__group-name.is-message { color: #8b5cf6; }
+.sw-set__group-name.is-message { color: var(--metric-message); }
 .sw-set__group-name.is-search { color: var(--el-color-success); }
 .sw-set__group-name.is-runtime { color: var(--el-color-info); }
 

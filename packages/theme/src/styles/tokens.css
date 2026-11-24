@@ -34,6 +34,8 @@
   --metric-jvm: #14b8a6;
   --metric-redis: #ef4444;
   --metric-db: #0ea5e9;
+  /* 消息中间件（MQ）分组语义色；与 VNC 协议同值，沿用 --metric-* → --proto-* 别名先例 */
+  --metric-message: var(--proto-vnc);
 
   /* 状态语义色：图表曲线 / 状态胶囊用。
      之前只有 --status-online/offline/unknown/alarm 四个别名（见下方别名段），
