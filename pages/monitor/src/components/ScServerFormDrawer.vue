@@ -118,6 +118,11 @@ const SIP_FIELDS = [
   { name: 'dataPlaneMode', label: '数据平面模式', type: 'string', placeholder: 'tcp / udp' },
 ];
 
+/** FRP 专属字段（令牌留空：新建由后端自动生成随机令牌，编辑保留原令牌） */
+const FRP_FIELDS = [
+  { name: 'token', label: '认证令牌', type: 'string', placeholder: '留空=新建自动生成 / 编辑保留原令牌' },
+];
+
 /**
  * P2P 房间专属字段（后端 RoomProperties 同名键）。
  *
@@ -145,6 +150,9 @@ const isProxy = computed(() => !!currentProtocol.value?.requiresBackend);
 /** 是否 SIP 协议 */
 const isSip = computed(() => form.value.protocol === 'sip');
 
+/** 是否 FRP 协议 */
+const isFrp = computed(() => form.value.protocol === 'frp');
+
 /** 是否 P2P 房间协议（WebSocket 信令节点，无后端地址） */
 const isRoom = computed(() => form.value.protocol === 'room');
 
@@ -155,6 +163,7 @@ const protocolFields = computed(() => {
   const meta = currentProtocol.value;
   if (isProxy.value) fields.push(...PROXY_FIELDS);
   if (isSip.value) fields.push(...SIP_FIELDS);
+  if (isFrp.value) fields.push(...FRP_FIELDS);
   if (isRoom.value) fields.push(...ROOM_FIELDS);
   // HTTP 类协议展示通用传输配置
   if (alias === 'http' || alias === 'https' || alias === 'http2') {
