@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <!-- 图片拼图验证：底图缺一块，拖动「从原图抠出的拼图块」补回缺口 -->
+    <!-- 图片拼图验证：底图缺一块，拖动底部滑块（拼图块随手柄 1:1 同步横移）补回缺口 -->
     <div v-else class="slider-verify-puzzle">
       <div
         ref="sourceRef"
@@ -44,6 +44,22 @@
           @pointerdown.prevent="handlePieceDown"
         >
           <canvas ref="pieceCanvasRef" class="slider-verify-puzzle-piece-canvas" />
+        </div>
+      </div>
+      <!-- 底部拖动条：拖动手柄带动拼图块，松手按拼图块与缺口对齐判定 -->
+      <div
+        ref="puzzleTrackRef"
+        class="slider-verify-puzzle-track"
+        @pointerdown.prevent="handlePuzzleTrackDown"
+      >
+        <div class="slider-verify-puzzle-track-bg" :style="{ width: `${pieceX}px` }"></div>
+        <div
+          class="slider-verify-puzzle-track-thumb"
+          :class="{ 'slider-verify-puzzle-track-thumb--success': success }"
+          :style="{ transform: `translate3d(${pieceX}px,0,0)` }"
+        >
+          <el-icon v-if="success" :size="14"><CircleCheck /></el-icon>
+          <el-icon v-else :size="14"><Right /></el-icon>
         </div>
       </div>
     </div>
@@ -107,6 +123,8 @@ const SOURCE_HEIGHT = 120;
 const sourceRef = ref<HTMLElement>();
 const baseRef = ref<HTMLCanvasElement>();
 const pieceCanvasRef = ref<HTMLCanvasElement>();
+/** 底部拖动条（puzzle 形态）：拖动手柄带动拼图块 */
+const puzzleTrackRef = ref<HTMLElement>();
 
 /** 缺口位置（拼图块本体左上角在底图上的坐标）；拼图块从最左拖到缺口处 */
 const hole = reactive({ x: 0, y: 0 });
@@ -334,6 +352,42 @@ function handlePieceDown(e: PointerEvent) {
       rafId = null;
     }
     settlePiece(Math.max(0, Math.min(pendingX, sourceWidth - PIECE_SIZE)));
+  };
+
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("pointerup", onUp, { passive: true });
+  window.addEventListener("pointercancel", onUp, { passive: true });
+}
+
+/** 底部拖动条拖拽：手柄行程与拼图块行程 1:1（手柄宽 = 拼图块边长），松手同样按缺口判定 */
+function handlePuzzleTrackDown(e: PointerEvent) {
+  if (props.disabled || success.value) return;
+  const track = puzzleTrackRef.value;
+  if (!track) return;
+  activePointerId = e.pointerId;
+  isDragging.value = true;
+  const maxX = Math.max(0, track.getBoundingClientRect().width - PIECE_SIZE);
+  const startX = e.clientX;
+  const baseX = pieceX.value;
+  pendingX = baseX;
+
+  const onMove = (ev: PointerEvent) => {
+    if (ev.pointerId !== activePointerId) return;
+    schedulePieceX(baseX + (ev.clientX - startX));
+  };
+
+  const onUp = (ev: PointerEvent) => {
+    if (ev.pointerId !== activePointerId) return;
+    isDragging.value = false;
+    activePointerId = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    settlePiece(Math.max(0, Math.min(pendingX, maxX)));
   };
 
   window.addEventListener("pointermove", onMove, { passive: true });
@@ -622,5 +676,67 @@ defineExpose({ reset });
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* ======================== 拼图模式底部拖动条 ======================== */
+
+/* 手柄可视宽度 ≈ 拼图块边长（PIECE_SIZE=42），拖动数学按 PIECE_SIZE 计算，位移与拼图块 1:1 同步 */
+.slider-verify-puzzle-track {
+  position: relative;
+  height: 36px;
+  margin-top: 10px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.slider-verify--dragging .slider-verify-puzzle-track {
+  cursor: grabbing;
+}
+
+.slider-verify-puzzle-track-bg {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(var(--el-color-primary-rgb), 0.12);
+  pointer-events: none;
+  will-change: width;
+}
+
+.slider-verify-puzzle-track-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 32px;
+  color: var(--el-color-primary);
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: grab;
+  will-change: transform;
+  transition: transform 0.25s ease;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &--success {
+    color: #fff;
+    background: var(--el-color-success);
+    border-color: var(--el-color-success);
+  }
+}
+
+.slider-verify--dragging .slider-verify-puzzle-track-thumb {
+  transition: none;
+  box-shadow: 0 4px 12px rgba(var(--el-color-primary-rgb), 0.25);
 }
 </style>

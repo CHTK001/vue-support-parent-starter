@@ -59,8 +59,12 @@
  * 根据 useHomeLayout().state.grid 渲染已保存的 widget 布局。
  * 非编辑模式使用，drag/resize 关闭。
  */
-import { computed } from "vue";
-import { GridLayout, GridItem } from "grid-layout-plus";
+import { computed, defineAsyncComponent } from "vue";
+
+// 网格异步化：grid-layout-plus（dev ~736KB）不再进 /home 首帧关键链路，
+// 首帧先渲染欢迎区 / 空态，网格 chunk 到位后再补渲染（一次性，之后有缓存）。
+const GridLayout = defineAsyncComponent(() => import("grid-layout-plus").then((m) => m.GridLayout));
+const GridItem = defineAsyncComponent(() => import("grid-layout-plus").then((m) => m.GridItem));
 import { DocumentRemove } from "@element-plus/icons-vue";
 import { GRID_COLS } from "./gridCompat";
 import { GRID_MARGIN, useBottomRows, useFillRowHeight } from "./useFillRowHeight";

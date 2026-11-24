@@ -23,7 +23,7 @@ export default {
       otpConfirm: "确认",
       otpCancel: "取消",
       sliderTip: "向右滑动完成验证",
-      sliderTipPuzzle: "拖动拼图块补全图片",
+      sliderTipPuzzle: "拖动下方滑块补全图片",
       sliderSuccess: "验证通过",
       sliderRequired: "请先完成滑块验证",
       remember: "记住账号密码",

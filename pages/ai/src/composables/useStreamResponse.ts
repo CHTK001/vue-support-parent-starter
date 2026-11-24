@@ -10,6 +10,7 @@ import { t } from "@/locales";
 import { updateTokenStatsFromSSE } from "@/composables/useSessionTokenStats";
 import { isWebChatModel, webChatEventSource } from "@/services/webChatClient";
 import { ensurePlatformKeyForModel, platformOfModel } from "@/services/platformKey";
+import { markConfirmationTaken } from "@/composables/useAgentApprovals";
 
 // 类型定义
 interface StreamingState {
@@ -969,6 +970,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
                   items: response.confirmations || [],
                 },
               };
+              // 确认卡接管该 replyId：审批聚合层不再为同一单据渲染审批卡（防双卡）
+              markConfirmationTaken(response.replyId);
             }
           }
           continue;
@@ -1290,6 +1293,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     }
     if (pendingAssistant) {
       liveParentId = pendingAssistant.parentId || "";
+      // 本单据由确认卡决议：审批聚合层同步移除对应审批卡（幂等，防双卡）
+      markConfirmationTaken(req.replyId);
       // 旧卡片立即进入终态（隐藏操作按钮）
       for (const c of pendingAssistant.contents) {
         const cr = c.metadata?.confirmationRequest;
@@ -1354,6 +1359,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
                   items: response.confirmations || [],
                 },
               };
+              // 确认卡接管该 replyId：审批聚合层不再为同一单据渲染审批卡（防双卡）
+              markConfirmationTaken(response.replyId);
             }
           }
           continue;

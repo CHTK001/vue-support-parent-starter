@@ -23,7 +23,7 @@ export default {
       otpConfirm: "Confirm",
       otpCancel: "Cancel",
       sliderTip: "Slide right to verify",
-      sliderTipPuzzle: "Drag the piece to complete the picture",
+      sliderTipPuzzle: "Drag the slider to complete the picture",
       sliderSuccess: "Verified",
       sliderRequired: "Please complete the slider verification first",
       remember: "Remember username & password",

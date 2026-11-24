@@ -150,6 +150,10 @@
           <AgentPanel v-if="!editMode" :agent-tabs="props.agentTabs" :active-tab-id="props.activeTabId"
             @switch="emit('switch-agent', $event)" />
 
+          <!-- 工具执行审批卡：高风险工具等待确认时出现（SSE agent_approval_required），
+               与 AgentPanel 同区域、输入卡上方；编辑模式时隐藏（与 AgentPanel 同口径） -->
+          <AgentApprovalCards v-if="!editMode" :session-id="effectiveSessionId" />
+
           <!-- 模型动作条：输入框上方的「模型此刻在干什么」
                （执行中命令卡可展开；等待用户/思考/生成三种轻量态）。
                答完即整条消失，没有空闲态。
@@ -254,6 +258,7 @@ import { Edit20Regular } from '@vicons/fluent'
 // 取消编辑是纯图标按钮，用 Element Plus 的 Close 保持与其它 el-button 图标同源
 import { Close } from '@element-plus/icons-vue'
 import AgentPanel from './AgentPanel.vue';
+import AgentApprovalCards from './AgentApprovalCards.vue';
 import LTooltip from '../ui/LTooltip.vue';
 import ModelActionBar, { type ModelActionCard, type ModelActionPending } from './ModelActionBar.vue';
 import SessionWorkspaceButton from './chat-input/SessionWorkspaceButton.vue';

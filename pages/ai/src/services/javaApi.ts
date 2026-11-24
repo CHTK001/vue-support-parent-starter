@@ -231,6 +231,12 @@ export const agentApi = {
   marketSources: () => apiHttp.get('/api/agents/packages/market/sources'),
   marketSearch: (params?: any) =>
     apiHttp.get('/api/agents/packages/market/search', { params }),
+  // ==================== 工具审批（切片四） ====================
+  // 待我审批列表（{ total, page, pageSize, items }）
+  listApprovals: (params?: any) => apiHttp.get('/api/agents/approvals', { params }),
+  // 按单号决议一次审批：{ approved, reason? } → { approval, resumed }
+  resolveApproval: (id: string, approved: boolean, reason?: string) =>
+    apiHttp.post(`/api/agents/approvals/${encodeURIComponent(id)}/resolve`, { approved, reason }),
 };
 
 // ==================== 会话 ↔ 智能体（一个会话多个智能体 / 主从动态子会话） ====================

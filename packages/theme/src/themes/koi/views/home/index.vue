@@ -89,7 +89,7 @@
 
 <script setup lang="ts" name="homePage">
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { debounce, getDayText } from "@repo/utils";
 import { ElMessageBox } from "element-plus";import { getConfig } from "@repo/config";
@@ -100,7 +100,6 @@ import { useWornAvatarFrame } from "@repo/theme/koi/components/useWornAvatarFram
 import OrnamentBadge from "@repo/theme/koi/components/ornaments/OrnamentBadge.vue";
 import HomeLayoutToolbar from "./HomeLayoutToolbar.vue";
 import HomeGridView from "./HomeGridView.vue";
-import CustomLayoutEditor from "./CustomLayoutEditor.vue";
 import WidgetRenderer from "./WidgetRenderer.vue";
 import WidgetSettingsDialog from "./widgets/WidgetSettingsDialog.vue";
 import { getWidgetRegistration, getWidgetRegistrations, widgetCatalog } from "./registry";
@@ -109,6 +108,10 @@ import { preloadWidgetComponents } from "./useWidgetLoader";
 import { filterCatalogByPermission } from "./widgets";
 import { useWidgetRefresh } from "./useWidgetRefresh";
 import type { GridPosition, WidgetItem, WidgetType, HomeLayoutState } from "./types";
+
+// 编辑器（内含 HomePreview → grid-layout-plus）异步化：只在进入编辑模式时加载，
+// 不进 /home 首帧模块图（HomePreview 静态依赖 grid-layout-plus，~736KB）。
+const CustomLayoutEditor = defineAsyncComponent(() => import("./CustomLayoutEditor.vue"));
 
 const authStore = useAuthStore();
 

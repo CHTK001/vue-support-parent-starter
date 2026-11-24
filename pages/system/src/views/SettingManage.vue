@@ -400,21 +400,48 @@ function accountValueText(value?: string | null): string {
 const allSettings = ref<SysSetting[]>([]);
 const groupLoading = ref(false);
 
+/** 首屏加载失败 / 超时标记：true 且无数据时，左栏给出「重新加载」出口而不是让用户对着空列表猜 */
+const loadFailed = ref(false);
+
+/** 首屏骨架屏：仅首次加载（还没有任何分组数据）时展示；刷新时数据已在，走 v-loading 遮罩 */
+const firstLoading = computed(() => groupLoading.value && groups.value.length === 0);
+
+/** 单个请求的超时上限：后端慢查询 / 网络抖动时按失败处理，给用户明确的重试入口 */
+const LOAD_TIMEOUT_MS = 15_000;
+
+/** 给请求套超时：超时按失败拒绝，避免首屏无限转圈 */
+function withTimeout<T>(p: Promise<T>, ms: number = LOAD_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("加载超时")), ms);
+    p.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
 async function loadAll() {
   groupLoading.value = true;
+  loadFailed.value = false;
   try {
     // 分组字典与配置清单并行：前者决定左栏中文名，后者决定有哪些分组
-    await Promise.all([loadGroups(), pageForSetting({ page: 1, pageSize: 1000 }).then((res) => {
+    await Promise.all([withTimeout(loadGroups()), withTimeout(pageForSetting({ page: 1, pageSize: 1000 }).then((res) => {
       allSettings.value = (unwrapPage(res).rows as SysSetting[]).filter(
         (s) => Number(s.sysSettingStatus) !== 0,
       );
-    })]);
+    }))]);
   } catch {
     allSettings.value = [];
+    loadFailed.value = true;
   } finally {
     groupLoading.value = false;
   }
   await ensureActiveGroup();
+}
+
+/** 超时 / 失败后的重试入口（左栏错误态按钮） */
+function retryLoadAll() {
+  void loadAll();
 }
 
 /** 数据到位后保证「左栏总有选中项」：没有或已消失就落到第一个分组，并让中栏重载 */
@@ -1094,8 +1121,16 @@ onMounted(() => {
         />
       </div>
 
-      <div v-loading="groupLoading" class="config-nav__body">
-        <template v-if="navSections.length">
+      <div v-loading="groupLoading && !firstLoading" class="config-nav__body">
+        <!-- 首屏骨架屏：分组结构未知，先按真实分组行的轮廓（图标 + 文本）占位，避免空白转圈 -->
+        <div v-if="firstLoading" class="config-nav__skeleton" aria-hidden="true">
+          <div v-for="i in 6" :key="i" class="config-nav__skeleton-row">
+            <span class="config-nav__skeleton-icon" />
+            <span class="config-nav__skeleton-line" :style="{ width: `${52 + (i % 3) * 14}%` }" />
+          </div>
+        </div>
+
+        <template v-else-if="navSections.length">
           <div v-for="sec in navSections" :key="sec.key" class="nav-sec">
             <div class="nav-sec__label">
               {{ sec.label }}
@@ -1119,6 +1154,12 @@ onMounted(() => {
             </button>
           </div>
         </template>
+
+        <!-- 加载失败 / 超时：给出明确的重试出口，与「真的没有配置」的空态分开 -->
+        <div v-else-if="loadFailed" class="config-nav__empty">
+          <p>配置加载失败或超时</p>
+          <ReButton type="primary" text icon="Refresh" @click="retryLoadAll">重新加载</ReButton>
+        </div>
 
         <!-- 搜索无结果 / 完全没有配置项：两种空态分开说，避免误判成数据问题 -->
         <div v-else-if="!groupLoading" class="config-nav__empty">
@@ -1939,6 +1980,42 @@ onMounted(() => {
 }
 .config-nav__empty p {
   margin: 0;
+}
+
+/* ---- 首屏骨架屏：轮廓与真实分组行一致（24px 图标 + 38px 行高），只差内容 ---- */
+.config-nav__skeleton {
+  padding: 8px 2px;
+}
+.config-nav__skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px;
+}
+.config-nav__skeleton-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--el-radius-sm, 6px);
+}
+.config-nav__skeleton-line {
+  height: 12px;
+  border-radius: var(--el-radius-full, 9999px);
+}
+.config-nav__skeleton-icon,
+.config-nav__skeleton-line {
+  background: var(--el-fill-color);
+  animation: config-nav-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes config-nav-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .config-nav__foot {

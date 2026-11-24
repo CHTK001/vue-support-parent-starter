@@ -39,6 +39,11 @@
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>
     </button>
+
+    <!-- 预算燃烧条：目标模式的令牌消耗进度，贴着目标条底边；≥80% 转警示色 -->
+    <span v-if="budgetPercent > 0" class="goal-bar__budget" aria-hidden="true">
+      <span class="goal-bar__budget-fill" :class="budgetClass" :style="{ width: budgetPercent + '%' }" />
+    </span>
   </div>
 </template>
 
@@ -50,8 +55,9 @@
  * 「添加目标」的入口已经收进输入卡工具条（ChatInput 的目标按钮），
  * 所以这里不再渲染那条虚线窄条 —— 没有目标时整块不占高度。</p>
  */
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
+import { apiService } from '@/services/ApiService'
 import { useGoalStore, formatTokenCounter } from '@/stores/goal'
 
 const props = defineProps<{
@@ -101,6 +107,9 @@ const tooltip = computed(() => {
   }
   if (current.rounds > 0) {
     parts.push(`已执行 ${current.rounds} 轮`)
+  }
+  if (current.tokenBudget && current.tokenBudget > 0) {
+    parts.push(`令牌 ${formatTokenCounter(current.tokensUsed)} / ${formatTokenCounter(current.tokenBudget)}`)
   }
   return parts.join('\n')
 })
@@ -154,12 +163,57 @@ async function onCancel(): Promise<void> {
     await goalStore.cancel(props.sessionId)
   }
 }
+
+// ── goal_updated 实时同步 ──
+// 后端在目标暂停/恢复/完成/取消、令牌推进时广播 goal_updated（payload 为 GoalView 全量，
+// sessionId 是后端数字主键）。store 侧统一做反查与合并；这里只负责把事件接进来。
+// 注意 goal_updated 是按用户广播的（不是按会话），applyRemoteUpdate 内部会过滤非本会话目标。
+let offGoalUpdated: (() => void) | null = null
+
+onMounted(() => {
+  offGoalUpdated = apiService.onSessionEvent('goal_updated', (event: any) => {
+    goalStore.applyRemoteUpdate(event?.payload)
+  })
+})
+
+onUnmounted(() => {
+  offGoalUpdated?.()
+  offGoalUpdated = null
+})
+
+// ── 预算燃烧条 ──
+
+/**
+ * 令牌预算消耗百分比（0~100 的整数）；无目标或未设预算时为 0（不渲染燃烧条）。
+ */
+const budgetPercent = computed(() => {
+  const current = goal.value
+  if (!current || !current.tokenBudget || current.tokenBudget <= 0) {
+    return 0
+  }
+  const pct = Math.floor((current.tokensUsed / current.tokenBudget) * 100)
+  return Math.max(0, Math.min(100, pct))
+})
+
+/**
+ * 燃烧条配色档位：≥80% 警示色，≥100% 危险色，其余主色。
+ */
+const budgetClass = computed(() => {
+  if (budgetPercent.value >= 100) {
+    return 'is-danger'
+  }
+  if (budgetPercent.value >= 80) {
+    return 'is-warning'
+  }
+  return ''
+})
 </script>
 
 <style scoped>
 /* 目标条：输入卡上方的常驻条，和输入卡同一套「填充底 + 1px 细描边 + 圆角」语言，
    但矮一档（28~30px），只表达状态，不抢输入框的视觉权重。 */
 .goal-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -218,6 +272,34 @@ async function onCancel(): Promise<void> {
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 预算燃烧条：贴目标条底边的 2px 细条，纯展示（不拦截点击） */
+.goal-bar__budget {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius-lg, 12px) var(--radius-lg, 12px);
+  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  pointer-events: none;
+}
+
+.goal-bar__budget-fill {
+  display: block;
+  height: 100%;
+  background: var(--el-color-primary);
+  transition: width 0.3s ease;
+}
+
+.goal-bar__budget-fill.is-warning {
+  background: var(--el-color-warning);
+}
+
+.goal-bar__budget-fill.is-danger {
+  background: var(--el-color-danger);
 }
 
 .goal-bar__action {
@@ -279,7 +361,8 @@ async function onCancel(): Promise<void> {
 
 @media (prefers-reduced-motion: reduce) {
   .goal-bar__action,
-  .goal-bar__close {
+  .goal-bar__close,
+  .goal-bar__budget-fill {
     transition: none;
   }
 }

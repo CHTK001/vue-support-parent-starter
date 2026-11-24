@@ -129,6 +129,28 @@ export interface KnowledgeBaseApi {
     citations?: Array<{ index?: number; doc_path?: string; file_name?: string; score?: number; snippet?: string }>;
     elapsed_ms?: number;
   }>;
+  /** 召回测试：纯向量检索（不调 LLM），返回本库 TopK 命中分块（含来源文件名与相似度分数） */
+  recallTestKnowledgeBase(kbId: string, query: string, topK?: number, similarity?: number): Promise<{
+    knowledge_base_id: string;
+    query: string;
+    top_k: number;
+    similarity: number;
+    /** 过滤前的候选总数（向量库按账号全局共享，含其它库命中） */
+    scanned: number;
+    elapsed_ms: number;
+    hits: Array<{
+      index: number;
+      kb_id: string;
+      doc_id: string;
+      /** 库内相对路径，可去读原文预览 */
+      doc_path: string;
+      file_name: string;
+      score: number;
+      snippet: string;
+      content: string;
+      is_image: boolean;
+    }>;
+  }>;
   // ── 图谱手工维护（后端 /v2/rag/graph 下的写入端点）──
   createGraphEntity(kbId: string, kbName: string, name: string, type: string, description?: string, logo?: string): Promise<{ uid?: string }>;
   updateGraphEntity(kbId: string, uid: string, patch: { name?: string; type?: string; description?: string; logo?: string }): Promise<unknown>;
@@ -706,6 +728,35 @@ export const knowledgeBaseApi: KnowledgeBaseApi = {
         snippet?: string;
       }>;
       elapsed_ms?: number;
+    }>(env, route);
+  },
+
+  /** POST /api/knowledge/bases/{id}/recall-test：召回测试（纯向量检索，不调 LLM） */
+  async recallTestKnowledgeBase(kbId: string, query: string, topK = 6, similarity = 0.35) {
+    const route = `POST /api/knowledge/bases/${kbId}/recall-test`;
+    const env = await apiHttp.post(`/api/knowledge/bases/${kbId}/recall-test`, {
+      query,
+      top_k: topK,
+      similarity,
+    });
+    return unwrapData<{
+      knowledge_base_id: string;
+      query: string;
+      top_k: number;
+      similarity: number;
+      scanned: number;
+      elapsed_ms: number;
+      hits: Array<{
+        index: number;
+        kb_id: string;
+        doc_id: string;
+        doc_path: string;
+        file_name: string;
+        score: number;
+        snippet: string;
+        content: string;
+        is_image: boolean;
+      }>;
     }>(env, route);
   },
 

@@ -5,7 +5,7 @@
       <div class="agent-panel-header" @click="isExpanded = !isExpanded">
         <span class="flex-1 text-xs text-gray-500 dark:text-gray-400 truncate">
           <template v-if="!isExpanded">
-            {{ t('chat.agent.subAgentCount', { count: subAgentCount }) }}<span v-if="runningCount > 0">{{ t('chat.agent.subAgentRunning', { count: runningCount }) }}</span>
+            {{ t('chat.agent.subAgentCount', { count: subAgentCount }) }}<span v-if="runningCount > 0">{{ t('chat.agent.subAgentRunning', { count: runningCount }) }}</span><span v-if="failedCount > 0">{{ t('chat.agent.subAgentFailed', { count: failedCount }) }}</span>
           </template>
           <template v-else>{{ t('chat.agent.subAgent') }}</template>
         </span>
@@ -25,7 +25,20 @@
             <span class="flex-1 text-xs truncate"
               :class="tab.id === activeTabId ? 'text-gray-900 dark:text-white font-medium' : 'text-gray-600 dark:text-gray-400'"
               :title="tab.name">{{ tab.name }}</span>
-            <el-icon v-if="tab.status === 'running'" size="12" class="text-blue-500 is-loading shrink-0">
+            <!-- 行尾耗时：最近一次运行的耗时（运行中不显示，流结束时结算） -->
+            <span v-if="tab.durationMs" class="agent-panel-item-duration">{{ formatDuration(tab.durationMs) }}</span>
+            <!-- 状态图标：失败 ✗（悬停给出失败原因）→ 完成 ✓ → 运行中转圈 -->
+            <el-tooltip v-if="tab.status === 'error'" :content="tab.error || t('chat.agent.runFailed')"
+              placement="top" :show-after="150">
+              <el-icon size="12" class="agent-panel-status-icon is-error shrink-0">
+                <CircleCloseFilled />
+              </el-icon>
+            </el-tooltip>
+            <el-icon v-else-if="tab.status === 'completed'" size="12"
+              class="agent-panel-status-icon is-completed shrink-0">
+              <CircleCheckFilled />
+            </el-icon>
+            <el-icon v-else-if="tab.status === 'running'" size="12" class="agent-panel-status-icon is-running is-loading shrink-0">
               <Loading />
             </el-icon>
           </div>
@@ -37,7 +50,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Loading } from '@element-plus/icons-vue';
+import { Loading, CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
@@ -48,6 +61,12 @@ interface AgentTab {
   status: 'running' | 'completed' | 'error';
   loaded?: boolean;
   avatarUrl?: string;
+  /** 最近一次流式运行的开始时间戳（毫秒） */
+  startedAt?: number;
+  /** 最近一次运行的耗时（毫秒） */
+  durationMs?: number;
+  /** 最近一次运行失败的原因 */
+  error?: string;
 }
 
 const props = defineProps<{
@@ -70,6 +89,25 @@ const subAgentCount = computed(() => Math.max(0, allTabs.value.length - 1));
 const runningCount = computed(() =>
   allTabs.value.filter(t => t.id !== 'main' && t.status === 'running').length,
 );
+
+const failedCount = computed(() =>
+  allTabs.value.filter(t => t.id !== 'main' && t.status === 'error').length,
+);
+
+/**
+ * 耗时格式化：10 秒内保留一位小数（如 3.2s），更长取整秒；
+ * 超过一分钟进位为分秒（如 1m 05s）。
+ */
+function formatDuration(ms?: number): string {
+  if (!ms || ms <= 0) return '';
+  const seconds = ms / 1000;
+  if (seconds < 60) {
+    return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return `${minutes}m ${String(rest).padStart(2, '0')}s`;
+}
 </script>
 
 <style scoped>
@@ -162,6 +200,29 @@ const runningCount = computed(() =>
 
 .agent-panel-item.is-active {
   background: var(--el-fill-color-light);
+}
+
+/* 行尾耗时：等宽数字，弱化展示（与目标条词元计数同一观感） */
+.agent-panel-item-duration {
+  flex: 0 0 auto;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 状态图标颜色全部走主题语义色（koi 映射后的 --el-* 变量），明暗自动适配 */
+.agent-panel-status-icon.is-running {
+  color: var(--el-color-primary);
+}
+
+.agent-panel-status-icon.is-completed {
+  color: var(--el-color-success);
+}
+
+.agent-panel-status-icon.is-error {
+  color: var(--el-color-danger);
 }
 
 /* 尊重系统「减少动态效果」偏好。

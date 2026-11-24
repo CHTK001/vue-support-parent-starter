@@ -16,17 +16,18 @@
  * 因此这里不依赖 el-table 的 tree/lazy 模式，改为前端手动铺平：维护展开状态，
  * 把事件行 / 详情行插进扁平 data；详情行用 span-method 横跨全部列渲染面板。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowRight, Loading } from "@element-plus/icons-vue";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowEdge, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
-import { fetchApps, fetchEvents, fetchTraces, normLevel, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
+import { LOG_LEVELS, fetchApps, fetchEvents, fetchTraces, normLevel, openLogStream, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
 import { formatTs } from "../utils/format";
 import LevelTag from "../components/LevelTag.vue";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
+import CopyButton from "../components/CopyButton.vue";
 
 const route = useRoute();
 
@@ -74,15 +75,190 @@ const VIEW_MODES = [
   { label: "流程图", value: "flow" },
 ];
 
-/** 流程图当前选中事件（点节点弹出详情） */
-const flowSelected = ref<LoggerEvent | null>(null);
+/** 单次拉取上限（后端 cursor 分页；返回 cursor 非空 = 还有更多被截断） */
+const EVENTS_LIMIT = 500;
+/** 实时跟随的内存保护上限：超出后丢弃最旧事件 */
+const EVENTS_HARD_CAP = 2000;
+
+/**
+ * 已加载链路事件的模块级缓存（traceId → 事件 + 截断标记）。
+ * 宿主壳按 fullPath 重挂载页面组件：直查 / 切视图写 URL（syncQuery）都会触发重挂载，
+ * 组件内 traceEvents 随旧实例销毁——而 /events 是分钟级全量扫描，重挂载就要重付一次，
+ * 表现为「切个视图白等几分钟」。同 traceId 复用缓存，重挂载后即时还原。
+ */
+const traceEventsCache = new Map<string, { items: LoggerEvent[]; truncated: boolean }>();
+/** 缓存条数上限：单链路最多 500 条事件，超限淘汰最早缓存的链路 */
+const TRACE_CACHE_MAX = 30;
+function cacheTraceEvents(traceId: string, items: LoggerEvent[], truncated: boolean): void {
+  // 空结果不缓存：KV 写入有可见性延迟，过早发起的扫描会返回 0 条——
+  // 缓存它会毒化后续重挂载（一直显示空）。空链路宁可重扫，也不缓存假空。
+  if (!traceId || !items.length) return;
+  if (!traceEventsCache.has(traceId) && traceEventsCache.size >= TRACE_CACHE_MAX) {
+    const oldest = traceEventsCache.keys().next().value;
+    if (oldest !== undefined) traceEventsCache.delete(oldest);
+  }
+  traceEventsCache.set(traceId, { items, truncated });
+}
+
+/** 链路内事件过滤（级别 / 关键字）：只作用于当前链路已加载事件，时间轴 / 流程图 / 抽屉共用 */
+const eventLevelFilter = ref("all");
+const eventKeyword = ref("");
+const visibleEvents = computed<LoggerEvent[]>(() => {
+  let list = traceEvents.value;
+  if (eventLevelFilter.value !== "all") {
+    const level = eventLevelFilter.value.toUpperCase();
+    list = list.filter((event) => normLevel(event.level) === level);
+  }
+  const kw = eventKeyword.value.trim().toLowerCase();
+  if (kw) {
+    list = list.filter(
+      (event) =>
+        String(event.message ?? "").toLowerCase().includes(kw) ||
+        String(event.logger ?? "").toLowerCase().includes(kw),
+    );
+  }
+  return list;
+});
+/** 后端单次返回被截断（cursor 非空）时提示 */
+const eventsTruncated = ref(false);
+
+/** 选中事件详情抽屉：时间轴行 / 流程图节点共用 */
+const drawerVisible = ref(false);
+const drawerEvent = ref<LoggerEvent | null>(null);
+const drawerIndex = ref(-1);
+/** 时间轴当前选中行（高亮） */
+const activeEventIndex = ref(-1);
+
+/** 抽屉内相对首条偏移 / 距上一条间隔（毫秒），由组件渲染 */
+const drawerRelativeMs = computed<number | undefined>(() => {
+  const event = drawerEvent.value;
+  if (!event) return undefined;
+  const first = Number(visibleEvents.value[0]?.ts ?? event.ts ?? 0);
+  return Math.max(0, Number(event.ts ?? first) - first);
+});
+const drawerGapMs = computed<number | null>(() => {
+  const event = drawerEvent.value;
+  if (!event || drawerIndex.value <= 0) return null;
+  const prev = visibleEvents.value[drawerIndex.value - 1];
+  if (!prev) return null;
+  return Math.max(0, Number(event.ts ?? 0) - Number(prev.ts ?? 0));
+});
+
+/** 实时跟随：SSE 订阅当前链路（服务端按 traceId 过滤），新事件自动追加去重 */
+const following = ref(false);
+const liveConnected = ref(false);
+let stopFollow: (() => void) | null = null;
+const followedKeys = new Set<string>();
+
+function eventKey(event: LoggerEvent): string {
+  return `${String(event.ts ?? "")}|${normLevel(event.level)}|${event.logger ?? ""}|${event.message ?? ""}`;
+}
+
+function startFollowing(): void {
+  const traceId = summary.value?.traceId;
+  if (!traceId) {
+    following.value = false;
+    return;
+  }
+  followedKeys.clear();
+  for (const event of traceEvents.value) followedKeys.add(eventKey(event));
+  // 先置跟随态：开关回显开启、标签进入「连接中…→实时跟随中」；SSE open 后 liveConnected 置真
+  following.value = true;
+  liveConnected.value = false;
+  stopFollow = openLogStream({
+    traceId,
+    onEvent: (event) => {
+      const key = eventKey(event);
+      if (followedKeys.has(key)) return;
+      followedKeys.add(key);
+      const next = sortedEvents([...traceEvents.value, event]);
+      if (next.length > EVENTS_HARD_CAP) next.splice(0, next.length - EVENTS_HARD_CAP);
+      traceEvents.value = next;
+      cacheTraceEvents(traceId, next, eventsTruncated.value);
+    },
+    onOpen: () => {
+      liveConnected.value = true;
+    },
+    onHeartbeat: () => {
+      liveConnected.value = true;
+    },
+    onError: () => {
+      liveConnected.value = false;
+    },
+  });
+}
+
+function stopFollowing(): void {
+  stopFollow?.();
+  stopFollow = null;
+  following.value = false;
+  liveConnected.value = false;
+}
+
+/** 选中链路变化时重建跟随订阅（旧订阅按旧 traceId 服务端过滤，必须先关） */
+function restartFollow(): void {
+  stopFollow?.();
+  stopFollow = null;
+  if (following.value) startFollowing();
+}
+
+function onFollowChange(value: string | number | boolean): void {
+  if (value === true) startFollowing();
+  else stopFollowing();
+}
+
+/**
+ * 仅回写 URL、不触发路由导航：宿主壳按 fullPath 重挂载页面组件，
+ * router.replace 会丢掉已加载的链路事件与展开状态；改用 history.replaceState
+ * 让 viewMode / traceId 可分享、刷新可还原，又不打断当前视图。
+ */
+function syncQuery(patch: { traceId?: string; view?: string }): void {
+  try {
+    const url = new URL(window.location.href);
+    const hash = url.hash || "#/";
+    const q = hash.indexOf("?");
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : "");
+    if (patch.traceId !== undefined) {
+      if (patch.traceId) params.set("traceId", patch.traceId);
+      else params.delete("traceId");
+    }
+    if (patch.view !== undefined) {
+      if (patch.view && patch.view !== "timeline") params.set("view", patch.view);
+      else params.delete("view");
+    }
+    const qs = params.toString();
+    url.hash = `${q >= 0 ? hash.slice(0, q) : hash}${qs ? `?${qs}` : ""}`;
+    window.history.replaceState(window.history.state, "", url.href);
+  } catch {
+    // URL 回写失败不影响功能
+  }
+}
+
+watch(viewMode, (mode) => {
+  syncQuery({ view: mode });
+});
 
 /**
  * 流程图节点类型：按日志级别着色。
  * 色值运行时读 tokens.css 的 --log-level-*（跟随主题），读不到时用同值兜底；
- * 未知级别落「其他」灰节点。
+ * 未知级别落「其他」灰节点。themeTick 变化（明暗切换）时重读，保证节点色随主题。
  */
+const themeTick = ref(0);
+let themeObserver: MutationObserver | null = null;
+if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
+  themeObserver = new MutationObserver(() => {
+    themeTick.value++;
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+}
+onBeforeUnmount(() => {
+  themeObserver?.disconnect();
+  themeObserver = null;
+  stopFollowing();
+});
+
 const flowNodeTypes = computed<FlowNodeTypeDef[]>(() => {
+  void themeTick.value; // 主题切换时重算（html.dark / data-theme 变化）
   const css = typeof document !== "undefined" ? getComputedStyle(document.documentElement) : null;
   const pick = (name: string, fallback: string): string => css?.getPropertyValue(name).trim() || fallback;
   return [
@@ -111,7 +287,7 @@ const FLOW_LEVEL_TYPES = new Set(["error", "warn", "info", "debug", "trace"]);
  * 偶数行从左到右、奇数行从右到左，连线首尾自然相接；指向错误事件走异常（红）边。
  */
 const flowData = computed<FlowGraphData>(() => {
-  const events = traceEvents.value.slice(0, FLOW_MAX_NODES);
+  const events = visibleEvents.value.slice(0, FLOW_MAX_NODES);
   const nodes: FlowNode[] = [];
   const edges: FlowEdge[] = [];
   events.forEach((event, index) => {
@@ -146,13 +322,21 @@ function flowNodeLabel(event: LoggerEvent, index: number): string {
   return `#${index + 1} ${formatTs(event.ts)} ${msg}`.slice(0, 60);
 }
 
-/** 点流程图节点：按节点 id（evt-<index>）定位事件，弹出完整详情 */
+/** 打开事件详情抽屉（时间轴行 / 流程图节点点击共用），并高亮时间轴对应行 */
+function openEventDetail(event: LoggerEvent | null | undefined, index: number): void {
+  if (!event) return;
+  drawerEvent.value = event;
+  drawerIndex.value = index;
+  activeEventIndex.value = index;
+  drawerVisible.value = true;
+}
+
+/** 点流程图节点：按节点 id（evt-<index>）定位事件，打开详情抽屉 */
 function onFlowNodeClick(node: FlowNode): void {
   const m = /^evt-(\d+)$/.exec(String(node?.id ?? ""));
   if (!m) return;
   const index = Number(m[1]);
-  if (index < 0 || index >= traceEvents.value.length) return;
-  flowSelected.value = traceEvents.value[index];
+  openEventDetail(visibleEvents.value[index], index);
 }
 
 /** 手动树形状态：展开的 trace 根、事件缓存（按 traceId 懒加载）、加载中标记、展开详情的事件行 */
@@ -299,6 +483,11 @@ async function toggleTrace(row: TraceTreeRow): Promise<void> {
   const next = !expandedTraces.value[key];
   expandedTraces.value = { ...expandedTraces.value, [key]: next };
   if (!next || eventsByTrace.value[row.traceId]) return;
+  const cached = traceEventsCache.get(row.traceId);
+  if (cached) {
+    eventsByTrace.value = { ...eventsByTrace.value, [row.traceId]: cached.items };
+    return;
+  }
   traceLoading.value = { ...traceLoading.value, [key]: true };
   try {
     const resp = await fetchEvents({ traceId: row.traceId, limit: 500 });
@@ -322,6 +511,13 @@ function detailSpanMethod(params: { row: Record<string, unknown>; columnIndex: n
   return params.columnIndex === 0 ? { rowspan: 1, colspan: columns.length } : { rowspan: 0, colspan: 0 };
 }
 
+/** 选中链路根行高亮（ReTable 透传 row-class-name 到 el-table 行） */
+function rowClassName(params: { row: Record<string, unknown> }): string {
+  const row = params.row as TraceTreeRow;
+  if (row.kind === "trace" && row.traceId && row.traceId === summary.value?.traceId) return "is-selected-trace";
+  return "";
+}
+
 function formatDuration(ms?: number): string {
   const value = Number(ms ?? 0);
   if (!Number.isFinite(value) || value <= 0) return "0ms";
@@ -329,14 +525,24 @@ function formatDuration(ms?: number): string {
   return `${(value / 1000).toFixed(2)}s`;
 }
 
+/**
+ * 链路列表请求序号：/traces 是 KV 全量前缀扫描（194 内存受压时可慢至分钟级），
+ * 仅让最新一次请求回写结果——防「慢的全局扫描迟到，覆盖掉用户已切到的新过滤条件」
+ * （真实场景：进页面触发的全局扫描还在路上，用户已按应用过滤并看到结果，几十秒后
+ * 全局旧响应落地把过滤结果冲掉）。
+ */
+let tracesReqSeq = 0;
+
 async function loadTraces(): Promise<void> {
+  const seq = ++tracesReqSeq;
   loading.value = true;
   try {
-    traces.value = (await fetchTraces(appFilter.value || undefined, limit.value)) ?? [];
+    const data = (await fetchTraces(appFilter.value || undefined, limit.value)) ?? [];
+    if (seq === tracesReqSeq) traces.value = data;
   } catch {
     // 错误提示由 http 层统一弹出
   } finally {
-    loading.value = false;
+    if (seq === tracesReqSeq) loading.value = false;
   }
 }
 
@@ -372,10 +578,22 @@ async function selectByTraceId(traceId?: string): Promise<void> {
 
 async function loadTraceEvents(traceId: string): Promise<void> {
   detailLoading.value = true;
-  flowSelected.value = null;
+  activeEventIndex.value = -1;
+  drawerVisible.value = false;
   try {
-    const resp = await fetchEvents({ traceId, limit: 500 });
-    traceEvents.value = sortedEvents(resp.items ?? []);
+    const cached = traceEventsCache.get(traceId);
+    if (cached) {
+      traceEvents.value = cached.items;
+      eventsTruncated.value = cached.truncated;
+    } else {
+      const resp = await fetchEvents({ traceId, limit: EVENTS_LIMIT });
+      const items = sortedEvents(resp.items ?? []);
+      traceEvents.value = items;
+      // cursor 非空 = 后端还有更多页，本次加载被截断
+      eventsTruncated.value = Boolean(resp.cursor);
+      cacheTraceEvents(traceId, items, eventsTruncated.value);
+    }
+    syncQuery({ traceId });
     const events = traceEvents.value;
     if (events.length > 0) {
       const firstTs = Number(events[0].ts ?? 0);
@@ -392,6 +610,8 @@ async function loadTraceEvents(traceId: string): Promise<void> {
         instances: Array.from(new Set(events.map((item) => item.instance || "").filter(Boolean))),
       };
     }
+    // 跟随中切换链路：旧订阅按旧 traceId 过滤，需重建
+    restartFollow();
   } catch {
     // 错误提示由 http 层统一弹出
   } finally {
@@ -401,7 +621,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
 
 /** 瀑布时间轴几何：left = 相对首条偏移占比，width = 与下一条间隔占比（保底可见） */
 function barStyle(event: LoggerEvent, index: number): Record<string, string> {
-  const events = traceEvents.value;
+  const events = visibleEvents.value;
   const firstTs = Number(events[0]?.ts ?? 0);
   const span = Math.max(1, Number(events[events.length - 1]?.ts ?? firstTs) - firstTs);
   const left = (Number(event.ts ?? firstTs) - firstTs) / span;
@@ -417,14 +637,31 @@ function tr(row: unknown): TraceTreeRow {
 
 const summary = computed<LoggerTraceSummary | null>(() => selected.value);
 
+/** 解析真实 URL hash 上的查询参数：history.replaceState 回写不会触发 router 重新解析，route.query 是旧值 */
+function hashQueryParam(name: string): string {
+  try {
+    const hash = window.location.hash || "";
+    const q = hash.indexOf("?");
+    return (new URLSearchParams(q >= 0 ? hash.slice(q + 1) : "").get(name) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
 onMounted(async () => {
   try {
     apps.value = (await fetchApps()) ?? [];
   } catch {
     // 错误提示由 http 层统一弹出
   }
+  // 视图形态 / traceId 从 URL 还原（经 history.replaceState 写入，刷新 / 分享可还原）。
+  // 宿主壳按 fullPath 重挂载页面组件时 route.query 仍是旧值（replaceState 不触发 router
+  // 解析）；壳层还可能把 hash 值加密成 enc1~（键名明文，解密在壳层）——密文不能当
+  // traceId 查询。因此优先取壳层已解密的 route.query，否则回退解析真实 URL 的 hash 参数。
+  if (route.query.view === "flow" || hashQueryParam("view") === "flow") viewMode.value = "flow";
   // 检索页「查看链路」等入口：?traceId=xxx 直达（预填进搜索区草稿）
-  const queryTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
+  const routeTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
+  const queryTraceId = [routeTraceId, hashQueryParam("traceId")].find((v) => v && !v.startsWith("enc1~")) ?? "";
   if (queryTraceId) {
     traceSearchModel.value = { ...traceSearchModel.value, traceId: queryTraceId };
     await selectByTraceId(queryTraceId);
@@ -448,6 +685,7 @@ onMounted(async () => {
         :search="traceSearchFilters"
         :config="{ selection: { enable: false } }"
         :span-method="detailSpanMethod"
+        :row-class-name="rowClassName"
         @row-click="onRowClick"
         @search="applyFilters"
         @search-reset="resetFilters"
@@ -517,10 +755,26 @@ onMounted(async () => {
       <div class="trace-detail-head">
         <span class="trace-detail-title">链路详情</span>
         <span class="trace-id">{{ summary.traceId }}</span>
+        <CopyButton :text="summary.traceId ?? ''" label="TraceId" />
         <el-tag size="small" effect="light">事件 {{ summary.count ?? 0 }}</el-tag>
         <el-tag size="small" effect="light" type="danger">错误 {{ summary.errorCount ?? 0 }}</el-tag>
         <el-tag size="small" effect="light">耗时 {{ formatDuration(summary.durationMs) }}</el-tag>
         <el-tag v-if="(summary.apps ?? []).length > 0" size="small" effect="light" type="info">{{ (summary.apps ?? []).join(", ") }}</el-tag>
+        <span class="follow-switch" title="开启后通过 SSE 订阅该链路（服务端按 traceId 过滤），新事件实时追加">
+          <el-switch :model-value="following" size="small" @update:model-value="onFollowChange" />
+          <span class="follow-label" :class="{ 'is-live': liveConnected }">
+            <span class="live-dot" :class="{ 'is-live': liveConnected }"></span>
+            {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
+          </span>
+        </span>
+        <span class="event-filters">
+          <el-select v-model="eventLevelFilter" size="small" class="level-filter" title="按级别过滤链路内事件">
+            <el-option label="全部级别" value="all" />
+            <el-option v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
+          </el-select>
+          <el-input v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" clearable />
+          <span class="event-count-hint" title="当前展示 / 链路已加载事件总数">{{ visibleEvents.length }}/{{ traceEvents.length }} 条</span>
+        </span>
         <span class="view-switch">
           <el-segmented
             :model-value="viewMode"
@@ -538,7 +792,9 @@ onMounted(async () => {
           节点颜色对应日志级别，点击节点查看该事件完整详情。
         </p>
         <div v-loading="detailLoading" class="trace-flow">
+          <el-empty v-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReFlowGraph
+            v-else
             :data="flowData"
             :node-types="flowNodeTypes"
             readonly
@@ -550,19 +806,30 @@ onMounted(async () => {
             @node-click="onFlowNodeClick"
           />
         </div>
-        <p v-if="traceEvents.length > FLOW_MAX_NODES" class="flow-truncated">
-          事件较多：流程图仅展示前 {{ FLOW_MAX_NODES }} 个（共 {{ traceEvents.length }} 个），完整序列请切回「时间轴」查看。
+        <p v-if="eventsTruncated" class="flow-truncated">
+          事件较多：已加载前 {{ EVENTS_LIMIT }} 条（后端单次上限），完整链路请按应用 / 时间范围缩小后查看。
         </p>
-        <div class="flow-detail">
-          <TraceEventDetail :event="flowSelected" :trace-id="summary.traceId" />
-        </div>
+        <p v-if="visibleEvents.length > FLOW_MAX_NODES" class="flow-truncated">
+          流程图仅展示前 {{ FLOW_MAX_NODES }} 个（当前 {{ visibleEvents.length }} 个），完整序列请切回「时间轴」查看。
+        </p>
       </template>
 
-      <!-- 时间轴视图（默认）：事件瀑布图 -->
+      <!-- 时间轴视图（默认）：事件瀑布图，点行开详情抽屉 -->
       <template v-else>
         <div v-loading="detailLoading" class="trace-timeline">
           <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
-          <div v-for="(event, index) in traceEvents" :key="`${event.ts}-${index}`" class="trace-row" :class="{ 'is-error': normLevel(event.level) === 'ERROR' }">
+          <el-empty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <p v-if="eventsTruncated" class="flow-truncated">
+            事件较多：已加载前 {{ EVENTS_LIMIT }} 条（后端单次上限），完整链路请按应用 / 时间范围缩小后查看。
+          </p>
+          <div
+            v-for="(event, index) in visibleEvents"
+            :key="`${event.ts}-${index}`"
+            class="trace-row"
+            :class="{ 'is-error': normLevel(event.level) === 'ERROR', 'is-active': index === activeEventIndex }"
+            title="点击查看事件详情"
+            @click="openEventDetail(event, index)"
+          >
             <span class="trace-ts">{{ formatTs(event.ts, true) }}</span>
             <span class="trace-bar-track">
               <span class="trace-bar" :class="`trace-bar--${normLevel(event.level).toLowerCase()}`" :style="barStyle(event, index)"></span>
@@ -574,6 +841,17 @@ onMounted(async () => {
         </div>
       </template>
     </div>
+
+    <!-- 事件详情抽屉：时间轴行 / 流程图节点共用（完整字段 + 相对时间 / 间隔标注） -->
+    <el-drawer v-model="drawerVisible" title="事件详情" size="520px" append-to-body class="trace-event-drawer">
+      <TraceEventDetail
+        v-if="drawerEvent"
+        :event="drawerEvent"
+        :trace-id="summary?.traceId || drawerEvent.traceId"
+        :relative-ms="drawerRelativeMs"
+        :gap-ms="drawerGapMs"
+      />
+    </el-drawer>
   </div>
 </template>
 
@@ -636,7 +914,7 @@ onMounted(async () => {
 }
 
 .tree-caret:hover {
-  background: var(--bg-sunken, rgba(127, 127, 127, 0.15));
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
@@ -688,14 +966,67 @@ onMounted(async () => {
   padding: 6px 10px 10px 46px;
 }
 
-/* 流程图视图的节点详情：无树形层级，不缩进 */
-.flow-detail .event-detail {
-  padding: 8px 10px;
-}
-
 /* 视图切换（时间轴 / 流程图）顶到摘要行右侧 */
 .view-switch {
   margin-left: auto;
+}
+
+/* 选中链路根行高亮（ReTable 透传 row-class-name 到 el-table 行） */
+.trace-view :deep(tr.is-selected-trace) > td {
+  background: var(--el-color-primary-light-9);
+}
+
+/* 实时跟随开关与连接状态点 */
+.follow-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.follow-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.follow-label.is-live {
+  color: var(--status-success);
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pulse-offline);
+}
+
+.live-dot.is-live {
+  background: var(--pulse-online);
+  box-shadow: 0 0 0 3px var(--pulse-online-glow-out);
+}
+
+/* 链路内事件过滤（级别 / 关键字） */
+.event-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-filter {
+  width: 110px;
+}
+
+.kw-filter {
+  width: 150px;
+}
+
+.event-count-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  white-space: nowrap;
 }
 
 .flow-hint {
@@ -720,14 +1051,6 @@ onMounted(async () => {
   margin: 8px 0 0;
   font-size: 12px;
   color: var(--text-secondary);
-}
-
-.flow-detail {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--el-border-color-lighter);
-  max-height: 320px;
-  overflow: auto;
 }
 
 .trace-detail-head {
@@ -761,6 +1084,7 @@ onMounted(async () => {
   font-size: 12px;
   padding: 3px 6px;
   border-radius: 6px;
+  cursor: pointer;
 }
 
 .trace-row:hover {
@@ -768,7 +1092,13 @@ onMounted(async () => {
 }
 
 .trace-row.is-error {
-  background: rgba(245, 108, 108, 0.06);
+  background: var(--el-color-danger-light-9);
+}
+
+/* 时间轴选中行高亮（点行 / 点流程图节点后对应） */
+.trace-row.is-active {
+  background: var(--el-color-primary-light-9);
+  outline: 1px solid var(--el-color-primary-light-7);
 }
 
 .trace-ts {

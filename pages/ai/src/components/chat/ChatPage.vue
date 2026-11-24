@@ -199,6 +199,12 @@ interface AgentTab {
   status: 'running' | 'completed' | 'error';
   loaded?: boolean;
   avatarUrl?: string;  // 角色/团队子Agent的头像
+  /** 最近一次流式运行的开始时间戳（毫秒），用于计算耗时 */
+  startedAt?: number;
+  /** 最近一次运行的耗时（毫秒），流结束时结算 */
+  durationMs?: number;
+  /** 最近一次运行失败的原因（status=error 时在面板上提示） */
+  error?: string;
 }
 
 // 引入组件
@@ -523,6 +529,17 @@ function handleSubAgentClosed(event: any) {
 }
 
 /**
+ * 把 Tab 标记为运行中，并重置上一次运行留下的耗时 / 失败信息
+ * （重跑同一子 Agent 时不能残留旧状态）。
+ */
+function markTabRunning(tab: AgentTab) {
+  tab.status = 'running';
+  tab.startedAt = Date.now();
+  tab.durationMs = undefined;
+  tab.error = undefined;
+}
+
+/**
  * 处理流开始事件（统一的状态来源）
  *
  * 包括主会话和子 Agent 会话的流开始，根据 sessionId 匹配更新状态。
@@ -534,12 +551,12 @@ function handleStreamStarted(event: any) {
   // 更新对应 Tab 状态为 running（子 Agent 按 sessionId 匹配）
   const tab = agentTabs.value.find(t => t.id === sessionId);
   if (tab) {
-    tab.status = 'running';
+    markTabRunning(tab);
   }
   // 主会话流开始：同步更新 main Tab 状态
   if (sessionId === mainSession.value?.id) {
     const mainTab = agentTabs.value.find(t => t.id === 'main');
-    if (mainTab) mainTab.status = 'running';
+    if (mainTab) markTabRunning(mainTab);
   }
   // 忽略自身发起的流
   if (event.source === apiService.getClientId()) {
@@ -575,19 +592,30 @@ function handleStreamFinished(event: any) {
   const { sessionId, payload } = event;
   if (!sessionId) return;
 
+  const finishedAt = Date.now();
+  const reason = payload?.reason;
+  const failed = reason !== 'completed';
+  // 失败原因：后端 payload.error / message 兜底；都拿不到时给通用文案
+  const rawError = payload?.error ?? payload?.message;
+  const errorMessage = failed
+    ? (typeof rawError === 'string' && rawError ? rawError : t('chat.agent.runFailed'))
+    : undefined;
+
+  // 结算一个 Tab 的终态：状态 + 耗时 + 失败原因
+  const settleTab = (tab?: AgentTab) => {
+    if (!tab) return;
+    tab.status = failed ? 'error' : 'completed';
+    if (tab.startedAt) {
+      tab.durationMs = Math.max(0, finishedAt - tab.startedAt);
+    }
+    tab.error = errorMessage;
+  };
+
   // 更新对应 Tab 状态（子 Agent 按 sessionId 匹配）
-  const tab = agentTabs.value.find(t => t.id === sessionId);
-  if (tab) {
-    const reason = payload?.reason;
-    tab.status = reason === 'completed' ? 'completed' : 'error';
-  }
+  settleTab(agentTabs.value.find(t => t.id === sessionId));
   // 主会话流结束：同步更新 main Tab 状态
   if (sessionId === mainSession.value?.id) {
-    const mainTab = agentTabs.value.find(t => t.id === 'main');
-    if (mainTab) {
-      const reason = payload?.reason;
-      mainTab.status = reason === 'completed' ? 'completed' : 'error';
-    }
+    settleTab(agentTabs.value.find(t => t.id === 'main'));
   }
 }
 

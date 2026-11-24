@@ -113,6 +113,14 @@ function saveAll(all: Record<string, GoalDto>): void {
  */
 export const useGoalStore = defineStore('goal', () => {
   const goals = ref<Record<string, GoalDto>>(loadAll())
+  /**
+   * 后端会话主键 → 前端会话 id 的映射。
+   *
+   * <p>goal_updated 广播（以及 goal 接口回包）里的 sessionId 是后端数字主键，
+   * 前端各处（GoalBar / store 键）用的是前端会话 id，两者不同体系。
+   * 每次拿到远端目标时记下对应关系，事件到达时据此反查。</p>
+   */
+  const backendIdMap = ref<Record<string, string>>({})
 
   /**
    * 某会话当前的目标。
@@ -146,6 +154,11 @@ export const useGoalStore = defineStore('goal', () => {
    */
   function put(sessionId: string, goal: GoalDto): void {
     const prev = goals.value[sessionId]
+    // 远端回包带的是后端数字主键：记下「后端 id → 前端会话 id」映射，
+    // 供 goal_updated 广播按后端 id 反查（见 applyRemoteUpdate）。
+    if (goal.sessionId && goal.sessionId !== sessionId) {
+      backendIdMap.value = { ...backendIdMap.value, [String(goal.sessionId)]: sessionId }
+    }
     // 后端 DTO 不带预算 / 基线（那是前端口径）：合并时保留本地值，别被一次远端回包清掉。
     const merged: GoalDto = {
       ...goal,
@@ -155,6 +168,50 @@ export const useGoalStore = defineStore('goal', () => {
     }
     goals.value = { ...goals.value, [sessionId]: merged }
     saveAll(goals.value)
+  }
+
+  /**
+   * 应用后端 goal_updated 广播（多标签页同步目标状态）。
+   *
+   * <p>payload 为后端 GoalView 全量字段，其 sessionId 是后端数字主键：
+   * 先经 backendIdMap（或同 key 命中）反查前端会话 id，再落库；
+   * 反查不到（本标签页从未拉取过该会话的目标）时忽略，不凭空建条目。</p>
+   *
+   * <p>状态语义与后端对齐：CANCELED 表示目标已被彻底销毁（cancelGoal 广播的就是它），
+   * 本地同步删除目标条目；其余状态（含终态 COMPLETED / FAILED）照常合并展示。</p>
+   *
+   * @param payload goal_updated 事件载荷
+   */
+  function applyRemoteUpdate(payload: Record<string, any> | null | undefined): void {
+    if (!payload || payload.id == null) {
+      return
+    }
+    const backendSessionId = payload.sessionId == null ? '' : String(payload.sessionId)
+    if (!backendSessionId) {
+      return
+    }
+    const localId = backendIdMap.value[backendSessionId]
+      ?? (goals.value[backendSessionId] ? backendSessionId : '')
+    if (!localId) {
+      return
+    }
+    if (payload.state === 'CANCELED') {
+      remove(localId)
+      return
+    }
+    const prev = goals.value[localId]
+    put(localId, {
+      id: String(payload.id),
+      sessionId: localId,
+      title: String(payload.title ?? prev?.title ?? ''),
+      detail: String(payload.detail ?? prev?.detail ?? ''),
+      state: (payload.state ?? prev?.state ?? 'RUNNING') as GoalState,
+      tokensUsed: Number(payload.tokensUsed ?? prev?.tokensUsed ?? 0) || 0,
+      rounds: Number(payload.rounds ?? prev?.rounds ?? 0) || 0,
+      tokenBudget: payload.tokenBudget ?? prev?.tokenBudget,
+      tokensBase: payload.tokensBase ?? prev?.tokensBase ?? null,
+      updatedAt: Number(payload.updatedAt ?? Date.now()) || Date.now(),
+    })
   }
 
   /**
@@ -353,6 +410,7 @@ export const useGoalStore = defineStore('goal', () => {
     syncTokens,
     cancel,
     remove,
+    applyRemoteUpdate,
     stateLabel,
     formatTokens,
   }

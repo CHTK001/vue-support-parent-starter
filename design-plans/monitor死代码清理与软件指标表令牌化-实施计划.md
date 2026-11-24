@@ -66,3 +66,30 @@
 
 - 只能用 read/edit/write 改文件；UTF-8 无 BOM；禁 shell 批量替换；shell 只用 bash/pwsh 禁 cmd.exe。
 - 删除文件用 `git rm`（保留历史），不用裸 `rm`。
+
+## 实施记录
+
+- 实施时间：2026-11-24。提交：`6ba137290`（master）`chore(monitor): 清理终端片段管理死代码并令牌化软件指标表消息色`，4 files changed, 4 insertions(+), 247 deletions(-)；显式 pathspec 4 路径，`git show --stat HEAD` 复核无他会话文件混入。
+
+### N1 死代码删除
+
+- `git ls-files` 确认两文件均为已跟踪后执行 `git rm`：
+  - `pages/monitor/src/views/ScTerminalSnippetManager.vue`（111 行）
+  - `pages/monitor/src/views/snippets/ReTerminalSnippetManager.vue`（134 行）
+- `git rm` 后 `views/snippets/` 目录随之消失（git 自动清理空目录，工作区无残留）。
+- `pages/server` 下同名真身组件未触碰。
+
+### N2 令牌化（3 处）
+
+- `packages/theme/src/styles/tokens.css`：`--metric-db` 之后新增注释 + `--metric-message: var(--proto-vnc);`（+2 行）。
+- `pages/monitor/src/software/SoftwareMetricTable.vue`：L552、L766 的 `#8b5cf6` 改为 `var(--metric-message)`（2 改 2）。未动 `:key="index"` 等未立项内容。
+
+### 验证证据
+
+1. **引用归零**：grep `ScTerminalSnippetManager|ReTerminalSnippetManager` → `pages/` 仅剩 `pages/server/*` 4 处（`routes/index.ts` L55/L199、`AssetsView.vue` L38、`index.ts` L20），`packages/` 0 处，`apps/` 0 处；monitor 侧为 0。
+2. **硬编码归零**：`8b5cf6` 在 SoftwareMetricTable.vue 0 命中；`metric-message` 在 tokens.css 恰 1 处（L38 定义）。
+3. **类型检查**：monitor 包级 vue-tsc（`pages/monitor/tsconfig.json`，vue-tsc@2.2.12，60 个 vue 文件）改动前/后输出均为空文件，EXIT=0、0 错误，零新增。
+4. **编码**：tokens.css、SoftwareMetricTable.vue、本计划文档均 BOM=False / STRICT_UTF8=True / FFFD=0。
+5. **工作区**：提交后 `git status --porcelain -- pages/monitor/src packages/theme/src/styles/tokens.css` 为空。
+
+过程产物（验证脚本与两份 tsc 输出）在 `D:\ch\project\temp\monitor-cleanup\`（temp 区，不入库）。

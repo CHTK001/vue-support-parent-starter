@@ -2,9 +2,9 @@
 /**
  * 日志事件详情面板：完整字段（时间/级别/应用/实例/线程/Logger/TraceId）+ 消息 / 堆栈 / MDC。
  *
- * 链路追踪两处详情渲染共用本组件：
+ * 链路追踪详情渲染共用本组件：
  * - 树表「事件行展开详情」（TraceView 的详情行，横跨整行渲染）；
- * - 流程图节点点击后的详情卡（Flow 视图）。
+ * - 时间轴行 / 流程图节点点击后的右侧抽屉详情。
  *
  * event 为空时渲染占位空态（流程图尚未选中节点的场景）。
  */
@@ -17,7 +17,19 @@ defineProps<{
   event?: LoggerEvent | null;
   /** 所属链路 id（展示用；缺省回落事件自身 traceId） */
   traceId?: string;
+  /** 相对链路首条事件的偏移（毫秒）；未提供不渲染 */
+  relativeMs?: number;
+  /** 与链路内上一条事件的间隔（毫秒）；未提供不渲染 */
+  gapMs?: number | null;
 }>();
+
+/** 相对 / 间隔毫秒 → 人类可读（<=1s 显示毫秒，否则秒，保留两位） */
+function msLabel(value?: number | null): string {
+  const v = Number(value ?? 0);
+  if (!Number.isFinite(v)) return "-";
+  if (Math.abs(v) < 1000) return `${Math.round(v)}ms`;
+  return `${(v / 1000).toFixed(2)}s`;
+}
 
 /** MDC 键值对（详情展示用） */
 function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
@@ -57,6 +69,14 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
       <div class="detail-item">
         <span class="detail-label">TraceId</span>
         <span class="mono">{{ traceId || event.traceId || "-" }}</span>
+      </div>
+      <div v-if="relativeMs !== undefined" class="detail-item">
+        <span class="detail-label">相对首条</span>
+        <span class="mono">+{{ msLabel(relativeMs) }}</span>
+      </div>
+      <div v-if="gapMs !== undefined && gapMs !== null" class="detail-item">
+        <span class="detail-label">距上一条</span>
+        <span class="mono">+{{ msLabel(gapMs) }}</span>
       </div>
     </div>
     <div class="detail-block">

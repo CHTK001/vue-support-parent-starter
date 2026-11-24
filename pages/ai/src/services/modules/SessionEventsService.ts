@@ -12,7 +12,11 @@ export type SessionEventType =
   | "user_message_created"
   | "sub_agent_create"
   | "sub_agent_closed"
-  | "todo_updated";
+  | "todo_updated"
+  | "agent_run_update"
+  | "goal_updated"
+  | "agent_approval_required"
+  | "agent_approval_resolved";
 
 /**
  * 会话事件

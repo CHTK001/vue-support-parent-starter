@@ -311,7 +311,7 @@ const columns: ReTableColumn[] = [
   { prop: "sysAnnouncementPublishTime", label: "发布时间", width: 160 },
   { prop: "sysAnnouncementExpireTime", label: "过期时间", width: 160 },
   { prop: "sysAnnouncementPublisherName", label: "发布人", width: 100 },
-  { prop: "action", label: "操作", slot: "action", fixed: "right", width: 240, align: "center" },
+  { prop: "action", label: "操作", slot: "action", fixed: "right", width: 276, align: "center" },
 ];
 
 /**
@@ -373,8 +373,28 @@ onMounted(() => {
         <ReButton layout="square" icon="View" type="primary" tip="预览" @click="handlePreview(row as SysAnnouncement)" />
         <ReButton layout="square" icon="DataAnalysis" type="info" tip="已读详情" @click="openReadUsers(row as SysAnnouncement)" />
         <ReButton layout="square" icon="Edit" type="primary" tip="编辑" v-admin @click="handleEdit(row as SysAnnouncement)" />
-        <ReButton v-if="row.sysAnnouncementStatus === 0" layout="square" icon="Promotion" type="success" tip="发布" v-admin @click="handlePublish(row as SysAnnouncement)" />
-        <ReButton v-if="row.sysAnnouncementStatus === 1" layout="square" icon="Download" type="warning" tip="下架" v-admin @click="handleUnpublish(row as SysAnnouncement)" />
+        <!--
+          发布 / 下架常显：不适用当前状态时置灰禁用（口径与原 v-if 完全一致：
+          仅草稿可发布、仅已发布可下架），操作列宽度稳定，动作全集一目了然。
+        -->
+        <ReButton
+          layout="square"
+          icon="Promotion"
+          type="success"
+          tip="发布"
+          v-admin
+          :disabled="row.sysAnnouncementStatus !== 0"
+          @click="handlePublish(row as SysAnnouncement)"
+        />
+        <ReButton
+          layout="square"
+          icon="Download"
+          type="warning"
+          tip="下架"
+          v-admin
+          :disabled="row.sysAnnouncementStatus !== 1"
+          @click="handleUnpublish(row as SysAnnouncement)"
+        />
         <ReButton layout="square" icon="Delete" type="danger" tip="删除" v-admin @click="handleDelete(row as SysAnnouncement)" />
       </template>
     </ReTable>
