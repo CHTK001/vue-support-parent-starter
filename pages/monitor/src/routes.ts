@@ -126,5 +126,13 @@ export function createMonitorManageRoutes(options: MonitorRoutesOptions = {}): R
       component: () => import("./views/OnlineNodesView.vue"),
       meta: { title: "在线节点", icon: "Connection", showLink: false, activeMenu },
     },
+    {
+      // 采集调度：监控侧采集任务的增删改查与触发入口。
+      // 历史上是旧 App.vue 的页签，宿主接管路由后漏挂；按用户决策以隐藏路由回归（直达 URL，不进侧边栏）。
+      path: "/collect-tasks",
+      name: "CollectTasks",
+      component: () => import("./views/tasks/ScTaskList.vue"),
+      meta: { title: "采集调度", icon: "Timer", showLink: false, activeMenu },
+    },
   ];
 }

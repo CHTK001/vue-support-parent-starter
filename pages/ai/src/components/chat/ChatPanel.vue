@@ -108,6 +108,23 @@
             </div>
           </Transition>
 
+          <!-- 流式中断恢复条（2026-11-24）：回答中传输层断开时挂出。
+               不自动重发（可能重复触发有副作用的命令），由用户点「重新接入」
+               以订阅者身份重新观察同一轮流；后端那轮已结束则提示后收起。 -->
+          <Transition name="queue-drawer">
+            <div v-if="streamRecovery && streamRecovery.sessionId === currentSessionId && !editMode"
+              class="resume-banner stream-recovery-banner w-[calc(100%-48px)] mx-auto mb-2 px-3 py-2 flex items-center gap-2 rounded-(--size-dialog-rounded-radius) bg-(--el-color-warning-light-9)">
+              <svg class="resume-banner__icon shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M13.4 5.2A5.9 5.9 0 1 0 13.9 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                <path d="M14.2 2.6v2.8h-2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="8" cy="8" r="0.85" fill="currentColor" />
+              </svg>
+              <span class="resume-banner__text flex-1 min-w-0">{{ t('chat.panel.streamInterrupted') }}</span>
+              <el-button size="small" text @click="dismissStreamRecovery">{{ t('chat.panel.streamDismiss') }}</el-button>
+              <el-button size="small" type="primary" plain @click="retryStreamRecovery">{{ t('chat.panel.streamReconnect') }}</el-button>
+            </div>
+          </Transition>
+
           <!-- 编辑模式提示条：与下方输入框拼成**同一张卡**（同一宽度、只圆上两角、共享底色），
                中间不再插入任何独立块。
                底色不在这里另写一份，而是复用与输入卡完全相同的两组工具类：
@@ -1490,6 +1507,38 @@ function onPageVisible() {
 }
 
 
+/**
+ * 流式中断恢复条（2026-11-24）：回答过程中传输层断开（SSE/WS 掉线、网络抖动、
+ * 代理超时等，非用户中止、非会话忙）时挂出。重连策略仍是「不自动重发」——
+ * 重新发一轮可能重复触发有副作用的命令；这里只提供「重新接入」：
+ * 以订阅者身份重新观察同一轮流（subscribeToActiveStream），后端那轮若还在跑，
+ * 能把剩余输出接回来；若已结束则如实提示并收起。
+ */
+const streamRecovery = ref<{ sessionId: string } | null>(null);
+/** 用户点「重新接入」后等待订阅结果：仅用于失败反馈，成功不打扰 */
+const streamRecoveryFeedbackPending = ref(false);
+
+function markStreamInterrupted(sessionId: string | null | undefined) {
+  if (!sessionId) return;
+  // 用户已切到别的会话：错误已写进该会话的消息内容里，不再打扰当前会话
+  if (sessionId !== currentSessionId.value) return;
+  streamRecovery.value = { sessionId };
+}
+
+function dismissStreamRecovery() {
+  streamRecovery.value = null;
+}
+
+function retryStreamRecovery() {
+  const sid = streamRecovery.value?.sessionId;
+  if (!sid) return;
+  streamRecovery.value = null;
+  // 会话已切走或已有新流在跑：无需（也无法）恢复旧轮流
+  if (sid !== currentSessionId.value || isStreaming.value) return;
+  streamRecoveryFeedbackPending.value = true;
+  void subscribeToActiveStream();
+}
+
 // 流式响应处理（委托给 composable 处理，用于 regenerate / continue）
 async function handleStreamResponse(
   streamingSessionId: string,
@@ -1517,6 +1566,8 @@ async function handleStreamResponse(
       return
     }
     if (error.name !== 'AbortError') {
+      // 传输层中断（连接掉线等）：挂恢复条，用户可「重新接入」观察同一轮流
+      markStreamInterrupted(streamingSessionId)
       notify.error(t('common.error.unknown'), error.message)
       console.error("请求错误:", error)
     }
@@ -1567,6 +1618,8 @@ async function handleStreamResponseWithCreate(
       return
     }
     if (error.name !== 'AbortError') {
+      // 传输层中断（连接掉线等）：挂恢复条，用户可「重新接入」观察同一轮流
+      markStreamInterrupted(streamingSessionId)
       notify.error(t('common.error.unknown'), error.message)
     }
   }
@@ -2060,6 +2113,8 @@ async function resumeConfirmation(payload: { replyId: string; confirmed: boolean
       return;
     }
     if ((error as Error).name !== 'AbortError') {
+      // 确认后恢复生成同样可能因传输层中断失败：同样挂恢复条
+      markStreamInterrupted(sid)
       notify.error(t('common.error.unknown'), error.message);
     }
   }
@@ -2090,17 +2145,20 @@ function continueResponse(message: any) {
 
 /**
  * 订阅活跃流
- * 当检测到会话有正在进行的流式输出时调用（如刷新页面后重连或多窗口打开）
+ * 当检测到会话有正在进行的流式输出时调用（如刷新页面后重连、多窗口打开、
+ * 断流后「重新接入」）。返回订阅结果：'ok' = 流正常接上并已结束；
+ * 'no_active_stream' = 后端没有进行中的流；'error' = 订阅本身失败。
+ * 调用方通常不 await（Promise 会持续到整个 SSE 流结束）；恢复条的重试
+ * 入口用返回值做失败反馈。
  */
-async function subscribeToActiveStream() {
-  if (!currentSessionId.value || isStreaming.value) return;
+async function subscribeToActiveStream(): Promise<'ok' | 'no_active_stream' | 'error'> {
+  if (!currentSessionId.value || isStreaming.value) return 'error';
 
   // 设置流式状态
   sessionStore.setSessionIsStreaming(currentSessionId.value, true);
 
   // 以订阅模式启动流式响应（用于刷新重连/多窗口观察）
-  // 不能 await：该 Promise 会持续到整个 SSE 流结束，否则页面加载态无法结束。
-  void handleStreamResponseAsSubscriber(currentSessionId.value);
+  return handleStreamResponseAsSubscriber(currentSessionId.value);
 }
 
 /**
@@ -2131,15 +2189,30 @@ async function handleStreamResponseAsSubscriber(
       null,
       lastContentId,
     );
+    return 'ok';
   } catch (error) {
+    const errMsg = (error as Error)?.message || '';
     // 订阅模式下无活跃流的错误可以静默忽略
-    if ((error as Error).message?.includes("NO_ACTIVE_STREAM")) {
+    if (errMsg.includes("NO_ACTIVE_STREAM")) {
       sessionStore.setSessionIsStreaming(streamingSessionId, false);
-      return;
+      if (streamRecoveryFeedbackPending.value) {
+        streamRecoveryFeedbackPending.value = false;
+        // 「重新接入」时后端那轮已经结束：如实提示，不静默
+        toast.info(t('chat.panel.streamAlreadyEnded'));
+      }
+      return 'no_active_stream';
     }
     if ((error as Error).name !== "AbortError") {
-      console.error("订阅流失败:", error);
+      if (streamRecoveryFeedbackPending.value) {
+        streamRecoveryFeedbackPending.value = false;
+        // 重新接入也失败（后端仍不可达等）：提示用户，恢复条不再自动重现，
+        // 用户可从消息里的错误内容判断后重新发送
+        notify.error(t('chat.panel.streamRetryFailed'), errMsg);
+      } else {
+        console.error("订阅流失败:", error);
+      }
     }
+    return 'error';
   }
 }
 
