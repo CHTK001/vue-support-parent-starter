@@ -206,10 +206,11 @@ onMounted(() => {
 <style scoped>
 /* ============================================================================
    令牌口径（与本应用其余已改组件统一）：
-   1. 原文件用的是 `--color-xxx, #兜底` 这一层（且 `--color-surface-hover` /
-      `--color-sidebar-bg-hover` 的第一层定义在未被引入的 style.css 里，
-      实际一直在吃兜底值）。统一收敛到 refactor.css 已经映射好的 --el-*，
-      顺手去掉恒不生效的 hex 兜底。
+   1. 原文件用的是 `--color-xxx, #兜底` 这一层。`--color-surface-hover` /
+      `--color-sidebar-bg-hover` 等变量现由 refactor.css 的明暗两套变量块
+      定义；src/style.css 未被 main.js 装配（仅作 markdown 预览 iframe 的
+      ?raw 样式源），其旧值不参与主应用取值。统一收敛到 refactor.css
+      已经映射好的 --el-*，顺手去掉无意义的 hex 兜底。
    2. 左右两栏是容器不是卡片，不加投影；层次靠 1px 分隔线表达。
    3. 圆角、过渡统一取 --el-radius-* / --el-transition-duration-fast 令牌。
    ============================================================================ */

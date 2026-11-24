@@ -1016,9 +1016,10 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
    令牌口径（仅本 <style scoped> 块）：
    1. 上面那个非 scoped 的 <style> 块是给 v-html 注入的高亮 DOM 用的，
       属于「语法高亮配色」，按口径要求整体保留原样，不做任何令牌化。
-   2. 本块里 var(--color-sidebar-bg-hover) 在 refactor.css 中并不存在，
-      整条 background 声明因 var() 无法解析而被丢弃 —— 也就是说两个按钮
-      的 hover 底色一直没有生效。改用 --el-fill-color-light 后才真的能悬停变色。
+   2. 两个按钮的 hover 底色取 --el-fill-color-light（随主题切换的填充档）。
+      --color-sidebar-bg-hover 现也由 refactor.css 定义，但语义偏「侧栏悬停」，
+      这里按填充档口径取 --el-fill-color-light；src/style.css 未被 main.js
+      装配，其旧值不参与主应用取值。
    3. 两个按钮原本写了 outline: none 却没有任何替代焦点样式，键盘用户完全看不到焦点，
       本轮补 :focus-visible 主色光环。
    4. 2026-11-24 补记：非 scoped 块里 .line-num / .dark .line-num 的行号沟槽色

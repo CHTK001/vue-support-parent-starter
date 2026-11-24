@@ -2900,7 +2900,7 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 /* 与 ModelsPage 的 .mw-list 同因：全局 tokens.css 的 `* { scrollbar-width: thin;
    scrollbar-color: ... }` 会让 Chromium 忽略本应用自己的 8px 经典滚动条伪元素，
    模型一多只剩一条几乎看不见的覆盖细条（表现为「模型页缺少滚动条」）。
-   复位两个标准属性为 auto，让 style.css / refactor.css 的 ::-webkit-scrollbar
+   复位两个标准属性为 auto，让 refactor.css 的 ::-webkit-scrollbar
    样式重新生效；gutter 仍 stable，滚动条出现/消失不抖动。 */
 .detail-scroll {
   flex: 1;

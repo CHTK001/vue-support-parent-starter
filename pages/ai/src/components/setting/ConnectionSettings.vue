@@ -454,9 +454,10 @@ async function deleteConn(id: string) {
 <style scoped>
 /* ============================================================================
    令牌口径（与本应用其余已改组件统一）：
-   1. 颜色一律走 --el-*。原文件混用了 --color-surface* / --el-* 两层，
-      且 --color-surface* 的第一层定义在未被引入的 style.css 里（一直在吃
-      内层兜底）。统一收敛到 refactor.css 已经映射好的 --el-*。
+   1. 颜色一律走 --el-*。原文件混用了 --color-surface* / --el-* 两层；
+      --color-surface* 现由 refactor.css 的明暗两套变量块定义
+      （src/style.css 未被 main.js 装配，仅作 markdown 预览 iframe 的
+      ?raw 样式源）。统一收敛到 refactor.css 已经映射好的 --el-*。
    2. 卡片不加投影；.conn-card:hover 的投影属 koi 允许的第二类（悬浮反馈），
       只把写死 rgba(0,0,0,.07) 换成从正文色派生的色相。
    3. 终端面板是「固定深色」的工具窗口（模拟终端），刻意保持深色，

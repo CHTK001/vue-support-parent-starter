@@ -1257,7 +1257,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 2px;
   /* 全局 tokens.css 的 `* { scrollbar-width: thin; scrollbar-color: ... }`
-     会让 Chromium 忽略本应用自己那套 8px 经典滚动条（style.css / refactor.css
+     会让 Chromium 忽略本应用自己那套 8px 经典滚动条（refactor.css
      的 ::-webkit-scrollbar 伪元素），退化成不占轨道、静止时几乎看不见的细覆盖条 ——
      供应商一多就像「内容被截断、没有滚动条」。这里把两个标准属性复位成 auto，
      让全局的经典滚动条样式重新生效；stable 预留轨道，避免供应商数量跨过

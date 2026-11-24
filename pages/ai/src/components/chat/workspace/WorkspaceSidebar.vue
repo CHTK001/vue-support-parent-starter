@@ -1797,11 +1797,11 @@ onUnmounted(() => {
 <style scoped>
 /* ============================================================================
    令牌口径（与本应用其余已改组件统一）：
-   1. 结构色由 --color-* 收敛到 refactor.css 已映射好的 --el-*。注意
-      --color-sidebar-bg-hover / --color-sidebar-bg-active 的第一层定义在
-      **未被 main.js 引入**的 style.css 里，所以此前一直在吃
-      var(--x, #f5f7fa) 的内层兜底 —— 深色模式下就是一片「浅灰底」。
-      --el-fill-color-light / --el-fill-color 才是真正随主题切换的一档。
+   1. 结构色由 --color-* 收敛到 refactor.css 已映射好的 --el-*。
+      --color-sidebar-bg-hover / --color-sidebar-bg-active 现由 refactor.css
+      的明暗两套变量块定义；src/style.css 未被 main.js 装配（仅作 markdown
+      预览 iframe 的 ?raw 样式源），它的旧值不参与主应用取值。
+      --el-fill-color-light / --el-fill-color 是随主题切换的填充档。
    2. 圆角、过渡统一取 --el-radius-* / --el-transition-duration-fast 令牌。
    3. 悬浮目录树面板（.tree-floating-panel）压在内容之上，投影与位移都是
       「浮起」提示，属 koi 允许的第二类；本文件其余元素一律零投影。

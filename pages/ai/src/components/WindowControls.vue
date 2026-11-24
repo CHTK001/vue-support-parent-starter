@@ -67,8 +67,8 @@ onUnmounted(() => {
   -webkit-app-region: no-drag;
 }
 
-/* 窗口控制按钮配色：全部走全局 CSS 变量（style.css 定义默认值，
-   主题 CSS 可覆盖）。变量靠继承传递，不受 scoped 特异性影响。
+/* 窗口控制按钮配色：全部走全局 CSS 变量（refactor.css 明暗两套变量块
+   定义默认值，主题 CSS 可覆盖）。变量靠继承传递，不受 scoped 特异性影响。
    关闭按钮保留自身的红底白字逻辑，故排除在外 */
 .window-controls {
   color: var(--window-controls-color);

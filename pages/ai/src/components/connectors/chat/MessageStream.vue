@@ -326,8 +326,9 @@ defineExpose({ scrollToBottom })
   border: 1px solid transparent;
 }
 /* 收到的消息（用户侧）：使用全局气泡令牌，与主会话 TurnItem 的用户气泡保持一致。
-   不能用 --el-fill-color-light：在 style.css 中被别名到 --color-sidebar-bg-hover
-   （浅色下仅 5% 覆盖），几乎不可见，导致用户消息看起来完全没有气泡样式。 */
+   不用 --el-fill-color-light：它经 tokens.css 映射到 --bg-fill，只是极浅的
+   填充档，撑不起气泡的承载感（src/style.css 未被 main.js 装配，其中把它
+   别名到 --color-sidebar-bg-hover 的旧规则不参与主应用取值）。 */
 .is-in .bubble {
   color: var(--color-bubble-user-text);
   background: var(--color-bubble-user-bg);
