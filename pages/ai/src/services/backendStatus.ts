@@ -19,8 +19,11 @@ export const backendDegraded = ref(false);
 /** 降级原因：timeout=请求超时；error=请求失败 */
 export const backendDegradedReason = ref<'timeout' | 'error' | ''>('');
 
-/** 后台刷新进行中（提示条的重试按钮可显示 loading） */
+/** 后台刷新进行中（后台静默补数的单飞闸；不阻塞用户操作） */
 export const backendRefreshing = ref(false);
+
+/** 手动重试进行中（仅提示条「重试」按钮的 loading；与后台刷新互不阻塞） */
+export const backendRetrying = ref(false);
 
 type RetryHandler = () => Promise<void>;
 
@@ -37,7 +40,12 @@ export function registerBackendRetryHandler(handler: RetryHandler | null): void 
 /** 提示条「重试」按钮：执行注册的重试动作（无注册者时为空操作） */
 export async function retryBackendRequest(): Promise<void> {
   if (!retryHandler) return;
-  await retryHandler();
+  backendRetrying.value = true;
+  try {
+    await retryHandler();
+  } finally {
+    backendRetrying.value = false;
+  }
 }
 
 /** 进入降级态：提示条挂出 */

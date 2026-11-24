@@ -1,6 +1,23 @@
 <template>
   <!-- 主体内容（侧边栏已移至 MainLayout） -->
   <div class="chat-page-root flex flex-col h-full w-full" data-page="chat">
+    <!-- 后端繁忙窗口降级提示条（2026-11-24）：模型目录等读接口超时且已有缓存数据时挂出。
+         后端繁忙窗口会自愈（禁止重启后端），前端只做降级展示 + 手动重试入口。 -->
+    <Transition name="backend-banner">
+      <div v-if="backendDegraded" class="backend-banner" role="status">
+        <svg class="backend-banner__icon shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.4" />
+          <path d="M8 4.8v4.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <circle cx="8" cy="11.1" r="0.85" fill="currentColor" />
+        </svg>
+        <span class="backend-banner__text flex-1 min-w-0">
+          {{ t('chat.panel.backendBusy') }}
+          <span class="backend-banner__desc">{{ t('chat.panel.backendBusyDesc') }}</span>
+        </span>
+        <el-button size="small" text :loading="backendRetrying" @click="retryBackendBanner">{{ t('chat.panel.backendBusyRetry') }}</el-button>
+        <el-button size="small" text @click="dismissBackendBanner">{{ t('chat.panel.backendBusyDismiss') }}</el-button>
+      </div>
+    </Transition>
     <template v-if="sessionStore.activeSessionId !== 'new-session'">
       <!-- 可拖拽分割区域 -->
       <div class="flex-1 overflow-hidden">
@@ -200,6 +217,29 @@ import { previewUrl } from "@/utils/workspacePreview";
 // 会话 ID 哈希：地址栏不暴露明文会话 ID（用户口径 2026-11-13）
 import { sessionHash, isSessionHash } from "@/utils/sessionHash";
 import WorkspaceHoverCard from "./workspace/WorkspaceHoverCard.vue";
+// 后端繁忙窗口降级状态（全局响应式单例）：模型目录等读接口超时/失败时置位
+import { backendDegraded, backendRetrying, retryBackendRequest, markBackendHealthy } from '@/services/backendStatus';
+
+/** 提示条「重试」：重新拉取触发降级的数据（当前为模型目录） */
+async function retryBackendBanner() {
+  await retryBackendRequest();
+}
+
+/** 提示条「知道了」：收起提示条（后台刷新仍在继续，成功后会写回缓存） */
+function dismissBackendBanner() {
+  markBackendHealthy();
+}
+
+/** 给请求挂超时：到点未决按超时拒绝（底层请求不取消，任其自然结束） */
+function withPageTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('PAGE_REQUEST_TIMEOUT')), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
 
 
 const ChatOutline = defineAsyncComponent(() => import("./ChatOutline.vue"));
@@ -937,7 +977,9 @@ async function resolveSessionId(routeValue: string): Promise<string | null> {
   }
   if (id) return id;
   try {
-    const data: any = await apiService.fetchSessions(0, 500, null);
+    // 后端繁忙窗口兜底（2026-11-24）：全量会话列表可能长时间挂起，超过 8s 视为不可用，
+    // 沿用侧栏已有数据（sessionsMap）继续反查，不让路由解析无限等待。
+    const data: any = await withPageTimeout(apiService.fetchSessions(0, 500, null), 8000);
     for (const s of data?.items || []) sessionStore.setSession(s);
     return findByHash();
   } catch {
@@ -1418,6 +1460,48 @@ onUnmounted(() => {
 .chat-side-panel--trace :deep(.trace-panel) {
   background: transparent;
   width: 100%;
+}
+
+/* ===== 后端繁忙窗口降级提示条（2026-11-24） =====
+   与 ChatPanel 的 resume-banner 同一视觉语言：浅警示底 + 警示色图标 + 正文色文字。
+   横贯页面顶部，不挡对话区与输入区；颜色一律走 koi/Element 令牌。 */
+.backend-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 24px 8px;
+  padding: 8px 12px;
+  border-radius: var(--size-dialog-rounded-radius, 8px);
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 28%, transparent);
+  background: var(--el-color-warning-light-9);
+}
+
+.backend-banner__icon {
+  width: 14px;
+  height: 14px;
+  color: var(--el-color-warning);
+}
+
+.backend-banner__text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-text, var(--el-text-color-primary));
+}
+
+.backend-banner__desc {
+  margin-left: 8px;
+  color: var(--color-text-secondary, var(--el-text-color-secondary));
+}
+
+.backend-banner-enter-active,
+.backend-banner-leave-active {
+  transition: opacity 0.2s var(--ease-out, ease), transform 0.2s var(--ease-out, ease);
+}
+
+.backend-banner-enter-from,
+.backend-banner-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 </style>
 

@@ -282,6 +282,17 @@ export default {
     resumeContinue: '继续',
     resumeDismiss: '忽略',
     resumeContinueMessage: '继续',
+    // 流式中断恢复条（2026-11-24）：回答中传输层断开时挂出，可重新接入同一轮流
+    streamInterrupted: '回答传输中断，可重新接入继续接收',
+    streamReconnect: '重新接入',
+    streamDismiss: '忽略',
+    streamAlreadyEnded: '后端已无进行中的回答，可直接继续提问',
+    streamRetryFailed: '重新接入失败',
+    // 后端繁忙窗口降级提示（模型目录/会话列表等读接口挂起时，前端展示缓存数据）
+    backendBusy: '服务繁忙，部分数据可能不是最新',
+    backendBusyDesc: '后端正在执行耗时任务，当前展示的是缓存数据，可稍后重试',
+    backendBusyRetry: '重试',
+    backendBusyDismiss: '知道了',
     workspaceSaveFailed: '工作目录保存失败',
     actionBarNetworkWaiting: '{model}正在等待网络重试',
     // 重试细节：后端 retryInfo 带了 attempt / maxRetries / reason

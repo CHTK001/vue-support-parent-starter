@@ -1536,7 +1536,10 @@ function retryStreamRecovery() {
   // 会话已切走或已有新流在跑：无需（也无法）恢复旧轮流
   if (sid !== currentSessionId.value || isStreaming.value) return;
   streamRecoveryFeedbackPending.value = true;
-  void subscribeToActiveStream();
+  // 订阅 Promise 会持续到整轮流结束/失败；无论结果如何都清掉「等待反馈」标记
+  void subscribeToActiveStream().finally(() => {
+    streamRecoveryFeedbackPending.value = false;
+  });
 }
 
 // 流式响应处理（委托给 composable 处理，用于 regenerate / continue）
@@ -1548,6 +1551,8 @@ async function handleStreamResponse(
   model?: string | null,
 ) {
   try {
+    // 新一轮流开始：本会话旧的中断恢复条已过时，收起
+    if (streamRecovery.value?.sessionId === streamingSessionId) streamRecovery.value = null;
     const handler = useStreamResponse(sessionStore, apiService)
     await handler.processStream(
       streamingSessionId,
@@ -1596,6 +1601,8 @@ async function handleStreamResponseWithCreate(
   filesMeta?: any[],
 ) {
   try {
+    // 新一轮流开始：本会话旧的中断恢复条已过时，收起
+    if (streamRecovery.value?.sessionId === streamingSessionId) streamRecovery.value = null;
     const handler = useStreamResponse(sessionStore, apiService)
     await handler.processStreamWithCreate(
       streamingSessionId,

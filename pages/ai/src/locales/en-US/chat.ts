@@ -278,6 +278,17 @@ export default {
     resumeContinue: 'Continue',
     resumeDismiss: 'Ignore',
     resumeContinueMessage: 'Continue',
+    // Stream interruption recovery banner (2026-11-24): transport dropped mid-answer
+    streamInterrupted: 'The reply stream was interrupted — reconnect to keep receiving it',
+    streamReconnect: 'Reconnect',
+    streamDismiss: 'Dismiss',
+    streamAlreadyEnded: 'No active reply on the backend — you can simply ask again',
+    streamRetryFailed: 'Reconnect failed',
+    // Backend busy-window degradation notice (catalog/session reads hanging; cached data shown)
+    backendBusy: 'Server busy — some data may be stale',
+    backendBusyDesc: 'The backend is running a heavy task; cached data is shown for now. Try again later.',
+    backendBusyRetry: 'Retry',
+    backendBusyDismiss: 'Got it',
     workspaceSaveFailed: 'Failed to save the working directory',
     actionBarNetworkWaiting: '{model} is waiting to retry the network request',
     actionBarRetryAttempt: ' (attempt {attempt}/{max})',
