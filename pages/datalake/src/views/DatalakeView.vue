@@ -1,11 +1,18 @@
 <!--
-  数据中台控制台（datalake 管理面）。
+  数据中台控制室（datalake 管理面）— V1「深空控制室」koi 令牌版。
 
-  四个页签：
-  - 管线管理：管线配置 CRUD（DSL JSON 原文编辑，后端保存前做解析校验，前端只做即时预检）；
-  - 运行统计：StatisticSink 累计吞吐与单管线计数；
-  - 订阅器：已登记订阅器清单；
-  - Sink：已注册 Sink 清单（类型 + 是否带数据源）。
+  版式：单页控制室布局（KPI 总览 → 实时数据流拓扑 → 管线清单 → 订阅器/Sink），
+  替代原四页签；信息不缺失，四个页签的内容全部保留在对应区块中。
+
+  数据口径（禁止 mock）：全部数据来自 /v2/datalake/** 真实出参，页面不内置任何
+  假数据——
+  - KPI：stats.total / pipelines / subscribers / sinks；
+  - 拓扑：连线是真实「管线 → Sink」投递关系（解析自管线 DSL），节点为真实
+    管线 ID 与已注册 Sink（随 SPI 注册变化）；
+  - 管线清单：支持按 ID / Sink 类型筛选与排序（前端计算，数据真实）；
+  - 管线详情：走 GET /v2/datalake/pipelines/{id} 真实端点；
+  - 订阅器 / Sink：清单原样展示。
+  后端暂无「管线运行状态 / 时间窗趋势」端点，故不展示状态灯与趋势图（不做假数据）。
 
   口径说明（如实陈述）：当前引擎执行管线中的 source 读取与 sink 投递阶段；
   filter / parser / cleaner / standardizer 等中间阶段为后续规划，配置项暂不参与
@@ -14,6 +21,9 @@
   后端端点：spring-support-datalake-starter 的 /v2/datalake/**，仅当宿主
   datalake.enabled=true 时装配；未启用时端点 404，本页呈现「数据中台未启用」空态。
   鉴权走宿主统一接口鉴权（Bearer accessToken），删除等变更操作均有二次确认。
+
+  样式：颜色 / 阴影 / 圆角一律引用 koi 设计令牌（packages/theme tokens），
+  组件变量使用 koi 主题映射后的 --el-*；业务样式不硬编码色值。
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
@@ -23,21 +33,36 @@ import {
   ElDialog,
   ElEmpty,
   ElInput,
+  ElOption,
+  ElSelect,
   ElTable,
   ElTableColumn,
-  ElTabPane,
-  ElTabs,
   ElTag,
 } from "element-plus";
-import { Plus, Refresh } from "@element-plus/icons-vue";
+import { Plus, Refresh, Search } from "@element-plus/icons-vue";
 import { message, msgError, msgSuccess } from "@repo/core";
-import { DatalakeError, deletePipeline, getStats, listPipelines, listSinks, listSubscribers, savePipeline } from "../api/datalakeApi";
-import type { DatalakePipeline, DatalakeSink, DatalakeStats, DatalakeSubscriber } from "../types/datalake";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTime from "@repo/ui/re-time";
+import {
+  DatalakeError,
+  deletePipeline,
+  getPipeline,
+  getStats,
+  listPipelines,
+  listSinks,
+  listSubscribers,
+  savePipeline,
+} from "../api/datalakeApi";
+import type {
+  DatalakePipeline,
+  DatalakePipelineDetail,
+  DatalakeSink,
+  DatalakeStats,
+  DatalakeSubscriber,
+} from "../types/datalake";
 
 defineOptions({ name: "DatalakeConsole" });
 
-/** 当前页签 */
-const activeTab = ref("pipelines");
 /** 整页加载态 */
 const loading = ref(false);
 /** 加载失败信息（非 404 的失败；404 走 notEnabled 空态） */
@@ -62,6 +87,18 @@ const editorId = ref("");
 const editorDsl = ref("");
 const editorSaving = ref(false);
 
+/** 管线详情抽屉 */
+const detailVisible = ref(false);
+const detailLoading = ref(false);
+const detail = ref<DatalakePipelineDetail | null>(null);
+
+/** 清单筛选：ID 关键字 */
+const filterKeyword = ref("");
+/** 清单筛选：Sink 类型（空 = 全部） */
+const filterSinkType = ref<string>("");
+/** 清单排序：count=投递量降序 / modified=修改时间降序 / id=ID 升序 */
+const sortKey = ref<"count" | "modified" | "id">("count");
+
 /** 弹层里对 DSL 的即时 JSON 预检（权威校验在保存时由后端完成） */
 const dslError = computed<string>(() => {
   const text = editorDsl.value.trim();
@@ -76,6 +113,46 @@ const dslError = computed<string>(() => {
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return 'DSL 必须是 JSON 对象（如 { "id": ..., "stages": ... }）';
+  }
+  return "";
+});
+
+/** 管线 DSL 的最小结构形状（仅用于前端预检提示） */
+interface DslShape {
+  stages?: { default?: { sink?: Array<{ type?: unknown }> } };
+}
+
+/**
+ * DSL 结构预检提示（非阻断）：后端只强制 JSON 可解析，这里基于真实已注册
+ * Sink 清单给出额外提醒——缺 stages.default、sink 链为空、Sink 类型未注册。
+ * 仅提示不拦截，业务规则以后端为准。
+ */
+const dslWarning = computed<string>(() => {
+  if (dslError.value || !editorDsl.value.trim()) {
+    return "";
+  }
+  let parsed: DslShape;
+  try {
+    parsed = JSON.parse(editorDsl.value) as DslShape;
+  } catch {
+    return "";
+  }
+  const dflt = parsed?.stages?.default;
+  if (!dflt || typeof dflt !== "object") {
+    return "缺少 stages.default 配置，Sink 链将无法生效";
+  }
+  const sinkList = dflt.sink;
+  if (!Array.isArray(sinkList) || sinkList.length === 0) {
+    return "stages.default.sink 为空，管线将没有投递目标";
+  }
+  const registered = new Set(sinks.value.map((s) => s.type));
+  if (registered.size > 0) {
+    const unknown = sinkList
+      .filter((item) => item && typeof item === "object" && typeof item.type === "string" && !registered.has(item.type))
+      .map((item) => (item as { type: string }).type);
+    if (unknown.length) {
+      return `Sink 类型未注册：${Array.from(new Set(unknown)).join("、")}（保存后引擎可能无法投递）`;
+    }
   }
   return "";
 });
@@ -166,6 +243,41 @@ async function saveEditor(): Promise<void> {
   }
 }
 
+/**
+ * 打开管线详情抽屉：先以清单行真实数据立即呈现，再拉取详情端点刷新。
+ * 详情接口失败时保留清单行数据（同为真实数据）并提示。
+ *
+ * @param row 管线行
+ */
+async function openDetail(row: DatalakePipeline): Promise<void> {
+  detailVisible.value = true;
+  detailLoading.value = true;
+  detail.value = { id: row.id, dsl: row.dsl ?? "", count: row.count };
+  try {
+    detail.value = await getPipeline(row.id);
+  } catch (e) {
+    msgError(e instanceof DatalakeError ? e.message : String(e));
+  } finally {
+    detailLoading.value = false;
+  }
+}
+
+/** 详情抽屉里的 DSL 美化展示（解析失败保留原文） */
+const detailDslPretty = computed<string>(() => {
+  const raw = detail.value?.dsl ?? "";
+  if (!raw) {
+    return "";
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+});
+
+/** 详情抽屉里的 Sink 链（解析自 DSL） */
+const detailSinkTypes = computed<string[]>(() => parseSinkTypes(detail.value?.dsl));
+
 /** 删除管线：二次确认后提交；点取消不产生任何请求 */
 async function confirmDelete(row: DatalakePipeline): Promise<void> {
   try {
@@ -187,22 +299,6 @@ function formatCount(value?: number): string {
   return typeof value === "number" && Number.isFinite(value) ? value.toLocaleString() : "0";
 }
 
-/** 时间展示：兼容毫秒时间戳与 ISO 字符串，空值显示 - */
-function formatTime(value?: number | string | null): string {
-  if (value === undefined || value === null || value === "") {
-    return "-";
-  }
-  const date = typeof value === "number" ? new Date(value) : new Date(String(value).replace(" ", "T"));
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-  );
-}
-
 /** 订阅主题展示：空集合按「全部主题」口径 */
 function formatTopics(topics?: string[] | null): string {
   if (!Array.isArray(topics) || topics.length === 0) {
@@ -210,6 +306,134 @@ function formatTopics(topics?: string[] | null): string {
   }
   return topics.join("、");
 }
+
+/**
+ * 从管线 DSL 解析 Sink 类型链（真实数据派生，非 mock）。
+ * 结构：{ stages: { default: { sink: [{ type }] } } }；解析失败返回空数组显示「—」。
+ *
+ * @param dsl 管线 DSL 原文
+ * @return 去重后的 Sink 类型列表
+ */
+function parseSinkTypes(dsl?: string): string[] {
+  if (!dsl) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(dsl) as DslShape;
+    const sinkList = parsed?.stages?.default?.sink;
+    if (!Array.isArray(sinkList)) {
+      return [];
+    }
+    const types = sinkList
+      .map((item) => (item && typeof item === "object" && typeof item.type === "string" ? item.type : ""))
+      .filter(Boolean);
+    return Array.from(new Set(types));
+  } catch {
+    return [];
+  }
+}
+
+/** 绑定了数据源的 Sink 数（真实清单派生） */
+const sinksWithDataSource = computed<number>(() => sinks.value.filter((item) => item.hasDataSource).length);
+
+/** 当前清单里的最大投递计数（相对量程基准，真实数据派生） */
+const maxPipelineCount = computed<number>(() => {
+  let max = 0;
+  for (const item of pipelines.value) {
+    if (typeof item.count === "number" && Number.isFinite(item.count) && item.count > max) {
+      max = item.count;
+    }
+  }
+  return max;
+});
+
+/**
+ * 管线投递量的相对宽度（%）；按当前清单最大计数归一化，仅作视觉对比。
+ *
+ * @param count 管线累计投递数
+ * @return 0~100 的整数
+ */
+function sharePercent(count?: number): number {
+  if (!maxPipelineCount.value || typeof count !== "number" || !Number.isFinite(count) || count <= 0) {
+    return 0;
+  }
+  return Math.max(2, Math.round((count / maxPipelineCount.value) * 100));
+}
+
+/** 拓扑左列最多展示的管线数（超出部分以「+N」汇总，数字为真实数量） */
+const TOPOLOGY_MAX = 8;
+/** 拓扑节点固定高度（px），与样式保持一致，供连线坐标计算 */
+const FLOW_NODE_H = 30;
+/** 拓扑节点行距（节点高 + 列内间距），与样式保持一致 */
+const FLOW_PITCH = 38;
+/** 拓扑展示的管线（真实清单前 N 条） */
+const topologyPipelines = computed<DatalakePipeline[]>(() => pipelines.value.slice(0, TOPOLOGY_MAX));
+/** 超出拓扑展示的管线数 */
+const extraPipelineCount = computed<number>(() => Math.max(0, pipelines.value.length - TOPOLOGY_MAX));
+/** 拓扑展示的 Sink（真实注册清单前 N 条） */
+const topologySinks = computed<DatalakeSink[]>(() => sinks.value.slice(0, TOPOLOGY_MAX));
+/** 超出拓扑展示的 Sink 数 */
+const extraSinkCount = computed<number>(() => Math.max(0, sinks.value.length - TOPOLOGY_MAX));
+
+/** 拓扑 SVG 高度（px）：按最多的一列节点数计算 */
+const flowSvgHeight = computed<number>(() => {
+  const rows = Math.max(topologyPipelines.value.length, topologySinks.value.length);
+  if (rows <= 0) {
+    return FLOW_NODE_H;
+  }
+  return rows * FLOW_PITCH - (FLOW_PITCH - FLOW_NODE_H);
+});
+
+/**
+ * 真实「管线 → Sink」连线路径：解析每条管线 DSL 的 Sink 链，
+ * 从左列节点中心连到右列对应 Sink 节点中心。无坐标假数据，纯几何计算。
+ */
+const flowEdges = computed<string[]>(() => {
+  const edges: string[] = [];
+  const sinkIndex = new Map<string, number>();
+  topologySinks.value.forEach((s, j) => sinkIndex.set(s.type, j));
+  topologyPipelines.value.forEach((p, i) => {
+    for (const type of parseSinkTypes(p.dsl)) {
+      const j = sinkIndex.get(type);
+      if (j === undefined) {
+        continue;
+      }
+      const y1 = i * FLOW_PITCH + FLOW_NODE_H / 2;
+      const y2 = j * FLOW_PITCH + FLOW_NODE_H / 2;
+      edges.push(`M 0 ${y1} C 40 ${y1}, 60 ${y2}, 100 ${y2}`);
+    }
+  });
+  return edges;
+});
+
+/** 管线清单筛选 + 排序（前端计算，数据全部来自真实清单） */
+const filteredPipelines = computed<DatalakePipeline[]>(() => {
+  const kw = filterKeyword.value.trim().toLowerCase();
+  const sink = filterSinkType.value;
+  const rows = pipelines.value.filter((p) => {
+    if (kw && !p.id.toLowerCase().includes(kw)) {
+      return false;
+    }
+    if (sink && !parseSinkTypes(p.dsl).includes(sink)) {
+      return false;
+    }
+    return true;
+  });
+  const byTime = (v?: number | string | null): number => {
+    if (v === undefined || v === null || v === "") {
+      return 0;
+    }
+    const t = typeof v === "number" ? v : new Date(String(v).replace(" ", "T")).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+  if (sortKey.value === "count") {
+    return [...rows].sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+  }
+  if (sortKey.value === "modified") {
+    return [...rows].sort((a, b) => byTime(b.gmtModified) - byTime(a.gmtModified));
+  }
+  return [...rows].sort((a, b) => a.id.localeCompare(b.id));
+});
 
 /** 新建弹层的 DSL 示例（与后端 PipelineConfig 结构一致） */
 const DSL_PLACEHOLDER = `{
@@ -242,99 +466,198 @@ onMounted(() => {
   <div v-else class="dl-page">
     <header class="dl-head">
       <div class="dl-head-text">
-        <h2 class="dl-title">数据中台</h2>
-        <p class="dl-sub">管线配置、运行统计、订阅器与 Sink 清单；运行计数来自 StatisticSink。</p>
+        <div class="dl-eyebrow">DATALAKE CONSOLE · /v2/datalake</div>
+        <h2 class="dl-title">数据中台 · 控制室</h2>
+        <p class="dl-sub">
+          管线受理 → Sink 投递全链路视图；运行计数来自 StatisticSink（未注册按 0）。
+          filter / parser / cleaner / standardizer 为预留阶段，暂不参与运行。
+        </p>
       </div>
-      <el-button :icon="Refresh" :loading="loading" @click="loadAll">刷新</el-button>
+      <div class="dl-actions">
+        <el-button :icon="Refresh" :loading="loading" @click="loadAll">刷新</el-button>
+        <el-button type="primary" :icon="Plus" @click="openEditor()">新建管线</el-button>
+      </div>
     </header>
 
     <el-alert v-if="loadError" class="dl-alert" type="error" :title="loadError" :closable="false" show-icon />
 
-    <el-tabs v-model="activeTab" class="dl-tabs">
-      <!-- 管线管理 -->
-      <el-tab-pane label="管线管理" name="pipelines">
-        <div class="dl-toolbar">
-          <span class="dl-toolbar-note">
-            共 {{ pipelines.length }} 条管线；引擎执行 source 读取与 sink 投递，中间阶段（filter/parser/cleaner/standardizer）暂不参与运行。
-          </span>
-          <el-button type="primary" :icon="Plus" @click="openEditor()">新建管线</el-button>
+    <!-- KPI 总览：全部取自 /v2/datalake/stats 真实快照 -->
+    <section class="dl-kpis">
+      <div class="dl-kpi">
+        <div class="dl-kpi-label">累计投递</div>
+        <div class="dl-kpi-value">{{ formatCount(stats?.total) }}</div>
+        <div class="dl-kpi-note">StatisticSink 累计计数</div>
+      </div>
+      <div class="dl-kpi">
+        <div class="dl-kpi-label">管线</div>
+        <div class="dl-kpi-value">{{ formatCount(stats?.pipelines) }}</div>
+        <div class="dl-kpi-note">清单 {{ pipelines.length }} 条</div>
+      </div>
+      <div class="dl-kpi">
+        <div class="dl-kpi-label">订阅器</div>
+        <div class="dl-kpi-value">{{ formatCount(stats?.subscribers) }}</div>
+        <div class="dl-kpi-note">已登记 {{ subscribers.length }} 个</div>
+      </div>
+      <div class="dl-kpi">
+        <div class="dl-kpi-label">Sink</div>
+        <div class="dl-kpi-value">{{ formatCount(stats?.sinks) }}</div>
+        <div class="dl-kpi-note">带数据源 {{ sinksWithDataSource }} 个</div>
+      </div>
+    </section>
+
+    <!-- 实时数据流拓扑：连线为真实「管线 → Sink」投递关系，解析自管线 DSL -->
+    <section class="dl-card">
+      <div class="dl-panel-head">
+        <span class="dl-panel-title">实时数据流<i class="dl-panel-en">REALTIME FLOW</i></span>
+        <span class="dl-panel-note">连线 = 真实投递关系（解析自管线 DSL）；节点随 SPI 注册变化</span>
+      </div>
+      <div class="dl-flow-caption">
+        <span class="dl-flow-engine-name">PipelineEngine</span>
+        <span class="dl-flow-engine-sub">DSL 编译缓存 · 顺序投递</span>
+      </div>
+      <div class="dl-flow">
+        <div class="dl-flow-col">
+          <div v-if="!topologyPipelines.length" class="dl-flow-hint">暂无管线</div>
+          <div v-for="p in topologyPipelines" :key="p.id" class="dl-flow-node" :title="p.id">{{ p.id }}</div>
+          <div v-if="extraPipelineCount > 0" class="dl-flow-hint">+{{ extraPipelineCount }} 条管线</div>
         </div>
-        <el-table :data="pipelines" class="dl-table">
-          <el-table-column prop="id" label="管线 ID" min-width="200" show-overflow-tooltip />
-          <el-table-column label="运行计数" width="120" align="right">
-            <template #default="{ row }">
-              <span class="dl-num">{{ formatCount(row.count) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="创建时间" width="180">
-            <template #default="{ row }">{{ formatTime(row.gmtCreate) }}</template>
-          </el-table-column>
-          <el-table-column label="修改时间" width="180">
-            <template #default="{ row }">{{ formatTime(row.gmtModified) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="140" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="openEditor(row as DatalakePipeline)">编辑</el-button>
-              <el-button link type="danger" @click="confirmDelete(row as DatalakePipeline)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
+        <svg
+          v-if="flowEdges.length"
+          class="dl-flow-svg"
+          :viewBox="`0 0 100 ${flowSvgHeight}`"
+          preserveAspectRatio="none"
+          :style="{ height: flowSvgHeight + 'px' }"
+          aria-hidden="true"
+        >
+          <path v-for="(d, idx) in flowEdges" :key="idx" class="dl-flow-edge" :d="d" />
+        </svg>
+        <div class="dl-flow-col">
+          <div v-if="!topologySinks.length" class="dl-flow-hint">暂无 Sink</div>
+          <div v-for="s in topologySinks" :key="s.type" class="dl-flow-node">{{ s.type }}</div>
+          <div v-if="extraSinkCount > 0" class="dl-flow-hint">+{{ extraSinkCount }} 个 Sink</div>
+        </div>
+      </div>
+    </section>
 
-      <!-- 运行统计 -->
-      <el-tab-pane label="运行统计" name="stats">
-        <div class="dl-stats">
-          <div class="dl-stat">
-            <div class="dl-stat-label">累计投递</div>
-            <div class="dl-stat-value">{{ formatCount(stats?.total) }}</div>
+    <!-- 管线清单：支持按 ID / Sink 类型筛选与排序；Sink 链解析自 DSL -->
+    <section class="dl-card">
+      <div class="dl-panel-head">
+        <span class="dl-panel-title">管线清单<i class="dl-panel-en">PIPELINES</i></span>
+        <span class="dl-panel-note">
+          共 {{ pipelines.length }} 条<template v-if="filteredPipelines.length !== pipelines.length">
+            · 筛出 {{ filteredPipelines.length }} 条</template>
+        </span>
+      </div>
+      <div class="dl-toolbar">
+        <el-input
+          v-model="filterKeyword"
+          class="dl-toolbar-search"
+          placeholder="按管线 ID 搜索"
+          clearable
+          :prefix-icon="Search"
+        />
+        <el-select v-model="filterSinkType" class="dl-toolbar-sink" placeholder="全部 Sink" clearable>
+          <el-option v-for="s in sinks" :key="s.type" :label="s.type" :value="s.type" />
+        </el-select>
+        <el-select v-model="sortKey" class="dl-toolbar-sort">
+          <el-option label="按投递量降序" value="count" />
+          <el-option label="按修改时间降序" value="modified" />
+          <el-option label="按 ID 升序" value="id" />
+        </el-select>
+      </div>
+      <el-table :data="filteredPipelines" class="dl-table">
+        <el-table-column prop="id" label="管线 ID" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="dl-mono">{{ row.id }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="Sink 链" min-width="180">
+          <template #default="{ row }">
+            <div v-if="parseSinkTypes(row.dsl).length" class="dl-chip-row">
+              <el-tag v-for="t in parseSinkTypes(row.dsl)" :key="t" size="small">{{ t }}</el-tag>
+            </div>
+            <span v-else class="dl-dim">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="累计投递" width="170" align="right">
+          <template #default="{ row }">
+            <div class="dl-count-cell">
+              <span class="dl-num">{{ formatCount(row.count) }}</span>
+              <div class="dl-share"><i :style="{ width: sharePercent(row.count) + '%' }"></i></div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="190">
+          <template #default="{ row }">
+            <ReTime :value="row.gmtCreate" relative />
+          </template>
+        </el-table-column>
+        <el-table-column label="修改时间" width="190">
+          <template #default="{ row }">
+            <ReTime :value="row.gmtModified" relative />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row as DatalakePipeline)">详情</el-button>
+            <el-button link type="primary" @click="openEditor(row as DatalakePipeline)">编辑</el-button>
+            <el-button link type="danger" @click="confirmDelete(row as DatalakePipeline)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <!-- 订阅器 / Sink 注册表 -->
+    <div class="dl-two">
+      <section class="dl-card">
+        <div class="dl-panel-head">
+          <span class="dl-panel-title">订阅器<i class="dl-panel-en">SUBSCRIBERS</i></span>
+        </div>
+        <div v-if="!subscribers.length" class="dl-card-empty">暂无订阅器</div>
+        <div v-for="sub in subscribers" :key="sub.subscriberId" class="dl-row">
+          <span class="dl-mono">{{ sub.subscriberId }}</span>
+          <span class="dl-row-topics">{{ formatTopics(sub.topics) }}</span>
+        </div>
+      </section>
+      <section class="dl-card">
+        <div class="dl-panel-head">
+          <span class="dl-panel-title">Sink 注册表<i class="dl-panel-en">SINKS</i></span>
+        </div>
+        <div v-if="!sinks.length" class="dl-card-empty">暂无 Sink</div>
+        <div v-for="s in sinks" :key="s.type" class="dl-row">
+          <span class="dl-mono">{{ s.type }}</span>
+          <el-tag :type="s.hasDataSource ? 'success' : 'info'" size="small">
+            {{ s.hasDataSource ? "已绑定数据源" : "未绑定" }}
+          </el-tag>
+        </div>
+      </section>
+    </div>
+
+    <!-- 管线详情抽屉：走真实详情端点，DSL 原文展示 -->
+    <ReDrawer v-model="detailVisible" title="管线详情" size="620" footer-hidden close-only>
+      <div v-if="detailLoading && !detail" class="dl-card-empty">加载中…</div>
+      <template v-else-if="detail">
+        <div class="dl-detail-grid">
+          <div class="dl-detail-item">
+            <span class="dl-detail-label">管线 ID</span>
+            <span class="dl-mono">{{ detail.id }}</span>
           </div>
-          <div class="dl-stat">
-            <div class="dl-stat-label">管线数</div>
-            <div class="dl-stat-value">{{ formatCount(stats?.pipelines) }}</div>
+          <div class="dl-detail-item">
+            <span class="dl-detail-label">累计投递</span>
+            <span class="dl-num">{{ formatCount(detail.count) }}</span>
           </div>
-          <div class="dl-stat">
-            <div class="dl-stat-label">订阅器</div>
-            <div class="dl-stat-value">{{ formatCount(stats?.subscribers) }}</div>
-          </div>
-          <div class="dl-stat">
-            <div class="dl-stat-label">Sink</div>
-            <div class="dl-stat-value">{{ formatCount(stats?.sinks) }}</div>
+          <div class="dl-detail-item">
+            <span class="dl-detail-label">Sink 链</span>
+            <span v-if="detailSinkTypes.length" class="dl-chip-row">
+              <el-tag v-for="t in detailSinkTypes" :key="t" size="small">{{ t }}</el-tag>
+            </span>
+            <span v-else class="dl-dim">—</span>
           </div>
         </div>
-        <el-table :data="stats?.perPipeline ?? []" class="dl-table">
-          <el-table-column prop="id" label="管线 ID" min-width="200" show-overflow-tooltip />
-          <el-table-column label="累计投递" width="160" align="right">
-            <template #default="{ row }">
-              <span class="dl-num">{{ formatCount(row.count) }}</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-
-      <!-- 订阅器 -->
-      <el-tab-pane label="订阅器" name="subscribers">
-        <el-table :data="subscribers" class="dl-table">
-          <el-table-column prop="subscriberId" label="订阅器 ID" min-width="220" show-overflow-tooltip />
-          <el-table-column label="订阅主题" min-width="260">
-            <template #default="{ row }">{{ formatTopics(row.topics) }}</template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-
-      <!-- Sink 清单 -->
-      <el-tab-pane label="Sink" name="sinks">
-        <el-table :data="sinks" class="dl-table">
-          <el-table-column prop="type" label="类型" min-width="180" />
-          <el-table-column label="绑定数据源" width="140">
-            <template #default="{ row }">
-              <el-tag :type="row.hasDataSource ? 'success' : 'info'" size="small">
-                {{ row.hasDataSource ? "已绑定" : "未绑定" }}
-              </el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-    </el-tabs>
+        <div class="dl-detail-label">DSL 原文</div>
+        <pre class="dl-dsl-view">{{ detailDslPretty || "（空）" }}</pre>
+      </template>
+    </ReDrawer>
 
     <!-- 新建/编辑管线：前端只做 JSON 即时预检，权威校验在保存时由后端完成 -->
     <el-dialog
@@ -361,6 +684,7 @@ onMounted(() => {
         <div class="dl-field-help">
           <el-button link size="small" type="primary" @click="formatDsl">格式化 JSON</el-button>
           <span v-if="dslError" class="dl-dsl-error">{{ dslError }}</span>
+          <span v-else-if="dslWarning" class="dl-dsl-warn">{{ dslWarning }}</span>
           <span v-else-if="editorDsl.trim()" class="dl-dsl-ok">JSON 校验通过</span>
         </div>
       </div>
@@ -387,8 +711,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* 颜色 / 阴影 / 圆角一律引用 koi 令牌，回退到 koi 主题映射的 --el-*，不硬编码色值 */
 .dl-page {
-  padding: 16px 20px 24px;
+  padding: 16px 20px 28px;
 }
 
 .dl-page--empty {
@@ -400,88 +725,369 @@ onMounted(() => {
 
 .dl-empty-hint {
   max-width: 420px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary, var(--el-text-color-secondary));
   font-size: 13px;
   line-height: 1.7;
   text-align: center;
 }
 
+/* ---------- 头部 ---------- */
 .dl-head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.dl-eyebrow {
+  margin-bottom: 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--brand-400, var(--el-color-primary));
 }
 
 .dl-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary, var(--el-text-color-primary));
 }
 
 .dl-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--el-text-color-secondary, #909399);
+  max-width: 680px;
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .dl-alert {
   margin-bottom: 12px;
 }
 
-.dl-tabs {
-  padding: 8px 16px 16px;
-  background: var(--el-bg-color, #fff);
-  border-radius: 8px;
+/* ---------- 卡片 ---------- */
+.dl-card {
+  padding: 14px 16px 16px;
+  margin-bottom: 12px;
+  background: var(--bg-container, var(--el-bg-color));
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
+  box-shadow: var(--shadow-sm, var(--el-box-shadow-lighter));
 }
 
-.dl-toolbar {
+.dl-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dl-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.dl-panel-en {
+  margin-left: 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.18em;
+  color: var(--brand-400, var(--el-color-primary));
+}
+
+.dl-panel-note {
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+/* ---------- KPI ---------- */
+.dl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dl-kpi {
+  position: relative;
+  padding: 14px 16px;
+  overflow: hidden;
+  background: var(--bg-container, var(--el-bg-color));
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
+  box-shadow: var(--shadow-sm, var(--el-box-shadow-lighter));
+}
+
+/* 顶部品牌渐变细线（koi 品牌色） */
+.dl-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--brand-gradient, var(--el-color-primary));
+  opacity: 0.55;
+}
+
+.dl-kpi-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-kpi-value {
+  margin-top: 7px;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.dl-kpi-note {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+/* ---------- 实时数据流拓扑 ---------- */
+.dl-flow-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dl-flow-engine-name {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-600, var(--el-color-primary));
+}
+
+.dl-flow-engine-sub {
+  font-size: 11px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-flow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px;
+  overflow-x: auto;
+}
+
+.dl-flow-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 150px;
+}
+
+.dl-flow-node {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 4px 0 12px;
-}
-
-.dl-toolbar-note {
+  height: 30px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary, var(--el-text-color-regular));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg-elevated, var(--el-bg-color-page));
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
+  border-radius: var(--radius-md, var(--el-border-radius-base));
 }
 
+.dl-flow-hint {
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+/* 连线层：真实「管线 → Sink」关系，品牌色流动虚线（仅视觉动效，无数据含义） */
+.dl-flow-svg {
+  flex: 0 0 110px;
+  width: 110px;
+  overflow: visible;
+}
+
+.dl-flow-edge {
+  fill: none;
+  stroke: var(--brand-400, var(--el-color-primary));
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  opacity: 0.5;
+  vector-effect: non-scaling-stroke;
+  animation: dl-edge-flow 1.2s linear infinite;
+}
+
+@keyframes dl-edge-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+/* ---------- 工具条（筛选 / 排序） ---------- */
+.dl-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dl-toolbar-search {
+  width: 220px;
+}
+
+.dl-toolbar-sink {
+  width: 150px;
+}
+
+.dl-toolbar-sort {
+  width: 170px;
+}
+
+/* ---------- 表格 ---------- */
 .dl-table {
   width: 100%;
 }
 
-.dl-num {
+.dl-mono {
+  font-family: "JetBrains Mono", Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-.dl-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 4px 0 16px;
-}
-
-.dl-stat {
-  padding: 14px 16px;
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  border-radius: 8px;
-}
-
-.dl-stat-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
-}
-
-.dl-stat-value {
-  margin-top: 6px;
-  font-size: 24px;
+.dl-num {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
+.dl-dim {
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dl-count-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.dl-share {
+  width: 110px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--bg-fill, var(--el-fill-color-light));
+  border-radius: 2px;
+}
+
+.dl-share i {
+  display: block;
+  height: 100%;
+  background: var(--brand-gradient, var(--el-color-primary));
+  border-radius: 2px;
+}
+
+/* ---------- 详情抽屉 ---------- */
+.dl-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dl-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--bg-elevated, var(--el-bg-color-page));
+  border: 1px solid var(--border-subtle, var(--el-border-color-extra-light));
+  border-radius: var(--radius-md, var(--el-border-radius-base));
+  font-size: 13px;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.dl-detail-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-dsl-view {
+  max-height: 420px;
+  margin: 8px 0 0;
+  padding: 12px;
+  overflow: auto;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary, var(--el-text-color-regular));
+  background: var(--bg-elevated, var(--el-bg-color-page));
+  border: 1px solid var(--border-subtle, var(--el-border-color-extra-light));
+  border-radius: var(--radius-md, var(--el-border-radius-base));
+}
+
+/* ---------- 订阅器 / Sink ---------- */
+.dl-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dl-two .dl-card {
+  margin-bottom: 0;
+}
+
+.dl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 2px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border-subtle, var(--el-border-color-extra-light));
+}
+
+.dl-row:last-child {
+  border-bottom: none;
+}
+
+.dl-row-topics {
+  font-size: 12px;
+  color: var(--text-secondary, var(--el-text-color-regular));
+  text-align: right;
+}
+
+.dl-card-empty {
+  padding: 14px 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+/* ---------- 弹层 ---------- */
 .dl-field {
   margin-bottom: 14px;
 }
@@ -490,11 +1096,11 @@ onMounted(() => {
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--text-secondary, var(--el-text-color-regular));
 }
 
 .dl-dsl-input :deep(textarea) {
-  font-family: var(--el-font-family-mono, "JetBrains Mono", Consolas, monospace);
+  font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -508,10 +1114,39 @@ onMounted(() => {
 }
 
 .dl-dsl-error {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--status-error, var(--el-color-danger));
+}
+
+.dl-dsl-warn {
+  color: var(--status-warning, var(--el-color-warning));
 }
 
 .dl-dsl-ok {
-  color: var(--el-color-success, #67c23a);
+  color: var(--status-success, var(--el-color-success));
+}
+
+/* ---------- 响应式 / 动效偏好 ---------- */
+@media (max-width: 900px) {
+  .dl-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dl-two {
+    grid-template-columns: 1fr;
+  }
+
+  .dl-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dl-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-flow-edge {
+    animation: none;
+  }
 }
 </style>

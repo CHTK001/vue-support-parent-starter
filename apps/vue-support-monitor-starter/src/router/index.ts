@@ -57,6 +57,9 @@ import { createCdpRoutes } from "@pages/debug/src/routes";
 // 日志中心（@pages/logger）：实时控制台 / 日志检索 / 应用实例 / 统计概览，
 // 分组「日志中心」+ /logger/* 四叶；后端 = monitor 进程内 logger-starter（/v2/logger）。
 import { createLoggerRoutes } from "@pages/logger/src/routes";
+// 数据中台控制台（@pages/datalake）：视图 / API / 路由同源，宿主只做一行展开。
+// 后端 = monitor 进程内 spring-support-datalake-starter（/v2/datalake/**，datalake.enabled 时装配）。
+import { datalakeRoutes } from "@pages/datalake/src/routes";
 import { createMonitorRoutes, createMonitorManageRoutes } from "@pages/monitor/src/routes";
 // P2P 房间（@pages/room）：不单独占菜单，也不再注册 /room 路由——
 // 房间是服务侧的一种能力，由「服务管理」页在工作区里以页签打开。
@@ -546,6 +549,12 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 后端 = monitor 进程内 logger-starter 服务端（plugin.logger.type=both），
   // /v2/logger/** 由现有 "/v2" 代理转发到 monitor 后端；四页均带凭据访问。
   ...createLoggerRoutes(),
+
+  // ==================== 数据中台 ====================
+  // @pages/datalake：/grp-datalake「数据中台」分组 + /datalake/console 控制室叶子。
+  // 后端 = monitor 进程内 spring-support-datalake-starter（/v2/datalake/**），
+  // datalake.enabled 时装配；页面内对未启用态有空态兜底。
+  ...datalakeRoutes,
 
   // ==================== 各功能包的隐藏路由合并 ====================
   // 以下几组路由的声明在各自的功能包里（视图、API、路由同源），宿主只做合并，
