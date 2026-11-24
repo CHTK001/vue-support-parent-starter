@@ -382,8 +382,8 @@
             @click="board.onTreemapClick"
           />
           <div v-else class="usage-empty usage-empty--sm">
-            <el-empty
-              :description="board.routeErrors.list ? '模型用量加载失败，点右上角刷新重试' : '暂无模型用量'"
+            <ReEmpty
+              :text="board.routeErrors.list ? '模型用量加载失败，点右上角刷新重试' : '暂无模型用量'"
               :image-size="40"
             />
           </div>
@@ -435,8 +435,8 @@
         <div class="usage-panel__chart usage-panel__chart--tight" title="点击某天的柱/点，整页下钻到该日">
           <ReEcharts v-if="board.trendData.length" :option="board.trendOption" height="178px" notMerge @click="onTrendClick" />
           <div v-else class="usage-empty usage-empty--sm">
-            <el-empty
-              :description="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'"
+            <ReEmpty
+              :text="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'"
               :image-size="40"
             />
           </div>
@@ -457,7 +457,7 @@
       <div class="usage-panel__chart usage-panel__chart--tight usage-cache__chart">
         <ReEcharts v-if="board.trendData.length" :option="board.cacheTrendOption" height="132px" notMerge />
         <div v-else class="usage-empty usage-empty--sm">
-          <el-empty description="暂无缓存数据" :image-size="40" />
+          <ReEmpty text="暂无缓存数据" :image-size="40" />
         </div>
       </div>
     </section>
@@ -547,7 +547,7 @@
         <div class="usage-panel__chart usage-panel__chart--tight">
           <ReEcharts v-if="board.modelBarDates.length" :option="board.modelBarOption" height="168px" notMerge />
           <div v-else class="usage-empty usage-empty--sm">
-            <el-empty description="暂无按天模型用量数据" :image-size="40" />
+            <ReEmpty text="暂无按天模型用量数据" :image-size="40" />
           </div>
         </div>
       </article>
@@ -567,7 +567,7 @@
             notMerge
           />
           <div v-else class="usage-empty usage-empty--sm">
-            <el-empty description="暂无延迟数据" :image-size="40" />
+            <ReEmpty text="暂无延迟数据" :image-size="40" />
           </div>
         </div>
       </article>
@@ -719,8 +719,8 @@
         <ReEcharts :option="board.failureTrendOption" height="168px" notMerge />
       </div>
       <div v-else class="usage-empty usage-empty--sm">
-        <el-empty
-          :description="board.routeErrors.failures ? '失败分析加载失败，点右上角刷新重试' : '当前区间暂无失败请求'"
+        <ReEmpty
+          :text="board.routeErrors.failures ? '失败分析加载失败，点右上角刷新重试' : '当前区间暂无失败请求'"
           :image-size="40"
         />
       </div>
@@ -877,7 +877,7 @@
           </tbody>
         </table>
       </div>
-      <div v-else class="usage-treemap-all--empty"><el-empty description="暂无模型数据" :image-size="56" /></div>
+      <div v-else class="usage-treemap-all--empty"><ReEmpty text="暂无模型数据" :image-size="56" /></div>
       <template #footer>
         <el-button @click="board.treemapMoreVisible = false">关</el-button>
       </template>
@@ -886,7 +886,7 @@
 
   <!-- 用量是全租户的经营数据：非管理员直接不给看，避免「能进来就能看到别人的花费」 -->
   <div v-else class="usage-page usage-denied" data-page="usage">
-    <el-empty description="用量数据仅管理员可见" :image-size="72" />
+    <ReEmpty text="用量数据仅管理员可见" :image-size="72" />
   </div>
 </template>
 <script setup lang="ts">
@@ -904,6 +904,7 @@ import { computed, reactive, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import ReEcharts from '@repo/ui/re-echarts'
 import ReDialog from '@repo/ui/re-dialog'
+import ReEmpty from '@/components/ui/ReEmpty.vue'
 import { isAdmin, message } from '@repo/core'
 import { useUsageBoard } from '@/composables/useUsageBoard'
 import UsageDetailTable from './UsageDetailTable.vue'

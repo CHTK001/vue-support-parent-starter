@@ -129,6 +129,7 @@ const CHANNEL_CREDENTIAL_LABELS: Record<string, string> = {
 const SSO_SWITCH_LABELS: Record<string, string> = {
   Gitee: "Gitee 登录",
   Github: "GitHub 登录",
+  GithubAutoRegister: "GitHub 自动注册",
   Google: "Google 登录",
   Oidc: "OIDC 单点登录",
   Wechat: "微信登录",

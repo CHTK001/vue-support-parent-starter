@@ -119,6 +119,18 @@ export interface SysUserUpdate extends SysUser {
   sysUserPassword?: string;
 }
 
+/** 用户第三方绑定（管理端批量查询返回的单条记录） */
+export interface ThirdBinding {
+  /** 本地用户ID */
+  sysUserId?: number;
+  /** 第三方平台类型，如: gitee、GITHUB、DINGTALK（历史写入大小写并存） */
+  type?: string;
+  /** 第三方用户uid */
+  uid?: string;
+  /** 第三方用户名 */
+  name?: string;
+}
+
 /* ================== 角色 ================== */
 
 /** 角色 */

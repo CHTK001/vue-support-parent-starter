@@ -294,7 +294,7 @@
 </template>
 
 <script setup lang="ts">
-import { message } from "@repo/core";
+import { usePopup } from "@/composables/usePopup";
 import { ref, onMounted } from 'vue';
 import { ElAutocomplete } from 'element-plus';
 import { Plus, Refresh, Download, Edit, Delete, Share, Promotion } from '@element-plus/icons-vue';
@@ -306,6 +306,10 @@ import ReDialog from '@repo/ui/re-dialog';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+
+// 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
+const popup = usePopup();
+const { toast } = popup;
 
 // ==================== 四张表的列配置（原模板里的 el-table-column 收敛为数组） ====================
 /** Agent 列表：类型 / 状态 / 操作原本无 prop 或带默认插槽 → slot。 */
@@ -427,25 +431,22 @@ const loadPackages = async () => {
 const handleTogglePackage = async (row: any, enabled: boolean) => {
   try {
     await agentApi.togglePackage(row.name, enabled);
-    message.success(enabled ? '已启用' : '已禁用');
+    toast.success(enabled ? '已启用' : '已禁用');
     await Promise.all([loadPackages(), loadAgents()]);
   } catch (e: any) {
-    message.error('切换失败: ' + (e?.message || ''));
+    toast.error('切换失败: ' + (e?.message || ''));
   }
 };
 
 const handleUninstallPackage = async (row: any) => {
-  try {
-    await message.confirm(`确定卸载智能体包 "${row.name}" 吗？将同时删除库中记录。`, '确认卸载');
-  } catch {
-    return;
-  }
+  const confirmed = await popup.confirm('确认卸载', `确定卸载智能体包 "${row.name}" 吗？将同时删除库中记录。`);
+  if (!confirmed) return;
   try {
     await agentApi.uninstallPackage(row.name);
-    message.success('已卸载');
+    toast.success('已卸载');
     await Promise.all([loadPackages(), loadAgents()]);
   } catch (e: any) {
-    message.error('卸载失败: ' + (e?.message || ''));
+    toast.error('卸载失败: ' + (e?.message || ''));
   }
 };
 
@@ -518,7 +519,7 @@ const handleMarketSearch = async () => {
     marketItems.value = items;
   } catch (e: any) {
     marketItems.value = [];
-    message.error('检索失败: ' + (e?.message || ''));
+    toast.error('检索失败: ' + (e?.message || ''));
   } finally {
     searchingMarket.value = false;
   }
@@ -528,11 +529,11 @@ const handleInstallFromMarket = async (row: any) => {
   installing.value = true;
   try {
     await agentApi.installPackage({ source: row.source, path: row.path, url: row.url });
-    message.success(`已安装 ${row.name}`);
+    toast.success(`已安装 ${row.name}`);
     installHint.value = `已安装：${row.name}`;
     await Promise.all([loadPackages(), loadAgents(), handleMarketSearch()]);
   } catch (e: any) {
-    message.error('安装失败: ' + (e?.message || ''));
+    toast.error('安装失败: ' + (e?.message || ''));
   } finally {
     installing.value = false;
   }
@@ -545,7 +546,7 @@ const installing = ref(false);
 
 const handleImportPath = async () => {
   if (!importPath.value) {
-    message.warning('请输入目录路径');
+    toast.warning('请输入目录路径');
     return;
   }
   importing.value = true;
@@ -553,10 +554,10 @@ const handleImportPath = async () => {
     const res = await agentApi.importPackage({ path: importPath.value });
     const data = res?.data || res || {};
     installHint.value = `已安装：${data.name}（子智能体 ${(data.sub_agents || []).length} 个）`;
-    message.success('导入成功');
+    toast.success('导入成功');
     await Promise.all([loadPackages(), loadAgents()]);
   } catch (e: any) {
-    message.error('导入失败: ' + (e?.message || ''));
+    toast.error('导入失败: ' + (e?.message || ''));
   } finally {
     importing.value = false;
   }
@@ -572,10 +573,10 @@ const handleZipSelected = async (uploadFile: any) => {
     const res = await agentApi.importPackage(fd);
     const data = res?.data || res || {};
     installHint.value = `已安装：${data.name}（子智能体 ${(data.sub_agents || []).length} 个）`;
-    message.success('上传安装成功');
+    toast.success('上传安装成功');
     await Promise.all([loadPackages(), loadAgents()]);
   } catch (e: any) {
-    message.error('上传安装失败: ' + (e?.message || ''));
+    toast.error('上传安装失败: ' + (e?.message || ''));
   } finally {
     importing.value = false;
   }
@@ -608,7 +609,7 @@ const handleEdit = (row: any) => {
 
 const saveAgent = async () => {
   if (!editForm.value.name) {
-    message.warning('请输入Agent名称');
+    toast.warning('请输入Agent名称');
     return;
   }
   saving.value = true;
@@ -616,32 +617,29 @@ const saveAgent = async () => {
     const payload = toAgentPayload(editForm.value);
     if (editingId.value) {
       await agentApi.update(editingId.value, payload);
-      message.success('更新成功');
+      toast.success('更新成功');
     } else {
       await agentApi.create(payload);
-      message.success('创建成功');
+      toast.success('创建成功');
     }
     editDialogVisible.value = false;
     await loadAgents();
   } catch (e: any) {
-    message.error('保存失败: ' + (e.message || ''));
+    toast.error('保存失败: ' + (e.message || ''));
   } finally {
     saving.value = false;
   }
 };
 
 const handleDelete = async (row: any) => {
-  try {
-    await message.confirm(`确定删除Agent "${row.name}" 吗？`, '确认删除');
-  } catch {
-    return;
-  }
+  const confirmed = await popup.confirm('确认删除', `确定删除Agent "${row.name}" 吗？`);
+  if (!confirmed) return;
   try {
     await agentApi.delete(row.id);
-    message.success('删除成功');
+    toast.success('删除成功');
     await loadAgents();
   } catch (e: any) {
-    message.error('删除失败: ' + (e?.message || ''));
+    toast.error('删除失败: ' + (e?.message || ''));
   }
 };
 
@@ -697,7 +695,7 @@ const loadSubAgents = async () => {
     currentAgent.value = { ...currentAgent.value, subAgents: subAgentList.value };
   } catch (e: any) {
     subAgentList.value = [];
-    message.error('加载子Agent失败: ' + (e?.message || ''));
+    toast.error('加载子Agent失败: ' + (e?.message || ''));
   } finally {
     loadingSubAgents.value = false;
   }
@@ -737,7 +735,7 @@ const toSubAgentPayload = () => ({
 
 const saveSubAgent = async () => {
   if (!currentAgent.value?.id || !subAgentForm.value.name) {
-    message.warning('请输入子Agent名称');
+    toast.warning('请输入子Agent名称');
     return;
   }
   savingSubAgent.value = true;
@@ -745,15 +743,15 @@ const saveSubAgent = async () => {
     const payload = toSubAgentPayload();
     if (editingSubId.value) {
       await agentApi.updateSubAgent(currentAgent.value.id, editingSubId.value, payload);
-      message.success('子Agent更新成功');
+      toast.success('子Agent更新成功');
     } else {
       await agentApi.addSubAgent(currentAgent.value.id, payload);
-      message.success('子Agent添加成功');
+      toast.success('子Agent添加成功');
     }
     subAgentDialogVisible.value = false;
     await loadSubAgents();
   } catch (e: any) {
-    message.error('保存失败: ' + (e.message || ''));
+    toast.error('保存失败: ' + (e.message || ''));
   } finally {
     savingSubAgent.value = false;
   }
@@ -761,17 +759,14 @@ const saveSubAgent = async () => {
 
 const handleDeleteSubAgent = async (row: any) => {
   if (!currentAgent.value?.id) return;
-  try {
-    await message.confirm(`确定删除子Agent "${row.name}" 吗？`, '确认删除');
-  } catch {
-    return;
-  }
+  const confirmed = await popup.confirm('确认删除', `确定删除子Agent "${row.name}" 吗？`);
+  if (!confirmed) return;
   try {
     await agentApi.deleteSubAgent(currentAgent.value.id, row.id);
-    message.success('删除成功');
+    toast.success('删除成功');
     await loadSubAgents();
   } catch (e: any) {
-    message.error('删除失败: ' + (e?.message || ''));
+    toast.error('删除失败: ' + (e?.message || ''));
   }
 };
 
@@ -806,9 +801,9 @@ const saveOrchestration = async () => {
       config = { raw: orchestrationConfig.value };
     }
     await agentApi.saveOrchestration(currentAgent.value.id, config);
-    message.success('编排配置保存成功');
+    toast.success('编排配置保存成功');
   } catch (e: any) {
-    message.error('保存失败: ' + (e.message || ''));
+    toast.error('保存失败: ' + (e.message || ''));
   } finally {
     savingOrchestration.value = false;
   }
@@ -819,9 +814,9 @@ const runOrchestration = async () => {
   runningOrchestration.value = true;
   try {
     await agentApi.runOrchestration(currentAgent.value.id, { test: true });
-    message.success('编排运行测试已触发');
+    toast.success('编排运行测试已触发');
   } catch (e: any) {
-    message.error('运行失败: ' + (e.message || ''));
+    toast.error('运行失败: ' + (e.message || ''));
   } finally {
     runningOrchestration.value = false;
   }
@@ -850,10 +845,10 @@ const handleRegister = async (row: any) => {
   currentAgent.value = row;
   try {
     await agentApi.registerAsModel(row.id);
-    message.success('Agent已注册为模型');
+    toast.success('Agent已注册为模型');
     await loadRegisteredModel();
   } catch (e: any) {
-    message.error('注册失败: ' + (e.message || ''));
+    toast.error('注册失败: ' + (e.message || ''));
   }
 };
 
@@ -862,10 +857,10 @@ const registerAsModel = async () => {
   registering.value = true;
   try {
     await agentApi.registerAsModel(currentAgent.value.id);
-    message.success('注册成功');
+    toast.success('注册成功');
     await loadRegisteredModel();
   } catch (e: any) {
-    message.error('注册失败: ' + (e.message || ''));
+    toast.error('注册失败: ' + (e.message || ''));
   } finally {
     registering.value = false;
   }
@@ -876,10 +871,10 @@ const unregisterModel = async () => {
   unregistering.value = true;
   try {
     await agentApi.unregisterModel(currentAgent.value.id);
-    message.success('已取消注册');
+    toast.success('已取消注册');
     registeredModel.value = null;
   } catch (e: any) {
-    message.error('取消失败: ' + (e.message || ''));
+    toast.error('取消失败: ' + (e.message || ''));
   } finally {
     unregistering.value = false;
   }

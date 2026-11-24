@@ -15,7 +15,10 @@
       </div>
       
       <!-- 消息内容 -->
-      <div class="queue-content" @click="item.status === 'queued' && emit('edit', item)">
+      <!-- role/tabindex/键盘处理：queue-content 是带 @click 的 div，此前只挂了 :focus-visible
+           焦点环但元素不可聚焦（环不生效）；补 tabindex 后键盘用户可聚焦、回车/空格编辑 -->
+      <div class="queue-content" role="button" tabindex="0" @click="editIfQueued(item)"
+        @keydown.enter.prevent="editIfQueued(item)" @keydown.space.prevent="editIfQueued(item)">
         <span class="queue-text">{{ item.content }}</span>
         <div class="queue-files" v-if="item.files?.length > 0">
           <el-icon size="12"><Attach24Regular /></el-icon>
@@ -73,6 +76,11 @@ const emit = defineEmits<{
 }>()
 
 const draggingId = ref<string | null>(null)
+
+/** 点击 / 回车 / 空格编辑排队消息：仅「排队中」可编辑，发送中的条目忽略 */
+const editIfQueued = (item: QueuedMessage) => {
+  if (item.status === 'queued') emit('edit', item)
+}
 
 const handleDragStart = (e: DragEvent, item: QueuedMessage) => {
   if (item.status !== 'queued') return

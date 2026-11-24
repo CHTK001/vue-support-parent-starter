@@ -189,6 +189,10 @@ const onCardLeave = () => emit('card-leave')
   background: var(--el-fill-color-light);
 }
 
+.whc__row:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
 .whc__icon {
   flex: none;
   width: 13px;

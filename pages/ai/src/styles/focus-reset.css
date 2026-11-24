@@ -1,9 +1,11 @@
 /* ============================================================================
-   焦点样式统一移除（全站收口）
+   焦点样式统一收口（全站）
    ----------------------------------------------------------------------------
-   口径：输入框聚焦的边框、按钮与可点卡片的焦点环，一律不要。
+   口径（2026-11-24 修订）：鼠标点击不画焦点环；键盘导航（:focus-visible）
+   恢复 2px 品牌色焦点环（见文末第 4 条，满足 WCAG 2.4.7 焦点可见）。
+   输入框聚焦的边框仍保持静止态（第 3 条）。
    这里一处收口，不改各组件里上百条 :focus-visible / :focus-within 规则
-   （它们全部被本块压掉，靠 !important 赢过 scoped 选择器）。
+   （box-shadow 类焦点光环仍被第 2 条压掉，靠 !important 赢过 scoped 选择器）。
 
    两条排除是有原因的，别随手删：
    - 输入类控件（.el-input__wrapper / .el-select__wrapper / .el-textarea__inner）
@@ -45,4 +47,16 @@
 .el-textarea .el-textarea__inner:focus {
   border-color: var(--rm-input-rest-border, var(--el-input-border-color, var(--el-border-color))) !important;
   box-shadow: var(--rm-input-rest-shadow, 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset) !important;
+}
+
+/* 4. 键盘焦点环（2026-11-24 恢复）：
+   - 只在 :focus-visible（键盘导航；文本框等控件鼠标聚焦也会匹配）时画环，
+     鼠标点击按钮/卡片/菜单的聚焦保持无环，交互观感不变。
+   - 用 outline 而非 box-shadow：不覆盖卡片/弹层/按钮自带的投影，
+     也绕开第 2 条的 box-shadow 清零；现代浏览器 outline 会跟随 border-radius。
+   - 本条源顺序在全文件最后，与第 1 条同特异性，按源顺序压过 outline: none。
+   - 颜色用运行时派生的品牌色 --brand-500（暗色下自动提亮一档）。 */
+:focus-visible:not(body):not(html) {
+  outline: 2px solid var(--brand-500, #3b82f6) !important;
+  outline-offset: 2px;
 }

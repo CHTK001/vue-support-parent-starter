@@ -235,12 +235,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { message } from '@repo/core';
+import { usePopup } from '@/composables/usePopup';
 import { ElMessageBox } from 'element-plus';
 import { Refresh, Plus, Minus, Delete, Select, Share, Download, Bottom, Top } from '@element-plus/icons-vue';
 import { apiService } from '@/services/ApiService';
 import type { GitDiff, GitFileStatus, GitLogEntry, GitStatus } from '@/services/modules/git.api';
 import LTooltip from '@/components/ui/LTooltip.vue';
+
+// 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
+const popup = usePopup();
+const { toast } = popup;
 
 const props = defineProps<{
     sessionId: string | null;
@@ -409,7 +413,7 @@ async function loadStatus(): Promise<void> {
         branchSelection.value = result.branch || '';
     } catch (error: any) {
         console.error('[GitPanel] 加载状态失败:', error);
-        message.error(error?.message || t('chat.workspace.git.loadFailed'));
+        toast.error(error?.message || t('chat.workspace.git.loadFailed'));
     } finally {
         loading.value = false;
     }
@@ -478,11 +482,11 @@ async function syncRemote(action: 'fetch' | 'pull' | 'push'): Promise<void> {
     }
     // 拉取会合并，未提交改动先拦住；推送没有本地提交时不必发请求
     if (action === 'pull' && status.value && !status.value.clean) {
-        message.warning(t('chat.workspace.git.pullDirty'));
+        toast.warning(t('chat.workspace.git.pullDirty'));
         return;
     }
     if (action === 'push' && status.value && status.value.ahead === 0) {
-        message.info(t('chat.workspace.git.nothingToPush'));
+        toast.info(t('chat.workspace.git.nothingToPush'));
         return;
     }
     syncing.value = action;
@@ -497,9 +501,9 @@ async function syncRemote(action: 'fetch' | 'pull' | 'push'): Promise<void> {
             branchSelection.value = result.status.branch || '';
         }
         if (result.upToDate) {
-            message.info(result.message);
+            toast.info(result.message);
         } else {
-            message.success(result.message);
+            toast.success(result.message);
         }
         if (action !== 'fetch') {
             await loadBranches();
@@ -509,7 +513,7 @@ async function syncRemote(action: 'fetch' | 'pull' | 'push'): Promise<void> {
         }
     } catch (error: any) {
         console.error(`[GitPanel] ${action} 失败:`, error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         syncing.value = '';
     }
@@ -524,11 +528,11 @@ async function initRepository(): Promise<void> {
     try {
         status.value = await apiService.initGitRepository(props.sessionId);
         branchSelection.value = status.value.branch || '';
-        message.success(t('chat.workspace.git.initSuccess'));
+        toast.success(t('chat.workspace.git.initSuccess'));
         await loadBranches();
     } catch (error: any) {
         console.error('[GitPanel] 初始化仓库失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         initializing.value = false;
     }
@@ -541,11 +545,11 @@ async function onBranchChange(name: string): Promise<void> {
     }
     try {
         status.value = await apiService.checkoutGitBranch(props.sessionId, name);
-        message.success(t('chat.workspace.git.checkoutSuccess', { name }));
+        toast.success(t('chat.workspace.git.checkoutSuccess', { name }));
         await refreshAll();
     } catch (error: any) {
         console.error('[GitPanel] 切换分支失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
         branchSelection.value = status.value?.branch || '';
     }
 }
@@ -572,14 +576,14 @@ async function createBranch(): Promise<void> {
         );
         const name = value.trim();
         status.value = await apiService.checkoutGitBranch(props.sessionId, name, true);
-        message.success(t('chat.workspace.git.createSuccess', { name }));
+        toast.success(t('chat.workspace.git.createSuccess', { name }));
         await refreshAll();
     } catch (error: any) {
         if (error === 'cancel' || error === 'close') {
             return;
         }
         console.error('[GitPanel] 新建分支失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     }
 }
 
@@ -610,7 +614,7 @@ async function toggleDiff(staged: boolean, path: string): Promise<void> {
         }
     } catch (error: any) {
         console.error('[GitPanel] 加载差异失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         diffLoading.value = false;
     }
@@ -634,7 +638,7 @@ async function stageFiles(paths: string[]): Promise<void> {
         currentDiff.value = null;
     } catch (error: any) {
         console.error('[GitPanel] 暂存失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         actionBusy.value = false;
     }
@@ -653,7 +657,7 @@ async function unstageFiles(paths: string[]): Promise<void> {
         currentDiff.value = null;
     } catch (error: any) {
         console.error('[GitPanel] 取消暂存失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         actionBusy.value = false;
     }
@@ -665,15 +669,16 @@ async function discardFiles(paths: string[]): Promise<void> {
         return;
     }
     const label = paths.length === 1 ? paths[0] : t('chat.workspace.git.filesCount', { count: paths.length });
-    try {
-        await message.confirm(
-            t('chat.workspace.git.discardConfirm', { path: label }),
-            t('chat.workspace.git.discardConfirmTitle'),
-            t('chat.workspace.git.discard'),
-            t('common.cancel'),
-            'warning',
-        );
-    } catch (error) {
+    const confirmed = await popup.confirm(
+        t('chat.workspace.git.discardConfirmTitle'),
+        t('chat.workspace.git.discardConfirm', { path: label }),
+        {
+            confirmText: t('chat.workspace.git.discard'),
+            cancelText: t('common.cancel'),
+            type: 'warning',
+        },
+    );
+    if (!confirmed) {
         return;
     }
     actionBusy.value = true;
@@ -682,10 +687,10 @@ async function discardFiles(paths: string[]): Promise<void> {
         diffCache.clear();
         expandedKey.value = null;
         currentDiff.value = null;
-        message.success(t('chat.workspace.git.discarded'));
+        toast.success(t('chat.workspace.git.discarded'));
     } catch (error: any) {
         console.error('[GitPanel] 丢弃变更失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         actionBusy.value = false;
     }
@@ -697,22 +702,22 @@ async function submitCommit(): Promise<void> {
         return;
     }
     if (!commitMessage.value.trim()) {
-        message.warning(t('chat.workspace.git.commitMessageRequired'));
+        toast.warning(t('chat.workspace.git.commitMessageRequired'));
         return;
     }
     if (stagedFiles.value.length === 0) {
-        message.warning(t('chat.workspace.git.nothingStaged'));
+        toast.warning(t('chat.workspace.git.nothingStaged'));
         return;
     }
     committing.value = true;
     try {
         await apiService.commitGit(props.sessionId, commitMessage.value.trim());
         commitMessage.value = '';
-        message.success(t('chat.workspace.git.commitSuccess'));
+        toast.success(t('chat.workspace.git.commitSuccess'));
         await refreshAll();
     } catch (error: any) {
         console.error('[GitPanel] 提交失败:', error);
-        message.error(error?.message || t('chat.workspace.git.operateFailed'));
+        toast.error(error?.message || t('chat.workspace.git.operateFailed'));
     } finally {
         committing.value = false;
     }

@@ -2042,7 +2042,7 @@
 </template>
 
 <script setup lang="ts">
-import { message } from "@repo/core";
+import { usePopup } from "@/composables/usePopup";
 import { computed, h, nextTick, onActivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiService } from '../../services/ApiService'
@@ -2052,6 +2052,10 @@ import { isInlineMedia, resolveReferenceImage } from '../../services/modules/gen
 import { createAuthImageLoader, downloadAuthenticatedFile } from '../../utils/authImage'
 import { hydrateInputHistory, rememberInput } from '../../utils/inputHistory'
 import { useAuthStore } from '../../stores/auth'
+
+// 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
+const popup = usePopup()
+const { toast } = popup
 /*
  * 内联媒体（后端存下来的字节）没有请求头可带，只能 fetch + blob 加载。
  * withBaseUrl: false —— 出图媒体地址后端下发时就已含 /v2 前缀，再拼一次就是 /v2/v2/...。
@@ -2925,7 +2929,7 @@ const restoreDraft = (): boolean => {
 
 // 草稿回填是静默改状态：不提示，用户会奇怪输入框里怎么已经有词了
 if (restoreDraft()) {
-  message.info('已恢复上次未提交的草稿')
+  toast.info('已恢复上次未提交的草稿')
 }
 
 watch(
@@ -3997,7 +4001,7 @@ const pickModel = (value: string) => {
   const restored = restoreParamSnapshot(mediaType.value, value)
   // 恢复是「静默改状态」：不提示，用户会以为参数自己变了
   if (restored.length) {
-    message.info(`已恢复该模型的上次参数：${restored.join('、')}`)
+    toast.info(`已恢复该模型的上次参数：${restored.join('、')}`)
   }
 }
 
@@ -4125,7 +4129,7 @@ const switchMedia = (value: 'image' | 'video') => {
   void loadModels().then(() => {
     const restored = restoreParamSnapshot(value, model.value)
     if (restored.length) {
-      message.info(`已恢复该模型的上次参数：${restored.join('、')}`)
+      toast.info(`已恢复该模型的上次参数：${restored.join('、')}`)
     }
   })
   void loadHistory()
@@ -4134,7 +4138,7 @@ const switchMedia = (value: 'image' | 'video') => {
 const pickReference = () => {
   // 上一张还在缩放：再开选择框会让两次结果互相覆盖
   if (shrinkingRef.value) {
-    message.info('上一张图还在处理中')
+    toast.info('上一张图还在处理中')
     return
   }
   fileInput.value?.click()
@@ -4234,7 +4238,7 @@ function clearCanvasDraft() {
   count.value = 1
   duration.value = durations.value[0] ?? undefined
   style.value = ''
-  message.success('已清空画布草稿，并把参数恢复默认')
+  toast.success('已清空画布草稿，并把参数恢复默认')
 }
 
 const clearReference = () => {
@@ -4267,7 +4271,7 @@ const onFilePicked = async (event: Event) => {
   input.value = ''
   // 上一张还在缩放：再开选择框会让两次结果互相覆盖
   if (shrinkingRef.value) {
-    message.info('上一张图还在处理中')
+    toast.info('上一张图还在处理中')
     return
   }
   pendingRefFile = file
@@ -4311,7 +4315,7 @@ const applyReferenceFile = async (file: File) => {
     }
     // 缩放信息只记在 referenceMeta 里供渲染与提交使用，不在界面上显示文案
   } catch {
-    message.error('读取图片失败，请换一张试试')
+    toast.error('读取图片失败，请换一张试试')
   } finally {
     shrinkingRef.value = false
   }
@@ -4495,7 +4499,7 @@ const zipBusyId = ref('')
 const downloadTaskZip = async (task: GenerateTask) => {
   const urls = (task.urls ?? []).filter(Boolean)
   if (!urls.length) {
-    message.warning('这条记录没有可下载的文件')
+    toast.warning('这条记录没有可下载的文件')
     return
   }
   if (zipBusyId.value) {
@@ -4527,9 +4531,9 @@ const downloadTaskZip = async (task: GenerateTask) => {
     } finally {
       URL.revokeObjectURL(objectUrl)
     }
-    message.success(`已打包 ${urls.length} 个文件`)
+    toast.success(`已打包 ${urls.length} 个文件`)
   } catch (error) {
-    message.error(`打包下载失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`打包下载失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     zipBusyId.value = ''
   }
@@ -4568,7 +4572,7 @@ const csvCell = (v: string | number | null): string => {
 const exportHistory = (fmt: 'csv' | 'json') => {
   const list = rows.value.map((r) => r.task)
   if (!list.length) {
-    message.info('当前筛选结果为空，没有可导出的记录')
+    toast.info('当前筛选结果为空，没有可导出的记录')
     return
   }
   let text: string
@@ -4603,7 +4607,7 @@ const exportHistory = (fmt: 'csv' | 'json') => {
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
-  message.success(`已导出 ${list.length} 条记录（${fmt.toUpperCase()}）`)
+  toast.success(`已导出 ${list.length} 条记录（${fmt.toUpperCase()}）`)
 }
 
 /** JPEG/WebP → PNG（剪贴板写入只保证 image/png 可用），已是 PNG 原样返回 */
@@ -4642,7 +4646,7 @@ const copyImage = async (url: string) => {
     return
   }
   if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
-    message.warning('当前浏览器不支持复制图片到剪贴板，请改用下载')
+    toast.warning('当前浏览器不支持复制图片到剪贴板，请改用下载')
     return
   }
   copyImageBusy.value = true
@@ -4650,9 +4654,9 @@ const copyImage = async (url: string) => {
     const blob = await fetchMediaBlob(url)
     const png = await toPngBlob(blob)
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-    message.success('已复制到剪贴板')
+    toast.success('已复制到剪贴板')
   } catch (e: any) {
-    message.error(`复制失败：${e?.message || '未知错误'}`)
+    toast.error(`复制失败：${e?.message || '未知错误'}`)
   } finally {
     copyImageBusy.value = false
   }
@@ -4717,21 +4721,21 @@ async function enrollGeneratedFace(url: string, prompt: string) {
     const det = await apiService.detectFace(blob, 'generated.png')
     const faceCount = Number(det?.count ?? 0)
     if (faceCount === 0) {
-      message.warning('添加到人脸库失败：生成图中未检测到人脸，请生成含人脸的图片后重试')
+      toast.warning('添加到人脸库失败：生成图中未检测到人脸，请生成含人脸的图片后重试')
       return
     }
     if (faceCount > 1) {
-      message.warning(`添加到人脸库失败：检测到 ${faceCount} 张人脸，人脸底库只支持单脸登记，请裁剪到只含目标人脸`)
+      toast.warning(`添加到人脸库失败：检测到 ${faceCount} 张人脸，人脸底库只支持单脸登记，请裁剪到只含目标人脸`)
       return
     }
     const id = `face-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     const name = promptName(prompt, 20, '生成人脸')
     await apiService.enrollFace(id, blob, { label: name, name, note: '来自图像生成' }, 'generated.png')
-    message.success(`已添加到人脸库：${name}`)
+    toast.success(`已添加到人脸库：${name}`)
   } catch (e: any) {
     // 透出后端真实 msg（含「未检测到人脸」等业务提示）；极端情况下才是未知错误
     const reason = (e as Error)?.message || '未知错误'
-    message.error(`添加到人脸库失败：${reason}`)
+    toast.error(`添加到人脸库失败：${reason}`)
   } finally {
     moreBusy.value = false
   }
@@ -4746,9 +4750,9 @@ async function indexGeneratedImage(url: string, prompt: string) {
     const name = promptName(prompt, 60, '生成图')
     // multipart 走 client（boundary 由底层生成）；落库是单组定位口径，同设置中心
     await apiService.indexImage(blob, name, group.value)
-    message.success('已加入图像底库')
+    toast.success('已加入图像底库')
   } catch (e: any) {
-    message.error(`加入图像底库失败：${(e as Error)?.message || '未知错误'}`)
+    toast.error(`加入图像底库失败：${(e as Error)?.message || '未知错误'}`)
   } finally {
     moreBusy.value = false
   }
@@ -4885,7 +4889,7 @@ const downloadSelected = async () => {
   const picked = rows.value.filter((row) => selectedIds.value.has(row.id))
   const valid = picked.filter((row) => row.items.some((item) => !mediaFailed(item.url)))
   if (!valid.length) {
-    message.info('勾选的记录没有可下载的文件')
+    toast.info('勾选的记录没有可下载的文件')
     return
   }
   if (selectZipBusy.value || zipBusyId.value) {
@@ -4918,7 +4922,7 @@ const downloadSelected = async () => {
       }
     }
     if (!entries.length) {
-      message.error('选中的文件都下载失败，请稍后再试')
+      toast.error('选中的文件都下载失败，请稍后再试')
       return
     }
     const zip = buildZipBlob(entries)
@@ -4939,12 +4943,12 @@ const downloadSelected = async () => {
     )
     const skipped = expected - entries.length
     if (skipped > 0) {
-      message.warning(`已打包 ${entries.length} 个文件，${skipped} 个文件下载失败已跳过`)
+      toast.warning(`已打包 ${entries.length} 个文件，${skipped} 个文件下载失败已跳过`)
     } else {
-      message.success(`已打包 ${entries.length} 个文件`)
+      toast.success(`已打包 ${entries.length} 个文件`)
     }
   } catch (error) {
-    message.error(`打包下载失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`打包下载失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     selectZipBusy.value = false
   }
@@ -4960,12 +4964,12 @@ const downloadSelected = async () => {
 const favoriteSelected = () => {
   const ids = rows.value.filter((row) => selectedIds.value.has(row.id)).map((row) => row.id)
   if (!ids.length) {
-    message.info('请先勾选要收藏的记录')
+    toast.info('请先勾选要收藏的记录')
     return
   }
   const added = ids.filter((id) => !favorites.value.includes(id))
   if (!added.length) {
-    message.info('勾选的记录都已在收藏中')
+    toast.info('勾选的记录都已在收藏中')
     return
   }
   favorites.value = [...favorites.value, ...added]
@@ -4974,7 +4978,7 @@ const favoriteSelected = () => {
   } catch {
     // 本地存储不可用（隐私模式/配额满）时不影响本次会话内的收藏状态
   }
-  message.success(`已收藏 ${added.length} 条`)
+  toast.success(`已收藏 ${added.length} 条`)
 }
 
 /** 清理/批量删除/清空共用同一个进行中标记，避免并发破坏性操作互相穿插 */
@@ -5165,22 +5169,23 @@ const deleteSelected = async () => {
   }
   const ids = [...selectedIds.value]
   if (!ids.length) {
-    message.info('请先勾选要删除的记录')
+    toast.info('请先勾选要删除的记录')
     return
   }
-  try {
-    await message.confirm(`将删除勾选的 ${ids.length} 条记录，此操作不可恢复。`, '批量删除', '删除', '取消', 'warning')
-  } catch {
-    return
-  }
+  const confirmed = await popup.confirm('批量删除', `将删除勾选的 ${ids.length} 条记录，此操作不可恢复。`, {
+    confirmText: '删除',
+    cancelText: '取消',
+    type: 'warning',
+  })
+  if (!confirmed) return
   busyClearing.value = true
   try {
     const removed = await apiService.batchDeleteTasks(ids)
     await loadHistory()
     exitSelectMode()
-    message.success(removed > 0 ? `已删除 ${removed} 条` : '没有可删除的记录')
+    toast.success(removed > 0 ? `已删除 ${removed} 条` : '没有可删除的记录')
   } catch (error) {
-    message.error(`删除失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`删除失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     busyClearing.value = false
   }
@@ -5199,7 +5204,7 @@ const confirmClearAll = async () => {
   }
   const total = tasks.value.length
   if (!total) {
-    message.info('当前没有记录')
+    toast.info('当前没有记录')
     return
   }
   try {
@@ -5221,9 +5226,9 @@ const confirmClearAll = async () => {
   try {
     const removed = await apiService.deleteAllTasks()
     await loadHistory()
-    message.success(removed > 0 ? `已清空 ${removed} 条` : '没有可清空的记录')
+    toast.success(removed > 0 ? `已清空 ${removed} 条` : '没有可清空的记录')
   } catch (error) {
-    message.error(`清空失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`清空失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     busyClearing.value = false
   }
@@ -5247,14 +5252,14 @@ const cancelTask = async (task: GenerateTask) => {
   try {
     const ok = await apiService.cancelGenerateTask(task.taskId)
     if (!ok) {
-      message.warning('停止失败：任务可能已经结束')
+      toast.warning('停止失败：任务可能已经结束')
     } else {
-      message.success('已发送停止请求')
+      toast.success('已发送停止请求')
     }
     // attempt 传 90：只回源一次不再续期（pollTask 里 attempt>=90 即停）
     void pollTask(task.taskId, 90)
   } catch (error) {
-    message.error(`停止失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`停止失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     cancelingIds.delete(task.taskId)
   }
@@ -5272,25 +5277,23 @@ const removeTask = async (task: GenerateTask) => {
   if (deletingId.value) {
     return
   }
-  try {
-    await message.confirm(
-      task.status === 'FAILED' || task.status === 'CANCELED'
-        ? '确定删除这条失败记录？'
-        : '确定删除这条记录？删除后无法恢复。',
-      '删除确认',
-      '删除',
-      '取消',
-      'warning',
-    )
-  } catch {
-    // 用户点了取消
-    return
-  }
+  const confirmed = await popup.confirm(
+    '删除确认',
+    task.status === 'FAILED' || task.status === 'CANCELED'
+      ? '确定删除这条失败记录？'
+      : '确定删除这条记录？删除后无法恢复。',
+    {
+      confirmText: '删除',
+      cancelText: '取消',
+      type: 'warning',
+    },
+  )
+  if (!confirmed) return
   deletingId.value = task.taskId
   try {
     const ok = await apiService.deleteGenerateTask(task.taskId)
     if (!ok) {
-      message.error('删除失败：记录不存在或不属于当前用户')
+      toast.error('删除失败：记录不存在或不属于当前用户')
       return
     }
     const index = tasks.value.findIndex((item) => item.taskId === task.taskId)
@@ -5304,9 +5307,9 @@ const removeTask = async (task: GenerateTask) => {
       clearTimeout(timer)
       pollTimers.delete(task.taskId)
     }
-    message.success('已删除')
+    toast.success('已删除')
   } catch (error) {
-    message.error(`删除失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`删除失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     deletingId.value = ''
   }
@@ -5321,29 +5324,28 @@ const clearFailedTasks = async () => {
     (item) => item.status === 'FAILED' || item.status === 'CANCELED',
   ).length
   if (!count) {
-    message.info('当前没有失败记录')
+    toast.info('当前没有失败记录')
     return
   }
-  try {
-    await message.confirm(
-      `将删除当前已加载的 ${count} 条失败/取消记录，此操作不可恢复。`,
-      '清理失败记录',
-      '清理',
-      '取消',
-      'warning',
-    )
-  } catch {
-    return
-  }
+  const confirmed = await popup.confirm(
+    '清理失败记录',
+    `将删除当前已加载的 ${count} 条失败/取消记录，此操作不可恢复。`,
+    {
+      confirmText: '清理',
+      cancelText: '取消',
+      type: 'warning',
+    },
+  )
+  if (!confirmed) return
   busyClearing.value = true
   try {
     const removed = await apiService.deleteFailedTasks()
     if (removed > 0) {
       await loadHistory()
     }
-    message.success(removed > 0 ? `已清理 ${removed} 条` : '没有可清理的记录')
+    toast.success(removed > 0 ? `已清理 ${removed} 条` : '没有可清理的记录')
   } catch (error) {
-    message.error(`清理失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`清理失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     busyClearing.value = false
   }
@@ -5372,7 +5374,7 @@ const finalPromptOf = (
 const copyPrompt = async (text: string) => {
   const value = (text || '').trim()
   if (!value) {
-    message.warning('该任务没有提示词')
+    toast.warning('该任务没有提示词')
     return
   }
   try {
@@ -5391,9 +5393,9 @@ const copyPrompt = async (text: string) => {
       document.execCommand('copy')
       ta.remove()
     }
-    message.success('提示词已复制')
+    toast.success('提示词已复制')
   } catch {
-    message.error('复制失败，请手动选择文本复制')
+    toast.error('复制失败，请手动选择文本复制')
   }
 }
 
@@ -5445,7 +5447,7 @@ const regenerate = async (task: GenerateTask) => {
  */
 const reuseSeed = async (task: GenerateTask) => {
   if (task.seed === null || task.seed === undefined) {
-    message.warning('这条任务没有记录种子')
+    toast.warning('这条任务没有记录种子')
     return
   }
   if (model.value !== task.model) {
@@ -5453,12 +5455,12 @@ const reuseSeed = async (task: GenerateTask) => {
     await nextTick()
   }
   if (!seedSupported.value) {
-    message.warning('当前模型不支持随机种子参数')
+    toast.warning('当前模型不支持随机种子参数')
     return
   }
   advSeed.value = task.seed
   canvasRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
-  message.success(`已带入种子 ${task.seed}，改好提示词后发送`, { duration: 2500 })
+  toast.success(`已带入种子 ${task.seed}，改好提示词后发送`, { duration: 2500 })
 }
 
 /* ---------- 第三轮：整套参数复用 / 常用提示词夹 / 多图对比 ---------- */
@@ -5483,7 +5485,7 @@ const reuseParams = async (task: GenerateTask) => {
   count.value = task.count ?? 1
   await nextTick()
   focusComposerInput()
-  message.success('已按这条的参数回填，写好提示词后发送', { duration: 2200 })
+  toast.success('已按这条的参数回填，写好提示词后发送', { duration: 2200 })
 }
 
 /* ---------- 常用提示词夹：本地保存好用的提示词，点按回填 ---------- */
@@ -5526,12 +5528,12 @@ const addPromptFav = () => {
     return
   }
   if (promptFavs.value.includes(p)) {
-    message.info('这条提示词已在常用里')
+    toast.info('这条提示词已在常用里')
     return
   }
   promptFavs.value = [p, ...promptFavs.value].slice(0, PROMPT_FAV_MAX)
   persistPromptFavs()
-  message.success('已存入常用提示词')
+  toast.success('已存入常用提示词')
 }
 
 const removePromptFav = (p: string) => {
@@ -5679,7 +5681,7 @@ const toggleCompareColumn = (i: number) => {
     next.delete(i)
   } else {
     if (compareOnIndexes.value.length <= 2) {
-      message.warning('对比至少保留 2 张')
+      toast.warning('对比至少保留 2 张')
       return
     }
     next.add(i)
@@ -5826,7 +5828,7 @@ const notifyWorthy = (task: GenerateTask) => task.type === 'video' || (task.urls
  */
 const enableNotify = async () => {
   if (typeof Notification === 'undefined') {
-    message.warning('当前浏览器不支持桌面通知')
+    toast.warning('当前浏览器不支持桌面通知')
     return
   }
   let permission = Notification.permission
@@ -5838,7 +5840,7 @@ const enableNotify = async () => {
     }
   }
   if (permission !== 'granted') {
-    message.info('浏览器未授予通知权限，可在地址栏锁形图标处手动允许')
+    toast.info('浏览器未授予通知权限，可在地址栏锁形图标处手动允许')
     return
   }
   notifyEnabled.value = true
@@ -5847,7 +5849,7 @@ const enableNotify = async () => {
   } catch {
     // 存不下就只记本次会话
   }
-  message.success('任务完成时会桌面提醒你（仅页面在后台时）')
+  toast.success('任务完成时会桌面提醒你（仅页面在后台时）')
 }
 
 /** 关闭桌面通知：只关本页开关，不撤销浏览器授权 */
@@ -5863,7 +5865,7 @@ const disableNotify = () => {
 const toggleNotify = () => {
   if (notifyEnabled.value) {
     disableNotify()
-    message.info('已关闭完成提醒')
+    toast.info('已关闭完成提醒')
   } else {
     void enableNotify()
   }
@@ -6002,33 +6004,33 @@ const onOptimize = async () => {
     // 与「模型认为够了」在文本上完全一样，只看文本会把前者说成后者。
     const status = result?.status ?? ''
     if (!cleaned) {
-      message.warning('优化结果为空，已保留原文')
+      toast.warning('优化结果为空，已保留原文')
       return
     }
     if (status === 'UNAVAILABLE') {
-      message.warning('输入优化暂不可用：未配置可用的优化模型，已保留原文')
+      toast.warning('输入优化暂不可用：未配置可用的优化模型，已保留原文')
       return
     }
     if (status === 'FAILED') {
-      message.warning('优化调用失败，已保留原文')
+      toast.warning('优化调用失败，已保留原文')
       return
     }
     if (status === 'DISABLED') {
-      message.info('输入优化已在管理端关闭，已保留原文')
+      toast.info('输入优化已在管理端关闭，已保留原文')
       return
     }
     if (status === 'EMPTY') {
-      message.warning('模型返回空内容，已保留原文')
+      toast.warning('模型返回空内容，已保留原文')
       return
     }
     if (status === 'UNCHANGED' || cleaned === source) {
-      message.info('未产生新的描述，已保留原文')
+      toast.info('未产生新的描述，已保留原文')
       return
     }
     prompt.value = cleaned
-    message.success(`已优化（${result?.model || '默认模型'}，${result?.elapsedMillis ?? 0}ms）`)
+    toast.success(`已优化（${result?.model || '默认模型'}，${result?.elapsedMillis ?? 0}ms）`)
   } catch (error) {
-    message.error(`优化失败：${(error as Error)?.message || '未知错误'}`)
+    toast.error(`优化失败：${(error as Error)?.message || '未知错误'}`)
   } finally {
     optimizing.value = false
   }
@@ -6049,7 +6051,7 @@ const onComposerSubmit = async (text: string, carry?: GenerateCarryParams) => {
     return
   }
   if (!text.trim()) {
-    message.warning('请先描述你想生成的画面')
+    toast.warning('请先描述你想生成的画面')
     return
   }
   if (!model.value) {
@@ -6058,7 +6060,7 @@ const onComposerSubmit = async (text: string, carry?: GenerateCarryParams) => {
     await loadModels()
   }
   if (!model.value) {
-    message.warning('请先选择生成模型')
+    toast.warning('请先选择生成模型')
     return
   }
   // 提交前预检（错误前置，而不是等后端拒绝后才在失败卡里看到）：
@@ -6068,11 +6070,11 @@ const onComposerSubmit = async (text: string, carry?: GenerateCarryParams) => {
   // 提交后失败卡 / 弹窗提示（模型管理里配好再「去配置」直达），预检不做它掌握不到数据的承诺。
   const preflightModel = currentModels.value.find((item) => item.model === model.value)
   if (!preflightModel) {
-    message.warning('该模型未启用或已停用，请先到模型管理中启用后再试')
+    toast.warning('该模型未启用或已停用，请先到模型管理中启用后再试')
     return
   }
   if (referenceImage.value && !referenceSupported.value) {
-    message.warning('该模型不支持参考图（图生图），请去掉参考图或改选支持参考图的模型')
+    toast.warning('该模型不支持参考图（图生图），请去掉参考图或改选支持参考图的模型')
     return
   }
   submitting.value = true
@@ -6151,14 +6153,15 @@ const onComposerSubmit = async (text: string, carry?: GenerateCarryParams) => {
     canvasRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
     void pollTask(task.taskId, 0)
   } catch (error) {
-    // 之前这里只有 finally，异常被静默吞掉，表现为「点了发送没反应」
-    // 变量名不能叫 message：本文件 816 行 import { message } from '@repo/core'，
-    // 在 catch 里同名 const message 会把它遮蔽掉，于是下一行 message.error(...) 实际
-    // 是作用在字符串上 → TypeError: message.error is not a function，
-    // 结果失败时既没弹提示、又多抛一个异常，与这段注释想修的问题一模一样。
-    // 同文件 1869 / 1891 行的 catch 都是直接用 e.message，也是这个道理。
+    // 之前这里只有 finally，异常被静默吞掉，表现为「点了发送没反应」。
+    // 变量名不能叫 toast（或 popup）：提示入口是 setup 顶部 usePopup() 解构出的
+    // toast，catch 里声明同名 const 会把它遮蔽，下一行 toast.error(...) 就会
+    // 作用在别的值上 → TypeError，失败时既没弹提示、又多抛一个异常。
+    // （历史事故：旧实现 import { message } 时，catch 里的同名 const message
+    // 遮蔽导入后调 message.error 炸出同样的问题，与这段注释想修的一样。）
+    // 同文件其它 catch 直接用 e.message 取文案，也是这个道理。
     const errText = error instanceof Error ? error.message : String(error)
-    message.error(`生成请求失败：${errText}`)
+    toast.error(`生成请求失败：${errText}`)
   } finally {
     submitting.value = false
   }
@@ -6209,7 +6212,7 @@ watch(
           // 用户取消 / 关闭：留在本页，失败卡上仍保留「去配置」入口
         })
     } else {
-      message.error(reason)
+      toast.error(reason)
     }
   },
   { deep: true }

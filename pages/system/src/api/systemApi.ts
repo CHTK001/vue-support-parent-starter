@@ -42,6 +42,7 @@ import type {
   SysUserLog,
   SysUserQuery,
   SysUserUpdate,
+  ThirdBinding,
   SysAvatarFrame,
   TenantServiceBindRequest,
   TenantDatasourceOption,
@@ -1627,6 +1628,24 @@ export function unbindTotpForUser(userId: number) {
   return http()
     .put("/v2/user/totp/admin/unbind")
     .query({ sysUserId: userId })
+    .then<ApiResult<boolean>>((r) => r.data);
+}
+
+/* ================== 第三方绑定（管理端） ================== */
+
+/** 批量查询多个本地用户的第三方绑定（管理端展示用） */
+export function queryThirdBindings(userIds: number[]) {
+  return http()
+    .post("/v2/user/third/bindings/query")
+    .data({ userIds } as JsonRequestObject<{ userIds: number[] }>)
+    .then<ApiResult<ThirdBinding[]>>((r) => r.data);
+}
+
+/** 管理员解绑指定用户的第三方绑定（loginType 大小写不敏感，直接传查询返回的 type） */
+export function adminUnbindThird(userId: number, loginType: string) {
+  return http()
+    .post("/v2/user/third/admin/unbind")
+    .data({ userId, loginType } as JsonRequestObject<{ userId: number; loginType: string }>)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 

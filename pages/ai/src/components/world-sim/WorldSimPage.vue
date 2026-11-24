@@ -866,7 +866,7 @@ import { MoreFilled, Plus, VideoPlay, Loading, Fold, Expand, Edit } from '@eleme
 import MarkdownContent from '@/components/ui/MarkdownContent.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
 import ReDialog from '@repo/ui/re-dialog'
-import { message } from '@repo/core'
+import { usePopup } from '@/composables/usePopup'
 import { apiService } from '@/services/ApiService'
 import { useAuthStore } from '@/stores/auth'
 import { createAuthImageLoader } from '@/utils/authImage'
@@ -885,6 +885,10 @@ import type {
   WorldStory,
 } from '@/services/modules/world-sim.api'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+
+// 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
+const popup = usePopup()
+const { toast } = popup
 
 const ERA_OPTIONS = ['现代', '古代', '未来', '奇幻', '武侠', '赛博朋克', '末日', '蒸汽朋克']
 /** 每个时代对应的前缀名，用户不留名时自动组成世界名称 */
@@ -1554,9 +1558,9 @@ async function confirmCreate() {
     await loadWorlds()
     await selectWorld(w)
     createVisible.value = false
-    message.success('世界已创建，接下来交给 AI')
+    toast.success('世界已创建，接下来交给 AI')
   } catch (e: any) {
-    message.error(e?.message || '创建失败')
+    toast.error(e?.message || '创建失败')
   } finally {
     creating.value = false
   }
@@ -1668,7 +1672,7 @@ async function confirmEdit() {
     })
     await saveMediaSettings()
   } catch (e: any) {
-    message.error(e?.message || '保存失败')
+    toast.error(e?.message || '保存失败')
     return
   } finally {
     savingWorld.value = false
@@ -1676,7 +1680,7 @@ async function confirmEdit() {
   editVisible.value = false
   await loadWorlds()
   await selectWorld(currentWorld.value!)
-  message.success('世界已保存')
+  toast.success('世界已保存')
 }
 
 async function onWorldCmd(cmd: string, w: WorldItem) {
@@ -1686,9 +1690,10 @@ async function onWorldCmd(cmd: string, w: WorldItem) {
     openWorldEdit()
   } else if (cmd === 'delete') {
     try {
-      await message.confirm(
-        `删除世界「${w.name}」？场景、NPC、关系与全部事件都会一并删除。`,
-        '删除世界')
+      const confirmed = await popup.confirm(
+        '删除世界',
+        `删除世界「${w.name}」？场景、NPC、关系与全部事件都会一并删除。`)
+      if (!confirmed) return
       await apiService.deleteWorld(w.id)
       if (currentWorldId.value === w.id) {
         stopAutoWatch()
@@ -1774,12 +1779,13 @@ async function confirmCreateScene() {
   currentAct.value = null
   currentSceneId.value = s.id
   await loadMessages()
-  message.success('场景已创建')
+  toast.success('场景已创建')
 }
 
 async function deleteScene(s: WorldScene) {
   try {
-    await message.confirm(`删除场景「${s.name}」？其中的角色会回到"未布置"状态。`, '删除场景')
+    const confirmed = await popup.confirm('删除场景', `删除场景「${s.name}」？其中的角色会回到"未布置"状态。`)
+    if (!confirmed) return
     await apiService.deleteWorldScene(s.id)
     const view = await apiService.fetchWorldView(currentWorldId.value!)
     scenes.value = view.scenes || []
@@ -1787,7 +1793,7 @@ async function deleteScene(s: WorldScene) {
       currentSceneId.value = scenes.value.length ? scenes.value[0].id : null
       await loadMessages()
     }
-    message.success('场景已删除')
+    toast.success('场景已删除')
   } catch { /* cancel */ }
 }
 
@@ -1846,9 +1852,9 @@ async function confirmEditNpc() {
     }
     npcEditVisible.value = false
     await refreshPeople()
-    message.success('NPC 已更新')
+    toast.success('NPC 已更新')
   } catch (e: any) {
-    message.error(e?.message || '保存失败')
+    toast.error(e?.message || '保存失败')
   } finally {
     npcSaving.value = false
   }
@@ -1860,20 +1866,21 @@ async function toggleNpcActive(n: WorldNpc, active: boolean) {
   n.isActive = active
   try {
     await apiService.updateWorldNpc(n.id, { isActive: active })
-    message.success(active ? '已恢复参与' : '已挂起')
+    toast.success(active ? '已恢复参与' : '已挂起')
   } catch (e: any) {
     n.isActive = before
-    message.error(e?.message || '切换失败')
+    toast.error(e?.message || '切换失败')
   }
 }
 
 /** 移出世界：连带清除它的关系 */
 async function removeNpc(n: WorldNpc) {
   try {
-    await message.confirm(`把「${n.displayName}」移出这个世界？它的关系也会清除。`, '移出角色')
+    const confirmed = await popup.confirm('移出角色', `把「${n.displayName}」移出这个世界？它的关系也会清除。`)
+    if (!confirmed) return
     await apiService.deleteWorldNpc(n.id)
     await refreshPeople()
-    message.success('已移除')
+    toast.success('已移除')
   } catch { /* cancel */ }
 }
 
@@ -1894,9 +1901,9 @@ async function confirmCreateNpc() {
     npcCreateVisible.value = false
     await refreshPeople()
     await loadActs()
-    message.success('AI 已造好角色并布好关系')
+    toast.success('AI 已造好角色并布好关系')
   } catch (e: any) {
-    message.error(e?.message || 'AI 造角色失败')
+    toast.error(e?.message || 'AI 造角色失败')
   } finally {
     npcCreating.value = false
   }
@@ -1940,7 +1947,7 @@ async function confirmEditRel() {
   })
   relEditVisible.value = false
   await refreshPeople()
-  message.success('关系已保存')
+  toast.success('关系已保存')
 }
 
 /* ---------------- 推进时间 ---------------- */
@@ -1974,9 +1981,9 @@ async function advance(keepAct = false) {
       const s = scenes.value.find((x) => x.id === evSceneId)
       if (s) await selectScene(s)
     }
-    message.success(`时间推进：${res.world.timeLabel || ''}`)
+    toast.success(`时间推进：${res.world.timeLabel || ''}`)
   } catch (e: any) {
-    message.error(e?.message || '推进失败')
+    toast.error(e?.message || '推进失败')
   } finally {
     advancing.value = false
   }
@@ -2049,7 +2056,7 @@ function toggleAutoEvolve() {
     return
   }
   if (!currentWorldId.value) {
-    message.info('先选一个世界')
+    toast.info('先选一个世界')
     return
   }
   // 与「自动观看」互斥：同一时刻只让一种节奏在跑
@@ -2076,7 +2083,7 @@ async function spectate(): Promise<boolean> {
   } catch (e: any) {
     spectating.value = false
     lastSpectateError = e?.message || '网络断开或模型不可用'
-    if (!autoWatch.value) message.error(lastSpectateError)
+    if (!autoWatch.value) toast.error(lastSpectateError)
     autoWatchError.value = lastSpectateError
     return false
   }
@@ -2164,16 +2171,16 @@ function toggleAutoWatch() {
     return
   }
   if (!currentWorldId.value) {
-    message.info('先选一个世界')
+    toast.info('先选一个世界')
     return
   }
   // 幕次视图不渲染输入区，也开不了观演：这里必须指回真正存在的退出口
   if (currentAct.value) {
-    message.info('现在停留在幕次视图：点幕次头部的「回到对话」退出后再开自动观看')
+    toast.info('现在停留在幕次视图：点幕次头部的「回到对话」退出后再开自动观看')
     return
   }
   if (currentSceneId.value == null) {
-    message.info('先在场景页签里选一个场景，再开自动观看')
+    toast.info('先在场景页签里选一个场景，再开自动观看')
     return
   }
   // 两个自动开关同开会让同一轮里既推幕次又推对话，节奏互相打架
@@ -2183,7 +2190,7 @@ function toggleAutoWatch() {
   }
   autoWatch.value = true
   autoWatchError.value = ''
-  message.success('自动观看已开启，世界会自己演下去')
+  toast.success('自动观看已开启，世界会自己演下去')
   scheduleAutoWatch(300)
 }
 
@@ -2221,7 +2228,7 @@ function stopAutoWatch(reason?: string) {
   stopAutoWatchTimerOnly()
   if (autoWatch.value) {
     autoWatch.value = false
-    message.info(reason || '自动观看已停止')
+    toast.info(reason || '自动观看已停止')
   }
 }
 
@@ -2309,14 +2316,14 @@ async function openCreateAct() {
     await loadActs()
     await selectAct(a)
     if (readingOnly.value) {
-      message.success(`已创建第 ${a.actNo} 幕`)
+      toast.success(`已创建第 ${a.actNo} 幕`)
       return
     }
     // 新建即交给 AI：不再留一幕「未命名幕次」空壳，编剧写完标题、素材与演出会一路跟上
-    message.success(`已新建第 ${a.actNo} 幕，AI 正在写`)
+    toast.success(`已新建第 ${a.actNo} 幕，AI 正在写`)
     await actPipelineAction({ action: 'advance', label: '生成剧本' })
   } catch (e: any) {
-    message.error(e?.message || '创建幕次失败')
+    toast.error(e?.message || '创建幕次失败')
   }
 }
 
@@ -2339,7 +2346,7 @@ async function fetchActDetail(actNo: number) {
     const d = await apiService.fetchWorldActDetail(currentWorldId.value, actNo) as WorldActDetail
     actDetail.value = d
   } catch (e: any) {
-    message.error(e?.message || '获取幕次详情失败')
+    toast.error(e?.message || '获取幕次详情失败')
   }
 }
 
@@ -2430,7 +2437,7 @@ async function generateScript() {
   if (!currentAct.value) return
   // 管线只在编剧/布景/出演阶段可推进；已可重播的幕次直接告诉观众去看，不发无效请求
   if (!['writing', 'props_ok', 'playing'].includes(String(actStage.value ?? ''))) {
-    message.info('这一幕已经演完了，关掉弹框点「重播」或直接新建下一幕')
+    toast.info('这一幕已经演完了，关掉弹框点「重播」或直接新建下一幕')
     return
   }
   await actPipelineAction({ action: 'advance', label: '生成剧本' })
@@ -2502,7 +2509,7 @@ async function actPipelineAction(btn: { stage?: string; label?: string; action?:
         lastDone = done
       }
       const ended = next?.nextAct?.actNo
-      message.success(ended
+      toast.success(ended
         ? `第 ${no} 幕已演完，AI 自行接上第 ${ended} 幕`
         : `推进完成：${actStageName(next?.act?.stage)}`)
       // 有新幕时把焦点交给新幕，观众看到的就是后面继续发生的事
@@ -2526,12 +2533,12 @@ async function actPipelineAction(btn: { stage?: string; label?: string; action?:
       }
       const nextNo = started?.nextAct?.actNo
       if (nextNo) pendingActNo.value = nextNo
-      message.success(nextNo ? `已从头重播，AI 接上了第 ${nextNo} 幕` : '已从头重播')
+      toast.success(nextNo ? `已从头重播，AI 接上了第 ${nextNo} 幕` : '已从头重播')
       await nextTick()
       msgBoxRef.value?.scrollTo?.({ top: 0, behavior: 'smooth' })
     } else if (btn.action === 'finish') {
       await apiService.finishWorldAct(currentWorldId.value, no)
-      message.success('幕次已完结')
+      toast.success('幕次已完结')
       const view = await apiService.fetchWorldView(currentWorldId.value)
       events.value = view.events || []
       syncWorld(currentWorld.value!, view.world)
@@ -2549,7 +2556,7 @@ async function actPipelineAction(btn: { stage?: string; label?: string; action?:
     }
     if (currentAct.value) await fetchActDetail(currentAct.value.actNo as number)
   } catch (e: any) {
-    message.error(e?.message || '操作失败')
+    toast.error(e?.message || '操作失败')
   } finally {
     actProcessing.value = false
   }

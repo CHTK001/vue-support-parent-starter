@@ -34,7 +34,10 @@
       <div class="models-list" @scroll.passive="repositionInfoCard">
         <!-- 空状态：显示添加模型按钮 -->
         <div v-if="allModels.length === 0" class="empty-models">
-          <div class="add-model-btn" @click="goToModelSettings">
+          <!-- role/tabindex/键盘处理：空态下没有检索框与模型行，容器的 ↑↓/Enter 键盘导航
+               对空列表直接返回，这个添加入口键盘用户原本够不到；补上后 :focus-visible 环也生效 -->
+          <div class="add-model-btn" role="button" tabindex="0" @click="goToModelSettings"
+            @keydown.enter.prevent="goToModelSettings" @keydown.space.prevent="goToModelSettings">
             <el-icon :size="14">
               <Add24Regular />
             </el-icon>

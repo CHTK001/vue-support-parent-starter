@@ -38,7 +38,7 @@
 
     <!-- 空状态 -->
     <div v-else-if="filteredTemplates.length === 0" class="empty-state">
-      <el-empty description="没有找到匹配的角色模板" />
+      <ReEmpty text="没有找到匹配的角色模板" />
     </div>
 
     <!-- 卡片网格 -->
@@ -93,6 +93,7 @@ import { useRouter } from 'vue-router'
 import { isAdmin } from '@repo/core'
 import { apiService } from '../../services/ApiService'
 import type { CharacterCatalogItem } from '../../services/modules/character.api'
+import ReEmpty from '@/components/ui/ReEmpty.vue'
 
 const emit = defineEmits<{
   (e: 'added'): void

@@ -16,7 +16,7 @@ import ProviderLogo from './ProviderLogo.vue'
 import OnnxExternalDialog from './OnnxExternalDialog.vue'
 import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
-import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS } from './model.constants'
+import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS, WEB_CHAT_SCRIPT_CATALOG } from './model.constants'
 import { parseHeaders, validateHeadersText, resolveProviderBrand, headersToText } from './model.utils'
 import { channelApi, modelApi, type ChannelSummary } from '@/services/javaApi'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
@@ -249,6 +249,8 @@ const creditTypeFromKind = (kind: unknown): string => {
 const isLocalProvider = computed(() => (providerType.value || '').toLowerCase().includes('onnx'))
 /** Web 浏览器推理提供商：没有上游地址与 Key，模型脚本由前端动态加载、浏览器里推理 */
 const isWebProvider = computed(() => isWebProviderId(providerType.value))
+/** Web 内置脚本目录（与模型表单 js_path 下拉同源），在编辑页「Web 推理脚本」分区展示 */
+const webScriptCatalog = WEB_CHAT_SCRIPT_CATALOG.filter((s) => s.source === 'builtin')
 /** 本地模型路径（仅本地提供商使用，最终写入 apiKey 字段） */
 const localModelPath = ref('')
 /** ONNX 真实模型根目录（后端 /providers 回传的 model_root，绝对路径；只读展示） */
@@ -767,7 +769,7 @@ const resetForm = () => {
   // 每次打开表单都从折叠态开始：上一家的「高级」展开状态不该带到新供应商
   advancedOpen.value = false
   // 二级分组（请求 / 余额 / Key 管理 / 网络与限流）同样回到全展开
-  Object.assign(sectionOpen, { request: true, balance: true, keys: true, network: true })
+  Object.assign(sectionOpen, { request: true, balance: true, keys: true, network: true, webScripts: true })
 }
 
 const openCreate = () => {
@@ -1524,8 +1526,8 @@ const handleSave = async () => {
 /** 高级设置折叠态：默认收起，只留「高级」一行，和简洁版式一致 */
 const advancedOpen = ref(false)
 /** 高级设置二级分组的折叠态：请求 / 余额 / Key 管理 / 网络与限流，默认全部展开 */
-const sectionOpen = reactive({ request: true, balance: true, keys: true, network: true })
-const toggleSection = (key: 'request' | 'balance' | 'keys' | 'network') => { sectionOpen[key] = !sectionOpen[key] }
+const sectionOpen = reactive({ request: true, balance: true, keys: true, network: true, webScripts: true })
+const toggleSection = (key: 'request' | 'balance' | 'keys' | 'network' | 'webScripts') => { sectionOpen[key] = !sectionOpen[key] }
 
 /**
  * 代理模式：表单只有一个 proxyUrl 字段。
@@ -1723,6 +1725,29 @@ const protocolOptions = [
           </p>
         </div>
       </div>
+
+      <!--
+        Web 推理脚本（web 供应商专属分区）：内置脚本目录速览，与模型表单
+        js_path 下拉同源。web 供应商没有上游地址、不走同步/验钥，模型就是
+        这些前端脚本 —— 让「能跑什么脚本、脚本从哪来」在编辑页一眼可见。
+      -->
+      <template v-if="isWebProvider">
+        <button type="button" class="pf-section" :class="{ 'is-open': sectionOpen.webScripts }" :aria-expanded="sectionOpen.webScripts" @click="toggleSection('webScripts')">
+          <span>Web 推理脚本</span>
+          <span class="pf-web-count">{{ webScriptCatalog.length }} 个内置</span>
+          <el-icon :size="12" class="pf-section-arrow"><ChevronDown24Regular /></el-icon>
+        </button>
+        <div v-show="sectionOpen.webScripts" class="pf-web-list">
+          <div v-for="s in webScriptCatalog" :key="s.path" class="pf-web-row" :title="`${s.path} — ${s.description}`">
+            <span class="pf-web-name">
+              {{ s.label }}
+              <i v-if="s.recommended" class="pf-web-rec">推荐</i>
+            </span>
+            <span class="pf-web-path">{{ s.path }}</span>
+            <span class="pf-web-date">{{ s.created }} 入库</span>
+          </div>
+        </div>
+      </template>
       <div v-else class="pf-line">
         <span class="pf-line-label"><span class="pf-req">*</span>{{ t('settings.models.apiUrl') }}</span>
         <div class="pf-line-ctrl">
@@ -2613,6 +2638,63 @@ const protocolOptions = [
   transition: transform 0.18s ease;
 }
 .pf-section.is-open .pf-section-arrow { transform: rotate(180deg); }
+/* Web 推理脚本分区（web 供应商专属）：目录速览，与模型表单 js_path 下拉同源 */
+.pf-web-count {
+  flex-shrink: 0;
+  margin-left: 2px;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--el-text-color-placeholder);
+}
+.pf-web-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px;
+}
+.pf-web-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-size: 12px;
+}
+.pf-web-name {
+  flex-shrink: 0;
+  width: 220px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-web-rec {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
+  vertical-align: 1px;
+}
+.pf-web-path {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-web-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+}
 /* 余额分区标题右侧的摘要徽章：配了几把密钥一眼可见；未配置时用警告色轻提示 */
 .pf-section-badge {
   flex-shrink: 0;

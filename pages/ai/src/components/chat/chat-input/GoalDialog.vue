@@ -238,6 +238,14 @@ async function togglePause(): Promise<void> {
   outline: none;
 }
 
+.gd-textarea:focus {
+  border-color: var(--el-color-primary);
+}
+
+.gd-textarea:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
 .gd-budget {
   display: flex;
   align-items: center;

@@ -742,3 +742,227 @@ export * from './aiAnalyze';
 // ===== 在线节点（report 客户端注册上来的节点）=====
 // 实现见 monitorNodesApi.ts，统一从本文件转出。
 export * from './monitorNodesApi';
+
+// ===== 数据库备份中心 =====
+// 端点前缀 /ms/monitor/database-backup，契约见 DatabaseBackupController。
+// 进度走 SSE（/stream，事件名 progress）；恢复与删除是危险操作，后端要求显式确认/白名单。
+
+/** 备份配置视图（连接密码不外泄，jdbcUrl 已脱敏） */
+export interface BackupConfig {
+  /** 备份中心是否启用（plugin.monitor.database-backup.enabled） */
+  enabled?: boolean;
+  /** 备份根目录（绝对路径） */
+  backupDir?: string;
+  /** 历史保留天数 */
+  retentionDays?: number;
+  /** 目录最多保留份数 */
+  maxBackupCount?: number;
+  /** 是否一致性快照导出 */
+  consistentSnapshot?: boolean;
+  /** 是否写入 manifest.json 清单 */
+  writeManifest?: boolean;
+  /** 脱敏后的 JDBC 连接串 */
+  jdbcUrl?: string;
+  /** 目标数据库名 */
+  dbName?: string;
+  /** 是否有备份/恢复任务在执行 */
+  running?: boolean;
+}
+
+/**
+ * 备份/恢复进度事件载荷（扁平 JSON）。
+ *
+ * <p>触发即发 phase=SUBMITTED；备份走 START/TABLE/SUCCESS/FAILURE，
+ * 恢复走 START/PROGRESS/SUCCESS/FAILURE。终态帧追加 success 与结果字段。
+ * 每帧都带 running。</p>
+ */
+export interface BackupProgressEvent {
+  /** 事件类型：backup / restore */
+  type?: string;
+  /** 阶段：SUBMITTED / START / TABLE / PROGRESS / SUCCESS / FAILURE */
+  phase?: string;
+  /** 事件时间 */
+  time?: string;
+  /** 是否仍有任务在执行 */
+  running?: boolean;
+  /** 备份：当前导出的表 */
+  table?: string;
+  /** 备份：当前表行数 */
+  tableRows?: number;
+  /** 备份：累计行数 */
+  totalRows?: number;
+  /** 备份：表总数 */
+  totalTables?: number;
+  /** 备份：已完成表数 */
+  finishedTables?: number;
+  /** 恢复：当前执行的脚本文件 */
+  currentFile?: string;
+  /** 恢复：脚本文件总数 */
+  filesTotal?: number;
+  /** 恢复：已完成文件数 */
+  filesDone?: number;
+  /** 恢复：已处理语句数 */
+  statementsProcessed?: number;
+  /** 恢复：已执行语句数 */
+  statementsExecuted?: number;
+  /** 恢复：已跳过语句数 */
+  statementsSkipped?: number;
+  /** 恢复：是否试运行（事务内回滚） */
+  dryRun?: boolean;
+  /** 过程说明 */
+  message?: string;
+  /** 过程/结果错误信息 */
+  errorMessage?: string;
+  /** 终态：是否成功 */
+  success?: boolean;
+  /** 备份终态：备份目录 */
+  backupPath?: string;
+  /** 备份终态：文件数 */
+  fileCount?: number;
+  /** 备份终态：总字节数 */
+  totalSize?: number;
+  /** 备份终态：耗时毫秒 */
+  durationMillis?: number;
+  /** 恢复终态：执行语句数 */
+  statements?: number;
+  /** 恢复终态：跳过语句数 */
+  skippedStatements?: number;
+  /** 恢复终态：删除表数 */
+  droppedTables?: number;
+  /** 恢复终态：耗时毫秒 */
+  durationMs?: number;
+  [key: string]: unknown;
+}
+
+/** 任务状态：末次事件快照（扁平）+ SSE 订阅数，供轮询兜底 */
+export interface BackupStatus extends BackupProgressEvent {
+  /** 当前 SSE 订阅连接数 */
+  sseSubscribers?: number;
+}
+
+/** 备份历史行（ms_backup_history，按落库时间倒序） */
+export interface BackupHistoryRow {
+  id: number;
+  /** utils 侧备份记录 id */
+  recordId?: string;
+  /** 目标数据库名 */
+  dbName?: string;
+  /** 1=成功 0=失败 */
+  success?: number;
+  /** 备份目录（绝对路径，指向日期目录） */
+  backupPath?: string;
+  /** manifest.json 路径 */
+  manifestPath?: string;
+  /** 产物文件数 */
+  fileCount?: number;
+  /** 产物总字节数 */
+  totalSizeBytes?: number;
+  /** 备份耗时毫秒 */
+  durationMillis?: number;
+  startTime?: string;
+  endTime?: string;
+  errorMessage?: string;
+  createTime?: string;
+}
+
+/** 恢复参数（confirm 必须显式 true，否则后端拒绝） */
+export interface BackupRestoreParams {
+  /** 待恢复的 .sql 脚本或 .zip 归档路径 */
+  scriptFile: string;
+  /** 恢复前对 CREATE TABLE 先执行 DROP TABLE IF EXISTS */
+  dropBeforeCreate?: boolean;
+  /** 单条语句失败是否继续 */
+  continueOnError?: boolean;
+  /** 跳过「目标库非空拒绝恢复」检查 */
+  skipEmptyCheck?: boolean;
+  /** 恢复前校验 manifest.json 的 SHA-256 */
+  verifyChecksum?: boolean;
+  /** 显式确认（必须 true） */
+  confirm?: boolean;
+}
+
+/** 预检参数 */
+export interface BackupPreflightParams {
+  /** 待预检的 .sql 脚本或 .zip 归档路径 */
+  scriptFile: string;
+  /** true=试运行（事务内执行后回滚）；false=只读预检 */
+  dryRun?: boolean;
+  /** 是否校验 SHA-256 清单 */
+  verifyChecksum?: boolean;
+}
+
+/** 产物校验结果（按清单核对字节数与 SHA-256） */
+export interface BackupVerifyResult {
+  success: boolean;
+  filesChecked: number;
+  errors?: string[];
+  warnings?: string[];
+}
+
+/** 预检单项结论 */
+export interface BackupPreflightCheck {
+  name: string;
+  passed: boolean;
+  message?: string;
+}
+
+/** 预检/试运行结果 */
+export interface BackupPreflightResult {
+  success: boolean;
+  /** 执行模式（read=只读预检 / dry-run=试运行回滚，以后端为准） */
+  mode?: string;
+  statementCount?: number;
+  filesChecked?: number;
+  checks?: BackupPreflightCheck[];
+  durationMillis?: number;
+  errorMessage?: string;
+}
+
+export const getBackupConfig = () =>
+  http().get(`${B}/database-backup/config`).then(r => unwrap<BackupConfig>(r));
+export const getBackupStatus = () =>
+  http().get(`${B}/database-backup/status`).then(r => unwrap<BackupStatus>(r));
+export const getBackupHistory = (limit = 50) =>
+  http().get(`${B}/database-backup/history?limit=${limit}`).then(r => unwrap<BackupHistoryRow[]>(r));
+export const runBackup = () =>
+  http().post(`${B}/database-backup/run`).then(r => unwrap<boolean>(r));
+export const restoreBackup = (d: BackupRestoreParams) =>
+  http().post(`${B}/database-backup/restore`).data(d).then(r => unwrap<boolean>(r));
+export const preflightRestore = (d: BackupPreflightParams) =>
+  http().post(`${B}/database-backup/preflight`).data(d).then(r => unwrap<BackupPreflightResult>(r));
+export const verifyBackup = (target: string) =>
+  http().post(`${B}/database-backup/verify?target=${encodeURIComponent(target)}`)
+    .then(r => unwrap<BackupVerifyResult>(r));
+export const deleteBackupFiles = (target: string) =>
+  http().delete(`${B}/database-backup/files?target=${encodeURIComponent(target)}`)
+    .then(r => unwrap<number>(r));
+
+/**
+ * 订阅备份/恢复进度实时流（SSE）。
+ *
+ * <p>与告警流同一套封装：建连立即回 {@code ready} 帧；进度帧事件名为
+ * {@code progress}，备份与恢复共用（用 type 字段区分）。终态帧
+ * phase=SUCCESS/FAILURE，收到后应刷新历史与状态。</p>
+ *
+ * @param handlers 事件回调
+ * @returns SSE 客户端实例，调用 close() 断开
+ */
+export const subscribeBackupStream = (handlers: {
+  onProgress?: (payload: BackupProgressEvent) => void;
+  onOpen?: () => void;
+  onError?: (e: Error) => void;
+  onClose?: () => void;
+}) =>
+  http().get(`${B}/database-backup/stream`).sse<BackupProgressEvent | string>({
+    reconnect: true,
+    maxReconnectAttempts: 5,
+    onOpen: () => handlers.onOpen?.(),
+    onError: (e) => handlers.onError?.(e as Error),
+    onClose: () => handlers.onClose?.(),
+    onMessage: (e) => {
+      // ready 帧只表示通道就绪；进度帧事件名为 progress
+      if (e.event === "progress" && e.data && typeof e.data === "object") {
+        handlers.onProgress?.(e.data as BackupProgressEvent);
+      }
+    },
+  });

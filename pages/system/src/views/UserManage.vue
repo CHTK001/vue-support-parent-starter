@@ -24,8 +24,10 @@ import {
   downloadUserTemplate,
   unbindTotp,
   unbindTotpForUser,
+  queryThirdBindings,
+  adminUnbindThird,
 } from "../api/systemApi";
-import type { SysDept, SysPost, SysRole, SysUser, SysUserUpdate, SysUserLog, SysLog } from "../api/types";
+import type { SysDept, SysPost, SysRole, SysUser, SysUserUpdate, SysUserLog, SysLog, ThirdBinding } from "../api/types";
 import { pageForUserLog, pageForSysLog } from "../api/systemApi";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import useUserStore from "@repo/pinia/modules/user";
@@ -100,6 +102,22 @@ let quickSearchTimer: ReturnType<typeof setTimeout> | null = null;
 /** 当前页数据：仅用于本页在线/禁用等即时指标，不做跨页推断 */
 const pageRows = ref<Record<string, unknown>[]>([]);
 
+/** 本页用户第三方绑定：userId -> 绑定列表（类型列展示 + 管理员解绑入口） */
+const bindingMap = ref<Map<number, ThirdBinding[]>>(new Map());
+
+/** 第三方平台显示名（gitee -> Gitee、GITHUB -> Github） */
+function thirdTypeLabel(type?: string): string {
+  const t = String(type ?? "").trim();
+  if (!t) return "未知";
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
+
+/** 该行用户是否已有第三方绑定（供「更多」菜单解绑项显隐） */
+function hasThirdBinding(row: Record<string, unknown>): boolean {
+  const id = (row as unknown as SysUser).sysUserId;
+  return id != null && (bindingMap.value.get(id)?.length ?? 0) > 0;
+}
+
 async function loadUsers({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   const res = await pageForUser({
     page,
@@ -116,6 +134,28 @@ async function loadUsers({ page, pageSize, params }: ReTableLoadParams): Promise
   });
   pageRows.value = rows;
   total.value = res?.data?.total ?? 0;
+  // 批量拉取本页用户第三方绑定（类型列展示 + 解绑入口）；失败不阻塞列表主流程
+  const ids = rows
+    .map((r) => Number(r.sysUserId))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (ids.length) {
+    try {
+      const bindRes = await queryThirdBindings(ids);
+      const list = (bindRes?.data ?? []) as ThirdBinding[];
+      const next = new Map<number, ThirdBinding[]>();
+      list.forEach((b) => {
+        if (b.sysUserId == null) return;
+        const arr = next.get(b.sysUserId) ?? [];
+        arr.push(b);
+        next.set(b.sysUserId, arr);
+      });
+      bindingMap.value = next;
+    } catch {
+      bindingMap.value = new Map<number, ThirdBinding[]>();
+    }
+  } else {
+    bindingMap.value = new Map<number, ThirdBinding[]>();
+  }
   return { total: res?.data?.total ?? 0, data: rows };
 }
 
@@ -364,6 +404,35 @@ async function handleUnbindTotp(row: Record<string, unknown>) {
   try {
     await unbindTotpForUser(user.sysUserId);
     message.success("已解绑 2FA");
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "解绑失败");
+  }
+}
+
+/** 管理员解绑用户第三方绑定（取该用户第一条绑定；loginType 与绑定 type 同值，大小写不敏感） */
+async function handleUnbindThird(row: Record<string, unknown>) {
+  const user = row as unknown as SysUser;
+  if (!user.sysUserId) return;
+  const bindings = bindingMap.value.get(user.sysUserId) ?? [];
+  if (!bindings.length) {
+    message.warning("该用户没有第三方绑定");
+    return;
+  }
+  const binding = bindings[0];
+  const label = thirdTypeLabel(binding.type);
+  const account = binding.name || binding.uid || "";
+  try {
+    await message.confirm(
+      `确认解绑「${user.sysUserNickname ?? user.sysUserUsername}」的 ${label} 绑定${account ? `（${account}）` : ""}？`,
+      "解绑确认",
+    );
+  } catch {
+    return;
+  }
+  try {
+    await adminUnbindThird(user.sysUserId, String(binding.type ?? ""));
+    message.success(`已解绑 ${label} 绑定`);
     tableRef.value?.reload();
   } catch (e) {
     message.error((e as Error)?.message ?? "解绑失败");
@@ -845,6 +914,7 @@ function handleActionCommand(cmd: string, row: Record<string, unknown>) {
   else if (cmd === "resetPwd") openResetPwdDialog(row);
   else if (cmd === "delete") handleDelete(row);
   else if (cmd === "unbindTotp") handleUnbindTotp(row);
+  else if (cmd === "unbindThird") handleUnbindThird(row);
 }
 
 /* ================== 批量操作 ================== */
@@ -971,6 +1041,7 @@ const columns: ReTableColumn[] = [
   { prop: "roles", label: "角色", minWidth: 150, slot: "roles" },
   { prop: "contact", label: "联系方式", minWidth: 180, slot: "contact" },
   { prop: "sysUserLastLoginTime", label: "最近登录", minWidth: 160, slot: "lastLogin" },
+  { prop: "thirdBindings", label: "类型", minWidth: 110, slot: "thirdBindings", align: "center" },
   { prop: "sysUserStatus", label: "状态", width: 84, slot: "status", align: "center" },
   { prop: "action", label: "操作", width: 168, slot: "action", fixed: "right", align: "center" },
 ];
@@ -1215,6 +1286,20 @@ onUnmounted(() => {
             <span v-if="!uniqueUserRoles(row).length" class="user-roles__empty">-</span>
           </div>
         </template>
+        <template #thirdBindings="{ row }">
+          <div class="user-binds">
+            <ReTag
+              v-for="b in bindingMap.get(row.sysUserId) ?? []"
+              :key="`${b.sysUserId}-${b.type}-${b.uid}`"
+              type="primary"
+              effect="plain"
+              size="small"
+            >
+              {{ thirdTypeLabel(b.type) }}
+            </ReTag>
+            <span v-if="!(bindingMap.get(row.sysUserId) ?? []).length" class="user-roles__empty">-</span>
+          </div>
+        </template>
         <template #status="{ row }">
           <el-switch
             :model-value="row.sysUserStatus === 1"
@@ -1238,6 +1323,7 @@ onUnmounted(() => {
                   <el-dropdown-item command="edit" icon="Edit" v-admin>编辑</el-dropdown-item>
                   <el-dropdown-item command="resetPwd" icon="Key" v-admin>重置密码</el-dropdown-item>
                   <el-dropdown-item v-if="hasTotp(row)" command="unbindTotp" icon="Delete" v-admin>解绑2FA</el-dropdown-item>
+                  <el-dropdown-item v-if="hasThirdBinding(row)" command="unbindThird" icon="Delete" v-admin>解绑三方</el-dropdown-item>
                   <el-dropdown-item v-if="!isInSystem(row)" command="delete" icon="Delete" :disabled="isSelf(row)" v-admin>删除</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -1749,6 +1835,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+}
+.user-binds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
 }
 .user-roles__empty {
   font-size: 12px;

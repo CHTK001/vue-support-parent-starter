@@ -414,7 +414,7 @@
 </template>
 
 <script setup lang="ts">
-import { message } from "@repo/core";
+import { usePopup } from "@/composables/usePopup";
 import { formatBytes as formatBytesBase } from "@repo/utils";
 import { ref, onMounted, computed, watchEffect, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -434,6 +434,10 @@ import MarketToolbar from './MarketToolbar.vue'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 import { pluginsMarket, syncMarketSlice, splitHighlight, loadStoredSet, saveStoredSet, sortMarketList } from './plugins-market'
 import MarketFavButton from './MarketFavButton.vue'
+
+// 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
+const popup = usePopup()
+const { toast } = popup
 
 interface SkillManifest {
     name: string
@@ -709,15 +713,15 @@ async function onZipPicked(e: Event) {
     try {
         const res = await apiService.installSkill(file, false)
         if (res.success) {
-            message.success(res.message || t('common.createSuccess'))
+            toast.success(res.message || t('common.createSuccess'))
             await loadSkills()
             await loadMarketSkills()
         } else {
-            message.error(res.message || t('plugins.skills.installFailed'))
+            toast.error(res.message || t('plugins.skills.installFailed'))
         }
     } catch (err: any) {
         console.error('上传技能失败:', err)
-        message.error(err.message || t('plugins.skills.installFailed'))
+        toast.error(err.message || t('plugins.skills.installFailed'))
     } finally {
         uploadingZip.value = false
         input.value = ''
@@ -792,7 +796,7 @@ async function handleDetailAdd() {
 async function handleInstallFromMarketUrl(marketSkill: MarketSkillWithStatus): Promise<boolean> {
     const zipUrl = getInstallUrl(marketSkill, 'zip')
     if (!zipUrl) {
-        message.warning(t('plugins.skills.marketNoZip'))
+        toast.warning(t('plugins.skills.marketNoZip'))
         return false
     }
 
@@ -801,18 +805,18 @@ async function handleInstallFromMarketUrl(marketSkill: MarketSkillWithStatus): P
     try {
         const response = await apiService.installSkillFromUrl(zipUrl)
         if (response.success) {
-            message.success(response.message || t('common.createSuccess'))
+            toast.success(response.message || t('common.createSuccess'))
             showMarketInstallDialog.value = false
             selectedMarketSkill.value = null
             // 刷新本地技能列表
             await loadSkills()
             return true
         }
-        message.error(response.message || t('plugins.skills.installFailed'))
+        toast.error(response.message || t('plugins.skills.installFailed'))
         return false
     } catch (err: any) {
         console.error('从市场安装技能失败:', err)
-        message.error(err.message || t('plugins.skills.installFailed'))
+        toast.error(err.message || t('plugins.skills.installFailed'))
         return false
     } finally {
         installingFromMarket.value.delete(marketSkill.id)
@@ -825,7 +829,7 @@ async function handleInstallFromMarketUrl(marketSkill: MarketSkillWithStatus): P
 function handleViewSourceCode(marketSkill: MarketSkillWithStatus) {
     const gitUrl = getInstallUrl(marketSkill, 'git')
     if (!gitUrl) {
-        message.warning(t('plugins.skills.marketNoGit'))
+        toast.warning(t('plugins.skills.marketNoGit'))
         return
     }
     openInExternalBrowser(gitUrl)
@@ -878,7 +882,7 @@ async function loadSkills() {
     } catch (err: any) {
         console.error('加载 Skills 失败:', err)
         const errorMsg = err.message || t('plugins.skills.loadFailed')
-        message.error(errorMsg)
+        toast.error(errorMsg)
         skills.value = []
     }
 }
@@ -905,7 +909,7 @@ async function handleToggleSkill(skillId: string, enabled: boolean) {
         // 失败回滚
         skill.enabled = previousState
         console.error('切换技能状态失败:', err)
-        message.error(err.message || t('plugins.skills.toggleFailed'))
+        toast.error(err.message || t('plugins.skills.toggleFailed'))
     } finally {
         updatingSkills.value.delete(skillId)
     }
@@ -920,13 +924,13 @@ async function handleReloadSkill(skillId: string) {
     try {
         reloadingSkills.value.add(skillId)
         await apiService.reloadSkill(skillId)
-        message.success(t('plugins.skills.reloadSuccess'))
+        toast.success(t('plugins.skills.reloadSuccess'))
         // 重载后重新加载列表
         await loadSkills()
     } catch (err: any) {
         console.error('重载 Skill 失败:', err)
         const errorMsg = err.message || t('plugins.skills.reloadFailed')
-        message.error(errorMsg)
+        toast.error(errorMsg)
     } finally {
         reloadingSkills.value.delete(skillId)
     }
@@ -990,22 +994,22 @@ async function handleSearch() {
 async function handleInstallLocal(item: LocalCatalogItem) {
     const tool = item.sources && item.sources.length > 0 ? item.sources[0] : ''
     if (!tool) {
-        message.warning(t('plugins.skills.localEmpty'))
+        toast.warning(t('plugins.skills.localEmpty'))
         return
     }
     installingCatalog.value = item.name
     try {
         const res = await apiService.installLocalSkill(tool, item.name, forceOverwrite.value)
         if (res.success) {
-            message.success(res.message || t('common.createSuccess'))
+            toast.success(res.message || t('common.createSuccess'))
             await loadSkills()
             item.installed = true
         } else {
-            message.error(res.message || t('plugins.skills.installFailed'))
+            toast.error(res.message || t('plugins.skills.installFailed'))
         }
     } catch (err: any) {
         console.error('安装本地技能失败:', err)
-        message.error(err.message || t('plugins.skills.installFailed'))
+        toast.error(err.message || t('plugins.skills.installFailed'))
     } finally {
         installingCatalog.value = ''
     }
@@ -1041,7 +1045,7 @@ function formatFileSize(bytes: number): string {
  */
 async function handleInstallSkill() {
     if (!selectedFile.value) {
-        message.warning(t('plugins.skills.installSelectWarning'))
+        toast.warning(t('plugins.skills.installSelectWarning'))
         return
     }
 
@@ -1051,18 +1055,18 @@ async function handleInstallSkill() {
         const response = await apiService.installSkill(selectedFile.value, forceOverwrite.value)
 
         if (response.success) {
-            message.success(response.message || t('common.createSuccess'))
+            toast.success(response.message || t('common.createSuccess'))
             showInstallDialog.value = false
             selectedFile.value = null
             forceOverwrite.value = false
             // 重新加载列表
             await loadSkills()
         } else {
-            message.error(response.message || t('plugins.skills.installFailed'))
+            toast.error(response.message || t('plugins.skills.installFailed'))
         }
     } catch (err: any) {
         console.error('安装 Skill 失败:', err)
-        message.error(err.message || t('plugins.skills.installFailed'))
+        toast.error(err.message || t('plugins.skills.installFailed'))
     } finally {
         installing.value = false
     }
@@ -1074,29 +1078,32 @@ async function handleInstallSkill() {
 async function handleUninstallSkill(skillId: string) {
     try {
         // 确认卸载
-        await message.confirm(
-            t('plugins.skills.uninstallConfirm', { id: skillId }),
+        const confirmed = await popup.confirm(
             t('plugins.skills.uninstallTitle'),
-            t('common.ok'),
-            t('common.cancel'),
-            'warning',
+            t('plugins.skills.uninstallConfirm', { id: skillId }),
+            {
+                confirmText: t('common.ok'),
+                cancelText: t('common.cancel'),
+                type: 'warning',
+            },
         )
+        if (!confirmed) return
 
         uninstallingSkills.value.add(skillId)
 
         const response = await apiService.uninstallSkill(skillId)
 
         if (response.success) {
-            message.success(response.message || t('plugins.skills.uninstallSuccess'))
+            toast.success(response.message || t('plugins.skills.uninstallSuccess'))
             // 重新加载列表
             await loadSkills()
         } else {
-            message.error(response.message || t('plugins.skills.uninstallFailed'))
+            toast.error(response.message || t('plugins.skills.uninstallFailed'))
         }
     } catch (err: any) {
         if (err !== 'cancel' && err !== 'close') {
             console.error('卸载 Skill 失败:', err)
-            message.error(err.message || t('plugins.skills.uninstallFailed'))
+            toast.error(err.message || t('plugins.skills.uninstallFailed'))
         }
     } finally {
         uninstallingSkills.value.delete(skillId)
@@ -1181,7 +1188,7 @@ async function loadMarketSkills() {
  */
 function handleOpenDetailUrl(marketSkill: MarketSkillWithStatus) {
     if (!marketSkill.detailUrl) {
-        message.warning(t('plugins.skills.marketNoDetail'))
+        toast.warning(t('plugins.skills.marketNoDetail'))
         return
     }
     openInExternalBrowser(marketSkill.detailUrl)

@@ -97,12 +97,9 @@
                           判据与 ScrollContainer 内守卫同一份：sidebarItems 的 adminOnly。
                         -->
                         <div v-if="isCurrentTabAdminOnly() && !isAdmin()" class="admin-only-denied">
-                            <el-empty description="仅管理员可访问">
-                                <template #description>
-                                    <p class="admin-only-title">仅管理员可访问</p>
-                                    <p class="admin-only-desc">当前账号无管理员权限，请用管理员账号登录后查看。</p>
-                                </template>
-                            </el-empty>
+                            <ReEmpty text="仅管理员可访问">
+                                <p class="admin-only-desc">当前账号无管理员权限，请用管理员账号登录后查看。</p>
+                            </ReEmpty>
                         </div>
                         <div v-else class="channels-tab-host">
                             <ChannelManagementPage />
@@ -130,12 +127,9 @@
                           computed 会把首次求值结果永久缓存，权限后到就再也刷不对。
                         -->
                         <div v-if="isCurrentTabAdminOnly() && !isAdmin()" class="admin-only-denied">
-                            <el-empty description="仅管理员可访问">
-                                <template #description>
-                                    <p class="admin-only-title">仅管理员可访问</p>
-                                    <p class="admin-only-desc">当前账号无管理员权限，请用管理员账号登录后查看。</p>
-                                </template>
-                            </el-empty>
+                            <ReEmpty text="仅管理员可访问">
+                                <p class="admin-only-desc">当前账号无管理员权限，请用管理员账号登录后查看。</p>
+                            </ReEmpty>
                         </div>
                         <template v-else>
                         <template v-if="currentTabValue === 'general'">
@@ -348,6 +342,7 @@ const ChannelManagementPage = defineAsyncComponent({
 import ModelsPage from '../models/ModelsPage.vue'
 import CommunityPanel from './CommunityPanel.vue'
 import ScrollContainer from '../ui/ScrollContainer.vue'
+import ReEmpty from '../ui/ReEmpty.vue'
 // 菜单管理：与侧栏同源的清单 + 显示/隐藏开关（不嵌 sys_menu 的增删改）
 import MenuDisplaySettings from './MenuDisplaySettings.vue'
 // 图像库整页组件（与主页 /image-library 同一份实现，被「图像库」tab 复用）
@@ -1126,13 +1121,6 @@ onMounted(() => {
     align-items: center;
     justify-content: center;
     min-height: 320px;
-}
-
-.admin-only-title {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--el-text-color-primary, #303133);
 }
 
 .admin-only-desc {
