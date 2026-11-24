@@ -35,8 +35,10 @@
 | 后端 | `AI_API_TARGET=http://172.16.9.194:8787`（194 AI 控制台 webacc，pid 20636） |
 | 数据库 | `192.168.50.192:3307/monitordb`（Docker `monitor-mysql`） |
 | 浏览器 | Playwright + Microsoft Edge，复用登录态 storageState |
-| 探针 | `test/ai-console/gen-enhance/v2-seg.mjs`（`E2E_SEG` 选段），`test/` 整体 gitignore，不入库 |
-| 结果快照 | 运行时落 `temp/gen-enhance/out/result-<seg>.json`，本文逐条转录；该临时目录已在收尾清场删除，脚本保留可复跑再生 |
+| 探针 | 工作区 `D:\ch\project\test\ai-console\gen-enhance\v2-seg.mjs`（`E2E_SEG` 选段），`test/` 整体 gitignore，不入库 |
+| 结果快照 | 运行时落工作区 `D:\ch\project\temp\gen-enhance\out\result-<seg>.json`，本文逐条转录；该临时目录已在收尾清场删除，脚本保留可复跑再生 |
+
+（本报告位于前端仓根目录；上文 `test/`、`temp/` 均指工作区根 `D:\ch\project\` 下的目录，非本仓内同名目录。）
 
 **为什么用 19098**：共享 15689 vite 已被其它会话占用（base=`/system/`），不抢占他会话实例；19098 在 `port-watchdog` 白名单外，故只在单次取证窗口内起停、用完即杀（实测收尾后 `netstat` 已无 19098 监听）。pages/ai 的 `vite.config.ts` 在 vite 8 下不能被 wrapper 包裹（必炸），必须用真身配置 + `--strictPort`。
 
@@ -73,7 +75,7 @@ LINES=9953
 ### 2. 定向类型检查（vue-tsc 2.2.12 / typescript 5.9.3）
 
 ```text
-node vue-support-parent-starter/node_modules/.pnpm/vue-tsc@2.2.12_typescript@5.9.3/node_modules/vue-tsc/bin/vue-tsc.js -p temp/gen-enhance/tsconfig.json --noEmit
+node vue-support-parent-starter/node_modules/.pnpm/vue-tsc@2.2.12_typescript@5.9.3/node_modules/vue-tsc/bin/vue-tsc.js -p temp/gen-enhance/tsconfig.json --noEmit   # 命令在工作区根 D:\ch\project 下执行
 
 EXIT=2
 ERRCOUNT=1
