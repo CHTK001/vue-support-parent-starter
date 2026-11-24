@@ -362,6 +362,12 @@ export const deviceApi = {
     }>,
   /** 同步记录 / 推送队列概览计数 */
   syncRecordsSummary: () => http.get("/sync-records/summary").then(unwrap) as Promise<SyncRecordsSummary>,
+  /** 批量查询各凭据最近一条同步记录（凭据表「最近同步」列），返回 {credentialId: 记录} */
+  latestSyncRecords: (credentialIds: string[]) =>
+    http
+      .get("/sync-records/latest")
+      .query({ credentialIds: credentialIds.filter(Boolean).join(",") })
+      .then(unwrap) as Promise<Record<string, DeviceSyncRecord>>,
   /** 重试一条推送队列记录（重新写回厂商） */
   retrySyncOutbox: (id: string) =>
     http.post(`/sync-records/outbox/${id}/retry`).then(unwrap) as Promise<DeviceSyncOutbox>,

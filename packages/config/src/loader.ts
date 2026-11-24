@@ -250,20 +250,22 @@ export async function loadConfig(
     return inFlightConfig;
   }
   const run = (async () => {
-    // ① 加载 app.example.yaml（全局默认模板）
-    const examplePartial = await loadExampleYamlPartial({ baseUrl, timeout });
-
-    // ② 加载本地 app.yaml（应用级覆盖）
-    const appPartial = await loadAppYamlPartial({ appName, baseUrl, configUrl: options.configUrl, timeout });
-
-    // ③ 加载环境级 app.{env}.yaml（如 app.dev.yaml，覆盖 app.yaml）
-    //    只有应用确实提供了该文件才请求：可选文件靠 404 探测回退，会让每一页启动时
-    //    都在浏览器控制台留下一条网络错误（fetch 捕获不掉）
-    let envPartial: Partial<AppConfig> | undefined;
+    // ①~③ 三份本地配置互相独立（都不依赖对方的合并结果），并行拉取：
+    // 挂载前没有任何遮罩兜底，串行的 3 个 RTT 会全部计入首屏等待；
+    // 合并顺序仍严格按 example → app → env（见下方 sourceList），语义不变。
     const envName = getEnvName(env);
-    if (envName && hasEnvYaml(env, envName)) {
-      envPartial = await loadEnvYamlPartial({ appName, baseUrl, envName, timeout });
-    }
+    const [examplePartial, appPartial, envPartial] = await Promise.all([
+      // ① 加载 app.example.yaml（全局默认模板）
+      loadExampleYamlPartial({ baseUrl, timeout }),
+      // ② 加载本地 app.yaml（应用级覆盖）
+      loadAppYamlPartial({ appName, baseUrl, configUrl: options.configUrl, timeout }),
+      // ③ 加载环境级 app.{env}.yaml（如 app.dev.yaml，覆盖 app.yaml）
+      //    只有应用确实提供了该文件才请求：可选文件靠 404 探测回退，会让每一页启动时
+      //    都在浏览器控制台留下一条网络错误（fetch 捕获不掉）
+      envName && hasEnvYaml(env, envName)
+        ? loadEnvYamlPartial({ appName, baseUrl, envName, timeout })
+        : Promise.resolve<Partial<AppConfig> | undefined>(undefined),
+    ]);
 
     // 一次性提交：先重置为默认值（不通知），再把本地来源（example/app/env）链式合并成
     // 一个纯对象，用于计算远程配置地址（依赖合并后的 http.baseUrl / url.setting），

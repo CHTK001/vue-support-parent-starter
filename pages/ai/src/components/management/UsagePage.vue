@@ -578,35 +578,50 @@
       <article class="usage-panel usage-card">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
-            <h2 class="usage-panel__title">模型 Top5</h2>
+            <h2 class="usage-panel__title">模型 Top{{ board.modelTopLimit }}</h2>
           </div>
-          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="排行口径">
-            <button
-              v-for="t in board.boardTabs"
-              :key="t.key"
-              type="button"
-              role="tab"
-              class="usage-seg__btn"
-              :class="{ 'is-on': board.rankMetric === t.key }"
-              :aria-selected="board.rankMetric === t.key"
-              @click="board.rankMetric = t.key"
-            >{{ t.label.replace('按 ', '') }}</button>
+          <div class="usage-panel__ctrls">
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="榜单长度">
+              <button
+                v-for="n in board.MODEL_TOP_OPTIONS"
+                :key="n"
+                type="button"
+                role="tab"
+                class="usage-seg__btn"
+                :class="{ 'is-on': board.modelTopLimit === n }"
+                :aria-selected="board.modelTopLimit === n"
+                @click="board.modelTopLimit = n"
+              >{{ n }}</button>
+            </div>
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="排行口径">
+              <button
+                v-for="t in board.boardTabs"
+                :key="t.key"
+                type="button"
+                role="tab"
+                class="usage-seg__btn"
+                :class="{ 'is-on': board.rankMetric === t.key }"
+                :aria-selected="board.rankMetric === t.key"
+                @click="board.rankMetric = t.key"
+              >{{ t.label.replace('按 ', '') }}</button>
+            </div>
           </div>
         </header>
         <ol class="usage-ranks__list">
-          <li v-for="(r, i) in board.modelRankTop5" :key="r.name" class="usage-rank">
+          <li v-for="(r, i) in board.modelRankTop" :key="r.name" class="usage-rank">
             <span class="usage-rank__no" :class="`is-${i + 1}`">{{ i + 1 }}</span>
             <span
               class="usage-rank__name is-link"
-              :title="`${r.name}（点击查看该模型明细）`"
+              :title="`${r.name} · ${board.formatNumber(r.requests)} 次调用（点击查看该模型明细）`"
               @click="jumpToDetail(r.name)"
             >{{ r.name }}</span>
-            <span class="usage-rank__bar"><i :style="{ width: board.rankBarWidth(r, board.modelRankTop5) }" /></span>
+            <span class="usage-rank__bar"><i :style="{ width: board.rankBarWidth(r, board.modelRankTop) }" /></span>
             <span class="usage-rank__value">{{ board.rankValue(r) }}</span>
-            <span class="usage-rank__pct">{{ board.rankPct(r, board.modelRankTop5) }}</span>
+            <span class="usage-rank__calls">{{ board.formatNumber(r.requests) }}次</span>
+            <span class="usage-rank__pct">{{ r.sharePct == null ? '—' : `${r.sharePct}%` }}</span>
           </li>
         </ol>
-        <div v-if="board.modelRankTop5.length === 0" class="usage-ranks__empty">暂无模型用量</div>
+        <div v-if="board.modelRankTop.length === 0" class="usage-ranks__empty">暂无模型用量</div>
       </article>
 
       <article class="usage-panel usage-card">
@@ -1793,6 +1808,12 @@ function pctStyle(r: any) {
   text-overflow: ellipsis;
   min-width: 0;
 }
+.usage-panel__ctrls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 .usage-panel__tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .usage-panel__chart { min-width: 0; padding: 0 8px 6px; }
 .usage-panel__chart--tight { padding: 0 6px 4px; }
@@ -2019,6 +2040,14 @@ function pctStyle(r: any) {
 .usage-rank__pct {
   flex: 0 0 auto;
   min-width: 36px;
+  text-align: right;
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.usage-rank__calls {
+  flex: 0 0 auto;
+  min-width: 42px;
   text-align: right;
   font-size: 10px;
   color: var(--el-text-color-secondary);

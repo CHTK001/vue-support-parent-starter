@@ -6,8 +6,10 @@
  *   关键字 600ms 防抖后重连，避免逐键重建）；
  * - 缓冲上限 MAX_BUFFER = 1000，超出丢弃最旧；
  * - 原生 EventSource 断线自动重连；重连成功后弹出「已自动重连」提示；
- * - 暂停 = 主动 close，恢复 = 重建连接；恢复时提示暂停时长（期间日志未接收，存在空窗）；
- * - ERROR 提醒：新错误到达累计角标（点任意行查看后清零），可开提示音；
+ * - 暂停 = 主动 close，恢复 = 重建连接；恢复时提示暂停时长（期间日志未接收，存在空窗），
+ *   空窗可「补拉」：按暂停起点 + 当前过滤条件调 /v2/logger/events 单页补录，前插并打「补录」徽标；
+ * - ERROR 提醒：新错误到达累计角标（点任意行查看后清零），可开提示音（2s 节流，错误风暴不连续响）；
+ *   「仅看 ERROR」开关：开启锁定级别过滤为 ERROR（级别多选禁用），关闭恢复原选择；
  * - 点击行展开详情（thread / instance / mdc / stacktrace），支持复制与跳转链路。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -17,6 +19,7 @@ import {
   LOG_LEVELS,
   clearEvents,
   fetchApps,
+  fetchEvents,
   normLevel,
   openLogStream,
   type LoggerAppInfo,
@@ -33,6 +36,8 @@ const MAX_BUFFER = 1000;
 interface BufferItem {
   seq: number;
   event: LoggerEvent;
+  /** 空窗补录行：前插的暂停期间漏收日志，行首打「补录」徽标 */
+  backfill?: boolean;
 }
 
 const router = useRouter();
@@ -60,10 +65,24 @@ const newErrorCount = ref(0);
 /** 暂停空窗：暂停起点时间戳与待提示文案（恢复连接成功时消费） */
 let pausedAt = 0;
 let gapNotice = "";
+/** 空窗补拉：暂停过且尚未补录时显示「补拉空窗」按钮；backfilling 防重入 */
+const hasGap = ref(false);
+const backfilling = ref(false);
+/** 单页补拉上限（cursor 分页单页取这么多，超出部分不追） */
+const BACKFILL_LIMIT = 200;
+/** 仅看 ERROR：开启锁定级别过滤为 ERROR（级别多选禁用），关闭恢复原选择 */
+const errorOnly = ref(false);
+let prevLevels: string[] = [];
 
 let audioCtx: AudioContext | null = null;
+/** 提示音最小间隔：错误风暴时 2s 内不重复响 */
+const BEEP_INTERVAL_MS = 2000;
+let lastBeepAt = 0;
 /** 短促提示音（Web Audio 本地合成，无外部资源）；浏览器不支持时静默跳过 */
 function playBeep(): void {
+  const now = Date.now();
+  if (now - lastBeepAt < BEEP_INTERVAL_MS) return;
+  lastBeepAt = now;
   try {
     const scope = window as Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
     const Ctor = scope.AudioContext ?? scope.webkitAudioContext;
@@ -175,6 +194,7 @@ function togglePause(): void {
   if (paused.value) {
     pausedAt = Date.now();
     gapNotice = "";
+    hasGap.value = true;
     stopStream?.();
     stopStream = null;
     connected.value = false;
@@ -186,6 +206,57 @@ function togglePause(): void {
     startStream();
   }
 }
+
+/**
+ * 补拉空窗：按「暂停起点 → 当前时刻」+ 当前过滤条件，调 /v2/logger/events 单页补录漏收日志。
+ * 结果按 ts 升序前插到缓冲区头部，与已有日志按 ts+logger+message 去重，行首打「补录」徽标。
+ */
+async function backfillGap(): Promise<void> {
+  if (backfilling.value || pausedAt <= 0) return;
+  backfilling.value = true;
+  try {
+    const resp = await fetchEvents({
+      cursor: "",
+      limit: BACKFILL_LIMIT,
+      app: appFilter.value || undefined,
+      instance: instanceFilter.value || undefined,
+      level: levelFilter.value,
+      keyword: keyword.value.trim() || undefined,
+      startTs: pausedAt,
+      endTs: Date.now(),
+    });
+    const keyOf = (ev: LoggerEvent): string => `${ev.ts}|${ev.logger}|${ev.message}`;
+    const seen = new Set(buffer.value.map((it) => keyOf(it.event)));
+    const picked: BufferItem[] = [];
+    for (const ev of resp.items ?? []) {
+      const key = keyOf(ev);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      picked.push({ seq: ++seq, event: ev, backfill: true });
+    }
+    picked.sort((a, b) => Number(a.event.ts) - Number(b.event.ts));
+    buffer.value = [...picked, ...buffer.value];
+    if (buffer.value.length > MAX_BUFFER) {
+      buffer.value.splice(0, buffer.value.length - MAX_BUFFER);
+    }
+    hasGap.value = false;
+    ElMessage.success(`已补录空窗日志 ${picked.length} 条`);
+  } catch {
+    // 错误提示由 http 层统一弹出
+  } finally {
+    backfilling.value = false;
+  }
+}
+
+/** 仅看 ERROR：开启时记住原级别选择并锁定为 ERROR；关闭时恢复（走服务端过滤重建流） */
+watch(errorOnly, (on) => {
+  if (on) {
+    prevLevels = [...levelFilter.value];
+    levelFilter.value = ["ERROR"];
+  } else {
+    levelFilter.value = prevLevels;
+  }
+});
 
 function clearBuffer(): void {
   buffer.value = [];
@@ -276,6 +347,7 @@ onBeforeUnmount(() => {
           collapse-tags
           collapse-tags-tooltip
           clearable
+          :disabled="errorOnly"
           placeholder="全部级别"
           class="field-wide"
         >
@@ -299,6 +371,10 @@ onBeforeUnmount(() => {
         <el-input v-model="keyword" clearable placeholder="服务端过滤：消息 / logger" class="field-wide" />
       </div>
       <div class="toolbar-field toolbar-switch">
+        <el-switch v-model="errorOnly" />
+        <span class="field-label">仅看 ERROR</span>
+      </div>
+      <div class="toolbar-field toolbar-switch">
         <el-switch v-model="autoScroll" />
         <span class="field-label">自动滚动</span>
       </div>
@@ -318,6 +394,17 @@ onBeforeUnmount(() => {
         <span v-if="errorAlert && newErrorCount > 0" class="err-alert-chip" title="暂停/上次查看以来新到达的 ERROR 条数，点任意日志行后清零">
           新错误 {{ newErrorCount > 99 ? "99+" : newErrorCount }}
         </span>
+        <el-button
+          v-if="hasGap"
+          size="small"
+          type="primary"
+          plain
+          :loading="backfilling"
+          title="按暂停起点到当前时刻，单页补录暂停期间漏收的日志"
+          @click="backfillGap"
+        >
+          补拉空窗
+        </el-button>
         <el-button size="small" :type="paused ? 'primary' : 'warning'" plain @click="togglePause">
           {{ paused ? "恢复接收" : "暂停接收" }}
         </el-button>
@@ -340,6 +427,7 @@ onBeforeUnmount(() => {
           @click="toggleExpand(item.seq)"
         >
           <div class="log-line">
+            <span v-if="item.backfill" class="backfill-badge" title="暂停空窗补录">补录</span>
             <span class="log-ts">{{ formatTs(item.event.ts) }}</span>
             <LevelTag :level="item.event.level" />
             <span class="log-app">{{ item.event.app || "-" }}</span>

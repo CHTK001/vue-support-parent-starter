@@ -260,6 +260,8 @@ export interface ReidApi {
   listReidLibrary(params?: ReidLibraryParams): Promise<ReidLibraryItem[]>;
   /** 删除底库中的一条记录（元数据 + 两套特征向量一起删） */
   deleteReidLibrary(id: string, group?: string): Promise<void>;
+  /** 更新底库记录的档案字段（姓名/关联人脸名/经纬度），不重跑检测、不动向量；分组不可改 */
+  updateReidLibrary(id: string, metadata: Record<string, unknown>, group?: string): Promise<boolean>;
   /** 清空指定分组的底库记录，返回删除条数 */
   clearReidLibrary(group?: string): Promise<number>;
   /** 轨迹详情 */
@@ -522,6 +524,30 @@ export const reidApi: ReidApi = {
       method: "DELETE",
       params: { group: normalizeGroup(group) },
     });
+  },
+
+  /**
+   * 更新底库中的一条记录（姓名/关联人脸名/经纬度）。
+   *
+   * <p>对应后端 {@code PUT /reid/library/{id}}：只改档案字段，不重跑检测、
+   * 不动特征向量；分组不可改（向量按组存储）。</p>
+   *
+   * @param id       记录 ID（即 vectorId）
+   * @param metadata 档案字段
+   * @param group    所属分组
+   */
+  async updateReidLibrary(this: ApiContext, id: string, metadata: Record<string, unknown>, group?: string): Promise<boolean> {
+    // 后端返回的是 ReturnResult.ok("更新成功") / error("未找到该观测记录：…")
+    const res = await this._request(`/reid/library/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      data: metadata,
+      params: { group: normalizeGroup(group) },
+    });
+    const r = res as any;
+    if (r && typeof r === "object" && "code" in r) {
+      return r.code === "00000";
+    }
+    return true;
   },
 
   /**

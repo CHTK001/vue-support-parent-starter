@@ -1,9 +1,163 @@
 /* UpdateProvider 控制台共享页面样式（全局类名统一 up- 前缀，避免与组件库冲突） */
 
+/* 页面根：壳的 Main 内容区已带 padding，这里只做纵向排布，不再叠边距 */
 .up-page {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+/* ============================================================
+   指挥台（V1）布局：渐变缎带 + 指标条 + 过滤卡 + 数据卡
+   颜色 / 阴影 / 圆角 / 缓动一律取 koi 令牌；页面根不叠 padding，
+   间距只用 flex/grid gap —— 壳的 Main 内容区与内嵌组件自带留白。
+   ============================================================ */
+
+/* ---------- 顶部渐变缎带：标题 + 全局操作 ---------- */
+.up-ribbon {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 16px;
+  background: var(--brand-gradient);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-brand);
+}
+
+.up-ribbon-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
+}
+
+.up-ribbon-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-inverse);
+}
+
+.up-ribbon-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--brand-100);
+}
+
+.up-ribbon-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 缎带上的幽灵按钮：深一档品牌底 + 反白文字 */
+.up-ghost-btn {
+  background: var(--brand-600);
+  border-color: var(--brand-400);
+  color: var(--text-inverse);
+}
+
+.up-ghost-btn:hover,
+.up-ghost-btn:focus {
+  background: var(--brand-500);
+  border-color: var(--brand-300);
+  color: var(--text-inverse);
+}
+
+/* 缎带上的主操作：容器底 + 品牌字 */
+.up-solid-btn {
+  background: var(--bg-container);
+  border-color: var(--bg-container);
+  color: var(--brand-600);
+  font-weight: 600;
+}
+
+.up-solid-btn:hover,
+.up-solid-btn:focus {
+  background: var(--brand-50);
+  border-color: var(--brand-50);
+  color: var(--brand-600);
+}
+
+/* ---------- 指标条：可点（button.up-kpi）切快捷视图，静态则用 div ---------- */
+.up-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.up-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--brand-600);
+  border: 1px solid var(--brand-400);
+  border-radius: var(--radius-md);
+  color: var(--text-inverse);
+  transition:
+    background 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out),
+    transform 0.18s var(--ease-out);
+}
+
+button.up-kpi {
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.up-kpi:hover {
+  background: var(--brand-500);
+  transform: translateY(-1px);
+}
+
+.up-kpi.active {
+  background: var(--bg-container);
+  border-color: var(--brand-300);
+  color: var(--brand-600);
+  box-shadow: var(--shadow-md);
+}
+
+.up-kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.up-kpi-label {
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+/* ---------- 过滤条 / 数据卡：用组件自身间距变量，外层不叠 padding ---------- */
+/* 组件自身间距变量必须压过 EP 的 .el-card{--el-card-padding:20px}（同权重时先后顺序不可靠） */
+.el-card.up-filter-card {
+  --el-card-padding: 12px;
+}
+
+/* 过滤卡内部：概况行 + 过滤控件行，纵向 gap 排布（不叠 margin） */
+.up-filter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 数据卡：表格贴边（内边距由表格自身单元格与分页条提供，外层不再叠 20px） */
+.el-card.up-data-card {
+  --el-card-padding: 0;
+}
+
+.el-card.up-form-card {
+  --el-card-padding: 14px;
+}
+
+.up-data-card .el-card__body {
+  display: flex;
+  flex-direction: column;
 }
 
 .up-toolbar {
@@ -11,11 +165,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 12px;
 }
 
-.up-toolbar:last-child {
-  margin-bottom: 0;
+.up-toolbar .up-msg:last-child {
+  margin-left: auto;
 }
 
 .up-msg {
@@ -24,12 +177,64 @@
 }
 
 .up-msg.ok {
-  color: var(--el-color-success);
+  color: var(--status-success);
 }
 
 .up-msg.err,
 .up-err {
-  color: var(--el-color-danger);
+  color: var(--status-error);
+}
+
+/* ---------- 状态圆点 + 文案（替代 el-tag，运维扫读更省视线） ---------- */
+.up-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.up-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.st-ok {
+  background: var(--status-success);
+}
+
+.st-warn {
+  background: var(--status-warning);
+}
+
+.st-err {
+  background: var(--status-error);
+}
+
+.st-info {
+  background: var(--brand-400);
+}
+
+.st-off {
+  background: var(--pulse-offline);
+}
+
+/* 行悬停展开操作：默认隐藏，悬停 / 聚焦时浮现 */
+.up-row-actions {
+  opacity: 0;
+  transition: opacity 0.16s var(--ease-out);
+}
+
+.el-table__row:hover .up-row-actions,
+.up-row-actions:focus-within {
+  opacity: 1;
+}
+
+/* ---------- 数据卡底部分页 ---------- */
+.up-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 12px;
 }
 
 .up-sub {
@@ -63,7 +268,7 @@
 
 .up-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 4px 16px;
 }
 
@@ -109,8 +314,8 @@
 
 .up-logs,
 .up-json {
-  background: #0f172a;
-  color: #d7e2f0;
+  background: var(--bg-fill);
+  color: var(--text-primary);
   padding: 14px;
   border-radius: 10px;
   overflow: auto;
@@ -126,4 +331,15 @@
 
 .up-link:hover {
   text-decoration: underline;
+}
+
+/* 软件详情弹窗：包明细区块（同名多包时逐包列出版本/状态/文件/SHA-256） */
+.up-detail-packages {
+  margin-top: 12px;
+}
+
+.up-detail-subtitle {
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
 }

@@ -49,6 +49,84 @@ export function jobCancellable(state?: string): boolean {
   return state === "QUEUED" || state === "RUNNING";
 }
 
+/** 软件状态 → 中文文案（未识别状态原样显示，空值 '-'） */
+export function statusText(status?: string): string {
+  switch (status) {
+    case "NEW_VERSION_AVAILABLE":
+      return "有新版本";
+    case "DOWNLOAD_FAILED":
+      return "下载失败";
+    case "CHECK_FAILED":
+      return "检查失败";
+    case "NEEDS_MANUAL":
+      return "需人工";
+    case "UP_TO_DATE":
+      return "已最新";
+    case "UPDATED":
+      return "已更新";
+    case "INSTALLED":
+      return "已安装";
+    case "SKIPPED_DRY_RUN":
+      return "演练跳过";
+    default:
+      return status || "-";
+  }
+}
+
+/** 软件状态 → 状态圆点类名（配色定义在 styles/common.css 的 koi 令牌段） */
+export function statusDot(status?: string): string {
+  switch (status) {
+    case "UP_TO_DATE":
+    case "UPDATED":
+      return "st-ok";
+    case "NEW_VERSION_AVAILABLE":
+    case "NEEDS_MANUAL":
+      return "st-warn";
+    case "CHECK_FAILED":
+    case "DOWNLOAD_FAILED":
+      return "st-err";
+    case "INSTALLED":
+    case "SKIPPED_DRY_RUN":
+      return "st-info";
+    default:
+      return "st-off";
+  }
+}
+
+/** 任务状态 → 中文文案 */
+export function jobStateText(state?: string): string {
+  switch (state) {
+    case "QUEUED":
+      return "排队中";
+    case "RUNNING":
+      return "运行中";
+    case "DONE":
+      return "已完成";
+    case "FAILED":
+      return "失败";
+    case "CANCELLED":
+      return "已取消";
+    default:
+      return state || "-";
+  }
+}
+
+/** 任务状态 → 状态圆点类名 */
+export function jobStateDot(state?: string): string {
+  switch (state) {
+    case "RUNNING":
+      return "st-info";
+    case "DONE":
+      return "st-ok";
+    case "FAILED":
+      return "st-err";
+    case "CANCELLED":
+      return "st-warn";
+    default:
+      return "st-off";
+  }
+}
+
 /** ISO 时间 → 本地展示（YYYY-MM-DD HH:mm:ss），空值返回 '-' */
 export function fmtTime(iso?: string): string {
   if (!iso) return "-";

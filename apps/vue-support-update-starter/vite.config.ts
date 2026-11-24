@@ -24,6 +24,14 @@ export default createVite({
     port: 8790,
     strictPort: true,
     host: "0.0.0.0",
+    /**
+     * 启动预热：dev server 起动即爬取入口模块图并预转换（含路由懒加载的视图），
+     * 把「首次访问付全量 transform」挪到「server 启动时付」。本应用模块图大头是
+     * koi 壳（theme 布局族 + @repo/ui 组件库 + core），冷启动首访可省数秒。
+     */
+    warmup: {
+      clientFiles: ["src/main.ts", "src/views/*.vue"],
+    },
     proxy: {
       "/api": {
         target: updateApiTarget,

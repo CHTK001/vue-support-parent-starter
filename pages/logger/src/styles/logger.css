@@ -442,6 +442,27 @@ body.logger-standalone {
   font-weight: 700;
 }
 
+/* 错误数 > 0 可点下钻（预置 level=ERROR 跳检索页） */
+.error-count.is-clickable {
+  cursor: pointer;
+}
+
+.error-count.is-clickable:hover {
+  text-decoration: underline;
+}
+
+/* 30s 可选自动刷新开关 */
+.apps-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.refresh-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* ========== 统计概览 ========== */
 .stats-toolbar {
   display: flex;
@@ -757,6 +778,19 @@ body.logger-standalone {
   color: var(--text-muted);
 }
 
+/* 快捷项激活态：点中的时间范围高亮；手动改时间 / 重置后自动取消 */
+.search-quickbar .quick-item--active {
+  background: var(--brand-50);
+  font-weight: 700;
+}
+
+/* 检索关键字命中高亮：纯文本切片渲染（不用 v-html），仅上底色不改文字颜色，明暗主题通用 */
+.hl-mark {
+  background: color-mix(in srgb, var(--log-level-warn) 26%, transparent);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 /* ========== 增强：Console ERROR 提醒 / 空窗提示 ========== */
 .err-alert-chip {
   display: inline-flex;
@@ -775,6 +809,21 @@ body.logger-standalone {
 
 .footer-gap-hint {
   color: var(--log-level-warn);
+}
+
+/* 空窗补录行徽标：品牌色胶囊，与 ERROR 角标区分 */
+.backfill-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brand-500);
+  background: var(--brand-50);
+  border: 1px solid color-mix(in srgb, var(--brand-500) 30%, transparent);
 }
 
 /* ========== 增强：Stats Y 轴刻度 / 悬浮取值 / 下钻行 ========== */

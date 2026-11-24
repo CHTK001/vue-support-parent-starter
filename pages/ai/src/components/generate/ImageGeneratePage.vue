@@ -124,8 +124,8 @@
               v-model="keyword"
               class="wg-search-input"
               type="search"
-              placeholder="搜索提示词、描述..."
-              aria-label="搜索提示词、描述"
+              placeholder="搜索提示词、模型、任务号、种子…"
+              aria-label="搜索提示词、模型、任务号、种子"
             />
           </label>
 
@@ -289,15 +289,15 @@
               <WgIcon :d="ICONS.trash" />
               <span>删除选中{{ selectedIds.size ? ' ' + selectedIds.size : '' }}</span>
             </button>
-            <!-- 批量下载：逐张走既有的鉴权下载通道，文件名带提示词与序号，落地即可辨认 -->
+            <!-- 批量下载：勾选记录合并打包为一个 ZIP（按任务分目录），打包中禁用防重复 -->
             <button
               type="button"
               class="wg-chip"
-              :disabled="!selectedIds.size"
+              :disabled="!selectedIds.size || selectZipBusy"
               @click="downloadSelected()"
             >
-              <WgIcon :d="ICONS.download" />
-              <span>下载选中{{ selectedIds.size ? ' ' + selectedIds.size : '' }}</span>
+              <WgIcon :d="ICONS.zip" />
+              <span>{{ selectZipBusy ? '打包中…' : '下载选中' + (selectedIds.size ? ' ' + selectedIds.size : '') }}</span>
             </button>
             <!-- 批量收藏：与单张收藏共用同一本地集合，已收藏的自动跳过 -->
             <button
@@ -1365,14 +1365,32 @@
               <div v-else class="wg-card-media">
                 <div
                   class="wg-void"
-                  :class="row.task.status === 'CANCELED' ? 'is-canceled' : 'is-failed'"
+                  :class="{
+                    'is-canceled': row.task.status === 'CANCELED',
+                    'is-failed': row.task.status !== 'CANCELED',
+                    'is-reason-open': expandedVoidIds.has(row.task.taskId),
+                  }"
                   :style="{ aspectRatio: aspectOf(row.task.size), width: placeholderWidth(row) }"
                 >
                   <span class="wg-void-icon">
                     <WgIcon :d="row.task.type === 'video' ? ICONS.video : ICONS.image" />
                   </span>
                   <span class="wg-void-label">{{ voidLabel(row.task) }}</span>
-                  <span class="wg-void-err">{{ voidReason(row.task) }}</span>
+                  <span
+                    class="wg-void-err"
+                    :class="{ 'is-expanded': expandedVoidIds.has(row.task.taskId) }"
+                    :title="voidReason(row.task)"
+                    >{{ voidReason(row.task) }}</span
+                  >
+                  <!-- 原因过长时展开看全文：后端原因可能含上游原文，3 行截断会看不全 -->
+                  <button
+                    v-if="(voidReason(row.task) || '').length > 60"
+                    type="button"
+                    class="wg-void-more"
+                    @click.stop="toggleVoidReason(row.task.taskId)"
+                  >
+                    {{ expandedVoidIds.has(row.task.taskId) ? '收起' : '展开原因' }}
+                  </button>
                 </div>
               </div>
 
@@ -1586,6 +1604,9 @@
                   <span class="wg-menu-text">
                     <span class="wg-menu-name">{{ modelLabel(opt.model) }}</span>
                     <span class="wg-menu-desc">{{ opt.providerName }}</span>
+                    <span v-if="capabilityTags(opt.config).length" class="wg-menu-caps">
+                      <span v-for="tag in capabilityTags(opt.config)" :key="tag" class="wg-menu-cap">{{ tag }}</span>
+                    </span>
                   </span>
                   <WgIcon v-if="model === opt.model" :d="ICONS.check" class="wg-menu-check" />
                 </button>
@@ -2026,7 +2047,7 @@ import { computed, h, nextTick, onActivated, onMounted, onUnmounted, reactive, r
 import { useRouter } from 'vue-router'
 import { apiService } from '../../services/ApiService'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
-import type { GenerateModel, GenerateTask, GenerateTaskStatus } from '../../services/modules/generate.api'
+import type { GenerateModel, GenerateModelConfig, GenerateTask, GenerateTaskStatus } from '../../services/modules/generate.api'
 import { isInlineMedia, resolveReferenceImage } from '../../services/modules/generate.api'
 import { createAuthImageLoader, downloadAuthenticatedFile } from '../../utils/authImage'
 import { hydrateInputHistory, rememberInput } from '../../utils/inputHistory'
@@ -2667,6 +2688,51 @@ const modelMenuOptions = computed(() => {
   )
 })
 
+/**
+ * 模型能力速览：把 config 里真实声明的能力压成短标签，供菜单行展示。
+ *
+ * <p>数据只取后端下发的 {@link GenerateModelConfig}，不推断：
+ * 参考图（referenceImage）、负向提示词（negativePrompt）、种子（seed）、
+ * 多张（maxCount&gt;1）、分辨率档数（sizes）、视频时长档数（durations）、
+ * 风格（styles/style）。没有任何一项声明时返回空数组，菜单行不显示该行。</p>
+ *
+ * @param cfg 模型级生成参数
+ * @return 能力短标签（最多 4 个，按信息密度优先级排序）
+ */
+const capabilityTags = (cfg: GenerateModelConfig | undefined): string[] => {
+  if (!cfg) {
+    return []
+  }
+  const tags: string[] = []
+  if (cfg.referenceImage) {
+    tags.push('参考图')
+  }
+  if (cfg.negativePrompt) {
+    tags.push('负向词')
+  }
+  if (cfg.seed) {
+    tags.push('种子')
+  }
+  if ((cfg.maxCount ?? 0) > 1) {
+    tags.push(`≤${cfg.maxCount}张`)
+  }
+  if (cfg.stepsMax != null) {
+    tags.push('步数')
+  }
+  const sizeCount = cfg.sizes?.length ?? 0
+  if (sizeCount > 0) {
+    tags.push(`${sizeCount}档尺寸`)
+  }
+  const durationCount = cfg.durations?.length ?? 0
+  if (durationCount > 0) {
+    tags.push(`${durationCount}档时长`)
+  }
+  if (cfg.style !== false && (cfg.styles?.length ?? 0) > 0) {
+    tags.push(`${cfg.styles!.length}种风格`)
+  }
+  return tags.slice(0, 4)
+}
+
 const currentConfig = computed(() => currentModels.value.find((item) => item.model === model.value)?.config)
 const sizes = computed(() => currentConfig.value?.sizes ?? [])
 const maxCount = computed(() => Math.max(1, currentConfig.value?.maxCount ?? 1))
@@ -3194,10 +3260,30 @@ const visibleTasks = computed(() => {
   }
   const kw = keyword.value.trim().toLowerCase()
   if (kw) {
-    list = list.filter(
-      (task) =>
-        (task.prompt ?? '').toLowerCase().includes(kw) || (task.model ?? '').toLowerCase().includes(kw),
-    )
+    // 命中维度：提示词、负向提示词、模型、供应商别名、任务号、种子。
+    // 任务号/种子支持「翻到某条记录后按号回查」，供应商支持按渠道名圈定一批记录。
+    list = list.filter((task) => {
+      const haystack = [
+        task.prompt,
+        task.finalPrompt,
+        task.negativePrompt,
+        task.model,
+        task.taskId,
+        task.seed == null ? '' : String(task.seed),
+      ]
+        .filter(Boolean)
+        .join('\n')
+        .toLowerCase()
+      if (haystack.includes(kw)) {
+        return true
+      }
+      // 供应商名不在任务行上，按模型回查目录（同一模型可能有多条供应商记录，任一命中即可）
+      return models.value.some(
+        (m) =>
+          m.model === task.model &&
+          `${m.providerName ?? ''} ${m.alias ?? ''}`.toLowerCase().includes(kw),
+      )
+    })
   }
   if (sortOrder.value === 'oldest') {
     list.reverse()
@@ -3736,6 +3822,17 @@ const voidReason = (task: GenerateTask) => {
     return task.errorMessage
   }
   return task.status === 'CANCELED' ? '已手动停止' : '本次没有产出任何内容'
+}
+
+/** 失败原因展开/收起状态：按任务号记账，翻页/刷新后重置 */
+const expandedVoidIds = reactive(new Set<string>())
+
+const toggleVoidReason = (taskId: string) => {
+  if (expandedVoidIds.has(taskId)) {
+    expandedVoidIds.delete(taskId)
+  } else {
+    expandedVoidIds.add(taskId)
+  }
 }
 
 /**
@@ -4773,21 +4870,83 @@ const selecting = ref(false)
 /** 选择模式下已勾选的任务号 */
 const selectedIds = ref(new Set<string>())
 
-/** 批量下载选中记录的全部结果：逐张走既有鉴权下载通道，序号连续编排 */
-const downloadSelected = () => {
+/** 批量 ZIP 打包中（复用单任务打包的 busy 语义，双入口互斥） */
+const selectZipBusy = ref(false)
+
+/**
+ * 批量下载选中记录的全部结果：按任务分目录合并打包为一个 ZIP。
+ *
+ * <p>逐张触发浏览器下载在多数浏览器会被批量拦截，且落地文件散乱；
+ * 改为复用 {@link fetchMediaBlob} + {@link buildZipBlob} 打包成单 ZIP，
+ * 每个任务一个目录（提示词前缀为目录名，内部序号连续编排）。文件名与
+ * 单任务打包同一族，落地即可辨认来自哪条记录。</p>
+ */
+const downloadSelected = async () => {
   const picked = rows.value.filter((row) => selectedIds.value.has(row.id))
-  let seq = 0
-  for (const row of picked) {
-    for (const item of row.items) {
-      if (mediaFailed(item.url)) {
-        continue
-      }
-      download(item.url, row.task.type, row.task, seq)
-      seq += 1
-    }
+  const valid = picked.filter((row) => row.items.some((item) => !mediaFailed(item.url)))
+  if (!valid.length) {
+    message.info('勾选的记录没有可下载的文件')
+    return
   }
-  if (seq > 0) {
-    message.success(`已开始下载 ${seq} 个文件`)
+  if (selectZipBusy.value || zipBusyId.value) {
+    return
+  }
+  selectZipBusy.value = true
+  try {
+    const entries: Array<{ name: string; data: Uint8Array<ArrayBuffer> }> = []
+    let fileCount = 0
+    for (const row of valid) {
+      // 目录名 = 提示词前缀 + 任务号后 6 位（同提示词的多条记录不会撞目录），
+      // 路径非法字符一并洗掉，与单任务 ZIP 同一族
+      const dirBase = promptName(row.task.prompt, 30, 'generate').replace(/[\\/:*?"<>|\s]+/g, '_')
+      const dir = `${dirBase}_${row.task.taskId.slice(-6)}`
+      for (const item of row.items) {
+        if (mediaFailed(item.url)) {
+          continue
+        }
+        try {
+          const blob = await fetchMediaBlob(item.url)
+          fileCount += 1
+          entries.push({
+            name: `${dir}/${String(fileCount).padStart(3, '0')}${extOfBlob(blob, row.task.type)}`,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          })
+        } catch (error) {
+          // 单张失败不中断整包：跳过并计数，打包完提示
+          void error
+        }
+      }
+    }
+    if (!entries.length) {
+      message.error('选中的文件都下载失败，请稍后再试')
+      return
+    }
+    const zip = buildZipBlob(entries)
+    const objectUrl = URL.createObjectURL(zip)
+    try {
+      const a = document.createElement('a')
+      a.href = objectUrl
+      a.download = `generate-selected-${Date.now()}.zip`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } finally {
+      URL.revokeObjectURL(objectUrl)
+    }
+    const expected = valid.reduce(
+      (n, row) => n + row.items.filter((item) => !mediaFailed(item.url)).length,
+      0,
+    )
+    const skipped = expected - entries.length
+    if (skipped > 0) {
+      message.warning(`已打包 ${entries.length} 个文件，${skipped} 个文件下载失败已跳过`)
+    } else {
+      message.success(`已打包 ${entries.length} 个文件`)
+    }
+  } catch (error) {
+    message.error(`打包下载失败：${(error as Error)?.message || '未知错误'}`)
+  } finally {
+    selectZipBusy.value = false
   }
 }
 
@@ -6529,6 +6688,30 @@ onUnmounted(() => {
   line-height: 16px;
 }
 
+/* 模型能力速览：紧跟供应商名下一行的小徽标。数据只取模型 config 的真实声明，
+   没有声明能力的模型不渲染这一行（v-if 控制），不留空行。 */
+.wg-menu-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.wg-menu-cap {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent);
+  border-radius: var(--r-pill, 999px);
+  color: var(--color-text-gray);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.wg-menu-item.is-active .wg-menu-cap {
+  border-color: color-mix(in srgb, var(--color-primary) 34%, transparent);
+  color: var(--color-primary);
+}
+
 .wg-menu-check {
   flex: 0 0 auto;
   width: 14px;
@@ -8196,6 +8379,14 @@ onUnmounted(() => {
   opacity: 0.72;
 }
 
+/* 展开原因：解除 aspect-ratio 定高与 overflow 裁切，让全文可见（
+   容器宽度仍按 placeholderWidth，避免整卡变宽破坏栅格） */
+.wg-void.is-reason-open {
+  aspect-ratio: auto !important;
+  overflow: visible;
+  min-height: 150px;
+}
+
 .wg-void-icon .wg-svg {
   width: 30px;
   height: 30px;
@@ -8226,6 +8417,32 @@ onUnmounted(() => {
 
 .wg-void.is-failed .wg-void-err {
   color: color-mix(in srgb, var(--el-color-danger) 88%, var(--el-text-color-regular));
+}
+
+/* 展开态：解除 3 行截断，让用户读全原因（上游原文可能很长） */
+.wg-void-err.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+
+/* 「展开原因 / 收起」：只在原因可能被截断时出现，弱化为文字链 */
+.wg-void-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wg-void-more:hover {
+  opacity: 0.78;
 }
 
 /* 骨架屏 */

@@ -149,6 +149,48 @@ export function msgBoxAlert(
 }
 
 /* ============================================================
+ * 确认弹窗布尔语义（B1 收口的统一入口，见 规则.md / 验收报告 B1）
+ * ============================================================ */
+
+/**
+ * 等待一次确认，拿到布尔结果。
+ *
+ * <p><b>为什么需要它</b>：{@link msgBox}（即 {@code message.confirm}）在用户点
+ * 「取消」时走的是 {@code .catch(() => reject(false))} —— 也就是<b>抛异常</b>而不是
+ * 返回 {@code false}。这带来两个真实后果：</p>
+ *
+ * <ol>
+ *   <li>写成 {@code await message.confirm(...)} 且外面没有 try/catch 时，「取消」
+ *       会产生一个<b>未捕获的 Promise rejection</b>。删除类操作里它是每次取消都往
+ *       控制台刷一条红字；一旦全局挂了 {@code unhandledrejection} 上报，用户刚点
+ *       「取消」就收到一个「系统繁忙」提示 —— 明明是他自己取消的。</li>
+ *   <li>更隐蔽的写法 {@code if (await message.confirm(...))}：取消时直接抛穿，
+ *       后面的语句不执行，看起来「恰好是对的」，于是没人发现这个函数其实靠抛异常
+ *       来表达「不」，下一个改它的人很容易把 catch 补成「吞掉所有异常」，把真正的
+ *       删除失败也一起吞掉。</li>
+ * </ol>
+ *
+ * <p>本函数把语义摆正：<b>确认返回 true，取消返回 false，永不抛出</b>。
+ * 确认框本身的失败（弹不出来等）也算 false —— 拿不到用户的明确同意就不该继续
+ * 执行破坏性操作。</p>
+ *
+ * @param confirmFn 确认框函数，签名需与 `message.confirm` / `ElMessageBox.confirm` 兼容
+ * @param args      透传给确认框的参数
+ * @returns 用户确认返回 true；取消、关闭、或确认框自身抛错一律返回 false
+ */
+export async function confirmThen<T extends unknown[]>(
+  confirmFn: (...args: T) => Promise<unknown>,
+  ...args: T
+): Promise<boolean> {
+  try {
+    await confirmFn(...args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ============================================================
  * 对象风格 API（推荐）
  * import { message } from "@repo/core";
  * message.success("xxx");

@@ -179,8 +179,10 @@ import ReSkeleton from '@repo/ui/re-skeleton'
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re-table'
 import type { PrinterConfig } from '../types/template'
 import { templateApi } from '../api/templateApi'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { errorText, isCancelled } from '../../shared/errorText'
+import { ElMessage } from 'element-plus'
+import { message } from '@repo/core'
+import { errorText } from '../../shared/errorText'
+import { confirmThen } from '../../shared/confirmThen'
 
 // --------------------------- 主上的 (& 由调用的脚决定页面样式) ---------------------------
 const props = defineProps<{
@@ -308,15 +310,16 @@ async function onSetDefault(name: string): Promise<void> {
 
 /** 删除 */
 async function onRemove(name: string): Promise<void> {
+  // 确认框统一入口：取消返回 false，不再靠 reject 区分取消与失败
+  if (!(await confirmThen(message.confirm, `确定删除打印机「${name}」？`, '删除'))) return
   saving.value = true
   try {
-    await ElMessageBox.confirm(`确定删除打印机「${name}」？`, '删除', { type: 'warning' })
     await templateApi.removePrinter(name)
     await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
     tableRef.value?.reload()
     ElMessage.success('删除成功')
   } catch (err) {
-    if (!isCancelled(err)) ElMessage.error(errorText(err))
+    ElMessage.error(errorText(err))
   } finally {
     saving.value = false
   }

@@ -30,6 +30,7 @@ import ReTab from '@repo/ui/re-tab'
 import type { ReTabItem } from '@repo/ui/components/ReTab/types'
 import {
   getCertPage,
+  getCertStats,
   getAccountPage,
   deleteCert,
   renewCert,
@@ -41,6 +42,7 @@ import {
   serverLabel,
   type AcmeCertificate,
   type AcmeAccount,
+  type AcmeCertStats,
 } from '../../api/acmeApi'
 import ApplyCertDialog, { type AcmeHostPrefill } from './components/ApplyCertDialog.vue'
 import AccountDialog from './components/AccountDialog.vue'
@@ -87,6 +89,8 @@ const certRows = ref<AcmeCertificate[]>([])
 /** 服务器侧证书总数（用于判断是否被上界截断） */
 const certTotal = ref(0)
 const certLoading = ref(false)
+/** 证书统计（后端 /cert/stats，随列表一并刷新；失败静默） */
+const stats = ref<AcmeCertStats | null>(null)
 
 /** 账户后端原样行 */
 const accountRows = ref<AcmeAccount[]>([])
@@ -236,8 +240,10 @@ function rawOf(view: CertView): AcmeCertificate | null {
  * 都需要全量才能算对。上界 {@link CERT_MAX_PAGES} 显式存在，且在 {@link truncated}
  * 为真时页面会告知用户，不会安静地只显示一部分。</p>
  */
-async function loadCerts(): Promise<void> {
-  certLoading.value = true
+async function loadCerts(silent = false): Promise<void> {
+  // 静默轮询不置 loading（避免表格每 10s 闪一次加载态），失败也保留旧数据
+  if (!silent) certLoading.value = true
+  void loadStats()
   try {
     const all: AcmeCertificate[] = []
     let total = 0
@@ -251,11 +257,13 @@ async function loadCerts(): Promise<void> {
     certRows.value = all
     certTotal.value = total
   } catch (e) {
-    message.error(`证书列表加载失败：${String((e as Error)?.message ?? e)}`)
-    certRows.value = []
-    certTotal.value = 0
+    if (!silent) {
+      message.error(`证书列表加载失败：${String((e as Error)?.message ?? e)}`)
+      certRows.value = []
+      certTotal.value = 0
+    }
   } finally {
-    certLoading.value = false
+    if (!silent) certLoading.value = false
   }
 }
 
@@ -500,6 +508,50 @@ function onMoreCommand(command: string, view: CertView): void {
   else if (command === 'delete') void confirmDelete(view)
 }
 
+// ==================== 统计与自动刷新 ====================
+
+/**
+ * 取回证书统计（后端 /cert/stats）。
+ *
+ * <p>失败静默：统计只影响总览徽标，不该打断列表本身。</p>
+ */
+async function loadStats(): Promise<void> {
+  try {
+    stats.value = await getCertStats()
+  } catch {
+    stats.value = null
+  }
+}
+
+/**
+ * 统计徽标（后端口径）。
+ *
+ * <p>pendingCount 是「待处理 + 验证中」的合计，expiredCount 只统计仍标为有效
+ * 但已过期的证书 —— 与单状态筛选值不是一一对应，因此徽标只做总览展示、
+ * 不反填筛选，避免把用户带进「点了数字却筛出另一批」的歧义。</p>
+ */
+const statChips = computed(() => {
+  const s = stats.value
+  if (!s || !s.certCount) return []
+  return [
+    { label: '有效', count: Number(s.validCount ?? 0), tone: 'ok' },
+    { label: '待处理/验证中', count: Number(s.pendingCount ?? 0), tone: 'soon' },
+    { label: '30 天内到期', count: Number(s.expiringCount ?? 0), tone: 'soon' },
+    { label: '已过期', count: Number(s.expiredCount ?? 0), tone: 'expired' },
+    { label: '已吊销', count: Number(s.revokedCount ?? 0), tone: 'unknown' },
+    { label: '失败', count: Number(s.failedCount ?? 0), tone: 'expired' },
+  ]
+})
+
+/** 是否存在未完成签发的证书（待处理 / 验证中） */
+const hasInProgress = computed(() =>
+  allViews.value.some(v => v.statusCode === 'pending' || v.statusCode === 'validating'),
+)
+
+/** 自动刷新间隔：签发是后台异步的，列表要自己走起来才能看到状态推进 */
+const AUTO_REFRESH_MS = 10_000
+let autoTimer: ReturnType<typeof setInterval> | null = null
+
 // ==================== 生命周期 ====================
 
 /** 账户表列（账户段是简单表格，不需分页） */
@@ -543,11 +595,19 @@ onMounted(async () => {
   clock = setInterval(() => {
     now.value = new Date()
   }, 30_000)
+
+  // 存在未完成签发的证书时自动推进列表（静默刷新，统计随列表一并更新）
+  autoTimer = setInterval(() => {
+    if (document.hidden) return
+    if (hasInProgress.value && !certLoading.value) void loadCerts(true)
+  }, AUTO_REFRESH_MS)
 })
 
 onUnmounted(() => {
   if (clock) clearInterval(clock)
   clock = null
+  if (autoTimer) clearInterval(autoTimer)
+  autoTimer = null
 })
 </script>
 
@@ -597,6 +657,19 @@ onUnmounted(() => {
 
     <!-- ==================== 节奏：有效期时间轴 ==================== -->
     <template #rhythm>
+      <!-- 总览徽标：哪几张快到期一眼可见（后端 /stats 口径，非筛选入口） -->
+      <div v-if="statChips.length" class="stats-row">
+        <span
+          v-for="c in statChips"
+          :key="c.label"
+          class="stat-chip"
+          :class="['is-' + c.tone, { 'is-zero': !c.count }]"
+        >
+          <b class="stat-chip__num">{{ c.count }}</b>
+          <span class="stat-chip__label">{{ c.label }}</span>
+        </span>
+      </div>
+
       <div class="runway">
         <ReCanvasBand
           :items="bandItems"
@@ -755,7 +828,7 @@ onUnmounted(() => {
     @view-cert="openDetailById"
   />
   <AccountDialog v-model="accountDialogVisible" :account="currentAccount" @success="handleAccountSuccess" />
-  <CertDetailDialog v-model="detailVisible" :cert-id="currentCertId" />
+  <CertDetailDialog v-model="detailVisible" :cert-id="currentCertId" @refresh="() => void loadCerts(true)" />
   <DownloadDialog v-model="downloadVisible" :cert="currentCert" />
 </template>
 
@@ -786,6 +859,58 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--el-color-warning) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--el-color-warning) 30%, transparent);
   border-radius: var(--el-radius-sm, 6px);
+}
+
+/* ===== 总览徽标（后端 /cert/stats 口径） ===== */
+.stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--el-radius-sm, 6px);
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.stat-chip__num {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+}
+
+.stat-chip__label {
+  white-space: nowrap;
+}
+
+/* 数量为 0 的项退成弱化态，让非零项一眼可辨 */
+.stat-chip.is-zero {
+  opacity: 0.55;
+}
+
+.stat-chip.is-ok .stat-chip__num {
+  color: var(--el-color-success);
+}
+
+.stat-chip.is-soon .stat-chip__num {
+  color: var(--el-color-warning);
+}
+
+.stat-chip.is-expired .stat-chip__num {
+  color: var(--el-color-danger);
+}
+
+.stat-chip.is-unknown .stat-chip__num {
+  color: var(--el-text-color-secondary);
 }
 
 /* 时间轴外层限高并滚动：证书多时条会分很多道，不让页面被拉长 */

@@ -32,11 +32,18 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - 后端 ai-starter 只是 `FreeChatClient` 消费方，前端不得依赖 ai 侧的渠道实现细节。
 - 模型数量、开关、连接等展示口径必须与「已开启渠道 × 已开启模型」一致，不得用前端兜底掩盖后端数据问题。
 
+## 样式与主题口径（koi 设计令牌，2026-11-24 用户定版）
+
+- 页面/组件样式中的颜色、阴影、圆角、缓动等**一律引用系统 vue 体系的 koi 变量**；禁止在业务样式里硬编码 hex/rgb 色值或自造局部颜色变量。
+- 令牌唯一来源：`packages/theme/src/styles/tokens.css`——`--brand-*`（品牌）、`--bg-*`/`--border-*`/`--text-*`（中性）、`--status-*`/`--pulse-*`（状态）、`--sev-p*`（告警级别）、`--metric-*`（指标）、`--proto-*`（协议）、`--shadow-*`/`--radius-*`/`--focus-ring`/`--ease-out` 等；Element Plus 组件变量使用 koi 主题映射后的 `--el-*`（`packages/theme/src/themes/koi/styles/`）。
+- 需要新令牌时先进 tokens.css 的 koi 体系再在页面引用，不要页面私设；主题相关改动须在明暗两套主题下都验证。
+- **嵌入组件不再外加边距（2026-11-24 用户定版）**：Re* / Element Plus 等组件自带内边距与留白（如 el-card 的 body padding、ReTable 的容器留白、el-form 的项间距），把组件嵌入页面/卡片/区块时，**不要在外层容器再叠一层 padding/margin 把它包起来**——双重边距是布局发虚、对不齐的常见根因。调整间距只在布局层用 flex/grid `gap` 排布，或用组件自身暴露的间距变量；禁止「组件自带边距 + 包裹 div 再加边距」的写法。
+
 ## 交付闸门
 
 `pnpm build` / 类型检查通过；改动页面的关键控件必须真点验证（含删除类：点到确认框后取消）；写入类操作验证后必须还原数据。
 
-- **定向类型检查跑法**：node 直跑 `node_modules/.pnpm/vue-tsc@*/node_modules/vue-tsc/bin/vue-tsc.js -p <包级tsconfig> --noEmit`；tsconfig 放工作区 `temp/`（include 触碰文件 + `pages/ai/src/types/**/*.d.ts`，extends `pages/ai/tsconfig.json`），勿跑 pages/ai 全量（3GB 内存红线）。`pnpm --dir <app> exec vue-tsc` 会误报 Command not found；本机 `bash` 解析到无发行版的 WSL，不可用。
+- **定向类型检查跑法**：node 直跑 `node_modules/.pnpm/vue-tsc@*/node_modules/vue-tsc/bin/vue-tsc.js -p <包级tsconfig> --noEmit`；tsconfig 放工作区 `temp/`（include 触碰文件 + `pages/ai/src/types/**/*.d.ts`，extends `pages/ai/tsconfig.json`），勿跑 pages/ai 全量（3GB 内存红线）。`pnpm --dir <app> exec vue-tsc` 会误报 Command not found；本机 `bash` 解析到无发行版的 WSL，不可用。（2026-11-24 pages/server 实证两坑）`temp/<子目录>/` 下的 tsconfig：include 相对路径要写 `../../vue-support-parent-starter/...`（从 temp 子目录起算，写 `../` 会 TS18003 无输入）；须显式 `"types": []`——extends 链带来的 `vite/client` 按 typeRoots 从 temp 目录向上解析，找不到 vue-support-parent-starter/node_modules 即 TS2688。验证「零新增错误」用基线对照：备份改动文件 → `git checkout -- <改动文件>` 还原 HEAD → 同一 tsconfig 复跑 → 从备份恢复，两轮错误集一致即本改动零新增（基线里 packages/theme、packages/ui 源码有既有 TS7006，会经 paths 映射被拉进程序，属背景噪声）。
 - **模板 el-switch 回调必须显式标型**：`@update:model-value="(v: string | number | boolean) => ..."`，否则 vue-tsc noImplicitAny 报 TS7006（口径同 LocalTools.vue）。
 - **Element Plus 图标名先查包再写**：`@element-plus/icons-vue` 没有 `HotOutlined` 这类 Ant 风格名，热门类图标是 `HotWater`；写错会构建失败，且多会话同文件并发时易互相覆盖（2026-11-23 价格页实证）。拿不准先查 `node_modules/@element-plus/icons-vue/dist/types/components/`。
 
@@ -54,6 +61,9 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **EP 2.14 `el-table` 的 `fixed="right"` 是 sticky 单表，没有镜像行（2026-11-23 update-provider 验收实证）**：页面里 `.el-table__fixed-right` 数量为 0，旧「镜像层兜底点击」套路落空。行内操作按钮点不到时先查按钮是否真的渲染——`v-if` 谓词传错形参（如把行对象传给期望 string 的 `jobCancellable(row)`）恒为 false，按钮根本不出现，点击超时再被 `.catch` 吞掉就会误判成「点击被镜像层拦截」。判别手段：`page.evaluate` 数 `.el-table__fixed-right` 个数 + 列出行内按钮文本。
 - **pages/ai 人脸库批量/登记验收三坑（2026-11-23 face2 段 11/11 实证）**：① 批量弹窗「重试失败」按钮受 `v-if="!batchRunning && batchFailCount"` 控制，而 `runBatchImport` 的 finally 里 `await load()` 刷列表滞后于失败明细——断言必须轮询等按钮出现，结算即查必假红；② `@repo/core` 的 message 底层是 ElMessage（duration 2s 且先 `closeAll()`），194 上 detect 单张可 30s+ 才返回——捕获提示要 1s 一拍长轮询到 detect 返回为止，固定短窗必漏；③ detect 按会话隔离：浏览器登录会话 detect=200/count=0（detector 模型未启用但能力门禁放行），无 cookie/Bearer 一律 S0503C0000——curl 对照不能替代浏览器断言。
 - **EP 2.14 开关/选择器/隐藏抽屉与确认框验收坑（2026-11-23 osgi 控制室 C 探针实证）**：① `el-switch` 的 `aria-checked` 在内层 `input.el-switch__input` 上（`.el-switch` 根 div 无该属性，读根元素恒 null）；断言开关态用 `sw.locator('input.el-switch__input').getAttribute('aria-checked')`。② `el-select` 的禁用类 `is-disabled` 落在内层 `.el-select__wrapper`（根 div 无 disabled 属性，`isDisabled()` 恒 false）。③ koi 应用壳常驻挂载「主题配置」隐藏抽屉（同为 `.el-drawer`）——裸 `.el-drawer` / `.el-drawer__header` / `.el-drawer__close-btn` 定位会命中隐藏抽屉而超时，必须先 `.el-drawer:visible` 作用域再取 header/close-btn。④ 带确认框的按钮（如框架 Refresh）点击后必须先等 `.el-message-box` 可见再点 `.el-message-box__btns button` 最后一个（确认键），否则 POST 不发出、模态框还拦截后续一切点击（表现为无关元素 click 超时）。
+- **pages/ai 设置/会话接口验收坑（2026-11-24 自动继续双开关 6 段实证）**：① `/v2/settings/session/merged` 与模型目录 snapshot 共用 `listLocalModelDetails` 的 synchronized 锁——有线程持锁进入 ChatClient SPI 构造器（如 DOUBAO-PROXY 实例化卡死/下载 Playwright）时，**所有 merged（设置读取）排队挂死**，设置页开关不渲染；判活用 providers/roles 等旁证端点，等锁释放即恢复，勿急着重启。② 页内 `fetch('/v2/sessions', { headers: { 'x-oauth-token': t } })` 按匿名处理查不到新会话——node 侧直连后端带 `authorization: Bearer`（可加 `x-oauth-token`）按标题匹配取 id。③ `POST /v2/sessions` 既有缺陷：models 为空时 payload `modelId:null`，后端 `getOrDefault("modelId","")` 对「键存在值 null」返回 null → 500 NPE（`AiSessionController.create` L1317）；验收前先确认模型列表能加载。④ 角色接口是 `/v2/roles` 且 `loadCharacters` 无重试：芯片停在「选择角色」时点发送只弹 toast，发送前必须轮询等芯片变真实角色。⑤ 会话设置鉴权认 `authorization: Bearer`，匿名也 200+系统默认值——开关断言必须登录态，且 merged 刷新后可迟到 1~3s 再读。
+- **ReInput 透传原生监听会双触发（2026-11-24 服务发现页 diag 实证）**：`ReInput.vue` 与 `layouts/Modern.vue` 都设 `inheritAttrs: true`，却又显式 `v-bind="$attrs"` 向内转发（ReInput L225→ModernLayout、L265→内层 el-input；Modern L201）——`@keyup.enter` 这类原生监听同时挂在组件根 div 与内层元素上，keyup 冒泡逐级触发 handler，**一次回车发出两个相同请求**（同毫秒双请求；对照按钮 click 仅 +1；ReInput L381 注释自称「根节点不重复继承」与 L19 代码矛盾）。页面侧用时间窗去重规避（DiscoveryView `onUriSpecEnter`）；治本 = 两层 `inheritAttrs: false` + 保留显式转发，需专项修复并回归所有透传原生监听的表单页。
+- **update-provider 验收：联网检查任务整段持 `writeLock`，期间保存类写入排队数分钟（2026-11-24 六页指挥台验收实证）**：`update-provider/.../WebServerMain.java` 的 `submitCheckJob` 用 `synchronized (writeLock)` 包住整个 `provider.checkUpdates(dir)`（联网解析 2.5~4 分钟），于是 `POST /api/providers`（保存）、`/api/installed/sync`、`updateAll` 等同样取 `writeLock` 的写接口**在检查任务运行期间一律排队不返回**，前端按钮无 loading、页面无提示 → 表现为「点了没反应」，任务结束后立刻恢复 200（线程转储里看不到 BLOCKED，因为等待者与持有者都停在 `HttpFetch` 重试上）。验收口径：**把「联网检查更新」提交放到写入段之后**（或写入前轮询 `/api/jobs` 等 RUNNING 清空）；不要据此判页面假红。建议（未实施）：后端把锁收窄到清单落盘一段，前端保存按钮补 loading + 「保存中…」。
 
 ## 提交
 

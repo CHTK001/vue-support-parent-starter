@@ -214,14 +214,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   log.info("createApp", "⑨ bindConfigHotReload...");
   bindConfigHotReload();
-  if (config.config?.enable !== false && config.url?.setting) {
-    log.info("createApp", "⑩ loadDefaultSetting...");
-    await loadDefaultSetting();
-  }
+  // ⑩ 启动期配置补拉：默认设置（内部 3s 超时）与 codec 运行时（内部 5s 超时）
+  // 互相独立，并行发起把原本两段串行等待压成「最慢一个」；两者失败都只降级
+  // （回落本地 app.yaml / 保持当前 codec 状态），不会中断装配，也不会拖住挂载。
+  //
   // ⑩.1 已登录会话的整页刷新也要恢复 codec 运行时：CodecRequestOpen/type/公钥
   // 只在登录成功与配置版本热更新两条路径上应用，整页刷新后模块态归零，
   // 已开启的请求加密会静默退化为明文；这里按当前登录态补拉一次（未登录时内部直接跳过）。
-  await refreshHttpCodecSetting();
+  const bootSettingTasks: Promise<unknown>[] = [refreshHttpCodecSetting()];
+  if (config.config?.enable !== false && config.url?.setting) {
+    log.info("createApp", "⑩ loadDefaultSetting...");
+    bootSettingTasks.push(loadDefaultSetting());
+  }
+  await Promise.allSettled(bootSettingTasks);
   setSocketTokenProvider(() => token.getAccessToken());
   /** 当前生效的 socket 连接配置签名：仅配置真正变化时才重建连接 */
   const socketConfigSignature = (): string => {

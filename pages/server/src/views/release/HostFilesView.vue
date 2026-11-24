@@ -583,7 +583,7 @@ async function submitName(): Promise<void> {
 /**
  * ReTable 右键菜单 / 操作列 square 按钮的统一下发口。
  *
- * @param command 命令（open / download / push / md5 / rename / copy-name / copy-key / delete / __more）
+ * @param command 命令（open / download / push / md5 / rename / copy-name / copy-key / delete）
  * @param item    条目
  */
 async function onMenuSelect(command: string, item: ReleaseHostFileItem): Promise<void> {

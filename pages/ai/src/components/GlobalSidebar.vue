@@ -1285,22 +1285,35 @@ const toggleSessionExpand = async (session: any): Promise<void> => {
 /**
  * 懒加载会话详情：已绑定智能体 + 子会话。
  *
- * 注意：这里**不再**调用 `/api/sessions/{id}/agents` 与 `/api/sessions/{id}/sub-sessions`。
- * 那两个接口后端从未实现（实测直连后端也是 404「资源不存在」，代理也是转发到同一个后端），
- * 原来每次展开会话都会稳定打出两个 404 —— 控制台噪声 + 两次无谓往返，
- * 而 Promise.allSettled 的兜底让功能「看起来正常」，实际永远拿不到数据。
- * 现在直接回落为空，展开区显示元信息与操作。
- *
- * 后端补上这两个接口后，把 sessionAgentApi.list / listSubSessions 接回来即可
- * （契约见 services/javaApi.ts 的 sessionAgentApi 注释）。
+ * 后端已补齐 G4 契约（{@code /api/sessions/{id}/agents} 与
+ * {@code /api/sessions/{id}/sub-sessions}，见 ApiSessionSubAgentController）：
+ * agents 取会话运行记录里的主/子智能体（去重），subSessions 取子代理运行记录。
+ * 两个请求用 Promise.allSettled 并行；任一失败（旧后端 / 网络抖动）该侧回落为空，
+ * 展开区仍显示元信息与操作，不阻塞侧边栏。
  */
 const loadSessionDetail = async (session: any): Promise<void> => {
   const id = String(session.id)
   sessionDetailLoadingIds.value = new Set(sessionDetailLoadingIds.value).add(id)
   sessionDetails.value = { ...sessionDetails.value, [id]: { agents: [], subSessions: [] } }
-  const done = new Set(sessionDetailLoadingIds.value)
-  done.delete(id)
-  sessionDetailLoadingIds.value = done
+  try {
+    const [agentsRes, subsRes] = await Promise.allSettled([
+      sessionAgentApi.list(id),
+      sessionAgentApi.listSubSessions(id),
+    ])
+    const agents = agentsRes.status === 'fulfilled' ? agentsRes.value?.data : null
+    const subItems = subsRes.status === 'fulfilled' ? subsRes.value?.data?.items : null
+    sessionDetails.value = {
+      ...sessionDetails.value,
+      [id]: {
+        agents: Array.isArray(agents) ? agents : [],
+        subSessions: Array.isArray(subItems) ? subItems : [],
+      },
+    }
+  } finally {
+    const done = new Set(sessionDetailLoadingIds.value)
+    done.delete(id)
+    sessionDetailLoadingIds.value = done
+  }
 }
 
 // 分组是否还有更多会话：

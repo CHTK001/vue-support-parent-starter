@@ -194,6 +194,10 @@
                   @click.stop="preview(item)">
                   <el-icon><ZoomIn /></el-icon>
                 </button>
+                <button type="button" class="lib-act" title="编辑档案" :disabled="busy"
+                  @click.stop="openEdit(item)">
+                  <el-icon><Edit /></el-icon>
+                </button>
                 <button type="button" class="lib-act is-danger" title="删除" :disabled="busy"
                   @click.stop="removeOne(item)">
                   <el-icon><Delete /></el-icon>
@@ -242,6 +246,10 @@
             <button v-if="item.thumbnail" type="button" class="lib-act is-onlight" title="查看大图"
               @click.stop="preview(item)">
               <el-icon><ZoomIn /></el-icon>
+            </button>
+            <button type="button" class="lib-act is-onlight" title="编辑档案" :disabled="busy"
+              @click.stop="openEdit(item)">
+              <el-icon><Edit /></el-icon>
             </button>
             <button type="button" class="lib-act is-danger is-onlight" title="删除" :disabled="busy"
               @click.stop="removeOne(item)">
@@ -330,6 +338,53 @@
         <button type="button" class="il-btn il-btn--primary" :disabled="enrolling" @click="submitEnroll"><span>登记</span></button>
       </template>
     </ReDialog>
+
+    <!-- ── 编辑档案弹窗：只改档案字段（展示名/关联人脸名/经纬度），不重跑检测、不动特征向量 ── -->
+    <ReDialog
+      v-model="editVisible"
+      title="编辑人员档案"
+      width="520px"
+      append-to-body
+      :close-on-click-modal="false"
+      class="rl-edit-dialog"
+    >
+      <div class="rl-enroll-body">
+        <el-alert class="rl-edit-note" type="info" show-icon :closable="false"
+          title="只修改档案字段；照片与特征向量保持不变，分组不可改" />
+        <el-form label-width="82px" class="rl-enroll-form" @submit.prevent>
+          <el-form-item label="人员标识">
+            <el-input :model-value="editTarget?.id ?? ''" disabled />
+          </el-form-item>
+          <el-form-item label="展示名">
+            <el-input v-model="editName" placeholder="留空用人员标识" maxlength="60" />
+          </el-form-item>
+          <el-form-item label="关联人脸名">
+            <el-input v-model="editFaceName" placeholder="选填，如已在人脸底库登记的姓名" maxlength="60" />
+          </el-form-item>
+          <el-row :gutter="12">
+            <el-col :span="12">
+              <el-form-item label="纬度">
+                <el-input-number v-model="editLat" :precision="7" :step="0.0001" :controls="false"
+                  placeholder="选填，如 31.2304" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="经度">
+                <el-input-number v-model="editLng" :precision="7" :step="0.0001" :controls="false"
+                  placeholder="选填，如 121.4737" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item label="分组">
+            <el-input :model-value="group" disabled />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <button type="button" class="il-btn" :disabled="editSaving" @click="editVisible = false"><span>取消</span></button>
+        <button type="button" class="il-btn il-btn--primary" :disabled="editSaving" @click="submitEdit"><span>保存修改</span></button>
+      </template>
+    </ReDialog>
   </div>
 </template>
 
@@ -341,7 +396,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
-  CircleCheck, Delete, Download, Files, Grid, Hide, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
+  CircleCheck, Delete, Download, Edit, Files, Grid, Hide, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
   Upload, UploadFilled, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
@@ -784,6 +839,72 @@ async function submitEnroll() {
     message.error(`${(e as Error)?.message ?? e}`)
   } finally {
     enrolling.value = false
+  }
+}
+
+/* ==================== 编辑档案 ==================== */
+
+/** 编辑弹窗显隐。 */
+const editVisible = ref(false)
+/** 保存中。 */
+const editSaving = ref(false)
+/** 正在编辑的行（含记录 ID 与分组上下文）。 */
+const editTarget = ref<ReidLibraryRow | null>(null)
+/** 表单字段：与后端 PUT /reid/library/{id} 的档案契约一致（name/faceName/lat/lng）。 */
+const editName = ref('')
+const editFaceName = ref('')
+const editLat = ref<number | null>(null)
+const editLng = ref<number | null>(null)
+
+/** 打开编辑弹窗：把行上现有档案灌进表单（不传照片、不改分组）。 */
+function openEdit(item: ReidLibraryRow) {
+  editTarget.value = item
+  editName.value = item.name ?? ''
+  editFaceName.value = item.faceName ?? ''
+  editLat.value = toNumberOrNull(item.lat)
+  editLng.value = toNumberOrNull(item.lng)
+  editVisible.value = true
+}
+
+/** 行上的经纬度可能是数字或字符串，统一转 number（空 / 非法为 null）。 */
+function toNumberOrNull(v: number | string | null | undefined): number | null {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * 提交编辑：PUT 只改档案字段，成功后刷新列表。
+ *
+ * <p>分组取当前列表筛选分组（编辑入口只在本页行上出现，行必然属于当前组）；
+ * 后端按「账号 + 分组 + id」定位，跨组 id 会按不存在处理。</p>
+ */
+async function submitEdit() {
+  const target = editTarget.value
+  if (!target) return
+  editSaving.value = true
+  try {
+    const ok = await apiService.updateReidLibrary(
+      target.id,
+      {
+        name: editName.value.trim(),
+        faceName: editFaceName.value.trim(),
+        lat: editLat.value,
+        lng: editLng.value,
+      },
+      group.value,
+    )
+    if (!ok) {
+      message.error('更新失败：底库未确认更新')
+      return
+    }
+    message.success('已保存修改')
+    editVisible.value = false
+    await load()
+  } catch (e) {
+    message.error(`保存失败：${(e as Error)?.message ?? e}`)
+  } finally {
+    editSaving.value = false
   }
 }
 

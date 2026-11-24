@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import { getCertDetail, certStatusInfo, serverLabel, type AcmeCertificateDetail } from "../../../api/acmeApi";
@@ -11,6 +11,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
+  /** 详情内状态从「进行中」流转到终态后，通知列表静默刷新 */
+  refresh: [];
 }>();
 
 const dialogVisible = computed({
@@ -22,22 +24,57 @@ const loading = ref(false);
 const detail = ref<AcmeCertificateDetail | null>(null);
 const error = ref("");
 
-async function load(): Promise<void> {
+async function load(silent = false): Promise<void> {
   if (!props.certId) return;
-  loading.value = true;
+  // 静默轮询不顶起骨架屏，失败也保留旧数据（签发是后台异步的，单次失败不代表链路断了）
+  if (!silent) loading.value = true;
   error.value = "";
   try {
     detail.value = await getCertDetail(props.certId);
   } catch (e) {
-    detail.value = null;
-    error.value = String((e as Error)?.message ?? e);
+    if (!silent) {
+      detail.value = null;
+      error.value = String((e as Error)?.message ?? e);
+    }
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
+  }
+}
+
+/** 待处理 / 验证中的证书状态还会推进，弹窗内跟随轮询 */
+const inProgress = computed(() => {
+  const s = detail.value?.certificate?.acmeCertStatus;
+  return s === "pending" || s === "validating";
+});
+
+const POLL_MS = 10_000;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPolling(): void {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
 }
 
 watch(dialogVisible, (v) => {
-  if (v) void load();
+  stopPolling();
+  if (v) {
+    void load();
+    pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (inProgress.value && !loading.value) void load(true);
+    }, POLL_MS);
+  }
+});
+
+// 状态流转到终态（签发成功 / 失败 / 吊销等）时，让列表同步跟进
+watch(inProgress, (now, was) => {
+  if (was && !now && dialogVisible.value) emit("refresh");
+});
+
+onBeforeUnmount(() => {
+  stopPolling();
 });
 
 const status = computed(() => certStatusInfo(detail.value?.certificate?.acmeCertStatus));
@@ -60,6 +97,17 @@ const validationInfos = computed<Array<{ domain: string; type: string; token: st
   });
   return authz as Array<{ domain: string; type: string; token: string; httpContent: string; dnsName?: string; dnsValue?: string }>;
 });
+
+/** HTTP-01 验证地址（复制用） */
+function httpVerifyUrl(info: { domain: string; token: string }): string {
+  return `http://${info.domain}/.well-known/acme-challenge/${info.token}`;
+}
+
+/** DNS-01 记录（复制用）：优先给可直接粘贴的记录值，缺失时退回整行 */
+function dnsRecordText(info: { dnsName?: string; dnsValue?: string }): string {
+  if (info.dnsValue) return info.dnsValue;
+  return [info.dnsName, info.dnsValue].filter(Boolean).join(" → ");
+}
 
 function expiryText(): string {
   const d = detail.value?.daysUntilExpiry;
@@ -133,17 +181,22 @@ function progressPercent(): number {
             <div v-if="info.type === 'HTTP-01'" class="val-row">
               <span class="val-label">验证地址</span>
               <code>http://{{ info.domain }}/.well-known/acme-challenge/{{ info.token }}</code>
+              <el-button class="copy-btn" link type="primary" size="small" v-copy="httpVerifyUrl(info)">复制</el-button>
             </div>
             <div v-else-if="info.type === 'DNS-01'" class="val-row">
               <span class="val-label">DNS 记录</span>
               <code>{{ info.dnsName }} → {{ info.dnsValue }}</code>
+              <el-button class="copy-btn" link type="primary" size="small" v-copy="dnsRecordText(info)">复制</el-button>
             </div>
           </div>
         </div>
 
         <div v-if="detail.curlCommands?.length" class="block">
           <div class="block-title">curl 自检命令</div>
-          <div v-for="(c, idx) in detail.curlCommands" :key="idx" class="code-line">{{ c }}</div>
+          <div v-for="(c, idx) in detail.curlCommands" :key="idx" class="code-line">
+            <span class="code-line__text">{{ c }}</span>
+            <el-button class="copy-btn" link type="primary" size="small" v-copy="c">复制</el-button>
+          </div>
         </div>
 
         <div v-if="detail.verification" class="block">
@@ -282,16 +335,32 @@ function progressPercent(): number {
   padding-top: 2px;
 }
 .val-row code {
+  flex: 1;
   word-break: break-all;
   color: var(--el-color-primary);
 }
+/* 复制按钮：贴行尾，不随长文本换行挤压 */
+.copy-btn {
+  flex: none;
+  height: auto;
+  padding: 0;
+}
+.copy-btn + .copy-btn {
+  margin-left: 0;
+}
 .code-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   padding: 8px 10px;
   border-radius: 6px;
   background: var(--el-fill-color-lighter);
   color: var(--el-text-color-secondary);
+}
+.code-line__text {
+  flex: 1;
   word-break: break-all;
 }
 .verify-msg {

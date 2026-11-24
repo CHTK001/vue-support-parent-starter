@@ -15,6 +15,7 @@
     "@repo/app": "workspace:*",
     "@repo/assets": "workspace:*",
     "@repo/core": "workspace:*",
+    "@repo/pinia": "workspace:*",
     "@repo/ui": "workspace:*",
     "@repo/utils": "workspace:*",
     "axios": "catalog:",

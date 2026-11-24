@@ -3,11 +3,11 @@
  * 应用实例：GET /v2/logger/apps。
  * errorCount > 0 的实例在应用列挂「异常」标签、错误数红色加粗（行级高亮）；
  * lastSeen 用 ReTime 组件展示（绝对时间 + 中文相对时间），超过 OFFLINE_AFTER_MS 未上报灰显为离线；
- * 点应用名下钻到日志检索页（有错误的实例预置 level=ERROR）；
- * 支持应用/实例关键字过滤、按错误数/日志数/最近上报排序与刷新；
+ * 点应用名下钻到日志检索页（有错误的实例预置 level=ERROR）；错误数 > 0 的错误数同样可点下钻；
+ * 支持应用/实例关键字过滤、按错误数/日志数/最近上报排序、手动刷新与 30s 可选自动刷新；
  * 无任何应用上报时展示接入指引（SDK 引入 + ingest 上报示例）。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
@@ -103,7 +103,29 @@ async function load(): Promise<void> {
   }
 }
 
+/** 自动刷新：30s 轮询 /v2/logger/apps；开关关闭或组件卸载时清理定时器 */
+const autoRefresh = ref(false);
+const REFRESH_INTERVAL_MS = 30_000;
+let autoTimer: ReturnType<typeof setInterval> | null = null;
+
+watch(autoRefresh, (on) => {
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+  }
+  if (on) {
+    autoTimer = setInterval(() => void load(), REFRESH_INTERVAL_MS);
+  }
+});
+
 onMounted(load);
+
+onBeforeUnmount(() => {
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+  }
+});
 </script>
 
 <template>
@@ -116,6 +138,10 @@ onMounted(load);
         <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
           <el-option v-for="opt in sortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
+        <div class="apps-refresh">
+          <el-switch v-model="autoRefresh" size="small" />
+          <span class="refresh-label">30s 自动刷新</span>
+        </div>
         <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
@@ -150,7 +176,12 @@ onMounted(load);
         />
       </template>
       <template #col-errorCount="{ row }">
-        <span class="error-count" :class="{ 'is-error': Number(row.errorCount) > 0 }">{{ row.errorCount ?? 0 }}</span>
+        <span
+          class="error-count"
+          :class="{ 'is-error': Number(row.errorCount) > 0, 'is-clickable': Number(row.errorCount) > 0 }"
+          :title="Number(row.errorCount) > 0 ? '下钻查看该实例 ERROR 日志' : ''"
+          @click="Number(row.errorCount) > 0 && drillToSearch(row)"
+        >{{ row.errorCount ?? 0 }}</span>
       </template>
     </ReTable>
   </div>

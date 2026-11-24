@@ -120,6 +120,28 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
 };
 
 /**
+ * 判定组件模块导出的是否为「主题化组件」：同时提供可渲染的异步组件外壳
+ * （{@code component}）与注册函数（{@code install}）。
+ */
+function isThemedComponent(value: unknown): value is ThemedComponent {
+  if (!value || typeof value !== "object") return false;
+  const themed = value as Partial<ThemedComponent>;
+  return typeof themed.install === "function" && themed.component != null;
+}
+
+/**
+ * 首屏挂载前不预载主题 chunk 的「重型」组件。
+ *
+ * <p>这些组件的主题实现会拖进大型可视化库：ReThree → three.js 2.7MB、
+ * ReRelationGraph → G6 1.6MB、ReChart → echarts 1MB。它们只出现在特定页面
+ * （3D 画布 / 关系图谱 / 图表实验页），首屏为它们付下载与编译成本纯属浪费。</p>
+ *
+ * <p>注册异步组件外壳即可满足「组件已注册」，chunk 在真正渲染时才加载；
+ * 其余主题化组件仍按原样「装好再挂载」，避免首屏出现组件晚到造成的空位。</p>
+ */
+const DEFERRED_THEMED_COMPONENTS = new Set(["ReThree", "ReRelationGraph", "ReChart"]);
+
+/**
  * 按需安装组件
  * 未在 components / preset 中声明的组件不会被 import，保证打包时被 tree-shaking 掉。
  */
@@ -154,8 +176,10 @@ export async function installUi(
     seen.add(name);
     pending.push({ name, loader });
   }
-  // 并行预载全部组件 chunk：首屏挂载前的等待从「逐个串行之和」降为「最慢一个」。
+  // 并行预载各组件模块入口：首屏挂载前的等待从「逐个串行之和」降为「最慢一个」。
   // 单个组件加载失败只跳过该组件（与原串行行为一致），不中断其余组件注册。
+  // 注意：这里的 import 只到各组件的轻量 index.ts；主题 chunk（含 three.js / G6 /
+  // echarts 等重型实现）是否在挂载前加载，由下方 DEFERRED_THEMED_COMPONENTS 决定。
   const loaded = await Promise.all(
     pending.map(async ({ name, loader }) => {
       try {
@@ -174,9 +198,13 @@ export async function installUi(
       continue;
     }
     const plugin = item.mod.install;
-    // 主题化组件 install 为 { install(app) => Promise }，await 其完成以保证组件已注册；
-    // 普通组件 install 为 Plugin 对象，走 app.use 注册。
-    if (plugin && typeof (plugin as ThemedComponent).install === "function") {
+    // 重型主题化组件只注册异步组件外壳，不 await 主题 chunk：
+    // 旧实现逐个 await 全部主题 chunk，挂载前必须等最慢的一个（three.js / G6 /
+    // echarts 合计约 5.3MB，且是串行等待）。注册外壳后 chunk 在真正渲染时才加载。
+    // 其余组件保持「装好再挂载」，首屏不会出现组件晚到的空位。
+    if (isThemedComponent(plugin) && DEFERRED_THEMED_COMPONENTS.has(item.name)) {
+      app.component(item.name, plugin.component);
+    } else if (plugin && typeof (plugin as ThemedComponent).install === "function") {
       await (plugin as ThemedComponent).install(app);
     } else {
       app.use(plugin as Plugin);

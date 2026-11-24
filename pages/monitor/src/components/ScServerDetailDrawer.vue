@@ -16,6 +16,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { message } from '@repo/core';
+import RePanelError, { toErrorMessage, type PanelState } from '@repo/ui/re-panel-error';
 import {
   getServerNode,
   startServerNode,
@@ -62,6 +63,21 @@ const node = ref<ServerNodeView | null>(null);
 const loading = ref(false);
 /** 操作中 */
 const acting = ref(false);
+/**
+ * 首屏加载失败文案（空串 = 无错）。
+ *
+ * <p>失败只靠 {@code message.error} 一闪而过的话，用户事后无从判断面板为什么是空的，
+ * 也错过了就地重试的入口（验收观察项 §3.2）。这里把失败落成持久状态，
+ * 由模板里的 {@link RePanelError} 渲染成带「重试」按钮的错误态。</p>
+ */
+const loadError = ref('');
+
+/** 面板三态：加载中 → 骨架屏；失败 → 错误态 + 重试；其余 → 正常内容 */
+const detailState = computed<PanelState>(() => {
+  if (loading.value) return 'loading';
+  if (loadError.value) return 'error';
+  return 'ready';
+});
 
 /** 是否运行中（插件能否热操作） */
 const isLive = computed(() => node.value?.status === 'RUNNING');
@@ -96,10 +112,12 @@ async function copyServerUrl() {
 async function load() {
   if (props.nodeId == null) return;
   loading.value = true;
+  loadError.value = '';
   try {
     node.value = await getServerNode(props.nodeId);
   } catch (e) {
-    message.error((e as Error).message);
+    // 失败态落在面板上（可重试），不再只弹 3 秒即逝的 toast
+    loadError.value = toErrorMessage(e);
   } finally {
     loading.value = false;
   }
@@ -134,11 +152,12 @@ watch(
  */
 async function loadEmbedded() {
   if (props.nodeId == null || embeddedLoaded.value === props.nodeId) return;
-  embeddedLoaded.value = props.nodeId;
   view.value = props.initialView || 'detail';
   // 配置页签直接落在指定的过滤器环上，而不是每次都从第 0 环开始
   activeIndex.value = props.initialIndex ?? 0;
   await load();
+  // 只有真正拿到数据才记「已加载」；失败留在 null，页签重挂 / 节点变化时会再拉（验收观察项 §3.2）
+  if (!loadError.value) embeddedLoaded.value = props.nodeId;
 }
 
 onMounted(() => {
@@ -256,51 +275,55 @@ async function onApplyParams(index: number, params: Record<string, string>) {
   >
     <template #content>
       <div class="server-detail">
-        <ScServerDetailBody
-          :node="node"
-          :loading="loading"
-          :acting="acting"
-          :filter-types="filterTypes"
-          :view="view"
-          :active-index="activeIndex"
-          @update:view="v => (view = v)"
-          @update:active-index="v => (activeIndex = v)"
-          @refresh="load"
-          @start="onStart"
-          @stop="onStop"
-          @restart="onRestart"
-          @copy-url="copyServerUrl"
-          @toggle-filter="onToggleFilter"
-          @remove-filter="onRemoveFilter"
-          @apply="onApplyParams"
-          @open-detail-page="(row: ServerNodeView, i: number) => emit('open-detail-page', row, i)"
-        />
+        <!-- 三态（骨架 / 错误重试 / 正常）：失败不再只弹 3s toast，落成可重试的持久错误态 -->
+        <RePanelError :state="detailState" :message="loadError" :rows="8" @retry="load">
+          <ScServerDetailBody
+            :node="node"
+            :loading="loading"
+            :acting="acting"
+            :filter-types="filterTypes"
+            :view="view"
+            :active-index="activeIndex"
+            @update:view="v => (view = v)"
+            @update:active-index="v => (activeIndex = v)"
+            @refresh="load"
+            @start="onStart"
+            @stop="onStop"
+            @restart="onRestart"
+            @copy-url="copyServerUrl"
+            @toggle-filter="onToggleFilter"
+            @remove-filter="onRemoveFilter"
+            @apply="onApplyParams"
+            @open-detail-page="(row: ServerNodeView, i: number) => emit('open-detail-page', row, i)"
+          />
+        </RePanelError>
       </div>
     </template>
   </ReDrawer>
 
   <!-- ============ 嵌入：ReTabs 工作区页签内容，去掉抽屉外壳直接铺进面板 ============ -->
-  <ScServerDetailBody
-    v-else
-    embedded
-    :node="node"
-    :loading="loading"
-    :acting="acting"
-    :filter-types="filterTypes"
-    :view="view"
-    :active-index="activeIndex"
-    @update:view="v => (view = v)"
-    @update:active-index="v => (activeIndex = v)"
-    @refresh="load"
-    @start="onStart"
-    @stop="onStop"
-    @restart="onRestart"
-    @copy-url="copyServerUrl"
-    @toggle-filter="onToggleFilter"
-    @remove-filter="onRemoveFilter"
-    @apply="onApplyParams"
-    @open-detail-page="(row: ServerNodeView, i: number) => emit('open-detail-page', row, i)"
-  />
+  <RePanelError v-else :state="detailState" :message="loadError" :rows="8" @retry="load">
+    <ScServerDetailBody
+      embedded
+      :node="node"
+      :loading="loading"
+      :acting="acting"
+      :filter-types="filterTypes"
+      :view="view"
+      :active-index="activeIndex"
+      @update:view="v => (view = v)"
+      @update:active-index="v => (activeIndex = v)"
+      @refresh="load"
+      @start="onStart"
+      @stop="onStop"
+      @restart="onRestart"
+      @copy-url="copyServerUrl"
+      @toggle-filter="onToggleFilter"
+      @remove-filter="onRemoveFilter"
+      @apply="onApplyParams"
+      @open-detail-page="(row: ServerNodeView, i: number) => emit('open-detail-page', row, i)"
+    />
+  </RePanelError>
 </template>
 
 <style scoped lang="scss">

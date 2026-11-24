@@ -52,6 +52,24 @@ export interface OsgiJarDeleteResult {
   fileName: string;
   /** 是否真的删掉了一个文件（已不存在时为 false） */
   deleted: boolean;
+  /** 是否移入了回收站（false 表示物理删除或文件本就不存在） */
+  recycled: boolean;
+}
+
+/** 回收站中的 jar 条目 */
+export interface OsgiRecycleItem {
+  /** 回收站中的文件名（重名删除时可能带时间戳后缀） */
+  fileName: string;
+  /** 删除前的原始文件名 */
+  originalName: string;
+  /** 文件字节数 */
+  size: number;
+  /** 删除时间（毫秒），边车损坏时退化用文件修改时间 */
+  deletedAt: number;
+  /** 删除时读到的 OSGi 符号名，未知为空串 */
+  symbolicName: string;
+  /** 删除时读到的 OSGi 版本，未知为空串 */
+  version: string;
 }
 
 /**
@@ -185,4 +203,61 @@ export interface OsgiBundleDetail {
   /** 该 bundle 注册到服务注册表的接口类型名 */
   registeredServiceTypes?: string[];
   [key: string]: unknown;
+}
+
+/**
+ * 框架体征采样点（`GET /osgi/stats/history` 的元素）。
+ *
+ * <p>后端周期采样框架读数写入内存环形缓冲（不落库，重启后清零），
+ * 按时间升序返回；前端据此绘制 bundle 总数 / 活跃数趋势线。</p>
+ */
+export interface OsgiStatSamplePoint {
+  /** 采样时间戳（毫秒） */
+  timestamp: number;
+  /** 框架是否处于活跃状态 */
+  frameworkActive: boolean;
+  /** bundle 总数（含系统 bundle） */
+  totalBundles: number;
+  /** 处于 ACTIVE 状态的 bundle 数 */
+  activeBundles: number;
+  /** 服务注册表已登记的服务类型数 */
+  serviceTypes: number;
+  /** 自动启动失败累计数 */
+  autoStartFailures: number;
+  /** 各生命周期状态 → bundle 数 */
+  bundleStates: Record<string, number>;
+}
+
+/** 插件操作统计（`GET /osgi/stats/actions` 的元素） */
+export interface OsgiActionStatItem {
+  /** 操作类型：install / update / start / stop / uninstall / delete-jar 等 */
+  action: string;
+  /** 总次数（成功 + 失败） */
+  total: number;
+  /** 成功次数 */
+  success: number;
+  /** 失败次数 */
+  failure: number;
+  /** 平均耗时（毫秒） */
+  avgDurationMillis: number;
+  /** 最近一次该操作的时间戳（毫秒） */
+  lastTimestamp: number;
+}
+
+/** bundle 状态实时推送载荷（socket 通道 `osgi` / `bundle-state` 的 data 字段） */
+export interface OsgiStateEventPayload {
+  /** 生命周期动作：installed / started / stopped / updated / uninstalled / state-changed / removed / resolve-failed */
+  action: string;
+  /** bundle 符号名 */
+  symbolicName: string;
+  /** 状态变化前状态（仅 state-changed 携带） */
+  oldState?: string;
+  /** 变化后状态（如 ACTIVE / RESOLVED / UNINSTALLED） */
+  newState?: string;
+  /** bundle 版本（updated / removed 时携带） */
+  version?: string;
+  /** 附加说明（如解析失败原因） */
+  message?: string;
+  /** 事件时间戳（毫秒） */
+  timestamp: number;
 }

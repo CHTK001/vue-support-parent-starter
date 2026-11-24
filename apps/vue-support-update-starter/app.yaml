@@ -1,0 +1,10 @@
+# UpdateProvider 控制台配置
+#
+# 共享 koi 壳（router 模式 + 分组导航）。UpdateProvider 是内网软件分发 /
+# 版本更新控制台，openAuth=false 关闭登录守卫，打开即用。
+app:
+  title: UpdateProvider
+  openAuth: false
+
+routeConfig:
+  homePath: /software

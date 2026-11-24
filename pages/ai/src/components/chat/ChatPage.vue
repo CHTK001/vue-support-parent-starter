@@ -808,15 +808,19 @@ const fetchSession = async (sessionId: string) => {
     // 切会话时回到对话视图：轨迹页签不做记忆，避免切回旧会话直接看到一个空面板
     showTracePanel.value = false;
 
-    // 恢复子会话 Tab：只认旧的 session.subSessions 字段。
-    // 原先还会先打一次 /api/sessions/{id}/sub-sessions，但后端从未实现该端点
-    // （实测直连 404），每次打开会话都稳定产生一个 404，且拿不到任何数据 ——
-    // 属于「注定失败还要发」的请求，直接去掉。
-    // 后端补齐后接回 sessionAgentApi.listSubSessions，契约见 services/javaApi.ts。
-    let subs: any[] = (session as any).subSessions || [];
-    if (!Array.isArray(subs)) subs = [];
+    // 恢复子会话 Tab：后端已补齐 GET /api/sessions/{id}/sub-sessions（G4，
+    // 运行记录持久化在 sys_ai_session_sub_agent）。刷新 / 跨标签页后据此恢复
+    // 子 Agent Tabs；请求失败（旧后端 / 网络抖动）时回落为空，不阻塞会话主流程。
+    let subs: any[] = [];
+    try {
+      const subRes: any = await sessionAgentApi.listSubSessions(sessionId);
+      const subItems = subRes?.data?.items;
+      if (Array.isArray(subItems)) subs = subItems;
+    } catch (subError) {
+      console.warn('加载子会话列表失败:', subError);
+    }
     subSessions.value = subs as Session[];
-    if (subSessions.value.length > 0) {
+    {
       // 保留 main Tab，重建子 Agent Tabs（状态以 isStreaming 为准）
       const mainTab = agentTabs.value.find(t => t.id === 'main');
       agentTabs.value = [

@@ -125,6 +125,10 @@
             @change="onFilterChange">
             <el-option v-for="o in PHASE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
+          <el-select v-model="filters.credentialId" class="dsr-f dsr-f--cred" size="small" clearable filterable
+            placeholder="全部凭据" @change="onFilterChange">
+            <el-option v-for="c in credentialOptions" :key="c.value" :label="c.label" :value="c.value" />
+          </el-select>
         </template>
         <template v-else>
           <el-select v-model="filters.action" class="dsr-f dsr-f--mode" size="small" clearable placeholder="全部动作"
@@ -169,7 +173,7 @@
         </ReTag>
       </template>
       <template #col-task="{ row }">
-        <span class="dsr-mono">{{ row.deviceSyncRecordTaskId || '—' }}</span>
+        <span class="dsr-mono" :title="row.deviceSyncRecordTaskId || ''">{{ credentialLabel(row.deviceSyncRecordTaskId) }}</span>
       </template>
       <template #col-counts="{ row }">
         <span class="dsr-counts">
@@ -240,7 +244,7 @@ import ReTag from '@repo/ui/re-tag'
 
 import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
-import type { DeviceCallbackResult, DeviceSyncOutbox, SyncRecordsSummary } from '../types/device'
+import type { DeviceCallbackResult, DeviceSyncOutbox, ProviderCredential, SyncRecordsSummary } from '../types/device'
 
 /** 视图形态：执行记录 / 重试队列 */
 type ViewMode = 'records' | 'outbox'
@@ -366,6 +370,7 @@ const filters = reactive<{
   action: string
   status: string
   deviceId: string
+  credentialId: string
   range: [string, string] | null
 }>({
   vendor: '',
@@ -374,8 +379,24 @@ const filters = reactive<{
   action: '',
   status: '',
   deviceId: '',
+  credentialId: '',
   range: null,
 })
+
+/** 凭据筛选选项 + 任务列凭据名映射（taskId = 凭据 ID） */
+const credentialOptions = ref<Array<{ label: string; value: string }>>([])
+const credentialNameMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const c of credentialOptions.value) map[c.value] = c.label
+  return map
+})
+
+/** 任务列显示：凭据名优先，未知凭据（如按设备/厂商标识的任务）退回原值 */
+function credentialLabel(taskId?: string | null): string {
+  const id = taskId || ''
+  if (!id) return '—'
+  return credentialNameMap.value[id] || id
+}
 
 /** 状态下拉随视图形态切换 */
 const statusOptions = computed(() => (mode.value === 'records' ? RECORD_STATUS_OPTIONS : OUTBOX_STATUS_OPTIONS))
@@ -415,6 +436,7 @@ const tableParams = computed<Record<string, unknown>>(() => {
   if (mode.value === 'records') {
     if (filters.mode) params.mode = filters.mode
     if (filters.phase) params.phase = filters.phase
+    if (filters.credentialId) params.credentialId = filters.credentialId
     if (filters.range) {
       params.start = filters.range[0]
       params.end = filters.range[1]
@@ -516,6 +538,7 @@ function resetFilters(): void {
   filters.action = ''
   filters.status = ''
   filters.deviceId = ''
+  filters.credentialId = ''
   filters.range = null
   query()
 }
@@ -728,6 +751,14 @@ onMounted(async () => {
   } catch {
     // 厂商字典失败不阻塞列表
   }
+  try {
+    const creds = (await deviceApi.listCredentials()) as ProviderCredential[] | null
+    credentialOptions.value = (creds ?? [])
+      .filter((c) => !!c.deviceCredentialId)
+      .map((c) => ({ label: c.deviceCredentialName || String(c.deviceCredentialId), value: String(c.deviceCredentialId) }))
+  } catch {
+    // 凭据字典失败不阻塞列表
+  }
   void refreshSummary()
   void loadCallbacks()
 })
@@ -850,6 +881,10 @@ onMounted(async () => {
 
 .dsr-f--phase {
   width: 116px;
+}
+
+.dsr-f--cred {
+  width: 176px;
 }
 
 .dsr-f--status {

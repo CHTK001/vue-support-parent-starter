@@ -12,10 +12,14 @@
   - 管线清单：支持按 ID / Sink 类型筛选与排序（前端计算，数据真实）；
   - 管线详情：走 GET /v2/datalake/pipelines/{id} 真实端点；
   - 订阅器 / Sink：清单原样展示。
-  交互能力：新建 / 编辑 / 删除（二次确认）/ 克隆（DSL 预填 + 自动去重 ID）、
-  JSON 文件导入（逐条走真实保存端点，覆盖前确认）/ 导出（当前真实清单下载）、
-  KPI/清单自动刷新（可选档位，静默轮询）、Sink 反查（某 Sink 被哪些管线投递，
-  解析自真实 DSL）、空态引导新建。
+  交互能力：新建 / 编辑 / 删除（二次确认）/ 批量删除（表格勾选 + 二次确认）/ 克隆（DSL 预填 + 自动去重 ID）、
+  新建模板库（空白 / JDBC 落库 / 实时统计 / 日志投递骨架，属输入辅助而非假数据）、
+  编辑器「表单模式」（结构化编辑 Sink 投递链，其余 DSL 字段保持原样）与「JSON 模式」双切换、
+  JSON 文件导入（逐条走真实保存端点，覆盖前确认）/ 导出（全部或仅勾选行下载）、
+  清单前端分页（页码 / 每页条数）、KPI/清单自动刷新（可选档位，静默轮询）、
+  Sink 反查（某 Sink 被哪些管线投递，解析自真实 DSL）、空态引导新建。
+  拓扑：管线节点可点开详情（键盘可达）；连线粗细 / 深浅按各管线投递量占比着色
+  （真实计数归一化，仅视觉对比）；超出展示上限的管线可点「+N 条管线」展开 / 收起。
   后端暂无「管线运行状态 / 时间窗趋势」端点，故不展示状态灯与趋势图（不做假数据）。
 
   口径说明（如实陈述）：当前引擎执行管线中的 source 读取与 sink 投递阶段；
@@ -38,12 +42,15 @@ import {
   ElEmpty,
   ElInput,
   ElOption,
+  ElPagination,
+  ElRadioButton,
+  ElRadioGroup,
   ElSelect,
   ElTable,
   ElTableColumn,
   ElTag,
 } from "element-plus";
-import { Download, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
+import { Delete, Download, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTime from "@repo/ui/re-time";
@@ -90,6 +97,53 @@ const editingId = ref(false);
 const editorId = ref("");
 const editorDsl = ref("");
 const editorSaving = ref(false);
+/** 编辑器模式：form=结构化表单（编辑 Sink 投递链）/ json=完整 DSL 文本 */
+const editorMode = ref<"form" | "json">("form");
+/** 表单模式下的 Sink 投递链（仅编辑 stages.default.sink，其余 DSL 字段保持原样） */
+const formSinks = ref<Array<{ type: string }>>([]);
+/** 进入表单模式时解析出的 DSL 基座（保留 filter/parser 等字段）；DSL 无法解析时为 null */
+const formBase = ref<Record<string, unknown> | null>(null);
+/** 当前选中的模板 key（仅新建时可选，用于高亮） */
+const activeTemplateKey = ref("");
+
+/** 新建管线模板库：与真实 DSL 结构一致的输入骨架（数据仍由用户填写、后端权威校验） */
+interface DslTemplate {
+  key: string;
+  label: string;
+  desc: string;
+  dsl: Record<string, unknown>;
+}
+
+const DSL_TEMPLATES: DslTemplate[] = [
+  {
+    key: "blank",
+    label: "空白管线",
+    desc: "仅骨架，Sink 自行添加",
+    dsl: { stages: { default: { filter: [{ name: "null-filter" }], parser: [{ name: "json" }], sink: [] } } },
+  },
+  {
+    key: "jdbc",
+    label: "JDBC 落库",
+    desc: "解析后写入 JDBC",
+    dsl: { stages: { default: { filter: [{ name: "null-filter" }], parser: [{ name: "json" }], sink: [{ type: "jdbc" }] } } },
+  },
+  {
+    key: "realtime",
+    label: "实时统计",
+    desc: "投递 realtime + statistic",
+    dsl: {
+      stages: {
+        default: { filter: [{ name: "null-filter" }], parser: [{ name: "json" }], sink: [{ type: "realtime" }, { type: "statistic" }] },
+      },
+    },
+  },
+  {
+    key: "log",
+    label: "日志投递",
+    desc: "投递到 log Sink",
+    dsl: { stages: { default: { filter: [{ name: "null-filter" }], parser: [{ name: "json" }], sink: [{ type: "log" }] } } },
+  },
+];
 
 /** 管线导入：隐藏文件选择器引用与进行中标记 */
 const importInputRef = ref<HTMLInputElement | null>(null);
@@ -271,6 +325,10 @@ function openEditor(row?: DatalakePipeline): void {
     }
   }
   editorDsl.value = pretty;
+  activeTemplateKey.value = "";
+  editorMode.value = "form";
+  syncFormFromDsl();
+  editorDsl.value = buildDslFromForm();
   editorVisible.value = true;
 }
 
@@ -304,6 +362,10 @@ function openClone(row: DatalakePipeline): void {
     }
   }
   editorDsl.value = pretty;
+  activeTemplateKey.value = "";
+  editorMode.value = "form";
+  syncFormFromDsl();
+  editorDsl.value = buildDslFromForm();
   editorVisible.value = true;
 }
 
@@ -313,6 +375,94 @@ function formatDsl(): void {
     editorDsl.value = JSON.stringify(JSON.parse(editorDsl.value), null, 2);
   } catch {
     /* 解析失败不动原文，错误提示已在下方展示 */
+  }
+}
+
+/** 从当前 editorDsl 解析 Sink 链到表单；DSL 无法解析时 formBase 置 null（表单模式不可用，提示切 JSON 修复） */
+function syncFormFromDsl(): void {
+  const text = editorDsl.value.trim();
+  if (!text) {
+    formBase.value = {};
+    formSinks.value = [];
+    return;
+  }
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      formBase.value = null;
+      formSinks.value = [];
+      return;
+    }
+    formBase.value = parsed as Record<string, unknown>;
+  } catch {
+    formBase.value = null;
+    formSinks.value = [];
+    return;
+  }
+  let list: Array<{ type: string }> = [];
+  const sinkList = (formBase.value as unknown as DslShape)?.stages?.default?.sink;
+  if (Array.isArray(sinkList)) {
+    list = sinkList.map((item) => ({
+      type: item && typeof item === "object" && typeof item.type === "string" ? item.type : "",
+    }));
+  }
+  formSinks.value = list;
+}
+
+/** 由表单状态重建 DSL：仅替换 stages.default.sink，其余字段保留基座原样；基座不可解析时保持原文 */
+function buildDslFromForm(): string {
+  if (formBase.value === null) {
+    return editorDsl.value;
+  }
+  const base: Record<string, unknown> = { ...formBase.value };
+  const rawStages = base.stages;
+  const stages: Record<string, unknown> =
+    rawStages && typeof rawStages === "object" && !Array.isArray(rawStages)
+      ? { ...(rawStages as Record<string, unknown>) }
+      : {};
+  const rawDefault = stages.default;
+  const dflt: Record<string, unknown> =
+    rawDefault && typeof rawDefault === "object" && !Array.isArray(rawDefault)
+      ? { ...(rawDefault as Record<string, unknown>) }
+      : {};
+  dflt.sink = formSinks.value.filter((s) => s.type).map((s) => ({ type: s.type }));
+  stages.default = dflt;
+  base.stages = stages;
+  return JSON.stringify(base, null, 2);
+}
+
+/** 模式切换：进表单时从 DSL 解析 Sink 链；回 JSON 时把表单状态落回 DSL 文本 */
+watch(editorMode, (mode) => {
+  if (mode === "form") {
+    syncFormFromDsl();
+  }
+  editorDsl.value = buildDslFromForm();
+});
+
+/** 表单添加一个 Sink 行（类型待选） */
+function addFormSink(): void {
+  formSinks.value.push({ type: "" });
+  editorDsl.value = buildDslFromForm();
+}
+
+/** 表单移除一个 Sink 行 */
+function removeFormSink(index: number): void {
+  formSinks.value.splice(index, 1);
+  editorDsl.value = buildDslFromForm();
+}
+
+/** 表单里 Sink 类型变化（v-model 直接改行对象，这里负责把状态落回 DSL 文本） */
+function onFormSinkChange(): void {
+  editorDsl.value = buildDslFromForm();
+}
+
+/** 应用模板（仅新建）：以模板骨架重置 DSL；表单模式下同步刷新 Sink 链 */
+function applyTemplate(tpl: DslTemplate): void {
+  activeTemplateKey.value = tpl.key;
+  editorDsl.value = JSON.stringify(tpl.dsl, null, 2);
+  if (editorMode.value === "form") {
+    syncFormFromDsl();
+    editorDsl.value = buildDslFromForm();
   }
 }
 
@@ -349,13 +499,15 @@ function isImportEntry(item: unknown): item is { id: string; dsl: string } {
   );
 }
 
-/** 导出当前清单（真实数据）为 JSON 文件下载 */
+/** 导出清单（真实数据）为 JSON 文件下载；勾选了行时仅导出选中行 */
 function exportPipelines(): void {
+  const rows = selectedRows.value.length ? selectedRows.value : pipelines.value;
   const payload = {
     exportedAt: new Date().toISOString(),
     source: "/v2/datalake/pipelines",
-    count: pipelines.value.length,
-    pipelines: pipelines.value,
+    scope: selectedRows.value.length ? "selected" : "all",
+    count: rows.length,
+    pipelines: rows,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -564,10 +716,22 @@ const TOPOLOGY_MAX = 8;
 const FLOW_NODE_H = 30;
 /** 拓扑节点行距（节点高 + 列内间距），与样式保持一致 */
 const FLOW_PITCH = 38;
-/** 拓扑展示的管线（真实清单前 N 条） */
-const topologyPipelines = computed<DatalakePipeline[]>(() => pipelines.value.slice(0, TOPOLOGY_MAX));
-/** 超出拓扑展示的管线数 */
-const extraPipelineCount = computed<number>(() => Math.max(0, pipelines.value.length - TOPOLOGY_MAX));
+/** 拓扑「+N 条管线」展开态：展开后按真实清单展示全部管线（连线同步重算） */
+const topologyExpanded = ref(false);
+
+/** 展开 / 收起拓扑中超出展示上限的管线 */
+function toggleTopologyExpand(): void {
+  topologyExpanded.value = !topologyExpanded.value;
+}
+
+/** 拓扑展示的管线（真实清单前 N 条；点「+N 条管线」展开后展示全部） */
+const topologyPipelines = computed<DatalakePipeline[]>(() =>
+  topologyExpanded.value ? pipelines.value : pipelines.value.slice(0, TOPOLOGY_MAX),
+);
+/** 未展开时超出拓扑展示的管线数（展开后为 0，由「收起拓扑」入口替代） */
+const extraPipelineCount = computed<number>(() =>
+  topologyExpanded.value ? 0 : Math.max(0, pipelines.value.length - TOPOLOGY_MAX),
+);
 /** 拓扑展示的 Sink（真实注册清单前 N 条） */
 const topologySinks = computed<DatalakeSink[]>(() => sinks.value.slice(0, TOPOLOGY_MAX));
 /** 超出拓扑展示的 Sink 数 */
@@ -582,15 +746,29 @@ const flowSvgHeight = computed<number>(() => {
   return rows * FLOW_PITCH - (FLOW_PITCH - FLOW_NODE_H);
 });
 
+/** 拓扑连线：几何路径 + 按管线投递量归一化的粗细 / 深浅（仅视觉对比） */
+interface FlowEdge {
+  /** SVG 路径（viewBox 坐标系） */
+  d: string;
+  /** 线宽（px，non-scaling-stroke 下按屏幕像素渲染） */
+  width: number;
+  /** 透明度 0.25~0.9 */
+  opacity: number;
+  /** 所属管线 ID */
+  pipelineId: string;
+}
+
 /**
  * 真实「管线 → Sink」连线路径：解析每条管线 DSL 的 Sink 链，
- * 从左列节点中心连到右列对应 Sink 节点中心。无坐标假数据，纯几何计算。
+ * 从左列节点中心连到右列对应 Sink 节点中心。无坐标假数据，纯几何计算；
+ * 粗细 / 深浅按各管线真实投递计数占当前清单最大值的比例着色。
  */
-const flowEdges = computed<string[]>(() => {
-  const edges: string[] = [];
+const flowEdges = computed<FlowEdge[]>(() => {
+  const edges: FlowEdge[] = [];
   const sinkIndex = new Map<string, number>();
   topologySinks.value.forEach((s, j) => sinkIndex.set(s.type, j));
   topologyPipelines.value.forEach((p, i) => {
+    const ratio = sharePercent(p.count) / 100;
     for (const type of parseSinkTypes(p.dsl)) {
       const j = sinkIndex.get(type);
       if (j === undefined) {
@@ -598,7 +776,12 @@ const flowEdges = computed<string[]>(() => {
       }
       const y1 = i * FLOW_PITCH + FLOW_NODE_H / 2;
       const y2 = j * FLOW_PITCH + FLOW_NODE_H / 2;
-      edges.push(`M 0 ${y1} C 40 ${y1}, 60 ${y2}, 100 ${y2}`);
+      edges.push({
+        d: `M 0 ${y1} C 40 ${y1}, 60 ${y2}, 100 ${y2}`,
+        width: 1.5 + ratio * 3.5,
+        opacity: 0.25 + ratio * 0.65,
+        pipelineId: p.id,
+      });
     }
   });
   return edges;
@@ -632,6 +815,72 @@ const filteredPipelines = computed<DatalakePipeline[]>(() => {
   }
   return [...rows].sort((a, b) => a.id.localeCompare(b.id));
 });
+
+/** 清单分页：页码与每页条数（前端分页，数据仍全部来自真实清单） */
+const page = ref(1);
+const pageSize = ref(10);
+/** 当前页数据 */
+const pagedPipelines = computed<DatalakePipeline[]>(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return filteredPipelines.value.slice(start, start + pageSize.value);
+});
+
+/** 筛选 / 排序 / 每页条数变化时回到第一页；数据减少时收拢越界页码 */
+watch([filterKeyword, filterSinkType, sortKey, pageSize], () => {
+  page.value = 1;
+});
+watch(filteredPipelines, (rows) => {
+  const maxPage = Math.max(1, Math.ceil(rows.length / pageSize.value));
+  if (page.value > maxPage) {
+    page.value = maxPage;
+  }
+});
+
+/** 表格勾选行（批量操作 / 导出选中用；row-key + reserve-selection 跨页保留） */
+const selectedRows = ref<DatalakePipeline[]>([]);
+/** 管线表格实例（用于删除后清空跨页保留的勾选；最小结构类型，避开 InstanceType 约束） */
+const pipelineTableRef = ref<{ clearSelection: () => void } | null>(null);
+
+function onSelectionChange(rows: DatalakePipeline[]): void {
+  selectedRows.value = rows;
+}
+
+/** 批量删除：二次确认 → 逐条走真实删除端点 → 按成功/失败如实汇总 → 刷新清单 */
+async function batchDeletePipelines(): Promise<void> {
+  const rows = selectedRows.value;
+  if (!rows.length) {
+    return;
+  }
+  const ids = rows.map((r) => r.id);
+  const preview = ids.slice(0, 3).join("、") + (ids.length > 3 ? " 等" : "");
+  try {
+    await message.confirm(
+      `将删除选中的 ${ids.length} 条管线（${preview}），删除后配置与运行缓存同步清除。是否继续？`,
+      "批量删除管线",
+      "删除",
+    );
+  } catch {
+    return;
+  }
+  let okCount = 0;
+  const failed: string[] = [];
+  for (const id of ids) {
+    try {
+      await deletePipeline(id);
+      okCount += 1;
+    } catch (e) {
+      failed.push(`${id}：${e instanceof DatalakeError ? e.message : String(e)}`);
+    }
+  }
+  pipelineTableRef.value?.clearSelection();
+  selectedRows.value = [];
+  await loadAll();
+  if (failed.length) {
+    msgError(`批量删除完成：成功 ${okCount} 条、失败 ${failed.length} 条（${failed.slice(0, 2).join("；")}）`);
+  } else {
+    msgSuccess(`已删除 ${okCount} 条管线`);
+  }
+}
 
 /** 新建弹层的 DSL 示例（与后端 PipelineConfig 结构一致） */
 const DSL_PLACEHOLDER = `{
@@ -728,8 +977,29 @@ onMounted(() => {
       <div class="dl-flow">
         <div class="dl-flow-col">
           <div v-if="!topologyPipelines.length" class="dl-flow-hint">暂无管线</div>
-          <div v-for="p in topologyPipelines" :key="p.id" class="dl-flow-node" :title="p.id">{{ p.id }}</div>
-          <div v-if="extraPipelineCount > 0" class="dl-flow-hint">+{{ extraPipelineCount }} 条管线</div>
+          <div
+            v-for="p in topologyPipelines"
+            :key="p.id"
+            class="dl-flow-node dl-flow-node--link"
+            role="button"
+            tabindex="0"
+            :title="`查看管线 ${p.id} 详情`"
+            @click="openDetail(p)"
+            @keydown.enter.prevent="openDetail(p)"
+          >
+            {{ p.id }}
+          </div>
+          <button v-if="extraPipelineCount > 0" type="button" class="dl-flow-toggle" @click="toggleTopologyExpand">
+            +{{ extraPipelineCount }} 条管线
+          </button>
+          <button
+            v-else-if="topologyExpanded && pipelines.length > TOPOLOGY_MAX"
+            type="button"
+            class="dl-flow-toggle"
+            @click="toggleTopologyExpand"
+          >
+            收起拓扑
+          </button>
         </div>
         <svg
           v-if="flowEdges.length"
@@ -739,7 +1009,13 @@ onMounted(() => {
           :style="{ height: flowSvgHeight + 'px' }"
           aria-hidden="true"
         >
-          <path v-for="(d, idx) in flowEdges" :key="idx" class="dl-flow-edge" :d="d" />
+          <path
+            v-for="(e, idx) in flowEdges"
+            :key="`${e.pipelineId}-${idx}`"
+            class="dl-flow-edge"
+            :d="e.d"
+            :style="{ strokeWidth: e.width + 'px', opacity: e.opacity }"
+          />
         </svg>
         <div class="dl-flow-col">
           <div v-if="!topologySinks.length" class="dl-flow-hint">暂无 Sink</div>
@@ -782,14 +1058,31 @@ onMounted(() => {
           <el-option label="按修改时间降序" value="modified" />
           <el-option label="按 ID 升序" value="id" />
         </el-select>
+        <el-button
+          type="danger"
+          plain
+          class="dl-toolbar-batch"
+          :icon="Delete"
+          :disabled="!selectedRows.length"
+          @click="batchDeletePipelines"
+        >
+          批量删除{{ selectedRows.length ? `（${selectedRows.length}）` : "" }}
+        </el-button>
       </div>
-      <el-table :data="filteredPipelines" class="dl-table">
+      <el-table
+        ref="pipelineTableRef"
+        :data="pagedPipelines"
+        row-key="id"
+        class="dl-table"
+        @selection-change="onSelectionChange"
+      >
         <template #empty>
           <el-empty v-if="!pipelines.length" description="暂无管线">
             <el-button type="primary" :icon="Plus" @click="openEditor()">新建管线</el-button>
           </el-empty>
           <el-empty v-else description="无匹配结果" :image-size="64" />
         </template>
+        <el-table-column type="selection" width="46" reserve-selection />
         <el-table-column prop="id" label="管线 ID" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="dl-mono">{{ row.id }}</span>
@@ -830,6 +1123,16 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="filteredPipelines.length" class="dl-pagination">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="filteredPipelines.length"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          background
+        />
+      </div>
     </section>
 
     <!-- 订阅器 / Sink 注册表 -->
@@ -919,22 +1222,81 @@ onMounted(() => {
         <label class="dl-field-label">管线 ID</label>
         <el-input v-model="editorId" :disabled="editingId" maxlength="128" placeholder="管线唯一标识，如 pipeline-001" />
       </div>
-      <div class="dl-field">
-        <label class="dl-field-label">管线 DSL（JSON）</label>
-        <el-input
-          v-model="editorDsl"
-          type="textarea"
-          :rows="14"
-          spellcheck="false"
-          class="dl-dsl-input"
-          :placeholder="DSL_PLACEHOLDER"
-        />
-        <div class="dl-field-help">
-          <el-button link size="small" type="primary" @click="formatDsl">格式化 JSON</el-button>
-          <span v-if="dslError" class="dl-dsl-error">{{ dslError }}</span>
-          <span v-else-if="dslWarning" class="dl-dsl-warn">{{ dslWarning }}</span>
-          <span v-else-if="editorDsl.trim()" class="dl-dsl-ok">JSON 校验通过</span>
+
+      <!-- 新建模板库：仅新建可选；模板只是与真实 DSL 结构一致的输入骨架，数据由用户填写、后端权威校验 -->
+      <div v-if="!editingId" class="dl-field">
+        <label class="dl-field-label">从模板开始</label>
+        <div class="dl-tpl-row">
+          <button
+            v-for="tpl in DSL_TEMPLATES"
+            :key="tpl.key"
+            type="button"
+            class="dl-tpl-card"
+            :class="{ 'dl-tpl-card--active': activeTemplateKey === tpl.key }"
+            @click="applyTemplate(tpl)"
+          >
+            <span class="dl-tpl-name">{{ tpl.label }}</span>
+            <span class="dl-tpl-desc">{{ tpl.desc }}</span>
+          </button>
         </div>
+      </div>
+
+      <div class="dl-field">
+        <div class="dl-field-head">
+          <label class="dl-field-label">管线 DSL（JSON）</label>
+          <el-radio-group v-model="editorMode" size="small">
+            <el-radio-button value="form">表单模式</el-radio-button>
+            <el-radio-button value="json">JSON 模式</el-radio-button>
+          </el-radio-group>
+        </div>
+
+        <!-- 表单模式：结构化编辑 Sink 投递链；DSL 其余字段保持原样，保存时由后端权威校验 -->
+        <div v-if="editorMode === 'form'" class="dl-form-pane">
+          <el-alert
+            v-if="formBase === null"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="当前 DSL 无法解析为 JSON 对象"
+            description="请切换到 JSON 模式修复语法后，再回到表单模式编辑。"
+          />
+          <template v-else>
+            <div class="dl-sink-list">
+              <div v-for="(s, idx) in formSinks" :key="idx" class="dl-sink-row">
+                <span class="dl-sink-index">{{ idx + 1 }}</span>
+                <el-select v-model="s.type" class="dl-sink-select" placeholder="选择 Sink 类型" @change="onFormSinkChange">
+                  <el-option v-for="opt in sinks" :key="opt.type" :label="opt.type" :value="opt.type" />
+                </el-select>
+                <el-button link type="danger" :icon="Delete" @click="removeFormSink(idx)">移除</el-button>
+              </div>
+              <div v-if="!formSinks.length" class="dl-dim">暂无 Sink，点击下方按钮添加投递目标。</div>
+            </div>
+            <div>
+              <el-button size="small" :icon="Plus" @click="addFormSink">添加 Sink</el-button>
+            </div>
+            <div class="dl-field-help">
+              <span class="dl-dsl-ok">表单模式仅编辑 stages.default.sink；filter / parser 等其余字段保持原样。</span>
+            </div>
+          </template>
+        </div>
+
+        <!-- JSON 模式：完整 DSL 文本编辑 -->
+        <template v-else>
+          <el-input
+            v-model="editorDsl"
+            type="textarea"
+            :rows="14"
+            spellcheck="false"
+            class="dl-dsl-input"
+            :placeholder="DSL_PLACEHOLDER"
+          />
+          <div class="dl-field-help">
+            <el-button link size="small" type="primary" @click="formatDsl">格式化 JSON</el-button>
+            <span v-if="dslError" class="dl-dsl-error">{{ dslError }}</span>
+            <span v-else-if="dslWarning" class="dl-dsl-warn">{{ dslWarning }}</span>
+            <span v-else-if="editorDsl.trim()" class="dl-dsl-ok">JSON 校验通过</span>
+          </div>
+        </template>
       </div>
       <el-alert
         type="info"
@@ -1399,6 +1761,10 @@ onMounted(() => {
   .dl-toolbar {
     flex-wrap: wrap;
   }
+
+  .dl-tpl-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ---------- 交互补充：Sink 反查（拓扑节点 / 注册表行可点） ---------- */
@@ -1435,6 +1801,144 @@ onMounted(() => {
 .dl-reverse-list {
   max-height: 320px;
   overflow: auto;
+}
+
+/* ---------- 三轮增强：拓扑可点 / 连线着色 / 模板库 / 表单模式 / 分页 ---------- */
+.dl-flow-node--link {
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--ease-out, ease-out),
+    color 0.2s var(--ease-out, ease-out),
+    box-shadow 0.2s var(--ease-out, ease-out);
+}
+
+.dl-flow-node--link:hover {
+  color: var(--brand-600, var(--el-color-primary));
+  border-color: var(--brand-400, var(--el-color-primary));
+}
+
+.dl-flow-node--link:focus-visible {
+  outline: none;
+  border-color: var(--brand-400, var(--el-color-primary));
+  box-shadow: var(--focus-ring);
+}
+
+.dl-flow-toggle {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  color: var(--brand-400, var(--el-color-primary));
+  cursor: pointer;
+  background: transparent;
+  border: 1px dashed var(--brand-300, var(--el-color-primary-light-5));
+  border-radius: var(--radius-sm, var(--el-border-radius-base));
+  transition:
+    border-color 0.2s var(--ease-out, ease-out),
+    color 0.2s var(--ease-out, ease-out);
+}
+
+.dl-flow-toggle:hover {
+  color: var(--brand-600, var(--el-color-primary));
+  border-color: var(--brand-400, var(--el-color-primary));
+}
+
+.dl-flow-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.dl-toolbar-batch {
+  margin-left: auto;
+}
+
+.dl-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.dl-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.dl-field-head .dl-field-label {
+  margin-bottom: 0;
+}
+
+.dl-tpl-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dl-tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-elevated, var(--el-bg-color-page));
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
+  border-radius: var(--radius-md, var(--el-border-radius-base));
+  transition:
+    border-color 0.2s var(--ease-out, ease-out),
+    box-shadow 0.2s var(--ease-out, ease-out);
+}
+
+.dl-tpl-card:hover {
+  border-color: var(--brand-400, var(--el-color-primary));
+}
+
+.dl-tpl-card--active {
+  border-color: var(--brand-500, var(--el-color-primary));
+  box-shadow: var(--focus-ring);
+}
+
+.dl-tpl-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.dl-tpl-desc {
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.dl-form-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dl-sink-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.dl-sink-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dl-sink-index {
+  flex: 0 0 20px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+  text-align: right;
+}
+
+.dl-sink-select {
+  flex: 1 1 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,14 +10,17 @@ import { getConfig } from "@repo/config";
 import { getRouter } from "@repo/core";
 import { clearAllAuthData, getAccessToken } from "@repo/utils";
 import type {
+  OsgiActionStatItem,
   OsgiAction,
   OsgiBatchResult,
   OsgiBundle,
   OsgiBundleDetail,
   OsgiJar,
   OsgiJarDeleteResult,
+  OsgiRecycleItem,
   OsgiService,
   OsgiSnapshot,
+  OsgiStatSamplePoint,
   OsgiStats,
 } from "../types/osgi";
 
@@ -168,36 +171,71 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return unwrap(await response.json()) as T;
 }
 
+/** 上传进度回调：percent ∈ [0,100] */
+export type UploadProgress = (percent: number) => void;
+
+/** 宽松解析 JSON 文本，失败返回 null（XHR 的错误响应体不一定是 JSON） */
+function safeJson(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 上传 jar（multipart），由后端落盘后安装/升级。
  *
- * @param path 接口路径
- * @param file 插件 jar
+ * <p>用 XHR 而非 fetch：浏览器侧的上传进度事件只有 XHR 提供，
+ * fetch 的流式请求体（duplex: "half"）在部分浏览器/代理链路上不可用。</p>
+ *
+ * @param path       接口路径
+ * @param file       插件 jar
+ * @param onProgress 上传进度回调（可选；仅在浏览器能计算总长时触发）
  * @return 操作结果
  */
-async function upload<T>(path: string, file: File): Promise<T> {
+async function upload<T>(path: string, file: File, onProgress?: UploadProgress): Promise<T> {
   const form = new FormData();
   form.append("file", file);
-  let response: Response;
-  try {
+  const headers = authHeaders();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", base() + path);
+    xhr.withCredentials = true;
+    xhr.responseType = "json";
+    for (const [key, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, value);
+    }
+    if (onProgress) {
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+    }
     // 不手动设置 Content-Type：交给浏览器带 boundary
-    response = await fetch(base() + path, {
-      method: "POST",
-      headers: authHeaders(),
-      credentials: "same-origin",
-      body: form,
-    });
-  } catch {
-    throw new OsgiError("上传失败，无法连接后端服务");
-  }
-  if (response.status === 401) {
-    handleSessionExpired();
-    throw new OsgiError("请先登录", 401);
-  }
-  if (!response.ok) {
-    throw await toError(response);
-  }
-  return unwrap(await response.json()) as T;
+    xhr.onerror = () => reject(new OsgiError("上传失败，无法连接后端服务"));
+    xhr.onload = () => {
+      if (xhr.status === 401) {
+        handleSessionExpired();
+        reject(new OsgiError("请先登录", 401));
+        return;
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const payload = safeJson(xhr.responseText);
+        const message = (payload?.msg || payload?.message || payload?.error) as string | undefined;
+        reject(new OsgiError(message || `请求失败（HTTP ${xhr.status}）`, xhr.status));
+        return;
+      }
+      try {
+        resolve(unwrap(xhr.response) as T);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    xhr.send(form);
+  });
 }
 
 /** 全部已安装 bundle */
@@ -206,20 +244,22 @@ export const listBundles = () => request<OsgiBundle[]>("GET", "/osgi/bundles");
 /**
  * 安装插件：同位置的已有 bundle 会自动转成原地升级。
  *
- * @param file  插件 jar
- * @param start 安装后是否立即启动
+ * @param file       插件 jar
+ * @param start      安装后是否立即启动
+ * @param onProgress 上传进度回调（可选）
  */
-export const installBundle = (file: File, start = true) =>
-  upload<OsgiBundle>(`/osgi/bundles/install?start=${start}`, file);
+export const installBundle = (file: File, start = true, onProgress?: UploadProgress) =>
+  upload<OsgiBundle>(`/osgi/bundles/install?start=${start}`, file, onProgress);
 
 /**
  * 升级插件：按符号名原地更新。
  *
  * @param symbolicName bundle 符号名
  * @param file         新版本 jar
+ * @param onProgress   上传进度回调（可选）
  */
-export const updateBundle = (symbolicName: string, file: File) =>
-  upload<OsgiBundle>(`/osgi/bundles/${encodeURIComponent(symbolicName)}/update`, file);
+export const updateBundle = (symbolicName: string, file: File, onProgress?: UploadProgress) =>
+  upload<OsgiBundle>(`/osgi/bundles/${encodeURIComponent(symbolicName)}/update`, file, onProgress);
 
 /** 启动 bundle */
 export const startBundle = (symbolicName: string) =>
@@ -247,18 +287,38 @@ export const listJars = () => request<OsgiJar[]>("GET", "/osgi/jars");
 export const deleteJar = (fileName: string) =>
   request<OsgiJarDeleteResult>("POST", `/osgi/jars/${encodeURIComponent(fileName)}/delete`);
 
+/** 回收站清单（删除时移入部署目录 .recycle 的 jar） */
+export const listRecycleJars = () => request<OsgiRecycleItem[]>("GET", "/osgi/jars/recycle");
+
 /**
- * 下载 bundle 对应的本地 jar。
+ * 从回收站恢复 jar 到部署目录。
  *
- * <p>文件名带版本号：同符号名插件升级前后都能下载，不带版本会互相覆盖。</p>
- *
- * @param symbolicName bundle 符号名
- * @param version      bundle 版本，拼进下载文件名
+ * @param fileName 回收站中的文件名
  */
-export async function downloadBundle(symbolicName: string, version?: string): Promise<void> {
+export const restoreRecycleJar = (fileName: string) =>
+  request<{ fileName: string; restored: boolean }>(
+    "POST",
+    `/osgi/jars/recycle/${encodeURIComponent(fileName)}/restore`
+  );
+
+/**
+ * 彻底删除回收站中的 jar（连同元数据，不可恢复）。
+ *
+ * @param fileName 回收站中的文件名
+ */
+export const purgeRecycleJar = (fileName: string) =>
+  request<OsgiJarDeleteResult>("DELETE", `/osgi/jars/recycle/${encodeURIComponent(fileName)}`);
+
+/**
+ * 把后端文件接口的响应体保存为本地下载（浏览器侧触发保存）。
+ *
+ * @param path     接口路径
+ * @param filename 保存到本地的文件名
+ */
+async function saveAsDownload(path: string, filename: string): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(base() + `/osgi/bundles/${encodeURIComponent(symbolicName)}/download`, {
+    response = await fetch(base() + path, {
       headers: authHeaders(),
       credentials: "same-origin",
     });
@@ -276,11 +336,38 @@ export async function downloadBundle(symbolicName: string, version?: string): Pr
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = version ? `${symbolicName}-${version}.jar` : `${symbolicName}.jar`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * 下载 bundle 对应的本地 jar。
+ *
+ * <p>文件名带版本号：同符号名插件升级前后都能下载，不带版本会互相覆盖。</p>
+ *
+ * @param symbolicName bundle 符号名
+ * @param version      bundle 版本，拼进下载文件名
+ */
+export function downloadBundle(symbolicName: string, version?: string): Promise<void> {
+  return saveAsDownload(
+    `/osgi/bundles/${encodeURIComponent(symbolicName)}/download`,
+    version ? `${symbolicName}-${version}.jar` : `${symbolicName}.jar`,
+  );
+}
+
+/**
+ * 下载部署目录中的 jar 文件（按文件名）。
+ *
+ * <p>与按符号名的 bundle 下载互补：bundle 卸载后符号名入口失效，而文件还在
+ * 部署目录里——删除前备份、事后取回都走这里。</p>
+ *
+ * @param fileName 部署目录中的文件名
+ */
+export function downloadJarFile(fileName: string): Promise<void> {
+  return saveAsDownload(`/osgi/jars/${encodeURIComponent(fileName)}/download`, fileName);
 }
 
 /** 框架统计（bundle 总数、持有服务引用数、自动启动失败数、已注册服务类型） */
@@ -291,6 +378,17 @@ export const listServices = () => request<OsgiService[]>("GET", "/osgi/services"
 
 /** 容器侧桥接快照（框架版本、定义数、验收拒绝记录） */
 export const getSnapshot = () => request<OsgiSnapshot>("GET", "/osgi/snapshot");
+
+/**
+ * 框架体征历史采样（时间升序）。
+ *
+ * <p>后端周期采样框架读数的内存环形缓冲，供趋势图绘制；
+ * 采样未开启（plugin.osgi.stats.enabled=false）或宿主刚重启时为空数组。</p>
+ */
+export const listStatsHistory = () => request<OsgiStatSamplePoint[]>("GET", "/osgi/stats/history");
+
+/** 插件操作统计（按总次数降序；暂无插件操作时为空数组） */
+export const listActionStats = () => request<OsgiActionStatItem[]>("GET", "/osgi/stats/actions");
 
 /**
  * 批量启动 bundle（服务端逐项执行，返回逐项结果与汇总计数）。

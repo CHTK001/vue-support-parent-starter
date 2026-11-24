@@ -53,6 +53,23 @@ export interface BoardData {
   total: number;
 }
 
+/**
+ * 模型 TopN 榜的一行：后端 /usage/model-top 的聚合结果
+ * （旧部署 404 回退时由前端按同构结构补算）。
+ */
+export interface ModelTopRow {
+  /** 模型名（空值已归一为「未知」） */
+  name: string;
+  /** 调用次数 */
+  requests: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cost: number;
+  /** 占筛选范围全量的百分比（后端算好；全量为 0 时为 null） */
+  sharePct: number | null;
+}
+
 /** 当前悬停的环形图扇区（null = 没悬停） */
 export interface HoverSlice { name: string; pct: number }
 
@@ -670,6 +687,7 @@ export function useUsageBoard() {
     callType: false,
     spine: false,
     failures: false,
+    modelTop: false,
   });
   /** 各路由最近一次的报错，null 表示该路由正常 */
   const routeErrors = reactive<Record<string, string | null>>({
@@ -681,6 +699,7 @@ export function useUsageBoard() {
     callType: null,
     spine: null,
     failures: null,
+    modelTop: null,
   });
   /** 按路由压缩的“加载中”：驱动顶栏底边 2px 流光条，任一路在飞就亮灯 */
   const refreshing = computed(() => Object.values(routeLoading).some(Boolean));
@@ -697,6 +716,7 @@ export function useUsageBoard() {
     routeErrors.callType = null;
     routeErrors.spine = null;
     routeErrors.failures = null;
+    routeErrors.modelTop = null;
   }
 
   const FAULT_LABELS: Record<string, string> = {
@@ -708,6 +728,7 @@ export function useUsageBoard() {
     callType: "调用类型拆分",
     spine: "刻度尺",
     failures: "失败分析",
+    modelTop: "模型TopN",
   };
 
   /** 本次拉数失败的路由中文说明；没有则返回 null（一次汇总提醒，不做 N 连弹） */
@@ -882,6 +903,8 @@ export function useUsageBoard() {
       loadHeatmap(),
       // 失败分析（天×状态聚合），随筛选联动刷新
       loadFailures(seq),
+      // 模型 TopN 榜单（数据库端聚合），随筛选/口径/榜单长度联动刷新
+      loadModelTop(seq),
     ]);
     // 检查回退到了更晚的版本（本次拉数被覆盖）
     if (loadSeq !== seq) return;
@@ -1165,8 +1188,80 @@ export function useUsageBoard() {
       .slice(0, RANK_TOP_N);
   }
 
-  const modelRankTop5 = computed(() => topBy(modelDist.value));
   const appRankTop5 = computed(() => topBy(appDist.value));
+
+  // ==================== 模型 TopN（后端 /usage/model-top） ====================
+  /** 榜单长度可选档位（页面上的 N 切换按钮） */
+  const MODEL_TOP_OPTIONS = [5, 10, 20] as const;
+  /** 当前榜单长度；默认 5 与既有「模型 Top5」观感一致 */
+  const modelTopLimit = ref<number>(5);
+  /** 后端 /usage/model-top 返回的行 */
+  const modelTopServerRows = ref<ModelTopRow[]>([]);
+  /** 服务端聚合是否可用；旧部署 404 时回退前端本地聚合 */
+  const modelTopFromServer = ref(false);
+
+  /**
+   * 拉取模型 TopN。旧部署没有 /usage/model-top（404）时回退本地聚合：
+   * 不弹错、不阻断其它路由，与 callType/failures 的兜底口径一致。
+   */
+  async function loadModelTop(seq: number) {
+    routeLoading.modelTop = true;
+    try {
+      const res: any = await usageApi.modelTop({
+        ...timeParams.value,
+        metric: rankMetric.value === "cost" ? "cost" : "token",
+        topN: modelTopLimit.value,
+      });
+      if (loadSeq !== seq) return;
+      const rows: any[] = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      modelTopServerRows.value = rows.map((r) => ({
+        name: String(r?.model ?? "未知"),
+        requests: Number(r?.calls) || 0,
+        promptTokens: Number(r?.promptTokens) || 0,
+        completionTokens: Number(r?.completionTokens) || 0,
+        totalTokens: Number(r?.totalTokens) || 0,
+        cost: Number(r?.totalCost) || 0,
+        sharePct: r?.sharePct == null ? null : Number(r.sharePct),
+      }));
+      modelTopFromServer.value = true;
+    } catch (e: any) {
+      const msg = String(e?.message ?? e ?? "");
+      // 旧部署无该路由时 Spring 404 的报文体可能带 "Not Found"（会被包装成后端 msg），
+      // 仅凭文案匹配会误弹错误横幅 —— 同时核对 HTTP 状态码（包装器挂在 e.status）。
+      const status = Number(e?.status ?? e?.response?.status ?? 0);
+      routeErrors.modelTop = (status === 404 || /404/.test(msg)) ? null : msg;
+      modelTopFromServer.value = false;
+      modelTopServerRows.value = [];
+    } finally {
+      routeLoading.modelTop = false;
+    }
+  }
+
+  /**
+   * 模型 TopN 榜：服务端可用时直接用后端结果；否则本地兜底 ——
+   * 与后端同口径（按当前指标排序取前 N），占比按「全量模型合计」算而不是
+   * 榜单内合计，避免头部模型占比被高估。
+   */
+  const modelRankTop = computed<ModelTopRow[]>(() => {
+    if (modelTopFromServer.value) return modelTopServerRows.value;
+    const byMetric = (r: DistRow) => (rankMetric.value === "cost" ? r.cost : r.totalTokens);
+    const rows = [...modelDist.value].sort((a, b) => byMetric(b) - byMetric(a)).slice(0, modelTopLimit.value);
+    const total = modelDist.value.reduce((s, x) => s + byMetric(x), 0);
+    return rows.map((r) => ({
+      name: r.name,
+      requests: r.requests,
+      promptTokens: r.promptTokens,
+      completionTokens: r.completionTokens,
+      totalTokens: r.totalTokens,
+      cost: r.cost,
+      sharePct: total > 0 ? Math.round((byMetric(r) / total) * 1000) / 10 : null,
+    }));
+  });
+
+  // 榜单长度 / 排序口径切换时重新拉服务端榜单（本地兜底时 computed 已自动跟随）
+  watch([modelTopLimit, rankMetric], () => {
+    if (modelTopFromServer.value) void loadModelTop(loadSeq);
+  });
 
   function rankValue(r: DistRow): string {
     return rankMetric.value === "token" ? fmtToken(r.totalTokens) : `${currencySymbol.value}${money(r.cost)}`;
@@ -3103,7 +3198,8 @@ export function useUsageBoard() {
     modelDist, groupDist, appDist,
     callTypeRows, callTypeTotal, callTypeToolTokens, callTypeMemoryTokens, callTypeWidth,
     distScopes, distScope, distMetric, distRows, distBoard, distSorted, distName,
-    modelRankTop5, appRankTop5, rankMetric, rankValue, rankBarWidth, rankPct, appLabel,
+    modelRankTop, appRankTop5, rankMetric, rankValue, rankBarWidth, rankPct, appLabel,
+    MODEL_TOP_OPTIONS, modelTopLimit,
     liveEnabled, liveState, liveTodayTokens, liveRangeTokens, liveRate, liveLabel,
     boardTabs, modelChartType, groupChartType, modelBoard, groupBoard,
     modelHover, groupHover, onRingHover, onLegendHover, ringTop, topPct, topName,

@@ -13,6 +13,24 @@ import { getConfig } from "@repo/config";
 import { log } from "@repo/utils";
 import { resolveRequestBaseUrl } from "../loginEntry";
 
+/**
+ * 启动期（挂载前）请求的短超时（毫秒）。
+ *
+ * <p>首屏遮罩在 {@code mount} 之前没有任何兜底：这些请求一旦吃满应用的全局
+ * {@code httpConfig.timeout}（monitor 配的是 30s），整站会一直停在加载动画上。
+ * {@code /me}、{@code /v2/setting/default} 这类启动期小接口必须给独立预算，
+ * 失败由调用方降级（用户信息仅 warn、设置回落本地 app.yaml），不拖住挂载。</p>
+ */
+export const BOOT_REQUEST_TIMEOUT = 5000;
+
+/**
+ * 启动期菜单请求的超时（毫秒）。
+ *
+ * <p>比 {@link BOOT_REQUEST_TIMEOUT} 略宽：远程菜单体量大，且失败会回退本地缓存
+ * 或静态菜单，留出一次完整的往返时间，避免弱网下把菜单误判成不可用。</p>
+ */
+export const BOOT_MENU_TIMEOUT = 8000;
+
 /** http 单例（由 createApp 注入） */
 let httpInstance: Http | null = null;
 
@@ -141,6 +159,9 @@ export function getMe(loading = true) {
   return getApiHttp()
     .get(getConfig().url.me)
     .loading(loading)
+    // 启动期（整页刷新恢复登录态）也走这里：短超时 + 不重试，避免遮罩被全局超时拖住
+    .timeout(BOOT_REQUEST_TIMEOUT)
+    .retry(false)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
@@ -332,7 +353,11 @@ export function getMenu(params?: Record<string, unknown>): Promise<ApiResult<unk
   }
   menuRequestPromise = (async () => {
     try {
-      const req = getApiHttp().get(getConfig().url.menu);
+      const req = getApiHttp()
+        .get(getConfig().url.menu)
+        // 远程菜单在路由守卫/启动期灌入时调用，同样不能吃满全局 30s
+        .timeout(BOOT_MENU_TIMEOUT)
+        .retry(false);
       if (params) {
         req.query(params);
       }

@@ -243,13 +243,11 @@ export const agentApi = {
  *   POST   /api/sessions/{id}/sub-sessions/spawn
  *   POST   /api/sessions/{id}/sub-sessions/{subId}/close
  *   POST   /api/sessions/{id}/sub-sessions/{subId}/status
- * 后端没有任何 `@RequestMapping("/api/sessions")`，库里也没有会话↔智能体的绑定表，
- * `sys_ai_session` 里更没有 agent 相关列，所以这不是代理配错、也不是路径写错。
- *
- * 因此这里**只保留契约、不再被调用**：原先 GlobalSidebar 展开会话、
- * ChatPage 打开会话都会打这些请求，每次稳定 404，而 Promise.allSettled
- * 的兜底又让功能「看起来正常」，实际永远拿不到数据。
- * 后端补齐后再接回调用方（GlobalSidebar.loadSessionDetail / ChatPage.fetchSession）。
+ * 后端已补齐 G4：`ApiSessionSubAgentController`（`@RequestMapping("/api/sessions")`）
+ * + 绑定表 `sys_ai_session_sub_agent`（会话↔智能体运行记录）。生命周期变更经
+ * `AiSessionEventBroadcaster` 广播 sub_agent_create / closed / status。
+ * 调用方：GlobalSidebar.loadSessionDetail（list + listSubSessions）、
+ * ChatPage.fetchSession（listSubSessions 恢复子 Agent Tabs）。
  */
 export const sessionAgentApi = {
   /** 会话已绑定的智能体（主 + 子） */
@@ -313,6 +311,14 @@ export const usageApi = {
    * 后端未部署（404）时调用方需 .catch 兜底为空，不弹错。</p>
    */
   failures: (params?: any) => http.get('/usage/failures', { params }),
+  /**
+   * 按模型聚合用量 TopN（「模型 TopN」榜单数据源）。
+   *
+   * <p>数据库端 GROUP BY 模型 + 按口径排序 + LIMIT N，每行附占全量百分比。
+   * metric=token|cost|calls 决定排序口径；topN 限 1~100。后端未部署（404）时
+   * 调用方需 .catch 兜底为前端本地聚合，不弹错。</p>
+   */
+  modelTop: (params?: any) => http.get('/usage/model-top', { params }),
   syncLogs: (params?: any) => http.get('/usage/sync-logs', { params }),
   parsers: (params?: any) => http.get('/usage/parsers', { params }),
   /**

@@ -283,6 +283,25 @@
               </span>
             </template>
 
+            <template #col-lastSync="{ row }">
+              <span class="dpv-lastsync">
+                <template v-if="lastSyncOf(row)">
+                  <ReTag
+                    :type="lastSyncMeta(lastSyncOf(row)!.deviceSyncRecordStatus).tag"
+                    size="small"
+                    effect="plain"
+                  >
+                    {{ lastSyncMeta(lastSyncOf(row)!.deviceSyncRecordStatus).label }}
+                  </ReTag>
+                  <span class="dpv-time dpv-lastsync__meta">
+                    {{ lastSyncPhaseText(lastSyncOf(row)!.deviceSyncRecordPhase) }}
+                    · {{ formatDateTime(lastSyncOf(row)!.deviceSyncRecordStartedAt as string | undefined) }}
+                  </span>
+                </template>
+                <span v-else class="dpv-time">未同步</span>
+              </span>
+            </template>
+
             <template #col-updated="{ row }">
               <span class="dpv-time">
                 {{ formatDateTime(row.updateTime as string | undefined) }}
@@ -1048,6 +1067,7 @@ import type {
   CapabilityCell,
   CredentialFieldDescriptor,
   DeviceCapability,
+  DeviceSyncRecord,
   DeviceVendorDescriptor,
   PlatformApiCatalog,
   PlatformApiProbeResult,
@@ -1679,6 +1699,7 @@ const columns: ReTableColumn[] = [
   },
   { prop: 'deviceCredentialEnabled', label: '状态', slot: 'status', width: 84 },
   { prop: 'deviceCredentialHealth', label: '健康', slot: 'health', minWidth: 132 },
+  { prop: 'deviceCredentialLastSync', label: '最近同步', slot: 'lastSync', minWidth: 158 },
   { prop: 'updateTime', label: '更新时间', slot: 'updated', minWidth: 140 },
   { prop: 'deviceCredentialActions', label: '操作', slot: 'actions', width: 158, fixed: 'right' }
 ]
@@ -1872,12 +1893,69 @@ async function fetchCredentials() {
   try {
     credentials.value = (await deviceApi.listCredentials()) || []
     syncActiveCredential()
+    await refreshLatestSync()
   } catch (err) {
     credentials.value = []
     activeCredentialId.value = ''
     message.error('加载接入凭据失败：' + errorText(err))
   } finally {
     loading.value = false
+  }
+}
+
+/* ==================== 最近同步（凭据维度最新一条同步记录） ==================== */
+/** 凭据 ID → 最近一条同步记录（/sync-records/latest 批量查询） */
+const latestSyncMap = ref<Record<string, DeviceSyncRecord>>({})
+
+/** 拉取全部凭据的最近同步记录；失败静默（列显示「未同步」），返回当前映射 */
+async function refreshLatestSync(): Promise<Record<string, DeviceSyncRecord>> {
+  const ids = credentials.value
+    .map((c) => c.deviceCredentialId)
+    .filter((id): id is string => !!id)
+  if (!ids.length) {
+    latestSyncMap.value = {}
+    return latestSyncMap.value
+  }
+  try {
+    latestSyncMap.value = (await deviceApi.latestSyncRecords(ids)) || {}
+  } catch {
+    latestSyncMap.value = {}
+  }
+  return latestSyncMap.value
+}
+
+function lastSyncOf(row: Record<string, unknown>): DeviceSyncRecord | undefined {
+  const id = String(row.deviceCredentialId || '')
+  return id ? latestSyncMap.value[id] : undefined
+}
+
+/** 同步状态 → 展示（ReTag 类型 + 中文） */
+function lastSyncMeta(status: string): { label: string; tag: 'success' | 'warning' | 'danger' | 'info' | 'primary' } {
+  switch (status) {
+    case 'success':
+      return { label: '成功', tag: 'success' }
+    case 'partial':
+      return { label: '部分失败', tag: 'warning' }
+    case 'failed':
+      return { label: '失败', tag: 'danger' }
+    case 'running':
+      return { label: '进行中', tag: 'primary' }
+    default:
+      return { label: status || '—', tag: 'info' }
+  }
+}
+
+/** 同步阶段 → 中文 */
+function lastSyncPhaseText(phase: string): string {
+  switch (phase) {
+    case 'devices':
+      return '设备目录'
+    case 'organizations':
+      return '组织'
+    case 'persons':
+      return '人员'
+    default:
+      return phase || '—'
   }
 }
 
@@ -2400,10 +2478,20 @@ async function syncCredential(kind: 'device' | 'org' | 'person') {
       default:
         throw new Error('未知的同步方向')
     }
-    message.success(
-      `「${credential.deviceCredentialName}」同步完成：新增 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`
-    )
+    const counts = `新增 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`
+    // fetchCredentials 内部已刷新「最近同步」映射
     await fetchCredentials()
+    // 以后端同步记录的最终状态为准（失败不再被误报为「同步完成」）
+    const record = credential.deviceCredentialId ? latestSyncMap.value[credential.deviceCredentialId] : undefined
+    if (record?.deviceSyncRecordStatus === 'failed') {
+      message.error(`「${credential.deviceCredentialName}」同步失败：${record.deviceSyncRecordMessage || '未知原因'}`)
+    } else if (record?.deviceSyncRecordStatus === 'partial') {
+      message.warning(
+        `「${credential.deviceCredentialName}」同步部分成功（${counts}）：${record.deviceSyncRecordMessage || '部分条目未同步上'}`
+      )
+    } else {
+      message.success(`「${credential.deviceCredentialName}」同步完成：${counts}`)
+    }
   } catch (err) {
     message.error(`凭据维度同步失败：${errorText(err)}`)
   } finally {
@@ -2878,6 +2966,19 @@ onBeforeUnmount(() => {
 }
 
 .dpv-health-cell__at {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dpv-lastsync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dpv-lastsync__meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

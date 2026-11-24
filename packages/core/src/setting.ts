@@ -14,7 +14,7 @@
  * 并执行已注册的 onConfigHotReload 回调。
  */
 import { getConfig, applyConfig, CONFIG_VERSION_CHANGE_EVENT, getRemoteSettingList, hasRemoteSettingFetched, normalizeTopKey, REMOTE_INJECTABLE_TOP_KEYS, REMOTE_INJECTABLE_PATH_PREFIXES, safeSetDotted, isDeploymentCapabilityOff } from "@repo/config";
-import { getApiHttp, getDefaultSetting, type SettingItem } from "./api";
+import { getApiHttp, getDefaultSetting, BOOT_REQUEST_TIMEOUT, type SettingItem } from "./api";
 import { applyHttpCodecSettings } from "./httpCodecRuntime";
 import { log, getAccessToken } from "@repo/utils";
 
@@ -220,6 +220,9 @@ export async function refreshHttpCodecSetting(): Promise<boolean> {
     const response = await getApiHttp()
       .get("/v2/setting/list")
       .query({ sysSettingGroup: "config" })
+      // 启动期（整页刷新补拉 codec 运行时）不能吃满全局超时；失败仅保持当前运行时配置
+      .timeout(BOOT_REQUEST_TIMEOUT)
+      .retry(false)
       .then((r) => r.data as { data?: unknown } | unknown[]);
     const payload = Array.isArray(response)
       ? response

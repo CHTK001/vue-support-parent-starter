@@ -447,8 +447,14 @@ export class VueAppBuilder {
       vueApp.mount(mountEl);
       // 不能 mount 完立刻 hide：此时首屏路由/异步 chunk 可能还没完成，
       // 遮罩一撤就是白屏。等 router.isReady + 双 rAF（内含 10s 兜底）。
+      // mode="single" 时 core router 不会 install（上方 ④.7 仅 router 模式 use），
+      // 没有初始导航，isReady() 永远 pending —— 若仍传它，遮罩只能等 10s 超时兜底
+      // 才收起，期间全屏遮罩拦截一切点击（2026-11-24 update-provider 实证：打开
+      // 页面后约 12s 内顶部菜单点不动）。single 模式的 page 组件是静态 import，
+      // mount 同步完成即有内容，不存在异步 chunk 白屏问题，传 null 让遮罩在
+      // 双 rAF 后立即收起。
       hideAppLoaderWhenReady({
-        ready: context.router?.isReady ? context.router.isReady() : null,
+        ready: mode === "router" && context.router?.isReady ? context.router.isReady() : null,
       });
       // ⑥.1 koi 本地 SVG sprite 注入（#icon-koi-*）。
       //

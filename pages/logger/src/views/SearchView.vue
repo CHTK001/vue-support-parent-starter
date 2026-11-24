@@ -13,7 +13,8 @@
  * 点「搜索 / 重置」时才快照进 submitted（loader 闭包读取），未提交的草稿不会漏进翻页请求。
  *
  * 已提交条件回写 URL（app/instance/level/keyword/traceId/startTs/endTs）：刷新 / 分享链接不丢
- * 筛选条件；工具条提供时间范围快捷项（最近15分钟 / 1小时 / 6小时 / 今天）与「复制链接」。
+ * 筛选条件；工具条提供时间范围快捷项（15分钟 / 1小时 / 3小时 / 6小时 / 24小时 / 7天 / 今天，
+ * 点中高亮、手动改时间即清除）与「复制链接」；消息 / Logger 列按已提交关键字命中高亮。
  */
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -75,6 +76,28 @@ const loader: ReTableLoader = async ({ page, pageSize }) => {
   const total = resp.cursor ? seen + 1 : seen;
   return { total, items };
 };
+
+/** 关键字命中切片：按「已提交」关键字（不区分大小写）切分文本，命中段标 hit（纯文本切片渲染，不用 v-html 防注入） */
+function highlightSegments(text: unknown): Array<{ text: string; hit: boolean }> {
+  const raw = String(text ?? "");
+  const kw = submitted.value.keyword.trim();
+  if (!raw || !kw) return [{ text: raw, hit: false }];
+  const lower = raw.toLowerCase();
+  const needle = kw.toLowerCase();
+  const out: Array<{ text: string; hit: boolean }> = [];
+  let from = 0;
+  while (from < raw.length) {
+    const at = lower.indexOf(needle, from);
+    if (at < 0) {
+      out.push({ text: raw.slice(from), hit: false });
+      break;
+    }
+    if (at > from) out.push({ text: raw.slice(from, at), hit: false });
+    out.push({ text: raw.slice(at, at + needle.length), hit: true });
+    from = at + needle.length;
+  }
+  return out;
+}
 
 /** 应用选项（按 app 去重：/apps 同时返回应用行与实例行，同一 app 会重复出现） */
 const appOptions = computed(() =>
@@ -192,12 +215,30 @@ const shareUrl = computed(() => {
 const quickRanges: Array<{ label: string; minutes?: number; today?: boolean }> = [
   { label: "最近15分钟", minutes: 15 },
   { label: "最近1小时", minutes: 60 },
+  { label: "最近3小时", minutes: 180 },
   { label: "最近6小时", minutes: 360 },
+  { label: "最近24小时", minutes: 1440 },
+  { label: "近7天", minutes: 10080 },
   { label: "今天", today: true },
 ];
 
+/** 快捷项激活态：点快捷项置位；手动改时间范围 / 重置清空草稿时清除 */
+const activeQuick = ref("");
+/** applyQuickRange 刚写入草稿的范围：watch 据此区分「快捷项设置」与「手动修改」 */
+let expectedQuickRange: [number, number] | null = null;
+
+watch(
+  () => searchModel.value.range,
+  (val) => {
+    const expected = expectedQuickRange;
+    expectedQuickRange = null;
+    if (expected && Array.isArray(val) && val[0] === expected[0] && val[1] === expected[1]) return;
+    activeQuick.value = "";
+  },
+);
+
 /** 点快捷项：改草稿时间范围并立即按新条件检索 */
-function applyQuickRange(item: { minutes?: number; today?: boolean }): void {
+function applyQuickRange(item: { label: string; minutes?: number; today?: boolean }): void {
   const end = Date.now();
   let start: number;
   if (item.today) {
@@ -207,6 +248,8 @@ function applyQuickRange(item: { minutes?: number; today?: boolean }): void {
   } else {
     start = end - (item.minutes ?? 60) * 60_000;
   }
+  activeQuick.value = item.label;
+  expectedQuickRange = [start, end];
   searchModel.value = { ...searchModel.value, range: [start, end] };
   doSearch();
 }
@@ -270,6 +313,7 @@ onMounted(async () => {
         size="small"
         text
         type="primary"
+        :class="{ 'quick-item--active': activeQuick === item.label }"
         @click="applyQuickRange(item)"
       >
         {{ item.label }}
@@ -294,6 +338,13 @@ onMounted(async () => {
       <template #col-ts="{ row }">{{ formatTs(row.ts, true) }}</template>
       <template #col-level="{ row }">
         <LevelTag :level="row.level" />
+      </template>
+      <!-- 命中高亮：消息 / Logger 列按已提交关键字切片渲染 -->
+      <template #col-logger="{ row }">
+        <span v-for="(seg, i) in highlightSegments(row.logger)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
+      </template>
+      <template #col-message="{ row }">
+        <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
       </template>
       <template #expand="{ row }">
         <div class="expand-detail">
@@ -321,10 +372,12 @@ onMounted(async () => {
           <div class="detail-block">
             <label>消息</label>
             <pre>{{ row.message || "-" }}</pre>
+            <CopyButton :text="row.message || ''" label="消息" />
           </div>
           <div v-if="row.stacktrace" class="detail-block">
             <label>堆栈</label>
             <pre class="detail-stack">{{ row.stacktrace }}</pre>
+            <CopyButton :text="row.stacktrace || ''" label="堆栈" />
           </div>
           <div v-if="row.mdc && Object.keys(row.mdc).length > 0" class="detail-block">
             <label>MDC</label>

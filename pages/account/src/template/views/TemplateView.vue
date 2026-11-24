@@ -435,6 +435,7 @@ import {
   type MessageTemplateRenderResult
 } from '../api/messageTemplateApi'
 import { errorText } from '../../shared/errorText'
+import { confirmThen } from '../../shared/confirmThen'
 import { copyText } from '../../shared/clipboard'
 import type { ProviderInfo, TemplateInfo } from '../types/template'
 import TemplatePreviewView from '../views/TemplatePreviewView.vue'
@@ -834,11 +835,8 @@ async function removeSelected(): Promise<void> {
     ElMessage.warning('未选择模板')
     return
   }
-  try {
-    await message.confirm(`删除模板「${item.name}」？`, '删除模板', '删除', '取消', 'warning')
-  } catch {
-    return
-  }
+  // 确认框统一入口：取消（false）直接返回，不再用 try/catch 吞 reject
+  if (!(await confirmThen(message.confirm, `删除模板「${item.name}」？`, '删除模板', '删除', '取消', 'warning'))) return
   try {
     if (item.source === 'message') await messageTemplateApi.remove(item.id)
     else await templateApi.remove(item.id)

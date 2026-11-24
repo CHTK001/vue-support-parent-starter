@@ -130,7 +130,10 @@ async function loadTrend(): Promise<void> {
 /** 近 24 小时失败次数 Top N：取数失败只让对应面板显示空态，不拖垮整页 */
 async function loadFailureTop(): Promise<void> {
   try {
-    failureTop.value = await getJobFailureTop({ limit: 8 });
+    const rows = await getJobFailureTop({ limit: 8 });
+    // 后端聚合可能带回 0 次失败的历史成功任务（聚合口径未按 executeCode=FAILURE 过滤），
+    // 前端按 count>0 兜底，别让「失败榜」出现从没失败过的任务
+    failureTop.value = rows.filter(item => Number(item.failures) > 0);
   } catch {
     failureTop.value = [];
   }

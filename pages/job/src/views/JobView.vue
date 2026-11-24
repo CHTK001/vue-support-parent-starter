@@ -363,8 +363,12 @@ async function toggle(job: JobRuntime, enabled: boolean): Promise<void> {
 async function runNow(job: JobRuntime): Promise<void> {
   await withRow(job, async () => {
     // 两类任务都只走调度派发：直接调采集接口会让这一跑在台账和作业日志里查无此事
+    // 接口只回布尔，本次耗时由前端实测（发起 → 返回的往返），让「点了没反应」有感知
+    const started = performance.now();
     await triggerJob(job.jobKey);
-    msgInfo(isFlowRow(job) ? "已请求立即运行，等待调度派发" : "已请求立即触发，等待调度器下一轮派发");
+    const costMs = Math.max(1, Math.round(performance.now() - started));
+    const verb = isFlowRow(job) ? "已请求立即运行，等待调度派发" : "已请求立即触发，等待调度器下一轮派发";
+    msgInfo(`${verb} · 接口耗时 ${costMs} ms`);
   });
 }
 

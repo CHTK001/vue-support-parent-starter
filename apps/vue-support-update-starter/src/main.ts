@@ -1,40 +1,40 @@
 /**
  * vue-support-update-starter 应用入口
  *
- * 单页模式（mode="single"）：
- *   - 注册 ElementPlus + 全局图标 + 常用指令
- *   - 业务路由由本地 router.ts 提供（Hash 路由）
- *   - 页面组件以 Element Plus 为主，不依赖 koi 主题与 Re* 清单
+ * 共享 koi 壳（mode=router）：
+ *   - 业务路由树由 router.ts 提供（分组导航）；
+ *   - Re* 组件清单由 @repo/ui 的 preset（core）维护，Element Plus 组件由
+ *     createVite 的 unplugin-vue-components + ElementPlusResolver 编译期按需解析；
+ *   - 默认布局「分组导航」并隐藏顶部 header：本应用各页面自带操作区，
+ *     顶栏（搜索 / 主题配置等）对控制台是多余一层。
  */
 import { createContextApp } from "@repo/app";
-import type { App as VueApp } from "vue";
-import ElementPlus from "element-plus";
-import zhCn from "element-plus/es/locale/lang/zh-cn";
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
-import "element-plus/dist/index.css";
-import "element-plus/theme-chalk/dark/css-vars.css";
+import { useGlobalStore } from "@repo/pinia";
+// 路由级加载态兜底：切页时收掉「路由级」加载遮罩（与 monitor 壳同款）
+import { attachRouterLoader } from "@repo/ui/re-loader";
 import "./styles/common.css";
-import { setupCommonDirectives } from "@repo/core";
-import { setupSvgSprite } from "@repo/assets";
-import App from "./App.vue";
-import router from "./router";
+import updateRoutes from "./router";
 
-/** 单页面应用最小化主题安装器：只做 ElementPlus / 图标 / 指令 / SVG sprite */
-async function installSinglePage(app: VueApp): Promise<void> {
-  setupSvgSprite();
-  app.use(ElementPlus, { locale: zhCn });
-  for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-    app.component(key, component);
-  }
-  setupCommonDirectives(app);
-}
-
-await createContextApp({
+const app = await createContextApp({
   appName: "vue-support-update-starter",
   title: "UpdateProvider",
-  mode: "single",
-  install: installSinglePage,
+  mode: "router",
 })
-  .app(App)
-  .use(router)
+  .ui({ preset: "core" })
+  .routes(updateRoutes)
   .mount("#app");
+
+// 默认导航布局改为「分组导航」，并隐藏顶部 header。
+//
+// 为什么放在这里而不是改 @repo/pinia 的 global.ts：默认值是全仓共享的，
+// 直接改会影响所有没有显式覆盖布局的应用；这里只对 update 这一壳设置，
+// 用户在主题设置里主动选过布局（layoutChosen 已持久化）时以用户选择为准。
+// 设值放在 mount 之后，保证 pinia 实例已就绪，避免与布局组件读取同一 store 产生时序竞争。
+const updateGlobalStore = useGlobalStore(app.pinia);
+if (!updateGlobalStore.layoutChosen) {
+  updateGlobalStore.setGlobalState("layout", "group");
+}
+updateGlobalStore.setGlobalState("isHeaderShown", false);
+
+// 把 ReLoader 挂到路由上：切页时收掉路由级加载遮罩（全局单例，不收会盖住新页面）
+attachRouterLoader(app.context.router);

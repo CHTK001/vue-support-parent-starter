@@ -1,19 +1,60 @@
 <template>
   <div class="up-page">
-    <el-card shadow="never">
-      <div class="up-card-title">按名称检索（支持通配符 * ?）</div>
+    <!-- 顶部渐变缎带：标题 + 清空操作 + 四项检索指标 -->
+    <section class="up-ribbon">
+      <div class="up-ribbon-top">
+        <div class="up-ribbon-head">
+          <h2 class="up-ribbon-title">搜索 / 下载</h2>
+          <p class="up-ribbon-sub">按名称检索软件源，查看版本目录并下载指定版本</p>
+        </div>
+        <div class="up-ribbon-actions">
+          <el-button class="up-ghost-btn" @click="clearResults">清空结果</el-button>
+        </div>
+      </div>
+
+      <div class="up-kpis">
+        <div class="up-kpi">
+          <span class="up-kpi-value">{{ results.length }}</span>
+          <span class="up-kpi-label">命中结果</span>
+        </div>
+        <div class="up-kpi">
+          <span class="up-kpi-value">{{ updCount }}</span>
+          <span class="up-kpi-label">有新版本</span>
+        </div>
+        <div class="up-kpi">
+          <span class="up-kpi-value">{{ latestCount }}</span>
+          <span class="up-kpi-label">已是最新</span>
+        </div>
+        <div class="up-kpi">
+          <span class="up-kpi-value">{{ localCount }}</span>
+          <span class="up-kpi-label">本地已有版本</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 过滤条：检索模式 + 关键字 + 状态消息 -->
+    <el-card shadow="never" class="up-filter-card">
       <div class="up-toolbar">
         <el-input
           v-model="pattern"
-          class="up-q-input"
-          placeholder="如：7z* / node / *zip* / bandizip"
+          class="up-q"
+          placeholder="如：7z* / node / *zip* / bandizip（支持通配符 * ?）"
           clearable
           @keydown.enter="doSearch"
         />
         <el-button type="primary" @click="doSearch">搜索</el-button>
         <span class="up-msg" :class="searchCls">{{ searchMsg }}</span>
       </div>
-      <el-table :data="results" v-loading="searching" empty-text="未命中。可先到「提供商配置」页添加配置，或直接下载（自动联网解析）。">
+    </el-card>
+
+    <!-- 数据卡：检索结果，行悬停展开「版本目录 / 下载最新」 -->
+    <el-card shadow="never" class="up-data-card">
+      <el-table
+        :data="results"
+        v-loading="searching"
+        size="small"
+        empty-text="未命中。可先到「提供商配置」页添加配置，或直接下载（自动联网解析）。"
+      >
         <el-table-column label="软件" min-width="160" show-overflow-tooltip>
           <template #default="{ row }"><span class="up-name">{{ row.name }}</span></template>
         </el-table-column>
@@ -24,10 +65,12 @@
         <el-table-column label="最新版本" width="120">
           <template #default="{ row }">{{ row.latestVersion || '-' }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="200">
+        <el-table-column label="状态" width="180">
           <template #default="{ row }">
-            <el-tag v-if="row.status" :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
-            <span v-else>-</span>
+            <span class="up-st">
+              <i class="up-dot" :class="statusDot(row.status)" />
+              {{ statusText(row.status) }}
+            </span>
           </template>
         </el-table-column>
         <el-table-column label="官网/仓库" min-width="200" show-overflow-tooltip>
@@ -36,10 +79,12 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right" align="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="showVersions(row.name)">版本目录</el-button>
-            <el-button link type="primary" @click="downloadLatest(row.name)">下载最新</el-button>
+            <span class="up-row-actions">
+              <el-button link type="primary" size="small" @click="showVersions(row.name)">版本目录</el-button>
+              <el-button link type="primary" size="small" @click="downloadLatest(row.name)">下载最新</el-button>
+            </span>
           </template>
         </el-table-column>
       </el-table>
@@ -51,7 +96,7 @@
       <div class="up-toolbar">
         <el-input
           v-model="wantedVersion"
-          class="up-q-input"
+          class="up-q"
           placeholder="目标版本号（留空=所选/最新，可带通配符）"
           clearable
         />
@@ -102,6 +147,8 @@
  * 对应旧静态页 tab-search：按名称检索（通配符）、版本目录弹窗（radio 选版本 →
  * 下载 / 演练）、单软件直接下载最新。检索走 GET /api/search，版本走 GET /api/versions，
  * 下载统一走 POST /api/download（dryRun=true 为演练）。
+ *
+ * 指标全部由真实检索结果聚合（命中 / 有新版本 / 已最新 / 本地已有），不编造字段。
  */
 import { computed, ref } from "vue";
 import { ElMessage } from "element-plus";
@@ -117,7 +164,7 @@ import {
   type DownloadResult,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
-import { statusTagType, fmtDate } from "@/utils/tags";
+import { statusDot, statusText, fmtDate } from "@/utils/tags";
 
 const pattern = ref("");
 const results = ref<SearchEntry[]>([]);
@@ -138,9 +185,21 @@ const verMsg = ref("");
 const verCls = computed(() => (verMsg.value.includes("失败") ? "err" : verMsg.value ? "ok" : ""));
 const verTableRef = ref<TableInstance>();
 
+/** 检索指标：按状态 / 本地版本聚合（真实结果，不做兜底造假） */
+const updCount = computed(() => results.value.filter((r) => r.status === "NEW_VERSION_AVAILABLE").length);
+const latestCount = computed(() => results.value.filter((r) => r.status === "UP_TO_DATE").length);
+const localCount = computed(() => results.value.filter((r) => !!r.localVersion).length);
+
 /** 官网 / GitHub 仓库链接（与旧页口径一致） */
 function siteOf(row: SearchEntry): string {
   return row.officialSite || (row.githubRepo ? "https://github.com/" + row.githubRepo : "-");
+}
+
+/** 清空检索结果与关键字（仅本地状态，不发请求） */
+function clearResults() {
+  pattern.value = "";
+  results.value = [];
+  searchMsg.value = "";
 }
 
 /** 按名称检索 */
@@ -231,3 +290,15 @@ async function downloadLatest(name: string) {
   }
 }
 </script>
+
+<style scoped>
+.up-q {
+  width: 380px;
+}
+
+@media (max-width: 640px) {
+  .up-q {
+    width: 100%;
+  }
+}
+</style>

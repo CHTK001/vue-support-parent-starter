@@ -1,64 +1,71 @@
 /**
- * 业务路由
+ * UpdateProvider 业务路由树（RouteConfigsTable[]）
  *
- * 单页应用（mode=single），本地 Hash 路由：
- *   /software   -> 软件清单
- *   /search     -> 搜索 / 下载 / 版本
- *   /providers  -> 提供商配置
- *   /installed  -> 已安装软件
- *   /jobs       -> 任务 / 定时
- *   /settings   -> 系统设置
+ * 共享 koi 壳（mode=router）装配约定：
+ *   - 一级为「分组父节点」：仅用于侧边栏分组标题（无 component、无 redirect），
+ *     由壳的 buildMenuFromRoutes 渲染为 el-sub-menu；
+ *   - 二级为业务页面（懒加载 component），由壳的 registerRoutesUnderLayout
+ *     平铺挂到 layout 下；
+ *   - 不放 `/` redirect 与 catch-all（homePath 由 app.yaml 的 routeConfig 提供）。
  */
-import { createRouter, createWebHashHistory, type RouteRecordRaw } from "vue-router";
+import type { RouteConfigsTable } from "@repo/core";
 
-const routes: RouteRecordRaw[] = [
+export const updateRoutes: RouteConfigsTable[] = [
+  // ==================== 软件中心 ====================
+  // 清单里的软件、外部检索下载、本机已安装枚举，是同一条「软件从哪来、装到哪」的链路。
   {
-    path: "/",
-    redirect: "/software",
+    path: "/grp-software",
+    name: "GroupSoftware",
+    meta: { title: "软件中心", icon: "Box", showLink: true, rank: 1 },
+    children: [
+      {
+        path: "/software",
+        name: "SoftwareList",
+        component: () => import("./views/SoftwareList.vue"),
+        meta: { title: "软件清单", icon: "Box", showLink: true, rank: 1 },
+      },
+      {
+        path: "/search",
+        name: "SearchDownload",
+        component: () => import("./views/SearchDownload.vue"),
+        meta: { title: "搜索 / 下载 / 版本", icon: "Search", showLink: true, rank: 2 },
+      },
+      {
+        path: "/installed",
+        name: "Installed",
+        component: () => import("./views/Installed.vue"),
+        meta: { title: "已安装软件", icon: "Monitor", showLink: true, rank: 3 },
+      },
+    ],
   },
+
+  // ==================== 系统运维 ====================
+  // 提供商（下载源）、异步任务 / 定时检查、系统参数，都是控制台自身的运维配置。
   {
-    path: "/software",
-    name: "software",
-    component: () => import("./views/SoftwareList.vue"),
-    meta: { title: "软件清单" },
-  },
-  {
-    path: "/search",
-    name: "search",
-    component: () => import("./views/SearchDownload.vue"),
-    meta: { title: "搜索 / 下载 / 版本" },
-  },
-  {
-    path: "/providers",
-    name: "providers",
-    component: () => import("./views/Providers.vue"),
-    meta: { title: "提供商配置" },
-  },
-  {
-    path: "/installed",
-    name: "installed",
-    component: () => import("./views/Installed.vue"),
-    meta: { title: "已安装软件" },
-  },
-  {
-    path: "/jobs",
-    name: "jobs",
-    component: () => import("./views/Jobs.vue"),
-    meta: { title: "任务 / 定时" },
-  },
-  {
-    path: "/settings",
-    name: "settings",
-    component: () => import("./views/Settings.vue"),
-    meta: { title: "系统设置" },
-  },
-  {
-    path: "/:pathMatch(.*)*",
-    redirect: "/software",
+    path: "/grp-ops",
+    name: "GroupOps",
+    meta: { title: "系统运维", icon: "Setting", showLink: true, rank: 2 },
+    children: [
+      {
+        path: "/providers",
+        name: "Providers",
+        component: () => import("./views/Providers.vue"),
+        meta: { title: "提供商配置", icon: "Connection", showLink: true, rank: 1 },
+      },
+      {
+        path: "/jobs",
+        name: "Jobs",
+        component: () => import("./views/Jobs.vue"),
+        meta: { title: "任务 / 定时", icon: "Timer", showLink: true, rank: 2 },
+      },
+      {
+        path: "/settings",
+        name: "Settings",
+        component: () => import("./views/Settings.vue"),
+        meta: { title: "系统设置", icon: "Setting", showLink: true, rank: 3 },
+      },
+    ],
   },
 ];
 
-export default createRouter({
-  history: createWebHashHistory(),
-  routes,
-});
+export default updateRoutes;

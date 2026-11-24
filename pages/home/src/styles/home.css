@@ -1,0 +1,565 @@
+/**
+ * @pages/home —— AI 图像生成工作台样式（hm- 前缀）。
+ *
+ * <p>颜色 / 圆角 / 阴影 / 缓动一律引用 koi 设计令牌（packages/theme
+ * tokens.css），不硬编码色值；淡色底用 color-mix 从令牌派生，明暗两套主题
+ * 自动成立。参考图（豆包风暗色画廊）在 dark 主题下呈现，light 主题同样可读。</p>
+ */
+
+/* ==================== 页面骨架 ==================== */
+
+.hm-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+/* ==================== 顶部工具栏 ==================== */
+
+.hm-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--bg-container);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: 0 0 auto;
+}
+
+.hm-toolbar__search {
+  flex: 1 1 200px;
+  max-width: 340px;
+}
+
+.hm-toolbar__select {
+  width: 148px;
+}
+
+.hm-toolbar__spacer {
+  flex: 1 1 0;
+}
+
+/* 「仅收藏」胶囊开关 */
+.hm-fav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out, ease), border-color 0.2s var(--ease-out, ease),
+    background 0.2s var(--ease-out, ease);
+}
+
+.hm-fav-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong, var(--border-default));
+}
+
+.hm-fav-toggle.is-on {
+  color: var(--status-warning);
+  border-color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+}
+
+/* 视图切换（画廊 / 网格） */
+.hm-views {
+  display: inline-flex;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.hm-views button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 0.2s var(--ease-out, ease), color 0.2s var(--ease-out, ease);
+}
+
+.hm-views button + button {
+  border-left: 1px solid var(--border-default);
+}
+
+.hm-views button:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.hm-views button.is-on {
+  color: var(--brand-500);
+  background: var(--brand-100);
+}
+
+/* ==================== 任务画廊 ==================== */
+
+.hm-feed {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hm-row {
+  display: flex;
+  gap: 14px;
+  padding: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  transition: border-color 0.2s var(--ease-out, ease), box-shadow 0.2s var(--ease-out, ease);
+}
+
+.hm-row:hover {
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-md);
+}
+
+/* 左：图片条（横向滚动） */
+.hm-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 190px;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.hm-thumb {
+  flex: 0 0 auto;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-fill);
+}
+
+/* 媒体容器（HmImage） */
+.hm-img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-fill);
+}
+
+.hm-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hm-img.is-contain img {
+  object-fit: contain;
+}
+
+.hm-img__fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.hm-img__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hm-spin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border-default);
+  border-top-color: var(--brand-500);
+  animation: hm-rotate 1s linear infinite;
+}
+
+@keyframes hm-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 进行中 / 失败 / 取消占位 */
+.hm-strip__state {
+  flex: 1 1 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.hm-strip__state b {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.hm-strip__error {
+  color: var(--status-error);
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.hm-progress {
+  width: min(320px, 72%);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.hm-progress b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  transition: width 0.4s var(--ease-out, ease);
+}
+
+/* 右：信息卡 */
+.hm-info {
+  flex: 0 0 300px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 1px solid var(--border-subtle);
+  padding-left: 14px;
+}
+
+.hm-info__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hm-info__time {
+  flex: 1 1 auto;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.hm-badge[data-status="SUCCESS"] {
+  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
+  background: color-mix(in srgb, var(--status-success) 12%, transparent);
+}
+
+.hm-badge[data-status="RUNNING"] {
+  color: var(--brand-500);
+  border-color: color-mix(in srgb, var(--brand-500) 45%, transparent);
+  background: var(--brand-100);
+}
+
+.hm-badge[data-status="PENDING"] {
+  color: var(--status-warning);
+  border-color: color-mix(in srgb, var(--status-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+}
+
+.hm-badge[data-status="FAILED"] {
+  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--status-error) 45%, transparent);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
+.hm-badge[data-status="CANCELED"] {
+  color: var(--text-tertiary);
+  border-color: var(--border-default);
+  background: var(--bg-fill);
+}
+
+.hm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out, ease), background 0.2s var(--ease-out, ease);
+}
+
+.hm-icon-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.hm-icon-btn.is-fav {
+  color: var(--status-warning);
+}
+
+.hm-info__prompt {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.hm-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+
+.hm-meta > div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hm-meta dt {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.hm-meta dd {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 网格视图：行变卡片 */
+.hm-feed--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  align-content: start;
+}
+
+.hm-feed--grid .hm-row {
+  flex-direction: column;
+}
+
+.hm-feed--grid .hm-strip {
+  height: 170px;
+}
+
+.hm-feed--grid .hm-info {
+  flex: 1 1 auto;
+  width: auto;
+  border-left: none;
+  padding-left: 0;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+/* 空态 / 加载态 / 末尾 */
+.hm-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  padding: 48px 0;
+}
+
+.hm-empty .el-icon {
+  font-size: 40px;
+  color: var(--border-default);
+}
+
+.hm-feed__note {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  padding: 4px 0 8px;
+}
+
+/* ==================== 底部生成条 ==================== */
+
+.hm-composer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  background: var(--bg-container);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hm-composer__main {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.hm-composer__upload {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out, ease), border-color 0.2s var(--ease-out, ease);
+}
+
+.hm-composer__upload:hover {
+  color: var(--brand-500);
+  border-color: var(--brand-500);
+}
+
+.hm-composer__upload input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hm-composer .el-textarea {
+  flex: 1 1 auto;
+}
+
+.hm-send {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 50%;
+  background: var(--brand-gradient);
+  color: var(--text-inverse);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease-out, ease), transform 0.2s var(--ease-out, ease);
+}
+
+.hm-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.hm-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 已选参考图缩略块 */
+.hm-composer__ref {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+}
+
+.hm-composer__ref img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hm-composer__ref button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg-page) 78%, transparent);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* 参数 chips 行 */
+.hm-composer__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hm-composer__chips .el-select {
+  width: 168px;
+}
+
+.hm-composer__chips .el-select.hm-chip--narrow {
+  width: 108px;
+}
+
+.hm-composer__spacer {
+  flex: 1 1 0;
+}
+
+.hm-composer__hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
