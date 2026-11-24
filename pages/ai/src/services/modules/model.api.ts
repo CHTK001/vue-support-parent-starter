@@ -2,9 +2,143 @@ import { createClient, rootHttp } from '@/framework/context';
 import type { ApiContext } from "./api-context";
 import type { Model, ModelProvider } from "@/types/api";
 import type { PaginatedResponse } from "@/types/common";
+import {
+  backendRefreshing,
+  markBackendDegraded,
+  markBackendHealthy,
+  registerBackendRetryHandler,
+} from '@/services/backendStatus';
 
 /** /api/** 管理接口客户端：不解包，返回值与后端统一响应体 {code,data,msg} 一致 */
 const rawApi = createClient(rootHttp, { unwrap: false });
+
+/**
+ * 模型目录「繁忙窗口」降级（2026-11-24）：
+ *
+ * <p>后端 ModelCatalogChecker 全量扫描期间持有 synchronized 锁，/api/providers 可能
+ * 挂起数秒~数分钟。对策：前台请求 8s 超时；命中超时/失败时回 sessionStorage 缓存
+ * （标降级态、页面挂「服务繁忙」提示条），并后台静默刷新；成功则写缓存、恢复健康态。
+ * 会话/发送等依赖模型目录的链路在繁忙窗口内用缓存数据继续可用。</p>
+ */
+const MODEL_CATALOG_CACHE_KEY = 'ai:model-catalog-cache:v1';
+/** 前台请求超时：超过即视为后端繁忙，走缓存降级 */
+const MODEL_CATALOG_TIMEOUT_MS = 8000;
+/** 后台静默刷新超时：允许更久，成功后自动收起提示条 */
+const MODEL_CATALOG_BG_TIMEOUT_MS = 30000;
+
+let catalogCache: PaginatedResponse<ModelProvider> | null = readCatalogCache();
+/** 在途前台请求：并发调用（多个组件同时拉目录）共享同一个 Promise */
+let catalogInflight: Promise<PaginatedResponse<ModelProvider>> | null = null;
+
+function readCatalogCache(): PaginatedResponse<ModelProvider> | null {
+  try {
+    const raw = sessionStorage.getItem(MODEL_CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.items)) return parsed as PaginatedResponse<ModelProvider>;
+  } catch {
+    /* 缓存损坏按无缓存处理 */
+  }
+  return null;
+}
+
+function writeCatalogCache(data: PaginatedResponse<ModelProvider>): void {
+  catalogCache = data;
+  try {
+    sessionStorage.setItem(MODEL_CATALOG_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    /* 存储满/不可写时仅保留内存缓存 */
+  }
+}
+
+/** 给 promise 挂一个超时：到点未决按超时拒绝（底层请求不取消，任其自然结束） */
+function withTimeout<T>(promise: Promise<T>, ms: number, tag: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(tag)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
+async function requestCatalog(): Promise<PaginatedResponse<ModelProvider>> {
+  // 调用 /api/providers 获取供应商和模型数据；模型管理页要看到停用行才能重新开启，
+  // 显式传 enabled_only=0 取全量（接口缺省只返回已开启的模型）
+  const body = await rawApi.get('/api/providers?enabled_only=0');
+  const items = ((body as any)?.data ?? []) as ModelProvider[];
+  // 转换成前端期望的分页格式：该接口一次返回全量，分页字段按实际条数补齐
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: items.length,
+    hasNext: false,
+    hasPrev: false,
+  };
+}
+
+function isCatalogTimeout(err: unknown): boolean {
+  return (err as Error)?.message === 'MODEL_CATALOG_TIMEOUT';
+}
+
+/** 后台静默刷新缓存：成功则写缓存并恢复健康态；失败保持降级态，等用户手动重试 */
+function refreshCatalogInBackground(): Promise<void> {
+  if (backendRefreshing.value) return Promise.resolve();
+  backendRefreshing.value = true;
+  return withTimeout(requestCatalog(), MODEL_CATALOG_BG_TIMEOUT_MS, 'MODEL_CATALOG_BG_TIMEOUT')
+    .then((data) => {
+      writeCatalogCache(data);
+      markBackendHealthy();
+    })
+    .catch(() => {
+      /* 静默失败：降级态保留，提示条仍在 */
+    })
+    .finally(() => {
+      backendRefreshing.value = false;
+    });
+}
+
+function degradeCatalog(err: unknown): void {
+  markBackendDegraded(isCatalogTimeout(err) ? 'timeout' : 'error');
+  void refreshCatalogInBackground();
+}
+
+/** 前台拉目录（带去重）：成功写缓存/恢复健康；繁忙且无缓存时把错误抛给调用方 */
+function fetchCatalogForeground(): Promise<PaginatedResponse<ModelProvider>> {
+  if (catalogInflight) return catalogInflight;
+  catalogInflight = withTimeout(requestCatalog(), MODEL_CATALOG_TIMEOUT_MS, 'MODEL_CATALOG_TIMEOUT')
+    .then((data) => {
+      catalogInflight = null;
+      writeCatalogCache(data);
+      markBackendHealthy();
+      return data;
+    })
+    .catch((err) => {
+      catalogInflight = null;
+      if (catalogCache) {
+        // 有缓存：先回缓存顶上（界面可继续选模型/发消息），同时后台补数
+        degradeCatalog(err);
+        return catalogCache;
+      }
+      // 无缓存：进降级态（提示条给出手动重试入口），错误照常抛给调用方提示
+      degradeCatalog(err);
+      throw err;
+    });
+  return catalogInflight;
+}
+
+/** 提示条「重试」：清掉在途请求后前台重拉一次；失败保持降级态 */
+async function retryCatalogFetch(): Promise<void> {
+  catalogInflight = null;
+  try {
+    await fetchCatalogForeground();
+  } catch {
+    /* 失败保持降级态，提示条仍在 */
+  }
+}
+
+registerBackendRetryHandler(retryCatalogFetch);
 
 /**
  * 拉取上游模型列表的响应。
@@ -266,19 +400,9 @@ function buildProviderModelBody(data: any) {
 
 export const modelApi: ModelApi = {
   async fetchModels(this: ApiContext): Promise<PaginatedResponse<ModelProvider>> {
-    // 调用 /api/providers 获取供应商和模型数据；模型管理页要看到停用行才能重新开启，
-    // 显式传 enabled_only=0 取全量（接口缺省只返回已开启的模型）
-    const body = await rawApi.get('/api/providers?enabled_only=0');
-    const items = ((body as any)?.data ?? []) as ModelProvider[];
-    // 转换成前端期望的分页格式：该接口一次返回全量，分页字段按实际条数补齐
-    return {
-      items,
-      total: items.length,
-      page: 1,
-      pageSize: items.length,
-      hasNext: false,
-      hasPrev: false,
-    };
+    // 繁忙窗口降级版：8s 超时 + sessionStorage 缓存 + 后台刷新（见文件头说明）。
+    // 正常路径与原实现完全一致（GET /api/providers?enabled_only=0）。
+    return fetchCatalogForeground();
   },
 
   async fetchAllModels(this: ApiContext) {

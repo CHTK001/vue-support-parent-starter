@@ -181,7 +181,7 @@ const arrowIndex = computed(() => {
   cursor: pointer;
 }
 .mts-more:hover {
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
 }

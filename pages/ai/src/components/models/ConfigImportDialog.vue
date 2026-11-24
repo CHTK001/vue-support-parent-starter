@@ -835,7 +835,7 @@ const reportDetail = (r: EntryOutcome) => {
 .ci-src-card.active {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 .ci-src-tip {
   max-width: 260px;

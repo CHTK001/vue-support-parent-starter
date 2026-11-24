@@ -323,7 +323,7 @@ onUnmounted(() => {
   padding: 0 3px;
   border-radius: 7px;
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   font-size: 10px;
   line-height: 14px;
   text-align: center;

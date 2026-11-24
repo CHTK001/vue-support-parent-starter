@@ -621,6 +621,6 @@ watch(() => props.kbId, () => clearTurns())
 }
 .kb-ask__md :deep(.kb-cite:hover) {
   background: var(--rm-primary);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 </style>

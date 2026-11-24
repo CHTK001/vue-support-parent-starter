@@ -298,7 +298,7 @@ function fmtTime(ts?: number): string {
   top: 1px;
   width: 3px;
   height: 7px;
-  border: solid #fff;
+  border: solid var(--el-color-white, #ffffff);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }

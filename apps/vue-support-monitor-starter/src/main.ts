@@ -241,12 +241,23 @@ rememberRouteVisits(router);
 // 落首页预热：延后到浏览器空闲再取，不与首屏挂载 / loader 收起抢带宽与编译。
 // 未登录首访时当前导航是 /login，/assets 属于纯预热，立即取只会在启动窗口里
 // 多拉一个 515KB 的页面模块图；已登录刷新时当前导航本就是 /assets，空闲预热
-// 只是把一次必然发生的加载稍微推后，无额外成本。timeout 兜底保证最迟 2s 内执行。
+// 只是把一次必然发生的加载稍微推后，无额外成本。
+// 必须等首屏导航就绪（router.isReady）后再进 idle 队列：boot 期（vite 冷编译 ~3-4s）
+// 浏览器并不空闲，requestIdleCallback 的 timeout 兜底会在 loader 收起前被强制触发，
+// 把 AssetsView(+processIcon/processBrand) 提前拉回启动窗口（v3 实测 515KB 落在
+// loaderGone 之前）。isReady 后首屏编译高峰已过，idle 回调几乎立即执行。
 const warmHomeRoute = () => prefetchRoute(router, "/assets");
-if (typeof window.requestIdleCallback === "function") {
-  window.requestIdleCallback(() => warmHomeRoute(), { timeout: 2000 });
+const warmHomeWhenIdle = () => {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(() => warmHomeRoute(), { timeout: 4000 });
+  } else {
+    window.setTimeout(warmHomeRoute, 800);
+  }
+};
+if (router.currentRoute.value.matched.length > 0) {
+  warmHomeWhenIdle();
 } else {
-  window.setTimeout(warmHomeRoute, 300);
+  void router.isReady().then(() => warmHomeWhenIdle());
 }
 
 if (prefetchMode === "all") {

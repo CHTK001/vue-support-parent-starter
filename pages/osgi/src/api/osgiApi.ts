@@ -174,16 +174,6 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 /** 上传进度回调：percent ∈ [0,100] */
 export type UploadProgress = (percent: number) => void;
 
-/** 宽松解析 JSON 文本，失败返回 null（XHR 的错误响应体不一定是 JSON） */
-function safeJson(text: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 上传 jar（multipart），由后端落盘后安装/升级。
  *
@@ -223,8 +213,16 @@ async function upload<T>(path: string, file: File, onProgress?: UploadProgress):
         return;
       }
       if (xhr.status < 200 || xhr.status >= 300) {
-        const payload = safeJson(xhr.responseText);
-        const message = (payload?.msg || payload?.message || payload?.error) as string | undefined;
+        // responseType 为 json 时读 responseText 会抛 InvalidStateError（错误处理自身崩溃、
+        // Promise 永不 reject，页面 catch/finally 全部失效）；改读已解析的 xhr.response。
+        // 后端错误包裹会把真实原因放在 data.error（外层 msg 仍可能是「操作成功」），
+        // 因此优先取 data.error，再退回顶层 error/msg/message。
+        const raw: unknown = xhr.response;
+        const payload = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+        const data = payload?.data;
+        const dataError =
+          data && typeof data === "object" ? ((data as Record<string, unknown>).error as string | undefined) : undefined;
+        const message = (dataError || payload?.error || payload?.msg || payload?.message) as string | undefined;
         reject(new OsgiError(message || `请求失败（HTTP ${xhr.status}）`, xhr.status));
         return;
       }
