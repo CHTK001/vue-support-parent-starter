@@ -14,8 +14,12 @@
 
     <!-- 聚合与调度 -->
     <SettingsCard title="聚合与调度">
-      <SettingsRow label="余额定时刷新" description="开启后每 5 分钟自动刷新已启用供应商的余额快照；关闭后仅在打开余额面板或手动同步时查询">
+      <SettingsRow label="余额定时刷新" description="开启后按下方「余额刷新间隔」自动刷新已启用供应商的余额快照；关闭后仅在打开余额面板或手动同步时查询">
         <el-switch v-model="byField('credit_refresh_enabled').value" />
+      </SettingsRow>
+      <SettingsRow label="余额刷新间隔" description="余额定时刷新的执行周期，最小 60 秒，默认 300（5 分钟）；保存后下一轮生效">
+        <ReNumberInput v-model="byField('credit_refresh_interval').value"
+          :min="60" :step="60" controls-position="right" />
       </SettingsRow>
       <SettingsRow label="定时聚合间隔" description="最小 60 秒，默认 3600（1 小时）">
         <ReNumberInput v-model="byField('usage_report_interval').value"
@@ -115,7 +119,8 @@ const schema = reactive<SettingSchema[]>([
   // 「连接器聊天用量开关」（enable_connector_usage）已随后端 2026-11-10 的删除一并下线：
   // 该字段不再出现在 UsageGlobalSettingProvider 定义里，也没有任何消费方。
   { field: 'usage_timewheel_enabled', label: '后台时间轮调度', valueType: 'BOOLEAN', type: 'switch', value: false, desc: '开启后用量同步改用时间轮调度' },
-  { field: 'credit_refresh_enabled', label: '余额定时刷新', valueType: 'BOOLEAN', type: 'switch', value: true, desc: '开启后每 5 分钟自动刷新已启用供应商的余额快照；关闭后仅在打开余额面板或手动同步时查询' },
+  { field: 'credit_refresh_enabled', label: '余额定时刷新', valueType: 'BOOLEAN', type: 'switch', value: true, desc: '开启后按「余额刷新间隔」自动刷新已启用供应商的余额快照；关闭后仅在打开余额面板或手动同步时查询' },
+  { field: 'credit_refresh_interval', label: '余额刷新间隔', valueType: 'NUMBER', type: 'number', value: 300, desc: '余额定时刷新的执行周期（秒），最小 60 秒，默认 300（5 分钟）' },
   { field: 'credit_renew_enabled', label: '余额令牌自动续期', valueType: 'BOOLEAN', type: 'switch', value: true, desc: '开启后到期前自动用无头浏览器回访上游门户静默续期令牌（仅账密登录且平台支持的供应商生效），失败推送告警' },
   { field: 'usage_report_interval', label: '定时聚合间隔', valueType: 'NUMBER', type: 'number', value: 3600 },
   { field: 'usage_sync_providers', label: 'Provider 白名单', valueType: 'STRING', type: 'text', value: '' },

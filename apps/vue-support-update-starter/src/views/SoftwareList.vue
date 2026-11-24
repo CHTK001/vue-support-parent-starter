@@ -142,8 +142,10 @@
  *
  * 视觉与「已安装软件」指挥台一致：渐变缎带承担操作与概况，指标全部来自真实接口
  * （/api/status 的 softwareCount / installedCount 与清单聚合出的状态计数），
- * 下面是过滤条与高密度清单表。软件列展示注册表解析出的系统真实图标
- * （/api/installed/icons，后端 SPI 按 DisplayIcon / InstallLocation 提取），失败走字母占位。
+ * 下面是过滤条与高密度清单表。软件列展示注册表解析出的系统真实图标：
+ * 先经 /api/installed 的 matchedType 找到该类型的已安装项显示名，再由
+ * /api/installed/icons（后端 SPI 按 DisplayIcon / InstallLocation 提取）取图标，
+ * 无归属或解析失败的软件走字母占位。
  */
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -152,6 +154,7 @@ import {
   getSoftware,
   getSoftwareDetail,
   getStatus,
+  getInstalled,
   getInstalledIcons,
   downloadSoftware,
   initDir,
@@ -159,6 +162,7 @@ import {
   type SoftwareRecord,
   type SoftwareDetail,
   type UpdateStatus,
+  type InstalledApp,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { statusDot, statusText } from "@/utils/tags";
@@ -188,7 +192,7 @@ const detailRows = ref<SoftwareRecord[]>([]);
 /** name -> 当前激活版本（来自 /api/software 的 activeVersions） */
 const activeMap = ref<Record<string, string>>({});
 
-// ---------- 软件图标：按清单名批量取注册表真实图标（后端 SPI 解析，失败静默字母占位） ----------
+// ---------- 软件图标：经 /api/installed 的 matchedType 归属，取该类型已安装项的注册表真实图标 ----------
 
 const iconMap = ref<Record<string, string>>({});
 
@@ -201,14 +205,50 @@ function initialOf(row: unknown): string {
   return n ? n.charAt(0).toUpperCase() : "?";
 }
 
-/** 批量解析清单软件的系统图标（dataURL）；解析失败的名称不在返回里，行内走字母占位 */
+/** 归一化：小写、去符号（7-Zip → 7zip），用于「显示名确以类型名开头」的保守判定 */
+function normName(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, "");
+}
+
+/**
+ * 清单类型 → 代表性已安装显示名。
+ * 只认 /api/installed 里 matchedType 命中、且显示名归一化后确以类型名开头的项
+ * （如 7z → “7-Zip 26.01 (x64)”、python → “Python 3.14.7 (64-bit)”）；
+ * 像 node → “iNode智能客户端” 这类后端宽松误配不取图标，宁可用字母占位也不张冠李戴。
+ */
+function representativeDisplayName(type: string, apps: InstalledApp[]): string | null {
+  const t = normName(type);
+  if (!t) return null;
+  const matched = apps.filter((a) => (a.matchedType || "").toLowerCase() === type.toLowerCase());
+  const hit = matched.find((a) => normName(a.displayName || "").startsWith(t));
+  return hit ? hit.displayName : null;
+}
+
+/** 批量解析清单软件的系统图标（dataURL）；无归属或解析失败的软件走字母占位 */
 async function loadIcons() {
-  const names = [...new Set(software.value.map((s) => s.name).filter(Boolean))];
-  const missing = names.filter((n) => !(n in iconMap.value));
-  if (!missing.length) return;
+  const types = [...new Set(software.value.map((s) => s.name).filter(Boolean))].filter(
+    (n) => !(n in iconMap.value),
+  );
+  if (!types.length) return;
   try {
-    const r = await getInstalledIcons(missing);
-    iconMap.value = { ...iconMap.value, ...(r || {}) };
+    const apps = await getInstalled();
+    const typeToName: Record<string, string> = {};
+    const displayNames: string[] = [];
+    for (const t of types) {
+      const dn = representativeDisplayName(t, apps);
+      if (dn) {
+        typeToName[t] = dn;
+        displayNames.push(dn);
+      }
+    }
+    if (!displayNames.length) return;
+    const r = await getInstalledIcons(displayNames);
+    const merged = { ...iconMap.value };
+    for (const [t, dn] of Object.entries(typeToName)) {
+      const du = r?.[dn];
+      if (du) merged[t] = du;
+    }
+    iconMap.value = merged;
   } catch {
     /* 图标获取失败不阻塞列表：字母占位兜底 */
   }

@@ -21,9 +21,12 @@ import { useRoute } from "vue-router";
 import { ArrowRight, Loading } from "@element-plus/icons-vue";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+import type { FlowEdge, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import { fetchApps, fetchEvents, fetchTraces, normLevel, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
 import { formatTs } from "../utils/format";
 import LevelTag from "../components/LevelTag.vue";
+import TraceEventDetail from "../components/TraceEventDetail.vue";
 
 const route = useRoute();
 

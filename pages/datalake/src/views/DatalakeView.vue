@@ -50,7 +50,7 @@ import {
   ElTableColumn,
   ElTag,
 } from "element-plus";
-import { CopyDocument, Delete, Download, Edit, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
+import { CopyDocument, Delete, Download, Edit, Plus, Refresh, Search, Upload, View } from "@element-plus/icons-vue";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTime from "@repo/ui/re-time";
@@ -80,6 +80,8 @@ const loading = ref(false);
 const loadError = ref("");
 /** 后端未启用数据中台（端点 404） */
 const notEnabled = ref(false);
+/** 最近一次拉取到数据的时间（含自动刷新），用于页头刷新反馈 */
+const lastRefreshedAt = ref("");
 
 /** 管线清单 */
 const pipelines = ref<DatalakePipeline[]>([]);
@@ -163,6 +165,8 @@ const REFRESH_OPTIONS = [
 const detailVisible = ref(false);
 const detailLoading = ref(false);
 const detail = ref<DatalakePipelineDetail | null>(null);
+/** 详情对应的清单行：审计时间只在清单端点返回，详情接口无此字段，展示时以清单行为准 */
+const detailRow = ref<DatalakePipeline | null>(null);
 
 /** 清单筛选：ID 关键字 */
 const filterKeyword = ref("");
@@ -233,6 +237,18 @@ const dslWarning = computed<string>(() => {
   return "";
 });
 
+/** 新建时管线 ID 与既有清单冲突（保存为 upsert，会覆盖同名管线配置） */
+const editorIdConflict = computed<boolean>(() => {
+  if (editingId.value) {
+    return false;
+  }
+  const id = editorId.value.trim();
+  return id.length > 0 && pipelines.value.some((p) => p.id === id);
+});
+
+/** 表单模式下存在未选择类型的 Sink 行（重建 DSL 时会被忽略，保存前必须补全） */
+const formSinkIncomplete = computed<boolean>(() => formSinks.value.some((s) => !s.type));
+
 /**
  * 拉取全部管理面数据；任一端点 404 即判定「数据中台未启用」。
  *
@@ -276,6 +292,7 @@ async function loadAll(options?: { quiet?: boolean }): Promise<void> {
   if (failureReason) {
     loadError.value = failureReason instanceof Error ? failureReason.message : String(failureReason);
   }
+  lastRefreshedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   if (!quiet) {
     loading.value = false;
   }
@@ -466,11 +483,22 @@ function applyTemplate(tpl: DslTemplate): void {
   }
 }
 
-/** 保存管线（后端权威校验 DSL；失败弹后端原因） */
+/** 保存管线（后端权威校验 DSL；失败弹后端原因）。表单模式下存在未选类型的 Sink 行时不提交，避免该行被静默丢弃；新建命中既有 ID 时弹覆盖确认 */
 async function saveEditor(): Promise<void> {
   const id = editorId.value.trim();
-  if (!id || dslError.value || editorSaving.value) {
+  if (!id || dslError.value || editorSaving.value || (editorMode.value === "form" && formSinkIncomplete.value)) {
     return;
+  }
+  if (editorIdConflict.value) {
+    try {
+      await message.confirm(
+        `已存在同名管线「${id}」，保存将覆盖其全部配置。确定覆盖吗？`,
+        "覆盖保存确认",
+        "覆盖保存",
+      );
+    } catch {
+      return;
+    }
   }
   editorSaving.value = true;
   try {
@@ -502,6 +530,10 @@ function isImportEntry(item: unknown): item is { id: string; dsl: string } {
 /** 导出清单（真实数据）为 JSON 文件下载；勾选了行时仅导出选中行 */
 function exportPipelines(): void {
   const rows = selectedRows.value.length ? selectedRows.value : pipelines.value;
+  if (!rows.length) {
+    msgError("暂无可导出的管线");
+    return;
+  }
   const payload = {
     exportedAt: new Date().toISOString(),
     source: "/v2/datalake/pipelines",
@@ -516,6 +548,7 @@ function exportPipelines(): void {
   anchor.download = `datalake-pipelines-${new Date().toISOString().slice(0, 10)}.json`;
   anchor.click();
   URL.revokeObjectURL(url);
+  msgSuccess(selectedRows.value.length ? `已导出选中的 ${rows.length} 条管线` : `已导出全部 ${rows.length} 条管线`);
 }
 
 /** 触发隐藏文件选择器 */
@@ -591,6 +624,7 @@ async function onImportFileChange(event: Event): Promise<void> {
 async function openDetail(row: DatalakePipeline): Promise<void> {
   detailVisible.value = true;
   detailLoading.value = true;
+  detailRow.value = row;
   detail.value = { id: row.id, dsl: row.dsl ?? "", count: row.count };
   try {
     detail.value = await getPipeline(row.id);
@@ -921,9 +955,12 @@ onMounted(() => {
         </p>
       </div>
       <div class="dl-actions">
-        <el-select v-model="refreshInterval" class="dl-refresh-select" title="KPI / 清单自动刷新频率">
-          <el-option v-for="opt in REFRESH_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-        </el-select>
+        <div class="dl-refresh-wrap">
+          <el-select v-model="refreshInterval" class="dl-refresh-select" title="KPI / 清单自动刷新频率">
+            <el-option v-for="opt in REFRESH_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+          <span v-if="lastRefreshedAt" class="dl-refresh-hint">上次刷新 {{ lastRefreshedAt }}</span>
+        </div>
         <el-button :icon="Upload" :loading="importing" @click="pickImportFile">导入</el-button>
         <el-button :icon="Download" @click="exportPipelines">导出</el-button>
         <el-button :icon="Refresh" :loading="loading" @click="loadAll()">刷新</el-button>
@@ -986,6 +1023,7 @@ onMounted(() => {
             :title="`查看管线 ${p.id} 详情`"
             @click="openDetail(p)"
             @keydown.enter.prevent="openDetail(p)"
+            @keydown.space.prevent="openDetail(p)"
           >
             {{ p.id }}
           </div>
@@ -1023,8 +1061,13 @@ onMounted(() => {
             v-for="s in topologySinks"
             :key="s.type"
             class="dl-flow-node dl-flow-node--sink"
+            role="button"
+            tabindex="0"
             :title="`反查投递到 ${s.type} 的管线`"
+            :aria-label="`反查投递到 ${s.type} 的管线`"
             @click="openSinkReverse(s.type)"
+            @keydown.enter.prevent="openSinkReverse(s.type)"
+            @keydown.space.prevent="openSinkReverse(s.type)"
           >
             {{ s.type }}
           </div>
@@ -1071,6 +1114,7 @@ onMounted(() => {
       </div>
       <el-table
         ref="pipelineTableRef"
+        v-loading="loading"
         :data="pagedPipelines"
         row-key="id"
         class="dl-table"
@@ -1114,12 +1158,12 @@ onMounted(() => {
             <ReTime :value="row.gmtModified" relative />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row as DatalakePipeline)">详情</el-button>
-            <el-button link type="primary" @click="openEditor(row as DatalakePipeline)">编辑</el-button>
-            <el-button link type="primary" @click="openClone(row as DatalakePipeline)">克隆</el-button>
-            <el-button link type="danger" @click="confirmDelete(row as DatalakePipeline)">删除</el-button>
+            <el-button link type="primary" :icon="View" @click="openDetail(row as DatalakePipeline)">详情</el-button>
+            <el-button link type="primary" :icon="Edit" @click="openEditor(row as DatalakePipeline)">编辑</el-button>
+            <el-button link type="primary" :icon="CopyDocument" @click="openClone(row as DatalakePipeline)">克隆</el-button>
+            <el-button link type="danger" :icon="Delete" @click="confirmDelete(row as DatalakePipeline)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -1156,8 +1200,13 @@ onMounted(() => {
           v-for="s in sinks"
           :key="s.type"
           class="dl-row dl-row--click"
+          role="button"
+          tabindex="0"
           :title="`反查投递到 ${s.type} 的管线`"
+          :aria-label="`反查投递到 ${s.type} 的管线`"
           @click="openSinkReverse(s.type)"
+          @keydown.enter.prevent="openSinkReverse(s.type)"
+          @keydown.space.prevent="openSinkReverse(s.type)"
         >
           <span class="dl-mono">{{ s.type }}</span>
           <span class="dl-row-right">
@@ -1190,6 +1239,14 @@ onMounted(() => {
             </span>
             <span v-else class="dl-dim">—</span>
           </div>
+          <div class="dl-detail-item">
+            <span class="dl-detail-label">创建时间</span>
+            <ReTime :value="detailRow?.gmtCreate" relative />
+          </div>
+          <div class="dl-detail-item">
+            <span class="dl-detail-label">修改时间</span>
+            <ReTime :value="detailRow?.gmtModified" relative />
+          </div>
         </div>
         <div class="dl-detail-label">DSL 原文</div>
         <pre class="dl-dsl-view">{{ detailDslPretty || "（空）" }}</pre>
@@ -1221,6 +1278,9 @@ onMounted(() => {
       <div class="dl-field">
         <label class="dl-field-label">管线 ID</label>
         <el-input v-model="editorId" :disabled="editingId" maxlength="128" placeholder="管线唯一标识，如 pipeline-001" />
+        <div v-if="editorIdConflict" class="dl-field-warn">
+          已存在同名管线，保存将覆盖其全部配置；如需保留原配置请更换 ID 或直接编辑既有管线。
+        </div>
       </div>
 
       <!-- 新建模板库：仅新建可选；模板只是与真实 DSL 结构一致的输入骨架，数据由用户填写、后端权威校验 -->
@@ -1274,6 +1334,9 @@ onMounted(() => {
             <div>
               <el-button size="small" :icon="Plus" @click="addFormSink">添加 Sink</el-button>
             </div>
+            <div v-if="formSinkIncomplete" class="dl-field-warn">
+              还有 Sink 行未选择类型；保存时未选类型的行会被忽略，请为每一行选择 Sink 类型后再保存。
+            </div>
             <div class="dl-field-help">
               <span class="dl-dsl-ok">表单模式仅编辑 stages.default.sink；filter / parser 等其余字段保持原样。</span>
             </div>
@@ -1310,7 +1373,7 @@ onMounted(() => {
         <el-button
           type="primary"
           :loading="editorSaving"
-          :disabled="!!dslError || !editorId.trim() || !editorDsl.trim()"
+          :disabled="!!dslError || !editorId.trim() || !editorDsl.trim() || (editorMode === 'form' && formSinkIncomplete)"
           @click="saveEditor"
         >
           保存
@@ -1376,6 +1439,7 @@ onMounted(() => {
 
 .dl-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
@@ -1383,6 +1447,18 @@ onMounted(() => {
 
 .dl-refresh-select {
   width: 128px;
+}
+
+.dl-refresh-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dl-refresh-hint {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
 }
 
 .dl-import-input {
@@ -1744,8 +1820,19 @@ onMounted(() => {
   color: var(--status-success, var(--el-color-success));
 }
 
+.dl-field-warn {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--status-warning, var(--el-color-warning));
+}
+
 /* ---------- 响应式 / 动效偏好 ---------- */
 @media (max-width: 900px) {
+  .dl-head {
+    flex-wrap: wrap;
+  }
+
   .dl-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1755,15 +1842,32 @@ onMounted(() => {
   }
 
   .dl-detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .dl-toolbar {
     flex-wrap: wrap;
   }
 
+  .dl-toolbar-search,
+  .dl-toolbar-sink,
+  .dl-toolbar-sort {
+    flex: 1 1 150px;
+    width: auto;
+  }
+
   .dl-tpl-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .dl-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .dl-detail-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1778,6 +1882,13 @@ onMounted(() => {
   border-color: var(--brand-400, var(--el-color-primary));
 }
 
+.dl-flow-node--sink:focus-visible {
+  outline: none;
+  color: var(--brand-600, var(--el-color-primary));
+  border-color: var(--brand-400, var(--el-color-primary));
+  box-shadow: var(--focus-ring);
+}
+
 .dl-row--click {
   cursor: pointer;
   transition: background 0.2s var(--ease-out, ease-out);
@@ -1785,6 +1896,11 @@ onMounted(() => {
 
 .dl-row--click:hover {
   background: var(--bg-elevated, var(--el-bg-color-page));
+}
+
+.dl-row--click:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .dl-row-right {
