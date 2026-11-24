@@ -4,7 +4,17 @@
     "jsx": "preserve",
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["apps/vue-support-template-starter/src/*"]
+      "@/*": ["apps/vue-support-template-starter/src/*"],
+      // 监控大屏（@pages/bigscreen，目录 pages/screen）：路由入口 = @pages/bigscreen/src/routes。
+      // app 的 paths 整体覆盖根配置，screen 包内引用的 @pages/datasource 与
+      // @repo/theme/koi/* 必须在此显式给出等价映射（同 monitor 宿主口径），
+      // 否则包内文件 TS2307 并级联出 TS18046/TS7006。
+      "@pages/bigscreen": ["pages/screen/src"],
+      "@pages/bigscreen/*": ["pages/screen/*"],
+      "@pages/datasource": ["pages/datasource/src/index.ts"],
+      "@pages/datasource/*": ["pages/datasource/*"],
+      "@repo/theme/koi/framework": ["packages/theme/src/themes/koi/framework"],
+      "@repo/theme/koi/*": ["packages/theme/src/themes/koi/*"]
     }
   },
   "include": [
@@ -12,10 +22,11 @@
     "src/**/*.tsx",
     "src/**/*.vue",
     "app.yaml",
-    "../../packages/core/src/**/*.d.ts"
+    "../../packages/core/src/**/*.d.ts",
+    "../../packages/theme/src/**/*.d.ts",
+    "../../pages/screen/src/**/*.d.ts"
   ],
   "exclude": [
-    "../../packages/ui",
-    "../../packages/theme"
+    "../../packages/ui"
   ]
 }

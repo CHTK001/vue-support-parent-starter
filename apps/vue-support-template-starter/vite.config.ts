@@ -13,6 +13,10 @@ export default createVite({
   title: "UI 组件模板",
   alias: {
     "@": "apps/vue-support-template-starter/src",
+    // 可视化大屏（@pages/bigscreen，实目录 pages/screen）：七屏展厅 + 自定义大屏，
+    // 视图 / API / 路由同源在页面包内，宿主只挂路由（与 monitor 壳同款接法：
+    // alias 指向页面根，业务侧统一写 @pages/bigscreen/src/... 深路径）。
+    "@pages/bigscreen": "pages/screen",
   },
   server: {
     port: 8795,

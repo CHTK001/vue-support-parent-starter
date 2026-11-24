@@ -1302,6 +1302,12 @@ importers:
       '@element-plus/icons-vue':
         specifier: 'catalog:'
         version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@pages/bigscreen':
+        specifier: workspace:*
+        version: link:../../pages/screen
+      '@pages/datasource':
+        specifier: workspace:*
+        version: link:../../pages/datasource
       '@repo/app':
         specifier: workspace:*
         version: link:../../turbo/app
@@ -1317,6 +1323,9 @@ importers:
       '@repo/utils':
         specifier: workspace:*
         version: link:../../packages/utils
+      '@techui/scifi':
+        specifier: 'catalog:'
+        version: 0.1.6-alpha.1(typescript@5.9.3)
       element-plus:
         specifier: 'catalog:'
         version: 2.14.7(vue@3.5.45(typescript@5.9.3))
