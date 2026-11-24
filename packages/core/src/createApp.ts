@@ -133,22 +133,37 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   const baseUrl = options.baseUrl ?? "";
   const appName = options.appName ?? "default";
 
-  log.info("createApp", "① loadCrypto...");
-  const crypto = await loadCrypto({
+  // ①② 并行发起：wasm 加密模块的下载/编译与配置拉取互不依赖；
+  // restoreUserConfig 依赖 loadConfig 的合并结果，与 loadConfig 串在同一支。
+  log.info("createApp", "①② loadCrypto ‖ loadConfig...");
+  const cryptoTask = loadCrypto({
     url: options.cryptoUrl,
     loader: options.cryptoLoader,
   });
+  const configTask = (async () => {
+    const config = await loadConfig({
+      appName,
+      baseUrl,
+      configUrl: options.configUrl,
+      defaults: options.defaults,
+    });
+    await restoreUserConfig();
+    return config;
+  })();
+  // ⑥ 的远程路由加载器（动态 import @repo/pinia）同样提前并行预取，
+  // 不再等整个装配链走到 ⑥ 步才发起模块请求。
+  const remoteLoaderTask = options.loadRemoteRoutes
+    ? Promise.resolve(options.loadRemoteRoutes)
+    : getRemoteRouteLoader();
+  // 任一支先失败时，另一支的 rejection 也要有人接住，避免 unhandled rejection；
+  // 下方 await 处仍会抛出首个失败原因，与原串行版本的中断语义一致。
+  cryptoTask.catch(() => {});
+  configTask.catch(() => {});
+  const crypto = await cryptoTask;
   // 把 wasm 加密实现注入 utils 的加密桥：此后 codec/aes/queryCrypto 等模块
   // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）
   installWasmCryptoBridge(crypto);
-  log.info("createApp", "② loadConfig...");
-  const config = await loadConfig({
-    appName,
-    baseUrl,
-    configUrl: options.configUrl,
-    defaults: options.defaults,
-  });
-  await restoreUserConfig();
+  const config = await configTask;
 
   log.info("createApp", "③ buildStorage...");
   const storage = buildStorage(crypto, config);
@@ -164,7 +179,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   setDefaultHttpInstance(http.getInstance());
 
   log.info("createApp", "⑥ createAppRouter...");
-  const remoteLoader = options.loadRemoteRoutes ?? (await getRemoteRouteLoader());
+  const remoteLoader = await remoteLoaderTask;
   /**
    * 路由级进度条闸门。
    *

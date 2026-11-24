@@ -26,14 +26,27 @@ import "../styles/docker.css";
 import {
   containerAction,
   createNetwork,
+  createVolume,
   dockerCapability,
+  dockerPrune,
   listContainers,
   listHosts,
   listNetworks,
   listVolumes,
   removeContainer,
+  removeNetwork,
+  removeVolume,
 } from "../api";
-import type { DockerCapability, DockerContainer, DockerHost, DockerNetwork, DockerNetworkRequest, DockerTemplate, DockerVolume } from "../api";
+import type {
+  DockerCapability,
+  DockerContainer,
+  DockerHost,
+  DockerNetwork,
+  DockerNetworkRequest,
+  DockerTemplate,
+  DockerVolume,
+  DockerVolumeRequest,
+} from "../api";
 import ContainerWorkspace from "./ContainerWorkspace.vue";
 import ImageWorkbench from "./ImageWorkbench.vue";
 import InstallContainerDialog from "./InstallContainerDialog.vue";
@@ -127,8 +140,26 @@ const containersLoading = ref(false);
 const containersError = ref("");
 
 const keyword = ref("");
-const stateFilter = ref<"all" | "running" | "stopped">("all");
+/** 状态筛选：全部 / 运行中 / 已暂停 / 重启中 / 已退出 / 不健康 / 已停止 */
+const stateFilter = ref<"all" | "running" | "paused" | "restarting" | "exited" | "unhealthy" | "stopped">("all");
 const showAll = ref(true);
+
+/** 容器健康态（docker ps 的 status 文本，如 `Up 3 minutes (healthy)`） */
+type ContainerHealth = "healthy" | "unhealthy" | "starting";
+
+/** 从 status 文本解析健康态；unhealthy 含 healthy 子串，必须先判 unhealthy */
+function healthOf(c: DockerContainer): ContainerHealth | null {
+  const status = String(c.status ?? "").toLowerCase();
+  if (status.includes("unhealthy")) return "unhealthy";
+  if (status.includes("health: starting")) return "starting";
+  if (status.includes("healthy")) return "healthy";
+  return null;
+}
+
+/** 健康态中文标签 */
+function healthLabel(health: ContainerHealth | null): string {
+  return health === "healthy" ? "健康" : health === "unhealthy" ? "不健康" : "健康检查中";
+}
 
 /** 多选：已选中的容器 id 列表 */
 const selectedIds = ref<string[]>([]);
@@ -149,8 +180,27 @@ function toggleSelectAll(): void {
 const filteredContainers = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
   return containers.value.filter((c) => {
-    if (stateFilter.value === "running" && c.state !== "running") return false;
-    if (stateFilter.value === "stopped" && c.state === "running") return false;
+    switch (stateFilter.value) {
+      case "running":
+        // 运行中且非「不健康」：不健康单独成档，便于一眼圈出问题容器
+        if (c.state !== "running" || healthOf(c) === "unhealthy") return false;
+        break;
+      case "paused":
+        if (c.state !== "paused") return false;
+        break;
+      case "restarting":
+        if (c.state !== "restarting") return false;
+        break;
+      case "exited":
+        if (c.state !== "exited" && c.state !== "dead") return false;
+        break;
+      case "unhealthy":
+        if (healthOf(c) !== "unhealthy") return false;
+        break;
+      case "stopped":
+        if (c.state === "running") return false;
+        break;
+    }
     if (!kw) return true;
     return [c.name, c.image, c.status, c.ports, c.id].some((v) => String(v ?? "").toLowerCase().includes(kw));
   });
@@ -352,39 +402,86 @@ function openInstall(preset: { image?: string; registryId?: string; template?: D
   installOpen.value = true;
 }
 
-/** 批量动作（启停重启删逐个调接口；删除用同步版，要求确认） */
+/** 批量动作执行态（进度反馈） */
+const batchRunning = ref(false);
+const batchProgress = ref({ done: 0, total: 0, label: "" });
+
+/** 批量动作（启停重启删逐个调接口；删除用同步版，要求确认；逐个回报 i/n 进度） */
 async function batchAction(action: "start" | "stop" | "restart" | "remove"): Promise<void> {
   const ids = selectedIds.value.slice();
-  if (!ids.length) return;
+  if (!ids.length || batchRunning.value) return;
   const label = { start: "启动", stop: "停止", restart: "重启", remove: "删除" }[action];
   try {
     await message.confirm(`确认 ${label} ${ids.length} 个已选容器？`, label, action === "remove" ? "删除" : "执行");
   } catch {
     return; // 用户取消（message.confirm 取消时 reject）
   }
+  batchRunning.value = true;
+  batchProgress.value = { done: 0, total: ids.length, label };
   let failed = 0;
-  for (const c of containers.value) {
-    if (!ids.includes(c.id) || !hostId.value) continue;
-    try {
-      if (action === "remove") {
-        await removeContainer(hostId.value, c.id, true);
-      } else {
-        await containerAction(hostId.value, c.id, action);
+  try {
+    for (const c of containers.value) {
+      if (!ids.includes(c.id) || !hostId.value) continue;
+      try {
+        if (action === "remove") {
+          await removeContainer(hostId.value, c.id, true);
+        } else {
+          await containerAction(hostId.value, c.id, action);
+        }
+      } catch {
+        failed++;
       }
-    } catch {
-      failed++;
+      batchProgress.value = { ...batchProgress.value, done: batchProgress.value.done + 1 };
     }
+  } finally {
+    batchRunning.value = false;
   }
   if (failed) {
-    message.warning(`${label}完成，${failed} 个失败`);
+    message.warning(`${label}完成：成功 ${ids.length - failed} 个，失败 ${failed} 个`);
   } else {
-    message.success(`${label}成功`);
+    message.success(`${label}成功：共 ${ids.length} 个`);
   }
   selectedIds.value = [];
   await loadContainers();
 }
 
-/* ==================== 网络创建 ==================== */
+/* ==================== 一键清理 ==================== */
+
+const pruneRunning = ref(false);
+
+/** 一键清理（docker system prune -af --volumes）：停容器 / 悬空镜像 / 未用网络与卷 */
+async function doPrune(): Promise<void> {
+  if (!hostId.value || pruneRunning.value) return;
+  try {
+    await message.confirm(
+      "清理将删除所有已停止容器、未使用镜像 / 网络 / 卷（等价 docker system prune -af --volumes），删除后不可恢复。确认执行？",
+      "一键清理",
+      "清理",
+    );
+  } catch {
+    return; // 用户取消
+  }
+  pruneRunning.value = true;
+  try {
+    const result = await dockerPrune(hostId.value);
+    const lines = String(result?.output ?? "")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const reclaimed = lines.find((l) => /reclaimed/i.test(l)) ?? "";
+    const deleted = lines.filter((l) => !/reclaimed/i.test(l)).length;
+    const summary = deleted ? `清理 ${deleted} 项${reclaimed ? `，${reclaimed}` : ""}` : reclaimed || "没有可清理的资源";
+    message.success(`清理完成：${summary}`);
+    // 清理影响容器 / 网络 / 卷清单，全部刷新（镜像清单在 ImageWorkbench 内部自持）
+    await Promise.allSettled([loadContainers(), loadNetworks(), loadVolumes()]);
+  } catch (e: any) {
+    message.error(e?.message ?? "清理失败");
+  } finally {
+    pruneRunning.value = false;
+  }
+}
+
+/* ==================== 网络创建 / 删除 ==================== */
 
 const netCreateOpen = ref(false);
 const netCreateLoading = ref(false);
@@ -393,6 +490,16 @@ const netCreateError = ref("");
 /** 建网表单 */
 const netCreateName = ref("");
 const netCreateDriver = ref("bridge");
+/** 网络参数：一行一个 KEY=VALUE（如 subnet=172.20.0.0/16） */
+const netCreateOptions = ref("");
+
+/** 解析 KEY=VALUE 文本为参数数组（按行 / 逗号 / 分号切分，去空行与无 = 的行） */
+function parseKeyValueLines(text: string): string[] {
+  return text
+    .split(/\r?\n|[,;]/)
+    .map((s) => s.trim())
+    .filter((s) => s && s.includes("="));
+}
 
 /** 关闭建网弹窗时清零错误 */
 watch(netCreateOpen, (open) => {
@@ -400,6 +507,7 @@ watch(netCreateOpen, (open) => {
     netCreateError.value = "";
     netCreateName.value = "";
     netCreateDriver.value = "bridge";
+    netCreateOptions.value = "";
   }
 });
 
@@ -409,10 +517,14 @@ async function doCreateNetwork(): Promise<void> {
   netCreateLoading.value = true;
   netCreateError.value = "";
   try {
-    await createNetwork(hostId.value, { name: netCreateName.value.trim(), driver: netCreateDriver.value });
+    const request: DockerNetworkRequest = { name: netCreateName.value.trim(), driver: netCreateDriver.value };
+    const options = parseKeyValueLines(netCreateOptions.value);
+    if (options.length) request.options = options;
+    await createNetwork(hostId.value, request);
     netCreateOpen.value = false;
     netCreateName.value = "";
     netCreateDriver.value = "bridge";
+    netCreateOptions.value = "";
     message.success("网络已创建");
     await loadNetworks();
   } catch (e: any) {
@@ -420,6 +532,99 @@ async function doCreateNetwork(): Promise<void> {
     message.error(netCreateError.value);
   } finally {
     netCreateLoading.value = false;
+  }
+}
+
+/** Docker 内置网络不可删除（后端同样拦截） */
+function isBuiltinNetwork(n: DockerNetwork): boolean {
+  return ["bridge", "host", "none"].includes(String(n.name ?? ""));
+}
+
+/** 正在删除的网络 id（行内 loading） */
+const networkRemoving = ref("");
+
+/** 删除网络（确认后调接口，成功刷新列表） */
+async function doRemoveNetwork(n: DockerNetwork): Promise<void> {
+  if (!hostId.value || !n.id || networkRemoving.value) return;
+  try {
+    await message.confirm(`确认删除网络「${n.name}」？连接中的容器会被断开。`, "删除网络", "删除");
+  } catch {
+    return; // 用户取消
+  }
+  networkRemoving.value = n.id;
+  try {
+    await removeNetwork(hostId.value, n.id);
+    message.success(`网络已删除：${n.name}`);
+    await loadNetworks();
+  } catch (e: any) {
+    message.error(e?.message ?? "删除网络失败");
+  } finally {
+    networkRemoving.value = "";
+  }
+}
+
+/* ==================== 卷创建 / 删除 ==================== */
+
+const volCreateOpen = ref(false);
+const volCreateLoading = ref(false);
+const volCreateError = ref("");
+
+/** 建卷表单 */
+const volCreateName = ref("");
+const volCreateDriver = ref("local");
+/** 卷参数：一行一个 KEY=VALUE（如 label=keep） */
+const volCreateOptions = ref("");
+
+watch(volCreateOpen, (open) => {
+  if (open) {
+    volCreateError.value = "";
+    volCreateName.value = "";
+    volCreateDriver.value = "local";
+    volCreateOptions.value = "";
+  }
+});
+
+/** 创建卷并刷新列表 */
+async function doCreateVolume(): Promise<void> {
+  if (!volCreateName.value.trim() || !hostId.value) return;
+  volCreateLoading.value = true;
+  volCreateError.value = "";
+  try {
+    const request: DockerVolumeRequest = { name: volCreateName.value.trim(), driver: volCreateDriver.value };
+    const options = parseKeyValueLines(volCreateOptions.value);
+    if (options.length) request.options = options;
+    await createVolume(hostId.value, request);
+    volCreateOpen.value = false;
+    message.success("卷已创建");
+    await loadVolumes();
+  } catch (e: any) {
+    volCreateError.value = e?.message ?? "创建卷失败";
+    message.error(volCreateError.value);
+  } finally {
+    volCreateLoading.value = false;
+  }
+}
+
+/** 正在删除的卷名（行内 loading） */
+const volumeRemoving = ref("");
+
+/** 删除卷（确认后调接口，成功刷新列表） */
+async function doRemoveVolume(v: DockerVolume): Promise<void> {
+  if (!hostId.value || !v.name || volumeRemoving.value) return;
+  try {
+    await message.confirm(`确认删除卷「${v.name}」？卷内数据将一并删除。`, "删除卷", "删除");
+  } catch {
+    return; // 用户取消
+  }
+  volumeRemoving.value = v.name;
+  try {
+    await removeVolume(hostId.value, v.name);
+    message.success(`卷已删除：${v.name}`);
+    await loadVolumes();
+  } catch (e: any) {
+    message.error(e?.message ?? "删除卷失败");
+  } finally {
+    volumeRemoving.value = "";
   }
 }
 
@@ -488,6 +693,19 @@ onBeforeUnmount(() => {
       <span v-else-if="capLoading" class="dk-pill">探测中…</span>
 
       <span class="dk-spacer" />
+
+      <ReButton
+        v-if="capability?.installed"
+        layout="square"
+        icon="Brush"
+        tip="清理已停止容器与未使用的镜像 / 网络 / 卷（docker system prune -af --volumes）"
+        type="danger"
+        :disabled="!hostId || pruneRunning"
+        :loading="pruneRunning"
+        @click="doPrune"
+      >
+        一键清理
+      </ReButton>
     </div>
 
     <!-- 页面级页签 -->
@@ -536,23 +754,26 @@ onBeforeUnmount(() => {
             <ReButton layout="square" link icon="Refresh" tip="刷新容器列表" :loading="containersLoading" @click="loadContainers" />
           </div>
 
-          <!-- 批量操作：已选容器时显示 -->
-          <div v-if="selectedIds.length" class="dk-batch">
-            <button type="button" class="dk-batch__sel" @click="toggleSelectAll">
+          <!-- 批量操作：已选容器时显示（dk-batch 靠 .on 类从底部浮出） -->
+          <div v-if="selectedIds.length" class="dk-batch on">
+            <button type="button" class="dk-batch__sel" :disabled="batchRunning" @click="toggleSelectAll">
               {{ selectedIds.length === filteredContainers.length && filteredContainers.length ? "取消全选" : "全选" }}
             </button>
-            <span>已选 {{ selectedIds.length }} / {{ filteredContainers.length }}</span>
+            <span v-if="batchRunning" class="dk-batch__count">
+              正在{{ batchProgress.label }} <b>{{ batchProgress.done }}</b> / {{ batchProgress.total }}…
+            </span>
+            <span v-else>已选 {{ selectedIds.length }} / {{ filteredContainers.length }}</span>
             <span class="dk-spacer" />
-            <ReButton layout="square" :disabled="!hostId" @click="batchAction('start')">
+            <ReButton layout="square" :disabled="!hostId || batchRunning" @click="batchAction('start')">
               <ReIcon name="VideoPlay" :size="13" /> 批量启动
             </ReButton>
-            <ReButton layout="square" :disabled="!hostId" @click="batchAction('restart')">
+            <ReButton layout="square" :disabled="!hostId || batchRunning" @click="batchAction('restart')">
               <ReIcon name="RefreshRight" :size="13" /> 批量重启
             </ReButton>
-            <ReButton layout="square" :disabled="!hostId" @click="batchAction('stop')" type="danger">
+            <ReButton layout="square" :disabled="!hostId || batchRunning" @click="batchAction('stop')" type="danger">
               <ReIcon name="VideoPause" :size="13" /> 批量停止
             </ReButton>
-            <ReButton layout="square" :disabled="!hostId" type="danger" @click="batchAction('remove')">
+            <ReButton layout="square" :disabled="!hostId || batchRunning" type="danger" @click="batchAction('remove')">
               <ReIcon name="Delete" :size="13" /> 批量删除
             </ReButton>
           </div>
@@ -562,6 +783,10 @@ onBeforeUnmount(() => {
             <div class="dk-seg">
               <button type="button" :class="{ on: stateFilter === 'all' }" @click="stateFilter = 'all'">全部</button>
               <button type="button" :class="{ on: stateFilter === 'running' }" @click="stateFilter = 'running'">运行中</button>
+              <button type="button" :class="{ on: stateFilter === 'paused' }" @click="stateFilter = 'paused'">已暂停</button>
+              <button type="button" :class="{ on: stateFilter === 'restarting' }" @click="stateFilter = 'restarting'">重启中</button>
+              <button type="button" :class="{ on: stateFilter === 'exited' }" @click="stateFilter = 'exited'">已退出</button>
+              <button type="button" :class="{ on: stateFilter === 'unhealthy' }" @click="stateFilter = 'unhealthy'">不健康</button>
               <button type="button" :class="{ on: stateFilter === 'stopped' }" @click="stateFilter = 'stopped'">已停止</button>
             </div>
             <label class="dk-check">
@@ -607,6 +832,14 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="dk-item-meta">
                   <span class="dk-item-state" :class="c.state === 'running' ? 'is-ok' : ''">{{ c.state }}</span>
+                  <span
+                    v-if="healthOf(c)"
+                    class="dk-item-state dk-health"
+                    :class="healthOf(c) === 'unhealthy' ? 'is-bad' : healthOf(c) === 'starting' ? 'is-warn' : 'is-ok'"
+                    :title="c.status"
+                  >
+                    {{ healthLabel(healthOf(c)) }}
+                  </span>
                   <span class="dk-item-time" :title="c.status">{{ c.status || c.runningFor || "-" }}</span>
                 </span>
               </li>
@@ -669,6 +902,18 @@ onBeforeUnmount(() => {
             <span v-if="n.scope" class="dk-tag">{{ n.scope }}</span>
             <span class="dk-spacer" />
             <span class="dk-hint dk-mono">{{ n.id?.slice(0, 12) }}</span>
+            <ReButton
+              v-if="!isBuiltinNetwork(n)"
+              layout="square"
+              link
+              icon="Delete"
+              type="danger"
+              tip="删除网络（docker network rm）"
+              :disabled="networkRemoving === n.id"
+              :loading="networkRemoving === n.id"
+              @click="doRemoveNetwork(n)"
+            />
+            <span v-else class="dk-hint" title="Docker 内置网络，不可删除">内置</span>
           </li>
         </ul>
       </div>
@@ -681,6 +926,9 @@ onBeforeUnmount(() => {
         <b>卷</b>
         <span class="dk-pill">{{ volumes.length }}</span>
         <span class="dk-spacer" />
+        <ReButton layout="square" icon="Plus" tip="创建卷（docker volume create）" :disabled="!hostId" @click="volCreateOpen = true">
+          创建卷
+        </ReButton>
         <ReButton layout="square" link icon="Refresh" tip="刷新卷列表" :loading="volumesLoading" @click="loadVolumes" />
       </div>
       <div class="dk-pane-body">
@@ -688,7 +936,7 @@ onBeforeUnmount(() => {
         <div v-else-if="!volumes.length" class="dk-empty">
           <ReIcon name="Folder" :size="22" />
           <b>没有数据卷</b>
-          <span>安装容器时填写「宿主:容器」挂载后，命名卷会出现在这里</span>
+          <span>点右上角「创建卷」新建，或安装容器时填写「宿主:容器」挂载</span>
         </div>
         <ul v-else class="dk-lines">
           <li v-for="v in volumes" :key="v.name">
@@ -697,6 +945,16 @@ onBeforeUnmount(() => {
             <span class="dk-tag">{{ v.driver || "local" }}</span>
             <span class="dk-spacer" />
             <span class="dk-hint dk-mono dk-ellipsis" :title="v.mountpoint">{{ v.mountpoint || "-" }}</span>
+            <ReButton
+              layout="square"
+              link
+              icon="Delete"
+              type="danger"
+              tip="删除卷（docker volume rm）"
+              :disabled="volumeRemoving === v.name"
+              :loading="volumeRemoving === v.name"
+              @click="doRemoveVolume(v)"
+            />
           </li>
         </ul>
       </div>
@@ -780,6 +1038,15 @@ onBeforeUnmount(() => {
                 <option value="overlay">overlay（swarm）</option>
               </select>
             </label>
+            <label class="dk-field">
+              <span>参数 <em>一行一个 KEY=VALUE，如 subnet=172.20.0.0/16</em></span>
+              <textarea
+                v-model="netCreateOptions"
+                class="dk-input dk-textarea"
+                rows="3"
+                placeholder="subnet=172.20.0.0/16&#10;com.docker.network.bridge.name=br-web"
+              ></textarea>
+            </label>
             <div v-if="netCreateError" class="dk-hint dk-hint--bad">{{ netCreateError }}</div>
           </div>
         </div>
@@ -789,6 +1056,54 @@ onBeforeUnmount(() => {
           <span class="dk-spacer" />
           <ReButton :disabled="netCreateLoading" @click="netCreateOpen = false">取消</ReButton>
           <ReButton type="primary" icon="Plus" tip="创建网络" :loading="netCreateLoading" @click="doCreateNetwork">
+            创建
+          </ReButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- 创建卷 -->
+    <div v-if="volCreateOpen" class="dk-mask" @click.self="volCreateOpen = false">
+      <div class="dk-modal" role="dialog" aria-modal="true">
+        <div class="dk-modal-head">
+          <ReIcon name="Folder" :size="15" />
+          <b>创建卷</b>
+          <span class="dk-spacer" />
+          <ReButton layout="square" link icon="Close" tip="关闭" :disabled="volCreateLoading" @click="volCreateOpen = false" />
+        </div>
+
+        <div class="dk-modal-body">
+          <div class="dk-form">
+            <label class="dk-field">
+              <span>卷名称 <i>*</i></span>
+              <input v-model="volCreateName" class="dk-input" placeholder="如 app-data" @keyup.enter="doCreateVolume" />
+            </label>
+            <label class="dk-field">
+              <span>驱动</span>
+              <select v-model="volCreateDriver" class="dk-select">
+                <option value="local">local</option>
+                <option value="nfs">nfs</option>
+                <option value="tmpfs">tmpfs</option>
+              </select>
+            </label>
+            <label class="dk-field">
+              <span>参数 <em>一行一个 KEY=VALUE，如 label=keep</em></span>
+              <textarea
+                v-model="volCreateOptions"
+                class="dk-input dk-textarea"
+                rows="3"
+                placeholder="label=keep&#10;type=tmpfs"
+              ></textarea>
+            </label>
+            <div v-if="volCreateError" class="dk-hint dk-hint--bad">{{ volCreateError }}</div>
+          </div>
+        </div>
+
+        <div class="dk-modal-foot">
+          <span class="dk-hint">docker volume create</span>
+          <span class="dk-spacer" />
+          <ReButton :disabled="volCreateLoading" @click="volCreateOpen = false">取消</ReButton>
+          <ReButton type="primary" icon="Plus" tip="创建卷" :loading="volCreateLoading" @click="doCreateVolume">
             创建
           </ReButton>
         </div>

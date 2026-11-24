@@ -190,27 +190,32 @@ export async function installUi(
       }
     }),
   );
-  // 按 preset -> components 的原始顺序注册，保持与原串行版本一致的覆盖关系。
-  for (const item of loaded) {
-    if (!item) continue;
-    if (registered.has(item.name) || app.component(item.name)) {
+  // 注册阶段同样并行：主题化组件的 install 内部还会再拉主题 chunk（动态 import），
+  // 串行 await 会让挂载前的等待退化为「各主题 chunk 之和」；并行后只等最慢一个。
+  // app.component() 是同步的注册表写入，且各组件名互不相同（上方 seen 已去重），
+  // 并行注册无竞态；单个 install 失败与原串行版本一样向上抛出，中断本次安装。
+  await Promise.all(
+    loaded.map(async (item) => {
+      if (!item) return;
+      if (registered.has(item.name) || app.component(item.name)) {
+        registered.add(item.name);
+        return;
+      }
+      const plugin = item.mod.install;
+      // 重型主题化组件只注册异步组件外壳，不 await 主题 chunk：
+      // 旧实现逐个 await 全部主题 chunk，挂载前必须等最慢的一个（three.js / G6 /
+      // echarts 合计约 5.3MB，且是串行等待）。注册外壳后 chunk 在真正渲染时才加载。
+      // 其余组件保持「装好再挂载」，首屏不会出现组件晚到的空位。
+      if (isThemedComponent(plugin) && DEFERRED_THEMED_COMPONENTS.has(item.name)) {
+        app.component(item.name, plugin.component);
+      } else if (plugin && typeof (plugin as ThemedComponent).install === "function") {
+        await (plugin as ThemedComponent).install(app);
+      } else {
+        app.use(plugin as Plugin);
+      }
       registered.add(item.name);
-      continue;
-    }
-    const plugin = item.mod.install;
-    // 重型主题化组件只注册异步组件外壳，不 await 主题 chunk：
-    // 旧实现逐个 await 全部主题 chunk，挂载前必须等最慢的一个（three.js / G6 /
-    // echarts 合计约 5.3MB，且是串行等待）。注册外壳后 chunk 在真正渲染时才加载。
-    // 其余组件保持「装好再挂载」，首屏不会出现组件晚到的空位。
-    if (isThemedComponent(plugin) && DEFERRED_THEMED_COMPONENTS.has(item.name)) {
-      app.component(item.name, plugin.component);
-    } else if (plugin && typeof (plugin as ThemedComponent).install === "function") {
-      await (plugin as ThemedComponent).install(app);
-    } else {
-      app.use(plugin as Plugin);
-    }
-    registered.add(item.name);
-  }
+    }),
+  );
   for (const plugin of plugins) {
     app.use(plugin);
   }

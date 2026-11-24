@@ -643,6 +643,18 @@ export interface SyncPushResult {
   failed: number
 }
 
+/** 推送队列单条重试结果（批量重试按入参顺序逐条返回） */
+export interface DeviceSyncOutboxRetryItem {
+  /** 队列记录 ID */
+  outboxId: string
+  /** 设备 ID（队列记录不存在时为空） */
+  deviceId?: string | null
+  /** 重试后状态：sent / pending / dead；重试调用本身失败时为 failed */
+  status: string
+  /** 结果说明（失败原因 / 推迟说明） */
+  message?: string | null
+}
+
 /** 平台接口目录里的一条接口（DevicePlatformSdk#apis 的登记项） */
 export interface PlatformApiSpec {
   /** 接口编码（稳定标识，如 device.page），invoke 调试时回传 */

@@ -65,10 +65,14 @@
           />
         </template>
       </ReTableColumn>
+      <ReTableColumn prop="lastRunTime" label="最近执行" width="160" align="center">
+        <template #default="{ row }">
+          <span class="dim">{{ fmtTime(row.lastRunTime) }}</span>
+        </template>
+      </ReTableColumn>
       <ReTableColumn prop="createTime" label="创建时间" width="160" align="center">
         <template #default="{ row }">
-          <span v-if="row.createTime" class="dim">{{ row.createTime.slice(0, 19).replace('T', ' ') }}</span>
-          <span v-else class="dim">—</span>
+          <span class="dim">{{ fmtTime(row.createTime) }}</span>
         </template>
       </ReTableColumn>
       <ReTableColumn label="操作" width="160" fixed="right">
@@ -92,10 +96,14 @@
             :data="[{ label: '健康检查 (HEALTH)', value: 'HEALTH' }, { label: '指标采集 (COLLECT)', value: 'COLLECT' }, { label: '告警任务 (ALERT)', value: 'ALERT' }, { label: '自定义 (CUSTOM)', value: 'CUSTOM' }]" />
         </ReFormItem>
         <ReFormItem label="任务配置 (JSON)">
-          <ReInput v-model="form.taskConfig" type="textarea" :rows="3" placeholder='{"host":"192.168.1.10","port":6379}' />
+          <ReInput v-model="form.collectConfig" type="textarea" :rows="3" placeholder='{"host":"192.168.1.10","port":6379}' />
         </ReFormItem>
         <ReFormItem label="Cron 表达式">
           <ReInput v-model="form.taskCron" placeholder="0/30 * * * * ?" />
+          <div class="cron-preview">
+            <span v-if="cronError" class="cron-err">{{ cronError }}</span>
+            <span v-else-if="cronNext" class="dim">下次执行：{{ cronNext }}</span>
+          </div>
         </ReFormItem>
         <ReFormItem label="描述"><ReInput v-model="form.taskDescription" placeholder="任务说明" /></ReFormItem>
         <ReFormItem label="启用状态"><ReSwitch v-model="form.taskEnabled" :active-value="1" :inactive-value="0" /></ReFormItem>
@@ -113,19 +121,20 @@
         </div>
       </template>
       <div class="bars-body">
-        <ReThree v-if="tasks.length" :height="180" :render="renderTaskBars" :animate="animateBars" :auto-rotate="true" :auto-rotate-speed="0.5" />
+        <div v-if="tasks.length" ref="chartEl" class="bars-chart"></div>
+        <div v-else class="bars-empty">暂无任务，新增任务后展示类型分布</div>
       </div>
     </ReCard>
   </div>
 </template>
 
 <script setup lang="ts" name="ReTaskList">
-import { ref, computed, onMounted, shallowRef } from 'vue'
-import * as THREE from 'three'
-import type { ReThreeContext } from '@repo/ui/re-three'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { CronExpressionParser } from 'cron-parser'
 import { message } from '@repo/core'
 import { usePersistentFilters } from '@repo/utils'
 import { getTasks, saveTask, delTask, getMonitors, setTaskEnabled, triggerCollect } from '../../api'
+import { useEchart } from '../tshark/useEchart'
 
 const tasks = ref<any[]>([])
 const monitors = ref<any[]>([])
@@ -145,7 +154,7 @@ const summary = computed(() => [
   { label: '任务总数', value: tasks.value.length, color: 'var(--el-color-primary)' },
   { label: '已启用', value: tasks.value.filter(r => r.taskEnabled === 1).length, color: 'var(--el-color-success)' },
   { label: '已禁用', value: tasks.value.filter(r => r.taskEnabled === 0).length, color: 'var(--el-color-info)' },
-  { label: '运行中', value: tasks.value.filter(r => r.taskStatus === 'RUNNING').length, color: 'var(--el-color-success)' },
+  { label: '最近执行', value: tasks.value.filter(r => r.lastRunTime).length, color: 'var(--el-color-primary)' },
 ])
 
 /** 纯展示：摘要卡图标与配色（对齐 tokens --metric-* / --status-*），与 summary 按下标一一对应 */
@@ -153,7 +162,7 @@ const statMeta = computed(() => [
   { icon: 'DataLine', color: 'var(--metric-cpu)' },
   { icon: 'Open', color: 'var(--status-success)' },
   { icon: 'TurnOff', color: 'var(--text-tertiary)' },
-  { icon: 'CircleCheck', color: 'var(--status-success)' },
+  { icon: 'Timer', color: 'var(--el-color-primary)' },
 ])
 
 const filtered = computed(() => {
@@ -163,48 +172,39 @@ const filtered = computed(() => {
   return r
 })
 
-const typeColorMap: Record<string, number> = { HEALTH: 0x22c55e, COLLECT: 0x5b8def, ALERT: 0xf59e0b, CUSTOM: 0x64748b }
-const barGroup = shallowRef<THREE.Group | null>(null)
+/** 时间展示统一处理：截到秒、T 换空格；空值显示占位符 */
+const fmtTime = (v?: string) => (v ? v.slice(0, 19).replace('T', ' ') : '—')
 
-const renderTaskBars = (ctx: ReThreeContext) => {
-  const { scene, THREE } = ctx
-  const grp = new THREE.Group()
-  scene.add(grp)
-  barGroup.value = grp
-
+/** 任务分布 2D 柱状图：容器与绘制回调交给 useEchart（动态加载 echarts + 尺寸自适应 + dispose） */
+const chartEl = ref<HTMLElement | null>(null)
+const drawTaskBars = (chart: import('echarts').ECharts) => {
   const counts: Record<string, number> = {}
-  tasks.value.forEach(t => { counts[t.taskType || 'UNKNOWN'] = (counts[t.taskType || 'UNKNOWN'] || 0) + 1 })
+  tasks.value.forEach(t => { counts[t.taskType || 'CUSTOM'] = (counts[t.taskType || 'CUSTOM'] || 0) + 1 })
   const entries = Object.entries(counts)
-  const spacing = 12
-  const totalWidth = entries.length * spacing
-  const startX = -totalWidth / 2 + spacing / 2
-
-  entries.forEach(([type, count], i) => {
-    const height = Math.max(1, count) * 3
-    const geo = new THREE.BoxGeometry(6, height, 6)
-    geo.translate(0, height / 2, 0)
-    const color = typeColorMap[type] || 0x94a3b8
-    const mat = new THREE.MeshPhongMaterial({ color, transparent: true, opacity: 0.85 })
-    const mesh = new THREE.Mesh(geo, mat)
-    mesh.position.x = startX + i * spacing
-    grp.add(mesh)
-  })
-
-  ctx.camera.position.set(0, 20, 60)
-  ctx.camera.lookAt(0, 5, 0)
-}
-
-const animateBars = (ctx: ReThreeContext) => {
-  if (barGroup.value) {
-    const t = Date.now() * 0.001
-    barGroup.value.children.forEach((child, i) => {
-      if (child instanceof THREE.Mesh) {
-        const baseY = child.geometry.parameters.height ? 0 : 0
-        child.scale.y = 1 + Math.sin(t * 1.5 + i * 0.5) * 0.05
-      }
-    })
+  // echarts 画的是 canvas，读不了 CSS 变量；渲染前解析成真实色值（模式同 tshark/chartTheme.ts）
+  const css = getComputedStyle(document.documentElement)
+  const tokenColor = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
+  const typeColor: Record<string, string> = {
+    HEALTH: tokenColor('--status-success', '#16c916'),
+    COLLECT: tokenColor('--el-color-primary', '#1677ff'),
+    ALERT: tokenColor('--status-warning', '#ff9730'),
+    CUSTOM: tokenColor('--text-tertiary', '#8d9196'),
   }
+  chart.setOption({
+    grid: { left: 8, right: 16, top: 28, bottom: 4, containLabel: true },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    xAxis: { type: 'category', data: entries.map(([t]) => typeLabel(t)), axisTick: { alignWithLabel: true } },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [{
+      name: '任务数',
+      type: 'bar',
+      barWidth: 28,
+      label: { show: true, position: 'top' },
+      data: entries.map(([t, count]) => ({ value: count, itemStyle: { color: typeColor[t] || tokenColor('--el-color-info', '#909399') } })),
+    }],
+  })
 }
+const { render: renderChart } = useEchart(chartEl, drawTaskBars)
 
 const typeClass = (t: string) => {
   const map: Record<string, string> = { HEALTH: 'green', COLLECT: 'blue', ALERT: 'orange', CUSTOM: 'gray' }
@@ -251,12 +251,55 @@ const fetchList = async () => {
     tasks.value = (t || []).map(normalizeTask)
     monitors.value = m
     monitorMap.value = new Map(m.map((x: any) => [x.id, x]))
+    // 数据变化后重绘分布图（容器 v-if 刚挂载时需等 DOM 更新完成）
+    await nextTick()
+    renderChart()
   } catch (e: any) { message.error(e.message || '加载失败') }
   finally { loading.value = false }
 }
 
-const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT', taskEnabled: 1 }; showDialog.value = true }
-const editRow = (row: any) => { editId.value = row.id; form.value = { ...row }; showDialog.value = true }
+/** Cron 实时校验 + 下次执行时间预览（输入防抖 300ms；预览仅提示，最终以后端保存校验为准） */
+const cronError = ref('')
+const cronNext = ref('')
+let cronTimer: ReturnType<typeof setTimeout> | null = null
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const fmtLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+const calcCron = () => {
+  cronError.value = ''
+  cronNext.value = ''
+  const expr = (form.value.taskCron || '').trim()
+  if (!expr) return
+  // 后端用 Spring CronTrigger 解析（固定 6 段：秒 分 时 日 月 周）；
+  // cron-parser 对 5 段 unix crontab 也放行，这里先按段数对齐后端口径再解析
+  const parts = expr.split(/\s+/)
+  if (parts.length !== 6) {
+    cronError.value = `Cron 表达式需为 6 段格式：秒 分 时 日 月 周，当前 ${parts.length} 段`
+    return
+  }
+  try {
+    // cron-parser v5 的 next() 返回 luxon DateTime（toJSDate），v4 返回 Date；这里做兼容取值
+    const next = CronExpressionParser.parse(expr).next() as unknown as { toJSDate?: () => Date; toDate?: () => Date }
+    const d = next?.toJSDate?.() ?? next?.toDate?.() ?? new Date(String(next))
+    cronNext.value = fmtLocal(d)
+  } catch (e: any) {
+    cronError.value = e?.message || 'Cron 表达式无法解析'
+  }
+}
+watch(() => form.value.taskCron, () => {
+  if (cronTimer) clearTimeout(cronTimer)
+  cronTimer = setTimeout(calcCron, 300)
+})
+watch(showDialog, open => {
+  if (!open) {
+    if (cronTimer) { clearTimeout(cronTimer); cronTimer = null }
+    cronError.value = ''
+    cronNext.value = ''
+  }
+})
+onBeforeUnmount(() => { if (cronTimer) clearTimeout(cronTimer) })
+
+const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT', taskEnabled: 1, collectConfig: '' }; showDialog.value = true; calcCron() }
+const editRow = (row: any) => { editId.value = row.id; form.value = { ...row }; showDialog.value = true; calcCron() }
 
 /** 提交载荷：前端表单字段映射回后端实体列 */
 const toBackendPayload = (f: any) => ({
@@ -273,6 +316,18 @@ const toBackendPayload = (f: any) => ({
 })
 
 const handleSave = async () => {
+  // 保存前同步校验：JSON 合法性 + Cron 必填 + Cron 可解析；失败提示且不关弹窗、不发请求
+  const cfg = (form.value.collectConfig || '').trim()
+  if (cfg) {
+    try { JSON.parse(cfg) } catch (e: any) {
+      message.error(`任务配置不是合法 JSON：${e?.message || e}`)
+      return
+    }
+  }
+  const cron = (form.value.taskCron || '').trim()
+  if (!cron) { message.error('请填写 Cron 表达式'); return }
+  calcCron()
+  if (cronError.value) { message.error(cronError.value); return }
   try { await saveTask(editId.value || 0, toBackendPayload(form.value)); showDialog.value = false; await fetchList() }
   catch (e: any) { message.error(e.message || '保存失败') }
 }
@@ -285,7 +340,9 @@ const handleDelete = async (id: number) => {
 const handleTrigger = async (id: number) => {
   try {
     await triggerCollect(id)
-    message.success('已触发采集，请稍后查看结果')
+    message.success('已触发采集，结果稍后可在列表「最近执行」查看')
+    // 立即回拉列表，让 lastRunTime（最近执行）第一时间可见
+    await fetchList()
   } catch (e: any) { message.error(e.message || '触发失败') }
 }
 
@@ -380,6 +437,18 @@ onMounted(fetchList)
 .bars-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .bars-sub { font-size: 11.5px; color: var(--text-tertiary); }
 .bars-body { width: 100%; }
+.bars-chart { width: 100%; height: 220px; }
+.bars-empty {
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.cron-preview { min-height: 18px; margin-top: 4px; font-size: 12px; }
+.cron-err { color: var(--status-error); }
 
 .task-list :deep(.el-switch),
 .task-list :deep(.el-button) {

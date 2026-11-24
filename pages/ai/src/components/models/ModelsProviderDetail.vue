@@ -1852,10 +1852,15 @@ const cardMeta = (model: any) => {
         ...groups.map((g) => providerPriceLine(g)),
         extras.length ? `其它计价：${extras.join('；')}` : '',
       ].filter(Boolean).join('\n')
+      const sub = [
+        multiProvider ? `${groups.length} 个来源` : '',
+        groups.some((g) => g.peak != null || g.offPeak != null) ? '峰谷价' : '',
+        extras.length ? '按次计价' : '',
+      ].filter(Boolean).join(' · ')
       items.push({
         label: '价格',
         value: multiProvider ? (allFree ? '免费' : `${groups.length} 家`) : singleValue,
-        sub: multiProvider ? `${groups.length} 个来源` : undefined,
+        sub: sub || undefined,
         title,
       })
     } else {

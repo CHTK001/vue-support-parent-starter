@@ -1,0 +1,39 @@
+- generic [ref=e9]:
+  - generic [ref=e10]:
+    - generic [ref=e12] [cursor=pointer]
+    - button [ref=e18]
+    - generic [ref=e26] [cursor=pointer]
+    - generic [ref=e33] [cursor=pointer]
+  - generic [ref=e38]:
+    - generic [ref=e40]:
+      - generic [ref=e41]:
+        - generic [ref=e42]:
+          - img "后台管理系统" [ref=e44]
+          - generic [ref=e45]: 后台管理系统
+        - img "后台管理系统" [ref=e49]
+        - heading "欢迎登录" [level=2] [ref=e50]
+        - paragraph [ref=e51]: 系统管理平台
+        - generic [ref=e52]:
+          - generic [ref=e53]: 高效管理
+          - generic [ref=e58]: 现代设计
+          - generic [ref=e63]: 安全可靠
+      - generic [ref=e69]: © 2026 后台管理系统
+    - generic [ref=e73]:
+      - generic [ref=e74]:
+        - img "后台管理系统" [ref=e76]
+        - generic [ref=e77]: 后台管理系统
+      - generic [ref=e78]:
+        - heading "账号密码登录" [level=3] [ref=e79]
+        - paragraph [ref=e80]: 请输入用户名 / 请输入密码
+      - generic [ref=e81]:
+        - textbox "请输入用户名" [ref=e90]
+        - textbox "请输入密码" [ref=e100]
+        - generic [ref=e101]: 拖动拼图块补全图片
+        - generic [ref=e111] [cursor=pointer]:
+          - generic [ref=e112]:
+            - checkbox "记住账号密码"
+          - generic [ref=e114]: 记住账号密码
+        - button "登录" [ref=e117] [cursor=pointer]
+        - generic [ref=e119]:
+          - generic [ref=e120]: 第三方登录
+          - button "Gi" [ref=e125] [cursor=pointer]

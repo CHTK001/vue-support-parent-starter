@@ -210,13 +210,25 @@ function onToggleFilter(index: number, enabled: boolean) {
 /**
  * 从过滤器链上移除指定下标的插件（走全量热更新，不中断服务）。
  *
- * <p>剩余插件的 order 重新按 100/110/120… 编号，与表单页保持同一口径。</p>
+ * <p>剩余插件的 order 重新按 100/110/120… 编号，与表单页保持同一口径。
+ * 移除是破坏性操作，热更新前先弹确认框（全站其它删除类操作均有确认，此处补齐）；
+ * 用户取消时静默返回，不弹任何提示。</p>
  */
-function onRemoveFilter(index: number) {
+async function onRemoveFilter(index: number) {
   if (!node.value) return;
   const current = node.value;
   const target = current.filters?.[index];
   if (!target) return;
+  // 插件名缺失时回退类型名，再回退序号，避免确认框里出现「undefined」
+  const pluginName = target.name || target.type || `#${index + 1}`;
+  try {
+    await message.confirm(
+      `确定从服务「${current.name}」的过滤器链移除插件「${pluginName}」？剩余插件将按 100/110/120 重新排序，热生效、服务不中断。`,
+      '移除确认',
+    );
+  } catch {
+    return; // 用户取消：静默返回
+  }
   const remaining = (current.filters || []).filter((_, i) => i !== index);
   run(
     () =>

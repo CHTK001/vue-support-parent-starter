@@ -344,6 +344,35 @@ export const createNetwork = (hostId: number, request: DockerNetworkRequest) =>
     .data(request as unknown as Record<string, unknown>)
     .then((r) => unwrapResult<DockerNetwork>(r));
 
+/** 删除网络（docker network rm；内置 bridge/host/none 由后端与页面共同拦截） */
+export const removeNetwork = (hostId: number, id: string) =>
+  http()
+    .delete(`${B}/${hostId}/networks/${encodeURIComponent(id)}`)
+    .then((r) => unwrapResult<boolean>(r));
+
+/** 卷创建请求（docker volume create） */
+export interface DockerVolumeRequest {
+  /** 卷名称 */
+  name?: string;
+  /** 驱动，默认 local */
+  driver?: string;
+  /** 参数，如 {@code label=foo} */
+  options?: string[];
+}
+
+/** 创建卷（docker volume create） */
+export const createVolume = (hostId: number, request: DockerVolumeRequest) =>
+  http()
+    .post(`${B}/${hostId}/volumes`)
+    .data(request as unknown as Record<string, unknown>)
+    .then((r) => unwrapResult<DockerVolume>(r));
+
+/** 删除卷（docker volume rm） */
+export const removeVolume = (hostId: number, name: string) =>
+  http()
+    .delete(`${B}/${hostId}/volumes/${encodeURIComponent(name)}`)
+    .then((r) => unwrapResult<boolean>(r));
+
 /** 卷清单 */
 export const listVolumes = (hostId: number) =>
   http().get(`${B}/${hostId}/volumes`).then((r) => unwrapResult<DockerVolume[]>(r));

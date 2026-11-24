@@ -466,9 +466,9 @@ onBeforeUnmount(() => {
 
 .md-lightbox-download {
     appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: rgba(0, 0, 0, 0.45);
-    color: #fff;
+    border: 1px solid color-mix(in srgb, var(--media-white) 35%, transparent);
+    background: color-mix(in srgb, var(--media-black) 45%, transparent);
+    color: var(--media-white);
     font-size: 13px;
     line-height: 1;
     padding: 7px 14px;
@@ -478,8 +478,8 @@ onBeforeUnmount(() => {
 }
 
 .md-lightbox-download:hover {
-    background: rgba(0, 0, 0, 0.65);
-    border-color: rgba(255, 255, 255, 0.6);
+    background: color-mix(in srgb, var(--media-black) 65%, transparent);
+    border-color: color-mix(in srgb, var(--media-white) 60%, transparent);
 }
 
 /* 前后对比覆盖层：左原图 / 右结果，拖动中缝手柄比较变化 */
@@ -487,7 +487,7 @@ onBeforeUnmount(() => {
     position: fixed;
     inset: 0;
     z-index: 3000;
-    background: rgba(0, 0, 0, 0.88);
+    background: color-mix(in srgb, var(--media-black) 88%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -525,8 +525,8 @@ onBeforeUnmount(() => {
     bottom: 0;
     width: 2px;
     margin-left: -1px;
-    background: rgba(255, 255, 255, 0.9);
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.6);
+    background: color-mix(in srgb, var(--media-white) 90%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--media-black) 60%, transparent);
     pointer-events: none;
 }
 
@@ -537,15 +537,15 @@ onBeforeUnmount(() => {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.92);
-    color: #333;
+    background: color-mix(in srgb, var(--media-white) 92%, transparent);
+    color: color-mix(in srgb, var(--media-black) 80%, var(--media-white));
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 2px;
     font-size: 16px;
     line-height: 1;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--media-black) 50%, transparent);
     pointer-events: none;
 }
 
@@ -554,8 +554,8 @@ onBeforeUnmount(() => {
     bottom: 14px;
     padding: 4px 12px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
+    background: color-mix(in srgb, var(--media-black) 55%, transparent);
+    color: var(--media-white);
     font-size: 12px;
     line-height: 1.4;
     pointer-events: none;
@@ -577,8 +577,8 @@ onBeforeUnmount(() => {
     height: 36px;
     border: none;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
+    background: color-mix(in srgb, var(--media-white) 14%, transparent);
+    color: var(--media-white);
     font-size: 22px;
     line-height: 1;
     cursor: pointer;
@@ -586,6 +586,6 @@ onBeforeUnmount(() => {
 }
 
 .md-compare-close:hover {
-    background: rgba(255, 255, 255, 0.28);
+    background: color-mix(in srgb, var(--media-white) 28%, transparent);
 }
 </style>

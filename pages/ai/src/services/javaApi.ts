@@ -390,6 +390,14 @@ export const modelMetricsApi = {
    * 响应含 hotModels（热门模型名清单）/ hotCount（热门数）；
    * 每行带 popularityTokens / popularityRank（TOP 8 为 1..8，其余 0）；
    * 每报价行带 website（登记表解析的官网地址，查不到为 null）。
+   *
+   * 分档计价扩展字段（2026-11，sub2api 同步落库的 JSON 结构化列，单位已折算）：
+   * 每报价行带 billingMode（token=按 token / image=按张按次）、perRequestPrice（USD/次）、
+   * groupName / rateMultiplier（分组名与倍率）、tiers（分档明细：label/minTokens/maxTokens/
+   * inputPerM/outputPerM/cacheReadPerM/cacheWritePerM/cacheWrite1hPerM/perRequestPrice/billingMode/basis）、
+   * peak（峰值时段价：enabled/start/end/multiplier/inputPerM/outputPerM）、
+   * groupQuotes（跨分组差异行）、official（官方价对照：inputPerM/outputPerM/source）。
+   * JSON 列可能以字符串或对象透出，前端需双兼容解析。
    */
   priceOverview: (params: {
     page?: number; size?: number; keyword?: string;

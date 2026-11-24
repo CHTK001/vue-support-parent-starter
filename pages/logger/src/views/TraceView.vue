@@ -63,6 +63,98 @@ const selected = ref<LoggerTraceSummary | null>(null);
 const traceEvents = ref<LoggerEvent[]>([]);
 const detailLoading = ref(false);
 
+/* ==================== 详情区视图：瀑布时间轴（默认）/ 流程图 ==================== */
+
+/** 详情区视图形态：timeline = 瀑布时间轴（默认）；flow = 流程图（事件时序） */
+const viewMode = ref<"timeline" | "flow">("timeline");
+
+/** el-segmented 视图切换选项 */
+const VIEW_MODES = [
+  { label: "时间轴", value: "timeline" },
+  { label: "流程图", value: "flow" },
+];
+
+/** 流程图当前选中事件（点节点弹出详情） */
+const flowSelected = ref<LoggerEvent | null>(null);
+
+/**
+ * 流程图节点类型：按日志级别着色。
+ * 色值运行时读 tokens.css 的 --log-level-*（跟随主题），读不到时用同值兜底；
+ * 未知级别落「其他」灰节点。
+ */
+const flowNodeTypes = computed<FlowNodeTypeDef[]>(() => {
+  const css = typeof document !== "undefined" ? getComputedStyle(document.documentElement) : null;
+  const pick = (name: string, fallback: string): string => css?.getPropertyValue(name).trim() || fallback;
+  return [
+    { type: "error", label: "错误", color: pick("--log-level-error", "#f56c6c") },
+    { type: "warn", label: "警告", color: pick("--log-level-warn", "#e6a23c") },
+    { type: "info", label: "信息", color: pick("--log-level-info", "#409eff") },
+    { type: "debug", label: "调试", color: pick("--log-level-debug", "#909399") },
+    { type: "trace", label: "跟踪", color: pick("--log-level-trace", "#b8bec9") },
+    { type: "other", label: "其他", color: pick("--log-level-debug", "#909399") },
+  ];
+});
+
+/** 流程图最多渲染的事件数（超过截断并提示；完整序列走时间轴） */
+const FLOW_MAX_NODES = 60;
+/** 蛇形布局几何：节点 180×36，列/行距留出连线与呼吸空间，每行 6 个 */
+const FLOW_COL_GAP = 240;
+const FLOW_ROW_GAP = 110;
+const FLOW_PER_ROW = 6;
+const FLOW_LEVEL_TYPES = new Set(["error", "warn", "info", "debug", "trace"]);
+
+/**
+ * 链路事件 → 流程图数据。
+ *
+ * 后端日志事件只有 traceId 关联、无 spanId/parentSpanId，画不成服务调用拓扑；
+ * 这里按「时间升序 + 顺序连边」构建事件时序图，蛇形分行铺开：
+ * 偶数行从左到右、奇数行从右到左，连线首尾自然相接；指向错误事件走异常（红）边。
+ */
+const flowData = computed<FlowGraphData>(() => {
+  const events = traceEvents.value.slice(0, FLOW_MAX_NODES);
+  const nodes: FlowNode[] = [];
+  const edges: FlowEdge[] = [];
+  events.forEach((event, index) => {
+    const row = Math.floor(index / FLOW_PER_ROW);
+    const col = index % FLOW_PER_ROW;
+    const colInRow = row % 2 === 0 ? col : FLOW_PER_ROW - 1 - col;
+    const level = normLevel(event.level).toLowerCase();
+    const type = FLOW_LEVEL_TYPES.has(level) ? level : "other";
+    nodes.push({
+      id: `evt-${index}`,
+      type,
+      label: flowNodeLabel(event, index),
+      x: 60 + colInRow * FLOW_COL_GAP,
+      y: 40 + row * FLOW_ROW_GAP,
+      data: { eventIndex: index },
+    });
+    if (index > 0) {
+      edges.push({
+        id: `evt-edge-${index}`,
+        from: `evt-${index - 1}`,
+        to: `evt-${index}`,
+        kind: type === "error" ? "exception" : "normal",
+      });
+    }
+  });
+  return { nodes, edges };
+});
+
+/** 流程图节点文案：序号 + 时分秒 + 消息首行（超长截断，卡片内另有 ellipsis） */
+function flowNodeLabel(event: LoggerEvent, index: number): string {
+  const msg = String(event.message ?? "").split("\n")[0]?.trim() || event.logger || "-";
+  return `#${index + 1} ${formatTs(event.ts)} ${msg}`.slice(0, 60);
+}
+
+/** 点流程图节点：按节点 id（evt-<index>）定位事件，弹出完整详情 */
+function onFlowNodeClick(node: FlowNode): void {
+  const m = /^evt-(\d+)$/.exec(String(node?.id ?? ""));
+  if (!m) return;
+  const index = Number(m[1]);
+  if (index < 0 || index >= traceEvents.value.length) return;
+  flowSelected.value = traceEvents.value[index];
+}
+
 /** 手动树形状态：展开的 trace 根、事件缓存（按 traceId 懒加载）、加载中标记、展开详情的事件行 */
 const expandedTraces = ref<Record<string, boolean>>({});
 const eventsByTrace = ref<Record<string, LoggerEvent[]>>({});
@@ -280,6 +372,7 @@ async function selectByTraceId(traceId?: string): Promise<void> {
 
 async function loadTraceEvents(traceId: string): Promise<void> {
   detailLoading.value = true;
+  flowSelected.value = null;
   try {
     const resp = await fetchEvents({ traceId, limit: 500 });
     traceEvents.value = sortedEvents(resp.items ?? []);
@@ -320,13 +413,6 @@ function barStyle(event: LoggerEvent, index: number): Record<string, string> {
 /** 模板里把插槽给的 row 还原成树行类型 */
 function tr(row: unknown): TraceTreeRow {
   return row as TraceTreeRow;
-}
-
-/** MDC 键值对（详情展开用） */
-function mdcEntries(event?: LoggerEvent): Array<[string, string]> {
-  const mdc = event?.mdc;
-  if (!mdc || typeof mdc !== "object") return [];
-  return Object.entries(mdc).map(([key, value]) => [key, value == null ? "" : String(value)]);
 }
 
 const summary = computed<LoggerTraceSummary | null>(() => selected.value);
@@ -397,55 +483,8 @@ onMounted(async () => {
             </span>
           </template>
           <template v-else>
-            <!-- 事件详情：完整字段 + 消息 / 堆栈 / MDC -->
-            <div class="event-detail">
-              <div class="detail-grid">
-                <div class="detail-item">
-                  <span class="detail-label">时间</span>
-                  <span>{{ formatTs(tr(row).event?.ts, true) }}</span>
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">级别</span>
-                  <LevelTag :level="tr(row).event?.level" />
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">应用</span>
-                  <span>{{ tr(row).event?.app || "-" }}</span>
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">实例</span>
-                  <span>{{ tr(row).event?.instance || "-" }}</span>
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">线程</span>
-                  <span>{{ tr(row).event?.thread || "-" }}</span>
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">Logger</span>
-                  <span class="mono">{{ tr(row).event?.logger || "-" }}</span>
-                </div>
-                <div class="detail-item">
-                  <span class="detail-label">TraceId</span>
-                  <span class="mono">{{ tr(row).traceId }}</span>
-                </div>
-              </div>
-              <div class="detail-block">
-                <span class="detail-label">消息</span>
-                <pre class="detail-pre">{{ tr(row).event?.message || "-" }}</pre>
-              </div>
-              <div v-if="tr(row).event?.stacktrace" class="detail-block">
-                <span class="detail-label">堆栈</span>
-                <pre class="detail-pre detail-stack">{{ tr(row).event?.stacktrace }}</pre>
-              </div>
-              <div v-if="mdcEntries(tr(row).event).length > 0" class="detail-block">
-                <span class="detail-label">MDC</span>
-                <div class="mdc-chips">
-                  <el-tag v-for="pair in mdcEntries(tr(row).event)" :key="pair[0]" size="small" effect="plain" class="mdc-chip">
-                    {{ pair[0] }}={{ pair[1] }}
-                  </el-tag>
-                </div>
-              </div>
-            </div>
+            <!-- 事件详情：完整字段 + 消息 / 堆栈 / MDC（与流程图节点详情共用组件） -->
+            <TraceEventDetail :event="tr(row).event" :trace-id="tr(row).traceId" />
           </template>
         </template>
         <template #col-count="{ row }">
@@ -473,28 +512,67 @@ onMounted(async () => {
       </ReTable>
     </div>
 
-    <!-- 选中链路：摘要 + 事件瀑布时间轴 -->
+    <!-- 选中链路：摘要 + 视图切换（瀑布时间轴 / 流程图）+ 事件详情 -->
     <div v-if="summary" class="logger-card trace-detail">
       <div class="trace-detail-head">
-        <span class="trace-detail-title">链路时间轴</span>
+        <span class="trace-detail-title">链路详情</span>
         <span class="trace-id">{{ summary.traceId }}</span>
         <el-tag size="small" effect="light">事件 {{ summary.count ?? 0 }}</el-tag>
         <el-tag size="small" effect="light" type="danger">错误 {{ summary.errorCount ?? 0 }}</el-tag>
         <el-tag size="small" effect="light">耗时 {{ formatDuration(summary.durationMs) }}</el-tag>
         <el-tag v-if="(summary.apps ?? []).length > 0" size="small" effect="light" type="info">{{ (summary.apps ?? []).join(", ") }}</el-tag>
+        <span class="view-switch">
+          <el-segmented
+            :model-value="viewMode"
+            :options="VIEW_MODES"
+            size="small"
+            @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'flow' ? 'flow' : 'timeline')"
+          />
+        </span>
       </div>
-      <div v-loading="detailLoading" class="trace-timeline">
-        <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
-        <div v-for="(event, index) in traceEvents" :key="`${event.ts}-${index}`" class="trace-row" :class="{ 'is-error': normLevel(event.level) === 'ERROR' }">
-          <span class="trace-ts">{{ formatTs(event.ts, true) }}</span>
-          <span class="trace-bar-track">
-            <span class="trace-bar" :class="`trace-bar--${normLevel(event.level).toLowerCase()}`" :style="barStyle(event, index)"></span>
-          </span>
-          <LevelTag :level="event.level" />
-          <span class="trace-app">{{ event.app || "-" }}</span>
-          <span class="trace-msg" :title="event.message">{{ event.logger || "-" }} · {{ event.message || "-" }}</span>
+
+      <!-- 流程图视图：事件按时间顺序连边（时序近似，非服务调用拓扑），点节点看详情 -->
+      <template v-if="viewMode === 'flow'">
+        <p class="flow-hint">
+          流程图为该链路事件的<b>时间时序视图</b>（日志事件无 span 父子关系，按发生顺序连边，非服务调用拓扑）；
+          节点颜色对应日志级别，点击节点查看该事件完整详情。
+        </p>
+        <div v-loading="detailLoading" class="trace-flow">
+          <ReFlowGraph
+            :data="flowData"
+            :node-types="flowNodeTypes"
+            readonly
+            :show-palette="false"
+            :show-properties="false"
+            :show-toolbar="true"
+            :menu-items="[]"
+            height="100%"
+            @node-click="onFlowNodeClick"
+          />
         </div>
-      </div>
+        <p v-if="traceEvents.length > FLOW_MAX_NODES" class="flow-truncated">
+          事件较多：流程图仅展示前 {{ FLOW_MAX_NODES }} 个（共 {{ traceEvents.length }} 个），完整序列请切回「时间轴」查看。
+        </p>
+        <div class="flow-detail">
+          <TraceEventDetail :event="flowSelected" :trace-id="summary.traceId" />
+        </div>
+      </template>
+
+      <!-- 时间轴视图（默认）：事件瀑布图 -->
+      <template v-else>
+        <div v-loading="detailLoading" class="trace-timeline">
+          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <div v-for="(event, index) in traceEvents" :key="`${event.ts}-${index}`" class="trace-row" :class="{ 'is-error': normLevel(event.level) === 'ERROR' }">
+            <span class="trace-ts">{{ formatTs(event.ts, true) }}</span>
+            <span class="trace-bar-track">
+              <span class="trace-bar" :class="`trace-bar--${normLevel(event.level).toLowerCase()}`" :style="barStyle(event, index)"></span>
+            </span>
+            <LevelTag :level="event.level" />
+            <span class="trace-app">{{ event.app || "-" }}</span>
+            <span class="trace-msg" :title="event.message">{{ event.logger || "-" }} · {{ event.message || "-" }}</span>
+          </div>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -603,71 +681,53 @@ onMounted(async () => {
   color: var(--text-primary);
 }
 
-/* 事件详情展开区（详情行横跨整行，首列内渲染） */
+/* 事件详情展开区（详情行横跨整行，首列内渲染）：
+   面板本体是子组件 TraceEventDetail 的根节点，页面 scoped 样式可命中其根，
+   这里只补树形场景的缩进；字段 / 消息 / 堆栈样式由组件自带 */
 .event-detail {
   padding: 6px 10px 10px 46px;
 }
 
-.detail-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-  margin-bottom: 8px;
-}
-
-.detail-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.detail-label {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.detail-label::after {
-  content: ":";
-}
-
-.mono {
-  font-family: var(--font-mono);
-}
-
-.detail-block {
-  margin-bottom: 8px;
-}
-
-.detail-pre {
-  margin: 4px 0 0;
+/* 流程图视图的节点详情：无树形层级，不缩进 */
+.flow-detail .event-detail {
   padding: 8px 10px;
-  background: var(--bg-sunken);
-  border-radius: 6px;
-  font-family: var(--font-mono);
+}
+
+/* 视图切换（时间轴 / 流程图）顶到摘要行右侧 */
+.view-switch {
+  margin-left: auto;
+}
+
+.flow-hint {
+  margin: 0 0 8px;
   font-size: 12px;
-  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.flow-hint b {
   color: var(--text-primary);
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 200px;
+}
+
+/* ReFlowGraph 组件壳是 height:100%，父容器必须显式给高 */
+.trace-flow {
+  height: 420px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.flow-truncated {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.flow-detail {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+  max-height: 320px;
   overflow: auto;
-}
-
-.detail-stack {
-  color: var(--log-level-error);
-}
-
-.mdc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.mdc-chip {
-  font-family: var(--font-mono);
 }
 
 .trace-detail-head {

@@ -126,8 +126,8 @@
     </div>
 
     <!-- ==================== 新增/编辑弹窗 ==================== -->
-    <ReDialog v-model="formVisible" :title="formTitle" width="520px" @confirm="onFormConfirm">
-      <el-form ref="formRef" :model="form" label-width="110px">
+    <ReDialog v-model="formVisible" :title="formTitle" width="520px">
+      <el-form :model="form" label-width="110px">
         <el-form-item label="打印机设备名" required>
           <el-input v-model="form.name" placeholder="设备名称，如 HP LaserJet Pro" maxlength="64" />
         </el-form-item>
@@ -248,6 +248,12 @@ async function loadPrinters({ page: p, pageSize: ps }: ReTableLoadParams): Promi
   }
 }
 
+/** 刷新打印机列表：page 模式走表格 reload（loader 会同步 printers），selector 模式直接拉取 */
+async function refreshPrinters(): Promise<void> {
+  if (tableRef.value?.reload) await tableRef.value.reload()
+  else await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
+}
+
 onMounted(() => {
   void loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
 })
@@ -264,8 +270,7 @@ async function onDiscover(): Promise<void> {
   loading.value = true
   try {
     const found = await templateApi.discoverPrinters()
-    await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
-    await tableRef.value?.reload?.()
+    await refreshPrinters()
     const count = Array.isArray(found) ? found.length : 0
     if (count > 0) {
       ElMessage.success(`发现 ${count} 台打印机`)
@@ -298,8 +303,7 @@ async function onSetDefault(name: string): Promise<void> {
   saving.value = true
   try {
     await templateApi.setDefaultPrinter(name)
-    await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
-    tableRef.value?.reload()
+    await refreshPrinters()
     ElMessage.success(`「${name}」已设为默认打印机`)
   } catch (err) {
     ElMessage.error(errorText(err))
@@ -315,8 +319,7 @@ async function onRemove(name: string): Promise<void> {
   saving.value = true
   try {
     await templateApi.removePrinter(name)
-    await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
-    tableRef.value?.reload()
+    await refreshPrinters()
     ElMessage.success('删除成功')
   } catch (err) {
     ElMessage.error(errorText(err))
@@ -328,7 +331,6 @@ async function onRemove(name: string): Promise<void> {
 // ==================== 新增/编辑 ====================
 const formVisible = ref(false)
 const editingName = ref<string | null>(null)
-const formRef = ref<Record<string, unknown> | null>(null)
 const form = ref<Partial<PrinterConfig>>({})
 
 /** 窗体标题 */
@@ -350,8 +352,14 @@ function onEdit(row: PrinterConfig): void {
 
 /** 窗体保存 */
 async function onFormConfirm(): Promise<void> {
+  if (saving.value) return
   if (!form.value.name) {
     ElMessage.warning('请输入打印机设备名')
+    return
+  }
+  const addr = (form.value.address || '').trim()
+  if (addr && !/^(?:\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9.-]+$)/.test(addr)) {
+    ElMessage.warning('连接地址需为 IPv4 或主机名')
     return
   }
   saving.value = true
@@ -368,8 +376,7 @@ async function onFormConfirm(): Promise<void> {
     await templateApi.setPrinter(payload)
     ElMessage.success('已保存')
     formVisible.value = false
-    await loadPrinters({ page: page.value, pageSize: pageSize.value, params: {} })
-    tableRef.value?.reload()
+    await refreshPrinters()
   } catch (err) {
     ElMessage.error(errorText(err))
   } finally {
@@ -476,6 +483,7 @@ defineExpose({ reload })
 }
 
 .re-printer-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -112,7 +112,7 @@ function toggle(key: ToggleKey) {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border-default);
 }
 
 .trace-stats {
@@ -128,14 +128,14 @@ function toggle(key: ToggleKey) {
 }
 
 .stat-label {
-  color: #6b7280;
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 
 .stat-value {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -151,9 +151,9 @@ function toggle(key: ToggleKey) {
   align-items: center;
   gap: 2px;
   padding: 0 2px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: #fff;
+  background: var(--bg-container);
 }
 
 .trace-run-step {
@@ -162,14 +162,14 @@ function toggle(key: ToggleKey) {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: #4b5563;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
 }
 
 .trace-run-step:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: var(--bg-hover);
 }
 
 .trace-run-step:disabled {
@@ -180,30 +180,30 @@ function toggle(key: ToggleKey) {
 .trace-run-label {
   padding: 0 6px;
   font-size: 12px;
-  color: #374151;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .trace-toggle {
   padding: 3px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: #fff;
-  color: #4b5563;
+  background: var(--bg-container);
+  color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .trace-toggle:hover:not(:disabled) {
-  border-color: #9ca3af;
+  border-color: color-mix(in srgb, var(--text-primary) 40%, transparent);
 }
 
 .trace-toggle.active {
-  background: #111827;
-  border-color: #111827;
-  color: #fff;
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--text-inverse);
 }
 
 .trace-toggle:disabled {

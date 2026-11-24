@@ -1125,16 +1125,16 @@ html.dark .reid-root {
 }
 
 .reid-box.is-reid {
-  stroke: #64748b;
+  stroke: var(--text-tertiary);
   stroke-dasharray: 8 12;
-  filter: drop-shadow(0 0 6px #64748b);
+  filter: drop-shadow(0 0 6px var(--text-tertiary));
 }
 
 /* 不合规（低于 ReID 阈值）：红色点线 —— 明确「这张脸不是一条结果，也没落库」 */
 .reid-box.is-invalid {
-  stroke: #ef4444;
+  stroke: var(--status-error);
   stroke-dasharray: 4 10;
-  filter: drop-shadow(0 0 6px #ef4444);
+  filter: drop-shadow(0 0 6px var(--status-error));
 }
 
 .reid-mask {
@@ -1203,11 +1203,11 @@ html.dark .reid-root {
 }
 
 .reid-split-item.is-reid {
-  color: #64748b;
+  color: var(--text-tertiary);
 }
 
 .reid-split-item.is-invalid {
-  color: #ef4444;
+  color: var(--status-error);
 }
 
 .reid-split-dot {

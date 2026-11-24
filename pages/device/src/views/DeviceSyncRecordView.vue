@@ -149,8 +149,12 @@
         </div>
         <span class="dsr-grow" />
         <span class="dsr-bar__hint">{{ total }} 条</span>
+        <ReButton v-if="mode === 'outbox'" icon="Check" size="small" :show-text="true"
+          :disabled="!selectedOutboxRows.length || batchRetrying" @click="onRetrySelected">
+          重试选中{{ selectedOutboxRows.length ? ` (${selectedOutboxRows.length})` : '' }}
+        </ReButton>
         <ReButton v-if="mode === 'outbox'" icon="Refresh" size="small" :show-text="true" :loading="batchRetrying"
-          @click="onRetryFailedBatch">批量重试失败</ReButton>
+          :disabled="batchRetrying" @click="onRetryFailedBatch">{{ batchButtonLabel }}</ReButton>
         <ReButton icon="Search" size="small" type="primary" :show-text="true" @click="query">查询</ReButton>
         <ReButton icon="RefreshLeft" layout="square" size="small" tip="清空筛选" @click="resetFilters" />
       </div>
@@ -160,9 +164,10 @@
 
     <!-- ==================== 列表：ReTable 自带分页，后端 loader 供数 ==================== -->
     <ReTable ref="tableRef" class="dsr-table" :columns="columns" :loader="loadPage" :params="tableParams"
-      engine="element" table-id="device-sync-records" :row-key="mode === 'records' ? 'deviceSyncRecordId' : 'deviceSyncOutboxId'"
+      engine="element" :table-id="tableId" :row-key="mode === 'records' ? 'deviceSyncRecordId' : 'deviceSyncOutboxId'"
       :pagination="true" :page-size="20" :page-sizes="[10, 20, 50, 100]" :toolbar="false"
-      :layout-table="{ fill: true }">
+      :layout-table="{ fill: true }" :key="mode" :show-selection="mode === 'outbox'"
+      @selection-change="onOutboxSelectionChange">
       <!-- 执行记录列 -->
       <template #col-phase="{ row }">
         <ReTag size="small" effect="plain">{{ phaseText(row.deviceSyncRecordPhase) }}</ReTag>
@@ -219,12 +224,35 @@
         <span class="dsr-mono">{{ fmtTime(row.deviceSyncOutboxCreatedAt) }}</span>
       </template>
       <template #col-outboxActions="{ row }">
-        <ReButton size="small" :show-text="true" :disabled="row.deviceSyncOutboxStatus === 'sent'"
-          @click="onRetry(asOutbox(row))">
+        <ReButton size="small" :show-text="true"
+          :disabled="row.deviceSyncOutboxStatus === 'sent' || retryingIds.has(row.deviceSyncOutboxId)"
+          :loading="retryingIds.has(row.deviceSyncOutboxId)" @click="onRetry(asOutbox(row))">
           重试
         </ReButton>
       </template>
     </ReTable>
+
+    <!-- ==================== 批量重试结果：汇总 + 逐台明细 ==================== -->
+    <el-dialog v-model="batchResultVisible" :title="batchResultTitle" width="540px" append-to-body>
+      <div v-if="batchResult" class="dsr-bresult">
+        <p class="dsr-bresult__sum">
+          共 {{ batchResult.total }} 条：成功 {{ batchResult.sent }}，按退避推迟 {{ batchResult.deferred }}，
+          不可重试 {{ batchResult.dead }}，失败 {{ batchResult.failed }}
+        </p>
+        <template v-if="batchResult.items.length">
+          <p class="dsr-bresult__sub">未成功明细（{{ batchResult.items.length }} 条）</p>
+          <ul class="dsr-bresult__list">
+            <li v-for="item in batchResult.items" :key="item.outboxId" class="dsr-bresult__item">
+              <span class="dsr-mono">{{ item.deviceId || item.outboxId }}</span>
+              <span class="dsr-bresult__msg" :title="item.message || ''">{{ item.message || '—' }}</span>
+            </li>
+          </ul>
+        </template>
+      </div>
+      <template #footer>
+        <el-button size="small" type="primary" @click="batchResultVisible = false">知道了</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -244,7 +272,13 @@ import ReTag from '@repo/ui/re-tag'
 
 import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
-import type { DeviceCallbackResult, DeviceSyncOutbox, ProviderCredential, SyncRecordsSummary } from '../types/device'
+import type {
+  DeviceCallbackResult,
+  DeviceSyncOutbox,
+  DeviceSyncOutboxRetryItem,
+  ProviderCredential,
+  SyncRecordsSummary,
+} from '../types/device'
 
 /** 视图形态：执行记录 / 重试队列 */
 type ViewMode = 'records' | 'outbox'
@@ -355,6 +389,18 @@ async function dispatchCallback(): Promise<void> {
 const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
 
 const mode = ref<ViewMode>('records')
+
+/** 表格存储键按视图形态分开：两形态列结构不同，列宽 / 勾选缓存互不串 */
+const tableId = computed(() => (mode.value === 'records' ? 'device-sync-records' : 'device-sync-outbox'))
+
+/** outbox 页签勾选的行（跨页保留由 ReTable 的选择缓存负责） */
+const selectedOutboxRows = ref<DeviceSyncOutbox[]>([])
+
+/** ReTable selection-change 回调：记录勾选行，供「重试选中」使用 */
+function onOutboxSelectionChange(selected: Array<Record<string, unknown>>): void {
+  selectedOutboxRows.value = selected.map((row) => asOutbox(row))
+}
+
 const vendorOptions = ref<Array<{ label: string; value: string }>>([])
 const rows = ref<Array<Record<string, unknown>>>([])
 const loading = ref(false)
@@ -525,9 +571,10 @@ function onFilterChange(): void {
   void refreshSummary()
 }
 
-/** 切换视图形态：状态筛选语义不同，清掉避免脏条件 */
+/** 切换视图形态：状态筛选语义不同，清掉避免脏条件；表格按 key 重挂，旧页签的行与勾选随之丢弃 */
 function onModeChange(): void {
   filters.status = ''
+  selectedOutboxRows.value = []
   query()
 }
 
@@ -564,7 +611,9 @@ function onAutoRefreshChange(): void {
   const sec = autoRefreshSeconds.value
   if (sec > 0) {
     autoTimer = setInterval(() => {
-      if (!loading.value) query()
+      // 页面不可见 / 上一次查询未回来 / 批量重试进行中：本轮跳过，避免后台空转与刷新打架
+      if (document.hidden || loading.value || batchRetrying.value) return
+      query()
     }, sec * 1000)
   }
 }
@@ -576,11 +625,81 @@ onUnmounted(() => {
   }
 })
 
-/* ==================== 批量重试：当前筛选下的待重试/失败队列逐台重推 ==================== */
+/* ==================== 批量重试：勾选行 / 当前筛选下的失败队列，分块重推并展示逐台结果 ==================== */
 const batchRetrying = ref(false)
 
 /** 单次批量重试上限：写回是逐台调厂商接口，量太大时提示分批 */
 const RETRY_BATCH_LIMIT = 50
+
+/** 单次批量接口条数：分块调用，既驱动进度展示也避免单个超长请求 */
+const RETRY_CHUNK_SIZE = 10
+
+/** 批量重试进度（done / total），驱动按钮文案 */
+const batchProgress = ref({ done: 0, total: 0 })
+
+/** 批量按钮文案：进行中显示实时进度 */
+const batchButtonLabel = computed(() =>
+  batchRetrying.value ? `重试中 ${batchProgress.value.done}/${batchProgress.value.total}` : '批量重试失败',
+)
+
+/** 行级重试锁：单台重试进行中禁用该行按钮，防连点叠确认框 */
+const retryingIds = reactive(new Set<string>())
+
+/** 批量重试结果（弹窗展示）：汇总计数 + 未成功逐台明细 */
+interface BatchRetryResult {
+  total: number
+  sent: number
+  deferred: number
+  dead: number
+  failed: number
+  items: DeviceSyncOutboxRetryItem[]
+}
+const batchResultVisible = ref(false)
+const batchResultTitle = ref('批量重试结果')
+const batchResult = ref<BatchRetryResult | null>(null)
+
+/** 仅「失败 / 待重试」可重试；已推送与不可重试跳过 */
+function isRetryable(status?: string | null): boolean {
+  return status === 'failed' || status === 'pending'
+}
+
+/** 分块调批量重试接口：每块 ≤ RETRY_CHUNK_SIZE 条，块间更新进度；返回逐条结果（顺序与入参一致） */
+async function runRetryChunks(candidates: DeviceSyncOutbox[]): Promise<DeviceSyncOutboxRetryItem[]> {
+  const results: DeviceSyncOutboxRetryItem[] = []
+  batchProgress.value = { done: 0, total: candidates.length }
+  for (let i = 0; i < candidates.length; i += RETRY_CHUNK_SIZE) {
+    const chunk = candidates.slice(i, i + RETRY_CHUNK_SIZE)
+    try {
+      const part = await deviceApi.retrySyncOutboxBatch(chunk.map((row) => row.deviceSyncOutboxId))
+      results.push(...(part ?? []))
+    } catch (err) {
+      // 整块失败（网络 / 服务端异常）：块内每条记为失败，不中断其余块
+      const text = errorText(err)
+      for (const row of chunk) {
+        results.push({ outboxId: row.deviceSyncOutboxId, deviceId: row.deviceSyncOutboxDeviceId, status: 'failed', message: text })
+      }
+    }
+    batchProgress.value = { done: Math.min(i + RETRY_CHUNK_SIZE, candidates.length), total: candidates.length }
+  }
+  return results
+}
+
+/** 汇总逐条结果并弹窗展示；随后清勾选、刷新列表与 KPI */
+function finishBatchRetry(results: DeviceSyncOutboxRetryItem[], title: string): void {
+  batchResultTitle.value = title
+  batchResult.value = {
+    total: results.length,
+    sent: results.filter((r) => r.status === 'sent').length,
+    deferred: results.filter((r) => r.status === 'pending').length,
+    dead: results.filter((r) => r.status === 'dead').length,
+    failed: results.filter((r) => r.status === 'failed').length,
+    items: results.filter((r) => r.status !== 'sent'),
+  }
+  batchResultVisible.value = true
+  void tableRef.value?.clearAllSelection()
+  selectedOutboxRows.value = []
+  query()
+}
 
 /** 翻页收集当前筛选下可重试的队列行（failed / pending；sent 与 dead 跳过） */
 async function collectRetryCandidates(): Promise<DeviceSyncOutbox[]> {
@@ -601,7 +720,7 @@ async function collectRetryCandidates(): Promise<DeviceSyncOutbox[]> {
   return candidates.slice(0, RETRY_BATCH_LIMIT)
 }
 
-/** 批量重试失败队列：确认后逐台重推，按回读状态汇总 */
+/** 批量重试失败队列：收集 → 确认 → 分块重推 → 逐台结果弹窗 */
 async function onRetryFailedBatch(): Promise<void> {
   if (batchRetrying.value) return
   batchRetrying.value = true
@@ -628,31 +747,48 @@ async function onRetryFailedBatch(): Promise<void> {
     } catch {
       return
     }
-    let sent = 0
-    let deferred = 0
-    let failed = 0
-    for (const row of candidates) {
-      try {
-        const updated = await deviceApi.retrySyncOutbox(row.deviceSyncOutboxId)
-        if (updated?.deviceSyncOutboxStatus === 'sent') sent += 1
-        else deferred += 1
-      } catch {
-        failed += 1
-      }
-    }
-    const parts = [`成功 ${sent} 条`]
-    if (deferred) parts.push(`按退避推迟 ${deferred} 条`)
-    if (failed) parts.push(`失败 ${failed} 条`)
-    if (!deferred && !failed) ElMessage.success(`批量重试完成：${parts.join('，')}`)
-    else ElMessage.warning(`批量重试完成：${parts.join('，')}`)
-    query()
+    const results = await runRetryChunks(candidates)
+    finishBatchRetry(results, '批量重试结果')
   } finally {
     batchRetrying.value = false
   }
 }
 
-/** 重试一条队列记录：确认后走后端写回，成功失败都回读队列 */
+/** 重试勾选行：仅「待重试 / 失败」可重试，已推送与不可重试的勾选行跳过并提示 */
+async function onRetrySelected(): Promise<void> {
+  if (batchRetrying.value) return
+  const rows = selectedOutboxRows.value.filter((row) => isRetryable(row.deviceSyncOutboxStatus))
+  const skipped = selectedOutboxRows.value.length - rows.length
+  if (!rows.length) {
+    ElMessage.info('勾选的记录都不可重试（仅「待重试 / 失败」状态可重试）')
+    return
+  }
+  try {
+    await message.confirm(
+      `确认重试选中的 ${rows.length} 条记录？将逐台推送厂商。`,
+      '重试选中',
+      '重试',
+      '取消',
+      'warning',
+    )
+  } catch {
+    return
+  }
+  batchRetrying.value = true
+  try {
+    const results = await runRetryChunks(rows)
+    if (skipped > 0) {
+      ElMessage.info(`已跳过 ${skipped} 条不可重试的勾选行（仅「待重试 / 失败」可重试）`)
+    }
+    finishBatchRetry(results, `重试选中结果（${rows.length} 条）`)
+  } finally {
+    batchRetrying.value = false
+  }
+}
+
+/** 重试一条队列记录：确认后走后端写回，成功失败都回读队列；行级 loading 防连点 */
 async function onRetry(row: DeviceSyncOutbox): Promise<void> {
+  if (retryingIds.has(row.deviceSyncOutboxId)) return
   try {
     await message.confirm(
       `确认重试这台设备的写回吗？成功置「已推送」，失败按退避推迟下次重试。`,
@@ -664,6 +800,7 @@ async function onRetry(row: DeviceSyncOutbox): Promise<void> {
   } catch {
     return
   }
+  retryingIds.add(row.deviceSyncOutboxId)
   try {
     const updated = await deviceApi.retrySyncOutbox(row.deviceSyncOutboxId)
     if (updated?.deviceSyncOutboxStatus === 'sent') {
@@ -673,6 +810,8 @@ async function onRetry(row: DeviceSyncOutbox): Promise<void> {
     }
   } catch (err) {
     ElMessage.error(errorText(err))
+  } finally {
+    retryingIds.delete(row.deviceSyncOutboxId)
   }
   query()
 }
@@ -1041,5 +1180,43 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ---------- 批量重试结果弹窗 ---------- */
+.dsr-bresult__sum {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+.dsr-bresult__sub {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.dsr-bresult__list {
+  max-height: 240px;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  border-radius: 8px;
+}
+.dsr-bresult__item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+}
+.dsr-bresult__item + .dsr-bresult__item {
+  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+}
+.dsr-bresult__msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

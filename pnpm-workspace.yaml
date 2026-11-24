@@ -102,6 +102,9 @@ catalog:
   proj4: ^2.9.0
   uuid: ^9.0.0
   echarts: ^5.5.0
+  # 采集任务 Cron 表达式校验 + 下次执行时间预览（ScTaskList.vue）。
+  # 纯解析库，唯一运行时依赖 luxon 随包自动安装；v5 API 为 CronExpressionParser.parse。
+  cron-parser: ^5.10.6
   # 抓包分析页的 TCP 握手时序图：mermaid 原生支持 sequenceDiagram 语法，
   # 不用自己排 SVG 箭头。时间/耗时用 Note 标注。
   mermaid: ^11.17.2

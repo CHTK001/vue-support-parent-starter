@@ -3373,7 +3373,7 @@ defineExpose({ insertText, insertBadge, currentModelName });
      的主因，和宽度/圆角无关。负 spread 把上边界拉回输入卡内，向下那侧几乎不变。
      （2026-11-08：B 案改版后常态已无投影，这条只在编辑态保留，
        保证与提示条拼接处仍然没有灰带。） */
-  box-shadow: 0 2px 12px -6px rgb(0 0 0 / 12%);
+  box-shadow: 0 2px 12px -6px color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
 /* 暗色下输入卡本来就没有投影（工具类里的 dark:shadow-none），这里保持同一口径 */

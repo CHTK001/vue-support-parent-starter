@@ -32,6 +32,7 @@ import type {
   WebhookAppKey,
   DeviceSyncRecord,
   DeviceSyncOutbox,
+  DeviceSyncOutboxRetryItem,
   SyncRecordsSummary,
   SyncPushResult,
   PlatformApiCatalog,
@@ -371,6 +372,9 @@ export const deviceApi = {
   /** 重试一条推送队列记录（重新写回厂商） */
   retrySyncOutbox: (id: string) =>
     http.post(`/sync-records/outbox/${id}/retry`).then(unwrap) as Promise<DeviceSyncOutbox>,
+  /** 批量重试推送队列记录（逐条写回厂商），返回每条结果（顺序与入参一致） */
+  retrySyncOutboxBatch: (ids: string[]) =>
+    http.post('/sync-records/outbox/retry-batch').data({ ids }).then(unwrap) as Promise<DeviceSyncOutboxRetryItem[]>,
 
   // ==================== 厂商描述符：支持的厂商/平台/能力位由后端 SPI 决定 ====================
   listVendors: () =>

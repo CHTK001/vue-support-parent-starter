@@ -1596,7 +1596,7 @@ html.dark .fs-root {
 
 /* 框上序号：白字 + 身份色描边，任何背景都读得出来 */
 .fs-box-label {
-  fill: #fff;
+  fill: var(--media-white);
   font-size: 26px;
   font-weight: 700;
   paint-order: stroke;
@@ -1662,7 +1662,7 @@ html.dark .fs-root {
 /* SVG 关键点填充：盖在照片上必须是纯白才能在任何肤色/背景下都看得见，
    故这里的 #fff 是功能性固定色，不参与换肤（描边才是本页身份色 --fs-accent） */
 .fs-kp {
-  fill: #fff;
+  fill: var(--media-white);
   stroke: var(--fs-accent);
   stroke-width: 3;
 }
@@ -1671,7 +1671,7 @@ html.dark .fs-root {
    用本页身份色（主橙）+ 白描边，保证在任意肤色/背景上都看得清 */
 .fs-kp106 {
   fill: var(--fs-brand);
-  stroke: #fff;
+  stroke: var(--media-white);
   stroke-width: 1;
 }
 
