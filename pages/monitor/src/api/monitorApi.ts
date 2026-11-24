@@ -166,6 +166,24 @@ export const handleAlarmEvent = (id: number, remark: string, falseAlarm: boolean
     .then(r => unwrap<boolean>(r));
 
 /**
+ * 批量处理告警事件 —— 收尾批次 F1
+ *
+ * <p>后端逐条复用单条处理的事务边界：部分失败不影响已成功条目，
+ * 因此返回值是「成功条数」而不是布尔。全部失败或 ids 为空时后端返回失败，
+ * 经 {@code unwrap} 抛错，由调用方提示。</p>
+ *
+ * @param ids 告警事件 ID 集合
+ * @param remark 处理备注（同一批共用一条）
+ * @param falseAlarm 是否标记为误报
+ * @returns 成功处理的条数
+ */
+export const batchHandleAlarmEvents = (ids: number[], remark: string, falseAlarm: boolean) =>
+  http()
+    .post("/ms/monitor/alarm/event/batch-handle")
+    .data({ ids, remark, falseAlarm })
+    .then(r => unwrap<number>(r));
+
+/**
  * 告警级别（P0~P4，兜底 P3）
  * @param e 告警事件
  * @returns 归一化后的告警级别字符串

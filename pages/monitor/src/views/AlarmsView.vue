@@ -38,6 +38,20 @@
     @refresh="refresh"
   >
     <template #bar-actions>
+      <ReButton
+        type="primary"
+        icon="Finished"
+        show-text
+        :loading="batchHandling"
+        @click="onBatchHandle(false)"
+      >批量处理</ReButton>
+      <ReButton
+        type="warning"
+        icon="WarningFilled"
+        show-text
+        :loading="batchHandling"
+        @click="onBatchHandle(true)"
+      >批量标记误报</ReButton>
       <span class="live" :class="`is-${liveMode}`" :title="liveTitle">
         <i class="pk-dot" />{{ liveText }}
       </span>
@@ -228,8 +242,9 @@ import type {
   StatCell,
   TabItem,
 } from '@repo/ui/components/RePageKit'
-import { fetchAlarmEvents, handleAlarmEvent, type AlarmEvent } from '../api/monitorApi'
+import { batchHandleAlarmEvents, fetchAlarmEvents, handleAlarmEvent, type AlarmEvent } from '../api/monitorApi'
 import { getAlarmTrend, subscribeAlarmStream } from '../api'
+import { confirmThen } from '../utils/confirmThen'
 import { useDialogPrerender } from '../utils/dialogPrerender'
 import { fallbackAfterSseLost, liveModeText, type LiveMode } from './alarm/liveChannel'
 import {
@@ -616,6 +631,55 @@ async function submitHandle(): Promise<void> {
     message.error(String((e as Error)?.message ?? e))
   } finally {
     handleSubmitting.value = false
+  }
+}
+
+// ==================== 批量处理 ====================
+
+/**
+ * 当前筛选下仍未处理的行 —— 批量入口的作用域。
+ *
+ * <p>ReCanvasTable 没有行选择（不做勾选改造），批量按「当前筛选集合」口径：
+ * 控制栏、柱图、级别条筛出什么，批量就作用于什么，与页面其它交互同源。</p>
+ */
+const pendingViews = computed(() => filtered.value.filter(r => r.status === 'new'))
+
+/** 批量请求进行中（两个按钮共用，同一时刻只发一批） */
+const batchHandling = ref(false)
+
+/**
+ * 批量处理 / 批量标记误报
+ *
+ * <p>没有可处理的行时只提示、不发请求；确认框展示条数，
+ * 成功后按后端返回的成功条数提示并刷新。</p>
+ *
+ * @param falseAlarm true = 批量标记误报
+ */
+async function onBatchHandle(falseAlarm: boolean): Promise<void> {
+  const ids = pendingViews.value.map(r => r.id)
+  if (!ids.length) {
+    message.warning('当前筛选下没有未处理告警')
+    return
+  }
+  const label = falseAlarm ? '批量标记误报' : '批量处理'
+  const ok = await confirmThen(
+    message.confirm,
+    `将把当前筛选下的 ${ids.length} 条未处理告警${falseAlarm ? '标记为误报' : '标记为已处理'}，确认执行？`,
+    label,
+    '确认',
+    '取消',
+    falseAlarm ? 'warning' : 'info',
+  )
+  if (!ok) return
+  batchHandling.value = true
+  try {
+    const count = await batchHandleAlarmEvents(ids, falseAlarm ? '批量标记误报' : '批量处理', falseAlarm)
+    message.success(`${label}完成，共处理 ${count} 条`)
+    await refresh()
+  } catch (e) {
+    message.error(String((e as Error)?.message ?? e))
+  } finally {
+    batchHandling.value = false
   }
 }
 
