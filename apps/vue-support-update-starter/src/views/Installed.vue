@@ -10,7 +10,7 @@
         <div class="up-ribbon-actions">
           <el-button class="up-ghost-btn" :disabled="syncing" @click="loadInstalled">刷新枚举</el-button>
           <el-button class="up-ghost-btn" :loading="syncing" @click="doSync">同步到清单</el-button>
-          <el-button class="up-solid-btn" @click="doInstalledCheck">检查更新</el-button>
+          <el-button class="up-solid-btn" :loading="checkSubmitting" @click="doInstalledCheck">检查更新</el-button>
         </div>
       </div>
 
@@ -61,40 +61,45 @@
       </div>
     </el-card>
 
-    <!-- 高密度全宽表格：行悬停展开「检查更新」操作 -->
+    <!-- 高密度全宽表格（ReTable）：行悬停展开「检查更新」操作；显示名列带注册表真实图标 -->
     <el-card shadow="never" class="up-data-card">
-      <el-table v-loading="loading" :data="items" size="small" empty-text="未枚举到已安装软件。">
-        <el-table-column label="显示名" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.displayName }}</template>
-        </el-table-column>
-        <el-table-column label="已装版本" width="120">
-          <template #default="{ row }">{{ row.installedVersion || row.version || '?' }}</template>
-        </el-table-column>
-        <el-table-column label="最新版本" width="120">
-          <template #default="{ row }">{{ row.latestVersion || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="120">
-          <template #default="{ row }">
+      <div class="up-table-wrap">
+        <ReTable
+          :data="tableData"
+          :columns="columns"
+          :loading="loading"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          empty-text="未枚举到已安装软件。"
+          :layout-table="{ fill: true }"
+          table-id="update-installed"
+        >
+          <template #col-displayName="{ row }">
+            <span class="up-name-cell">
+              <img v-if="iconOf(row)" class="up-logo" :src="iconOf(row)" :alt="nameOf(row)" />
+              <span v-else class="up-logo-fallback">{{ initialOf(row) }}</span>
+              <span class="up-name-text">{{ nameOf(row) }}</span>
+            </span>
+          </template>
+          <template #col-status="{ row }">
             <span class="up-st">
               <i class="up-dot" :class="dotCls(row)" />
               {{ statusLabel(row) }}
             </span>
           </template>
-        </el-table-column>
-        <el-table-column label="识别类型" width="110">
-          <template #default="{ row }">{{ row.matchedType || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="发布者" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.publisher || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="110" align="right">
-          <template #default="{ row }">
+          <template #col-ops="{ row }">
             <span class="up-row-actions">
-              <el-button link type="primary" size="small" @click="doRowCheck(row)">检查更新</el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :loading="rowChecking === nameOf(row)"
+                @click="doRowCheck(row)"
+              >检查更新</el-button>
             </span>
           </template>
-        </el-table-column>
-      </el-table>
+        </ReTable>
+      </div>
 
       <div class="up-pager">
         <el-pagination
@@ -129,11 +134,14 @@ import { ElMessageBox } from "element-plus";
 import {
   getInstalled,
   getInstalledPage,
+  getInstalledIcons,
   syncInstalled,
   createJob,
   type InstalledApp,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const router = useRouter();
 
@@ -143,10 +151,79 @@ const pages = ref(1);
 const page = ref(1);
 const loading = ref(false);
 const syncing = ref(false);
+const checkSubmitting = ref(false);
+const rowChecking = ref("");
 const insMsg = ref("");
 const msgCls = ref("");
 
 const query = reactive({ q: "", status: "", matched: "", size: 20 });
+
+// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+
+const tableData = computed(() => items.value as unknown as Record<string, unknown>[]);
+
+const columns = computed<ReTableColumn[]>(() => [
+  { prop: "displayName", label: "显示名", minWidth: 220 },
+  {
+    prop: "installedVersion",
+    label: "已装版本",
+    width: 120,
+    formatter: (row) => {
+      const r = row as InstalledApp;
+      return r.installedVersion || r.version || "?";
+    },
+  },
+  {
+    prop: "latestVersion",
+    label: "最新版本",
+    width: 120,
+    formatter: (row) => (row as InstalledApp).latestVersion || "-",
+  },
+  { prop: "status", label: "状态", width: 120 },
+  {
+    prop: "matchedType",
+    label: "识别类型",
+    width: 110,
+    formatter: (row) => (row as InstalledApp).matchedType || "-",
+  },
+  {
+    prop: "publisher",
+    label: "发布者",
+    minWidth: 150,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as InstalledApp).publisher || "-",
+  },
+  { prop: "ops", label: "操作", width: 110, align: "right" },
+]);
+
+function nameOf(row: unknown): string {
+  return (row as InstalledApp).displayName || "";
+}
+
+function initialOf(row: unknown): string {
+  const n = nameOf(row);
+  return n ? n.charAt(0).toUpperCase() : "?";
+}
+
+// ---------- 软件图标：按当前页批量取注册表真实图标（失败静默，字母占位） ----------
+
+const iconMap = ref<Record<string, string>>({});
+
+function iconOf(row: unknown): string {
+  return iconMap.value[nameOf(row)] || "";
+}
+
+async function loadIconsForCurrentPage() {
+  const names = [...new Set(items.value.map((i) => i.displayName).filter(Boolean))];
+  const missing = names.filter((n) => !(n in iconMap.value));
+  if (!missing.length) return;
+  try {
+    const r = await getInstalledIcons(missing);
+    iconMap.value = { ...iconMap.value, ...(r || {}) };
+  } catch {
+    /* 图标获取失败不阻塞列表：字母占位兜底 */
+  }
+}
 
 // ---------- 快捷视图 / KPI 指标（同一套键，缎带上一体呈现） ----------
 
@@ -194,6 +271,7 @@ async function loadPage(p = page.value) {
     pages.value = r.pages ?? 1;
     insMsg.value = "过滤后 " + total.value + " 项 · 第 " + r.page + " / " + pages.value + " 页";
     msgCls.value = "ok";
+    void loadIconsForCurrentPage();
   } catch (e) {
     insMsg.value = "查询失败: " + errMsg(e);
     msgCls.value = "err";
@@ -305,6 +383,7 @@ async function doInstalledCheck() {
   } catch {
     return; // 用户取消
   }
+  checkSubmitting.value = true;
   try {
     const j = await createJob({ type: "installed-check", only });
     insMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
@@ -313,28 +392,34 @@ async function doInstalledCheck() {
   } catch (e) {
     insMsg.value = "提交失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    checkSubmitting.value = false;
   }
 }
 
 /** 单行「检查更新」：按显示名限定范围（先确认，写入类操作） */
-async function doRowCheck(row: InstalledApp) {
+async function doRowCheck(row: unknown) {
+  const target = row as InstalledApp;
   try {
     await ElMessageBox.confirm(
-      "对「" + row.displayName + "」发起一次更新检查？",
+      "对「" + target.displayName + "」发起一次更新检查？",
       "检查更新",
       { confirmButtonText: "提交检查", cancelButtonText: "取消", type: "info" },
     );
   } catch {
     return; // 用户取消
   }
+  rowChecking.value = target.displayName;
   try {
-    const j = await createJob({ type: "installed-check", only: row.displayName });
+    const j = await createJob({ type: "installed-check", only: target.displayName });
     insMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     msgCls.value = "ok";
     void router.push("/jobs");
   } catch (e) {
     insMsg.value = "提交失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    rowChecking.value = "";
   }
 }
 
@@ -349,14 +434,16 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 /** 状态中文标签：空状态按是否识别出类型兜底为 已安装 / 未知（与旧页口径一致） */
-function statusLabel(row: InstalledApp): string {
-  const s = row.status || (row.matchedType ? "INSTALLED" : "UNKNOWN");
+function statusLabel(row: unknown): string {
+  const r = row as InstalledApp;
+  const s = r.status || (r.matchedType ? "INSTALLED" : "UNKNOWN");
   return STATUS_LABELS[s] ?? s;
 }
 
 /** 状态圆点配色（koi 令牌）：警示 / 成功 / 失败 / 已安装 / 未知 */
-function dotCls(row: InstalledApp): string {
-  const s = row.status || (row.matchedType ? "INSTALLED" : "UNKNOWN");
+function dotCls(row: unknown): string {
+  const r = row as InstalledApp;
+  const s = r.status || (r.matchedType ? "INSTALLED" : "UNKNOWN");
   switch (s) {
     case "NEW_VERSION_AVAILABLE":
       return "st-warn";

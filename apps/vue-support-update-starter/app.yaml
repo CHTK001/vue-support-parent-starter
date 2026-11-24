@@ -6,5 +6,11 @@ app:
   title: UpdateProvider
   openAuth: false
 
+other:
+  # 布局显隐开关：控制台各页面自带操作区，顶栏与页签都不要
+  layout:
+    headerShown: false
+    tabsShown: false
+
 routeConfig:
   homePath: /software

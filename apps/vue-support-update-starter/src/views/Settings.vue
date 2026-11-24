@@ -9,7 +9,7 @@
         </div>
         <div class="up-ribbon-actions">
           <el-button class="up-ghost-btn" @click="reload">重置（重新加载）</el-button>
-          <el-button class="up-solid-btn" @click="save">保存设置</el-button>
+          <el-button class="up-solid-btn" :loading="saving" @click="save">保存设置</el-button>
         </div>
       </div>
 
@@ -107,6 +107,7 @@ import { errMsg } from "@/api/http";
 
 const sMsg = ref("");
 const msgCls = ref("");
+const saving = ref(false);
 
 const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "autoCheckEnabled">> & {
   connectTimeoutSeconds: number;
@@ -179,6 +180,7 @@ async function save() {
     autoCheckEnabled: !!form.autoCheckEnabled,
     autoCheckIntervalMinutes: +form.autoCheckIntervalMinutes,
   };
+  saving.value = true;
   try {
     await saveSettings(body);
     sMsg.value = "设置已保存并生效";
@@ -188,6 +190,8 @@ async function save() {
   } catch (e) {
     sMsg.value = "保存失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    saving.value = false;
   }
 }
 

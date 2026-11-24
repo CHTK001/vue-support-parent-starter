@@ -8,8 +8,8 @@
           <p class="up-ribbon-sub">检查 / 更新任务进度 · 取消 · 定时自动检查</p>
         </div>
         <div class="up-ribbon-actions">
-          <el-button class="up-ghost-btn" @click="createCheck">检查更新</el-button>
-          <el-button class="up-solid-btn" @click="createUpdate">下载全部更新</el-button>
+          <el-button class="up-ghost-btn" :loading="checkSubmitting" @click="createCheck">检查更新</el-button>
+          <el-button class="up-solid-btn" :loading="updateSubmitting" @click="createUpdate">下载全部更新</el-button>
         </div>
       </div>
 
@@ -52,56 +52,46 @@
       </div>
     </el-card>
 
-    <!-- 数据卡：任务列表，行悬停展开「取消 / 日志」 -->
+    <!-- 数据卡：任务列表（ReTable），行悬停展开「取消 / 日志」 -->
     <el-card shadow="never" class="up-data-card">
-      <el-table
-        :data="filteredJobs"
-        v-loading="loading"
-        size="small"
-        empty-text="暂无任务。检查 / 更新 / 下载类操作会在这里显示实时进度。"
-      >
-        <el-table-column prop="id" label="ID" width="140" show-overflow-tooltip />
-        <el-table-column prop="type" label="类型" width="110" />
-        <el-table-column label="标题" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.title }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="150">
-          <template #default="{ row }">
+      <div class="up-table-wrap">
+        <ReTable
+          :data="jobRows"
+          :columns="jobColumns"
+          :loading="loading"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          empty-text="暂无任务。检查 / 更新 / 下载类操作会在这里显示实时进度。"
+          :layout-table="{ fill: true }"
+          table-id="update-jobs"
+        >
+          <template #col-state="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="jobStateDot(row.state)" />
-              {{ jobStateText(row.state) }}
+              <i class="up-dot" :class="jobStateDot(stateOf(row))" />
+              {{ jobStateText(stateOf(row)) }}
             </span>
-            <div v-if="row.error" class="up-meta up-err">{{ row.error }}</div>
+            <div v-if="asJob(row).error" class="up-meta up-err">{{ asJob(row).error }}</div>
           </template>
-        </el-table-column>
-        <el-table-column label="进度" width="170">
-          <template #default="{ row }">
+          <template #col-progress="{ row }">
             <el-progress
-              :percentage="row.progress < 0 ? 0 : row.progress"
-              :status="progressStatus(row.state)"
+              :percentage="Math.max(0, asJob(row).progress)"
+              :status="progressStatus(stateOf(row))"
               :stroke-width="8"
             />
-            <span class="up-meta">{{ progressText(row) }}</span>
+            <span class="up-meta">{{ progressText(asJob(row)) }}</span>
           </template>
-        </el-table-column>
-        <el-table-column label="消息" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.message || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="时间" width="160">
-          <template #default="{ row }">
-            <div>{{ fmtTime(row.startedAt || row.createdAt) }}</div>
-            <div v-if="row.finishedAt" class="up-meta">{{ fmtTime(row.finishedAt) }}</div>
+          <template #col-time="{ row }">
+            <div>{{ fmtTime(timeOf(row)) }}</div>
+            <div v-if="asJob(row).finishedAt" class="up-meta">{{ fmtTime(asJob(row).finishedAt) }}</div>
           </template>
-        </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right" align="right">
-          <template #default="{ row }">
+          <template #col-ops="{ row }">
             <span class="up-row-actions">
-              <el-button v-if="jobCancellable(row.state)" link type="danger" size="small" @click="cancel(row.id)">取消</el-button>
-              <el-button link type="primary" size="small" @click="showJob(row.id)">日志</el-button>
+              <el-button v-if="jobCancellable(stateOf(row))" link type="danger" size="small" @click="cancel(asJob(row).id)">取消</el-button>
+              <el-button link type="primary" size="small" @click="showJob(asJob(row).id)">日志</el-button>
             </span>
           </template>
-        </el-table-column>
-      </el-table>
+        </ReTable>
+      </div>
     </el-card>
 
     <!-- 定时自动检查：同样是数据卡（组件自带内边距，不再外包一层） -->
@@ -163,11 +153,49 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { getJobs, getJob, createJob, cancelJob, getSchedule, saveSchedule, type Job, type ScheduleInfo } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { jobCancellable, jobStateDot, jobStateText, fmtTime } from "@/utils/tags";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const jobs = ref<Job[]>([]);
 const loading = ref(false);
+const checkSubmitting = ref(false);
+const updateSubmitting = ref(false);
 const jobMsg = ref("");
 const msgCls = ref("");
+
+// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+
+const jobRows = computed(() => filteredJobs.value as unknown as Record<string, unknown>[]);
+
+const jobColumns = computed<ReTableColumn[]>(() => [
+  { prop: "id", label: "ID", width: 140, showOverflowTooltip: true },
+  { prop: "type", label: "类型", width: 110 },
+  { prop: "title", label: "标题", minWidth: 180, showOverflowTooltip: true },
+  { prop: "state", label: "状态", width: 150 },
+  { prop: "progress", label: "进度", width: 170 },
+  {
+    prop: "message",
+    label: "消息",
+    minWidth: 180,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as Job).message || "-",
+  },
+  { prop: "time", label: "时间", width: 160 },
+  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
+]);
+
+function asJob(row: unknown): Job {
+  return row as Job;
+}
+
+function stateOf(row: unknown): string {
+  return (row as Job).state || "";
+}
+
+function timeOf(row: unknown): string {
+  const j = row as Job;
+  return j.startedAt || j.createdAt;
+}
 
 const sched = reactive({ enabled: false, intervalMinutes: 360 });
 const schedInfo = ref<ScheduleInfo>({ enabled: false, intervalMinutes: 360 });
@@ -230,6 +258,7 @@ async function loadSchedule() {
 
 /** 提交全量检查任务 */
 async function createCheck() {
+  checkSubmitting.value = true;
   try {
     const j = await createJob({ type: "check" });
     jobMsg.value = "已提交任务 " + j.id + "：" + j.title;
@@ -238,6 +267,8 @@ async function createCheck() {
   } catch (e) {
     jobMsg.value = "提交失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    checkSubmitting.value = false;
   }
 }
 
@@ -252,6 +283,7 @@ async function createUpdate() {
   } catch {
     return; // 用户取消
   }
+  updateSubmitting.value = true;
   try {
     const j = await createJob({ type: "update" });
     jobMsg.value = "已提交任务 " + j.id + "：" + j.title;
@@ -260,6 +292,8 @@ async function createUpdate() {
   } catch (e) {
     jobMsg.value = "提交失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    updateSubmitting.value = false;
   }
 }
 

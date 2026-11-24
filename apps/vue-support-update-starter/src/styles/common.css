@@ -1,10 +1,13 @@
 /* UpdateProvider 控制台共享页面样式（全局类名统一 up- 前缀，避免与组件库冲突） */
 
-/* 页面根：壳的 Main 内容区已带 padding，这里只做纵向排布，不再叠边距 */
+/* 页面根：壳的 Main 内容区已带 padding，这里只做纵向排布，不再叠边距。
+   页面高度吃满：数据卡吃剩余高度、表格在卡内自滚动（ReTable fill）。 */
 .up-page {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
+  min-height: 0;
 }
 
 /* ============================================================
@@ -149,6 +152,11 @@ button.up-kpi:hover {
 /* 数据卡：表格贴边（内边距由表格自身单元格与分页条提供，外层不再叠 20px） */
 .el-card.up-data-card {
   --el-card-padding: 0;
+  /* 不能直接挂在背景上：内容坐在数据卡里；卡吃掉页面剩余高度 */
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .el-card.up-form-card {
@@ -156,6 +164,16 @@ button.up-kpi:hover {
 }
 
 .up-data-card .el-card__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 表格容器：吃掉数据卡剩余高度（ReTable fill 按父元素实测高度撑满） */
+.up-table-wrap {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -226,6 +244,7 @@ button.up-kpi:hover {
 }
 
 .el-table__row:hover .up-row-actions,
+.vxe-body--row:hover .up-row-actions,
 .up-row-actions:focus-within {
   opacity: 1;
 }
@@ -233,7 +252,9 @@ button.up-kpi:hover {
 /* ---------- 数据卡底部分页 ---------- */
 .up-pager {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   padding: 10px 12px;
 }
 
@@ -290,6 +311,44 @@ button.up-kpi:hover {
   font-weight: 600;
 }
 
+/* ---------- 软件图标：注册表真实图标（dataURL），解析失败用首字母占位 ---------- */
+.up-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.up-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-logo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+}
+
+.up-logo-fallback {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .up-active-tag,
 .up-src-tag {
   margin-left: 6px;
@@ -303,13 +362,6 @@ button.up-kpi:hover {
 .up-pct {
   font-size: 11px;
   color: var(--el-text-color-secondary);
-}
-
-.up-pager {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
 }
 
 .up-logs,

@@ -103,10 +103,15 @@ export function fetchApps(): Promise<LoggerAppInfo[]> {
 }
 
 export function fetchEvents(params: FetchEventsParams): Promise<LoggerEventsPage> {
-  const { level, ...rest } = params;
+  const { level, startTs, endTs, ...rest } = params;
   return loggerHttp.get<LoggerEventsPage>("/events", {
     ...rest,
     level: level && level.length > 0 ? level.join(",") : undefined,
+    // 后端 /events 的时间窗参数名是 start / end（毫秒，见 LoggerController#events）；
+    // 前端内部字段沿用 startTs / endTs 命名，仅在发请求时改名映射
+    //（URL 同步用的键仍是 startTs / endTs，与后端参数名解耦）。
+    start: startTs === undefined ? undefined : Number(startTs),
+    end: endTs === undefined ? undefined : Number(endTs),
   });
 }
 

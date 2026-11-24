@@ -641,6 +641,8 @@ export interface OtherConfig {
   emptyState: EmptyStateConfig;
   /** 多标签页栏（app.yaml other.tabsBar） */
   tabsBar: TabsBarConfig;
+  /** 布局显隐开关（app.yaml other.layout；应用入口读它覆盖壳的顶栏/页签显隐） */
+  layout?: LayoutToggleConfig;
   /**
    * 邮箱验证码能力（后端派生配置 {@code other.emailVerify.enable}）。
    *
@@ -661,6 +663,19 @@ export interface OtherConfig {
 export interface CapabilitySwitchConfig {
   /** 能力是否可用 */
   enable: boolean;
+}
+
+/**
+ * 布局显隐开关（app.yaml `other.layout`）。
+ *
+ * <p>部署侧定调「这个控制台要不要顶栏 / 页签」：应用入口（main.ts）在 mount 后
+ * 读取并写入 global store，未配置的项回退到应用自己的默认值。</p>
+ */
+export interface LayoutToggleConfig {
+  /** 是否显示顶部 header（未配置由应用入口决定） */
+  headerShown?: boolean;
+  /** 是否显示标签页栏（未配置由应用入口决定） */
+  tabsShown?: boolean;
 }
 
 /**

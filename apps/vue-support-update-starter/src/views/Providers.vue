@@ -9,7 +9,7 @@
         </div>
         <div class="up-ribbon-actions">
           <el-button class="up-ghost-btn" @click="resetForm">重置表单</el-button>
-          <el-button class="up-solid-btn" @click="saveProvider">保存（新增 / 覆盖）</el-button>
+          <el-button class="up-solid-btn" :loading="saving" @click="saveProvider">保存（新增 / 覆盖）</el-button>
         </div>
       </div>
 
@@ -83,40 +83,32 @@
       </div>
     </el-card>
 
-    <!-- 数据卡：配置列表，行悬停展开「删除」 -->
+    <!-- 数据卡：配置列表（ReTable），行悬停展开「删除」 -->
     <el-card shadow="never" class="up-data-card">
-      <el-table :data="filteredProviders" v-loading="loading" size="small" empty-text="暂无提供商配置">
-        <el-table-column label="名称" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="up-name">{{ row.name }}</span>
-            <el-tag class="up-active-tag" :type="row.builtin ? 'info' : 'primary'" size="small" effect="plain">
-              {{ row.builtin ? '内置' : '用户' }}
+      <div class="up-table-wrap">
+        <ReTable
+          :data="providerRows"
+          :columns="providerColumns"
+          :loading="loading"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          empty-text="暂无提供商配置"
+          :layout-table="{ fill: true }"
+          table-id="update-providers"
+        >
+          <template #col-name="{ row }">
+            <span class="up-name">{{ asProvider(row).name }}</span>
+            <el-tag class="up-active-tag" :type="asProvider(row).builtin ? 'info' : 'primary'" size="small" effect="plain">
+              {{ asProvider(row).builtin ? '内置' : '用户' }}
             </el-tag>
           </template>
-        </el-table-column>
-        <el-table-column label="别名" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{ (row.aliases || []).join(', ') || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="官网" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.officialSite || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="发布页" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.releasePage || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="GitHub" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.githubRepo || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="格式" width="90">
-          <template #default="{ row }">{{ row.format || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="90" fixed="right" align="right">
-          <template #default="{ row }">
+          <template #col-ops="{ row }">
             <span class="up-row-actions">
-              <el-button link type="danger" size="small" @click="delProvider(row.name)">删除</el-button>
+              <el-button link type="danger" size="small" @click="delProvider(asProvider(row).name)">删除</el-button>
             </span>
           </template>
-        </el-table-column>
-      </el-table>
+        </ReTable>
+      </div>
     </el-card>
   </div>
 </template>
@@ -134,11 +126,61 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { getProviders, saveProvider as saveProviderApi, deleteProvider, type ProviderConfig } from "@/api/update";
 import { errMsg } from "@/api/http";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const providers = ref<ProviderConfig[]>([]);
 const loading = ref(false);
+const saving = ref(false);
 const pMsg = ref("");
 const msgCls = ref("");
+
+// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+
+const providerRows = computed(() => filteredProviders.value as unknown as Record<string, unknown>[]);
+
+const providerColumns = computed<ReTableColumn[]>(() => [
+  { prop: "name", label: "名称", minWidth: 160, showOverflowTooltip: true },
+  {
+    prop: "aliases",
+    label: "别名",
+    minWidth: 160,
+    showOverflowTooltip: true,
+    formatter: (row) => ((row as ProviderConfig).aliases || []).join(", ") || "-",
+  },
+  {
+    prop: "officialSite",
+    label: "官网",
+    minWidth: 180,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as ProviderConfig).officialSite || "-",
+  },
+  {
+    prop: "releasePage",
+    label: "发布页",
+    minWidth: 180,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as ProviderConfig).releasePage || "-",
+  },
+  {
+    prop: "githubRepo",
+    label: "GitHub",
+    minWidth: 150,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as ProviderConfig).githubRepo || "-",
+  },
+  {
+    prop: "format",
+    label: "格式",
+    width: 90,
+    formatter: (row) => (row as ProviderConfig).format || "-",
+  },
+  { prop: "ops", label: "操作", width: 90, align: "right", fixed: "right" },
+]);
+
+function asProvider(row: unknown): ProviderConfig {
+  return row as ProviderConfig;
+}
 
 /** 本地筛选：名称 / 别名关键字 + 内置 / 用户来源 */
 const pQ = ref("");
@@ -218,6 +260,7 @@ async function saveProvider() {
   put(form.note, "note");
   const aliases = form.aliases.trim();
   if (aliases) body.aliases = aliases.split(",").map((s) => s.trim()).filter(Boolean);
+  saving.value = true;
   try {
     await saveProviderApi(body);
     pMsg.value = "已保存 " + name;
@@ -226,6 +269,8 @@ async function saveProvider() {
   } catch (e) {
     pMsg.value = "保存失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    saving.value = false;
   }
 }
 

@@ -8,9 +8,9 @@
           <p class="up-ribbon-sub">清单 · 本地包与更新状态，同名多包聚合为一行</p>
         </div>
         <div class="up-ribbon-actions">
-          <el-button class="up-ghost-btn" @click="doCheck">联网检查更新</el-button>
-          <el-button class="up-solid-btn" @click="doUpdate">下载全部更新</el-button>
-          <el-button class="up-ghost-btn" @click="doInit">init 目录规整</el-button>
+          <el-button class="up-ghost-btn" :loading="checkSubmitting" @click="doCheck">联网检查更新</el-button>
+          <el-button class="up-solid-btn" :loading="updateSubmitting" @click="doUpdate">下载全部更新</el-button>
+          <el-button class="up-ghost-btn" :loading="initSubmitting" @click="doInit">init 目录规整</el-button>
         </div>
       </div>
 
@@ -55,52 +55,43 @@
       </div>
     </el-card>
 
-    <!-- 数据卡：高密度清单表，行悬停展开「详情 / 下载最新」 -->
+    <!-- 数据卡：高密度清单表（ReTable），行悬停展开「详情 / 下载最新」 -->
     <el-card shadow="never" class="up-data-card">
-      <el-table
-        :data="filteredRows"
-        v-loading="loading"
-        size="small"
-        empty-text="清单为空：先 scan/check，或到「搜索」页直接按名下载。"
-      >
-        <el-table-column label="软件" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="up-name">{{ row.name }}</span>
-            <el-tag v-if="row.activeVersion" class="up-active-tag" type="primary" effect="light" size="small">
-              当前 {{ row.activeVersion }}
+      <div class="up-table-wrap">
+        <ReTable
+          :data="listRows"
+          :columns="listColumns"
+          :loading="loading"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          empty-text="清单为空：先 scan/check，或到「搜索」页直接按名下载。"
+          :layout-table="{ fill: true }"
+          table-id="update-software"
+        >
+          <template #col-name="{ row }">
+            <span class="up-name">{{ asRow(row).name }}</span>
+            <el-tag v-if="asRow(row).activeVersion" class="up-active-tag" type="primary" effect="light" size="small">
+              当前 {{ asRow(row).activeVersion }}
             </el-tag>
-            <el-tag v-if="row.records.length > 1" class="up-active-tag" type="info" effect="plain" size="small">
-              {{ row.records.length }} 个包
+            <el-tag v-if="asRow(row).records.length > 1" class="up-active-tag" type="info" effect="plain" size="small">
+              {{ asRow(row).records.length }} 个包
             </el-tag>
           </template>
-        </el-table-column>
-        <el-table-column label="本地版本" width="150">
-          <template #default="{ row }">{{ row.localVersions.join(' / ') || '?' }}</template>
-        </el-table-column>
-        <el-table-column label="最新版本" width="150">
-          <template #default="{ row }">{{ row.latestVersions.join(' / ') || '?' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" min-width="180">
-          <template #default="{ row }">
+          <template #col-status="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="statusDot(row.status)" />
-              {{ statusText(row.status) }}
+              <i class="up-dot" :class="statusDot(asRow(row).status)" />
+              {{ statusText(asRow(row).status) }}
             </span>
-            <div v-if="row.errors.length" class="up-meta up-err">{{ row.errors.join('；') }}</div>
+            <div v-if="asRow(row).errors.length" class="up-meta up-err">{{ asRow(row).errors.join('；') }}</div>
           </template>
-        </el-table-column>
-        <el-table-column label="已下载文件" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.files.join('；') || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right" align="right">
-          <template #default="{ row }">
+          <template #col-ops="{ row }">
             <span class="up-row-actions">
-              <el-button link type="primary" size="small" @click="showDetail(row.name)">详情</el-button>
-              <el-button link type="primary" size="small" @click="downloadLatest(row.name)">下载最新</el-button>
+              <el-button link type="primary" size="small" @click="showDetail(asRow(row).name)">详情</el-button>
+              <el-button link type="primary" size="small" @click="downloadLatest(asRow(row).name)">下载最新</el-button>
             </span>
           </template>
-        </el-table-column>
-      </el-table>
+        </ReTable>
+      </div>
     </el-card>
 
     <!-- 软件详情（原静态页 alert 的等价弹窗）：公共信息 + 同名多包明细 -->
@@ -113,28 +104,23 @@
       </el-descriptions>
       <div v-if="detailRows.length" class="up-detail-packages">
         <div class="up-detail-subtitle">包明细（{{ detailRows.length }}）</div>
-        <el-table :data="detailRows" size="small" border>
-          <el-table-column label="本地版本" width="110">
-            <template #default="{ row }">{{ row.localVersion || '?' }}</template>
-          </el-table-column>
-          <el-table-column label="最新版本" width="110">
-            <template #default="{ row }">{{ row.latestVersion || '?' }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="170">
-            <template #default="{ row }">
-              <span class="up-st">
-                <i class="up-dot" :class="statusDot(row.status)" />
-                {{ statusText(row.status) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="已下载文件" min-width="150" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.downloadedFile || row.packageFile || '-' }}</template>
-          </el-table-column>
-          <el-table-column label="SHA-256" min-width="190" show-overflow-tooltip>
-            <template #default="{ row }"><span class="up-mono">{{ row.sha256 || '-' }}</span></template>
-          </el-table-column>
-        </el-table>
+        <ReTable
+          :data="detailTableRows"
+          :columns="detailColumns"
+          :settings="{ border: true }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          table-id="update-software-detail"
+        >
+          <template #col-status="{ row }">
+            <span class="up-st">
+              <i class="up-dot" :class="statusDot(asRecord(row).status)" />
+              {{ statusText(asRecord(row).status) }}
+            </span>
+          </template>
+          <template #col-sha256="{ row }">
+            <span class="up-mono">{{ asRecord(row).sha256 || '-' }}</span>
+          </template>
+        </ReTable>
       </div>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
@@ -170,12 +156,17 @@ import {
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { statusDot, statusText } from "@/utils/tags";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const router = useRouter();
 
 const status = ref<UpdateStatus | null>(null);
 const software = ref<SoftwareRecord[]>([]);
 const loading = ref(false);
+const checkSubmitting = ref(false);
+const updateSubmitting = ref(false);
+const initSubmitting = ref(false);
 const swMsg = ref("");
 const msgCls = computed(() => (swMsg.value.startsWith("失败") || swMsg.value.includes("失败") ? "err" : swMsg.value ? "ok" : ""));
 
@@ -190,6 +181,69 @@ const detailRows = ref<SoftwareRecord[]>([]);
 
 /** name -> 当前激活版本（来自 /api/software 的 activeVersions） */
 const activeMap = ref<Record<string, string>>({});
+
+// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+
+const listRows = computed(() => filteredRows.value as unknown as Record<string, unknown>[]);
+
+const listColumns = computed<ReTableColumn[]>(() => [
+  { prop: "name", label: "软件", minWidth: 200, showOverflowTooltip: true },
+  {
+    prop: "localVersions",
+    label: "本地版本",
+    width: 150,
+    formatter: (row) => (row as AggregatedSoftwareRow).localVersions.join(" / ") || "?",
+  },
+  {
+    prop: "latestVersions",
+    label: "最新版本",
+    width: 150,
+    formatter: (row) => (row as AggregatedSoftwareRow).latestVersions.join(" / ") || "?",
+  },
+  { prop: "status", label: "状态", minWidth: 180 },
+  {
+    prop: "files",
+    label: "已下载文件",
+    minWidth: 220,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as AggregatedSoftwareRow).files.join("；") || "-",
+  },
+  { prop: "ops", label: "操作", width: 170, align: "right", fixed: "right" },
+]);
+
+const detailTableRows = computed(() => detailRows.value as unknown as Record<string, unknown>[]);
+
+const detailColumns = computed<ReTableColumn[]>(() => [
+  {
+    prop: "localVersion",
+    label: "本地版本",
+    width: 110,
+    formatter: (row) => (row as SoftwareRecord).localVersion || "?",
+  },
+  {
+    prop: "latestVersion",
+    label: "最新版本",
+    width: 110,
+    formatter: (row) => (row as SoftwareRecord).latestVersion || "?",
+  },
+  { prop: "status", label: "状态", width: 170 },
+  {
+    prop: "downloadedFile",
+    label: "已下载文件",
+    minWidth: 150,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as SoftwareRecord).downloadedFile || (row as SoftwareRecord).packageFile || "-",
+  },
+  { prop: "sha256", label: "SHA-256", minWidth: 190, showOverflowTooltip: true },
+]);
+
+function asRow(row: unknown): AggregatedSoftwareRow {
+  return row as AggregatedSoftwareRow;
+}
+
+function asRecord(row: unknown): SoftwareRecord {
+  return row as SoftwareRecord;
+}
 
 /** 聚合后的清单行：同一软件名可能对应多条包记录（如 7z 多架构多版本包） */
 interface AggregatedSoftwareRow {
@@ -276,12 +330,15 @@ async function loadAll() {
 
 /** 提交全量联网检查任务 */
 async function doCheck() {
+  checkSubmitting.value = true;
   try {
     const j = await createJob({ type: "check" });
     swMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     router.push("/jobs");
   } catch (e) {
     swMsg.value = "提交失败: " + errMsg(e);
+  } finally {
+    checkSubmitting.value = false;
   }
 }
 
@@ -296,12 +353,15 @@ async function doUpdate() {
   } catch {
     return; // 用户取消
   }
+  updateSubmitting.value = true;
   try {
     const j = await createJob({ type: "update" });
     swMsg.value = "已提交更新任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     router.push("/jobs");
   } catch (e) {
     swMsg.value = "提交失败: " + errMsg(e);
+  } finally {
+    updateSubmitting.value = false;
   }
 }
 
@@ -327,12 +387,15 @@ async function doInit() {
     }
   }
   swMsg.value = "初始化中…";
+  initSubmitting.value = true;
   try {
     const res = await initDir(body);
     swMsg.value = "init 完成：" + res.configs.length + " 个类型，配置写入 " + res.configFile;
     await loadAll();
   } catch (e) {
     swMsg.value = "init 失败: " + errMsg(e);
+  } finally {
+    initSubmitting.value = false;
   }
 }
 

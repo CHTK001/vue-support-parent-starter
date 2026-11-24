@@ -207,6 +207,12 @@ export interface InstalledPageQuery {
 export const getInstalledPage = (params: InstalledPageQuery) =>
   http.get<unknown, InstalledPage>("/installed/page", { params });
 
+/** 批量取软件图标：显示名 → dataURL；解析失败的名称不在结果里（前端字母占位） */
+export const getInstalledIcons = (names: string[]) =>
+  http.get<unknown, Record<string, string>>("/installed/icons", {
+    params: { names: names.join("|") },
+  });
+
 export const getJobs = () => http.get<unknown, Job[]>("/jobs");
 
 export const getJob = (id: string) =>

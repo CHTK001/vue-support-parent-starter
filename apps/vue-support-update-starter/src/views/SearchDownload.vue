@@ -42,52 +42,51 @@
           clearable
           @keydown.enter="doSearch"
         />
-        <el-button type="primary" @click="doSearch">搜索</el-button>
+        <el-button type="primary" :loading="searching" @click="doSearch">搜索</el-button>
         <span class="up-msg" :class="searchCls">{{ searchMsg }}</span>
       </div>
     </el-card>
 
-    <!-- 数据卡：检索结果，行悬停展开「版本目录 / 下载最新」 -->
+    <!-- 数据卡：检索结果（ReTable），行悬停展开「版本目录 / 下载最新」 -->
     <el-card shadow="never" class="up-data-card">
-      <el-table
-        :data="results"
-        v-loading="searching"
-        size="small"
-        empty-text="未命中。可先到「提供商配置」页添加配置，或直接下载（自动联网解析）。"
-      >
-        <el-table-column label="软件" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }"><span class="up-name">{{ row.name }}</span></template>
-        </el-table-column>
-        <el-table-column prop="source" label="来源" width="130" show-overflow-tooltip />
-        <el-table-column label="本地版本" width="120">
-          <template #default="{ row }">{{ row.localVersion || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="最新版本" width="120">
-          <template #default="{ row }">{{ row.latestVersion || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="180">
-          <template #default="{ row }">
+      <div class="up-table-wrap">
+        <ReTable
+          :data="resultRows"
+          :columns="resultColumns"
+          :loading="searching"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          empty-text="未命中。可先到「提供商配置」页添加配置，或直接下载（自动联网解析）。"
+          :layout-table="{ fill: true }"
+          table-id="update-search"
+        >
+          <template #col-name="{ row }">
+            <span class="up-name">{{ asEntry(row).name }}</span>
+          </template>
+          <template #col-status="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="statusDot(row.status)" />
-              {{ statusText(row.status) }}
+              <i class="up-dot" :class="statusDot(asEntry(row).status)" />
+              {{ statusText(asEntry(row).status) }}
             </span>
           </template>
-        </el-table-column>
-        <el-table-column label="官网/仓库" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <a v-if="siteOf(row) !== '-'" class="up-link" :href="siteOf(row)" target="_blank" rel="noopener">{{ siteOf(row) }}</a>
+          <template #col-site="{ row }">
+            <a v-if="siteOf(asEntry(row)) !== '-'" class="up-link" :href="siteOf(asEntry(row))" target="_blank" rel="noopener">{{ siteOf(asEntry(row)) }}</a>
             <span v-else>-</span>
           </template>
-        </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right" align="right">
-          <template #default="{ row }">
+          <template #col-ops="{ row }">
             <span class="up-row-actions">
-              <el-button link type="primary" size="small" @click="showVersions(row.name)">版本目录</el-button>
-              <el-button link type="primary" size="small" @click="downloadLatest(row.name)">下载最新</el-button>
+              <el-button link type="primary" size="small" @click="showVersions(asEntry(row).name)">版本目录</el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :loading="downloadingName === asEntry(row).name"
+                @click="downloadLatest(asEntry(row).name)"
+              >下载最新</el-button>
             </span>
           </template>
-        </el-table-column>
-      </el-table>
+        </ReTable>
+      </div>
     </el-card>
 
     <!-- 版本目录弹窗：列出全部可选版本（新→旧），选择后下载 / 演练 -->
@@ -103,33 +102,22 @@
         <el-button type="primary" :loading="downloading" @click="downloadPicked(false)">下载所选版本</el-button>
         <el-button :disabled="downloading" @click="downloadPicked(true)">演练（不下载）</el-button>
       </div>
-      <el-table
-        ref="verTableRef"
-        :data="versions"
-        v-loading="verLoading"
-        highlight-current-row
+      <ReTable
+        :data="versionRows"
+        :columns="versionColumns"
+        :loading="verLoading"
+        :settings="{ border: true, highlightCurrentRow: true }"
+        :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         empty-text="未取到版本列表"
-        max-height="380"
-        @current-change="onVerRowChange"
+        :max-height="380"
+        table-id="update-versions"
+        @row-click="onVerRowClick"
       >
-        <el-table-column label="版本" min-width="150">
-          <template #default="{ row }">
-            <span class="up-name">{{ row.version }}</span>
-            <el-tag v-if="row.prerelease" class="up-src-tag" type="warning" size="small">预发布</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="发布时间" width="120">
-          <template #default="{ row }">{{ fmtDate(row.publishedAt) }}</template>
-        </el-table-column>
-        <el-table-column prop="source" label="来源" width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.source || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="下载直链" min-width="260" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="up-mono">{{ row.downloadUrl || '-' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+        <template #col-version="{ row }">
+          <span class="up-name">{{ asVersion(row).version }}</span>
+          <el-tag v-if="asVersion(row).prerelease" class="up-src-tag" type="warning" size="small">预发布</el-tag>
+        </template>
+      </ReTable>
       <div class="up-toolbar" style="margin-top: 10px">
         <span class="up-msg" :class="verCls">{{ verMsg }}</span>
       </div>
@@ -152,7 +140,6 @@
  */
 import { computed, ref } from "vue";
 import { ElMessage } from "element-plus";
-import type { TableInstance } from "element-plus";
 import {
   searchSoftware,
   getVersions,
@@ -165,6 +152,8 @@ import {
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { statusDot, statusText, fmtDate } from "@/utils/tags";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const pattern = ref("");
 const results = ref<SearchEntry[]>([]);
@@ -183,7 +172,74 @@ const selectedVersion = ref("");
 const wantedVersion = ref("");
 const verMsg = ref("");
 const verCls = computed(() => (verMsg.value.includes("失败") ? "err" : verMsg.value ? "ok" : ""));
-const verTableRef = ref<TableInstance>();
+
+// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+
+const resultRows = computed(() => results.value as unknown as Record<string, unknown>[]);
+
+const resultColumns = computed<ReTableColumn[]>(() => [
+  { prop: "name", label: "软件", minWidth: 160, showOverflowTooltip: true },
+  { prop: "source", label: "来源", width: 130, showOverflowTooltip: true },
+  {
+    prop: "localVersion",
+    label: "本地版本",
+    width: 120,
+    formatter: (row) => (row as SearchEntry).localVersion || "-",
+  },
+  {
+    prop: "latestVersion",
+    label: "最新版本",
+    width: 120,
+    formatter: (row) => (row as SearchEntry).latestVersion || "-",
+  },
+  { prop: "status", label: "状态", width: 180 },
+  { prop: "site", label: "官网/仓库", minWidth: 200, showOverflowTooltip: true },
+  { prop: "ops", label: "操作", width: 180, align: "right", fixed: "right" },
+]);
+
+const versionRows = computed(() => versions.value as unknown as Record<string, unknown>[]);
+
+const versionColumns = computed<ReTableColumn[]>(() => [
+  { prop: "version", label: "版本", minWidth: 150 },
+  {
+    prop: "publishedAt",
+    label: "发布时间",
+    width: 120,
+    formatter: (row) => fmtDate((row as VersionInfo).publishedAt),
+  },
+  {
+    prop: "source",
+    label: "来源",
+    width: 130,
+    showOverflowTooltip: true,
+    formatter: (row) => (row as VersionInfo).source || "-",
+  },
+  {
+    prop: "downloadUrl",
+    label: "下载直链",
+    minWidth: 260,
+    showOverflowTooltip: true,
+    className: "up-mono",
+    formatter: (row) => (row as VersionInfo).downloadUrl || "-",
+  },
+]);
+
+function asEntry(row: unknown): SearchEntry {
+  return row as SearchEntry;
+}
+
+function asVersion(row: unknown): VersionInfo {
+  return row as VersionInfo;
+}
+
+/** 行内「下载最新」的行级 loading（按软件名匹配） */
+const downloadingName = ref("");
+
+/** 版本目录单选：点击行即选中该版本（默认选中第一行=最新，见 showVersions） */
+function onVerRowClick(row: unknown) {
+  const v = row as VersionInfo;
+  if (v?.version) selectedVersion.value = v.version;
+}
 
 /** 检索指标：按状态 / 本地版本聚合（真实结果，不做兜底造假） */
 const updCount = computed(() => results.value.filter((r) => r.status === "NEW_VERSION_AVAILABLE").length);
@@ -235,9 +291,8 @@ async function showVersions(name: string) {
     versions.value = c.versions || [];
     versionTotal.value = c.total ?? null;
     providerName.value = c.providerName || "";
-    // 默认选中第一行（最新版本），与旧页 radio[0].checked 一致
+    // 默认选中第一行（最新版本），与旧页 radio[0].checked 一致（高亮由用户点击行承接）
     if (versions.value.length) {
-      requestAnimationFrame(() => verTableRef.value?.setCurrentRow(versions.value[0]));
       selectedVersion.value = versions.value[0].version;
     }
     verMsg.value =
@@ -275,9 +330,9 @@ async function downloadPicked(dryRun: boolean) {
   }
 }
 
-/** 直接下载最新版 */
+/** 直接下载最新版（行级 loading，防重复提交） */
 async function downloadLatest(name: string) {
-  ElMessage.info("下载 " + name + " 最新版…");
+  downloadingName.value = name;
   try {
     const r = await downloadSoftware({ name });
     if (r.status === "DOWNLOAD_FAILED") {
@@ -287,6 +342,8 @@ async function downloadLatest(name: string) {
     }
   } catch (e) {
     ElMessage.error("下载失败: " + errMsg(e));
+  } finally {
+    downloadingName.value = "";
   }
 }
 </script>

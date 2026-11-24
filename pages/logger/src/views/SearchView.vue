@@ -222,20 +222,26 @@ const quickRanges: Array<{ label: string; minutes?: number; today?: boolean }> =
   { label: "今天", today: true },
 ];
 
-/** 快捷项激活态：点快捷项置位；手动改时间范围 / 重置清空草稿时清除 */
-const activeQuick = ref("");
-/** applyQuickRange 刚写入草稿的范围：watch 据此区分「快捷项设置」与「手动修改」 */
-let expectedQuickRange: [number, number] | null = null;
-
-watch(
-  () => searchModel.value.range,
-  (val) => {
-    const expected = expectedQuickRange;
-    expectedQuickRange = null;
-    if (expected && Array.isArray(val) && val[0] === expected[0] && val[1] === expected[1]) return;
-    activeQuick.value = "";
-  },
-);
+/**
+ * 快捷项激活态：由「已提交时间范围」推导，不用组件内状态。
+ *
+ * <p>宿主壳的路由视图按 fullPath 重建页面组件（route.query 一变即重挂载），
+ * 组件内的激活标记活不过一次检索；而「已提交范围」会经 URL 回写、并在新实例的
+ * presetFromRoute 里还原。因此按范围特征匹配：分钟档看跨度（end-start），
+ * 「今天」看起点是否为本地零点——刷新 / 分享链接打开时激活态同样成立。</p>
+ */
+const activeQuick = computed<string>(() => {
+  const range = submitted.value.range;
+  if (!range) return "";
+  const s = Number(range[0]);
+  const e = Number(range[1]);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return "";
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  if (s === midnight.getTime()) return "今天";
+  const bySpan = quickRanges.find((item) => !item.today && item.minutes && e - s === item.minutes * 60_000);
+  return bySpan ? bySpan.label : "";
+});
 
 /** 点快捷项：改草稿时间范围并立即按新条件检索 */
 function applyQuickRange(item: { label: string; minutes?: number; today?: boolean }): void {
@@ -248,8 +254,6 @@ function applyQuickRange(item: { label: string; minutes?: number; today?: boolea
   } else {
     start = end - (item.minutes ?? 60) * 60_000;
   }
-  activeQuick.value = item.label;
-  expectedQuickRange = [start, end];
   searchModel.value = { ...searchModel.value, range: [start, end] };
   doSearch();
 }

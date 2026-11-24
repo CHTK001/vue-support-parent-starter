@@ -9,6 +9,7 @@
  *     顶栏（搜索 / 主题配置等）对控制台是多余一层。
  */
 import { createContextApp } from "@repo/app";
+import { useAppConfig } from "@repo/config";
 import { useGlobalStore } from "@repo/pinia";
 // 路由级加载态兜底：切页时收掉「路由级」加载遮罩（与 monitor 壳同款）
 import { attachRouterLoader } from "@repo/ui/re-loader";
@@ -24,7 +25,7 @@ const app = await createContextApp({
   .routes(updateRoutes)
   .mount("#app");
 
-// 默认导航布局改为「分组导航」，并隐藏顶部 header。
+// 默认导航布局改为「分组导航」；顶栏 / 页签显隐走 app.yaml 的 other.layout 开关。
 //
 // 为什么放在这里而不是改 @repo/pinia 的 global.ts：默认值是全仓共享的，
 // 直接改会影响所有没有显式覆盖布局的应用；这里只对 update 这一壳设置，
@@ -34,7 +35,11 @@ const updateGlobalStore = useGlobalStore(app.pinia);
 if (!updateGlobalStore.layoutChosen) {
   updateGlobalStore.setGlobalState("layout", "group");
 }
-updateGlobalStore.setGlobalState("isHeaderShown", false);
+// 本应用各页面自带操作区，顶栏与页签默认都不显示；部署侧可在 app.yaml
+// other.layout.headerShown / tabsShown 里按需打开。
+const updateLayout = useAppConfig().other?.layout;
+updateGlobalStore.setGlobalState("isHeaderShown", updateLayout?.headerShown ?? false);
+updateGlobalStore.setGlobalState("isTabsShown", updateLayout?.tabsShown ?? false);
 
 // 把 ReLoader 挂到路由上：切页时收掉路由级加载遮罩（全局单例，不收会盖住新页面）
 attachRouterLoader(app.context.router);
