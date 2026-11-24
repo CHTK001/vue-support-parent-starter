@@ -858,7 +858,7 @@ onBeforeUnmount(() => {
         <template #col-backupPath="{ row }">
           <span
             class="dbb-mono dbb-path"
-            :title="`${row.backupPath || ""}（点击复制完整路径）`"
+            :title="`${row.backupPath || ''}（点击复制完整路径）`"
             @click="copyRowPath(row)"
           >{{ relTarget(row) }}</span>
         </template>
