@@ -139,18 +139,18 @@ export function useSqlConsole(
     ElMessage.success("已收藏当前 SQL");
   }
 
-  /** B2：删除书签 */
+  /** B2：删除书签（删除后清空选择，避免残留失效索引） */
   function removeBookmark(index: number) {
     bookmarks.value = bookmarks.value.filter((_, i) => i !== Number(index));
+    bookmarkPick.value = null;
     persistBookmarks();
   }
 
-  /** B2：选择书签回填输入框 */
+  /** B2：选择书签回填输入框（保留选中项，「删书签」按钮据此保持可用） */
   function applyBookmark(index: unknown) {
     const item = bookmarks.value[Number(index)];
     if (!item) return;
     sql.value = item.sql;
-    bookmarkPick.value = null;
   }
 
   /** A2：导出当前结果 CSV */
