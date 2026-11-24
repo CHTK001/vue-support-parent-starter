@@ -75,9 +75,16 @@ const hostId = ref(0);
 /** 当前主机 */
 const currentHost = computed(() => hosts.value.find((h) => h.id === hostId.value) ?? null);
 
-/** 主机显示名 */
+/** 判断主机地址是否指向本机（后端按 isLocalHostAddress 同口径注册的本机 Docker 主机） */
+function isLocalAddress(address?: string): boolean {
+  const value = (address ?? "").trim().toLowerCase();
+  return value === "127.0.0.1" || value === "localhost" || value === "::1";
+}
+
+/** 主机显示名；本机地址追加「本机」标识，便于识别自注册的本机 Docker 主机 */
 function hostLabel(h: DockerHost): string {
-  return `${h.serverHostName || "未命名主机"}（${h.serverHostAddress || "-"}）`;
+  const base = `${h.serverHostName || "未命名主机"}（${h.serverHostAddress || "-"}）`;
+  return isLocalAddress(h.serverHostAddress) ? `${base} · 本机` : base;
 }
 
 /** 主机下拉选项；空列表给禁用占位，避免下拉框显示裸 0 */
