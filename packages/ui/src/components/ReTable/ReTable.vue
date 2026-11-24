@@ -1135,6 +1135,20 @@ function toggleBatchDeleteMode(): void {
   batchDeleteMode.value = true;
 }
 
+/**
+ * 宿主「批量删除」按钮入口（defineExpose 暴露给 tableRef）。
+ *
+ * <p>与内置方块钮的进入分支同流程：只进入批量删除模式（工具栏右侧出现
+ * 「取消 / 删除 N」），真正的删除在确认键上发生。批量删除是破坏性操作，
+ * 这里刻意不直接执行 {@link confirmBatchDelete}——宿主的 batchDeleteHandler
+ * 往往不带二次确认（如用户管理直接调删除接口），入口必须给它留出统一确认步骤。</p>
+ */
+function batchDelete(): void {
+  if (batchProcessing.value || batchDeleteMode.value) return;
+  exitDragMode();
+  batchDeleteMode.value = true;
+}
+
 /** 取消批量删除：清空勾选并退出模式 */
 function cancelBatchDelete(): void {
   batchDeleteMode.value = false;
@@ -6698,6 +6712,9 @@ defineExpose({
   clearAllSelection,
   pruneSelection,
   toggleBatchSelect,
+  // 批量删除入口：宿主自定义批量条（#batch-actions）的「批量删除」按钮调用；
+  // 只进入批量删除模式，确认 / 取消走工具栏右侧的统一出口
+  batchDelete,
   // 行内「更多」按钮：宿主按行打开同一份右键菜单（不要自己再拼一份）
   openRowMenu,
   // 列宽：宿主（数据源控制台的「设置列宽…」「调整列宽以适应内容」）只调这几个，
@@ -7084,11 +7101,20 @@ const iconSelect = Select;
     <div ref="mainRef" class="re-table__main">
     <!-- 工具栏行：左侧 #toolbar 自定义按钮；右侧系统工具组（批量/拖拽/搜索/布局切换/自动刷新/刷新） -->
     <div
-      v-if="$slots.toolbar || searchEnabled || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
+      v-if="$slots.toolbar || $slots['batch-actions'] || searchEnabled || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
       class="re-table__toolbar-row"
     >
       <div v-if="$slots.toolbar" class="re-table__toolbar-left">
         <slot name="toolbar" />
+      </div>
+      <!--
+        宿主自定义批量操作条（#batch-actions）：内置批量条（toolbarConfig）只覆盖
+        批量删除 / 批量选择 / 批量修改这套固定口径；宿主需要自定义批量动作（如用户
+        管理的「批量重置密码」）时从这里渲染。显隐由宿主自行控制（通常勾选行后才出内容），
+        配套的 tableRef.batchDelete() 可让宿主按钮走与内置方块钮相同的批量删除模式。
+      -->
+      <div v-if="$slots['batch-actions']" class="re-table__toolbar-batch">
+        <slot name="batch-actions" />
       </div>
       <!--
         顶部批量条（toolbarConfig.position = 'top' 且配了批量动作）：
@@ -8494,6 +8520,14 @@ const iconSelect = Select;
   /* 允许被压缩到内容宽度以下（默认 min-width:auto 会顶住不缩）：
      空间不够时先让左侧的长提示在盒内换行，而不是把右侧按钮挤到下一行。 */
   flex: 1 1 auto;
+  min-width: 0;
+}
+/* 宿主自定义批量操作条（#batch-actions）：工具栏行内的一段，跟随左侧之后、
+   系统工具组之前；内部样式（底色 / 圆角 / 间距）由宿主自己定。 */
+.re-table__toolbar-batch {
+  display: flex;
+  align-items: center;
+  flex: none;
   min-width: 0;
 }
 .re-table__toolbar-right {

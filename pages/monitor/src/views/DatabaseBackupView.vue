@@ -17,7 +17,7 @@
  * @author CH
  * @since 4.0.0
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { Component } from "vue";
 import { Coin, Files, Monitor, Timer } from "@element-plus/icons-vue";
 import { formatBytes, formatDateTime } from "@repo/utils";
@@ -40,6 +40,7 @@ import type {
   BackupPreflightResult,
   BackupProgressEvent,
   BackupStatus,
+  BackupVerifyResult,
 } from "../api";
 
 // ==================== 状态 ====================
@@ -99,6 +100,132 @@ function isSuccess(row: BackupHistoryRow): boolean {
 
 /** 历史表中成功的次数（KPI 卡描述） */
 const successCount = computed(() => history.value.filter(isSuccess).length);
+
+/** 最近一次成功备份的开始时间（KPI 卡描述） */
+const lastSuccessAt = computed(() => {
+  let best = "";
+  for (const r of history.value) {
+    if (isSuccess(r) && (r.startTime || "") > best) best = r.startTime || "";
+  }
+  return best;
+});
+
+// ==================== 历史筛选 / 排序 / 导出 ====================
+
+/** 历史表筛选：状态 */
+const filterStatus = ref<"all" | "success" | "failure">("all");
+/** 历史表排序：最新 / 最久 / 耗时最长 */
+const filterOrder = ref<"timeDesc" | "timeAsc" | "costDesc">("timeDesc");
+/** 历史表关键字：匹配库名 / 备份目录 / 错误信息 */
+const filterKeyword = ref("");
+
+/** 筛选排序后的历史数据（纯前端加工，只消费已加载的真实记录） */
+const filteredHistory = computed<BackupHistoryRow[]>(() => {
+  const kw = filterKeyword.value.trim().toLowerCase();
+  const rows = history.value.filter((r) => {
+    if (filterStatus.value === "success" && !isSuccess(r)) return false;
+    if (filterStatus.value === "failure" && isSuccess(r)) return false;
+    if (!kw) return true;
+    return (
+      (r.dbName || "").toLowerCase().includes(kw) ||
+      (r.backupPath || "").toLowerCase().includes(kw) ||
+      (r.errorMessage || "").toLowerCase().includes(kw)
+    );
+  });
+  const sorted = [...rows];
+  if (filterOrder.value === "timeAsc") sorted.reverse();
+  else if (filterOrder.value === "costDesc")
+    sorted.sort((a, b) => (b.durationMillis ?? 0) - (a.durationMillis ?? 0));
+  return sorted;
+});
+
+/** 导出当前筛选结果为 CSV（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
+function exportHistoryCsv(): void {
+  const rows = filteredHistory.value;
+  if (!rows.length) {
+    message.warning("当前筛选结果为空，无可导出数据");
+    return;
+  }
+  const esc = (v: unknown): string => {
+    const s = v == null ? "" : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const head = ["状态", "数据库", "备份目录", "文件数", "大小(字节)", "耗时(毫秒)", "开始时间", "错误"];
+  const body = rows.map((r) =>
+    [
+      isSuccess(r) ? "成功" : "失败",
+      r.dbName ?? "",
+      r.backupPath ?? "",
+      r.fileCount ?? 0,
+      r.totalSizeBytes ?? 0,
+      r.durationMillis ?? "",
+      r.startTime ?? "",
+      r.errorMessage ?? "",
+    ]
+      .map(esc)
+      .join(","),
+  );
+  const blob = new Blob(["\uFEFF", [head.join(","), ...body].join("\r\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `backup-history-${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  message.success(`已导出 ${rows.length} 条备份历史`);
+}
+
+/**
+ * 复制文本到剪贴板（clipboard API 不可用时回退 execCommand）
+ * @param text 文本
+ */
+async function copyText(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    message.success("已复制完整路径");
+  } catch {
+    message.error("复制失败，请手动复制");
+  }
+}
+
+/**
+ * 点击备份目录单元格：复制完整路径
+ * @param row 历史行
+ */
+function copyRowPath(row: BackupHistoryRow): void {
+  if (row.backupPath) void copyText(row.backupPath);
+}
+
+/**
+ * 相对时间副文案（如「3 小时前」），帮助快速定位最近一次备份
+ * @param ts 时间字符串
+ */
+function relativeTime(ts?: string): string {
+  if (!ts) return "";
+  const t = new Date(ts.replace(" ", "T")).getTime();
+  if (!Number.isFinite(t)) return "";
+  const diff = Date.now() - t;
+  if (diff < 0) return "";
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return "刚刚";
+  if (m < 60) return `${m} 分钟前`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} 小时前`;
+  return `${Math.floor(h / 24)} 天前`;
+}
 
 /**
  * 把异常还原成可读文案（拦截器以 {code,msg} 纯对象 reject，业务提示在 msg 上）
@@ -192,7 +319,9 @@ const kpis = computed<BackupKpi[]>(() => [
     key: "retention",
     title: "保留策略",
     value: config.value.retentionDays != null ? `${config.value.retentionDays} 天` : "—",
-    desc: config.value.maxBackupCount != null ? `目录上限 ${config.value.maxBackupCount} 份` : "按目录保留",
+    desc: `已留 ${history.value.length < 50 ? history.value.length : "50+"} 份${
+      config.value.maxBackupCount != null ? ` · 上限 ${config.value.maxBackupCount} 份` : " · 按保留天数清理"
+    }`,
     icon: Timer,
     iconColor: "var(--metric-disk, var(--el-color-warning))",
   },
@@ -200,7 +329,7 @@ const kpis = computed<BackupKpi[]>(() => [
     key: "history",
     title: "历史备份",
     value: history.value.length,
-    desc: `成功 ${successCount.value} 次`,
+    desc: `成功 ${successCount.value} 次${lastSuccessAt.value ? ` · 最近 ${formatDateTime(lastSuccessAt.value)}` : ""}`,
     icon: Files,
     iconColor: "var(--metric-cpu, var(--el-color-primary))",
   },
@@ -249,6 +378,34 @@ const progressDetail = computed<string>(() => {
   return parts.join(" · ");
 });
 
+/** 剩余时间估算：按 SSE 帧推进速度线性外推（仅任务运行中有意义） */
+const etaText = ref("");
+let etaFirstAt = 0;
+let etaLastDone = 0;
+
+/**
+ * 由最新进度帧更新 ETA；终态帧清零，新任务（完成数回退）自动重新计时
+ * @param p 进度载荷
+ */
+function updateEta(p: BackupProgressEvent): void {
+  if (p.phase === "SUCCESS" || p.phase === "FAILURE") {
+    etaText.value = "";
+    etaFirstAt = 0;
+    etaLastDone = 0;
+    return;
+  }
+  const total = p.type === "restore" ? p.filesTotal ?? 0 : p.totalTables ?? 0;
+  const done = p.type === "restore" ? p.filesDone ?? 0 : p.finishedTables ?? 0;
+  const now = Date.now();
+  if (!etaFirstAt || done < etaLastDone) etaFirstAt = now;
+  etaLastDone = done;
+  if (total > 0 && done > 0 && done < total) {
+    etaText.value = `预计剩余 ${durationText((now - etaFirstAt) / done * (total - done))}`;
+  } else {
+    etaText.value = total > 0 && done >= total ? "即将完成" : "";
+  }
+}
+
 // ==================== 数据加载 ====================
 
 /** 拉取配置（含 running 快照） */
@@ -295,6 +452,7 @@ async function refreshAll(): Promise<void> {
  */
 function onProgressEvent(e: BackupProgressEvent): void {
   lastEvent.value = e;
+  updateEta(e);
   if (e.phase !== "SUCCESS" && e.phase !== "FAILURE") return;
   if (e.type === "restore") {
     if (e.success) {
@@ -314,6 +472,36 @@ function onProgressEvent(e: BackupProgressEvent): void {
   void loadHistory();
   void loadStatus();
 }
+
+// ==================== 断线兜底与离开提醒 ====================
+
+/** SSE 断线且任务在跑时，轮询 /status 兜底刷新进度；重连成功后自动停止 */
+let statusPollTimer: ReturnType<typeof setInterval> | null = null;
+
+function syncStatusPolling(): void {
+  const need = running.value && sseState.value !== "connected";
+  if (need && statusPollTimer == null) {
+    statusPollTimer = setInterval(() => void loadStatus(), 3000);
+  } else if (!need && statusPollTimer != null) {
+    clearInterval(statusPollTimer);
+    statusPollTimer = null;
+  }
+}
+
+watch([running, sseState], syncStatusPolling, { immediate: true });
+
+/** 任务进行中提醒勿刷新/关闭页面（服务端任务不受影响，保护前端观测窗口） */
+function onBeforeUnload(e: BeforeUnloadEvent): void {
+  if (running.value) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+}
+
+watch(running, (v) => {
+  if (v) window.addEventListener("beforeunload", onBeforeUnload);
+  else window.removeEventListener("beforeunload", onBeforeUnload);
+});
 
 // ==================== 发起备份 ====================
 
@@ -346,11 +534,11 @@ const restoreForm = reactive({
 });
 
 /**
- * 打开恢复弹窗（默认脚本取该行备份目录下按命名规则推导的 .sql）
- * @param row 历史行
+ * 以指定脚本打开恢复弹窗（预检通过后可一键带入）
+ * @param scriptFile 恢复脚本路径
  */
-function openRestore(row: BackupHistoryRow): void {
-  restoreForm.scriptFile = deriveScriptFile(row);
+function openRestoreWithScript(scriptFile: string): void {
+  restoreForm.scriptFile = scriptFile;
   restoreForm.dropBeforeCreate = false;
   restoreForm.continueOnError = false;
   restoreForm.skipEmptyCheck = false;
@@ -358,6 +546,17 @@ function openRestore(row: BackupHistoryRow): void {
   restoreForm.confirmAck = false;
   restoreVisible.value = true;
 }
+
+/**
+ * 打开恢复弹窗（默认脚本取该行备份目录下按命名规则推导的 .sql）
+ * @param row 历史行
+ */
+function openRestore(row: BackupHistoryRow): void {
+  openRestoreWithScript(deriveScriptFile(row));
+}
+
+/** dropBeforeCreate + skipEmptyCheck 同开 = 清库重建，页面动态升级警告 */
+const restoreExtremeRisk = computed(() => restoreForm.dropBeforeCreate && restoreForm.skipEmptyCheck);
 
 /** 提交恢复（confirm 必须为 true，后端才接受） */
 async function submitRestore(): Promise<void> {
@@ -433,24 +632,40 @@ async function submitPreflight(): Promise<void> {
   }
 }
 
+/** 预检通过后，把当前脚本一键带入恢复弹窗（免去手工抄路径） */
+function carryToRestore(): void {
+  const sf = preflightForm.scriptFile.trim();
+  if (!sf) return;
+  preflightVisible.value = false;
+  openRestoreWithScript(sf);
+}
+
 // ==================== 行内操作：校验 / 删除 ====================
 
+/** 校验结果弹窗状态 */
+const verifyVisible = ref(false);
+const verifyTarget = ref("");
+const verifyResult = ref<BackupVerifyResult | null>(null);
+
 /**
- * 校验该行备份产物（按 manifest 核对字节数与 SHA-256）
+ * 校验该行备份产物（按 manifest 核对字节数与 SHA-256），结果落弹窗面板可追查
  * @param row 历史行
  */
 async function verifyRow(row: BackupHistoryRow): Promise<void> {
   const target = relTarget(row);
+  verifyTarget.value = target;
+  verifyResult.value = null;
+  verifyVisible.value = true;
   try {
     const r = await verifyBackup(target);
+    verifyResult.value = r;
     if (r.success) {
       message.success(`校验通过：${r.filesChecked ?? 0} 个文件与清单一致`);
     } else {
-      const errs = (r.errors ?? []).join("；") || "详见后端日志";
-      message.error(`校验未通过（${r.filesChecked ?? 0} 个文件）：${errs}`);
+      message.error(`校验未通过（${r.filesChecked ?? 0} 个文件），详见结果面板`);
     }
-    if (r.warnings?.length) message.warning(`校验警告：${r.warnings.join("；")}`);
   } catch (e) {
+    verifyVisible.value = false;
     message.error(`校验失败: ${errText(e)}`);
   }
 }
@@ -497,6 +712,11 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   sseClient?.close();
   sseClient = null;
+  if (statusPollTimer != null) {
+    clearInterval(statusPollTimer);
+    statusPollTimer = null;
+  }
+  window.removeEventListener("beforeunload", onBeforeUnload);
 });
 </script>
 
@@ -570,6 +790,8 @@ onBeforeUnmount(() => {
           {{ TYPE_TEXT[progress.type ?? ""] || "任务" }}{{ running ? "进行中" : "· 最近一次" }}
         </el-tag>
         <span class="dbb-progress__phase">{{ phaseText(progress.phase) }}</span>
+        <span class="dbb-progress__pct dbb-mono">{{ progressPercent }}%</span>
+        <span v-if="etaText" class="dbb-progress__eta">{{ etaText }}</span>
         <span class="dbb-progress__time">{{ progress.time || "" }}</span>
       </div>
       <el-progress
@@ -585,12 +807,31 @@ onBeforeUnmount(() => {
 
     <!-- 备份历史表 -->
     <section class="dbb-panel dbb-table-card">
-      <div v-if="!history.length && !loading" class="dbb-table-empty">
-        <ReEmpty description="暂无备份历史，点击「立即备份」生成一次逻辑备份" :image-size="80" />
+      <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
+      <div v-if="history.length" class="dbb-toolbar">
+        <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small">
+          <el-option label="全部状态" value="all" />
+          <el-option label="仅成功" value="success" />
+          <el-option label="仅失败" value="failure" />
+        </el-select>
+        <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small">
+          <el-option label="最新优先" value="timeDesc" />
+          <el-option label="最久优先" value="timeAsc" />
+          <el-option label="耗时最长" value="costDesc" />
+        </el-select>
+        <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
+        <span class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+        <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
+      </div>
+      <div v-if="!filteredHistory.length && !loading" class="dbb-table-empty">
+        <ReEmpty
+          :description="history.length ? '没有符合筛选条件的备份记录' : '暂无备份历史，点击「立即备份」生成一次逻辑备份'"
+          :image-size="80"
+        />
       </div>
       <ReTable
         v-else
-        :data="history"
+        :data="filteredHistory"
         :loading="loading"
         :columns="[
           { prop: 'success', label: '状态', width: 90, slot: 'success' },
@@ -601,7 +842,7 @@ onBeforeUnmount(() => {
           { prop: 'durationMillis', label: '耗时', width: 110, slot: 'duration' },
           { prop: 'startTime', label: '开始时间', width: 170, slot: 'startTime' },
           { prop: 'errorMessage', label: '错误', minWidth: 160, slot: 'error' },
-          { prop: 'actions', label: '操作', width: 190, slot: 'actions' },
+          { prop: 'actions', label: '操作', width: 230, slot: 'actions' },
         ]"
         size="default"
         :border="false"
@@ -615,7 +856,11 @@ onBeforeUnmount(() => {
           </el-tag>
         </template>
         <template #col-backupPath="{ row }">
-          <span class="dbb-mono dbb-path" :title="row.backupPath">{{ relTarget(row) }}</span>
+          <span
+            class="dbb-mono dbb-path"
+            :title="`${row.backupPath || ""}（点击复制完整路径）`"
+            @click="copyRowPath(row)"
+          >{{ relTarget(row) }}</span>
         </template>
         <template #col-size="{ row }">
           <span>{{ formatBytes(row.totalSizeBytes) }}</span>
@@ -624,7 +869,10 @@ onBeforeUnmount(() => {
           <span>{{ durationText(row.durationMillis) }}</span>
         </template>
         <template #col-startTime="{ row }">
-          <span class="dbb-mono">{{ row.startTime ? formatDateTime(row.startTime) : "—" }}</span>
+          <div class="dbb-time">
+            <span class="dbb-mono">{{ row.startTime ? formatDateTime(row.startTime) : "—" }}</span>
+            <span v-if="relativeTime(row.startTime)" class="dbb-time__rel">{{ relativeTime(row.startTime) }}</span>
+          </div>
         </template>
         <template #col-error="{ row }">
           <span v-if="row.errorMessage" class="dbb-error dbb-error--cell" :title="row.errorMessage">{{ row.errorMessage }}</span>
@@ -635,6 +883,16 @@ onBeforeUnmount(() => {
             <ReButton icon="Document" layout="square" title="校验产物（SHA-256）" class="dbb-op" @click="verifyRow(row)" />
             <ReButton icon="Search" layout="square" title="恢复预检" class="dbb-op" @click="openPreflight(row)" />
             <ReButton icon="RefreshLeft" layout="square" title="恢复" class="dbb-op" @click="openRestore(row)" />
+            <ReButton
+              v-if="!isSuccess(row)"
+              icon="RefreshRight"
+              layout="square"
+              type="primary"
+              title="重试备份（重新发起一次备份任务）"
+              class="dbb-op"
+              :disabled="!config.enabled || running"
+              @click="startBackup"
+            />
             <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" class="dbb-op" @click="removeRow(row)" />
           </div>
         </template>
@@ -642,7 +900,7 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- 恢复弹窗：危险操作，必须勾选风险确认（confirm=true） -->
-    <ReDialog v-model="restoreVisible" title="恢复数据库" width="560px" :close-on-click-modal="false">
+    <ReDialog v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
@@ -667,12 +925,14 @@ onBeforeUnmount(() => {
           </label>
         </div>
         <el-alert
-          type="warning"
+          :type="restoreExtremeRisk ? 'error' : 'warning'"
           :closable="false"
           show-icon
-          title="恢复会向目标库写入数据，可能覆盖现有表结构；请确认脚本来源可信。"
+          :title="restoreExtremeRisk
+            ? '高危组合：DROP 重建 + 跳过空库检查将清空目标库后按脚本重建，目标库现有数据会全部丢失！'
+            : '恢复会向目标库写入数据，可能覆盖现有表结构；请确认脚本来源可信。'"
         />
-        <label class="dbb-risk">
+        <label class="dbb-risk" :class="{ 'dbb-risk--hot': restoreExtremeRisk }">
           <el-checkbox v-model="restoreForm.confirmAck">我已知晓上述风险，确认执行恢复</el-checkbox>
         </label>
       </div>
@@ -683,7 +943,7 @@ onBeforeUnmount(() => {
     </ReDialog>
 
     <!-- 预检弹窗：只读预检 / 试运行，不写库 -->
-    <ReDialog v-model="preflightVisible" title="恢复预检" width="560px" :close-on-click-modal="false">
+    <ReDialog v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
@@ -721,7 +981,48 @@ onBeforeUnmount(() => {
       </div>
       <template #footer>
         <ReButton @click="preflightVisible = false">关闭</ReButton>
+        <ReButton v-if="preflightResult?.success" icon="Position" @click="carryToRestore">带入恢复</ReButton>
         <ReButton type="primary" :loading="preflighting" @click="submitPreflight">开始预检</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 校验结果弹窗：核对数 / 错误 / 警告面板化，便于追查 -->
+    <ReDialog v-model="verifyVisible" title="产物校验结果" width="min(520px, 92vw)">
+      <div class="dbb-verify">
+        <p class="dbb-muted dbb-verify__target">目标：{{ verifyTarget }}</p>
+        <template v-if="verifyResult">
+          <div class="dbb-verify__head">
+            <el-tag size="small" :type="verifyResult.success ? 'success' : 'danger'" effect="plain">
+              {{ verifyResult.success ? "校验通过" : "校验未通过" }}
+            </el-tag>
+            <span class="dbb-muted">核对 {{ verifyResult.filesChecked ?? 0 }} 个文件</span>
+          </div>
+          <div v-if="verifyResult.errors?.length" class="dbb-verify__sec">
+            <p class="dbb-verify__cap">错误（{{ verifyResult.errors.length }}）</p>
+            <ul class="dbb-checks">
+              <li v-for="(e, i) in verifyResult.errors" :key="`e${i}`" class="dbb-checks__item">
+                <el-tag size="small" effect="plain" type="danger">错误</el-tag>
+                <span class="dbb-checks__msg">{{ e }}</span>
+              </li>
+            </ul>
+          </div>
+          <div v-if="verifyResult.warnings?.length" class="dbb-verify__sec">
+            <p class="dbb-verify__cap">警告（{{ verifyResult.warnings.length }}）</p>
+            <ul class="dbb-checks">
+              <li v-for="(w, i) in verifyResult.warnings" :key="`w${i}`}" class="dbb-checks__item">
+                <el-tag size="small" effect="plain" type="warning">警告</el-tag>
+                <span class="dbb-checks__msg">{{ w }}</span>
+              </li>
+            </ul>
+          </div>
+          <p v-if="verifyResult.success && !verifyResult.warnings?.length" class="dbb-muted">
+            全部产物与 manifest 清单一致（字节数与 SHA-256），无警告。
+          </p>
+        </template>
+        <p v-else class="dbb-muted">正在校验…</p>
+      </div>
+      <template #footer>
+        <ReButton @click="verifyVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
   </div>

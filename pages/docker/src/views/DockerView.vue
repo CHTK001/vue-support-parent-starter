@@ -167,12 +167,14 @@ const selectedIds = ref<string[]>([]);
 /** 已选容器（按列表顺序） */
 const selectedContainers = computed(() => containers.value.filter((c) => selectedIds.value.includes(c.id)));
 
-/** 全选 / 取消全选（在已过滤的列表中） */
+/** 全选 / 取消全选（只作用于当前过滤列表；交集判定，避免与选择集长度比较被筛选干扰） */
 function toggleSelectAll(): void {
-  if (selectedIds.value.length === filteredContainers.value.length) {
-    selectedIds.value = [];
+  const ids = filteredContainers.value.map((c) => c.id);
+  if (allVisibleSelected.value) {
+    const visible = new Set(ids);
+    selectedIds.value = selectedIds.value.filter((id) => !visible.has(id));
   } else {
-    selectedIds.value = filteredContainers.value.map((c) => c.id);
+    selectedIds.value = Array.from(new Set([...selectedIds.value, ...ids]));
   }
 }
 
@@ -204,6 +206,12 @@ const filteredContainers = computed(() => {
     if (!kw) return true;
     return [c.name, c.image, c.status, c.ports, c.id].some((v) => String(v ?? "").toLowerCase().includes(kw));
   });
+});
+
+/** 当前过滤列表是否已全部选中（「取消全选」按钮的判定依据） */
+const allVisibleSelected = computed(() => {
+  const ids = filteredContainers.value.map((c) => c.id);
+  return ids.length > 0 && ids.every((id) => selectedIds.value.includes(id));
 });
 
 /** 主机能力探测 */
@@ -363,10 +371,22 @@ async function menuAction(action: "start" | "stop" | "restart" | "pause" | "unpa
   }
 }
 
-/** 复制文本 */
+/** 复制文本（非安全上下文兜底：隐藏 textarea + execCommand） */
 async function copyText(text: string, tip: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (!ok) throw new Error("execCommand 复制失败");
+    }
     message.success(`${tip}已复制`);
   } catch {
     message.error("复制失败");
@@ -418,11 +438,15 @@ async function batchAction(action: "start" | "stop" | "restart" | "remove"): Pro
   }
   batchRunning.value = true;
   batchProgress.value = { done: 0, total: ids.length, label };
+  let processed = 0;
   let failed = 0;
   try {
-    for (const c of containers.value) {
-      if (!ids.includes(c.id) || !hostId.value) continue;
+    // 按选中 id 逐个执行：即使清单里已找不到某容器（列表刷新滞后）也计入进度与失败数，
+    // 保证进度条一定走到 total、成功计数不虚高
+    for (const id of ids) {
+      const c = containers.value.find((x) => x.id === id);
       try {
+        if (!c || !hostId.value) throw new Error("容器不存在或未选择主机");
         if (action === "remove") {
           await removeContainer(hostId.value, c.id, true);
         } else {
@@ -431,15 +455,16 @@ async function batchAction(action: "start" | "stop" | "restart" | "remove"): Pro
       } catch {
         failed++;
       }
-      batchProgress.value = { ...batchProgress.value, done: batchProgress.value.done + 1 };
+      processed++;
+      batchProgress.value = { ...batchProgress.value, done: processed };
     }
   } finally {
     batchRunning.value = false;
   }
   if (failed) {
-    message.warning(`${label}完成：成功 ${ids.length - failed} 个，失败 ${failed} 个`);
+    message.warning(`${label}完成：成功 ${processed - failed} 个，失败 ${failed} 个`);
   } else {
-    message.success(`${label}成功：共 ${ids.length} 个`);
+    message.success(`${label}成功：共 ${processed} 个`);
   }
   selectedIds.value = [];
   await loadContainers();
@@ -754,10 +779,10 @@ onBeforeUnmount(() => {
             <ReButton layout="square" link icon="Refresh" tip="刷新容器列表" :loading="containersLoading" @click="loadContainers" />
           </div>
 
-          <!-- 批量操作：已选容器时显示（dk-batch 靠 .on 类从底部浮出） -->
-          <div v-if="selectedIds.length" class="dk-batch on">
+          <!-- 批量操作：列表非空即显示，保证「全选」从零选中态可达（dk-batch 靠 .on 类从底部浮出） -->
+          <div v-if="filteredContainers.length || selectedIds.length" class="dk-batch on">
             <button type="button" class="dk-batch__sel" :disabled="batchRunning" @click="toggleSelectAll">
-              {{ selectedIds.length === filteredContainers.length && filteredContainers.length ? "取消全选" : "全选" }}
+              {{ allVisibleSelected ? "取消全选" : "全选" }}
             </button>
             <span v-if="batchRunning" class="dk-batch__count">
               正在{{ batchProgress.label }} <b>{{ batchProgress.done }}</b> / {{ batchProgress.total }}…
@@ -1014,7 +1039,7 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <!-- 创建网络 -->
-    <div v-if="netCreateOpen" class="dk-mask" @click.self="netCreateOpen = false">
+    <div v-if="netCreateOpen" class="dk-mask" @click.self="!netCreateLoading && (netCreateOpen = false)">
       <div class="dk-modal" role="dialog" aria-modal="true">
         <div class="dk-modal-head">
           <ReIcon name="Share" :size="15" />
@@ -1063,7 +1088,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 创建卷 -->
-    <div v-if="volCreateOpen" class="dk-mask" @click.self="volCreateOpen = false">
+    <div v-if="volCreateOpen" class="dk-mask" @click.self="!volCreateLoading && (volCreateOpen = false)">
       <div class="dk-modal" role="dialog" aria-modal="true">
         <div class="dk-modal-head">
           <ReIcon name="Folder" :size="15" />

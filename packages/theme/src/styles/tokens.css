@@ -77,6 +77,8 @@
 
   /* 终端背景 */
   --terminal-bg: #0d1117;
+  /* 终端前景文字：深底浅字，明暗主题共用 */
+  --terminal-fg: #d7dae0;
 
   /* 告警错误色（用于错误提示框） */
   --status-error-bg: #fdecef;

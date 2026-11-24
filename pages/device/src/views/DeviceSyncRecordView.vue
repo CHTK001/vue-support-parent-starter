@@ -32,6 +32,7 @@
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
+        @click="onKpiClick(k.key)"
       />
     </section>
 
@@ -155,6 +156,9 @@
         </ReButton>
         <ReButton v-if="mode === 'outbox'" icon="Refresh" size="small" :show-text="true" :loading="batchRetrying"
           :disabled="batchRetrying" @click="onRetryFailedBatch">{{ batchButtonLabel }}</ReButton>
+        <ReButton icon="Download" size="small" :show-text="true" :disabled="!rows.length" @click="onExport">
+          导出
+        </ReButton>
         <ReButton icon="Search" size="small" type="primary" :show-text="true" @click="query">查询</ReButton>
         <ReButton icon="RefreshLeft" layout="square" size="small" tip="清空筛选" @click="resetFilters" />
       </div>

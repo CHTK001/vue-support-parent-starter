@@ -57,7 +57,11 @@ async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promis
   // 这里整份渲染，把 total 设为名单长度以复用 ReTable 分页/空态语义。
   const res = await listOnline({ username, ip });
   const arr = (res?.data ?? []) as OnlineUser[];
-  return { total: arr.length, data: arr as unknown as Record<string, unknown>[] };
+  // 名单按「在线会话」返回：同一用户可同时有多条（userId 不唯一），而 vxe 的
+  // keyField 需要行唯一键。这里补「userId+序号」合成键 _rowKey 供 row-key 使用，
+  // 消除 vxe「主键重复」告警；行数据本身不变，同一用户的多条会话照常展示。
+  const rows = arr.map((r, i) => ({ ...r, _rowKey: `${r.userId ?? r.username ?? "u"}-${i}` }));
+  return { total: rows.length, data: rows as unknown as Record<string, unknown>[] };
 }
 
 const tableRef = ref();
@@ -295,7 +299,7 @@ const columns: ReTableColumn[] = [
       :columns="columns"
       :pagination="true"
       :params="query"
-      row-key="userId"
+      row-key="_rowKey"
       v-model:page="query.page"
       v-model:page-size="query.pageSize"
     >
