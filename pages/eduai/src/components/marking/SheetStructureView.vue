@@ -23,7 +23,7 @@
       <span class="ss-dot ss-correct"></span>正确
       <span class="ss-dot ss-partial"></span>部分分
       <span class="ss-dot ss-wrong"></span>错误
-      <span class="ss-tip">点击卷面题号可定位右侧题目，点击表格行可定位卷面位置</span>
+      <span class="ss-tip">点击卷面题号可定位右侧题目，点击表格行可定位卷面位置；滚轮缩放、按住拖拽平移、双击复位</span>
     </div>
 
     <div class="ss-body">
@@ -36,6 +36,48 @@
             <span class="ss-muted">{{ mode === 'layout' ? '版面解析' : '原始试卷' }}</span>
           </div>
           <div class="ss-stage-actions">
+            <!-- 缩放 / 旋转：扫描件小字、歪斜、横放时核对卷面必然要用，滚轮与拖拽同源 -->
+            <div class="ss-zoombar">
+              <el-button
+                size="small"
+                circle
+                :icon="ZoomOut"
+                :disabled="zoom <= MIN_ZOOM"
+                title="缩小（滚轮亦可）"
+                @click="zoomBy(1 / 1.2)"
+              />
+              <span class="ss-zoom-value" title="点击复位缩放与旋转" @click="resetView">{{ zoomText }}</span>
+              <el-button
+                size="small"
+                circle
+                :icon="ZoomIn"
+                :disabled="zoom >= MAX_ZOOM"
+                title="放大（滚轮亦可）"
+                @click="zoomBy(1.2)"
+              />
+              <el-divider direction="vertical" />
+              <el-button
+                size="small"
+                circle
+                :icon="RefreshLeft"
+                title="逆时针旋转 90°"
+                @click="rotateBy(-90)"
+              />
+              <el-button
+                size="small"
+                circle
+                :icon="RefreshRight"
+                title="顺时针旋转 90°"
+                @click="rotateBy(90)"
+              />
+              <el-button
+                size="small"
+                circle
+                :icon="Crop"
+                title="适应窗口（重置缩放与旋转）"
+                @click="fitView"
+              />
+            </div>
             <el-switch
               v-model="showMarkers"
               size="small"
@@ -46,7 +88,17 @@
             <span class="ss-stage-page">第 {{ page }} / {{ pageCount || 1 }} 页</span>
           </div>
         </div>
-        <div class="ss-stage-viewport" ref="stageWrapRef">
+        <div
+          class="ss-stage-viewport"
+          ref="stageWrapRef"
+          :class="{
+            'ss-stage-viewport--zoomed': zoom > 1 || rot !== 0,
+            'ss-stage-viewport--panning': panning,
+          }"
+          @wheel.prevent="onWheel"
+          @pointerdown="onPanStart"
+          @click.capture="onClickCapture"
+        >
           <button
             v-if="pageCount > 1 && page > 1"
             class="ss-nav ss-nav--stage ss-nav--prev"
@@ -63,8 +115,8 @@
           >
             <el-icon><ArrowRight /></el-icon>
           </button>
-          <div class="ss-stage">
-            <img v-if="imageUrl" ref="imageRef" :src="imageUrl" class="ss-image" alt="答卷" />
+          <div class="ss-stage" :style="stageStyle" @dblclick="resetView">
+            <img v-if="imageUrl" ref="imageRef" :src="imageUrl" class="ss-image" alt="答卷" draggable="false" />
             <div v-if="imageUrl && showMarkers" class="ss-overlay">
               <div
                 v-for="(b, i) in currentLayout"
@@ -340,7 +392,7 @@ import ReInput from "@repo/ui/re-input";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTag from "@repo/ui/re-tag";
 import ReDialog from "@repo/ui/re-dialog";
-import { EditPen, Loading } from '@element-plus/icons-vue';
+import { Crop, EditPen, Loading, RefreshLeft, RefreshRight, ZoomIn, ZoomOut } from '@element-plus/icons-vue';
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 
 const props = defineProps<{
@@ -398,6 +450,170 @@ let imageLoadedKey = '';
 /** 正在加载的卷面图标识：同一张图不重复发请求 */
 let imagePendingKey = '';
 
+/* ==================== 卷面图查看：缩放 / 平移 / 旋转 ==================== */
+
+/**
+ * 扫描件小字、歪斜、横放时，老师必须能放大局部核对。
+ *
+ * <p>缩放用 {@code transform: scale} 画在卷面容器上（版面框与题号锚点同为该容器的子元素，
+ * 一起缩放，归一化坐标不受影响）；平移用 translate 而不是滚动条——transform 不会撑开
+ * 布局，靠滚动条会与实际可视区域脱节，拖拽平移才始终「拖哪看哪」。</p>
+ */
+const zoom = ref(1);
+const rot = ref(0);
+const tx = ref(0);
+const ty = ref(0);
+const panning = ref(false);
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 6;
+const stageWrapRef = ref<HTMLElement | null>(null);
+const imageRef = ref<HTMLImageElement | null>(null);
+
+/** transform 顺序固定为 translate → scale → rotate，锚点公式据此推导 */
+const stageStyle = computed(() => ({
+  transform: `translate3d(${tx.value}px, ${ty.value}px, 0) scale(${zoom.value}) rotate(${rot.value}deg)`,
+}));
+const zoomText = computed(() => `${Math.round(zoom.value * 100)}%`);
+
+/** 平移边界：卷面中心最多推到视口边缘，避免整张图被拖丢 */
+const clampPan = () => {
+  const wrap = stageWrapRef.value;
+  const stage = imageRef.value?.parentElement as HTMLElement | null;
+  if (!wrap || !stage) return;
+  const maxX = Math.max(0, stage.clientWidth * zoom.value * 0.5);
+  const maxY = Math.max(0, stage.clientHeight * zoom.value * 0.5);
+  tx.value = Math.min(maxX, Math.max(-maxX, tx.value));
+  ty.value = Math.min(maxY, Math.max(-maxY, ty.value));
+};
+
+/**
+ * 以某个屏幕点（缺省为视口中心）为锚点缩放：锚点下的卷面内容保持不动。
+ *
+ * <p>推导：卷面视觉中心 C、锚点 P，缩放前后满足 P = C' + (P - C)·k（k = 新/旧比例），
+ * 而 translate 直接平移视觉中心，故 {@code tx += (P.x - C.x)·(1 - k)}。</p>
+ */
+const applyZoom = (next: number, anchorX?: number, anchorY?: number) => {
+  const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+  const stage = imageRef.value;
+  if (!stage || z === zoom.value) {
+    zoom.value = z;
+    return;
+  }
+  const rect = stage.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const px = anchorX ?? cx;
+  const py = anchorY ?? cy;
+  const k = z / zoom.value;
+  tx.value += (px - cx) * (1 - k);
+  ty.value += (py - cy) * (1 - k);
+  zoom.value = z;
+  clampPan();
+};
+
+const zoomBy = (factor: number) => applyZoom(zoom.value * factor);
+
+const onWheel = (e: WheelEvent) => {
+  if (!imageUrl.value || Math.abs(e.deltaY) < 1) return;
+  applyZoom(zoom.value * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
+};
+
+/** 旋转 90°：转到横放/摆正的页面后自动适应窗口，否则内容会甩出可视区 */
+const rotateBy = (deg: number) => {
+  rot.value = (rot.value + deg + 360) % 360;
+  tx.value = 0;
+  ty.value = 0;
+  void nextTick(() => fitToViewport());
+};
+
+/** 按当前旋转角把卷面缩到刚好放进视口（不放大，避免糊图） */
+const fitToViewport = () => {
+  const wrap = stageWrapRef.value;
+  const img = imageRef.value;
+  if (!wrap || !img) return;
+  const w0 = img.clientWidth;
+  const h0 = img.clientHeight;
+  if (!w0 || !h0) return;
+  const swap = Math.abs(rot.value) % 180 === 90;
+  const w = swap ? h0 : w0;
+  const h = swap ? w0 : h0;
+  const availW = Math.max(160, wrap.clientWidth - 24);
+  const availH = Math.max(160, wrap.clientHeight - 24);
+  zoom.value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(availW / w, availH / h)));
+  tx.value = 0;
+  ty.value = 0;
+};
+
+/** 复位：回到「按宽度铺满」的初始视图 */
+const resetView = () => {
+  zoom.value = 1;
+  rot.value = 0;
+  tx.value = 0;
+  ty.value = 0;
+};
+
+/** 适应窗口：摆正后缩到整页可见 */
+const fitView = () => {
+  rot.value = 0;
+  tx.value = 0;
+  ty.value = 0;
+  void nextTick(() => fitToViewport());
+};
+
+/* ---- 拖拽平移（pointer 事件挂在 window 上，拖出视口也不断线） ---- */
+let panStartX = 0;
+let panStartY = 0;
+let panStartTx = 0;
+let panStartTy = 0;
+let panMoved = false;
+let suppressClickUntil = 0;
+
+const onPanStart = (e: PointerEvent) => {
+  if (e.button !== 0 || !imageUrl.value) return;
+  // 翻页按钮在视口内但不在卷面上，别把它们当拖拽起点
+  if ((e.target as HTMLElement | null)?.closest('.ss-nav')) return;
+  panning.value = true;
+  panMoved = false;
+  panStartX = e.clientX;
+  panStartY = e.clientY;
+  panStartTx = tx.value;
+  panStartTy = ty.value;
+  window.addEventListener('pointermove', onPanMove);
+  window.addEventListener('pointerup', onPanEnd);
+  window.addEventListener('pointercancel', onPanEnd);
+};
+
+const onPanMove = (e: PointerEvent) => {
+  const dx = e.clientX - panStartX;
+  const dy = e.clientY - panStartY;
+  // 4px 以内视为点击：卷面题号锚点本身是可点选的，不能一碰就被判成拖拽
+  if (!panMoved && Math.abs(dx) + Math.abs(dy) < 4) return;
+  panMoved = true;
+  tx.value = panStartTx + dx;
+  ty.value = panStartTy + dy;
+  clampPan();
+};
+
+const onPanEnd = () => {
+  panning.value = false;
+  window.removeEventListener('pointermove', onPanMove);
+  window.removeEventListener('pointerup', onPanEnd);
+  window.removeEventListener('pointercancel', onPanEnd);
+  if (panMoved) {
+    // 吞掉拖拽末尾那一次 click，否则会顺带选中拖拽起点下的题号
+    suppressClickUntil = Date.now() + 120;
+    panMoved = false;
+  }
+};
+
+const onClickCapture = (e: MouseEvent) => {
+  if (Date.now() < suppressClickUntil) {
+    suppressClickUntil = 0;
+    e.stopPropagation();
+    e.preventDefault();
+  }
+};
+
 const pageCount = computed(() => Number(structure.value?.pageCount || 0));
 const currentPage = computed(() => (structure.value?.pages || [])[page.value - 1] || { layout: [], blocks: [] });
 const currentLayout = computed(() => currentPage.value.layout || []);
@@ -440,6 +656,24 @@ const isEditableTarget = (e: KeyboardEvent) => {
 
 const onKeydown = (e: KeyboardEvent) => {
   if (isEditableTarget(e)) return;
+  // 缩放快捷键：+ / - 缩放、0 复位（与滚轮同源；焦点在输入框时不抢键）
+  if (!e.altKey && !e.ctrlKey && !e.shiftKey && imageUrl.value) {
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      zoomBy(1.2);
+      return;
+    }
+    if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      zoomBy(1 / 1.2);
+      return;
+    }
+    if (e.key === '0') {
+      e.preventDefault();
+      resetView();
+      return;
+    }
+  }
   // Alt+方向键：上下切换题目行
   if (e.altKey && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault();
@@ -930,6 +1164,8 @@ const load = async (taskId: string, external: Promise<Record<string, any>> | nul
   activeLayout.value = -1;
   page.value = 1;
   selectionTick.value = 0;
+  // 换任务回到初始视图：上一份卷的缩放/旋转对这份卷没有意义
+  resetView();
   if (!taskId) return;
   structureLoading.value = true;
   // 卷面图是本页最慢的一步（实测经网关 5 秒以上，结构化数据只要 1~2 秒）。
@@ -987,6 +1223,10 @@ watch(
 
 watch(page, async (p) => {
   activeLayout.value = -1;
+  // 每页方向可能不同（有一页横放），翻页时把旋转与平移归零，缩放保留
+  rot.value = 0;
+  tx.value = 0;
+  ty.value = 0;
   if (props.taskId) await loadImage(props.taskId, p);
 });
 
@@ -1194,6 +1434,25 @@ defineExpose({ save, saveIfDirty, hasDirty: () => dirty.value });
 .ss-stage-actions .el-switch {
   --el-switch-on-color: var(--el-color-primary);
 }
+/* 缩放/旋转工具条：图标按钮 + 百分比读数，读数点击即复位 */
+.ss-zoombar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ss-zoombar :deep(.el-divider--vertical) {
+  margin: 0 2px;
+  height: 1em;
+}
+.ss-zoom-value {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  user-select: none;
+}
 .ss-stage-page {
   font-size: 12px;
   color: var(--el-text-color-secondary);
@@ -1208,6 +1467,7 @@ defineExpose({ save, saveIfDirty, hasDirty: () => dirty.value });
   justify-content: center;
   align-items: flex-start;
   padding: 12px;
+  cursor: grab;
   background:
     linear-gradient(45deg, var(--el-fill-color-lighter) 25%, transparent 25%),
     linear-gradient(-45deg, var(--el-fill-color-lighter) 25%, transparent 25%),
@@ -1217,11 +1477,20 @@ defineExpose({ save, saveIfDirty, hasDirty: () => dirty.value });
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
   background-color: var(--el-fill-color-blank);
 }
+/* 放大/旋转后关掉滚动条：transform 不撑开布局，滚动条只会与实际可视区脱节，改由拖拽平移 */
+.ss-stage-viewport--zoomed {
+  overflow: hidden;
+}
+.ss-stage-viewport--panning {
+  cursor: grabbing;
+}
 .ss-stage {
   position: relative;
   display: inline-block;
   max-width: 100%;
   align-self: flex-start;
+  transform-origin: center center;
+  will-change: transform;
   box-shadow: 0 8px 24px -15px rgba(0, 0, 0, 0.35);
 }
 .ss-image {

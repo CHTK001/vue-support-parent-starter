@@ -5,7 +5,7 @@
  * 阅卷系统的共享上传入口（老师端「阅卷」页与管理端阅卷页共用）：
  * - 独立弹窗（此前老师端是行内裸 <input type="file">，不能拖拽、样式破坏布局）；
  * - 支持拖拽图片入弹窗与点击选择两种方式；
- * - 自有卷（按题号取准确分值）/ 任意卷（手动给总分）两种模式。
+ * - 自有卷（按题号取准确分值）/ 任意卷（无题库，按「每题满分」判分）两种模式。
  *
  * 事件：
  *   start  { mode, paperId, studentId, maxScore, files }
@@ -45,7 +45,8 @@ const form = ref({
   mode: 'SELF' as 'SELF' | 'ANY',
   paperId: null as number | null,
   studentId: '',
-  maxScore: 100,
+  // 任意卷「每题满分」（后端 scan 的 maxScore 口径），不是整卷总分
+  maxScore: 10,
 });
 const files = ref<File[]>([]);
 const dragging = ref(false);
@@ -67,7 +68,7 @@ const canStart = computed(
 );
 
 function reset(): void {
-  form.value = { mode: 'SELF', paperId: null, studentId: '', maxScore: 100 };
+  form.value = { mode: 'SELF', paperId: null, studentId: '', maxScore: 10 };
   files.value = [];
   dragging.value = false;
 }
@@ -161,14 +162,14 @@ function start(): void {
           />
         </el-select>
       </el-form-item>
-      <el-form-item v-else label="试卷总分" required>
+      <el-form-item v-else label="每题满分" required>
         <el-input-number
           v-model="form.maxScore"
           :min="1"
-          :max="1000"
+          :max="100"
           controls-position="right"
         />
-        <span class="mu-hint">任意卷无题号记录，手动给整卷总分</span>
+        <span class="mu-hint">任意卷无题号记录，按<b>每题</b>满分判分（整卷总分 = 题数 × 每题满分）</span>
       </el-form-item>
       <el-form-item label="学生">
         <el-select

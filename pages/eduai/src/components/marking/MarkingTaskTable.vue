@@ -22,8 +22,8 @@ const props = withDefaults(
     tasks: TeacherMarkingTask[];
     /** 试卷列表（SELF 卷按 paperId 反查名称） */
     papers: Paper[];
-    /** 任务号 → 总分快照 */
-    scores: Record<string, { ai: number; final: number }>;
+    /** 任务号 → 总分快照（failed = 判分失败题数，决定列表层是否给「重判失败题」入口） */
+    scores: Record<string, { ai: number; final: number; failed?: number }>;
     loading?: boolean;
     /** 是否显示多选框（批量完成/撤销用） */
     selectable?: boolean;
@@ -49,6 +49,8 @@ const emit = defineEmits<{
   (e: 'paper-template', task: TeacherMarkingTask): void;
   /** 多选变化（批量操作用；未勾选时传空数组） */
   (e: 'selection-change', rows: TeacherMarkingTask[]): void;
+  /** 重判该任务的 AI 判分失败题（只重跑失败行，已批改/已确认的题不动） */
+  (e: 'regrade', task: TeacherMarkingTask): void;
   /** 远端加载后回传总数，父级卡片头部「N 份」由 ReTable 的 update:total 驱动 */
   (e: 'update:total', total: number): void;
 }>();
@@ -70,7 +72,7 @@ const columns: ReTableColumn[] = [
   { prop: 'taskFinalScore', label: '老师总分', width: 90, slot: 'finalScore' },
   { prop: 'teacherFinished', label: '完成', width: 90, slot: 'teacherFinished' },
   { prop: 'markingTaskStartTime', label: '创建时间', minWidth: 150 },
-  { prop: 'taskActions', label: '操作', width: 114, slot: 'actions' },
+  { prop: 'taskActions', label: '操作', width: 150, slot: 'actions' },
 ];
 
 const modeLabel = (task: TeacherMarkingTask) =>
@@ -118,6 +120,9 @@ const studentName = (task: TeacherMarkingTask): string => {
 
 const scoreOf = (task: TeacherMarkingTask) =>
   task.markingTaskTaskId ? props.scores[task.markingTaskTaskId] ?? null : null;
+
+/** AI 判分失败题数：列表层据此给出「重判失败题」入口（0 = 无可重判的失败行） */
+const failedOf = (task: TeacherMarkingTask) => Number(scoreOf(task)?.failed ?? 0);
 
 /* ==================== 试卷列 popover 预览 ==================== */
 
@@ -295,6 +300,15 @@ const clearPreview = () => {
           icon="Download"
           tip="下载试卷"
           @click.stop="emit('paper', row as TeacherMarkingTask)"
+        />
+        <!-- 判分失败题的入口放在列表层：老师看到「失败」不必先进详情再找按钮 -->
+        <ReButton
+          v-if="failedOf(row as TeacherMarkingTask) > 0"
+          layout="square"
+          type="warning"
+          icon="RefreshRight"
+          :tip="`重判失败题（${failedOf(row as TeacherMarkingTask)} 题）`"
+          @click.stop="emit('regrade', row as TeacherMarkingTask)"
         />
       </span>
     </template>

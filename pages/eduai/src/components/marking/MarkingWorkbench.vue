@@ -65,7 +65,7 @@ const taskId = ref('');
 const tasks = ref<TeacherMarkingTask[]>([]);
 const totalCount = ref(0);
 const paperOptions = ref<Paper[]>([]);
-const scores = ref<Record<string, { ai: number; final: number; finished: boolean }>>({});
+const scores = ref<Record<string, { ai: number; final: number; failed: number; finished: boolean }>>({});
 
 /** 记录列表 / 分布图里的试卷名：SELF 卷按 paperId 反查，ANY 卷标「任意卷」，未关联标 — */
 const paperNameOf = (row?: TeacherMarkingTask | null) => {
@@ -80,11 +80,14 @@ const paperNameOf = (row?: TeacherMarkingTask | null) => {
 const scoreOfResult = (res: MarkingResultVO | null | undefined) => {
   let ai = 0;
   let final = 0;
+  let failed = 0;
   for (const r of res?.results ?? []) {
     ai += Number(r.score ?? 0);
     final += Number(r.teacherScore ?? r.score ?? 0);
+    // status=3：AI 判分失败（得分未知）。列表层据此决定是否给「重判失败题」入口
+    if (Number(r.status) === 3) failed += 1;
   }
-  return { ai, final, finished: !!res?.finished };
+  return { ai, final, failed, finished: !!res?.finished };
 };
 
 /** 拉取单任务结果并回填总分快照；返回结果供调用方判断终态 */
@@ -142,7 +145,11 @@ const fetchMarkingPage = async (pageNo: number, pageSizeNo: number): Promise<Pag
   }
   void Promise.all(
     rows
-      .filter((t) => Number(t.markingTaskStatus) === 2 && t.markingTaskTaskId && !scores.value[t.markingTaskTaskId])
+      // 已完成(2)补齐总分；失败(3)也要补——列表层「重判失败题」入口靠结果里的失败题数决定
+      .filter((t) => {
+        const st = Number(t.markingTaskStatus);
+        return (st === 2 || st === 3) && t.markingTaskTaskId && !scores.value[t.markingTaskTaskId];
+      })
       .map((t) => fillScore(t.markingTaskTaskId)),
   );
   tasks.value = rows;
@@ -362,6 +369,30 @@ const onView = (row: TeacherMarkingTask) => {
     return;
   }
   openDetailWindow(target);
+};
+
+/**
+ * 列表行「重判失败题」：只重跑该任务的 AI 判分失败行（已批改 / 已确认的题不动）。
+ *
+ * <p>此前该入口只在详情页结果面板，老师从列表看到「失败」必须先进详情。
+ * 发起后清掉该任务的总分快照，刷新列表时按新结果重新补齐。</p>
+ */
+const onRegrade = async (row: TeacherMarkingTask) => {
+  const id = (row.markingTaskTaskId ?? '').trim();
+  if (!id) {
+    message.warning('该任务没有任务号，无法发起重判');
+    return;
+  }
+  try {
+    await eduaiApi.regradeFailed(id);
+    message.success('已发起重判，正在重新判分失败的题目');
+    const next = { ...scores.value };
+    delete next[id];
+    scores.value = next;
+    void markingTaskTableRef.value?.reload();
+  } catch (e) {
+    failToast('重判发起失败', e);
+  }
 };
 
 /** 内置卷（自有卷）点击试卷名 → 直接打开试卷模板（组卷页，与试卷列表「组卷」同入口） */
@@ -939,6 +970,7 @@ onUnmounted(() => {
         @view="onView"
         @paper="onDownloadPaper"
         @paper-template="onOpenPaperTemplate"
+        @regrade="onRegrade"
         @selection-change="onSelectionChange"
       />
     </el-card>
