@@ -3219,7 +3219,7 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   border-color: var(--border-default, var(--el-border-color-lighter));
 }
 .ctx-tag-active {
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   background: var(--color-primary);
   border-color: var(--color-primary);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--color-primary) 32%, transparent);
@@ -3542,7 +3542,7 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--color-primary), #6d28d9);
+  background: var(--brand-gradient);
   transition: opacity 0.18s ease;
 }
 /* 未启用：色带降为灰阶，一眼区分「停用」，不必再去找开关 */
@@ -3578,9 +3578,9 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 }
 .mc:hover .mc-check { background: var(--el-fill-color-dark); }
 .mc.is-selected .mc-check {
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   background: var(--color-primary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, var(--el-color-white, #ffffff));
 }
 .mc.is-selected .mc-check:hover {
   background: color-mix(in srgb, var(--color-primary) 88%, var(--color-surface));
@@ -3601,10 +3601,10 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
 .mc-check :deep(.el-checkbox__inner::after) { transition: none; }
 .mc-check :deep(.el-checkbox.is-checked .el-checkbox__inner) {
   background-color: transparent;
-  border-color: #fff;
+  border-color: var(--el-color-white, #ffffff);
 }
 .mc-check :deep(.el-checkbox.is-checked .el-checkbox__inner::after) {
-  border-color: #fff;
+  border-color: var(--el-color-white, #ffffff);
   transform: rotate(45deg) scale(1);
 }
 .mc-head { display: flex; align-items: flex-start; margin-bottom: 12px; }

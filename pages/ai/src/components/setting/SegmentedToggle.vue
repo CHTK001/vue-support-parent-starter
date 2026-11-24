@@ -51,6 +51,6 @@ const active = computed(() => props.modelValue)
 }
 .segmented-toggle__item.is-active {
   background: var(--el-color-primary, #409eff);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 </style>

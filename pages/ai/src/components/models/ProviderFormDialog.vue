@@ -2874,7 +2874,7 @@ const protocolOptions = [
   height: 620px;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  background: #fff;
+  background: var(--bg-container);
 }
 .pf-live-hint {
   margin: 0;
@@ -2934,14 +2934,14 @@ const protocolOptions = [
   filter: brightness(0) invert(1);
 }
 .pf-seg :deep(.el-segmented__item.is-selected) .pf-proto-icon .avatar-auto {
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   background: transparent !important;
 }
 /* 选中态的小标反过来：白底蓝字，压在主题色底上依然看得清 */
 .pf-seg :deep(.el-segmented__item.is-selected) .pf-proto-badge {
-  background: #fff;
+  background: var(--el-color-white, #ffffff);
   color: var(--el-color-primary);
-  border-color: #fff;
+  border-color: var(--el-color-white, #ffffff);
 }
 /* 端点变体切换：小药丸按钮排，选中用主色描边（与检测协议行的「已采用」同语言） */
 .pf-variant-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
@@ -2974,7 +2974,7 @@ const protocolOptions = [
 .pf-detect-row.is-bad { border-color: var(--el-color-danger-light-5); background: var(--el-color-danger-light-9); }
 .pf-detect-name { font-size: 13px; font-weight: 600; min-width: 128px; }
 .pf-detect-url { font-size: 11px; color: var(--el-text-color-secondary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-detect-state { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff; flex: none; }
+.pf-detect-state { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: var(--el-color-white, #ffffff); flex: none; }
 .pf-detect-row.is-ok .pf-detect-state { background: var(--el-color-success); }
 .pf-detect-row.is-na .pf-detect-state { background: var(--el-text-color-secondary); }
 .pf-detect-row.is-bad .pf-detect-state { background: var(--el-color-danger); }

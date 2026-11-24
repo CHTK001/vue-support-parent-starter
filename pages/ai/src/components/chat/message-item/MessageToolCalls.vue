@@ -508,7 +508,7 @@ const closeDialog = () => {
 }
 
 .tool-row__target--failed {
-  color: #f56c6c;
+  color: var(--el-color-danger);
   font-weight: 500;
 }
 

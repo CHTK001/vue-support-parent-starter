@@ -35,7 +35,7 @@
   --color-primary-disabled: var(--brand-200);
   --color-primary-hover: var(--brand-700);
   --color-primary-active: var(--brand-800);
-  --color-primary-text: #ffffff;
+  --color-primary-text: var(--el-color-white, #ffffff);
   --color-primary-text-disabled: var(--color-primary-text);
   /* 主色的「文字墨色」：压在 primary-50 / 12% 主色底 / 白底上的文字专用。
      与 --color-primary 分开是因为二者用途不同：
@@ -486,7 +486,7 @@ html.dark body::after {
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: color-mix(in srgb, var(--media-black) 40%, transparent);
   pointer-events: none;
 }
 html:not(.dark) body::after {
@@ -494,7 +494,7 @@ html:not(.dark) body::after {
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--media-white) 15%, transparent);
   pointer-events: none;
 }
 .flex.flex-col.h-full {
@@ -963,7 +963,7 @@ html.dark *::-webkit-scrollbar-thumb:hover {
    dark tooltip 的语义就是深底浅字，这里固定下来，不随主题文字色翻转。 */
 .el-tooltip__popper.is-dark {
   background: #0f172a;
-  color: #ffffff;
+  color: var(--el-color-white, #ffffff);
 }
 .el-tooltip__popper.is-dark .el-popper__arrow::before {
   background: #0f172a;

@@ -127,7 +127,7 @@ async function togglePause(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, #0f172a 34%, transparent);
+  background: var(--overlay-bg);
 }
 
 .gd {
@@ -291,7 +291,7 @@ async function togglePause(): Promise<void> {
 .gd-btn--primary {
   border-color: transparent;
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 
 .gd-btn--primary:disabled {

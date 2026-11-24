@@ -379,7 +379,7 @@ function stateOf(r: SpecRow): string {
   color: var(--text-secondary);
 }
 
-.sp-pill[data-s='on'] { background: rgba(22, 163, 74, 0.1); color: #15803d; }
+.sp-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
 .sp-pill[data-s='warn'] { background: rgba(245, 158, 11, 0.13); color: #b45309; }
 
 .sp-btn {
@@ -392,7 +392,7 @@ function stateOf(r: SpecRow): string {
   cursor: pointer;
 }
 
-.sp-btn--primary { background: var(--brand-600); color: #fff; }
+.sp-btn--primary { background: var(--brand-600); color: var(--el-color-white, #ffffff); }
 .sp-btn--ghost { background: var(--bg-container); border-color: var(--border-default); color: var(--text-secondary); }
 
 .sp-detail__grid {

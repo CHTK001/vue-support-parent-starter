@@ -3572,7 +3572,7 @@ onBeforeUnmount(() => {
 
 .fl-mode-btn.is-active {
   background: var(--rm-primary, var(--el-color-primary));
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 
 /* 加载骨架样式已下沉到 library-panel.css（与 ReidLibraryPage 共用同一份 shimmer） */

@@ -243,8 +243,8 @@ onMounted(loadModels);
 }
 
 html.dark .section-card {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--el-color-white, #ffffff) 4%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-white, #ffffff) 8%, transparent);
 }
 
 /* 模型列表加载失败提示 */

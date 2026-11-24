@@ -1311,11 +1311,11 @@ onMounted(async () => {
     padding: 2px 6px;
     /* 原值 4px → xs 档 */
     border-radius: var(--el-radius-xs, 4px);
-    color: #e83e8c;
+    color: var(--code-inline-fg);
 }
 
 .dark .markdown-doc :deep(:not(pre) > code) {
-    color: #ff7b72;
+    color: var(--code-inline-fg);
 }
 
 .markdown-doc :deep(p) {

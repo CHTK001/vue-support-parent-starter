@@ -52,7 +52,7 @@
 }
 
 .markdown-text h6 {
-  color: #6a737d;
+  color: var(--text-tertiary);
 }
 
 .dark .markdown-text h6 {
@@ -60,7 +60,7 @@
 }
 
 .markdown-text a {
-  color: #0366d6;
+  color: var(--u-primary);
   text-decoration: none;
 }
 
@@ -105,7 +105,7 @@
 .markdown-text ol > li:before {
   content: counter(item) ".";
   text-align: left;
-  color: #666;
+  color: var(--text-tertiary);
   min-width: 14px;
   display: inline-block;
   width: 2.5ch;
@@ -130,7 +130,7 @@ ol > *:not(li) {
   top: 0.7em;
   width: 5px;
   height: 5px;
-  background-color: #555;
+  background-color: var(--text-tertiary);
   border-radius: 50%;
 }
 
@@ -151,7 +151,7 @@ ol > *:not(li) {
 }
 
 .markdown-text code {
-  background-color: #f3f3f5;
+  background-color: var(--bg-fill);
   border-radius: 3px;
   padding: 0 0.4em;
   /* font-size: 0.9em; */
@@ -176,7 +176,7 @@ ol > *:not(li) {
 }
 
 .markdown-text blockquote {
-  border-left: 4px solid #dfe2e5;
+  border-left: 4px solid var(--border-default);
   margin: 1em 0 0;
   padding-left: 1em;
 }
@@ -246,7 +246,7 @@ ol > *:not(li) {
 
 .markdown-text hr {
   height: 0px;
-  border-top: 2px dotted #efefef;
+  border-top: 2px dotted var(--border-subtle);
   margin: 22px 0;
 }
 
@@ -338,7 +338,7 @@ ol > *:not(li) {
   justify-content: space-between;
   align-items: center;
   padding: 7px 12px;
-  color: #222;
+  color: var(--text-primary);
   font-size: 0.8em;
 
   border-bottom: 0;
@@ -374,12 +374,12 @@ ol > *:not(li) {
 }
 
 .copy-code-button:hover {
-  color: #333;
+  color: var(--text-primary);
 }
 
 .dark .copy-code-button:hover {
   color: oklch(90% 0.01 250); /* 悬停时变亮 */
-  background: rgba(255, 255, 255, 0.08); /* 柔和的悬停背景 */
+  background: color-mix(in srgb, var(--media-white) 8%, transparent); /* 柔和的悬停背景 */
 }
 
 .copy-code-button svg {

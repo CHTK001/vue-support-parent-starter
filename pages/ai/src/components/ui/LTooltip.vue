@@ -65,7 +65,7 @@ onUnmounted(() => {
 <style>
 .l-tooltip {
   --l-tooltip-bg: #0f172a;
-  --l-tooltip-text: #fff;
+  --l-tooltip-text: var(--el-color-white, #ffffff);
 }
 .l-tooltip[data-effect="light"] {
   --l-tooltip-bg: #fff;
@@ -82,7 +82,7 @@ onUnmounted(() => {
   max-width: 300px;
   word-break: break-word;
   white-space: pre-line;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 .l-tooltip__arrow {
   position: absolute;

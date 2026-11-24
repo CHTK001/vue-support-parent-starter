@@ -19,7 +19,7 @@
  * 用户偏好决定自己看不看；items 只改变顺序与集合。
  * 业务条件（天气是否启用、能力是否部署、计时器/大屏开关、汇率/台风等后台能力）由 `enabled` 表达。</p>
  */
-import type { Component } from "vue";
+import { defineAsyncComponent, type Component } from "vue";
 import type { AppConfig } from "@repo/config";
 import type { HeaderFlagKey } from "./headerKeys";
 
@@ -36,7 +36,12 @@ import ReBigscreen from "@repo/theme/koi/layouts/components/Header/components/Re
 import ReTimer from "@repo/theme/koi/layouts/components/Header/components/ReTimer.vue";
 import ReWeather from "@repo/theme/koi/layouts/components/Header/components/ReWeather.vue";
 import ReExchangeRate from "@repo/theme/koi/layouts/components/Header/components/ReExchangeRate.vue";
-import ReTyphoon from "@repo/theme/koi/layouts/components/Header/components/ReTyphoon.vue";
+// ReTyphoon 懒加载：它的 typhoonRing 工具静态依赖 @turf/turf（~3.4MB dev 传输）。
+// 顶栏条目注册表在启动图内，静态 import 会把 turf 拖进首屏；注册为异步组件后，
+// turf 只在台风条目真正渲染时才加载。
+const ReTyphoon = defineAsyncComponent(
+  () => import("@repo/theme/koi/layouts/components/Header/components/ReTyphoon.vue"),
+);
 import ReEnvBadge from "@repo/theme/koi/layouts/components/Header/components/ReEnvBadge.vue";
 import ReAlerts from "@repo/theme/koi/layouts/components/Header/components/ReAlerts.vue";
 import ReNoteEntry from "@repo/theme/koi/layouts/components/Header/components/ReNoteEntry.vue";

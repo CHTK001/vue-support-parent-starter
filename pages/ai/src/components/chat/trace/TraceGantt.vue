@@ -162,7 +162,7 @@ function truncate(text: string, max = 80): string {
 .gantt-lane-label {
   flex: 0 0 44px;
   text-align: right;
-  color: #6b7280;
+  color: var(--text-tertiary);
   line-height: 20px;
   user-select: none;
 }
@@ -173,7 +173,7 @@ function truncate(text: string, max = 80): string {
   flex: 1;
   min-width: 0;
   border-radius: 4px;
-  background: #f3f4f6;
+  background: var(--bg-fill);
   overflow: visible;
 }
 
@@ -191,7 +191,7 @@ function truncate(text: string, max = 80): string {
   top: 0;
   transform: translateX(-50%);
   font-variant-numeric: tabular-nums;
-  color: #9ca3af;
+  color: var(--text-tertiary);
   white-space: nowrap;
 }
 
@@ -202,7 +202,7 @@ function truncate(text: string, max = 80): string {
   height: 6px;
   margin-left: -3px;
   transform: translateY(-50%) rotate(45deg);
-  background: #9ca3af;
+  background: var(--text-tertiary);
 }
 
 .gantt-bar {
@@ -220,7 +220,7 @@ function truncate(text: string, max = 80): string {
   padding: 0 4px;
   font-size: 11px;
   line-height: 16px;
-  color: #111827;
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
@@ -239,7 +239,7 @@ function truncate(text: string, max = 80): string {
 /* 未闭合区间：只有起点，没有宽度 */
 .gantt-bar.is-open {
   width: 0 !important;
-  border-left: 2px dashed #9ca3af;
+  border-left: 2px dashed var(--text-tertiary);
   border-radius: 0;
   background: transparent;
 }
@@ -251,6 +251,6 @@ function truncate(text: string, max = 80): string {
 .gantt-lane-collapsed {
   padding: 0 6px;
   line-height: 22px;
-  color: #9ca3af;
+  color: var(--text-tertiary);
 }
 </style>

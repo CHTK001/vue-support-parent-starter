@@ -3152,7 +3152,7 @@ onMounted(loadFresh)
 .pc-alert-btn.is-primary {
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
 }
 .pc-alert-btn:disabled {
   opacity: 0.55;

@@ -15,7 +15,7 @@
  * 本模块顶层会向 @repo/theme 注册「koi → installKoi」安装器，
  * 由 @repo/app createApp 根据 getConfig().other.themeId 自动调用，应用无需手动传递。
  */
-import type { App } from "vue";
+import { defineAsyncComponent, type App } from "vue";
 import { registerThemeInstaller, registerThemeRoutes, registerThemeContext } from "@repo/theme";
 import { installKoi } from "./install";
 import type { AppContext } from "@repo/core";
@@ -24,7 +24,6 @@ import useGlobalStore from "@repo/pinia/modules/global";
 import { registerMenuResolver, registerStaticMenu, getStaticMenu } from "@repo/pinia";
 import KoiLayout from "./layouts/index.vue";
 import LoginView from "./views/login/index.vue";
-import HomeView from "./views/home/index.vue";
 import MineView from "./views/mine/index.vue";
 import Koi403Page from "./views/error/403.vue";
 import Koi404Page from "./views/error/404.vue";
@@ -61,7 +60,10 @@ registerThemeInstaller("koi", async (app: App, context: unknown) => {
 registerThemeRoutes("koi", {
   layout: KoiLayout,
   login: LoginView,
-  home: HomeView,
+  // home 懒加载：HomeView → HomeGridView 静态依赖 grid-layout-plus（~736KB dev 传输），
+  // 首屏（未登录时是登录页）用不到它；注册为异步组件后，grid-layout-plus 只在
+  // 真正进入 /home 时才加载，不再挤占启动窗口。
+  home: defineAsyncComponent(() => import("./views/home/index.vue")),
   mine: MineView,
   error: {
     forbidden: Koi403Page,

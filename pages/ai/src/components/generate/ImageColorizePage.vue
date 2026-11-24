@@ -541,7 +541,7 @@ const railItems = computed(() => RAIL.filter((t) => (t.visible ? t.visible() : t
   justify-content: center;
   gap: 12px;
   border-radius: var(--el-radius-md, 8px);
-  background: rgba(0, 0, 0, 0.55);
+  background: color-mix(in srgb, var(--media-black) 55%, transparent);
 }
 
 .cz-mask-text { font-size: 14px; color: var(--el-color-white, #fff); }
@@ -609,7 +609,7 @@ const railItems = computed(() => RAIL.filter((t) => (t.visible ? t.visible() : t
   color: var(--el-text-color-secondary);
   cursor: pointer;
   outline: none;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  box-shadow: var(--shadow-md);
   transition:
     color var(--el-transition-duration-fast, 0.2s) ease,
     border-color var(--el-transition-duration-fast, 0.2s) ease,

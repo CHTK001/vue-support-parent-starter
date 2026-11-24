@@ -110,7 +110,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   justify-content: center;
   border-radius: 8px;
   background: var(--brand-600);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -293,7 +293,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   background: var(--bg-container);
-  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--text-primary) 7%, transparent);
   padding: 12px 12px 8px;
 }
 
@@ -326,7 +326,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   border: 0;
   border-radius: 9px;
   background: var(--brand-600);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   font-size: 14px;
   cursor: pointer;
 }

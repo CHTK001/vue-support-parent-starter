@@ -248,7 +248,7 @@ const hasAny = computed(() => rows.value.length > 0);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, #0f172a 34%, transparent);
+  background: var(--overlay-bg);
 }
 
 .td-modal {

@@ -346,7 +346,7 @@ onUnmounted(() => {
   border: none;
   display: flex;
   pointer-events: auto;
-  background: #fff;
+  background: var(--bg-container, #fff);
 }
 
 /* 拖拽遮罩层：覆盖在 webview 上方，阻止 webview 截获鼠标事件 */

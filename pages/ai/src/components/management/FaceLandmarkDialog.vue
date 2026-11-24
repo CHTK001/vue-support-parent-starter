@@ -292,7 +292,7 @@ watch(
 }
 .flm-kp {
   fill: #ff7a1a;
-  stroke: #fff;
+  stroke: var(--media-white);
   stroke-width: 0.8;
 }
 .flm-box {

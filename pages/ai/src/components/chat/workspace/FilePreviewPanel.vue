@@ -986,9 +986,9 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
     user-select: none;
     text-align: right;
     padding-right: 0.75em;
-    color: #9ca3af;
+    color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
-    border-right: 1px solid #e5e7eb;
+    border-right: 1px solid var(--border-default);
     /* sticky 固定行号：横向滚动时钉在左侧 */
     position: sticky;
     left: 0;
@@ -998,8 +998,8 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
 }
 
 .dark .line-num {
-    color: #4b5563;
-    border-right-color: #374151;
+    color: var(--text-tertiary);
+    border-right-color: var(--border-default);
     background: var(--color-bg, #222);
 }
 
@@ -1021,6 +1021,9 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
       的 hover 底色一直没有生效。改用 --el-fill-color-light 后才真的能悬停变色。
    3. 两个按钮原本写了 outline: none 却没有任何替代焦点样式，键盘用户完全看不到焦点，
       本轮补 :focus-visible 主色光环。
+   4. 2026-11-24 补记：非 scoped 块里 .line-num / .dark .line-num 的行号沟槽色
+      （亮色 #9ca3af/#e5e7eb、暗色 #4b5563/#374151）属 UI 沟槽色而非语法高亮配色，
+      已令牌化为 --text-tertiary / --border-default；.hljs 相关规则仍保持 var 口径。
    ============================================================================ */
 .code-preview-container {
     overflow-y: auto;

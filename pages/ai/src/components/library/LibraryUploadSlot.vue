@@ -288,7 +288,7 @@ function onPaste(e: ClipboardEvent) {
   right: 4px;
   width: 24px;
   height: 24px;
-  color: #fff;
+  color: var(--text-inverse);
   background: color-mix(in srgb, var(--el-text-color-primary) 55%, transparent);
   opacity: 0;
   transition: opacity var(--el-transition-duration);
@@ -307,6 +307,6 @@ function onPaste(e: ClipboardEvent) {
   height: 24px;
   background: var(--rm-surface, var(--el-bg-color));
   color: var(--rm-text-secondary, var(--el-text-color-secondary));
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--media-black) 18%, transparent);
 }
 </style>

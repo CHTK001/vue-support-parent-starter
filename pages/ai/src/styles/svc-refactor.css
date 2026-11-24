@@ -28,10 +28,10 @@
      ⚠️ ink-3 刻意比 kb 的 #8494ad 深一档（#64748b）：kb 里它只做 12px 次要文字，
         在这张以数字为判断依据的表上必须过 WCAG AA 4.5:1。#64748b on #ffffff = 4.83:1。 */
   --svc-paper: #f6f8fd;
-  --svc-surface: #ffffff;
+  --svc-surface: var(--bg-container);
   --svc-surface-2: #fbfcfe;
   --svc-ink: #101828;      /* on --svc-surface = 16.9:1 */
-  --svc-ink-2: #475569;    /* on --svc-surface =  7.5:1 */
+  --svc-ink-2: var(--text-secondary);    /* on --svc-surface =  7.5:1 */
   --svc-ink-3: #64748b;    /* on --svc-surface =  4.8:1  ← AA */
   --svc-rule: #e6edf7;
   --svc-rule-strong: #d5e0ef;
@@ -101,7 +101,7 @@ html.dark .svc {
   --svc-accent-soft: color-mix(in srgb, var(--el-color-primary, #3b82f6) 16%, transparent);
   --svc-success: #4ade80; --svc-success-soft: #0f2b1d;
   --svc-warning: #fbbf24; --svc-warning-soft: #2b220a;
-  --svc-danger: #f87171;  --svc-danger-soft: #331212;
+  --svc-danger: var(--status-error);  --svc-danger-soft: #331212;
   --svc-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
   --svc-shadow-2: 0 10px 28px -14px rgba(0, 0, 0, 0.5);
   --svc-shadow-3: 0 28px 56px -28px rgba(0, 0, 0, 0.6);
@@ -807,7 +807,7 @@ html.dark .svc {
   position: absolute; right: var(--svc-sp-4); bottom: var(--svc-sp-4); z-index: 4;
   height: 30px; padding: 0 12px; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--svc-accent) 45%, transparent);
-  background: var(--svc-accent); color: #fff;
+  background: var(--svc-accent); color: var(--el-color-white, #ffffff);
   font-family: var(--svc-sans); font-size: 11.5px; font-weight: 600;
   cursor: pointer; box-shadow: var(--svc-shadow-2);
   animation: svc-rise var(--svc-dur) var(--svc-ease);
@@ -902,7 +902,7 @@ html.dark .svc {
 .svc-seg__btn:hover { background: var(--svc-accent-soft); color: var(--svc-accent); }
 .svc-seg__btn:focus-visible { outline: 2px solid var(--svc-accent); outline-offset: 1px; }
 .svc-seg__btn.is-active {
-  background: var(--svc-accent); color: #fff; font-weight: 600;
+  background: var(--svc-accent); color: var(--el-color-white, #ffffff); font-weight: 600;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--svc-accent) 35%, transparent);
 }
 

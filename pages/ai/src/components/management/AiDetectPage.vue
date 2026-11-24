@@ -519,8 +519,8 @@ html.dark .detect-root {
   border-radius: 50%;
   background:
     conic-gradient(currentColor var(--pct), var(--det-border) var(--pct));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), var(--media-black) calc(100% - 5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), var(--media-black) calc(100% - 5px));
 }
 
 .detect-verdict.is-risk .detect-verdict-score { color: var(--det-risk); }

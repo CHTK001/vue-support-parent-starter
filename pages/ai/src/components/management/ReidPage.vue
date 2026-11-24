@@ -1119,9 +1119,9 @@ html.dark .reid-root {
  * 两者与「新建/既有」是两个正交维度，因此都用独立类名，后写的规则优先。
  */
 .reid-box.is-face {
-  stroke: #10b981;
+  stroke: var(--status-success);
   stroke-dasharray: none;
-  filter: drop-shadow(0 0 6px #10b981);
+  filter: drop-shadow(0 0 6px var(--status-success));
 }
 
 .reid-box.is-reid {
@@ -1199,7 +1199,7 @@ html.dark .reid-root {
 }
 
 .reid-split-item.is-face {
-  color: #10b981;
+  color: var(--status-success);
 }
 
 .reid-split-item.is-reid {

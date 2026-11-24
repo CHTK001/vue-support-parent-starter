@@ -493,7 +493,7 @@ onUnmounted(stop)
   transform-origin: 60% 100%;
   animation: rglive-bird-flap .18s ease-in-out infinite alternate;
 }
-.rglive-bird-eye { fill: #fff; }
+.rglive-bird-eye { fill: var(--media-white); }
 .rglive-bird-tail {
   fill: none;
   stroke: #202329;

@@ -238,8 +238,16 @@ const prefetchMode = resolvePrefetchMode();
 // 访问历史：先记当前页，之后每次路由切换都追加（写入失败不影响任何功能）
 rememberRouteVisits(router);
 
-// 落首页：无论哪种策略都立即取一次（它本就会被当前导航加载，属于零额外成本）
-prefetchRoute(router, "/assets");
+// 落首页预热：延后到浏览器空闲再取，不与首屏挂载 / loader 收起抢带宽与编译。
+// 未登录首访时当前导航是 /login，/assets 属于纯预热，立即取只会在启动窗口里
+// 多拉一个 515KB 的页面模块图；已登录刷新时当前导航本就是 /assets，空闲预热
+// 只是把一次必然发生的加载稍微推后，无额外成本。timeout 兜底保证最迟 2s 内执行。
+const warmHomeRoute = () => prefetchRoute(router, "/assets");
+if (typeof window.requestIdleCallback === "function") {
+  window.requestIdleCallback(() => warmHomeRoute(), { timeout: 2000 });
+} else {
+  window.setTimeout(warmHomeRoute, 300);
+}
 
 if (prefetchMode === "all") {
   // 生产默认：全部叶子路由，空闲 + 并发 2

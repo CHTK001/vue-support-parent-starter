@@ -60,3 +60,30 @@
 
 - 风险：极低——文件已不在路由，无运行时引用。
 - 回滚：`git revert` 该提交或 `git checkout HEAD~1 -- <path>` 恢复文件。
+
+---
+
+## 实施记录（2026-11-24）
+
+- **提交**：`b665e314b` `chore(monitor): 移除死代码 TemplateManageView.vue`；`git show --stat HEAD` = 1 file changed, 1218 deletions，仅含目标 pathspec，无他会话文件混入。删除前 `git status --porcelain -- pages/monitor/src/views/` 为空，确认目标文件无他会话在途改动。
+
+### 偏差说明
+
+1. 计划写「1090 行」，实际删除 **1218 行**（以 `git show --stat` 为准）。
+2. 引用扫描除计划预期的 `pages/monitor/src/routes.ts:94` 注释外，另发现 `pages/monitor/src/views/TEMPLATE_MANAGE_PLAN.md`（.md 文档，不在计划扫描的 ts/vue/tsx include 内，也不在「涉及文件」清单）仍引用该文件名。按「只提交/删除涉及文件」原则**保留未删**，仅在此登记；后续可另行清理。
+3. `routes.ts` L94 注释按计划默认「不改」（注释语义在删除后完全成立）。
+
+### 验收逐条结论
+
+1. **引用扫描** ✅ 删除前 grep（apps/packages/pages，*.ts/*.vue/*.tsx）仅 `routes.ts:94` 一条注释；删除后 `git grep TemplateManageView -- apps packages pages` 命中 2 处 = routes.ts:94 注释 + TEMPLATE_MANAGE_PLAN.md 文档，**代码引用 = 0**。
+2. **包级 vue-tsc** ⚠️（按「零新增错误」口径通过，既有错误如实记录）`apps/vue-support-monitor-starter/tsconfig.json`，vue-tsc 2.2.12 + TS 5.9.3，`--max-old-space-size=6144 --noEmit` → EXIT=2，唯一错误：`pages/datasource/src/views/ScDataSourceView.vue(3878,21) TS2322`（ReSwitch v-model `number|null|undefined` 不兼容 `string|number|boolean|undefined`）。该文件工作区与 HEAD 无 diff（`git status`/`git diff` 均空）→ 属**既有提交内错误**；且被删文件零引用、不进入类型程序，本删除不可能新增/消除任何类型错误（日志中无任何 TemplateManageView / pages/monitor 相关错误，`HAS_TMV=False`）。过程备注：前两次运行无效——默认 4GB 堆 V8 OOM（EXIT=134）、一次后台进程异常退出（EXIT=-1、日志为空），第三次 6GB 堆前台运行取得上述有效结果。
+3. **dev 冒烟** ⚠️（模块链路全过；登录后实点因后端下线未实测）8848 共享 vite（在线，未重启未抢占）：
+   - 应用壳 + 登录页正常渲染，console **无任何模块解析错误**（错误仅 502/hiprint 本地打印 websocket，均为环境项）；
+   - vite 模块变换：`pages/monitor/src/routes.ts`=200、`pages/monitor/src/index.ts`=200、现役模板页 `pages/account/src/template/views/TemplateView.vue`=200、被删 `TemplateManageView.vue`=**404**；
+   - 浏览器内动态 `import()` 实测：TemplateView.vue（整条懒加载依赖图）与 monitor routes.ts 均加载成功；
+   - 登录后实点 `/template/*` 未完成：`POST /v2/user/login` → 502；诊断 `ping 172.16.9.194` 通、`18170`=403（system-api 在监听）、`8082`=000（monitor 后端未监听）→ 194 monitor 后端当前下线，属环境问题，与本次删除无关；按红线未擅自拉起后端。
+4. **提交纯净性** ✅ `git log --oneline -1` = `b665e314b`，`git show --stat HEAD` 仅 1 文件删除。
+
+### 编码
+
+本次未改写任何保留文件内容（仅 git rm 删除 + 计划文件追记本节）；新增文本均为 UTF-8 无 BOM。

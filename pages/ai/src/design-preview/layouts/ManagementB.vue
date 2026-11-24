@@ -169,8 +169,8 @@ function labelOf(s?: string): string {
 
 .cd-btn--primary {
   background: var(--brand-600);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
+  color: var(--el-color-white, #ffffff);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--brand-600) 22%, transparent);
 }
 
 .cd-btn--ghost {
@@ -319,7 +319,7 @@ function labelOf(s?: string): string {
   color: var(--brand-700);
 }
 
-.cd-avatar[data-i='1'] { background: rgba(22, 163, 74, 0.1); color: #15803d; }
+.cd-avatar[data-i='1'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
 .cd-avatar[data-i='2'] { background: rgba(245, 158, 11, 0.12); color: #b45309; }
 .cd-avatar[data-i='3'] { background: rgba(109, 40, 217, 0.1); color: #6d28d9; }
 
@@ -352,7 +352,7 @@ function labelOf(s?: string): string {
   color: var(--text-secondary);
 }
 
-.cd-pill[data-s='on'] { background: rgba(22, 163, 74, 0.1); color: #15803d; }
+.cd-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
 .cd-pill[data-s='warn'] { background: rgba(245, 158, 11, 0.13); color: #b45309; }
 
 .cd-card__note {

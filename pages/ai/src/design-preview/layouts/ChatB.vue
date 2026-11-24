@@ -343,7 +343,7 @@ const groups = computed(() => {
   justify-content: center;
   border-radius: 8px;
   background: var(--brand-600);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   font-size: 9.5px;
   font-weight: 700;
 }
@@ -359,7 +359,7 @@ const groups = computed(() => {
 .dc-row[data-role='user'] .dc-bubble {
   background: var(--brand-600);
   border-color: var(--brand-600);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   border-bottom-right-radius: 4px;
 }
 
@@ -398,7 +398,7 @@ const groups = computed(() => {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: #0f172a;
-  color: #dbeafe;
+  color: var(--brand-100);
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
   font-size: 11px;
   line-height: 1.65;
@@ -429,7 +429,7 @@ const groups = computed(() => {
   border-radius: 12px;
   background: var(--bg-container);
   padding: 10px 11px 7px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 .dc-composer__ph { margin: 0 0 8px; font-size: 12.5px; color: var(--text-tertiary); }
@@ -455,7 +455,7 @@ const groups = computed(() => {
   border: 0;
   border-radius: 999px;
   background: var(--brand-600);
-  color: #fff;
+  color: var(--el-color-white, #ffffff);
   font-size: 11.5px;
   font-weight: 550;
   cursor: pointer;

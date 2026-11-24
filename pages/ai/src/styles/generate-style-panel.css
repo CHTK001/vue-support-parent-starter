@@ -19,7 +19,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgb(0 0 0 / 32%);
+  background: var(--overlay-bg);
 }
 
 .gsp-panel {

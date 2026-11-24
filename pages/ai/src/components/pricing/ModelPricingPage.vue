@@ -683,7 +683,7 @@ onMounted(() => load(false))
   color: var(--el-color-primary);
   font-size: 11px; font-weight: 700;
 }
-.mp-hot__chip.is-active .mp-hot__rank { background: rgba(255,255,255,.25); color: #fff; }
+.mp-hot__chip.is-active .mp-hot__rank { background: color-mix(in srgb, var(--el-color-white, #ffffff) 25%, transparent); color: var(--el-color-white, #ffffff); }
 .mp-hot__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
 /* ===== 概览条 ===== */
@@ -715,8 +715,8 @@ onMounted(() => load(false))
   font-weight: 600;
 }
 .mp-band__dot { width: 8px; height: 8px; border-radius: 50%; }
-.mp-band__dot[data-band='economy'] { background: #16a34a; }
-.mp-band__dot[data-band='value'] { background: #3b82f6; }
+.mp-band__dot[data-band='economy'] { background: var(--status-success); }
+.mp-band__dot[data-band='value'] { background: var(--status-info); }
 .mp-band__dot[data-band='standard'] { background: #d97706; }
 .mp-band__dot[data-band='flagship'] { background: #9333ea; }
 .mp-band__count { font-variant-numeric: tabular-nums; color: var(--el-text-color-secondary); }
@@ -757,15 +757,15 @@ onMounted(() => load(false))
 }
 .mp-card__band {
   flex: none; padding: 1px 8px; border-radius: 999px;
-  font-size: 11px; line-height: 18px; color: #fff;
+  font-size: 11px; line-height: 18px; color: var(--el-color-white, #ffffff);
 }
 .mp-card__top {
   flex: none; padding: 1px 7px; border-radius: 999px;
   font-size: 11px; line-height: 18px; font-weight: 700;
-  color: #fff; background: linear-gradient(135deg, #f97316, #ef4444);
+  color: var(--el-color-white, #ffffff); background: linear-gradient(135deg, #f97316, var(--status-error));
 }
-.mp-card__band[data-band='economy'] { background: #16a34a; }
-.mp-card__band[data-band='value'] { background: #3b82f6; }
+.mp-card__band[data-band='economy'] { background: var(--status-success); }
+.mp-card__band[data-band='value'] { background: var(--status-info); }
 .mp-card__band[data-band='standard'] { background: #d97706; }
 .mp-card__band[data-band='flagship'] { background: #9333ea; }
 .mp-card__price { display: flex; align-items: baseline; gap: 4px; flex: none; }
@@ -802,7 +802,7 @@ onMounted(() => load(false))
 .mp-quote__tag {
   flex: none; padding: 0 6px; border-radius: 999px;
   font-size: 10px; line-height: 16px;
-  color: #fff; background: var(--el-color-success);
+  color: var(--el-color-white, #ffffff); background: var(--el-color-success);
 }
 .mp-quote__price {
   margin-left: auto; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;

@@ -249,7 +249,7 @@ function handleLabelClick(effort: string): void {
   pointer-events: none;
 }
 .te-dot-filled {
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--el-color-white, #ffffff) 40%, transparent);
   border-color: transparent;
   box-shadow: none;
 }

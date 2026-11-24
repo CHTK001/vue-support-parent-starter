@@ -1,0 +1,284 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e4]:
+    - complementary [ref=f1e5]:
+      - generic [ref=f1e6]: 后台管理系统
+      - menubar [ref=f1e13]:
+        - listitem [ref=f1e14]:
+          - generic [ref=f1e15]: 主控台
+          - list [ref=f1e17]:
+            - menuitem "工作台" [ref=f1e18] [cursor=pointer]
+        - listitem [ref=f1e25]:
+          - generic [ref=f1e26]: 告警管理
+          - list [ref=f1e28]:
+            - menuitem "告警中心" [ref=f1e29] [cursor=pointer]
+        - listitem [ref=f1e38]:
+          - generic [ref=f1e39]: 分析管理
+          - list [ref=f1e41]:
+            - menuitem "抓包分析" [ref=f1e42] [cursor=pointer]
+            - menuitem "PCAP 分析" [ref=f1e49] [cursor=pointer]
+            - menuitem "调试中心" [ref=f1e56] [cursor=pointer]
+        - listitem [ref=f1e63]:
+          - generic [ref=f1e64]: 数据中心
+          - list [ref=f1e66]:
+            - menuitem "数据源中心" [ref=f1e67] [cursor=pointer]
+            - menuitem "数据同步" [ref=f1e74] [cursor=pointer]
+            - menuitem "同步日志" [ref=f1e81] [cursor=pointer]
+        - listitem [ref=f1e88]:
+          - generic [ref=f1e89]: 主机管理
+          - list [ref=f1e91]:
+            - menuitem "主机资产" [ref=f1e92] [cursor=pointer]
+            - menuitem "控制管理" [ref=f1e100] [cursor=pointer]
+            - menuitem "安全证书" [ref=f1e107] [cursor=pointer]
+            - menuitem "发布管理" [ref=f1e114] [cursor=pointer]
+            - menuitem "主机文件" [ref=f1e123] [cursor=pointer]
+        - listitem [ref=f1e130]:
+          - generic [ref=f1e131]: 文件管理
+          - list [ref=f1e133]:
+            - menuitem "文件资产" [ref=f1e134] [cursor=pointer]
+            - menuitem "文件管理" [ref=f1e141] [cursor=pointer]
+            - menuitem "协同管理" [ref=f1e148] [cursor=pointer]
+        - listitem [ref=f1e155]:
+          - generic [ref=f1e156]: 内网穿透
+          - list [ref=f1e158]:
+            - menuitem "隧道列表" [ref=f1e159] [cursor=pointer]
+        - listitem [ref=f1e166]:
+          - generic [ref=f1e167]: 插件中心
+          - list [ref=f1e169]:
+            - menuitem "OSGi 插件" [ref=f1e170] [cursor=pointer]
+        - listitem [ref=f1e178]:
+          - generic [ref=f1e179]: 设备管理
+          - list [ref=f1e181]:
+            - menuitem "设备资产" [ref=f1e182] [cursor=pointer]
+            - menuitem "提供商配置" [ref=f1e189] [cursor=pointer]
+            - menuitem "设备日志" [ref=f1e199] [cursor=pointer]
+            - menuitem "告警日志" [ref=f1e206] [cursor=pointer]
+            - menuitem "门禁记录" [ref=f1e215] [cursor=pointer]
+            - menuitem "过车记录" [ref=f1e222] [cursor=pointer]
+            - menuitem "传感器记录" [ref=f1e229] [cursor=pointer]
+        - listitem [ref=f1e238]:
+          - generic [ref=f1e239]: 账号管理
+          - list [ref=f1e241]:
+            - menuitem "账号资产" [ref=f1e242] [cursor=pointer]
+            - menuitem "密钥管理" [ref=f1e249] [cursor=pointer]
+            - menuitem "模板管理" [ref=f1e257] [cursor=pointer]
+            - menuitem "渠道管理" [ref=f1e264] [cursor=pointer]
+            - menuitem "发送日志" [ref=f1e272] [cursor=pointer]
+        - listitem [ref=f1e279]:
+          - generic [ref=f1e280]: 系统管理
+          - list [ref=f1e282]:
+            - menuitem "代理管理" [ref=f1e283] [cursor=pointer]
+            - menuitem "系统配置" [ref=f1e291] [cursor=pointer]
+        - listitem [ref=f1e298]:
+          - generic [ref=f1e299]: APM 观测
+          - list [ref=f1e301]:
+            - menuitem "APM 观测" [ref=f1e302] [cursor=pointer]
+        - listitem [ref=f1e309]:
+          - generic [ref=f1e310]: Actuator 观测
+          - list [ref=f1e312]:
+            - menuitem "Actuator 观测" [ref=f1e313] [cursor=pointer]
+        - listitem [ref=f1e320]:
+          - generic [ref=f1e321]: 日志中心
+          - list [ref=f1e323]:
+            - menuitem "实时控制台" [ref=f1e324] [cursor=pointer]
+            - menuitem "日志检索" [ref=f1e331] [cursor=pointer]
+            - menuitem "应用实例" [ref=f1e338] [cursor=pointer]
+            - menuitem "链路追踪" [ref=f1e345] [cursor=pointer]
+            - menuitem "统计概览" [ref=f1e353] [cursor=pointer]
+        - listitem [ref=f1e360]:
+          - generic [ref=f1e361]: 数据中台
+          - list [ref=f1e363]:
+            - menuitem "数据中台" [ref=f1e364] [cursor=pointer]
+        - listitem [ref=f1e373]:
+          - generic [ref=f1e374]: 服务管理
+          - list [ref=f1e376]:
+            - menuitem "服务管理" [ref=f1e377] [cursor=pointer]
+            - menuitem "Agent 探针" [ref=f1e384] [cursor=pointer]
+        - listitem [ref=f1e391]:
+          - generic [ref=f1e392]: 备份中心
+          - list [ref=f1e394]:
+            - menuitem "备份中心" [ref=f1e395] [cursor=pointer]
+        - menuitem [ref=f1e404] [cursor=pointer]
+    - generic [ref=f1e409]:
+      - generic [ref=f1e411]:
+        - navigation "面包屑" [ref=f1e420]:
+          - link [ref=f1e422]:
+            - button "服务管理" [ref=f1e424]
+          - link "服务管理" [ref=f1e435]
+        - generic [ref=f1e441]:
+          - img "admin" [ref=f1e446] [cursor=pointer]
+          - generic [ref=f1e447] [cursor=pointer]: 6°C
+          - img "暂无未处置告警" [ref=f1e452]
+          - button "展开工具栏" [ref=f1e460] [cursor=pointer]
+      - generic [ref=f1e464]:
+        - generic [ref=f1e469]:
+          - tablist "已打开页面标签" [ref=f1e470]:
+            - tab "工作台" [ref=f1e471] [cursor=pointer]
+            - tab "服务管理" [selected] [ref=f1e481] [cursor=pointer]
+          - button "关闭当前" [ref=f1e488] [cursor=pointer]
+        - main [ref=f1e492]:
+          - generic [ref=f1e493]:
+            - generic [ref=f1e494]:
+              - article [ref=f1e495]:
+                - generic [ref=f1e497]:
+                  - generic [ref=f1e498]: 服务总数
+                  - generic [ref=f1e499]: "1"
+                - paragraph [ref=f1e500]: 26 种协议
+              - article [ref=f1e501]:
+                - generic [ref=f1e503]:
+                  - generic [ref=f1e504]: 运行中
+                  - generic [ref=f1e505]: "1"
+                - paragraph [ref=f1e506]: 运行占比 100%
+              - article [ref=f1e507]:
+                - generic [ref=f1e509]:
+                  - generic [ref=f1e510]: 异常
+                  - generic [ref=f1e511]: "0"
+                - paragraph [ref=f1e512]: 当前无异常
+              - article [ref=f1e513]:
+                - generic [ref=f1e515]:
+                  - generic [ref=f1e516]: 已停止
+                  - generic [ref=f1e517]: "0"
+                - paragraph [ref=f1e518]: 2 个过滤器可用
+            - generic [ref=f1e519]:
+              - complementary [ref=f1e520]:
+                - generic [ref=f1e521]:
+                  - generic [ref=f1e522]:
+                    - text: 服务
+                    - emphasis [ref=f1e523]: "1"
+                  - button "新建服务" [ref=f1e525] [cursor=pointer]
+                  - generic [ref=f1e529]:
+                    - button "刷新" [disabled]
+                - generic [ref=f1e534]:
+                  - textbox "名称 / 端口 / 后端 / 报错" [ref=f1e539]
+                  - generic [ref=f1e542] [cursor=pointer]:
+                    - generic:
+                      - combobox [ref=f1e544]
+                      - generic [ref=f1e545]: 全部协议
+                  - generic [ref=f1e551] [cursor=pointer]:
+                    - generic:
+                      - combobox [ref=f1e553]
+                      - generic [ref=f1e554]: 排序：名称
+                - generic [ref=f1e559]:
+                  - button "全部 1" [ref=f1e793] [cursor=pointer]:
+                    - generic [ref=f1e562]: 全部
+                    - generic [ref=f1e563]: "1"
+                  - button "运行 1" [ref=f1e564] [cursor=pointer]:
+                    - generic [ref=f1e566]: 运行
+                    - generic [ref=f1e567]: "1"
+                  - button "异常 0" [ref=f1e794] [cursor=pointer]:
+                    - generic [ref=f1e570]: 异常
+                    - generic [ref=f1e571]: "0"
+                  - button "停止 0" [ref=f1e572] [cursor=pointer]:
+                    - generic [ref=f1e574]: 停止
+                    - generic [ref=f1e575]: "0"
+                - generic [ref=f1e578]:
+                  - table [ref=f1e587]:
+                    - rowgroup [ref=f1e591]:
+                      - row [ref=f1e842]:
+                        - cell "" [ref=f1e614]
+                        - cell "remove-confirm-accept 2 HTTP 服务器(可挂 ServerFilter 插件) · 0.0.0.0:18099 http://0.0.0.0:18099/" [ref=f1e843]:
+                          - generic [ref=f1e624]:
+                            - generic [ref=f1e625]:
+                              - generic "remove-confirm-accept" [ref=f1e626]
+                              - generic "2 个过滤器" [ref=f1e844]: "2"
+                            - generic [ref=f1e628]:
+                              - generic [ref=f1e629]: HTTP 服务器(可挂 ServerFilter 插件)
+                              - generic [ref=f1e630]: ·
+                              - generic [ref=f1e631]: 0.0.0.0:18099
+                            - generic "http://0.0.0.0:18099/" [ref=f1e632]
+                  - generic [ref=f1e634]:
+                    - button "已加载全部 1 条数据" [disabled] [ref=f1e795]: 已加载全部 1 条
+                    - button "快捷键帮助" [ref=f1e639] [cursor=pointer]
+                - generic [ref=f1e643]:
+                  - generic [ref=f1e644]: 右键
+                  - text: 服务 → 配置 ▸ 打开过滤器配置 Tab
+              - generic [ref=f1e646]:
+                - generic [ref=f1e647]:
+                  - generic "remove-confirm-accept · 概览" [ref=f1e651] [cursor=pointer]:
+                    - generic [ref=f1e655]:
+                      - generic [ref=f1e656]: remove-confirm-accept
+                      - generic [ref=f1e657]: 概览
+                  - button "关闭全部页签" [ref=f1e659] [cursor=pointer]
+                - generic [ref=f1e845]:
+                  - generic [ref=f1e846]:
+                    - generic [ref=f1e849]:
+                      - generic [ref=f1e850]:
+                        - text: remove-confirm-accept
+                        - generic [ref=f1e851]: "#133"
+                      - generic [ref=f1e852]:
+                        - generic [ref=f1e853]: 运行中
+                        - generic [aria-hidden] [ref=f1e854]: ·
+                        - generic [ref=f1e855]: HTTP 服务器(可挂 ServerFilter 插件)
+                        - generic [aria-hidden] [ref=f1e856]: ·
+                        - generic [ref=f1e857]: jdk
+                        - generic [aria-hidden] [ref=f1e858]: ·
+                        - generic [ref=f1e859]: 2 个插件
+                    - generic [ref=f1e860]:
+                      - button "刷新" [ref=f1e861] [cursor=pointer]
+                      - button "停止服务" [ref=f1e866] [cursor=pointer]
+                  - generic [ref=f1e871]:
+                    - generic [ref=f1e872]:
+                      - generic [ref=f1e873]: 请求流水线
+                      - generic [ref=f1e874]: 请求自左向右穿过插件；停用的直接旁路
+                    - generic [ref=f1e875]:
+                      - generic [ref=f1e876]: 请求
+                      - generic [aria-hidden] [ref=f1e877]: ›
+                      - button "01 ip-guard ip 2 参" [pressed] [ref=f1e878] [cursor=pointer]:
+                        - generic [ref=f1e879]:
+                          - generic [ref=f1e880]: "01"
+                          - generic [ref=f1e882]:
+                            - switch [checked]
+                        - generic "ip-guard" [ref=f1e885]
+                        - generic "ip" [ref=f1e886]
+                        - generic [ref=f1e887]: 2 参
+                      - generic [aria-hidden] [ref=f1e888]: ›
+                      - button "02 real-ip REAL-IP 0 参" [ref=f1e889] [cursor=pointer]:
+                        - generic [ref=f1e890]:
+                          - generic [ref=f1e891]: "02"
+                          - generic [ref=f1e893]:
+                            - switch [checked]
+                        - generic "real-ip" [ref=f1e896]
+                        - generic "REAL-IP" [ref=f1e897]
+                        - generic [ref=f1e898]: 0 参
+                      - generic [aria-hidden] [ref=f1e899]: ›
+                      - generic [ref=f1e900]: 上游
+                    - generic [ref=f1e901]:
+                      - generic [ref=f1e902]:
+                        - generic [ref=f1e903]: 第 1 环
+                        - generic [ref=f1e904]: ip-guard
+                        - generic [ref=f1e905]: ip
+                        - generic [ref=f1e908]: SPI
+                        - generic [ref=f1e911]: security
+                        - generic [ref=f1e914]:
+                          - button "配置参数" [ref=f1e915] [cursor=pointer]
+                          - button "从链上移除" [ref=f1e918] [cursor=pointer]
+                      - generic [ref=f1e922]: IP 黑白名单过滤器(IpServerFilter)：白名单只放行列表内 IP，黑名单拒绝列表内 IP
+                      - generic [ref=f1e923]:
+                        - generic [ref=f1e924]:
+                          - generic [ref=f1e925]: mode
+                          - generic "blacklist" [ref=f1e926]
+                        - generic [ref=f1e927]: ips
+                  - generic [ref=f1e929]:
+                    - generic [ref=f1e930]:
+                      - generic [ref=f1e931]: 监听
+                      - generic [ref=f1e932]: 0.0.0.0:18099
+                    - generic [ref=f1e933]:
+                      - generic [ref=f1e934]: 访问
+                      - generic "监听 0.0.0.0，该地址不可直达；请用该服务器实际 IP 访问" [ref=f1e935]: http://0.0.0.0:18099/
+                      - button "复制地址" [ref=f1e937] [cursor=pointer]
+                    - generic [ref=f1e941]:
+                      - generic [ref=f1e942]: 协议 / 引擎
+                      - generic [ref=f1e943]: HTTP 服务器(可挂 ServerFilter 插件) · jdk
+                    - generic [ref=f1e944]:
+                      - generic [ref=f1e945]: 自动启用
+                      - generic [ref=f1e946]: 是
+                    - generic [ref=f1e947]:
+                      - generic [ref=f1e948]: 备注
+                      - generic [ref=f1e949]: 移除确认框验收临时节点
+                  - group [ref=f1e950]:
+                    - generic "协议配置 0" [ref=f1e951] [cursor=pointer]:
+                      - text: 协议配置
+                      - generic [ref=f1e952]: "0"
+                  - generic [ref=f1e953]: 插件启停与参数调整均热生效，服务不中断
+  - alert [ref=f1e955]:
+    - paragraph [ref=f1e959]: 已移除插件「fw-guard」
+    - generic [ref=f1e960] [cursor=pointer]
