@@ -1366,7 +1366,7 @@ onBeforeUnmount(() => {
   position: absolute;
   padding: 7px 13px;
   border-radius: var(--is-radius-sm);
-  background: color-mix(in srgb, var(--el-color-primary, #409eff) 88%, #000);
+  background: color-mix(in srgb, var(--el-color-primary, #409eff) 88%, var(--media-black));
   color: var(--el-color-white, #fff);
   /* 标注卡压在照片上，必须始终可读：加一层同色系暗底做对比保险 */
   text-shadow: 0 1px 2px color-mix(in srgb, var(--el-color-black, #000) 35%, transparent);
@@ -1575,7 +1575,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: rgba(0, 0, 0, 0.55);
+  background: color-mix(in srgb, var(--media-black) 55%, transparent);
   color: var(--el-color-white, #fff);
   font-size: 14px;
 }
@@ -1594,7 +1594,7 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   padding: 6px 16px;
   border-radius: var(--el-radius-full, 9999px);
-  background: rgba(0, 0, 0, 0.6);
+  background: color-mix(in srgb, var(--media-black) 60%, transparent);
   color: var(--el-color-white, #fff);
   font-size: 13px;
 }
@@ -1611,7 +1611,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   margin-left: 14px;
   padding: 2px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid color-mix(in srgb, var(--media-white) 35%, transparent);
   border-radius: var(--el-radius-full, 9999px);
   background: transparent;
   color: var(--el-color-white, #fff);
@@ -1622,8 +1622,8 @@ onBeforeUnmount(() => {
 }
 
 .is-export-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--media-white) 14%, transparent);
+  border-color: color-mix(in srgb, var(--media-white) 60%, transparent);
 }
 
 .is-hidden {
@@ -1954,7 +1954,7 @@ onBeforeUnmount(() => {
 .is-result-cost {
   margin-left: 10px;
   padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  border-left: 1px solid color-mix(in srgb, var(--media-white) 35%, transparent);
   font-weight: 400;
   opacity: 0.85;
 }

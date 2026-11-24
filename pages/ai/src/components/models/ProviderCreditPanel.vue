@@ -2806,7 +2806,7 @@ onMounted(loadFresh)
   padding: 7px 16px;
   border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   background: var(--bg-elevated, var(--el-bg-color-overlay, var(--el-bg-color)));
-  box-shadow: 0 -10px 24px rgba(2, 6, 23, 0.1);
+  box-shadow: var(--shadow-up-sm);
 }
 /* 宿主包装：详情浮层以吸底条为锚（bottom:100%）向上浮出，不挤占模型列表空间 */
 .pc-host {
@@ -2824,7 +2824,7 @@ onMounted(loadFresh)
   overflow: auto;
   margin: 0;
   z-index: 30;
-  box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-up-lg);
 }
 /* 整条余额栏即展开开关：点任意位置（标题 / 汇总 / Key 胶囊）浮出或收起详情卡 */
 .pc-bar__main {
@@ -2913,7 +2913,7 @@ onMounted(loadFresh)
   border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   border-radius: 10px;
   background: var(--bg-elevated, var(--el-bg-color));
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  box-shadow: var(--shadow-panel);
 }
 .pc-alert-head {
   display: flex;
@@ -3296,7 +3296,7 @@ onMounted(loadFresh)
   position: sticky;
   bottom: 8px;
   z-index: 3;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-raised);
   backdrop-filter: blur(6px);
 }
 .pc-head {
@@ -3499,7 +3499,7 @@ onMounted(loadFresh)
   height: 620px;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  background: #fff;
+  background: var(--bg-container);
 }
 .pc-live-hint {
   margin: 0;

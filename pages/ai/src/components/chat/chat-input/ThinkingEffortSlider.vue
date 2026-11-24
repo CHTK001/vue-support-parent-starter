@@ -263,12 +263,12 @@ function handleLabelClick(effort: string): void {
   border-radius: 999px;
   background: var(--el-color-white, #ffffff);
   border: 2px solid var(--color-primary, var(--el-color-primary));
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
   pointer-events: none;
   transition: box-shadow 0.15s ease;
 }
 .te-thumb.is-dragging {
-  box-shadow: 0 0 0 5px var(--color-primary-0f, rgba(37, 99, 235, 0.1)), 0 1px 4px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 0 0 5px var(--color-primary-0f, rgba(37, 99, 235, 0.1)), 0 1px 4px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
 }
 
 /* ---------- 档位标签 ---------- */

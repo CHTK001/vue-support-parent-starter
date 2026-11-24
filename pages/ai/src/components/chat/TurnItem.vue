@@ -1448,10 +1448,11 @@ const handleClick = (event: MouseEvent) => {
 .token-arrow { display: inline-flex; align-items: center; }
 /* token 三分类是**身份标识**：Prompt / Completion / Cache 必须保持三种
    可区分的色相，换成语义色（成功/警告/信息）会与本文件里其它语义色
-   （trace 的 success/warning/danger）混淆，故**刻意保留原色值** */
-.token-arrow-input { color: #52c41a; }
-.token-arrow-output { color: #722ed1; }
-.token-arrow-cache { color: #1677ff; }
+   （trace 的 success/warning/danger）混淆，故色相原值收进 tokens.css
+   的 --token-arrow-* / --u-purple 令牌（暗色档同 hue 提亮） */
+.token-arrow-input { color: var(--token-arrow-input); }
+.token-arrow-output { color: var(--u-purple); }
+.token-arrow-cache { color: var(--token-arrow-cache); }
 .token-info-icon { color: var(--el-text-color-secondary); }
 .token-popover { min-width: 160px; }
 .token-popover-title { font-weight: 600; margin-bottom: 6px; }
@@ -1600,9 +1601,9 @@ const handleClick = (event: MouseEvent) => {
 @import "@/assets/markdown.css";
 @import 'highlight.js/styles/foundation.css';
 .token-arrow { display: inline-flex; align-items: center; }
-.token-arrow-input { color: #52c41a; }
-.token-arrow-output { color: #722ed1; }
-.token-arrow-cache { color: #1677ff; }
+.token-arrow-input { color: var(--token-arrow-input); }
+.token-arrow-output { color: var(--u-purple); }
+.token-arrow-cache { color: var(--token-arrow-cache); }
 .token-info-icon { color: var(--el-text-color-secondary); }
 .token-popover { min-width: 160px; }
 .token-popover-title { font-weight: 600; margin-bottom: 6px; }

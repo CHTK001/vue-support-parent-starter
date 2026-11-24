@@ -294,7 +294,7 @@ function labelOf(s?: string): string {
 
 .cd-card:hover {
   border-color: var(--brand-200);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--shadow-ink) 7%, transparent);
   transform: translateY(-1px);
 }
 
@@ -319,9 +319,9 @@ function labelOf(s?: string): string {
   color: var(--brand-700);
 }
 
-.cd-avatar[data-i='1'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
-.cd-avatar[data-i='2'] { background: rgba(245, 158, 11, 0.12); color: #b45309; }
-.cd-avatar[data-i='3'] { background: rgba(109, 40, 217, 0.1); color: #6d28d9; }
+.cd-avatar[data-i='1'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: var(--status-success-text); }
+.cd-avatar[data-i='2'] { background: color-mix(in srgb, var(--status-warning) 12%, transparent); color: var(--status-warning-text); }
+.cd-avatar[data-i='3'] { background: color-mix(in srgb, var(--accent-violet) 10%, transparent); color: var(--accent-violet); }
 
 .cd-card__id { min-width: 0; flex: 1; }
 
@@ -352,8 +352,8 @@ function labelOf(s?: string): string {
   color: var(--text-secondary);
 }
 
-.cd-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
-.cd-pill[data-s='warn'] { background: rgba(245, 158, 11, 0.13); color: #b45309; }
+.cd-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: var(--status-success-text); }
+.cd-pill[data-s='warn'] { background: color-mix(in srgb, var(--status-warning) 13%, transparent); color: var(--status-warning-text); }
 
 .cd-card__note {
   margin: 0;

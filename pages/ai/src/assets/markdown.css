@@ -479,11 +479,11 @@ ol > *:not(li) {
 
 /* 代码块高亮行（如果有高亮功能） */
 .dark .custom-code-block .highlighted-line {
-  background: rgba(86, 156, 214, 0.08); /* 柔和的高亮背景 */
+  background: var(--code-highlight-bg); /* 柔和的高亮背景 */
 }
 
 /* 代码块行号高亮 */
 .dark .custom-code-block .highlighted-line-number {
   color: oklch(70% 0.12 260); /* 蓝色高亮 */
-  background: rgba(86, 156, 214, 0.08);
+  background: var(--code-highlight-bg);
 }

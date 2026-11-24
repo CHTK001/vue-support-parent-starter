@@ -291,13 +291,13 @@ watch(
   pointer-events: none;
 }
 .flm-kp {
-  fill: #ff7a1a;
+  fill: var(--media-keypoint-orange);
   stroke: var(--media-white);
   stroke-width: 0.8;
 }
 .flm-box {
   fill: none;
-  stroke: #22d3ee;
+  stroke: var(--media-detect-cyan);
   stroke-width: 1.6;
   stroke-dasharray: 6 5;
 }

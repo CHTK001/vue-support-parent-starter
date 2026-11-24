@@ -267,7 +267,7 @@
     border-color: transparent;
     background: linear-gradient(120deg,
         var(--brand-500, #3b82f6),
-        color-mix(in srgb, var(--brand-500, #3b82f6) 72%, #6366f1));
+        color-mix(in srgb, var(--brand-500, #3b82f6) 72%, var(--brand-indigo)));
     color: var(--el-color-white, #ffffff);
     box-shadow: 0 2px 8px color-mix(in srgb, var(--brand-500, #3b82f6) 35%, transparent);
 }

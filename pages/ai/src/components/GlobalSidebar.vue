@@ -1980,12 +1980,12 @@ onUnmounted(() => {
   -webkit-mask-image: linear-gradient(to right,
     black 0%,
     black calc(100% - 6px),
-    rgba(0, 0, 0, 0.65) calc(100% - 3px),
+    color-mix(in srgb, var(--media-black) 65%, transparent) calc(100% - 3px),
     transparent 100%);
   mask-image: linear-gradient(to right,
     black 0%,
     black calc(100% - 6px),
-    rgba(0, 0, 0, 0.65) calc(100% - 3px),
+    color-mix(in srgb, var(--media-black) 65%, transparent) calc(100% - 3px),
     transparent 100%);
 }
 

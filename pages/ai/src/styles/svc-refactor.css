@@ -346,7 +346,7 @@ html.dark .svc {
   display: flex; align-items: center; gap: 1px;
   padding: 1px; border-radius: 7px;
   background: var(--svc-surface);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
   opacity: 0; transition: opacity var(--svc-dur-fast) ease;
 }
 .svc-tile:hover .svc-tile__acts,
@@ -781,7 +781,7 @@ html.dark .svc {
 .svc-line__lv.is-debug { color: var(--svc-console-debug); }
 /* 悬停整行微亮 */
 .svc-line:hover { background: color-mix(in srgb, var(--svc-console-ink) 5%, transparent); }
-.svc-line:hover .svc-line__no { background: #16202c; }  /* 跟 hover 行同步，否则行号槽割裂 */
+.svc-line:hover .svc-line__no { background: color-mix(in srgb, var(--svc-console-ink) 5%, var(--svc-console-bg)); }  /* 跟 hover 行同步，否则行号槽割裂 */
 /* 正文：pre-wrap 保留缩进层级；overflow-wrap:anywhere 只在超长不可断串处断 */
 .svc-line__raw {
   font: inherit; color: var(--svc-console-ink);
@@ -1404,7 +1404,7 @@ button.svc-chip.is-act:focus-visible { outline: 2px solid var(--svc-accent); out
 .svc-sheet {
   position: fixed; inset: 0; z-index: 3000;
   display: flex; align-items: center; justify-content: center; padding: 24px;
-  background: rgba(15, 22, 32, 0.42);
+  background: color-mix(in srgb, var(--svc-console-bg) 42%, transparent);
   visibility: hidden; opacity: 0; pointer-events: none;
   transition: opacity var(--svc-dur-fast) ease, visibility var(--svc-dur-fast) ease;
 }

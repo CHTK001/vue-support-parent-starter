@@ -225,15 +225,15 @@ function truncate(text: string, max = 80): string {
 }
 
 .lane-input {
-  background: #c7d2fe;
+  background: var(--gantt-lane-input-bg);
 }
 
 .lane-model {
-  background: #a7f3d0;
+  background: var(--gantt-lane-model-bg);
 }
 
 .lane-tool {
-  background: #fed7aa;
+  background: var(--gantt-lane-tool-bg);
 }
 
 /* 未闭合区间：只有起点，没有宽度 */

@@ -284,8 +284,8 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   margin: 7px 0 0;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #0f172a;
-  color: #dbeafe;
+  background: var(--code-block-dark-bg);
+  color: var(--code-block-dark-fg);
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
   font-size: 10.5px;
   line-height: 1.6;

@@ -379,8 +379,8 @@ function stateOf(r: SpecRow): string {
   color: var(--text-secondary);
 }
 
-.sp-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: #15803d; }
-.sp-pill[data-s='warn'] { background: rgba(245, 158, 11, 0.13); color: #b45309; }
+.sp-pill[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: var(--status-success-text); }
+.sp-pill[data-s='warn'] { background: color-mix(in srgb, var(--status-warning) 13%, transparent); color: var(--status-warning-text); }
 
 .sp-btn {
   height: 30px;

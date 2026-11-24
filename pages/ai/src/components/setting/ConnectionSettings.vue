@@ -562,22 +562,22 @@ async function deleteConn(id: string) {
 /* 终端（固定深色）
    刻意不参与主题换肤：这是模拟真实终端的工具窗口，必须始终是深底浅字，
    否则「部署日志」在浅色主题下会变成一块浅底浅字、完全读不了。
-   故这里的 #14161a / #cbd5e1 / #3f444d 属于功能性固定配色，不是遗漏的令牌化项。 */
+   故底/字/滚动条色收进 tokens.css 的 --terminal-* 令牌（明暗同值的功能性固定配色）。 */
 .term {
   flex: 1; min-height: 120px;
   /* 原值 10px：不属六档，取最近的 md(8px) */
   border-radius: var(--el-radius-md, 8px); padding: 12px;
-  background: #14161a; overflow: auto;
+  background: var(--terminal-bg); overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.term-pre { margin: 0; font-size: 12px; line-height: 1.6; color: #cbd5e1; white-space: pre-wrap; }
+.term-pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--terminal-fg); white-space: pre-wrap; }
 .term-cursor { display: inline-block; width: 7px; height: 15px; background: var(--el-color-success); vertical-align: middle; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.log-scroll { scrollbar-width: thin; scrollbar-color: #3f444d #14161a; }
+.log-scroll { scrollbar-width: thin; scrollbar-color: var(--terminal-scroll-thumb) var(--terminal-bg); }
 .log-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.log-scroll::-webkit-scrollbar-track { background: #14161a; }
+.log-scroll::-webkit-scrollbar-track { background: var(--terminal-bg); }
 /* 原值 4px → xs 档 */
-.log-scroll::-webkit-scrollbar-thumb { background: #3f444d; border-radius: var(--el-radius-xs, 4px); }
+.log-scroll::-webkit-scrollbar-thumb { background: var(--terminal-scroll-thumb); border-radius: var(--el-radius-xs, 4px); }
 
 /* 文件浏览 */
 .fb { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-radius-md, 8px); overflow: hidden; }

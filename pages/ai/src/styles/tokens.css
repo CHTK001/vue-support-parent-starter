@@ -128,6 +128,90 @@
   --fs-lg: 18px;            /* 区块标题 */
   --fs-xl: 20px;            /* 页面标题 */
   --fs-2xl: 24px;           /* 数字 / 强调 */
+
+  /* ========== 结构 / 字体 / 状态补充（koi 规范值）==========
+     本应用不加载 @repo/theme 的 tokens.css（见上「同值收敛」注记）；
+     tailwind 主题层的同名令牌与 koi 不一致（如 --radius-md 6px ≠ koi 8px）
+     且按需 tree-shake 不可依赖，故结构令牌在本文件自给、与 koi 对齐。 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 状态 / 交互：告警黄（koi 亮色值）、悬浮反色、压在品牌色 / 深底上的近白文字 */
+  --status-warning: #f59e0b;
+  --overlay-hover: rgba(127, 127, 127, 0.16);
+  --primary-text-light-color: #f8fafc;
+
+  /* ========== 尾批令牌化收尾（2026-11-24）========== */
+  /* 阴影墨色：各处 rgb(15 23 42 / α) 阴影的基色；α 变体用 color-mix 派生，
+     不再各写一份 rgba。暗色档换纯黑（见 html.dark 块）。 */
+  --shadow-ink: #0f172a;
+  --shadow-up-sm: 0 -10px 24px rgba(2, 6, 23, 0.1);
+  --shadow-up-lg: 0 -10px 30px rgba(15, 23, 42, 0.12);
+  --shadow-panel: 0 10px 30px rgba(15, 23, 42, 0.16);
+  --shadow-raised: 0 6px 20px rgba(15, 23, 42, 0.08);
+
+  /* 深底浅字提示浮层（el-tooltip is-dark）：语义就是恒深底，不随主题翻转 */
+  --tooltip-ink: #0f172a;
+  --tooltip-paper: #ffffff;
+
+  /* 半透明滚动条拇指（全局 webkit 滚动条，暗色档见 html.dark 块） */
+  --scrollbar-thumb: rgba(100, 116, 139, 0.35);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.6);
+
+  /* 状态徽标 / pill 上的可读文字色（与 --status-* 基色配套，暗色提亮） */
+  --status-success-text: #15803d;
+  --status-warning-text: #b45309;
+
+  /* 功能性固定色：终端执行日志面板恒深底，不随主题翻转 */
+  --terminal-bg: #14161a;
+  --terminal-fg: #cbd5e1;
+  --terminal-scroll-thumb: #3f444d;
+
+  /* 恒深底代码块（ChatB/ChatC）与代码高亮行（markdown） */
+  --code-block-dark-bg: #0f172a;
+  --code-block-dark-fg: #dbeafe;
+  --code-highlight-bg: rgba(86, 156, 214, 0.08);
+
+  /* 品牌辅色 / 强调色（暗色档提亮，见 html.dark 块） */
+  --brand-indigo: #6366f1;
+  --accent-violet: #6d28d9;
+  --flame-orange: #f97316;
+  --band-standard: #d97706;
+  --band-flagship: #9333ea;
+
+  /* TraceGantt 泳道条底色（当前明暗同值，不翻转） */
+  --gantt-lane-input-bg: #c7d2fe;
+  --gantt-lane-model-bg: #a7f3d0;
+  --gantt-lane-tool-bg: #fed7aa;
+
+  /* token 三分类箭头身份色：Prompt/Completion(紫,复用 --u-purple)/Cache
+     必须保持三种可区分色相（见 TurnItem.vue 注释），暗色档同 hue 提亮 */
+  --token-arrow-input: #52c41a;
+  --token-arrow-cache: #1677ff;
+
+  /* 媒体覆层功能色：压在照片上的固定色，不随主题翻转 */
+  --media-keypoint-orange: #ff7a1a;
+  --media-detect-cyan: #22d3ee;
+
+  /* 路由组实况小鸟插画：装饰性固定色板，明暗同值 */
+  --rglive-bird-body: #30343b;
+  --rglive-bird-outline: #202329;
+  --rglive-bird-belly: #f7f8fa;
+  --rglive-bird-belly-stroke: #d7dbe0;
+  --rglive-bird-wing: #515761;
+  --rglive-bird-token-face: #f4c453;
+  --rglive-bird-token-stroke: #c08f24;
+  --rglive-bird-token-mark: #7a5410;
+  --rglive-bird-fail-face: #c9cdd4;
+  --rglive-bird-fail-stroke: #9aa0a8;
+  --rglive-bird-fail-mark: #6b7078;
+  --rglive-bird-fail-body: #8c3a3a;
+  --rglive-bird-fail-outline: #6b2020;
+  --rglive-bird-fail-wing: #bd5a50;
 }
 
 /* ============================================================================
@@ -251,6 +335,33 @@ html.dark {
   --scroll-thumb: #334155;
   --scroll-thumb-hover: #475569;
   --overlay-bg: rgba(2, 6, 23, 0.6);
+
+  /* 暗色覆盖：告警黄提亮（koi 暗色值）、悬浮反色 */
+  --status-warning: #fbbf24;
+  --overlay-hover: rgba(255, 255, 255, 0.12);
+
+  /* 尾批令牌化收尾（暗色档）：阴影换纯黑、半透明档与文字色提亮；
+     恒定色（tooltip/terminal/代码块/gantt/媒体覆层/小鸟插画）不在此重复。 */
+  --shadow-ink: #000000;
+  --shadow-up-sm: 0 -10px 24px rgba(0, 0, 0, 0.45);
+  --shadow-up-lg: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-panel: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-raised: 0 6px 20px rgba(0, 0, 0, 0.4);
+
+  --scrollbar-thumb: rgba(148, 163, 184, 0.25);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.45);
+
+  --status-success-text: #4ade80;
+  --status-warning-text: #fbbf24;
+
+  --brand-indigo: #818cf8;
+  --accent-violet: #a78bfa;
+  --flame-orange: #fb923c;
+  --band-standard: #f59e0b;
+  --band-flagship: #a855f7;
+
+  --token-arrow-input: #95de64;
+  --token-arrow-cache: #4096ff;
 }
 
 /* ============================================================================

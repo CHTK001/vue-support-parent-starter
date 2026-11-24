@@ -7434,7 +7434,7 @@ onUnmounted(() => {
 
 .wg-final-copy:hover {
   opacity: 1;
-  background: rgba(127, 127, 127, 0.16);
+  background: var(--overlay-hover, rgba(127, 127, 127, 0.16));
 }
 
 .wg-final-copy-icon {
@@ -8245,17 +8245,17 @@ onUnmounted(() => {
   margin-top: 8px;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 45%);
-  background: rgb(255 255 255 / 12%);
-  color: rgb(255 255 255 / 92%);
+  border: 1px solid color-mix(in srgb, var(--el-color-white) 45%, transparent);
+  background: color-mix(in srgb, var(--el-color-white) 12%, transparent);
+  color: color-mix(in srgb, var(--el-color-white) 92%, transparent);
   font-size: 12px;
   line-height: 1.2;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .wg-gen-stop:hover:not(:disabled) {
-  border-color: rgb(255 255 255 / 85%);
-  background: rgb(255 255 255 / 22%);
+  border-color: color-mix(in srgb, var(--el-color-white) 85%, transparent);
+  background: color-mix(in srgb, var(--el-color-white) 22%, transparent);
 }
 .wg-gen-stop:disabled {
   opacity: 0.6;
@@ -8605,7 +8605,7 @@ onUnmounted(() => {
   border-radius: 50%;
   background: var(--el-bg-color);
   color: var(--el-text-color-regular);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--el-color-black) 16%, transparent);
   cursor: pointer;
   animation: wg-back-top-in 0.22s ease-out;
 }
@@ -8864,8 +8864,8 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 12px;
   padding: 20px 24px;
-  background: rgba(10, 12, 18, 0.92);
-  color: #eef1f8;
+  background: color-mix(in srgb, var(--stg-ink, #0a0c12) 92%, transparent);
+  color: var(--stg-text, #eef1f8);
   outline: none;
 }
 
@@ -8887,7 +8887,7 @@ onUnmounted(() => {
   margin-left: 10px;
   font-size: 12px;
   font-weight: 400;
-  color: rgba(238, 241, 248, 0.62);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 62%, transparent);
 }
 
 .wg-compare-tools {
@@ -8899,19 +8899,19 @@ onUnmounted(() => {
 .wg-compare-toggle {
   height: 26px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--media-hairline);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(238, 241, 248, 0.62);
+  background: color-mix(in srgb, var(--media-white) 4%, transparent);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 62%, transparent);
   font-size: 12px;
   cursor: pointer;
   transition: color 0.18s, background 0.18s, border-color 0.18s;
 }
 
 .wg-compare-toggle.is-on {
-  border-color: rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.12);
-  color: #eef1f8;
+  border-color: color-mix(in srgb, var(--media-white) 32%, transparent);
+  background: color-mix(in srgb, var(--media-white) 12%, transparent);
+  color: var(--stg-text, #eef1f8);
 }
 
 .wg-compare-close {
@@ -8921,16 +8921,16 @@ onUnmounted(() => {
   width: 28px;
   height: 28px;
   margin-left: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--media-hairline);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(238, 241, 248, 0.72);
+  background: color-mix(in srgb, var(--media-white) 4%, transparent);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 72%, transparent);
   cursor: pointer;
 }
 
 .wg-compare-close:hover {
-  color: #eef1f8;
-  border-color: rgba(255, 255, 255, 0.32);
+  color: var(--stg-text, #eef1f8);
+  border-color: color-mix(in srgb, var(--media-white) 32%, transparent);
 }
 
 .wg-compare-row {
@@ -8962,8 +8962,8 @@ onUnmounted(() => {
   min-height: 0;
   object-fit: contain;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #171b26;
+  border: 1px solid color-mix(in srgb, var(--media-white) 8%, transparent);
+  background: var(--stg-panel, #171b26);
 }
 
 .wg-compare-lost {
@@ -8972,9 +8972,9 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   min-height: 160px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border: 1px dashed color-mix(in srgb, var(--media-white) 18%, transparent);
   border-radius: 10px;
-  color: rgba(238, 241, 248, 0.5);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 50%, transparent);
   font-size: 12px;
 }
 
@@ -8983,7 +8983,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: rgba(238, 241, 248, 0.62);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 62%, transparent);
   font-size: 12px;
 }
 
@@ -8993,7 +8993,7 @@ onUnmounted(() => {
   display: inline-flex;
   margin-right: 6px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--media-hairline);
   border-radius: 999px;
 }
 
@@ -9002,15 +9002,15 @@ onUnmounted(() => {
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: rgba(238, 241, 248, 0.62);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 62%, transparent);
   font-size: 12px;
   cursor: pointer;
   transition: color 0.18s, background 0.18s;
 }
 
 .wg-compare-mode.is-on {
-  background: rgba(255, 255, 255, 0.14);
-  color: #eef1f8;
+  background: var(--media-hairline);
+  color: var(--stg-text, #eef1f8);
 }
 
 /* 滑动对照：两张图叠满同一容器，上层用 clip-path 露出右侧部分 */
@@ -9022,9 +9022,9 @@ onUnmounted(() => {
   justify-content: center;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--media-white) 8%, transparent);
   border-radius: 10px;
-  background: #171b26;
+  background: var(--stg-panel, #171b26);
   touch-action: none;
   cursor: ew-resize;
   user-select: none;
@@ -9044,7 +9044,7 @@ onUnmounted(() => {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--media-white) 90%, transparent);
   transform: translateX(-1px);
   pointer-events: none;
 }
@@ -9059,12 +9059,12 @@ onUnmounted(() => {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #171b26;
+  background: color-mix(in srgb, var(--media-white) 92%, transparent);
+  color: var(--stg-panel, #171b26);
   font-size: 14px;
   line-height: 1;
   transform: translate(-50%, -50%);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--el-color-black) 35%, transparent);
 }
 
 .wg-compare-slide-tag {
@@ -9072,8 +9072,8 @@ onUnmounted(() => {
   bottom: 10px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(10, 12, 18, 0.72);
-  color: rgba(238, 241, 248, 0.85);
+  background: color-mix(in srgb, var(--stg-ink, #0a0c12) 72%, transparent);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 85%, transparent);
   font-size: 12px;
   pointer-events: none;
 }
@@ -9095,9 +9095,9 @@ onUnmounted(() => {
   justify-content: center;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--media-white) 8%, transparent);
   border-radius: 10px;
-  background: #171b26;
+  background: var(--stg-panel, #171b26);
   user-select: none;
 }
 
@@ -9119,15 +9119,15 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   padding: 14px 12px 10px;
-  background: linear-gradient(rgba(10, 12, 18, 0), rgba(10, 12, 18, 0.72));
+  background: linear-gradient(color-mix(in srgb, var(--stg-ink, #0a0c12) 0%, transparent), color-mix(in srgb, var(--stg-ink, #0a0c12) 72%, transparent));
 }
 
 .wg-compare-fade-tag {
   flex: none;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(10, 12, 18, 0.72);
-  color: rgba(238, 241, 248, 0.85);
+  background: color-mix(in srgb, var(--stg-ink, #0a0c12) 72%, transparent);
+  color: color-mix(in srgb, var(--stg-text, #eef1f8) 85%, transparent);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -9139,7 +9139,7 @@ onUnmounted(() => {
   height: 4px;
   margin: 0;
   cursor: pointer;
-  accent-color: #eef1f8;
+  accent-color: var(--stg-text, #eef1f8);
 }
 
 /* ---------- 05 沉浸舞台 ---------- */
@@ -9153,16 +9153,16 @@ onUnmounted(() => {
 .wg-stage {
   --stg-bg: #0e1017;
   --stg-panel: #171b26;
-  --stg-line: rgba(255, 255, 255, 0.08);
+  --stg-line: color-mix(in srgb, var(--media-white) 8%, transparent);
   --stg-text: #eef1f8;
-  --stg-dim: rgba(238, 241, 248, 0.62);
+  --stg-dim: color-mix(in srgb, var(--stg-text) 62%, transparent);
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
   padding: 12px 16px 16px;
   border-radius: var(--el-radius-lg, 12px);
-  background: radial-gradient(120% 96% at 50% 0%, #1c2233 0%, var(--stg-bg) 64%);
+  background: radial-gradient(120% 96% at 50% 0%, var(--stg-glow, #1c2233) 0%, var(--stg-bg) 64%);
   color: var(--stg-text);
 }
 
@@ -9190,7 +9190,7 @@ onUnmounted(() => {
   padding: 0 12px 0 8px;
   border: 1px solid var(--stg-line);
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--media-white) 4%, transparent);
   color: var(--stg-dim);
   font-size: 12px;
   cursor: pointer;
@@ -9198,8 +9198,8 @@ onUnmounted(() => {
 }
 
 .wg-stage-back:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
+  border-color: color-mix(in srgb, var(--media-white) 20%, transparent);
+  background: color-mix(in srgb, var(--media-white) 8%, transparent);
   color: var(--stg-text);
 }
 
@@ -9231,15 +9231,15 @@ onUnmounted(() => {
   height: 32px;
   border: 1px solid var(--stg-line);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--media-white) 4%, transparent);
   color: var(--stg-text);
   cursor: pointer;
   transition: background 0.18s, border-color 0.18s, opacity 0.18s;
 }
 
 .wg-stage-navbtn:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.1);
+  border-color: color-mix(in srgb, var(--media-white) 24%, transparent);
+  background: color-mix(in srgb, var(--media-white) 10%, transparent);
 }
 
 .wg-stage-navbtn:disabled {
@@ -9292,7 +9292,7 @@ onUnmounted(() => {
   overflow: hidden;
   border: 1px solid var(--stg-line);
   border-radius: var(--el-radius-lg, 12px);
-  background: #0a0c12;
+  background: var(--stg-ink, #0a0c12);
 }
 
 .wg-stage-media {
@@ -9334,7 +9334,7 @@ onUnmounted(() => {
   object-fit: cover;
   border: 1px solid var(--stg-line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--media-white) 4%, transparent);
   cursor: zoom-in;
 }
 
@@ -9364,14 +9364,14 @@ onUnmounted(() => {
 }
 
 .wg-stage-ref-toggle:hover {
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: color-mix(in srgb, var(--media-white) 24%, transparent);
   color: var(--stg-text);
 }
 
 .wg-stage-ref-toggle.is-on {
   border-color: transparent;
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--media-white);
 }
 
 /* 对照模式：图片任务走擦除滑块（参考图叠在结果上），视频任务保留并排双格（控件不能被盖） */
@@ -9433,8 +9433,8 @@ onUnmounted(() => {
   bottom: 0;
   width: 2px;
   margin-left: -1px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.55);
+  background: color-mix(in srgb, var(--media-white) 88%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--el-color-black) 55%, transparent);
   pointer-events: none;
 }
 
@@ -9449,8 +9449,8 @@ onUnmounted(() => {
   height: 26px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(6, 8, 13, 0.72);
-  color: #e8ecf3;
+  background: color-mix(in srgb, var(--stg-ink-deep, #06080d) 72%, transparent);
+  color: var(--stg-text-2, #e8ecf3);
   font-size: 13px;
   font-style: normal;
   backdrop-filter: blur(4px);
@@ -9462,8 +9462,8 @@ onUnmounted(() => {
   z-index: 3;
   padding: 2px 9px;
   border-radius: var(--r-pill);
-  background: rgba(6, 8, 13, 0.66);
-  color: #d6dbe4;
+  background: color-mix(in srgb, var(--stg-ink-deep, #06080d) 66%, transparent);
+  color: var(--stg-text-3, #d6dbe4);
   font-size: 11px;
   pointer-events: none;
 }
@@ -9505,7 +9505,7 @@ onUnmounted(() => {
 .wg-gen-bar {
   width: 76px;
   height: 3px;
-  background: rgba(255, 255, 255, 0.24);
+  background: color-mix(in srgb, var(--media-white) 24%, transparent);
 }
 
 .wg-run-bar b,
@@ -9519,7 +9519,7 @@ onUnmounted(() => {
 }
 
 .wg-gen-bar b {
-  background: #fff;
+  background: var(--media-white);
 }
 
 .wg-stage-compare-tag.is-result {
@@ -9550,7 +9550,7 @@ onUnmounted(() => {
   align-items: end;
   gap: 4px 16px;
   padding: 44px 16px 14px;
-  background: linear-gradient(to top, rgba(6, 8, 13, 0.94) 0%, rgba(6, 8, 13, 0.72) 52%, transparent 100%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--stg-ink-deep, #06080d) 94%, transparent) 0%, color-mix(in srgb, var(--stg-ink-deep, #06080d) 72%, transparent) 52%, transparent 100%);
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
@@ -9628,23 +9628,23 @@ onUnmounted(() => {
  * 卡片上那几档是「浅底深字」，压在暗色画面上会变成两块亮斑。
  */
 .wg-stage-badge.is-success {
-  background: rgba(74, 222, 128, 0.16);
-  color: #6ee7a0;
+  background: color-mix(in srgb, var(--stg-success, #4ade80) 16%, transparent);
+  color: var(--stg-success-text, #6ee7a0);
 }
 
 .wg-stage-badge.is-danger {
-  background: rgba(248, 113, 113, 0.16);
-  color: #fca5a5;
+  background: color-mix(in srgb, var(--stg-danger, #f87171) 16%, transparent);
+  color: var(--stg-danger-text, #fca5a5);
 }
 
 .wg-stage-badge.is-info {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--media-white) 10%, transparent);
   color: var(--stg-dim);
 }
 
 .wg-stage-badge.is-primary {
-  background: rgba(109, 93, 252, 0.22);
-  color: #b9b0ff;
+  background: color-mix(in srgb, var(--stg-accent, #6d5dfc) 22%, transparent);
+  color: var(--stg-accent-text, #b9b0ff);
 }
 
 .wg-stage-acts {
@@ -9663,18 +9663,18 @@ onUnmounted(() => {
   height: 30px;
   border: 1px solid transparent;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--media-white) 8%, transparent);
   color: var(--stg-text);
   cursor: pointer;
   transition: background 0.18s, color 0.18s;
 }
 
 .wg-stage-act:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--media-white) 18%, transparent);
 }
 
 .wg-stage-act.is-on {
-  color: #ffd166;
+  color: var(--stg-warning-text, #ffd166);
 }
 
 .wg-stage-act:disabled {
@@ -9705,7 +9705,7 @@ onUnmounted(() => {
   overflow: hidden;
   border: 2px solid transparent;
   border-radius: var(--el-radius-sm, 6px);
-  background: #14181f;
+  background: var(--stg-well, #14181f);
   cursor: pointer;
   opacity: 0.62;
   transition: opacity 0.18s, border-color 0.18s;
@@ -9779,7 +9779,7 @@ onUnmounted(() => {
   margin-left: auto;
   padding: 0 6px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--media-white) 8%, transparent);
   color: var(--stg-text);
   font-variant-numeric: tabular-nums;
 }
@@ -9811,12 +9811,12 @@ onUnmounted(() => {
 }
 
 .wg-stage-rail-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--media-white) 5%, transparent);
 }
 
 .wg-stage-rail-item.is-active {
-  border-color: rgba(109, 93, 252, 0.55);
-  background: rgba(109, 93, 252, 0.16);
+  border-color: color-mix(in srgb, var(--stg-accent, #6d5dfc) 55%, transparent);
+  background: color-mix(in srgb, var(--stg-accent, #6d5dfc) 16%, transparent);
 }
 
 .wg-stage-rail-item img {
@@ -9825,7 +9825,7 @@ onUnmounted(() => {
   height: 36px;
   border-radius: 4px;
   object-fit: cover;
-  background: #0a0c12;
+  background: var(--stg-ink, #0a0c12);
 }
 
 .wg-stage-rail-text {
@@ -9871,17 +9871,17 @@ onUnmounted(() => {
 
 .wg-stage-empty .wg-more-btn {
   border-color: var(--stg-line);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--media-white) 6%, transparent);
   color: var(--stg-text);
 }
 
 .wg-stage-empty .wg-more-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--media-white) 12%, transparent);
 }
 
 /* 舞台内控件也走键盘：暗底上焦点环换成白色，主色环在 #0e1017 上偏暗 */
 .wg-stage button:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.75);
+  outline: 2px solid color-mix(in srgb, var(--media-white) 75%, transparent);
   outline-offset: 2px;
 }
 

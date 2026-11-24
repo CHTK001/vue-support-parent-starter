@@ -657,7 +657,7 @@ onMounted(() => load(false))
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 13px; font-weight: 700; color: var(--el-text-color-primary);
 }
-.mp-hot__fire { color: #f97316; }
+.mp-hot__fire { color: var(--flame-orange); }
 .mp-hot__sub { font-size: 11px; color: var(--el-text-color-secondary); }
 .mp-hot__chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .mp-hot__chip {
@@ -717,8 +717,8 @@ onMounted(() => load(false))
 .mp-band__dot { width: 8px; height: 8px; border-radius: 50%; }
 .mp-band__dot[data-band='economy'] { background: var(--status-success); }
 .mp-band__dot[data-band='value'] { background: var(--status-info); }
-.mp-band__dot[data-band='standard'] { background: #d97706; }
-.mp-band__dot[data-band='flagship'] { background: #9333ea; }
+.mp-band__dot[data-band='standard'] { background: var(--band-standard); }
+.mp-band__dot[data-band='flagship'] { background: var(--band-flagship); }
 .mp-band__count { font-variant-numeric: tabular-nums; color: var(--el-text-color-secondary); }
 .mp-band.active .mp-band__count { color: var(--el-color-primary); }
 
@@ -762,12 +762,12 @@ onMounted(() => load(false))
 .mp-card__top {
   flex: none; padding: 1px 7px; border-radius: 999px;
   font-size: 11px; line-height: 18px; font-weight: 700;
-  color: var(--el-color-white, #ffffff); background: linear-gradient(135deg, #f97316, var(--status-error));
+  color: var(--el-color-white, #ffffff); background: linear-gradient(135deg, var(--flame-orange), var(--status-error));
 }
 .mp-card__band[data-band='economy'] { background: var(--status-success); }
 .mp-card__band[data-band='value'] { background: var(--status-info); }
-.mp-card__band[data-band='standard'] { background: #d97706; }
-.mp-card__band[data-band='flagship'] { background: #9333ea; }
+.mp-card__band[data-band='standard'] { background: var(--band-standard); }
+.mp-card__band[data-band='flagship'] { background: var(--band-flagship); }
 .mp-card__price { display: flex; align-items: baseline; gap: 4px; flex: none; }
 .mp-card__price-num { font-size: 18px; font-weight: 700; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
 .mp-card__price-unit { font-size: 11px; color: var(--el-text-color-secondary); }

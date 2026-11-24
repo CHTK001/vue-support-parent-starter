@@ -397,7 +397,7 @@ const groups = computed(() => {
   margin: 9px 0 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: #0f172a;
+  background: var(--code-block-dark-bg);
   color: var(--brand-100);
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
   font-size: 11px;

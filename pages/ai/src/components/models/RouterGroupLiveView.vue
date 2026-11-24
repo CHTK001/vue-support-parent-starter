@@ -473,20 +473,20 @@ onUnmounted(stop)
   overflow: visible;
 }
 .rglive-bird-body {
-  fill: #30343b;
-  stroke: #202329;
+  fill: var(--rglive-bird-body);
+  stroke: var(--rglive-bird-outline);
   stroke-width: .8;
   stroke-linejoin: round;
 }
 .rglive-bird-belly {
-  fill: #f7f8fa;
-  stroke: #d7dbe0;
+  fill: var(--rglive-bird-belly);
+  stroke: var(--rglive-bird-belly-stroke);
   stroke-width: .45;
   stroke-linejoin: round;
 }
 .rglive-bird-wing {
-  fill: #515761;
-  stroke: #202329;
+  fill: var(--rglive-bird-wing);
+  stroke: var(--rglive-bird-outline);
   stroke-width: .7;
   stroke-linejoin: round;
   transform-box: fill-box;
@@ -496,34 +496,34 @@ onUnmounted(stop)
 .rglive-bird-eye { fill: var(--media-white); }
 .rglive-bird-tail {
   fill: none;
-  stroke: #202329;
+  stroke: var(--rglive-bird-outline);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 /* 叼着的 token：一枚小金币，失败时褪成灰色 */
 .rglive-bird-token-face {
-  fill: #f4c453;
-  stroke: #c08f24;
+  fill: var(--rglive-bird-token-face);
+  stroke: var(--rglive-bird-token-stroke);
   stroke-width: .7;
 }
 .rglive-bird-token-ring {
   fill: none;
-  stroke: #c08f24;
+  stroke: var(--rglive-bird-token-stroke);
   stroke-width: .7;
   opacity: .65;
 }
 .rglive-bird-token-mark {
   fill: none;
-  stroke: #7a5410;
+  stroke: var(--rglive-bird-token-mark);
   stroke-width: 1;
   stroke-linecap: round;
 }
-.rglive-bird-flight.failed .rglive-bird-token-face { fill: #c9cdd4; stroke: #9aa0a8; }
-.rglive-bird-flight.failed .rglive-bird-token-ring { stroke: #9aa0a8; }
-.rglive-bird-flight.failed .rglive-bird-token-mark { stroke: #6b7078; }
-.rglive-bird-flight.failed .rglive-bird-body { fill: #8c3a3a; stroke: #6b2020; }
-.rglive-bird-flight.failed .rglive-bird-wing { fill: #bd5a50; stroke: #6b2020; }
+.rglive-bird-flight.failed .rglive-bird-token-face { fill: var(--rglive-bird-fail-face); stroke: var(--rglive-bird-fail-stroke); }
+.rglive-bird-flight.failed .rglive-bird-token-ring { stroke: var(--rglive-bird-fail-stroke); }
+.rglive-bird-flight.failed .rglive-bird-token-mark { stroke: var(--rglive-bird-fail-mark); }
+.rglive-bird-flight.failed .rglive-bird-body { fill: var(--rglive-bird-fail-body); stroke: var(--rglive-bird-fail-outline); }
+.rglive-bird-flight.failed .rglive-bird-wing { fill: var(--rglive-bird-fail-wing); stroke: var(--rglive-bird-fail-outline); }
 @keyframes rglive-bird-flap {
   from { transform: rotate(-15deg) scaleY(.78); }
   to { transform: rotate(17deg) scaleY(1.05); }
