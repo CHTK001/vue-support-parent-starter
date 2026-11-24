@@ -94,6 +94,14 @@ export interface DsRuntimeOverview {
   activeFederationSchemas?: string[];
   /** 生效分片逻辑表名（去重，概览下钻明细用） */
   activeRuleTables?: string[];
+  /** 物理化注解声明点数（只读盘点，后端盘点失败时缺失） */
+  materializedRoutes?: number;
+  /** 物化缓存数据源数（只读盘点，后端盘点失败时缺失） */
+  materializedCaches?: number;
+  /** 分区源表数（只读盘点，后端盘点失败时缺失） */
+  partitionSources?: number;
+  /** 分区表总数（只读盘点，后端盘点失败时缺失） */
+  partitionTables?: number;
 }
 
 /** SQL 试跑结果（后端 query 的 LinkedHashMap） */
@@ -316,3 +324,62 @@ export const listPartitionTables = () => get<PartitionInventory>(`${base}/partit
 /** 按日期范围推算分区表名并核对存在性（不执行 DDL/DML） */
 export const previewPartitionRange = (params: { prefix: string; granularity: string; start: string; end: string }) =>
   post<PartitionPreviewResult>(`${base}/partition/preview`, params, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+// ==================== 健康检查 / 模板生成 / 配置导入导出（第二轮增强） ====================
+
+/** 联邦成员健康检查行（后端 calcite/health；结果不含密码） */
+export interface FederationHealthRow {
+  federationId?: number | null;
+  federationSchema: string;
+  /** 成员 schema 名 */
+  member: string;
+  url: string;
+  ok?: boolean | null;
+  latencyMs?: number | null;
+  server?: string | null;
+  version?: string | null;
+  message?: string | null;
+}
+
+/** 启用联邦的成员健康检查（逐成员真实建连 + SELECT 1） */
+export const federationHealth = () => get<FederationHealthRow[]>(`${base}/calcite/health`);
+
+/** 补建模板生成结果（后端 tables/generate-template，只读元数据） */
+export interface GenerateTemplateResult {
+  /** 模板来源分库名 */
+  db: string;
+  /** 模板来源物理表名 */
+  sourceTable: string;
+  logicTable: string;
+  /** 生成的 CREATE TABLE IF NOT EXISTS 模板 DDL */
+  ddl: string;
+  columnCount?: number;
+  primaryKey?: string[];
+  engine?: string;
+}
+
+/** 补建模板辅助生成：按首个分库现有物理表结构生成逻辑表建表模板（不执行 DDL） */
+export const generateTemplate = (ruleId: number) =>
+  post<GenerateTemplateResult>(`${base}/tables/generate-template`, { ruleId }, undefined, { timeoutMs: EXEC_TIMEOUT });
+
+/** 配置导出数据（后端 config/export；成员 JSON 按库内原样，含密码） */
+export interface ConfigExportData {
+  exportedAt?: number;
+  federations?: DsCalciteFederation[];
+  rules?: DsShardingRule[];
+}
+
+/** 导出全部联邦与分片规则配置（管理端备份语义，导出文件含密码需妥善保管） */
+export const exportConfig = () => get<ConfigExportData>(`${base}/config/export`);
+
+/** 配置导入结果（导入条数 + 联邦/分片各自的刷新结果） */
+export interface ConfigImportResult {
+  federations?: number;
+  rules?: number;
+  federationRefresh?: string | null;
+  shardingRefresh?: string | null;
+}
+
+/** 导入联邦与分片规则配置（按自然键 upsert，导入后分别刷新运行时） */
+export const importConfig = (payload: { federations?: DsCalciteFederation[]; rules?: DsShardingRule[] }) =>
+  post<ConfigImportResult>(`${base}/config/import`, payload, undefined, { timeoutMs: REFRESH_TIMEOUT });

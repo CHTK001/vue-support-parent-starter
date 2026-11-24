@@ -1,5 +1,8 @@
 <template>
   <div class="ds-hub">
+    <div class="hub-back-row">
+      <el-button size="small" link :icon="ArrowLeft" @click="goBackToCenter">返回数据源中心</el-button>
+    </div>
     <el-tabs v-model="activeTab">
       <!-- ==================== 概览 ==================== -->
       <el-tab-pane label="概览" name="overview">
@@ -23,14 +26,43 @@
             <div class="ov-label">生效逻辑表</div>
           </div>
         </div>
+        <div class="ov-grid ov-grid--sub">
+          <div class="ov-card ov-card--clickable" title="点击查看物化视图页签" @click="activeTab = 'materialized'">
+            <div class="ov-num">{{ overview?.materializedRoutes ?? "-" }}</div>
+            <div class="ov-label">物化声明点</div>
+          </div>
+          <div class="ov-card ov-card--clickable" title="点击查看物化视图页签" @click="activeTab = 'materialized'">
+            <div class="ov-num">{{ overview?.materializedCaches ?? "-" }}</div>
+            <div class="ov-label">物化缓存数据源</div>
+          </div>
+          <div class="ov-card ov-card--clickable" title="点击查看分区路由页签" @click="activeTab = 'partition'">
+            <div class="ov-num">{{ overview?.partitionSources ?? "-" }}</div>
+            <div class="ov-label">分区源表</div>
+          </div>
+          <div class="ov-card ov-card--clickable" title="点击查看分区路由页签" @click="activeTab = 'partition'">
+            <div class="ov-num">{{ overview?.partitionTables ?? "-" }}</div>
+            <div class="ov-label">分区表总数</div>
+          </div>
+        </div>
         <div class="ov-status">
-          <div>Calcite 最近刷新：{{ overview?.calciteLastRefreshAt || "尚未刷新" }}　{{ overview?.calciteLastRefreshResult || "" }}</div>
-          <div>分片最近刷新：{{ overview?.shardingLastRefreshAt || "尚未刷新" }}　{{ overview?.shardingLastRefreshResult || "" }}</div>
+          <div>
+            Calcite 最近刷新：{{ overview?.calciteLastRefreshAt || "尚未刷新" }}
+            <el-tag v-if="overview?.calciteLastRefreshResult" :type="refreshTone(overview?.calciteLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.calciteLastRefreshResult }}</el-tag>
+            <el-tag v-else size="small" type="info" class="ov-status-tag">尚未刷新</el-tag>
+          </div>
+          <div>
+            分片最近刷新：{{ overview?.shardingLastRefreshAt || "尚未刷新" }}
+            <el-tag v-if="overview?.shardingLastRefreshResult" :type="refreshTone(overview?.shardingLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.shardingLastRefreshResult }}</el-tag>
+            <el-tag v-else size="small" type="info" class="ov-status-tag">尚未刷新</el-tag>
+          </div>
         </div>
         <div class="ov-actions">
           <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新联邦</el-button>
           <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新分片</el-button>
           <el-button @click="loadAll">重新加载</el-button>
+          <el-button :loading="exporting" @click="doExportConfig">导出配置</el-button>
+          <el-button :loading="importing" @click="triggerImportConfig">导入配置</el-button>
+          <input ref="importFileRef" type="file" accept="application/json,.json" class="hidden-file-input" @change="onImportFile" />
         </div>
       </el-tab-pane>
 
@@ -39,8 +71,27 @@
         <div class="toolbar">
           <el-button type="primary" @click="openFederationDialog()">新建联邦</el-button>
           <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新</el-button>
+          <el-button :loading="healthChecking" @click="doFederationHealth">健康检查</el-button>
+          <el-input v-model="fedKeyword" class="list-filter" size="small" clearable placeholder="按 Schema 名 / 备注筛选" />
         </div>
-        <el-table v-loading="listLoading" :data="federations" border size="small">
+        <el-table v-loading="listLoading" :data="fedFiltered" border size="small">
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="expand-body">
+                <div class="expand-title">成员明细（{{ (row.memberList ?? []).length }} 个）</div>
+                <el-table :data="row.memberList ?? []" border size="small">
+                  <el-table-column prop="schemaName" label="Schema 名" min-width="120" />
+                  <el-table-column prop="url" label="JDBC URL" min-width="260" show-overflow-tooltip />
+                  <el-table-column label="用户名" min-width="110">
+                    <template #default="{ row: m }">{{ m.username || "-" }}</template>
+                  </el-table-column>
+                  <el-table-column label="驱动类" min-width="170">
+                    <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="schemaName" label="Schema 名" min-width="130" />
           <el-table-column prop="defaultSchema" label="默认 Schema" min-width="120" />
           <el-table-column label="成员数" width="80">
@@ -71,8 +122,14 @@
           <div class="sql-actions">
             <el-button type="primary" :loading="running === 'calcite'" @click="runCalciteQuery">试跑</el-button>
             <el-button :disabled="!calciteSample" @click="fillCalciteSample">填入示例</el-button>
+            <el-button :disabled="!calciteResult" @click="exportQueryCsv(calciteResult, '联邦SQL试跑')">导出 CSV</el-button>
+            <el-select v-model="calciteHistoryPick" class="sql-history" size="small" clearable
+              placeholder="试跑历史（选择回填）" @change="(v: unknown) => applySqlHistory('calcite', v)">
+              <el-option v-for="(item, i) in calciteHistory" :key="`${item.at}-${i}`" :value="i"
+                :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
+            </el-select>
           </div>
-          <QueryResultTable :result="calciteResult" />
+          <QueryResultTable :result="calciteResult" :explain="isExplainSql(calciteSql)" />
           <div v-if="calciteError" class="sql-error">
             <div class="sql-error-title">试跑失败</div>
             <div>{{ calciteError }}</div>
@@ -85,8 +142,36 @@
         <div class="toolbar">
           <el-button type="primary" @click="openRuleDialog()">新建分片规则</el-button>
           <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新</el-button>
+          <el-input v-model="ruleKeyword" class="list-filter" size="small" clearable placeholder="按逻辑表 / 分片列 / 备注筛选" />
+          <el-select v-model="ruleAlgorithmFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="算法">
+            <el-option label="MOD（取模）" value="MOD" />
+            <el-option label="INTERVAL（时间范围）" value="INTERVAL" />
+          </el-select>
+          <el-select v-model="ruleStatusFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="状态">
+            <el-option label="启用" value="1" />
+            <el-option label="停用" value="0" />
+          </el-select>
         </div>
-        <el-table v-loading="listLoading" :data="rules" border size="small">
+        <el-table v-loading="listLoading" :data="rulesFiltered" border size="small">
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="expand-body">
+                <div class="expand-title">分库成员明细（{{ (row.dbMemberList ?? []).length }} 个）</div>
+                <el-table :data="row.dbMemberList ?? []" border size="small">
+                  <el-table-column prop="name" label="分库名" min-width="110" />
+                  <el-table-column label="JDBC URL" min-width="260" show-overflow-tooltip>
+                    <template #default="{ row: m }">{{ m.url || "（引用已注册数据源名，运行时解析）" }}</template>
+                  </el-table-column>
+                  <el-table-column label="用户名" min-width="110">
+                    <template #default="{ row: m }">{{ m.username || "-" }}</template>
+                  </el-table-column>
+                  <el-table-column label="驱动类" min-width="170">
+                    <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="logicTable" label="逻辑表" min-width="130" />
           <el-table-column prop="shardingColumn" label="分片列" min-width="110" />
           <el-table-column label="算法" width="170">
@@ -124,8 +209,14 @@
           <div class="sql-actions">
             <el-button type="primary" :loading="running === 'sharding'" @click="runShardingQuery">试跑</el-button>
             <el-button :disabled="!shardingSample" @click="fillShardingSample">填入示例</el-button>
+            <el-button :disabled="!shardingResult" @click="exportQueryCsv(shardingResult, '分片SQL试跑')">导出 CSV</el-button>
+            <el-select v-model="shardingHistoryPick" class="sql-history" size="small" clearable
+              placeholder="试跑历史（选择回填）" @change="(v: unknown) => applySqlHistory('sharding', v)">
+              <el-option v-for="(item, i) in shardingHistory" :key="`${item.at}-${i}`" :value="i"
+                :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
+            </el-select>
           </div>
-          <QueryResultTable :result="shardingResult" />
+          <QueryResultTable :result="shardingResult" :explain="isExplainSql(shardingSql)" />
           <div v-if="shardingError" class="sql-error">
             <div class="sql-error-title">试跑失败</div>
             <div>{{ shardingError }}</div>
@@ -145,8 +236,11 @@
 
         <template v-if="ptRule">
           <div class="pt-section">
-            <div class="pt-title">已存在物理表（information_schema 前缀匹配）</div>
-            <el-table v-loading="ptLoading" :data="ptRows" border size="small">
+            <div class="pt-title">
+              <span>已存在物理表（information_schema 前缀匹配）</span>
+              <el-input v-model="ptTagFilter" class="pt-filter" size="small" clearable placeholder="按分库 / 物理表名过滤" />
+            </div>
+            <el-table v-loading="ptLoading" :data="ptRowsFiltered" border size="small">
               <el-table-column prop="db" label="分库" width="220" />
               <el-table-column label="物理表" min-width="400">
                 <template #default="{ row }">
@@ -166,7 +260,8 @@
             <div class="pt-actions">
               <el-button @click="doPreviewCreate">预览 DDL</el-button>
               <el-button type="primary" @click="doApplyCreate">执行补建</el-button>
-              <span class="pt-hint">补建成功后自动刷新分片数据源，使新表纳入路由</span>
+              <el-button :loading="templateGenerating" @click="doGenerateTemplate">生成模板</el-button>
+              <span class="pt-hint">补建成功后自动刷新分片数据源，使新表纳入路由；「生成模板」按首个分库现有表结构生成样板 DDL</span>
             </div>
             <DdlResultTable :rows="createResults" :mode="createMode" />
           </div>
@@ -303,8 +398,9 @@
           <template v-if="partPreviewResult">
             <div class="route-preview-result">
               覆盖 {{ partPreviewResult.start }} ~ {{ partPreviewResult.end }}：推算 {{ partPreviewResult.total }} 个表名，其中已存在 {{ partPreviewResult.existingCount }} 个
+              <el-switch v-model="partPreviewOnlyMissing" size="small" active-text="仅看不存在" class="part-filter-switch" />
             </div>
-            <el-table :data="partPreviewResult.tables" border size="small" max-height="320">
+            <el-table :data="partPreviewRows" border size="small" max-height="320">
               <el-table-column label="表名" prop="name" min-width="220" />
               <el-table-column label="存在性" width="100">
                 <template #default="{ row }">
@@ -318,7 +414,7 @@
     </el-tabs>
 
     <!-- ==================== 联邦编辑弹窗 ==================== -->
-    <el-dialog v-model="fedDialogVisible" :title="fedForm.id ? '编辑联邦' : '新建联邦'" width="920px" append-to-body
+    <el-dialog v-model="fedDialogVisible" :title="fedForm.id ? '编辑联邦' : '新建联邦'" width="1100px" append-to-body
       destroy-on-close>
       <el-form ref="fedFormRef" :model="fedForm" :rules="fedRules" label-width="110px" size="default">
         <el-form-item label="Schema 名" prop="schemaName">
@@ -382,7 +478,7 @@
     </el-dialog>
 
     <!-- ==================== 分片规则编辑弹窗 ==================== -->
-    <el-dialog v-model="ruleDialogVisible" :title="ruleForm.id ? '编辑分片规则' : '新建分片规则'" width="920px"
+    <el-dialog v-model="ruleDialogVisible" :title="ruleForm.id ? '编辑分片规则' : '新建分片规则'" width="1100px"
       append-to-body destroy-on-close>
       <el-form ref="ruleFormRef" :model="ruleForm" :rules="ruleRules" label-width="110px" size="default">
         <el-form-item label="逻辑表名" prop="logicTable">
@@ -392,7 +488,7 @@
           <el-input v-model="ruleForm.shardingColumn" placeholder="如 user_id" style="width: 320px" />
         </el-form-item>
         <el-form-item label="分片算法">
-          <el-radio-group v-model="ruleForm.algorithm" @change="routePreviewResult = null">
+          <el-radio-group v-model="ruleForm.algorithm" @change="routePreviewRows = []">
             <el-radio-button value="MOD">MOD（取模）</el-radio-button>
             <el-radio-button value="INTERVAL">INTERVAL（时间范围）</el-radio-button>
           </el-radio-group>
@@ -423,7 +519,7 @@
         </el-form-item>
       </el-form>
       <div class="member-head">
-        分库成员（URL 留空 = 引用已注册数据源名；从台账选择自动带出连接参数，密码需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
+        分库成员（URL 留空 = 引用已注册数据源名，保存后由运行时解析；从台账选择自动带出连接参数，密码需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
         <el-button size="small" type="primary" link @click="addRuleDb">+ 添加分库</el-button>
       </div>
       <el-table :data="ruleDbs" border size="small">
@@ -460,17 +556,25 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="member-head">路由预览（按当前草稿推算示例分片值的落点，不执行 SQL）</div>
+      <div class="member-head">路由预览（按当前草稿推算示例分片值的落点，不执行 SQL；支持逗号 / 空格分隔多个值）</div>
       <div class="route-preview">
-        <el-input v-model="routePreviewValue" size="small" style="width: 220px"
-          :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23' : '示例分片值，如 1001'" />
+        <el-input v-model="routePreviewValue" size="small" style="width: 260px"
+          :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23, 2026-12-01' : '示例分片值，如 1001, 1002'" />
         <el-button size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</el-button>
-        <span v-if="routePreviewResult" class="route-preview-result">
-          物理表 <b>{{ routePreviewResult.physicalTable }}</b>
-          <template v-if="routePreviewResult.dbMember"> · 分库 <b>{{ routePreviewResult.dbMember }}</b></template>
-          <template v-if="routePreviewResult.note"> · {{ routePreviewResult.note }}</template>
-        </span>
       </div>
+      <el-table v-if="routePreviewRows.length" :data="routePreviewRows" border size="small" class="route-preview-table">
+        <el-table-column label="分片值" prop="value" min-width="120" />
+        <el-table-column label="物理表" prop="physicalTable" min-width="170" />
+        <el-table-column label="分库" min-width="110">
+          <template #default="{ row }">{{ row.dbMember || "-" }}</template>
+        </el-table-column>
+        <el-table-column label="分片下标" min-width="90">
+          <template #default="{ row }">{{ row.tableIndex ?? "-" }}</template>
+        </el-table-column>
+        <el-table-column label="说明" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.note || "-" }}</template>
+        </el-table-column>
+      </el-table>
       <template #footer>
         <el-button @click="ruleDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submitRule">保存并生效</el-button>
@@ -479,30 +583,59 @@
 
     <!-- ==================== 概览下钻明细弹窗 ==================== -->
     <el-dialog v-model="detailVisible" :title="detailTitle" width="560px" append-to-body>
-      <template v-if="detailItems.length">
-        <el-tag v-for="item in detailItems" :key="item" size="small" class="detail-tag">{{ item }}</el-tag>
+      <el-input v-model="detailFilter" size="small" clearable placeholder="按名称过滤明细" class="detail-filter" />
+      <template v-if="detailFiltered.length">
+        <el-tag v-for="item in detailFiltered" :key="item" size="small" class="detail-tag">{{ item }}</el-tag>
       </template>
-      <span v-else class="detail-empty">暂无生效数据</span>
+      <span v-else class="detail-empty">{{ detailItems.length ? "无匹配明细" : "暂无生效数据" }}</span>
+    </el-dialog>
+
+    <!-- ==================== 联邦成员健康检查弹窗 ==================== -->
+    <el-dialog v-model="healthVisible" title="联邦成员健康检查（启用配置逐成员真实建连 + SELECT 1）" width="860px" append-to-body>
+      <el-table v-loading="healthChecking" :data="healthRows" border size="small">
+        <el-table-column prop="federationSchema" label="联邦 Schema" min-width="120" />
+        <el-table-column prop="member" label="成员" min-width="110" />
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="时延" width="90">
+          <template #default="{ row }">{{ row.latencyMs == null ? "-" : `${row.latencyMs}ms` }}</template>
+        </el-table-column>
+        <el-table-column label="服务器" min-width="150">
+          <template #default="{ row }">{{ row.server || "-" }}{{ row.version ? ` ${row.version}` : "" }}</template>
+        </el-table-column>
+        <el-table-column label="说明" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.message || "-" }}</template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!healthChecking && !healthRows.length" description="当前无启用联邦或无成员可检查" />
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref, watch, type PropType, type VNode } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ArrowLeft } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElAlert, ElButton, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag } from "element-plus";
 import { fetchDataSources, type DataSourceInfo } from "@pages/datasource/src/api";
+import QueryResultTable from "../components/QueryResultTable";
+import DdlResultTable from "../components/DdlResultTable";
 import {
-  applyAddColumn, applyCreate, deleteFederation, deleteShardingRule, fetchMaterializedConfig, fetchOverview,
-  listFederations, listMaterializedCaches, listMaterializedRoutes, listPartitionTables, listPhysicalTables,
+  applyAddColumn, applyCreate, deleteFederation, deleteShardingRule, exportConfig, federationHealth,
+  fetchMaterializedConfig, fetchOverview, generateTemplate, importConfig, listFederations,
+  listMaterializedCaches, listMaterializedRoutes, listPartitionTables, listPhysicalTables,
   listShardingRules, previewAddColumn, previewCreate, previewPartitionRange, queryFederation, querySharding,
   refreshFederations, refreshMaterialized, refreshSharding, routePreview, saveFederation, saveShardingRule,
   testConnection,
   type DdlStepResult, type DsCalciteFederation, type DsQueryResult, type DsRuntimeOverview,
-  type DsShardingRule, type FederationMember, type MaterializedCache, type MaterializedConfig,
-  type MaterializedRoutePoint, type PartitionInventory, type PartitionPreviewResult, type PartitionTableInfo,
-  type RoutePreviewResult, type ShardingDbMember,
+  type DsShardingRule, type FederationHealthRow, type FederationMember, type MaterializedCache,
+  type MaterializedConfig, type MaterializedRoutePoint, type PartitionInventory,
+  type PartitionPreviewResult, type PartitionTableInfo, type RoutePreviewResult, type ShardingDbMember,
 } from "../api/dsHubApi";
 
 defineOptions({ name: "DsHubView" });
@@ -510,7 +643,36 @@ defineOptions({ name: "DsHubView" });
 const TIME_UNITS = ["YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR"] as const;
 
 // ==================== 全局状态 ====================
-const activeTab = ref("overview");
+const route = useRoute();
+const router = useRouter();
+const TAB_NAMES = ["overview", "calcite", "sharding", "tables", "materialized", "partition"] as const;
+type TabName = (typeof TAB_NAMES)[number];
+
+/** A1 页签持久化：与路由 query.tab 双向同步，刷新 / 分享链接可直达指定页签 */
+const activeTab = ref<TabName>(normalizeTab(route.query.tab));
+
+function normalizeTab(v: unknown): TabName {
+  return TAB_NAMES.includes(v as TabName) ? (v as TabName) : "overview";
+}
+
+watch(activeTab, (tab) => {
+  if (route.query.tab !== tab) {
+    router.replace({ query: { ...route.query, tab } }).catch(() => undefined);
+  }
+});
+
+watch(() => route.query.tab, (v) => {
+  const tab = normalizeTab(v);
+  if (activeTab.value !== tab) {
+    activeTab.value = tab;
+  }
+});
+
+/** A8 返回数据源中心 */
+function goBackToCenter() {
+  router.push("/datasource");
+}
+
 const overview = ref<DsRuntimeOverview | null>(null);
 const federations = ref<DsCalciteFederation[]>([]);
 const rules = ref<DsShardingRule[]>([]);
@@ -605,6 +767,10 @@ async function doPartitionPreview() {
     ElMessage.warning("请选择开始与结束日期");
     return;
   }
+  if (partPreviewForm.end < partPreviewForm.start) {
+    ElMessage.warning("结束日期不能早于开始日期");
+    return;
+  }
   partPreviewing.value = true;
   try {
     partPreviewResult.value = await previewPartitionRange({ ...partPreviewForm });
@@ -614,6 +780,13 @@ async function doPartitionPreview() {
     partPreviewing.value = false;
   }
 }
+
+/** A5：预览结果「仅看不存在」开关与过滤后的行 */
+const partPreviewOnlyMissing = ref(false);
+const partPreviewRows = computed(() => {
+  const tables = partPreviewResult.value?.tables ?? [];
+  return partPreviewOnlyMissing.value ? tables.filter((t) => !t.exists) : tables;
+});
 
 // 新页签首次激活时加载数据（与台账惰性加载同口径）
 watch(activeTab, (tab) => {
@@ -639,83 +812,53 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** B5：乐观锁冲突（配置已被他人修改）判别 */
+function isConcurrencyConflict(e: unknown): boolean {
+  return errMsg(e).includes("已被他人修改");
+}
+
 /** 正则元字符转义（删除确认按名称精确匹配用） */
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** SQL 试跑结果表：rows 是数组的数组，按列下标转成行对象渲染 */
-const QueryResultTable = defineComponent({
-  props: { result: { type: Object as PropType<DsQueryResult | null>, default: null } },
-  setup(props) {
-    const rows = computed(() =>
-      (props.result?.rows ?? []).map((r) =>
-        Object.fromEntries(r.map((v, i) => [String(i), v] as [string, unknown])),
-      ),
-    );
-    const fmt = (v: unknown): string => (v === null || v === undefined ? "NULL" : String(v));
-    return () => {
-      if (!props.result) return null as unknown as VNode;
-      return h("div", { class: "qr" }, [
-        h(ElTable, { data: rows.value, border: true, size: "small", maxHeight: 360 }, {
-          default: () => props.result!.columns.map((c, i) =>
-            h(ElTableColumn, { key: i, label: c, prop: String(i), minWidth: 120 }, {
-              default: ({ row }: { row: Record<string, unknown> }) => fmt(row[String(i)]),
-            }),
-          ),
-        }),
-        h("div", { class: "sql-meta" },
-          `${props.result.rowCount} 行${props.result.truncated ? "（已截断，仅显示前 200 行）" : ""} · ${props.result.elapsedMs}ms`),
-      ]);
-    };
-  },
-});
+/** 将 Blob 触发浏览器下载（CSV 导出 / 配置导出共用） */
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-/** DDL 执行/预览结果表（顶部汇总 + 预览/已执行徽标） */
-const DdlResultTable = defineComponent({
-  props: {
-    rows: { type: Array as PropType<DdlStepResult[]>, default: () => [] },
-    mode: { type: String as PropType<"preview" | "applied">, default: "applied" },
-  },
-  setup(props) {
-    const stat = computed(() => ({
-      success: props.rows.filter((r) => !r.skipped && r.success === true).length,
-      failed: props.rows.filter((r) => r.success === false).length,
-      skipped: props.rows.filter((r) => r.skipped).length,
-      pending: props.rows.filter((r) => !r.skipped && r.success !== true && r.success !== false).length,
-    }));
-    return () => {
-      if (!props.rows.length) return null as unknown as VNode;
-      const s = stat.value;
-      const summary = h("div", { class: "ddl-summary" }, [
-        h(ElTag, { size: "small", type: props.mode === "preview" ? "info" : "success" },
-          () => (props.mode === "preview" ? "预览（未执行）" : "已执行")),
-        h("span", `共 ${props.rows.length} 项`),
-        h("span", { class: "ddl-stat ddl-ok" }, `成功 ${s.success}`),
-        h("span", { class: "ddl-stat ddl-bad" }, `失败 ${s.failed}`),
-        h("span", { class: "ddl-stat ddl-warn" }, `跳过 ${s.skipped}`),
-        s.pending > 0 ? h("span", { class: "ddl-stat ddl-mute" }, `待执行 ${s.pending}`) : null,
-      ]);
-      const table = h(ElTable, { data: props.rows, border: true, size: "small", class: "ddl-result" }, {
-        default: () => [
-          h(ElTableColumn, { prop: "db", label: "分库", minWidth: 160 }),
-          h(ElTableColumn, { prop: "table", label: "物理表", minWidth: 160 }),
-          h(ElTableColumn, { label: "结果", width: 110 }, {
-            default: ({ row }: { row: DdlStepResult }) => {
-              if (row.skipped) return h(ElTag, { size: "small", type: "warning" }, () => "跳过");
-              if (row.success === true) return h(ElTag, { size: "small", type: "success" }, () => "成功");
-              if (row.success === false) return h(ElTag, { size: "small", type: "danger" }, () => "失败");
-              return h(ElTag, { size: "small", type: "info" }, () => "待执行");
-            },
-          }),
-          h(ElTableColumn, { prop: "message", label: "说明", minWidth: 160, showOverflowTooltip: true }),
-          h(ElTableColumn, { prop: "sql", label: "SQL", minWidth: 260, showOverflowTooltip: true }),
-        ],
-      });
-      return h("div", [summary, table]);
-    };
-  },
-});
+/** 文件名时间戳：yyyyMMdd-HHmmss */
+function stamp(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/** EXPLAIN 语句按执行计划样式呈现（A2） */
+function isExplainSql(sql: string): boolean {
+  return sql.trim().toUpperCase().startsWith("EXPLAIN");
+}
+
+/** A2：SQL 试跑结果导出 CSV（纯前端生成，带 BOM 便于 Excel 识别 UTF-8） */
+function exportQueryCsv(result: DsQueryResult | null, name: string) {
+  if (!result) return;
+  const esc = (v: unknown) => {
+    const s = v === null || v === undefined ? "" : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [result.columns.map(esc).join(",")];
+  for (const row of result.rows) {
+    lines.push(row.map(esc).join(","));
+  }
+  lines.push(`# ${name}：${result.rowCount} 行 · ${result.elapsedMs}ms · 导出于 ${stamp()}`);
+  downloadBlob(new Blob([`\uFEFF${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" }),
+    `${name}-${stamp()}.csv`);
+}
 
 // ==================== 加载 ====================
 async function loadOverview() {
@@ -751,12 +894,54 @@ async function loadAll() {
   }
 }
 
-onMounted(loadAll);
+// ==================== A3：列表筛选 ====================
+/** 联邦列表按 Schema 名 / 备注关键字筛选 */
+const fedKeyword = ref("");
+const fedFiltered = computed(() => {
+  const kw = fedKeyword.value.trim().toLowerCase();
+  if (!kw) return federations.value;
+  return federations.value.filter((f) =>
+    f.schemaName?.toLowerCase().includes(kw) || f.remark?.toLowerCase().includes(kw));
+});
+
+/** 分片规则列表筛选：关键字（逻辑表 / 分片列 / 备注）+ 算法 + 状态 */
+const ruleKeyword = ref("");
+const ruleAlgorithmFilter = ref<string | null>(null);
+const ruleStatusFilter = ref<string | null>(null);
+const rulesFiltered = computed(() => {
+  const kw = ruleKeyword.value.trim().toLowerCase();
+  return rules.value.filter((r) => {
+    if (ruleAlgorithmFilter.value && r.algorithm !== ruleAlgorithmFilter.value) return false;
+    if (ruleStatusFilter.value && String(r.enabled ?? 1) !== ruleStatusFilter.value) return false;
+    if (!kw) return true;
+    return r.logicTable?.toLowerCase().includes(kw) || r.shardingColumn?.toLowerCase().includes(kw)
+      || r.remark?.toLowerCase().includes(kw);
+  });
+});
+
+onMounted(() => {
+  loadAll();
+  // 直链带 ?tab= 进入非默认页签时补触发惰性加载（watch 只响应变化，首挂载不触发）
+  if (activeTab.value === "materialized" && !matLoaded) {
+    matLoaded = true;
+    loadMaterialized();
+  }
+  if (activeTab.value === "partition" && !partLoaded) {
+    partLoaded = true;
+    loadPartition();
+  }
+});
 
 // ==================== 概览下钻明细 ====================
 const detailVisible = ref(false);
 const detailTitle = ref("");
 const detailItems = ref<string[]>([]);
+const detailFilter = ref("");
+const detailFiltered = computed(() => {
+  const kw = detailFilter.value.trim().toLowerCase();
+  if (!kw) return detailItems.value;
+  return detailItems.value.filter((item) => item.toLowerCase().includes(kw));
+});
 
 /** 点击概览「生效」卡片查看明细；无生效数据时不弹窗 */
 function openOverviewDetail(kind: "fed" | "rule") {
@@ -766,7 +951,99 @@ function openOverviewDetail(kind: "fed" | "rule") {
   if (!items.length) return;
   detailTitle.value = kind === "fed" ? "生效联邦成员 Schema" : "生效分片逻辑表";
   detailItems.value = items;
+  detailFilter.value = "";
   detailVisible.value = true;
+}
+
+// ==================== 概览：刷新状态着色 / 配置导入导出 / 健康检查 ====================
+/** A8：最近刷新结果文案 → 标签色调（刷新失败红、有效绿、无启用/摘除灰、其余琥珀） */
+function refreshTone(text?: string | null): "success" | "warning" | "danger" | "info" {
+  const t = text ?? "";
+  if (t.startsWith("刷新失败")) return "danger";
+  if (t.startsWith("有效")) return "success";
+  if (t.includes("无启用") || t.includes("已摘除")) return "info";
+  return "warning";
+}
+
+const exporting = ref(false);
+
+/** B4：导出全部联邦与分片规则配置（管理端备份语义，文件含密码） */
+async function doExportConfig() {
+  exporting.value = true;
+  try {
+    const data = await exportConfig();
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      `ds-runtime-config-${stamp()}.json`);
+    ElMessage.success("配置已导出（含成员密码，请妥善保管）");
+  } catch (e) {
+    ElMessage.error(`导出失败：${errMsg(e)}`);
+  } finally {
+    exporting.value = false;
+  }
+}
+
+const importing = ref(false);
+const importFileRef = ref<HTMLInputElement>();
+
+function triggerImportConfig() {
+  importFileRef.value?.click();
+}
+
+async function onImportFile(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  let payload: { federations?: DsCalciteFederation[]; rules?: DsShardingRule[] };
+  try {
+    payload = JSON.parse(await file.text());
+  } catch {
+    ElMessage.error("导入文件不是合法 JSON");
+    return;
+  }
+  const fedCount = payload.federations?.length ?? 0;
+  const ruleCount = payload.rules?.length ?? 0;
+  if (!fedCount && !ruleCount) {
+    ElMessage.warning("导入文件中没有联邦或分片规则数据");
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将导入 ${fedCount} 条联邦配置、${ruleCount} 条分片规则（按名称覆盖同名校），并立即刷新运行时；文件中的成员密码会一并写入配置。确定继续？`,
+      "导入配置", { type: "warning", confirmButtonText: "导入", cancelButtonText: "取消" },
+    );
+  } catch {
+    return; // 用户取消
+  }
+  importing.value = true;
+  try {
+    const r = await importConfig(payload);
+    ElMessage.success(
+      `导入完成：联邦 ${r.federations ?? 0} 条、规则 ${r.rules ?? 0} 条；联邦刷新：${r.federationRefresh ?? "-"}；分片刷新：${r.shardingRefresh ?? "-"}`);
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(`导入失败：${errMsg(e)}`);
+  } finally {
+    importing.value = false;
+  }
+}
+
+// B1：联邦成员健康检查
+const healthChecking = ref(false);
+const healthVisible = ref(false);
+const healthRows = ref<FederationHealthRow[]>([]);
+
+async function doFederationHealth() {
+  healthChecking.value = true;
+  healthVisible.value = true;
+  try {
+    healthRows.value = await federationHealth();
+  } catch (e) {
+    healthRows.value = [];
+    ElMessage.error(`健康检查失败：${errMsg(e)}`);
+  } finally {
+    healthChecking.value = false;
+  }
 }
 
 async function doRefresh(kind: "calcite" | "sharding") {
@@ -865,7 +1142,14 @@ async function submitFederation() {
     fedDialogVisible.value = false;
     await loadAll();
   } catch (e) {
-    ElMessage.error(`保存失败：${errMsg(e)}`);
+    if (isConcurrencyConflict(e)) {
+      // B5：配置已被他人修改——按提醒口径处理并重载列表
+      ElMessage.warning(`保存失败：${errMsg(e)}`);
+      fedDialogVisible.value = false;
+      await loadAll();
+    } else {
+      ElMessage.error(`保存失败：${errMsg(e)}`);
+    }
   } finally {
     saving.value = false;
   }
@@ -903,7 +1187,12 @@ async function toggleFederation(row: DsCalciteFederation, next: boolean) {
     ElMessage.success(`联邦「${row.schemaName}」已${next ? "启用" : "停用"}`);
     await loadAll();
   } catch (e) {
-    ElMessage.error(`启停失败：${errMsg(e)}`);
+    if (isConcurrencyConflict(e)) {
+      ElMessage.warning(`启停失败：${errMsg(e)}`);
+      await loadAll();
+    } else {
+      ElMessage.error(`启停失败：${errMsg(e)}`);
+    }
   } finally {
     togglingKey.value = "";
   }
@@ -917,7 +1206,12 @@ async function toggleRule(row: DsShardingRule, next: boolean) {
     ElMessage.success(`分片规则「${row.logicTable}」已${next ? "启用" : "停用"}`);
     await loadAll();
   } catch (e) {
-    ElMessage.error(`启停失败：${errMsg(e)}`);
+    if (isConcurrencyConflict(e)) {
+      ElMessage.warning(`启停失败：${errMsg(e)}`);
+      await loadAll();
+    } else {
+      ElMessage.error(`启停失败：${errMsg(e)}`);
+    }
   } finally {
     togglingKey.value = "";
   }
@@ -949,7 +1243,11 @@ const ruleDbs = ref<RuleDbRow[]>([]);
 // 路由预览（按当前草稿推算，不落库不执行 SQL）
 const routePreviewValue = ref("");
 const routePreviewing = ref(false);
-const routePreviewResult = ref<RoutePreviewResult | null>(null);
+/** A7：多值预览聚合行（输入逗号/空格分隔多个分片值，逐值推算） */
+interface RoutePreviewRow extends RoutePreviewResult {
+  value: string;
+}
+const routePreviewRows = ref<RoutePreviewRow[]>([]);
 
 function openRuleDialog(row?: DsShardingRule) {
   ensureLedger().catch(() => undefined);
@@ -965,7 +1263,7 @@ function openRuleDialog(row?: DsShardingRule) {
   ruleEnabled.value = row?.enabled !== 0;
   ruleDbs.value = (row?.dbMemberList ?? []).map((m) => ({ ...m, sourceId: null }));
   routePreviewValue.value = "";
-  routePreviewResult.value = null;
+  routePreviewRows.value = [];
   ruleDialogVisible.value = true;
 }
 
@@ -1012,9 +1310,28 @@ async function testMemberConn(kind: "fed" | "rule", row: FedMemberRow | RuleDbRo
   }
 }
 
-/** 按当前规则草稿预览路由（不执行 SQL） */
+/** 由弹窗草稿构造分片规则提交体（路由预览与保存共用） */
+function draftRule(dbs: RuleDbRow[]): DsShardingRule {
+  return {
+    ...ruleForm,
+    shardCount: ruleForm.algorithm === "MOD" ? ruleShardCount.value : undefined,
+    timeUnit: ruleForm.algorithm === "INTERVAL" ? ruleForm.timeUnit : undefined,
+    timeLower: ruleForm.algorithm === "INTERVAL" ? ruleTimeLower.value || null : undefined,
+    timeUpper: ruleForm.algorithm === "INTERVAL" ? ruleTimeUpper.value || null : undefined,
+    dbMemberList: dbs.map((m) => ({
+      name: m.name.trim(),
+      url: m.url?.trim() || null,
+      username: m.username || null,
+      password: m.password || null,
+      driverClassName: m.driverClassName || null,
+    })),
+  };
+}
+
+/** 按当前规则草稿预览路由（不执行 SQL）；A7：输入支持逗号/空格分隔多个分片值，逐值推算后聚合展示 */
 async function doRoutePreview() {
-  if (!routePreviewValue.value.trim()) {
+  const values = routePreviewValue.value.split(/[\s,，]+/).map((v) => v.trim()).filter(Boolean);
+  if (!values.length) {
     ElMessage.warning("请输入示例分片值");
     return;
   }
@@ -1025,25 +1342,14 @@ async function doRoutePreview() {
   }
   routePreviewing.value = true;
   try {
-    routePreviewResult.value = await routePreview({
-      rule: {
-        ...ruleForm,
-        shardCount: ruleForm.algorithm === "MOD" ? ruleShardCount.value : undefined,
-        timeUnit: ruleForm.algorithm === "INTERVAL" ? ruleForm.timeUnit : undefined,
-        timeLower: ruleForm.algorithm === "INTERVAL" ? ruleTimeLower.value || null : undefined,
-        timeUpper: ruleForm.algorithm === "INTERVAL" ? ruleTimeUpper.value || null : undefined,
-        dbMemberList: dbs.map((m) => ({
-          name: m.name.trim(),
-          url: m.url?.trim() || null,
-          username: m.username || null,
-          password: m.password || null,
-          driverClassName: m.driverClassName || null,
-        })),
-      },
-      value: routePreviewValue.value.trim(),
-    });
+    const rows: RoutePreviewRow[] = [];
+    for (const value of values) {
+      const r = await routePreview({ rule: draftRule(dbs), value });
+      rows.push({ ...r, value });
+    }
+    routePreviewRows.value = rows;
   } catch (e) {
-    routePreviewResult.value = null;
+    routePreviewRows.value = [];
     ElMessage.error(`路由预览失败：${errMsg(e)}`);
   } finally {
     routePreviewing.value = false;
@@ -1067,26 +1373,19 @@ async function submitRule() {
   }
   saving.value = true;
   try {
-    await saveShardingRule({
-      ...ruleForm,
-      shardCount: ruleForm.algorithm === "MOD" ? ruleShardCount.value : undefined,
-      timeUnit: ruleForm.algorithm === "INTERVAL" ? ruleForm.timeUnit : undefined,
-      timeLower: ruleForm.algorithm === "INTERVAL" ? ruleTimeLower.value || null : undefined,
-      timeUpper: ruleForm.algorithm === "INTERVAL" ? ruleTimeUpper.value || null : undefined,
-      enabled: ruleEnabled.value ? 1 : 0,
-      dbMemberList: dbs.map((m) => ({
-        name: m.name.trim(),
-        url: m.url?.trim() || null,
-        username: m.username || null,
-        password: m.password || null,
-        driverClassName: m.driverClassName || null,
-      })),
-    });
+    await saveShardingRule({ ...draftRule(dbs), enabled: ruleEnabled.value ? 1 : 0 });
     ElMessage.success("分片规则已保存并即时生效");
     ruleDialogVisible.value = false;
     await loadAll();
   } catch (e) {
-    ElMessage.error(`保存失败：${errMsg(e)}`);
+    if (isConcurrencyConflict(e)) {
+      // B5：配置已被他人修改——按提醒口径处理并重载列表
+      ElMessage.warning(`保存失败：${errMsg(e)}`);
+      ruleDialogVisible.value = false;
+      await loadAll();
+    } else {
+      ElMessage.error(`保存失败：${errMsg(e)}`);
+    }
   } finally {
     saving.value = false;
   }
@@ -1125,6 +1424,42 @@ const shardingResult = ref<DsQueryResult | null>(null);
 const calciteError = ref("");
 const shardingError = ref("");
 
+// A2：试跑历史（会话内最近 N 条成功记录，供选择回填；不落库）
+const SQL_HISTORY_LIMIT = 20;
+interface SqlHistoryItem {
+  sql: string;
+  at: number;
+  rowCount: number;
+  elapsedMs: number;
+}
+const calciteHistory = ref<SqlHistoryItem[]>([]);
+const shardingHistory = ref<SqlHistoryItem[]>([]);
+const calciteHistoryPick = ref<number | null>(null);
+const shardingHistoryPick = ref<number | null>(null);
+
+function pushCalciteHistory(sql: string, result: DsQueryResult) {
+  calciteHistory.value = [{ sql, at: Date.now(), rowCount: result.rowCount, elapsedMs: result.elapsedMs },
+    ...calciteHistory.value.filter((h) => h.sql !== sql)].slice(0, SQL_HISTORY_LIMIT);
+}
+
+function pushShardingHistory(sql: string, result: DsQueryResult) {
+  shardingHistory.value = [{ sql, at: Date.now(), rowCount: result.rowCount, elapsedMs: result.elapsedMs },
+    ...shardingHistory.value.filter((h) => h.sql !== sql)].slice(0, SQL_HISTORY_LIMIT);
+}
+
+/** 选择历史记录回填输入框 */
+function applySqlHistory(kind: "calcite" | "sharding", index: unknown) {
+  const item = (kind === "calcite" ? calciteHistory : shardingHistory).value[Number(index)];
+  if (!item) return;
+  if (kind === "calcite") {
+    calciteSql.value = item.sql;
+    calciteHistoryPick.value = null;
+  } else {
+    shardingSql.value = item.sql;
+    shardingHistoryPick.value = null;
+  }
+}
+
 /** 联邦示例 SQL：Calcite 不支持 SHOW TABLES，改用免表 SELECT 验证联邦链路连通（有联邦即给出） */
 const calciteSample = computed(() => (federations.value.length ? "SELECT 1 AS ping" : ""));
 
@@ -1154,7 +1489,9 @@ async function runCalciteQuery() {
   running.value = "calcite";
   calciteError.value = "";
   try {
-    calciteResult.value = await queryFederation(calciteSql.value.trim());
+    const sql = calciteSql.value.trim();
+    calciteResult.value = await queryFederation(sql);
+    pushCalciteHistory(sql, calciteResult.value);
   } catch (e) {
     calciteResult.value = null;
     calciteError.value = errMsg(e);
@@ -1172,7 +1509,9 @@ async function runShardingQuery() {
   running.value = "sharding";
   shardingError.value = "";
   try {
-    shardingResult.value = await querySharding(shardingSql.value.trim());
+    const sql = shardingSql.value.trim();
+    shardingResult.value = await querySharding(sql);
+    pushShardingHistory(sql, shardingResult.value);
   } catch (e) {
     shardingResult.value = null;
     shardingError.value = errMsg(e);
@@ -1200,6 +1539,21 @@ const ptRule = computed(() => rules.value.find((r) => r.id === ptRuleId.value) ?
 const ptRows = computed(() =>
   Object.entries(ptTables.value).map(([db, tables]) => ({ db, tables })),
 );
+
+/** A4：物理表 tag 过滤——分库名命中保留整库，否则按物理表名过滤，过滤后无表的分库不展示 */
+const ptTagFilter = ref("");
+const ptRowsFiltered = computed(() => {
+  const kw = ptTagFilter.value.trim().toLowerCase();
+  if (!kw) return ptRows.value;
+  return ptRows.value
+    .map((row) => ({
+      db: row.db,
+      tables: row.db.toLowerCase().includes(kw)
+        ? row.tables
+        : row.tables.filter((t) => t.toLowerCase().includes(kw)),
+    }))
+    .filter((row) => row.tables.length > 0);
+});
 
 /** 切换规则/删除规则后清空上一规则的 DDL 草稿与结果，避免误用残留内容 */
 function resetPhysicalEditor() {
@@ -1273,15 +1627,31 @@ async function doApplyCreate() {
     } else {
       ElMessage.success("补建完成，正在刷新分片数据源使新表纳入路由");
     }
-    // 新物理表必须 refresh 重新 convert 才会纳入路由
+    // 新物理表必须 refresh 重新 convert 才会纳入路由；A4：刷新失败单独提醒，不掩盖补建结果
     try {
       await refreshSharding();
     } catch {
-      /* 刷新失败不掩盖补建结果 */
+      ElMessage.warning("补建成功但路由刷新失败，需手动刷新");
     }
     await Promise.all([loadPhysicalTables(), loadAll()]);
   } catch (e) {
     ElMessage.error(`补建失败：${errMsg(e)}`);
+  }
+}
+
+/** B2/A4：按首个分库现有物理表结构生成补建模板 DDL（只读元数据，不执行 DDL） */
+const templateGenerating = ref(false);
+async function doGenerateTemplate() {
+  if (!ptRuleId.value) return;
+  templateGenerating.value = true;
+  try {
+    const r = await generateTemplate(ptRuleId.value);
+    createDdl.value = r.ddl;
+    ElMessage.success(`已按 ${r.db}.${r.sourceTable} 生成模板（${r.columnCount ?? "?"} 列），请预览确认后再执行`);
+  } catch (e) {
+    ElMessage.error(`生成模板失败：${errMsg(e)}`);
+  } finally {
+    templateGenerating.value = false;
   }
 }
 
@@ -1552,5 +1922,66 @@ async function doApplyAddColumn() {
 
 .pane-preview {
   margin-top: 16px;
+}
+
+/* ===== 第二轮增强（A1–A9 / B1–B5） ===== */
+.hub-back-row {
+  margin-bottom: 8px;
+}
+
+/* 概览二级盘点卡：数字略小，与主盘点卡区分 */
+.ov-grid--sub .ov-num {
+  font-size: 22px;
+}
+
+.ov-status-tag {
+  margin-left: 8px;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+/* SQL 试跑历史下拉 */
+.sql-history {
+  width: 240px;
+}
+
+/* 列表筛选输入 */
+.list-filter {
+  width: 220px;
+}
+
+.list-filter--narrow {
+  width: 150px;
+}
+
+/* 列表展开行成员明细 */
+.expand-body {
+  padding: 4px 12px 8px;
+}
+
+.expand-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+
+/* 物理表 tag 过滤输入（与标题同行） */
+.pt-filter {
+  width: 220px;
+}
+
+.part-filter-switch {
+  margin-left: 12px;
+}
+
+.route-preview-table {
+  margin-top: 4px;
+}
+
+.detail-filter {
+  margin-bottom: 10px;
 }
 </style>
