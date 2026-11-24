@@ -281,7 +281,7 @@
     </template>
 
     <!-- 大图试戴：52px 卡片预览看不清动效细节，弹出 120px「头像+框」组合预览，确认后再佩戴 -->
-    <el-dialog v-model="previewVisible" width="340px" append-to-body destroy-on-close>
+    <el-dialog v-model="previewVisible" width="min(340px, 92vw)" append-to-body destroy-on-close>
       <template #header>
         <span class="avatar-frame-preview-title">{{ previewFrame?.name || "试戴预览" }}</span>
       </template>
@@ -313,7 +313,7 @@
     <!-- 保存当前搭配：先看整体效果再起名；重命名复用同一弹层 -->
     <el-dialog
       v-model="outfitSaveVisible"
-      width="340px"
+      width="min(340px, 92vw)"
       append-to-body
       destroy-on-close
       :title="outfitEditingId ? '重命名搭配' : '保存当前搭配'"
@@ -357,7 +357,7 @@
     </el-dialog>
 
     <!-- 收集进度明细：点工具栏进度条弹出，看还差哪些 -->
-    <el-dialog v-model="collectOpen" width="320px" append-to-body title="收集进度">
+    <el-dialog v-model="collectOpen" width="min(320px, 92vw)" append-to-body title="收集进度">
       <p class="avatar-frame-collect-summary">
         已收集 {{ collectedCount }}/{{ collectTotal }}（{{ collectPercent }}%）
       </p>
@@ -1271,8 +1271,10 @@ onMounted(() => {
 
 .avatar-frame-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 8px;
   margin-bottom: 14px;
 }
 
@@ -1605,8 +1607,10 @@ onMounted(() => {
 
 .avatar-frame-toolbar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 4px 8px;
 }
 
 .avatar-frame-collect {
