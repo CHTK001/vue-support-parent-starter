@@ -166,7 +166,7 @@
     <ReTable ref="tableRef" class="dsr-table" :columns="columns" :loader="loadPage" :params="tableParams"
       engine="element" :table-id="tableId" :row-key="mode === 'records' ? 'deviceSyncRecordId' : 'deviceSyncOutboxId'"
       :pagination="true" :page-size="20" :page-sizes="[10, 20, 50, 100]" :toolbar="false"
-      :layout-table="{ fill: true }" :key="mode" :show-selection="mode === 'outbox'"
+      :layout-table="{ fill: true }" :key="mode" :show-selection="mode === 'outbox'" :config="tableConfig"
       @selection-change="onOutboxSelectionChange">
       <!-- 执行记录列 -->
       <template #col-phase="{ row }">
@@ -392,6 +392,9 @@ const mode = ref<ViewMode>('records')
 
 /** 表格存储键按视图形态分开：两形态列结构不同，列宽 / 勾选缓存互不串 */
 const tableId = computed(() => (mode.value === 'records' ? 'device-sync-records' : 'device-sync-outbox'))
+
+/** 表格配置：勾选列仅重试队列需要。ReTable 的 dragSelect 默认开启会连带长出勾选列，执行记录页签显式关闭 */
+const tableConfig = computed(() => ({ selection: { enable: mode.value === 'outbox' } }))
 
 /** outbox 页签勾选的行（跨页保留由 ReTable 的选择缓存负责） */
 const selectedOutboxRows = ref<DeviceSyncOutbox[]>([])
