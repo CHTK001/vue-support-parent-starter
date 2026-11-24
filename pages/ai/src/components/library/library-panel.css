@@ -868,3 +868,68 @@ button.lib-stat:active {
 }
 
 .il-ico { width: 15px; height: 15px; flex: none; }
+
+/* ── 键盘焦点可见性（可达性）──────────────────────────────
+   交互控件统一 2px 主色焦点框（与 .lib-stat:focus-visible 同口径）；
+   仅 :focus-visible 时出现，鼠标点击不打扰。 */
+.lib-view-btn:focus-visible,
+.lib-check:focus-visible,
+.lib-act:focus-visible,
+.il-btn:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+/* ── 首屏加载骨架（Face/Reid 网格与列表共用）──────────────
+   占位图本是透明 1×1，加载期一片空白；shimmer 骨架给出「正在来」的预期。 */
+.fl-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--rm-bg-subtle, var(--el-fill-color-light));
+}
+
+.fl-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--rm-skeleton-highlight, rgba(255, 255, 255, 0.45)),
+    transparent
+  );
+  animation: fl-shimmer 1.4s infinite;
+}
+
+@keyframes fl-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.lib-cell.is-skeleton,
+.lib-row.is-skeleton {
+  pointer-events: none;
+}
+
+.lib-cell.is-skeleton .lib-thumb {
+  min-height: 120px;
+}
+
+.sk-line {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.sk-line.sk-short {
+  width: 60%;
+}
+
+.lib-row.is-skeleton .lib-row-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}

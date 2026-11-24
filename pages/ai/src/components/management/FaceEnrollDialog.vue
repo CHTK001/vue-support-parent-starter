@@ -34,6 +34,11 @@
             照片需 <strong>≤ 10 MB</strong> 且短边 <strong>≥ 100px</strong>；正面清晰无遮挡效果最好。
           </span>
         </p>
+        <!-- 单脸预检进行中：detect 一张大图可能要几十秒，明确告知「正在算」而非「点了没反应」 -->
+        <p v-if="checkingFace" class="fe-checking" aria-live="polite">
+          <el-icon class="fe-checking-icon is-loading"><Loading /></el-icon>
+          <span>正在识别照片中的人脸（大图可能需要几十秒），请稍候…</span>
+        </p>
       </el-form-item>
 
       <!-- 两列用 el-row/el-col 而不是自定义 grid：栅格由 Element 统一算宽度与换行，
@@ -157,7 +162,7 @@
 import { message } from "@repo/core";
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { type FormInstance, type FormRules } from 'element-plus';
-import { Warning } from '@element-plus/icons-vue'
+import { Loading, Warning } from '@element-plus/icons-vue'
 import LibraryUploadSlot from '@/components/library/LibraryUploadSlot.vue'
 import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, isValidIdCard, isValidPhone, maskIdCard, type FaceRecord } from '@/composables/useFaceRegistry'
@@ -540,5 +545,20 @@ function reset() {
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-text-gray);
+}
+
+/* 单脸预检中：主色细字 + 旋转图标，与表单校验文案同一行高节奏 */
+.fe-checking {
+  margin: 6px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-color-primary);
+}
+
+.fe-checking-icon {
+  flex-shrink: 0;
 }
 </style>

@@ -2,8 +2,13 @@
   <div
     class="lu-slot"
     :class="{ 'is-dragover': dragover, 'has-photo': !!previewUrl, 'is-disabled': disabled }"
-    :tabindex="paste ? -1 : undefined"
+    :tabindex="disabled ? -1 : 0"
+    role="button"
+    :aria-label="text"
+    :aria-disabled="disabled"
     @click="open"
+    @keydown.enter.prevent="open"
+    @keydown.space.prevent="open"
     @dragover.prevent="dragover = true"
     @dragleave.prevent="dragover = false"
     @drop.prevent="onDrop"
@@ -38,8 +43,13 @@
       v-if="clearable && previewUrl && !disabled"
       class="lu-clear"
       :class="`lu-clear--${clearVariant}`"
+      role="button"
+      tabindex="0"
       :title="clearTitle"
+      :aria-label="clearTitle"
       @click.stop="emit('clear')"
+      @keydown.enter.stop.prevent="emit('clear')"
+      @keydown.space.stop.prevent="emit('clear')"
     >
       <el-icon><Close /></el-icon>
     </span>
@@ -77,7 +87,7 @@ const props = withDefaults(
     accept?: string
     /** 是否允许多选（批量导入用） */
     multiple?: boolean
-    /** 是否接住 Ctrl+V 粘贴图片（需要剪贴板入口的弹窗开这个开关；同时根节点带 tabindex=-1 以接收 paste） */
+    /** 是否接住 Ctrl+V 粘贴图片（需要剪贴板入口的弹窗开这个开关；paste 事件落在获得焦点的根节点上） */
     paste?: boolean
     /** 预览图地址：有值展示图片并出现清除入口（若 clearable），空则展示空态 */
     previewUrl?: string
@@ -207,9 +217,14 @@ function onPaste(e: ClipboardEvent) {
   cursor: pointer;
 }
 
-/* tabindex=-1 只为接住 paste 事件，不给键盘焦点框（与原各弹窗口径一致） */
-.lu-slot:focus {
+/* 键盘可达：Tab 进入上传槽后 Enter/Space 打开选图；鼠标点击聚焦不画焦点框 */
+.lu-slot:focus:not(:focus-visible) {
   outline: none;
+}
+
+.lu-slot:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 .lu-slot.is-disabled {
@@ -261,19 +276,26 @@ function onPaste(e: ClipboardEvent) {
   cursor: pointer;
 }
 
-/* 深色悬浮小圆：登记方框用（hover 才出现） */
+/* 键盘聚焦清除按钮时同样给焦点框（按钮本身已可 Tab 进入） */
+.lu-clear:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+/* 深色悬浮小圆：登记方框用（hover 或槽内获得焦点时出现） */
 .lu-clear--dark {
   top: 4px;
   right: 4px;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   color: #fff;
   background: color-mix(in srgb, var(--el-text-color-primary) 55%, transparent);
   opacity: 0;
   transition: opacity var(--el-transition-duration);
 }
 
-.lu-slot:hover .lu-clear--dark {
+.lu-slot:hover .lu-clear--dark,
+.lu-slot:focus-within .lu-clear--dark {
   opacity: 1;
 }
 
@@ -281,8 +303,8 @@ function onPaste(e: ClipboardEvent) {
 .lu-clear--light {
   top: 6px;
   right: 6px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   background: var(--rm-surface, var(--el-bg-color));
   color: var(--rm-text-secondary, var(--el-text-color-secondary));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);

@@ -1176,10 +1176,11 @@ const handleFetchPreview = async () => {
 }
 
 /**
- * 账密登录的「登录」按钮（实时画面模式）：请后端起无头浏览器打开上游登录页，
- * 画面推流到本页弹层的 iframe 里，用户直接在画面中输入账号密码（带验证码 / 滑块
- * 的站点也能过）；后端截获的会话令牌以「追加」方式并入余额密钥（多账号），
- * 登录窗口不再弹在服务端桌面——后端部署在远端机时也能登录。令牌只回掩码；
+ * 账密登录的「登录」按钮（实时画面模式）：请后端打开浏览器进入上游登录页。
+ * 后端与用户不同机时走推流：画面进本页弹层的 iframe，用户直接在画面中输入
+ * 账号密码（带验证码 / 滑块的站点也能过）；后端与用户同机（mode=local）时
+ * 服务端直接在桌面弹出有头浏览器窗口，本页只提示去该窗口操作。后端截获的
+ * 会话令牌以「追加」方式并入余额密钥（多账号）。令牌只回掩码；
  * 掩码不回填密钥框——那不是可用密钥，落库会覆盖真实令牌。
  */
 const creditLoggingIn = ref(false)
@@ -1188,6 +1189,7 @@ const liveLogin = reactive({
   visible: false,
   sessionToken: '',
   liveUrl: '',
+  mode: '' as '' | 'local' | 'cdp',
   status: '' as '' | 'pending' | 'success' | 'failed' | 'unknown',
   message: '',
   tokenMask: '',
@@ -1210,6 +1212,7 @@ const closeLiveLogin = () => {
   liveLogin.visible = false
   liveLogin.sessionToken = ''
   liveLogin.liveUrl = ''
+  liveLogin.mode = ''
   liveLogin.status = ''
   liveLogin.message = ''
   liveLogin.tokenMask = ''
@@ -1267,12 +1270,14 @@ const handleProviderCreditLogin = async () => {
   creditLoginResult.value = null
   try {
     const res = await apiService.startProviderCreditLiveLogin(providerId.value)
-    if (!res?.ok || !res.live_url || !res.session_token) {
+    const mode = res?.mode === 'local' ? 'local' : 'cdp'
+    if (!res?.ok || !res.session_token || (mode !== 'local' && !res.live_url)) {
       creditLoginResult.value = { ok: false, lines: [String(res?.message || '无法打开登录画面')] }
       return
     }
     liveLogin.sessionToken = res.session_token
-    liveLogin.liveUrl = res.live_url
+    liveLogin.liveUrl = String(res.live_url || '')
+    liveLogin.mode = mode
     liveLogin.status = 'pending'
     liveLogin.message = ''
     liveLogin.tokenMask = ''
@@ -2381,7 +2386,7 @@ const protocolOptions = [
     <!-- ONNX 外部目录绑定：路径只能在这里经目录选择器选取，入口在模型根目录旁 -->
     <OnnxExternalDialog v-model="externalVisible" @saved="onExternalSaved" />
 
-    <!-- 账密登录实时画面：服务端无头浏览器推流到 iframe，直接在画面里完成上游登录 -->
+    <!-- 账密登录实时画面：远程=服务端浏览器推流到 iframe；本机=服务端已直接弹出有头窗口 -->
     <ReDialog
       v-model="liveLogin.visible"
       title="上游门户登录"
@@ -2394,15 +2399,16 @@ const protocolOptions = [
     >
       <div class="pf-live-login">
         <iframe
-          v-if="liveLogin.liveUrl"
+          v-if="liveLogin.mode !== 'local' && liveLogin.liveUrl"
           :src="liveLogin.liveUrl"
           class="pf-live-frame"
           title="上游门户登录画面"
           referrerpolicy="no-referrer"
         />
         <p class="pf-live-hint">
-          <template v-if="liveLogin.status === 'pending'">在上方画面里完成登录；成功后本页会自动收到结果，令牌追加为余额密钥。</template>
-          <template v-else-if="liveLogin.status === 'success'">登录成功，正在同步余额密钥…</template>
+          <template v-if="liveLogin.status === 'success'">登录成功，正在同步余额密钥…</template>
+          <template v-else-if="liveLogin.mode === 'local'">后端与当前页面在同一台机器，已在服务器桌面弹出浏览器登录窗口——请在该窗口完成登录；成功后本页会自动收到结果，令牌追加为余额密钥。</template>
+          <template v-else-if="liveLogin.status === 'pending'">在上方画面里完成登录；成功后本页会自动收到结果，令牌追加为余额密钥。</template>
           <template v-else-if="liveLogin.message">{{ liveLogin.message }}</template>
         </p>
       </div>

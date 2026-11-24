@@ -131,13 +131,14 @@ export interface ModelApi {
     token_mask?: string | null;
     kind?: string | null;
   }>;
-  /** 已解包：账密登录实时模式——服务端无头浏览器画面推流给前端内嵌操作，返回 live_url 供 iframe 嵌入 */
+  /** 已解包：账密登录实时模式——服务端打开浏览器画面推流给前端内嵌操作，返回 live_url 供 iframe 嵌入；mode=local 表示后端与用户同机、已在服务器桌面直接弹出有头窗口（无推流画面） */
   startProviderCreditLiveLogin(providerId: string): Promise<{
     ok?: boolean;
     message?: string;
     session_token?: string | null;
     live_url?: string | null;
     login_url?: string | null;
+    mode?: string | null;
   }>;
   /** 已解包：轮询实时登录会话状态（pending / success / failed / unknown） */
   providerCreditLiveLoginStatus(providerId: string, sessionToken: string): Promise<{

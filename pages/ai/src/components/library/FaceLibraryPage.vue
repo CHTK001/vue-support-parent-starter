@@ -3575,58 +3575,7 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 
-/* 加载骨架：占位图本是透明 1×1，shimmer 给出「正在来」的预期 */
-.fl-skeleton {
-  position: relative;
-  overflow: hidden;
-  background: var(--rm-bg-subtle, var(--el-fill-color-light));
-}
-
-.fl-skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--rm-skeleton-highlight, rgba(255, 255, 255, 0.45)),
-    transparent
-  );
-  animation: fl-shimmer 1.4s infinite;
-}
-
-@keyframes fl-shimmer {
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-.lib-cell.is-skeleton,
-.lib-row.is-skeleton {
-  pointer-events: none;
-}
-
-.lib-cell.is-skeleton .lib-thumb {
-  min-height: 120px;
-}
-
-.sk-line {
-  display: block;
-  height: 12px;
-  border-radius: 4px;
-}
-
-.sk-line.sk-short {
-  width: 60%;
-}
-
-.lib-row.is-skeleton .lib-row-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-}
+/* 加载骨架样式已下沉到 library-panel.css（与 ReidLibraryPage 共用同一份 shimmer） */
 
 /* ── 以图搜人弹窗 ─────────────────────────────────────────────── */
 
@@ -4063,5 +4012,15 @@ span.fl-hit-thumb {
 .fl-repair-act:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* 键盘焦点可见性：与 .lib-stat:focus-visible 同口径（2px 主色焦点框） */
+.fl07-tab:focus-visible,
+.fl-mode-btn:focus-visible,
+.fl-drawer-close:focus-visible,
+.fl-search-hit:focus-visible,
+.fl-repair-act:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 </style>

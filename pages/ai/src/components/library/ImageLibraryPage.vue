@@ -3289,4 +3289,16 @@ defineExpose({ reload: refresh })
   .il-uploadbar__track i { transition: none; }
   .il-skel { animation: none; }
 }
+
+/* 键盘焦点可见性：与 library-panel.css 的 .lib-stat:focus-visible 同口径 */
+.il-tab:focus-visible,
+.il-grp:focus-visible,
+.il-grp-new:focus-visible,
+.il-grp-filter:focus-visible,
+.il-seg button:focus-visible,
+.il-iconbtn:focus-visible,
+.il-film:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
 </style>

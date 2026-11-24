@@ -736,7 +736,7 @@
   </section>
   </div>
 
-  <!-- 账密登录实时画面：服务端无头浏览器推流到 iframe，直接在画面里完成上游登录 -->
+  <!-- 账密登录实时画面：远程=服务端浏览器推流到 iframe，直接在画面里完成上游登录；本机=服务端已直接弹出有头窗口，无需推流 -->
   <ReDialog
     v-model="liveLogin.visible"
     title="上游门户登录"
@@ -749,15 +749,16 @@
   >
     <div class="pc-live-login">
       <iframe
-        v-if="liveLogin.liveUrl"
+        v-if="liveLogin.mode !== 'local' && liveLogin.liveUrl"
         :src="liveLogin.liveUrl"
         class="pc-live-frame"
         title="上游门户登录画面"
         referrerpolicy="no-referrer"
       />
       <p class="pc-live-hint">
-        <template v-if="liveLogin.status === 'pending'">在上方画面里完成登录；成功后本面板会自动收到结果，令牌追加为余额密钥。</template>
-        <template v-else-if="liveLogin.status === 'success'">登录成功，正在同步余额密钥…</template>
+        <template v-if="liveLogin.status === 'success'">登录成功，正在同步余额密钥…</template>
+        <template v-else-if="liveLogin.mode === 'local'">后端与当前页面在同一台机器，已在服务器桌面弹出浏览器登录窗口——请在该窗口完成登录；成功后本面板会自动收到结果，令牌追加为余额密钥。</template>
+        <template v-else-if="liveLogin.status === 'pending'">在上方画面里完成登录；成功后本面板会自动收到结果，令牌追加为余额密钥。</template>
         <template v-else-if="liveLogin.message">{{ liveLogin.message }}</template>
       </p>
     </div>
@@ -1285,11 +1286,12 @@ const needLogin = computed(() => accountLogin.value && !loading.value && !anyOk.
 const loginLoading = ref(false)
 const loginOk = ref(false)
 const loginTip = ref('')
-/** 实时登录画面：服务端无头浏览器推流到 iframe，在本页弹层里直接操作 */
+/** 实时登录画面：远程=服务端浏览器推流到 iframe；本机（mode=local）=服务端已直接弹出有头窗口 */
 const liveLogin = reactive({
   visible: false,
   sessionToken: '',
   liveUrl: '',
+  mode: '' as '' | 'local' | 'cdp',
   status: '' as '' | 'pending' | 'success' | 'failed' | 'unknown',
   message: '',
   tokenMask: '',
@@ -1315,6 +1317,7 @@ const closeLiveLogin = () => {
   liveLogin.visible = false
   liveLogin.sessionToken = ''
   liveLogin.liveUrl = ''
+  liveLogin.mode = ''
   liveLogin.status = ''
   liveLogin.message = ''
   liveLogin.tokenMask = ''
@@ -1354,10 +1357,11 @@ const pollLiveLoginStatus = async () => {
 }
 
 /**
- * 「登录 / 添加账号」按钮（实时画面模式）：请后端起无头浏览器打开上游登录页，
- * 画面推流到本页弹层的 iframe，用户直接在画面中输入账号密码（带验证码 / 滑块的
- * 站点也能过）；截获的会话令牌由后端以「追加」方式并入余额密钥（多账号），
- * 登录窗口不再弹在服务端桌面——后端部署在远端机时也能登录。令牌只回掩码。
+ * 「登录 / 添加账号」按钮（实时画面模式）：请后端打开浏览器进入上游登录页。
+ * 后端与用户不同机时走推流：画面进本页弹层 iframe，用户直接在画面中输入账号
+ * 密码（带验证码 / 滑块的站点也能过）；后端与用户同机（mode=local）时服务端
+ * 直接在桌面弹出有头浏览器窗口，本页只提示去该窗口操作。截获的会话令牌由
+ * 后端以「追加」方式并入余额密钥（多账号），令牌只回掩码。
  */
 const handleCreditLogin = async () => {
   const providerId = String(props.providerId || '').trim()
@@ -1371,13 +1375,15 @@ const handleCreditLogin = async () => {
       { timeout: 60000 },
     )
     const data = body?.data ?? body
-    if (!data?.ok || !data?.live_url || !data?.session_token) {
+    const mode = data?.mode === 'local' ? 'local' : 'cdp'
+    if (!data?.ok || !data?.session_token || (mode !== 'local' && !data?.live_url)) {
       loginOk.value = false
       loginTip.value = String(data?.message || '无法打开登录画面')
       return
     }
     liveLogin.sessionToken = data.session_token
-    liveLogin.liveUrl = data.live_url
+    liveLogin.liveUrl = String(data.live_url || '')
+    liveLogin.mode = mode
     liveLogin.status = 'pending'
     liveLogin.message = ''
     liveLogin.tokenMask = ''

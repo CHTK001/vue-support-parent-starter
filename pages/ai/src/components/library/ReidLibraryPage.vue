@@ -211,6 +211,17 @@
             </figcaption>
           </figure>
 
+          <!-- 首屏骨架：与 FaceLibraryPage 同款 shimmer，加载期不再是一片空白只等转圈 -->
+          <template v-if="loading && filtered.length === 0">
+            <div v-for="i in 8" :key="'sk' + i" class="lib-cell is-skeleton" aria-hidden="true">
+              <div class="lib-thumb fl-skeleton"></div>
+              <figcaption class="lib-meta">
+                <span class="fl-skeleton sk-line"></span>
+                <span class="fl-skeleton sk-line sk-short"></span>
+              </figcaption>
+            </div>
+          </template>
+
           <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
             <el-icon :size="30"><Warning /></el-icon>
             <b>列表加载失败</b>
@@ -256,6 +267,17 @@
               <el-icon><Delete /></el-icon>
             </button>
           </div>
+
+          <!-- 首屏骨架（列表视图）：与 FaceLibraryPage 列表骨架同款 -->
+          <template v-if="loading && filtered.length === 0">
+            <div v-for="i in 6" :key="'sk' + i" class="lib-row is-skeleton" aria-hidden="true">
+              <div class="lib-row-thumb fl-skeleton"></div>
+              <div class="lib-row-body">
+                <span class="fl-skeleton sk-line"></span>
+                <span class="fl-skeleton sk-line sk-short"></span>
+              </div>
+            </div>
+          </template>
 
           <div v-if="!loading && loadError" class="lib-empty lib-empty--error">
             <el-icon :size="30"><Warning /></el-icon>
