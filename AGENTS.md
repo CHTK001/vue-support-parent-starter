@@ -52,6 +52,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜（2026-11-23 collect 调度台 P1 验收实证）：
 
 - **ReTable** 默认引擎是 vxe-table：行选择器用 `.vxe-body--row`，`.el-table__body tr` 落空；除非页面显式传 `engine="element"`。
+- **ReTable 勾选列默认长出（dragSelect 默认开启）**：`selectionEnabled = config.selection.enable ?? (dragSelectEnabled || showSelection || selection===true)`，而 `dragSelect`（左键拖框复选）默认 true——只传 `:show-selection="false"` 压不住，表头仍渲染勾选列。不要勾选列必须显式 `:config="{ selection: { enable: false } }"`（2026-11-24 设备同步双页签实证：执行记录页签残留表头勾选框）。
 - **ReButton** `layout="square"` 走自绘 Square 布局：真实类名 `button.rs-btn.rs-btn--<type>`（如 danger → `.rs-btn--danger`），没有 `el-button--danger`；`tip` 不保证落成 aria-label，优先按类名定位。
 - **ReInputNumber** 默认 modern 布局：输入框是 `.rm-number__input`，aria-label 落在根容器上。
 - **ReTable 内置自动刷新**默认关闭（`autoRefresh` 不传 `defaultOn: true` 就不起轮询）：开关是 ReSwitch popover（`.re-switch-popover__trigger` 触发、`.re-switch-popover` 浮层），档位文案「不自动刷新 / 每 5 秒 / 每 10 秒 / 每 30 秒 / 每 1 分钟」；「已开启」徽标在浮层内，浮层关闭后读不到，验开启态要在浮层打开时读或用行为断言（不刷新页面等行数增长）。
