@@ -4,7 +4,7 @@
  * 主入口不自动注册组件，需要安装时显式调用 installUi。
  * 每个组件按需注册，未被传入的组件不会被打包。
  */
-import type { App, Plugin } from "vue";
+import { defineAsyncComponent, type App, type Component, type Plugin } from "vue";
 import type { ThemedComponent } from "./theme";
 import { log } from "@repo/utils";
 import { resolveUiPreset } from "./presets";
@@ -142,6 +142,25 @@ function isThemedComponent(value: unknown): value is ThemedComponent {
 const DEFERRED_THEMED_COMPONENTS = new Set(["ReThree", "ReRelationGraph", "ReChart"]);
 
 /**
+ * 连组件模块本身都不预载、只注册「纯异步外壳」的重型组件。
+ *
+ * <p>与 {@link DEFERRED_THEMED_COMPONENTS} 的区别：后者仍会在挂载前预载组件的
+ * 轻量 index.ts（重型实现在主题 chunk 里，另行延迟）；而这里的组件连 index.ts
+ * 都不在挂载前加载 —— installUi 只注册一个 {@link defineAsyncComponent} 外壳，
+ * 加载推迟到首次真正渲染该组件时。</p>
+ *
+ * <p><b>为什么 ReTable 必须整只推迟：</b>dev 下 {@code @repo/ui} 在 optimizeDeps
+ * 预打包清单里，rolldown 会把整个包熔成按 chunk 切分的产物 —— install.ts 里
+ * {@code import("./components/ReTable")} 被改写成指向一个<b>静态 import 了
+ * ReTable.vue / ReTableToolbar.vue（连带 vxe-table / vxe-pc-ui，约 10MB）</b>的
+ * facade chunk。于是只要 installUi 在挂载前「预载」ReTable 的模块入口，vxe 全家
+ * 就进了首屏；组件 index.ts 内部再怎么用 defineAsyncComponent 也拦不住（模块图
+ * 在预打包期已被熔死）。把 loader 的调用推迟到首次渲染，facade chunk 才会落到
+ * 挂载之后。</p>
+ */
+const SHELL_ONLY_COMPONENTS = new Set(["ReTable"]);
+
+/**
  * 按需安装组件
  * 未在 components / preset 中声明的组件不会被 import，保证打包时被 tree-shaking 掉。
  */
@@ -171,6 +190,28 @@ export async function installUi(
     // 这里以「app 上是否已存在同名全局组件」为准再兜一层。
     if (app.component(name)) {
       registered.add(name);
+      continue;
+    }
+    // 纯外壳直装：连模块预载都不做，loader 推迟到首次渲染（见 SHELL_ONLY_COMPONENTS 注释）。
+    if (SHELL_ONLY_COMPONENTS.has(name)) {
+      seen.add(name);
+      registered.add(name);
+      app.component(
+        name,
+        defineAsyncComponent(async () => {
+          const mod = (await loader()) as { install?: unknown; default?: Component };
+          const plugin = mod.install;
+          if (isThemedComponent(plugin)) {
+            await plugin.install(app);
+            return plugin.component;
+          }
+          if (plugin && typeof (plugin as Plugin).install === "function") {
+            await (plugin as Plugin).install!(app);
+          }
+          // ReTable 的 index.ts 以 default 导出组件本体（本身已是异步外壳）
+          return mod.default as Component;
+        }),
+      );
       continue;
     }
     seen.add(name);
