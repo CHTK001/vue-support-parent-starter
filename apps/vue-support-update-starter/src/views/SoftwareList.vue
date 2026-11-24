@@ -69,7 +69,11 @@
           table-id="update-software"
         >
           <template #col-name="{ row }">
-            <span class="up-name">{{ asRow(row).name }}</span>
+            <span class="up-name-cell">
+              <img v-if="iconOf(row)" class="up-logo" :src="iconOf(row)" :alt="asRow(row).name" />
+              <span v-else class="up-logo-fallback">{{ initialOf(row) }}</span>
+              <span class="up-name-text">{{ asRow(row).name }}</span>
+            </span>
             <el-tag v-if="asRow(row).activeVersion" class="up-active-tag" type="primary" effect="light" size="small">
               当前 {{ asRow(row).activeVersion }}
             </el-tag>
@@ -138,7 +142,8 @@
  *
  * 视觉与「已安装软件」指挥台一致：渐变缎带承担操作与概况，指标全部来自真实接口
  * （/api/status 的 softwareCount / installedCount 与清单聚合出的状态计数），
- * 下面是过滤条与高密度清单表。
+ * 下面是过滤条与高密度清单表。软件列展示注册表解析出的系统真实图标
+ * （/api/installed/icons，后端 SPI 按 DisplayIcon / InstallLocation 提取），失败走字母占位。
  */
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -147,6 +152,7 @@ import {
   getSoftware,
   getSoftwareDetail,
   getStatus,
+  getInstalledIcons,
   downloadSoftware,
   initDir,
   createJob,
@@ -181,6 +187,32 @@ const detailRows = ref<SoftwareRecord[]>([]);
 
 /** name -> 当前激活版本（来自 /api/software 的 activeVersions） */
 const activeMap = ref<Record<string, string>>({});
+
+// ---------- 软件图标：按清单名批量取注册表真实图标（后端 SPI 解析，失败静默字母占位） ----------
+
+const iconMap = ref<Record<string, string>>({});
+
+function iconOf(row: unknown): string {
+  return iconMap.value[asRow(row).name] || "";
+}
+
+function initialOf(row: unknown): string {
+  const n = asRow(row).name;
+  return n ? n.charAt(0).toUpperCase() : "?";
+}
+
+/** 批量解析清单软件的系统图标（dataURL）；解析失败的名称不在返回里，行内走字母占位 */
+async function loadIcons() {
+  const names = [...new Set(software.value.map((s) => s.name).filter(Boolean))];
+  const missing = names.filter((n) => !(n in iconMap.value));
+  if (!missing.length) return;
+  try {
+    const r = await getInstalledIcons(missing);
+    iconMap.value = { ...iconMap.value, ...(r || {}) };
+  } catch {
+    /* 图标获取失败不阻塞列表：字母占位兜底 */
+  }
+}
 
 // ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
 
@@ -321,6 +353,7 @@ async function loadAll() {
     software.value = manifest.software || [];
     status.value = st;
     activeMap.value = manifest.activeVersions || {};
+    void loadIcons();
   } catch (e) {
     swMsg.value = "清单加载失败: " + errMsg(e);
   } finally {

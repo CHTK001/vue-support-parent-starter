@@ -889,6 +889,7 @@ export interface BackupPreflightParams {
   dryRun?: boolean;
   /** 是否校验 SHA-256 清单 */
   verifyChecksum?: boolean;
+  [key: string]: unknown;
 }
 
 /** 产物校验结果（按清单核对字节数与 SHA-256） */
