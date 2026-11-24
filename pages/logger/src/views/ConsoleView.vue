@@ -6,7 +6,8 @@
  *   关键字 600ms 防抖后重连，避免逐键重建）；
  * - 缓冲上限 MAX_BUFFER = 1000，超出丢弃最旧；
  * - 原生 EventSource 断线自动重连；重连成功后弹出「已自动重连」提示；
- * - 暂停 = 主动 close，恢复 = 重建连接；
+ * - 暂停 = 主动 close，恢复 = 重建连接；恢复时提示暂停时长（期间日志未接收，存在空窗）；
+ * - ERROR 提醒：新错误到达累计角标（点任意行查看后清零），可开提示音；
  * - 点击行展开详情（thread / instance / mdc / stacktrace），支持复制与跳转链路。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -52,6 +53,49 @@ let seq = 0;
 let stopStream: (() => void) | null = null;
 let hadError = false;
 
+/** ERROR 提醒：新错误角标计数（点任意行查看后清零）+ 可选提示音 */
+const errorAlert = ref(true);
+const soundAlert = ref(false);
+const newErrorCount = ref(0);
+/** 暂停空窗：暂停起点时间戳与待提示文案（恢复连接成功时消费） */
+let pausedAt = 0;
+let gapNotice = "";
+
+let audioCtx: AudioContext | null = null;
+/** 短促提示音（Web Audio 本地合成，无外部资源）；浏览器不支持时静默跳过 */
+function playBeep(): void {
+  try {
+    const scope = window as Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+    const Ctor = scope.AudioContext ?? scope.webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = audioCtx ?? new Ctor();
+    audioCtx = ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  } catch {
+    // 音频不可用时静默跳过，不影响日志接收
+  }
+}
+
+function pushEvent(event: LoggerEvent): void {
+  buffer.value.push({ seq: ++seq, event });
+  if (buffer.value.length > MAX_BUFFER) {
+    buffer.value.splice(0, buffer.value.length - MAX_BUFFER);
+  }
+  if (errorAlert.value && normLevel(event.level) === "ERROR") {
+    newErrorCount.value++;
+    if (soundAlert.value) playBeep();
+  }
+}
+
 /** 过滤已全部下沉服务端：缓冲区即展示列表（关键字 600ms 防抖后由服务端过滤） */
 const filteredItems = computed<BufferItem[]>(() => buffer.value);
 
@@ -68,13 +112,6 @@ const instanceOptions = computed<string[]>(() => {
   return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
 });
 
-function pushEvent(event: LoggerEvent): void {
-  buffer.value.push({ seq: ++seq, event });
-  if (buffer.value.length > MAX_BUFFER) {
-    buffer.value.splice(0, buffer.value.length - MAX_BUFFER);
-  }
-}
-
 function startStream(): void {
   stopStream?.();
   stopStream = null;
@@ -90,6 +127,10 @@ function startStream(): void {
     },
     onOpen: () => {
       connected.value = true;
+      if (gapNotice) {
+        ElMessage.info(`已恢复接收。${gapNotice}`);
+        gapNotice = "";
+      }
       if (hadError) {
         hadError = false;
         ElMessage.info("连接中断，已自动重连");
@@ -110,6 +151,7 @@ watch([levelFilter, appFilter, instanceFilter], () => {
   }
   buffer.value = [];
   expandedSeq.value = null;
+  newErrorCount.value = 0;
   startStream();
 });
 
@@ -122,6 +164,7 @@ watch(keyword, () => {
     if (!paused.value) {
       buffer.value = [];
       expandedSeq.value = null;
+      newErrorCount.value = 0;
       startStream();
     }
   }, 600);
@@ -130,10 +173,16 @@ watch(keyword, () => {
 function togglePause(): void {
   paused.value = !paused.value;
   if (paused.value) {
+    pausedAt = Date.now();
+    gapNotice = "";
     stopStream?.();
     stopStream = null;
     connected.value = false;
   } else {
+    if (pausedAt > 0) {
+      const secs = Math.max(1, Math.round((Date.now() - pausedAt) / 1000));
+      gapNotice = secs >= 60 ? `暂停约 ${Math.floor(secs / 60)} 分 ${secs % 60} 秒，期间的日志未接收` : `暂停约 ${secs} 秒，期间的日志未接收`;
+    }
     startStream();
   }
 }
@@ -141,6 +190,7 @@ function togglePause(): void {
 function clearBuffer(): void {
   buffer.value = [];
   expandedSeq.value = null;
+  newErrorCount.value = 0;
 }
 
 async function clearServerEvents(): Promise<void> {
@@ -177,6 +227,8 @@ async function confirmClearServer(): Promise<void> {
 
 function toggleExpand(itemSeq: number): void {
   expandedSeq.value = expandedSeq.value === itemSeq ? null : itemSeq;
+  // 用户已点开日志行查看：新错误角标视为已读
+  newErrorCount.value = 0;
 }
 
 /** 详情面板跳链路追踪页（?traceId= 直达） */
@@ -250,10 +302,21 @@ onBeforeUnmount(() => {
         <el-switch v-model="autoScroll" />
         <span class="field-label">自动滚动</span>
       </div>
+      <div class="toolbar-field toolbar-switch">
+        <el-switch v-model="errorAlert" />
+        <span class="field-label">ERROR 提醒</span>
+      </div>
+      <div v-if="errorAlert" class="toolbar-field toolbar-switch">
+        <el-switch v-model="soundAlert" />
+        <span class="field-label">提示音</span>
+      </div>
       <div class="toolbar-actions">
         <span class="conn-state" :class="connected ? 'is-on' : 'is-off'">
           <span class="conn-dot"></span>
-          {{ connected ? "实时接收中" : paused ? "已暂停" : "等待连接…" }}
+          {{ connected ? "实时接收中" : paused ? "已暂停·漏收中" : "等待连接…" }}
+        </span>
+        <span v-if="errorAlert && newErrorCount > 0" class="err-alert-chip" title="暂停/上次查看以来新到达的 ERROR 条数，点任意日志行后清零">
+          新错误 {{ newErrorCount > 99 ? "99+" : newErrorCount }}
         </span>
         <el-button size="small" :type="paused ? 'primary' : 'warning'" plain @click="togglePause">
           {{ paused ? "恢复接收" : "暂停接收" }}
@@ -326,6 +389,7 @@ onBeforeUnmount(() => {
         <span>前端显示 {{ filteredItems.length }} 条</span>
         <span>缓冲 {{ buffer.length }} / {{ MAX_BUFFER }}（超出丢弃最旧）</span>
         <span>点击行可展开详情</span>
+        <span v-if="paused" class="footer-gap-hint">暂停期间日志未接收，恢复后此处不含空窗内容</span>
       </div>
     </div>
   </div>

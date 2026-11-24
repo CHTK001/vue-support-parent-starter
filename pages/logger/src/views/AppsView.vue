@@ -4,7 +4,8 @@
  * errorCount > 0 的实例在应用列挂「异常」标签、错误数红色加粗（行级高亮）；
  * lastSeen 用 ReTime 组件展示（绝对时间 + 中文相对时间），超过 OFFLINE_AFTER_MS 未上报灰显为离线；
  * 点应用名下钻到日志检索页（有错误的实例预置 level=ERROR）；
- * 支持应用/实例关键字过滤与刷新。
+ * 支持应用/实例关键字过滤、按错误数/日志数/最近上报排序与刷新；
+ * 无任何应用上报时展示接入指引（SDK 引入 + ingest 上报示例）。
  */
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -13,6 +14,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTime from "@repo/ui/re-time";
 import { fetchApps, type LoggerAppInfo } from "../api/logger";
 import { goSearch } from "../utils/navigation";
+import IngestGuide from "../components/IngestGuide.vue";
 
 /** 超过该时长未上报视为离线（灰显） */
 const OFFLINE_AFTER_MS = 5 * 60 * 1000;
@@ -37,6 +39,38 @@ const filteredRows = computed<LoggerAppInfo[]>(() => {
 });
 
 const errorTotal = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.errorCount) || 0), 0));
+
+/** 在线实例数（未达离线阈值） */
+const onlineCount = computed(() => rows.value.filter((row) => !isOffline(row)).length);
+
+/** 排序：默认保持后端顺序；支持按错误数 / 日志数 / 最近上报降序（本地数据模式，无需后端参数） */
+type SortKey = "default" | "errorCount" | "eventCount" | "lastSeen";
+const sortKey = ref<SortKey>("default");
+const sortOptions: Array<{ value: SortKey; label: string }> = [
+  { value: "default", label: "默认排序" },
+  { value: "errorCount", label: "错误数最多" },
+  { value: "eventCount", label: "日志数最多" },
+  { value: "lastSeen", label: "最近上报在前" },
+];
+
+/** lastSeen → 毫秒时间戳（不可解析按 0，沉底） */
+function lastSeenMs(raw: unknown): number {
+  if (raw === undefined || raw === null || raw === "") return 0;
+  const ts = typeof raw === "number" || /^\d+$/.test(String(raw)) ? Number(raw) : Date.parse(String(raw));
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+const sortedRows = computed<LoggerAppInfo[]>(() => {
+  if (sortKey.value === "default") return filteredRows.value;
+  const list = [...filteredRows.value];
+  if (sortKey.value === "lastSeen") {
+    list.sort((a, b) => lastSeenMs(b.lastSeen) - lastSeenMs(a.lastSeen));
+  } else {
+    const key = sortKey.value;
+    list.sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0));
+  }
+  return list;
+});
 
 const router = useRouter();
 
@@ -77,14 +111,20 @@ onMounted(load);
     <div class="logger-card apps-toolbar">
       <div class="apps-summary">
         <span>实例 {{ rows.length }}</span>
+        <span>在线 {{ onlineCount }}</span>
         <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
+        <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
+          <el-option v-for="opt in sortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
         <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
+    <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入 -->
+    <IngestGuide v-if="!loading && rows.length === 0" class="apps-guide" />
     <ReTable
       v-model:search-model="searchModel"
       :columns="columns"
-      :data="filteredRows"
+      :data="sortedRows"
       :loading="loading"
       :search="{ filters: [{ key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' }] }"
       :config="{ pagination: { hideOnSinglePage: true, hideWhenEmpty: true } }"

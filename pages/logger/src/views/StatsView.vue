@@ -2,13 +2,16 @@
 /**
  * 统计概览：GET /v2/logger/stats（方案 A · 指标前置）。
  * - KPI 仪表带：日志总量 / 峰值吞吐 / 错误占比 / 上榜 Logger；
- * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线，不引图表库）；
- * - 级别分布：水平条形（按 --log-level-* 着色）；
- * - Top Logger：全宽榜单（比例条 + 占比）；
+ * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线 + Y 轴刻度 + 悬浮取值，不引图表库）；
+ * - 级别分布：水平条形（按 --log-level-* 着色），点击下钻检索页；
+ * - Top Logger：全宽榜单（比例条 + 占比），点击下钻检索页；
  * - 支持按应用 / 实例过滤；30s 自动刷新可开关。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { LOG_LEVELS, fetchApps, fetchStats, normLevel, type LoggerAppInfo, type LoggerStats } from "../api/logger";
+import { formatTs } from "../utils/format";
+import { goSearch } from "../utils/navigation";
 
 const stats = ref<LoggerStats | null>(null);
 const loading = ref(false);
@@ -35,67 +38,91 @@ const levelBars = computed(() => {
   }));
 });
 
-const epsPoints = computed<number[]>(() => {
+interface EpsPoint {
+  value: number;
+  ts: number | null;
+}
+
+const epsPoints = computed<EpsPoint[]>(() => {
   const eps = stats.value?.eps ?? [];
-  return eps.map((point) => (typeof point === "number" ? point : Number(point?.count) || 0));
+  return eps.map((point) => {
+    const value = typeof point === "number" ? point : Number(point?.count) || 0;
+    let ts: number | null = null;
+    if (typeof point !== "number" && point?.ts !== undefined) {
+      const raw = point.ts;
+      const ms = typeof raw === "number" ? raw : /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
+      if (Number.isFinite(ms)) ts = ms;
+    }
+    return { value, ts };
+  });
 });
 
 /** eps 时间轴端点：后端带 ts（毫秒数或可解析时间串）才显示 */
 const epsRange = computed<[string, string] | null>(() => {
-  const eps = stats.value?.eps ?? [];
-  const times: number[] = [];
-  for (const point of eps) {
-    if (typeof point === "number") continue;
-    const ts = point.ts;
-    if (ts === undefined) continue;
-    const ms = typeof ts === "number" ? ts : /^\d+$/.test(ts) ? Number(ts) : Date.parse(ts);
-    if (Number.isFinite(ms)) times.push(ms);
-  }
+  const times = epsPoints.value.map((p) => p.ts).filter((ts): ts is number => ts !== null);
   if (times.length === 0) return null;
   const fmt = (ms: number) =>
     new Date(ms).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
   return [fmt(Math.min(...times)), fmt(Math.max(...times))];
 });
 
-/* eps 折线几何：固定 viewBox，等比映射到像素坐标 */
+/* eps 折线几何：固定 viewBox，等比映射到像素坐标；左侧留白放 Y 轴刻度文本 */
 const EPS_W = 560;
 const EPS_H = 170;
 const EPS_PAD = 10;
+const EPS_PAD_L = 46;
 /** 水平网格线（25% / 50% / 75% 高度） */
-const EPS_GRID_YS = [0.25, 0.5, 0.75].map((f) => Number((EPS_PAD + (EPS_H - EPS_PAD * 2) * f).toFixed(1)));
+const EPS_GRID_FS = [0.25, 0.5, 0.75];
+const EPS_GRID_YS = EPS_GRID_FS.map((f) => Number((EPS_PAD + (EPS_H - EPS_PAD * 2) * f).toFixed(1)));
 
-const epsPolyline = computed(() => {
+const epsMax = computed(() => Math.max(1, ...epsPoints.value.map((p) => p.value)));
+const epsTotal = computed(() => epsPoints.value.reduce((sum, p) => sum + p.value, 0));
+
+/** 折线各点像素坐标（折线 / 面积 / 悬浮命中区共用同一映射） */
+const epsCoords = computed(() => {
   const points = epsPoints.value;
-  if (points.length === 0) return "";
-  const max = Math.max(1, ...points);
-  const step = points.length > 1 ? (EPS_W - EPS_PAD * 2) / (points.length - 1) : 0;
-  return points
-    .map((value, index) => {
-      const x = EPS_PAD + index * step;
-      const y = EPS_H - EPS_PAD - (value / max) * (EPS_H - EPS_PAD * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const max = epsMax.value;
+  const step = points.length > 1 ? (EPS_W - EPS_PAD_L - EPS_PAD) / (points.length - 1) : 0;
+  return points.map((p, index) => ({
+    x: Number((EPS_PAD_L + index * step).toFixed(1)),
+    y: Number((EPS_H - EPS_PAD - (p.value / max) * (EPS_H - EPS_PAD * 2)).toFixed(1)),
+  }));
 });
+
+const epsPolyline = computed(() => epsCoords.value.map((c) => `${c.x},${c.y}`).join(" "));
 
 /** 面积填充路径：折线两端落回基线 */
 const epsAreaPath = computed(() => {
-  const points = epsPoints.value;
-  if (points.length === 0) return "";
-  const max = Math.max(1, ...points);
-  const step = points.length > 1 ? (EPS_W - EPS_PAD * 2) / (points.length - 1) : 0;
+  const coords = epsCoords.value;
+  if (coords.length === 0) return "";
   const base = EPS_H - EPS_PAD;
-  const coords = points.map((value, index) => {
-    const x = EPS_PAD + index * step;
-    const y = base - (value / max) * (base - EPS_PAD);
-    return [x.toFixed(1), y.toFixed(1)] as const;
-  });
-  const path = coords.map(([x, y]) => `L ${x} ${y}`).join(" ");
-  return `M ${coords[0][0]} ${base} ${path} L ${coords[coords.length - 1][0]} ${base} Z`;
+  const path = coords.map((c) => `L ${c.x} ${c.y}`).join(" ");
+  return `M ${coords[0].x} ${base} ${path} L ${coords[coords.length - 1].x} ${base} Z`;
 });
 
-const epsMax = computed(() => Math.max(1, ...epsPoints.value));
-const epsTotal = computed(() => epsPoints.value.reduce((sum, value) => sum + value, 0));
+/** Y 轴刻度：网格线对应数值 + 底部 0 */
+const epsYTicks = computed(() => {
+  const max = epsMax.value;
+  const ticks = EPS_GRID_YS.map((y, i) => ({ y, label: fmtNum(Math.round(max * EPS_GRID_FS[i])) }));
+  ticks.push({ y: EPS_H - EPS_PAD, label: "0" });
+  return ticks;
+});
+
+/** 悬浮取值：命中点序号 → 时间 + 数值（百分比定位，适配 preserveAspectRatio="none" 拉伸） */
+const hoverIndex = ref<number | null>(null);
+const hoverTip = computed<{ x: number; y: number; text: string } | null>(() => {
+  const i = hoverIndex.value;
+  if (i === null) return null;
+  const point = epsPoints.value[i];
+  const coord = epsCoords.value[i];
+  if (!point || !coord) return null;
+  const tsText = point.ts !== null ? formatTs(point.ts, true) : `第 ${i + 1} 点`;
+  return {
+    x: (coord.x / EPS_W) * 100,
+    y: (coord.y / EPS_H) * 100,
+    text: `${tsText} · ${fmtNum(point.value)} eps`,
+  };
+});
 
 /** 日志总量：优先后端 total，缺省时按级别分布求和 */
 const totalCount = computed(() => {
@@ -126,6 +153,26 @@ const topLoggers = computed(() => {
 
 function fmtNum(value: number): string {
   return value.toLocaleString("en-US");
+}
+
+const router = useRouter();
+
+/** 级别条形下钻：带当前应用 / 实例过滤跳检索页查该级别日志 */
+function drillLevel(level: string): void {
+  goSearch(router, {
+    app: appFilter.value || undefined,
+    instance: instanceFilter.value || undefined,
+    level,
+  });
+}
+
+/** Top Logger 下钻：按 logger 名作为关键字跳检索页 */
+function drillLogger(logger: string): void {
+  goSearch(router, {
+    app: appFilter.value || undefined,
+    instance: instanceFilter.value || undefined,
+    keyword: logger,
+  });
 }
 
 /** 应用选项（去重） */
@@ -238,39 +285,69 @@ onMounted(async () => {
         </h3>
         <el-empty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
         <template v-else>
-          <svg
-            class="eps-svg"
-            :viewBox="`0 0 ${EPS_W} ${EPS_H}`"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="每秒日志条数趋势"
-          >
-            <defs>
-              <linearGradient id="logger-eps-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" style="stop-color: var(--brand-500)" stop-opacity="0.2" />
-                <stop offset="1" style="stop-color: var(--brand-500)" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <line
-              v-for="y in EPS_GRID_YS"
-              :key="y"
-              class="eps-grid-line"
-              :x1="EPS_PAD"
-              :y1="y"
-              :x2="EPS_W - EPS_PAD"
-              :y2="y"
-            />
-            <path :d="epsAreaPath" fill="url(#logger-eps-grad)" />
-            <polyline
-              :points="epsPolyline"
-              fill="none"
-              stroke="var(--brand-500)"
-              stroke-width="2"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-            />
-          </svg>
+          <div class="eps-wrap">
+            <!-- Y 轴刻度走 HTML 层：preserveAspectRatio="none" 会拉伸 SVG 内文本，HTML 层不变形 -->
+            <div class="eps-yticks" aria-hidden="true">
+              <span v-for="(tick, ti) in epsYTicks" :key="ti" :style="{ top: `${(tick.y / EPS_H) * 100}%` }">
+                {{ tick.label }}
+              </span>
+            </div>
+            <svg
+              class="eps-svg"
+              :viewBox="`0 0 ${EPS_W} ${EPS_H}`"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="每秒日志条数趋势"
+              @mouseleave="hoverIndex = null"
+            >
+              <defs>
+                <linearGradient id="logger-eps-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" style="stop-color: var(--brand-500)" stop-opacity="0.2" />
+                  <stop offset="1" style="stop-color: var(--brand-500)" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <line
+                v-for="y in EPS_GRID_YS"
+                :key="y"
+                class="eps-grid-line"
+                :x1="EPS_PAD_L"
+                :y1="y"
+                :x2="EPS_W - EPS_PAD"
+                :y2="y"
+              />
+              <path :d="epsAreaPath" fill="url(#logger-eps-grad)" />
+              <polyline
+                :points="epsPolyline"
+                fill="none"
+                stroke="var(--brand-500)"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+              />
+              <!-- 透明命中圆：悬浮显示该点时间与数值 -->
+              <circle
+                v-for="(coord, i) in epsCoords"
+                :key="i"
+                :cx="coord.x"
+                :cy="coord.y"
+                r="7"
+                fill="transparent"
+                class="eps-hit"
+                @mouseenter="hoverIndex = i"
+              />
+              <circle
+                v-if="hoverIndex !== null && epsCoords[hoverIndex]"
+                :cx="epsCoords[hoverIndex].x"
+                :cy="epsCoords[hoverIndex].y"
+                r="3.5"
+                fill="var(--brand-500)"
+              />
+            </svg>
+            <div v-if="hoverTip" class="eps-tooltip" :style="{ left: `${hoverTip.x}%`, top: `${hoverTip.y}%` }">
+              {{ hoverTip.text }}
+            </div>
+          </div>
           <div v-if="epsRange" class="eps-axis">
             <span>{{ epsRange[0] }}</span>
             <span>{{ epsRange[1] }}</span>
@@ -282,7 +359,14 @@ onMounted(async () => {
       <div class="logger-card stat-card">
         <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
         <el-empty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
-        <div v-for="bar in levelBars" :key="bar.lv" class="level-bar-row">
+        <div
+          v-for="bar in levelBars"
+          :key="bar.lv"
+          class="level-bar-row"
+          :class="{ 'is-drillable': bar.count > 0 }"
+          :title="bar.count > 0 ? `查看 ${bar.lv} 级别日志` : undefined"
+          @click="bar.count > 0 && drillLevel(bar.lv)"
+        >
           <span class="level-bar-label">{{ bar.lv }}</span>
           <div class="level-bar-track">
             <div class="level-bar-fill" :class="`level-fill--${bar.lv.toLowerCase()}`" :style="{ width: `${bar.pct}%` }"></div>
@@ -296,7 +380,13 @@ onMounted(async () => {
     <div class="logger-card stat-card">
       <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
       <el-empty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
-      <div v-for="(item, index) in topLoggers" :key="item.logger" class="top-row">
+      <div
+        v-for="(item, index) in topLoggers"
+        :key="item.logger"
+        class="top-row is-drillable"
+        :title="`查看 ${item.logger} 的日志`"
+        @click="drillLogger(item.logger)"
+      >
         <span class="top-rank">{{ index + 1 }}</span>
         <span class="top-logger" :title="item.logger">{{ item.logger }}</span>
         <div class="top-track">

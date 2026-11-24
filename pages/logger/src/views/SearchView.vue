@@ -11,6 +11,9 @@
  *
  * 过滤条件走「草稿 / 提交」两态：searchModel 是内置搜索区的实时草稿（v-model:search-model），
  * 点「搜索 / 重置」时才快照进 submitted（loader 闭包读取），未提交的草稿不会漏进翻页请求。
+ *
+ * 已提交条件回写 URL（app/instance/level/keyword/traceId/startTs/endTs）：刷新 / 分享链接不丢
+ * 筛选条件；工具条提供时间范围快捷项（最近15分钟 / 1小时 / 6小时 / 今天）与「复制链接」。
  */
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -20,6 +23,7 @@ import { LOG_LEVELS, fetchApps, fetchEvents, type LoggerAppInfo } from "../api/l
 import { formatTs } from "../utils/format";
 import { goTrace as goTraceRoute } from "../utils/navigation";
 import LevelTag from "../components/LevelTag.vue";
+import CopyButton from "../components/CopyButton.vue";
 
 interface SearchQuery {
   app: string;
@@ -147,13 +151,64 @@ function snapshot(): void {
 /** 点「搜索」：快照草稿；不在第一页时先跳回第 1 页重查（第 1 页由 ReTable 的 @search 内部自动重载） */
 function doSearch(): void {
   snapshot();
+  syncQueryToUrl();
   if (page.value !== 1) void tableRef.value?.goto(1);
 }
 
 /** 点「重置」：草稿已被 ReSearch 清空，快照后回第 1 页重查（重置不触发 ReTable 自动重载） */
 function resetSearch(): void {
   snapshot();
+  syncQueryToUrl();
   void tableRef.value?.goto(1);
+}
+
+/** 已提交条件 → URL query（空条件不进，避免污染地址栏） */
+function queryFromSnapshot(query: SearchQuery): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (query.app) out.app = query.app;
+  if (query.instance) out.instance = query.instance;
+  if (query.levels.length > 0) out.level = query.levels.join(",");
+  if (query.keyword) out.keyword = query.keyword;
+  if (query.traceId) out.traceId = query.traceId;
+  if (query.range) {
+    out.startTs = String(query.range[0]);
+    out.endTs = String(query.range[1]);
+  }
+  return out;
+}
+
+/** 已提交条件回写地址栏：刷新 / 分享链接不丢条件（replace 不产生历史记录） */
+function syncQueryToUrl(): void {
+  router.replace({ query: queryFromSnapshot(submitted.value) }).catch(() => {});
+}
+
+/** 当前已提交条件的可分享链接（复制到剪贴板） */
+const shareUrl = computed(() => {
+  const href = router.resolve({ query: queryFromSnapshot(submitted.value) }).href;
+  return new URL(href, window.location.origin).href;
+});
+
+/** 时间范围快捷项：今天 = 本地零点起 */
+const quickRanges: Array<{ label: string; minutes?: number; today?: boolean }> = [
+  { label: "最近15分钟", minutes: 15 },
+  { label: "最近1小时", minutes: 60 },
+  { label: "最近6小时", minutes: 360 },
+  { label: "今天", today: true },
+];
+
+/** 点快捷项：改草稿时间范围并立即按新条件检索 */
+function applyQuickRange(item: { minutes?: number; today?: boolean }): void {
+  const end = Date.now();
+  let start: number;
+  if (item.today) {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    start = day.getTime();
+  } else {
+    start = end - (item.minutes ?? 60) * 60_000;
+  }
+  searchModel.value = { ...searchModel.value, range: [start, end] };
+  doSearch();
 }
 
 /** 跳链路追踪页（?traceId= 直达；宿主/独立路由前缀判定见 utils/navigation） */
@@ -178,14 +233,18 @@ function presetFromRoute(): void {
     .filter((lv) => LOG_LEVELS.includes(lv));
   const presetKeyword = String(query.keyword ?? "");
   const presetTraceId = String(query.traceId ?? "");
+  const presetStart = Number(query.startTs ?? "");
+  const presetEnd = Number(query.endTs ?? "");
+  const hasRange = Number.isFinite(presetStart) && Number.isFinite(presetEnd) && presetStart > 0 && presetEnd >= presetStart;
   const draft: Record<string, unknown> = { ...searchModel.value };
   if (presetApp) draft.app = presetApp;
   if (presetInstance) draft.instance = presetInstance;
   if (presetLevels.length > 0) draft.levels = presetLevels;
   if (presetKeyword) draft.keyword = presetKeyword;
   if (presetTraceId) draft.traceId = presetTraceId;
+  if (hasRange) draft.range = [presetStart, presetEnd];
   searchModel.value = draft;
-  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId) {
+  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId || hasRange) {
     snapshot();
   }
 }
@@ -202,6 +261,23 @@ onMounted(async () => {
 
 <template>
   <div class="search-view logger-scope">
+    <!-- 时间快捷项 + 复制链接：免手选 datetimerange，条件回写后链接可分享 / 收藏 -->
+    <div class="search-quickbar logger-card">
+      <span class="quickbar-label">时间快捷</span>
+      <el-button
+        v-for="item in quickRanges"
+        :key="item.label"
+        size="small"
+        text
+        type="primary"
+        @click="applyQuickRange(item)"
+      >
+        {{ item.label }}
+      </el-button>
+      <span class="quickbar-spacer"></span>
+      <span class="quickbar-hint">已提交条件已同步到地址栏，链接可直接分享</span>
+      <CopyButton :text="shareUrl" label="链接" />
+    </div>
     <!-- 结果表格：过滤条件并入内置 ReSearch 搜索区（无独立筛选卡），cursor 分页 + 行展开 -->
     <ReTable
       ref="tableRef"

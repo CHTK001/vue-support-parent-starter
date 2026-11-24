@@ -730,3 +730,175 @@ body.logger-standalone {
   margin-left: 4px;
   font-size: 12px;
 }
+
+/* ========== 增强：Search 时间快捷项 + 复制链接 ========== */
+.search-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.quickbar-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-right: 2px;
+}
+
+.quickbar-spacer {
+  flex: 1;
+}
+
+.quickbar-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ========== 增强：Console ERROR 提醒 / 空窗提示 ========== */
+.err-alert-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--log-level-error);
+  background: color-mix(in srgb, var(--log-level-error) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--log-level-error) 30%, transparent);
+  cursor: default;
+}
+
+.footer-gap-hint {
+  color: var(--log-level-warn);
+}
+
+/* ========== 增强：Stats Y 轴刻度 / 悬浮取值 / 下钻行 ========== */
+.eps-wrap {
+  position: relative;
+}
+
+/* Y 轴刻度文本放 HTML 层：preserveAspectRatio="none" 会拉伸 SVG 内文本 */
+.eps-yticks span {
+  position: absolute;
+  left: 6px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.eps-hit {
+  cursor: crosshair;
+}
+
+.eps-tooltip {
+  position: absolute;
+  transform: translate(-50%, -135%);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* 可下钻行：级别分布 / Top Logger 点击跳检索页 */
+.is-drillable {
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.is-drillable:hover {
+  background: var(--bg-hover);
+}
+
+/* ========== 增强：Apps 排序 + 空态接入指引 ========== */
+.apps-sort {
+  width: 150px;
+}
+
+.apps-guide {
+  flex: none;
+}
+
+.ingest-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.guide-step {
+  display: flex;
+  gap: 10px;
+}
+
+.guide-step-no {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--brand-50);
+  color: var(--brand-500);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-desc {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.guide-desc code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--brand-500);
+  background: var(--brand-50);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.guide-code {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: auto;
+}
