@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300" viewBox="0 0 800 300">
+  <defs>
+    <linearGradient id="vSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE9C7"/>
+      <stop offset="0.5" stop-color="#FFC286"/>
+      <stop offset="1" stop-color="#FF9A76"/>
+    </linearGradient>
+    <linearGradient id="vRiver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B8E3F2"/>
+      <stop offset="1" stop-color="#5FA8C7"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="300" fill="url(#vSky)"/>
+  <circle cx="400" cy="168" r="64" fill="#FFE08A" opacity="0.35"/>
+  <circle cx="400" cy="168" r="40" fill="#FFD66B"/>
+  <path d="M0 196 L110 118 L200 182 L300 96 L392 178 L470 128 L560 188 L660 122 L800 198 L800 300 L0 300 Z" fill="#D8918F" opacity="0.85"/>
+  <path d="M0 232 L130 160 L240 224 L360 150 L470 226 L600 158 L720 224 L800 186 L800 300 L0 300 Z" fill="#A96A85"/>
+  <path d="M0 300 L0 262 C120 244 200 268 320 252 C440 236 560 262 800 250 L800 300 Z" fill="#7C4E6E"/>
+  <path d="M372 300 C392 262 382 238 400 216 C416 196 406 180 401 162 C412 178 424 198 412 222 C400 246 418 270 436 300 Z" fill="url(#vRiver)"/>
+  <g stroke="#6B4358" stroke-width="3" fill="none" stroke-linecap="round">
+    <path d="M150 96 q8 -8 16 0 q8 -8 16 0"/>
+    <path d="M600 84 q7 -7 14 0 q7 -7 14 0"/>
+    <path d="M258 70 q6 -6 12 0 q6 -6 12 0"/>
+  </g>
+</svg>

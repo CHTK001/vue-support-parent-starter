@@ -72,6 +72,10 @@ import { useI18n } from "vue-i18n";
 import { CircleCheck, Right } from "@element-plus/icons-vue";
 import { resolveAssetUrl } from "@repo/assets";
 import defaultPuzzleImage from "@repo/assets/images/login/science.png";
+import valleyPuzzleImage from "@repo/assets/images/login/valley.svg";
+import nightPuzzleImage from "@repo/assets/images/login/night.svg";
+import forestPuzzleImage from "@repo/assets/images/login/forest.svg";
+import oceanPuzzleImage from "@repo/assets/images/login/ocean.svg";
 import type { PuzzleVerifyConfig } from "@repo/config";
 
 const { t } = useI18n();
@@ -140,12 +144,26 @@ let puzzleLayoutReady = false;
 /** 图片加载失败时回退 Canvas 渐变占位图 */
 const puzzleImgFailed = ref(false);
 
-/** 拼图素材地址：配置图 → 内置默认图（登录页同款插画）→ Canvas 渐变占位图兜底 */
+/** 内置拼图底图集合：每次进入 / 重置随机切换一张 */
+const builtinPuzzleImages = [defaultPuzzleImage, valleyPuzzleImage, nightPuzzleImage, forestPuzzleImage, oceanPuzzleImage];
+let lastBuiltinIndex = -1;
+/** 随机取一张内置底图（避免与上一张重复） */
+function pickBuiltinImage() {
+  if (builtinPuzzleImages.length <= 1) return builtinPuzzleImages[0];
+  let index = Math.floor(Math.random() * builtinPuzzleImages.length);
+  if (index === lastBuiltinIndex) index = (index + 1) % builtinPuzzleImages.length;
+  lastBuiltinIndex = index;
+  return builtinPuzzleImages[index];
+}
+/** 当前内置底图（配置未指定拼图图片时使用；重置时随机切换） */
+const currentImage = ref(pickBuiltinImage());
+
+/** 拼图素材地址：配置图 → 内置图随机一张（每次进入 / 重置切换）→ Canvas 渐变占位图兜底 */
 const puzzleImage = computed(() => {
   if (puzzleImgFailed.value) return "";
   const url = props.puzzle?.image;
   if (typeof url === "string" && url.trim()) return resolveAssetUrl(url);
-  return defaultPuzzleImage;
+  return currentImage.value;
 });
 
 /** 提示文案：普通滑动 / 图片拼图 */
@@ -189,11 +207,16 @@ function tracePiecePath(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.closePath();
 }
 
+/** 加载序号：快速连续换图 / 重置时丢弃过期的图片加载回调 */
+let loadSeq = 0;
+
 /** 加载拼图原图（失败回退渐变占位图），成功后重建底图与拼图块 */
 function loadSource() {
+  const seq = ++loadSeq;
   const img = new Image();
   img.crossOrigin = "anonymous";
   img.onload = () => {
+    if (seq !== loadSeq) return; // 已有更新的加载任务，丢弃过期回调
     puzzleImgFailed.value = false;
     sourceImg = img;
     buildSourceCanvas((ctx, w, h) => {
@@ -205,6 +228,7 @@ function loadSource() {
     });
   };
   img.onerror = () => {
+    if (seq !== loadSeq) return;
     puzzleImgFailed.value = true;
     sourceImg = null;
     buildSourceCanvas(drawFallbackSource);
@@ -481,10 +505,21 @@ function reset() {
   percent.value = 0;
   pieceX.value = 0;
   if (rafId !== null) cancelAnimationFrame(rafId);
-  // 拼图模式：重置时换一个缺口位置，避免记住答案
-  if (!isSimple.value && sourceCanvas) {
-    randomizeHole();
-    drawPuzzle();
+  if (!isSimple.value) {
+    if (typeof props.puzzle?.image === "string" && props.puzzle.image.trim()) {
+      // 配置指定了底图：底图不变，只换缺口位置，避免记住答案
+      if (sourceCanvas) {
+        randomizeHole();
+        drawPuzzle();
+      }
+    } else {
+      // 内置底图：重置时随机换一张（避免与上一张重复），新图加载成功后自动重随机缺口
+      currentImage.value = pickBuiltinImage();
+      puzzleImgFailed.value = false;
+      sourceImg = null;
+      sourceCanvas = null;
+      if (puzzleLayoutReady) loadSource();
+    }
   }
   emit("reset");
 }

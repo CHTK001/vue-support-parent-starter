@@ -206,6 +206,9 @@
       <template #col-finishedAt="{ row }">
         <span class="dsr-mono">{{ fmtTime(row.deviceSyncRecordFinishedAt) }}</span>
       </template>
+      <template #col-recordActions="{ row }">
+        <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+      </template>
       <!-- 重试队列列 -->
       <template #col-device="{ row }">
         <button type="button" class="dsr-device-link" title="打开设备详情"
@@ -228,6 +231,7 @@
         <span class="dsr-mono">{{ fmtTime(row.deviceSyncOutboxCreatedAt) }}</span>
       </template>
       <template #col-outboxActions="{ row }">
+        <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
         <ReButton size="small" :show-text="true"
           :disabled="row.deviceSyncOutboxStatus === 'sent' || retryingIds.has(row.deviceSyncOutboxId)"
           :loading="retryingIds.has(row.deviceSyncOutboxId)" @click="onRetry(asOutbox(row))">
@@ -257,16 +261,30 @@
         <el-button size="small" type="primary" @click="batchResultVisible = false">知道了</el-button>
       </template>
     </el-dialog>
+
+    <!-- ==================== 行详情抽屉：执行记录 / 重试队列两形态字段不同 ==================== -->
+    <ReDrawer v-model="detailVisible" :title="detailTitle" size="520px" footer-hidden>
+      <div v-if="detailRow" class="dsr-detail">
+        <dl class="dsr-detail__grid">
+          <div v-for="item in detailItems" :key="item.label" :class="{ 'dsr-detail__full': item.full }">
+            <dt>{{ item.label }}</dt>
+            <dd :class="{ 'dsr-mono': item.mono }">{{ item.value }}</dd>
+          </div>
+        </dl>
+      </div>
+    </ReDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CircleCheck, Clock, Refresh, Warning } from '@element-plus/icons-vue'
 import { message } from '@repo/core'
 
 import ReButton from '@repo/ui/re-button'
+import ReDrawer from '@repo/ui/re-drawer'
 import ReErrorBar from '@repo/ui/re-error-bar'
 import ReInput from '@repo/ui/re-input'
 import ReStatCard from '@repo/ui/re-stat-card'
@@ -467,6 +485,7 @@ const columns = computed<ReTableColumn[]>(() => {
       { prop: 'deviceSyncRecordStatus', label: '状态', slot: 'status', width: 96, align: 'center' },
       { prop: 'deviceSyncRecordMessage', label: '说明', slot: 'message', minWidth: 180 },
       { prop: 'deviceSyncRecordFinishedAt', label: '结束时间', slot: 'finishedAt', width: 165 },
+      { prop: 'actions', label: '操作', slot: 'recordActions', width: 70, align: 'center', fixed: 'right' },
     ]
   }
   return [
@@ -478,7 +497,7 @@ const columns = computed<ReTableColumn[]>(() => {
     { prop: 'deviceSyncOutboxRetry', label: '已重试', slot: 'retry', width: 84, align: 'center' },
     { prop: 'deviceSyncOutboxNextAt', label: '下次重试', slot: 'nextAt', width: 165 },
     { prop: 'deviceSyncOutboxMessage', label: '失败原因', slot: 'message', minWidth: 180 },
-    { prop: 'actions', label: '操作', slot: 'outboxActions', width: 90, align: 'center', fixed: 'right' },
+    { prop: 'actions', label: '操作', slot: 'outboxActions', width: 130, align: 'center', fixed: 'right' },
   ]
 })
 
@@ -501,6 +520,70 @@ const tableParams = computed<Record<string, unknown>>(() => {
   if (filters.status) params.status = filters.status
   return params
 })
+
+/* ==================== URL 同步：视图形态与筛选写进地址栏，刷新 / 分享可还原 ==================== */
+const route = useRoute()
+
+/** 优先取宿主壳已解密的 route.query；壳层按 fullPath 重挂载时 route.query 可能滞后，回退解析真实 URL hash */
+function queryValue(name: string): string {
+  const raw = route.query[name]
+  const fromRoute = Array.isArray(raw) ? raw[0] : raw
+  if (typeof fromRoute === 'string' && fromRoute) return fromRoute
+  try {
+    const hash = window.location.hash || ''
+    const q = hash.indexOf('?')
+    return new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '').get(name) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+// setup 期同步还原：必须在 ReTable 首次挂载（按 tableParams 首查）之前改好 filters / mode
+const restoredView = queryValue('view')
+if (restoredView === 'outbox' || restoredView === 'records') mode.value = restoredView
+filters.vendor = queryValue('vendor')
+filters.mode = queryValue('mode')
+filters.phase = queryValue('phase')
+filters.credentialId = queryValue('credentialId')
+filters.action = queryValue('action')
+filters.status = queryValue('status')
+filters.deviceId = queryValue('deviceId')
+{
+  const start = queryValue('start')
+  const end = queryValue('end')
+  if (start && end) filters.range = [start, end]
+}
+
+/** 仅回写 URL、不触发路由导航：router.replace 改 query 会按 fullPath 重挂载整个页面组件 */
+function syncQuery(): void {
+  try {
+    const url = new URL(window.location.href)
+    const hash = url.hash || '#/'
+    const q = hash.indexOf('?')
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '')
+    const setOrDel = (key: string, value: string): void => {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    setOrDel('view', mode.value === 'outbox' ? 'outbox' : '')
+    setOrDel('vendor', filters.vendor)
+    setOrDel('mode', filters.mode)
+    setOrDel('phase', filters.phase)
+    setOrDel('credentialId', filters.credentialId)
+    setOrDel('action', filters.action)
+    setOrDel('status', filters.status)
+    setOrDel('deviceId', filters.deviceId.trim())
+    setOrDel('start', filters.range?.[0] ?? '')
+    setOrDel('end', filters.range?.[1] ?? '')
+    const qs = params.toString()
+    url.hash = `${hash.slice(0, q >= 0 ? q : hash.length)}${qs ? `?${qs}` : ''}`
+    window.history.replaceState(window.history.state, '', url.href)
+  } catch {
+    // URL 写失败不影响页面功能
+  }
+}
+
+watch([mode, filters], () => syncQuery(), { deep: true })
 
 /** 四张 KPI：同步结果 + 队列积压 */
 const kpis = computed(() => [
@@ -537,6 +620,19 @@ const kpis = computed(() => [
     iconColor: 'var(--el-color-primary)',
   },
 ])
+
+/** KPI 卡可点：点卡即切到对应口径——结果三卡设记录状态筛选，待重试卡切到队列页签 */
+function onKpiClick(key: string): void {
+  if (key === 'pending') {
+    mode.value = 'outbox'
+    filters.status = ''
+  } else {
+    mode.value = 'records'
+    filters.status = key
+  }
+  // 列表由 ReTable 监听 params / :key 重挂自动重载，这里只同步 KPI
+  void refreshSummary()
+}
 
 /** ReTable 的远程 loader：按当前视图形态调对应分页接口 */
 async function loadPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
@@ -890,6 +986,127 @@ function errorText(err: unknown): string {
   }
 }
 
+/* ==================== 行详情抽屉：执行记录 / 重试队列两形态字段不同 ==================== */
+const detailVisible = ref(false)
+const detailRow = ref<Record<string, unknown> | null>(null)
+
+const detailTitle = computed(() => (mode.value === 'records' ? '执行记录详情' : '重试队列详情'))
+
+function openDetail(row: Record<string, unknown>): void {
+  detailRow.value = row
+  detailVisible.value = true
+}
+
+interface DetailItem {
+  label: string
+  value: string | number
+  mono?: boolean
+  full?: boolean
+}
+
+/** 负载 JSON 美化展示：字符串先解析再格式化，解析失败按原文展示 */
+function prettyPayload(payload: unknown): string {
+  if (payload == null || payload === '') return '—'
+  if (typeof payload === 'string') {
+    try {
+      return JSON.stringify(JSON.parse(payload), null, 2)
+    } catch {
+      return payload
+    }
+  }
+  try {
+    return JSON.stringify(payload, null, 2)
+  } catch {
+    return String(payload)
+  }
+}
+
+const detailItems = computed<DetailItem[]>(() => {
+  const r = detailRow.value
+  if (!r) return []
+  if (mode.value === 'records') {
+    return [
+      { label: '记录 ID', value: String(r.deviceSyncRecordId || '—'), mono: true, full: true },
+      { label: '任务', value: credentialLabel(r.deviceSyncRecordTaskId as string), mono: true },
+      { label: '厂商', value: String(r.deviceSyncRecordVendor || '—') },
+      { label: '方向', value: modeText(String(r.deviceSyncRecordMode ?? '')) },
+      { label: '阶段', value: phaseText(String(r.deviceSyncRecordPhase ?? '')) },
+      { label: '状态', value: statusMeta(String(r.deviceSyncRecordStatus ?? '')).label },
+      { label: '总数', value: Number(r.deviceSyncRecordTotal ?? 0) },
+      { label: '新增', value: Number(r.deviceSyncRecordAdded ?? 0) },
+      { label: '更新', value: Number(r.deviceSyncRecordUpdated ?? 0) },
+      { label: '删除', value: Number(r.deviceSyncRecordRemoved ?? 0) },
+      { label: '失败', value: Number(r.deviceSyncRecordFailed ?? 0) },
+      { label: '开始时间', value: fmtTime(r.deviceSyncRecordStartedAt as string), mono: true },
+      { label: '结束时间', value: fmtTime(r.deviceSyncRecordFinishedAt as string), mono: true },
+      { label: '说明', value: String(r.deviceSyncRecordMessage || '—'), full: true },
+    ]
+  }
+  return [
+    { label: '队列 ID', value: String(r.deviceSyncOutboxId || '—'), mono: true, full: true },
+    { label: '设备 ID', value: String(r.deviceSyncOutboxDeviceId || '—'), mono: true },
+    { label: '厂商', value: String(r.deviceSyncOutboxVendor || '—') },
+    { label: '动作', value: actionText(String(r.deviceSyncOutboxAction ?? '')) },
+    { label: '状态', value: statusMeta(String(r.deviceSyncOutboxStatus ?? '')).label },
+    { label: '已重试', value: `${Number(r.deviceSyncOutboxRetry ?? 0)} 次` },
+    { label: '下次重试', value: fmtTime(r.deviceSyncOutboxNextAt as string), mono: true },
+    { label: '入队时间', value: fmtTime(r.deviceSyncOutboxCreatedAt as string), mono: true },
+    { label: '失败原因', value: String(r.deviceSyncOutboxMessage || '—'), full: true },
+    { label: '负载 JSON', value: prettyPayload(r.deviceSyncOutboxPayload), mono: true, full: true },
+  ]
+})
+
+/* ==================== 导出当前页 CSV（RFC 4180 转义 + BOM） ==================== */
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : String(value)
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function onExport(): void {
+  if (!rows.value.length) return
+  let header: string[]
+  let lines: unknown[][]
+  if (mode.value === 'records') {
+    header = ['记录ID', '任务', '厂商', '方向', '阶段', '总数', '新增', '更新', '删除', '失败', '状态', '说明', '开始时间', '结束时间']
+    lines = rows.value.map((r) => [
+      r.deviceSyncRecordId,
+      credentialLabel(r.deviceSyncRecordTaskId as string),
+      r.deviceSyncRecordVendor,
+      modeText(String(r.deviceSyncRecordMode ?? '')),
+      phaseText(String(r.deviceSyncRecordPhase ?? '')),
+      r.deviceSyncRecordTotal ?? 0,
+      r.deviceSyncRecordAdded ?? 0,
+      r.deviceSyncRecordUpdated ?? 0,
+      r.deviceSyncRecordRemoved ?? 0,
+      r.deviceSyncRecordFailed ?? 0,
+      statusMeta(String(r.deviceSyncRecordStatus ?? '')).label,
+      r.deviceSyncRecordMessage,
+      fmtTime(r.deviceSyncRecordStartedAt as string),
+      fmtTime(r.deviceSyncRecordFinishedAt as string),
+    ])
+  } else {
+    header = ['队列ID', '设备', '厂商', '动作', '状态', '已重试', '下次重试', '失败原因', '入队时间']
+    lines = rows.value.map((r) => [
+      r.deviceSyncOutboxId,
+      r.deviceSyncOutboxDeviceId,
+      r.deviceSyncOutboxVendor,
+      actionText(String(r.deviceSyncOutboxAction ?? '')),
+      statusMeta(String(r.deviceSyncOutboxStatus ?? '')).label,
+      r.deviceSyncOutboxRetry ?? 0,
+      fmtTime(r.deviceSyncOutboxNextAt as string),
+      r.deviceSyncOutboxMessage,
+      fmtTime(r.deviceSyncOutboxCreatedAt as string),
+    ])
+  }
+  const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = `device-sync-${mode.value}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+
 onMounted(async () => {
   try {
     const vendors = await deviceApi.listVendors()
@@ -999,6 +1216,40 @@ onMounted(async () => {
   flex: none;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+
+/* KPI 卡可点：点卡切筛选 */
+.dsr-kpi {
+  cursor: pointer;
+}
+
+/* ---------- 行详情抽屉 ---------- */
+.dsr-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.dsr-detail__grid > div {
+  min-width: 0;
+}
+
+.dsr-detail__grid > .dsr-detail__full {
+  grid-column: 1 / -1;
+}
+
+.dsr-detail__grid dt {
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+
+.dsr-detail__grid dd {
+  margin: 0;
+  font-size: 13px;
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 
 /* ---------- 筛选条 ---------- */

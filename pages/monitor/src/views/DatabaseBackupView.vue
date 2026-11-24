@@ -1009,7 +1009,7 @@ onBeforeUnmount(() => {
           <div v-if="verifyResult.warnings?.length" class="dbb-verify__sec">
             <p class="dbb-verify__cap">警告（{{ verifyResult.warnings.length }}）</p>
             <ul class="dbb-checks">
-              <li v-for="(w, i) in verifyResult.warnings" :key="`w${i}`}" class="dbb-checks__item">
+              <li v-for="(w, i) in verifyResult.warnings" :key="`w${i}`" class="dbb-checks__item">
                 <el-tag size="small" effect="plain" type="warning">警告</el-tag>
                 <span class="dbb-checks__msg">{{ w }}</span>
               </li>
@@ -1130,7 +1130,7 @@ onBeforeUnmount(() => {
 }
 .dbb-sse.is-connected .dbb-sse__dot {
   background: var(--el-color-success);
-  box-shadow: 0 0 0 3px var(--el-color-success-light-8, rgba(103, 194, 58, 0.15));
+  box-shadow: 0 0 0 3px var(--el-color-success-light-8);
 }
 .dbb-sse.is-connecting .dbb-sse__dot,
 .dbb-sse.is-reconnecting .dbb-sse__dot {
@@ -1156,6 +1156,15 @@ onBeforeUnmount(() => {
 .dbb-progress__phase {
   font-size: 13px;
   font-weight: 600;
+}
+.dbb-progress__pct {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--el-color-primary);
+}
+.dbb-progress__eta {
+  font-size: 12.5px;
+  color: var(--el-color-warning);
 }
 .dbb-progress__time {
   margin-left: auto;
@@ -1185,6 +1194,25 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
 }
+
+/* 历史工具条：筛选 / 排序 / 搜索 / 计数 / 导出（flex gap 排布，不叠组件边距） */
+.dbb-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px 10px;
+}
+.dbb-toolbar__select {
+  width: 128px;
+}
+.dbb-toolbar__search {
+  width: 220px;
+}
+.dbb-toolbar__count {
+  margin-left: auto;
+}
 .dbb-table-card :deep(.re-table) {
   padding: 0;
   background: transparent;
@@ -1195,11 +1223,24 @@ onBeforeUnmount(() => {
 
 /* ---------- 通用小件 ---------- */
 .dbb-mono {
-  font-family: Consolas, Monaco, "Courier New", monospace;
+  font-family: var(--el-font-family-mono, ui-monospace, Consolas, 'Courier New', monospace);
   font-size: 12.5px;
 }
 .dbb-path {
   color: var(--el-text-color-regular);
+  cursor: pointer;
+}
+.dbb-path:hover {
+  color: var(--el-color-primary);
+}
+.dbb-time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dbb-time__rel {
+  font-size: 11.5px;
+  color: var(--el-text-color-placeholder);
 }
 .dbb-dash {
   color: var(--el-text-color-placeholder);
@@ -1259,6 +1300,13 @@ onBeforeUnmount(() => {
 }
 .dbb-risk {
   display: block;
+  padding: 8px 10px;
+  border-radius: var(--el-radius-base, 8px);
+  background: var(--el-color-warning-light-9);
+}
+/* 高危组合（DROP 重建 + 跳过空库检查）：底色升级为错误色 */
+.dbb-risk--hot {
+  background: var(--el-color-danger-light-9);
 }
 
 /* 预检结果块 */
@@ -1298,6 +1346,32 @@ onBeforeUnmount(() => {
 .dbb-checks__msg {
   color: var(--el-text-color-secondary);
   min-width: 0;
+}
+
+/* 校验结果弹窗 */
+.dbb-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dbb-verify__target {
+  margin: 0;
+  word-break: break-all;
+}
+.dbb-verify__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dbb-verify__sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dbb-verify__cap {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 @media (max-width: 900px) {

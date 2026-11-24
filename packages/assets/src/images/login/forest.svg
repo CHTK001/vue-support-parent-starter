@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300" viewBox="0 0 800 300">
+  <defs>
+    <linearGradient id="fSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EAF7E6"/>
+      <stop offset="0.6" stop-color="#CBEAD2"/>
+      <stop offset="1" stop-color="#9FD8C0"/>
+    </linearGradient>
+    <g id="fPine">
+      <rect x="-4" y="52" width="8" height="16" rx="2"/>
+      <path d="M0 -10 L26 22 L-26 22 Z"/>
+      <path d="M0 6 L30 42 L-30 42 Z"/>
+      <path d="M0 24 L34 56 L-34 56 Z"/>
+    </g>
+  </defs>
+  <rect width="800" height="300" fill="url(#fSky)"/>
+  <circle cx="180" cy="72" r="70" fill="#FFF7C2" opacity="0.35"/>
+  <circle cx="180" cy="72" r="42" fill="#FFF3B0" opacity="0.9"/>
+  <path d="M0 190 C90 158 180 196 280 176 C400 152 520 196 640 172 C710 158 760 172 800 166 L800 300 L0 300 Z" fill="#8CC7A5"/>
+  <g fill="#4E9273">
+    <use href="#fPine" transform="translate(90 150) scale(0.85)"/>
+    <use href="#fPine" transform="translate(200 138) scale(1.05)"/>
+    <use href="#fPine" transform="translate(320 154) scale(0.8)"/>
+    <use href="#fPine" transform="translate(430 136) scale(1)"/>
+    <use href="#fPine" transform="translate(560 150) scale(0.9)"/>
+    <use href="#fPine" transform="translate(680 140) scale(1.02)"/>
+  </g>
+  <ellipse cx="240" cy="212" rx="260" ry="16" fill="#FFFFFF" opacity="0.3"/>
+  <ellipse cx="600" cy="196" rx="220" ry="13" fill="#FFFFFF" opacity="0.24"/>
+  <g fill="#2F6B52">
+    <use href="#fPine" transform="translate(50 226) scale(1.15)"/>
+    <use href="#fPine" transform="translate(170 234) scale(1.35)"/>
+    <use href="#fPine" transform="translate(310 224) scale(1.05)"/>
+    <use href="#fPine" transform="translate(452 236) scale(1.3)"/>
+    <use href="#fPine" transform="translate(600 226) scale(1.1)"/>
+    <use href="#fPine" transform="translate(740 236) scale(1.28)"/>
+  </g>
+  <path d="M0 300 L0 272 C140 262 300 276 460 268 C600 262 720 272 800 266 L800 300 Z" fill="#3E7D5F"/>
+  <path d="M330 300 C356 284 380 282 402 272 C420 264 436 268 452 300 Z" fill="#D9C9A8" opacity="0.85"/>
+</svg>

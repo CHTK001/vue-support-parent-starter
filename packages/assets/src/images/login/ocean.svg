@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300" viewBox="0 0 800 300">
+  <defs>
+    <linearGradient id="oSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C9E8FA"/>
+      <stop offset="1" stop-color="#EAF7FF"/>
+    </linearGradient>
+    <linearGradient id="oSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CC7E5"/>
+      <stop offset="1" stop-color="#2E86B8"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="300" fill="url(#oSky)"/>
+  <circle cx="640" cy="64" r="46" fill="#FFE08A" opacity="0.4"/>
+  <circle cx="640" cy="64" r="30" fill="#FFD66B"/>
+  <g fill="#FFFFFF" opacity="0.92">
+    <ellipse cx="170" cy="66" rx="52" ry="16"/>
+    <ellipse cx="212" cy="56" rx="36" ry="13"/>
+    <ellipse cx="132" cy="58" rx="30" ry="11"/>
+    <ellipse cx="430" cy="104" rx="44" ry="12"/>
+    <ellipse cx="464" cy="96" rx="28" ry="10"/>
+  </g>
+  <rect x="0" y="150" width="800" height="150" fill="url(#oSea)"/>
+  <path d="M0 150 C120 142 240 158 400 150 C560 142 680 156 800 150 L800 162 C680 168 560 154 400 162 C240 170 120 154 0 162 Z" fill="#FFFFFF" opacity="0.35"/>
+  <g stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.4">
+    <path d="M90 220 q24 -10 48 0 q24 10 48 0"/>
+    <path d="M330 252 q24 -10 48 0 q24 10 48 0"/>
+    <path d="M560 210 q22 -9 44 0 q22 9 44 0"/>
+    <path d="M180 282 q22 -9 44 0 q22 9 44 0"/>
+  </g>
+  <ellipse cx="668" cy="160" rx="74" ry="16" fill="#F2DEB5"/>
+  <path d="M668 156 C664 128 668 108 676 92" stroke="#8A5A3B" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <g fill="#3E9E6B">
+    <path d="M676 92 C654 78 630 80 616 94 C640 92 660 96 676 92 Z"/>
+    <path d="M676 92 C698 78 722 82 734 98 C712 92 692 96 676 92 Z"/>
+    <path d="M676 92 C664 74 668 54 682 44 C678 62 680 78 676 92 Z"/>
+    <path d="M676 92 C692 80 712 62 710 44 C702 62 688 78 676 92 Z"/>
+  </g>
+  <g>
+    <path d="M236 208 L344 208 L326 232 L256 232 Z" fill="#4A4A5A"/>
+    <path d="M290 208 L290 128 L250 200 Z" fill="#F5F5F5"/>
+    <path d="M298 208 L298 140 L332 200 Z" fill="#E2E8F0"/>
+    <path d="M290 128 L290 208" stroke="#4A4A5A" stroke-width="3"/>
+  </g>
+</svg>
