@@ -5044,3 +5044,63 @@
   }
 }
 
+/* ############################################################################
+   14. 召回测试视图（2026-11-24 新增）
+   ----------------------------------------------------------------------------
+   版式沿用 §10 检索结果卡（.kb-search__result / __snippet / __rank 等共用类），
+   本节只补召回测试特有的三件：分数条、展开全文块、候选统计。
+   ############################################################################ */
+
+/* 分数条：左标签右条，条长 = 相似度分（0~1 线性映射） */
+.kb-recall__score {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-sp-2);
+  flex: 1;
+  min-width: 160px;
+}
+
+.kb-recall__bar {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--kb-accent) 12%, transparent);
+  overflow: hidden;
+}
+
+.kb-recall__bar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--kb-accent);
+}
+
+/* 展开全文：虚线框区分片段预览，限制高度自己滚 */
+.kb-recall__full {
+  margin: 0;
+  padding: var(--kb-sp-2) var(--kb-sp-3);
+  border: 1px dashed var(--kb-line);
+  border-radius: var(--kb-r-sm);
+  background: color-mix(in srgb, var(--kb-accent) 4%, transparent);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--kb-ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* 候选 / 文档路径统计：等宽数字，与 rank 同一档 */
+.kb-recall__stats {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-sp-3);
+  font-family: var(--kb-mono);
+  font-size: 10.5px;
+  color: var(--kb-ink-3);
+}
+

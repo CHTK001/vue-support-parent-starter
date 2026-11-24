@@ -230,6 +230,31 @@ export default {
     searchFailed: '搜索失败',
   },
 
+  // ── 召回测试 (KBRecallPanel.vue)：纯向量检索，不调大模型 ──
+  recall: {
+    queryPlaceholder: '输入要测试的问题...',
+    runBtn: '运行测试',
+    running: '检索中...',
+    topK: 'Top K',
+    similarity: '相似度阈值',
+    /** 阈值越高过滤越严；0 表示不过滤 */
+    thresholdHint: '阈值越高过滤越严，0 为不过滤',
+    hits: '命中 {count} 条（候选 {scanned} 条，耗时 {ms}ms）',
+    clearResults: '清空结果',
+    score: '分数',
+    expand: '展开全文',
+    collapse: '收起',
+    imageChunk: '图片分块',
+    initial: '输入问题开始召回测试',
+    initialHint: '纯向量检索，不调用大模型；用于评审知识库的召回质量',
+    notFound: '没有命中任何分块',
+    notFoundHint: '尝试降低相似度阈值、调大 Top K 或换一种问法',
+    selectKbWarning: '请先选择知识库并输入问题',
+    runFailed: '召回测试失败',
+    semanticOff: 'Embedding 未就绪',
+    semanticOffHint: '当前语义检索引擎不可用，召回测试无法进行；请先到「设置中心 → 默认模型 → RAG」配置 Embedding 模型。',
+  },
+
   // ── 侧边栏 (KBSidebar.vue) ──
   sidebar: {
     title: '知识库',

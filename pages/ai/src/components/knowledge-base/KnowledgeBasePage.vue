@@ -663,6 +663,28 @@
             </div>
           </template>
 
+          <!-- ---- 召回测试视图：报头 + 召回面板（纯向量检索，不调大模型） ---- -->
+          <template v-else-if="activeTab === 'recall'">
+            <header class="kb-head">
+              <div class="kb-head__left">
+                <p class="kb-path">
+                  {{ currentKB?.name }}<span>/</span>召回测试
+                </p>
+                <h1 class="kb-title">召回测试</h1>
+              </div>
+              <div class="kb-head__right">
+                <span class="kb-stamp"><b>{{ fmtCount(kbFileCount(currentKB?.id || '')) }}</b> 篇可检索</span>
+              </div>
+            </header>
+
+            <div class="kb-view">
+              <KBRecallPanel :knowledge-bases="store.knowledgeBases" :default-kb-id="store.activeKnowledgeBaseId"
+                :doc-count="filesForFilter.length"
+                :semantic-unavailable="semanticUnavailable"
+                @result-click="handleRecallResultClick" @go-files="handleMenuSelect('files')" />
+            </div>
+          </template>
+
           <!-- ---- 问答记录：中栏是台账，对话本身在右栏常驻，两者不重复 ---- -->
           <template v-else-if="activeTab === 'ask'">
             <header class="kb-head">
@@ -1401,7 +1423,7 @@ import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from
 import { useI18n } from 'vue-i18n'
 import {
   Plus, Search, FolderOpened, Document, Share, Connection,
-  Grid, Clock, Files, Close, UploadFilled, Calendar, Refresh, Setting,
+  Grid, Clock, Files, Close, UploadFilled, Calendar, Refresh, Setting, Aim,
   Delete, Edit, ChatDotRound, QuestionFilled,
   // 创建/编辑弹窗「可见范围」二选一
   Lock, Promotion, Select,
@@ -1415,7 +1437,7 @@ import { knowledgeBaseApi } from '@/services/modules/knowledge-base.api'
 import { initKbDisplay, useKbDisplay } from '@/composables/useKbDisplay'
 import type { KnowledgeBase, KBFile } from '@/stores/knowledgeBase'
 import type { UploadTask } from '@/stores/fileUpload'
-import { FileChunksViewer, KBFileUploader, KBFileTree, KBSearchPanel, KBTemplateGallery, UploadTaskModal } from './index'
+import { FileChunksViewer, KBFileUploader, KBFileTree, KBSearchPanel, KBRecallPanel, KBTemplateGallery, UploadTaskModal } from './index'
 import KnowledgeOverview from './KnowledgeOverview.vue'
 // 本地资源：从设计稿的远程地址下载后入库，避免运行期外链（离线即裂、CDN 失效不可控）
 import heroIllustration from '@/assets/kb/kb-empty-hero.png'
@@ -1474,7 +1496,7 @@ const showUploadModal = ref(false)
 const showFileChunksModal = ref(false)  // 文件分块查看弹窗
 const showUploadTaskModal = ref(false)  // 上传任务弹窗
 const selectedFile = ref<KBFile | null>(null)  // 选中的文件
-const KB_VIEW_KEYS = ['overview', 'files', 'search', 'graph', 'ask', 'entities', 'relations'] as const
+const KB_VIEW_KEYS = ['overview', 'files', 'search', 'recall', 'graph', 'ask', 'entities', 'relations'] as const
 type KBViewKey = typeof KB_VIEW_KEYS[number]
 const kbViewKeyFromQuery = (value: unknown): KBViewKey | null =>
   typeof value === 'string' && (KB_VIEW_KEYS as readonly string[]).includes(value)
@@ -1500,6 +1522,7 @@ const navViews: ReadonlyArray<{ key: KBViewKey; label: string; icon: unknown; gr
   { key: 'files', label: '文档', icon: Files, group: 'read' },
   { key: 'graph', label: '知识图谱', icon: Connection, group: 'read' },
   { key: 'search', label: '检索', icon: Search, group: 'read' },
+  { key: 'recall', label: '召回测试', icon: Aim, group: 'read' },
   { key: 'ask', label: '问答记录', icon: ChatDotRound, group: 'read' },
   { key: 'entities', label: '实体管理', icon: Share, group: 'manage' },
   { key: 'relations', label: '关系管理', icon: Connection, group: 'manage' },
@@ -4079,6 +4102,24 @@ async function handleReindexAllStale() {
  */
 function handleSearchResultClick(result: { fileName?: string; metadata?: Record<string, any> }) {
   const relPath = String(result?.metadata?.relPath ?? result?.metadata?.fileId ?? '').trim()
+  if (!relPath) {
+    toast.warning('该结果没有可预览的文档路径')
+    return
+  }
+  openFilePreview(undefined, relPath)
+}
+
+/**
+ * 召回测试结果点击 → 打开命中分块的原文预览。
+ *
+ * <p>与 {@link handleSearchResultClick} 同一条通路：召回测试的每个 hit 自带
+ * {@code doc_path}（库内相对路径），直接复用 {@link openFilePreview} 走
+ * {@code GET /bases/{id}/file} 读原文，不另造预览。</p>
+ *
+ * @param hit 被点击的召回命中
+ */
+function handleRecallResultClick(hit: { doc_path?: string; file_name?: string }) {
+  const relPath = String(hit?.doc_path ?? '').trim()
   if (!relPath) {
     toast.warning('该结果没有可预览的文档路径')
     return

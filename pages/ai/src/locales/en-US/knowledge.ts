@@ -213,6 +213,31 @@ export default {
     searchFailed: 'Search failed',
   },
 
+  // ── Recall test (KBRecallPanel.vue): pure vector retrieval, no LLM ──
+  recall: {
+    queryPlaceholder: 'Enter a question to test...',
+    runBtn: 'Run Test',
+    running: 'Searching...',
+    topK: 'Top K',
+    similarity: 'Similarity Threshold',
+    /** Higher threshold filters harder; 0 means no filtering */
+    thresholdHint: 'Higher threshold filters harder; 0 means no filtering',
+    hits: '{count} hits ({scanned} candidates, {ms}ms)',
+    clearResults: 'Clear results',
+    score: 'Score',
+    expand: 'Show full text',
+    collapse: 'Collapse',
+    imageChunk: 'Image chunk',
+    initial: 'Enter a question to start the recall test',
+    initialHint: 'Pure vector retrieval without LLM; review how well this knowledge base recalls',
+    notFound: 'No chunks matched',
+    notFoundHint: 'Try lowering the threshold, raising Top K, or rephrasing the question',
+    selectKbWarning: 'Select a knowledge base and enter a question first',
+    runFailed: 'Recall test failed',
+    semanticOff: 'Embedding not ready',
+    semanticOffHint: 'The semantic retrieval engine is unavailable, so the recall test cannot run; configure an Embedding model in "Settings → Default Models → RAG" first.',
+  },
+
   sidebar: {
     title: 'Knowledge Base',
     create: 'New',
