@@ -439,6 +439,40 @@ export interface SocketAggregateInfo {
   lastError?: string;
 }
 
+/** Socket 存活实例明细（只读；参数配置页 SocketUrl 行展开展示） */
+export interface SocketInstanceInfo {
+  /** 实例唯一标识（应用 UUID，生命周期内稳定） */
+  id?: string;
+  /** 地址指纹 md5(host+port) */
+  serverId?: string;
+  /** 业务分组标识（可能为空） */
+  scatterId?: string;
+  /** 通信协议（默认 http） */
+  protocol?: string;
+  /** 请求超时（毫秒） */
+  timeout?: number;
+  /** 服务权重 */
+  weight?: number;
+  /** 发布主机 */
+  host?: string;
+  /** 发布端口 */
+  port?: number;
+  /** 运行环境（默认 prod） */
+  env?: string;
+  /** 扩展元数据（svcHost / svcPort / svcUrl 等） */
+  metadata?: Record<string, string>;
+  /** 对外访问地址 */
+  url?: string;
+}
+
+/** Socket 存活实例明细快照（与 SocketAggregateInfo 对称的明细版本） */
+export interface SocketInstancesInfo {
+  /** 存活实例明细列表；为空表示无存活实例（展示 DB 兜底值） */
+  instances?: SocketInstanceInfo[];
+  /** 最近一次注册失败原因；无失败为空 */
+  lastError?: string;
+}
+
 /** 系统设置分组（左栏中文名与自定义分组数据源） */
 export interface SysSettingGroupBrief {
   sysSettingGroupId?: number;

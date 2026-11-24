@@ -52,6 +52,7 @@ import {
   saveSettingGroup,
   listSettingGroups,
   socketAggregate,
+  socketInstances,
 } from "../api/systemApi";
 import type {
   SysSetting,
@@ -59,6 +60,7 @@ import type {
   EmailConnectivity,
   SysSettingGroupBrief,
   SocketAggregateInfo,
+  SocketInstancesInfo,
 } from "../api/types";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, RePageResult } from "@repo/ui/re-table";
@@ -961,6 +963,34 @@ function socketUrlAddresses(row?: SysSetting | null): string[] {
 /** 服务发现存活聚合信息（来自 /v2/setting/socket/aggregate）；加载失败为 null */
 const socketAggregateInfo = ref<SocketAggregateInfo | null>(null);
 
+/** 服务发现存活实例明细（来自 /v2/setting/socket/instances）；加载失败为 null */
+const socketInstancesInfo = ref<SocketInstancesInfo | null>(null);
+/** 实例明细抽屉可见性 */
+const socketInstancesVisible = ref(false);
+/** 实例明细加载中 */
+const socketInstancesLoading = ref(false);
+
+async function loadSocketInstances() {
+  socketInstancesLoading.value = true;
+  try {
+    const res = await socketInstances();
+    socketInstancesInfo.value = res?.data ?? null;
+  } catch {
+    // 明细端点不可用（如未登录/后端无此端点）时不阻塞配置页，抽屉展示空态
+    socketInstancesInfo.value = null;
+  } finally {
+    socketInstancesLoading.value = false;
+  }
+}
+
+/** 打开实例明细抽屉：懒加载（打开时才拉取，避免每页加载白费请求） */
+async function openSocketInstances() {
+  if (!socketInstancesInfo.value && !socketInstancesLoading.value) {
+    await loadSocketInstances();
+  }
+  socketInstancesVisible.value = true;
+}
+
 /** 多地址 chip 折叠：默认只展示前 N 个，展开时全量 */
 const socketChipExpanded = ref(false);
 const SOCKET_CHIP_COLLAPSE_AT = 3;
@@ -1248,6 +1278,16 @@ onMounted(() => {
                 round
                 class="socket-url-cell__src"
               >{{ socketSourceBadge(row) }}</el-tag>
+              <el-button
+                v-if="socketSourceBadge(row)?.startsWith('服务发现聚合')"
+                link
+                type="primary"
+                size="small"
+                class="socket-url-cell__instances"
+                @click.stop="openSocketInstances"
+              >
+                实例明细
+              </el-button>
             </span>
             <span class="socket-url-cell__chips">
               <template v-for="(url, i) in visibleSocketUrls(row)" :key="i">
@@ -1595,6 +1635,78 @@ onMounted(() => {
               />
             </template>
           </div>
+        </div>
+      </template>
+    </ReDrawer>
+
+    <!-- Socket 存活实例明细抽屉（只读展示，不提供任何写入/删除操作） -->
+    <ReDrawer
+      v-model="socketInstancesVisible"
+      title="Socket 存活实例明细"
+      size="720"
+      :show-window-shell="false"
+      :close-on-click-modal="true"
+      :footer-hidden="true"
+    >
+      <template #content>
+        <div v-loading="socketInstancesLoading" class="socket-instances">
+          <el-alert
+            type="info"
+            :closable="false"
+            class="mb-3"
+            show-icon
+            title="来自服务发现的存活实例明细（只读）"
+          />
+          <template v-if="socketInstancesInfo?.instances?.length">
+            <div class="socket-instances__grid">
+              <div
+                v-for="inst in socketInstancesInfo!.instances!"
+                :key="inst.serverId ?? inst.id ?? inst.url ?? ''"
+                class="instance-card"
+              >
+                <div class="instance-card__head">
+                  <span class="instance-card__url" :title="inst.url">{{ inst.url }}</span>
+                  <el-tag size="small" effect="plain" round class="instance-card__env">{{ inst.env || "prod" }}</el-tag>
+                </div>
+                <div class="instance-card__meta">
+                  <div class="instance-card__kv">
+                    <span class="instance-card__k">serverId</span>
+                    <code class="instance-card__v">{{ inst.serverId || "-" }}</code>
+                  </div>
+                  <div class="instance-card__kv">
+                    <span class="instance-card__k">scatterId</span>
+                    <code class="instance-card__v">{{ inst.scatterId || "-" }}</code>
+                  </div>
+                  <div class="instance-card__kv">
+                    <span class="instance-card__k">id</span>
+                    <code class="instance-card__v">{{ inst.id || "-" }}</code>
+                  </div>
+                  <div class="instance-card__kv">
+                    <span class="instance-card__k">协议 / 权重</span>
+                    <span class="instance-card__v">{{ inst.protocol || "http" }} · {{ inst.weight ?? "-" }}</span>
+                  </div>
+                  <div class="instance-card__kv">
+                    <span class="instance-card__k">timeout</span>
+                    <code class="instance-card__v">{{ inst.timeout ?? "-" }} ms</code>
+                  </div>
+                </div>
+                <div v-if="inst.metadata && Object.keys(inst.metadata).length" class="instance-card__meta">
+                  <div
+                    v-for="(v, k) in inst.metadata"
+                    :key="k"
+                    class="instance-card__kv"
+                  >
+                    <span class="instance-card__k">{{ k }}</span>
+                    <code class="instance-card__v">{{ v }}</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+          <el-empty
+            v-else-if="!socketInstancesLoading"
+            description="无存活实例明细（服务发现未启用或暂无注册实例）"
+          />
         </div>
       </template>
     </ReDrawer>
@@ -2204,6 +2316,69 @@ onMounted(() => {
 }
 .socket-url-cell__copy-all {
   padding-left: 2px;
+}
+.socket-url-cell__instances {
+  padding-left: 2px;
+}
+
+/* Socket 存活实例明细抽屉 */
+.socket-instances__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+.instance-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  padding: 12px 14px;
+  background: var(--el-bg-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.instance-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.instance-card__url {
+  font-family: var(--el-font-family-monospace, monospace);
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+.instance-card__env {
+  flex-shrink: 0;
+}
+.instance-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.instance-card__kv {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.instance-card__k {
+  flex-shrink: 0;
+  width: 88px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.instance-card__v {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .setting-na {

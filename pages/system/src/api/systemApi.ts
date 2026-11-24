@@ -18,6 +18,7 @@ import type {
   PageResult,
   RoleMenuUpdate,
   SocketAggregateInfo,
+  SocketInstancesInfo,
   SysDept,
   SysDeptVO,
   SysDict,
@@ -564,6 +565,13 @@ export function socketAggregate() {
   return http()
     .get("/v2/setting/socket/aggregate")
     .then<ApiResult<SocketAggregateInfo>>((r) => r.data);
+}
+
+/** Socket 存活实例明细（只读；SocketUrl 行展开实例身份/权重/元数据用） */
+export function socketInstances() {
+  return http()
+    .get("/v2/setting/socket/instances")
+    .then<ApiResult<SocketInstancesInfo>>((r) => r.data);
 }
 
 /** 设置分页 */
