@@ -298,7 +298,7 @@ watch(showDialog, open => {
 })
 onBeforeUnmount(() => { if (cronTimer) clearTimeout(cronTimer) })
 
-const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT', taskEnabled: 1, collectConfig: '' }; showDialog.value = true; calcCron() }
+const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT', taskEnabled: 1, collectConfig: '', provider: 'LOCAL' }; showDialog.value = true; calcCron() } /* provider 缺省 LOCAL：DDL NOT NULL 无默认，缺字段 insert 失败；调度端 ProviderType.of(null) 亦兜底 LOCAL */
 const editRow = (row: any) => { editId.value = row.id; form.value = { ...row }; showDialog.value = true; calcCron() }
 
 /** 提交载荷：前端表单字段映射回后端实体列 */
