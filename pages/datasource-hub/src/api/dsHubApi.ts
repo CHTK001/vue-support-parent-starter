@@ -90,6 +90,10 @@ export interface DsRuntimeOverview {
   shardingLastRefreshResult?: string | null;
   activeCalciteMembers: number;
   activeShardingTables: number;
+  /** 生效联邦成员 schema 名（去重，概览下钻明细用） */
+  activeFederationSchemas?: string[];
+  /** 生效分片逻辑表名（去重，概览下钻明细用） */
+  activeRuleTables?: string[];
 }
 
 /** SQL 试跑结果（后端 query 的 LinkedHashMap） */

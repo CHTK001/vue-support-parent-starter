@@ -2122,6 +2122,17 @@ const resolveManagerRoute = (item: DataSourceInfo): string | undefined => {
   return managerRouteCandidatesFor(item.type).find(path => hasRoutePath(router, path));
 };
 
+/** 数据源运行时管理页路径（@pages/datasource-hub；宿主未注册该路由时入口不显示） */
+const RUNTIME_HUB_ROUTE = "/datasource-hub";
+
+/** 当前宿主注册了运行时管理页路由才显示入口（与「打开管理」同口径：没注册不硬跳） */
+const runtimeHubAvailable = computed(() => hasRoutePath(router, RUNTIME_HUB_ROUTE));
+
+/** 跳转数据源运行时管理页（联邦 / 分片规则的运行期配置） */
+const openRuntimeHub = () => {
+  router.push(RUNTIME_HUB_ROUTE);
+};
+
 /**
  * 打开对应类型的管理页面。
  *
@@ -3264,6 +3275,9 @@ onMounted(load);
                 </template>
                 <template v-if="current && hasManagerPage(current)">
                   <ReButton icon="View" :show-text="false" type="primary" layout="square" @click="openManager(current)">打开管理</ReButton>
+                </template>
+                <template v-if="runtimeHubAvailable">
+                  <ReButton icon="Operation" :show-text="false" layout="square" @click="openRuntimeHub">运行时管理</ReButton>
                 </template>
                 <ElDropdown trigger="click" placement="bottom-end" @command="(cmd: string | number | object) => runHeadCommand(cmd as string)">
                   <!-- 触发器刻意用裸 el-button 而非 ReButton：

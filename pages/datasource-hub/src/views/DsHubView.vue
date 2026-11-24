@@ -12,11 +12,13 @@
             <div class="ov-num">{{ overview?.shardingTotal ?? "-" }}</div>
             <div class="ov-label">分片规则（启用 {{ overview?.shardingEnabled ?? 0 }}）</div>
           </div>
-          <div class="ov-card">
+          <div class="ov-card" :class="{ 'ov-card--clickable': overview?.activeFederationSchemas?.length }"
+            title="点击查看生效成员明细" @click="openOverviewDetail('fed')">
             <div class="ov-num">{{ overview?.activeCalciteMembers ?? "-" }}</div>
             <div class="ov-label">生效联邦成员</div>
           </div>
-          <div class="ov-card">
+          <div class="ov-card" :class="{ 'ov-card--clickable': overview?.activeRuleTables?.length }"
+            title="点击查看生效逻辑表明细" @click="openOverviewDetail('rule')">
             <div class="ov-num">{{ overview?.activeShardingTables ?? "-" }}</div>
             <div class="ov-label">生效逻辑表</div>
           </div>
@@ -26,8 +28,8 @@
           <div>分片最近刷新：{{ overview?.shardingLastRefreshAt || "尚未刷新" }}　{{ overview?.shardingLastRefreshResult || "" }}</div>
         </div>
         <div class="ov-actions">
-          <el-button type="primary" :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新联邦</el-button>
-          <el-button type="primary" :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新分片</el-button>
+          <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新联邦</el-button>
+          <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新分片</el-button>
           <el-button @click="loadAll">重新加载</el-button>
         </div>
       </el-tab-pane>
@@ -204,7 +206,7 @@
         </el-form-item>
       </el-form>
       <div class="member-head">
-        成员库（从数据源台账选择自动带出连接参数；台账密码不回显，新成员需手填）
+        成员库（从数据源台账选择自动带出连接参数；台账密码不回显，新成员需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
         <el-button size="small" type="primary" link @click="addFedMember">+ 添加成员</el-button>
       </div>
       <el-table :data="fedMembers" border size="small">
@@ -227,7 +229,7 @@
         </el-table-column>
         <el-table-column label="密码" min-width="110">
           <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
-              show-password placeholder="新成员/台账成员必填" /></template>
+              show-password placeholder="编辑已有成员留空=保持原密码；新成员必填" /></template>
         </el-table-column>
         <el-table-column label="驱动类" min-width="170">
           <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
@@ -289,7 +291,7 @@
         </el-form-item>
       </el-form>
       <div class="member-head">
-        分库成员（URL 留空 = 引用已注册数据源名；从台账选择自动带出连接参数，密码需手填）
+        分库成员（URL 留空 = 引用已注册数据源名；从台账选择自动带出连接参数，密码需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
         <el-button size="small" type="primary" link @click="addRuleDb">+ 添加分库</el-button>
       </div>
       <el-table :data="ruleDbs" border size="small">
@@ -312,7 +314,7 @@
         </el-table-column>
         <el-table-column label="密码" min-width="110">
           <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
-              show-password placeholder="新成员/台账成员必填" /></template>
+              show-password placeholder="编辑已有成员留空=保持原密码；新成员必填" /></template>
         </el-table-column>
         <el-table-column label="驱动类" min-width="170">
           <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
@@ -341,6 +343,14 @@
         <el-button @click="ruleDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submitRule">保存并生效</el-button>
       </template>
+    </el-dialog>
+
+    <!-- ==================== 概览下钻明细弹窗 ==================== -->
+    <el-dialog v-model="detailVisible" :title="detailTitle" width="560px" append-to-body>
+      <template v-if="detailItems.length">
+        <el-tag v-for="item in detailItems" :key="item" size="small" class="detail-tag">{{ item }}</el-tag>
+      </template>
+      <span v-else class="detail-empty">暂无生效数据</span>
     </el-dialog>
   </div>
 </template>
@@ -510,7 +520,34 @@ async function loadAll() {
 
 onMounted(loadAll);
 
+// ==================== 概览下钻明细 ====================
+const detailVisible = ref(false);
+const detailTitle = ref("");
+const detailItems = ref<string[]>([]);
+
+/** 点击概览「生效」卡片查看明细；无生效数据时不弹窗 */
+function openOverviewDetail(kind: "fed" | "rule") {
+  const items = kind === "fed"
+    ? overview.value?.activeFederationSchemas ?? []
+    : overview.value?.activeRuleTables ?? [];
+  if (!items.length) return;
+  detailTitle.value = kind === "fed" ? "生效联邦成员 Schema" : "生效分片逻辑表";
+  detailItems.value = items;
+  detailVisible.value = true;
+}
+
 async function doRefresh(kind: "calcite" | "sharding") {
+  // 高危确认：刷新会按当前配置重建运行时数据源与路由
+  try {
+    await ElMessageBox.confirm(
+      kind === "calcite"
+        ? "刷新将按当前启用配置重建 Calcite 联邦数据源与路由，过程中联邦 SQL 试跑可能短暂失败。确定继续？"
+        : "刷新将按当前启用规则重建分片数据源与路由，过程中分片查询可能短暂失败。确定继续？",
+      "手动刷新", { type: "warning", confirmButtonText: "刷新", cancelButtonText: "取消" },
+    );
+  } catch {
+    return; // 用户取消
+  }
   refreshing.value = kind;
   try {
     const res = kind === "calcite" ? await refreshFederations() : await refreshSharding();
@@ -922,6 +959,9 @@ const createResults = ref<DdlStepResult[]>([]);
 const addColumnResults = ref<DdlStepResult[]>([]);
 const createMode = ref<"preview" | "applied">("preview");
 const addColumnMode = ref<"preview" | "applied">("preview");
+/** 最近一次预览成功时的 DDL 原文：执行前要求与当前草稿一致，防止预览后改动导致执行内容与预览不符 */
+const createPreviewedDdl = ref("");
+const addColumnPreviewedDdl = ref("");
 
 const ptRule = computed(() => rules.value.find((r) => r.id === ptRuleId.value) ?? null);
 const ptRows = computed(() =>
@@ -937,6 +977,8 @@ function resetPhysicalEditor() {
   addColumnResults.value = [];
   createMode.value = "preview";
   addColumnMode.value = "preview";
+  createPreviewedDdl.value = "";
+  addColumnPreviewedDdl.value = "";
 }
 
 async function loadPhysicalTables() {
@@ -957,8 +999,14 @@ async function loadPhysicalTables() {
 
 async function doPreviewCreate() {
   if (!ptRuleId.value) return;
+  const ddl = createDdl.value.trim();
+  if (!ddl) {
+    ElMessage.warning("请先填写补建模板 DDL");
+    return;
+  }
   try {
-    createResults.value = await previewCreate(ptRuleId.value, createDdl.value.trim());
+    createResults.value = await previewCreate(ptRuleId.value, ddl);
+    createPreviewedDdl.value = ddl;
     createMode.value = "preview";
   } catch (e) {
     ElMessage.error(`预览失败：${errMsg(e)}`);
@@ -967,6 +1015,15 @@ async function doPreviewCreate() {
 
 async function doApplyCreate() {
   if (!ptRuleId.value) return;
+  const ddl = createDdl.value.trim();
+  if (!ddl) {
+    ElMessage.warning("请先填写补建模板 DDL");
+    return;
+  }
+  if (createPreviewedDdl.value !== ddl) {
+    ElMessage.warning("请先预览 DDL 并确认无误后再执行（预览后修改过 DDL 需重新预览）");
+    return;
+  }
   try {
     await ElMessageBox.confirm("确认执行补建？将对每个分片执行幂等 CREATE TABLE IF NOT EXISTS。", "执行补建", {
       type: "warning", confirmButtonText: "执行", cancelButtonText: "取消",
@@ -997,8 +1054,14 @@ async function doApplyCreate() {
 
 async function doPreviewAddColumn() {
   if (!ptRuleId.value) return;
+  const ddl = addColumnDdl.value.trim();
+  if (!ddl) {
+    ElMessage.warning("请先填写追加列 DDL");
+    return;
+  }
   try {
-    addColumnResults.value = await previewAddColumn(ptRuleId.value, addColumnDdl.value.trim());
+    addColumnResults.value = await previewAddColumn(ptRuleId.value, ddl);
+    addColumnPreviewedDdl.value = ddl;
     addColumnMode.value = "preview";
   } catch (e) {
     ElMessage.error(`预览失败：${errMsg(e)}`);
@@ -1007,6 +1070,15 @@ async function doPreviewAddColumn() {
 
 async function doApplyAddColumn() {
   if (!ptRuleId.value) return;
+  const ddl = addColumnDdl.value.trim();
+  if (!ddl) {
+    ElMessage.warning("请先填写追加列 DDL");
+    return;
+  }
+  if (addColumnPreviewedDdl.value !== ddl) {
+    ElMessage.warning("请先预览 DDL 并确认无误后再执行（预览后修改过 DDL 需重新预览）");
+    return;
+  }
   try {
     await ElMessageBox.confirm("确认执行追加列？已存在同名列的分库将自动跳过。", "执行追加列", {
       type: "warning", confirmButtonText: "执行", cancelButtonText: "取消",
@@ -1068,6 +1140,24 @@ async function doApplyAddColumn() {
   margin-top: 6px;
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+
+.ov-card--clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ov-card--clickable:hover {
+  border-color: var(--el-color-primary);
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.detail-tag {
+  margin: 0 8px 8px 0;
+}
+
+.detail-empty {
+  color: var(--el-text-color-secondary);
 }
 
 .ov-status {
