@@ -180,6 +180,7 @@
   --media-glass: rgba(14, 18, 28, 0.72);       /* 台词气泡玻璃底 */
   --media-glass-soft: rgba(10, 14, 22, 0.42);  /* 入场/展开胶囊底 */
   --media-glass-deep: rgba(8, 11, 18, 0.6);    /* 旁白条底 */
+  --media-fade: rgba(6, 8, 12, 0.72);          /* 台头压暗渐变的起始色 */
   --media-hairline: rgba(255, 255, 255, 0.14); /* 覆层细边框 */
   --media-gold: #ffd88a;        /* 幕次号 / 旁白标签 */
   --media-blue: #9fc4ff;        /* 说话人名 */

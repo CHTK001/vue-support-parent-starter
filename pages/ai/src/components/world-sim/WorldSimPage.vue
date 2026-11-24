@@ -3090,7 +3090,7 @@ function retryTurn(m: UIMessage) {
 }
 .ws-film-stage {
   position: relative;
-  background: #0d0f12;
+  background: var(--media-stage-bg);
   border-radius: var(--el-radius-md, 8px);
   overflow: hidden;
   display: flex;
@@ -3101,7 +3101,7 @@ function retryTurn(m: UIMessage) {
   width: 100%;
   max-height: 420px;
   object-fit: contain;
-  background: #000;
+  background: var(--media-black);
 }
 .ws-film-badge {
   position: absolute;
@@ -3110,8 +3110,8 @@ function retryTurn(m: UIMessage) {
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11.5px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
+  color: var(--media-white);
+  background: color-mix(in srgb, var(--media-black) 55%, transparent);
   pointer-events: none;
 }
 /* 缩略条：每一段分镜一格，点哪格播哪段；播完自动接下一格 */
@@ -3142,7 +3142,7 @@ function retryTurn(m: UIMessage) {
   font-size: 11px;
   font-weight: 700;
   color: var(--el-color-danger);
-  background: rgba(255, 255, 255, 0.8);
+  background: color-mix(in srgb, var(--media-white) 80%, transparent);
   border-radius: 3px;
   padding: 0 3px;
 }
@@ -3154,8 +3154,8 @@ function retryTurn(m: UIMessage) {
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12.5px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.62);
+  color: var(--media-white);
+  background: color-mix(in srgb, var(--media-black) 62%, transparent);
   pointer-events: none;
 }
 .ws-film-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -3164,8 +3164,8 @@ function retryTurn(m: UIMessage) {
   left: 4px;
   top: 2px;
   font-size: 11px;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  color: var(--media-white);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--media-black) 70%, transparent);
 }
 .ws-film-thumb-name {
   display: block;
@@ -3206,8 +3206,8 @@ function retryTurn(m: UIMessage) {
   padding: 6px 22px 18px;
   border-radius: 14px;
   overflow: hidden;
-  background: #12161f;
-  color: #fff;
+  background: var(--media-panel-bg);
+  color: var(--media-white);
   isolation: isolate;
   animation: ws-cue-in 0.32s ease;
 }
@@ -3232,7 +3232,7 @@ function retryTurn(m: UIMessage) {
   align-items: baseline;
   gap: 8px;
   padding: 14px 18px;
-  background: linear-gradient(180deg, rgba(6, 8, 12, 0.72), transparent);
+  background: linear-gradient(180deg, var(--media-fade), transparent);
   z-index: 3;
 }
 .ws-cue-no {
@@ -3240,15 +3240,15 @@ function retryTurn(m: UIMessage) {
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
-  color: #ffd88a;
+  color: var(--media-gold);
   font-family: var(--el-font-family, inherit);
 }
 .ws-cue-title {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  color: var(--media-white);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--media-black) 55%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3256,13 +3256,13 @@ function retryTurn(m: UIMessage) {
 .ws-cue-where {
   flex: none;
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.62);
+  color: color-mix(in srgb, var(--media-white) 62%, transparent);
 }
 .ws-cue-count {
   margin-left: auto;
   flex: none;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.68);
+  color: color-mix(in srgb, var(--media-white) 68%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3273,18 +3273,18 @@ function retryTurn(m: UIMessage) {
   flex: 0 1 auto;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  scrollbar-color: color-mix(in srgb, var(--media-white) 28%, transparent) transparent;
 }
 .ws-cue-cast::-webkit-scrollbar { width: 4px; }
-.ws-cue-cast::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 4px; }
+.ws-cue-cast::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--media-white) 28%, transparent); border-radius: 4px; }
 .ws-cue-in {
   align-self: flex-start;
   padding: 2px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(10, 14, 22, 0.42);
+  border: 1px solid var(--media-hairline);
+  background: var(--media-glass-soft);
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.66);
+  color: color-mix(in srgb, var(--media-white) 66%, transparent);
 }
 .ws-cue-line {
   display: flex;
@@ -3299,7 +3299,7 @@ function retryTurn(m: UIMessage) {
 .ws-cue-ava {
   flex: none;
   margin-top: 2px;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--media-white) 18%, transparent);
 }
 .ws-cue-bubble {
   display: flex;
@@ -3308,8 +3308,8 @@ function retryTurn(m: UIMessage) {
   max-width: 100%;
   padding: 7px 12px 8px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(14, 18, 28, 0.72);
+  border: 1px solid var(--media-hairline);
+  background: var(--media-glass);
   backdrop-filter: blur(6px);
 }
 .ws-cue-line.left .ws-cue-bubble { border-top-left-radius: 4px; }
@@ -3319,24 +3319,24 @@ function retryTurn(m: UIMessage) {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
-  color: #9fc4ff;
+  color: var(--media-blue);
 }
 .ws-cue-say {
-  color: #fff;
+  color: var(--media-white);
   word-break: break-word;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--media-black) 35%, transparent);
 }
 .ws-cue-more {
   align-self: center;
   padding: 2px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid color-mix(in srgb, var(--media-white) 22%, transparent);
   border-radius: 999px;
-  background: rgba(10, 14, 22, 0.42);
+  background: var(--media-glass-soft);
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, var(--media-white) 80%, transparent);
   cursor: pointer;
 }
-.ws-cue-more:hover { border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+.ws-cue-more:hover { border-color: color-mix(in srgb, var(--media-white) 50%, transparent); color: var(--media-white); }
 
 .ws-cue-narr {
   display: flex;
@@ -3344,19 +3344,19 @@ function retryTurn(m: UIMessage) {
   gap: 8px;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(8, 11, 18, 0.6);
+  border: 1px solid color-mix(in srgb, var(--media-white) 10%, transparent);
+  background: var(--media-glass-deep);
   backdrop-filter: blur(6px);
   font-size: 12.5px;
   line-height: 1.7;
-  color: rgba(255, 255, 255, 0.86);
+  color: color-mix(in srgb, var(--media-white) 86%, transparent);
 }
 .ws-cue-narr-k {
   flex: none;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.9;
-  color: #ffd88a;
+  color: var(--media-gold);
 }
 .ws-cue-narr-t {
   display: -webkit-box;
@@ -3377,10 +3377,10 @@ function retryTurn(m: UIMessage) {
   border: 0;
   background: transparent;
   font-size: 11.5px;
-  color: #9fc4ff;
+  color: var(--media-blue);
   cursor: pointer;
 }
-.ws-cue-narr-more:hover { color: #fff; }
+.ws-cue-narr-more:hover { color: var(--media-white); }
 
 /* 一屏一场的翻页：翻页已上移到台头，舞台里只保留箭头样式给台头复用 */
 .ws-cue-arrow {

@@ -2,6 +2,9 @@
  * 全局 markdown 正文样式（.markdown-doc）
  * 从技能市场 Skills.vue 的 scoped :deep 规则抽出，供技能市场、技能管理详情等所有
  * 渲染 SKILL.md / markdown 正文的位置复用，避免样式缺失与重复维护。
+ *
+ * 颜色一律引用 ai 设计令牌（tokens.css）：明暗主题由令牌自动切换，
+ * 不再需要 .dark 覆盖块。
  */
 
 /* 代码块容器 */
@@ -9,10 +12,7 @@
     margin-bottom: 1em;
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid #e3e3e7;
-}
-.dark .markdown-doc .custom-code-block {
-    border-color: #333;
+    border: 1px solid var(--border-default);
 }
 
 /* 代码块头部 */
@@ -21,36 +21,25 @@
     justify-content: space-between;
     align-items: center;
     padding: 7px 12px;
-    background: #f3f3f5;
-    color: #222;
+    background: var(--bg-fill);
+    color: var(--text-primary);
     font-size: 0.8em;
-    border-bottom: 1px solid #e3e3e7;
-}
-.dark .markdown-doc .code-header {
-    background: #2a2c30;
-    color: #e8e9ed;
-    border-color: #333;
+    border-bottom: 1px solid var(--border-default);
 }
 
 .markdown-doc .code-language {
     font-weight: 600;
     text-transform: uppercase;
-    color: #666;
-}
-.dark .markdown-doc .code-language {
-    color: #8b8d95;
+    color: var(--text-tertiary);
 }
 
 /* 代码块内容 */
 .markdown-doc pre.hljs {
     margin: 0;
     border-radius: 0;
-    background: #fafafb !important;
+    background: var(--bg-elevated) !important;
     padding: 16px;
     overflow-x: auto;
-}
-.dark .markdown-doc pre.hljs {
-    background: #1a1c20 !important;
 }
 
 .markdown-doc code.hljs {
@@ -65,14 +54,10 @@
 .markdown-doc :not(pre) > code {
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
     font-size: 0.875em;
-    background-color: #f0f0f0;
+    background-color: var(--bg-fill);
     padding: 2px 6px;
     border-radius: 4px;
-    color: #e83e8c;
-}
-.dark .markdown-doc :not(pre) > code {
-    background-color: #2a2c30;
-    color: #ff7b72;
+    color: var(--code-inline-fg);
 }
 
 .markdown-doc p {
@@ -100,14 +85,10 @@
 }
 
 .markdown-doc blockquote {
-    border-left: 4px solid #ddd;
+    border-left: 4px solid var(--border-strong);
     padding-left: 1em;
-    color: #666;
+    color: var(--text-tertiary);
     margin-bottom: 1em;
-}
-.dark .markdown-doc blockquote {
-    border-left-color: #444;
-    color: #999;
 }
 
 .markdown-doc table {
@@ -118,19 +99,12 @@
 
 .markdown-doc th,
 .markdown-doc td {
-    border: 1px solid #ddd;
+    border: 1px solid var(--border-strong);
     padding: 8px 12px;
     text-align: left;
 }
-.dark .markdown-doc th,
-.dark .markdown-doc td {
-    border-color: #444;
-}
 
 .markdown-doc th {
-    background-color: #f6f8fa;
+    background-color: var(--bg-elevated);
     font-weight: 600;
-}
-.dark .markdown-doc th {
-    background-color: #2a2c30;
 }

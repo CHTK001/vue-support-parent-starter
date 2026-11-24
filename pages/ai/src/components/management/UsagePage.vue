@@ -1308,7 +1308,7 @@ function pctStyle(r: any) {
   cursor: pointer;
   transition: background-color 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
 }
-.usage-back:hover { background: rgba(22, 93, 255, 0.16); }
+.usage-back:hover { background: color-mix(in srgb, var(--u-primary, #165dff) 16%, transparent); }
 .usage-head__tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .usage-head__scan {
   position: absolute;
@@ -1354,8 +1354,8 @@ function pctStyle(r: any) {
     background-color 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
 }
 .usage-seg__btn:hover { color: var(--u-primary, #165dff); }
-.usage-seg__btn.is-on { background: var(--u-primary, #165dff); color: #fff; font-weight: 600; }
-.usage-seg__btn.is-on:hover { color: #fff; }
+.usage-seg__btn.is-on { background: var(--u-primary, #165dff); color: var(--el-color-white, #fff); font-weight: 600; }
+.usage-seg__btn.is-on:hover { color: var(--el-color-white, #fff); }
 .usage-seg--sm .usage-seg__btn { padding: 2px 6px; font-size: 10.5px; }
 
 /* ── 刻度尺（30 天主干） ── */
@@ -1476,8 +1476,8 @@ function pctStyle(r: any) {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.usage-kpi__delta.is-good { color: #2fbf71; background: rgba(47, 191, 113, 0.14); }
-.usage-kpi__delta.is-bad { color: #f56c6c; background: rgba(245, 108, 108, 0.14); }
+.usage-kpi__delta.is-good { color: var(--u-success, #00b42a); background: color-mix(in srgb, var(--u-success, #00b42a) 14%, transparent); }
+.usage-kpi__delta.is-bad { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 14%, transparent); }
 .usage-kpi__delta.is-neutral { color: var(--el-text-color-secondary, #909399); background: var(--el-fill-color, rgba(144, 147, 153, 0.12)); }
 
 /* ── 预算与费用预测（双卡横带） ── */
@@ -1494,9 +1494,9 @@ function pctStyle(r: any) {
   background: var(--el-fill-color, rgba(144, 147, 153, 0.12));
   white-space: nowrap;
 }
-.usage-budget__badge.is-success { color: #2fbf71; background: rgba(47, 191, 113, 0.14); }
-.usage-budget__badge.is-warning { color: #e6a23c; background: rgba(230, 162, 60, 0.16); }
-.usage-budget__badge.is-error { color: #f56c6c; background: rgba(245, 108, 108, 0.16); }
+.usage-budget__badge.is-success { color: var(--u-success, #00b42a); background: color-mix(in srgb, var(--u-success, #00b42a) 14%, transparent); }
+.usage-budget__badge.is-warning { color: var(--u-warning, #ff7d00); background: color-mix(in srgb, var(--u-warning, #ff7d00) 16%, transparent); }
+.usage-budget__badge.is-error { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 16%, transparent); }
 .usage-budget__badge.is-info { color: var(--el-color-primary, #165dff); background: var(--el-color-primary-light-9, rgba(22, 93, 255, 0.1)); }
 .usage-budget__bar { height: 6px; border-radius: 999px; background: var(--el-fill-color-light); overflow: hidden; }
 .usage-budget__fill {
@@ -1506,8 +1506,8 @@ function pctStyle(r: any) {
   background: var(--el-color-success, #2fbf71);
   transition: width 0.35s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
 }
-.usage-budget__fill.is-warning { background: #e6a23c; }
-.usage-budget__fill.is-error { background: #f56c6c; }
+.usage-budget__fill.is-warning { background: var(--u-warning, #ff7d00); }
+.usage-budget__fill.is-error { background: var(--u-danger, #f53f3f); }
 .usage-budget__fill.is-info { background: var(--el-fill-color-dark, #909399); }
 .usage-budget__foot {
   display: flex;
@@ -1537,8 +1537,8 @@ function pctStyle(r: any) {
   padding: 7px 14px; margin-bottom: 8px;
   border-radius: var(--el-border-radius-base, 6px); font-size: 12px;
 }
-.usage-budget-banner.is-warning { color: #e6a23c; background: rgba(230, 162, 60, 0.12); border: 1px solid rgba(230, 162, 60, 0.35); }
-.usage-budget-banner.is-error { color: #f56c6c; background: rgba(245, 108, 108, 0.12); border: 1px solid rgba(245, 108, 108, 0.35); }
+.usage-budget-banner.is-warning { color: var(--u-warning, #ff7d00); background: color-mix(in srgb, var(--u-warning, #ff7d00) 12%, transparent); border: 1px solid color-mix(in srgb, var(--u-warning, #ff7d00) 35%, transparent); }
+.usage-budget-banner.is-error { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 12%, transparent); border: 1px solid color-mix(in srgb, var(--u-danger, #f53f3f) 35%, transparent); }
 .usage-budget-banner__dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
 .usage-budget-banner__text { font-weight: 600; }
 
@@ -2004,9 +2004,9 @@ function pctStyle(r: any) {
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
 }
-.usage-rank__no.is-1 { color: #fff; background: #e6a23c; }
-.usage-rank__no.is-2 { color: #fff; background: #909399; }
-.usage-rank__no.is-3 { color: #fff; background: #b5a08a; }
+.usage-rank__no.is-1 { color: var(--el-color-white, #fff); background: var(--u-rank-gold); }
+.usage-rank__no.is-2 { color: var(--el-color-white, #fff); background: var(--u-rank-silver); }
+.usage-rank__no.is-3 { color: var(--el-color-white, #fff); background: var(--u-rank-bronze); }
 .usage-rank__name {
   flex: 0 0 30%;
   min-width: 0;
