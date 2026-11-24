@@ -8,6 +8,46 @@ import { createClient, rootHttp } from "@/framework/context";
  */
 const engineHttp = createClient(rootHttp, { unwrap: false });
 
+/**
+ * merged 读接口的韧性参数。
+ *
+ * 后端 merged 端点与模型目录快照共用 listLocalModelDetails 的 synchronized 锁：
+ * 类路径全量扫描期间（fat jar ~1.1GB、194 分页压力下单次数秒~数十秒）所有
+ * merged 读取都会排队。框架默认 60s 超时等于让页面干等到天荒地老 —— 这里收窄
+ * 到 15s 并做两次退避重试，把「慢」降级成「稍等后自动重试」。仅用于 GET 语义
+ * 的 merged 读取；写接口不套用（避免重试造成重复提交）。
+ */
+const MERGED_TIMEOUT_MS = 15_000;
+const MERGED_RETRY_COUNT = 2;
+const MERGED_RETRY_BASE_DELAY_MS = 800;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * 带超时与退避重试的 merged 读取。
+ *
+ * 重试策略：共 1 + MERGED_RETRY_COUNT 次尝试，间隔线性退避。中间尝试传
+ * noToast 静默 —— 重试成功时不给用户刷一排失败提示；只有最终仍失败的那次
+ * 走框架默认提示管线，调用方自己的 catch 展示不受影响（行为与改造前一致）。
+ */
+async function requestMergedWithRetry(ctx: ApiContext, endpoint: string): Promise<any> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= MERGED_RETRY_COUNT; attempt++) {
+    if (attempt > 0) {
+      await delay(MERGED_RETRY_BASE_DELAY_MS * attempt);
+    }
+    try {
+      return await ctx._request(endpoint, {
+        timeout: MERGED_TIMEOUT_MS,
+        ...(attempt < MERGED_RETRY_COUNT ? { noToast: true } : {}),
+      });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 export interface SettingsApi {
   fetchSettings(): Promise<GlobalSettings>;
   updateSettings(data: any): Promise<GlobalSettings>;
@@ -84,7 +124,8 @@ export const settingsApi: SettingsApi = {
   },
 
   async fetchMergedGroupSettings(this: ApiContext, group: string) {
-    return await this._request(`/settings/${group}/merged`);
+    // merged 是纯读接口：超时收窄 + 退避重试，缓解后端模型目录扫描持锁期间的排队挂起
+    return await requestMergedWithRetry(this, `/settings/${group}/merged`);
   },
 
   async updateUserGroupOverrides(this: ApiContext, group: string, data: any) {

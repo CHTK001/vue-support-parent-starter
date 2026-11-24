@@ -456,6 +456,8 @@ const groupMap = computed<Record<string, string>>(() => ({
     // 收进「系统」分组，与「服务配置」相邻。仅管理员可改（写的是全局层）。
     'protocol-server': t('settings.system.groups.system'),
     'service-tokens': t('settings.system.groups.system'),
+    // 供应商面板：模型供应商卡片总览（/api/providers + 内置模板），归「系统」分组
+    'providers': t('settings.system.groups.system'),
     'menu-manage': t('settings.system.groups.system'),
     // 告警规则：写的是全局告警配置，归「系统」分组（仅管理员）
     'alert-rules': t('settings.system.groups.system'),
@@ -725,6 +727,17 @@ const sidebarItems = computed(() => [
         adminOnly: true,
     },
     {
+        // 供应商面板：模型供应商卡片总览（/api/providers + 内置模板，含停用行）。
+        // 此前只在 EXTRA_TABS 里、侧栏无入口，直接访问 /setting/providers 才能看到。
+        // 增删改/一键添加落在「模型管理」页，这里只做总览与跳转；
+        // 与服务配置同口径：平台级管理面，仅管理员。
+        label: '供应商面板',
+        path: 'providers',
+        icon: Cloud24Regular,
+        roles: ['primary'],
+        adminOnly: true,
+    },
+    {
         // 协议服务：聚合协议服务（OpenAI / Claude / Gemini 三协议统一入口）的
         // 开关、端口与绑定地址。原在「默认模型」页里，与服务配置同类却分处两地；
         // 独立成页后归「系统」分组。写的是全局层，故仅管理员。
@@ -759,6 +772,16 @@ const sidebarItems = computed(() => [
         // 密钥是全局凭据且字段 adminOnly（非管理员读被剔除、写被拒），入口同标 adminOnly。
         label: '平台访问密钥',
         path: 'platform-keys',
+        icon: Key24Regular,
+        roles: ['primary'],
+        adminOnly: true,
+    },
+    {
+        // Key 台账：服务令牌 / API Key 的台账页（service-tokens 分组）。
+        // 此前同样只在 EXTRA_TABS 里、侧栏无入口。与「平台访问密钥」同类：
+        // 全局凭据台账，仅管理员可见。
+        label: 'Key 台账',
+        path: 'service-tokens',
         icon: Key24Regular,
         roles: ['primary'],
         adminOnly: true,
@@ -968,8 +991,12 @@ const goBack = () => {
 }
 
 /**
- * 侧边栏没列出来、但模板里确有分支的页签（服务配置 / Key 台账 / 模型 / 渠道等）。
- * 必须与模板里 `currentTabValue === '...'` 的取值保持同一份清单，否则会被当成未知页签。
+ * 模板里确有分支的页签兜底清单（服务配置 / Key 台账 / 模型 / 渠道等）。
+ *
+ * 这些页签现已全部列入侧栏（sidebarItems）；本清单保留作 KNOWN_TAB_PATHS 的
+ * 兜底 —— 直接访问 /setting/<tab> 时，即使对应侧栏项被角色过滤掉，也不会被
+ * 当成未知页签退回默认页。必须与模板里 `currentTabValue === '...'` 的取值
+ * 保持同一份清单，否则会被当成未知页签。
  */
 const EXTRA_TABS = [
     'services', 'service-tokens', 'models', 'model-metrics', 'providers', 'channels',
