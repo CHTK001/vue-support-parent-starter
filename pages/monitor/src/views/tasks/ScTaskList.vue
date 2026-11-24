@@ -328,7 +328,7 @@ const handleSave = async () => {
   if (!cron) { message.error('请填写 Cron 表达式'); return }
   calcCron()
   if (cronError.value) { message.error(cronError.value); return }
-  try { await saveTask(editId.value || 0, toBackendPayload(form.value)); showDialog.value = false; await fetchList() }
+  try { await saveTask(editId.value as number, toBackendPayload(form.value)); showDialog.value = false; await fetchList() } /* 新增(editId=null)走 POST /task 创建；原 `|| 0` 会发 PUT /task/0 更新不存在的记录（后端无 upsert），任务永不落库 */
   catch (e: any) { message.error(e.message || '保存失败') }
 }
 
