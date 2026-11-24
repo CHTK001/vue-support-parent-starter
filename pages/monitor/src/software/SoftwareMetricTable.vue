@@ -176,7 +176,7 @@
                 </div>
                 <div
                   v-for="(ins, idx) in r.instances"
-                  :key="idx"
+                  :key="ins.pid ?? idx"
                   class="sw-sub__row"
                 >
                   <span class="sw-sub__col sw-sub__mono">{{ ins.pid ?? "—" }}</span>

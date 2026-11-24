@@ -39,7 +39,7 @@
       <p v-if="!formFields.length" class="http-form__empty">
         没能从正文里解析出表单字段，可切回「文本」看原文。
       </p>
-      <div v-for="(field, i) in formFields" :key="i" class="http-form__row">
+      <div v-for="(field, i) in formFields" :key="field.name" class="http-form__row">
         <span class="http-form__name" :title="field.name">{{ field.name }}</span>
         <span class="http-form__value">
           <template v-if="field.filename != null">

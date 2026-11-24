@@ -1273,7 +1273,7 @@ onUnmounted(() => {
           <div class="detail-section-title">变更事件（{{ detailEvents.length }}）</div>
           <div v-if="!detailEvents.length" class="muted">该实例暂无变更事件记录。</div>
           <ul v-else class="detail-events">
-            <li v-for="(e, i) in detailEvents" :key="i" class="detail-event">
+            <li v-for="(e, i) in detailEvents" :key="`${e.time}-${e.type}-${i}`" class="detail-event">
               <span class="tl-time mono">{{ e.time }}</span>
               <span :class="['tl-badge', `tl-badge-${e.type}`]">{{ eventTypeLabel(e.type) }}</span>
               <span class="tl-text">{{ e.text }}</span>

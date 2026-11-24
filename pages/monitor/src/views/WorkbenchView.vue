@@ -11,11 +11,10 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { getConfig, getGlobalSocketConfig, useSocketService } from "@repo/core";
+import { getConfig, getGlobalSocketConfig, message, useSocketService } from "@repo/core";
 import { http, unwrapResult } from "@repo/utils";
 import ReCountup from "@repo/ui/re-countup";
 import ReSeamlessScroll from "@repo/ui/re-seamless-scroll";
-import { ElMessage, ElMessageBox } from "element-plus";
 import { queryHosts, testConnectHost } from "@pages/server/src/api";
 import {
   fetchAlarmEvents,
@@ -490,10 +489,10 @@ function toggleAutoRefresh(): void {
   if (autoRefresh.value) {
     startPolling();
     void fetchAll(true);
-    ElMessage.success("已恢复自动刷新");
+    message.success("已恢复自动刷新");
   } else {
     stopPolling();
-    ElMessage.info("已暂停自动刷新，仍可手动刷新");
+    message.info("已暂停自动刷新，仍可手动刷新");
   }
 }
 /**
@@ -712,10 +711,9 @@ async function submitHandle(): Promise<void> {
   const row = handleTarget.value;
   if (!row) return;
   const ok = await confirmThen(
-    ElMessageBox.confirm,
+    message.confirm,
     `确定将「${row.msMonitorAlarmEventMetricName || String(row.id)}」标记为 ${handleFalseAlarm.value ? "误报" : "已处理"}？`,
     "处理告警",
-    { type: "warning" },
   );
   if (!ok) return;
   handleSubmitting.value = true;
@@ -723,9 +721,9 @@ async function submitHandle(): Promise<void> {
     await handleAlarmEvent(row.id, handleRemark.value || (handleFalseAlarm.value ? "误报" : "已处理"), handleFalseAlarm.value);
     handleVisible.value = false;
     await Promise.all([loadAlarms(), loadAlarmStats()]);
-    ElMessage.success("处理完成");
+    message.success("处理完成");
   } catch (e) {
-    ElMessage.error(String((e as Error)?.message ?? e));
+    message.error(String((e as Error)?.message ?? e));
   } finally {
     handleSubmitting.value = false;
     handleTarget.value = null;
@@ -824,7 +822,7 @@ async function mapLimit<T, R>(
 async function checkAllHosts(): Promise<void> {
   if (checkingHosts.value) return;
   if (!hosts.value.length) {
-    ElMessage.info("暂无主机资产");
+    message.info("暂无主机资产");
     return;
   }
   checkingHosts.value = true;
@@ -832,9 +830,9 @@ async function checkAllHosts(): Promise<void> {
   const ok = results.filter(r => r.status === "fulfilled").length;
   const firstFail = results.find(r => r.status === "rejected") as PromiseRejectedResult | undefined;
   checkingHosts.value = false;
-  if (ok === results.length) ElMessage.success(`连通性检测通过：${ok}/${results.length}`);
+  if (ok === results.length) message.success(`连通性检测通过：${ok}/${results.length}`);
   else {
-    ElMessage.warning(
+    message.warning(
       `连通性检测：${ok}/${results.length} 通过${firstFail ? `；首个失败：${describeError(firstFail.reason).slice(0, 80)}` : ""}`,
     );
   }
@@ -948,15 +946,15 @@ async function copyText(text: string): Promise<boolean> {
 
 async function copyDiagnostics(): Promise<void> {
   if (!diagChecks.value.length) {
-    ElMessage.info("请先运行诊断");
+    message.info("请先运行诊断");
     return;
   }
   const text = [
     `监控概览运行诊断 ${diagAt.value}`,
     ...diagChecks.value.map(c => `[${c.ok ? "OK" : "FAIL"}] ${c.label} (${c.ms}ms): ${c.detail}`),
   ].join("\n");
-  if (await copyText(text)) ElMessage.success("诊断结果已复制");
-  else ElMessage.warning("复制失败，请手动选择文本");
+  if (await copyText(text)) message.success("诊断结果已复制");
+  else message.warning("复制失败，请手动选择文本");
 }
 
 /** 远控已收进「服务管理」（ROOM 协议节点），工作台不再保留跳转入口 */
