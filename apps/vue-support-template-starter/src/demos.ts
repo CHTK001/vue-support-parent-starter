@@ -1,0 +1,360 @@
+/**
+ * 组件示例目录（数据驱动）
+ *
+ * <p>每个组件一条 {@link DemoNode}：以「组件名 + 最小 props + 可选插槽文本」描述一个
+ * 可直接渲染的示例，由 {@code Gallery.vue} 经 {@code <component :is>} 动态渲染。
+ * 选择数据驱动而非逐个手写模板的原因：</p>
+ * <ul>
+ *   <li>组件已由 installUi 全局注册，模板里写死 89 个标签只会重复登记信息；</li>
+ *   <li>动态组件 + 宽类型 props 绕开逐组件的类型耦合，新增组件只加一条数据；</li>
+ *   <li>单个组件渲染异常由 Gallery 的 onErrorCaptured 捕获展示，不拖垮整页。</li>
+ * </ul>
+ *
+ * <p>props 形状以各组件实际定义为准；示例只保证「能挂载、可点开看」，
+ * 业务用法请以组件库 README / 各组件 index.ts 注释为准。</p>
+ */
+
+/** 示例图片（内联 SVG data URI，离线可用，不依赖网络与后端） */
+function svgImage(fill: string, label: string): string {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">' +
+    `<rect width="100%" height="100%" fill="${fill}"/>` +
+    `<text x="50%" y="50%" fill="#ffffff" font-size="26" text-anchor="middle" dominant-baseline="middle">${label}</text>` +
+    "</svg>";
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const DEMO_IMG_A = svgImage("#409eff", "示例图 A");
+const DEMO_IMG_B = svgImage("#67c23a", "示例图 B");
+
+/** 单个示例节点：组件名 + props + 默认插槽文本 + 子节点（用于 Tabs/Form 等组合） */
+export interface DemoNode {
+  /** 全局注册的组件名（须在 install.ts componentLoaders 中存在） */
+  name: string;
+  /** 传给组件的 props（宽类型，形状以组件实际定义为准） */
+  props?: Record<string, unknown>;
+  /** 默认插槽文本 */
+  slot?: string;
+  /** 一句话说明（渲染在示例卡标题下方） */
+  note?: string;
+  /** 子节点（ReTabs > ReTab、ReForm > ReFormItem 等组合场景） */
+  children?: DemoNode[];
+}
+
+/** 示例分组：与路由一一对应（/template/<key>） */
+export interface DemoGroup {
+  key: string;
+  title: string;
+  description: string;
+  items: DemoNode[];
+}
+
+export const demoGroups: DemoGroup[] = [
+  {
+    key: "basic",
+    title: "基础组件",
+    description: "文本、按钮、输入、选择、标签、徽标、图标等最常用基础件",
+    items: [
+      { name: "ReText", slot: "ReText：统一文本组件", note: "文本展示（支持省略/复制等能力）" },
+      { name: "ReButton", props: { type: "primary" }, slot: "主要按钮" },
+      { name: "ReButton", slot: "次级按钮" },
+      { name: "ReInput", props: { modelValue: "", placeholder: "请输入内容" } },
+      { name: "ReInputNumber", props: { modelValue: 42, min: 0, max: 100 } },
+      {
+        name: "ReSelect",
+        props: {
+          modelValue: "a",
+          options: [
+            { label: "选项一", value: "a" },
+            { label: "选项二", value: "b" },
+          ],
+        },
+      },
+      { name: "ReDatePicker", note: "日期选择（默认单日）" },
+      { name: "ReSwitch", props: { modelValue: true } },
+      { name: "ReTag", slot: "标签" },
+      { name: "ReBadge", props: { value: 5 }, slot: "消息" },
+      { name: "ReIcon", props: { icon: "mdi:home" }, note: "图标（Iconify / sprite）" },
+      { name: "ReIconSelect", props: { modelValue: "ep:edit" }, note: "图标选择器" },
+      { name: "ReStateIcon", note: "状态图标（成功/失败/运行中等）" },
+      { name: "ReRibbon", slot: "带角标的卡片内容", note: "角标缎带" },
+      {
+        name: "ReBreadcrumb",
+        props: { items: [{ label: "首页" }, { label: "组件模板" }] },
+        note: "面包屑",
+      },
+      { name: "ReSectionHead", props: { title: "分区标题" }, note: "分区标题条" },
+      { name: "ReStatusIndicator", note: "状态指示灯" },
+    ],
+  },
+  {
+    key: "form",
+    title: "表单与录入",
+    description: "表单、搜索、筛选、远程选择、上传、裁剪、Cron 表达式等录入能力",
+    items: [
+      {
+        name: "ReForm",
+        props: { labelWidth: 100 },
+        note: "表单容器（ReFormItem 由 ReKit 提供）",
+        children: [
+          {
+            name: "ReFormItem",
+            props: { label: "用户名" },
+            children: [{ name: "ReInput", props: { modelValue: "", placeholder: "请输入用户名" } }],
+          },
+          {
+            name: "ReFormItem",
+            props: { label: "年龄" },
+            children: [{ name: "ReInputNumber", props: { modelValue: 18 } }],
+          },
+        ],
+      },
+      { name: "ReSearch", props: { placeholder: "搜索组件…" } },
+      { name: "ReFilter", note: "筛选栏（按字段配置渲染查询条件）" },
+      { name: "ReTagFilter", props: { options: ["前端", "后端", "算法"] }, note: "标签式筛选" },
+      { name: "ReCron", note: "Cron 表达式生成器" },
+      { name: "ReRemoteSelect", props: { placeholder: "远程搜索选择" }, note: "远程数据源下拉" },
+      { name: "ReUpload", note: "文件上传（直传 / 三种录入模式）" },
+      { name: "ReUploadChunk", note: "分片上传" },
+      { name: "ReFilePicker", note: "文件选择器" },
+      { name: "ReCropper", props: { src: DEMO_IMG_A }, note: "图片裁剪（Cropperjs）" },
+      { name: "ReAvatarCrop", props: { src: DEMO_IMG_A }, note: "头像裁剪" },
+    ],
+  },
+  {
+    key: "data",
+    title: "数据展示",
+    description: "表格、分页、树、时间线、图片、代码、统计数字、趋势等数据呈现",
+    items: [
+      {
+        name: "ReTable",
+        props: {
+          columns: [
+            { label: "名称", prop: "name" },
+            { label: "状态", prop: "status" },
+            { label: "耗时", prop: "cost" },
+          ],
+          data: [
+            { name: "节点 A", status: "在线", cost: "12ms" },
+            { name: "节点 B", status: "离线", cost: "-" },
+            { name: "节点 C", status: "在线", cost: "35ms" },
+          ],
+        },
+        note: "表格（默认 vxe 引擎）",
+      },
+      { name: "RePagination", props: { total: 120, pageSize: 10, currentPage: 1 } },
+      {
+        name: "ReTree",
+        props: {
+          data: [
+            {
+              label: "一级 1",
+              children: [{ label: "二级 1-1" }, { label: "二级 1-2" }],
+            },
+            { label: "一级 2" },
+          ],
+        },
+      },
+      {
+        name: "ReTimeline",
+        props: {
+          items: [
+            { title: "事件一", content: "服务启动完成", time: "10:00" },
+            { title: "事件二", content: "健康检查通过", time: "10:05" },
+          ],
+        },
+        note: "时间线",
+      },
+      {
+        name: "ReCarousel",
+        note: "轮播（子项为普通块级元素时按默认样式展示）",
+        children: [
+          { name: "div", props: { class: "tpl-carousel-pane", style: "background:#409eff" }, slot: "1" },
+          { name: "div", props: { class: "tpl-carousel-pane", style: "background:#67c23a" }, slot: "2" },
+          { name: "div", props: { class: "tpl-carousel-pane", style: "background:#e6a23c" }, slot: "3" },
+        ],
+      },
+      { name: "ReAlbum", props: { images: [DEMO_IMG_A, DEMO_IMG_B] }, note: "相册" },
+      { name: "ReImage", props: { src: DEMO_IMG_A }, note: "图片（预览 / 懒加载）" },
+      {
+        name: "ReImageGroup",
+        note: "图片组",
+        children: [
+          { name: "ReImage", props: { src: DEMO_IMG_A } },
+          { name: "ReImage", props: { src: DEMO_IMG_B } },
+        ],
+      },
+      { name: "ReImageCompare", props: { before: DEMO_IMG_A, after: DEMO_IMG_B }, note: "图片对比" },
+      { name: "ReCode", props: { code: "const answer = 42;" }, note: "代码块（高亮）" },
+      { name: "ReRichText", note: "富文本编辑器（TipTap）" },
+      { name: "ReTypeIt", slot: "打字机效果文本", note: "打字机动画" },
+      { name: "ReStat", props: { label: "在线用户", value: 128 }, note: "单项统计" },
+      { name: "ReStatCard", props: { label: "CPU 使用率", value: "36%" }, note: "统计卡片" },
+      {
+        name: "ReStatsCard",
+        props: {
+          items: [
+            { label: "节点数", value: 12 },
+            { label: "任务数", value: 34 },
+          ],
+        },
+        note: "多指标统计卡",
+      },
+      { name: "ReCountup", props: { value: 2026 }, note: "数字滚动" },
+      { name: "ReCountdown", props: { value: Date.now() + 3600_000 }, note: "倒计时" },
+      { name: "ReTrend", props: { value: 12.6 }, note: "趋势（涨跌）" },
+      { name: "ReTime", props: { value: Date.now() }, note: "时间格式化展示" },
+      { name: "ReIp", props: { modelValue: "192.168.1.10" }, note: "IP 输入" },
+      { name: "ReIpText", props: { value: "10.20.30.40" }, note: "IP 展示" },
+      { name: "ReProgress", props: { percentage: 66 }, note: "进度条" },
+    ],
+  },
+  {
+    key: "feedback",
+    title: "反馈与浮层",
+    description: "弹窗、抽屉、浮窗、加载、骨架屏、空态、错误与站内消息等反馈能力",
+    items: [
+      { name: "ReDialog", props: { modelValue: false, title: "示例弹窗" }, note: "弹窗（受控开关，默认收起）" },
+      { name: "ReDrawer", props: { modelValue: false, title: "示例抽屉" }, note: "抽屉（受控开关，默认收起）" },
+      { name: "ReFloatWindow", props: { modelValue: false }, note: "浮动窗（受控，默认收起）" },
+      { name: "ReProgressDialog", props: { modelValue: false }, note: "进度弹窗（受控，默认收起）" },
+      { name: "ReLoading", note: "加载中" },
+      { name: "ReLoader", note: "全局加载遮罩（路由级由 attachRouterLoader 接管）" },
+      { name: "ReSkeleton", note: "骨架屏" },
+      { name: "ReEmpty", props: { description: "暂无数据" }, note: "空态" },
+      { name: "ReEmptyState", props: { title: "暂无数据" }, note: "空状态（含插画）" },
+      { name: "ReErrorBar", props: { message: "示例：加载失败，请重试" }, note: "错误条" },
+      { name: "RePanelError", note: "面板级错误占位" },
+      { name: "ReStationMessage", note: "站内信入口" },
+      { name: "ReProcessTask", note: "全局过程任务浮层宿主" },
+    ],
+  },
+  {
+    key: "layout",
+    title: "导航与布局",
+    description: "卡片、滚动条、滚动导航、页签、分栏、命令面板与 ReKit 组合件",
+    items: [
+      { name: "ReCard", props: { title: "示例卡片" }, slot: "卡片内容", note: "卡片容器" },
+      {
+        name: "ReScrollbar",
+        props: { height: 120 },
+        slot: "滚动容器内容：把一段较长的文本放进 ReScrollbar，即可获得统一风格的自定义滚动条。",
+        note: "自定义滚动条",
+      },
+      {
+        name: "ReScrollNav",
+        props: {
+          items: [
+            { label: "段落一", id: "s1" },
+            { label: "段落二", id: "s2" },
+          ],
+        },
+        note: "滚动锚点导航",
+      },
+      {
+        name: "ReTabs",
+        note: "页签组",
+        children: [
+          { name: "ReTab", props: { label: "页签一" }, slot: "页签一内容" },
+          { name: "ReTab", props: { label: "页签二" }, slot: "页签二内容" },
+        ],
+      },
+      {
+        name: "ReSplitLayout",
+        note: "分栏布局（左右两栏）",
+        children: [
+          { name: "div", props: { class: "tpl-split-pane" }, slot: "左栏" },
+          { name: "div", props: { class: "tpl-split-pane" }, slot: "右栏" },
+        ],
+      },
+      { name: "ReSeamlessScroll", note: "无缝滚动", children: [
+        { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 1 条滚动数据" },
+        { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 2 条滚动数据" },
+        { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 3 条滚动数据" },
+      ] },
+      { name: "ReContextMenu", note: "右键菜单（长按/右键触发）" },
+      { name: "ReCommand", note: "命令面板入口（点击唤起）" },
+      { name: "ReLazy", slot: "懒加载内容", note: "进入视口才渲染" },
+      { name: "ReAsync", note: "异步任务容器（传入 task 后展示加载/结果/错误三态）" },
+      {
+        name: "ReKit",
+        note: "ReKit 组合包：一次注册 ReOption / ReFormItem / ReRow / ReCol / ReRadioGroup / ReTreeSelect / ReDescriptions / ReAlert / ReDivider / ReLink / ReAvatar 等小组件",
+        children: [
+          {
+            name: "ReRadioGroup",
+            props: { modelValue: "a" },
+            children: [
+              { name: "ReRadio", props: { value: "a" }, slot: "选项一" },
+              { name: "ReRadio", props: { value: "b" }, slot: "选项二" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    key: "visual",
+    title: "图表与三维",
+    description: "ECharts 聚合图表、流图、关系图与 Three.js / 地图三维可视化",
+    items: [
+      {
+        name: "ReChart",
+        props: {
+          type: "bar",
+          categories: ["一月", "二月", "三月", "四月"],
+          series: [{ name: "示例系列", data: [120, 200, 150, 180] }],
+        },
+        note: "聚合图表（type + engine 语法）",
+      },
+      {
+        name: "ReEcharts",
+        props: {
+          option: {
+            tooltip: {},
+            xAxis: { type: "category", data: ["A", "B", "C"] },
+            yAxis: { type: "value" },
+            series: [{ type: "line", data: [10, 30, 20] }],
+          },
+        },
+        note: "ECharts 原生 option",
+      },
+      { name: "ReFlowGraph", note: "资金流线图（G6）" },
+      {
+        name: "ReRelationGraph",
+        props: {
+          nodes: [
+            { id: "1", label: "节点 A" },
+            { id: "2", label: "节点 B" },
+            { id: "3", label: "节点 C" },
+          ],
+          links: [
+            { source: "1", target: "2" },
+            { source: "2", target: "3" },
+          ],
+        },
+        note: "关系图",
+      },
+      { name: "ReThree", note: "Three.js 三维场景（WebGL）" },
+      { name: "ReMap3D", note: "三维地图（WebGL）" },
+      { name: "ReAvatar3D", note: "3D 头像" },
+      { name: "ReCanvasUi", note: "Canvas 界面元素" },
+    ],
+  },
+  {
+    key: "ai",
+    title: "AI 业务组件",
+    description: "对话、RAG、图像/视频生成、上色等 AI 能力组件（需业务侧接入服务后可用）",
+    items: [
+      { name: "ReChat", note: "对话组件（接会话/消息服务后可用）" },
+      { name: "ReRagManager", note: "RAG 知识库管理" },
+      { name: "ReRagChat", note: "RAG 问答对话" },
+      { name: "ReImageGen", note: "图像生成" },
+      { name: "ReVideoGen", note: "视频生成" },
+      { name: "ReColorize", note: "图像上色" },
+      { name: "ReClineCharacter", note: "AI 角色形象" },
+    ],
+  },
+];
+
+/** 全部示例条目数（用于概览页统计） */
+export const demoItemCount = demoGroups.reduce((sum, g) => sum + g.items.length, 0);
