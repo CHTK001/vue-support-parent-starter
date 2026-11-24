@@ -696,6 +696,10 @@
   color: var(--el-color-success, #67c23a);
   background: var(--el-color-success-light-9, rgba(103, 194, 58, 0.08));
 }
+.dk-banner.is-warn {
+  color: var(--el-color-warning, #e6a23c);
+  background: var(--el-color-warning-light-9, rgba(230, 162, 60, 0.1));
+}
 
 /* ==================== 表单 ==================== */
 .dk-form {

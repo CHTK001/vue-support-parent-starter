@@ -50,7 +50,7 @@ const HostAlarmPolicyTab = defineAsyncComponent(() => import("../components/lab/
 /**
  * 弹窗 / 浮层 / 底部指标条：同样异步加载。
  *
- * <p>它们要么只在用户操作后才需要（新增/编辑/配置/Agent 部署弹窗、Ctrl+K 命令面板），
+ * <p>它们要么只在用户操作后才需要（新增/编辑/配置弹窗、Ctrl+K 命令面板），
  * 要么晚几十毫秒出现也毫无感知（底部指标条）。同步 import 会把它们连带的依赖
  * （re-kit 表单、进度组件等）一起挂进 AssetsView 的首屏关键路径 —— 点菜单后
  * 右侧要等这一整串模块下完才从骨架换成页面。</p>
@@ -60,7 +60,6 @@ const HostAlarmPolicyTab = defineAsyncComponent(() => import("../components/lab/
  */
 const HostFormDialog = defineAsyncComponent(() => import("./HostFormDialog.vue"));
 const HostConfigDialog = defineAsyncComponent(() => import("./HostConfigDialog.vue"));
-const AgentDeployDialog = defineAsyncComponent(() => import("../components/AgentDeployDialog.vue"));
 const HostCommandPalette = defineAsyncComponent(() => import("../components/HostCommandPalette.vue"));
 const ScHostMetricsBar = defineAsyncComponent(() => import("../components/ScHostMetricsBar.vue"));
 const HostMetricHistoryDialog = defineAsyncComponent(() => import("../components/HostMetricHistoryDialog.vue"));
@@ -73,7 +72,6 @@ import { useDialogPrerender } from "../utils/dialogPrerender";
 import { osIconSvg } from "../utils/osIcon";
 import { useSocketService, message } from "@repo/core";
 import { privateIpTextOf } from "../utils/hostProfileUi";
-import { submitAgentAction, onboardLocalAgent } from "../api";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
 import ReTabs from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
@@ -90,6 +88,10 @@ export interface Host {
   serverHostSshEnabled?: number | null;
   /** Agent 监听端口（表单可选字段，仅编辑弹窗使用） */
   serverHostAgentPort?: number | null;
+  /** Docker 通道：CMD=docker CLI（默认），API=Docker Engine HTTP API */
+  serverHostDockerMode?: string | null;
+  /** Docker Engine API 地址（API 通道用，留空后端按 http://主机:2375 兜底） */
+  serverHostDockerApiUrl?: string | null;
   serverHostOsType: string;
   serverHostOsArch?: string | null;
   serverHostOsVersion?: string | null;
@@ -190,7 +192,6 @@ const liveOnline = ref<Record<number, number>>({});
 let unsubDelay: (() => void) | undefined;
 let unsubOnline: (() => void) | undefined;
 let unsubMetrics: (() => void) | undefined;
-let unsubDeploy: (() => void) | undefined;
 let unsubPortScan: (() => void) | undefined;
 
 /** 左侧主机区检索与筛选 */
@@ -1226,13 +1227,13 @@ const ctxMenuEl = ref<HTMLElement | null>(null);
  * 当前展开的二级菜单。
  *
  * <p>菜单原来一口气摊了三十多条，用户找不到东西；现在按「打开 / 运维 / 配置」分组：
- * 画像七个分区、工作台五个面板、运维台四页、主机管理九项、系统三项、Agent 生命周期、
+ * 画像七个分区、工作台五个面板、运维台四页、主机管理九项、系统三项、
  * 复制三项各自收进一个二级菜单，顶层只剩十来个高频动作。</p>
  */
 const ctxSub = ref<string | null>(null);
 
-/** 二级菜单分组标识：工作台 / 画像 / 运维台 / 主机管理 / 系统 / Agent / 复制 */
-type CtxSubKey = "profile" | "workspace" | "workbench" | "manage" | "system" | "agent" | "copy";
+/** 二级菜单分组标识：工作台 / 画像 / 运维台 / 主机管理 / 系统 / 复制 */
+type CtxSubKey = "profile" | "workspace" | "workbench" | "manage" | "system" | "copy";
 
 /**
  * 二级菜单（hover 弹出浮层）。
@@ -1488,18 +1489,6 @@ function ctxCommand(cmd: string): void {
     case "schedule":
       openTab(h, "schedule");
       break;
-    case "agent-install":
-      openDeploy(h, "install");
-      break;
-    case "agent-reinstall":
-      openDeploy(h, "reinstall");
-      break;
-    case "agent-upgrade":
-      openDeploy(h, "upgrade");
-      break;
-    case "agent-uninstall":
-      openDeploy(h, "uninstall");
-      break;
     case "delete":
       removeHost(h);
       break;
@@ -1708,25 +1697,6 @@ const configMode = ref<"online" | "metric" | "delay">("metric");
 
 // 协议服务器管理弹窗已移除
 
-// ---- Agent 部署进度弹窗状态 ----
-const deployDialogVisible = ref(false);
-const deployProgress = ref(0);
-const deployMessage = ref("");
-const deployStatus = ref<"info" | "success" | "warn" | "error">("info");
-const deployInfo = reactive({ hostId: 0, hostName: "", action: "" as "install" | "reinstall" | "upgrade" | "uninstall" });
-const deployMinimized = ref(false);
-const deployLogs = ref<string[]>([]);
-const deployTask = ref<any>({
-  id: "agent-deploy",
-  title: "Agent 部署",
-  progress: 0,
-  status: "running",
-  text: "准备中...",
-  createdAt: Date.now(),
-  startedAt: Date.now(),
-  history: [],
-});
-
 /**
  * 重置左侧检索与筛选条件。
  *
@@ -1756,95 +1726,6 @@ function openEdit(h: Host): void {
   formVisible.value = true;
 }
 // ---- 删除 / 启停 / 批量 ----
-/** Agent 动作文案 */
-const AGENT_ACTION_LABEL: Record<string, string> = {
-  install: "安装", reinstall: "重装", upgrade: "升级", uninstall: "卸载",
-};
-
-// 打开 Agent 自动部署弹窗
-async function openDeploy(
-  h: Host | { id: number; serverHostName: string; action: string },
-  action?: 'install' | 'reinstall' | 'upgrade' | 'uninstall',
-) {
-  // 支持两种调用方式：openDeploy(h, 'upgrade') 或 openDeploy({ id, serverHostName, action })
-  let hostId: number, hostName: string, act: 'install' | 'reinstall' | 'upgrade' | 'uninstall';
-  if (action) {
-    hostId = (h as Host).id;
-    hostName = (h as Host).serverHostName || '';
-    act = action;
-  } else {
-    hostId = (h as any).id;
-    hostName = (h as any).serverHostName || '';
-    act = (((h as any).action || 'install') as typeof act);
-  }
-  if (act === 'uninstall') {
-    try {
-      await message.confirm(
-        `卸载主机「${hostName}」上的 Agent？卸载后主机画像、实时指标与远程控制将全部停用，需要重新安装才能恢复。`,
-        "卸载确认", "卸载", "取消", "warning",
-      );
-    } catch { return; }
-  }
-  deployInfo.hostId = hostId;
-  deployInfo.hostName = hostName;
-  deployInfo.action = act;
-  deployProgress.value = 0;
-  deployMessage.value = '准备中...';
-  deployStatus.value = 'info';
-  deployDialogVisible.value = true;
-  const label = AGENT_ACTION_LABEL[act] ?? act;
-  deployLogs.value = [`[${new Date().toLocaleTimeString()}] 开始${label} Agent...`];
-  deployTask.value = {
-    id: "agent-deploy",
-    title: `${label} Agent - ${hostName}`,
-    progress: 0.05,
-    status: "running",
-    text: "准备中...",
-    createdAt: Date.now(),
-    startedAt: Date.now(),
-    history: [{ time: Date.now(), progress: 0.05, status: "running" }],
-  };
-  try {
-    await submitAgentAction(hostId, act);
-  } catch (e: any) {
-    deployStatus.value = 'error';
-    deployMessage.value = '请求失败: ' + (e?.message ?? e);
-    deployTask.value = { ...deployTask.value, status: "failed", text: '请求失败' };
-  }
-}
-
-/**
- * 一键添加本机：后端幂等复用/创建本机主机与 SERVER 监控项，并触发 Agent 本地直装。
- *
- * <p>服务端与 Agent 同机，部署走本地通道（免 SSH/WinRM 凭据）；进度仍走
- * monitor/agent-deploy socket 推送，按返回的 hostId 过滤，展示复用同一部署弹窗。</p>
- */
-async function openOnboardLocal(): Promise<void> {
-  try {
-    const res = await onboardLocalAgent();
-    deployInfo.hostId = res.hostId;
-    deployInfo.hostName = res.hostName || '本机';
-    deployInfo.action = 'install';
-    deployProgress.value = 0;
-    deployMessage.value = res.message || '准备中...';
-    deployStatus.value = 'info';
-    deployDialogVisible.value = true;
-    deployLogs.value = [`[${new Date().toLocaleTimeString()}] ${res.message || '开始安装 Agent...'}`];
-    deployTask.value = {
-      id: "agent-deploy",
-      title: `安装 Agent - ${deployInfo.hostName}`,
-      progress: 0.05,
-      status: "running",
-      text: res.message || "准备中...",
-      createdAt: Date.now(),
-      startedAt: Date.now(),
-      history: [{ time: Date.now(), progress: 0.05, status: "running" }],
-    };
-  } catch (e: any) {
-    message.error('添加本机失败: ' + (e?.message ?? e));
-  }
-}
-
 async function removeHost(h: Host): Promise<void> {
   await message.confirm(`删除主机「${h.serverHostName}」？`, "删除确认");
   try {
@@ -1855,16 +1736,6 @@ async function removeHost(h: Host): Promise<void> {
   } catch (e) {
     message.error(String((e as Error)?.message ?? e));
   }
-}
-
-/** 采集模式是否为 Agent（决定 Agent 生命周期入口显隐） */
-function isAgentMode(h: Host): boolean {
-  return h.serverHostCollectMode === "AGENT";
-}
-
-/** Agent 是否已安装 */
-function isAgentInstalled(h: Host): boolean {
-  return h.serverHostAgentInstalled === 1;
 }
 
 /**
@@ -1943,7 +1814,7 @@ const REMOTE_TABS = new Set<TabKind>(["remote", "desktop"]);
 const WORKBENCH_CMDS = new Set<string>(["tab-workbench", "tab-docker", "tab-k8s", "tab-tunnel", "tab-tunnel-reverse"]);
 
 /** 不放页签、但同样要连主机才做得成的菜单命令 */
-const HOST_REACH_CMDS = new Set<string>(["scan", "agent-install", "agent-reinstall", "agent-upgrade", "agent-uninstall"]);
+const HOST_REACH_CMDS = new Set<string>(["scan"]);
 
 /**
  * 主机是否在平台侧被禁用（{@code serverHostStatus !== 1}）。
@@ -2429,31 +2300,6 @@ onMounted(() => {
     } catch { /* 静默 */ }
   });
   // 实时 CPU/内存/磁盘：socket host-metrics 推送
-  // Agent 自动部署进度推送
-  unsubDeploy = socket?.subscribe("monitor", "agent-deploy", (msg) => {
-    try {
-      const d = (msg.data ?? msg) as { hostId?: number; progress?: number; message?: string; status?: string };
-      if (d && d.hostId === deployInfo.hostId) {
-        const pct = (d.progress ?? 0) / 100;
-        deployProgress.value = d.progress ?? 0;
-        deployMessage.value = d.message ?? '';
-        const s = d.status;
-        deployStatus.value = s === 'success' || s === 'warn' || s === 'error' ? s : 'info';
-        deployLogs.value.push(`[${new Date().toLocaleTimeString()}] ${d.message} (${d.progress}%)`);
-        deployTask.value = {
-          ...deployTask.value,
-          progress: pct,
-          status: d.status === 'success' ? 'success' : d.status === 'error' ? 'failed' : 'running',
-          text: d.message ?? '',
-          history: [...deployTask.value.history, { time: Date.now(), progress: pct, status: d.status === 'success' ? 'success' : d.status === 'error' ? 'failed' : 'running' }],
-        };
-        // 终态意味着台账里的 installed/版本/端口都已变更，列表必须跟着刷新
-        if (d.status === 'success' || d.status === 'error') {
-          fetchAll();
-        }
-      }
-    } catch { /* 静默 */ }
-  });
   unsubMetrics = socket?.subscribe("monitor", "host-metrics", (msg) => {
     try {
       const d = (msg.data ?? msg) as {
@@ -2505,7 +2351,6 @@ onBeforeUnmount(() => {
   unsubDelay?.();
   unsubOnline?.();
   unsubMetrics?.();
-  unsubDeploy?.();
   unsubPortScan?.();
 });
 
@@ -2934,9 +2779,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             <button v-if="!isControl" type="button" class="rail-tool is-primary" title="新增主机" @click="openAdd">
               <ReIcon name="Plus" :size="12" />
             </button>
-            <button v-if="!isControl" type="button" class="rail-tool" title="添加本机（Agent 本地直装，免凭据）" @click="openOnboardLocal">
-              <ReIcon name="Monitor" :size="12" />
-            </button>
           </div>
           <ReInput v-model="keyword" placeholder="搜索名称 / IP / 标签" clearable class="rail-head__search" />
           <div class="rail-filters">
@@ -3144,7 +2986,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 @connect="openConnect"
                 @edit="openEdit"
                 @detail="(h) => openTab(h, 'metrics')"
-                @deploy-agent="(h) => openDeploy(h, 'install')"
                 @refreshed="fetchAll"
               />
               <!-- 远控 -->
@@ -3359,7 +3200,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
       :identity-options="identityOptions"
       :group-options="groupOptions"
       @saved="fetchAll"
-      @deploy-agent="openDeploy"
     />
 
     <!-- 连接弹窗（选择登录身份） -->
@@ -3444,14 +3284,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     <HostImportExportDialog v-model="hostIeVisible" :hosts="hosts" @imported="fetchAll" />
 
     <!-- 远控配置已并入主机编辑弹窗（HostFormDialog 的「远控配置」区块） -->
-
-    <!-- Agent 自动部署进度弹窗（socket 实时推送，支持最小化和断点续传） -->
-    <AgentDeployDialog
-      v-model="deployDialogVisible"
-      v-model:minimized="deployMinimized"
-      :task="deployTask"
-      :logs="deployLogs.map(l => ({ time: new Date().toLocaleTimeString(), msg: l }))"
-    />
 
     <!-- 主机右键菜单：左侧主机列表的唯一功能总入口 -->
     <Teleport to="body">
@@ -3691,41 +3523,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             <div class="host-ctx-item" @click="openSystemSettings()">
               <ReIcon name="Setting" /><span>系统设置</span>
             </div>
-          </div>
-        </div>
-
-        <!-- Agent：非 Agent 采集模式也保留入口——用户要能在这里装 Agent 切换到 Agent 采集；
-             装没装决定是「安装」还是「重装/升级/卸载」 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'agent' }"
-          @click="toggleCtxSub('agent')"
-          @mouseenter="hoverCtxSub('agent')"
-        >
-          <ReIcon name="Cpu" /><span>Agent</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'agent'" class="host-ctx-sub" @mouseenter="hoverCtxSub('agent')" @mouseleave="leaveCtxSub('agent')">
-            <div class="host-ctx-label">采集模式 · {{ isAgentMode(ctxMenu.host) ? 'Agent' : 'SSH' }}</div>
-            <!-- 推送模式：目标应用内嵌 monitor 客户端引擎主动上报，平台侧无 agent.jar 可装 -->
-            <div v-if="isAgentMode(ctxMenu.host) && !isAgentInstalled(ctxMenu.host)"
-              class="host-ctx-label"
-              title="目标应用引入 monitor-core-starter 依赖并配置 plugin.monitor.client.server-url / agent-key 后自动上报心跳与指标">
-              推送模式 · 无需安装 Agent
-            </div>
-            <div v-else-if="!isAgentInstalled(ctxMenu.host)" class="host-ctx-item" @click="ctxCommand('agent-install')">
-              <ReIcon name="Download" /><span>安装 Agent</span>
-            </div>
-            <template v-else>
-              <div class="host-ctx-item" @click="ctxCommand('agent-reinstall')">
-                <ReIcon name="RefreshRight" /><span>重装 Agent</span>
-              </div>
-              <div class="host-ctx-item" @click="ctxCommand('agent-upgrade')">
-                <ReIcon name="Top" /><span>升级 Agent</span>
-              </div>
-              <div class="host-ctx-item is-danger" @click="ctxCommand('agent-uninstall')">
-                <ReIcon name="DeleteFilled" /><span>卸载 Agent</span>
-              </div>
-            </template>
           </div>
         </div>
 

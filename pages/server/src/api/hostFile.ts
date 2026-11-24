@@ -1,5 +1,5 @@
 /**
- * 主机文件管理 / Agent 生命周期 API（/ms/server/host/*）。
+ * 主机文件管理 API（/ms/server/host/*）。
  *
  * <p>按采集通道路由到目标机，属「主机资产」能力，故与主机台账、远控、主机画像
  * 一起住在 @pages/server；监控台宿主不再重复实现。</p>
@@ -10,49 +10,6 @@
 import { http, unwrapResult } from "@repo/utils";
 
 const unwrap = <T>(res: any): T => unwrapResult<T>(res);
-
-// ==================== Agent 生命周期（/ms/server/host/agent） ====================
-
-/**
- * Agent 生命周期动作
- */
-export type AgentLifecycleAction = "install" | "reinstall" | "upgrade" | "uninstall";
-
-/**
- * 提交 Agent 生命周期动作（安装/重装/升级/卸载）。
- * <p>
- * 安装对应后端 deploy 端点，其余动作同名；进度通过 socket 的 monitor/agent-deploy 事件推送。
- * @param hostId 主机 ID
- * @param action 生命周期动作
- * @returns 后端受理的动作标识
- */
-export const submitAgentAction = (hostId: number, action: AgentLifecycleAction) => {
-  const endpoint = action === "install" ? "deploy" : action;
-  return http()
-    .post(`/ms/server/host/agent/${hostId}/${endpoint}`)
-    .then(r => unwrap<string>(r));
-};
-
-/**
- * 一键接入本机结果
- */
-export interface AgentOnboardResult {
-  /** 本机主机 ID（复用或新建），进度推送按此过滤 */
-  hostId: number;
-  /** 主机名称 */
-  hostName: string;
-  /** 本次是否新建了主机资产 */
-  hostCreated: boolean;
-  /** 受理提示信息 */
-  message: string;
-}
-
-/**
- * 一键添加本机：后端幂等复用/创建本机主机与 SERVER 监控项，并触发 Agent 本地直装（免 SSH/WinRM 凭据）。
- * <p>进度通过 socket 的 monitor/agent-deploy 事件推送，按返回的 hostId 过滤。</p>
- */
-export const onboardLocalAgent = () =>
-  http().post(`/ms/server/host/agent/onboard-local`).then(r => unwrap<AgentOnboardResult>(r));
 
 // ==================== 主机文件管理（/ms/server/host/file，按采集通道路由） ====================
 

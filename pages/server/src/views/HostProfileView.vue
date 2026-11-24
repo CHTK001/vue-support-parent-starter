@@ -111,7 +111,6 @@ const emit = defineEmits<{
   (e: "connect", host: Host): void;
   (e: "edit", host: Host): void;
   (e: "detail", host: Host): void;
-  (e: "deploy-agent", host: Host): void;
   (e: "refreshed"): void;
 }>();
 
@@ -1189,8 +1188,6 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
           <div class="ph-actions">
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新主机</ReButton>
-            <ReButton v-if="isAgentMode && !agentReady && !pushOnly && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
-              @click="emit('deploy-agent', selectedHost)">安装 Agent</ReButton>
             <ReButton v-if="selectedHost?.serverHostRemoteEnabled === 1" :disabled="selectedHost?.serverHostStatus !== 1" :title="selectedHost?.serverHostStatus !== 1 ? '主机已禁用，启用后才能远控' : '连接'" icon="Connection" layout="square" @click="emit('connect', selectedHost)">连接</ReButton>
             <ReButton icon="TrendCharts" layout="square" @click="emit('detail', selectedHost)">监控详情</ReButton>
             <ReButton icon="EditPen" layout="square" @click="emit('edit', selectedHost)">编辑</ReButton>
@@ -1219,8 +1216,6 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
           <div class="ph-actions">
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新</ReButton>
-            <ReButton v-if="isAgentMode && !agentReady && !pushOnly && selectedHost?.serverHostSshEnabled === 1" icon="Download" layout="square" type="success"
-              @click="emit('deploy-agent', selectedHost)">安装 Agent</ReButton>
             <label class="auto-switch" :title="autoRefresh ? '自动刷新中；可在右键菜单 → 系统 → 系统设置中调整间隔' : '自动刷新已关闭；可在右键菜单 → 系统 → 系统设置中开启'">
               <span>{{ autoRefresh ? `自动刷新 ${countdown}s` : '自动刷新已关闭' }}</span>
             </label>
@@ -1231,8 +1226,7 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
         <div v-if="profileError" class="alert alert-error">
           <b>通道读取失败：</b>{{ profileError }}
           <div class="dim">
-            画像各分区都依赖采集通道（Agent / SSH / WinRM / 本机）。主机台账记录的最近错误：{{ show(snapshot.serverHostAgentError, '无') }}；
-            未安装时可点右上「安装 Agent」。
+            画像各分区都依赖采集通道（Agent / SSH / WinRM / 本机）。主机台账记录的最近错误：{{ show(snapshot.serverHostAgentError, '无') }}。
           </div>
         </div>
         <div v-else-if="osMismatch" class="alert alert-warn">{{ osMismatch }}</div>

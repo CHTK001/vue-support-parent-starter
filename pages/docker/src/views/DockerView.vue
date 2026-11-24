@@ -474,6 +474,7 @@ onBeforeUnmount(() => {
         <span class="dk-pill" :class="capability.installed ? 'is-ok' : 'is-bad'">
           {{ capLoading ? "探测中…" : capability.installed ? `Docker ${capability.version || "已安装"}` : "未安装 Docker" }}
         </span>
+        <span v-if="capability.mode === 'api'" class="dk-pill is-warn" title="Docker Engine HTTP API：不支持交互终端">API 通道</span>
         <span v-if="capability.compose" class="dk-pill is-info">compose</span>
         <span v-if="capability.runtime" class="dk-pill">{{ capability.runtime }}</span>
       </template>
@@ -613,6 +614,7 @@ onBeforeUnmount(() => {
             v-model:tab="workspaceTab"
             :host-id="hostId"
             :container="selected"
+            :mode="capability?.mode"
             @close="closeWorkspace"
             @refresh="loadContainers"
             @removed="closeWorkspace"

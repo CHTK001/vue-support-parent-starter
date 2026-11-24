@@ -31,6 +31,8 @@ export interface DockerCapability {
   version?: string;
   compose?: boolean;
   runtime?: string;
+  /** Docker 通道：cmd（SSH 执行 docker CLI，默认）/ api（Docker Engine HTTP API） */
+  mode?: string;
 }
 
 /** 容器清单条目 */

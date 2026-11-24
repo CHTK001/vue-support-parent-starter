@@ -38,6 +38,8 @@ const props = defineProps<{
   container: DockerContainer;
   /** 当前页签（父级持有，右键菜单可直接指定） */
   tab: WorkspaceTab;
+  /** Docker 通道：cmd（SSH 执行 docker CLI，默认）/ api（Docker Engine HTTP API，不支持交互终端） */
+  mode?: string;
 }>();
 
 const emit = defineEmits<{
@@ -58,6 +60,8 @@ const detailError = ref("");
 const isRunning = computed(() => props.container.state === "running");
 const isPaused = computed(() => props.container.state === "paused");
 const stateTone = computed(() => (isRunning.value ? "is-ok" : isPaused.value ? "is-warn" : "is-off"));
+/** API 通道（Docker Engine HTTP API）不支持 exec 交互终端 */
+const apiMode = computed(() => props.mode === "api");
 
 async function loadDetail(): Promise<void> {
   const id = props.container.id;
@@ -295,6 +299,11 @@ function appendTerminal(text: string): void {
 function startTerminal(): void {
   stopTerminal();
   if (!props.hostId || !props.container.id) return;
+  if (apiMode.value) {
+    terminalState.value = "idle";
+    terminalBuffer.value = "API 通道不支持交互终端（docker exec），请在主机表单将「Docker 通道」切换为 CMD 后重试。\r\n";
+    return;
+  }
   if (!isRunning.value) {
     terminalState.value = "idle";
     terminalBuffer.value = "容器未运行，启动后才能进入。\r\n";
@@ -592,6 +601,9 @@ defineExpose({
 
       <!-- 终端 -->
       <template v-else-if="tab === 'terminal'">
+        <div v-if="apiMode" class="dk-banner is-warn">
+          当前主机 Docker 通道为 API（Docker Engine HTTP API），不支持交互终端；如需进入容器，请在主机表单把「Docker 通道」切换为 CMD。
+        </div>
         <div class="dk-logbar">
           <span class="dk-live-label">
             <i class="dk-live" :class="{ on: terminalState === 'running' }" />
@@ -599,7 +611,7 @@ defineExpose({
           </span>
           <span v-if="terminalSession" class="dk-hint dk-mono">会话 {{ terminalSession.slice(0, 8) }}</span>
           <span class="dk-spacer" />
-          <ReButton v-if="terminalState !== 'running'" layout="square" link icon="RefreshRight" tip="重新进入容器" :disabled="!isRunning" @click="startTerminal" />
+          <ReButton v-if="terminalState !== 'running'" layout="square" link icon="RefreshRight" tip="重新进入容器" :disabled="!isRunning || apiMode" @click="startTerminal" />
           <ReButton v-else layout="square" link icon="Close" tip="关闭终端会话" @click="stopTerminal" />
         </div>
         <div

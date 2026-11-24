@@ -25,7 +25,6 @@ const emit = defineEmits<{
   (e: "connect", h: Host): void;
   (e: "edit", h: Host): void;
   (e: "detail", h: Host): void;
-  (e: "deploy-agent", h: Host): void;
   (e: "refreshed"): void;
 }>();
 </script>
@@ -52,7 +51,6 @@ const emit = defineEmits<{
         @connect="(h) => emit('connect', h)"
         @edit="(h) => emit('edit', h)"
         @detail="(h) => emit('detail', h)"
-        @deploy-agent="(h) => emit('deploy-agent', h)"
         @refreshed="emit('refreshed')"
       />
     </div>

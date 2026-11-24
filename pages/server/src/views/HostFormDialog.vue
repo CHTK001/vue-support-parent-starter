@@ -90,7 +90,6 @@ const router = useRouter();
 const emit = defineEmits<{
   (e: "update:modelValue", v: boolean): void;
   (e: "saved"): void;
-  (e: "deploy-agent", host: { id: number; serverHostName: string; action: string }): void;
 }>();
 
 // ---- 表单状态（从 AssetsView 迁入）----
@@ -178,7 +177,7 @@ function fillFromSshCommand(): void {
   formMode.value = "manual";
 }
 
-const form = ref<Partial<Host>>({ serverHostName: "", serverHostAddress: "", serverHostPort: 22, serverHostOsType: "LINUX", serverHostSshEnabled: 1, serverHostCollectMode: "OPENSSH", serverHostRemoteEnabled: 1, serverHostRemoteProtocol: "SSH", serverHostRemoteMode: "DIRECT", serverHostRemotePort: 22 });
+const form = ref<Partial<Host>>({ serverHostName: "", serverHostAddress: "", serverHostPort: 22, serverHostOsType: "LINUX", serverHostSshEnabled: 1, serverHostCollectMode: "OPENSSH", serverHostRemoteEnabled: 1, serverHostRemoteProtocol: "SSH", serverHostRemoteMode: "DIRECT", serverHostRemotePort: 22, serverHostDockerMode: "CMD", serverHostDockerApiUrl: "" });
 
 /** 粘贴的 ssh 命令原文（只用于一键填充，不参与提交） */
 const sshCommandText = ref("");
@@ -298,6 +297,11 @@ const remoteProtocols = [
   { label: "Telnet", value: "TELNET" },
   { label: "RDP", value: "RDP" },
   { label: "VNC", value: "VNC" },
+];
+/** Docker 通道选项：CMD=docker CLI（默认），API=Docker Engine HTTP API */
+const dockerModeOptions = [
+  { label: "CMD（docker CLI）", value: "CMD" },
+  { label: "API（Docker Engine HTTP）", value: "API" },
 ];
 /**
  * 凭据提示文案：密码字段是「主机登录凭据」，不是 SSH 专用。
@@ -500,7 +504,6 @@ watch(() => form.value.serverHostPort, (port) => {
 
 // ---- 凭据校验与 Agent ----
 const verifying = ref(false);
-const deploying = ref(false);
 const credVerified = ref(false);
 
 async function verifyCredentials(): Promise<void> {
@@ -544,27 +547,6 @@ async function testAgentConnection(): Promise<void> {
   }
 }
 
-async function deployAgent(): Promise<void> {
-  deploying.value = true;
-  try {
-    // 调用后端部署接口
-    const hostId = form.value.id;
-    if (!hostId) {
-      message.warning("请先保存主机信息");
-      return;
-    }
-    // 关闭编辑弹窗，打开部署弹窗
-    emit("update:modelValue", false);
-    // 触发部署事件，传递主机信息和操作类型
-    emit("deploy-agent", { id: hostId, serverHostName: form.value.serverHostName ?? '', action: 'install' });
-    message.success("Agent 部署已启动");
-  } catch (e) {
-    message.error("Agent 部署失败");
-  } finally {
-    deploying.value = false;
-  }
-}
-
 async function resolvePackagePath(configKey: string, fallback: string): Promise<string> {
   try {
     const map = await http().get("/ms/server/config/map").then((r: any) => unwrapResult<Record<string, unknown>>(r));
@@ -575,9 +557,6 @@ async function resolvePackagePath(configKey: string, fallback: string): Promise<
     }
   } catch {}
   return "/" + fallback;
-}
-function downloadAgent(): void {
-  resolvePackagePath("agent.package.path", "monitor-agent/monitor-agent.tar.gz").then(url => window.open(url, "_blank"));
 }
 function downloadPrometheus(): void {
   resolvePackagePath("prometheus.package.path", "prometheus/prometheus.tar.gz").then(url => window.open(url, "_blank"));
@@ -607,6 +586,7 @@ function resetForm(): void {
     serverHostOnlineEnabled: 1, serverHostOnlineInterval: 60,
     serverHostVncPassword: "",
     serverHostAgentEnabled: 0, serverHostDelayEnabled: 1, serverHostDelayInterval: 60,
+    serverHostDockerMode: "CMD", serverHostDockerApiUrl: "",
   };
   // 平台相关默认值（采集方式 / 远控协议·通道·端口 / 开启 SSH）统一由这里套用，
   // 不再在上面字面量里重复一遍 —— 两处各写一份必然漂移
@@ -656,6 +636,9 @@ async function submitForm(): Promise<void> {
     form.value.serverHostRemoteMode = "GUACD";
   }
   if (!form.value.serverHostRemoteMode) form.value.serverHostRemoteMode = "DIRECT";
+  // Docker 通道归一：仅 CMD / API 两种；API 地址留空由后端按 主机地址:2375 兜底
+  form.value.serverHostDockerMode = form.value.serverHostDockerMode === "API" ? "API" : "CMD";
+  if (form.value.serverHostDockerMode === "CMD") form.value.serverHostDockerApiUrl = null;
   if (remoteProtocol && remoteProtocol !== "VNC") form.value.serverHostVncPassword = null;
   if (form.value.serverHostRemotePort === 0) form.value.serverHostRemotePort = null;
   // 注入认证凭据（瞬态字段，后端不落库，用于 SSH 连接建立）
@@ -930,6 +913,17 @@ watch(() => props.modelValue, (v) => {
           </div>
         </ReFormItem>
 
+        <!-- ─── Docker 通道（CMD=docker CLI / API=Docker Engine HTTP）─── -->
+        <div class="form-section full">Docker 通道</div>
+        <ReFormItem label="Docker 通道" class="col-span-2">
+          <div style="display:flex;gap:8px;align-items:center;width:100%;">
+            <ReSelect v-model="form.serverHostDockerMode" style="width:240px;flex:none;" :options="dockerModeOptions" />
+            <ReInput v-if="form.serverHostDockerMode === 'API'" v-model="form.serverHostDockerApiUrl" style="flex:1" placeholder="Docker Engine API 地址，留空按 http://主机地址:2375" />
+          </div>
+          <div v-if="form.serverHostDockerMode === 'API'" class="addr-hint">API 通道直连 Docker Engine（需在 daemon.json 开启 tcp 端口，如 2375，并放行平台地址）；进入容器等交互执行仍需 CMD 通道。</div>
+          <div v-else class="addr-hint">CMD 通道经主机登录通道执行 docker CLI，能力最全；主机无 docker 命令或权限受限时可切 API 通道。</div>
+        </ReFormItem>
+
         <!-- ─── 采集配置 ─── -->
         <div class="form-section full">采集配置</div>
         <ReFormItem label="采集方式" class="col-span-2">
@@ -1013,15 +1007,10 @@ watch(() => props.modelValue, (v) => {
               <span v-else style="color:#909399;">未校验</span>
             </div>
           </ReFormItem>
-          <ReFormItem v-if="credVerified" label="Agent 部署" class="col-span-2">
+          <ReFormItem v-if="credVerified" label="Agent 连接" class="col-span-2">
             <div style="display:flex;gap:8px;">
-              <ReButton type="primary" @click="deployAgent" :loading="deploying">自动部署 Agent</ReButton>
-              <ReButton @click="downloadAgent">下载 Agent 包</ReButton>
               <ReButton type="success" @click="testAgentConnection">测试 Agent 连接</ReButton>
             </div>
-          </ReFormItem>
-          <ReFormItem v-else label="Agent 包下载" class="col-span-2">
-            <ReButton @click="downloadAgent">下载 Agent 包</ReButton>
           </ReFormItem>
         </template>
 
