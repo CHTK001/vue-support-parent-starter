@@ -6,7 +6,7 @@
  *   常驻模块导航栏（左）  +  顶部（全局搜索 / 就绪度）  +  主区（模块英雄区 + 分区 Bento）
  *
  *  与「配置管理」(/manage/setting) 的区别：
- *   - 本页面向业务，仅 default/smtp/sms/config/userAgreement，过滤 startup-*；
+ *   - 本页面向业务，仅 default/smtp/sms/config/userAgreement/sso，过滤 startup-*；
  *   - 配置按语义分区（品牌/文案/登录方式…），而非一张扁平表；
  *   - 每个模块有英雄区 + 紧凑实时预览；支持全局搜索、就绪度概览；
  *   - 分区内拖拽 = 交换两条配置的 sort 值并批量更新。
@@ -24,6 +24,7 @@ import {
   Files,
   DataLine,
   SwitchButton,
+  Link,
   Tools,
   Search,
   CircleCheck,
@@ -50,7 +51,7 @@ interface ModuleMeta {
   icon: unknown;
   envelope?: boolean;
 }
-const MODULE_ORDER = ["default", "smtp", "sms", "config", "userAgreement"];
+const MODULE_ORDER = ["default", "smtp", "sms", "config", "userAgreement", "sso"];
 const moduleMeta: Record<string, ModuleMeta> = {
   default: {
     name: "界面与登录",
@@ -77,6 +78,11 @@ const moduleMeta: Record<string, ModuleMeta> = {
     name: "用户协议",
     desc: "用户协议内容与相关条款",
     icon: Document,
+  },
+  sso: {
+    name: "三方登录",
+    desc: "GitHub / Gitee / 微信等三方登录渠道开关与自动注册选项",
+    icon: Link,
   },
 };
 
@@ -217,13 +223,21 @@ const SECTION_RULES: Record<string, Record<string, SectionDef>> = {
     data: { key: "clauses", title: "条款内容", order: 2 },
     feedback: { key: "clauses", title: "条款内容", order: 2 },
   },
+  sso: {
+    GithubAutoRegister: { key: "register", title: "注册选项", order: 2 },
+  },
 };
 function tokenOf(row: SysSetting): string {
   return String(row.sysSettingCode || row.sysSettingName || "").split(".").pop() || "";
 }
 function sectionOf(row: SysSetting): SectionDef {
   const rules = SECTION_RULES[activeGroup.value];
-  return rules?.[tokenOf(row)] ?? { key: "other", title: "其他", order: 99 };
+  return (
+    rules?.[tokenOf(row)] ??
+    (activeGroup.value === "sso"
+      ? { key: "channels", title: "三方渠道", order: 1 }
+      : { key: "other", title: "其他", order: 99 })
+  );
 }
 
 interface SectionView extends SectionDef {
