@@ -671,9 +671,16 @@ function serveAppPublic(appRoot: string): Plugin {
     name: "serve-app-public",
     configureServer(server) {
       if (!fs.existsSync(appPublic)) return;
+      // configureServer 注册的自定义中间件早于 vite 内部 baseMiddleware，请求 URL 仍带应用 base
+      // （system-starter 的 base 为 /system/，其余应用为根 base）。不剥 base 会把 /system/avatars/x.png
+      // 解析成 <appPublic>/system/avatars/x.png，导致非根 base 应用的 app public 静态资源全部 404
+      // （2026-11-24 系统控制台 koi 预置头像验收实证）。与 serveSharedAiImages 的 stripBase 同口径。
+      const rawBase = server.config.base ?? "/";
+      const basePrefix = rawBase === "/" ? "" : rawBase;
       server.middlewares.use((req: any, res: any, next: any) => {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
-        const urlPath = (req.url ?? "/").split("?")[0];
+        const rawPath = (req.url ?? "/").split("?")[0];
+        const urlPath = basePrefix && rawPath.startsWith(basePrefix) ? rawPath.slice(basePrefix.length) : rawPath;
         const filePath = resolveAppOnlyFile(urlPath);
         if (!filePath) return next();
         res.setHeader("Content-Type", MIME[path.extname(filePath).toLowerCase()] ?? "application/octet-stream");

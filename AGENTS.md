@@ -70,6 +70,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **宿主壳按 fullPath 重建页面组件，组件内 UI 状态活不过一次检索（2026-11-24 logger P2 验收实证）**：页面 `doSearch()` 里 `router.replace` 改 query 后，route-view 会**重挂载页面组件**（实例 uid 变化）——`activeQuick` 这类组件内激活标记随旧实例销毁，表现为「点击快捷项后 URL 已带时间参数、但激活态 ~400ms 内消失」，watch/一次性标记等组件内修法全部无效。诊断手段：`page.evaluate` 直读 `el.__vueParentComponent.setupState` 对比点击前后的 uid 与状态值。修法：UI 派生态改为由「已提交条件」推导的 computed——提交条件经 URL 回写并在新实例 `presetFromRoute` 还原，激活态跨重挂载/刷新/分享链接成立。另：hash 参数值被宿主壳 codec 加密（`enc1~…`、键名明文，加密在依赖壳层），URL 断言只查键名，真实值断言落在业务接口的明文请求参数上。
 
 - **系统壳两个「配置」页别混（2026-11-24 Socket 实例明细验收实证）**：`/system/config` = SystemConfig 产品级配置控制台（`.console__search-input` / `.srow`，codec 开关在这页）；`/manage/setting` = SettingManage 参数配置页（分组导航 `.group-nav__item` + 清单表，SocketUrl 来源徽标 / 实例明细抽屉等特性在这页）。hash 导航前先确认特性落在哪个页面真身，别按「配置页」想当然。另：ReTable 克隆层会把行内业务单元格复制成多份（cell/按钮 DOM 计数 ×3），断言按「存在 ≥1 + 真点走通功能链路」口径，别断言 `=== 1`。
+- **createVite `serveAppPublic` 必须剥 base 前缀（2026-11-24 系统控制台头像 404 实证，已修）**：configureServer 自定义中间件早于 vite baseMiddleware，请求 URL 仍带应用 base——system 壳（base=/system/，全仓唯一非根 base）的 `/system/avatars/*` 被解析成 `<appPublic>/system/avatars/*` 恒 404。修复与 `serveSharedAiImages` 的 stripBase 同口径（读 `server.config.base` 剥前缀），根 base 应用为无操作。非根 base 应用的 app public 资源 404 先查这里；monitor 壳自带双目录 public 解析不受影响。
 
 ## 提交
 
