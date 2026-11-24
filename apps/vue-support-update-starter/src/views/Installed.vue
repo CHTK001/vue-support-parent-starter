@@ -169,7 +169,7 @@ const columns = computed<ReTableColumn[]>(() => [
     label: "已装版本",
     width: 120,
     formatter: (row) => {
-      const r = row as InstalledApp;
+      const r = asApp(row);
       return r.installedVersion || r.version || "?";
     },
   },
@@ -177,24 +177,28 @@ const columns = computed<ReTableColumn[]>(() => [
     prop: "latestVersion",
     label: "最新版本",
     width: 120,
-    formatter: (row) => (row as InstalledApp).latestVersion || "-",
+    formatter: (row) => asApp(row).latestVersion || "-",
   },
   { prop: "status", label: "状态", width: 120 },
   {
     prop: "matchedType",
     label: "识别类型",
     width: 110,
-    formatter: (row) => (row as InstalledApp).matchedType || "-",
+    formatter: (row) => asApp(row).matchedType || "-",
   },
   {
     prop: "publisher",
     label: "发布者",
     minWidth: 150,
     showOverflowTooltip: true,
-    formatter: (row) => (row as InstalledApp).publisher || "-",
+    formatter: (row) => asApp(row).publisher || "-",
   },
   { prop: "ops", label: "操作", width: 110, align: "right" },
 ]);
+
+function asApp(row: unknown): InstalledApp {
+  return row as InstalledApp;
+}
 
 function nameOf(row: unknown): string {
   return (row as InstalledApp).displayName || "";

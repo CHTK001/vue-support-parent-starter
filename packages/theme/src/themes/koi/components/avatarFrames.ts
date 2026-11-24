@@ -174,7 +174,7 @@ export function loadAvatarFrames(): Promise<void> {
     try {
       const { getApiHttp } = await import("@repo/core");
       const res = await getApiHttp()
-        .get("/v2/avatar-frame/list")
+        .get(getConfig()?.url?.avatarFrameList || "/v2/avatar-frame/list")
         .loading(false)
         .then<{ code?: number; data?: Array<Record<string, unknown>> }>((r) => r.data);
       const rows = Array.isArray(res?.data) ? res.data : [];

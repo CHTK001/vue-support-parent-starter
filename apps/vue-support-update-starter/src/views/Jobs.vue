@@ -178,7 +178,7 @@ const jobColumns = computed<ReTableColumn[]>(() => [
     label: "消息",
     minWidth: 180,
     showOverflowTooltip: true,
-    formatter: (row) => (row as Job).message || "-",
+    formatter: (row) => asJob(row).message || "-",
   },
   { prop: "time", label: "时间", width: 160 },
   { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
@@ -194,7 +194,7 @@ function stateOf(row: unknown): string {
 
 function timeOf(row: unknown): string {
   const j = row as Job;
-  return j.startedAt || j.createdAt;
+  return j.startedAt || j.createdAt || "";
 }
 
 const sched = reactive({ enabled: false, intervalMinutes: 360 });

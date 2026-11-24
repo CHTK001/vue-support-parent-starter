@@ -396,6 +396,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ArrowDown, CircleCheckFilled, Lock, Refresh, Search, ZoomIn } from "@element-plus/icons-vue";
 import { msgError, msgSuccess, msgWarning } from "@repo/core";
+import { getConfig } from "@repo/config";
 import { resolveUserDisplayInfo, Http } from "@repo/utils";
 import useAuthStore from "@repo/pinia/modules/auth";
 import useUserStore from "@repo/pinia/modules/user";
@@ -1097,7 +1098,7 @@ async function loadOwned(): Promise<void> {
   try {
     const { getApiHttp } = await import("@repo/core");
     const res = await getApiHttp()
-      .get("/v2/avatar-frame/user")
+      .get(getConfig()?.url?.avatarFrameUser || "/v2/avatar-frame/user")
       .loading(false)
       .then<{ data?: Array<Record<string, unknown>> }>((r) => r.data);
     const rows = Array.isArray(res?.data) ? res.data : [];
@@ -1119,8 +1120,9 @@ async function loadOwned(): Promise<void> {
 async function acquireFrame(frameId: number): Promise<boolean> {
   try {
     const { getApiHttp } = await import("@repo/core");
+    const acquireUrl = getConfig()?.url?.avatarFrameAcquire || "/v2/avatar-frame/acquire";
     const res = await getApiHttp()
-      .post(`/v2/avatar-frame/acquire?frameId=${frameId}`)
+      .post(`${acquireUrl}?frameId=${frameId}`)
       .loading(false)
       .then<{ code?: string; msg?: string }>((r) => r.data);
     if (Http.isSuccessful(res)) {

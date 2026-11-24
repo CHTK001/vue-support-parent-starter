@@ -29,10 +29,10 @@ const FADE_MS = 240;
 /** 参数改动推送服务端的防抖时长 */
 const PUSH_DELAY_MS = 600;
 
-/** 接口地址 */
-const API_LIST = "/v2/wallpaper/list";
-const API_MINE = "/v2/wallpaper/mine";
-const API_UPLOADS = "/v2/wallpaper/uploads";
+/** 接口地址：app.yaml url.* 可覆盖，未配置时回落内置默认（与 config 包 defaultAppConfig 一致） */
+const apiListUrl = (): string => getConfig()?.url?.wallpaperList || "/v2/wallpaper/list";
+const apiMineUrl = (): string => getConfig()?.url?.wallpaperMine || "/v2/wallpaper/mine";
+const apiUploadsUrl = (): string => getConfig()?.url?.wallpaperUploads || "/v2/wallpaper/uploads";
 
 /** 用户上传过的壁纸（只存地址与名字，删除时不动服务端文件） */
 export interface UploadedWallpaper {
@@ -331,7 +331,7 @@ async function pushWallpaper(): Promise<void> {
   try {
     const http = await api();
     await http
-      .put(API_MINE)
+      .put(apiMineUrl())
       .data({
         source: wallpaperSetting.source,
         presetId: wallpaperSetting.remotePresetId,
@@ -435,7 +435,7 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
     try {
       const http = await api();
 
-      const listBody = await http.get(API_LIST).loading(false).noToast(true).then((r: any) => r.data);
+      const listBody = await http.get(apiListUrl()).loading(false).noToast(true).then((r: any) => r.data);
       const rows = Array.isArray(listBody?.data) ? listBody.data : [];
       const presets = rows
         .map((row: Record<string, unknown>) => toPreset(row))
@@ -446,7 +446,7 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
 
       if (!hasToken()) return;
 
-      const mineBody = await http.get(API_MINE).loading(false).noToast(true).then((r: any) => r.data);
+      const mineBody = await http.get(apiMineUrl()).loading(false).noToast(true).then((r: any) => r.data);
       const mine = mineBody?.data;
       if (mine && typeof mine === "object" && typeof mine.source === "string") {
         applyServerSetting(mine as Record<string, unknown>);
@@ -456,7 +456,7 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
       }
 
       const uploadBody = await http
-        .get(API_UPLOADS)
+        .get(apiUploadsUrl())
         .loading(false)
         .noToast(true)
         .then((r: any) => r.data);

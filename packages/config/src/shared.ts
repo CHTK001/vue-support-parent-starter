@@ -192,6 +192,18 @@ export const defaultAppConfig: AppConfig = {
     // 接了平台统一认证的宿主（如系统管理应用）要在自己的 app 配置里覆盖成 /v2/job，
     // 否则 pages/job 的列表/保存/触发会全部 404。
     jobApi: "/v2/scheduler",
+    // 装扮体系（头像框 / 壁纸 / 饰品）接口：后端改路径时在这里改默认值，
+    // 或在各应用 app.yaml 的 url 段按 key 覆盖；开关仍由 other.*.enable 控制。
+    avatarFrameList: "/v2/avatar-frame/list",
+    avatarFrameUser: "/v2/avatar-frame/user",
+    avatarFrameAcquire: "/v2/avatar-frame/acquire",
+    wallpaperList: "/v2/wallpaper/list",
+    wallpaperMine: "/v2/wallpaper/mine",
+    wallpaperUploads: "/v2/wallpaper/uploads",
+    ornamentList: "/v2/ornament/list",
+    ornamentMine: "/v2/ornament/mine",
+    ornamentGrants: "/v2/ornament/grants",
+    ornamentAcquire: "/v2/ornament/acquire",
   },
   env: {
     env: "dev",

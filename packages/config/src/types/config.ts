@@ -394,6 +394,26 @@ export interface UrlConfig {
    * 写死任何一个都会让另一个宿主的调度页全 404，故交由各应用配置。</p>
    */
   jobApi: string;
+  /** 头像框字典接口（GET，如 /v2/avatar-frame/list） */
+  avatarFrameList: string;
+  /** 头像框解锁记录接口（GET，如 /v2/avatar-frame/user） */
+  avatarFrameUser: string;
+  /** 头像框解锁接口（POST，如 /v2/avatar-frame/acquire） */
+  avatarFrameAcquire: string;
+  /** 壁纸预设目录接口（GET，如 /v2/wallpaper/list） */
+  wallpaperList: string;
+  /** 我的壁纸设置接口（GET/PUT，如 /v2/wallpaper/mine） */
+  wallpaperMine: string;
+  /** 壁纸上传记录接口（GET/POST/DELETE，如 /v2/wallpaper/uploads） */
+  wallpaperUploads: string;
+  /** 饰品目录接口（GET，如 /v2/ornament/list） */
+  ornamentList: string;
+  /** 我的饰品佩戴接口（GET/PUT，如 /v2/ornament/mine） */
+  ornamentMine: string;
+  /** 饰品领取记录接口（GET，如 /v2/ornament/grants） */
+  ornamentGrants: string;
+  /** 饰品领取接口（POST，如 /v2/ornament/acquire） */
+  ornamentAcquire: string;
 }
 
 /** 环境配置 */

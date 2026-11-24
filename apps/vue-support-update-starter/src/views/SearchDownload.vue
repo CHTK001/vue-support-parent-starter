@@ -304,11 +304,6 @@ async function showVersions(name: string) {
   }
 }
 
-/** 表格当前行变化 → 记录所选版本 */
-function onVerRowChange(row: VersionInfo | null) {
-  if (row) selectedVersion.value = row.version;
-}
-
 /** 下载所选 / 演练。wantedVersion 非空时优先生效（可带通配符）。 */
 async function downloadPicked(dryRun: boolean) {
   const version = wantedVersion.value.trim() || selectedVersion.value || null;
