@@ -590,7 +590,7 @@ async function resync() {
       type: "change",
       text: "手动重新同步：已强制重查发现状态与实例列表",
     };
-    events.value = [syncEvent, ...events.value].slice(0, EVENT_CAP);
+    prependEvents([syncEvent]);
   } finally {
     resyncing.value = false;
   }
@@ -635,12 +635,13 @@ const groupIntervalOptions = [
 ];
 /** 分组模式轮询定时器句柄 */
 let groupPollTimer: ReturnType<typeof setInterval> | undefined;
-/** 分组模式下次自动刷新的时间戳（驱动「下次刷新 Ns」倒计时） */
-let groupPollDeadline = 0;
+/** 分组模式下次自动刷新的时间戳（驱动「下次刷新 Ns」倒计时；用 ref 承载——首帧渲染时轮询尚未启动，
+ *  普通变量不会进入 computed 依赖集，后续赋值无法触发重算，倒计时会永久冻结在初始值 0） */
+const groupPollDeadline = ref(0);
 /** 分组模式「下次刷新 Ns」倒计时（秒；未开启/后台暂停时为 0 不展示） */
 const groupNextRefreshIn = computed(() => {
-  if (!groupByService.value || !groupAutoRefresh.value || pageHidden.value || !groupPollDeadline) return 0;
-  return Math.max(0, Math.ceil((groupPollDeadline - now.value) / 1000));
+  if (!groupByService.value || !groupAutoRefresh.value || pageHidden.value || !groupPollDeadline.value) return 0;
+  return Math.max(0, Math.ceil((groupPollDeadline.value - now.value) / 1000));
 });
 
 /** 启动/重启分组模式轮询：复用 loadServices 单一取数路径，驱动时间线 diff 持续更新 */
@@ -648,19 +649,20 @@ function startGroupPolling() {
   stopGroupPolling();
   if (!groupByService.value || !groupAutoRefresh.value) return;
   const intervalMs = Math.max(5, groupRefreshInterval.value) * 1000;
-  groupPollDeadline = Date.now() + intervalMs;
+  groupPollDeadline.value = Date.now() + intervalMs;
   groupPollTimer = setInterval(() => {
-    groupPollDeadline = Date.now() + intervalMs;
+    groupPollDeadline.value = Date.now() + intervalMs;
     if (!loading.value) void loadServices();
   }, intervalMs);
 }
 
-/** 停止分组模式轮询 */
+/** 停止分组模式轮询（同步清零倒计时基准，避免停止后残留倒计时展示） */
 function stopGroupPolling() {
   if (groupPollTimer) {
     clearInterval(groupPollTimer);
     groupPollTimer = undefined;
   }
+  groupPollDeadline.value = 0;
 }
 
 watch(groupAutoRefresh, on => {
