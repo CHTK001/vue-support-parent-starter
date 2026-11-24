@@ -288,14 +288,28 @@
       class="rl-enroll-dialog"
     >
       <div class="rl-enroll-body">
-        <div class="lib-drop" :class="{ 'is-drag': false }" @click="pickEnrollImage">
-          <img v-if="enrollPreview" class="rl-enroll-preview" :src="enrollPreview" alt="待登记人脸" />
-          <template v-else>
+        <!-- 上传交互统一收敛到 LibraryUploadSlot：点击 / 拖放 → picked 统一出口（此前只支持点击）；
+             空态文案与预览锚点类名（rl-enroll-preview）保持原样；单脸校验仍在 submitEnroll 的 detect 预检 -->
+        <LibraryUploadSlot
+          class="lib-drop"
+          :preview-url="enrollPreview"
+          alt="待登记人脸"
+          :icon="Plus"
+          fit="contain"
+          :preview-max-height="220"
+          :preview-radius="8"
+          clearable
+          clear-variant="dark"
+          preview-class="rl-enroll-preview"
+          @picked="onEnrollPicked"
+          @clear="clearEnrollFile"
+        >
+          <template #empty>
             <el-icon class="lib-drop-icon"><Plus /></el-icon>
             <p class="lib-drop-main">点击选择单人脸照片</p>
             <p class="lib-drop-sub">底库一人一行，多人合影会被拒绝并要求裁剪</p>
           </template>
-        </div>
+        </LibraryUploadSlot>
         <el-form label-width="82px" class="rl-enroll-form">
           <el-form-item label="人员标识">
             <el-input v-model="enrollId" placeholder="如 staff-0001（两套特征共用）" />
@@ -316,8 +330,6 @@
         <button type="button" class="il-btn il-btn--primary" :disabled="enrolling" @click="submitEnroll"><span>登记</span></button>
       </template>
     </ReDialog>
-
-    <input ref="enrollInput" type="file" accept="image/*" class="lib-hidden" @change="onEnrollPicked" />
   </div>
 </template>
 
@@ -336,6 +348,7 @@ import { apiService } from '@/services/ApiService'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import PageHeader from '../PageHeader.vue'
+import LibraryUploadSlot from './LibraryUploadSlot.vue'
 
 /**
  * 组件入参：embedded = 由宿主（设置页）提供标题栏，本组件只交内容区。
@@ -696,33 +709,30 @@ const enrollCamera = ref('')
 const enrollFile = ref<File | null>(null)
 /** 预览地址（data URL）。 */
 const enrollPreview = ref('')
-/** 隐藏的文件选择器。 */
-const enrollInput = ref<HTMLInputElement | null>(null)
 
 /** 打开登记弹窗并清空上次输入。 */
 function openEnroll() {
   enrollId.value = ''
   enrollName.value = ''
   enrollCamera.value = ''
-  enrollFile.value = null
-  enrollPreview.value = ''
+  clearEnrollFile()
   enrollVisible.value = true
 }
 
-/** 触发原生文件选择。 */
-function pickEnrollImage() {
-  enrollInput.value?.click()
+/** 清除已选照片与 data URL 预览（右上角清除入口与重开弹窗共用同一复位）。 */
+function clearEnrollFile() {
+  enrollFile.value = null
+  enrollPreview.value = ''
 }
 
-/** 选图后读成 data URL 预览。 */
-function onEnrollPicked(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
+/** 登记上传槽统一出口：点击 / 拖放选到的照片存 File 并读成 data URL 预览。 */
+function onEnrollPicked(files: File[]) {
+  const file = files[0]
   if (!file) return
   enrollFile.value = file
   const reader = new FileReader()
   reader.onload = () => { enrollPreview.value = String(reader.result ?? '') }
   reader.readAsDataURL(file)
-  ;(e.target as HTMLInputElement).value = ''
 }
 
 /**
@@ -812,10 +822,14 @@ onMounted(async () => {
   gap: 14px;
 }
 
-.rl-enroll-preview {
-  max-width: 100%;
-  max-height: 220px;
-  object-fit: contain;
-  border-radius: 8px;
+/* 预览图的 max-height / 圆角 / contain 适配改由 LibraryUploadSlot 的
+   preview-max-height / preview-radius props 内联下发（父级 scoped 样式够不到
+   子组件内部元素）；rl-enroll-preview 类名仅作 E2E 锚点保留。 */
+
+/* LibraryUploadSlot 的拖拽悬停态类名是 is-dragover；library-panel.css 里的
+   .lib-drop.is-drag 是旧手写拖拽区类名，这里给组件化后的根节点补同款高亮 */
+.lib-drop.is-dragover {
+  border-color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
 }
 </style>

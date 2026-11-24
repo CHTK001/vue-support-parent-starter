@@ -147,20 +147,23 @@
     <!-- ── 以图搜人（1:N 检索）：命中按相似度排序，点行直接点亮右侧档案抽屉 ── -->
     <ReDialog v-model="searchVisible" title="以图搜人（1:N 检索）" width="560px" append-to-body
       :close-on-click-modal="false" class="fl-search-dialog">
-      <!-- tabindex=-1：点击后让拖拽区拿到焦点，Ctrl+V 的 paste 事件才会派发到 @paste 上 -->
-      <div class="fl-search-drop" :class="{ 'is-dragover': searchDragover }" tabindex="-1" @click="pickSearchFile"
-        @dragover.prevent="searchDragover = true" @dragleave.prevent="searchDragover = false"
-        @drop.prevent="onSearchDrop" @paste="onSearchPaste">
-        <img v-if="searchPreviewUrl" :src="searchPreviewUrl" class="fl-search-preview" alt="待检索人脸" />
-        <template v-else>
-          <el-icon :size="26"><Search /></el-icon>
-          <span>点击选择、拖入，或直接 Ctrl+V 粘贴剪贴板图片<br />检索范围：{{ searchScope === 'all' ? '全部分组' : `当前分组「${group}」` }}</span>
-        </template>
-        <span v-if="searchFile" class="fl-search-clear" title="清除照片" @click.stop="clearSearchFile">
-          <el-icon><Close /></el-icon>
-        </span>
-      </div>
-      <input ref="searchInputRef" type="file" accept="image/*" class="fl-file-input" @change="onSearchPicked" />
+      <!-- 上传交互统一收敛到 LibraryUploadSlot：点击 / 拖放 / Ctrl+V 粘贴 → picked 统一出口；
+           检索范围等业务口径仍由本面板的 setSearchFile / runSearch 把握 -->
+      <LibraryUploadSlot
+        class="fl-search-drop"
+        :preview-url="searchPreviewUrl"
+        alt="待检索人脸"
+        :icon="Search"
+        text="点击选择、拖入，或直接 Ctrl+V 粘贴剪贴板图片"
+        :subtext="`检索范围：${searchScope === 'all' ? '全部分组' : `当前分组「${group}」`}`"
+        paste
+        clearable
+        clear-variant="light"
+        input-class="fl-file-input"
+        preview-class="fl-search-preview"
+        @picked="onSearchPicked"
+        @clear="clearSearchFile"
+      />
       <div class="fl-search-bar">
         <button type="button" class="il-btn il-btn--primary" :disabled="!searchFile || searching" @click="runSearch">
           <el-icon class="il-ico"><Search /></el-icon><span>开始检索</span>
@@ -219,19 +222,21 @@
     <!-- ── 登记查重：待登记照片先做一次 1:N 检索，达到阈值的命中按「疑似重复」警示 ── -->
     <ReDialog v-model="dupVisible" title="登记查重（疑似重复人脸）" width="560px" append-to-body
       :close-on-click-modal="false" class="fl-dup-dialog">
-      <div class="fl-search-drop" :class="{ 'is-dragover': dupDragover }" tabindex="-1" @click="pickDupFile"
-        @dragover.prevent="dupDragover = true" @dragleave.prevent="dupDragover = false" @drop.prevent="onDupDrop"
-        @paste="onDupPaste">
-        <img v-if="dupPreviewUrl" :src="dupPreviewUrl" class="fl-search-preview" alt="待查重人脸" />
-        <template v-else>
-          <el-icon :size="26"><Search /></el-icon>
-          <span>点击选择、拖入，或 Ctrl+V 粘贴待登记的人脸照片<br />将与{{ dupScope === 'all' ? '全部分组' : `当前分组「${group}」` }}已登记人脸比对</span>
-        </template>
-        <span v-if="dupFile" class="fl-search-clear" title="清除照片" @click.stop="clearDupFile">
-          <el-icon><Close /></el-icon>
-        </span>
-      </div>
-      <input ref="dupInputRef" type="file" accept="image/*" class="fl-file-input" @change="onDupPicked" />
+      <LibraryUploadSlot
+        class="fl-search-drop"
+        :preview-url="dupPreviewUrl"
+        alt="待查重人脸"
+        :icon="Search"
+        text="点击选择、拖入，或 Ctrl+V 粘贴待登记的人脸照片"
+        :subtext="`将与${dupScope === 'all' ? '全部分组' : `当前分组「${group}」`}已登记人脸比对`"
+        paste
+        clearable
+        clear-variant="light"
+        input-class="fl-file-input"
+        preview-class="fl-search-preview"
+        @picked="onDupPicked"
+        @clear="clearDupFile"
+      />
       <div class="fl-search-opts">
         <span class="fl-opt-label">比对范围</span>
         <el-radio-group v-model="dupScope" size="small" :disabled="dupChecking">
@@ -292,20 +297,22 @@
       <div class="fl-cmp-row">
         <div v-for="(slot, si) in cmpSlots" :key="si" class="fl-cmp-slot">
           <p class="fl-cmp-label">{{ si === 0 ? '照片 A' : '照片 B' }}</p>
-          <div class="fl-search-drop" :class="{ 'is-dragover': slot.dragover }" tabindex="-1" @click="pickCmpFile(si)"
-            @dragover.prevent="slot.dragover = true" @dragleave.prevent="slot.dragover = false"
-            @drop.prevent="onCmpDrop($event, si)" @paste="onCmpPaste($event, si)">
-            <img v-if="slot.previewUrl" :src="slot.previewUrl" class="fl-search-preview" :alt="`待比对照片 ${si + 1}`" />
-            <template v-else>
-              <el-icon :size="22"><Plus /></el-icon>
-              <span>点击选择、拖入<br />或 Ctrl+V 粘贴</span>
-            </template>
-            <span v-if="slot.file" class="fl-search-clear" title="清除照片" @click.stop="clearCmpFile(si)">
-              <el-icon><Close /></el-icon>
-            </span>
-          </div>
-          <input :ref="(el: unknown) => setCmpInput(el, si)" type="file" accept="image/*" class="fl-file-input"
-            @change="onCmpPicked($event, si)" />
+          <LibraryUploadSlot
+            class="fl-search-drop"
+            :preview-url="slot.previewUrl"
+            :alt="`待比对照片 ${si + 1}`"
+            :icon="Plus"
+            :icon-size="22"
+            text="点击选择、拖入"
+            subtext="或 Ctrl+V 粘贴"
+            paste
+            clearable
+            clear-variant="light"
+            input-class="fl-file-input"
+            preview-class="fl-search-preview"
+            @picked="(files: File[]) => onCmpPicked(files, si)"
+            @clear="clearCmpFile(si)"
+          />
         </div>
       </div>
       <div class="fl-search-bar">
@@ -328,13 +335,15 @@
     <!-- ── 批量导入：多图按文件名映射姓名，逐张走登记管线，带进度与失败明细 ── -->
     <ReDialog v-model="batchVisible" title="批量导入人脸" width="600px" append-to-body
       :close-on-click-modal="false" class="fl-batch-dialog">
-      <div class="fl-batch-drop" :class="{ 'is-dragover': batchDragover }" @click="pickBatchFiles"
-        @dragover.prevent="batchDragover = true" @dragleave.prevent="batchDragover = false"
-        @drop.prevent="onBatchDrop">
-        <el-icon :size="26"><Files /></el-icon>
-        <span>点击选择或拖入多张人脸照片<br />文件名将作为登记姓名（「张三.jpg」→ 张三），身份证等字段留空后续补录</span>
-      </div>
-      <input ref="batchInputRef" type="file" multiple accept="image/*" class="fl-file-input" @change="onBatchPicked" />
+      <LibraryUploadSlot
+        class="fl-batch-drop"
+        multiple
+        :icon="Files"
+        text="点击选择或拖入多张人脸照片"
+        subtext="文件名将作为登记姓名（「张三.jpg」→ 张三），身份证等字段留空后续补录"
+        input-class="fl-file-input"
+        @picked="onBatchPicked"
+      />
       <ul v-if="batchFiles.length" class="fl-batch-list">
         <li v-for="(f, i) in batchFiles" :key="f.key" class="fl-batch-item">
           <span class="fl-batch-name" :title="f.file.name">{{ f.name }}</span>
@@ -923,6 +932,7 @@ import { toErrorMessage } from '@/utils/errors'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import FaceEnrollDialog from '../management/FaceEnrollDialog.vue'
 import FaceLandmarkDialog from '../management/FaceLandmarkDialog.vue'
+import LibraryUploadSlot from './LibraryUploadSlot.vue'
 import ReProcessTask from '@repo/ui/re-process-task'
 import PageHeader from '../PageHeader.vue'
 
@@ -2152,8 +2162,6 @@ async function repairSelected() {
 /* ── 以图搜人（1:N 检索） ─────────────────────────────────────── */
 
 const searchVisible = ref(false)
-const searchDragover = ref(false)
-const searchInputRef = ref<HTMLInputElement | null>(null)
 const searchFile = ref<File | null>(null)
 const searchPreviewUrl = ref('')
 const searching = ref(false)
@@ -2263,44 +2271,9 @@ function openSearch() {
   searchVisible.value = true
 }
 
-function pickSearchFile() {
-  searchInputRef.value?.click()
-}
-
-function onSearchDrop(e: DragEvent) {
-  searchDragover.value = false
-  const f = e.dataTransfer?.files?.[0]
-  if (f) setSearchFile(f)
-}
-
-/** 剪贴板里第一张图片（没有则返回 null） */
-function fileFromClipboard(e: ClipboardEvent): File | null {
-  const items = e.clipboardData?.items
-  if (!items) return null
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]
-    if (it.kind === 'file' && it.type.startsWith('image/')) {
-      const f = it.getAsFile()
-      if (f) return f
-    }
-  }
-  return null
-}
-
-/** 搜人弹窗支持 Ctrl+V 直接粘贴剪贴板图片 */
-function onSearchPaste(e: ClipboardEvent) {
-  const f = fileFromClipboard(e)
-  if (f) {
-    e.preventDefault()
-    setSearchFile(f)
-  }
-}
-
-function onSearchPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  const f = input.files?.[0]
-  if (f) setSearchFile(f)
-  input.value = ''
+/** 搜人上传槽统一出口：点击 / 拖放 / Ctrl+V 粘贴都汇到这里（粘贴交来的必是图片） */
+function onSearchPicked(files: File[]) {
+  if (files[0]) setSearchFile(files[0])
 }
 
 function setSearchFile(f: File) {
@@ -2361,8 +2334,6 @@ function activateHit(h: { id: string }) {
 /* ── 登记查重：待登记照片先做一次 1:N 检索，≥ 阈值判疑似重复 ── */
 
 const dupVisible = ref(false)
-const dupDragover = ref(false)
-const dupInputRef = ref<HTMLInputElement | null>(null)
 const dupFile = ref<File | null>(null)
 const dupPreviewUrl = ref('')
 const dupChecking = ref(false)
@@ -2407,29 +2378,9 @@ function openDupCheck() {
   dupVisible.value = true
 }
 
-function pickDupFile() {
-  dupInputRef.value?.click()
-}
-
-function onDupDrop(e: DragEvent) {
-  dupDragover.value = false
-  const f = e.dataTransfer?.files?.[0]
-  if (f) setDupFile(f)
-}
-
-function onDupPaste(e: ClipboardEvent) {
-  const f = fileFromClipboard(e)
-  if (f) {
-    e.preventDefault()
-    setDupFile(f)
-  }
-}
-
-function onDupPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  const f = input.files?.[0]
-  if (f) setDupFile(f)
-  input.value = ''
+/** 查重上传槽统一出口：点击 / 拖放 / Ctrl+V 粘贴都汇到这里 */
+function onDupPicked(files: File[]) {
+  if (files[0]) setDupFile(files[0])
 }
 
 function setDupFile(f: File) {
@@ -2548,7 +2499,6 @@ watch(dupVisible, (v) => {
 interface CmpSlot {
   file: File | null
   previewUrl: string
-  dragover: boolean
 }
 
 const cmpVisible = ref(false)
@@ -2556,15 +2506,9 @@ const cmpChecking = ref(false)
 const cmpResult = ref<FaceCompareResult | null>(null)
 const cmpError = ref('')
 const cmpSlots = ref<CmpSlot[]>([
-  { file: null, previewUrl: '', dragover: false },
-  { file: null, previewUrl: '', dragover: false },
+  { file: null, previewUrl: '' },
+  { file: null, previewUrl: '' },
 ])
-/** 两个上传位的 file input 引用（v-for 里用函数 ref 按位收） */
-const cmpInputRefs: Array<HTMLInputElement | null> = [null, null]
-
-function setCmpInput(el: unknown, si: number) {
-  cmpInputRefs[si] = (el as HTMLInputElement | null) ?? null
-}
 
 /** 比对与登记同一条管线，门禁口径同 openSearch */
 function openCompare() {
@@ -2577,10 +2521,6 @@ function openCompare() {
     return
   }
   cmpVisible.value = true
-}
-
-function pickCmpFile(si: number) {
-  cmpInputRefs[si]?.click()
 }
 
 function setCmpFile(f: File, si: number) {
@@ -2605,26 +2545,9 @@ function clearCmpFile(si: number) {
   cmpError.value = ''
 }
 
-function onCmpDrop(e: DragEvent, si: number) {
-  const slot = cmpSlots.value[si]
-  if (slot) slot.dragover = false
-  const f = e.dataTransfer?.files?.[0]
-  if (f) setCmpFile(f, si)
-}
-
-function onCmpPaste(e: ClipboardEvent, si: number) {
-  const f = fileFromClipboard(e)
-  if (f) {
-    e.preventDefault()
-    setCmpFile(f, si)
-  }
-}
-
-function onCmpPicked(e: Event, si: number) {
-  const input = e.target as HTMLInputElement
-  const f = input.files?.[0]
-  if (f) setCmpFile(f, si)
-  input.value = ''
+/** 比对上传槽统一出口：点击 / 拖放 / Ctrl+V 粘贴都汇到这里（si = 槽位 A/B） */
+function onCmpPicked(files: File[], si: number) {
+  if (files[0]) setCmpFile(files[0], si)
 }
 
 async function runCompare() {
@@ -2652,7 +2575,6 @@ watch(cmpVisible, (v) => {
       if (s.previewUrl) URL.revokeObjectURL(s.previewUrl)
       s.previewUrl = ''
       s.file = null
-      s.dragover = false
     }
     cmpResult.value = null
     cmpError.value = ''
@@ -2710,8 +2632,6 @@ interface BatchItem {
 }
 
 const batchVisible = ref(false)
-const batchDragover = ref(false)
-const batchInputRef = ref<HTMLInputElement | null>(null)
 const batchFiles = ref<BatchItem[]>([])
 const batchRunning = ref(false)
 
@@ -2742,19 +2662,9 @@ function openBatchImport() {
   batchVisible.value = true
 }
 
-function pickBatchFiles() {
-  batchInputRef.value?.click()
-}
-
-function onBatchDrop(e: DragEvent) {
-  batchDragover.value = false
-  if (e.dataTransfer?.files?.length) addBatchFiles(e.dataTransfer.files)
-}
-
-function onBatchPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  if (input.files?.length) addBatchFiles(input.files)
-  input.value = ''
+/** 批量导入上传槽统一出口：点击 / 拖放都汇到这里；非图片过滤与提示仍在 addBatchFiles */
+function onBatchPicked(files: File[]) {
+  if (files.length) addBatchFiles(files)
 }
 
 function addBatchFiles(list: FileList | File[]) {
@@ -3720,6 +3630,7 @@ onBeforeUnmount(() => {
 
 /* ── 以图搜人弹窗 ─────────────────────────────────────────────── */
 
+/* 上传槽根节点外观（预览图/清除按钮/隐藏 input 的样式由 LibraryUploadSlot 自带） */
 .fl-search-drop {
   position: relative;
   display: flex;
@@ -3741,32 +3652,6 @@ onBeforeUnmount(() => {
 .fl-search-drop.is-dragover {
   border-color: var(--rm-primary, var(--el-color-primary));
   background: var(--rm-bg-subtle, var(--el-fill-color-light));
-}
-
-.fl-search-preview {
-  max-width: 100%;
-  max-height: 128px;
-  object-fit: contain;
-}
-
-.fl-search-clear {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--rm-surface, var(--el-bg-color));
-  color: var(--rm-text-secondary, var(--el-text-color-secondary));
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
-  cursor: pointer;
-}
-
-.fl-file-input {
-  display: none;
 }
 
 .fl-search-bar,
@@ -3996,11 +3881,6 @@ span.fl-hit-thumb {
 }
 
 /* ==================== P0 增强：查重 / 1:1 比对 / 搜人补强 / 特征点叠加 ==================== */
-
-/* 搜人/查重/比对拖拽区：tabindex=-1 只为接住 paste 事件，不给键盘焦点框 */
-.fl-search-drop:focus {
-  outline: none;
-}
 
 /* 搜人/查重弹窗的「范围 + 阈值 + 导出」选项行 */
 .fl-search-opts {

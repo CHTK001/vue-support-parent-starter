@@ -12,29 +12,22 @@
         <!--
           拖拽上传区：点击选图 + 拖放落图，不再配「选择照片 / 重新选择」按钮。
           清除只留右上角一个图标入口（不是操作按钮行）—— 否则选错照片就没法去掉。
+          上传交互统一收敛到 LibraryUploadSlot（点击/拖放/粘贴 → picked 统一出口）；
+          10MB / 短边 100px / 单脸预检等业务校验仍留在本组件的 setPhoto。
         -->
-        <div
+        <LibraryUploadSlot
           class="fe-drop"
-          :class="{ 'is-dragover': dragover, 'has-photo': !!form.photo }"
-          @click="pickPhoto"
-          @dragover.prevent="dragover = true"
-          @dragleave.prevent="dragover = false"
-          @drop.prevent="onDrop"
-        >
-          <img v-if="form.photo" :src="form.photo" class="fe-photo-img" alt="人脸照片" />
-          <div v-else class="fe-photo-empty">
-            <el-icon :size="26"><UploadFilled /></el-icon>
-            <span>点击选择，或把照片拖到这里</span>
-          </div>
-          <span
-            v-if="form.photo"
-            class="fe-drop-clear"
-            title="清除照片"
-            @click.stop="form.photo = ''"
-          >
-            <el-icon><Close /></el-icon>
-          </span>
-        </div>
+          accept="image/png,image/jpeg,image/webp"
+          :preview-url="form.photo"
+          alt="人脸照片"
+          fit="cover"
+          clearable
+          clear-variant="dark"
+          input-class="fe-hidden"
+          preview-class="fe-photo-img"
+          @picked="onSlotPicked"
+          @clear="form.photo = ''"
+        />
         <p class="fe-tip">
           <span class="fe-tip-text">
             仅支持<strong>单人脸</strong>登记：多脸照片会被拒绝，请先裁剪到只含目标人脸。
@@ -157,8 +150,6 @@
       <el-button type="primary" :loading="submitting" @click="submit">{{ isEdit ? '保存修改' : '提交登记' }}</el-button>
     </template>
 
-    <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="fe-hidden"
-      @change="onPhotoPicked" />
   </ReDialog>
 </template>
 
@@ -166,7 +157,8 @@
 import { message } from "@repo/core";
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { type FormInstance, type FormRules } from 'element-plus';
-import { Close, UploadFilled, Warning } from '@element-plus/icons-vue'
+import { Warning } from '@element-plus/icons-vue'
+import LibraryUploadSlot from '@/components/library/LibraryUploadSlot.vue'
 import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, isValidIdCard, isValidPhone, maskIdCard, type FaceRecord } from '@/composables/useFaceRegistry'
 
@@ -195,10 +187,7 @@ const GENDER_OPTIONS = ['男', '女', '未知']
 const RATE_TEXTS = ['很差', '偏差', '一般', '不错', '很上镜']
 
 const formRef = ref<FormInstance>()
-const fileInput = ref<HTMLInputElement | null>(null)
 const submitting = ref(false)
-/** 拖拽悬停态：仅用于高亮落点，拖离或落下即复位 */
-const dragover = ref(false)
 const { upsert } = useFaceRegistry()
 
 const form = reactive({
@@ -293,29 +282,16 @@ watch(
   },
 )
 
-function pickPhoto() {
-  fileInput.value?.click()
-}
-
-function onPhotoPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  const f = input.files?.[0]
-  if (f) void setPhoto(f)
-  input.value = ''
-}
-
 /**
- * 拖放落图。
+ * 上传槽统一出口：点击 / 拖放（以及日后若开启的粘贴）都汇到这里。
  *
- * <p>只取第一个文件，且必须是图片类型 —— 拖进来一个 .txt 或文件夹时
- * 静默忽略，不要走 setPhoto（FileReader 读非图片会得到无法渲染的 dataURL，
- * 表现为「照片区变成一块空白」而不是明确报错）。</p>
+ * <p>只取第一张图片 —— 拖进来一个 .txt 或文件夹时明确报错，不要走
+ * setPhoto（FileReader 读非图片会得到无法渲染的 dataURL，表现为
+ * 「照片区变成一块空白」而不是明确报错）；拖入多图时取第一张并提示分次登记。</p>
  *
- * @param e 拖放事件
+ * @param files 上传槽交出的文件列表
  */
-function onDrop(e: DragEvent) {
-  dragover.value = false
-  const files = Array.from(e.dataTransfer?.files ?? [])
+function onSlotPicked(files: File[]) {
   const images = files.filter((f) => f.type.startsWith('image/'))
   if (!images.length) {
     message.error('请拖入图片文件')
@@ -531,7 +507,9 @@ function reset() {
 
 <style scoped>
 /* 拖拽上传区：整块可点、可拖放。未选图时虚线框，选中后只展示照片。
-   两列布局交给 el-row/el-col，这里不再保留自定义 grid（原 .fe-row 已移除）。 */
+   两列布局交给 el-row/el-col，这里不再保留自定义 grid（原 .fe-row 已移除）。
+   注意：本组件样式是 scoped 的，只作用到 LibraryUploadSlot 的根节点；
+   预览图 / 空态 / 清除按钮的样式由组件自带（.lu-*）。 */
 .fe-drop {
   position: relative;
   width: 120px;
@@ -554,48 +532,6 @@ function reset() {
   border-color: var(--el-border-color-lighter);
 }
 
-.fe-photo-img,
-.fe-photo-empty {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  object-fit: cover;
-}
-
-.fe-photo-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
-  text-align: center;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 清除入口：右上角图标，不是按钮行 —— 仅补一个「选错了能去掉」的操作 */
-.fe-drop-clear {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  color: #fff;
-  background: color-mix(in srgb, var(--el-text-color-primary) 55%, transparent);
-  opacity: 0;
-  transition: opacity var(--el-transition-duration);
-}
-
-.fe-drop:hover .fe-drop-clear {
-  opacity: 1;
-}
-
 .fe-tip {
   margin: 6px 0 0;
   display: flex;
@@ -604,9 +540,5 @@ function reset() {
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-text-gray);
-}
-
-.fe-hidden {
-  display: none;
 }
 </style>
