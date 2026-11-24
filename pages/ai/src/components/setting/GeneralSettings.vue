@@ -71,28 +71,51 @@
     </SettingsCard>
 
     <!-- 对话上下文（runtime 分组的上下文压缩） -->
-    <SettingsCard title="对话上下文"
+    <SettingsPanelError
+      v-if="compressionLoadError"
+      :title="t('settings.general.loadFailed')"
+      :description="t('settings.general.loadFailedDesc')"
+      :retry-text="t('common.retry')"
+      :loading="compressionLoading"
+      @retry="loadCompressionSettings"
+    />
+    <SettingsCard v-else v-loading="compressionLoading" title="对话上下文"
       subtitle="普通用户只可配置压缩模型；开关、余量、压缩模式与令牌上限由管理员在定义中控制">
       <SettingsRow
         v-for="item in compressionItems"
         :key="item.field"
         :label="compressionLabel(item)"
         :description="item.description"
+        :badge="compressionBadge(item.field)"
+        :badge-tone="compressionBadgeTone(item.field)"
       >
-        <FieldControl
-          :item="item"
-          :value="compressionValues[item.field] ?? ''"
-          :is-model-field="isModelField('runtime', item.field)"
-          :is-enum-field="isEnumField(item)"
-          :is-prompt-field="false"
-          :model-row="compressionModelRow(item.field)"
-          :model-display="compressionModelDisplay(item.field)"
-          :options="compressionOptions(item)"
-          :step="compressionStep(item.field)"
-          :precision="compressionPrecision(item.field)"
-          @change="onCompressionChange(item.field, $event)"
-          @pick-model="openModelPicker(item.field)"
-        />
+        <div class="compression-control">
+          <FieldControl
+            :item="item"
+            :value="compressionValues[item.field] ?? ''"
+            :is-model-field="isModelField('runtime', item.field)"
+            :is-enum-field="isEnumField(item)"
+            :is-prompt-field="false"
+            :model-row="compressionModelRow(item.field)"
+            :model-display="compressionModelDisplay(item.field)"
+            :options="compressionOptions(item)"
+            :step="compressionStep(item.field)"
+            :precision="compressionPrecision(item.field)"
+            @change="onCompressionChange(item.field, $event)"
+            @pick-model="openModelPicker(item.field)"
+          />
+          <!-- 字段级「恢复默认」：只对本人已覆盖的字段出现，撤销覆盖回落全局默认 -->
+          <el-button
+            v-if="compressionMeta[item.field]?.overridden"
+            class="compression-reset"
+            link
+            type="primary"
+            size="small"
+            @click="resetCompressionField(item.field)"
+          >
+            {{ t('settings.general.resetToDefault') }}
+          </el-button>
+        </div>
       </SettingsRow>
     </SettingsCard>
 
@@ -125,7 +148,7 @@
       :providers="filteredProviders"
       :selectedId="tempModelId"
       :empty-text="`没有匹配「对话」类型的模型`"
-      @update:visible="(v) => (modelDialogVisible = v)"
+      @update:visible="(v: boolean) => (modelDialogVisible = v)"
       @select="selectModel"
       @clear="clearModelField"
     />
@@ -156,6 +179,7 @@ import { usePopup } from '@/composables/usePopup'
 import { useLanguage } from '@/composables/useLanguage'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import SettingsPanelError from './SettingsPanelError.vue'
 import FieldControl from './dms/FieldControl.vue'
 import { isEnumDefinition, parseEnumOptions } from './dms/enumLabels'
 import ModelPickerDialog from './dms/ModelPickerDialog.vue'
@@ -341,6 +365,9 @@ const compressionValues = reactive<Record<string, string>>({})
 const compressionMeta = reactive<Record<string, any>>({})
 // 本次改动的压缩字段：保存时只提交这些字段，避免把未改动的项写进个人覆盖层
 const dirtyCompressionFields = reactive<Set<string>>(new Set())
+// 「对话上下文」卡加载失败态：失败时常驻展示 + 可重试，不再只靠一次性 toast
+const compressionLoadError = ref(false)
+const compressionLoading = ref(false)
 
 /**
  * 定义接口下发的分组 Item 形态（按 COMPRESSION_FIELDS 回收的字段也长这样）。
@@ -454,6 +481,45 @@ const compressionPrecision = (field: string) => {
   return Math.min(6, raw.length - dot - 1)
 }
 
+/** 覆盖状态徽标：本人已覆盖（主色）vs 继承全局默认（灰）；无元信息或未配置时不显示 */
+const compressionBadge = (field: string) => {
+  const meta = compressionMeta[field]
+  if (!meta) return ''
+  if (meta.overridden === true) return t('settings.general.overrideTag')
+  const value = compressionValues[field]
+  return value !== '' && value !== undefined && value !== null ? t('settings.general.inheritTag') : ''
+}
+
+/** 徽标色调：已覆盖走默认主色；继承全局走灰（muted） */
+const compressionBadgeTone = (field: string): 'danger' | 'muted' | undefined => {
+  const meta = compressionMeta[field]
+  if (!meta) return undefined
+  return meta.overridden === true ? undefined : 'muted'
+}
+
+/**
+ * 字段级「恢复默认」：撤销该字段的本人覆盖（保存载荷写 null），
+ * 保存后重新拉合并视图，界面回落到全局默认值。仅对已覆盖字段开放。
+ */
+const resetCompressionField = async (field: string) => {
+  const meta = compressionMeta[field]
+  if (!meta || meta.overridden !== true) return
+  try {
+    await message.confirm(
+      t('settings.general.resetToDefaultConfirm'),
+      t('settings.general.resetToDefault'),
+      t('common.confirm'),
+      t('common.cancel'),
+      'warning'
+    )
+  } catch {
+    return // 用户取消
+  }
+  compressionValues[field] = ''
+  dirtyCompressionFields.add(field)
+  await saveCompressionSettings()
+}
+
 /** 监听单个压缩字段的改动（把数值/布尔转回后端期望的字符串形态） */
 const onCompressionChange = (field: string, value: any) => {
   if (value === undefined || value === null) {
@@ -489,6 +555,7 @@ const loadRuntimeMergedValues = async () => {
     })
   } catch (error) {
     console.error('获取 runtime 压缩配置失败:', error)
+    compressionLoadError.value = true
     notify.error(t('settings.general.loadFailed'), error.message || t('common.error.unknown'))
   }
 }
@@ -500,6 +567,8 @@ const loadRuntimeMergedValues = async () => {
  * 按 COMPRESSION_FIELDS 回收压实现。
  */
 const loadCompressionSettings = async () => {
+  compressionLoading.value = true
+  compressionLoadError.value = false
   try {
     const response = await apiService._request('/global-setting-definitions')
     const groups = pickGroups(response)
@@ -511,9 +580,11 @@ const loadCompressionSettings = async () => {
     }
   } catch (error) {
     console.error('获取 runtime 分组定义失败:', error)
+    compressionLoadError.value = true
     notify.error(t('settings.general.loadFailed'), error.message || t('common.error.unknown'))
   }
   await loadRuntimeMergedValues()
+  compressionLoading.value = false
 }
 
 /**
@@ -781,6 +852,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 压缩字段控制区：控件 + 字段级「恢复默认」按钮并排；按钮常驻不随 hover 显隐 */
+.compression-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.compression-reset {
+  flex-shrink: 0;
+}
+
 /* 引擎能力不对等的提示条：走 Element Plus 的告警色变量，跟随主题与暗色，
    不写死橙色——暗色下写死的橙底会显得刺眼且对比不足。 */
 .agent-impl-warning {

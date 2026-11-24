@@ -1,5 +1,17 @@
 <template>
   <div class="providers-panel">
+    <!-- 关键词搜索：同时过滤「已添加」与「可添加」两个分区（名称/简介/协议） -->
+    <div class="providers-toolbar">
+      <el-input
+        v-model="keyword"
+        class="providers-search"
+        :placeholder="'搜索供应商名称、简介或协议'"
+        clearable
+        aria-label="搜索供应商"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+    </div>
     <!-- 已添加的供应商 -->
     <div class="panel-label">
       <span class="panel-label-bar"></span>
@@ -8,7 +20,7 @@
     </div>
     <div class="provider-grid">
       <article
-        v-for="provider in items"
+        v-for="provider in filteredItems"
         :key="provider.id"
         class="provider-card"
         tabindex="0"
@@ -51,7 +63,12 @@
           <span class="pc-enter">进入配置<el-icon :size="14"><ArrowForwardIosFilled /></el-icon></span>
         </div>
       </article>
-      <div v-if="items.length === 0" class="grid-empty">暂无已添加的供应商</div>
+      <div v-if="items.length === 0" class="grid-empty grid-empty-cta">
+        <p class="ge-title">还没有已添加的供应商</p>
+        <p class="ge-desc">从下方模板一键添加，或点击模板卡片完成配置</p>
+        <el-button size="small" type="primary" plain @click="scrollToTemplates">去添加供应商</el-button>
+      </div>
+      <div v-else-if="filteredItems.length === 0" class="grid-empty">未找到匹配的供应商</div>
     </div>
 
     <!-- 可添加的供应商 -->
@@ -60,9 +77,9 @@
       可添加的供应商
       <span class="panel-count">{{ templates.length }}</span>
     </div>
-    <div class="provider-grid">
+    <div ref="templatesSection" class="provider-grid">
       <article
-        v-for="template in templates"
+        v-for="template in filteredTemplates"
         :key="template.id"
         class="provider-card template"
         @click="$emit('template-click', template)"
@@ -87,6 +104,7 @@
         </div>
       </article>
       <div v-if="templates.length === 0" class="grid-empty">暂无可添加的供应商</div>
+      <div v-else-if="filteredTemplates.length === 0" class="grid-empty">未找到匹配的供应商</div>
     </div>
   </div>
 </template>
@@ -94,9 +112,10 @@
 <script>
 import ProviderLogo from '@/components/models/ProviderLogo.vue'
 import { EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled } from '@vicons/material'
+import { Search } from '@element-plus/icons-vue'
 
 export default {
-  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled },
+  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled, Search },
   props: {
     items: {
       type: Array,
@@ -108,7 +127,38 @@ export default {
     }
   },
   emits: ['item-click', 'item-edit', 'item-delete', 'template-click'],
+  data() {
+    return {
+      // 关键词：同时过滤已添加与可添加两个分区
+      keyword: ''
+    }
+  },
+  computed: {
+    filteredItems() {
+      return this.filterByKeyword(this.items)
+    },
+    filteredTemplates() {
+      return this.filterByKeyword(this.templates)
+    }
+  },
   methods: {
+    /** 按名称/简介/协议标签过滤（大小写不敏感；空关键词原样返回） */
+    filterByKeyword(list) {
+      const kw = (this.keyword || '').trim().toLowerCase()
+      if (!kw) return list || []
+      return (list || []).filter((item) => {
+        const proto = this.getProtocolLabel(item.protocol) || ''
+        return [item.name, item.description, proto]
+          .some((v) => String(v || '').toLowerCase().includes(kw))
+      })
+    },
+    /** 空态 CTA：平滑滚到「可添加的供应商」分区引导一键添加 */
+    scrollToTemplates() {
+      const el = this.$refs.templatesSection
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    },
     getProviderIcon(item) {
       const providerId = (item.provider || item.id || '').toLowerCase();
       if (providerId && providerId !== 'custom') {
@@ -328,6 +378,31 @@ export default {
   text-align: center;
   font-size: 13px;
   color: var(--color-text-disabled);
+}
+
+/* 搜索工具条：仅前端过滤，不触发请求 */
+.providers-toolbar {
+  margin-bottom: 16px;
+  max-width: 380px;
+}
+.providers-search {
+  width: 100%;
+}
+
+/* 空态 CTA：无供应商时给出「去添加」引导 */
+.grid-empty-cta {
+  padding: 30px 0;
+}
+.ge-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.ge-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--color-text-gray);
 }
 
 /* 动效降级：系统开启「减少动态效果」时，供应商卡的描边/投影/底色、工具区显隐、

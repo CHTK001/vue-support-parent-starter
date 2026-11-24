@@ -1835,7 +1835,7 @@ const protocolOptions = [
           <!-- 已绑定账号回显（编辑态） -->
           <div v-if="channelConnections.length > 0" class="pf-note">
             已绑定
-            <strong>{{ channelConnections.reduce((n, c) => n + (c.connections?.length ?? 0), 0) }}</strong>
+            <strong>{{ channelConnections.reduce((n: number, c: any) => n + (c.connections?.length ?? 0), 0) }}</strong>
             个账号（在渠道管理页可刷新 / 签到 / 删除）
             <ul v-if="channelConnections[0].connections?.length" class="ch-conn-list">
               <li v-for="conn in channelConnections[0].connections" :key="conn.connectionId">
