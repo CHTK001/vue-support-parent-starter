@@ -214,7 +214,8 @@ button.up-kpi:hover {
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  /* 8px 圆点用 --radius-lg(12px) 即恒为正圆，不引入令牌外的 999px 写法 */
+  border-radius: var(--radius-lg);
 }
 
 .st-ok {
@@ -369,7 +370,7 @@ button.up-kpi:hover {
   background: var(--bg-fill);
   color: var(--text-primary);
   padding: 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: auto;
   font-size: 12px;
   max-height: 420px;

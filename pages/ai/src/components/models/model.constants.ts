@@ -208,7 +208,7 @@ export function deriveAuthMode(
 //   - 云 API：走供应商 base_url 的远端模型
 // 'web'（浏览器推理）也属本地范畴：模型脚本由前端动态加载、在浏览器里推理，
 // 不外发请求 —— 来源徽标按「本地」显示，且不做远端延迟测试。
-export const LOCAL_PROVIDER_IDS = new Set(['onnx', 'ollama', 'web', 'webllm'])
+export const LOCAL_PROVIDER_IDS = new Set(['onnx', 'ollama', 'web', 'webllm', 'gguf'])
 
 /** Web 浏览器推理供应商的固定标识（与后端 ApiProviderController.WEB_PROVIDER_ID 同口径） */
 export const WEB_PROVIDER_ID = 'web'
@@ -576,6 +576,19 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   //（auth=none），后端跳过健康外呼。模板与内置模型清单均由 @repo/web-llm 导出，
   // 这里合并进模板库：用户像添加其它供应商一样添加 webllm，模型走本地推理。
   { ...WEBLLM_PROVIDER_TEMPLATE, keywords: [...WEBLLM_PROVIDER_TEMPLATE.keywords] },
+
+  // gguf：本地 GGUF 大模型推理（llama.cpp / llama-server sidecar），无上游地址、
+  // 无 API Key（auth=none），后端跳过健康外呼。模型目录由后端 ModelRegistry
+  //（jitllm GGUF 注册器）提供，并按本机硬件自动过滤跑不动的模型：
+  // 用户像添加其它供应商一样添加 gguf，模型权重下载/放置到本地后即可推理。
+  {
+    id: 'gguf',
+    name: 'GGUF 本地推理',
+    description: '本地 GGUF 大模型推理（llama.cpp / llama-server），模型目录按本机硬件自动过滤',
+    protocol: 'openai',
+    defaultAuthMode: 'none',
+    keywords: ['gguf', 'llama.cpp', 'llama-server', 'llama', 'qwen3', 'deepseek', 'phi', 'gemma', 'glm', '本地'],
+  },
 ]
 
 // ===== 厂商归组（左栏「按厂商合并」） =====

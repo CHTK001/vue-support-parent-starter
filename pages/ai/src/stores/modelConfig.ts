@@ -20,6 +20,8 @@ interface RegisteredOnnxModel {
   id?: string
   available?: boolean
   external?: boolean
+  /** GGUF：后端按本机硬件过滤后的「可运行」标记（仅 gguf 供应商行返回） */
+  supported?: boolean
 }
 
 /*
@@ -147,6 +149,9 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
             const isOnnx = String(p.provider_id) === 'onnx' || String(p.platform) === 'onnx'
             // 与模型选择弹框同口径：ONNX 内置模型 available=true（权重在）或 external=true（已绑定目录）才真正可用
             if (isOnnx && m.available !== true && m.external !== true) continue
+            const isGguf = String(p.provider_id) === 'gguf' || String(p.platform) === 'gguf'
+            // GGUF：后端目录已按本机硬件过滤，仅 supported=true 的条目真正可运行
+            if (isGguf && m.supported !== true) continue
             ids.add(`${providerId}:${modelName}`)
           }
         }

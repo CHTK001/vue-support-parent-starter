@@ -1,0 +1,468 @@
+<template>
+  <div>
+    <div class="toolbar">
+      <el-button type="primary" @click="openRuleDialog()">新建分片规则</el-button>
+      <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新</el-button>
+      <el-input v-model="ruleKeyword" class="list-filter" size="small" clearable placeholder="按逻辑表 / 分片列 / 备注筛选" />
+      <el-select v-model="ruleAlgorithmFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="算法">
+        <el-option label="MOD（取模）" value="MOD" />
+        <el-option label="INTERVAL（时间范围）" value="INTERVAL" />
+      </el-select>
+      <el-select v-model="ruleStatusFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="状态">
+        <el-option label="启用" value="1" />
+        <el-option label="停用" value="0" />
+      </el-select>
+    </div>
+    <el-table v-loading="listLoading" :data="rulesFiltered" border size="small">
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <div class="expand-body">
+            <div class="expand-title">分库成员明细（{{ (row.dbMemberList ?? []).length }} 个）</div>
+            <el-table :data="row.dbMemberList ?? []" border size="small">
+              <el-table-column prop="name" label="分库名" min-width="110" />
+              <el-table-column label="JDBC URL" min-width="260" show-overflow-tooltip>
+                <template #default="{ row: m }">{{ m.url || "（引用已注册数据源名，运行时解析）" }}</template>
+              </el-table-column>
+              <el-table-column label="用户名" min-width="110">
+                <template #default="{ row: m }">{{ m.username || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="驱动类" min-width="170">
+                <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="logicTable" label="逻辑表" min-width="130" />
+      <el-table-column prop="shardingColumn" label="分片列" min-width="110" />
+      <el-table-column label="算法" width="170">
+        <template #default="{ row }">
+          <el-tag size="small" type="info">{{ row.algorithm }}</el-tag>
+          <span v-if="row.algorithm === 'MOD'" class="algo-detail">× {{ row.shardCount }}</span>
+          <span v-else class="algo-detail">{{ row.timeUnit }} {{ row.timeLower }}~{{ row.timeUpper }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="分库数" width="80">
+        <template #default="{ row }">{{ row.dbMemberList?.length ?? 0 }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="80">
+        <template #default="{ row }">
+          <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `s-${row.id}`"
+            @change="(v: string | number | boolean) => toggleRule(row as DsShardingRule, Boolean(v))" />
+        </template>
+      </el-table-column>
+      <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
+      <el-table-column label="更新时间" width="160">
+        <template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="200" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule)">编辑</el-button>
+          <el-button link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule, true)">克隆</el-button>
+          <el-button link type="danger" size="small" @click="removeRule(row as DsShardingRule)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="sql-box">
+      <div class="sql-title">分片 SQL 试跑（SELECT 类，最多返回 200 行）</div>
+      <el-input v-model="sqlConsole.sql" type="textarea" :rows="3"
+        placeholder="SELECT * FROM 逻辑表名 LIMIT 10" />
+      <div class="sql-actions">
+        <el-button type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</el-button>
+        <el-button :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</el-button>
+        <el-button :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</el-button>
+        <el-select v-model="sqlConsole.historyPick" class="sql-history" size="small" clearable
+          placeholder="试跑历史（选择回填）" @change="(v: unknown) => sqlConsole.applyHistory(v)">
+          <el-option v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
+            :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
+        </el-select>
+        <el-select v-model="sqlConsole.bookmarkPick" class="sql-history" size="small" clearable
+          placeholder="SQL 书签（选择回填）" @change="(v: unknown) => sqlConsole.applyBookmark(v)">
+          <el-option v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
+            :label="`#${i + 1} ${sqlConsole.excerpt(b.sql)}`" />
+        </el-select>
+        <el-button size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</el-button>
+        <el-button size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
+          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</el-button>
+      </div>
+      <QueryResultTable :result="sqlConsole.result" :explain="isExplainSql(sqlConsole.sql)" />
+      <div v-if="sqlConsole.error" class="sql-error">
+        <div class="sql-error-title">试跑失败</div>
+        <div>{{ sqlConsole.error }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 分片规则编辑弹窗 -->
+  <el-dialog v-model="ruleDialogVisible" :title="ruleForm.id ? '编辑分片规则' : '新建分片规则'" width="1100px"
+    append-to-body destroy-on-close>
+    <el-form ref="ruleFormRef" :model="ruleForm" :rules="ruleRules" label-width="110px" size="default">
+      <el-form-item label="逻辑表名" prop="logicTable">
+        <el-input v-model="ruleForm.logicTable" placeholder="同时作为物理表名前缀，如 t_order" style="width: 320px" />
+      </el-form-item>
+      <el-form-item label="分片列" prop="shardingColumn">
+        <el-input v-model="ruleForm.shardingColumn" placeholder="如 user_id" style="width: 320px" />
+      </el-form-item>
+      <el-form-item label="分片算法">
+        <el-radio-group v-model="ruleForm.algorithm" @change="routePreviewRows = []">
+          <el-radio-button value="MOD">MOD（取模）</el-radio-button>
+          <el-radio-button value="INTERVAL">INTERVAL（时间范围）</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="ruleForm.algorithm === 'MOD'" label="分片数">
+        <el-input-number v-model="ruleShardCount" :min="2" :max="1024" />
+      </el-form-item>
+      <template v-else>
+        <el-form-item label="时间粒度">
+          <el-select v-model="ruleForm.timeUnit" style="width: 200px" placeholder="选择时间粒度">
+            <el-option v-for="u in TIME_UNITS" :key="u" :value="u" :label="u" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="时间下界">
+          <el-date-picker v-model="ruleTimeLower" type="date" value-format="YYYY-MM-DD"
+            placeholder="默认 2000-01-01" />
+        </el-form-item>
+        <el-form-item label="时间上界">
+          <el-date-picker v-model="ruleTimeUpper" type="date" value-format="YYYY-MM-DD"
+            placeholder="默认 2099-12-31" />
+        </el-form-item>
+      </template>
+      <el-form-item label="启用">
+        <el-switch v-model="ruleEnabled" />
+      </el-form-item>
+      <el-form-item label="备注">
+        <el-input v-model="ruleForm.remark" style="width: 480px" />
+      </el-form-item>
+    </el-form>
+    <div class="member-head">
+      分库成员（URL 留空 = 引用已注册数据源名，保存后由运行时解析；从台账选择自动带出连接参数，密码需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
+      <el-button size="small" type="primary" link @click="addRuleDb">+ 添加分库</el-button>
+    </div>
+    <el-table :data="ruleDbs" border size="small">
+      <el-table-column label="分库名" min-width="120">
+        <template #default="{ row }"><el-input v-model="row.name" size="small" placeholder="如 ds_0" /></template>
+      </el-table-column>
+      <el-table-column label="台账数据源" min-width="180">
+        <template #default="{ row }">
+          <el-select v-model="row.sourceId" size="small" clearable filterable placeholder="选择台账库"
+            @change="(v: unknown) => applyLedgerToDb(row as RuleDbRow, v)">
+            <el-option v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
+          </el-select>
+        </template>
+      </el-table-column>
+      <el-table-column label="JDBC URL（可空=引用已注册名）" min-width="250">
+        <template #default="{ row }"><el-input v-model="row.url" size="small" placeholder="jdbc:... 或留空" /></template>
+      </el-table-column>
+      <el-table-column label="用户名" min-width="110">
+        <template #default="{ row }"><el-input v-model="row.username" size="small" /></template>
+      </el-table-column>
+      <el-table-column label="密码" min-width="110">
+        <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
+            show-password placeholder="编辑已有成员留空=保持原密码；新成员必填" /></template>
+      </el-table-column>
+      <el-table-column label="驱动类" min-width="170">
+        <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
+            placeholder="留空自动探测" /></template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row, $index }">
+          <el-button link type="primary" size="small" :loading="testingKey === `rule-${$index}`"
+            @click="testMemberConn('rule', row as RuleDbRow, $index)">测试</el-button>
+          <el-button link type="danger" size="small" @click="ruleDbs.splice($index, 1)">删</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="member-head">路由预览（按当前草稿推算示例分片值的落点，不执行 SQL；支持逗号 / 空格分隔多个值）</div>
+    <div class="route-preview">
+      <el-input v-model="routePreviewValue" size="small" style="width: 260px"
+        :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23, 2026-12-01' : '示例分片值，如 1001, 1002'" />
+      <el-button size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</el-button>
+    </div>
+    <el-table v-if="routePreviewRows.length" :data="routePreviewRows" border size="small" class="route-preview-table">
+      <el-table-column label="分片值" prop="value" min-width="120" />
+      <el-table-column label="物理表" prop="physicalTable" min-width="170" />
+      <el-table-column label="分库" min-width="110">
+        <template #default="{ row }">{{ row.dbMember || "-" }}</template>
+      </el-table-column>
+      <el-table-column label="分片下标" min-width="90">
+        <template #default="{ row }">{{ row.tableIndex ?? "-" }}</template>
+      </el-table-column>
+      <el-table-column label="说明" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.note || "-" }}</template>
+      </el-table-column>
+    </el-table>
+    <template #footer>
+      <el-button @click="ruleDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submitRule">保存并生效</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref } from "vue";
+import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
+import QueryResultTable from "../../components/QueryResultTable";
+import { useDsHubCore, type RuleDbRow } from "../../composables/useDsHubCore";
+import { useSqlConsole } from "../../composables/useSqlConsole";
+import { TIME_UNITS, errMsg, fmtTime, isConcurrencyConflict, isExplainSql } from "../../dsHubUtils";
+import { querySharding, routePreview, saveShardingRule, type DsShardingRule, type RoutePreviewResult } from "../../api/dsHubApi";
+
+defineOptions({ name: "DsHubShardingPanel" });
+
+const {
+  rules, ruleKeyword, ruleAlgorithmFilter, ruleStatusFilter, rulesFiltered, ledger, listLoading, refreshing,
+  togglingKey, saving, testingKey, ensureLedger, loadAll, doRefresh, toggleRule, removeRule, testMemberConn,
+} = useDsHubCore();
+
+// ==================== SQL 试跑控制台（分片，B2 书签随控制台持久化） ====================
+/** 分片示例 SQL：按当前逻辑表生成（走真实分片路由） */
+const shardingSample = computed(() => {
+  const rule = rules.value.find((r) => r.enabled === 1) ?? rules.value[0];
+  return rule ? `SELECT * FROM ${rule.logicTable} LIMIT 10` : "";
+});
+const sqlConsole = useSqlConsole("sharding", (sql) => querySharding(sql), shardingSample, "分片SQL试跑");
+
+// ==================== 分片规则编辑 ====================
+const ruleDialogVisible = ref(false);
+const ruleEnabled = ref(true);
+const ruleShardCount = ref(16);
+const ruleTimeLower = ref<string>("");
+const ruleTimeUpper = ref<string>("");
+const ruleForm = reactive<DsShardingRule>({
+  logicTable: "", shardingColumn: "", algorithm: "MOD", shardCount: 16,
+  timeUnit: "MONTH", timeLower: "", timeUpper: "", enabled: 1, remark: "",
+});
+const ruleFormRef = ref<FormInstance>();
+const ruleRules: FormRules = {
+  logicTable: [
+    { required: true, message: "请填写逻辑表名", trigger: "blur" },
+    { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, message: "仅限字母、数字、下划线，且以字母或下划线开头", trigger: "blur" },
+  ],
+  shardingColumn: [{ required: true, message: "请填写分片列", trigger: "blur" }],
+};
+const ruleDbs = ref<RuleDbRow[]>([]);
+
+// 路由预览（按当前草稿推算，不落库不执行 SQL）
+const routePreviewValue = ref("");
+const routePreviewing = ref(false);
+/** A7：多值预览聚合行（输入逗号/空格分隔多个分片值，逐值推算） */
+interface RoutePreviewRow extends RoutePreviewResult {
+  value: string;
+}
+const routePreviewRows = ref<RoutePreviewRow[]>([]);
+
+/**
+ * 打开规则编辑弹窗。
+ *
+ * @param row 编辑 / 克隆来源行（新建时不传）
+ * @param clone B1 克隆：复制规则与分库成员草稿、清空 id、逻辑表名加 _copy 后缀，保存即新建
+ */
+function openRuleDialog(row?: DsShardingRule, clone = false) {
+  ensureLedger().catch(() => undefined);
+  ruleForm.id = clone ? undefined : row?.id;
+  ruleForm.logicTable = clone && row ? `${row.logicTable}_copy` : row?.logicTable ?? "";
+  ruleForm.shardingColumn = row?.shardingColumn ?? "";
+  ruleForm.algorithm = row?.algorithm ?? "MOD";
+  ruleForm.timeUnit = row?.timeUnit ?? "MONTH";
+  ruleForm.remark = row?.remark ?? "";
+  ruleShardCount.value = row?.shardCount ?? 16;
+  ruleTimeLower.value = row?.timeLower ?? "";
+  ruleTimeUpper.value = row?.timeUpper ?? "";
+  ruleEnabled.value = row?.enabled !== 0;
+  ruleDbs.value = (row?.dbMemberList ?? []).map((m) => ({ ...m, sourceId: null }));
+  routePreviewValue.value = "";
+  routePreviewRows.value = [];
+  ruleDialogVisible.value = true;
+}
+
+function addRuleDb() {
+  ruleDbs.value.push({ name: "", url: "", username: "", password: "", driverClassName: "", sourceId: null });
+}
+
+function applyLedgerToDb(row: RuleDbRow, value: unknown) {
+  const ds = ledger.value.find((d) => d.id === Number(value));
+  if (!ds) return;
+  row.url = ds.jdbcUrl || ds.database || "";
+  row.username = ds.username ?? "";
+  row.driverClassName = ds.driverClassName ?? "";
+}
+
+/** 由弹窗草稿构造分片规则提交体（路由预览与保存共用） */
+function draftRule(dbs: RuleDbRow[]): DsShardingRule {
+  return {
+    ...ruleForm,
+    shardCount: ruleForm.algorithm === "MOD" ? ruleShardCount.value : undefined,
+    timeUnit: ruleForm.algorithm === "INTERVAL" ? ruleForm.timeUnit : undefined,
+    timeLower: ruleForm.algorithm === "INTERVAL" ? ruleTimeLower.value || null : undefined,
+    timeUpper: ruleForm.algorithm === "INTERVAL" ? ruleTimeUpper.value || null : undefined,
+    dbMemberList: dbs.map((m) => ({
+      name: m.name.trim(),
+      url: m.url?.trim() || null,
+      username: m.username || null,
+      password: m.password || null,
+      driverClassName: m.driverClassName || null,
+    })),
+  };
+}
+
+/** 按当前规则草稿预览路由（不执行 SQL）；A7：输入支持逗号/空格分隔多个分片值，逐值推算后聚合展示 */
+async function doRoutePreview() {
+  const values = routePreviewValue.value.split(/[\s,，]+/).map((v) => v.trim()).filter(Boolean);
+  if (!values.length) {
+    ElMessage.warning("请输入示例分片值");
+    return;
+  }
+  const dbs = ruleDbs.value.filter((m) => m.name?.trim());
+  if (!dbs.length) {
+    ElMessage.warning("请先添加分库成员");
+    return;
+  }
+  routePreviewing.value = true;
+  try {
+    const rows: RoutePreviewRow[] = [];
+    for (const value of values) {
+      const r = await routePreview({ rule: draftRule(dbs), value });
+      rows.push({ ...r, value });
+    }
+    routePreviewRows.value = rows;
+  } catch (e) {
+    routePreviewRows.value = [];
+    ElMessage.error(`路由预览失败：${errMsg(e)}`);
+  } finally {
+    routePreviewing.value = false;
+  }
+}
+
+async function submitRule() {
+  if (ruleFormRef.value && !(await ruleFormRef.value.validate().then(() => true).catch(() => false))) {
+    return;
+  }
+  const dbs = ruleDbs.value.filter((m) => m.name?.trim());
+  if (!dbs.length) {
+    ElMessage.warning("请至少添加一个分库成员");
+    return;
+  }
+  for (const m of dbs) {
+    if (!m.name.trim()) {
+      ElMessage.warning("分库名不能为空");
+      return;
+    }
+  }
+  saving.value = true;
+  try {
+    await saveShardingRule({ ...draftRule(dbs), enabled: ruleEnabled.value ? 1 : 0 });
+    ElMessage.success("分片规则已保存并即时生效");
+    ruleDialogVisible.value = false;
+    await loadAll();
+  } catch (e) {
+    if (isConcurrencyConflict(e)) {
+      // B5：配置已被他人修改——按提醒口径处理并重载列表
+      ElMessage.warning(`保存失败：${errMsg(e)}`);
+      ruleDialogVisible.value = false;
+      await loadAll();
+    } else {
+      ElMessage.error(`保存失败：${errMsg(e)}`);
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.list-filter {
+  width: 220px;
+}
+
+.list-filter--narrow {
+  width: 150px;
+}
+
+.expand-body {
+  padding: 4px 12px 8px;
+}
+
+.expand-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+
+.algo-detail {
+  margin-left: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.sql-box {
+  margin-top: 18px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-top: 12px;
+}
+
+.sql-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.sql-actions {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sql-error {
+  margin-top: 8px;
+  border: 1px solid var(--el-color-danger-light-7);
+  background: var(--el-color-danger-light-9);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+
+.sql-error-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.member-head {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.route-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+
+.route-preview-table {
+  margin-top: 4px;
+}
+
+/* SQL 试跑历史 / 书签下拉 */
+.sql-history {
+  width: 240px;
+}
+</style>

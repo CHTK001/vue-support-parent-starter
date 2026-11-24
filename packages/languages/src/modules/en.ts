@@ -1079,13 +1079,14 @@ export default {
       close: "Close",
     },
     commandPalette: {
-      tip: "Command palette (Ctrl/⌘ + K)",
+      tip: "Command palette (F2)",
       placeholder: "Search menus or type an action…",
       title: "Command palette",
-      hint: "Jump to a page or run an action. Ctrl/⌘ + K anytime",
+      hint: "Jump to a page or run an action. Press F2 anytime",
       recent: "Recent",
       actions: "Actions",
       menus: "Menus",
+      pageCommands: "On this page",
       searching: "Searching…",
       actionHint: {
         refresh: "Clear cache and reload",

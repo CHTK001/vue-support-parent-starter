@@ -750,7 +750,7 @@ const open = async (provider: any, models: any[], fallbackToManual = true) => {
   // 扩展提供；渠道管理物化出来的 chat-<渠道> 行同样按这个口径处理（不走去 /api/channels 查账号）
   const keylessProvider = isKeylessChannelProvider(provider)
 
-  // 本地推理（ONNX）无需 base_url 与 Key：模型目录由后端本地模型门面提供，
+  // 本地推理（ONNX / GGUF）无需 base_url 与 Key：模型目录由后端本地模型门面/注册表提供，
   // 不能沿用云端提供商的「必须配好地址和 Key 才允许拉取」的前置校验，否则加模型流程会被堵死
   // Web 浏览器推理与 ONNX 同为本地范畴：没有上游地址与 Key，
   // 模型目录由后端内置目录（fetchWebModelsCatalog）提供，不走 Key 前置校验
@@ -758,6 +758,9 @@ const open = async (provider: any, models: any[], fallbackToManual = true) => {
     provider?.id === 'onnx' ||
     provider?.provider_id === 'onnx' ||
     String(provider?.platform || provider?.provider || '').toLowerCase().includes('onnx') ||
+    provider?.id === 'gguf' ||
+    provider?.provider_id === 'gguf' ||
+    String(provider?.platform || provider?.provider || '').toLowerCase().includes('gguf') ||
     isWebProviderId(provider?.id) || isWebProviderId(provider?.provider_id) ||
     isWebProviderId(provider?.platform) || isWebProviderId(provider?.provider)
 

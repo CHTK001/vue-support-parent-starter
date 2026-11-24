@@ -106,7 +106,7 @@
  * `kind=action` 直接执行。空输入时给出「最近访问 + 动作」的默认面板，
  * 输入后对三类一起过滤。</p>
  *
- * <p>快捷键 Cmd/Ctrl+K 全局唤起（再按一次关闭）。</p>
+ * <p>快捷键 F2 全局唤起（再按一次关闭）。</p>
  */
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from "vue";
 import { Menu, Search } from "@element-plus/icons-vue";
@@ -125,7 +125,7 @@ import {
   clearSessionStorage,
   clearAuthCacheKeepToken,
 } from "@repo/utils";
-import { paletteSources } from "./paletteRegistry";
+import { collectPageCommands, paletteSources } from "./paletteRegistry";
 import type { PaletteSourceItem } from "./paletteRegistry";
 
 const router = useRouter();
@@ -270,6 +270,34 @@ const recentItems = computed<PaletteItem[]>(() => {
     }));
 });
 
+/**
+ * 当前页面的快捷命令 → 面板条目。
+ *
+ * <p>pages 包经 {@code definePageCommandsContribution} 注册各页面的快捷命令，
+ * 这里按当前路由过滤（站在哪个页面，F2 里先看到那个页面的快捷方式）：
+ * 空关键字时全量展示、排在面板最前；有关键字时按 title/hint/keywords 过滤后
+ * 仍排在全局菜单之前（比菜单更具体）。</p>
+ */
+function toPagePaletteItems(kw: string): PaletteItem[] {
+  const currentPath = router.currentRoute.value.path;
+  let lastConfigKey = "";
+  return collectPageCommands(currentPath, kw).map((command) => {
+    const opensGroup = command.configKey !== lastConfigKey;
+    lastConfigKey = command.configKey;
+    return {
+      id: `page:${command.configKey}:${command.id}`,
+      // 带 action 的命令选中后直接执行；否则按菜单条目跳 path
+      kind: command.action ? ("action" as const) : ("menu" as const),
+      title: command.title,
+      hint: command.hint || String(command.path ?? ""),
+      icon: command.icon || command.groupIcon,
+      path: command.path,
+      run: command.action,
+      ...(opensGroup ? { groupLabel: command.groupLabel } : {}),
+    };
+  });
+}
+
 const activeId = ref("");
 const menuInputRef = ref<InputInstance | null>(null);
 const menuListRef = ref<HTMLElement | null>(null);
@@ -359,6 +387,7 @@ function buildResults(): void {
 
   if (!kw) {
     resultList.value = [
+      ...toPagePaletteItems(""),
       ...withGroup(recentItems.value, t("header.commandPalette.recent")),
       ...withGroup(ACTIONS.value, t("header.commandPalette.actions")),
     ];
@@ -378,6 +407,7 @@ function buildResults(): void {
   const recents = recentItems.value.filter((r) => match(r.title) || match(r.hint));
 
   resultList.value = [
+    ...toPagePaletteItems(kw),
     ...withGroup(menus, t("header.commandPalette.menus")),
     ...withGroup(actions, t("header.commandPalette.actions")),
     ...withGroup(recents, t("header.commandPalette.recent")),
@@ -465,9 +495,9 @@ const invokeActive = () => {
   if (item) invoke(item);
 };
 
-/** 全局快捷键 Cmd/Ctrl+K：开/关面板 */
+/** 全局快捷键 F2：开/关面板 */
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+  if (event.key === "F2") {
     event.preventDefault();
     isShowSearch.value = !isShowSearch.value;
   }

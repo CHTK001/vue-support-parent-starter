@@ -1088,13 +1088,14 @@ export default {
       close: "关闭",
     },
     commandPalette: {
-      tip: "命令面板（Ctrl/⌘ + K）",
+      tip: "命令面板（F2）",
       placeholder: "搜索菜单，或输入动作名称…",
       title: "命令面板",
-      hint: "跳转页面、执行动作，Ctrl/⌘ + K 随时唤起",
+      hint: "跳转页面、执行动作，按 F2 随时唤起",
       recent: "最近访问",
       actions: "动作",
       menus: "菜单",
+      pageCommands: "本页快捷",
       searching: "搜索中…",
       actionHint: {
         refresh: "清缓存并重新加载",

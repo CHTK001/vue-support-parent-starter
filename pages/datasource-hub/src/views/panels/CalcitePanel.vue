@@ -1,0 +1,354 @@
+<template>
+  <div>
+    <div class="toolbar">
+      <el-button type="primary" @click="openFederationDialog()">新建联邦</el-button>
+      <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新</el-button>
+      <el-button :loading="healthChecking" @click="onHealthCheck">健康检查</el-button>
+      <el-input v-model="fedKeyword" class="list-filter" size="small" clearable placeholder="按 Schema 名 / 备注筛选" />
+    </div>
+    <el-table v-loading="listLoading" :data="fedFiltered" border size="small">
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <div class="expand-body">
+            <div class="expand-title">成员明细（{{ (row.memberList ?? []).length }} 个）</div>
+            <el-table :data="row.memberList ?? []" border size="small">
+              <el-table-column prop="schemaName" label="Schema 名" min-width="120" />
+              <el-table-column prop="url" label="JDBC URL" min-width="260" show-overflow-tooltip />
+              <el-table-column label="用户名" min-width="110">
+                <template #default="{ row: m }">{{ m.username || "-" }}</template>
+              </el-table-column>
+              <el-table-column label="驱动类" min-width="170">
+                <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="schemaName" label="Schema 名" min-width="130" />
+      <el-table-column prop="defaultSchema" label="默认 Schema" min-width="120" />
+      <el-table-column label="成员数" width="80">
+        <template #default="{ row }">{{ row.memberList?.length ?? 0 }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="80">
+        <template #default="{ row }">
+          <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `f-${row.id}`"
+            @change="(v: string | number | boolean) => toggleFederation(row as DsCalciteFederation, Boolean(v))" />
+        </template>
+      </el-table-column>
+      <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+      <el-table-column label="更新时间" width="160">
+        <template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="140" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" size="small" @click="openFederationDialog(row as DsCalciteFederation)">编辑</el-button>
+          <el-button link type="danger" size="small" @click="removeFederation(row as DsCalciteFederation)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="sql-box">
+      <div class="sql-title">联邦 SQL 试跑（仅 SELECT / WITH / SHOW / EXPLAIN，最多返回 200 行）</div>
+      <el-input v-model="sqlConsole.sql" type="textarea" :rows="3"
+        placeholder="SELECT * FROM 联邦Schema.物理表名 LIMIT 10" />
+      <div class="sql-actions">
+        <el-button type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</el-button>
+        <el-button :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</el-button>
+        <el-button :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</el-button>
+        <el-select v-model="sqlConsole.historyPick" class="sql-history" size="small" clearable
+          placeholder="试跑历史（选择回填）" @change="(v: unknown) => sqlConsole.applyHistory(v)">
+          <el-option v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
+            :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
+        </el-select>
+        <el-select v-model="sqlConsole.bookmarkPick" class="sql-history" size="small" clearable
+          placeholder="SQL 书签（选择回填）" @change="(v: unknown) => sqlConsole.applyBookmark(v)">
+          <el-option v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
+            :label="`#${i + 1} ${sqlConsole.excerpt(b.sql)}`" />
+        </el-select>
+        <el-button size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</el-button>
+        <el-button size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
+          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</el-button>
+      </div>
+      <QueryResultTable :result="sqlConsole.result" :explain="isExplainSql(sqlConsole.sql)" />
+      <div v-if="sqlConsole.error" class="sql-error">
+        <div class="sql-error-title">试跑失败</div>
+        <div>{{ sqlConsole.error }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 联邦编辑弹窗 -->
+  <el-dialog v-model="fedDialogVisible" :title="fedForm.id ? '编辑联邦' : '新建联邦'" width="1100px" append-to-body
+    destroy-on-close>
+    <el-form ref="fedFormRef" :model="fedForm" :rules="fedRules" label-width="110px" size="default">
+      <el-form-item label="Schema 名" prop="schemaName">
+        <el-input v-model="fedForm.schemaName" placeholder="联邦对外 schema 名，如 fed_core" style="width: 320px" />
+      </el-form-item>
+      <el-form-item label="默认 Schema">
+        <el-select v-model="fedForm.defaultSchema" clearable placeholder="SQL 未限定 schema 时使用" style="width: 320px">
+          <el-option v-for="m in fedMembers" :key="m.schemaName" :value="m.schemaName"
+            :label="m.schemaName || '（未命名）'" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="启用">
+        <el-switch v-model="fedEnabled" />
+      </el-form-item>
+      <el-form-item label="备注">
+        <el-input v-model="fedForm.remark" style="width: 480px" />
+      </el-form-item>
+    </el-form>
+    <div class="member-head">
+      成员库（从数据源台账选择自动带出连接参数；台账密码不回显，新成员需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
+      <el-button size="small" type="primary" link @click="addFedMember">+ 添加成员</el-button>
+    </div>
+    <el-table :data="fedMembers" border size="small">
+      <el-table-column label="Schema 名" min-width="120">
+        <template #default="{ row }"><el-input v-model="row.schemaName" size="small" placeholder="schema 名" /></template>
+      </el-table-column>
+      <el-table-column label="台账数据源" min-width="180">
+        <template #default="{ row }">
+          <el-select v-model="row.sourceId" size="small" clearable filterable placeholder="选择台账库"
+            @change="(v: unknown) => applyLedgerToFedMember(row as FedMemberRow, v)">
+            <el-option v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
+          </el-select>
+        </template>
+      </el-table-column>
+      <el-table-column label="JDBC URL" min-width="250">
+        <template #default="{ row }"><el-input v-model="row.url" size="small" placeholder="jdbc:..." /></template>
+      </el-table-column>
+      <el-table-column label="用户名" min-width="110">
+        <template #default="{ row }"><el-input v-model="row.username" size="small" /></template>
+      </el-table-column>
+      <el-table-column label="密码" min-width="110">
+        <template #default="{ row }"><el-input v-model="row.password" size="small" type="password"
+            show-password placeholder="编辑已有成员留空=保持原密码；新成员必填" /></template>
+      </el-table-column>
+      <el-table-column label="驱动类" min-width="170">
+        <template #default="{ row }"><el-input v-model="row.driverClassName" size="small"
+            placeholder="留空自动探测" /></template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row, $index }">
+          <el-button link type="primary" size="small" :loading="testingKey === `fed-${$index}`"
+            @click="testMemberConn('fed', row as FedMemberRow, $index)">测试</el-button>
+          <el-button link type="danger" size="small" @click="fedMembers.splice($index, 1)">删</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <template #footer>
+      <el-button @click="fedDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submitFederation">保存并生效</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 联邦成员健康检查弹窗 -->
+  <el-dialog v-model="healthVisible" title="联邦成员健康检查（启用配置逐成员真实建连 + SELECT 1）" width="860px" append-to-body>
+    <el-table v-loading="healthChecking" :data="healthRows" border size="small">
+      <el-table-column prop="federationSchema" label="联邦 Schema" min-width="120" />
+      <el-table-column prop="member" label="成员" min-width="110" />
+      <el-table-column label="状态" width="80">
+        <template #default="{ row }">
+          <el-tag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="时延" width="90">
+        <template #default="{ row }">{{ row.latencyMs == null ? "-" : `${row.latencyMs}ms` }}</template>
+      </el-table-column>
+      <el-table-column label="服务器" min-width="150">
+        <template #default="{ row }">{{ row.server || "-" }}{{ row.version ? ` ${row.version}` : "" }}</template>
+      </el-table-column>
+      <el-table-column label="说明" min-width="200" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.message || "-" }}</template>
+      </el-table-column>
+    </el-table>
+    <el-empty v-if="!healthChecking && !healthRows.length" description="当前无启用联邦或无成员可检查" />
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, reactive } from "vue";
+import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
+import QueryResultTable from "../../components/QueryResultTable";
+import { useDsHubCore, type FedMemberRow } from "../../composables/useDsHubCore";
+import { useSqlConsole } from "../../composables/useSqlConsole";
+import { errMsg, fmtTime, isConcurrencyConflict, isExplainSql } from "../../dsHubUtils";
+import { queryFederation, saveFederation, type DsCalciteFederation } from "../../api/dsHubApi";
+
+defineOptions({ name: "DsHubCalcitePanel" });
+
+const {
+  federations, fedKeyword, fedFiltered, ledger, listLoading, refreshing, togglingKey, saving, testingKey,
+  healthChecking, healthRows, ensureLedger, loadAll, doRefresh, doFederationHealth, toggleFederation,
+  removeFederation, testMemberConn,
+} = useDsHubCore();
+
+// ==================== SQL 试跑控制台（联邦，B2 书签随控制台持久化） ====================
+/** 联邦示例 SQL：Calcite 不支持 SHOW TABLES，改用免表 SELECT 验证联邦链路连通（有联邦即给出） */
+const calciteSample = computed(() => (federations.value.length ? "SELECT 1 AS ping" : ""));
+const sqlConsole = useSqlConsole("calcite", (sql) => queryFederation(sql), calciteSample, "联邦SQL试跑");
+
+// ==================== Calcite 联邦编辑 ====================
+const fedDialogVisible = ref(false);
+const fedEnabled = ref(true);
+const fedForm = reactive<DsCalciteFederation>({ schemaName: "", defaultSchema: "", enabled: 1, remark: "" });
+const fedFormRef = ref<FormInstance>();
+const fedRules: FormRules = {
+  schemaName: [
+    { required: true, message: "请填写联邦 Schema 名", trigger: "blur" },
+    { pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, message: "仅限字母、数字、下划线，且以字母或下划线开头", trigger: "blur" },
+  ],
+};
+const fedMembers = ref<FedMemberRow[]>([]);
+
+function openFederationDialog(row?: DsCalciteFederation) {
+  ensureLedger().catch(() => undefined);
+  fedForm.id = row?.id;
+  fedForm.schemaName = row?.schemaName ?? "";
+  fedForm.defaultSchema = row?.defaultSchema ?? "";
+  fedForm.remark = row?.remark ?? "";
+  fedEnabled.value = row?.enabled !== 0;
+  fedMembers.value = (row?.memberList ?? []).map((m) => ({ ...m, sourceId: null }));
+  fedDialogVisible.value = true;
+}
+
+function addFedMember() {
+  fedMembers.value.push({ schemaName: "", url: "", username: "", password: "", driverClassName: "", sourceId: null });
+}
+
+/** 台账行 → 联邦成员连接参数（密码后端不回传，保留手填） */
+function applyLedgerToFedMember(row: FedMemberRow, value: unknown) {
+  const ds = ledger.value.find((d) => d.id === Number(value));
+  if (!ds) return;
+  row.url = ds.jdbcUrl || ds.database || "";
+  row.username = ds.username ?? "";
+  row.driverClassName = ds.driverClassName ?? "";
+}
+
+async function submitFederation() {
+  if (fedFormRef.value && !(await fedFormRef.value.validate().then(() => true).catch(() => false))) {
+    return;
+  }
+  const members = fedMembers.value.filter((m) => m.schemaName?.trim() || m.url?.trim());
+  if (!members.length) {
+    ElMessage.warning("请至少添加一个联邦成员");
+    return;
+  }
+  for (const m of members) {
+    if (!m.schemaName?.trim() || !m.url?.trim()) {
+      ElMessage.warning("每个成员都需要 Schema 名与 JDBC URL");
+      return;
+    }
+  }
+  saving.value = true;
+  try {
+    await saveFederation({
+      ...fedForm,
+      enabled: fedEnabled.value ? 1 : 0,
+      memberList: members.map((m) => ({
+        schemaName: m.schemaName.trim(),
+        url: m.url.trim(),
+        username: m.username || null,
+        password: m.password || null,
+        driverClassName: m.driverClassName || null,
+      })),
+    });
+    ElMessage.success("联邦已保存并即时生效");
+    fedDialogVisible.value = false;
+    await loadAll();
+  } catch (e) {
+    if (isConcurrencyConflict(e)) {
+      // B5：配置已被他人修改——按提醒口径处理并重载列表
+      ElMessage.warning(`保存失败：${errMsg(e)}`);
+      fedDialogVisible.value = false;
+      await loadAll();
+    } else {
+      ElMessage.error(`保存失败：${errMsg(e)}`);
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+// ==================== 联邦成员健康检查（弹窗归属本面板，核心只管数据） ====================
+const healthVisible = ref(false);
+
+function onHealthCheck() {
+  healthVisible.value = true;
+  doFederationHealth();
+}
+</script>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.list-filter {
+  width: 220px;
+}
+
+.expand-body {
+  padding: 4px 12px 8px;
+}
+
+.expand-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 6px;
+}
+
+.sql-box {
+  margin-top: 18px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-top: 12px;
+}
+
+.sql-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.sql-actions {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sql-error {
+  margin-top: 8px;
+  border: 1px solid var(--el-color-danger-light-7);
+  background: var(--el-color-danger-light-9);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+
+.sql-error-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.member-head {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* SQL 试跑历史 / 书签下拉 */
+.sql-history {
+  width: 240px;
+}
+</style>
