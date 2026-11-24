@@ -32,11 +32,11 @@ import {
 const WEAR_KEY = "koi:ornament:wear:v1";
 /** 本地领取快照：ornamentId -> 过期时间（null = 永久） */
 const GRANT_KEY = "koi:ornament:grants:v1";
-/** 接口地址 */
-const API_LIST = "/v2/ornament/list";
-const API_MINE = "/v2/ornament/mine";
-const API_GRANTS = "/v2/ornament/grants";
-const API_ACQUIRE = "/v2/ornament/acquire";
+/** 接口地址：app.yaml url.* 可覆盖，未配置时回落内置默认（与 config 包 defaultAppConfig 一致） */
+const apiListUrl = (): string => getConfig()?.url?.ornamentList || "/v2/ornament/list";
+const apiMineUrl = (): string => getConfig()?.url?.ornamentMine || "/v2/ornament/mine";
+const apiGrantsUrl = (): string => getConfig()?.url?.ornamentGrants || "/v2/ornament/grants";
+const apiAcquireUrl = (): string => getConfig()?.url?.ornamentAcquire || "/v2/ornament/acquire";
 
 /** 开关：app.yaml other.ornament.enable（默认关闭） */
 export function isOrnamentEnabled(): boolean {
@@ -281,7 +281,7 @@ export function syncOrnaments(force = false): Promise<void> {
     try {
       const http = await api();
       const listBody = await http
-        .get(API_LIST)
+        .get(apiListUrl())
         .loading(false)
         .noToast(true)
         .then((r: any) => r.data);
@@ -296,7 +296,7 @@ export function syncOrnaments(force = false): Promise<void> {
       if (!hasToken()) return;
 
       const mineBody = await http
-        .get(API_MINE)
+        .get(apiMineUrl())
         .loading(false)
         .noToast(true)
         .then((r: any) => r.data);
@@ -311,7 +311,7 @@ export function syncOrnaments(force = false): Promise<void> {
       }
 
       const grantBody = await http
-        .get(API_GRANTS)
+        .get(apiGrantsUrl())
         .loading(false)
         .noToast(true)
         .then((r: any) => r.data);
@@ -335,7 +335,7 @@ async function pushWear(slot: OrnamentSlot, ornamentId: number | null, version: 
   try {
     const http = await api();
     const body = await http
-      .put(API_MINE)
+      .put(apiMineUrl())
       .data({ slot, ornamentId })
       .loading(false)
       .noToast(true)
@@ -434,7 +434,7 @@ export async function acquireOrnament(item: Ornament): Promise<boolean> {
   try {
     const http = await api();
     const body = await http
-      .post(API_ACQUIRE)
+      .post(apiAcquireUrl())
       .data({ ornamentId: item.id })
       .loading(false)
       .noToast(true)

@@ -192,13 +192,13 @@ const listColumns = computed<ReTableColumn[]>(() => [
     prop: "localVersions",
     label: "本地版本",
     width: 150,
-    formatter: (row) => (row as AggregatedSoftwareRow).localVersions.join(" / ") || "?",
+    formatter: (row) => asRow(row).localVersions.join(" / ") || "?",
   },
   {
     prop: "latestVersions",
     label: "最新版本",
     width: 150,
-    formatter: (row) => (row as AggregatedSoftwareRow).latestVersions.join(" / ") || "?",
+    formatter: (row) => asRow(row).latestVersions.join(" / ") || "?",
   },
   { prop: "status", label: "状态", minWidth: 180 },
   {
@@ -206,7 +206,7 @@ const listColumns = computed<ReTableColumn[]>(() => [
     label: "已下载文件",
     minWidth: 220,
     showOverflowTooltip: true,
-    formatter: (row) => (row as AggregatedSoftwareRow).files.join("；") || "-",
+    formatter: (row) => asRow(row).files.join("；") || "-",
   },
   { prop: "ops", label: "操作", width: 170, align: "right", fixed: "right" },
 ]);
@@ -218,13 +218,13 @@ const detailColumns = computed<ReTableColumn[]>(() => [
     prop: "localVersion",
     label: "本地版本",
     width: 110,
-    formatter: (row) => (row as SoftwareRecord).localVersion || "?",
+    formatter: (row) => asRecord(row).localVersion || "?",
   },
   {
     prop: "latestVersion",
     label: "最新版本",
     width: 110,
-    formatter: (row) => (row as SoftwareRecord).latestVersion || "?",
+    formatter: (row) => asRecord(row).latestVersion || "?",
   },
   { prop: "status", label: "状态", width: 170 },
   {
@@ -232,7 +232,7 @@ const detailColumns = computed<ReTableColumn[]>(() => [
     label: "已下载文件",
     minWidth: 150,
     showOverflowTooltip: true,
-    formatter: (row) => (row as SoftwareRecord).downloadedFile || (row as SoftwareRecord).packageFile || "-",
+    formatter: (row) => asRecord(row).downloadedFile || asRecord(row).packageFile || "-",
   },
   { prop: "sha256", label: "SHA-256", minWidth: 190, showOverflowTooltip: true },
 ]);

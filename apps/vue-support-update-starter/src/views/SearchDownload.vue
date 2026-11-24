@@ -184,13 +184,13 @@ const resultColumns = computed<ReTableColumn[]>(() => [
     prop: "localVersion",
     label: "本地版本",
     width: 120,
-    formatter: (row) => (row as SearchEntry).localVersion || "-",
+    formatter: (row) => asEntry(row).localVersion || "-",
   },
   {
     prop: "latestVersion",
     label: "最新版本",
     width: 120,
-    formatter: (row) => (row as SearchEntry).latestVersion || "-",
+    formatter: (row) => asEntry(row).latestVersion || "-",
   },
   { prop: "status", label: "状态", width: 180 },
   { prop: "site", label: "官网/仓库", minWidth: 200, showOverflowTooltip: true },
@@ -205,14 +205,14 @@ const versionColumns = computed<ReTableColumn[]>(() => [
     prop: "publishedAt",
     label: "发布时间",
     width: 120,
-    formatter: (row) => fmtDate((row as VersionInfo).publishedAt),
+    formatter: (row) => fmtDate(asVersion(row).publishedAt),
   },
   {
     prop: "source",
     label: "来源",
     width: 130,
     showOverflowTooltip: true,
-    formatter: (row) => (row as VersionInfo).source || "-",
+    formatter: (row) => asVersion(row).source || "-",
   },
   {
     prop: "downloadUrl",
@@ -220,7 +220,7 @@ const versionColumns = computed<ReTableColumn[]>(() => [
     minWidth: 260,
     showOverflowTooltip: true,
     className: "up-mono",
-    formatter: (row) => (row as VersionInfo).downloadUrl || "-",
+    formatter: (row) => asVersion(row).downloadUrl || "-",
   },
 ]);
 

@@ -167,13 +167,13 @@ const providerColumns = computed<ReTableColumn[]>(() => [
     label: "GitHub",
     minWidth: 150,
     showOverflowTooltip: true,
-    formatter: (row) => (row as ProviderConfig).githubRepo || "-",
+    formatter: (row) => asProvider(row).githubRepo || "-",
   },
   {
     prop: "format",
     label: "格式",
     width: 90,
-    formatter: (row) => (row as ProviderConfig).format || "-",
+    formatter: (row) => asProvider(row).format || "-",
   },
   { prop: "ops", label: "操作", width: 90, align: "right", fixed: "right" },
 ]);

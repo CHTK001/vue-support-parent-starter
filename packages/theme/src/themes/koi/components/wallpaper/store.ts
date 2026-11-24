@@ -495,7 +495,7 @@ async function pushUploadRecord(item: UploadedWallpaper): Promise<void> {
   try {
     const http = await api();
     const body = await http
-      .post(API_UPLOADS)
+      .post(apiUploadsUrl())
       .data({ url: item.url, name: item.name })
       .loading(false)
       .noToast(true)
@@ -515,7 +515,7 @@ async function pushUploadRecord(item: UploadedWallpaper): Promise<void> {
 async function removeUploadRecord(serverId: number): Promise<void> {
   try {
     const http = await api();
-    await http.delete(`${API_UPLOADS}/${serverId}`).loading(false).noToast(true);
+    await http.delete(`${apiUploadsUrl()}/${serverId}`).loading(false).noToast(true);
   } catch {
     // 静默：本地已经删了，下次同步会以服务端为准
   }

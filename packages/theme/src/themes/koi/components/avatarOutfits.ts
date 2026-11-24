@@ -9,6 +9,7 @@
  * 挂件/昵称牌走 wearOrnament → PUT /v2/ornament/mine（ornaments/store）。</p>
  */
 import { Http, getAccessToken } from "@repo/utils";
+import { getConfig } from "@repo/config";
 
 /** 一套搭配方案 */
 export interface AvatarOutfit {
@@ -26,9 +27,9 @@ export interface AvatarOutfit {
 /** localStorage 键（版本化，改结构时换 v2 自动回落为空） */
 const OUTFIT_KEY = "koi:avatar:outfits:v1";
 
-/** 服务端接口（与 SysOrnamentController 的 outfit 端点一致） */
-const API_OUTFIT = "/v2/ornament/outfit";
-const API_OUTFIT_LIST = "/v2/ornament/outfit/list";
+/** 服务端接口：app.yaml url.* 可覆盖，未配置时回落内置默认（与 SysOrnamentController 的 outfit 端点一致） */
+const apiOutfitUrl = (): string => getConfig()?.url?.ornamentOutfit || "/v2/ornament/outfit";
+const apiOutfitListUrl = (): string => getConfig()?.url?.ornamentOutfitList || "/v2/ornament/outfit/list";
 
 /** 方案数量上限：与后端 sys_user_avatar_outfit 的上限一致 */
 export const OUTFIT_LIMIT = 20;
@@ -101,7 +102,7 @@ export async function loadOutfits(): Promise<AvatarOutfit[]> {
     try {
       const http = await api();
       const body = await http
-        .get(API_OUTFIT_LIST)
+        .get(apiOutfitListUrl())
         .loading(false)
         .noToast(true)
         .then((r: any) => r.data);
@@ -131,7 +132,7 @@ export async function saveOutfit(input: {
   try {
     const http = await api();
     const body = await http
-      .put(API_OUTFIT)
+      .put(apiOutfitUrl())
       .data({
         id: input.id && /^\d+$/.test(input.id) ? Number(input.id) : undefined,
         name: input.name,
@@ -161,7 +162,7 @@ export async function deleteOutfit(id: string): Promise<AvatarOutfit[] | null> {
   try {
     const http = await api();
     const body = await http
-      .delete(`${API_OUTFIT}/${id}`)
+      .delete(`${apiOutfitUrl()}/${id}`)
       .loading(false)
       .noToast(true)
       .then((r: any) => r.data);

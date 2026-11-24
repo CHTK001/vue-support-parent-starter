@@ -414,6 +414,10 @@ export interface UrlConfig {
   ornamentGrants: string;
   /** 饰品领取接口（POST，如 /v2/ornament/acquire） */
   ornamentAcquire: string;
+  /** 我的搭配方案保存/删除接口（PUT/DELETE，如 /v2/ornament/outfit） */
+  ornamentOutfit: string;
+  /** 我的搭配方案列表接口（GET，如 /v2/ornament/outfit/list） */
+  ornamentOutfitList: string;
 }
 
 /** 环境配置 */

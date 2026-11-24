@@ -204,6 +204,8 @@ export const defaultAppConfig: AppConfig = {
     ornamentMine: "/v2/ornament/mine",
     ornamentGrants: "/v2/ornament/grants",
     ornamentAcquire: "/v2/ornament/acquire",
+    ornamentOutfit: "/v2/ornament/outfit",
+    ornamentOutfitList: "/v2/ornament/outfit/list",
   },
   env: {
     env: "dev",
