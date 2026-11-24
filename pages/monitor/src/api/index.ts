@@ -879,6 +879,7 @@ export interface BackupRestoreParams {
   verifyChecksum?: boolean;
   /** 显式确认（必须 true） */
   confirm?: boolean;
+  [key: string]: unknown;
 }
 
 /** 预检参数 */

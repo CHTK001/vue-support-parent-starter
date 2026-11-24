@@ -5460,7 +5460,7 @@ const reuseSeed = async (task: GenerateTask) => {
   }
   advSeed.value = task.seed
   canvasRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
-  toast.success(`已带入种子 ${task.seed}，改好提示词后发送`, { duration: 2500 })
+  toast.success(`已带入种子 ${task.seed}，改好提示词后发送`, 2500)
 }
 
 /* ---------- 第三轮：整套参数复用 / 常用提示词夹 / 多图对比 ---------- */
@@ -5485,7 +5485,7 @@ const reuseParams = async (task: GenerateTask) => {
   count.value = task.count ?? 1
   await nextTick()
   focusComposerInput()
-  toast.success('已按这条的参数回填，写好提示词后发送', { duration: 2200 })
+  toast.success('已按这条的参数回填，写好提示词后发送', 2200)
 }
 
 /* ---------- 常用提示词夹：本地保存好用的提示词，点按回填 ---------- */

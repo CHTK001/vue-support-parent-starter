@@ -50,7 +50,7 @@ import {
   ElTableColumn,
   ElTag,
 } from "element-plus";
-import { Delete, Download, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
+import { CopyDocument, Delete, Download, Edit, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTime from "@repo/ui/re-time";
