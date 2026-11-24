@@ -21,6 +21,20 @@
             data-testid="dbm-find-open"
             @click="openFind"
           />
+          <!-- 过滤入口：WHERE / 全表搜索 / 高级筛选整体收进抽屉（原网格上方的过滤横条已移除，
+               数据区因此多出一整行）。过滤是否生效改由这枚按钮表达 —— 激活态描边 +
+               条件计数徽标，数据被筛过这件事仍摆在明面上。 -->
+          <button
+            type="button"
+            class="dbm-filter-trigger"
+            :class="{ 'is-active': filterActive }"
+            data-testid="dbm-filter-open"
+            @click="openFilterDrawer"
+          >
+            <ReIcon name="Filter" :size="13" />
+            <span>过滤</span>
+            <span v-if="filterActive" class="dbm-filter-trigger__count" data-testid="dbm-filter-count">{{ filterConditionCount }}</span>
+          </button>
           <!-- 显示模式不再在顶栏占一排胶囊：表头 / 行显示开关都收进「表头右键」菜单
                （同一份状态源，不是两份实现）。
                顶栏只留表名与动作，数据区多出一整行高度。 -->
@@ -40,6 +54,24 @@
             icon="Delete"
             tip="清空表"
             @click="confirmTruncate(activeTabObj.tableName, activeTabObj.database)"
+          />
+          <!-- 全空列折叠提示与行选择操作：原挂在网格上方的过滤条尾部，
+               过滤条移除后上收到顶栏（语义不变：徽标可点开列显示设置恢复）。 -->
+          <span
+            v-if="autoHiddenColumns.length"
+            class="dbm-filter-badge dbm-autohide-badge"
+            :title="`已自动折叠全空列：${autoHiddenColumns.join('、')}（点击恢复）`"
+            @click="openColumnViewDialog"
+          >空列折叠 {{ autoHiddenColumns.length }}</span>
+          <span v-if="selection.length" class="dbm-sel-count">已选 {{ selection.length }} 行</span>
+          <ReButton
+            v-if="selection.length"
+            layout="square"
+            type="danger"
+            plain
+            icon="Delete"
+            :tip="`删除选中的 ${selection.length} 行`"
+            @click="deleteSelectedRows"
           />
         </div>
       </template>
@@ -449,85 +481,10 @@
         </div>
 
         <!-- 表数据视图：表名/模式/动作/分页已全部上迁到顶部工具条（要求 1），
-              网格上方不再单独占行。这里只剩折叠的过滤条 + 表格本身。 -->
+              过滤收进顶栏「过滤」按钮的抽屉；这里只剩可选的当前页查找条 + 表格本身。 -->
         <div v-if="activeTabObj && activeTabObj.type === 'table'" class="dbm-table-view">
-          <!-- 过滤条（Navicat 式 WHERE 条件 + 快捷筛选）：默认折叠，展开后才有 WHERE 输入行 -->
-          <div class="dbm-filter-bar">
-            <ReButton
-              layout="square"
-              :icon="filterBarOpen ? 'ArrowUp' : 'ArrowDown'"
-              :tip="filterBarOpen ? '收起 WHERE 过滤' : '展开 WHERE 过滤'"
-              @click="filterBarOpen = !filterBarOpen"
-            />
-            <!-- 折叠着但过滤正生效：条件被藏起来了，这里必须留个记号，否则只看到「数据变少」 -->
-            <span v-if="!filterBarOpen && filterActive" class="dbm-filter-badge">过滤中</span>
-            <template v-if="filterBarOpen">
-              <span class="dbm-filter-label">WHERE</span>
-              <!-- ReInput 根是 display:contents（无盒），width 落在根上等于没写。
-                   这里用父作用域的 wrapper 产生真盒：内部 el-input 自动铺满 wrapper。 -->
-              <span class="dbm-filter-input-wrap">
-                <ReInput
-                  v-model="filterWhere"
-
-                  class="dbm-mono dbm-filter-input"
-                  placeholder="例：status = 1 AND name LIKE 'a%'（留空不过滤）"
-                  clearable
-                  @keyup.enter="applyFilter"
-                />
-              </span>
-              <ReButton layout="square" type="primary" icon="Search" tip="应用过滤（Enter）" @click="applyFilter" />
-              <ReButton layout="square" icon="RefreshLeft" tip="清除过滤" @click="clearFilter" />
-              <ReButton
-                layout="square"
-                icon="Filter"
-                tip="高级筛选（列 + 运算符 + 值）"
-                @click="openFilterDialog"
-              />
-              <span
-                v-if="activeFilters.length"
-                class="dbm-filter-badge"
-              >{{ activeFilters.length }} 个条件</span>
-              <span class="dbm-filter-sep" />
-              <!-- 全表搜索：任意列 LIKE。与 WHERE 同一条通道（见 combinedWhere），
-                   聚焦棕条即可得「搜全表」；与高级筛选同时生效时按 AND 组合。 -->
-              <span class="dbm-filter-input-wrap dbm-search-input-wrap">
-                <ReIcon name="Search" :size="13" class="dbm-search-input__icon" />
-                <ReInput
-                  v-model="tableSearchQuery"
-                  data-testid="dbm-table-search"
-                  class="dbm-mono dbm-filter-input"
-                  placeholder="全表搜索（任意列包含，Enter）"
-                  clearable
-                  @keyup.enter="applyFilter"
-                />
-              </span>
-              <ReButton
-                layout="square"
-                type="primary"
-                icon="Search"
-                tip="全表搜索（Enter）"
-                @click="applyFilter"
-              />
-            </template>
-            <span class="dbm-spacer" />
-            <!-- 全空列默认折叠必须能看见、能点开：否则用户只会觉得「列怎么少了」 -->
-            <span
-              v-if="autoHiddenColumns.length"
-              class="dbm-filter-badge dbm-autohide-badge"
-              :title="`已自动折叠全空列：${autoHiddenColumns.join('、')}（点击恢复）`"
-              @click="openColumnViewDialog"
-            >空列折叠 {{ autoHiddenColumns.length }}</span>
-            <span v-if="selection.length" class="dbm-sel-count">已选 {{ selection.length }} 行</span>
-            <ReButton
-              v-if="selection.length"
-              layout="square"
-              type="danger"
-              plain
-              icon="Delete"
-              :tip="`删除选中的 ${selection.length} 行`"
-              @click="deleteSelectedRows"
-            />
-          </div>
+          <!-- 过滤条已移除：WHERE / 全表搜索 / 高级筛选收进顶栏「过滤」按钮的数据过滤抽屉，
+               网格上方只剩可选的当前页查找条，数据区多出一整行。 -->
           <!-- 当前页查找：只搜已加载的这一页，不改服务端过滤条件。
                Enter 下一个、Shift+Enter 上一个、Esc 关闭。 -->
           <div v-if="findOpen" class="dbm-find-bar" data-testid="dbm-find-bar">
@@ -556,6 +513,8 @@
                都需要知道目标列；而且两套引擎（vxe / element）都会走到同一个事件上。
                ReTable 自己不 preventDefault，浏览器默认菜单要在这里拦。
                单元格区域不受影响 —— ReTable 自己的 .re-ctx-menu 照旧走 context-menu-select。 -->
+          <!-- 高度：不开查找时吃满视图；开查找时让出查找条（32px 高 + 4px 下边距 + 10px gap = 46px）。
+               过滤条已移除进抽屉，网格上方只剩这一条可选的查找栏。 -->
           <ReTable
             ref="dataGridRef"
             :data="tableData.rows"
@@ -575,7 +534,7 @@
             index-fixed="left"
             stripe
             size="mini"
-            :height="findOpen ? 'calc(100% - 92px)' : 'calc(100% - 56px)'"
+            :height="findOpen ? 'calc(100% - 46px)' : '100%'"
             :context-menu="gridMenuItems"
             area-select
             :area-clip="false"
@@ -1772,72 +1731,127 @@
       </template>
     </ReDialog>
 
-    <!-- 高级筛选弹窗（Navicat 式：列 + 运算符 + 值，多条按 AND 组合） -->
-    <ReDialog v-model="filterDialogVisible" title="高级筛选" width="720px">
-      <div class="dbm-filter-list">
-        <div
-          v-for="(row, i) in filterDraft"
-          :key="i"
-          class="dbm-filter-row"
-          :data-filter-row="i"
-        >
-          <ReSelect
-            v-model="row.column"
-            placeholder="列"
-            style="width: 190px"
-            filterable
-          >
-            <ReOption
-              v-for="c in filterColumns"
-              :key="c.name"
-              :label="columnOptionLabel(c)"
-              :value="c.name"
-            />
-          </ReSelect>
-          <ReSelect
-            v-model="row.op"
-            placeholder="运算符"
-            style="width: 140px"
-          >
-            <ReOption v-for="o in DB_FILTER_OPS" :key="o" :label="o" :value="o" />
-          </ReSelect>
-          <template v-if="dbFilterTakesNoValue(row.op)">
-            <span class="dbm-filter-novalue">该运算符不需要值</span>
-          </template>
-          <template v-else>
+    <!-- 数据过滤抽屉：WHERE / 全表搜索 / 高级筛选集中一处（原网格上方的过滤横条整体搬进来，
+         过滤是否生效由顶栏「过滤」按钮上的计数徽标表达）。各条件最终按 AND 组合进同一条 where 通道。 -->
+    <ReDrawer v-model="filterDrawerOpen" title="数据过滤" :size="520" data-testid="dbm-filter-drawer">
+      <div class="dbm-filter-drawer">
+        <section class="dbm-filter-sec">
+          <div class="dbm-filter-sec__head">
+            <span class="dbm-filter-sec__title">WHERE 条件</span>
+            <span class="dbm-filter-sec__hint">留空不过滤 · Enter 立即应用</span>
+          </div>
+          <span class="dbm-filter-where">
             <ReInput
-              v-model="row.value"
-              :placeholder="dbFilterTakesMultipleValues(row.op) ? '多个值用逗号分隔' : '值'"
+              v-model="filterWhere"
               class="dbm-mono"
+              placeholder="例：status = 1 AND name LIKE 'a%'"
+              clearable
+              @keyup.enter="applyFilter"
             />
+          </span>
+        </section>
+        <section class="dbm-filter-sec">
+          <div class="dbm-filter-sec__head">
+            <span class="dbm-filter-sec__title">全表搜索</span>
+            <span class="dbm-filter-sec__hint">任意列包含关键词 · 与 WHERE 按 AND 组合</span>
+          </div>
+          <span class="dbm-filter-search">
+            <ReIcon name="Search" :size="13" class="dbm-filter-search__icon" />
             <ReInput
-              v-if="dbFilterNeedsValue2(row.op)"
-              v-model="row.value2"
-              placeholder="上界"
+              v-model="tableSearchQuery"
+              data-testid="dbm-table-search"
               class="dbm-mono"
+              placeholder="关键词（Enter 立即应用）"
+              clearable
+              @keyup.enter="applyFilter"
             />
-          </template>
+          </span>
+        </section>
+        <section class="dbm-filter-sec">
+          <div class="dbm-filter-sec__head">
+            <span class="dbm-filter-sec__title">高级筛选</span>
+            <span class="dbm-filter-sec__hint">列 + 运算符 + 值 · 多条按 AND 组合</span>
+          </div>
+          <div class="dbm-filter-list">
+            <div
+              v-for="(row, i) in filterDraft"
+              :key="i"
+              class="dbm-filter-row"
+              :data-filter-row="i"
+            >
+              <ReSelect
+                v-model="row.column"
+                placeholder="列"
+                style="width: 190px"
+                filterable
+              >
+                <ReOption
+                  v-for="c in filterColumns"
+                  :key="c.name"
+                  :label="columnOptionLabel(c)"
+                  :value="c.name"
+                />
+              </ReSelect>
+              <ReSelect
+                v-model="row.op"
+                placeholder="运算符"
+                style="width: 140px"
+              >
+                <ReOption v-for="o in DB_FILTER_OPS" :key="o" :label="o" :value="o" />
+              </ReSelect>
+              <template v-if="dbFilterTakesNoValue(row.op)">
+                <span class="dbm-filter-novalue">该运算符不需要值</span>
+              </template>
+              <template v-else>
+                <ReInput
+                  v-model="row.value"
+                  :placeholder="dbFilterTakesMultipleValues(row.op) ? '多个值用逗号分隔' : '值'"
+                  class="dbm-mono"
+                />
+                <ReInput
+                  v-if="dbFilterNeedsValue2(row.op)"
+                  v-model="row.value2"
+                  placeholder="上界"
+                  class="dbm-mono"
+                />
+              </template>
+              <ReButton
+                layout="square"
+                type="danger"
+                plain
+                icon="Delete"
+                tip="删除这一条条件"
+                @click="filterDraft.splice(i, 1)"
+              />
+            </div>
+            <ReEmpty v-if="filterDraft.length === 0" description="还没有条件，点「添加条件」开始" />
+          </div>
           <ReButton
-            layout="square"
-            type="danger"
-            plain
-            icon="Delete"
-            tip="删除这一条条件"
-            @click="filterDraft.splice(i, 1)"
-          />
-        </div>
-        <ReEmpty v-if="filterDraft.length === 0" description="还没有条件，点「添加条件」开始" />
+            icon="Plus"
+            :show-text="true"
+            @click="filterDraft.push({ column: '', op: '=', value: '', value2: '' })"
+          >添加条件</ReButton>
+        </section>
+        <section v-if="activeFilters.length" class="dbm-filter-sec">
+          <div class="dbm-filter-sec__head">
+            <span class="dbm-filter-sec__title">已生效条件</span>
+            <span class="dbm-filter-sec__hint">点 × 移除并立即重新查询</span>
+          </div>
+          <div class="dbm-filter-chips" data-testid="dbm-filter-chips">
+            <span v-for="(f, i) in activeFilters" :key="i" class="dbm-filter-chip">
+              <span class="dbm-filter-chip__text">{{ f.column }} {{ f.op }} {{ f.value }}{{ f.value2 ? ` AND ${f.value2}` : "" }}</span>
+              <ReIcon name="Close" :size="12" class="dbm-filter-chip__close" @click="removeActiveFilter(i)" />
+            </span>
+          </div>
+        </section>
       </div>
       <template #footer>
-        <ReButton
-          icon="Plus"
-          :show-text="true"
-          @click="filterDraft.push({ column: '', op: '=', value: '', value2: '' })"
-        >添加条件</ReButton>
-        <ReButton @click="filterDialogVisible = false">取消</ReButton>
-        <ReButton type="primary" @click="applyAdvancedFilter">应用筛选</ReButton>
+        <ReButton type="danger" plain icon="RefreshLeft" :show-text="true" data-testid="dbm-filter-clear" @click="clearDrawerFilters">清空条件</ReButton>
+        <span class="dbm-filter-footer-spacer" />
+        <ReButton :show-text="true" @click="filterDrawerOpen = false">关闭</ReButton>
+        <ReButton type="primary" icon="Search" :show-text="true" data-testid="dbm-filter-apply" @click="applyDrawerFilters">应用并查询</ReButton>
       </template>
-    </ReDialog>
+    </ReDrawer>
 
     <!-- 新建表弹窗：设计表网格（列 → 结构化入参），SQL 拼装在方言层，前端不拼 MySQL-only 语句 -->
     <CreateTableDialog
@@ -2342,6 +2356,7 @@ import { ElCheckbox, ElCheckboxGroup } from "element-plus";
 import { EditPen, CopyDocument, Delete, RefreshRight } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
 import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
 import ReIcon from "@repo/ui/re-icon";
@@ -3261,14 +3276,14 @@ function combinedWhere(): string | undefined {
   return parts.length > 0 ? parts.join(" AND ") : undefined;
 }
 /**
- * WHERE 过滤条是否展开。
+ * 数据过滤抽屉是否打开。
  *
- * <p>默认**折叠**：表页签一打开就是「干净的网格」，WHERE 那行只在需要时出现
- * （点条最左侧的箭头按钮展开）。真正生效的过滤条件会把 {@link filterActive}
- * 顶成 true，由下面的 watch 自动把条撑开——过滤是「改了就得看得见」的事，
- * 默认折叠不能变成「数据被过滤了却看不出为什么」。</p>
+ * <p>原先是网格上方的一条过滤横条（默认折叠、过滤中自动撑开）；
+ * 现在过滤能力整体收进顶栏「过滤」按钮后面的抽屉，网格上方不再占一整行。
+ * 「过滤是否生效」改由按钮上的条件计数徽标表达（{@link filterConditionCount}）——
+ * 数据被筛过这件事仍摆在明面上，但不自动弹开任何界面打断浏览。</p>
  */
-const filterBarOpen = ref(false);
+const filterDrawerOpen = ref(false);
 /** 当前排序（服务器端） */
 const sortState = reactive<{ prop: string; order: "ASC" | "DESC" | "" }>({ prop: "", order: "" });
 
@@ -3364,8 +3379,18 @@ function clearFilter(): void {
   applyFilter();
 }
 
+/**
+ * 抽屉底栏的「清空条件」：清完全部条件后顺手收抽屉。
+ *
+ * <p>条件清空的同时网格已在背后重查，抽屉没必要再挡着 ——
+ * 让用户直接看到干净的网格，比「清完了还要再点一次关闭」少一步。</p>
+ */
+function clearDrawerFilters(): void {
+  clearFilter();
+  filterDrawerOpen.value = false;
+}
+
 // ---------- 高级筛选（Navicat 式：列 + 运算符 + 值） ----------
-const filterDialogVisible = ref(false);
 /**
  * 已生效的结构化筛选条件。
  *
@@ -3381,9 +3406,16 @@ const activeFilters = ref<DbFilterCondition[]>([]);
  * 只要数据被过滤了，条件就必须摆在明面上。</p>
  */
 const filterActive = computed(() => filterWhere.value.trim() !== "" || tableSearchQuery.value.trim() !== "" || activeFilters.value.length > 0);
-watch(filterActive, (active) => {
-  if (active) filterBarOpen.value = true;
-});
+
+/**
+ * 生效中的过滤条件数：WHERE 一条 + 全表搜索一条 + 高级筛选 N 条。
+ *
+ * <p>顶栏「过滤」按钮上的徽标用它：0 不显示，>0 按钮进入激活态。
+ * 折叠横条时代靠「过滤中」两个字提示，现在压缩成一个数字。</p>
+ */
+const filterConditionCount = computed(
+  () => (filterWhere.value.trim() ? 1 : 0) + (tableSearchQuery.value.trim() ? 1 : 0) + activeFilters.value.length,
+);
 /** 弹窗里正在编辑的草稿（点「取消」不影响已生效的条件） */
 const filterDraft = ref<DbFilterCondition[]>([]);
 /**
@@ -3424,11 +3456,11 @@ function columnOptionLabel(c: { name: string; type?: string; remark?: string }):
   return `${c.name}${type}`;
 }
 
-/** 打开高级筛选：草稿初始化为已生效条件的副本 */
-function openFilterDialog(): void {
+/** 打开数据过滤抽屉：高级筛选草稿初始化为已生效条件的副本，列候选随开随拉 */
+function openFilterDrawer(): void {
   const tab = activeTabObj.value;
   if (!tab?.tableName) {
-    message.info("先打开一张表再用高级筛选");
+    message.info("先打开一张表再过滤");
     return;
   }
   void loadFilterColumns(tab);
@@ -3436,7 +3468,18 @@ function openFilterDialog(): void {
   if (filterDraft.value.length === 0) {
     filterDraft.value.push({ column: "", op: "=", value: "", value2: "" });
   }
-  filterDialogVisible.value = true;
+  filterDrawerOpen.value = true;
+}
+
+/**
+ * 移除一条已生效的高级筛选条件并立即按剩余条件重新查询（回到第一页）。
+ *
+ * <p>抽屉「已生效条件」区里的 × 用：条件少了一条，网格必须马上跟上，
+ * 不能等用户再点一次「应用」。</p>
+ */
+function removeActiveFilter(index: number): void {
+  activeFilters.value.splice(index, 1);
+  applyFilter();
 }
 
 /**
@@ -3445,7 +3488,7 @@ function openFilterDialog(): void {
  * <p>无列名的行按「跳过」处理而不是拼进 SQL：用户在多行编辑时留一行空是常态，
  * 直接提交会让整条筛选失败并报「列名非法」，而界面上看不出是哪一行的问题。</p>
  */
-function applyAdvancedFilter(): void {
+function applyDrawerFilters(): void {
   // 有行却一列都没选：当作「还没填完」而不是「清空全部条件」。
   // 否则用户不小心点掉列下拉再点应用，会**静默丢掉所有已生效的筛选**，
   // 表现是「我明明设了条件，怎么全表出来了」。
@@ -3473,12 +3516,13 @@ function applyAdvancedFilter(): void {
     return;
   }
   activeFilters.value = usable.map(f => ({ ...f }));
-  filterDialogVisible.value = false;
+  // 应用即收抽屉：条件已生效，网格马上会刷新，抽屉不必再挡着数据。
+  filterDrawerOpen.value = false;
   const tab = activeTabObj.value;
   if (tab) {
     tableData.page = 1;
-    // 必须落盘。这个函数**不走** applyFilter()（高级筛选是弹窗应用、
-    // WHERE 是工具条按钮，两条路径），早先只在 applyFilter 里调
+    // 必须落盘。这个函数**不走** applyFilter()（高级筛选在抽屉底栏应用、
+    // WHERE 是抽屉输入框回车，两条路径），早先只在 applyFilter 里调
     // persistTablePref()，结果「高级筛选配好的条件刷新即丢」——
     // 而 WHERE 那条却正常，现象上像是「高级筛选功能有 bug」。
     persistTablePref();
@@ -13227,16 +13271,53 @@ onBeforeUnmount(() => {
   word-break: break-all;
 }
 
-/* 过滤条（Navicat WHERE + 批量操作）：nowrap —— 展开后输入与按钮永远一行，
-   这样过滤条的展开/收起（47px 一行）不再让表格上下跳 */
-.dbm-filter-bar {
-  display: flex;
+/* 顶栏「过滤」入口：普通按钮形态，过滤生效时描边点亮 + 条件计数徽标。
+   数据被筛过这件事仍摆在明面上，但不自动弹开任何界面打断浏览。 */
+.dbm-filter-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-extra-light, var(--el-fill-color-light));
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease-out, ease),
+    border-color 0.2s var(--ease-out, ease),
+    background-color 0.2s var(--ease-out, ease);
+}
+.dbm-filter-trigger:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5, var(--el-color-primary));
+  background: var(--el-color-primary-light-9, var(--el-fill-color-light));
+}
+.dbm-filter-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dbm-filter-trigger.is-active {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9, var(--el-fill-color-light));
+}
+.dbm-filter-trigger__count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 /* 当前页查找：夹在过滤条与网格之间的一条窄栏，只占 32px */
 .dbm-find-bar {
@@ -13267,36 +13348,6 @@ onBeforeUnmount(() => {
   box-shadow: inset 0 0 0 1px var(--el-color-warning);
   border-radius: 3px;
 }
-.dbm-filter-label {
-  flex: none;
-  font-family: var(--el-font-family-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--el-color-primary);
-}
-/* ReInput 根是 display:contents（无盒），width 落在根上等于没写；
-   真盒是这个父作用域 wrapper，内部 el-input 经 :deep 铺满它。 */
-.dbm-filter-input-wrap {
-  flex: 0 1 420px;
-  min-width: 160px;
-  max-width: 46vw;
-  display: block;
-}
-.dbm-filter-input-wrap :deep(.el-input) { width: 100%; }
-/* 全表搜索输入框：视觉上比自由 WHERE 略窄，左侧放放大镜图标。
-   ReIcon 是 inline 元素，包一层内联-flex 让 icon 与输入框垂直居中。 */
-.dbm-search-input-wrap {
-  flex: 0 1 260px;
-  max-width: 32vw;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.dbm-search-input-wrap :deep(.el-input) { flex: 1 1 auto; min-width: 0; }
-.dbm-search-input__icon {
-  flex: none;
-  color: var(--el-text-color-placeholder);
-}
 /* 已生效条件数：用户得知道「现在看到的行是被筛过的」 */
 .dbm-filter-badge {
   flex: none;
@@ -13312,7 +13363,7 @@ onBeforeUnmount(() => {
 .dbm-autohide-badge { cursor: pointer; }
 .dbm-autohide-badge:hover { background: var(--el-color-primary-light-8, var(--el-fill-color)); }
 
-/* 高级筛选弹窗 */
+/* 高级筛选行编辑（数据过滤抽屉内） */
 .dbm-filter-list { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow: auto; }
 .dbm-filter-row {
   display: flex;
@@ -13326,6 +13377,84 @@ onBeforeUnmount(() => {
   width: 150px;
 }
 .dbm-sel-count { flex: none; font-size: 12px; color: var(--el-text-color-secondary); }
+
+/* 数据过滤抽屉：WHERE / 全表搜索 / 高级筛选三个条件区 + 已生效条件 chips。
+   抽屉内容经 teleport 仍带本组件 scoped 属性，以下规则可直接命中。 */
+.dbm-filter-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dbm-filter-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dbm-filter-sec__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dbm-filter-sec__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.dbm-filter-sec__hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+/* ReInput 根是 display:contents（无盒）：宽度落在外层 wrapper 上才生效 */
+.dbm-filter-where,
+.dbm-filter-search {
+  display: block;
+}
+.dbm-filter-where :deep(.el-input),
+.dbm-filter-search :deep(.el-input) { width: 100%; }
+/* 全表搜索：放大镜绝对定位在输入框内左侧，输入框让出左内边距 */
+.dbm-filter-search { position: relative; }
+.dbm-filter-search__icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--el-text-color-placeholder);
+  pointer-events: none;
+}
+.dbm-filter-search :deep(.el-input__wrapper) { padding-left: 30px; }
+/* 已生效条件 chips：可单独移除，移除即重查 */
+.dbm-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dbm-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--el-color-primary-light-7, var(--el-border-color-lighter));
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9, var(--el-fill-color-light));
+  color: var(--el-color-primary);
+  font-size: 12px;
+}
+.dbm-filter-chip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--el-font-family-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+}
+.dbm-filter-chip__close {
+  flex: none;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: background-color 0.2s var(--ease-out, ease);
+}
+.dbm-filter-chip__close:hover { background: var(--el-color-primary-light-7, var(--el-fill-color)); }
+.dbm-filter-footer-spacer { flex: 1 1 auto; }
 
 .dbm-view-icon { color: var(--metric-net, var(--el-color-info)); }
 .dbm-cell-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
