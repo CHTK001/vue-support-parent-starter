@@ -15,9 +15,15 @@
     "./*": "./src/*"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "catalog:",
+    "@pages/datasource": "workspace:*",
     "@repo/core": "workspace:*",
+    "@repo/theme": "workspace:*",
+    "@repo/utils": "workspace:*",
     "@techui/scifi": "catalog:",
     "@techui/themes": "0.1.6",
+    "echarts": "^6.1.0",
+    "element-plus": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },

@@ -15,6 +15,8 @@ import type { Component } from "vue";
 import "../builtin";
 // scifi 示例屏自注册：排在内置七屏之后，不抢默认激活屏。
 import "../scifi";
+// 自定义大屏自注册：懒加载 component 工厂，不拖 scifi 重核心进首屏。
+import "../custom";
 import { getBigScreenRegistrations } from "../registry";
 import type { BigScreenRegistration } from "../types";
 import BigScreenFrame from "./BigScreenFrame.vue";
