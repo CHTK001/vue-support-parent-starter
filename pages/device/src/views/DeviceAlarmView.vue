@@ -62,6 +62,10 @@
             :value="o.value"
           />
         </el-select>
+        <el-select v-model="filters.type" class="dal-f dal-f--type" size="small" @change="onFilterChange">
+          <el-option label="全部类型" value="" />
+          <el-option v-for="t in ALARM_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
         <div class="dal-f dal-f--range">
           <el-date-picker
             v-model="filters.range"
@@ -343,12 +347,14 @@ const filters = reactive<{
   deviceId: string
   level: string
   status: string
+  type: string
   keyword: string
   range: [string, string] | null
 }>({
   deviceId: props.deviceId || '',
   level: '',
   status: '',
+  type: '',
   keyword: '',
   range: null,
 })
@@ -426,6 +432,7 @@ const hasFilter = computed(
     Boolean(filters.deviceId) ||
     Boolean(filters.level) ||
     Boolean(filters.status) ||
+    Boolean(filters.type) ||
     Boolean(filters.keyword.trim()) ||
     Boolean(filters.range),
 )
@@ -436,6 +443,7 @@ const tableParams = computed<Record<string, unknown>>(() => {
   if (filters.deviceId) params.deviceId = filters.deviceId
   if (filters.level) params.level = filters.level
   if (filters.status) params.status = filters.status
+  if (filters.type) params.type = filters.type
   if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
   if (filters.range) {
     params.start = filters.range[0]
@@ -538,6 +546,7 @@ function resetFilters(): void {
   filters.deviceId = props.deviceId || ''
   filters.level = ''
   filters.status = ''
+  filters.type = ''
   filters.keyword = ''
   filters.range = null
   void refreshStats()
@@ -873,6 +882,7 @@ onMounted(async () => {
 .dal-f--device { width: 170px; }
 .dal-f--lv { width: 108px; }
 .dal-f--st { width: 116px; }
+.dal-f--type { width: 116px; }
 .dal-f--range { width: 320px; }
 .dal-f--kw { width: 160px; }
 
@@ -1070,7 +1080,7 @@ onMounted(async () => {
 
 @media (max-width: 900px) {
   .dal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dal-f--device, .dal-f--lv, .dal-f--st, .dal-f--kw, .dal-f--range { width: 100%; }
+  .dal-f--device, .dal-f--lv, .dal-f--st, .dal-f--type, .dal-f--kw, .dal-f--range { width: 100%; }
   .dal-detail__grid { grid-template-columns: 1fr; }
 }
 

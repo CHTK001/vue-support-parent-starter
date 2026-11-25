@@ -94,8 +94,9 @@
           <ReButton
             icon="Download"
             layout="square"
-            tip="导出当前筛选（CSV）"
+            tip="导出当前筛选（CSV，全量）"
             :disabled="!filteredRows.length"
+            :loading="exporting"
             @click="exportCsv"
           />
         </template>
@@ -234,6 +235,10 @@ const rows = ref<AccessRow[]>([])
 const loading = ref(false)
 const loadError = ref('')
 const lastQueryAt = ref('')
+/** 时间窗内的全量记录数（/series/count，不受页面侧方向/结果过滤影响） */
+const seriesTotal = ref(0)
+/** 导出进行中（全量翻页拉取） */
+const exporting = ref(false)
 
 const allDevices = ref<DeviceInfo[]>([])
 const doors = ref<DeviceDoor[]>([])
@@ -358,25 +363,28 @@ const eventTypeOptions = computed(() => {
  * 分段计数口径：先套上除「方向 / 结果」以外的筛选，
  * 这样两排分片的计数只看其它条件，不会自己把自己筛没。
  */
-const baseRows = computed(() => {
+/**
+ * 页面侧过滤谓词（事件类型 / 关键词 / 方向 / 结果），展示与导出共用一套口径。
+ *
+ * <p>设备与时间窗在时序查询参数里下推；时序引擎不支持的条件在这里过滤。</p>
+ */
+function matchFilters(r: AccessRow): boolean {
   const kw = filters.keyword.trim().toLowerCase()
-  return rows.value.filter((r) => {
-    if (filters.eventType && r.eventType !== filters.eventType) return false
-    if (!kw) return true
-    return [r.userName, r.cardNo, r.doorName, r.deviceName, r.eventType]
+  if (filters.eventType && r.eventType !== filters.eventType) return false
+  if (
+    kw &&
+    ![r.userName, r.cardNo, r.doorName, r.deviceName, r.eventType]
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(kw))
-  })
-})
+  )
+    return false
+  if (filters.direction !== 'all' && r.direction !== filters.direction) return false
+  if (filters.verdict === 'ok' && r.abnormal) return false
+  if (filters.verdict === 'bad' && !r.abnormal) return false
+  return true
+}
 
-const filteredRows = computed(() =>
-  baseRows.value.filter((r) => {
-    if (filters.direction !== 'all' && r.direction !== filters.direction) return false
-    if (filters.verdict === 'ok' && r.abnormal) return false
-    if (filters.verdict === 'bad' && !r.abnormal) return false
-    return true
-  }),
-)
+const filteredRows = computed(() => rows.value.filter(matchFilters))
 
 const okCount = computed(() => filteredRows.value.filter((r) => !r.abnormal).length)
 const badCount = computed(() => filteredRows.value.filter((r) => r.abnormal).length)
@@ -402,8 +410,8 @@ const kpis = computed(() => [
   {
     key: 'records',
     title: '记录条数',
-    value: filteredRows.value.length,
-    desc: rows.value.length === filteredRows.value.length ? rangeLabel.value : `原始 ${rows.value.length} 条`,
+    value: seriesTotal.value,
+    desc: `时间窗 ${rangeLabel.value} · count 不含方向/结果筛选`,
     icon: Tickets,
     iconColor: 'var(--el-color-info)',
   },
@@ -543,23 +551,36 @@ async function loadDoors(deviceId?: string): Promise<void> {
   }
 }
 
-/** 拉取记录：走时序存储（key=卡号或人员，value=事件类型，extra 带门点/方向/抓拍） */
+/**
+ * 拉取记录：列表走时序存储（key=卡号或人员，value=事件类型，extra 带门点/方向/抓拍），
+ * 记录条数 KPI 走 /series/count（时间窗全量计数，不受页面侧过滤影响）。
+ */
 async function query(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
     const [start, end] = effectiveRange()
-    const list = await deviceApi.queryAccessSeries({
-      deviceId: filters.deviceId || undefined,
-      start,
-      end,
-      limit: 1000,
-      order: 'desc',
-    })
+    const [list, count] = await Promise.all([
+      deviceApi.queryAccessSeries({
+        deviceId: filters.deviceId || undefined,
+        start,
+        end,
+        limit: 1000,
+        order: 'desc',
+      }),
+      deviceApi.seriesCount({
+        category: 'access',
+        deviceId: filters.deviceId || undefined,
+        start,
+        end,
+      }),
+    ])
     rows.value = (list || []).map((point) => toRow(point))
+    seriesTotal.value = Number(count ?? 0)
     lastQueryAt.value = new Date().toLocaleTimeString()
   } catch (e: unknown) {
     rows.value = []
+    seriesTotal.value = 0
     loadError.value = errText(e)
   } finally {
     loading.value = false
@@ -603,29 +624,81 @@ function csvCell(v: unknown): string {
   return `"${String(v ?? '').replace(/"/g, '""')}"`
 }
 
-function exportCsv(): void {
-  if (!filteredRows.value.length) return
-  const header = ['时间', '设备', '门/点位', '方向', '人员', '卡号', '事件', '结果', '抓拍']
-  const body = filteredRows.value.map((r) => [
-    r.time,
-    r.deviceName,
-    r.doorName,
-    r.directionLabel,
-    r.userName,
-    r.cardNo,
-    r.eventType,
-    r.abnormal ? '异常' : '正常通行',
-    r.photoUrl,
-  ])
-  const csv = [header, ...body].map((cols) => cols.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `门禁记录_${fmtLocal(new Date()).replace(/[: ]/g, '')}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success(`已导出 ${filteredRows.value.length} 条记录`)
+/** 时间 +1 秒：导出翻页的游标推进（时序接口无游标，按时间窗升序推进 start） */
+function nextSecond(t: string): string {
+  const d = new Date(t.replace(' ', 'T'))
+  d.setSeconds(d.getSeconds() + 1)
+  return fmtLocal(d)
+}
+
+/**
+ * 导出当前筛选的全量结果（CSV 带 BOM，方便 Excel 直接打开）。
+ *
+ * <p>时序接口无游标分页，按「升序 + start 推进到本轮末点之后一秒」翻页拉取
+ * （单轮 5000 条 = 后端 MAX_LIMIT；同一秒的多条记录会在同一轮内取全）。
+ * 事件类型 / 关键词 / 方向 / 结果仍按页面过滤口径（matchFilters）应用。</p>
+ */
+async function exportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    const [start, end] = effectiveRange()
+    const header = ['时间', '设备', '门/点位', '方向', '人员', '卡号', '事件', '结果', '抓拍']
+    const body: string[][] = []
+    let cursor = start
+    let truncated = false
+    let rounds = 0
+    for (;;) {
+      // 防御上限：200 轮 × 5000 条，避免异常数据导致无限翻页
+      if (++rounds > 200) {
+        truncated = true
+        break
+      }
+      const list = await deviceApi.queryAccessSeries({
+        deviceId: filters.deviceId || undefined,
+        start: cursor,
+        end,
+        limit: 5000,
+        order: 'asc',
+      })
+      if (!list?.length) break
+      for (const point of list) {
+        const r = toRow(point)
+        if (!matchFilters(r)) continue
+        body.push([
+          r.time,
+          r.deviceName,
+          r.doorName,
+          r.directionLabel,
+          r.userName,
+          r.cardNo,
+          r.eventType,
+          r.abnormal ? '异常' : '正常通行',
+          r.photoUrl,
+        ])
+      }
+      // 少于单轮上限说明整窗已取完；游标按本批末点时间 +1s 前进，避免重复
+      if (list.length < 5000) break
+      cursor = nextSecond(fmtTime(list[list.length - 1].time))
+      if (cursor >= end) break
+    }
+    if (!body.length) {
+      ElMessage.warning('当前筛选条件下没有可导出的门禁记录')
+      return
+    }
+    const csv = [header, ...body].map((cols) => cols.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `门禁记录_${fmtLocal(new Date()).replace(/[: ]/g, '')}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success(`已导出 ${body.length} 条记录${truncated ? '（数据量过大，已截断）' : ''}`)
+  } catch (e: unknown) {
+    ElMessage.error('导出失败：' + errText(e))
+  } finally {
+    exporting.value = false
+  }
 }
 
 /** 重置筛选：回到「全部门禁设备 + 今日」（设备变化由 watch 触发重查） */

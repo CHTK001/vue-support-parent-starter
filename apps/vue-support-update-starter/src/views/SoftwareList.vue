@@ -1,61 +1,50 @@
 <template>
   <div class="up-page">
-    <!-- 顶部渐变缎带：标题 + 全局操作 + 四项指标（与「已安装软件」同一指挥台风格） -->
-    <section class="up-ribbon">
-      <div class="up-ribbon-top">
-        <div class="up-ribbon-head">
-          <h2 class="up-ribbon-title">软件清单</h2>
-          <p class="up-ribbon-sub">清单 · 本地包与更新状态，同名多包聚合为一行</p>
-        </div>
-        <div class="up-ribbon-actions">
-          <el-button class="up-ghost-btn" :loading="checkSubmitting" @click="doCheck">联网检查更新</el-button>
-          <el-button class="up-solid-btn" :loading="updateSubmitting" @click="doUpdate">下载全部更新</el-button>
-          <el-button class="up-ghost-btn" :loading="initSubmitting" @click="doInit">init 目录规整</el-button>
-        </div>
+    <!-- 统计条：四项指标（替代顶部渐变缎带） -->
+    <div class="up-stat-row">
+      <div class="up-stat">
+        <span class="up-stat-value">{{ status?.softwareCount ?? '-' }}</span>
+        <span class="up-stat-label">清单软件</span>
       </div>
-
-      <div class="up-kpis">
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ status?.softwareCount ?? '-' }}</span>
-          <span class="up-kpi-label">清单软件</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ status?.installedCount ?? '-' }}</span>
-          <span class="up-kpi-label">已安装</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ updCount }}</span>
-          <span class="up-kpi-label">可更新</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ failCount }}</span>
-          <span class="up-kpi-label">检查 / 下载失败</span>
-        </div>
+      <div class="up-stat is-ok">
+        <span class="up-stat-value">{{ status?.installedCount ?? '-' }}</span>
+        <span class="up-stat-label">已安装</span>
       </div>
-    </section>
+      <div class="up-stat is-run">
+        <span class="up-stat-value">{{ updCount }}</span>
+        <span class="up-stat-label">可更新</span>
+      </div>
+      <div class="up-stat is-err">
+        <span class="up-stat-value">{{ failCount }}</span>
+        <span class="up-stat-label">检查 / 下载失败</span>
+      </div>
+    </div>
 
-    <!-- 过滤条：目录概况 + 名称过滤 + 状态消息 -->
-    <el-card shadow="never" class="up-filter-card">
-      <div class="up-filter-stack">
-        <div class="up-meta">
+    <!-- 工具栏：ReSearch（名称 / 状态）+ 页面级操作放 title-extra -->
+    <ReSearch
+      v-model="searchModel"
+      :filters="searchFilters"
+      title="清单过滤"
+      @search="applySearch"
+      @reset="applySearch"
+    >
+      <template #title-extra>
+        <el-button :loading="checkSubmitting" @click="doCheck">联网检查更新</el-button>
+        <el-button type="primary" :loading="updateSubmitting" @click="doUpdate">下载全部更新</el-button>
+        <el-button :loading="initSubmitting" @click="doInit">init 目录规整</el-button>
+      </template>
+      <template #footer>
+        <span class="up-meta">
           目录 <b>{{ status?.dir || '-' }}</b>
-          <span class="sep">·</span>清单 <b>{{ status?.manifestFile || '-' }}</b>
-          <span class="sep">·</span>HTTP SPI <b>{{ status?.httpSpi || '-' }}</b>
-        </div>
-        <div class="up-toolbar">
-          <el-input
-            v-model="swQ"
-            class="up-q"
-            placeholder="按软件名过滤（本地过滤，不发请求）"
-            clearable
-          />
-          <span class="up-msg">{{ filteredRows.length }} / {{ grouped.length }} 个软件</span>
-          <span class="up-msg" :class="msgCls">{{ swMsg }}</span>
-        </div>
-      </div>
-    </el-card>
+          · 清单 <b>{{ status?.manifestFile || '-' }}</b>
+          · HTTP SPI <b>{{ status?.httpSpi || '-' }}</b>
+          · {{ filteredRows.length }} / {{ grouped.length }} 个软件
+        </span>
+        <span class="up-msg" :class="msgCls">{{ swMsg }}</span>
+      </template>
+    </ReSearch>
 
-    <!-- 数据卡：高密度清单表（ReTable），行悬停展开「详情 / 下载最新」 -->
+    <!-- 数据卡：高密度清单表，操作列 square 按钮常显（详情 / 下载最新） -->
     <el-card shadow="never" class="up-data-card">
       <div class="up-table-wrap">
         <ReTable
@@ -63,7 +52,7 @@
           :columns="listColumns"
           :loading="loading"
           :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
           empty-text="清单为空：先 scan/check，或到「搜索」页直接按名下载。"
           :layout-table="{ fill: true }"
           table-id="update-software"
@@ -89,10 +78,22 @@
             <div v-if="asRow(row).errors.length" class="up-meta up-err">{{ asRow(row).errors.join('；') }}</div>
           </template>
           <template #col-ops="{ row }">
-            <span class="up-row-actions">
-              <el-button link type="primary" size="small" @click="showDetail(asRow(row).name)">详情</el-button>
-              <el-button link type="primary" size="small" @click="downloadLatest(asRow(row).name)">下载最新</el-button>
-            </span>
+            <div class="up-ops">
+              <ReButton
+                layout="square"
+                icon="View"
+                type="default"
+                tip="详情"
+                @click="showDetail(asRow(row).name)"
+              />
+              <ReButton
+                layout="square"
+                icon="Download"
+                type="primary"
+                tip="下载最新"
+                @click="downloadLatest(asRow(row).name)"
+              />
+            </div>
           </template>
         </ReTable>
       </div>
@@ -112,7 +113,7 @@
           :data="detailTableRows"
           :columns="detailColumns"
           :settings="{ border: true }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
           table-id="update-software-detail"
         >
           <template #col-status="{ row }">
@@ -135,17 +136,15 @@
 
 <script setup lang="ts">
 /**
- * 软件清单页
+ * 软件清单页（方案 A：统计条 + ReSearch 工具栏 + 全宽清单表）
  *
  * 对应旧静态页 tab-software：清单表格 + 联网检查 / 下载全部更新 / init 目录规整 /
  * 单软件详情 / 单软件下载最新。任务类操作提交后跳转「任务 / 定时」页查看进度。
  *
- * 视觉与「已安装软件」指挥台一致：渐变缎带承担操作与概况，指标全部来自真实接口
- * （/api/status 的 softwareCount / installedCount 与清单聚合出的状态计数），
- * 下面是过滤条与高密度清单表。软件列展示注册表解析出的系统真实图标：
- * 先经 /api/installed 的 matchedType 找到该类型的已安装项显示名，再由
- * /api/installed/icons（后端 SPI 按 DisplayIcon / InstallLocation 提取）取图标，
- * 无归属或解析失败的软件走字母占位。
+ * 指标全部来自真实接口（/api/status 的 softwareCount / installedCount 与清单聚合出的
+ * 状态计数）。软件列展示注册表解析出的系统真实图标：先经 /api/installed 的 matchedType
+ * 找到该类型的已安装项显示名，再由 /api/installed/icons（后端 SPI 按 DisplayIcon /
+ * InstallLocation 提取）取图标，无归属或解析失败的软件走字母占位。
  */
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -168,6 +167,8 @@ import { errMsg } from "@/api/http";
 import { statusDot, statusText } from "@/utils/tags";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReSearch from "@repo/ui/re-search";
+import ReButton from "@repo/ui/re-button";
 
 const router = useRouter();
 
@@ -180,8 +181,37 @@ const initSubmitting = ref(false);
 const swMsg = ref("");
 const msgCls = computed(() => (swMsg.value.startsWith("失败") || swMsg.value.includes("失败") ? "err" : swMsg.value ? "ok" : ""));
 
-/** 本地名称过滤（不发请求，仅对已加载清单收窄） */
-const swQ = ref("");
+/** 状态聚合优先级：越靠前越需要用户关注（也被过滤下拉复用，须先于 searchFilters 声明） */
+const STATUS_PRIORITY = [
+  "NEW_VERSION_AVAILABLE",
+  "DOWNLOAD_FAILED",
+  "CHECK_FAILED",
+  "NEEDS_MANUAL",
+  "UP_TO_DATE",
+  "UPDATED",
+  "INSTALLED",
+  "SKIPPED_DRY_RUN",
+];
+
+// ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
+
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+
+const searchFilters = [
+  { key: "keyword", label: "软件名", type: "input" as const, placeholder: "按软件名过滤（本地过滤，不发请求）" },
+  {
+    key: "status",
+    label: "状态",
+    type: "select" as const,
+    placeholder: "全部状态",
+    options: STATUS_PRIORITY.map((s) => ({ label: statusText(s), value: s })),
+  },
+];
+
+/** 点搜索 / 重置时的回调（过滤本身由 computed 随 modelValue 实时生效） */
+function applySearch() {
+  /* 本地过滤已实时响应 modelValue，这里保留扩展点 */
+}
 
 const detailVisible = ref(false);
 const detailName = ref("");
@@ -276,11 +306,11 @@ const listColumns = computed<ReTableColumn[]>(() => [
   {
     prop: "files",
     label: "已下载文件",
-    minWidth: 220,
+    minWidth: 200,
     showOverflowTooltip: true,
     formatter: (row) => asRow(row).files.join("；") || "-",
   },
-  { prop: "ops", label: "操作", width: 170, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
 ]);
 
 const detailTableRows = computed(() => detailRows.value as unknown as Record<string, unknown>[]);
@@ -329,18 +359,6 @@ interface AggregatedSoftwareRow {
   files: string[];
 }
 
-/** 状态聚合优先级：越靠前越需要用户关注 */
-const STATUS_PRIORITY = [
-  "NEW_VERSION_AVAILABLE",
-  "DOWNLOAD_FAILED",
-  "CHECK_FAILED",
-  "NEEDS_MANUAL",
-  "UP_TO_DATE",
-  "UPDATED",
-  "INSTALLED",
-  "SKIPPED_DRY_RUN",
-];
-
 /** 按 name 聚合：一个软件一行；多包时版本/文件并列展示，状态取最需关注的一个 */
 const grouped = computed<AggregatedSoftwareRow[]>(() => {
   const map = new Map<string, SoftwareRecord[]>();
@@ -372,11 +390,15 @@ const grouped = computed<AggregatedSoftwareRow[]>(() => {
   });
 });
 
-/** 过滤后的行（关键字对软件名做包含匹配） */
+/** 过滤后的行（关键字对软件名包含匹配 + 状态精确匹配） */
 const filteredRows = computed(() => {
-  const q = swQ.value.trim().toLowerCase();
-  if (!q) return grouped.value;
-  return grouped.value.filter((r) => r.name.toLowerCase().includes(q));
+  const q = String(searchModel.value.keyword || "").trim().toLowerCase();
+  const st = String(searchModel.value.status || "");
+  return grouped.value.filter((r) => {
+    if (st && r.status !== st) return false;
+    if (q && !r.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
 });
 
 /** 可更新 / 失败行数（真实数据聚合，不编造） */
@@ -500,15 +522,3 @@ async function downloadLatest(name: string) {
 
 onMounted(loadAll);
 </script>
-
-<style scoped>
-.up-q {
-  width: 320px;
-}
-
-@media (max-width: 640px) {
-  .up-q {
-    width: 100%;
-  }
-}
-</style>

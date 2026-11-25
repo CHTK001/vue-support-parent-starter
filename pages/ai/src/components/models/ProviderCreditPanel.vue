@@ -1231,26 +1231,39 @@ const saveAlertSettings = async () => {
   }
 }
 
-/** 查询方式的中文名（auto 时后端会回落，页面只显示「自动识别」） */
+/**
+ * 查询方式的中文名（auto 时后端会回落，页面只显示「自动识别」）。
+ * 与后端 ApiProviderController#creditKindLabel 同一口径：后端新增实现时这里同步补，
+ * 未登记的标识由 kindLabel 兜底原样展示，不再静默隐藏。
+ */
 const KIND_LABELS: Record<string, string> = {
   auto: '自动识别',
+  custom: '自定义',
   billing: 'OpenAI 兼容计费',
   openai: 'OpenAI 官方',
   host: '厂商官方',
   expression: '自定义口径',
+  deepseek: 'DeepSeek 门户余额',
   shusheng: '书生·端砚',
   modelscope: '魔搭限流配额',
   zai: 'z.ai 官方',
   openrouter: 'OpenRouter 官方',
-  opencode: 'OpenCode 官方',
+  opencode: 'OpenCode 官方用量',
   'opencode-console': 'OpenCode 控制台余额',
   ppio: 'PPIO 派欧云官方',
   anthropic: 'Anthropic 控制台余额',
   xai: 'xAI 管理接口余额',
   sub2api: 'sub2api 订阅',
   'new-api': 'new-api 站点额度',
+  'volc-plan': '火山方舟订阅聚合',
+  agnes: 'Agnes 官方',
+  sensenova: 'SenseNova 官方',
+  'minimax-platform': 'MiniMax 平台余额',
+  moss: 'Moss 门户余额',
+  qianfan: '百度千帆控制台余额',
   '100milionseek': '100milionseek 每日配额',
   tokenrhythm: '基元律动余额',
+  'account-login': '账号密码登录',
 }
 
 /** 读数来源的短标签（卡片右上角） */
@@ -1276,7 +1289,10 @@ const SOURCE_LABELS: Record<string, string> = {
   tokenrhythm: '基元律动',
 }
 
-const kindLabel = computed(() => KIND_LABELS[String(meta.value.kind || '')] || '')
+const kindLabel = computed(() => {
+  const k = String(meta.value.kind || '')
+  return KIND_LABELS[k] || k
+})
 const pinned = computed(() => rows.value.length > 1)/** 全部 Key 都没查到数：此时把「已尝试链路」显示出来，方便判断该换哪条口径 */
 const anyOk = computed(() => rows.value.some((row) => row.ok))
 /** 账密登录（extra.credit_kind = account-login）：余额令牌来自「登录」按钮，不手填 */

@@ -471,8 +471,14 @@ export const deviceApi = {
   updateBarrier: (id: string, gate: Record<string, any>) =>
     http.put(`/barrier/${id}`).data(gate).then(unwrap),
   deleteBarrier: (id: string) => http.delete(`/barrier/${id}`).then(unwrap),
+  /** 过车记录分页（后端 PageResult：records/total；参数名 page/size） */
   pageVehiclePasses: (params: Record<string, unknown>) =>
-    http.get("/barrier/pass/page").query(params).then(unwrap),
+    http.get("/barrier/pass/page").query(params).then(unwrap) as Promise<{
+      records?: Array<Record<string, unknown>>
+      total?: number
+      pageNo?: number
+      pageSize?: number
+    }>,
   recordVehiclePass: (pass: Record<string, any>) =>
     http.post("/barrier/pass").data(pass).then(unwrap),
   /** 从平台拉取过车记录并落库（按设备会话 + 时间窗），返回新增条数 */

@@ -1,53 +1,43 @@
 <template>
   <div class="up-page">
-    <!-- 顶部渐变缎带：标题 + 清空操作 + 四项检索指标 -->
-    <section class="up-ribbon">
-      <div class="up-ribbon-top">
-        <div class="up-ribbon-head">
-          <h2 class="up-ribbon-title">搜索 / 下载</h2>
-          <p class="up-ribbon-sub">按名称检索软件源，查看版本目录并下载指定版本</p>
-        </div>
-        <div class="up-ribbon-actions">
-          <el-button class="up-ghost-btn" @click="clearResults">清空结果</el-button>
-        </div>
+    <!-- 统计条：四项检索指标（替代顶部渐变缎带） -->
+    <div class="up-stat-row">
+      <div class="up-stat">
+        <span class="up-stat-value">{{ results.length }}</span>
+        <span class="up-stat-label">命中结果</span>
       </div>
-
-      <div class="up-kpis">
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ results.length }}</span>
-          <span class="up-kpi-label">命中结果</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ updCount }}</span>
-          <span class="up-kpi-label">有新版本</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ latestCount }}</span>
-          <span class="up-kpi-label">已是最新</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ localCount }}</span>
-          <span class="up-kpi-label">本地已有版本</span>
-        </div>
+      <div class="up-stat is-run">
+        <span class="up-stat-value">{{ updCount }}</span>
+        <span class="up-stat-label">有新版本</span>
       </div>
-    </section>
+      <div class="up-stat is-ok">
+        <span class="up-stat-value">{{ latestCount }}</span>
+        <span class="up-stat-label">已是最新</span>
+      </div>
+      <div class="up-stat">
+        <span class="up-stat-value">{{ localCount }}</span>
+        <span class="up-stat-label">本地已有版本</span>
+      </div>
+    </div>
 
-    <!-- 过滤条：检索模式 + 关键字 + 状态消息 -->
-    <el-card shadow="never" class="up-filter-card">
-      <div class="up-toolbar">
-        <el-input
-          v-model="pattern"
-          class="up-q"
-          placeholder="如：7z* / node / *zip* / bandizip（支持通配符 * ?）"
-          clearable
-          @keydown.enter="doSearch"
-        />
-        <el-button type="primary" :loading="searching" @click="doSearch">搜索</el-button>
+    <!-- 工具栏：ReSearch（检索关键字，回车 / 搜索键触发）+ 清空结果放 title-extra -->
+    <ReSearch
+      v-model="searchModel"
+      :filters="searchFilters"
+      title="软件检索"
+      @search="doSearch"
+      @reset="clearResults"
+    >
+      <template #title-extra>
+        <el-button @click="clearResults">清空结果</el-button>
+      </template>
+      <template #footer>
+        <span class="up-meta">检索走 GET /api/search（通配符 * ?），下载统一走 POST /api/download</span>
         <span class="up-msg" :class="searchCls">{{ searchMsg }}</span>
-      </div>
-    </el-card>
+      </template>
+    </ReSearch>
 
-    <!-- 数据卡：检索结果（ReTable），行悬停展开「版本目录 / 下载最新」 -->
+    <!-- 数据卡：检索结果，操作列 square 按钮常显（版本目录 / 下载最新） -->
     <el-card shadow="never" class="up-data-card">
       <div class="up-table-wrap">
         <ReTable
@@ -55,7 +45,7 @@
           :columns="resultColumns"
           :loading="searching"
           :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
           empty-text="未命中。可先到「提供商配置」页添加配置，或直接下载（自动联网解析）。"
           :layout-table="{ fill: true }"
           table-id="update-search"
@@ -74,16 +64,23 @@
             <span v-else>-</span>
           </template>
           <template #col-ops="{ row }">
-            <span class="up-row-actions">
-              <el-button link type="primary" size="small" @click="showVersions(asEntry(row).name)">版本目录</el-button>
-              <el-button
-                link
+            <div class="up-ops">
+              <ReButton
+                layout="square"
+                icon="View"
+                type="default"
+                tip="版本目录"
+                @click="showVersions(asEntry(row).name)"
+              />
+              <ReButton
+                layout="square"
+                icon="Download"
                 type="primary"
-                size="small"
+                tip="下载最新"
                 :loading="downloadingName === asEntry(row).name"
                 @click="downloadLatest(asEntry(row).name)"
-              >下载最新</el-button>
-            </span>
+              />
+            </div>
           </template>
         </ReTable>
       </div>
@@ -107,7 +104,7 @@
         :columns="versionColumns"
         :loading="verLoading"
         :settings="{ border: true, highlightCurrentRow: true }"
-        :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
         empty-text="未取到版本列表"
         :max-height="380"
         table-id="update-versions"
@@ -130,9 +127,9 @@
 
 <script setup lang="ts">
 /**
- * 搜索 / 下载 / 版本页
+ * 搜索 / 下载 / 版本页（方案 A：统计条 + ReSearch 工具栏 + 全宽结果表）
  *
- * 对应旧静态页 tab-search：按名称检索（通配符）、版本目录弹窗（radio 选版本 →
+ * 对应旧静态页 tab-search：按名称检索（通配符）、版本目录弹窗（点击行选版本 →
  * 下载 / 演练）、单软件直接下载最新。检索走 GET /api/search，版本走 GET /api/versions，
  * 下载统一走 POST /api/download（dryRun=true 为演练）。
  *
@@ -154,12 +151,26 @@ import { errMsg } from "@/api/http";
 import { statusDot, statusText, fmtDate } from "@/utils/tags";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReSearch from "@repo/ui/re-search";
+import ReButton from "@repo/ui/re-button";
 
-const pattern = ref("");
 const results = ref<SearchEntry[]>([]);
 const searching = ref(false);
 const searchMsg = ref("");
 const searchCls = computed(() => (searchMsg.value.includes("失败") ? "err" : searchMsg.value ? "ok" : ""));
+
+// ---------- ReSearch 检索（关键字即 pattern，回车 / 搜索键触发 doSearch） ----------
+
+const searchModel = ref<Record<string, unknown>>({ keyword: "" });
+
+const searchFilters = [
+  {
+    key: "keyword",
+    label: "软件名",
+    type: "input" as const,
+    placeholder: "如：7z* / node / *zip* / bandizip（支持通配符 * ?）",
+  },
+];
 
 const verVisible = ref(false);
 const verLoading = ref(false);
@@ -194,7 +205,7 @@ const resultColumns = computed<ReTableColumn[]>(() => [
   },
   { prop: "status", label: "状态", width: 180 },
   { prop: "site", label: "官网/仓库", minWidth: 200, showOverflowTooltip: true },
-  { prop: "ops", label: "操作", width: 180, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
 ]);
 
 const versionRows = computed(() => versions.value as unknown as Record<string, unknown>[]);
@@ -253,14 +264,14 @@ function siteOf(row: SearchEntry): string {
 
 /** 清空检索结果与关键字（仅本地状态，不发请求） */
 function clearResults() {
-  pattern.value = "";
+  searchModel.value.keyword = "";
   results.value = [];
   searchMsg.value = "";
 }
 
-/** 按名称检索 */
+/** 按名称检索（ReSearch @search 触发；关键字为空时不发请求） */
 async function doSearch() {
-  const p = pattern.value.trim();
+  const p = String(searchModel.value.keyword || "").trim();
   if (!p) return;
   searching.value = true;
   searchMsg.value = "检索中…";
@@ -342,15 +353,3 @@ async function downloadLatest(name: string) {
   }
 }
 </script>
-
-<style scoped>
-.up-q {
-  width: 380px;
-}
-
-@media (max-width: 640px) {
-  .up-q {
-    width: 100%;
-  }
-}
-</style>

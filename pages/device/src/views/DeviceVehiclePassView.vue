@@ -16,10 +16,13 @@
 
     <!-- 过车记录：筛选走 ReTable 自带 ReSearch，标题色条与口径信息都放进搜索条 -->
     <section class="dvp-panel dvp-panel--fill">
-      <ReErrorBar v-if="loadError" :message="loadError" retry-text="重试" @retry="loadPasses" />
+      <ReErrorBar v-if="loadError" :message="loadError" retry-text="重试" @retry="reloadPasses" />
 
+      <!-- 后端分页：loader 供数，筛选经 tableParams 下推 /barrier/pass/page -->
       <ReTable
-        :data="rows"
+        ref="tableRef"
+        :loader="loadPage"
+        :params="tableParams"
         :columns="columns"
         :search="searchConfig"
         v-model:search-model="searchModel"
@@ -35,8 +38,6 @@
         :toolbar="false"
         :layout-table="{ fill: 'auto' }"
         style="width: 100%"
-        @search="loadPasses"
-        @search-reset="onSearchReset"
       >
         <!-- 「搜索」左侧色条（原来的面板标题条） -->
         <template #search-title-prefix>
@@ -45,8 +46,8 @@
         <!-- 搜索条右侧：页面标题 + 条数 + 导出 / 登记 / 拉取 -->
         <template #search-title-extra>
           <span class="rec-title">过车记录</span>
-          <span class="rec-meta">{{ rows.length }} 条</span>
-          <ReButton icon="Download" size="small" :show-text="true" :disabled="!rows.length" @click="exportCsv">导出 CSV</ReButton>
+          <span class="rec-meta">{{ total }} 条</span>
+          <ReButton icon="Download" size="small" :show-text="true" :disabled="!total" :loading="exporting" @click="exportCsv">导出 CSV</ReButton>
           <ReButton icon="Plus" size="small" :show-text="true" @click="openRecordDialog">登记过车</ReButton>
           <ReButton icon="Refresh" size="small" :show-text="true" @click="openPullDialog">从设备拉取</ReButton>
         </template>
@@ -141,9 +142,10 @@
 /**
  * 过车记录页。
  *
- * <p>记录读时序存储（key=车牌号，value=进出方向，extra 带车闸/车型/抓拍），
- * 与门禁记录、传感器记录共用同一套时序契约；换引擎后页面接口不变。
- * 筛选与查询按钮由 ReTable 自带的 ReSearch 提供，页面不再手写筛选栏。</p>
+ * <p>记录读车闸过车表（device_vehicle_pass，后端 /barrier/pass/page 分页），
+ * 筛选（设备 / 车牌 / 车闸 / 方向 / 时间）全部下推后端；人工补录与设备拉取
+ * 仍走 /barrier/pass、/barrier/pass/pull。筛选与查询按钮由 ReTable 自带的
+ * ReSearch 提供，页面不再手写筛选栏。</p>
  *
  * @author CH
  * @since 4.0.0.52
@@ -156,18 +158,41 @@ import ReButton from '@repo/ui/re-button'
 import ReErrorBar from '@repo/ui/re-error-bar'
 import ReStatCard from '@repo/ui/re-stat-card'
 import ReTable from '@repo/ui/re-table'
-import type { ReTableColumn, ReTableSearchConfig } from '@repo/ui/re-table'
+import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from '@repo/ui/re-table'
 
 import { deviceApi } from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
 import ReVehicleArchive from '../components/ReVehicleArchive.vue'
-import type { DeviceIndexItem, DeviceSeriesPoint } from '../types/device'
+import type { DeviceIndexItem } from '../types/device'
 
 const loading = ref(false)
 const loadError = ref('')
 const lastQueryAt = ref('')
 const rows = ref<VehicleRow[]>([])
+const total = ref(0)
+const exporting = ref(false)
 const devices = ref<DeviceIndexItem[]>([])
+
+/** ReTable 实例：写入 / 导出后回读当前查询 */
+const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
+
+/** 交给 ReTable 的查询参数（page/size 由组件按分页注入；时间转 ISO 供后端 @DateTimeFormat 解析） */
+const tableParams = computed<Record<string, unknown>>(() => {
+  const params: Record<string, unknown> = {}
+  const { deviceId, plateNo, gateId, direction, range } = filters.value
+  if (deviceId) params.deviceId = deviceId
+  if (plateNo) params.plateNo = plateNo
+  if (gateId) params.gateId = gateId
+  if (direction) params.direction = direction
+  if (range?.[0]) params.start = dayStart(range[0]).replace(' ', 'T')
+  if (range?.[1]) params.end = dayEnd(range[1]).replace(' ', 'T')
+  return params
+})
+
+/** 重读当前查询（条件不变，保持当前页） */
+function reloadPasses(): void {
+  tableRef.value?.reload()
+}
 
 /** ReSearch 的筛选值（键与 filters 一致） */
 const searchModel = ref<Record<string, unknown>>({
@@ -216,7 +241,7 @@ const deviceOptions = computed(() =>
   })),
 )
 
-/** 内置搜索区：设备 / 时间走时序查询，车牌 / 车闸 / 方向在页面侧过滤 */
+/** 内置搜索区：设备 / 车牌 / 车闸 / 方向 / 时间全部下推后端分页查询 */
 const searchConfig = computed<ReTableSearchConfig>(() => ({
   title: '筛选',
   filters: [
@@ -252,7 +277,7 @@ const deviceName = (id?: string) =>
 const rangeLabel = computed(() => {
   const r = filters.value.range
   if (r && r[0] && r[1]) return `${r[0].slice(5)} ~ ${r[1].slice(5)}`
-  return '最近 1000 条'
+  return '不限时间'
 })
 
 const inCount = computed(() => rows.value.filter((r) => r.direction === 'in').length)
@@ -263,7 +288,7 @@ const kpis = computed(() => [
   {
     key: 'total',
     title: '过车记录',
-    value: rows.value.length,
+    value: total.value,
     desc: lastQueryAt.value ? `查询于 ${lastQueryAt.value}` : '尚未查询',
     icon: Van,
     iconColor: 'var(--el-color-primary)',
@@ -272,7 +297,7 @@ const kpis = computed(() => [
     key: 'in',
     title: '入场',
     value: inCount.value,
-    desc: '方向 = in',
+    desc: '当前页 · 方向 = in',
     icon: Van,
     iconColor: 'var(--el-color-success)',
   },
@@ -280,7 +305,7 @@ const kpis = computed(() => [
     key: 'out',
     title: '出场',
     value: outCount.value,
-    desc: '方向 = out',
+    desc: '当前页 · 方向 = out',
     icon: Van,
     iconColor: 'var(--el-color-warning)',
   },
@@ -288,7 +313,7 @@ const kpis = computed(() => [
     key: 'gate',
     title: '涉及车闸',
     value: gateCount.value,
-    desc: '去重后的车闸数',
+    desc: '当前页去重车闸数',
     icon: Coin,
     iconColor: 'var(--el-color-info)',
   },
@@ -303,20 +328,26 @@ function dayEnd(value: string): string {
   return value.length === 10 ? `${value} 23:59:59` : value
 }
 
-/** 时序点 → 表格行 */
-function toRow(point: DeviceSeriesPoint): VehicleRow {
-  const extra = point.extra || {}
-  const time = String(point.time ?? '').replace('T', ' ').slice(0, 19)
-  const gate = String(extra.gateId ?? point.channel ?? '')
+/** 后端时间统一成 'yyyy-MM-dd HH:mm:ss'（ISO / 空格分隔都兼容） */
+function fmtTime(v: unknown): string {
+  const s = String(v ?? '').replace('T', ' ')
+  return s.length > 19 ? s.slice(0, 19) : s
+}
+
+/** 过车记录实体（/barrier/pass/page 行）→ 表格行 */
+function toRow(item: Record<string, unknown>): VehicleRow {
+  const time = fmtTime(item.deviceVehiclePassTime)
+  const deviceId = String(item.deviceVehiclePassDeviceId ?? '')
+  const gate = String(item.deviceVehiclePassGateId ?? '')
   return {
-    rid: `${point.deviceId}-${time}-${gate}-${point.key}`,
-    plateNo: point.name || point.key,
-    deviceId: point.deviceId,
+    rid: String(item.deviceVehiclePassId ?? `${deviceId}-${time}-${gate}-${item.deviceVehiclePassPlateNo ?? ''}`),
+    plateNo: String(item.deviceVehiclePassPlateNo ?? ''),
+    deviceId,
     gateId: gate,
-    direction: String(point.value ?? ''),
+    direction: String(item.deviceVehiclePassDirection ?? ''),
     time,
-    vehicleType: String(extra.vehicleType ?? ''),
-    photoUrl: String(extra.photoUrl ?? ''),
+    vehicleType: String(item.deviceVehiclePassVehicleType ?? ''),
+    photoUrl: String(item.deviceVehiclePassPhotoUrl ?? ''),
   }
 }
 
@@ -329,38 +360,28 @@ async function loadDevices(): Promise<void> {
   }
 }
 
-async function loadPasses(): Promise<void> {
+/**
+ * ReTable 远程 loader：分页拉取过车记录（后端 /barrier/pass/page，参数名 page/size）。
+ * 筛选条件全部经 tableParams 下推（含车牌模糊匹配），页面不再做客户端过滤。
+ */
+async function loadPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
   loading.value = true
   loadError.value = ''
   try {
-    const { deviceId, plateNo, gateId, direction, range } = filters.value
-    const points = await deviceApi.queryVehicleSeries({
-      deviceId: deviceId || undefined,
-      start: range?.[0] ? dayStart(range[0]) : undefined,
-      end: range?.[1] ? dayEnd(range[1]) : undefined,
-      limit: 1000,
-      order: 'desc',
-    })
-    let list = (points || []).map(toRow)
-    // 车牌 / 车闸 / 方向是时序口径之外的筛选：时序引擎只按分类+设备+键+时间取，
-    // 这三个条件在页面侧过滤，避免为了一个下拉框给引擎加一堆参数。
-    if (plateNo) list = list.filter((row) => row.plateNo.includes(plateNo))
-    if (gateId) list = list.filter((row) => row.gateId === gateId)
-    if (direction) list = list.filter((row) => row.direction === direction)
-    rows.value = list
+    const res = await deviceApi.pageVehiclePasses({ ...tableParams.value, page, size: pageSize })
+    const list = res.records ?? []
+    rows.value = list.map(toRow)
+    total.value = res.total ?? rows.value.length
     lastQueryAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    return { total: total.value, records: rows.value as unknown as Array<Record<string, unknown>> }
   } catch (e: unknown) {
     rows.value = []
+    total.value = 0
     loadError.value = errText(e)
+    return { total: 0, records: [] }
   } finally {
     loading.value = false
   }
-}
-
-/** 重置筛选：回到「全部设备 / 最近 1000 条」 */
-function onSearchReset(): void {
-  searchModel.value = { deviceId: '', plateNo: '', gateId: '', direction: '', range: null }
-  void loadPasses()
 }
 
 /** 错误文本：优先业务原因，其次 HTTP 状态，最后原始消息 */
@@ -405,7 +426,7 @@ async function confirmPull(): Promise<void> {
     const count = await deviceApi.pullVehiclePasses(pullDeviceId.value, pullRange.value[0], pullRange.value[1])
     ElMessage.success(`拉取完成：新增 ${Number(count ?? 0)} 条过车记录`)
     pullVisible.value = false
-    void loadPasses()
+    reloadPasses()
   } catch (e: unknown) {
     ElMessage.error('拉取失败：' + errText(e))
   } finally {
@@ -420,31 +441,54 @@ function csvCell(v: unknown): string {
   return `"${String(v ?? '').replace(/"/g, '""')}"`
 }
 
-/** 导出当前筛选结果（CSV 带 BOM，方便 Excel 直接打开） */
-function exportCsv(): void {
-  if (!rows.value.length) {
+/** 导出当前筛选的全量结果（CSV 带 BOM，方便 Excel 直接打开）；翻页拉取，不受前端分页限制 */
+async function exportCsv(): Promise<void> {
+  if (!total.value) {
     ElMessage.warning('当前没有可导出的过车记录')
     return
   }
-  const header = ['过车时间', '车牌号', '设备', '车闸 ID', '方向', '车辆类型', '抓拍']
-  const body = rows.value.map((r) => [
-    r.time,
-    r.plateNo,
-    deviceName(r.deviceId),
-    r.gateId,
-    directionText(r.direction),
-    r.vehicleType,
-    r.photoUrl,
-  ])
-  const csv = [header, ...body].map((cols) => cols.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `过车记录_${fmtDateTime(new Date()).replace(/[-: ]/g, '')}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success(`已导出 ${rows.value.length} 条记录`)
+  exporting.value = true
+  try {
+    const header = ['过车时间', '车牌号', '设备', '车闸 ID', '方向', '车辆类型', '抓拍']
+    const size = 500
+    const body: string[][] = []
+    let page = 1
+    let exported = 0
+    for (;;) {
+      const res = await deviceApi.pageVehiclePasses({ ...tableParams.value, page, size })
+      const list = res.records ?? []
+      if (!list.length) break
+      for (const item of list) {
+        const r = toRow(item)
+        body.push([
+          r.time,
+          r.plateNo,
+          deviceName(r.deviceId),
+          r.gateId,
+          directionText(r.direction),
+          r.vehicleType,
+          r.photoUrl,
+        ])
+      }
+      exported += list.length
+      // 少于整页说明已到末页；page 上限是防御，避免异常 total 导致死循环
+      if (list.length < size || page >= 1000) break
+      page += 1
+    }
+    const csv = [header, ...body].map((cols) => cols.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `过车记录_${fmtDateTime(new Date()).replace(/[-: ]/g, '')}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success(`已导出 ${exported} 条记录`)
+  } catch (e: unknown) {
+    ElMessage.error('导出失败：' + errText(e))
+  } finally {
+    exporting.value = false
+  }
 }
 
 /* ==================== 登记过车（人工补录） ==================== */
@@ -485,7 +529,7 @@ async function confirmRecord(): Promise<void> {
     })
     ElMessage.success('过车记录已登记')
     recordVisible.value = false
-    void loadPasses()
+    reloadPasses()
   } catch (e: unknown) {
     ElMessage.error('登记失败：' + errText(e))
   } finally {
@@ -495,7 +539,6 @@ async function confirmRecord(): Promise<void> {
 
 onMounted(() => {
   void loadDevices()
-  void loadPasses()
 })
 </script>
 

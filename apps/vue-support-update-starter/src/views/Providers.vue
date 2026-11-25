@@ -1,46 +1,114 @@
 <template>
   <div class="up-page">
-    <!-- 顶部渐变缎带：标题 + 保存操作 + 四项配置指标 -->
-    <section class="up-ribbon">
-      <div class="up-ribbon-top">
-        <div class="up-ribbon-head">
-          <h2 class="up-ribbon-title">提供商配置</h2>
-          <p class="up-ribbon-sub">内置 + 用户 + 目录级合并，同名字段逐级覆盖</p>
+    <!-- 统计条：四项配置指标（替代顶部渐变缎带） -->
+    <div class="up-stat-row">
+      <div class="up-stat">
+        <span class="up-stat-value">{{ providers.length }}</span>
+        <span class="up-stat-label">全部配置</span>
+      </div>
+      <div class="up-stat">
+        <span class="up-stat-value">{{ builtinCount }}</span>
+        <span class="up-stat-label">内置</span>
+      </div>
+      <div class="up-stat is-ok">
+        <span class="up-stat-value">{{ userCount }}</span>
+        <span class="up-stat-label">用户</span>
+      </div>
+      <div class="up-stat is-run">
+        <span class="up-stat-value">{{ githubCount }}</span>
+        <span class="up-stat-label">含 GitHub 仓库</span>
+      </div>
+    </div>
+
+    <!-- 模板目录：按生态分组，点击模板预填表单并打开抽屉 -->
+    <el-card shadow="never" class="up-data-card up-tpl-card">
+      <template #header>
+        <div class="up-tpl-head">
+          <span class="up-card-title">提供商模板目录</span>
+          <span class="up-sub">点击模板一键预填；{version} / {owner} / {repo} 等占位符由后端在下载时替换，其余路径段按实际仓库改写</span>
         </div>
-        <div class="up-ribbon-actions">
-          <el-button class="up-ghost-btn" @click="resetForm">重置表单</el-button>
-          <el-button class="up-solid-btn" :loading="saving" @click="saveProvider">保存（新增 / 覆盖）</el-button>
+      </template>
+      <div class="up-tpl-groups">
+        <div v-for="g in templateGroups" :key="g.group" class="up-tpl-group">
+          <span class="up-tpl-group-name">{{ g.group }}</span>
+          <div class="up-tpl-chips">
+            <button
+              v-for="t in g.items"
+              :key="t.name"
+              type="button"
+              class="up-tpl-chip"
+              :title="t.desc"
+              @click="applyTemplate(t)"
+            >
+              <span class="up-tpl-chip-name">{{ t.name }}</span>
+              <span class="up-tpl-chip-desc">{{ t.desc }}</span>
+            </button>
+          </div>
         </div>
       </div>
+    </el-card>
 
-      <div class="up-kpis">
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ providers.length }}</span>
-          <span class="up-kpi-label">全部配置</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ builtinCount }}</span>
-          <span class="up-kpi-label">内置</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ userCount }}</span>
-          <span class="up-kpi-label">用户</span>
-        </div>
-        <div class="up-kpi">
-          <span class="up-kpi-value">{{ githubCount }}</span>
-          <span class="up-kpi-label">含 GitHub 仓库</span>
-        </div>
+    <!-- 工具栏：ReSearch（关键词 / 来源）+ 新增入口放 title-extra -->
+    <ReSearch
+      v-model="searchModel"
+      :filters="searchFilters"
+      title="提供商过滤"
+      @search="applySearch"
+      @reset="applySearch"
+    >
+      <template #title-extra>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新增提供商</el-button>
+      </template>
+      <template #footer>
+        <span class="up-meta">{{ filteredProviders.length }} / {{ providers.length }} 项 · 同名字段逐级覆盖：目录 &gt; 用户 &gt; 内置</span>
+        <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
+      </template>
+    </ReSearch>
+
+    <!-- 数据卡：配置列表，操作列 square 按钮常显（编辑 / 删除） -->
+    <el-card shadow="never" class="up-data-card">
+      <div class="up-table-wrap">
+        <ReTable
+          :data="providerRows"
+          :columns="providerColumns"
+          :loading="loading"
+          :settings="{ border: false }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
+          empty-text="暂无提供商配置，可从上方模板目录一键新增"
+          :layout-table="{ fill: true }"
+          table-id="update-providers"
+        >
+          <template #col-name="{ row }">
+            <span class="up-name">{{ asProvider(row).name }}</span>
+            <el-tag class="up-active-tag" :type="asProvider(row).builtin ? 'info' : 'primary'" size="small" effect="plain">
+              {{ asProvider(row).builtin ? '内置' : '用户' }}
+            </el-tag>
+          </template>
+          <template #col-ops="{ row }">
+            <div class="up-ops">
+              <ReButton
+                layout="square"
+                icon="Edit"
+                type="default"
+                tip="编辑 / 同名覆盖"
+                @click="openEdit(asProvider(row))"
+              />
+              <ReButton
+                layout="square"
+                icon="Delete"
+                type="danger"
+                tip="删除"
+                @click="delProvider(asProvider(row).name)"
+              />
+            </div>
+          </template>
+        </ReTable>
       </div>
-    </section>
+    </el-card>
 
-    <!-- 录入卡：新增 / 同名覆盖，只提交非空字段 -->
-    <el-card shadow="never" class="up-form-card">
-      <div class="up-filter-stack">
-        <div>
-          <div class="up-card-title">新增 / 覆盖配置</div>
-          <div class="up-sub">同名字段覆盖：目录级 update-providers.json &gt; 用户 providers.json &gt; 内置。内置项不可删除，可同名覆盖。</div>
-        </div>
-
+    <!-- 新增 / 编辑抽屉：表单移入抽屉，保存带 loading -->
+    <el-drawer v-model="drawerVisible" :title="drawerTitle" size="560px" :close-on-click-modal="false">
+      <el-form label-position="top" class="up-drawer-form">
         <div class="up-form-grid">
           <el-form-item label="名称 name" required>
             <el-input v-model="form.name" placeholder="必填，如 myapp" clearable />
@@ -67,49 +135,13 @@
             <el-input v-model="form.note" clearable />
           </el-form-item>
         </div>
-      </div>
-    </el-card>
-
-    <!-- 过滤条：名称 / 来源筛选 + 操作消息 -->
-    <el-card shadow="never" class="up-filter-card">
-      <div class="up-toolbar">
-        <el-input v-model="pQ" class="up-q" placeholder="按名称 / 别名过滤（本地过滤）" clearable />
-        <el-select v-model="pSource" class="up-source" placeholder="来源不限" clearable>
-          <el-option label="内置" value="builtin" />
-          <el-option label="用户" value="user" />
-        </el-select>
-        <span class="up-msg">{{ filteredProviders.length }} / {{ providers.length }} 项</span>
-        <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
-      </div>
-    </el-card>
-
-    <!-- 数据卡：配置列表（ReTable），行悬停展开「删除」 -->
-    <el-card shadow="never" class="up-data-card">
-      <div class="up-table-wrap">
-        <ReTable
-          :data="providerRows"
-          :columns="providerColumns"
-          :loading="loading"
-          :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
-          empty-text="暂无提供商配置"
-          :layout-table="{ fill: true }"
-          table-id="update-providers"
-        >
-          <template #col-name="{ row }">
-            <span class="up-name">{{ asProvider(row).name }}</span>
-            <el-tag class="up-active-tag" :type="asProvider(row).builtin ? 'info' : 'primary'" size="small" effect="plain">
-              {{ asProvider(row).builtin ? '内置' : '用户' }}
-            </el-tag>
-          </template>
-          <template #col-ops="{ row }">
-            <span class="up-row-actions">
-              <el-button link type="danger" size="small" @click="delProvider(asProvider(row).name)">删除</el-button>
-            </span>
-          </template>
-        </ReTable>
-      </div>
-    </el-card>
+        <div class="up-sub">同名字段覆盖：目录级 update-providers.json &gt; 用户 providers.json &gt; 内置。内置项不可删除，可同名覆盖。</div>
+      </el-form>
+      <template #footer>
+        <el-button @click="drawerVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveProvider">保存（新增 / 覆盖）</el-button>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -117,23 +149,105 @@
 /**
  * 提供商配置页
  *
- * 对应旧静态页 tab-providers：表单保存（新增/同名覆盖）+ 配置列表 + 删除（确认框，
- * 内置项由后端拒绝删除）。只收集非空字段，aliases 按逗号拆分为数组。
+ * 对应旧静态页 tab-providers：表单移入右侧抽屉（新增 / 同名覆盖共用），
+ * 模板目录按生态分组一键预填；列表操作列 square 按钮常显（编辑 / 删除）。
+ * 删除走确认框，内置项由后端拒绝删除。只收集非空字段，aliases 按逗号拆分为数组。
  *
  * 指标与筛选全部基于真实 /api/providers 结果做本地聚合，不新增字段。
  */
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { getProviders, saveProvider as saveProviderApi, deleteProvider, type ProviderConfig } from "@/api/update";
+import { Plus } from "@element-plus/icons-vue";
+import {
+  getProviders,
+  saveProvider as saveProviderApi,
+  deleteProvider,
+  PROVIDER_TEMPLATES,
+  type ProviderConfig,
+  type ProviderTemplate,
+} from "@/api/update";
 import { errMsg } from "@/api/http";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReSearch from "@repo/ui/re-search";
+import ReButton from "@repo/ui/re-button";
 
 const providers = ref<ProviderConfig[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const pMsg = ref("");
 const msgCls = ref("");
+
+// ---------- 统计指标（真实列表聚合） ----------
+
+const builtinCount = computed(() => providers.value.filter((p) => !!p.builtin).length);
+const userCount = computed(() => providers.value.filter((p) => !p.builtin).length);
+const githubCount = computed(() => providers.value.filter((p) => !!p.githubRepo).length);
+
+// ---------- 模板目录（按 group 分组，保持模板声明顺序） ----------
+
+const templateGroups = computed(() => {
+  const groups: { group: string; items: ProviderTemplate[] }[] = [];
+  for (const t of PROVIDER_TEMPLATES) {
+    let g = groups.find((x) => x.group === t.group);
+    if (!g) {
+      g = { group: t.group, items: [] };
+      groups.push(g);
+    }
+    g.items.push(t);
+  }
+  return groups;
+});
+
+/** 点击模板：预填表单并打开抽屉（新增语义） */
+function applyTemplate(t: ProviderTemplate) {
+  resetForm();
+  form.name = t.name;
+  form.aliases = (t.aliases || []).join(", ");
+  form.officialSite = t.officialSite || "";
+  form.releasePage = t.releasePage || "";
+  form.githubRepo = t.githubRepo || "";
+  form.downloadUrl = t.downloadUrl || "";
+  form.format = t.format || "";
+  form.note = t.note || "";
+  editingName.value = null;
+  drawerVisible.value = true;
+}
+
+// ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
+
+const searchModel = ref<Record<string, unknown>>({ keyword: "", source: "" });
+
+const searchFilters = [
+  { key: "keyword", label: "关键词", type: "input" as const, placeholder: "名称 / 别名" },
+  {
+    key: "source",
+    label: "来源",
+    type: "select" as const,
+    placeholder: "来源不限",
+    options: [
+      { label: "内置", value: "builtin" },
+      { label: "用户", value: "user" },
+    ],
+  },
+];
+
+/** 点搜索 / 重置时的回调（过滤本身由 computed 随 modelValue 实时生效） */
+function applySearch() {
+  /* 本地过滤已实时响应 modelValue，这里保留扩展点 */
+}
+
+const filteredProviders = computed(() => {
+  const q = String(searchModel.value.keyword || "").trim().toLowerCase();
+  const src = String(searchModel.value.source || "");
+  return providers.value.filter((p) => {
+    if (src === "builtin" && !p.builtin) return false;
+    if (src === "user" && p.builtin) return false;
+    if (!q) return true;
+    const hay = [p.name, ...(p.aliases || [])].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+});
 
 // ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
 
@@ -144,7 +258,7 @@ const providerColumns = computed<ReTableColumn[]>(() => [
   {
     prop: "aliases",
     label: "别名",
-    minWidth: 160,
+    minWidth: 140,
     showOverflowTooltip: true,
     formatter: (row) => (asProvider(row).aliases || []).join(", ") || "-",
   },
@@ -175,32 +289,21 @@ const providerColumns = computed<ReTableColumn[]>(() => [
     width: 90,
     formatter: (row) => asProvider(row).format || "-",
   },
-  { prop: "ops", label: "操作", width: 90, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
 ]);
 
 function asProvider(row: unknown): ProviderConfig {
   return row as ProviderConfig;
 }
 
-/** 本地筛选：名称 / 别名关键字 + 内置 / 用户来源 */
-const pQ = ref("");
-const pSource = ref("");
+// ---------- 抽屉表单（新增 / 同名覆盖共用） ----------
 
-const filteredProviders = computed(() => {
-  const q = pQ.value.trim().toLowerCase();
-  const src = pSource.value || "";
-  return providers.value.filter((p) => {
-    if (src === "builtin" && !p.builtin) return false;
-    if (src === "user" && p.builtin) return false;
-    if (!q) return true;
-    const hay = [p.name, ...(p.aliases || [])].join(" ").toLowerCase();
-    return hay.includes(q);
-  });
-});
-
-const builtinCount = computed(() => providers.value.filter((p) => !!p.builtin).length);
-const userCount = computed(() => providers.value.filter((p) => !p.builtin).length);
-const githubCount = computed(() => providers.value.filter((p) => !!p.githubRepo).length);
+const drawerVisible = ref(false);
+/** 正在编辑的配置名；null 表示新增 */
+const editingName = ref<string | null>(null);
+const drawerTitle = computed(() =>
+  editingName.value ? "覆盖配置：" + editingName.value : "新增提供商",
+);
 
 const form = reactive({
   name: "",
@@ -227,6 +330,26 @@ function resetForm() {
   msgCls.value = "";
 }
 
+function openCreate() {
+  resetForm();
+  editingName.value = null;
+  drawerVisible.value = true;
+}
+
+function openEdit(p: ProviderConfig) {
+  resetForm();
+  form.name = p.name;
+  form.aliases = (p.aliases || []).join(", ");
+  form.officialSite = p.officialSite || "";
+  form.releasePage = p.releasePage || "";
+  form.githubRepo = p.githubRepo || "";
+  form.downloadUrl = p.downloadUrl || "";
+  form.format = p.format || "";
+  form.note = p.note || "";
+  editingName.value = p.name;
+  drawerVisible.value = true;
+}
+
 async function loadProviders() {
   loading.value = true;
   try {
@@ -245,6 +368,7 @@ async function saveProvider() {
   if (!name) {
     pMsg.value = "name 必填";
     msgCls.value = "err";
+    ElMessage.warning("name 必填");
     return;
   }
   const body: Record<string, unknown> = { name };
@@ -265,10 +389,13 @@ async function saveProvider() {
     await saveProviderApi(body);
     pMsg.value = "已保存 " + name;
     msgCls.value = "ok";
+    ElMessage.success("已保存 " + name);
+    drawerVisible.value = false;
     await loadProviders();
   } catch (e) {
     pMsg.value = "保存失败: " + errMsg(e);
     msgCls.value = "err";
+    ElMessage.error("保存失败: " + errMsg(e));
   } finally {
     saving.value = false;
   }
@@ -289,39 +416,15 @@ async function delProvider(name: string) {
     const r = await deleteProvider(name);
     pMsg.value = r.message;
     msgCls.value = r.removed ? "ok" : "err";
-    if (!r.removed) ElMessage.warning(r.message);
+    if (r.removed) ElMessage.success(r.message);
+    else ElMessage.warning(r.message);
     await loadProviders();
   } catch (e) {
     pMsg.value = "删除失败: " + errMsg(e);
     msgCls.value = "err";
+    ElMessage.error("删除失败: " + errMsg(e));
   }
 }
 
 onMounted(loadProviders);
 </script>
-
-<style scoped>
-/* 录入卡内标题与说明收紧（间距交给 .up-filter-stack 的 gap） */
-.up-form-card .up-card-title {
-  margin-bottom: 2px;
-}
-
-.up-form-card .up-sub {
-  margin: 0;
-}
-
-.up-q {
-  width: 240px;
-}
-
-.up-source {
-  width: 140px;
-}
-
-@media (max-width: 640px) {
-  .up-q,
-  .up-source {
-    width: 100%;
-  }
-}
-</style>
