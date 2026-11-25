@@ -74,7 +74,7 @@
 
 ### E1（页面 JS 异常）噪声归类
 
-`ws://172.16.9.194:29612/socket.io` 的 WebSocket 连接失败被归为**环境噪声**并记入 `NOISE` 正则排除：29612 属 194 上 monitor 8082（pid 17316）的 socket 端口，本页 socket 走 29622。该项在 `probe` 段（首次摸底、正则尚未收敛时执行）记为 `ok=false`，在 models / search / void / zip 四段均 PASS。
+`ws://172.16.9.194:29612/socket.io` 的 WebSocket 连接失败被归为**环境噪声**并记入 `NOISE` 正则排除：29612 属 194 上 monitor 8082 的 socket 端口（进程 pid 会随重启变化，此处不绑定），本页 socket 走 29622。该项在 `probe` 段（首次摸底、正则尚未收敛时执行）记为 `ok=false`，在 models / search / void / zip 四段均 PASS。
 
 ---
 
@@ -347,4 +347,4 @@ SELECT COUNT(*) FROM monitordb.sys_ai_generate_task WHERE prompt LIKE 'ZBQ7X%'; 
 - 已排除的既有能力（勿重复实现）：`notifyTaskDone`、`reuseSeed`、单任务 ZIP、批量收藏/批量删除、CSV/JSON 导出、草稿/参数记忆——旧版已存在，不属本轮增量。
 - 项 1 的批量 ZIP 是对早期「逐张触发下载」的**升级**（原实现会被浏览器批量拦截、落地文件散乱），改为复用 `fetchMediaBlob` + `buildZipBlob` 打单包，与单任务 ZIP 的 `zipBusyId` 互斥防重复打包。
 - SFC 拆分与虚拟滚动属架构级改动，单独立项，不在本次范围。
-- 194 环境本次全程可用（8787 = 20636 / 8082 = 17316 / 18170 = 11568 / 19170 = 7736）；中途遇到的 8787 慢窗口（`ModelCatalogChecker` 在 synchronized 锁内触发全量类路径扫描）按既定口径**只等不重启**，等锁释放后继续。
+- 194 环境本次全程可用（8787 与 8082 / 18170 / 19170 各端口均在监听；进程 pid 会随重启变化，本报告不绑定具体 pid）；中途遇到的 8787 慢窗口（`ModelCatalogChecker` 在 synchronized 锁内触发全量类路径扫描）按既定口径**只等不重启**，等锁释放后继续。
