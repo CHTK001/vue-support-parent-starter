@@ -174,6 +174,7 @@ import {
   withSourceTimeout,
   limitSourceItems,
   PALETTE_SOURCE_MAX_ITEMS,
+  PALETTE_SOURCE_TIMEOUT_MS,
 } from "./paletteRegistry";
 import type { PaletteSourceItem } from "./paletteRegistry";
 
