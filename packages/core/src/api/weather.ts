@@ -260,7 +260,7 @@ async function fetchOverviewFromThirdParty(query: WeatherQuery): Promise<Weather
 }
 
 /**
- * 获取天气总览。
+ * 获取天气总览（同参并发去重）。
  *
  * 后台已实现（HEAD 探测命中）→ GET /v2/weather/overview；
  * 否则直连三方并归一化。两条链路都失败时抛出最后一个错误，由调用方决定空态展示。
@@ -269,8 +269,26 @@ async function fetchOverviewFromThirdParty(query: WeatherQuery): Promise<Weather
  * {@code latitude/longitude} 或 {@code city} 取数，两者都没有时
  * {@code WeatherDataServiceImpl#load} 直接返回 null，接口回"无可用天气数据源"。
  * 调用方（顶栏环境信息等）往往只想要"当前天气"，不该要求它先自己定位。</p>
+ *
+ * <p>壳头部天气与工作台天气会在同一次首屏里并发调用（useWeather 的本地缓存
+ * 只能挡住"先后"重复，挡不住并发重复，实测同参 GET 打了两笔）——这里按入参
+ * 共享 in-flight Promise：并发去重，结算即移除（后续刷新仍正常重新发起），
+ * 失败不缓存（下次调用可重试）。</p>
  */
-export async function getWeatherOverview(query: WeatherQuery = {}): Promise<WeatherOverview> {
+const overviewTasks = new Map<string, Promise<WeatherOverview>>();
+
+export function getWeatherOverview(query: WeatherQuery = {}): Promise<WeatherOverview> {
+  const key = JSON.stringify(query ?? {});
+  const inflight = overviewTasks.get(key);
+  if (inflight) return inflight;
+  const task = doGetWeatherOverview(query).finally(() => {
+    if (overviewTasks.get(key) === task) overviewTasks.delete(key);
+  });
+  overviewTasks.set(key, task);
+  return task;
+}
+
+async function doGetWeatherOverview(query: WeatherQuery = {}): Promise<WeatherOverview> {
   // 能力位显式关闭：连三方都不回落。之前 probeBackend 只挡住后台请求，
   // 随后仍会去 Open-Meteo 取数 —— 「关掉开关还在查」就是这么来的。
   if (!isCapabilityEnabled("weather")) {

@@ -258,6 +258,9 @@ const fetchList = async () => {
   finally { loading.value = false }
 }
 
+/** 筛选变更即时重查：切换资产后按新 monitorId 重新拉取任务列表（此前只在挂载时查一次，切筛选不刷新） */
+watch(() => filters.monitorId, () => { void fetchList() })
+
 /** Cron 实时校验 + 下次执行时间预览（输入防抖 300ms；预览仅提示，最终以后端保存校验为准） */
 const cronError = ref('')
 const cronNext = ref('')

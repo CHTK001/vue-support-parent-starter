@@ -425,7 +425,8 @@ function metricItems(h: any): { key: string; label: string; value: number; has: 
     { key: "disk", label: "磁盘", raw: h.serverHostDiskUsage },
   ].map(d => {
     const n = Number(d.raw);
-    return { key: d.key, label: d.label, value: n, has: d.raw != null && Number.isFinite(n) && n > 0 };
+    // 0 是合法采集值（如空闲 CPU），不能当「未采集」隐藏；只有 null/NaN 才算无数据
+    return { key: d.key, label: d.label, value: n, has: d.raw != null && Number.isFinite(n) };
   });
 }
 
