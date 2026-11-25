@@ -34,6 +34,11 @@ export interface PaletteSourceItem {
    * （与内置动作同一时机，120ms 后执行）。</p>
    */
   action?: () => void;
+  /**
+   * 危险动作标记（可选，仅对带 {@link action} 的条目生效）：true 时执行前
+   * 先弹确认框，用户取消则不执行。用于清缓存、批量删除这类不可逆操作。
+   */
+  dangerous?: boolean;
 }
 
 /** 一个业务数据源：关键字 → 结果列表 */
@@ -93,6 +98,42 @@ export function definePaletteContribution(
       for (const source of list) registerPaletteSource(source);
     },
   };
+}
+
+/** 业务源单次查询超时（毫秒）：超时的源按「无结果」处理，不拖垮整个面板 */
+export const PALETTE_SOURCE_TIMEOUT_MS = 3000;
+
+/** 业务源单次返回的条目上限：超出部分截断，避免长尾结果淹没面板 */
+export const PALETTE_SOURCE_MAX_ITEMS = 20;
+
+/**
+ * 给业务源查询包一层超时：超时或抛错都按「该源无结果」返回空数组。
+ *
+ * @param promise   业务源查询 Promise
+ * @param timeoutMs 超时毫秒数（缺省 {@link PALETTE_SOURCE_TIMEOUT_MS}）
+ */
+export function withSourceTimeout<T>(
+  promise: Promise<T[]> | undefined,
+  timeoutMs: number = PALETTE_SOURCE_TIMEOUT_MS,
+): Promise<T[]> {
+  if (!promise) return Promise.resolve([]);
+  const quiet = promise.catch(() => [] as T[]);
+  return Promise.race([quiet, new Promise<T[]>((resolve) => setTimeout(() => resolve([]), timeoutMs))]);
+}
+
+/**
+ * 把业务源结果截断到上限，并标记是否发生了截断（供面板提示「仅显示前 N 条」）。
+ *
+ * @param items 业务源原始结果
+ * @param max   截断上限（缺省 {@link PALETTE_SOURCE_MAX_ITEMS}）
+ */
+export function limitSourceItems<T>(
+  items: readonly T[] | undefined | null,
+  max: number = PALETTE_SOURCE_MAX_ITEMS,
+): { items: T[]; truncated: boolean } {
+  const list = Array.isArray(items) ? [...items] : [];
+  if (list.length <= max) return { items: list, truncated: false };
+  return { items: list.slice(0, max), truncated: true };
 }
 
 /**

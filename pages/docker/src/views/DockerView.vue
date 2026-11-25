@@ -54,7 +54,7 @@ import RegistryWorkbench from "./RegistryWorkbench.vue";
 import TemplateWorkbench from "./TemplateWorkbench.vue";
 
 /** 页面级页签 */
-type PageTab = "containers" | "images" | "networks" | "volumes" | "registries" | "templates";
+type PageTab = "overview" | "containers" | "images" | "networks" | "volumes" | "registries" | "templates";
 
 /** 右栏页签（与 ContainerWorkspace 保持一致） */
 type WorkspaceTab = "overview" | "logs" | "terminal" | "env" | "mounts";
@@ -285,13 +285,18 @@ async function loadVolumes(): Promise<void> {
 
 /* ==================== 页签 ==================== */
 
-const tab = ref<PageTab>("containers");
+const tab = ref<PageTab>("overview");
 
 /** 切换页签：首次进入按需拉数据 */
 function switchTab(t: PageTab): void {
   tab.value = t;
   if (t === "networks" && !networks.value.length) void loadNetworks();
   if (t === "volumes" && !volumes.value.length) void loadVolumes();
+  if (t === "overview") {
+    // 总览 KPI 需要网络 / 卷的真实数量，未加载过就补拉
+    if (!networks.value.length) void loadNetworks();
+    if (!volumes.value.length) void loadVolumes();
+  }
 }
 
 /** 刷新当前页签的数据 */
@@ -299,8 +304,98 @@ function refresh(): void {
   if (!hostId.value) return;
   void loadCapability();
   void loadContainers();
-  if (networks.value.length || tab.value === "networks") void loadNetworks();
-  if (volumes.value.length || tab.value === "volumes") void loadVolumes();
+  if (networks.value.length || tab.value === "networks" || tab.value === "overview") void loadNetworks();
+  if (volumes.value.length || tab.value === "volumes" || tab.value === "overview") void loadVolumes();
+}
+
+/* ==================== 总览驾驶舱 ==================== */
+
+/** 运行中容器数（总览 KPI） */
+const runningCount = computed(() => containers.value.filter((c) => c.state === "running").length);
+
+/** 需要关注的容器：健康检查异常（不健康 / 启动中）或不在运行态（暂停 / 重启 / 退出等） */
+const attentionContainers = computed(() =>
+  containers.value.filter((c) => {
+    const health = healthOf(c);
+    if (health === "unhealthy" || health === "starting") return true;
+    return c.state !== "running";
+  }),
+);
+
+/** 容器状态分布（总览环图数据，全部由真实容器清单推导；不健康优先于运行态判定） */
+const statusSegments = computed(() => {
+  const counts = { running: 0, unhealthy: 0, restarting: 0, paused: 0, exited: 0 };
+  for (const c of containers.value) {
+    if (healthOf(c) === "unhealthy") counts.unhealthy += 1;
+    else if (c.state === "running") counts.running += 1;
+    else if (c.state === "restarting") counts.restarting += 1;
+    else if (c.state === "paused") counts.paused += 1;
+    else counts.exited += 1;
+  }
+  return [
+    { key: "running", label: "运行中", color: "var(--el-color-success)", count: counts.running },
+    { key: "unhealthy", label: "不健康", color: "var(--el-color-danger)", count: counts.unhealthy },
+    { key: "restarting", label: "重启中", color: "var(--el-color-warning)", count: counts.restarting },
+    { key: "paused", label: "已暂停", color: "var(--el-color-primary)", count: counts.paused },
+    { key: "exited", label: "已退出", color: "var(--el-text-color-placeholder)", count: counts.exited },
+  ];
+});
+
+/** 环图背景：按状态占比生成 conic-gradient；无容器时给中性底环 */
+const ringStyle = computed(() => {
+  const total = containers.value.length;
+  const parts: string[] = [];
+  if (!total) {
+    parts.push("var(--el-fill-color-darker) 0deg 360deg");
+  } else {
+    let acc = 0;
+    for (const seg of statusSegments.value) {
+      if (!seg.count) continue;
+      const from = (acc / total) * 360;
+      acc += seg.count;
+      parts.push(`${seg.color} ${from.toFixed(2)}deg ${((acc / total) * 360).toFixed(2)}deg`);
+    }
+  }
+  return { background: `conic-gradient(${parts.join(", ")})` };
+});
+
+/** 容器状态中文标签 */
+function stateLabel(c: DockerContainer): string {
+  const labels: Record<string, string> = {
+    running: "运行中",
+    paused: "已暂停",
+    restarting: "重启中",
+    exited: "已退出",
+    dead: "异常退出",
+    created: "已创建",
+  };
+  return labels[c.state] ?? c.state;
+}
+
+/** 关注容器行的问题说明 */
+function attentionNote(c: DockerContainer): string {
+  const health = healthOf(c);
+  if (health === "unhealthy") return `健康检查不通过（${c.status || "状态未知"}）`;
+  if (health === "starting") return `健康检查进行中（${c.status || "状态未知"}）`;
+  if (c.state === "restarting") return "容器正在重启，请留意是否进入循环";
+  if (c.state === "paused") return "容器已暂停，需要手动恢复";
+  if (c.state === "dead") return `容器异常退出（${c.status || "状态未知"}）`;
+  if (c.state === "exited") return `容器已退出（${c.status || "状态未知"}）`;
+  return c.status || c.runningFor || "容器未在运行";
+}
+
+/** 关注容器的状态徽标配色 */
+function attentionPillClass(c: DockerContainer): string {
+  const health = healthOf(c);
+  if (health === "unhealthy" || c.state === "dead") return "is-bad";
+  if (health === "starting" || c.state === "restarting" || c.state === "paused") return "is-warn";
+  return "";
+}
+
+/** 从总览进入某个容器的操作台（先切到容器页签，工作台才挂载） */
+function viewContainer(c: DockerContainer): void {
+  openWorkspace(c);
+  switchTab("containers");
 }
 
 /* ==================== 选中容器 / 右栏 ==================== */
@@ -668,6 +763,10 @@ watch(hostId, (id) => {
   void loadContainers();
   if (tab.value === "networks") void loadNetworks();
   if (tab.value === "volumes") void loadVolumes();
+  if (tab.value === "overview") {
+    void loadNetworks();
+    void loadVolumes();
+  }
   // 注意：这里**不能**把 hostId 回写进路由 query。
   // 布局用 `<component :key="route.fullPath">` 挂载页面，回写 query 会改变 fullPath，
   // 触发整页销毁重建 —— 于是 loadHosts / loadCapability / loadContainers 又各发一遍
@@ -733,8 +832,11 @@ onBeforeUnmount(() => {
       </ReButton>
     </div>
 
-    <!-- 页面级页签 -->
-    <nav class="dk-tabs">
+    <!-- 页面级分段导航：总览优先，其余功能平铺 -->
+    <nav class="dk-nav" aria-label="Docker 功能分区">
+      <button type="button" :class="{ on: tab === 'overview' }" @click="switchTab('overview')">
+        <ReIcon name="Odometer" :size="13" /> 总览
+      </button>
       <button type="button" :class="{ on: tab === 'containers' }" @click="switchTab('containers')">
         <ReIcon name="Box" :size="13" /> 容器 <em>{{ containers.length }}</em>
       </button>
@@ -763,6 +865,136 @@ onBeforeUnmount(() => {
         <span>{{ hosts.length ? "从上方下拉框选择一台主机" : "先在主机资产中登记主机，再回到这里管理 Docker" }}</span>
       </div>
     </div>
+
+    <!-- 总览驾驶舱：KPI + 状态环 + 快捷操作 + 关注容器，全部由真实清单推导 -->
+    <template v-else-if="tab === 'overview'">
+      <div class="dk-overview">
+        <div class="dk-kpis">
+          <button type="button" class="dk-kpi" @click="switchTab('containers')">
+            <span class="dk-kpi__icon"><ReIcon name="Box" :size="18" /></span>
+            <span class="dk-kpi__meta"><b>{{ containers.length }}</b><span>容器总数</span></span>
+            <ReIcon class="dk-kpi__go" name="ArrowRight" :size="14" />
+          </button>
+          <button type="button" class="dk-kpi" @click="switchTab('containers')">
+            <span class="dk-kpi__icon is-ok"><ReIcon name="VideoPlay" :size="18" /></span>
+            <span class="dk-kpi__meta"><b>{{ runningCount }}</b><span>运行中</span></span>
+            <ReIcon class="dk-kpi__go" name="ArrowRight" :size="14" />
+          </button>
+          <button type="button" class="dk-kpi" @click="switchTab('networks')">
+            <span class="dk-kpi__icon is-info"><ReIcon name="Share" :size="18" /></span>
+            <span class="dk-kpi__meta"><b>{{ networks.length }}</b><span>网络</span></span>
+            <ReIcon class="dk-kpi__go" name="ArrowRight" :size="14" />
+          </button>
+          <button type="button" class="dk-kpi" @click="switchTab('volumes')">
+            <span class="dk-kpi__icon is-warn"><ReIcon name="Folder" :size="18" /></span>
+            <span class="dk-kpi__meta"><b>{{ volumes.length }}</b><span>数据卷</span></span>
+            <ReIcon class="dk-kpi__go" name="ArrowRight" :size="14" />
+          </button>
+        </div>
+
+        <div class="dk-overview__row">
+          <!-- 容器状态分布环 -->
+          <section class="dk-panel dk-panel--ring">
+            <header class="dk-panel__head">
+              <b>容器状态分布</b>
+              <span class="dk-pill">{{ containers.length }} 个容器</span>
+            </header>
+            <div class="dk-panel__body dk-ring-row">
+              <div class="dk-ring" :style="ringStyle" role="img" aria-label="容器状态分布环图">
+                <span class="dk-ring__hole"><b>{{ runningCount }}</b><i>运行中</i></span>
+              </div>
+              <ul class="dk-legend">
+                <li v-for="seg in statusSegments" :key="seg.key">
+                  <span class="dk-legend__dot" :style="{ background: seg.color }" />
+                  <span class="dk-legend__label">{{ seg.label }}</span>
+                  <b>{{ seg.count }}</b>
+                </li>
+              </ul>
+            </div>
+            <footer v-if="capability" class="dk-panel__foot">
+              <span>Docker {{ capability.version || "-" }}</span>
+              <span v-if="capability.compose">compose {{ capability.compose }}</span>
+              <span v-if="capability.runtime">{{ capability.runtime }}</span>
+              <span v-if="capability.mode === 'api'">API 通道（无终端）</span>
+            </footer>
+          </section>
+
+          <!-- 快捷操作 -->
+          <section class="dk-panel dk-panel--quick">
+            <header class="dk-panel__head"><b>快捷操作</b></header>
+            <div class="dk-panel__body dk-quick">
+              <button type="button" class="dk-quick__item" :disabled="containersLoading" @click="refresh">
+                <ReIcon name="Refresh" :size="16" /><span>刷新数据</span>
+              </button>
+              <button type="button" class="dk-quick__item" @click="openInstall()">
+                <ReIcon name="Plus" :size="16" /><span>安装容器</span>
+              </button>
+              <button type="button" class="dk-quick__item" @click="switchTab('images')">
+                <ReIcon name="Files" :size="16" /><span>镜像管理</span>
+              </button>
+              <button type="button" class="dk-quick__item" :disabled="pruneRunning" @click="doPrune">
+                <ReIcon name="Brush" :size="16" /><span>{{ pruneRunning ? "清理中…" : "一键清理" }}</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- 需要关注的容器 -->
+        <section class="dk-panel dk-panel--wide">
+          <header class="dk-panel__head">
+            <b>需要关注的容器</b>
+            <span class="dk-pill" :class="attentionContainers.length ? 'is-warn' : 'is-ok'">{{ attentionContainers.length }}</span>
+            <span class="dk-spacer" />
+            <ReButton size="small" link icon="Refresh" :loading="containersLoading" @click="loadContainers">刷新</ReButton>
+          </header>
+          <div class="dk-panel__body">
+            <ReSkeleton v-if="containersLoading && !containers.length" :rows="3" animated loading />
+            <div v-else-if="!attentionContainers.length" class="dk-empty dk-empty--slim">
+              <ReIcon name="CircleCheck" :size="22" />
+              <b>所有容器运行正常</b>
+              <span>当前没有不健康、重启中或已退出的容器</span>
+            </div>
+            <table v-else class="dk-table dk-attention">
+              <thead>
+                <tr>
+                  <th>容器</th>
+                  <th>状态</th>
+                  <th>说明</th>
+                  <th class="dk-attention__act">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="c in attentionContainers" :key="c.id">
+                  <td>
+                    <span class="dk-attn-main">
+                      <span class="dk-attn-name" :title="c.name">{{ c.name }}</span>
+                      <span class="dk-attn-image dk-mono" :title="c.image">{{ c.image }}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="dk-attention__state">
+                      <span class="dk-item-state" :class="attentionPillClass(c)">{{ stateLabel(c) }}</span>
+                      <span
+                        v-if="healthOf(c)"
+                        class="dk-item-state dk-health"
+                        :class="healthOf(c) === 'unhealthy' ? 'is-bad' : healthOf(c) === 'starting' ? 'is-warn' : 'is-ok'"
+                        :title="c.status"
+                      >
+                        {{ healthLabel(healthOf(c)) }}
+                      </span>
+                    </span>
+                  </td>
+                  <td class="dk-attn-note" :title="attentionNote(c)">{{ attentionNote(c) }}</td>
+                  <td class="dk-attention__act">
+                    <ReButton size="small" link icon="View" @click="viewContainer(c)">查看</ReButton>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </template>
 
     <!-- 容器页签 -->
     <template v-else-if="tab === 'containers'">

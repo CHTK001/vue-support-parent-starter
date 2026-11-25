@@ -66,6 +66,14 @@
   </div>
 </template>
 
+<script lang="ts">
+/**
+ * 模块级状态：跨实例记住上一张内置底图。
+ * 切换登录方式会销毁重建拼图组件（reset 落在旧实例上），实例级变量拦不住
+ * 「重挂载后随机到同一张」；放在模块级才能保证每次进入 / 每次重置都不与上一张重复。
+ */
+let lastBuiltinIndex = -1;
+</script>
 <script lang="ts" setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
@@ -146,8 +154,7 @@ const puzzleImgFailed = ref(false);
 
 /** 内置拼图底图集合：每次进入 / 重置随机切换一张 */
 const builtinPuzzleImages = [defaultPuzzleImage, valleyPuzzleImage, nightPuzzleImage, forestPuzzleImage, oceanPuzzleImage];
-let lastBuiltinIndex = -1;
-/** 随机取一张内置底图（避免与上一张重复） */
+/** 随机取一张内置底图（避免与上一张重复；lastBuiltinIndex 为模块级状态，跨实例防重） */
 function pickBuiltinImage() {
   if (builtinPuzzleImages.length <= 1) return builtinPuzzleImages[0];
   let index = Math.floor(Math.random() * builtinPuzzleImages.length);
