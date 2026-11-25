@@ -1142,15 +1142,25 @@ function wsReady(): boolean {
  * <p>事件推送已统一收敛到全局 SSE（见 {@code connectSse}），WS 不再 {@code client.on} 订阅事件，
  * 避免一个页面开两条事件流、也避免后端为每个 WS 会话重复注册订阅者。</p>
  */
+/** WS 首连标记：挂载流程刚做过一轮 status+targets 对账，首连不必重复（见 connectWs） */
+let wsOpenedOnce = false;
+
 function connectWs() {
   if (client.isOpen()) return;
   client.connect().then(() => {
     wsConnected.value = true;
     // WS 每次（重）连上都要对账一次：浏览器可能在断线期间被重建，
     // 旧 selectedTarget 已失效；重新拉目标列表并校正选中态，才能继续用。
-    void reloadTargets().then(() => {
-      void reloadStatus().then(() => ensureElementReady());
-    });
+    // 例外：首连紧跟挂载初始加载（reloadStatus + reloadTargets）之后，数据是新的，
+    // 重复对账只会白白多打两个 REST 请求（页面刚打开就 status/targets ×3）；
+    // 仅当初始加载失败（status 为空）时才在这里补一次。真正断线重连仍照常对账。
+    const firstOpen = !wsOpenedOnce;
+    wsOpenedOnce = true;
+    if (!firstOpen || status.value == null) {
+      void reloadTargets().then(() => {
+        void reloadStatus().then(() => ensureElementReady());
+      });
+    }
     // 页面脚本（变化监视 / sw8）依赖 WS 指令通道，连上后补挂一次
     injectPageScripts();
     // 重连意味着旧 CDP 会话已销毁：节流 / 拦截 / 设备仿真若开着，到新会话上补挂一次
@@ -1168,6 +1178,8 @@ function connectWs() {
 
 /** 全局唯一 SSE 客户端（调试中心所有实时事件都从这一条流进来） */
 let sseClient: SseClient | null = null;
+/** SSE 首连标记：挂载流程刚做过一轮 status+targets 对账，首连不必重复（见 onOpen） */
+let sseOpenedOnce = false;
 
 /**
  * 连全局 SSE：Console / Network / Page / Target / Runtime.bindingCalled 事件统一入口。
@@ -1203,10 +1215,16 @@ function connectSse() {
     },
     onOpen: () => {
       sseConnected.value = true;
-      // SSE 重连往往意味着浏览器 / 页面重建，重新对账目标并重挂页面脚本
-      void reloadTargets().then(() => {
-        void reloadStatus().then(() => ensureElementReady());
-      });
+      // SSE 重连往往意味着浏览器 / 页面重建，重新对账目标并重挂页面脚本。
+      // 首连紧跟挂载初始加载之后，数据是新的，跳过重复对账（同 connectWs）；
+      // 仅当初始加载失败（status 为空）时补一次。
+      const firstOpen = !sseOpenedOnce;
+      sseOpenedOnce = true;
+      if (!firstOpen || status.value == null) {
+        void reloadTargets().then(() => {
+          void reloadStatus().then(() => ensureElementReady());
+        });
+      }
       injectPageScripts();
     },
     onMessage: (e) => {
@@ -6485,6 +6503,10 @@ function clearEventBreakpoints() {
 /* ==================== 生命周期 ==================== */
 
 onMounted(async () => {
+  // 每次挂载都是一轮新的初始加载：重置双通道首连标记，让本次挂载里
+  // WS / SSE 的第一次 onopen 跳过重复对账（见 connectWs / connectSse 的首连豁免）。
+  wsOpenedOnce = false;
+  sseOpenedOnce = false;
   // 先把「运行状态」和「目标列表」对完，再按记住的页签补载内容：
   // 只加载目标不等状态，running 还是空，DOM / 截屏都会被守卫挡掉。
   await Promise.all([reloadStatus(), reloadTargets()]);
