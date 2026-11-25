@@ -281,14 +281,20 @@ const events = ref<AlarmEvent[]>([])
 async function refresh(): Promise<void> {
   loading.value = true
   loadError.value = ''
+  // 列表与趋势相互独立，并行取数：串行时页面耗时≈两者之和，并行后≈较慢一路。
+  // loadTrend 内部自吞错降级（趋势接口缺失不打扰用户），不会让 Promise.all 短路。
+  const eventsTask = fetchAlarmEvents()
+    .then(list => {
+      events.value = list ?? []
+    })
+    .catch((e: unknown) => {
+      loadError.value = String((e as Error)?.message ?? e)
+    })
   try {
-    events.value = (await fetchAlarmEvents()) ?? []
-  } catch (e) {
-    loadError.value = String((e as Error)?.message ?? e)
+    await Promise.all([eventsTask, loadTrend()])
   } finally {
     loading.value = false
   }
-  await loadTrend()
 }
 
 // ==================== 实时通道 ====================

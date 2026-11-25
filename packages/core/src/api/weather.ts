@@ -407,12 +407,29 @@ function isUsableCoord(lat: number, lon: number): boolean {
 }
 
 /**
- * 解析展示用定位。
+ * 解析展示用定位（会话级去重）。
  *
  * 链路：后台（按客户端 IP 服务端解析）→ 浏览器定位 → IP 定位 → app.yaml 配置的经纬度。
  * 前三步都是"能拿到就用"，最后一步缺配置则抛错，由调用方展示空态。
+ *
+ * <p>壳头部天气、工作台天气等会在同一次首屏里并发调用，而定位链路要串行打
+ * 后台/浏览器/IP 多个接口（实测单次 3~9s）——这里缓存 in-flight 与已成功的
+ * Promise，并发调用与重复挂载都只解析一次；失败不缓存，下次调用可重试。</p>
  */
-export async function resolveGeoLocation(): Promise<GeoLocation> {
+let geoLocationTask: Promise<GeoLocation> | null = null;
+
+export function resolveGeoLocation(): Promise<GeoLocation> {
+  if (!geoLocationTask) {
+    geoLocationTask = doResolveGeoLocation().catch((error: unknown) => {
+      // 失败不缓存：下一次调用重新走完整链路（后台恢复/权限变化后能自愈）。
+      geoLocationTask = null;
+      throw error;
+    });
+  }
+  return geoLocationTask;
+}
+
+async function doResolveGeoLocation(): Promise<GeoLocation> {
   const weather = getConfig().other.weather;
   // 定位能力关闭：不探后台、不调浏览器定位、不查 IP，只用部署侧配置的坐标
   if (!isCapabilityEnabled("location")) {

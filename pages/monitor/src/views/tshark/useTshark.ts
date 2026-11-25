@@ -371,12 +371,16 @@ export function useTshark(options: { source?: string; autoSelectFirst?: boolean 
 
   // ==================== 初始化 ====================
   async function init() {
-    await refreshRuntime()
+    // 运行时状态 / 网卡列表 / 会话列表互不依赖：并行取数，省一次串行往返。
+    // runtimeTask 只等状态本身；openInstallStream 的判定时机与原串行版保持一致。
+    const runtimeTask = refreshRuntime()
+    const restTask = Promise.allSettled([loadInterfaces(), loadSessions()])
+    await runtimeTask
     if (!runtime.value?.ready) {
       // 服务端已经在自己补了，这里接上进度流；中途打开页面也能看到真实进度
       openInstallStream()
     }
-    await Promise.allSettled([loadInterfaces(), loadSessions()])
+    await restTask
   }
 
   /**
