@@ -436,6 +436,8 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'baidu-wenxin', name: '文心一言', description: '百度文心一言大模型', protocol: 'openai', defaultApiUrl: 'https://qianfan.baidubce.com/v2', keywords: ['wenxin', 'ernie', 'baidu'] },
   { id: 'tencent', name: '腾讯 TokenHub', description: '腾讯大模型统一入口（混元官方 API 已废弃，经 TokenHub 接入），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['hunyuan', '腾讯', 'tokenhub'], variants: TENCENT_TOKENHUB_VARIANTS },
   { id: 'hunyuan', name: '腾讯 TokenHub（原混元）', description: '混元模型经腾讯 TokenHub 接入（官方 api.hunyuan 端点已废弃），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['hunyuan'], variants: TENCENT_TOKENHUB_VARIANTS },
+  // 云知声 Unisound：MaaS 开放平台（maas-api.unisound.com），U2 系列模型，OpenAI 兼容
+  { id: 'unisound', name: '云知声 TokenHub', description: '云知声 Unisound MaaS 大模型平台（U2 系列），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://maas-api.unisound.com/v1', keywords: ['unisound', '云知声', 'u2'] },
   { id: 'modelscope', name: '魔搭 ModelScope', description: '阿里达摩院模型社区，免费使用多种开源模型', protocol: 'openai', defaultApiUrl: 'https://api-inference.modelscope.cn/v1', keywords: ['damo', '魔搭'] },
   { id: '360ai', name: '360 智脑', description: '360 安全智脑大模型', protocol: 'openai', defaultApiUrl: 'https://api.360.cn/v1', keywords: ['360', 'zhibo'] },
   { id: 'shusheng', name: '书生·端砚', description: '上海人工智能实验室书生（InternLM）大模型平台', protocol: 'openai', defaultApiUrl: 'https://discovery-api.intern-ai.org.cn/v1', keywords: ['shusheng', '书生', 'internlm', '浦语', '上海人工智能实验室'] },
@@ -653,6 +655,7 @@ export const PROVIDER_VENDOR_MAP: Readonly<Record<string, string>> = {
   'tencent-coding-plan': '腾讯云',
   'tencent-token-plan': '腾讯云',
   'tencent-tokenhub': '腾讯云',
+  unisound: '云知声',
   xiaomi: '小米',
   'xiaomi-token-plan-ams': '小米',
   'xiaomi-token-plan-cn': '小米',

@@ -86,6 +86,7 @@ export const PROVIDER_ICONS: Record<string, string> = {
   'tencent-coding-plan': 'tencent.png',
   'tencent-token-plan': 'tencent.png',
   'tencent-tokenhub': 'tencent.png',
+  unisound: 'unisound.png',
   zhipu: 'zhipu.png',
   'zhipuai': 'zhipu.png',
   'zhipuai-coding-plan': 'zhipu.png',
@@ -407,6 +408,7 @@ const DOMAIN_BRANDS: Array<[string, string]> = [
   ['spark-api', 'spark'],
   ['hunyuan', 'hunyuan'],
   ['tencent', 'tencent'],
+  ['unisound', 'unisound'],
   ['modelscope', 'modelscope'],
   ['dashscope', 'qwen'],
   // 蚂蚁百灵（Ant Ling）：官方提交域名 api.ant-ling.com
@@ -489,6 +491,7 @@ const NAME_BRANDS: Array<[string, string]> = [
   ['spark', 'spark'], ['星火', 'spark'], ['讯飞', 'spark'],
   ['hunyuan', 'hunyuan'], ['混元', 'hunyuan'],
   ['tencent', 'tencent'], ['腾讯', 'tencent'],
+  ['unisound', 'unisound'], ['云知声', 'unisound'],
   ['modelscope', 'modelscope'], ['魔搭', 'modelscope'],
   ['qwen', 'qwen'], ['通义', 'qwen'], ['千问', 'qwen'], ['dashscope', 'qwen'], ['阿里', 'qwen'],
   ['qianfan', 'baidu'], ['千帆', 'baidu'], ['文心', 'baidu'], ['baidu', 'baidu'], ['百度', 'baidu'],
