@@ -125,7 +125,9 @@ export function buildMenuFromRoutes(
   hideBusiness = false
 ): AppMenuNode[] {
   const menu = routes.map((r) => toMenuNode(r, hideBusiness));
-  if (!menu.some((item) => item.path === homePath)) {
+  // 首页可能挂在分组导航的任意层级（分组父节点的 children 里），必须递归查找；
+  // 只查顶层会把分组应用的首页误判为缺失，恒补一个默认「工作台」造成菜单 id 重复。
+  if (!menuHasPath(menu, homePath)) {
     menu.unshift({
       path: "/",
       name: "layout",
@@ -137,6 +139,11 @@ export function buildMenuFromRoutes(
     });
   }
   return menu;
+}
+
+/** 菜单树（含任意层级 children）里是否已存在目标 path */
+function menuHasPath(nodes: AppMenuNode[], path: string): boolean {
+  return nodes.some((n) => n.path === path || (n.children?.length ? menuHasPath(n.children, path) : false));
 }
 
 function toMenuNode(route: RouteConfigsTable, hideBusiness = false): AppMenuNode {
