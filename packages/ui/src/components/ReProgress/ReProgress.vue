@@ -8,6 +8,7 @@
  *   - 流光效果（实时模式 stripe 动画）
  *   - 状态色彩：primary / success / warning / danger / info
  *   - 失败抖动震动
+ *   - showText：进度条右侧渲染百分比文字（12px、等宽数字）
  */
 import { computed } from "vue";
 import "../shared/modern-vars.css";
@@ -57,28 +58,49 @@ const fillClass = computed(() => ({
 <template>
   <div
     :class="['re-progress', `re-progress--${status}`]"
-    :style="{ height: height + 'px' }"
     role="progressbar"
     :aria-valuenow="percent"
     aria-valuemin="0"
     aria-valuemax="100"
     v-bind="$attrs"
   >
-    <div
-      :class="['re-progress__fill', fillClass, { 're-progress__fill--stripe': stripe && status === 'running' }]"
-      :style="{ width: `${Math.max(0, Math.min(100, percent))}%` }"
-    />
+    <div class="re-progress__bar" :style="{ height: height + 'px' }">
+      <div
+        :class="['re-progress__fill', fillClass, { 're-progress__fill--stripe': stripe && status === 'running' }]"
+        :style="{ width: `${Math.max(0, Math.min(100, percent))}%` }"
+      />
+    </div>
+    <span v-if="showText" class="re-progress__text">{{ percent }}%</span>
   </div>
 </template>
 
 <style scoped>
 .re-progress {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+}
+
+.re-progress__bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   background: var(--rm-bg-subtle);
   border-radius: var(--rm-radius-full);
   overflow: hidden;
   box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.04);
+}
+
+.re-progress__text {
+  flex-shrink: 0;
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--rm-text-secondary);
 }
 
 .re-progress__fill {
