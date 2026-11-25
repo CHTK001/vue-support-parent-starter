@@ -26,6 +26,7 @@ export default {
       sliderTipPuzzle: "Drag the slider to complete the picture",
       sliderSuccess: "Verified",
       sliderRequired: "Please complete the slider verification first",
+      sliderEntry: "Click to complete slider verification",
       remember: "Remember username & password",
       style: "Login Style",
       styleDesc: "Switch between different layouts and visual styles",

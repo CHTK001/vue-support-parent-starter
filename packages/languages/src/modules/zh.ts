@@ -26,6 +26,7 @@ export default {
       sliderTipPuzzle: "拖动下方滑块补全图片",
       sliderSuccess: "验证通过",
       sliderRequired: "请先完成滑块验证",
+      sliderEntry: "点击完成滑块验证",
       remember: "记住账号密码",
       style: "登录页风格",
       styleDesc: "切换不同布局与视觉样式",

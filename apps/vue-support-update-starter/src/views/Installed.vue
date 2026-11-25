@@ -29,7 +29,7 @@
       </div>
     </section>
 
-    <!-- 过滤条：关键字 + 识别类型 + 页大小 + 查询 + 状态消息（组件自带内边距，外层不叠） -->
+    <!-- 过滤条：关键字 + 识别类型 + 查询 + 状态消息（组件自带内边距，外层不叠）；页大小由 ReTable 分页条自带 -->
     <el-card shadow="never" class="up-filter-card">
       <div class="up-toolbar">
         <el-input
@@ -50,12 +50,6 @@
           <el-option label="已识别类型" value="yes" />
           <el-option label="未识别类型" value="no" />
         </el-select>
-        <el-select v-model="query.size" class="up-size" @change="loadPage(1)">
-          <el-option label="每页 20 条" :value="20" />
-          <el-option label="每页 50 条" :value="50" />
-          <el-option label="每页 100 条" :value="100" />
-          <el-option label="每页 200 条" :value="200" />
-        </el-select>
         <el-button type="primary" @click="onFilterChanged">查询</el-button>
         <span class="up-msg" :class="msgCls">{{ insMsg }}</span>
       </div>
@@ -65,14 +59,18 @@
     <el-card shadow="never" class="up-data-card">
       <div class="up-table-wrap">
         <ReTable
-          :data="tableData"
+          ref="tableRef"
+          :loader="loadPage"
+          :params="pageQuery"
           :columns="columns"
-          :loading="loading"
           :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          :pagination="true"
+          :config="{ toolbar: { enable: false }, pagination: { pageSize: 20, pageSizes: [20, 50, 100, 200] } }"
           empty-text="未枚举到已安装软件。"
           :layout-table="{ fill: true }"
           table-id="update-installed"
+          v-model:page="page"
+          v-model:page-size="size"
         >
           <template #col-displayName="{ row }">
             <span class="up-name-cell">
@@ -99,17 +97,6 @@
             </span>
           </template>
         </ReTable>
-      </div>
-
-      <div class="up-pager">
-        <el-pagination
-          v-model:current-page="page"
-          :page-size="query.size"
-          :total="total"
-          layout="total, prev, pager, next"
-          :pager-count="7"
-          @current-change="loadPage"
-        />
       </div>
     </el-card>
   </div>
@@ -141,7 +128,7 @@ import {
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn } from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 
 const router = useRouter();
 
@@ -149,18 +136,28 @@ const items = ref<InstalledApp[]>([]);
 const total = ref(0);
 const pages = ref(1);
 const page = ref(1);
-const loading = ref(false);
+const size = ref(20);
 const syncing = ref(false);
 const checkSubmitting = ref(false);
 const rowChecking = ref("");
 const insMsg = ref("");
 const msgCls = ref("");
 
-const query = reactive({ q: "", status: "", matched: "", size: 20 });
+const query = reactive({ q: "", status: "", matched: "" });
+
+/** ReTable 实例：数据变化后用 goto(1) 绕读缓存强制回第 1 页取新数 */
+const tableRef = ref<InstanceType<typeof ReTable> | null>(null);
+
+/** 已提交查询条件快照：q 每击键只改表单态，提交（查询 / 回车 / 清空 / 识别类型 / 指标）后这里变化才触发 ReTable 回第 1 页重查 */
+const pageQuery = reactive({ q: "", status: "", matched: "" });
+
+function commitQuery() {
+  pageQuery.q = query.q.trim();
+  pageQuery.status = query.status;
+  pageQuery.matched = query.matched;
+}
 
 // ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
-
-const tableData = computed(() => items.value as unknown as Record<string, unknown>[]);
 
 const columns = computed<ReTableColumn[]>(() => [
   { prop: "displayName", label: "显示名", minWidth: 220 },
@@ -258,17 +255,15 @@ const activeViewKey = computed(() => {
 
 // ---------- 数据加载 ----------
 
-/** 分页查询（page 从 1 开始） */
-async function loadPage(p = page.value) {
-  page.value = p;
-  loading.value = true;
+/** ReTable 远程分页 loader：页码 / 页大小真值由组件传入；出错置状态消息后 rethrow（组件 emit load-error） */
+async function loadPage({ page: p, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   try {
     const r = await getInstalledPage({
-      page: page.value,
-      size: query.size,
-      q: query.q.trim() || undefined,
-      status: query.status || undefined,
-      matched: query.matched || undefined,
+      page: p,
+      size: pageSize,
+      q: (params.q as string) || undefined,
+      status: (params.status as string) || undefined,
+      matched: (params.matched as string) || undefined,
     });
     items.value = r.items || [];
     total.value = r.total ?? 0;
@@ -276,11 +271,11 @@ async function loadPage(p = page.value) {
     insMsg.value = "过滤后 " + total.value + " 项 · 第 " + r.page + " / " + pages.value + " 页";
     msgCls.value = "ok";
     void loadIconsForCurrentPage();
+    return { total: total.value, items: (r.items || []) as unknown as Record<string, unknown>[] };
   } catch (e) {
     insMsg.value = "查询失败: " + errMsg(e);
     msgCls.value = "err";
-  } finally {
-    loading.value = false;
+    throw e;
   }
 }
 
@@ -312,16 +307,16 @@ async function loadCounts() {
 
 // ---------- 交互 ----------
 
-/** 点指标 = 切快捷视图：设置 status / matched 过滤并回第 1 页 */
+/** 点指标 = 切快捷视图：设置 status / matched 过滤（当前已输入未提交的 q 一并生效），条件变化由 ReTable 自动回第 1 页重查 */
 function applyView(view: { status: string; matched: string }) {
   query.status = view.status;
   query.matched = view.matched;
-  void loadPage(1);
+  commitQuery();
 }
 
-/** 关键字 / 识别类型变化：列表回第 1 页，指标同步重算 */
+/** 关键字 / 识别类型变化：提交条件（ReTable 自动回第 1 页重查），指标同步重算 */
 function onFilterChanged() {
-  void loadPage(1);
+  commitQuery();
   void loadCounts();
 }
 
@@ -340,7 +335,7 @@ async function loadInstalled() {
     insMsg.value =
       "枚举到 " + list.length + " 项（其中 " + list.filter((a) => a.matchedType).length + " 项识别出类型），已刷新";
     msgCls.value = "ok";
-    await Promise.all([loadPage(1), loadCounts()]);
+    await Promise.all([tableRef.value?.goto(1), loadCounts()]);
   } catch (e) {
     insMsg.value = "枚举失败: " + errMsg(e);
     msgCls.value = "err";
@@ -365,7 +360,7 @@ async function doSync() {
     const r = await syncInstalled();
     insMsg.value = "已同步 " + r.synced + " 项到 " + r.manifestFile;
     msgCls.value = "ok";
-    await Promise.all([loadPage(1), loadCounts()]);
+    await Promise.all([tableRef.value?.goto(1), loadCounts()]);
   } catch (e) {
     insMsg.value = "同步失败: " + errMsg(e);
     msgCls.value = "err";
@@ -463,7 +458,7 @@ function dotCls(row: unknown): string {
 }
 
 onMounted(() => {
-  void loadPage(1);
+  // 列表首取由 ReTable 远程模式挂载时自动完成，这里只补 KPI 计数
   void loadCounts();
 });
 </script>
@@ -478,14 +473,9 @@ onMounted(() => {
   width: 150px;
 }
 
-.up-size {
-  width: 130px;
-}
-
 @media (max-width: 640px) {
   .up-q,
-  .up-matched,
-  .up-size {
+  .up-matched {
     width: 100%;
   }
 }
