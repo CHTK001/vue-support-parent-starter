@@ -7,9 +7,9 @@
 | 被测前端 | `apps/vue-support-update-starter`（vite dev，http://127.0.0.1:8790） |
 | 被测后端 | `update-provider`（WebServerMain，http://127.0.0.1:8765，数据目录 `temp/up-accept`） |
 | 验收时间 | 2026-11-25 |
-| 验收工具 | Playwright（Chromium headless，1440×900），分段探针 `temp/up-accept/probe.mjs`，`E2E_SEG` 一次跑一段 |
+| 验收工具 | Playwright（Chromium headless，1440×900），分段探针 `temp/up-accept/probe.mjs`，`E2E_SEG` 一次跑一段；「下载全部更新」真实下载段（dlall/dlcheck）经 CDP 接力由常驻 Chrome 承载长耗时循环 |
 | 页面范围 | 软件清单 / 搜索·下载·版本 / 已安装软件 / 提供商配置 / 任务·定时 / 系统设置（六页 + koi 壳菜单） |
-| 基线 | 应用已随 sync 清扫入库（`1b78ab798` 等）；本次验收在途改动仅 `src/views/Settings.vue` 一处修复（见 §四） |
+| 基线 | 应用已随 sync 清扫入库（`1b78ab798` 等）；本次验收在途改动：`SoftwareList.vue`（「下载全部更新」改逐项同步下载落盘配置目录）、`Jobs.vue`（移除下载入口）、`Settings.vue` 一处修复（见 §四），均待用户定夺 |
 
 **验收口径**：真点控件、真实链路（不 mock、不注入假数据）；断言值一律「DOM vs 后端 API 真值对照」，不硬编码预期数；写入类操作验证后还原；删除类按钮走「确认框→取消」与「确认框→确认」双路径；「联网检查更新 / 下载最新 / 同步到清单」类会触发真实联网动作的按钮**不真点**，只验证确认框文案与取消路径；每条断言落盘截图留证。
 
@@ -34,12 +34,14 @@
 
 - **warm**：首页挂载、统计条 4 卡渲染、清单表格有数据、无 API 4xx/5xx、无 console error/pageerror。
 - **menu**：6 个菜单项（软件清单 / 搜索·下载·版本 / 已安装软件 / 提供商配置 / 任务·定时 / 系统设置）存在且唯一；「软件中心 / 系统运维」两个分组标题；无可见顶部 header。
-- **software**：统计卡 DOM 值与 `/api/status`、`/api/software` 真值逐一相等；清单按软件名聚合（11 条记录 → 7 行，页脚「7 / 7 个软件」）；行操作按钮 2 个；详情弹窗「软件详情：7z」可开可关；「下载全部更新」确认框文案完整，点「取消」后 `/api/jobs` 仍为空。
+- **software**：统计卡 DOM 值与 `/api/status`、`/api/software` 真值逐一相等；清单按软件名聚合（12 条记录 → 7 行，页脚「7 / 7 个软件」）；行操作按钮 2 个；详情弹窗「软件详情：7z」可开可关；「下载全部更新」确认框文案=「确认直接下载全部可更新软件到配置目录？共 5 项，将逐项联网下载新版本安装包，完成后自动刷新清单」，按钮「取消 / 确认下载」；点「取消」后任务差集=0、无 update/download 类任务。
 - **search**：初始 4 个 KPI 卡全 0；检索 `bandizip` 后 `/api/search` 真实返回 1 条（local 7.32 → latest 7.47，NEW_VERSION_AVAILABLE），命中/有新版本/已是最新/本地已有版本 4 个 KPI 与 API 统计逐项相等，表格行数=API 条数，首行含名称与两个版本号，提示语「命中 1 项」；点「清空」后 KPI 归零、关键字清空。
 - **installed**：6 个可点指标卡逐一点击均进入激活态并触发 `/api/installed/page` 刷新（共 ≥5 次请求）；ReSearch 过滤项「关键字 / 识别类型」；「识别类型」为 el-select，真点开下拉断言选项文本（已识别类型 / 未识别类型）。
-- **jobs**：`.up-live`「SSE 实时同步中」徽标在线；页面建立 `/api/jobs/stream` 连接；4 个任务统计卡全 0（空任务态）与 `/api/jobs=[]` 一致；ReSearch 过滤项「关键词 / 状态 / 类型」；另用 node 直连 SSE 验证首帧 `event: jobs\ndata: []`。
+- **jobs**：`.up-live`「SSE 实时同步中」徽标在线；页面建立 `/api/jobs/stream` 连接；4 个任务统计卡与 `/api/jobs` 真值一致（运行中 0 / 排队 0 / 已完成 1 / 失败 0，存量任务 j1=installed-check DONE，无删除端点故按差集对比）；ReSearch 过滤项「关键词 / 状态 / 类型」；**「下载全部更新」入口已从任务页移除（按钮数=0），保留「检查更新」入口（n=1）**；另用 node 直连 SSE 验证首帧 `event: jobs` + `data: [...]`。
 - **providers**：统计 4 卡与 API 真值相等（全部 36 / 内置 30 / 用户 6 / 含 GitHub 仓库 15）；模板 16 个 / 5 组；点模板打开新增抽屉且预填 name；填入测试配置保存 → toast「已保存 <名>」→ `/api/providers` 计数 36→37 → 列表出现新行；删除确认框文案完整 → 先点「取消」配置仍在（37）→ 再点「删除」行消失回到 36（**数据已还原**）。
 - **settings**：统计 5 卡与 `/api/status` 真值相等（连接超时 15s / 请求超时 30s / 下载超时 600s / 最大重试 2 / 定时检查关）；4 个锚点导航齐全，点击后高亮落定目标分区且容器滚动；底部保存栏常驻可见；点「保存设置」toast「设置已保存并生效」，未改值保存前后 `/api/status` 配置串一致（**配置零污染**）。
+- **dlall（真实下载·启动段，CDP 短接入）**：WMI 常驻 Chrome（CDP 9333）承载页面；前置可更新项=5（bandizip/node/python/sqlite dll/zed，按 `/api/software` 真值）；点「下载全部更新」弹确认框（文案含「直接下载全部可更新软件到配置目录」「共 5 项」）→ 截图 → 点「确认下载」后 `swMsg` 同步进入「正在下载 (1/5)：bandizip …」逐项进度 → 断言期间 `/api/jobs` 无 update/download 类任务、任务数不增、已捕捉到逐项 `POST /api/download` 请求 → 探针断开；下载循环在常驻 Chrome 内继续跑完（实测 ~25 分钟），完成态由 dlcheck 段断言。
+- **dlcheck（真实下载·完成段）**：重连同页面（禁止导航，导航会杀掉在途循环）轮询至「下载完成：成功 X 个，失败 Y 个」；断言全程未创建任何 update/download 任务、任务数与开始前一致；本轮新完成项（剔除陈旧 UPDATED 基线）安装包落盘配置目录 `temp/up-accept` 且非空；汇总口径 成功+失败=待下载数 5；失败项 toast 带原因。
 
 ## 四、验收中发现并已修复的问题
 
@@ -55,6 +57,7 @@
 1. **settings 统计卡读取时机**：统计卡直接绑定 `form.*`，探针初版在 `GET /api/settings` 回填落地前取值读到 `0s/0`。已改为按 `/api/status` 真值轮询等待回填完成（不硬编码），超时回落取当前 DOM 值作证据。
 2. **search 段检索词选择**：初版用 `7z`，后端对缺 `latestVersion` 的命中项会逐个联网解析（见 §五观察项）导致请求分钟级不返回。改用 `bandizip`（仅命中清单条目、自带版本，72~324ms 返回），并把断言升级为 4 个 KPI 与 `/api/search` 返回逐项对照。
 3. **console 噪声白名单**：koi 壳在独立后端上 `/v2/setting/default`、`/v2/weather/overview`、`/v2/location/resolve`、`/v2/user/me`、`/freeip-api/*` 等 404 属壳层预期噪声，白名单过滤；业务 `/api/` 前缀的 4xx/5xx 仍严格计为失败。
+4. **dlall 探针两处修正（非产品缺陷）**：① `downloadedFile` 是相对后端数据目录 `temp/up-accept` 的路径，初版按探针 CWD 解析导致 attempt1 落盘断言假红（结果留档 `results-dlall-attempt1.json`）；② 完整 5 项联网下载在 ~60KB/s 网络下需 20~35 分钟，超出看门狗单窗口（<90s），改为 **CDP 接力**：WMI 常驻 Chrome（`--headless=new --remote-debugging-port=9333`）承载页面，dlall 段短接入完成「点确认 → 验证进入逐项下载」后即断开（`browser.close()` 对 `connectOverCDP` 仅断连，页面循环继续），dlcheck 段重连同页面断言完成态。
 
 ## 五、观察项（不判缺陷，供后续迭代参考）
 
@@ -66,7 +69,7 @@
 
 - providers 段新增的测试配置经「取消删除→确认删除」双路径后，`/api/providers` 计数回到 36，列表无残留。
 - settings 段以未改值保存，`/api/status` 配置串保存前后一致。
-- software 段「下载全部更新」走取消路径，`/api/jobs` 始终为空，未产生任何任务/下载产物。
+- dlall/dlcheck 段「下载全部更新」为**真实下载**：成功项安装包落盘 `temp/up-accept`（即验收约定的「配置目录」，也是后端数据目录），属有意保留的验收产物，**不做还原**；失败项仅 toast 记录原因，无副作用；全程未创建任何 update/download 任务（任务差集=0）。
 - 清单、已安装数据全程只读。
 
 ## 七、截图索引（`UpdateProvider控制台页面验收报告/`）
@@ -94,6 +97,9 @@
 | 19-settings-配置一览统计.png | 统计 5 卡真值 |
 | 20-settings-锚点高亮滚动.png | 锚点点击高亮落定 |
 | 21-settings-保存成功.png | toast「设置已保存并生效」 |
+| 22-dlall-确认框.png | 下载全部更新确认框（直接下载到配置目录 + 共 5 项） |
+| 23-dlall-下载进度.png | 「正在下载 (1/5)：bandizip」逐项进度 |
+| 24-dlall-完成汇总.png | 「下载完成：成功 X 个，失败 Y 个」汇总（toast 冻结克隆，dlcheck 段落盘） |
 
 ## 八、复跑指引
 
@@ -106,6 +112,11 @@ cd vue-support-parent-starter\apps\vue-support-update-starter ; pnpm dev   # 879
 
 # 分段验收（单段 <90s）
 $env:E2E_SEG='warm'; node temp/up-accept/probe.mjs   # 依次 warm/menu/software/search/installed/jobs/providers/settings
+
+# 真实下载两段（长循环 ~20-35 分钟，需常驻 Chrome 承载，浏览器进程不受看门狗清理影响）：
+#   chrome --headless=new --remote-debugging-port=9333 --user-data-dir=<临时目录>\cdp-profile
+$env:E2E_SEG='dlall';   node temp/up-accept/probe.mjs   # 短接入：点确认 → 验证逐项下载启动 → 断开
+$env:E2E_SEG='dlcheck'; node temp/up-accept/probe.mjs   # 重连同页面：轮询「下载完成」→ 落盘/汇总断言
 ```
 
-> 探针与结果 JSON 属验收过程产物，留档于 `temp/up-accept/`；截图与本报告同目录存放。本次验收未提交任何改动，`Settings.vue` 修复待用户定夺。
+> 探针与结果 JSON 属验收过程产物，留档于 `temp/up-accept/`；截图与本报告同目录存放。本次验收未提交任何改动；在途改动 = `SoftwareList.vue`（下载全部更新改逐项同步下载）+ `Jobs.vue`（移除任务页下载入口）+ `Settings.vue` 修复，均待用户定夺。

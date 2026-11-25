@@ -487,7 +487,9 @@ async function onTreeNodeExpand(data: ReTreeItem): Promise<void> {
     const { items } = await ensureTraceEvents(node.traceId);
     eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: items };
   } catch {
-    eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: [] };
+    // 失败不写入 eventsByTrace：空数组会被 treeData 视为「已加载」（children=[]），
+    // 且 onTreeNodeExpand 的已加载短路会让该链路后续展开不再发请求——失败链路将永久无法重试。
+    // 保持 undefined 走 placeholder 节点，收起再展开即可重新拉取。
   } finally {
     traceLoading.value = { ...traceLoading.value, [node.key]: false };
   }
@@ -544,12 +546,17 @@ async function selectByTraceId(traceId?: string): Promise<void> {
   await loadTraceEvents(id);
 }
 
+/** 链路事件请求序号：快速切换链路时仅让最新一次请求回写，防慢响应迟到覆盖新选中链路的详情区 */
+let traceEventsReqSeq = 0;
+
 async function loadTraceEvents(traceId: string): Promise<void> {
+  const seq = ++traceEventsReqSeq;
   detailLoading.value = true;
   activeEventIndex.value = -1;
   drawerVisible.value = false;
   try {
     const { items, truncated } = await ensureTraceEvents(traceId);
+    if (seq !== traceEventsReqSeq) return; // 已切到其它链路：丢弃迟到响应，不回写任何状态
     traceEvents.value = items;
     eventsTruncated.value = truncated;
     syncQuery({ traceId });
@@ -574,7 +581,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
   } catch {
     // 错误提示由 http 层统一弹出
   } finally {
-    detailLoading.value = false;
+    if (seq === traceEventsReqSeq) detailLoading.value = false;
   }
 }
 
