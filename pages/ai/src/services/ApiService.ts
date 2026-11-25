@@ -43,6 +43,7 @@ import { knowledgeBaseApi, type KnowledgeBaseApi } from "./modules/knowledge-bas
 import { botApi, type BotApi } from "./modules/bot.api";
 import { schedulerApi, type SchedulerApi } from "./modules/scheduler.api";
 import { pluginApi, type PluginApi } from "./modules/plugin.api";
+import { npmApi, type NpmApi } from "./modules/npm.api";
 import { remoteWorkspaceApi, type RemoteWorkspaceApi } from "./modules/remote-workspace.api";
 import { tavernApi, type TavernApi } from "./modules/tavern.api";
 import { worldSimApi, type WorldSimApi } from "./modules/world-sim.api";
@@ -88,6 +89,7 @@ interface ApiService
     BotApi,
     SchedulerApi,
     PluginApi,
+    NpmApi,
     RemoteWorkspaceApi,
     TavernApi,
     WorldSimApi,
@@ -368,6 +370,7 @@ Object.assign(
   botApi,
   schedulerApi,
   pluginApi,
+  npmApi,
   remoteWorkspaceApi,
   tavernApi,
   worldSimApi,

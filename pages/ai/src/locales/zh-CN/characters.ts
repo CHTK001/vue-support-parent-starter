@@ -64,6 +64,7 @@ export default {
     capsMcp: 'MCP 工具',
     capsSkills: 'Skills 技能',
     capsAgents: '子代理',
+    capsNpm: 'npm 插件',
     meterLabel: '启用率',
     logTitle: '操作记录',
     logEmpty: '暂无操作；调整能力开关、保存或撤销后会记录在这里',
@@ -186,6 +187,7 @@ export default {
     mcpRunning: '运行中',
     mcpNotRunning: '未运行',
     noMcpServers: '暂无已启动的 MCP 服务器',
+    noNpmPlugins: '暂无已安装的 npm 插件，可在插件市场安装',
     availableTools: '可用工具：{count} 个',
     // Skills
     newSkillLabel: '新增技能',

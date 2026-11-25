@@ -34,13 +34,19 @@
         <aside class="mw-aside">
           <div class="mw-aside-head">
             <span class="mw-aside-title">{{ t('settings.models.providers') }}</span>
-            <div v-if="canWrite" class="mw-aside-actions">
-              <button class="mw-round" title="从配置导入" @click="openImport">
-                <el-icon :size="18"><UploadOutlined /></el-icon>
+            <div class="mw-aside-actions">
+              <!-- 能力排行：固定六维综合分 TOP 榜（只读入口，不限管理员） -->
+              <button class="mw-round" title="能力排行" @click="openCapabilityRanking">
+                <el-icon :size="18"><DataAnalysis /></el-icon>
               </button>
-              <button class="mw-round" :title="t('settings.models.addCustom')" @click="handleCreate">
-                <el-icon :size="18"><AddOutlined /></el-icon>
-              </button>
+              <template v-if="canWrite">
+                <button class="mw-round" title="从配置导入" @click="openImport">
+                  <el-icon :size="18"><UploadOutlined /></el-icon>
+                </button>
+                <button class="mw-round" :title="t('settings.models.addCustom')" @click="handleCreate">
+                  <el-icon :size="18"><AddOutlined /></el-icon>
+                </button>
+              </template>
             </div>
           </div>
 
@@ -308,6 +314,9 @@
     <ProviderFormDialog ref="formRef" @saved="handleSaved" @back="openCatalog" @goToChannelManagement="handleGoToChannelManagement" />
     <TemplateCatalogDialog ref="catalogRef" :templates="availableTemplates" @select="handleTemplateClick" />
     <ConfigImportDialog ref="importRef" @imported="handleSaved" />
+    <!-- 能力评估：TOP 榜抽屉 + 单模型六维雷达弹窗 -->
+    <ModelCapabilityRankingDrawer ref="capabilityRef" @radar="openRadarFromRow" />
+    <ModelRadarDialog ref="radarRef" />
   </div>
 </template>
 
@@ -326,6 +335,9 @@ import ModelsBatchActions from './ModelsBatchActions.vue'
 import ProviderFormDialog from './ProviderFormDialog.vue'
 import TemplateCatalogDialog from './TemplateCatalogDialog.vue'
 import ConfigImportDialog from './ConfigImportDialog.vue'
+import ModelRadarDialog from './ModelRadarDialog.vue'
+import ModelCapabilityRankingDrawer from './ModelCapabilityRankingDrawer.vue'
+import { DataAnalysis } from '@element-plus/icons-vue'
 import { apiService } from '../../services/ApiService'
 import { aiNewsApi, modelApi } from '../../services/javaApi'
 import { adminApi } from '@/framework/context'
@@ -355,6 +367,15 @@ const modelPresets = ref<any[]>([])
 const currentProviderId = ref<string | null>(null)
 const formRef = ref<any>(null)
 const catalogRef = ref<any>(null)
+/** 能力 TOP 榜抽屉（固定六维综合分降序） */
+const capabilityRef = ref<any>(null)
+/** 单模型六维能力雷达弹窗 */
+const radarRef = ref<any>(null)
+
+/** 打开能力 TOP 榜（默认 20 条，上限 100） */
+const openCapabilityRanking = () => capabilityRef.value?.open()
+/** 榜单行点「雷达」：按该行模型打开能力雷达弹窗 */
+const openRadarFromRow = (row: any) => radarRef.value?.open(row?.modelKey, row?.modelName)
 const importRef = ref<any>(null)
 
 /** 供应商批量删除（勾选供应商行后，页头那排批删操作自动出现） */

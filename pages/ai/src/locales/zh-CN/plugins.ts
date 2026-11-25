@@ -6,6 +6,7 @@ export default {
     tabLocalTools: '本地工具',
     tabSkills: 'Skills',
     tabMcp: 'MCP 服务器',
+    tabNpm: 'npm 插件',
   },
 
   // ── 插件市场 · 市场壳（PluginsPage.vue，V1+V2 融合稿） ──
@@ -19,18 +20,21 @@ export default {
       skills: '搜索技能，回车检索本地与在线',
       mcp: '搜索 MCP（内置推荐 / 第三方仓库）',
       localTools: '搜索本地工具',
+      npm: '搜索已安装的 npm 插件',
     },
     bentoDesc: {
       characters: '召唤角色助手',
       skills: '安装与管理技能',
       mcp: '接入工具服务器',
       'local-tools': '启停全局工具',
+      npm: 'npm 安装型插件',
     },
     cta: {
       characters: '新建角色',
       skills: '添加',
       mcp: '添加',
       'local-tools': '添加工具',
+      npm: '安装插件',
     },
     categories: '市场类目',
     allCategories: '全部',
@@ -419,6 +423,33 @@ export default {
       cancel: '取消',
       confirm: '添加',
     },
+  },
+
+  // ── npm 安装型插件 (NpmPlugins.vue / PluginsPage.vue) ──
+  npm: {
+    adminOnly: '仅管理员可管理 npm 插件',
+    empty: '尚未安装任何 npm 插件',
+    installTitle: '安装 npm 插件',
+    nameLabel: '包名',
+    namePlaceholder: '例如 @magpie-community/middleware-think-tags',
+    versionLabel: '版本（可选）',
+    versionPlaceholder: '留空安装最新版本',
+    installBtn: '安装',
+    uninstall: '卸载',
+    uninstallConfirm: '确定卸载 npm 插件「{name}」吗？该操作会真实执行 npm uninstall。',
+    installSuccess: 'npm 插件安装成功',
+    installFailed: 'npm 插件安装失败',
+    uninstallSuccess: 'npm 插件已卸载',
+    loadFailed: '加载 npm 插件列表失败',
+    statusTitle: '运行环境',
+    nodeReady: 'Node 就绪',
+    nodeMissing: 'Node 不可用，无法安装或加载 npm 插件',
+    hostRunning: '插件宿主运行中',
+    hostIdle: '插件宿主空闲（会话运行时按需拉起）',
+    installDir: '安装目录',
+    installedCount: '已安装 {count} 个',
+    installedAt: '安装于 {time}',
+    nameRequired: '请输入 npm 包名',
   },
 
   // ── 关于面板 (AboutPanel.vue) ──

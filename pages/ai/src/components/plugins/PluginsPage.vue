@@ -148,11 +148,12 @@
                                 </button>
                             </div>
 
-                            <!-- 四市场（v-show 全挂载，保证真实计数） -->
+                            <!-- 五市场（v-show 全挂载，保证真实计数） -->
                             <CharacterMarket v-show="currentTabValue === 'characters'" ref="charactersRef" />
                             <Skills v-show="currentTabValue === 'skills'" ref="skillsRef" />
                             <MCPServers v-show="currentTabValue === 'mcp'" ref="mcpRef" />
                             <LocalTools v-show="currentTabValue === 'local-tools'" ref="localToolsRef" />
+                            <NpmPlugins v-show="currentTabValue === 'npm'" ref="npmRef" />
                         </section>
                     </div>
                 </div>
@@ -168,6 +169,7 @@ import { isAdmin } from '@repo/core'
 import { Search, Fold, Expand } from '@element-plus/icons-vue'
 import MCPServers from './MCPServers.vue'
 import LocalTools from './LocalTools.vue'
+import NpmPlugins from './NpmPlugins.vue'
 import Skills from './Skills.vue'
 import CharacterMarket from './CharacterMarket.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
@@ -180,7 +182,8 @@ import {
     Dumbbell16Regular,
     WrenchScrewdriver24Regular,
     Code24Regular,
-    ContactCard20Regular
+    ContactCard20Regular,
+    Box20Regular
 } from '@vicons/fluent'
 
 import { useRouter, useRoute } from 'vue-router'
@@ -190,9 +193,9 @@ const route = useRoute()
 const { t } = useI18n()
 const { setSelectedCharacter } = useSelectedCharacter()
 
-// MCP / 本地工具仅对 v-admin 开放
+// MCP / 本地工具 / npm 插件仅对 v-admin 开放
 const admin = ref(isAdmin())
-const ADMIN_ONLY = new Set(['local-tools', 'mcp'])
+const ADMIN_ONLY = new Set(['local-tools', 'mcp', 'npm'])
 
 // 插件设置 Tab 菜单
 const sidebarItems = computed(() => [
@@ -215,6 +218,11 @@ const sidebarItems = computed(() => [
         label: t('plugins.page.tabMcp'),
         path: 'mcp',
         icon: Dumbbell16Regular,
+    },
+    {
+        label: t('plugins.page.tabNpm'),
+        path: 'npm',
+        icon: Box20Regular,
     },
 ].filter((item) => admin.value || !ADMIN_ONLY.has(item.path)))
 
@@ -300,6 +308,7 @@ const charactersRef = ref<InstanceType<typeof CharacterMarket> | null>(null)
 const skillsRef = ref<InstanceType<typeof Skills> | null>(null)
 const mcpRef = ref<InstanceType<typeof MCPServers> | null>(null)
 const localToolsRef = ref<InstanceType<typeof LocalTools> | null>(null)
+const npmRef = ref<InstanceType<typeof NpmPlugins> | null>(null)
 
 /** 当前市场的共享切片（keyword / category / status / counts） */
 const activeSlice = computed(() => pluginsMarket[currentTabValue.value as MarketKey])
@@ -402,6 +411,7 @@ const activeSearchPlaceholder = computed(() => {
     if (key === 'skills') return t('plugins.market.search.skills')
     if (key === 'mcp') return t('plugins.market.search.mcp')
     if (key === 'local-tools') return t('plugins.market.search.localTools')
+    if (key === 'npm') return t('plugins.market.search.npm')
     return ''
 })
 
@@ -420,6 +430,7 @@ const activeCta = computed(() => {
     if (key === 'skills') return t('plugins.market.cta.skills')
     if (key === 'mcp') return t('plugins.market.cta.mcp')
     if (key === 'local-tools') return t('plugins.market.cta.localTools')
+    if (key === 'npm') return t('plugins.market.cta.npm')
     return ''
 })
 
@@ -428,6 +439,7 @@ function handlePrimaryAction() {
     else if (currentTabValue.value === 'skills') skillsRef.value?.openAdd()
     else if (currentTabValue.value === 'mcp') mcpRef.value?.openAdd()
     else if (currentTabValue.value === 'local-tools') localToolsRef.value?.openAdd()
+    else if (currentTabValue.value === 'npm') npmRef.value?.openAdd()
 }
 
 /** 回车触发 SPI 检索（仅 Skills / MCP 走后端检索，其余市场关键词即时过滤） */

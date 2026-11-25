@@ -1,0 +1,111 @@
+# UpdateProvider 控制台页面验收报告
+
+## 一、验收对象与环境
+
+| 项 | 值 |
+|---|---|
+| 被测前端 | `apps/vue-support-update-starter`（vite dev，http://127.0.0.1:8790） |
+| 被测后端 | `update-provider`（WebServerMain，http://127.0.0.1:8765，数据目录 `temp/up-accept`） |
+| 验收时间 | 2026-11-25 |
+| 验收工具 | Playwright（Chromium headless，1440×900），分段探针 `temp/up-accept/probe.mjs`，`E2E_SEG` 一次跑一段 |
+| 页面范围 | 软件清单 / 搜索·下载·版本 / 已安装软件 / 提供商配置 / 任务·定时 / 系统设置（六页 + koi 壳菜单） |
+| 基线 | 应用已随 sync 清扫入库（`1b78ab798` 等）；本次验收在途改动仅 `src/views/Settings.vue` 一处修复（见 §四） |
+
+**验收口径**：真点控件、真实链路（不 mock、不注入假数据）；断言值一律「DOM vs 后端 API 真值对照」，不硬编码预期数；写入类操作验证后还原；删除类按钮走「确认框→取消」与「确认框→确认」双路径；「联网检查更新 / 下载最新 / 同步到清单」类会触发真实联网动作的按钮**不真点**，只验证确认框文案与取消路径；每条断言落盘截图留证。
+
+## 二、结果总览
+
+**8 段共 85 项断言，全部通过（0 失败）。**
+
+| 段 | 页面/主题 | 断言数 | 失败 | 结果 |
+|---|---|---|---|---|
+| warm | 首页挂载 + 统计条 + 无报错 | 4 | 0 | PASS |
+| menu | 侧栏菜单（6 项唯一、两组标题、无顶部 header） | 9 | 0 | PASS |
+| software | 软件清单（统计 4 卡、ReSearch、聚合行数、详情弹窗、下载确认框） | 14 | 0 | PASS |
+| search | 搜索下载（KPI 4 卡、检索、清空） | 13 | 0 | PASS |
+| installed | 已安装软件（6 指标卡、过滤工具栏、识别类型下拉） | 11 | 0 | PASS |
+| jobs | 任务/定时（SSE 在线、统计卡、过滤项、node 直连 SSE 首帧） | 7 | 0 | PASS |
+| providers | 提供商配置（统计、模板目录、新增→保存→删除还原） | 15 | 0 | PASS |
+| settings | 系统设置（统计卡、锚点导航、保存栏、保存还原） | 12 | 0 | PASS |
+
+各段结果 JSON 留档：`temp/up-accept/results-<seg>.json`。
+
+## 三、分段要点（节选真实断言值）
+
+- **warm**：首页挂载、统计条 4 卡渲染、清单表格有数据、无 API 4xx/5xx、无 console error/pageerror。
+- **menu**：6 个菜单项（软件清单 / 搜索·下载·版本 / 已安装软件 / 提供商配置 / 任务·定时 / 系统设置）存在且唯一；「软件中心 / 系统运维」两个分组标题；无可见顶部 header。
+- **software**：统计卡 DOM 值与 `/api/status`、`/api/software` 真值逐一相等；清单按软件名聚合（11 条记录 → 7 行，页脚「7 / 7 个软件」）；行操作按钮 2 个；详情弹窗「软件详情：7z」可开可关；「下载全部更新」确认框文案完整，点「取消」后 `/api/jobs` 仍为空。
+- **search**：初始 4 个 KPI 卡全 0；检索 `bandizip` 后 `/api/search` 真实返回 1 条（local 7.32 → latest 7.47，NEW_VERSION_AVAILABLE），命中/有新版本/已是最新/本地已有版本 4 个 KPI 与 API 统计逐项相等，表格行数=API 条数，首行含名称与两个版本号，提示语「命中 1 项」；点「清空」后 KPI 归零、关键字清空。
+- **installed**：6 个可点指标卡逐一点击均进入激活态并触发 `/api/installed/page` 刷新（共 ≥5 次请求）；ReSearch 过滤项「关键字 / 识别类型」；「识别类型」为 el-select，真点开下拉断言选项文本（已识别类型 / 未识别类型）。
+- **jobs**：`.up-live`「SSE 实时同步中」徽标在线；页面建立 `/api/jobs/stream` 连接；4 个任务统计卡全 0（空任务态）与 `/api/jobs=[]` 一致；ReSearch 过滤项「关键词 / 状态 / 类型」；另用 node 直连 SSE 验证首帧 `event: jobs\ndata: []`。
+- **providers**：统计 4 卡与 API 真值相等（全部 36 / 内置 30 / 用户 6 / 含 GitHub 仓库 15）；模板 16 个 / 5 组；点模板打开新增抽屉且预填 name；填入测试配置保存 → toast「已保存 <名>」→ `/api/providers` 计数 36→37 → 列表出现新行；删除确认框文案完整 → 先点「取消」配置仍在（37）→ 再点「删除」行消失回到 36（**数据已还原**）。
+- **settings**：统计 5 卡与 `/api/status` 真值相等（连接超时 15s / 请求超时 30s / 下载超时 600s / 最大重试 2 / 定时检查关）；4 个锚点导航齐全，点击后高亮落定目标分区且容器滚动；底部保存栏常驻可见；点「保存设置」toast「设置已保存并生效」，未改值保存前后 `/api/status` 配置串一致（**配置零污染**）。
+
+## 四、验收中发现并已修复的问题
+
+### 4.1 设置页锚点点击后高亮被 scrollspy 冲回起点（产品缺陷，已修复）
+
+- **现象**：点击「检索与解析」锚点后，高亮先落到目标项，平滑滚动进行中又弹回「超时与重试」，与点击意图相悖。
+- **根因**（diag6 几何实测）：1440×900 下设置表单 `scrollHeight=807 / clientHeight=742`，总可滚动量仅 65px，而「检索与解析」分区距容器顶 254px——目标分区**滚不进** `onScroll` 的 32px 判定线；点击触发的平滑滚动产生 scroll 事件，`onScroll` 按位置重算把 `activeSection` 冲回第一分区（点击「定时自动检查」因已处最大滚动位、无 scroll 事件而幸免，具有迷惑性）。
+- **修复**：`Settings.vue` 的 `gotoSection` 设置 900ms `spyLocked` 锁，程序化滚动期间 `onScroll` 不重算高亮；锁过期后恢复用户手动滚动时的位置反高亮；`onBeforeUnmount` 清理定时器。
+- **验证**：diag6 复测点击「检索与解析」「定时自动检查」高亮均落定目标项；settings 段 12/12 复跑全过；定向 vue-tsc 22 条错误全部为 packages/ui 既有基线（TS7006/TS7016），应用源码 0 新增。
+
+### 4.2 探针层修正（非产品缺陷，如实记录）
+
+1. **settings 统计卡读取时机**：统计卡直接绑定 `form.*`，探针初版在 `GET /api/settings` 回填落地前取值读到 `0s/0`。已改为按 `/api/status` 真值轮询等待回填完成（不硬编码），超时回落取当前 DOM 值作证据。
+2. **search 段检索词选择**：初版用 `7z`，后端对缺 `latestVersion` 的命中项会逐个联网解析（见 §五观察项）导致请求分钟级不返回。改用 `bandizip`（仅命中清单条目、自带版本，72~324ms 返回），并把断言升级为 4 个 KPI 与 `/api/search` 返回逐项对照。
+3. **console 噪声白名单**：koi 壳在独立后端上 `/v2/setting/default`、`/v2/weather/overview`、`/v2/location/resolve`、`/v2/user/me`、`/freeip-api/*` 等 404 属壳层预期噪声，白名单过滤；业务 `/api/` 前缀的 4xx/5xx 仍严格计为失败。
+
+## 五、观察项（不判缺陷，供后续迭代参考）
+
+1. **后端检索联网解析可能分钟级阻塞**：`UpdateProvider.searchSoftware` 在 `searchOnline` 开启（默认）时，对最多 8 个缺 `latestVersion` 的命中项逐个联网解析，本机网络下单项可达分钟级；前端以 600s 超时 + 「检索中…」态承接，属设计内行为。注意：`serve` 子命令目前**不解析** `--no-online`（该开关仅 CLI `search`/`init` 子命令支持），网页端检索始终启用联网解析；验收以「只命中清单条目的检索词」绕开慢路径完成。
+2. **写接口在检查任务运行期排队**：`submitCheckJob` 以 `synchronized(writeLock)` 包住整个联网检查（2.5~4 分钟），期间 `POST /api/providers`、`/api/installed/sync` 等写接口排队不返回，前端无 loading 提示。本次验收在 `/api/jobs` 为空时执行写入类断言，未受影响。建议后续把锁收窄到清单落盘一段，并给保存按钮补 loading。
+3. **搜索按钮类名**：`koi-search__actions` 工具栏内是原生 `el-button`（非 `rs-btn`）；探针按 `.koi-search__actions button` 定位。
+
+## 六、数据还原核对
+
+- providers 段新增的测试配置经「取消删除→确认删除」双路径后，`/api/providers` 计数回到 36，列表无残留。
+- settings 段以未改值保存，`/api/status` 配置串保存前后一致。
+- software 段「下载全部更新」走取消路径，`/api/jobs` 始终为空，未产生任何任务/下载产物。
+- 清单、已安装数据全程只读。
+
+## 七、截图索引（`UpdateProvider控制台页面验收报告/`）
+
+| 文件 | 内容 |
+|---|---|
+| 01-warm-软件清单首页.png | 首页挂载 + 统计条 + 清单表格 |
+| 02-menu-侧栏分组与无顶栏.png | 6 菜单项 + 两组标题 + 无顶栏 |
+| 03-software-统计与清单列表.png | 统计 4 卡 + 聚合清单 |
+| 04-software-软件详情弹窗.png | 软件详情：7z |
+| 05-software-下载全部更新确认框.png | 确认框文案 + 取消/确认下载 |
+| 06-search-初始空态.png | KPI 全 0 空态 |
+| 07-search-bandizip检索结果.png | 检索命中 1 项 + KPI 对照 |
+| 08-search-清空后.png | 清空后归零 |
+| 09-installed-六指标卡.png | 6 指标卡激活态 |
+| 10-installed-过滤工具栏.png | 关键字 / 识别类型过滤项 |
+| 11-jobs-空任务与SSE在线.png | SSE 徽标 + 统计卡 + 过滤项 |
+| 12-providers-统计与模板目录.png | 统计 4 卡 + 16 模板 / 5 组 |
+| 13-providers-模板预填抽屉.png | 模板预填 name |
+| 14-providers-新增抽屉填写.png | 新增表单填写 |
+| 15-providers-保存成功.png | toast「已保存 <名>」 |
+| 16-providers-删除确认框.png | 删除确认框文案 |
+| 17-providers-删除确认框再次打开.png | 取消后再次确认 |
+| 18-providers-删除后列表.png | 删除后回到 36 |
+| 19-settings-配置一览统计.png | 统计 5 卡真值 |
+| 20-settings-锚点高亮滚动.png | 锚点点击高亮落定 |
+| 21-settings-保存成功.png | toast「设置已保存并生效」 |
+
+## 八、复跑指引
+
+```powershell
+# 后端（如需重启，注意 /api/search 联网解析慢路径，验收检索词用 bandizip 等清单命中词）
+java -jar update-provider\target\update-provider.jar serve --dir D:\ch\project\temp\up-accept --port 8765
+
+# 前端
+cd vue-support-parent-starter\apps\vue-support-update-starter ; pnpm dev   # 8790
+
+# 分段验收（单段 <90s）
+$env:E2E_SEG='warm'; node temp/up-accept/probe.mjs   # 依次 warm/menu/software/search/installed/jobs/providers/settings
+```
+
+> 探针与结果 JSON 属验收过程产物，留档于 `temp/up-accept/`；截图与本报告同目录存放。本次验收未提交任何改动，`Settings.vue` 修复待用户定夺。

@@ -6,7 +6,7 @@
  */
 import { reactive } from 'vue'
 
-export type MarketKey = 'characters' | 'skills' | 'mcp' | 'local-tools'
+export type MarketKey = 'characters' | 'skills' | 'mcp' | 'local-tools' | 'npm'
 
 export type MarketStatusTone = 'success' | 'warning' | 'info' | 'neutral'
 
@@ -39,6 +39,7 @@ const favoriteSets: Record<MarketKey, Set<string>> = {
   skills: reactive(loadStoredSet('skills', 'favorites')),
   mcp: reactive(loadStoredSet('mcp', 'favorites')),
   'local-tools': reactive(loadStoredSet('local-tools', 'favorites')),
+  npm: reactive(loadStoredSet('npm', 'favorites')),
 }
 
 export function isFavorite(market: MarketKey, id: string): boolean {
@@ -141,6 +142,8 @@ export const pluginsMarket = reactive<Record<MarketKey, MarketSlice>>({
   skills: makeSlice(),
   mcp: makeSlice(),
   'local-tools': makeSlice(),
+  // npm 插件是管理控制台（安装/卸载/状态），无类目筛选：默认收起左侧索引栏
+  npm: { ...makeSlice(), railHidden: true },
 })
 
 /** 组件回填本市场的类目 / 状态 / 计数（浅合并，组件持真实数据口径） */

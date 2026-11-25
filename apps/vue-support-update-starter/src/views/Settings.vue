@@ -180,15 +180,26 @@ const sections = [
 const scrollRef = ref<HTMLElement | null>(null);
 const activeSection = ref(sections[0].id);
 
+/** 程序化滚动期间锁定 scrollspy：表单内容只略高于视口时，目标分区可能滚不到容器顶部，
+ *  平滑滚动的 scroll 事件若按位置重算会把高亮冲回起点分区，与用户点击意图相悖。 */
+let spyLocked = false;
+let spyLockTimer: ReturnType<typeof setTimeout> | null = null;
+
 /** 点击锚点：平滑滚动到对应分区（滚动容器内） */
 function gotoSection(id: string) {
   activeSection.value = id;
+  spyLocked = true;
+  if (spyLockTimer) clearTimeout(spyLockTimer);
+  spyLockTimer = setTimeout(() => {
+    spyLocked = false;
+  }, 900);
   const el = scrollRef.value?.querySelector("#" + id);
   el?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /** 滚动时反向高亮当前分区（取视口顶部最近的分区） */
 function onScroll() {
+  if (spyLocked) return;
   const box = scrollRef.value;
   if (!box) return;
   const base = box.getBoundingClientRect().top;
@@ -261,7 +272,7 @@ async function save() {
 
 onMounted(reload);
 onBeforeUnmount(() => {
-  /* 锚点导航无定时器 / 全局监听，无需清理 */
+  if (spyLockTimer) clearTimeout(spyLockTimer);
 });
 </script>
 

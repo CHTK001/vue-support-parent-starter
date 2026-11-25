@@ -34,7 +34,6 @@
     >
       <template #title-extra>
         <el-button :loading="checkSubmitting" @click="createCheck">检查更新</el-button>
-        <el-button type="primary" :loading="updateSubmitting" @click="createUpdate">下载全部更新</el-button>
       </template>
       <template #footer>
         <span class="up-meta">{{ filteredJobs.length }} / {{ jobs.length }} 个任务 · SSE 实时推送，无需刷新</span>
@@ -156,11 +155,12 @@
  * EventSource 订阅，替代 2s 轮询）；进度条内嵌；操作列 square 按钮常显
  * （详情 / 取消 / 重试——重试按任务类型重新提交，download 类需原始参数不提供重试）。
  * 定时设置卡（GET/POST /api/schedule）保留。
+ * 下载类操作已收敛到软件清单页同步直接下载（不建任务）；本页仅保留检查更新任务入口与历史任务管理。
  *
  * 指标为任务列表的真实状态计数；状态以圆点 + 中文文案呈现。
  */
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import {
   getJobs,
   getJob,
@@ -182,7 +182,6 @@ import ReButton from "@repo/ui/re-button";
 const jobs = ref<Job[]>([]);
 const loading = ref(false);
 const checkSubmitting = ref(false);
-const updateSubmitting = ref(false);
 const jobMsg = ref("");
 const msgCls = ref("");
 
@@ -373,30 +372,6 @@ async function createCheck() {
     msgCls.value = "err";
   } finally {
     checkSubmitting.value = false;
-  }
-}
-
-/** 提交全量更新任务（需确认） */
-async function createUpdate() {
-  try {
-    await ElMessageBox.confirm("确认提交下载全部更新任务？将逐项联网解析并下载新版本安装包。", "下载全部更新", {
-      type: "warning",
-      confirmButtonText: "确认提交",
-      cancelButtonText: "取消",
-    });
-  } catch {
-    return; // 用户取消
-  }
-  updateSubmitting.value = true;
-  try {
-    const j = await createJob({ type: "update" });
-    jobMsg.value = "已提交任务 " + j.id + "：" + j.title;
-    msgCls.value = "ok";
-  } catch (e) {
-    jobMsg.value = "提交失败: " + errMsg(e);
-    msgCls.value = "err";
-  } finally {
-    updateSubmitting.value = false;
   }
 }
 

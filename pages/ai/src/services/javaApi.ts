@@ -47,6 +47,13 @@ export const modelApi = {
   syncProvider: (providerId: string, data?: any) =>
     apiHttp.post(`/api/providers/${encodeURIComponent(providerId)}/sync`, data ?? {}),
   /**
+   * 渠道同步任务状态查询（同步接口异步化后的轮询端点）。
+   * 返回 { task_id, provider_id, status: PENDING|RUNNING|SUCCESS|FAILED, result?, error? }；
+   * SUCCESS 时 result 为各分节同步结果（与旧同步端点返回体同形）。
+   */
+  getProviderSyncTask: (taskId: string) =>
+    apiHttp.get(`/api/provider-sync-tasks/${encodeURIComponent(taskId)}`),
+  /**
    * 批量验钥：把渠道配置的全部 Key 逐个真连上游测一遍（只读、不改数据）。
    * 返回 {provider_id,total,ok_count,results[]}，results 项含 index/key_mask/ok/error/latency_ms。
    */
@@ -367,6 +374,15 @@ export const modelMetricsApi = {
     apiHttp.get('/api/model-metrics/table', { params }),
   /** 旧版快照（兼容） */
   list: (params?: any) => apiHttp.get('/api/model-metrics', { params }),
+  /**
+   * 模型六维能力雷达图（固定轴序：上下文/推理/工具调用/多模态/输出速度/性价比，
+   * 0-100 归一；模型键可能含「/」，走查询参数）。无指标数据时 data 为 null。
+   */
+  radar: (modelKey: string) =>
+    apiHttp.get('/api/model-metrics/radar', { params: { model_key: modelKey } }),
+  /** 能力 TOP 榜：已添加（启用）模型按六维综合分降序（默认 20 条、上限 100） */
+  capabilityRanking: (limit?: number) =>
+    apiHttp.get('/api/model-capability/ranking', { params: limit ? { limit } : {} }),
   refresh: () => apiHttp.post('/api/model-metrics/refresh'),
   getConfig: () => apiHttp.get('/api/model-metrics/config'),
   updateConfig: (data: any) => apiHttp.put('/api/model-metrics/config', data),

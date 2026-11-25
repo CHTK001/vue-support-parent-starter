@@ -64,6 +64,7 @@ export default {
     capsMcp: 'MCP Tools',
     capsSkills: 'Skills',
     capsAgents: 'Sub-agents',
+    capsNpm: 'npm Plugins',
     meterLabel: 'Enabled',
     logTitle: 'Activity Log',
     logEmpty: 'No activity yet; capability toggles, saves and undos will show up here',
@@ -186,6 +187,7 @@ export default {
     mcpRunning: 'Running',
     mcpNotRunning: 'Not Running',
     noMcpServers: 'No running MCP servers',
+    noNpmPlugins: 'No npm plugins installed yet. Install them from the Plugins market.',
     availableTools: 'Available tools: {count}',
     // Skills
     newSkillLabel: 'New Skill',

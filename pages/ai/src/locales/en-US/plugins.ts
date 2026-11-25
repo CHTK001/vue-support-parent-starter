@@ -6,6 +6,7 @@ export default {
     tabLocalTools: 'Local Tools',
     tabSkills: 'Skills',
     tabMcp: 'MCP Servers',
+    tabNpm: 'npm Plugins',
   },
 
   // ── 插件市场 · 市场壳（PluginsPage.vue，V1+V2 融合稿） ──
@@ -19,18 +20,21 @@ export default {
       skills: 'Search skills; press Enter to search local and online',
       mcp: 'Search MCP (builtin picks / third-party repos)',
       localTools: 'Search local tools',
+      npm: 'Search installed npm plugins',
     },
     bentoDesc: {
       characters: 'Summon assistant characters',
       skills: 'Install and manage skills',
       mcp: 'Connect tool servers',
       'local-tools': 'Toggle global tools',
+      npm: 'npm-installable plugins',
     },
     cta: {
       characters: 'New Character',
       skills: 'Add',
       mcp: 'Add',
       'local-tools': 'Add Tool',
+      npm: 'Install Plugin',
     },
     categories: 'Categories',
     allCategories: 'All',
@@ -419,6 +423,33 @@ export default {
       cancel: 'Cancel',
       confirm: 'Add',
     },
+  },
+
+  // ── npm plugins (NpmPlugins.vue / PluginsPage.vue) ──
+  npm: {
+    adminOnly: 'Only admins can manage npm plugins',
+    empty: 'No npm plugins installed yet',
+    installTitle: 'Install npm Plugin',
+    nameLabel: 'Package name',
+    namePlaceholder: 'e.g. @magpie-community/middleware-think-tags',
+    versionLabel: 'Version (optional)',
+    versionPlaceholder: 'Leave empty for the latest version',
+    installBtn: 'Install',
+    uninstall: 'Uninstall',
+    uninstallConfirm: 'Uninstall npm plugin "{name}"? This actually runs npm uninstall.',
+    installSuccess: 'npm plugin installed',
+    installFailed: 'Failed to install npm plugin',
+    uninstallSuccess: 'npm plugin uninstalled',
+    loadFailed: 'Failed to load npm plugins',
+    statusTitle: 'Runtime',
+    nodeReady: 'Node ready',
+    nodeMissing: 'Node is unavailable; cannot install or load npm plugins',
+    hostRunning: 'Plugin host running',
+    hostIdle: 'Plugin host idle (started on demand when sessions run)',
+    installDir: 'Install directory',
+    installedCount: '{count} installed',
+    installedAt: 'Installed at {time}',
+    nameRequired: 'Please enter a npm package name',
   },
 
   // ── 关于面板 (AboutPanel.vue) ──

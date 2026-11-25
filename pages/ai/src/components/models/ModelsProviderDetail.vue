@@ -499,6 +499,9 @@
             </span>
 
             <span class="ml-actions">
+              <button class="mc-btn" title="能力雷达" @click="openRadar(model)">
+                <el-icon :size="15"><DataAnalysis /></el-icon>
+              </button>
               <button
                 v-if="canWrite && !isLocalProvider"
                 class="mc-btn"
@@ -848,6 +851,8 @@
       @import-finished="handleFetchImportFinished"
       @manual="handleManualAdd"
     />
+    <!-- 单模型六维能力雷达（真实指标库；无指标数据的模型弹空态） -->
+    <ModelRadarDialog ref="radarRef" />
   </div>
 </template>
 
@@ -868,7 +873,8 @@ import {
   Speaker224Regular, Video24Regular, Group24Regular, Scan24Regular,
   Folder24Regular,
 } from '@vicons/fluent'
-import { Timer, Download, CopyDocument, Key } from '@element-plus/icons-vue'
+import { Timer, Download, CopyDocument, Key, DataAnalysis } from '@element-plus/icons-vue'
+import ModelRadarDialog from './ModelRadarDialog.vue'
 import { apiService } from '../../services/ApiService'
 import { modelApi } from '@/services/javaApi'
 import { usePopup } from '../../composables/usePopup'
@@ -924,6 +930,11 @@ const { confirm } = usePopup()
 
 const formRef = ref<any>(null)
 const fetchRef = ref<any>(null)
+/** 单模型六维能力雷达弹窗 */
+const radarRef = ref<any>(null)
+
+/** 打开模型能力雷达：传原始模型 ID（后端按指标键归一化匹配） */
+const openRadar = (model: any) => radarRef.value?.open(model?.modelName, model?.alias || model?.modelName)
 
 /* ==================== 上下文大小过滤（与模型选择卡片共用同一套标签） ==================== */
 
@@ -2356,6 +2367,37 @@ const syncSections = computed(() => {
   return sections.filter((section) => section.lines.length || section.muted)
 })
 
+/**
+ * 轮询渠道同步任务直至 SUCCESS / FAILED。
+ *
+ * <p>同步接口已异步化：提交即返 task_id，全量同步可达分钟级，这里 1s 一拍轮询、
+ * 上限 10 分钟。瞬时查询失败（网络抖动）不中断轮询；任务不存在/已过期等硬错误立即抛出。</p>
+ */
+const pollProviderSyncTask = async (taskId: string) => {
+  const deadline = Date.now() + 10 * 60 * 1000
+  let lastError: any = null
+  while (Date.now() < deadline) {
+    try {
+      const res: any = await modelApi.getProviderSyncTask(taskId)
+      // apiHttp 不拆信封：res.data = ApiResult{success,data}，任务载荷在再下一层
+      const envelope = res?.data ?? res
+      if (envelope?.success === false) throw new Error(envelope?.message || '查询同步任务失败')
+      const task = envelope?.data ?? envelope
+      const status = String(task?.status ?? '').toUpperCase()
+      if (status === 'SUCCESS') return task?.result ?? task
+      if (status === 'FAILED') throw new Error(task?.error || '同步失败')
+      lastError = null
+    } catch (error: any) {
+      const text = String(error?.message || '')
+      if (text.includes('不存在') || text.includes('过期')) throw error
+      lastError = error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+  if (lastError) throw lastError
+  throw new Error('同步任务超时，请稍后重试')
+}
+
 const handleSyncProvider = async () => {
   const providerId = props.provider?.id ?? props.provider?.provider_id
   if (!providerId) return
@@ -2364,11 +2406,14 @@ const handleSyncProvider = async () => {
     const res: any = await modelApi.syncProvider(providerId, {})
     const body = res?.data ?? res
     if (body?.success === false) throw new Error(body?.message || '同步失败')
-    syncReport.value = body
+    // 异步化：响应携带 task_id 时轮询任务取结果；旧后端直接回同步结果体，向下兼容
+    const taskId = body?.task_id ?? body?.data?.task_id
+    const finalBody = taskId ? await pollProviderSyncTask(String(taskId)) : body
+    syncReport.value = finalBody
     syncReportVisible.value = true
-    const pricing = body?.pricing ?? {}
-    const descUpdated = body?.descriptions?.updated ?? 0
-    const catalogUpdated = body?.catalog?.descriptions?.updated ?? 0
+    const pricing = finalBody?.pricing ?? {}
+    const descUpdated = finalBody?.descriptions?.updated ?? 0
+    const catalogUpdated = finalBody?.catalog?.descriptions?.updated ?? 0
     message.success(
       `同步完成：计费 +${(pricing.inserted ?? 0)} / ~${(pricing.updated ?? 0)}，模型描述 ${descUpdated + catalogUpdated} 行`,
       { duration: 3500 },

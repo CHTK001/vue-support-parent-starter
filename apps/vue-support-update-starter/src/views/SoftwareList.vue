@@ -437,11 +437,16 @@ async function doCheck() {
   }
 }
 
-/** 提交全量更新任务（需确认） */
+/** 下载全部更新：不走后台任务，逐项调用同步下载接口，直接落盘到配置目录 */
 async function doUpdate() {
+  const pending = grouped.value.filter((r) => r.status === "NEW_VERSION_AVAILABLE");
+  if (!pending.length) {
+    ElMessage.info("当前没有可更新的软件");
+    return;
+  }
   try {
     await ElMessageBox.confirm(
-      "确认下载全部更新？将逐项联网解析并下载新版本安装包到工作目录。",
+      "确认直接下载全部可更新软件到配置目录？共 " + pending.length + " 项，将逐项联网下载新版本安装包，完成后自动刷新清单。",
       "下载全部更新",
       { type: "warning", confirmButtonText: "确认下载", cancelButtonText: "取消" },
     );
@@ -449,12 +454,30 @@ async function doUpdate() {
     return; // 用户取消
   }
   updateSubmitting.value = true;
+  let ok = 0;
+  const failed: string[] = [];
   try {
-    const j = await createJob({ type: "update" });
-    swMsg.value = "已提交更新任务 " + j.id + "，请到「任务 / 定时」页查看进度";
-    router.push("/jobs");
-  } catch (e) {
-    swMsg.value = "提交失败: " + errMsg(e);
+    for (let i = 0; i < pending.length; i++) {
+      const name = pending[i].name;
+      swMsg.value = "正在下载 (" + (i + 1) + "/" + pending.length + ")：" + name + " …";
+      try {
+        const r = await downloadSoftware({ name });
+        // 成功口径 = 确实拿到安装包（UPDATED/UP_TO_DATE 或有 downloadedFile）；
+        // NEEDS_MANUAL（无直链）/DOWNLOAD_FAILED/请求异常都计入失败并附原因
+        if (r.status === "UPDATED" || r.status === "UP_TO_DATE" || r.downloadedFile) ok++;
+        else failed.push(name + "（" + (r.error || r.status || "未获取到安装包") + "）");
+      } catch (e) {
+        failed.push(name + "（" + errMsg(e) + "）");
+      }
+      await loadAll(); // 每项落盘后刷新清单，状态实时可见
+    }
+    if (failed.length) {
+      swMsg.value = "下载完成：成功 " + ok + " 个，失败 " + failed.length + " 个";
+      ElMessage.error(swMsg.value + "：" + failed.slice(0, 5).join("；") + (failed.length > 5 ? " 等" : ""));
+    } else {
+      swMsg.value = "下载完成：成功 " + ok + " 个，安装包已保存到配置目录";
+      ElMessage.success(swMsg.value);
+    }
   } finally {
     updateSubmitting.value = false;
   }

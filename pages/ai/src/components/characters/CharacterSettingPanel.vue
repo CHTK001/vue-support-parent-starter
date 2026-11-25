@@ -536,6 +536,30 @@
           </div>
         </section>
 
+        <!-- npm 插件（固定白名单：仅显式启用的插件在会话中生效） -->
+        <section class="ax-panel">
+          <header class="ax-panel__head">
+            <span>{{ t('characters.wb.capsNpm') }}</span>
+            <span class="ax-pill ax-pill--soft">{{ enabledNpmCount }} / {{ npmPlugins.length }}</span>
+          </header>
+          <div class="ax-panel__body">
+            <div v-if="npmPlugins.length === 0" class="ax-empty">
+              <el-icon size="32"><InfoCircleOutlined /></el-icon>
+              <p>{{ t('characters.setting.noNpmPlugins') }}</p>
+            </div>
+            <div v-else class="cwb-rail-list">
+              <div v-for="plugin in npmPlugins" :key="plugin.name" class="cwb-cap-item">
+                <div class="cwb-cap-item__main">
+                  <div class="cwb-cap-item__name">{{ plugin.name }}</div>
+                  <p v-if="plugin.description" class="cwb-cap-item__desc">{{ plugin.description }}</p>
+                </div>
+                <el-switch :model-value="!!enabledNpmPlugins[plugin.name]"
+                  @update:model-value="(val: string | number | boolean) => handleNpmToggle(plugin.name, !!val)" />
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- 操作记录（07 舱 · Console 融合）：本会话能力开关 / 保存 / 撤销流水 -->
         <section class="ax-panel">
           <header class="ax-panel__head">
@@ -669,6 +693,7 @@ import SegmentedToggle from '../ui/SegmentedToggle.vue'
 import './workbench.css'
 import { DEFAULT_SUMMARY_MODE } from '@/constants'
 import type { PromptForm } from '@/services/modules/character.api'
+import type { NpmPluginInfo } from '@/services/modules/npm.api'
 import { resolvePromptFormIcon } from '@/utils/promptFormIcons'
 
 const { toast, notify } = usePopup()
@@ -1115,6 +1140,20 @@ const characterGroups = ref([]);
 // 本地工具数据
 const localTools = ref([]);
 
+// npm 插件数据（已安装的 npm 中间件插件清单）
+const npmPlugins = ref<NpmPluginInfo[]>([]);
+// 角色启用的 npm 插件 { name: true }（固定白名单：仅显式 true 生效）
+const enabledNpmPlugins = ref<Record<string, boolean>>({});
+// 角色设置里已有的 npmPlugins 原始条目（保存时保留当前未安装/清单未加载的配置）
+const npmPluginsRaw = ref<Record<string, any>[]>([]);
+// 已启用的 npm 插件数
+const enabledNpmCount = computed(() => npmPlugins.value.filter(p => enabledNpmPlugins.value[p.name]).length);
+
+// npm 插件开关切换处理
+const handleNpmToggle = (name: string, enabled: boolean) => {
+  enabledNpmPlugins.value[name] = enabled;
+};
+
 // 角色工具设置（pluginId -> boolean | 'all'）
 const characterToolSettings = ref({});
 
@@ -1347,6 +1386,16 @@ const applyCharacterData = (newVal: any, oldVal?: any) => {
     }
   }
 
+  // 加载 npm 插件偏好（固定白名单：仅显式 enabled 的插件生效）
+  const npmCfg = newVal.settings?.npmPlugins;
+  npmPluginsRaw.value = Array.isArray(npmCfg)
+    ? npmCfg.filter((it: any) => it && typeof it === 'object' && it.name)
+    : [];
+  enabledNpmPlugins.value = {};
+  for (const item of npmPluginsRaw.value) {
+    if (item.enabled !== false) enabledNpmPlugins.value[item.name] = true;
+  }
+
   // 首次加载（新建或真实数据到达）→ 触发统一数据加载
   if (props.isNew || (newVal?.id && !oldVal?.id)) {
     loadAllData();
@@ -1430,6 +1479,7 @@ async function loadAllData() {
       apiService.fetchCharacterGroups(),
       apiService.fetchCharacters(),
       loadLocalTools(),
+      loadNpmPlugins(),
     ])
 
     // 模型
@@ -1548,6 +1598,17 @@ async function loadLocalTools() {
   } catch (error) {
     console.error('加载本地工具失败:', error);
     toast.error(t('characters.setting.loadLocalToolsFailed'));
+  }
+}
+
+// 加载已安装的 npm 插件清单（失败不阻塞角色编辑，仅留空展示空态）
+async function loadNpmPlugins() {
+  try {
+    const list = await apiService.listNpmPlugins();
+    npmPlugins.value = Array.isArray(list) ? list : [];
+  } catch (error) {
+    console.error('加载 npm 插件失败:', error);
+    npmPlugins.value = [];
   }
 }
 
@@ -1780,6 +1841,21 @@ const getFormData = () => {
         }
         agentsOut.__default = false;
         return Object.keys(agentsOut).length > 1 ? agentsOut : undefined;
+      })(),
+      // npm 插件配置（固定白名单：仅存显式 enabled: true 的已安装插件；
+      // 已配置但当前未安装/清单未加载的条目原样保留，避免保存时静默丢配置）
+      'npmPlugins': (() => {
+        const installedNames = new Set(npmPlugins.value.map(p => p.name));
+        const npmOut: Array<Record<string, any>> = [];
+        for (const p of npmPlugins.value) {
+          if (enabledNpmPlugins.value[p.name]) {
+            npmOut.push({ name: p.name, enabled: true });
+          }
+        }
+        for (const raw of npmPluginsRaw.value) {
+          if (!installedNames.has(raw.name)) npmOut.push(raw);
+        }
+        return npmOut.length > 0 ? npmOut : undefined;
       })(),
     }
   }

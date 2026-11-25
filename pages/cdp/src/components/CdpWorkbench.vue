@@ -1153,10 +1153,11 @@ function connectWs() {
     // 旧 selectedTarget 已失效；重新拉目标列表并校正选中态，才能继续用。
     // 例外：首连紧跟挂载初始加载（reloadStatus + reloadTargets）之后，数据是新的，
     // 重复对账只会白白多打两个 REST 请求（页面刚打开就 status/targets ×3）；
-    // 仅当初始加载失败（status 为空）时才在这里补一次。真正断线重连仍照常对账。
+    // 仅当初始加载未完成（status 拉空，或 targets 瞬时失败导致列表为空）时才在这里
+    // 补一次，让首连自愈部分失败。真正断线重连仍照常对账。
     const firstOpen = !wsOpenedOnce;
     wsOpenedOnce = true;
-    if (!firstOpen || status.value == null) {
+    if (!firstOpen || status.value == null || targets.value.length === 0) {
       void reloadTargets().then(() => {
         void reloadStatus().then(() => ensureElementReady());
       });
@@ -1217,10 +1218,10 @@ function connectSse() {
       sseConnected.value = true;
       // SSE 重连往往意味着浏览器 / 页面重建，重新对账目标并重挂页面脚本。
       // 首连紧跟挂载初始加载之后，数据是新的，跳过重复对账（同 connectWs）；
-      // 仅当初始加载失败（status 为空）时补一次。
+      // 仅当初始加载未完成（status 拉空或 targets 为空）时补一次自愈。
       const firstOpen = !sseOpenedOnce;
       sseOpenedOnce = true;
-      if (!firstOpen || status.value == null) {
+      if (!firstOpen || status.value == null || targets.value.length === 0) {
         void reloadTargets().then(() => {
           void reloadStatus().then(() => ensureElementReady());
         });
