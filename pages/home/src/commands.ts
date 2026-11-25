@@ -14,12 +14,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const homeCommands: PageCommandsConfig = {
   key: "home",
   groupLabel: "图像工作台",
+  groupLabelKey: "pageCommands.home.groupLabel",
   icon: "Picture",
   matchPaths: ["/home"],
   commands: [
     {
       id: "home",
       title: "图像工作台",
+      titleKey: "pageCommands.home.home",
       path: "/home",
       hint: "AI 图像生成任务 / 画廊",
       icon: "Picture",

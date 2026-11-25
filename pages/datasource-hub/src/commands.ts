@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const datasourceHubCommands: PageCommandsConfig = {
   key: "datasource-hub",
   groupLabel: "数据源运行时",
+  groupLabelKey: "pageCommands.datasource-hub.groupLabel",
   icon: "Coin",
   matchPaths: ["/datasource-hub"],
   commands: [
     {
       id: "hub",
       title: "数据源运行时",
+      titleKey: "pageCommands.datasource-hub.hub",
       path: "/datasource-hub",
       hint: "概览 / Calcite 联邦 / 分库分表 / 物理表管理",
       icon: "Coin",

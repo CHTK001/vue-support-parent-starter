@@ -16,12 +16,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const systemCommands: PageCommandsConfig = {
   key: "system",
   groupLabel: "监控大屏",
+  groupLabelKey: "pageCommands.system.groupLabel",
   icon: "DataBoard",
   matchPaths: ["/monitor/server"],
   commands: [
     {
       id: "monitor-server",
       title: "监控大屏",
+      titleKey: "pageCommands.system.monitor-server",
       path: "/monitor/server",
       icon: "DataBoard",
     },

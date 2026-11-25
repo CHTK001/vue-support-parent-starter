@@ -16,17 +16,18 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const accountCommands: PageCommandsConfig = {
   key: "account",
   groupLabel: "账号管理",
+  groupLabelKey: "pageCommands.account.groupLabel",
   icon: "Key",
   matchPaths: ["/account-assets", "/secret-assets", "/channel-assets", "/template", "/send-logs"],
   commands: [
-    { id: "account-assets", title: "账号资产", path: "/account-assets", icon: "User" },
-    { id: "secret-assets", title: "密钥管理", path: "/secret-assets", icon: "Lock" },
-    { id: "channel-assets", title: "渠道管理", path: "/channel-assets", icon: "Connection" },
-    { id: "template", title: "模板管理", path: "/template", icon: "Document" },
-    { id: "template-printer", title: "打印机管理", path: "/template/printer", icon: "Printer" },
-    { id: "template-logs", title: "调用日志", path: "/template/logs", icon: "DocumentCopy" },
-    { id: "template-message", title: "消息模板", path: "/template/message", icon: "Message" },
-    { id: "send-logs", title: "发送日志", path: "/send-logs", icon: "Promotion" },
+    { id: "account-assets", title: "账号资产", titleKey: "pageCommands.account.account-assets", path: "/account-assets", icon: "User" },
+    { id: "secret-assets", title: "密钥管理", titleKey: "pageCommands.account.secret-assets", path: "/secret-assets", icon: "Lock" },
+    { id: "channel-assets", title: "渠道管理", titleKey: "pageCommands.account.channel-assets", path: "/channel-assets", icon: "Connection" },
+    { id: "template", title: "模板管理", titleKey: "pageCommands.account.template", path: "/template", icon: "Document" },
+    { id: "template-printer", title: "打印机管理", titleKey: "pageCommands.account.template-printer", path: "/template/printer", icon: "Printer" },
+    { id: "template-logs", title: "调用日志", titleKey: "pageCommands.account.template-logs", path: "/template/logs", icon: "DocumentCopy" },
+    { id: "template-message", title: "消息模板", titleKey: "pageCommands.account.template-message", path: "/template/message", icon: "Message" },
+    { id: "send-logs", title: "发送日志", titleKey: "pageCommands.account.send-logs", path: "/send-logs", icon: "Promotion" },
   ],
 };
 

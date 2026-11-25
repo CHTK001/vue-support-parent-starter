@@ -15,6 +15,7 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const collectCommands: PageCommandsConfig = {
   key: "collect",
   groupLabel: "数据采集",
+  groupLabelKey: "pageCommands.collect.groupLabel",
   icon: "Collection",
   matchPaths: [
     "/grp-collect",
@@ -30,16 +31,66 @@ export const collectCommands: PageCommandsConfig = {
     "/collect/notice",
   ],
   commands: [
-    { id: "collector", title: "采集器管理", path: "/collect/collector" },
-    { id: "run", title: "运行记录", path: "/collect/run" },
-    { id: "record", title: "采集结果", path: "/collect/record" },
-    { id: "search", title: "结果检索", path: "/collect/search" },
-    { id: "datasource", title: "数据源", path: "/collect/datasource/list" },
-    { id: "design", title: "流程设计", path: "/collect/design" },
-    { id: "task", title: "任务监控", path: "/collect/task" },
-    { id: "variable", title: "变量管理", path: "/collect/variable" },
-    { id: "function", title: "函数库", path: "/collect/function" },
-    { id: "notice", title: "执行通知", path: "/collect/notice" },
+    {
+      id: "collector",
+      title: "采集器管理",
+      titleKey: "pageCommands.collect.collector",
+      path: "/collect/collector",
+    },
+    {
+      id: "run",
+      title: "运行记录",
+      titleKey: "pageCommands.collect.run",
+      path: "/collect/run",
+    },
+    {
+      id: "record",
+      title: "采集结果",
+      titleKey: "pageCommands.collect.record",
+      path: "/collect/record",
+    },
+    {
+      id: "search",
+      title: "结果检索",
+      titleKey: "pageCommands.collect.search",
+      path: "/collect/search",
+    },
+    {
+      id: "datasource",
+      title: "数据源",
+      titleKey: "pageCommands.collect.datasource",
+      path: "/collect/datasource/list",
+    },
+    {
+      id: "design",
+      title: "流程设计",
+      titleKey: "pageCommands.collect.design",
+      path: "/collect/design",
+    },
+    {
+      id: "task",
+      title: "任务监控",
+      titleKey: "pageCommands.collect.task",
+      path: "/collect/task",
+    },
+    {
+      id: "variable",
+      title: "变量管理",
+      titleKey: "pageCommands.collect.variable",
+      path: "/collect/variable",
+    },
+    {
+      id: "function",
+      title: "函数库",
+      titleKey: "pageCommands.collect.function",
+      path: "/collect/function",
+    },
+    {
+      id: "notice",
+      title: "执行通知",
+      titleKey: "pageCommands.collect.notice",
+      path: "/collect/notice",
+    },
   ],
 };
 

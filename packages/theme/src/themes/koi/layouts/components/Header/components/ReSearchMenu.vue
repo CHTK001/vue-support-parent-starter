@@ -44,6 +44,23 @@
             <p class="search-menu__placeholder-desc">{{ $t("header.commandPalette.hint") }}</p>
           </div>
 
+          <!-- 有关键字但一无所获：专用空态 + 清空按钮（区别于无关键字时的默认引导） -->
+          <div
+            v-else-if="keyword.trim() && !displayList.length && !isSearchingSources"
+            class="search-menu__placeholder"
+          >
+            <div class="search-menu__placeholder-icon">
+              <ReIcon name="koi-search" size="28" />
+            </div>
+            <p class="search-menu__placeholder-title">{{ $t("header.commandPalette.noMatchTitle") }}</p>
+            <p class="search-menu__placeholder-desc">
+              {{ $t("header.commandPalette.noMatchDesc", { kw: keyword.trim() }) }}
+            </p>
+            <button class="search-menu__clear" type="button" @click="clearKeyword">
+              {{ $t("header.commandPalette.clearKeyword") }}
+            </button>
+          </div>
+
           <el-scrollbar v-else-if="displayList.length || isSearchingSources" max-height="380">
             <div ref="menuListRef" class="search-menu__list">
               <template v-for="item in displayList" :key="item.id">
@@ -58,9 +75,29 @@
                     <el-icon v-else :size="16"><Menu /></el-icon>
                   </div>
                   <div class="search-menu__item-meta">
-                    <span class="search-menu__item-title">{{ item.title }}</span>
-                    <span class="search-menu__item-path">{{ item.hint }}</span>
+                    <span class="search-menu__item-title">
+                      <template v-for="(seg, si) in highlightSegments(item.title, keyword)" :key="si">
+                        <mark v-if="seg.hit" class="search-menu__hit">{{ seg.text }}</mark>
+                        <template v-else>{{ seg.text }}</template>
+                      </template>
+                    </span>
+                    <span class="search-menu__item-path">
+                      <template v-for="(seg, si) in highlightSegments(item.hint, keyword)" :key="si">
+                        <mark v-if="seg.hit" class="search-menu__hit">{{ seg.text }}</mark>
+                        <template v-else>{{ seg.text }}</template>
+                      </template>
+                    </span>
                   </div>
+                  <span
+                    v-if="item.kind === 'action'"
+                    :class="['search-menu__badge', { 'is-danger': item.dangerous }]"
+                  >
+                    {{
+                      item.dangerous
+                        ? $t("header.commandPalette.badgeDanger")
+                        : $t("header.commandPalette.badgeAction")
+                    }}
+                  </span>
                   <span v-if="item.id === activeId" class="search-menu__item-enter">↵</span>
                 </div>
               </template>
@@ -69,6 +106,7 @@
                   <span class="search-menu__item-title">{{ $t("header.commandPalette.searching") }}</span>
                 </div>
               </div>
+              <div v-if="truncatedNote" class="search-menu__truncated">{{ truncatedNote }}</div>
             </div>
           </el-scrollbar>
 
@@ -87,6 +125,10 @@
           <span class="search-menu__shortcut">
             <kbd>ESC</kbd>
             {{ $t("header.searchMenuEsc") }}
+          </span>
+          <span class="search-menu__shortcut">
+            <kbd>F2</kbd>
+            {{ $t("header.searchMenuF2") }}
           </span>
         </div>
       </div>
@@ -125,14 +167,21 @@ import {
   clearSessionStorage,
   clearAuthCacheKeepToken,
 } from "@repo/utils";
-import { collectPageCommands, paletteSources } from "./paletteRegistry";
+import { message } from "@repo/core";
+import {
+  collectPageCommands,
+  paletteSources,
+  withSourceTimeout,
+  limitSourceItems,
+  PALETTE_SOURCE_MAX_ITEMS,
+} from "./paletteRegistry";
 import type { PaletteSourceItem } from "./paletteRegistry";
 
 const router = useRouter();
 const authStore = useAuthStore();
 const tabsStore = useTabsStore();
 const globalStore = useGlobalStore();
-const { locale, t } = useI18n();
+const { locale, t, te } = useI18n();
 const { changeThemeMode } = useTheme();
 const { toggle: toggleFullscreen } = useFullscreen();
 
@@ -151,6 +200,8 @@ interface PaletteItem {
   path?: string;
   /** 动作执行体（kind=action） */
   run?: () => void;
+  /** 危险动作：true 时执行前先弹确认框（仅 kind=action 生效） */
+  dangerous?: boolean;
   /** 分组标题（渲染时插在该项之前，仅在有值的那一项上） */
   groupLabel?: string;
 }
@@ -205,6 +256,7 @@ const ACTIONS = computed<PaletteItem[]>(() => [
     title: t("header.refreshCache"),
     hint: t("header.commandPalette.actionHint.refresh"),
     icon: "anim:tabler:refresh",
+    dangerous: true,
     run: () => void runRefresh(),
   },
   {
@@ -278,6 +330,12 @@ const recentItems = computed<PaletteItem[]>(() => {
  * 空关键字时全量展示、排在面板最前；有关键字时按 title/hint/keywords 过滤后
  * 仍排在全局菜单之前（比菜单更具体）。</p>
  */
+/** 命令文案 i18n：优先按 key 取当前语言文案，缺翻译回落注册时的原文 */
+function translateCommandText(text: string, key: string | undefined): string {
+  if (key && te(key)) return t(key);
+  return text;
+}
+
 function toPagePaletteItems(kw: string): PaletteItem[] {
   const currentPath = router.currentRoute.value.path;
   let lastConfigKey = "";
@@ -288,13 +346,19 @@ function toPagePaletteItems(kw: string): PaletteItem[] {
       id: `page:${command.configKey}:${command.id}`,
       // 带 action 的命令选中后直接执行；否则按菜单条目跳 path
       kind: command.action ? ("action" as const) : ("menu" as const),
-      title: command.title,
+      // 显示层走 i18n（titleKey 优先）；关键字匹配仍按注册原文（registry 层已过滤）
+      title: translateCommandText(command.title, command.titleKey),
       hint: command.hint || String(command.path ?? ""),
       icon: command.icon || command.groupIcon,
       path: command.path,
       run: command.action,
+      dangerous: command.dangerous,
       ...(opensGroup
-        ? { groupLabel: command.groupLabel || t("header.commandPalette.pageCommands") }
+        ? {
+            groupLabel:
+              translateCommandText(command.groupLabel || "", command.groupLabelKey) ||
+              t("header.commandPalette.pageCommands"),
+          }
         : {}),
     };
   });
@@ -325,6 +389,16 @@ const displayList = computed<PaletteItem[]>(() => [...resultList.value, ...sourc
  * 不影响其它源与壳内静态结果。状态只在“最新一次”请求里被接受，
  * 快速输入时旧请求的迟到结果直接丢弃。</p>
  */
+/** 发生截断的业务源分组名（面板底部提示「仅显示前 N 条」） */
+const truncatedGroups = ref<string[]>([]);
+const truncatedNote = computed(() => {
+  if (truncatedGroups.value.length === 0) return "";
+  return t("header.commandPalette.truncatedNote", {
+    groups: truncatedGroups.value.join("、"),
+    max: PALETTE_SOURCE_MAX_ITEMS,
+  });
+});
+
 async function queryPaletteSources(kw: string): Promise<void> {
   const seq = ++sourceRequestSeq;
   // 壳内静态结果（菜单/动作/最近）由 watch(keyword) 的 debounce 重建；
@@ -333,12 +407,15 @@ async function queryPaletteSources(kw: string): Promise<void> {
   const sources = paletteSources.value;
   if (sources.length === 0) return;
   isSearchingSources.value = true;
+  const truncatedLocal: string[] = [];
   try {
     const settled = await Promise.allSettled(
       sources.map(async (source) => {
-        const items = await source.query(kw);
-        if (!Array.isArray(items)) return [];
-        return sourceItemsFrom(source.key, source.groupLabel, source.icon, items);
+        // 单源超时 + 每源截断：慢源/长尾结果不拖垮整个面板（超时按无结果处理）
+        const raw = await withSourceTimeout(source.query(kw));
+        const limited = limitSourceItems(raw);
+        if (limited.truncated) truncatedLocal.push(source.groupLabel);
+        return sourceItemsFrom(source.key, source.groupLabel, source.icon, limited.items);
       }),
     );
     if (seq !== sourceRequestSeq) return; // 已有更新的输入，丢弃本次结果
@@ -346,6 +423,7 @@ async function queryPaletteSources(kw: string): Promise<void> {
       .filter((r): r is PromiseFulfilledResult<PaletteItem[]> => r.status === "fulfilled")
       .flatMap((r) => r.value);
     sourceItems.value = merged;
+    truncatedGroups.value = truncatedLocal;
   } finally {
     if (seq === sourceRequestSeq) isSearchingSources.value = false;
   }
@@ -367,6 +445,7 @@ function sourceItemsFrom(
     icon: item.icon || groupIcon,
     path: item.path,
     run: item.action,
+    dangerous: item.dangerous,
     ...(i === 0 ? { groupLabel } : {}),
   }));
 }
@@ -396,6 +475,7 @@ function buildResults(): void {
     // 清空输入时不需要业务源，直接落壳内静态结果；在途请求一并作废
     sourceRequestSeq++;
     sourceItems.value = [];
+    truncatedGroups.value = [];
     isSearchingSources.value = false;
     activeId.value = resultList.value[0]?.id ?? "";
     return;
@@ -440,6 +520,7 @@ watch(isShowSearch, (val) => {
     keyword.value = "";
     resultList.value = [];
     sourceItems.value = [];
+    truncatedGroups.value = [];
     isSearchingSources.value = false;
     activeId.value = "";
   }
@@ -460,6 +541,36 @@ const moveActive = (direction: number) => {
   scrollActiveIntoView();
 };
 
+/** 命中高亮：把 text 按关键字出现位置切成「命中/未命中」分段（大小写不敏感） */
+interface HighlightSegment {
+  text: string;
+  hit: boolean;
+}
+
+function highlightSegments(text: string, keyword: string): HighlightSegment[] {
+  const source = String(text ?? "");
+  const needle = keyword.trim().toLowerCase();
+  if (!needle) return [{ text: source, hit: false }];
+  const lower = source.toLowerCase();
+  const segments: HighlightSegment[] = [];
+  let cursor = 0;
+  while (cursor <= source.length) {
+    const idx = lower.indexOf(needle, cursor);
+    if (idx === -1) break;
+    if (idx > cursor) segments.push({ text: source.slice(cursor, idx), hit: false });
+    segments.push({ text: source.slice(idx, idx + needle.length), hit: true });
+    cursor = idx + needle.length;
+  }
+  if (cursor < source.length) segments.push({ text: source.slice(cursor), hit: false });
+  return segments.length > 0 ? segments : [{ text: source, hit: false }];
+}
+
+/** 清空搜索关键字并回焦输入框（空态「清空关键字」按钮用） */
+function clearKeyword(): void {
+  keyword.value = "";
+  nextTick(() => menuInputRef.value?.focus());
+}
+
 const keyboardOperation = (event: KeyboardEvent) => {
   if (event.key === "ArrowUp") {
     event.preventDefault();
@@ -476,12 +587,32 @@ const keyboardOperation = (event: KeyboardEvent) => {
   }
 };
 
-/** 执行一条结果：动作直接跑，菜单/最近走路由（或新窗口） */
-function invoke(item: PaletteItem): void {
+/** 危险动作确认：确认通过返回 true；取消/关闭弹窗返回 false 并提示已取消 */
+async function confirmDangerousAction(title: string): Promise<boolean> {
+  try {
+    await message.confirm(
+      t("header.commandPalette.dangerConfirm", { name: title }),
+      t("header.commandPalette.dangerTitle"),
+    );
+    return true;
+  } catch {
+    // ElMessageBox 取消时会 reject，这里统一按「用户取消」收口
+    message.info(t("header.commandPalette.cancelledToast"));
+    return false;
+  }
+}
+
+/** 执行一条结果：动作直接跑（危险动作先确认），菜单/最近走路由（或新窗口） */
+async function invoke(item: PaletteItem): Promise<void> {
   if (item.kind === "action") {
+    // 危险动作（清缓存等不可逆操作）先确认，取消则不执行
+    if (item.dangerous && !(await confirmDangerousAction(item.title))) return;
     isShowSearch.value = false;
     // 关面板后再执行：刷新/全屏这类动作会改布局，先让 dialog 退出更稳
-    setTimeout(() => item.run?.(), 120);
+    setTimeout(() => {
+      item.run?.();
+      message.success(t("header.commandPalette.executedToast", { name: item.title }));
+    }, 120);
     return;
   }
   activeId.value = item.id;
@@ -681,6 +812,58 @@ onBeforeUnmount(() => {
   cursor: default;
   pointer-events: none;
   opacity: 0.65;
+}
+
+/* 命中高亮：关键字片段用主题色 mark */
+.search-menu__hit {
+  padding: 0 1px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 2px;
+}
+
+/* 动作徽标：普通动作 / 危险动作（danger 色） */
+.search-menu__badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 999px;
+  white-space: nowrap;
+
+  &.is-danger {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+    border-color: var(--el-color-danger-light-7);
+  }
+}
+
+/* 空态「清空关键字」按钮 */
+.search-menu__clear {
+  margin-top: 14px;
+  padding: 6px 18px;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 8px;
+  transition: background-color 0.2s ease;
+
+  &:hover {
+    background: var(--el-color-primary-light-9);
+  }
+}
+
+/* 业务源结果截断提示 */
+.search-menu__truncated {
+  padding: 6px 12px 10px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  text-align: center;
 }
 
 .search-menu__footer {

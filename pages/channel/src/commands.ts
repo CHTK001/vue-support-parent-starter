@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const channelCommands: PageCommandsConfig = {
   key: "channel",
   groupLabel: "渠道管理",
+  groupLabelKey: "pageCommands.channel.groupLabel",
   icon: "Connection",
   matchPaths: ["/channel-assets"],
   commands: [
     {
       id: "channel-assets",
       title: "渠道管理",
+      titleKey: "pageCommands.channel.channel-assets",
       path: "/channel-assets",
       hint: "渠道品牌 / 绑定授权 / 模型开关",
       icon: "Connection",

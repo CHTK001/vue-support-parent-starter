@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const screenCommands: PageCommandsConfig = {
   key: "bigscreen",
   groupLabel: "可视化大屏",
+  groupLabelKey: "pageCommands.screen.groupLabel",
   icon: "DataBoard",
   matchPaths: ["/bigscreen"],
   commands: [
     {
       id: "bigscreen",
       title: "可视化大屏",
+      titleKey: "pageCommands.screen.bigscreen",
       path: "/bigscreen",
       hint: "七屏展厅（目录 + 舞台切换）",
       icon: "DataBoard",

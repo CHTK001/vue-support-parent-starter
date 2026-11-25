@@ -15,11 +15,12 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const messageCommands: PageCommandsConfig = {
   key: "message",
   groupLabel: "消息中心",
+  groupLabelKey: "pageCommands.message.groupLabel",
   icon: "Message",
   matchPaths: ["/message"],
   commands: [
-    { id: "provider", title: "消息提供商", path: "/message/provider", icon: "Message" },
-    { id: "log", title: "发送日志", path: "/message/log", icon: "Document" },
+    { id: "provider", title: "消息提供商", titleKey: "pageCommands.message.provider", path: "/message/provider", icon: "Message" },
+    { id: "log", title: "发送日志", titleKey: "pageCommands.message.log", path: "/message/log", icon: "Document" },
   ],
 };
 

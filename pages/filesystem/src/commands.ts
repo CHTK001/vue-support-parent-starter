@@ -16,12 +16,13 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const filesystemCommands: PageCommandsConfig = {
   key: "filesystem",
   groupLabel: "文件管理",
+  groupLabelKey: "pageCommands.filesystem.groupLabel",
   icon: "Files",
   matchPaths: ["/files", "/upload-tasks", "/file-collabs"],
   commands: [
-    { id: "files", title: "文件资产", path: "/files", icon: "Files" },
-    { id: "upload-tasks", title: "文件管理", path: "/upload-tasks", icon: "Upload" },
-    { id: "file-collabs", title: "协同管理", path: "/file-collabs", icon: "Share" },
+    { id: "files", title: "文件资产", titleKey: "pageCommands.filesystem.files", path: "/files", icon: "Files" },
+    { id: "upload-tasks", title: "文件管理", titleKey: "pageCommands.filesystem.upload-tasks", path: "/upload-tasks", icon: "Upload" },
+    { id: "file-collabs", title: "协同管理", titleKey: "pageCommands.filesystem.file-collabs", path: "/file-collabs", icon: "Share" },
   ],
 };
 

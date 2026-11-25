@@ -15,6 +15,7 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const aiCommands: PageCommandsConfig = {
   key: "ai",
   groupLabel: "AI 助手",
+  groupLabelKey: "pageCommands.ai.groupLabel",
   icon: "ChatDotRound",
   matchPaths: [
     "/chat",
@@ -30,17 +31,17 @@ export const aiCommands: PageCommandsConfig = {
     "/model-pricing",
   ],
   commands: [
-    { id: "chat", title: "AI 对话", path: "/chat/new-session", hint: "新建 / 继续会话" },
-    { id: "characters", title: "角色管理", path: "/characters" },
-    { id: "bots", title: "智能体", path: "/bots" },
-    { id: "tavern", title: "酒馆群聊", path: "/tavern" },
-    { id: "world-sim", title: "世界模拟", path: "/world-sim" },
-    { id: "setting", title: "应用设置", path: "/setting" },
-    { id: "plugins", title: "插件中心", path: "/plugins" },
-    { id: "knowledge-base", title: "知识库", path: "/knowledge-base" },
-    { id: "scheduler", title: "调度任务", path: "/scheduler" },
-    { id: "models", title: "模型管理", path: "/models" },
-    { id: "model-pricing", title: "模型定价", path: "/model-pricing" },
+    { id: "chat", title: "AI 对话", titleKey: "pageCommands.ai.chat", path: "/chat/new-session", hint: "新建 / 继续会话" },
+    { id: "characters", title: "角色管理", titleKey: "pageCommands.ai.characters", path: "/characters" },
+    { id: "bots", title: "智能体", titleKey: "pageCommands.ai.bots", path: "/bots" },
+    { id: "tavern", title: "酒馆群聊", titleKey: "pageCommands.ai.tavern", path: "/tavern" },
+    { id: "world-sim", title: "世界模拟", titleKey: "pageCommands.ai.world-sim", path: "/world-sim" },
+    { id: "setting", title: "应用设置", titleKey: "pageCommands.ai.setting", path: "/setting" },
+    { id: "plugins", title: "插件中心", titleKey: "pageCommands.ai.plugins", path: "/plugins" },
+    { id: "knowledge-base", title: "知识库", titleKey: "pageCommands.ai.knowledge-base", path: "/knowledge-base" },
+    { id: "scheduler", title: "调度任务", titleKey: "pageCommands.ai.scheduler", path: "/scheduler" },
+    { id: "models", title: "模型管理", titleKey: "pageCommands.ai.models", path: "/models" },
+    { id: "model-pricing", title: "模型定价", titleKey: "pageCommands.ai.model-pricing", path: "/model-pricing" },
   ],
 };
 

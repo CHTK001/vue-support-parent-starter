@@ -15,14 +15,45 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const loggerCommands: PageCommandsConfig = {
   key: "logger",
   groupLabel: "日志中心",
+  groupLabelKey: "pageCommands.logger.groupLabel",
   icon: "Document",
   matchPaths: ["/logger"],
   commands: [
-    { id: "console", title: "实时控制台", path: "/logger/console", icon: "Monitor" },
-    { id: "search", title: "日志检索", path: "/logger/search", icon: "Search" },
-    { id: "apps", title: "应用实例", path: "/logger/apps", icon: "Menu" },
-    { id: "trace", title: "链路追踪", path: "/logger/trace", icon: "Guide" },
-    { id: "stats", title: "统计概览", path: "/logger/stats", icon: "DataAnalysis" },
+    {
+      id: "console",
+      title: "实时控制台",
+      titleKey: "pageCommands.logger.console",
+      path: "/logger/console",
+      icon: "Monitor",
+    },
+    {
+      id: "search",
+      title: "日志检索",
+      titleKey: "pageCommands.logger.search",
+      path: "/logger/search",
+      icon: "Search",
+    },
+    {
+      id: "apps",
+      title: "应用实例",
+      titleKey: "pageCommands.logger.apps",
+      path: "/logger/apps",
+      icon: "Menu",
+    },
+    {
+      id: "trace",
+      title: "链路追踪",
+      titleKey: "pageCommands.logger.trace",
+      path: "/logger/trace",
+      icon: "Guide",
+    },
+    {
+      id: "stats",
+      title: "统计概览",
+      titleKey: "pageCommands.logger.stats",
+      path: "/logger/stats",
+      icon: "DataAnalysis",
+    },
   ],
 };
 

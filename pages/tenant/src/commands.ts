@@ -14,12 +14,13 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const tenantCommands: PageCommandsConfig = {
   key: "tenant",
   groupLabel: "租户管理",
+  groupLabelKey: "pageCommands.tenant.groupLabel",
   icon: "OfficeBuilding",
   matchPaths: ["/manage/tenant"],
   commands: [
-    { id: "tenant", title: "租户管理", path: "/manage/tenant", icon: "OfficeBuilding" },
-    { id: "service", title: "服务管理", path: "/manage/tenant/service", icon: "Menu" },
-    { id: "subscription", title: "租户订阅", path: "/manage/tenant/subscription", icon: "Ticket" },
+    { id: "tenant", title: "租户管理", titleKey: "pageCommands.tenant.tenant", path: "/manage/tenant", icon: "OfficeBuilding" },
+    { id: "service", title: "服务管理", titleKey: "pageCommands.tenant.service", path: "/manage/tenant/service", icon: "Menu" },
+    { id: "subscription", title: "租户订阅", titleKey: "pageCommands.tenant.subscription", path: "/manage/tenant/subscription", icon: "Ticket" },
   ],
 };
 

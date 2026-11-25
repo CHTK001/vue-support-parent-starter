@@ -19,6 +19,7 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const serverCommands: PageCommandsConfig = {
   key: "server",
   groupLabel: "主机管理",
+  groupLabelKey: "pageCommands.server.groupLabel",
   icon: "Monitor",
   matchPaths: [
     "/assets",
@@ -36,18 +37,18 @@ export const serverCommands: PageCommandsConfig = {
     "/host",
   ],
   commands: [
-    { id: "assets", title: "主机资产", path: "/assets", icon: "Cpu" },
-    { id: "host-control", title: "控制管理", path: "/host-control", icon: "Position" },
-    { id: "terminal", title: "远程控制", path: "/terminal", icon: "Position" },
-    { id: "acme", title: "安全证书", path: "/acme", icon: "Key" },
-    { id: "host-accounts", title: "主机账号", path: "/host-accounts", icon: "User" },
-    { id: "sessions", title: "会话审计", path: "/sessions", icon: "Document" },
-    { id: "exec", title: "批量作业", path: "/exec", icon: "Promotion" },
-    { id: "snippets", title: "片段管理", path: "/snippets", icon: "DocumentCopy" },
-    { id: "maintenance", title: "维护计划", path: "/maintenance", icon: "Clock" },
-    { id: "release", title: "发布管理", path: "/release", icon: "Box" },
-    { id: "host-files", title: "主机文件", path: "/host-files", icon: "FolderOpened" },
-    { id: "projects", title: "项目管理", path: "/projects", icon: "Folder" },
+    { id: "assets", title: "主机资产", titleKey: "pageCommands.server.assets", path: "/assets", icon: "Cpu" },
+    { id: "host-control", title: "控制管理", titleKey: "pageCommands.server.host-control", path: "/host-control", icon: "Position" },
+    { id: "terminal", title: "远程控制", titleKey: "pageCommands.server.terminal", path: "/terminal", icon: "Position" },
+    { id: "acme", title: "安全证书", titleKey: "pageCommands.server.acme", path: "/acme", icon: "Key" },
+    { id: "host-accounts", title: "主机账号", titleKey: "pageCommands.server.host-accounts", path: "/host-accounts", icon: "User" },
+    { id: "sessions", title: "会话审计", titleKey: "pageCommands.server.sessions", path: "/sessions", icon: "Document" },
+    { id: "exec", title: "批量作业", titleKey: "pageCommands.server.exec", path: "/exec", icon: "Promotion" },
+    { id: "snippets", title: "片段管理", titleKey: "pageCommands.server.snippets", path: "/snippets", icon: "DocumentCopy" },
+    { id: "maintenance", title: "维护计划", titleKey: "pageCommands.server.maintenance", path: "/maintenance", icon: "Clock" },
+    { id: "release", title: "发布管理", titleKey: "pageCommands.server.release", path: "/release", icon: "Box" },
+    { id: "host-files", title: "主机文件", titleKey: "pageCommands.server.host-files", path: "/host-files", icon: "FolderOpened" },
+    { id: "projects", title: "项目管理", titleKey: "pageCommands.server.projects", path: "/projects", icon: "Folder" },
   ],
 };
 

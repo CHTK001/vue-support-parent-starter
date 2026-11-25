@@ -14,12 +14,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const taskCommands: PageCommandsConfig = {
   key: "task",
   groupLabel: "任务派发",
+  groupLabelKey: "pageCommands.task.groupLabel",
   icon: "Promotion",
   matchPaths: ["/task"],
   commands: [
     {
       id: "dispatch",
       title: "任务派发",
+      titleKey: "pageCommands.task.dispatch",
       path: "/task/dispatch",
       icon: "Promotion",
     },

@@ -13,12 +13,14 @@
  */
 import { createContextApp } from "@repo/app";
 import { useGlobalStore, useUserStore } from "@repo/pinia";
+// F2 命令面板权限联动：页面命令按当前登录用户权限过滤
+import { hasPerm } from "@repo/core";
 // 路由级加载态兜底（见文件末的 attachRouterLoader 说明）
 import { attachRouterLoader } from "@repo/ui/re-loader";
 // home widget 贡献器：各 pages 模块贡献的 widget 挂到 app 上
 import { defineWidgetContribution } from "@repo/theme/koi/views/home/registry";
 // 顶栏命令面板业务数据源：theme 只给契约，monitor 壳在这里注册实现
-import { definePaletteContribution } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
+import { definePaletteContribution, setPageCommandPermissionChecker } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 import { monitorPaletteSources } from "./palette/monitorPaletteSources";
 // 挂载完成后预热路由 chunk（菜单 hover 时 theme 层也会预取，见 routePrefetch.ts）
 import {
@@ -105,6 +107,10 @@ setLoggerTokenProvider(() => getAccessToken() || undefined);
 // 顶栏告警角标：注册 monitor 告警数据源后，koi ReAlerts 自动挂到顶栏
 // （无需 app.yaml 声明，也不写任何组件/Teleport/轮询代码）。
 registerHeaderAlertSource(monitorAlertSource);
+
+// F2 命令面板权限联动：把 @repo/core 的 hasPerm 注入为页面命令权限校验器。
+// 契约层（theme/paletteRegistry）不依赖鉴权实现；未声明 permission 的命令始终可见。
+setPageCommandPermissionChecker((permission) => hasPerm(permission));
 
 const app = await createContextApp({
   appName: "vue-support-monitor-starter",

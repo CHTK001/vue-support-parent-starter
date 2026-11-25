@@ -16,12 +16,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const tunnelCommands: PageCommandsConfig = {
   key: "tunnel",
   groupLabel: "内网穿透",
+  groupLabelKey: "pageCommands.tunnel.groupLabel",
   icon: "Connection",
   matchPaths: ["/tunnel"],
   commands: [
     {
       id: "tunnel",
       title: "内网穿透",
+      titleKey: "pageCommands.tunnel.tunnel",
       path: "/tunnel",
       hint: "ngrok / Cloudflare Tunnel 映射管理",
       icon: "Connection",

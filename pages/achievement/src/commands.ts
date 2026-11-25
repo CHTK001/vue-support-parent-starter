@@ -15,11 +15,12 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const achievementCommands: PageCommandsConfig = {
   key: "achievement",
   groupLabel: "成果管理",
+  groupLabelKey: "pageCommands.achievement.groupLabel",
   icon: "Trophy",
   matchPaths: ["/achievement"],
   commands: [
-    { id: "manage", title: "成果管理", path: "/achievement/manage" },
-    { id: "mine", title: "我的成果", path: "/achievement/mine" },
+    { id: "manage", title: "成果管理", titleKey: "pageCommands.achievement.manage", path: "/achievement/manage" },
+    { id: "mine", title: "我的成果", titleKey: "pageCommands.achievement.mine", path: "/achievement/mine" },
   ],
 };
 

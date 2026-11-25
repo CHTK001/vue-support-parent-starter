@@ -429,7 +429,8 @@ const advancedSummary = computed(() => {
   if (splitList(form.passthroughResp).length) parts.push('透传响应头')
   if (splitList(form.passthroughReq).length) parts.push('透传请求头')
   if (form.metricsUrl.trim()) parts.push('用量接口')
-  if (form.creditType && form.creditType !== 'custom') {
+  if (creditKindLocked.value) parts.push('余额 官方')
+  else if (form.creditType && form.creditType !== 'custom') {
     const hit = creditKindOptions.value.find((k) => k.value === form.creditType)
     parts.push(`余额 ${hit ? hit.label : form.creditType}`)
   }
@@ -506,7 +507,12 @@ const buildExtra = () => {
   // credit-kinds 接口）。「自定义」是默认口径：只有真的配了自定义参数
   // （接口地址 / 字段映射 / 余额密钥）才落 custom；什么都没填就删键，
   // 后端继续走自动候选链（登记表 / 站点指纹 / 通用探测），避免空配置顶掉自动识别。
-  if (form.creditType === 'custom') {
+  if (creditKindLocked.value) {
+    // 绑死官方：AK/SK 签名族类型唯一，不落 credit_kind——运行时由后端自动候选链
+    // 决定读数口径（如火山 = 订阅聚合 volc-plan 失败回落纯余额 host），显式类型
+    // 反而会顶掉回落链；历史残留的 credit_kind 一并清除
+    delete extra.credit_kind
+  } else if (form.creditType === 'custom') {
     const hasCustomCredit = Boolean(form.creditUrl.trim())
       || creditMappingRows.value.some((r) => r.expression.trim())
       || Boolean(creditKeysText())
@@ -653,7 +659,9 @@ const creditAkSk = computed(() => {
       note: '阿里云百炼（DashScope）的 sk- Key 没有厂商余额接口，查余额走阿里云 BSS 账户余额：需填一对有「费用中心只读」权限的阿里云 RAM AccessKey。',
     }
   }
-  if (brand === 'volc-billing') {
+  // 平台名与后端 creditBrand 的别名口径一致：doubao / ark / volcengine / volcengine-coding-plan
+  // 都归到 volc-billing（模型域名 ark.cn-beijing.volces.com，计费走 Billing 签名接口）
+  if (/^(volc-billing|volcengine|doubao|ark|volcengine-coding-plan)$/.test(brand)) {
     return {
       akPlaceholder: '火山引擎 AccessKey ID（签名类余额接口需要）',
       skPlaceholder: '火山引擎 SecretAccessKey（签名类余额接口需要）',
@@ -676,6 +684,14 @@ const creditAkSk = computed(() => {
   }
   return null
 })
+
+/**
+ * 余额查询类型绑死官方：AK/SK 签名族（火山 / 百炼 / 百度 / 七牛）的余额口径
+ * 只有「厂商官方」一种，表单不出「查询类型」下拉，只提供专门参数（AK/SK）。
+ * 落库时不写 extra.credit_kind，运行时由后端自动候选链决定读数口径
+ * （如火山 = 订阅聚合 volc-plan 失败回落纯余额 host），显式类型会顶掉回落链。
+ */
+const creditKindLocked = computed(() => !!creditAkSk.value)
 
 /**
  * 拉取当前供应商可用的余额查询类型（后端已实现口径）。
@@ -2091,7 +2107,14 @@ const protocolOptions = [
             <el-icon :size="12" class="pf-section-arrow"><ChevronDown24Regular /></el-icon>
           </button>
           <template v-if="sectionOpen.balance">
-          <div class="pf-line">
+          <!-- 绑死官方：AK/SK 签名族（火山 / 百炼等）类型唯一，不出下拉，只给专门参数 -->
+          <div v-if="creditKindLocked" class="pf-line">
+            <span class="pf-line-label">查询类型</span>
+            <div class="pf-line-ctrl">
+              <p class="pf-note">厂商官方口径（账户级 AK/SK 签名余额接口），类型固定无需选择；在下方填入 AccessKey / SecretKey 即可查询。</p>
+            </div>
+          </div>
+          <div v-if="!creditKindLocked" class="pf-line">
             <span class="pf-line-label">查询类型</span>
             <div class="pf-line-ctrl">
               <ReSelect v-model="form.creditType" class="w-full" layout="default" placeholder="自定义">

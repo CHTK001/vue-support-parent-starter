@@ -16,13 +16,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const jobCommands: PageCommandsConfig = {
   key: "job",
   groupLabel: "调度中心",
+  groupLabelKey: "pageCommands.job.groupLabel",
   icon: "Timer",
   matchPaths: ["/collect/job-overview", "/collect/job", "/collect/remote-node", "/collect/job-log"],
   commands: [
-    { id: "overview", title: "调度概览", path: "/collect/job-overview", icon: "DataBoard" },
-    { id: "job", title: "调度作业", path: "/collect/job", icon: "Timer" },
-    { id: "remote-node", title: "远程节点", path: "/collect/remote-node", icon: "Connection" },
-    { id: "job-log", title: "作业日志", path: "/collect/job-log", icon: "Document" },
+    { id: "overview", title: "调度概览", titleKey: "pageCommands.job.overview", path: "/collect/job-overview", icon: "DataBoard" },
+    { id: "job", title: "调度作业", titleKey: "pageCommands.job.job", path: "/collect/job", icon: "Timer" },
+    { id: "remote-node", title: "远程节点", titleKey: "pageCommands.job.remote-node", path: "/collect/remote-node", icon: "Connection" },
+    { id: "job-log", title: "作业日志", titleKey: "pageCommands.job.job-log", path: "/collect/job-log", icon: "Document" },
   ],
 };
 

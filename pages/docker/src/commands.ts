@@ -16,12 +16,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const dockerCommands: PageCommandsConfig = {
   key: "docker",
   groupLabel: "Docker",
+  groupLabelKey: "pageCommands.docker.groupLabel",
   icon: "Box",
   matchPaths: ["/docker"],
   commands: [
     {
       id: "docker",
       title: "Docker 管理",
+      titleKey: "pageCommands.docker.docker",
       path: "/docker",
       hint: "容器 / 镜像 / 网络 / 卷 / 镜像库 / 模板",
       icon: "Box",

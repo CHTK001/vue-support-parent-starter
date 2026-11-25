@@ -16,12 +16,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const apmCommands: PageCommandsConfig = {
   key: "apm",
   groupLabel: "APM 观测",
+  groupLabelKey: "pageCommands.apm.groupLabel",
   icon: "DataLine",
   matchPaths: ["/apm"],
   commands: [
     {
       id: "console",
       title: "APM 观测台",
+      titleKey: "pageCommands.apm.console",
       path: "/apm",
       hint: "概览 / 服务 / 链路 / 拓扑 / JVM / 剖析",
     },

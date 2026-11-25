@@ -13,12 +13,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const remoteCommands: PageCommandsConfig = {
   key: "remote",
   groupLabel: "远程连接",
+  groupLabelKey: "pageCommands.remote.groupLabel",
   icon: "Link",
   matchPaths: ["/remote"],
   commands: [
     {
       id: "control",
       title: "远程连接",
+      titleKey: "pageCommands.remote.control",
       path: "/remote/control",
       icon: "Link",
     },

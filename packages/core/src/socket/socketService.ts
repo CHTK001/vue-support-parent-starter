@@ -24,6 +24,7 @@ import { SocketTemplateKey, createSocketTemplateKey } from "./socketTemplate";
 import { createSocketIOService, type SocketIOConfig } from "./socketio";
 import { createWebSocketService, type WebSocketConfig } from "./websocket";
 import { createSseService, type SseConfig } from "./sse";
+import { createNdjsonService, type NdjsonConfig } from "./ndjson";
 import { createUrlSelector, type UrlSelector, type UrlSelectorOptions } from "./urlSelector";
 import { log } from "@repo/utils";
 
@@ -31,6 +32,7 @@ import { log } from "@repo/utils";
 export { createSocketIOService, type SocketIOConfig } from "./socketio";
 export { createWebSocketService, type WebSocketConfig } from "./websocket";
 export { createSseService, type SseConfig } from "./sse";
+export { createNdjsonService, type NdjsonConfig } from "./ndjson";
 export { createUrlSelector, type UrlSelector, type UrlSelectorOptions } from "./urlSelector";
 export {
   parseSocketMessage,
@@ -228,6 +230,22 @@ export function createSocketService(config: SocketServiceConfig): SocketTemplate
         blacklistTtlMs: config.blacklistTtlMs,
       };
       return createSseService(sseConfig);
+    }
+
+    case "ndjson":
+    case "jsonl": {
+      const ndjsonConfig: NdjsonConfig = {
+        urls: config.urls || [],
+        path: config.path,
+        query: config.query,
+        clientId: config.clientId,
+        autoConnect: config.autoConnect,
+        reconnection: config.reconnection,
+        reconnectionDelay: config.reconnectionDelay,
+        reconnectionAttempts: config.reconnectionAttempts,
+        blacklistTtlMs: config.blacklistTtlMs,
+      };
+      return createNdjsonService(ndjsonConfig);
     }
 
     default:

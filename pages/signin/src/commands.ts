@@ -15,11 +15,12 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const signinCommands: PageCommandsConfig = {
   key: "signin",
   groupLabel: "签到管理",
+  groupLabelKey: "pageCommands.signin.groupLabel",
   icon: "Calendar",
   matchPaths: ["/signin"],
   commands: [
-    { id: "mine", title: "我的签到", path: "/signin/mine", icon: "Calendar" },
-    { id: "manage", title: "签到管理", path: "/signin/manage", icon: "Calendar" },
+    { id: "mine", title: "我的签到", titleKey: "pageCommands.signin.mine", path: "/signin/mine", icon: "Calendar" },
+    { id: "manage", title: "签到管理", titleKey: "pageCommands.signin.manage", path: "/signin/manage", icon: "Calendar" },
   ],
 };
 

@@ -16,8 +16,17 @@ import type { InjectionKey, Ref } from "vue";
  * 协议类型。
  * - `sse`：同源嵌入式 SSE（主应用吞吐）
  * - `sse-server`：独立部署的 SSE Server（单独端口），客户端行为与 `sse` 一致，仅用于区分部署形态
+ * - `ndjson`：NDJSON（Newline-Delimited JSON）长连接，服务端以 `application/x-ndjson`
+ *   每行推送一个 JSON 帧（`{"event":"..","data":..}`）
+ * - `jsonl`：`ndjson` 的别名，客户端行为完全一致，仅用于兼容「jsonl」命名口径
  */
-export type ProtocolType = "socketio" | "websocket" | "sse" | "sse-server";
+export type ProtocolType =
+  | "socketio"
+  | "websocket"
+  | "sse"
+  | "sse-server"
+  | "ndjson"
+  | "jsonl";
 
 /** subscribe 消息结构（module + event 分发模式） */
 export interface WsMessage {

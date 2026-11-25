@@ -314,6 +314,8 @@ export const defaultAppConfig: AppConfig = {
     // 拼图验证参数（sliderType=puzzle 时生效；不配图则用内置默认插画，插画失败回退渐变占位图）
     sliderPuzzle: {
       tolerance: 8,
+      // 干扰拼图块数量（底图上叠加的白色半透明假块，0=关闭）
+      interferenceCount: 2,
     },
     brandName: "应用",
     // 登录认证形态：redirect=401/403 直接跳登录页（默认） / dialog=不跳转，在当前应用内弹出强制登录弹窗

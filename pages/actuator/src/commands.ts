@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const actuatorCommands: PageCommandsConfig = {
   key: "actuator",
   groupLabel: "Actuator 观测",
+  groupLabelKey: "pageCommands.actuator.groupLabel",
   icon: "Monitor",
   matchPaths: ["/actuator"],
   commands: [
     {
       id: "workbench",
       title: "Actuator 观测台",
+      titleKey: "pageCommands.actuator.workbench",
       path: "/actuator",
       hint: "健康 / 指标 / 日志 / 线程等 11 个端点页签",
     },

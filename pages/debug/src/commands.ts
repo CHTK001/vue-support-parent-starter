@@ -14,12 +14,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const debugCommands: PageCommandsConfig = {
   key: "debug",
   groupLabel: "调试中心",
+  groupLabelKey: "pageCommands.debug.groupLabel",
   icon: "Tools",
   matchPaths: ["/debug"],
   commands: [
     {
       id: "debug",
       title: "调试中心",
+      titleKey: "pageCommands.debug.debug",
       path: "/debug",
       hint: "元素 / 控制台 / 网络 / 应用 / 截屏",
       icon: "Tools",

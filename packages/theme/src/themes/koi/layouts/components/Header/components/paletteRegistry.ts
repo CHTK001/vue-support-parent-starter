@@ -171,6 +171,18 @@ export interface PageCommandItem {
   action?: () => void;
   /** 额外匹配词：关键字搜索时与 title / hint / path 一起参与 includes 匹配 */
   keywords?: readonly string[];
+  /**
+   * 展示标题的 i18n key（如 {@code pageCommands.monitor.services}）。
+   * 渲染层优先按 key 取当前语言文案，取不到回落 {@link title} 原文。
+   */
+  titleKey?: string;
+  /**
+   * 权限码（string 或 string[]，命中其一即见）。未声明则始终可见；
+   * 校验器由应用壳注入（见 {@link setPageCommandPermissionChecker}），契约层不依赖鉴权实现。
+   */
+  permission?: string | string[];
+  /** 危险动作标记：true 时执行前先弹确认框（仅对带 {@link action} 的条目生效） */
+  dangerous?: boolean;
 }
 
 /** 一个 pages 包的页面命令配置（统一形态，见各包 {@code src/commands.ts}） */
@@ -179,6 +191,8 @@ export interface PageCommandsConfig {
   key: string;
   /** 面板里的分组标题（如「主机资产」） */
   groupLabel: string;
+  /** 分组标题的 i18n key（如 {@code pageCommands.monitor.groupLabel}）；取不到回落 {@link groupLabel} */
+  groupLabelKey?: string;
   /** 该组默认图标（ReIcon name） */
   icon?: string;
   /**
@@ -189,6 +203,21 @@ export interface PageCommandsConfig {
   matchPaths: readonly string[];
   /** 命令清单（可为空数组：保留统一配置占位，后续补条目即可） */
   commands: readonly PageCommandItem[];
+}
+
+/** 页面命令权限校验器：返回 true = 当前用户可见该命令 */
+export type PageCommandPermissionChecker = (permission: string | string[]) => boolean;
+
+let pageCommandPermissionChecker: PageCommandPermissionChecker | null = null;
+
+/**
+ * 注入页面命令权限校验器（应用壳启动时调用一次，如传 {@code @repo/core} 的 hasPerm）。
+ * 传 null 撤销校验，全部命令可见（回归默认行为）。契约层不 import 任何鉴权实现。
+ *
+ * @param checker 权限校验器或 null
+ */
+export function setPageCommandPermissionChecker(checker: PageCommandPermissionChecker | null): void {
+  pageCommandPermissionChecker = checker;
 }
 
 const pageCommandConfigs = new Map<string, PageCommandsConfig>();
@@ -244,16 +273,30 @@ export function collectPageCommands(
   currentPath: string,
   keyword = "",
 ): Array<
-  PageCommandItem & { groupLabel: string; groupIcon?: string; configKey: string }
+  PageCommandItem & {
+    groupLabel: string;
+    groupLabelKey?: string;
+    groupIcon?: string;
+    configKey: string;
+  }
 > {
   const kw = keyword.trim().toLowerCase();
   const result: Array<
-    PageCommandItem & { groupLabel: string; groupIcon?: string; configKey: string }
+    PageCommandItem & {
+      groupLabel: string;
+      groupLabelKey?: string;
+      groupIcon?: string;
+      configKey: string;
+    }
   > = [];
   for (const config of pageCommandsConfigs.value) {
     if (!matchesPagePath(currentPath, config.matchPaths)) continue;
     for (const command of config.commands) {
       if (!command.path && !command.action) continue; // 无落点也无动作的条目不生效
+      // 权限过滤：声明了 permission 的条目必须通过壳注入的校验器；未注入校验器时不过滤
+      if (command.permission && pageCommandPermissionChecker && !pageCommandPermissionChecker(command.permission)) {
+        continue;
+      }
       if (kw) {
         const haystack = [
           command.title,
@@ -268,6 +311,7 @@ export function collectPageCommands(
       result.push({
         ...command,
         groupLabel: config.groupLabel,
+        groupLabelKey: config.groupLabelKey,
         groupIcon: config.icon,
         configKey: config.key,
       });

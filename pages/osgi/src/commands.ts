@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const osgiCommands: PageCommandsConfig = {
   key: "osgi",
   groupLabel: "插件中心",
+  groupLabelKey: "pageCommands.osgi.groupLabel",
   icon: "Box",
   matchPaths: ["/collect/osgi"],
   commands: [
     {
       id: "osgi",
       title: "OSGi 插件",
+      titleKey: "pageCommands.osgi.osgi",
       path: "/collect/osgi",
       hint: "插件安装 / 启停 / 卸载 / Gogo shell",
       icon: "Connection",

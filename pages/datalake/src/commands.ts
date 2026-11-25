@@ -15,12 +15,14 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const datalakeCommands: PageCommandsConfig = {
   key: "datalake",
   groupLabel: "数据中台",
+  groupLabelKey: "pageCommands.datalake.groupLabel",
   icon: "DataAnalysis",
   matchPaths: ["/datalake"],
   commands: [
     {
       id: "console",
       title: "数据中台",
+      titleKey: "pageCommands.datalake.console",
       path: "/datalake/console",
       icon: "Coin",
     },

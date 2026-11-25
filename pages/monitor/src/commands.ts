@@ -16,6 +16,7 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 export const monitorCommands: PageCommandsConfig = {
   key: "monitor",
   groupLabel: "监控管理",
+  groupLabelKey: "pageCommands.monitor.groupLabel",
   icon: "Monitor",
   matchPaths: [
     "/services",
@@ -28,15 +29,15 @@ export const monitorCommands: PageCommandsConfig = {
     "/tshark",
   ],
   commands: [
-    { id: "services", title: "服务管理", path: "/services", icon: "Link" },
-    { id: "agents", title: "Agent 探针", path: "/agents", icon: "Monitor" },
-    { id: "discovery", title: "服务发现", path: "/discovery", icon: "Connection" },
-    { id: "online-nodes", title: "在线节点", path: "/online-nodes", icon: "Connection" },
-    { id: "alarms", title: "告警中心", path: "/alarms", icon: "Bell" },
-    { id: "alarm-policies", title: "告警策略", path: "/alarm-policies", icon: "Operation" },
-    { id: "workbench", title: "监控概览", path: "/workbench", icon: "DataBoard" },
-    { id: "tshark", title: "抓包分析", path: "/tshark", icon: "Aim" },
-    { id: "tshark-pcap", title: "PCAP 分析", path: "/tshark-pcap", icon: "Document" },
+    { id: "services", title: "服务管理", titleKey: "pageCommands.monitor.services", path: "/services", icon: "Link" },
+    { id: "agents", title: "Agent 探针", titleKey: "pageCommands.monitor.agents", path: "/agents", icon: "Monitor" },
+    { id: "discovery", title: "服务发现", titleKey: "pageCommands.monitor.discovery", path: "/discovery", icon: "Connection" },
+    { id: "online-nodes", title: "在线节点", titleKey: "pageCommands.monitor.online-nodes", path: "/online-nodes", icon: "Connection" },
+    { id: "alarms", title: "告警中心", titleKey: "pageCommands.monitor.alarms", path: "/alarms", icon: "Bell" },
+    { id: "alarm-policies", title: "告警策略", titleKey: "pageCommands.monitor.alarm-policies", path: "/alarm-policies", icon: "Operation" },
+    { id: "workbench", title: "监控概览", titleKey: "pageCommands.monitor.workbench", path: "/workbench", icon: "DataBoard" },
+    { id: "tshark", title: "抓包分析", titleKey: "pageCommands.monitor.tshark", path: "/tshark", icon: "Aim" },
+    { id: "tshark-pcap", title: "PCAP 分析", titleKey: "pageCommands.monitor.tshark-pcap", path: "/tshark-pcap", icon: "Document" },
   ],
 };
 

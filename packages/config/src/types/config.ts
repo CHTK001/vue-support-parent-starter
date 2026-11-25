@@ -472,6 +472,8 @@ export interface PuzzleVerifyConfig {
   image?: string;
   /** 判定通过的容差（px，拼图块与缺口的横向对齐误差，默认 8） */
   tolerance?: number;
+  /** 干扰拼图块数量（底图上叠加的白色半透明假块，增加辨识难度；0=关闭，默认 2） */
+  interferenceCount?: number;
 }
 
 /**
