@@ -17,7 +17,8 @@
  */
 import { reactive, ref } from "vue";
 import { getConfig } from "@repo/config";
-import { getAccessToken } from "@repo/utils";
+import { getAccessToken, sessionStore } from "@repo/utils";
+import { userCacheKey } from "../userCacheKey";
 import { BUILTIN_ORNAMENTS } from "./builtinOrnaments";
 import {
   isOrnamentAnchor,
@@ -266,10 +267,19 @@ function applyGrants(rows: Record<string, unknown>[]): void {
   persistGrants();
 }
 
+/** 会话缓存 TTL：目录（字典类）30 分钟；佩戴 / 领取（用户级）10 分钟。 */
+const LIST_CACHE_TTL_MS = 30 * 60 * 1000;
+const USER_CACHE_TTL_MS = 10 * 60 * 1000;
+/** 饰品目录会话缓存键（全局数据，不带 userId）；佩戴 / 领取为用户级键，经 userCacheKey 拼接 */
+const ORNAMENT_LIST_CACHE_KEY = "koi:cache:ornament-list";
+
 /**
  * 拉目录 + 我的佩戴 + 领取记录
  *
  * <p>任何一步失败都静默：后端未部署时继续用兜底目录与本地快照，功能不降级成不可用。</p>
+ *
+ * <p>各 GET 结果另存 sessionStorage（目录 30 分钟、佩戴/领取 10 分钟），F5/重挂载不再重付慢接口；
+ * 佩戴 / 领取成功即失效对应缓存，语义仍是服务端为准。{@code force=true} 绕过缓存读。</p>
  */
 export function syncOrnaments(force = false): Promise<void> {
   if (!isOrnamentEnabled() || typeof window === "undefined") return Promise.resolve();
@@ -280,12 +290,25 @@ export function syncOrnaments(force = false): Promise<void> {
     const version = wearVersion;
     try {
       const http = await api();
-      const listBody = await http
-        .get(apiListUrl())
-        .loading(false)
-        .noToast(true)
-        .then((r: any) => r.data);
-      const rows = Array.isArray(listBody?.data) ? listBody.data : [];
+
+      // 目录：会话缓存 30 分钟，命中直接重放下方映射，不再打慢接口。
+      // 空目录不写缓存，保持「后端没数据时用兜底目录」的原语义。
+      let rows: Array<Record<string, unknown>> = [];
+      if (!force) {
+        const cachedList = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(ORNAMENT_LIST_CACHE_KEY);
+        if (cachedList?.rows?.length) rows = cachedList.rows;
+      }
+      if (!rows.length) {
+        const listBody = await http
+          .get(apiListUrl())
+          .loading(false)
+          .noToast(true)
+          .then((r: any) => r.data);
+        rows = Array.isArray(listBody?.data) ? listBody.data : [];
+        if (rows.length) {
+          sessionStore.set(ORNAMENT_LIST_CACHE_KEY, { rows }, LIST_CACHE_TTL_MS);
+        }
+      }
       const items = rows
         .map((row: Record<string, unknown>) => toOrnament(row))
         .filter((item: Ornament | null): item is Ornament => Boolean(item));
@@ -295,28 +318,56 @@ export function syncOrnaments(force = false): Promise<void> {
 
       if (!hasToken()) return;
 
-      const mineBody = await http
-        .get(apiMineUrl())
-        .loading(false)
-        .noToast(true)
-        .then((r: any) => r.data);
+      // 我的佩戴：会话缓存 10 分钟（用户级键），缓存服务端权威行（含空数组 = 没戴）。
+      let mineRows: Array<Record<string, unknown>> | null = null;
+      if (!force) {
+        const cachedMine = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(
+          userCacheKey("ornament-mine"),
+        );
+        if (cachedMine?.rows) mineRows = cachedMine.rows;
+      }
+      if (!mineRows) {
+        const mineBody = await http
+          .get(apiMineUrl())
+          .loading(false)
+          .noToast(true)
+          .then((r: any) => r.data);
+        if (Array.isArray(mineBody?.data)) {
+          mineRows = mineBody.data;
+          sessionStore.set(userCacheKey("ornament-mine"), { rows: mineRows }, USER_CACHE_TTL_MS);
+        }
+      }
       // 空数组是服务端的权威结论（当前没戴任何饰品），此时清掉本地快照。
       // 但同步期间用户又改过装扮（版本变了）就以本地为准，不拿旧快照回退。
-      if (Array.isArray(mineBody?.data) && version === wearVersion) {
+      if (mineRows && version === wearVersion) {
         applyWorn(
-          mineBody.data
+          mineRows
             .map((row: Record<string, unknown>) => toOrnament(row))
             .filter((item: Ornament | null): item is Ornament => Boolean(item)),
         );
       }
 
-      const grantBody = await http
-        .get(apiGrantsUrl())
-        .loading(false)
-        .noToast(true)
-        .then((r: any) => r.data);
-      if (Array.isArray(grantBody?.data) && version === wearVersion) {
-        applyGrants(grantBody.data);
+      // 领取记录：会话缓存 10 分钟（用户级键），缓存服务端权威行（含空数组 = 无领取）。
+      let grantRows: Array<Record<string, unknown>> | null = null;
+      if (!force) {
+        const cachedGrants = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(
+          userCacheKey("ornament-grants"),
+        );
+        if (cachedGrants?.rows) grantRows = cachedGrants.rows;
+      }
+      if (!grantRows) {
+        const grantBody = await http
+          .get(apiGrantsUrl())
+          .loading(false)
+          .noToast(true)
+          .then((r: any) => r.data);
+        if (Array.isArray(grantBody?.data)) {
+          grantRows = grantBody.data;
+          sessionStore.set(userCacheKey("ornament-grants"), { rows: grantRows }, USER_CACHE_TTL_MS);
+        }
+      }
+      if (grantRows && version === wearVersion) {
+        applyGrants(grantRows);
       }
     } catch {
       /* 静默：继续用兜底目录与本地快照 */
@@ -343,6 +394,8 @@ async function pushWear(slot: OrnamentSlot, ornamentId: number | null, version: 
     // 这次响应返回时本地又改过装扮：丢弃，避免用旧列表覆盖新选择
     if (version !== wearVersion) return;
     if (Array.isArray(body?.data)) {
+      // 佩戴关系已变化：失效会话缓存
+      sessionStore.remove(userCacheKey("ornament-mine"));
       applyWorn(
         body.data
           .map((row: Record<string, unknown>) => toOrnament(row))
@@ -441,6 +494,8 @@ export async function acquireOrnament(item: Ornament): Promise<boolean> {
       .then((r: any) => r.data);
     if (Array.isArray(body?.data)) {
       wearVersion += 1;
+      // 领取记录已变化：失效会话缓存
+      sessionStore.remove(userCacheKey("ornament-grants"));
       applyGrants(body.data);
     }
     return true;

@@ -12,7 +12,7 @@
  * 代理不存在时自动退回直连。
  */
 import { getConfig, isCapabilityEnabled } from "@repo/config";
-import { log } from "@repo/utils";
+import { log, sessionStore } from "@repo/utils";
 import { http } from "./index";
 import { probeBackend } from "./backendProbe";
 import { WEATHER_OVERVIEW_PATH, LOCATION_RESOLVE_PATH } from "./capability";
@@ -277,13 +277,31 @@ async function fetchOverviewFromThirdParty(query: WeatherQuery): Promise<Weather
  */
 const overviewTasks = new Map<string, Promise<WeatherOverview>>();
 
+/**
+ * 天气总览会话缓存（sessionStorage，TTL 5 分钟）：F5/重挂载不再重付后端慢接口，
+ * 新开会话仍拉新。键含调用方原始 query；失败不缓存。
+ */
+const WEATHER_OVERVIEW_CACHE_PREFIX = "koi:cache:weather-overview:";
+const WEATHER_OVERVIEW_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export function getWeatherOverview(query: WeatherQuery = {}): Promise<WeatherOverview> {
   const key = JSON.stringify(query ?? {});
+  // 能力位显式关闭：连缓存都不读，保持「关掉开关就一个请求都不发」的语义（原链路抛错）
+  if (isCapabilityEnabled("weather")) {
+    const cached = sessionStore.get<WeatherOverview>(WEATHER_OVERVIEW_CACHE_PREFIX + key);
+    if (cached) return Promise.resolve(cached);
+  }
   const inflight = overviewTasks.get(key);
   if (inflight) return inflight;
-  const task = doGetWeatherOverview(query).finally(() => {
-    if (overviewTasks.get(key) === task) overviewTasks.delete(key);
-  });
+  const task = doGetWeatherOverview(query)
+    .then((overview) => {
+      // 成功结果（后台或三方回落）写入会话缓存；失败不缓存（异常不经过本回调）
+      sessionStore.set(WEATHER_OVERVIEW_CACHE_PREFIX + key, overview, WEATHER_OVERVIEW_CACHE_TTL_MS);
+      return overview;
+    })
+    .finally(() => {
+      if (overviewTasks.get(key) === task) overviewTasks.delete(key);
+    });
   overviewTasks.set(key, task);
   return task;
 }
@@ -436,13 +454,29 @@ function isUsableCoord(lat: number, lon: number): boolean {
  */
 let geoLocationTask: Promise<GeoLocation> | null = null;
 
+/** 定位解析会话缓存（sessionStorage，不设 TTL，tab 存活期有效）：F5/重挂载不重付多源定位链路 */
+const GEO_LOCATION_CACHE_KEY = "koi:cache:geo-location";
+
 export function resolveGeoLocation(): Promise<GeoLocation> {
   if (!geoLocationTask) {
-    geoLocationTask = doResolveGeoLocation().catch((error: unknown) => {
-      // 失败不缓存：下一次调用重新走完整链路（后台恢复/权限变化后能自愈）。
-      geoLocationTask = null;
-      throw error;
-    });
+    // 能力位关闭时不读缓存：保持「只用部署侧配置坐标」的原语义
+    if (isCapabilityEnabled("location")) {
+      const cached = sessionStore.get<GeoLocation>(GEO_LOCATION_CACHE_KEY);
+      if (cached) {
+        geoLocationTask = Promise.resolve(cached);
+        return geoLocationTask;
+      }
+    }
+    geoLocationTask = doResolveGeoLocation()
+      .then((geo) => {
+        sessionStore.set(GEO_LOCATION_CACHE_KEY, geo);
+        return geo;
+      })
+      .catch((error: unknown) => {
+        // 失败不缓存：下一次调用重新走完整链路（后台恢复/权限变化后能自愈）。
+        geoLocationTask = null;
+        throw error;
+      });
   }
   return geoLocationTask;
 }

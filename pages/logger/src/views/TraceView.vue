@@ -1,26 +1,27 @@
 <script setup lang="ts">
 /**
- * 链路追踪（树状展示）：GET /v2/logger/traces 按 traceId 聚合摘要 + 树表逐条下钻。
+ * 链路追踪（ReTree 树状富信息展示）：GET /v2/logger/traces 按 traceId 聚合摘要 + 树形逐条下钻。
  *
- * - 树表第一层 = trace 根节点（条数 / 错误数 / 起止 / 耗时 / 涉及应用实例，最近发生的排前）；
- * - 点根节点左侧箭头懒加载该链路的事件（GET /events?traceId=...），父子按 traceId 关联；
- * - 事件行再点左侧箭头展开详情：完整消息 / 堆栈 / MDC / 线程 / 实例；
- * - 点根行仍联动下方瀑布时间轴（保留原有时间轴视图）；
+ * - 树第一层 = trace 根行（XRebel 风格单行富信息：traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
+ * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
+ * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
+ * - 点根行同时联动下方瀑布时间轴 / 流程图详情区（viewMode 切换）；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
- * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）全部并入 ReTable 内置搜索区，
- *   不再保留独立工具条；「仅看含错误链路」按摘要 errorCount 前端过滤（/traces 无该服务端参数）。
+ * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）由页面自持搜索工具条承接
+ *   （列表从 ReTable 换为 ReTree 后，不再有 ReTable 内置搜索区）；「仅看含错误链路」
+ *   按摘要 errorCount 前端过滤（/traces 无该服务端参数）。
  *
- * 实现说明：element-plus 表格的「expand 展开列」与「lazy 树形」互斥——
- * table-body 渲染器只要存在 expand 列就不再走树形分支，树形会整体退化为平铺，
- * 且展开列图标在部分主题下几何尺寸不稳定（宽 / 高为 0，真实点击不可达）。
- * 因此这里不依赖 el-table 的 tree/lazy 模式，改为前端手动铺平：维护展开状态，
- * 把事件行 / 详情行插进扁平 data；详情行用 span-method 横跨全部列渲染面板。
+ * 实现说明：ReTree 走本地数组模式（:data），懒加载在 node-expand 里经 ensureTraceEvents
+ * fetch 后写入 eventsByTrace，由 computed 重建整棵树；重赋 data 会重建 el-tree 节点，
+ * 展开态 / 高亮靠响应式 default-expanded-keys（expandedKeys）与 current-node-key 恢复。
+ * 未加载的 trace 根挂一个「加载中」占位子节点以显示展开箭头；每个事件节点挂一个
+ * 详情子节点，点击事件行（expand-on-click-node）即展开内联详情。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ArrowRight, Loading } from "@element-plus/icons-vue";
-import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
+import { Loading } from "@element-plus/icons-vue";
+import ReTree from "@repo/ui/re-tree";
+import type { ReTreeItem } from "@repo/ui/re-tree";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowEdge, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import { LOG_LEVELS, fetchApps, fetchEvents, fetchTraces, normLevel, openLogStream, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
@@ -31,10 +32,10 @@ import CopyButton from "../components/CopyButton.vue";
 
 const route = useRoute();
 
-/** 树表行：kind 区分 trace 根 / 事件子节点 / 事件详情行；与 Record 交叉以直接喂给 ReTable 的 data */
-type TraceTreeRow = Record<string, unknown> & {
+/** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 / 懒加载占位节点 */
+type TraceNode = ReTreeItem & {
   key: string;
-  kind: "trace" | "event" | "detail";
+  kind: "trace" | "event" | "detail" | "placeholder";
   traceId: string;
   /** trace 根字段 */
   count?: number;
@@ -44,7 +45,7 @@ type TraceTreeRow = Record<string, unknown> & {
   durationMs?: number;
   apps?: string[];
   instances?: string[];
-  /** 事件字段（ts/level 等拍平，便于列渲染） */
+  /** 事件字段（ts/level 等拍平，便于行内渲染） */
   ts?: LoggerEvent["ts"];
   level?: string;
   app?: string;
@@ -339,91 +340,25 @@ function onFlowNodeClick(node: FlowNode): void {
   openEventDetail(visibleEvents.value[index], index);
 }
 
-/** 手动树形状态：展开的 trace 根、事件缓存（按 traceId 懒加载）、加载中标记、展开详情的事件行 */
-const expandedTraces = ref<Record<string, boolean>>({});
-const eventsByTrace = ref<Record<string, LoggerEvent[]>>({});
+/* ==================== 链路树（ReTree 本地数组模式） ==================== */
+
+/** 懒加载中的 trace 根（按节点 key 标记，行内显示转圈） */
 const traceLoading = ref<Record<string, boolean>>({});
-const expandedEvents = ref<Record<string, boolean>>({});
+/** 已懒加载的链路事件（按 traceId）：computed 据此给 trace 根挂事件子节点 */
+const eventsByTrace = ref<Record<string, LoggerEvent[]>>({});
 
-const columns: ReTableColumn[] = [
-  { prop: "name", label: "链路 / 事件", minWidth: 300 },
-  { prop: "count", label: "事件数", width: 90, align: "right" },
-  { prop: "errorCount", label: "错误数", width: 90, align: "right" },
-  { prop: "firstTs", label: "时间", width: 170 },
-  { prop: "durationMs", label: "耗时", width: 110, align: "right" },
-  { prop: "app", label: "应用", minWidth: 150, showOverflowTooltip: true },
-  { prop: "instance", label: "实例", minWidth: 150, showOverflowTooltip: true },
-];
-
-/**
- * ReTable 内置搜索：应用 / TraceId 直查 / 链路状态 / 返回条数全部收进搜索区。
- * 表格是本地铺平数据，点「搜索」统一走 applyFilters 提交（草稿变化不即时查询）。
- */
-const traceSearchModel = ref<Record<string, unknown>>({ app: "", traceId: "", errorOnly: "all", limit: 50 });
-/** 应用下拉选项（来自 /apps 清单） */
-const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
-
-/** 内置搜索区过滤项配置 */
-const traceSearchFilters = computed<ReTableSearchConfig>(() => ({
-  filters: [
-    { key: "app", label: "应用", type: "select", placeholder: "全部应用", options: appOptions.value },
-    {
-      key: "traceId",
-      label: "TraceId",
-      type: "input",
-      placeholder: "输入 traceId 直查链路",
-      attrs: { class: "logger-mono-input" },
-    },
-    {
-      key: "errorOnly",
-      label: "链路状态",
-      type: "select",
-      placeholder: "全部链路",
-      options: [
-        { label: "全部链路", value: "all" },
-        { label: "仅含错误", value: "error" },
-      ],
-    },
-    {
-      key: "limit",
-      label: "条数",
-      type: "select",
-      placeholder: "50 条",
-      options: [
-        { label: "50 条", value: 50 },
-        { label: "100 条", value: 100 },
-        { label: "200 条", value: 200 },
-      ],
-    },
-  ],
-}));
-
-/** 点「搜索」：草稿提交为查询条件；带 TraceId 时直查该链路，否则按条件拉链路列表 */
-function applyFilters(): void {
-  const model = traceSearchModel.value;
-  appFilter.value = String(model.app ?? "");
-  errorOnly.value = String(model.errorOnly ?? "all") === "error";
-  limit.value = Number(model.limit ?? 50) || 50;
-  const traceId = String(model.traceId ?? "").trim();
-  if (traceId) {
-    void selectByTraceId(traceId);
-  } else {
-    void loadTraces();
-  }
+/** 模板里把插槽给的节点数据还原成链路树节点类型 */
+function tn(node: unknown): TraceNode {
+  return node as TraceNode;
 }
 
-/** 点「重置」：条件复位后重查链路列表 */
-function resetFilters(): void {
-  appFilter.value = "";
-  errorOnly.value = false;
-  limit.value = 50;
-  void loadTraces();
-}
-
-/** trace 摘要 → 树根行 */
-function toTraceRow(summary: LoggerTraceSummary, index = 0): TraceTreeRow {
+/** trace 摘要 → 树根节点 */
+function toTraceNode(summary: LoggerTraceSummary, index: number): TraceNode {
+  const key = `t:${summary.traceId ?? index}`;
   return {
-    key: `t:${summary.traceId ?? index}`,
+    id: key,
+    key,
+    label: summary.traceId ?? `trace-${index}`,
     kind: "trace",
     traceId: summary.traceId ?? "",
     count: summary.count ?? 0,
@@ -436,10 +371,13 @@ function toTraceRow(summary: LoggerTraceSummary, index = 0): TraceTreeRow {
   };
 }
 
-/** 事件 → 树子节点行（拍平展示字段，保留原始 event 供详情展开） */
-function toEventRow(traceId: string, event: LoggerEvent, index: number): TraceTreeRow {
+/** 事件 → 树子节点（拍平展示字段，保留原始 event；挂一个内联详情子节点） */
+function toEventNode(traceId: string, event: LoggerEvent, index: number): TraceNode {
+  const key = `e:${traceId}:${index}:${String(event.ts ?? "")}`;
   return {
-    key: `e:${traceId}:${index}:${String(event.ts ?? "")}`,
+    id: key,
+    key,
+    label: String(event.message ?? "").split("\n")[0]?.slice(0, 60) || event.logger || "event",
     kind: "event",
     traceId,
     ts: event.ts,
@@ -449,7 +387,20 @@ function toEventRow(traceId: string, event: LoggerEvent, index: number): TraceTr
     logger: event.logger ?? "",
     message: event.message ?? "",
     event,
+    children: [toDetailNode(key, traceId, event)],
   };
+}
+
+/** 事件详情子节点：展开后渲染 TraceEventDetail 完整面板 */
+function toDetailNode(eventKey: string, traceId: string, event: LoggerEvent): TraceNode {
+  const key = `${eventKey}:detail`;
+  return { id: key, key, label: "详情", kind: "detail", traceId, event };
+}
+
+/** 懒加载占位节点：未加载的 trace 根挂它以显示展开箭头，展开后触发加载并替换 */
+function toPlaceholderNode(traceNode: TraceNode): TraceNode {
+  const key = `p:${traceNode.key}`;
+  return { id: key, key, label: "加载事件中…", kind: "placeholder", traceId: traceNode.traceId };
 }
 
 /** 仅看含错误链路：按摘要 errorCount 前端过滤（/traces 暂无该服务端参数） */
@@ -457,65 +408,96 @@ const filteredTraces = computed<LoggerTraceSummary[]>(() =>
   errorOnly.value ? traces.value.filter((item) => Number(item.errorCount ?? 0) > 0) : traces.value,
 );
 
-/** 铺平后的表格数据：trace 根 + （已展开根的）事件子行 + （已展开详情的）事件详情行 */
-const treeRows = computed<Record<string, unknown>[]>(() => {
-  const rows: TraceTreeRow[] = [];
-  for (const summary of filteredTraces.value) {
-    const root = toTraceRow(summary);
-    rows.push(root);
-    if (!expandedTraces.value[root.key]) continue;
-    const events = eventsByTrace.value[root.traceId];
-    events?.forEach((event, index) => {
-      const eventRow = toEventRow(root.traceId, event, index);
-      rows.push(eventRow);
-      if (expandedEvents.value[eventRow.key]) {
-        rows.push({ ...eventRow, key: `${eventRow.key}:detail`, kind: "detail" });
-      }
-    });
-  }
-  return rows;
-});
+/** ReTree 数据：trace 根 → （已加载的）事件子节点 →（每个事件节点的）详情子节点 */
+const treeData = computed<TraceNode[]>(() =>
+  filteredTraces.value.map((summary, index) => {
+    const node = toTraceNode(summary, index);
+    const events = eventsByTrace.value[node.traceId];
+    node.children = events ? events.map((event, i) => toEventNode(node.traceId, event, i)) : [toPlaceholderNode(node)];
+    return node;
+  }),
+);
 
-/** 展开 / 收起 trace 根：首次展开懒加载该链路的事件列表 */
-async function toggleTrace(row: TraceTreeRow): Promise<void> {
-  if (row.kind !== "trace" || !row.traceId) return;
-  const key = row.key;
-  const next = !expandedTraces.value[key];
-  expandedTraces.value = { ...expandedTraces.value, [key]: next };
-  if (!next || eventsByTrace.value[row.traceId]) return;
-  const cached = traceEventsCache.get(row.traceId);
-  if (cached) {
-    eventsByTrace.value = { ...eventsByTrace.value, [row.traceId]: cached.items };
-    return;
-  }
-  traceLoading.value = { ...traceLoading.value, [key]: true };
+const treeRef = ref<InstanceType<typeof ReTree> | null>(null);
+
+/**
+ * 展开态自持：懒加载完成后整体重赋 :data，el-tree 会重建全部节点（store.setData → Node.initialize），
+ * 展开态只在 Node.initialize 里按 defaultExpandedKeys 恢复——因此每一层（trace 根 / 事件行）的
+ * 展开 key 都要记录进 expandedKeys，重建后才能保持展开不丢。
+ */
+const expandedKeys = ref<string[]>([]);
+/** 当前高亮节点 key：数据重建后 el-tree 按 currentNodeKey 恢复高亮 */
+const currentNodeKey = ref("");
+
+/**
+ * 链路事件统一取数：缓存 → 在途请求 → 真实 fetch。
+ * 点根行（联动下方详情区）与展开根节点（树懒加载）会同刻触发，共享在途 Promise 防止对
+ * /events 的重复全量扫描。
+ */
+const inflightEvents = new Map<string, Promise<{ items: LoggerEvent[]; truncated: boolean }>>();
+
+function ensureTraceEvents(traceId: string): Promise<{ items: LoggerEvent[]; truncated: boolean }> {
+  const cached = traceEventsCache.get(traceId);
+  if (cached) return Promise.resolve(cached);
+  const inflight = inflightEvents.get(traceId);
+  if (inflight) return inflight;
+  const task = (async () => {
+    const resp = await fetchEvents({ traceId, limit: EVENTS_LIMIT });
+    const items = sortedEvents(resp.items ?? []);
+    // cursor 非空 = 后端还有更多页，本次加载被截断
+    const truncated = Boolean(resp.cursor);
+    cacheTraceEvents(traceId, items, truncated);
+    return { items, truncated };
+  })();
+  inflightEvents.set(traceId, task);
+  // 清理链不吞调用方错误：调用方各自 await task 并自行 catch
+  task.catch(() => {}).finally(() => {
+    if (inflightEvents.get(traceId) === task) inflightEvents.delete(traceId);
+  });
+  return task;
+}
+
+/** 点树节点：trace 根 → 选中该链路并联动下方详情区；事件行 / 详情节点点击不处理（展开由 el-tree 接管） */
+function onTreeNodeClick(data: ReTreeItem): void {
+  const node = data as TraceNode;
+  if (node.kind !== "trace" || !node.traceId) return;
+  currentNodeKey.value = node.key;
+  selected.value = {
+    traceId: node.traceId,
+    count: Number(node.count ?? 0),
+    errorCount: Number(node.errorCount ?? 0),
+    firstTs: Number(node.firstTs ?? 0),
+    lastTs: Number(node.lastTs ?? 0),
+    durationMs: Number(node.durationMs ?? 0),
+    apps: Array.isArray(node.apps) ? (node.apps as string[]) : [],
+    instances: Array.isArray(node.instances) ? (node.instances as string[]) : [],
+  };
+  void loadTraceEvents(node.traceId);
+}
+
+/** 节点展开：记录展开 key；trace 根首次展开时懒加载该链路的事件列表（缓存 / 在途请求命中直接用） */
+async function onTreeNodeExpand(data: ReTreeItem): Promise<void> {
+  const node = data as TraceNode;
+  if (!node?.key) return;
+  if (!expandedKeys.value.includes(node.key)) expandedKeys.value = [...expandedKeys.value, node.key];
+  if (node.kind !== "trace" || !node.traceId) return;
+  if (eventsByTrace.value[node.traceId] || traceLoading.value[node.key]) return;
+  traceLoading.value = { ...traceLoading.value, [node.key]: true };
   try {
-    const resp = await fetchEvents({ traceId: row.traceId, limit: 500 });
-    eventsByTrace.value = { ...eventsByTrace.value, [row.traceId]: sortedEvents(resp.items ?? []) };
+    const { items } = await ensureTraceEvents(node.traceId);
+    eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: items };
   } catch {
-    eventsByTrace.value = { ...eventsByTrace.value, [row.traceId]: [] };
+    eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: [] };
   } finally {
-    traceLoading.value = { ...traceLoading.value, [key]: false };
+    traceLoading.value = { ...traceLoading.value, [node.key]: false };
   }
 }
 
-/** 展开 / 收起事件详情行 */
-function toggleEventDetail(row: TraceTreeRow): void {
-  if (row.kind !== "event") return;
-  expandedEvents.value = { ...expandedEvents.value, [row.key]: !expandedEvents.value[row.key] };
-}
-
-/** 详情行横跨全部列：首列渲染详情面板，其余列占位隐藏 */
-function detailSpanMethod(params: { row: Record<string, unknown>; columnIndex: number }): { rowspan: number; colspan: number } | undefined {
-  if ((params.row as TraceTreeRow).kind !== "detail") return undefined;
-  return params.columnIndex === 0 ? { rowspan: 1, colspan: columns.length } : { rowspan: 0, colspan: 0 };
-}
-
-/** 选中链路根行高亮（ReTable 透传 row-class-name 到 el-table 行） */
-function rowClassName(params: { row: Record<string, unknown> }): string {
-  const row = params.row as TraceTreeRow;
-  if (row.kind === "trace" && row.traceId && row.traceId === summary.value?.traceId) return "is-selected-trace";
-  return "";
+/** 节点收起：移除展开 key（数据重建后该节点回到收起态） */
+function onTreeNodeCollapse(data: ReTreeItem): void {
+  const node = data as TraceNode;
+  if (!node?.key) return;
+  expandedKeys.value = expandedKeys.value.filter((key) => key !== node.key);
 }
 
 function formatDuration(ms?: number): string {
@@ -551,28 +533,14 @@ function sortedEvents(items: LoggerEvent[]): LoggerEvent[] {
   return [...items].sort((a, b) => Number(a.ts ?? 0) - Number(b.ts ?? 0));
 }
 
-/** 点树根行：按 traceId 拉取事件渲染时间轴（事件 / 详情行点击不处理，详情走箭头） */
-function onRowClick(row: Record<string, unknown>): void {
-  const traceRow = row as TraceTreeRow;
-  if (traceRow.kind !== "trace" || !traceRow.traceId) return;
-  selected.value = {
-    traceId: traceRow.traceId,
-    count: Number(traceRow.count ?? 0),
-    errorCount: Number(traceRow.errorCount ?? 0),
-    firstTs: Number(traceRow.firstTs ?? 0),
-    lastTs: Number(traceRow.lastTs ?? 0),
-    durationMs: Number(traceRow.durationMs ?? 0),
-    apps: Array.isArray(traceRow.apps) ? (traceRow.apps as string[]) : [],
-    instances: Array.isArray(traceRow.instances) ? (traceRow.instances as string[]) : [],
-  };
-  void loadTraceEvents(traceRow.traceId);
-}
-
 /** 直查 traceId：事件拉回来后用事件本身合成摘要（不依赖 /traces 是否已收录） */
 async function selectByTraceId(traceId?: string): Promise<void> {
   const id = (traceId ?? String(traceSearchModel.value.traceId ?? "")).trim();
   if (!id) return;
   selected.value = { traceId: id };
+  // 树中存在该链路时高亮当前节点（不存在则静默跳过）；同步 currentNodeKey 供数据重建后恢复高亮
+  currentNodeKey.value = `t:${id}`;
+  void nextTick().then(() => treeRef.value?.setCurrentKey(`t:${id}`));
   await loadTraceEvents(id);
 }
 
@@ -581,18 +549,9 @@ async function loadTraceEvents(traceId: string): Promise<void> {
   activeEventIndex.value = -1;
   drawerVisible.value = false;
   try {
-    const cached = traceEventsCache.get(traceId);
-    if (cached) {
-      traceEvents.value = cached.items;
-      eventsTruncated.value = cached.truncated;
-    } else {
-      const resp = await fetchEvents({ traceId, limit: EVENTS_LIMIT });
-      const items = sortedEvents(resp.items ?? []);
-      traceEvents.value = items;
-      // cursor 非空 = 后端还有更多页，本次加载被截断
-      eventsTruncated.value = Boolean(resp.cursor);
-      cacheTraceEvents(traceId, items, eventsTruncated.value);
-    }
+    const { items, truncated } = await ensureTraceEvents(traceId);
+    traceEvents.value = items;
+    eventsTruncated.value = truncated;
     syncQuery({ traceId });
     const events = traceEvents.value;
     if (events.length > 0) {
@@ -630,12 +589,42 @@ function barStyle(event: LoggerEvent, index: number): Record<string, string> {
   return { left: `${(left * 100).toFixed(2)}%`, width: `${(Math.max(0.008, width) * 100).toFixed(2)}%` };
 }
 
-/** 模板里把插槽给的 row 还原成树行类型 */
-function tr(row: unknown): TraceTreeRow {
-  return row as TraceTreeRow;
+const summary = computed<LoggerTraceSummary | null>(() => selected.value);
+
+/* ==================== 搜索工具条（列表改 ReTree 后由页面自持） ==================== */
+
+/** 搜索草稿：点「搜索」才提交为查询条件（草稿变化不即时查询） */
+const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; limit: number }>({
+  app: "",
+  traceId: "",
+  errorOnly: "all",
+  limit: 50,
+});
+/** 应用下拉选项（来自 /apps 清单） */
+const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
+
+/** 点「搜索」：草稿提交为查询条件；带 TraceId 时直查该链路，否则按条件拉链路列表 */
+function applyFilters(): void {
+  const model = traceSearchModel.value;
+  appFilter.value = String(model.app ?? "");
+  errorOnly.value = String(model.errorOnly ?? "all") === "error";
+  limit.value = Number(model.limit ?? 50) || 50;
+  const traceId = String(model.traceId ?? "").trim();
+  if (traceId) {
+    void selectByTraceId(traceId);
+  } else {
+    void loadTraces();
+  }
 }
 
-const summary = computed<LoggerTraceSummary | null>(() => selected.value);
+/** 点「重置」：草稿与条件复位后重查链路列表 */
+function resetFilters(): void {
+  traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", limit: 50 };
+  appFilter.value = "";
+  errorOnly.value = false;
+  limit.value = 50;
+  void loadTraces();
+}
 
 /** 解析真实 URL hash 上的查询参数：history.replaceState 回写不会触发 router 重新解析，route.query 是旧值 */
 function hashQueryParam(name: string): string {
@@ -672,82 +661,106 @@ onMounted(async () => {
 
 <template>
   <div class="trace-view logger-scope">
-    <!-- 链路树：trace 根 → 懒加载事件子节点 → 事件行展开详情（前端手动铺平） -->
-    <div>
-      <ReTable
-        engine="element"
-        row-key="key"
-        :columns="columns"
-        :data="treeRows"
-        :loading="loading"
-        :pagination="false"
-        v-model:search-model="traceSearchModel"
-        :search="traceSearchFilters"
-        :config="{ selection: { enable: false } }"
-        :span-method="detailSpanMethod"
-        :row-class-name="rowClassName"
-        @row-click="onRowClick"
-        @search="applyFilters"
-        @search-reset="resetFilters"
-        @refresh="loadTraces"
-      >
-        <template #col-name="{ row }">
-          <template v-if="tr(row).kind === 'trace'">
-            <span class="trace-root-cell">
+    <!-- 搜索工具条：应用 / TraceId 直查 / 链路状态 / 条数 + 搜索 / 重置 / 刷新 -->
+    <div class="logger-card trace-toolbar">
+      <div class="toolbar-field">
+        <span class="field-label">应用</span>
+        <el-select v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" clearable filterable>
+          <el-option v-for="opt in appOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">TraceId</span>
+        <el-input
+          v-model="traceSearchModel.traceId"
+          class="logger-mono-input tf-traceid"
+          placeholder="输入 traceId 直查链路"
+          clearable
+          @keyup.enter="applyFilters"
+        />
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">链路状态</span>
+        <el-select v-model="traceSearchModel.errorOnly" class="tf-status">
+          <el-option label="全部链路" value="all" />
+          <el-option label="仅含错误" value="error" />
+        </el-select>
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">条数</span>
+        <el-select v-model="traceSearchModel.limit" class="tf-limit">
+          <el-option label="50 条" :value="50" />
+          <el-option label="100 条" :value="100" />
+          <el-option label="200 条" :value="200" />
+        </el-select>
+      </div>
+      <div class="toolbar-actions">
+        <el-button type="primary" @click="applyFilters">搜索</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+        <el-button @click="loadTraces">刷新</el-button>
+      </div>
+    </div>
+
+    <!-- 链路树：trace 根行（富信息单行）→ 懒加载事件子行 → 事件行内联展开详情 -->
+    <div class="logger-card trace-tree-card">
+      <div class="trace-tree-head">
+        <span class="trace-tree-title">链路列表</span>
+        <span class="trace-tree-count">共 {{ filteredTraces.length }} 条</span>
+      </div>
+      <div v-loading="loading" class="trace-tree-wrap">
+        <ReTree
+          ref="treeRef"
+          node-key="id"
+          :data="treeData"
+          :props="{ children: 'children', label: 'label' }"
+          :indent="16"
+          :expand-on-click-node="true"
+          highlight-current
+          :default-expanded-keys="expandedKeys"
+          :current-node-key="currentNodeKey"
+          :empty-text="loading ? '链路加载中…' : '暂无链路'"
+          @node-click="onTreeNodeClick"
+          @node-expand="onTreeNodeExpand"
+          @node-collapse="onTreeNodeCollapse"
+        >
+          <template #label="{ node }">
+            <!-- trace 根行：traceId + 事件/错误/耗时 + 起止时间 + 应用/实例标签 -->
+            <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
+              <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
+              <el-icon v-if="traceLoading[tn(node).key]" class="caret-spin"><Loading /></el-icon>
+              <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
+              <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
+              <span class="meta-badge">耗时 {{ formatDuration(tn(node).durationMs) }}</span>
+              <span class="trace-time">{{ formatTs(tn(node).firstTs, true) }} ~ {{ formatTs(tn(node).lastTs, true) }}</span>
               <span
-                class="tree-caret"
-                :class="{ 'is-expanded': expandedTraces[tr(row).key], 'is-loading': traceLoading[tr(row).key] }"
-                :title="expandedTraces[tr(row).key] ? '收起事件' : '展开事件'"
-                @click.stop="toggleTrace(tr(row))"
+                class="trace-node-tags"
+                :title="`应用: ${(tn(node).apps ?? []).join(', ') || '-'}｜实例: ${(tn(node).instances ?? []).join(', ') || '-'}`"
               >
-                <el-icon v-if="!traceLoading[tr(row).key]"><ArrowRight /></el-icon>
-                <el-icon v-else class="caret-spin"><Loading /></el-icon>
+                <span v-for="a in (tn(node).apps ?? []).slice(0, 2)" :key="`a-${a}`" class="node-chip">{{ a }}</span>
+                <span v-for="inst in (tn(node).instances ?? []).slice(0, 2)" :key="`i-${inst}`" class="node-chip node-chip--muted">{{ inst }}</span>
               </span>
-              <span class="trace-id">{{ tr(row).traceId || "-" }}</span>
+            </span>
+            <!-- 事件子行：级别 + 时间 + 应用/实例 + Logger · 消息；点击展开下方详情子节点 -->
+            <span v-else-if="tn(node).kind === 'event'" class="event-row-line">
+              <LevelTag :level="tn(node).level" />
+              <span class="event-ts">{{ formatTs(tn(node).ts, true) }}</span>
+              <span class="event-app" :title="`${tn(node).app || '-'} / ${tn(node).instance || '-'}`">
+                {{ tn(node).app || "-" }}<template v-if="tn(node).instance"> / {{ tn(node).instance }}</template>
+              </span>
+              <span class="event-msg" :title="tn(node).message">{{ tn(node).logger || "-" }} · {{ tn(node).message || "-" }}</span>
+            </span>
+            <!-- 事件详情子节点：完整字段 + 消息 / 堆栈 / MDC（与时间轴抽屉 / 流程图节点详情共用组件） -->
+            <span v-else-if="tn(node).kind === 'detail'" class="event-detail">
+              <TraceEventDetail :event="tn(node).event" :trace-id="tn(node).traceId" />
+            </span>
+            <!-- 懒加载占位：展开未加载的 trace 根时显示 -->
+            <span v-else class="trace-placeholder">
+              <el-icon class="caret-spin"><Loading /></el-icon>
+              <span>加载事件中…</span>
             </span>
           </template>
-          <template v-else-if="tr(row).kind === 'event'">
-            <span class="event-cell">
-              <span
-                class="tree-caret tree-caret--sub"
-                :class="{ 'is-expanded': expandedEvents[tr(row).key] }"
-                :title="expandedEvents[tr(row).key] ? '收起详情' : '查看详情'"
-                @click.stop="toggleEventDetail(tr(row))"
-              >
-                <el-icon><ArrowRight /></el-icon>
-              </span>
-              <LevelTag :level="tr(row).level" />
-              <span class="event-msg" :title="tr(row).message">{{ tr(row).logger || "-" }} · {{ tr(row).message || "-" }}</span>
-            </span>
-          </template>
-          <template v-else>
-            <!-- 事件详情：完整字段 + 消息 / 堆栈 / MDC（与流程图节点详情共用组件） -->
-            <TraceEventDetail :event="tr(row).event" :trace-id="tr(row).traceId" />
-          </template>
-        </template>
-        <template #col-count="{ row }">
-          <span>{{ tr(row).kind === "trace" ? tr(row).count ?? 0 : "" }}</span>
-        </template>
-        <template #col-errorCount="{ row }">
-          <span
-            v-if="tr(row).kind === 'trace'"
-            class="error-count"
-            :class="{ 'is-error': Number(tr(row).errorCount) > 0 }"
-          >{{ tr(row).errorCount ?? 0 }}</span>
-        </template>
-        <template #col-firstTs="{ row }">
-          <span>{{ tr(row).kind === "trace" ? formatTs(tr(row).firstTs, true) : formatTs(tr(row).ts, true) }}</span>
-        </template>
-        <template #col-durationMs="{ row }">
-          <span>{{ tr(row).kind === "trace" ? formatDuration(tr(row).durationMs) : "" }}</span>
-        </template>
-        <template #col-app="{ row }">
-          <span>{{ tr(row).kind === "trace" ? (tr(row).apps ?? []).join(", ") || "-" : tr(row).app || "-" }}</span>
-        </template>
-        <template #col-instance="{ row }">
-          <span>{{ tr(row).kind === "trace" ? (tr(row).instances ?? []).join(", ") || "-" : tr(row).instance || "-" }}</span>
-        </template>
-      </ReTable>
+        </ReTree>
+      </div>
     </div>
 
     <!-- 选中链路：摘要 + 视图切换（瀑布时间轴 / 流程图）+ 事件详情 -->
@@ -856,75 +869,83 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 搜索卡描边：链路追踪的工具条已并入 ReTable 内置搜索（separated 两卡模式），
-   而该搜索卡在 ReTable 全局样式里不带边框（402436e4a9 起注释、focus-within 的
-   border-color 因此空转），筛选区便失去卡片轮廓（用户反馈「表头边框没了」）。
-   这里页面级补回与主体卡同色的描边，恢复改版前「筛选卡 + 表格卡」的双卡观感；
-   内边距由卡内 koi-search 自带（12px 16px），只补描边，避免双重内距。 */
-.trace-view :deep(.re-table__search) {
-  border: 1px solid var(--el-border-color-lighter);
+/* 页面纵向排布：搜索工具条卡 + 链路树卡 + 链路详情卡（间距走 gap，不加包裹边距） */
+.trace-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.trace-hint {
-  font-size: 12px;
-  color: var(--text-muted);
+/* ==================== 搜索工具条 ==================== */
+.trace-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.tf-app {
+  width: 170px;
+}
+
+.tf-traceid {
+  width: 260px;
+}
+
+.tf-status {
+  width: 130px;
+}
+
+.tf-limit {
+  width: 100px;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ==================== 链路树 ==================== */
+.trace-tree-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.trace-tree-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.trace-tree-count {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+/* 长列表在卡内滚动 */
+.trace-tree-wrap {
+  max-height: 460px;
+  overflow: auto;
+}
+
+.trace-view :deep(.el-tree-node__content) {
+  border-radius: 6px;
+}
+
+/* 选中链路高亮（el-tree highlight-current + 直查 setCurrentKey） */
+.trace-view :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--el-color-primary-light-9);
 }
 
 .trace-id {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-primary);
-}
-
-.error-count {
-  color: var(--text-secondary);
-}
-
-.error-count.is-error {
-  color: var(--log-level-error);
-  font-weight: 600;
-}
-
-.trace-root-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-/* 树形箭头：trace 根与事件行共用；显式固定尺寸，避免主题下几何塌缩为 0 不可点 */
-.tree-caret {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-  user-select: none;
-}
-
-.tree-caret .el-icon {
-  font-size: 12px;
-}
-
-.tree-caret:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.tree-caret.is-expanded {
-  transform: rotate(90deg);
-}
-
-.tree-caret--sub {
-  width: 16px;
-  height: 16px;
 }
 
 .caret-spin {
@@ -940,40 +961,137 @@ onMounted(async () => {
   }
 }
 
-.event-cell {
-  display: inline-flex;
+/* trace 根行：单行富信息（XRebel 风格），内容超长各自 ellipsis */
+.trace-row-line {
+  display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
-  /* 事件行相对 trace 根缩进，体现父子层级 */
-  padding-left: 26px;
+  font-size: 12px;
+  line-height: 20px;
+  padding: 2px 0;
+}
+
+.trace-row-line .trace-id {
+  flex: 0 1 auto;
+  min-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-badge {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.meta-badge.is-error {
+  color: var(--log-level-error);
+  font-weight: 600;
+}
+
+.trace-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.trace-node-tags {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  overflow: hidden;
+}
+
+.node-chip {
+  flex: none;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.node-chip--muted {
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+/* 事件子行：级别 + 时间 + 应用/实例 + Logger · 消息 */
+.event-row-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
+  padding: 2px 0;
+}
+
+.event-ts {
+  flex: none;
+  width: 150px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.event-app {
+  flex: none;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
 }
 
 .event-msg {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 12px;
   color: var(--text-primary);
 }
 
-/* 事件详情展开区（详情行横跨整行，首列内渲染）：
-   面板本体是子组件 TraceEventDetail 的根节点，页面 scoped 样式可命中其根，
-   这里只补树形场景的缩进；字段 / 消息 / 堆栈样式由组件自带 */
+/* 事件详情子节点（详情面板是 TraceEventDetail 的根，字段 / 消息 / 堆栈样式由组件自带）：
+   外层 .re-tree__node-label 为 nowrap+ellipsis，这里恢复换行让面板完整铺开 */
 .event-detail {
-  padding: 6px 10px 10px 46px;
+  display: block;
+  width: 100%;
+  padding: 2px 0 6px 8px;
+  white-space: normal;
 }
 
+.trace-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ==================== 链路详情区（时间轴 / 流程图 / 跟随） ==================== */
 /* 视图切换（时间轴 / 流程图）顶到摘要行右侧 */
 .view-switch {
   margin-left: auto;
-}
-
-/* 选中链路根行高亮（ReTable 透传 row-class-name 到 el-table 行） */
-.trace-view :deep(tr.is-selected-trace) > td {
-  background: var(--el-color-primary-light-9);
 }
 
 /* 实时跟随开关与连接状态点 */

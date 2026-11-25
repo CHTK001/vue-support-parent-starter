@@ -333,11 +333,11 @@ const statusSegments = computed(() => {
     else counts.exited += 1;
   }
   return [
-    { key: "running", label: "运行中", color: "var(--el-color-success)", count: counts.running },
-    { key: "unhealthy", label: "不健康", color: "var(--el-color-danger)", count: counts.unhealthy },
-    { key: "restarting", label: "重启中", color: "var(--el-color-warning)", count: counts.restarting },
-    { key: "paused", label: "已暂停", color: "var(--el-color-primary)", count: counts.paused },
-    { key: "exited", label: "已退出", color: "var(--el-text-color-placeholder)", count: counts.exited },
+    { key: "running", label: "运行中", color: "var(--status-success)", count: counts.running },
+    { key: "unhealthy", label: "不健康", color: "var(--status-error)", count: counts.unhealthy },
+    { key: "restarting", label: "重启中", color: "var(--status-warning)", count: counts.restarting },
+    { key: "paused", label: "已暂停", color: "var(--brand-500)", count: counts.paused },
+    { key: "exited", label: "已退出", color: "var(--text-tertiary)", count: counts.exited },
   ];
 });
 
@@ -346,7 +346,7 @@ const ringStyle = computed(() => {
   const total = containers.value.length;
   const parts: string[] = [];
   if (!total) {
-    parts.push("var(--el-fill-color-darker) 0deg 360deg");
+    parts.push("var(--bg-hover) 0deg 360deg");
   } else {
     let acc = 0;
     for (const seg of statusSegments.value) {

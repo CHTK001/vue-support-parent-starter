@@ -15,7 +15,8 @@
  */
 import { reactive, ref } from "vue";
 import { getConfig } from "@repo/config";
-import { getAccessToken } from "@repo/utils";
+import { getAccessToken, sessionStore } from "@repo/utils";
+import { userCacheKey } from "../userCacheKey";
 import { BUILTIN_WALLPAPERS } from "./builtinWallpapers";
 import type { WallpaperPreset, WallpaperSetting, WallpaperTile } from "./types";
 
@@ -33,6 +34,12 @@ const PUSH_DELAY_MS = 600;
 const apiListUrl = (): string => getConfig()?.url?.wallpaperList || "/v2/wallpaper/list";
 const apiMineUrl = (): string => getConfig()?.url?.wallpaperMine || "/v2/wallpaper/mine";
 const apiUploadsUrl = (): string => getConfig()?.url?.wallpaperUploads || "/v2/wallpaper/uploads";
+
+/** 会话缓存 TTL：目录（字典类）30 分钟；我的设置 / 上传记录（用户级）10 分钟。 */
+const LIST_CACHE_TTL_MS = 30 * 60 * 1000;
+const USER_CACHE_TTL_MS = 10 * 60 * 1000;
+/** 壁纸目录会话缓存键（全局数据，不带 userId）；用户级键经 userCacheKey 拼接 */
+const WALLPAPER_LIST_CACHE_KEY = "koi:cache:wallpaper-list";
 
 /** 用户上传过的壁纸（只存地址与名字，删除时不动服务端文件） */
 export interface UploadedWallpaper {
@@ -344,6 +351,8 @@ async function pushWallpaper(): Promise<void> {
       })
       .loading(false)
       .noToast(true);
+    // 服务端「我的设置」已变化：失效会话缓存，下次同步以服务端为准
+    sessionStore.remove(userCacheKey("wallpaper-mine"));
   } catch {
     // 后端未部署 / 未登录：静默，保留本地选择
   }
@@ -427,6 +436,9 @@ function applyServerSetting(row: Record<string, unknown>): void {
  * 拉取目录 + 当前设置 + 上传记录
  *
  * <p>任何一步失败都静默：后端未部署时继续用本地与静态清单，功能不降级成不可用。</p>
+ *
+ * <p>各 GET 结果另存 sessionStorage（目录 30 分钟、用户级 10 分钟），F5/重挂载不再重付慢接口；
+ * 写操作（推送 / 删除）成功即失效对应缓存，语义仍是服务端为准。{@code force=true} 绕过缓存读。</p>
  */
 export function syncWallpaperFromServer(force = false): Promise<void> {
   if (!isWallpaperEnabled() || typeof window === "undefined") return Promise.resolve();
@@ -435,8 +447,19 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
     try {
       const http = await api();
 
-      const listBody = await http.get(apiListUrl()).loading(false).noToast(true).then((r: any) => r.data);
-      const rows = Array.isArray(listBody?.data) ? listBody.data : [];
+      // 目录：会话缓存 30 分钟，命中直接重放下方映射，不再打慢接口
+      let rows: Array<Record<string, unknown>> = [];
+      if (!force) {
+        const cachedList = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(WALLPAPER_LIST_CACHE_KEY);
+        if (cachedList?.rows) rows = cachedList.rows;
+      }
+      if (!rows.length) {
+        const listBody = await http.get(apiListUrl()).loading(false).noToast(true).then((r: any) => r.data);
+        rows = Array.isArray(listBody?.data) ? listBody.data : [];
+        if (rows.length) {
+          sessionStore.set(WALLPAPER_LIST_CACHE_KEY, { rows }, LIST_CACHE_TTL_MS);
+        }
+      }
       const presets = rows
         .map((row: Record<string, unknown>) => toPreset(row))
         .filter((item: WallpaperPreset | null): item is WallpaperPreset => Boolean(item));
@@ -446,21 +469,44 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
 
       if (!hasToken()) return;
 
-      const mineBody = await http.get(apiMineUrl()).loading(false).noToast(true).then((r: any) => r.data);
-      const mine = mineBody?.data;
-      if (mine && typeof mine === "object" && typeof mine.source === "string") {
-        applyServerSetting(mine as Record<string, unknown>);
+      // 我的设置：会话缓存 10 分钟（用户级键）。只缓存「有记录」的结果；
+      // 空记录不缓存，保证「老用户首次上云补推」每次会话都有机会执行。
+      let mine: Record<string, unknown> | null = null;
+      if (!force) {
+        const cachedMine = sessionStore.get<Record<string, unknown>>(userCacheKey("wallpaper-mine"));
+        if (cachedMine && typeof cachedMine.source === "string") mine = cachedMine;
+      }
+      if (!mine) {
+        const mineBody = await http.get(apiMineUrl()).loading(false).noToast(true).then((r: any) => r.data);
+        const fetched = mineBody?.data;
+        if (fetched && typeof fetched === "object" && typeof (fetched as Record<string, unknown>).source === "string") {
+          mine = fetched as Record<string, unknown>;
+          sessionStore.set(userCacheKey("wallpaper-mine"), mine, USER_CACHE_TTL_MS);
+        }
+      }
+      if (mine) {
+        applyServerSetting(mine);
       } else if (isWallpaperActive()) {
         // 老用户首次上云：本地已有选择，服务端还没有记录 → 补推一次
         schedulePush(true);
       }
 
-      const uploadBody = await http
-        .get(apiUploadsUrl())
-        .loading(false)
-        .noToast(true)
-        .then((r: any) => r.data);
-      const uploadRows = Array.isArray(uploadBody?.data) ? uploadBody.data : [];
+      // 上传记录：会话缓存 10 分钟（用户级键），缓存远端原始行；
+      // 命中后仍重放「远端 + 本地未推记录合并补推」逻辑（补推不依赖本次网络结果）。
+      let uploadRows: Array<Record<string, unknown>> | null = null;
+      if (!force) {
+        const cachedUploads = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(userCacheKey("wallpaper-uploads"));
+        if (cachedUploads?.rows) uploadRows = cachedUploads.rows;
+      }
+      if (!uploadRows) {
+        const uploadBody = await http
+          .get(apiUploadsUrl())
+          .loading(false)
+          .noToast(true)
+          .then((r: any) => r.data);
+        uploadRows = Array.isArray(uploadBody?.data) ? uploadBody.data : [];
+        sessionStore.set(userCacheKey("wallpaper-uploads"), { rows: uploadRows }, USER_CACHE_TTL_MS);
+      }
       const remote = uploadRows
         .map((row: Record<string, unknown>) => toUploaded(row))
         .filter((item: UploadedWallpaper | null): item is UploadedWallpaper => Boolean(item));
@@ -505,6 +551,8 @@ async function pushUploadRecord(item: UploadedWallpaper): Promise<void> {
       item.serverId = id;
       item.id = String(id);
       persistUploads();
+      // 上传清单已变化：失效会话缓存
+      sessionStore.remove(userCacheKey("wallpaper-uploads"));
     }
   } catch {
     // 静默：本地记录仍然可用，下次同步再补
@@ -516,6 +564,8 @@ async function removeUploadRecord(serverId: number): Promise<void> {
   try {
     const http = await api();
     await http.delete(`${apiUploadsUrl()}/${serverId}`).loading(false).noToast(true);
+    // 上传清单已变化：失效会话缓存
+    sessionStore.remove(userCacheKey("wallpaper-uploads"));
   } catch {
     // 静默：本地已经删了，下次同步会以服务端为准
   }

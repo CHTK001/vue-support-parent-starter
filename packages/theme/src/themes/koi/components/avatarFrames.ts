@@ -15,6 +15,7 @@
  */
 import { ref, shallowRef } from "vue";
 import { getConfig } from "@repo/config";
+import { sessionStore } from "@repo/utils";
 
 /** 生日框记录ID（数据库固定 id=100，type=birthday） */
 export const BIRTHDAY_FRAME_ID = 100;
@@ -162,9 +163,14 @@ export function avatarFramePosterPath(image: string): string | undefined {
   return image.endsWith(".apng") ? `${image.slice(0, -5)}.png` : undefined;
 }
 
+/** 头像框字典会话缓存（sessionStorage，TTL 30 分钟）：F5/重挂载不再重付慢接口，新开会话仍拉新 */
+const AVATAR_FRAME_CACHE_KEY = "koi:cache:avatar-frame-list";
+const AVATAR_FRAME_CACHE_TTL_MS = 30 * 60 * 1000;
+
 /**
  * 载入头像框字典
  * <p>同一页面多个渲染点共用一次请求；失败时保留兜底字典，不抛错。</p>
+ * <p>字典结果另存 sessionStorage（30 分钟），刷新页面直接重放缓存行，不再重发请求。</p>
  */
 export function loadAvatarFrames(): Promise<void> {
   // 总开关未开：一个请求都不发（开关口径见 isAvatarFrameEnabled）
@@ -172,12 +178,23 @@ export function loadAvatarFrames(): Promise<void> {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     try {
-      const { getApiHttp } = await import("@repo/core");
-      const res = await getApiHttp()
-        .get(getConfig()?.url?.avatarFrameList || "/v2/avatar-frame/list")
-        .loading(false)
-        .then<{ code?: number; data?: Array<Record<string, unknown>> }>((r) => r.data);
-      const rows = Array.isArray(res?.data) ? res.data : [];
+      // 会话字典缓存（30 分钟）：命中直接重放下方后处理，不再打慢接口。
+      // { rows } 包装区分「空目录」与「无缓存」；空目录不写缓存（沿用兜底字典）。
+      const cached = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(AVATAR_FRAME_CACHE_KEY);
+      let rows: Array<Record<string, unknown>> = [];
+      if (cached?.rows?.length) {
+        rows = cached.rows;
+      } else {
+        const { getApiHttp } = await import("@repo/core");
+        const res = await getApiHttp()
+          .get(getConfig()?.url?.avatarFrameList || "/v2/avatar-frame/list")
+          .loading(false)
+          .then<{ code?: number; data?: Array<Record<string, unknown>> }>((r) => r.data);
+        rows = Array.isArray(res?.data) ? res.data : [];
+        if (rows.length) {
+          sessionStore.set(AVATAR_FRAME_CACHE_KEY, { rows }, AVATAR_FRAME_CACHE_TTL_MS);
+        }
+      }
       if (!rows.length) return;
       const fetched = rows.map(toFrame);
       // 生日窗口外后端不下发生日框，但已佩戴记录仍需能解析出资源

@@ -259,3 +259,233 @@ export const saveSchedule = (data: { enabled: boolean; intervalMinutes: number }
 
 export const saveSettings = (data: UpdateSettings) =>
   http.post<unknown, unknown>("/settings", data);
+
+// ---------- 实时任务流（SSE，GET /api/jobs/stream） ----------
+
+/**
+ * 订阅任务实时流（服务端推送，替代 2s 轮询）。
+ *
+ * 服务端推送两类命名事件：
+ *   - `jobs`：任务全量快照（Job[]，任务状态每次变化整帧推送）
+ *   - `ping`：15s 心跳（兼作断连检测）
+ *
+ * EventSource 断线后浏览器会自动重连，无需手动重试；
+ * 返回关闭函数，供组件卸载时调用，避免连接泄漏。
+ */
+export function openJobsStream(handlers: {
+  onJobs: (jobs: Job[]) => void;
+  onPing?: () => void;
+  onError?: (err: unknown) => void;
+}): () => void {
+  const es = new EventSource("/api/jobs/stream");
+  const onJobsFrame = (ev: MessageEvent) => {
+    try {
+      const data = JSON.parse(String(ev.data)) as Job[];
+      handlers.onJobs(Array.isArray(data) ? data : []);
+    } catch {
+      /* 单帧解析失败忽略，等下一帧全量快照 */
+    }
+  };
+  es.addEventListener("jobs", onJobsFrame as EventListener);
+  if (handlers.onPing) {
+    es.addEventListener("ping", () => handlers.onPing?.());
+  }
+  es.onerror = (err) => handlers.onError?.(err);
+  return () => {
+    es.removeEventListener("jobs", onJobsFrame as EventListener);
+    es.close();
+  };
+}
+
+// ---------- 提供商模板目录（新增配置时一键预填） ----------
+
+/** 提供商模板：按软件源生态预置字段 */
+export interface ProviderTemplate {
+  /** 模板名（建议直接作为提供商 name） */
+  name: string;
+  /** 分组（模板区按组展示） */
+  group: string;
+  /** 一句话说明 */
+  desc: string;
+  officialSite?: string;
+  releasePage?: string;
+  githubRepo?: string;
+  /** 包格式（exe / zip / tgz / jar ...） */
+  format?: string;
+  /** 下载地址模板：{version} 为版本占位符，由后端在下载时替换 */
+  downloadUrl?: string;
+  aliases?: string[];
+  note?: string;
+}
+
+/**
+ * 内置模板目录：覆盖主流代码托管、语言生态、容器 / 系统包、应用市场与模型仓库。
+ * 仅作预填参考——{version} 会被后端替换，其余路径段需按实际仓库 / 包名改写。
+ */
+export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
+  // ===== 代码托管 / 发布平台 =====
+  {
+    name: "github",
+    group: "代码托管 / 发布",
+    desc: "GitHub Releases（按仓库最新 Release 解析）",
+    officialSite: "https://github.com",
+    releasePage: "https://github.com/{owner}/{repo}/releases",
+    githubRepo: "{owner}/{repo}",
+    format: "zip",
+    downloadUrl: "https://github.com/{owner}/{repo}/releases/download/{version}/",
+    aliases: ["gh"],
+    note: "填 githubRepo 后由后端自动解析最新版本与下载地址。",
+  },
+  {
+    name: "gitee",
+    group: "代码托管 / 发布",
+    desc: "Gitee Releases",
+    officialSite: "https://gitee.com",
+    releasePage: "https://gitee.com/{owner}/{repo}/releases",
+    format: "zip",
+    downloadUrl: "https://gitee.com/{owner}/{repo}/releases/download/{version}/",
+    aliases: ["码云"],
+  },
+  {
+    name: "gitlab",
+    group: "代码托管 / 发布",
+    desc: "GitLab Releases",
+    officialSite: "https://gitlab.com",
+    releasePage: "https://gitlab.com/{owner}/{repo}/-/releases",
+    format: "zip",
+    downloadUrl: "https://gitlab.com/{owner}/{repo}/-/releases/{version}/downloads/",
+  },
+  // ===== 语言生态 =====
+  {
+    name: "npm",
+    group: "语言生态",
+    desc: "npm registry（Node.js 包）",
+    officialSite: "https://www.npmjs.com",
+    releasePage: "https://www.npmjs.com/package/{name}",
+    format: "tgz",
+    downloadUrl: "https://registry.npmjs.org/{name}/-/{name}-{version}.tgz",
+    aliases: ["node"],
+  },
+  {
+    name: "pypi",
+    group: "语言生态",
+    desc: "Python Package Index",
+    officialSite: "https://pypi.org",
+    releasePage: "https://pypi.org/project/{name}/",
+    format: "whl",
+    downloadUrl: "https://pypi.org/pypi/{name}/{version}/",
+    aliases: ["pip", "python"],
+  },
+  {
+    name: "maven-central",
+    group: "语言生态",
+    desc: "Maven Central（Java 构件）",
+    officialSite: "https://central.sonatype.com",
+    format: "jar",
+    downloadUrl: "https://repo1.maven.org/maven2/{groupPath}/{artifactId}/{version}/{artifactId}-{version}.jar",
+    aliases: ["maven"],
+  },
+  {
+    name: "nuget",
+    group: "语言生态",
+    desc: "NuGet Gallery（.NET 包）",
+    officialSite: "https://www.nuget.org",
+    releasePage: "https://www.nuget.org/packages/{name}/",
+    format: "nupkg",
+    downloadUrl: "https://www.nuget.org/api/v2/package/{name}/{version}",
+    aliases: ["dotnet"],
+  },
+  {
+    name: "cocoapods",
+    group: "语言生态",
+    desc: "CocoaPods（iOS / macOS 组件）",
+    officialSite: "https://cocoapods.org",
+    releasePage: "https://cocoapods.org/pods/{name}",
+    format: "tar",
+    downloadUrl: "https://cdn.cocoapods.org/{name}/{version}/",
+    aliases: ["pods", "ios"],
+  },
+  // ===== 容器 / 系统包 =====
+  {
+    name: "docker-hub",
+    group: "容器 / 系统包",
+    desc: "Docker Hub 镜像",
+    officialSite: "https://hub.docker.com",
+    releasePage: "https://hub.docker.com/r/{namespace}/{repo}/tags",
+    format: "image",
+    downloadUrl: "https://registry-1.docker.io/v2/{namespace}/{repo}/manifests/{version}",
+    aliases: ["docker"],
+  },
+  {
+    name: "homebrew",
+    group: "容器 / 系统包",
+    desc: "Homebrew（macOS / Linux）",
+    officialSite: "https://brew.sh",
+    releasePage: "https://formulae.brew.sh/formula/{name}",
+    format: "bottle",
+    downloadUrl: "https://formulae.brew.sh/api/formula/{name}.json",
+    aliases: ["brew", "macos"],
+  },
+  {
+    name: "chocolatey",
+    group: "容器 / 系统包",
+    desc: "Chocolatey（Windows 包管理）",
+    officialSite: "https://chocolatey.org",
+    releasePage: "https://community.chocolatey.org/packages/{name}/",
+    format: "nupkg",
+    downloadUrl: "https://community.chocolatey.org/api/v2/package/{name}/{version}",
+    aliases: ["choco", "windows"],
+  },
+  {
+    name: "winget",
+    group: "容器 / 系统包",
+    desc: "Windows Package Manager（winget-pkgs 清单）",
+    officialSite: "https://github.com/microsoft/winget-pkgs",
+    githubRepo: "microsoft/winget-pkgs",
+    releasePage: "https://github.com/microsoft/winget-pkgs/tree/master/manifests",
+    format: "yaml",
+    downloadUrl: "https://github.com/microsoft/winget-pkgs/raw/master/manifests/{publisher}/{name}/{version}/",
+    aliases: ["winget-pkgs"],
+  },
+  // ===== 应用市场 =====
+  {
+    name: "vscode-marketplace",
+    group: "应用市场",
+    desc: "VS Code 扩展市场",
+    officialSite: "https://marketplace.visualstudio.com",
+    releasePage: "https://marketplace.visualstudio.com/items?itemName={publisher}.{name}",
+    format: "vsix",
+    downloadUrl: "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/{publisher}/vsextensions/{name}/{version}/vspackage",
+    aliases: ["vscode", "vsix"],
+  },
+  {
+    name: "jetbrains",
+    group: "应用市场",
+    desc: "JetBrains Marketplace（IDE 插件）",
+    officialSite: "https://plugins.jetbrains.com",
+    releasePage: "https://plugins.jetbrains.com/plugin/{pluginId}",
+    format: "zip",
+    downloadUrl: "https://plugins.jetbrains.com/plugin/download?pluginId={pluginId}&version={version}",
+    aliases: ["intellij", "idea"],
+  },
+  {
+    name: "chrome-web-store",
+    group: "应用市场",
+    desc: "Chrome Web Store（浏览器扩展）",
+    officialSite: "https://chromewebstore.google.com",
+    format: "crx",
+    downloadUrl: "https://clients2.google.com/service/update2/crx?response=redirect&acceptformat=crx2,crx3&prod=chromiumcrx&prodchannel=stable&x=id%3D{extensionId}%26uc",
+    aliases: ["chrome", "crx"],
+  },
+  // ===== 模型 / 数据 =====
+  {
+    name: "huggingface",
+    group: "模型 / 数据",
+    desc: "Hugging Face Hub（模型 / 数据集）",
+    officialSite: "https://huggingface.co",
+    releasePage: "https://huggingface.co/{repo}/tree/{version}",
+    format: "safetensors",
+    downloadUrl: "https://huggingface.co/{repo}/resolve/{version}/",
+    aliases: ["hf", "models"],
+  },
+];
