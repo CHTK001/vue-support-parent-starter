@@ -411,8 +411,9 @@ async function queryPaletteSources(kw: string): Promise<void> {
   try {
     const settled = await Promise.allSettled(
       sources.map(async (source) => {
-        // 单源超时 + 每源截断：慢源/长尾结果不拖垮整个面板（超时按无结果处理）
-        const raw = await withSourceTimeout(source.query(kw));
+        // 单源超时 + 每源截断：慢源/长尾结果不拖垮整个面板（超时按无结果处理）；
+        // 抛错经 console.warn 留痕（带分组名），便于定位「哪个源坏了」
+        const raw = await withSourceTimeout(source.query(kw), PALETTE_SOURCE_TIMEOUT_MS, source.groupLabel);
         const limited = limitSourceItems(raw);
         if (limited.truncated) truncatedLocal.push(source.groupLabel);
         return sourceItemsFrom(source.key, source.groupLabel, source.icon, limited.items);
@@ -424,6 +425,11 @@ async function queryPaletteSources(kw: string): Promise<void> {
       .flatMap((r) => r.value);
     sourceItems.value = merged;
     truncatedGroups.value = truncatedLocal;
+    // 选中项自愈：业务源结果并入后，若当前选中项已不在列表中（异步期间被清空），
+    // 回落到第一条，保证按 ↵ 时永远有可执行目标
+    if (!displayList.value.some((item) => item.id === activeId.value)) {
+      activeId.value = displayList.value[0]?.id ?? "";
+    }
   } finally {
     if (seq === sourceRequestSeq) isSearchingSources.value = false;
   }
@@ -436,8 +442,17 @@ function sourceItemsFrom(
   groupIcon: string | undefined,
   items: PaletteSourceItem[],
 ): PaletteItem[] {
-  return items.map((item, i) => ({
-    id: item.id || `${key}:${i}`,
+  // 过滤无效条目：无标题、或既无跳转目标又无动作的条目选中后无法执行，直接丢弃
+  const usable = items.filter(
+    (item) =>
+      item &&
+      typeof item.title === "string" &&
+      item.title.trim() !== "" &&
+      (Boolean(item.action) || Boolean(item.path)),
+  );
+  return usable.map((item, i) => ({
+    // id 用「源 key:业务 id」做命名空间隔离：不同源按序号兜底时不会互相撞 id
+    id: item.id ? `${key}:${item.id}` : `${key}:${i}`,
     // 业务源条目带 action → 动作条目（选中直接执行）；否则按菜单条目跳 path
     kind: item.action ? "action" : "menu",
     title: item.title,
@@ -501,7 +516,10 @@ function buildResults(): void {
 
 const debouncedBuild = useDebounceFn(buildResults, 150);
 
-watch(keyword, debouncedBuild);
+watch(keyword, () => {
+  debouncedBuild();
+  scrollListToTop();
+});
 
 watch(locale, () => {
   if (isShowSearch.value) buildResults();
@@ -529,6 +547,14 @@ watch(isShowSearch, (val) => {
 const scrollActiveIntoView = () => {
   nextTick(() => {
     menuListRef.value?.querySelector(".search-menu__item.is-active")?.scrollIntoView({ block: "nearest" });
+  });
+};
+
+/** 关键字变化后把结果列表滚回顶部：新一轮结果从上往下看，不停留在上一轮的滚动位置 */
+const scrollListToTop = () => {
+  nextTick(() => {
+    const wrap = menuListRef.value?.closest(".el-scrollbar__wrap");
+    if (wrap) wrap.scrollTop = 0;
   });
 };
 
@@ -572,18 +598,35 @@ function clearKeyword(): void {
 }
 
 const keyboardOperation = (event: KeyboardEvent) => {
+  // 输入法组合输入期间（拼音/五笔选词）不抢键，把按键交还输入法
+  if (event.isComposing) return;
   if (event.key === "ArrowUp") {
     event.preventDefault();
     moveActive(-1);
   } else if (event.key === "ArrowDown") {
     event.preventDefault();
     moveActive(1);
+  } else if (event.key === "Home" && displayList.value.length > 0) {
+    event.preventDefault();
+    activeId.value = displayList.value[0].id;
+    scrollActiveIntoView();
+  } else if (event.key === "End" && displayList.value.length > 0) {
+    event.preventDefault();
+    activeId.value = displayList.value[displayList.value.length - 1].id;
+    scrollActiveIntoView();
   } else if (event.key === "Enter") {
     event.preventDefault();
     invokeActive();
   } else if (event.key === "Escape") {
     event.preventDefault();
     isShowSearch.value = false;
+  } else if (event.key === "Tab") {
+    // 焦点陷阱：面板打开期间 Tab 不把焦点带出对话框；焦点已漂移到面板外时拉回输入框
+    event.preventDefault();
+    nextTick(() => {
+      const dialog = menuListRef.value?.closest(".el-dialog");
+      if (!dialog || !dialog.contains(document.activeElement)) menuInputRef.value?.focus();
+    });
   }
 };
 

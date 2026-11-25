@@ -109,16 +109,32 @@ export const PALETTE_SOURCE_MAX_ITEMS = 20;
 /**
  * 给业务源查询包一层超时：超时或抛错都按「该源无结果」返回空数组。
  *
+ * <p>抛错时经 console.warn 留痕（带源标识），避免「某个源坏了但面板只是静默少一组」
+ * 无从排查；查询先于超时返回时清理定时器，不留 3s 空转尾巴。</p>
+ *
  * @param promise   业务源查询 Promise
  * @param timeoutMs 超时毫秒数（缺省 {@link PALETTE_SOURCE_TIMEOUT_MS}）
+ * @param label     源标识（用于失败日志定位，建议传 groupLabel 或 key）
  */
 export function withSourceTimeout<T>(
   promise: Promise<T[]> | undefined,
   timeoutMs: number = PALETTE_SOURCE_TIMEOUT_MS,
+  label = "",
 ): Promise<T[]> {
   if (!promise) return Promise.resolve([]);
-  const quiet = promise.catch(() => [] as T[]);
-  return Promise.race([quiet, new Promise<T[]>((resolve) => setTimeout(() => resolve([]), timeoutMs))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const quiet = promise.catch((error: unknown) => {
+    console.warn(`[command-palette] 业务源查询失败${label ? `（${label}）` : ""}，按无结果处理:`, error);
+    return [] as T[];
+  });
+  const raced = Promise.race([
+    quiet,
+    new Promise<T[]>((resolve) => {
+      timer = setTimeout(() => resolve([]), timeoutMs);
+    }),
+  ]);
+  void raced.then(() => clearTimeout(timer));
+  return raced;
 }
 
 /**

@@ -347,10 +347,8 @@ const handleMenuRouter = (value: any) => {
   padding-bottom: 8px;
   line-height: 1;
   text-transform: none;
-  /* 标题下的淡分隔线：把「分区标签」和组内条目明确隔开（2026-11-20 定稿：
-     3px 主色竖条 + 标题下一条更淡的整宽细线；线在标题下方，不再穿字）。
-     用 lighter 而非 extra-light：暗色模式下 extra-light 几乎不可见。 */
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  /* 2026-11-25 用户定稿：撤掉标题下的淡分隔线（2026-11-20 曾加），分组标签
+     只靠「主色短竖条 + 小号灰字」表达，不再画线。 */
   /* EP 默认给标题加 hover 底色，分组标签不该有 hover 反馈 */
   background: transparent;
   &:hover {
@@ -370,10 +368,10 @@ const handleMenuRouter = (value: any) => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.4px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-placeholder);
   user-select: none;
 
   /* 文字前的主色短竖条：分区锚点，与激活项左侧色条同一套语言 */
@@ -402,6 +400,8 @@ const handleMenuRouter = (value: any) => {
  *   字号更小、字重更轻、颜色更灰，与组内条目拉开层级。
  *   早期版本把标题做成 13px/600/深色（--el-text-color-primary），结果标题和条目
  *   几乎同权重，扫视时"题库资源/考试流程/数据配置"被当成可点条目，分组反而更难读。
+ * 2026-11-25 用户定稿：字重降为 500、颜色改用 placeholder 级灰（更贴近设计稿的
+ * 浅灰分区标签），并撤掉标题下分隔线。
  *
  * 用全局选择器而非组件 scoped：el-menu-item-group__title 由 Element Plus 在
  * el-menu-item-group 内部渲染，这里只需盖住组件内那条基础规则。
@@ -409,10 +409,10 @@ const handleMenuRouter = (value: any) => {
  */
 .el-menu.is-group-nav .el-menu-item-group__title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.4px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-placeholder);
 }
 
 /**
@@ -428,7 +428,7 @@ const handleMenuRouter = (value: any) => {
  * 不给标题加 hover 变色：分组标题是纯分区标签（不可点），悬停反馈会误导可点；
  * 同时也避免主题切换时 14 个分组标题逐帧重算文字色（暗色切换掉帧来源之一）。 */
 .el-menu.is-group-nav .el-menu-item-group__title .menu-group-title {
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-placeholder);
 }
 
 /**
