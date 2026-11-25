@@ -1147,7 +1147,9 @@ let wsOpenedOnce = false;
 
 function connectWs() {
   if (client.isOpen()) return;
-  client.connect().then(() => {
+  // 对账与重挂必须挂「每次连接建立」回调：connect() 返回的 Promise 只在首连 resolve，
+  // 客户端内部自动重连不会重放它——对账挂 .then 会导致断线重连后既不对账、也不重挂页面脚本。
+  client.onOpen(() => {
     wsConnected.value = true;
     // WS 每次（重）连上都要对账一次：浏览器可能在断线期间被重建，
     // 旧 selectedTarget 已失效；重新拉目标列表并校正选中态，才能继续用。
@@ -1170,7 +1172,8 @@ function connectWs() {
       void applyThrottle();
     }
     void applyDeviceEmulation(true);
-  }).catch(() => {
+  });
+  client.connect().catch(() => {
     // 握手失败（后端重启 / 鉴权过期 / 页面卸载）由 onclose 的指数退避重连兜底，
     // 这里必须吞掉 rejection，否则会变成未处理的 Promise 拒绝（控制台 PAGEERROR）。
     wsConnected.value = false;

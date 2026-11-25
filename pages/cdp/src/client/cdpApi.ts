@@ -280,6 +280,10 @@ export class CdpClient {
   private reconnectAttempt = 0;
   /** 主动断开标记：disconnect() 不应触发自动重连 */
   private manualClose = false;
+  /** 连接建立通知去重：onopen 与服务端 connected 帧可能都到达，同一连接只通知一次 */
+  private openedNotified = false;
+  /** 「连接建立」回调：每次（重）连成功都通知，含客户端内部自动重连 */
+  private openHandlers: Array<() => void> = [];
   private url: string;
 
   constructor(url?: string) {
@@ -293,6 +297,8 @@ export class CdpClient {
     if (this.ws) return Promise.resolve();
     return new Promise((resolve, reject) => {
       this.manualClose = false;
+      // 新连接重置去重标记：上一条连接可能已通知过，本条连接必须重新通知
+      this.openedNotified = false;
       try {
         this.ws = new WebSocket(this.url);
       } catch (error) {
@@ -303,6 +309,7 @@ export class CdpClient {
         this.opened = true;
         this.reconnectAttempt = 0;
         this.handlers.onOpened?.();
+        this.notifyOpened();
         resolve();
       };
       this.ws.onmessage = (e: MessageEvent) => this.dispatch(e.data);
@@ -391,6 +398,29 @@ export class CdpClient {
     if (list) this.eventHandlers[method] = list.filter((h) => h !== handler);
   }
 
+  /**
+   * 注册「连接建立」回调：每次连接成功（含断线后的内部自动重连）都会触发。
+   *
+   * <p>{@code connect()} 返回的 Promise 只在首次连接 resolve，内部重连产生的新
+   * Promise 会被丢弃；「每次连上都要做」的逻辑（对账、重挂页面脚本等）必须挂这里。</p>
+   */
+  onOpen(handler: () => void): void {
+    this.openHandlers.push(handler);
+  }
+
+  /** 通知「连接建立」：同一连接内 onopen 与服务端 connected 帧只通知一次 */
+  private notifyOpened(): void {
+    if (this.openedNotified) return;
+    this.openedNotified = true;
+    for (const handler of this.openHandlers) {
+      try {
+        handler();
+      } catch (error) {
+        console.error("[cdp] onOpen handler failed", error);
+      }
+    }
+  }
+
   private dispatch(data: string): void {
     let message: Record<string, unknown>;
     try {
@@ -429,6 +459,7 @@ export class CdpClient {
     }
     if (event === CONNECTED_EVENT) {
       this.handlers.onOpened?.();
+      this.notifyOpened();
       return;
     }
     this.handlers.onEvent?.(message);
