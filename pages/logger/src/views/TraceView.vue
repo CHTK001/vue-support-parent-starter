@@ -29,6 +29,7 @@ import { formatTs } from "../utils/format";
 import LevelTag from "../components/LevelTag.vue";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import CopyButton from "../components/CopyButton.vue";
+import { cacheTraceEvents, inflightEvents, traceEventsCache } from "../utils/traceEventsCache";
 
 const route = useRoute();
 
@@ -80,26 +81,6 @@ const VIEW_MODES = [
 const EVENTS_LIMIT = 500;
 /** 实时跟随的内存保护上限：超出后丢弃最旧事件 */
 const EVENTS_HARD_CAP = 2000;
-
-/**
- * 已加载链路事件的模块级缓存（traceId → 事件 + 截断标记）。
- * 宿主壳按 fullPath 重挂载页面组件：直查 / 切视图写 URL（syncQuery）都会触发重挂载，
- * 组件内 traceEvents 随旧实例销毁——而 /events 是分钟级全量扫描，重挂载就要重付一次，
- * 表现为「切个视图白等几分钟」。同 traceId 复用缓存，重挂载后即时还原。
- */
-const traceEventsCache = new Map<string, { items: LoggerEvent[]; truncated: boolean }>();
-/** 缓存条数上限：单链路最多 500 条事件，超限淘汰最早缓存的链路 */
-const TRACE_CACHE_MAX = 30;
-function cacheTraceEvents(traceId: string, items: LoggerEvent[], truncated: boolean): void {
-  // 空结果不缓存：KV 写入有可见性延迟，过早发起的扫描会返回 0 条——
-  // 缓存它会毒化后续重挂载（一直显示空）。空链路宁可重扫，也不缓存假空。
-  if (!traceId || !items.length) return;
-  if (!traceEventsCache.has(traceId) && traceEventsCache.size >= TRACE_CACHE_MAX) {
-    const oldest = traceEventsCache.keys().next().value;
-    if (oldest !== undefined) traceEventsCache.delete(oldest);
-  }
-  traceEventsCache.set(traceId, { items, truncated });
-}
 
 /** 链路内事件过滤（级别 / 关键字）：只作用于当前链路已加载事件，时间轴 / 流程图 / 抽屉共用 */
 const eventLevelFilter = ref("all");
@@ -432,9 +413,8 @@ const currentNodeKey = ref("");
 /**
  * 链路事件统一取数：缓存 → 在途请求 → 真实 fetch。
  * 点根行（联动下方详情区）与展开根节点（树懒加载）会同刻触发，共享在途 Promise 防止对
- * /events 的重复全量扫描。
+ * /events 的重复全量扫描（缓存与在途请求表在 ../utils/traceEventsCache，模块级、跨重挂载存活）。
  */
-const inflightEvents = new Map<string, Promise<{ items: LoggerEvent[]; truncated: boolean }>>();
 
 function ensureTraceEvents(traceId: string): Promise<{ items: LoggerEvent[]; truncated: boolean }> {
   const cached = traceEventsCache.get(traceId);

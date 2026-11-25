@@ -109,7 +109,7 @@ function applyDeepLink(): void {
   }
 }
 
-const { loading, reload } = useCollectView(async () => {
+const { loading, error, reload } = useCollectView(async () => {
   const [flowList, categoryList, taskPage] = await Promise.all([
     listFlows(),
     fetchCategoryOptions(),
@@ -431,6 +431,13 @@ async function toggleSchedule(flow: CollectFlow, value: unknown): Promise<void> 
     msgWarning("该采集器还没有 cron 表达式，请先在「流程设计 → 流程属性」里配置");
     return;
   }
+  if (!on) {
+    // 停用会直接改变线上采集节奏，给一次反悔机会；启用是恢复原状，不拦
+    const ok = await confirmAction(`停用「${flow.collectFlowName}」的自动调度？停用后到点不再触发。`, "停用自动调度");
+    if (!ok) {
+      return;
+    }
+  }
   try {
     await setFlowStatus(flow.collectFlowId, on ? 1 : 0);
     msgSuccess(on ? `已启用自动调度（${flow.collectFlowCron}）` : "已停用自动调度");
@@ -535,6 +542,11 @@ function runMore(command: string, flow: CollectFlow): void {
 -->
 <template>
   <div class="collector-page">
+    <!-- 首屏装载失败：横幅 + 重试入口，别只靠一闪而过的 toast -->
+    <div v-if="error" class="collect-error">
+      <span class="collect-error__text">数据加载失败：{{ error }}</span>
+      <button type="button" class="collect-error__retry" @click="reload">重试</button>
+    </div>
     <div v-loading="loading" class="table-card">
       <ReTable
         table-id="collect-collector"
@@ -718,6 +730,38 @@ function runMore(command: string, flow: CollectFlow): void {
 </template>
 
 <style scoped>
+/* ===== 首屏装载失败横幅 ===== */
+.collect-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--status-error) 30%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-error) 8%, var(--bg-container));
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.collect-error__text {
+  flex: 1;
+  min-width: 0;
+}
+.collect-error__retry {
+  flex: none;
+  padding: 2px 12px;
+  border: 1px solid color-mix(in srgb, var(--status-error) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--status-error);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.collect-error__retry:hover {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+
 /* ===== 页面骨架 ===== */
 .collector-page {
   display: flex;

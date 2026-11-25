@@ -18,7 +18,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import type { ReOption } from "@repo/ui/re-select";
 import { fetchFields, getFlow, replaceFields } from "../api/collectApi";
-import { errText } from "../composables/useCollectView";
+import { confirmAction, errText } from "../composables/useCollectView";
 import type { CollectFieldDef, CollectNode } from "../types/collect";
 
 const props = defineProps<{
@@ -151,7 +151,13 @@ function addField(): void {
   });
 }
 
-function removeField(index: number): void {
+async function removeField(index: number): Promise<void> {
+  const field = fields.value[index];
+  const label = field?.collectFieldLabel || field?.collectFieldName || `第 ${index + 1} 个字段`;
+  const ok = await confirmAction(`删除字段「${label}」？确认后从清单移除，保存后提交到后端。`, "删除字段");
+  if (!ok) {
+    return;
+  }
   fields.value.splice(index, 1);
 }
 

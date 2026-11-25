@@ -18,6 +18,9 @@ import { clearAllAuthData, getAccessToken } from "@repo/utils";
 
 const SUCCESS_CODES: unknown[] = ["00000", "200", 0, "0"];
 
+/** 请求超时：后端挂死/链路假死时不能让页面无限等下去 */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 /** 接口错误，携带业务码与 HTTP 状态，供页面统一提示 */
 export class ConsoleError extends Error {
   readonly code?: string;
@@ -142,10 +145,19 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
     init.body = JSON.stringify(body);
   }
   let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    response = await fetch(withQuery(base() + path, params ?? {}), init);
+    response = await fetch(withQuery(base() + path, params ?? {}), { ...init, signal: controller.signal });
   } catch {
-    throw new ConsoleError("无法连接采集服务，请确认后端已启动");
+    // 超时与断网都会抛异常：按 aborted 区分文案，避免把「后端太慢」误报成「没启动」
+    throw new ConsoleError(
+      controller.signal.aborted
+        ? `请求超时（${REQUEST_TIMEOUT_MS / 1000} 秒），请确认采集后端状态`
+        : "无法连接采集服务，请确认后端已启动",
+    );
+  } finally {
+    clearTimeout(timer);
   }
   if (response.status === 401) {
     handleSessionExpired();

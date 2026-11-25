@@ -163,7 +163,7 @@ async function loadRegistry(): Promise<void> {
   }
 }
 
-const { loading, reload } = useCollectView(async () => {
+const { loading, error, reload } = useCollectView(async () => {
   // 空洞位依次是 loadJobs/loadLogs/loadRegistry/loadTrend/loadFailureTop/loadDurationStats（无返回值）；
   // 链路指标取不到时置空只影响本面板
   const [sum, , , , , , , link] = await Promise.all([
@@ -714,6 +714,36 @@ function go(path: string): void {
     <!-- 首屏骨架：summary 未回时以结构化骨架替代整页转圈；刷新（已有数据）仍走 v-loading 遮罩 -->
     <ReSkeleton v-if="loading && !summary" :rows="9" animated loading class="ov-boot"/>
     <div v-else class="ov-body">
+    <!-- 页头：标题 / 数据时间 / 自动刷新开关（.ov-head 系列样式此前已定义但模板一直没渲染） -->
+    <header class="ov-head">
+      <div>
+        <div class="ov-head__row">
+          <h1 class="ov-head__title">调度总览</h1>
+          <span v-if="stripAlert" class="ov-badge is-warn">有异常</span>
+        </div>
+        <p class="ov-head__sub">
+          <template v-if="updatedAt">数据更新于 {{ updatedAt }}</template>
+          <template v-else>尚未取得数据</template>
+        </p>
+      </div>
+      <div class="ov-head__actions">
+        <span class="ov-head__sub">自动刷新（5s）</span>
+        <ReSwitch :model-value="autoRefresh" @update:model-value="toggleAuto"/>
+      </div>
+    </header>
+
+    <!-- 装载失败：整页数据没取到时给出重试入口，而不是只弹一条会消失的 toast -->
+    <p v-if="error" class="ov-alert" role="alert">
+      概览装载失败：{{ error }}
+      <button type="button" class="ov-link" @click="reload">重试</button>
+    </p>
+
+    <!-- 执行器清单取数失败：只影响执行器面板，但要让用户知道它为什么是空的 -->
+    <p v-if="registryError" class="ov-alert">执行器清单获取失败：{{ registryError }}</p>
+
+    <!-- 异常提醒条：只在真有问题时出现，正常时整行不渲染 -->
+    <p v-if="!error && stripAlert" class="ov-alert">{{ stripAlert }}</p>
+
     <!-- KPI -->
     <div class="ov-kpis">
       <button
@@ -938,7 +968,6 @@ function go(path: string): void {
           :columns="upcomingColumns"
           row-key="jobKey"
           :layout-table="{ minHeight: 0 }"
-          empty-text="没有启用的定时任务，去工作台启用一个或在流程设计页给流程配 cron"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
           <template #empty>

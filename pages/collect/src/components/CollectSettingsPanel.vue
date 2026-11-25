@@ -89,7 +89,10 @@ function encode(item: CollectSettingItem): string {
     return boolDraft[item.key] ? "true" : "false";
   }
   if (item.type === "number") {
-    return String(numberDraft[item.key] ?? 0);
+    const draft = numberDraft[item.key];
+    // 留空按「未填写」返回空串，不再兜底成 0：0 对阈值类参数是有意义的取值，
+    // 把没填的项悄悄改成 0 会造成「没改却变了」的错觉
+    return draft === undefined || draft === null ? "" : String(draft);
   }
   return String(textDraft[item.key] ?? "").trim();
 }
@@ -145,6 +148,10 @@ async function reload(): Promise<void> {
 async function save(): Promise<void> {
   const payload: Record<string, string> = {};
   for (const item of items.value) {
+    if (item.type === "number" && !encode(item)) {
+      // 数字留空＝未填写：不提交该项（既不清空也不兜底成 0）
+      continue;
+    }
     if (isDirty(item)) {
       payload[item.key] = encode(item);
     }

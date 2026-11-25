@@ -36,17 +36,21 @@ export async function runQuiet(action: () => Promise<unknown>): Promise<boolean>
  * 声明一个采集视图的数据装载。
  *
  * @param load 取数函数（内部自行写响应式数据）
- * @returns loading 标记、reload 手动重载
+ * @returns loading 标记、error 首屏失败原因（空串=正常）、reload 手动重载
  */
 export function useCollectView(load: () => Promise<unknown>) {
   const loading = ref(false);
+  /** 首屏/重载失败的原因；空串表示正常。页面据此渲染「加载失败 + 重试」，而不是只靠一闪而过的 toast */
+  const error = ref("");
 
   async function reload(): Promise<void> {
     loading.value = true;
     try {
       await load();
-    } catch (error) {
-      msgError(errText(error));
+      error.value = "";
+    } catch (e) {
+      error.value = errText(e);
+      msgError(error.value);
     } finally {
       loading.value = false;
     }
@@ -56,5 +60,5 @@ export function useCollectView(load: () => Promise<unknown>) {
     void reload();
   });
 
-  return { loading, reload };
+  return { loading, error, reload };
 }

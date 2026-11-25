@@ -15,7 +15,7 @@
 
 ## 二、结果总览
 
-**8 段共 85 项断言，全部通过（0 失败）。**
+**10 段共 102 项断言，101 通过、1 失败**（唯一失败 = dlcheck「本轮新完成下载 fresh≥1」，系 §4.3 停滞性下载缺陷叠加强停滞网络的用户侧后果，详见 §三 dlcheck 与 §4.3）。
 
 | 段 | 页面/主题 | 断言数 | 失败 | 结果 |
 |---|---|---|---|---|
@@ -27,6 +27,8 @@
 | jobs | 任务/定时（SSE 在线、统计卡、过滤项、node 直连 SSE 首帧） | 7 | 0 | PASS |
 | providers | 提供商配置（统计、模板目录、新增→保存→删除还原） | 15 | 0 | PASS |
 | settings | 系统设置（统计卡、锚点导航、保存栏、保存还原） | 12 | 0 | PASS |
+| dlall | 真实下载·启动段（CDP 短接入：确认框→逐项进度→请求已发出） | 7 | 0 | PASS |
+| dlcheck | 真实下载·完成段（CDP 重连同页：完成汇总/落盘/任务差集） | 10 | 1 | 9/10（1 项 FAIL，归因 §4.3） |
 
 各段结果 JSON 留档：`temp/up-accept/results-<seg>.json`。
 
@@ -40,10 +42,10 @@
 - **jobs**：`.up-live`「SSE 实时同步中」徽标在线；页面建立 `/api/jobs/stream` 连接；4 个任务统计卡与 `/api/jobs` 真值一致（运行中 0 / 排队 0 / 已完成 1 / 失败 0，存量任务 j1=installed-check DONE，无删除端点故按差集对比）；ReSearch 过滤项「关键词 / 状态 / 类型」；**「下载全部更新」入口已从任务页移除（按钮数=0），保留「检查更新」入口（n=1）**；另用 node 直连 SSE 验证首帧 `event: jobs` + `data: [...]`。
 - **providers**：统计 4 卡与 API 真值相等（全部 36 / 内置 30 / 用户 6 / 含 GitHub 仓库 15）；模板 16 个 / 5 组；点模板打开新增抽屉且预填 name；填入测试配置保存 → toast「已保存 <名>」→ `/api/providers` 计数 36→37 → 列表出现新行；删除确认框文案完整 → 先点「取消」配置仍在（37）→ 再点「删除」行消失回到 36（**数据已还原**）。
 - **settings**：统计 5 卡与 `/api/status` 真值相等（连接超时 15s / 请求超时 30s / 下载超时 600s / 最大重试 2 / 定时检查关）；4 个锚点导航齐全，点击后高亮落定目标分区且容器滚动；底部保存栏常驻可见；点「保存设置」toast「设置已保存并生效」，未改值保存前后 `/api/status` 配置串一致（**配置零污染**）。
-- **dlall（真实下载·启动段，CDP 短接入）**：WMI 常驻 Chrome（CDP 9333）承载页面；前置可更新项=5（bandizip/node/python/sqlite dll/zed，按 `/api/software` 真值）；点「下载全部更新」弹确认框（文案含「直接下载全部可更新软件到配置目录」「共 5 项」）→ 截图 → 点「确认下载」后 `swMsg` 同步进入「正在下载 (1/5)：bandizip …」逐项进度 → 断言期间 `/api/jobs` 无 update/download 类任务、任务数不增、已捕捉到逐项 `POST /api/download` 请求 → 探针断开；下载循环在常驻 Chrome 内继续跑完（实测 ~25 分钟），完成态由 dlcheck 段断言。
-- **dlcheck（真实下载·完成段）**：重连同页面（禁止导航，导航会杀掉在途循环）轮询至「下载完成：成功 X 个，失败 Y 个」；断言全程未创建任何 update/download 任务、任务数与开始前一致；本轮新完成项（剔除陈旧 UPDATED 基线）安装包落盘配置目录 `temp/up-accept` 且非空；汇总口径 成功+失败=待下载数 5；失败项 toast 带原因。
+- **dlall（真实下载·启动段，CDP 短接入）**：WMI 常驻 Chrome（CDP 9333）承载页面；前置可更新项=5（bandizip/node/python/sqlite dll/zed，按 `/api/software` 真值）；点「下载全部更新」弹确认框（文案含「直接下载全部可更新软件到配置目录」「共 5 项」）→ 截图 → 点「确认下载」后 `swMsg` 同步进入「正在下载 (1/5)：bandizip …」逐项进度 → 断言期间 `/api/jobs` 无 update/download 类任务、任务数不增、已捕捉到逐项 `POST /api/download` 请求 → 探针断开；第 1 项 bandizip 1075ms 返回（无直链，`packageFile:null` 按设计计失败），第 2 项 node 的下载请求发出后 10 分钟无响应（前端 axios 600s 超时中止）——后端停滞性下载持有 `writeLock`（详见 §4.3），后续项被串行阻塞，完成态由 dlcheck 段断言。
+- **dlcheck（真实下载·完成段，10 项断言 9 过 1 失败）**：重连同页面（禁止导航，导航会杀掉在途循环）轮询至完成态。实际结果：完成 toast 真实捕获——「下载完成：成功 1 个，失败 4 个：bandizip（发现最新版 7.47 但没有下载直链）；node（timeout of 600000ms exceeded）；python（timeout of 600000ms exceeded）；zed（timeout of 600000ms exceeded）」；逐项请求日志 5 条全部应答（bandizip 200/1075ms、node/python/zed 前端 600s 超时 s=0、sqlite-dll 200/425428ms）；全程未创建任何 update/download 任务、任务数开始前后一致（0→0）；汇总口径 成功 1 + 失败 4 = 待下载数 5；失败项 toast 均带原因。**唯一 FAIL =「本轮新完成下载 fresh≥1（剔除陈旧基线）」**：本轮完成项 sqlite-dll@3.54.1（本轮真实下载成功）与 node@127.0.0.1、python@3.16.0（前端超时后后端侧迟到落盘，06:44/06:46 UTC 写盘）的 name@version 均与 dlall 起点前已存在的 UPDATED 基线（staleOk）重合，目录差集=0——强停滞网络 + §4.3 锁缺陷下，本轮无法产生超出历史轮次的新增下载成果，属 §4.3 的用户侧后果，非前端缺陷。另：完成时 `.up-msg` 文本为空（宿主壳组件重挂载，组件内 `swMsg` 不跨重挂载，window 级 `__toasts`/`__dlLog` 存活），完成汇总以 toast 原文为准（探针已按 msg+toast 双源订正，见 §4.2-4③）。
 
-## 四、验收中发现并已修复的问题
+## 四、验收中发现的问题（4.1 已修复；4.3 为后端缺陷，本次未修复）
 
 ### 4.1 设置页锚点点击后高亮被 scrollspy 冲回起点（产品缺陷，已修复）
 
@@ -57,12 +59,22 @@
 1. **settings 统计卡读取时机**：统计卡直接绑定 `form.*`，探针初版在 `GET /api/settings` 回填落地前取值读到 `0s/0`。已改为按 `/api/status` 真值轮询等待回填完成（不硬编码），超时回落取当前 DOM 值作证据。
 2. **search 段检索词选择**：初版用 `7z`，后端对缺 `latestVersion` 的命中项会逐个联网解析（见 §五观察项）导致请求分钟级不返回。改用 `bandizip`（仅命中清单条目、自带版本，72~324ms 返回），并把断言升级为 4 个 KPI 与 `/api/search` 返回逐项对照。
 3. **console 噪声白名单**：koi 壳在独立后端上 `/v2/setting/default`、`/v2/weather/overview`、`/v2/location/resolve`、`/v2/user/me`、`/freeip-api/*` 等 404 属壳层预期噪声，白名单过滤；业务 `/api/` 前缀的 4xx/5xx 仍严格计为失败。
-4. **dlall 探针两处修正（非产品缺陷）**：① `downloadedFile` 是相对后端数据目录 `temp/up-accept` 的路径，初版按探针 CWD 解析导致 attempt1 落盘断言假红（结果留档 `results-dlall-attempt1.json`）；② 完整 5 项联网下载在 ~60KB/s 网络下需 20~35 分钟，超出看门狗单窗口（<90s），改为 **CDP 接力**：WMI 常驻 Chrome（`--headless=new --remote-debugging-port=9333`）承载页面，dlall 段短接入完成「点确认 → 验证进入逐项下载」后即断开（`browser.close()` 对 `connectOverCDP` 仅断连，页面循环继续），dlcheck 段重连同页面断言完成态。
+4. **dlall/dlcheck 探针三处修正（非产品缺陷）**：① `downloadedFile` 是相对后端数据目录 `temp/up-accept` 的路径，初版按探针 CWD 解析导致 attempt1 落盘断言假红（结果留档 `results-dlall-attempt1.json`）；② 完整 5 项联网下载在 ~60KB/s 网络下需 20~35 分钟，超出看门狗单窗口（<90s），改为 **CDP 接力**：WMI 常驻 Chrome（`--headless=new --remote-debugging-port=9333`）承载页面，dlall 段短接入完成「点确认 → 验证进入逐项下载」后即断开（`browser.close()` 对 `connectOverCDP` 仅断连，页面循环继续），dlcheck 段重连同页面断言完成态；③ dlcheck 汇总口径断言初版只正则 `.up-msg` 文本，完成时该元素为空（组件重挂载）导致 `ok=undefined` 假失败——已改为 `.up-msg` + `__toasts` 双源取最后一次匹配（toast 里的 ElMessage 原文是真实产品输出），「失败项带原因」条件断言的 failN 同源化后正常计入。
+
+### 4.3 「下载全部更新」停滞性下载无限期持有 writeLock（后端产品缺陷，本次未修复）
+
+- **现象**：14:21 点「确认下载」后，第 2 项 node 的 `POST /api/download` 发出后 10 分钟无响应，页面停在「正在下载 (2/5)：node」，前端 axios 在整 600s 处超时（`window.__dlLog` 铁证：`ms=600003, s=0`）；期间后端所有写接口不可用。
+- **根因**（线程转储铁证，`temp/up-accept/tdump2.json` / `tdump3.json`）：`WebServerMain.download` 以 `synchronized(writeLock)` 包住**整个联网下载**（L343）；下载线程（虚拟线程 tid=73）阻塞在 `HttpFetch.doDownload:120` → JDK HttpClient `send()`（`CompletableFuture.get` WAITING），且 `monitorsOwned` 仍持有 writeLock。**持锁 15+ 分钟（远超 `downloadTimeoutSeconds=600s`）后该线程仍在原地等待**——下载超时参数不约束 body 读取停顿，锁被无限期持有；同一时刻另有 2 个虚拟线程（python 下载 handler、诊断 dryRun handler）BLOCKED 在 `WebServerMain.lambda$download$0:343` 排队等锁。
+- **复现性**：两次独立复现——13:54 旧后端进程（tid=669 持锁 WAITING 13+ 分钟）与 14:21 新后端进程（tid=73，本条）。已排除网络不通：同代理 curl 实测 nodejs.org msi 稳定 165~209KB/s（36MB 约 3 分钟应完成），后端是连接停滞而非链路不可达。
+- **后续演变**：停滞的连接在 ~17 分钟后自行恢复，node/python/sqlite 相继下载成功并逐步释放锁（14:45 实测 `/api/software` 已见三者 `UPDATED` 及落盘文件名）。锁能释放依赖网络自愈的运气而非任何超时机制，缺陷定性不变；若连接持续停滞，锁将无限期持有（tdump3 已实证 15+ 分钟）。本轮「下载全部更新」最终汇总：**成功 1 个（sqlite-dll）、失败 4 个**；node/python 的安装包虽在后端侧迟到落盘（14:44/14:46 本地），但目录成果与既有 UPDATED 基线重合，本轮无新增目录可见成果（dlcheck fresh=0，见 §三）。
+- **前端行为（无缺陷）**：axios 超时 → catch 计失败 → `loadAll()` → 继续第 3 项 python（`__dlLog` 可见 06:31:16 发出），逐项循环无死循环、无静默中断；但因后端锁被持，后续每项都将以 600s 超时收场。
+- **建议**（后端零改动约束下本次不实施）：① 下载加硬性总超时（覆盖 body 读取，如 `orTimeout` / `HttpRequest.timeout` 校验生效性）；② 锁收窄到清单落盘一段；③ 下载改流式落盘（当前整包读入内存再写 `.part`，`HttpFetch.java:103-137`，在途不留部分文件）。
+- **运维披露**：为解除 13:54 的锁死，本会话曾 taskkill 旧后端（PID 16256）并以同 jar 同参重启（现 PID 3552，14:17 起）——这是本次验收期间对 8765 的唯一一次重启。
 
 ## 五、观察项（不判缺陷，供后续迭代参考）
 
 1. **后端检索联网解析可能分钟级阻塞**：`UpdateProvider.searchSoftware` 在 `searchOnline` 开启（默认）时，对最多 8 个缺 `latestVersion` 的命中项逐个联网解析，本机网络下单项可达分钟级；前端以 600s 超时 + 「检索中…」态承接，属设计内行为。注意：`serve` 子命令目前**不解析** `--no-online`（该开关仅 CLI `search`/`init` 子命令支持），网页端检索始终启用联网解析；验收以「只命中清单条目的检索词」绕开慢路径完成。
-2. **写接口在检查任务运行期排队**：`submitCheckJob` 以 `synchronized(writeLock)` 包住整个联网检查（2.5~4 分钟），期间 `POST /api/providers`、`/api/installed/sync` 等写接口排队不返回，前端无 loading 提示。本次验收在 `/api/jobs` 为空时执行写入类断言，未受影响。建议后续把锁收窄到清单落盘一段，并给保存按钮补 loading。
+2. **写接口在检查任务运行期排队**：`submitCheckJob` 以 `synchronized(writeLock)` 包住整个联网检查（2.5~4 分钟），期间 `POST /api/providers`、`/api/installed/sync` 等写接口排队不返回，前端无 loading 提示。本次验收在 `/api/jobs` 为空时执行写入类断言，未受影响。建议后续把锁收窄到清单落盘一段，并给保存按钮补 loading。同族问题在下载路径上更严重（停滞性下载无限期持锁，见 §4.3）。
 3. **搜索按钮类名**：`koi-search__actions` 工具栏内是原生 `el-button`（非 `rs-btn`）；探针按 `.koi-search__actions button` 定位。
 
 ## 六、数据还原核对
@@ -99,7 +111,7 @@
 | 21-settings-保存成功.png | toast「设置已保存并生效」 |
 | 22-dlall-确认框.png | 下载全部更新确认框（直接下载到配置目录 + 共 5 项） |
 | 23-dlall-下载进度.png | 「正在下载 (1/5)：bandizip」逐项进度 |
-| 24-dlall-完成汇总.png | 「下载完成：成功 X 个，失败 Y 个」汇总（toast 冻结克隆，dlcheck 段落盘） |
+| 24-dlall-完成汇总.png | 「下载完成：成功 1 个，失败 4 个：bandizip/node/python/zed 附原因」汇总（toast 冻结克隆，dlcheck 段落盘） |
 
 ## 八、复跑指引
 
