@@ -21,7 +21,8 @@
 
     <section class="overview-cards">
     <ReCard v-for="card in overviewCards" :key="card.key" layout="simple" :radius="12" :padding="14" shadow="never" class="ov-card">
-      <div class="ov-inner" :style="{ borderLeft: '2px solid ' + card.color + '40' }">
+      <!-- card.color 是 CSS 变量，字符串拼 '40' 会产出非法色值导致整条左边框失效；用 color-mix 取 40% 透明度 -->
+      <div class="ov-inner" :style="{ borderLeft: '2px solid color-mix(in srgb, ' + card.color + ' 40%, transparent)' }">
         <ReIcon class="ov-icon" :name="card.icon" :size="20" :style="{ color: card.color }" />
         <div class="ov-body">
           <span class="ov-label">{{ card.label }}</span>
@@ -220,6 +221,13 @@ const memUsagePercent = computed(() => {
 const memGaugeGroup = shallowRef<THREE.Group | null>(null)
 const memFillMesh = shallowRef<THREE.Mesh | null>(null)
 const memTargetHeight = ref(0)
+/** 水位柱当前动画高度（每帧向 memTargetHeight 缓动） */
+const memCurrentHeight = ref(0.5)
+/** 水位柱最大高度（世界单位） */
+const MEM_GAUGE_HEIGHT = 50
+
+/** 按使用率取水位色：≥80% 琥珀、≥60% 青、其余品牌蓝 */
+const memGaugeColor = (percent: number) => (percent >= 0.8 ? 0xf59e0b : percent >= 0.6 ? 0x06b6d4 : 0x5b8def)
 
 const renderMemGauge = (ctx: ReThreeContext) => {
   const { scene, THREE } = ctx
@@ -229,11 +237,10 @@ const renderMemGauge = (ctx: ReThreeContext) => {
 
   const percent = Math.min(100, memUsagePercent.value) / 100
   const radius = 18
-  const maxHeight = 50
+  const maxHeight = MEM_GAUGE_HEIGHT
   const fillHeight = Math.max(0.5, maxHeight * (percent || 0.05))
   memTargetHeight.value = fillHeight
-
-  const colorHex = percent >= 0.8 ? 0xf59e0b : percent >= 0.6 ? 0x06b6d4 : 0x5b8def
+  memCurrentHeight.value = fillHeight
 
   const bgGeo = new THREE.CylinderGeometry(radius, radius, maxHeight, 32, 1, true)
   const bgMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
@@ -241,9 +248,11 @@ const renderMemGauge = (ctx: ReThreeContext) => {
   bg.position.y = maxHeight / 2
   grp.add(bg)
 
-  const fillGeo = new THREE.CylinderGeometry(radius * 0.85, radius * 0.85, fillHeight, 32)
-  const fillMat = new THREE.MeshPhongMaterial({ color: colorHex, transparent: true, opacity: 0.85, shininess: 80 })
+  // 水位柱用单位高度几何体：render 只在挂载时执行一次，之后靠 animate 按 scale.y 拉伸到目标水位
+  const fillGeo = new THREE.CylinderGeometry(radius * 0.85, radius * 0.85, 1, 32)
+  const fillMat = new THREE.MeshPhongMaterial({ color: memGaugeColor(percent), transparent: true, opacity: 0.85, shininess: 80 })
   const fillMesh = new THREE.Mesh(fillGeo, fillMat)
+  fillMesh.scale.y = fillHeight
   fillMesh.position.y = fillHeight / 2
   grp.add(fillMesh)
   memFillMesh.value = fillMesh
@@ -253,8 +262,15 @@ const renderMemGauge = (ctx: ReThreeContext) => {
 }
 
 const animateMemGauge = (ctx: ReThreeContext) => {
+  // 数据刷新后水位跟随 memUsagePercent：每帧向目标高度缓动，并按使用率换色
+  const percent = Math.min(100, memUsagePercent.value) / 100
+  memTargetHeight.value = Math.max(0.5, MEM_GAUGE_HEIGHT * (percent || 0.05))
   if (memFillMesh.value) {
-    memFillMesh.value.scale.y = 1 + Math.sin(Date.now() * 0.002) * 0.03
+    const mesh = memFillMesh.value
+    memCurrentHeight.value += (memTargetHeight.value - memCurrentHeight.value) * 0.08
+    mesh.scale.y = memCurrentHeight.value * (1 + Math.sin(Date.now() * 0.002) * 0.03)
+    mesh.position.y = memCurrentHeight.value / 2
+    ;(mesh.material as THREE.MeshPhongMaterial).color.setHex(memGaugeColor(percent))
   }
   if (memGaugeGroup.value) {
     memGaugeGroup.value.rotation.y += 0.002

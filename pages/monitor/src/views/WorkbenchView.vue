@@ -25,6 +25,7 @@ import {
   type AlarmEvent,
   type AlarmMaintenanceWindow,
 } from "../api/monitorApi";
+import { fetchAiStatus, aiAnalyzeHost, type AiAnalyzeResult } from "../api/aiAnalyze";
 import { getAlarmSummary, getAlarmTrend } from "../api/index";
 import { getTsharkStatus, type TsharkRuntimeStatus } from "../api";
 import { serverNodeSummary, subscribeServerStream, type ServerNodeSummary } from "../api/serviceManage";
@@ -676,6 +677,40 @@ function openHost(h: any): void {
   router.push(`/assets?hostId=${h.id}&tab=metrics`);
 }
 
+// ===== AI 智能诊断（真实状态门控：后端 AI 不可用时整个入口不渲染，不做假按钮） =====
+const aiReady = ref(false);
+async function probeAiStatus(): Promise<void> {
+  try {
+    const status = await fetchAiStatus();
+    aiReady.value = !!status?.enabled;
+  } catch {
+    aiReady.value = false;
+  }
+}
+
+const aiDrawerVisible = ref(false);
+const aiHost = ref<any>(null);
+const aiLoading = ref(false);
+const aiResult = ref<AiAnalyzeResult | null>(null);
+const aiError = ref("");
+
+/** 对指定主机发起 AI 诊断：真实调用 /ai/host/{id}/analyze，结论原样展示 */
+async function runAiDiagnosis(h: any): Promise<void> {
+  if (aiLoading.value) return;
+  aiHost.value = h;
+  aiResult.value = null;
+  aiError.value = "";
+  aiDrawerVisible.value = true;
+  aiLoading.value = true;
+  try {
+    aiResult.value = await aiAnalyzeHost(h.id);
+  } catch (e: any) {
+    aiError.value = e?.message || String(e);
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
 function openHandle(row: AlarmEvent): void {
   const status = String(row.msMonitorAlarmEventStatus || "").toUpperCase();
   if (status !== "NEW") return;
@@ -973,6 +1008,7 @@ onMounted(() => {
   void loadTsharkStatus();
   void probeCapabilities();
   void loadAlarmWindows();
+  void probeAiStatus();
   bindSocket();
   bindServerStream();
   startPolling();
@@ -1187,6 +1223,15 @@ onBeforeUnmount(() => {
                   </span>
                 </template>
                 <span v-else class="metric-empty" title="该主机尚未上报 CPU / 内存 / 磁盘">指标未采集</span>
+              </span>
+              <span
+                v-if="aiReady"
+                class="host-ai-btn"
+                role="button"
+                title="AI 解读该主机最近指标"
+                @click.stop="runAiDiagnosis(h)"
+              >
+                AI 诊断
               </span>
             </button>
           </div>
@@ -1444,6 +1489,28 @@ onBeforeUnmount(() => {
         >确认处理</ReButton>
       </template>
     </ReDialog>
+
+    <!-- AI 智能诊断结果抽屉：结论来自后端 /ai/host/{id}/analyze 真实回包，前端不做加工 -->
+    <el-drawer v-model="aiDrawerVisible" title="AI 智能诊断" size="440px" class="diag-drawer">
+      <p class="drawer-intro">
+        基于该主机最近上报的指标生成解读，仅供参考；结论由 {{ aiResult?.model || "AI 模型" }} 生成。
+      </p>
+      <div v-if="aiLoading" class="drawer-loading">AI 分析中，请稍候…</div>
+      <template v-else-if="aiError">
+        <div class="ai-error">{{ aiError }}</div>
+        <div class="drawer-actions">
+          <ReButton v-if="aiHost" icon="RefreshRight" @click="runAiDiagnosis(aiHost)">重试</ReButton>
+        </div>
+      </template>
+      <template v-else-if="aiResult">
+        <div class="ai-host-line">
+          <span class="host-dot" :class="isHostOnline(aiHost) ? 'is-on' : 'is-off'" />
+          <b>{{ aiHost?.serverHostName || "未命名主机" }}</b>
+          <span class="ai-host-meta">{{ aiHost?.serverHostAddress || "—" }}:{{ aiHost?.serverHostPort || "—" }}</span>
+        </div>
+        <div class="ai-result">{{ aiResult.content }}</div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -1684,6 +1751,22 @@ onBeforeUnmount(() => {
 .metric-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand-500); transition: width 0.4s var(--ease-out); }
 .metric-value { font-size: 11px; color: var(--text-tertiary); text-align: right; font-variant-numeric: tabular-nums; }
 .metric-empty { font-size: 11px; color: var(--text-tertiary); }
+.host-ai-btn {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--brand-500);
+  background: var(--brand-weak-bg, color-mix(in srgb, var(--brand-500) 12%, transparent));
+  cursor: pointer;
+  transition: background 0.16s var(--ease-out), color 0.16s var(--ease-out);
+}
+.host-ai-btn:hover {
+  color: var(--brand-400, var(--brand-500));
+  background: color-mix(in srgb, var(--brand-500) 22%, transparent);
+}
 
 /* ── 甜甜圈 ────────────────────────────────────────── */
 .donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
