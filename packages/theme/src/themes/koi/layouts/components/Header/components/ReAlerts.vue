@@ -103,15 +103,19 @@ let disposed = false;
 async function refresh(): Promise<void> {
   // 优先消费应用注册的自定义数据源（monitor 告警等）；未注册回落内置 APM 源
   const source = readHeaderAlertSource();
-  if (source) {
-    const snap = await source.load(limit.value);
+  try {
+    if (source) {
+      const snap = await source.load(limit.value);
+      if (disposed) return;
+      customSnapshot.value = snap;
+      return;
+    }
+    const list = await getApmAlerts(limit.value);
     if (disposed) return;
-    customSnapshot.value = snap;
-    return;
+    alerts.value = list;
+  } catch {
+    /* 后端不可达/超时：保留上一次快照，等下一轮轮询自愈（轮询组件吞掉单次失败，避免 unhandled rejection） */
   }
-  const list = await getApmAlerts(limit.value);
-  if (disposed) return;
-  alerts.value = list;
 }
 
 const summary = computed(() => summarizeAlerts(alerts.value));

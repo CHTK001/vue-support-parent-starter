@@ -26,6 +26,7 @@
         v-for="k in kpis"
         :key="k.key"
         class="dsr-kpi"
+        :class="{ 'is-active': activeKpi === k.key }"
         size="compact"
         :title="k.title"
         :value="k.value"
@@ -156,7 +157,8 @@
         </ReButton>
         <ReButton v-if="mode === 'outbox'" icon="Refresh" size="small" :show-text="true" :loading="batchRetrying"
           :disabled="batchRetrying" @click="onRetryFailedBatch">{{ batchButtonLabel }}</ReButton>
-        <ReButton icon="Download" size="small" :show-text="true" :disabled="!rows.length" @click="onExport">
+        <ReButton icon="Download" size="small" :show-text="true" :disabled="!rows.length" :loading="exporting"
+          @click="onExport">
           导出
         </ReButton>
         <ReButton icon="Search" size="small" type="primary" :show-text="true" @click="query">查询</ReButton>
@@ -205,6 +207,9 @@
       </template>
       <template #col-finishedAt="{ row }">
         <span class="dsr-mono">{{ fmtTime(row.deviceSyncRecordFinishedAt) }}</span>
+      </template>
+      <template #col-duration="{ row }">
+        <span class="dsr-mono">{{ fmtDuration(row) }}</span>
       </template>
       <template #col-recordActions="{ row }">
         <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
@@ -268,9 +273,21 @@
         <dl class="dsr-detail__grid">
           <div v-for="item in detailItems" :key="item.label" :class="{ 'dsr-detail__full': item.full }">
             <dt>{{ item.label }}</dt>
-            <dd :class="{ 'dsr-mono': item.mono }">{{ item.value }}</dd>
+            <dd :class="{ 'dsr-mono': item.mono }">
+              <span class="dsr-detail__value">{{ item.value }}</span>
+              <el-button v-if="item.copy" class="dsr-detail__copy" link type="primary" size="small"
+                @click="copyText(item.copy)">复制</el-button>
+            </dd>
           </div>
         </dl>
+        <div v-if="detailOutbox" class="dsr-detail__ops">
+          <ReButton size="small" :show-text="true"
+            :disabled="detailOutbox.deviceSyncOutboxStatus === 'sent' || retryingIds.has(detailOutbox.deviceSyncOutboxId)"
+            :loading="retryingIds.has(detailOutbox.deviceSyncOutboxId)" @click="onRetryFromDetail">
+            重试该记录
+          </ReButton>
+          <span class="dsr-detail__hint">成功置「已推送」，失败按退避推迟；完成后自动刷新队列</span>
+        </div>
       </div>
     </ReDrawer>
   </div>
@@ -485,6 +502,7 @@ const columns = computed<ReTableColumn[]>(() => {
       { prop: 'deviceSyncRecordStatus', label: '状态', slot: 'status', width: 96, align: 'center' },
       { prop: 'deviceSyncRecordMessage', label: '说明', slot: 'message', minWidth: 180 },
       { prop: 'deviceSyncRecordFinishedAt', label: '结束时间', slot: 'finishedAt', width: 165 },
+      { prop: 'duration', label: '耗时', slot: 'duration', width: 88, align: 'center' },
       { prop: 'actions', label: '操作', slot: 'recordActions', width: 70, align: 'center', fixed: 'right' },
     ]
   }
@@ -621,11 +639,11 @@ const kpis = computed(() => [
   },
 ])
 
-/** KPI 卡可点：点卡即切到对应口径——结果三卡设记录状态筛选，待重试卡切到队列页签 */
+/** KPI 卡可点：点卡即切到对应口径——结果三卡设记录状态筛选，待重试卡切到队列的「待重试」状态 */
 function onKpiClick(key: string): void {
   if (key === 'pending') {
     mode.value = 'outbox'
-    filters.status = ''
+    filters.status = 'pending'
   } else {
     mode.value = 'records'
     filters.status = key
@@ -633,6 +651,12 @@ function onKpiClick(key: string): void {
   // 列表由 ReTable 监听 params / :key 重挂自动重载，这里只同步 KPI
   void refreshSummary()
 }
+
+/** KPI 激活态：由「当前视图形态 + 状态筛选」推导——不存组件内状态，宿主壳按 fullPath 重挂载 / URL 还原后仍成立 */
+const activeKpi = computed(() => {
+  if (mode.value === 'outbox') return filters.status === 'pending' ? 'pending' : ''
+  return filters.status === 'success' || filters.status === 'partial' || filters.status === 'failed' ? filters.status : ''
+})
 
 /** ReTable 的远程 loader：按当前视图形态调对应分页接口 */
 async function loadPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
@@ -702,7 +726,10 @@ async function refreshSummary(): Promise<void> {
   }
 }
 
-/* ==================== 自动刷新：进行中的同步不用手动点 ==================== */
+/* ==================== 自动刷新：进行中的同步不用手动点（档位记忆到 localStorage） ==================== */
+const AUTO_REFRESH_KEY = 'device-sync-autorefresh'
+const AUTO_REFRESH_ALLOWED = [0, 10, 30, 60]
+
 const autoRefreshSeconds = ref(0)
 let autoTimer: ReturnType<typeof setInterval> | null = null
 
@@ -718,6 +745,24 @@ function onAutoRefreshChange(): void {
       if (document.hidden || loading.value || batchRetrying.value) return
       query()
     }, sec * 1000)
+  }
+  try {
+    localStorage.setItem(AUTO_REFRESH_KEY, String(sec))
+  } catch {
+    // 存储不可用不影响功能
+  }
+}
+
+/** 恢复上次的自动刷新档位（仅接受合法档位，脏数据按手动刷新处理） */
+function restoreAutoRefresh(): void {
+  try {
+    const saved = Number(localStorage.getItem(AUTO_REFRESH_KEY))
+    if (AUTO_REFRESH_ALLOWED.includes(saved) && saved > 0) {
+      autoRefreshSeconds.value = saved
+      onAutoRefreshChange()
+    }
+  } catch {
+    // 存储不可用不影响功能
   }
 }
 
@@ -889,9 +934,9 @@ async function onRetrySelected(): Promise<void> {
   }
 }
 
-/** 重试一条队列记录：确认后走后端写回，成功失败都回读队列；行级 loading 防连点 */
-async function onRetry(row: DeviceSyncOutbox): Promise<void> {
-  if (retryingIds.has(row.deviceSyncOutboxId)) return
+/** 重试一条队列记录：确认后走后端写回，成功失败都回读队列；行级 loading 防连点。返回是否真正发起（用户取消=false） */
+async function onRetry(row: DeviceSyncOutbox): Promise<boolean> {
+  if (retryingIds.has(row.deviceSyncOutboxId)) return false
   try {
     await message.confirm(
       `确认重试这台设备的写回吗？成功置「已推送」，失败按退避推迟下次重试。`,
@@ -901,7 +946,7 @@ async function onRetry(row: DeviceSyncOutbox): Promise<void> {
       'warning',
     )
   } catch {
-    return
+    return false
   }
   retryingIds.add(row.deviceSyncOutboxId)
   try {
@@ -917,6 +962,7 @@ async function onRetry(row: DeviceSyncOutbox): Promise<void> {
     retryingIds.delete(row.deviceSyncOutboxId)
   }
   query()
+  return true
 }
 
 /** 执行记录 / 队列行统一取状态与说明字段 */
@@ -976,6 +1022,20 @@ function fmtTime(value?: string | null): string {
   return text.length >= 16 ? text.slice(5, 19) : text
 }
 
+/** 耗时 = 结束 - 开始；缺任一时间 / 时间倒挂（进行中）显示 — */
+function fmtDuration(row: Record<string, unknown>): string {
+  const start = Date.parse(String(row.deviceSyncRecordStartedAt ?? ''))
+  const end = Date.parse(String(row.deviceSyncRecordFinishedAt ?? ''))
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '—'
+  const ms = end - start
+  if (ms < 1000) return `${ms}ms`
+  const s = ms / 1000
+  if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)}s`
+  const m = Math.floor(s / 60)
+  const rest = Math.round(s % 60)
+  return rest ? `${m}m${rest}s` : `${m}m`
+}
+
 function errorText(err: unknown): string {
   if (err instanceof Error) return err.message
   if (typeof err === 'string') return err
@@ -1002,6 +1062,8 @@ interface DetailItem {
   value: string | number
   mono?: boolean
   full?: boolean
+  /** 提供时在值旁渲染「复制」按钮 */
+  copy?: string
 }
 
 /** 负载 JSON 美化展示：字符串先解析再格式化，解析失败按原文展示 */
@@ -1026,7 +1088,7 @@ const detailItems = computed<DetailItem[]>(() => {
   if (!r) return []
   if (mode.value === 'records') {
     return [
-      { label: '记录 ID', value: String(r.deviceSyncRecordId || '—'), mono: true, full: true },
+      { label: '记录 ID', value: String(r.deviceSyncRecordId || '—'), mono: true, full: true, copy: String(r.deviceSyncRecordId || '') },
       { label: '任务', value: credentialLabel(r.deviceSyncRecordTaskId as string), mono: true },
       { label: '厂商', value: String(r.deviceSyncRecordVendor || '—') },
       { label: '方向', value: modeText(String(r.deviceSyncRecordMode ?? '')) },
@@ -1042,72 +1104,152 @@ const detailItems = computed<DetailItem[]>(() => {
       { label: '说明', value: String(r.deviceSyncRecordMessage || '—'), full: true },
     ]
   }
+  const outboxId = String(r.deviceSyncOutboxId || '')
+  const deviceId = String(r.deviceSyncOutboxDeviceId || '')
+  const failReason = String(r.deviceSyncOutboxMessage || '')
+  const payloadText = prettyPayload(r.deviceSyncOutboxPayload)
   return [
-    { label: '队列 ID', value: String(r.deviceSyncOutboxId || '—'), mono: true, full: true },
-    { label: '设备 ID', value: String(r.deviceSyncOutboxDeviceId || '—'), mono: true },
+    { label: '队列 ID', value: outboxId || '—', mono: true, full: true, copy: outboxId },
+    { label: '设备 ID', value: deviceId || '—', mono: true, copy: deviceId },
     { label: '厂商', value: String(r.deviceSyncOutboxVendor || '—') },
     { label: '动作', value: actionText(String(r.deviceSyncOutboxAction ?? '')) },
     { label: '状态', value: statusMeta(String(r.deviceSyncOutboxStatus ?? '')).label },
     { label: '已重试', value: `${Number(r.deviceSyncOutboxRetry ?? 0)} 次` },
     { label: '下次重试', value: fmtTime(r.deviceSyncOutboxNextAt as string), mono: true },
     { label: '入队时间', value: fmtTime(r.deviceSyncOutboxCreatedAt as string), mono: true },
-    { label: '失败原因', value: String(r.deviceSyncOutboxMessage || '—'), full: true },
-    { label: '负载 JSON', value: prettyPayload(r.deviceSyncOutboxPayload), mono: true, full: true },
+    { label: '失败原因', value: failReason || '—', full: true, copy: failReason },
+    { label: '负载 JSON', value: payloadText, mono: true, full: true, copy: payloadText },
   ]
 })
 
-/* ==================== 导出当前页 CSV（RFC 4180 转义 + BOM） ==================== */
+/** 详情抽屉里的队列行（仅重试队列形态提供重试操作） */
+const detailOutbox = computed<DeviceSyncOutbox | null>(() => {
+  if (mode.value !== 'outbox' || !detailRow.value) return null
+  return detailRow.value as unknown as DeviceSyncOutbox
+})
+
+/** 抽屉内重试：复用行级重试链路（含确认框），真正发起后才关闭抽屉 */
+async function onRetryFromDetail(): Promise<void> {
+  const row = detailOutbox.value
+  if (!row) return
+  const attempted = await onRetry(row)
+  if (attempted) detailVisible.value = false
+}
+
+/** 复制详情字段到剪贴板（无 clipboard API 时降级 execCommand） */
+async function copyText(text?: string): Promise<void> {
+  const value = String(text ?? '')
+  if (!value || value === '—') return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.setAttribute('readonly', '')
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
+/* ==================== 导出全部筛选结果 CSV（RFC 4180 转义 + BOM） ==================== */
+const exporting = ref(false)
+
+/** 导出分页参数：与列表同一套筛选参数翻页拉全量，上限 100 页 × 100 条 */
+const EXPORT_PAGE_SIZE = 100
+const EXPORT_MAX_PAGES = 100
+
 function csvCell(value: unknown): string {
   const text = value == null ? '' : String(value)
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-function onExport(): void {
-  if (!rows.value.length) return
-  let header: string[]
-  let lines: unknown[][]
-  if (mode.value === 'records') {
-    header = ['记录ID', '任务', '厂商', '方向', '阶段', '总数', '新增', '更新', '删除', '失败', '状态', '说明', '开始时间', '结束时间']
-    lines = rows.value.map((r) => [
-      r.deviceSyncRecordId,
-      credentialLabel(r.deviceSyncRecordTaskId as string),
-      r.deviceSyncRecordVendor,
-      modeText(String(r.deviceSyncRecordMode ?? '')),
-      phaseText(String(r.deviceSyncRecordPhase ?? '')),
-      r.deviceSyncRecordTotal ?? 0,
-      r.deviceSyncRecordAdded ?? 0,
-      r.deviceSyncRecordUpdated ?? 0,
-      r.deviceSyncRecordRemoved ?? 0,
-      r.deviceSyncRecordFailed ?? 0,
-      statusMeta(String(r.deviceSyncRecordStatus ?? '')).label,
-      r.deviceSyncRecordMessage,
-      fmtTime(r.deviceSyncRecordStartedAt as string),
-      fmtTime(r.deviceSyncRecordFinishedAt as string),
-    ])
-  } else {
-    header = ['队列ID', '设备', '厂商', '动作', '状态', '已重试', '下次重试', '失败原因', '入队时间']
-    lines = rows.value.map((r) => [
-      r.deviceSyncOutboxId,
-      r.deviceSyncOutboxDeviceId,
-      r.deviceSyncOutboxVendor,
-      actionText(String(r.deviceSyncOutboxAction ?? '')),
-      statusMeta(String(r.deviceSyncOutboxStatus ?? '')).label,
-      r.deviceSyncOutboxRetry ?? 0,
-      fmtTime(r.deviceSyncOutboxNextAt as string),
-      r.deviceSyncOutboxMessage,
-      fmtTime(r.deviceSyncOutboxCreatedAt as string),
-    ])
+/** 翻页拉取当前筛选下的全部行：与列表同一套查询参数，导出口径 = 用户看到的筛选结果 */
+async function collectExportRows(): Promise<Array<Record<string, unknown>>> {
+  const all: Array<Record<string, unknown>> = []
+  const params = { ...tableParams.value }
+  for (let pageNo = 1; pageNo <= EXPORT_MAX_PAGES; pageNo++) {
+    const res = mode.value === 'records'
+      ? await deviceApi.pageSyncRecords({ ...params, pageNo, pageSize: EXPORT_PAGE_SIZE })
+      : await deviceApi.pageSyncOutbox({ ...params, pageNo, pageSize: EXPORT_PAGE_SIZE })
+    const list = (res.records ?? []) as unknown as Array<Record<string, unknown>>
+    all.push(...list)
+    const totalCount = res.total ?? all.length
+    if (list.length < EXPORT_PAGE_SIZE || pageNo * EXPORT_PAGE_SIZE >= totalCount) break
   }
-  const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = `device-sync-${mode.value}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
-  link.click()
-  URL.revokeObjectURL(link.href)
+  return all
+}
+
+/** 导出当前筛选下的全部记录（非仅当前页）：耗时由开始/结束时间现算，完成提示条数 */
+async function onExport(): Promise<void> {
+  if (exporting.value || !rows.value.length) return
+  exporting.value = true
+  try {
+    const exportRows = await collectExportRows()
+    if (!exportRows.length) {
+      ElMessage.info('当前筛选下没有可导出的记录')
+      return
+    }
+    let header: string[]
+    let lines: unknown[][]
+    if (mode.value === 'records') {
+      header = ['记录ID', '任务', '厂商', '方向', '阶段', '总数', '新增', '更新', '删除', '失败', '状态', '说明', '开始时间', '结束时间', '耗时']
+      lines = exportRows.map((r) => [
+        r.deviceSyncRecordId,
+        credentialLabel(r.deviceSyncRecordTaskId as string),
+        r.deviceSyncRecordVendor,
+        modeText(String(r.deviceSyncRecordMode ?? '')),
+        phaseText(String(r.deviceSyncRecordPhase ?? '')),
+        r.deviceSyncRecordTotal ?? 0,
+        r.deviceSyncRecordAdded ?? 0,
+        r.deviceSyncRecordUpdated ?? 0,
+        r.deviceSyncRecordRemoved ?? 0,
+        r.deviceSyncRecordFailed ?? 0,
+        statusMeta(String(r.deviceSyncRecordStatus ?? '')).label,
+        r.deviceSyncRecordMessage,
+        fmtTime(r.deviceSyncRecordStartedAt as string),
+        fmtTime(r.deviceSyncRecordFinishedAt as string),
+        fmtDuration(r),
+      ])
+    } else {
+      header = ['队列ID', '设备', '厂商', '动作', '状态', '已重试', '下次重试', '失败原因', '入队时间']
+      lines = exportRows.map((r) => [
+        r.deviceSyncOutboxId,
+        r.deviceSyncOutboxDeviceId,
+        r.deviceSyncOutboxVendor,
+        actionText(String(r.deviceSyncOutboxAction ?? '')),
+        statusMeta(String(r.deviceSyncOutboxStatus ?? '')).label,
+        r.deviceSyncOutboxRetry ?? 0,
+        fmtTime(r.deviceSyncOutboxNextAt as string),
+        r.deviceSyncOutboxMessage,
+        fmtTime(r.deviceSyncOutboxCreatedAt as string),
+      ])
+    }
+    const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `device-sync-${mode.value}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+    ElMessage.success(`已导出 ${exportRows.length} 条`)
+  } catch (err) {
+    ElMessage.error('导出失败：' + errorText(err))
+  } finally {
+    exporting.value = false
+  }
 }
 
 onMounted(async () => {
+  restoreAutoRefresh()
   try {
     const vendors = await deviceApi.listVendors()
     vendorOptions.value = (vendors ?? []).map((v) => ({ label: v.name || v.vendor, value: v.vendor }))
@@ -1221,6 +1363,16 @@ onMounted(async () => {
 /* KPI 卡可点：点卡切筛选 */
 .dsr-kpi {
   cursor: pointer;
+  transition:
+    box-shadow var(--el-transition-duration, 0.2s) var(--ease-out, ease),
+    border-color var(--el-transition-duration, 0.2s) var(--ease-out, ease);
+}
+
+/* KPI 激活态：当前筛选命中的口径高亮（inset 环描边，不引起布局抖动） */
+.dsr-kpi.is-active {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary);
 }
 
 /* ---------- 行详情抽屉 ---------- */
@@ -1250,6 +1402,25 @@ onMounted(async () => {
   font-size: 13px;
   word-break: break-all;
   white-space: pre-wrap;
+}
+
+.dsr-detail__copy {
+  margin-left: 6px;
+}
+
+/* 抽屉内操作区：重试按钮 + 行为说明 */
+.dsr-detail__ops {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+}
+
+.dsr-detail__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 /* ---------- 筛选条 ---------- */
