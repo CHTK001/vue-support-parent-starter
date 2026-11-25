@@ -327,7 +327,7 @@ SELECT COUNT(*) FROM monitordb.sys_ai_generate_task WHERE prompt LIKE 'ZBQ7X%'; 
 
 复跑（2026-11-25）未再直连 mysql（本机无 mysql 客户端），以**真实业务接口全量翻页**复核：`GET /v2/ai/generate/tasks?type=image&limit=100&offset=0..` 返回 0 条（`REMAIN_IMAGE=0`），即该用户可见的图像任务列表已归零。
 
-环境侧收尾：19098 私有 vite（pwsh 包装 + node）已停，`netstat` 无 19098 监听；`temp/gen-enhance`（约 106MB，含 vite-cache / 下载产物 / 结果快照）整体删除；探针脚本保留在 `test/ai-console/gen-enhance/`（`test/` gitignore，不入库）。下载产物为浏览器临时文件，未落入工作区。首轮 Playwright+Edge 残留进程已清理，复跑时复用同一私有 vite 实例（复用后再次停启）。
+环境侧收尾：19098 私有 vite（pwsh 包装 + node）已停，`netstat` 无 19098 监听；`temp/gen-enhance`（含下载产物 / 结果快照 / 中途落盘的基线副本）整体删除；探针脚本保留在 `test/ai-console/gen-enhance/`（`test/` gitignore，不入库）。下载产物为浏览器临时文件，未落入工作区。首轮 Playwright+Edge 残留进程已清理，复跑时复用同一私有 vite 实例（复用后再次停启）。
 
 ---
 
