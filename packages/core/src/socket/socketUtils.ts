@@ -46,6 +46,31 @@ export function setSocketDecryptor(decryptor: SocketDecryptor | null): void {
   socketDecryptor = decryptor;
 }
 
+/**
+ * 计算第 attempt 次（从 1 开始）重连的延迟：指数退避 + 随机抖动，封顶 max。
+ *
+ * <p>纯函数，供各协议实现复用：第 n 次退避值 = min(base × 2^(n-1), max)，
+ * 再乘以 [1-jitter, 1+jitter] 内的随机系数，避免多实例同时重连的惊群效应。</p>
+ *
+ * @param base 基础延迟（毫秒），负数按 0 处理
+ * @param max 延迟上限（毫秒），小于 base 时按 base 处理
+ * @param jitter 抖动系数 0~1，超出范围按边界截断
+ * @param attempt 重连次数，从 1 开始；非正数按第 1 次处理
+ * @returns 实际延迟毫秒数（四舍五入取整）
+ */
+export function computeReconnectDelay(
+  base: number,
+  max: number,
+  jitter: number,
+  attempt: number,
+): number {
+  const safeBase = Math.max(0, base);
+  const cap = Math.max(safeBase, max);
+  const backoff = Math.min(cap, safeBase * 2 ** (Math.max(1, attempt) - 1));
+  const factor = 1 + (Math.random() * 2 - 1) * Math.min(1, Math.max(0, jitter));
+  return Math.round(Math.min(cap, Math.max(0, backoff * factor)));
+}
+
 function tryParseJson(value: string): unknown {
   try {
     return JSON.parse(value);

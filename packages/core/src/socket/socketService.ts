@@ -76,8 +76,12 @@ export interface SocketServiceConfig {
   reconnection?: boolean;
   /** 重连尝试次数，默认 3 */
   reconnectionAttempts?: number;
-  /** 重连延迟（毫秒），默认 1000 */
+  /** 重连基础延迟（毫秒），默认 1000 */
   reconnectionDelay?: number;
+  /** 重连延迟上限（毫秒），指数退避封顶值；NDJSON 支持，默认 30000 */
+  reconnectionDelayMax?: number;
+  /** 重连抖动系数 0~1，默认 0.5；NDJSON 支持，实际延迟在退避值 ×[1-j, 1+j] 内随机 */
+  reconnectionJitter?: number;
   /** 失败地址黑名单缓存时长（毫秒），默认 60000；多地址时连接失败自动降级并到期重试 */
   blacklistTtlMs?: number;
   /** 心跳间隔（毫秒），WebSocket 专用，默认 30000 */
@@ -242,6 +246,8 @@ export function createSocketService(config: SocketServiceConfig): SocketTemplate
         autoConnect: config.autoConnect,
         reconnection: config.reconnection,
         reconnectionDelay: config.reconnectionDelay,
+        reconnectionDelayMax: config.reconnectionDelayMax,
+        reconnectionJitter: config.reconnectionJitter,
         reconnectionAttempts: config.reconnectionAttempts,
         blacklistTtlMs: config.blacklistTtlMs,
       };

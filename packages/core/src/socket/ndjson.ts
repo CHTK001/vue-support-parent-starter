@@ -16,6 +16,7 @@ import { ref } from "vue";
 import { firstPartyHeaders, log } from "@repo/utils";
 import {
   buildAuthUrl,
+  computeReconnectDelay,
   getSocketToken,
   matchesSocketListenOptions,
   parseSocketMessage,
@@ -61,8 +62,12 @@ export interface NdjsonConfig {
   autoConnect?: boolean;
   /** 自动重连，默认 true */
   reconnection?: boolean;
-  /** 重连延迟（毫秒），默认 3000 */
+  /** 重连基础延迟（毫秒），默认 3000；第 n 次重连按指数退避 ×2^(n-1) */
   reconnectionDelay?: number;
+  /** 重连延迟上限（毫秒），指数退避封顶值，默认 30_000 */
+  reconnectionDelayMax?: number;
+  /** 重连抖动系数 0~1，默认 0.5；实际延迟在退避值 ×[1-j, 1+j] 内随机，避免惊群 */
+  reconnectionJitter?: number;
   /** 最大重连次数，默认 5 */
   reconnectionAttempts?: number;
   /** 失败地址黑名单缓存时长（毫秒），默认 60_000 */
@@ -80,6 +85,8 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
   const isConnected = ref(false);
   const listeners = new Map<string, Set<(data: unknown) => void>>();
   let reconnectAttempts = 0;
+  /** 待执行的重连定时器（手动断开时清除，避免悬挂回调） */
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   const maxReconnectAttempts = config.reconnectionAttempts ?? 5;
   /** 连接方法：默认 POST，token 走请求头而不是 URL */
   const method = config.method ?? "POST";
@@ -236,7 +243,7 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
     }
   };
 
-  /** 按配置安排一次重连（手动断开或超过上限后不再重连） */
+  /** 按配置安排一次重连（指数退避 + 抖动；手动断开或超过上限后不再重连） */
   const scheduleReconnect = (): void => {
     if (config.reconnection === false) {
       return;
@@ -246,8 +253,17 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
       return;
     }
     reconnectAttempts++;
-    const delay = config.reconnectionDelay ?? 3000;
-    setTimeout(() => {
+    const delay = computeReconnectDelay(
+      config.reconnectionDelay ?? 3000,
+      config.reconnectionDelayMax ?? 30_000,
+      config.reconnectionJitter ?? 0.5,
+      reconnectAttempts,
+    );
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+    }
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
       // 期间被手动断开（abortController 置空）则放弃重连
       if (abortController) {
         void runStream();
@@ -256,6 +272,10 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
   };
 
   const disconnect = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     if (abortController) {
       abortController.abort();
       abortController = null;
