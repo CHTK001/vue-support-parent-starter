@@ -86,6 +86,8 @@ export interface SocketServiceConfig {
   blacklistTtlMs?: number;
   /** 心跳间隔（毫秒），WebSocket 专用，默认 30000 */
   heartbeatInterval?: number;
+  /** NDJSON 无入站帧看门狗超时（毫秒），0/未设置 = 关闭；须大于服务端心跳间隔（服务端默认 15s） */
+  heartbeatTimeout?: number;
   /** SSE 客户端ID */
   clientId?: string;
 }
@@ -250,6 +252,7 @@ export function createSocketService(config: SocketServiceConfig): SocketTemplate
         reconnectionJitter: config.reconnectionJitter,
         reconnectionAttempts: config.reconnectionAttempts,
         blacklistTtlMs: config.blacklistTtlMs,
+        heartbeatTimeout: config.heartbeatTimeout,
       };
       return createNdjsonService(ndjsonConfig);
     }

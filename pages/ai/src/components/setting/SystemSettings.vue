@@ -237,6 +237,11 @@
                                  按 provider / model id 白名单关联同步范围。全局层配置，仅管理员。 -->
                             <TimeWheelSettings />
                         </template>
+                        <template v-else-if="currentTabValue === 'agent-config'">
+                            <!-- Agent 配置：运行时 Agent 的唯一名称，
+                                 后端按名称经 AgentRegistry 解析 Agent。全局层配置，仅管理员。 -->
+                            <AgentSettings />
+                        </template>
                         <template v-else-if="currentTabValue === 'skills-source'">
                             <SkillsSourceSettings />
                         </template>
@@ -322,6 +327,7 @@ import UserSecurity from './UserSecurity.vue'
 import ConnectionSettings from './ConnectionSettings.vue'
 import ModelMetricsSettings from './ModelMetricsSettings.vue'
 import TimeWheelSettings from './TimeWheelSettings.vue'
+import AgentSettings from './AgentSettings.vue'
 import UsageConfigSettings from './UsageConfigSettings.vue'
 import SkillsSourceSettings from './SkillsSourceSettings.vue'
 import ServiceManagementPage from '../management/ServiceManagementPage.vue'
@@ -385,6 +391,7 @@ import {
     Alert24Regular,
     Key24Regular,
     History24Regular,
+    Bot24Regular,
 } from '@vicons/fluent'
 
 import { ArrowBackIosNewTwotone, VerifiedUserOutlined } from '@vicons/material'
@@ -442,6 +449,8 @@ const groupMap = computed<Record<string, string>>(() => ({
     'model-metrics': t('settings.system.groups.dataManagement'),
     // 时间轮：定时同步调度配置（指标 + 资讯），与模型指标采集同归「数据管理」
     'timewheel': t('settings.system.groups.dataManagement'),
+    // Agent 配置：运行时 Agent 的唯一名称（后端按名解析），平台级配置归「系统」
+    'agent-config': t('settings.system.groups.system'),
     'skills-source': t('settings.system.groups.dataManagement'),
     usage: t('settings.system.groups.dataManagement'),
     security: t('settings.system.groups.account'),
@@ -699,6 +708,16 @@ const sidebarItems = computed(() => [
         label: '时间轮同步',
         path: 'timewheel',
         icon: History24Regular,
+        roles: ['primary'],
+        adminOnly: true,
+    },
+    {
+        // Agent 配置：运行时 Agent 的唯一名称。后端按该名称经 AgentRegistry
+        // 解析 Agent（/api/agents/runtime/configured），名称须与已注册 Agent 一致。
+        // 全局层平台配置，仅管理员（后端 agent 分组 adminOnly 服务端同步把关）。
+        label: 'Agent 配置',
+        path: 'agent-config',
+        icon: Bot24Regular,
         roles: ['primary'],
         adminOnly: true,
     },

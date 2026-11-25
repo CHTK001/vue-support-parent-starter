@@ -185,6 +185,17 @@ function filterTabName(nodeId: number, index: number): string {
 const openTabs = ref<ServiceTab[]>([]);
 const activeTab = ref('');
 
+/**
+ * 配置页签体重挂载计数（页签体 :key 的 epoch）。
+ *
+ * <p>页签体 {@link ScServerDetailDrawer} 的视图只按 {@code initial-view} 在挂载时种入：
+ * 同一个配置页签在「配置 ↔ 详情」间切过（如点过「返回详情」）后，再点右键「配置 ▸」
+ * 若只切换 activeTab，页签体会停在详情视图，配置界面不再出现（表象是「点了没反应」）。
+ * 每次打开配置页签都递增 epoch 并拼进 :key，强制重挂载、重新按 filter 视图落位，
+ * 与 Drawer 注释「页签刷新会用新的 key 重建组件，天然触发重新加载」的既有设计一致。</p>
+ */
+const tabEpoch = ref<Record<string, number>>({});
+
 /** 插件类型的中文短名 / 图标（菜单与页签共用，来源仍是后端 type） */
 const FILTER_META: Record<string, { label: string; icon: string }> = {
   'file-storage': { label: '文件存储', icon: 'FolderOpened' },
@@ -251,6 +262,9 @@ function openOverview(node: ServerNodeView): void {
  */
 function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilterDescriptor): void {
   const name = filterTabName(node.id, index);
+  // 每次点「配置 ▸」都换一次页签体 key：已开的页签可能已停在详情视图（如刚点过「返回详情」），
+  // 重挂载让页签体重新按 initial-view='filter' 落到配置视图，并顺带刷新一次节点数据。
+  tabEpoch.value = { ...tabEpoch.value, [name]: (tabEpoch.value[name] ?? 0) + 1 };
   const exist = openTabs.value.find(t => t.name === name);
   if (exist) {
     activeTab.value = name;
@@ -738,7 +752,7 @@ function tabCtx(name: string): ServiceTab | undefined {
             <div class="svm-panel">
               <ScServerDetailDrawer
                 v-if="tab.name"
-                :key="tab.name"
+                :key="tab.name + ':' + (tabEpoch[tab.name] ?? 0)"
                 embedded
                 :node-id="tabCtx(tab.name)?.nodeId ?? null"
                 :filter-types="vm.filterTypes"

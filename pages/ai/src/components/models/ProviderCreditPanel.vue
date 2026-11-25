@@ -445,14 +445,14 @@
         </div>
 
         <template v-if="row.ok">
-          <div v-if="row.remain !== null && row.remain !== undefined" class="pc-card__nums">
+          <div v-if="!row.copilotView && row.remain !== null && row.remain !== undefined" class="pc-card__nums">
             <span class="pc-card__value">{{ money(row.remain) }}</span>
             <span class="pc-card__of">/ {{ money(row.total) }} {{ row.currency || '' }}</span>
           </div>
-          <span v-if="row.percent !== null" class="pc-card__bar" :class="toneClass(row.percent)">
+          <span v-if="!row.copilotView && row.percent !== null" class="pc-card__bar" :class="toneClass(row.percent)">
             <i :style="{ width: row.percent + '%' }" />
           </span>
-          <div v-if="row.used !== null && row.used !== undefined" class="pc-card__meta">
+          <div v-if="!row.copilotView && row.used !== null && row.used !== undefined" class="pc-card__meta">
             <span>{{ row.usedLabel }} {{ money(row.used) }} {{ row.currency || '' }}</span>
           </div>
           <!-- 供应商专属结构化视图（extra.pools）：SenseNova 这类按「资源池 × 滚动窗口」给数的平台，
@@ -562,6 +562,40 @@
                 已用 {{ money(s.usage) }} {{ unitOf(row) }}
               </div>
             </div>
+          </div>
+          <!-- 供应商专属结构化视图（extra.mode=copilot）：GitHub Copilot 配额（chat / completions
+               等），单位是「次」；上限只在上游 429 响应头里出现过（嵌套形态），扁平形态只展示
+               剩余，不画假上限；剩余归零即标红，重置日期与短时效令牌有效期单列 -->
+          <div v-else-if="row.copilotView" class="pc-pools">
+            <div class="pc-pools__head">
+              <span class="pc-pools__title">配额明细</span>
+              <span v-if="row.copilotView.planLabel" class="pc-pools__plan" :title="`套餐：${row.copilotView.planLabel}`">{{ row.copilotView.planLabel }}</span>
+              <span class="pc-pools__unit">单位：{{ row.copilotView.unit }}</span>
+            </div>
+            <div v-for="(q, i) in row.copilotView.quotas" :key="i" class="pc-pool">
+              <div class="pc-pool__head">
+                <span class="pc-pool__name" :title="q.label">{{ q.label }}</span>
+                <span v-if="q.overText" class="pc-pool__over" :title="`${q.label}：${q.overText}`">{{ q.overText }}</span>
+              </div>
+              <div class="pc-pool__row">
+                <span class="pc-pool__label">剩余</span>
+                <span
+                  v-if="q.percent !== null"
+                  class="pc-pool__bar"
+                  :class="toneClass(q.percent)"
+                  role="progressbar"
+                  :aria-valuenow="q.percent"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                ><i :style="{ width: q.percent + '%' }" /></span>
+                <span class="pc-pool__num">
+                  <b>{{ money(q.remaining) }}</b><template v-if="q.limit !== null"> / {{ money(q.limit) }}</template>
+                  {{ row.copilotView.unit }}<template v-if="q.percent !== null">（{{ q.percent }}%）</template>
+                </span>
+              </div>
+            </div>
+            <div v-if="row.copilotView.resetText" class="pc-pool__reset">配额重置于 {{ row.copilotView.resetText }}</div>
+            <div v-if="row.copilotView.expiresText" class="pc-pool__reset">短时效令牌有效期至 {{ row.copilotView.expiresText }}</div>
           </div>
           <div v-else-if="row.metrics.length" class="pc-card__metrics">
             <span v-for="(m, i) in row.metrics" :key="i" class="pc-metric" :title="metricTitle(m)">
@@ -826,7 +860,8 @@ interface CreditRow {
    * plan / pools（资源池 7 天 / 5 小时窗口）明细；前端据此渲染专属余额视图
    */
   extra?: {
-    plan?: Record<string, unknown>
+    /** 套餐：SenseNova 等给对象（name 等）；Copilot 给 sku 字符串（如 free_limited_copilot） */
+    plan?: Record<string, unknown> | string
     pools?: Array<Record<string, unknown>>
     /** 池视图标题：z.ai 等供应商用 extra.pools_title 自定义标题（缺省「资源池明细」） */
     pools_title?: string
@@ -851,6 +886,15 @@ interface CreditRow {
      */
     key_usage?: number | string
     key_limit_remaining?: number | string
+    /**
+     * GitHub Copilot 配额口径：mode=copilot 时逐项配额
+     * （key / label / remaining，嵌套形态另带 used / limit）；单位是「次」
+     */
+    quotas?: Array<Record<string, unknown>>
+    /** Copilot 配额周期重置时刻（epoch 秒） */
+    reset_at?: number | string
+    /** Copilot 短时效令牌距下次刷新的秒数 */
+    refresh_in?: number | string
     /**
      * 余额令牌（三段式 JWT）的过期时刻（epoch 毫秒）：后端从 exp 声明解出，
      * 面板据此在临期时提醒「该续票了」（商汤等令牌只有几小时有效期）
@@ -1263,6 +1307,7 @@ const KIND_LABELS: Record<string, string> = {
   qianfan: '百度千帆控制台余额',
   '100milionseek': '100milionseek 每日配额',
   tokenrhythm: '基元律动余额',
+  copilot: 'GitHub Copilot 配额',
   'account-login': '账号密码登录',
 }
 
@@ -1287,6 +1332,7 @@ const SOURCE_LABELS: Record<string, string> = {
   xai: 'xAI',
   '100milionseek': '100milionseek',
   tokenrhythm: '基元律动',
+  copilot: 'GitHub Copilot',
 }
 
 const kindLabel = computed(() => {
@@ -1766,6 +1812,87 @@ const subsOf = (row: CreditRow): SubView[] => {
   return views
 }
 
+/** Copilot 配额 sku → 展示名（未知 sku 原样展示） */
+const COPILOT_PLAN_LABELS: Record<string, string> = {
+  free_limited_copilot: 'Copilot Free',
+  copilot_pro: 'Copilot Pro',
+  copilot_pro_plus: 'Copilot Pro+',
+  copilot_business: 'Copilot Business',
+  copilot_enterprise: 'Copilot Enterprise',
+}
+
+/** Copilot 时刻字段（epoch 秒/毫秒都兼容）→ 「YYYY-MM-DD HH:mm」；解析不了返回空串 */
+const copilotTimeText = (value: unknown) => {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const d = new Date(n > 1e12 ? n : n * 1000)
+  const pad = (x: number) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Copilot 单项配额视图 */
+interface CopilotQuotaView {
+  key: string
+  label: string
+  remaining: number | null
+  used: number | null
+  limit: number | null
+  /** 剩余占比（剩余/上限）；上限缺失（扁平形态）为 null，不画条 */
+  percent: number | null
+  /** 超支/用尽徽标文本（「超支 23」「已用完」）；正常为空串 */
+  overText: string
+}
+
+/** Copilot 专属视图（extra.mode=copilot） */
+interface CopilotView {
+  planLabel: string
+  unit: string
+  quotas: CopilotQuotaView[]
+  resetText: string
+  expiresText: string
+}
+
+/**
+ * 把后端 extra.quotas 归一成 Copilot 配额视图。
+ *
+ * <p>上游扁平形态（limited_user_quotas）只给剩余值，没有上限与已用——
+ * 上限只在上游 429 响应头里出现过，采样器不为取上限烧配额；此时
+ * percent 为 null，只展示剩余不画条。嵌套形态带 used / limit，可画
+ * 进度条并算超支。解析后没有任何配额项时返回 null，模板回退通用 metrics。</p>
+ */
+const copilotViewOf = (row: CreditRow): CopilotView | null => {
+  const extra = row.extra
+  if (!extra || extra.mode !== 'copilot') return null
+  const rawQuotas = Array.isArray(extra.quotas) ? extra.quotas : []
+  const quotas: CopilotQuotaView[] = []
+  for (const raw of rawQuotas) {
+    if (!raw || typeof raw !== 'object') continue
+    const q = raw as Record<string, any>
+    const remaining = numOrNull(q.remaining)
+    const used = numOrNull(q.used)
+    const limit = numOrNull(q.limit)
+    const over = used !== null && limit !== null ? used - limit : null
+    quotas.push({
+      key: String(q.key || ''),
+      label: String(q.label || q.key || '配额'),
+      remaining,
+      used,
+      limit,
+      percent: percentOf(remaining, limit),
+      overText: over !== null && over > 0 ? `超支 ${money(over)}` : remaining === 0 ? '已用完' : '',
+    })
+  }
+  if (!quotas.length) return null
+  const planRaw = typeof extra.plan === 'string' ? extra.plan.trim() : ''
+  return {
+    planLabel: COPILOT_PLAN_LABELS[planRaw] || planRaw,
+    unit: String(extra.unit || '次'),
+    quotas,
+    resetText: copilotTimeText(extra.reset_at),
+    expiresText: copilotTimeText(extra.expires_at),
+  }
+}
+
 /** 读数单位：extra.unit（如 sensenova 的 tokens）优先，其次币种码 */
 const unitOf = (row: CreditRow) => String(row.extra?.unit || row.currency || '')
 
@@ -1817,7 +1944,7 @@ const keyUsageTextOf = (row: CreditRow): string => {
 interface ExtraChip { label: string; value: string }
 
 /** 已被专属视图消费的 extra 键：不再重复出现在通用参数芯片里 */
-const EXTRA_CONSUMED_KEYS = new Set(['pools', 'pools_title', 'subscriptions', 'plan', 'unit', 'mode', 'window', 'coding_plan', 'current_usage_per_day', 'request_limit_per_day', 'key_usage', 'key_limit_remaining', 'expires_at'])
+const EXTRA_CONSUMED_KEYS = new Set(['pools', 'pools_title', 'subscriptions', 'plan', 'unit', 'mode', 'window', 'coding_plan', 'current_usage_per_day', 'request_limit_per_day', 'key_usage', 'key_limit_remaining', 'expires_at', 'quotas', 'reset_at', 'refresh_in'])
 
 /**
  * 上游返回但我们没有专属视图的余额参数：压平成「键: 值」小芯片原样展示。
@@ -1877,7 +2004,7 @@ const keyDeltas = computed(() => {
 const CJK_RE = /[\u4e00-\u9fa5]/
 
 const rowsView = computed(() => rows.value.map((row) => {
-  if (!row.ok) return { ...row, percent: null, delta: keyDeltas.value[row.mask] ?? null, metrics: [], usedLabel: '已用', poolsView: [] as PoolView[], subsView: [] as SubView[], planName: '', extraChips: [] as ExtraChip[], usageText: '', keyUsageText: '', expiry: tokenExpiryOf(row) }
+  if (!row.ok) return { ...row, percent: null, delta: keyDeltas.value[row.mask] ?? null, metrics: [], usedLabel: '已用', poolsView: [] as PoolView[], subsView: [] as SubView[], copilotView: null as CopilotView | null, planName: '', extraChips: [] as ExtraChip[], usageText: '', keyUsageText: '', expiry: tokenExpiryOf(row) }
   const total = row.total ?? row.remain
   const parts = row.parts || []
   const usedLabel = parts[1]?.label && CJK_RE.test(parts[1].label) ? parts[1].label : '已用'
@@ -1895,6 +2022,8 @@ const rowsView = computed(() => rows.value.map((row) => {
     poolsView: poolsOf(row),
     /** 供应商专属结构化视图（sub2api 逐订阅窗口明细）；为空时模板回退 metrics */
     subsView: subsOf(row),
+    /** 供应商专属结构化视图（GitHub Copilot 逐项配额）；null 时模板回退 metrics */
+    copilotView: copilotViewOf(row),
     /** 套餐名（sensenova extra.plan），空串不渲染 */
     planName: planNameOf(row),
     /** 上游多给但无专属视图的余额参数芯片 */
@@ -3779,6 +3908,16 @@ onMounted(loadFresh)
   background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
   font-variant-numeric: tabular-nums;
   cursor: help;
+}
+/* Copilot 配额超支/用尽徽标：与赠送徽标同形态、危险色 */
+.pc-pool__over {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+  font-variant-numeric: tabular-nums;
 }
 .pc-pool__row {
   display: flex;

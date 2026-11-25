@@ -72,6 +72,16 @@ export interface NdjsonConfig {
   reconnectionAttempts?: number;
   /** 失败地址黑名单缓存时长（毫秒），默认 60_000 */
   blacklistTtlMs?: number;
+  /**
+   * 无入站帧看门狗超时（毫秒），默认 0 = 关闭。
+   *
+   * <p>NDJSON 为服务端单向推送：当 TCP 半开（如网关/代理未把对端断连传播给
+   * 浏览器）时，客户端会永久阻塞在 read() 上，isConnected 不翻转也不会重连。
+   * 开启后，超过该时长未收到任何入站帧（含心跳 ping）即判定连接已死亡，
+   * 主动取消当前流，走既有 close → 重连调度恢复。服务端 NDJSON 心跳默认
+   * 15s 一帧，该值必须大于服务端心跳间隔（建议 ≥ 2 倍）。</p>
+   */
+  heartbeatTimeout?: number;
 }
 
 /**
@@ -87,6 +97,12 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
   let reconnectAttempts = 0;
   /** 待执行的重连定时器（手动断开时清除，避免悬挂回调） */
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 入站帧看门狗定时器（heartbeatTimeout 开启时随流启停） */
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  /** 当前流的读取器（看门狗判死时 cancel 之，使挂起的 read() 以 done 返回） */
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  /** 最近一次收到入站数据的时间戳（毫秒） */
+  let lastActivityAt = 0;
   const maxReconnectAttempts = config.reconnectionAttempts ?? 5;
   /** 连接方法：默认 POST，token 走请求头而不是 URL */
   const method = config.method ?? "POST";
@@ -126,6 +142,40 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
     reconnectAttempts = 0;
     abortController = new AbortController();
     void runStream();
+  };
+
+  /** 停止入站帧看门狗 */
+  const stopHeartbeatWatch = (): void => {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    activeReader = null;
+  };
+
+  /**
+   * 启动入站帧看门狗：超过 heartbeatTimeout 未收到任何帧（含 ping）即判定
+   * 连接死亡，cancel 当前流使挂起的 read() 以 done 结束 → 走 close → 自动重连。
+   */
+  const startHeartbeatWatch = (): void => {
+    stopHeartbeatWatch();
+    const timeout = config.heartbeatTimeout ?? 0;
+    if (timeout <= 0) {
+      return;
+    }
+    lastActivityAt = Date.now();
+    heartbeatTimer = setInterval(() => {
+      if (!abortController || !activeReader) {
+        return;
+      }
+      if (Date.now() - lastActivityAt < timeout) {
+        return;
+      }
+      log.warn(`[NDJSON] ${timeout}ms 未收到任何数据帧，判定连接已死亡，主动断开以触发重连`);
+      const reader = activeReader;
+      stopHeartbeatWatch();
+      void reader.cancel().catch(() => {});
+    }, Math.min(2000, timeout));
   };
 
   /**
@@ -181,6 +231,8 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
       triggerListeners("connect", { connected: true });
 
       const reader = response.body.getReader();
+      activeReader = reader;
+      startHeartbeatWatch();
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
 
@@ -210,6 +262,7 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
         if (done) {
           break;
         }
+        lastActivityAt = Date.now();
         buffer += decoder.decode(value, { stream: true });
         let newlineIndex = buffer.indexOf("\n");
         while (newlineIndex >= 0) {
@@ -227,11 +280,13 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
         processLine(tail);
       }
 
-      // 服务端正常关闭流
+      // 流结束（含看门狗判死取消）：停看门狗后按服务端关闭处理
+      stopHeartbeatWatch();
       isConnected.value = false;
       triggerListeners("close", { closed: true });
       scheduleReconnect();
     } catch (error) {
+      stopHeartbeatWatch();
       if ((error as Error)?.name === "AbortError") {
         // 主动断开，不重连
         return;
@@ -276,6 +331,7 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
+    stopHeartbeatWatch();
     if (abortController) {
       abortController.abort();
       abortController = null;
