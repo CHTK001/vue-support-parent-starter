@@ -196,9 +196,9 @@ export default {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text);
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
-.panel-label.mt { margin-top: 32px; }
+.panel-label.mt { margin-top: 24px; }
 .panel-label-bar {
   width: 3px;
   height: 14px;
@@ -224,16 +224,18 @@ export default {
 .provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .provider-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 18px;
-  /* 原值 var(--size-surface-radius)（=20px）→ xl 档 */
-  border-radius: var(--el-radius-xl, 16px);
+  padding: 14px;
+  /* 卡片大圆角回归 --size-surface-radius（=20px，refactor.css 明暗两套定义）：
+     与 ProviderLogo 的圆角同一令牌、同一卡片语言；此前误降到 xl 档（16px），
+     用户反馈「卡片缺少圆角」，按 pages/ai tokens.css 的双轨口径（卡片保持大圆角）改回 */
+  border-radius: var(--size-surface-radius, 20px);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   cursor: pointer;
@@ -249,7 +251,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .pc-logo {
   display: flex;
@@ -316,7 +318,8 @@ export default {
   width: 30px;
   height: 30px;
   border: none;
-  border-radius: 8px;
+  /* 硬编码 8px → koi 圆角令牌 md 档 */
+  border-radius: var(--el-radius-md, 8px);
   color: var(--color-text-gray);
   background: transparent;
   cursor: pointer;
@@ -334,15 +337,15 @@ export default {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 42px;
+  min-height: 36px;
 }
 
 .pc-foot {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--color-surface-border);
 }
 .pc-mini { display: flex; align-items: baseline; gap: 4px; }
@@ -382,7 +385,7 @@ export default {
 
 /* 搜索工具条：仅前端过滤，不触发请求 */
 .providers-toolbar {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   max-width: 380px;
 }
 .providers-search {
