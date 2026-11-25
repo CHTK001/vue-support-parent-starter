@@ -1,13 +1,27 @@
 /* ============================================================
  * modern-vars.css —— Modern 布局通用 CSS 变量
  * 所有 ReXxx Modern 布局组件共享的设计令牌
+ *
+ * 令牌口径（koi 统一）：
+ *   中性色 / 状态色 / 阴影 / 遮罩 / 缓动映射到 @repo/theme 的 koi 令牌
+ *   （packages/theme/src/styles/tokens.css，:root 明色 + html.dark 暗色），
+ *   并保留本文件历史 hex 作兜底 —— 未加载 koi 令牌的宿主（只装组件库）
+ *   取兜底值，视觉与历史版本一致；挂上 koi 的宿主自动跟随明暗切换。
+ *   因此 :root 与 .dark 两组声明指向同一批 koi 令牌名，仅兜底 hex 不同。
+ *   尺寸 / 圆角 / 字号 / 间距结构保持不变。
  * ============================================================ */
 
 :root {
   /* 颜色：主色族跟随主题色（themeColor.ts 写入 <html> 的 --el-color-primary*） */
   --rm-primary: var(--el-color-primary, #6366f1);
   --rm-primary-hover: var(--el-color-primary-dark-2, #4f46e5);
+  /* 按下态：与 success/warning/danger/info 的 active 同一套配方（82% 混黑）。
+     此前未定义，primary 按下时 background 退成透明（真缺陷）。 */
+  --rm-primary-active: color-mix(in srgb, var(--rm-primary) 82%, #000000);
   --rm-primary-light-9: var(--el-color-primary-light-9, #eef2ff);
+  /* 按下态浅底（ReInputNumber 步进键 / ReRemoteSelect 同步键的 :active）：
+     此前未定义，按下底色失效（真缺陷）。EP 暗色下 light-8 自动切深档，正好适配。 */
+  --rm-primary-light-8: var(--el-color-primary-light-8, #e0e0fc);
   /* 主色有两种用途，必须分开：
        --rm-primary     装饰与实心底色，只受 3:1（图形）门槛约束；
        --rm-primary-ink 压在浅底上的**文字**墨色，必须 ≥4.5:1；
@@ -17,52 +31,76 @@
      ink 取 dark-2：亮色下是压深一档的主色，暗色下由主题层改成向白提亮。 */
   --rm-primary-ink: var(--el-color-primary-dark-2, #4f46e5);
   --rm-on-primary: #ffffff;
-  --rm-success: #10b981;
-  --rm-warning: #f59e0b;
-  --rm-danger: #ef4444;
+
+  /* 状态色：映射 koi --status-*（明暗各自定义，暗色自动提亮）；
+     info 走 Element 的 info 语义色。此前 --rm-info 未定义，
+     info 徽标 / 标签 / 进度 / 倒计时 / 按钮全是透明底（真缺陷）。 */
+  --rm-success: var(--status-success, #10b981);
+  --rm-warning: var(--status-warning, #f59e0b);
+  --rm-danger: var(--status-error, #ef4444);
+  --rm-info: var(--el-color-info, #909399);
+
+  /* 状态浅底：plain / light 变体的淡色底，由状态色派生（12% 透明晕染），
+     随状态色在暗色下自动提亮，无需单独的暗色档。
+     此前四个都未定义，plain 按钮与浅色标签丢底色（真缺陷）。 */
+  --rm-success-light: color-mix(in srgb, var(--rm-success) 12%, transparent);
+  --rm-warning-light: color-mix(in srgb, var(--rm-warning) 12%, transparent);
+  --rm-danger-light: color-mix(in srgb, var(--rm-danger) 12%, transparent);
+  --rm-info-light: color-mix(in srgb, var(--rm-info) 12%, transparent);
 
   /* 背景 */
-  --rm-bg: #ffffff;
-  --rm-bg-hover: #f1f5f9;
-  --rm-bg-subtle: #f8fafc;
-  --rm-bg-disabled: #f1f5f9;
-  --rm-bg-overlay: #ffffff;
+  --rm-bg: var(--bg-container, #ffffff);
+  --rm-bg-hover: var(--bg-hover, #f1f5f9);
+  --rm-bg-subtle: var(--bg-fill, #f8fafc);
+  --rm-bg-disabled: var(--bg-fill, #f1f5f9);
+  --rm-bg-overlay: var(--bg-elevated, #ffffff);
 
   /* 边框 */
-  --rm-border: #e2e8f0;
-  --rm-border-light: #f1f5f9;
-  --rm-border-hover: #cbd5e1;
+  --rm-border: var(--border-default, #e2e8f0);
+  --rm-border-light: var(--border-subtle, #f1f5f9);
+  --rm-border-hover: var(--border-strong, #cbd5e1);
   --rm-border-focus: var(--el-color-primary, #6366f1);
 
   /* 文字 */
-  --rm-text: #1e293b;
-  --rm-text-regular: #475569;
-  --rm-text-secondary: #64748b;
+  --rm-text: var(--text-primary, #1e293b);
+  --rm-text-regular: var(--text-secondary, #475569);
+  --rm-text-secondary: var(--text-tertiary, #64748b);
   --rm-text-disabled: #94a3b8;
-  --rm-text-white: #ffffff;
+  --rm-text-white: var(--text-inverse, #ffffff);
 
   /* 尺寸 */
   --rm-height: 36px;
   --rm-height-sm: 28px;
   --rm-height-lg: 44px;
 
-  /* 圆角 */
-  /* 圆角：默认档对齐 Element 控件圆角（--el-border-radius-base = --el-radius-sm = 6px），
-     与 el-button 统一；原先 8px，与 ReButton Square（曾硬编码 10px）和 el-button 三者不一。
-     md/lg/xl 仍保留梯度。 */
+  /* 圆角：档位对齐 radius-vars.css 的 --el-radius-* 六档
+     （xs=4 / sm=6 / md=8 / lg=12 / xl=16 / full=胶囊）。
+     默认档 --rm-radius 对齐 Element 控件圆角（--el-border-radius-base），
+     与 el-button 统一；原先 8px，与 ReButton Square（曾硬编码 10px）
+     和 el-button 三者不一。
+     xs = 极细元素（表单错误气泡 / 分页尺寸选项 / 进度徽标），此前未定义；
+     full = 胶囊档（round 按钮 / 徽标 / 开关轨道），此前未定义，round 系列全变直角（真缺陷）。 */
   --rm-radius: var(--el-radius-sm, 6px);
-  --rm-radius-sm: 6px;
+  --rm-radius-xs: var(--el-radius-xs, 4px);
+  --rm-radius-sm: var(--el-radius-sm, 6px);
   --rm-radius-md: 10px;
   --rm-radius-lg: 12px;
   --rm-radius-xl: 16px;
+  --rm-radius-full: var(--el-radius-full, 9999px);
 
   /* 字号 */
+  --rm-font-xs: 11px;
   --rm-font-sm: 12px;
   --rm-font-md: 14px;
   --rm-font-lg: 16px;
+  /* 等宽字体栈：ReFlowGraph 节点状态等代码感文本（此前未定义，靠组件内兜底） */
+  --rm-font-mono: ui-monospace, "SFMono-Regular", "Segoe UI Mono", Consolas, monospace;
 
   /* 间距 */
   --rm-padding: 0 16px;
+  /* 按钮小 / 大档内边距（此前未定义，small/large 按钮丢水平内边距，真缺陷） */
+  --rm-padding-sm: 0 12px;
+  --rm-padding-lg: 0 20px;
   --rm-compact-header-padding: 12px 16px 8px;
   --rm-compact-body-padding: 8px 16px;
   --rm-compact-footer-padding: 8px 16px 12px;
@@ -72,38 +110,53 @@
   --rm-compact-btn-radius: 6px;
   --rm-compact-body-headless-padding-top: 24px;
 
+  /* ReDialog compact 档专用（WindowsLayout 标题栏 + koi 头部共用）：
+     此前四个都未定义，compact 模式 logo / 图标 / 标题尺寸全部回落 auto（真缺陷）。
+     取值对齐各自非 compact 档（18px / 11px / 0 / 16px）再收紧一档。 */
+  --rm-compact-koi-icon-size: 16px;
+  --rm-compact-koi-icon-font-size: 10px;
+  --rm-compact-koi-header-padding-bottom: 0;
+  --rm-compact-title-font-size: 14px;
+
   /* 阴影 */
-  --rm-shadow-lg: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --rm-shadow-lg: var(--shadow-lg, 0 10px 30px rgba(15, 23, 42, 0.1));
 
   /* 遮罩 */
-  --rm-overlay: rgba(15, 23, 42, 0.5);
+  --rm-overlay: var(--overlay-bg, rgba(15, 23, 42, 0.5));
 
   /* 过渡 */
   --rm-transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* 慢档：阴影 / 位移 / 开关轨道这类大跨度变化用（此前未定义，
+     re-inputs / ReSelect / ReRemoteSelect / ReSwitch 的 transition 整条失效，真缺陷） */
+  --rm-transition-slow: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* 缓动曲线：呼吸动画 / 浮动 / 进度条宽度过渡等共用，映射 koi --ease-out。
+     此前未定义，ReBadge 呼吸 / ReEmpty 浮动 / ReProgress 宽度过渡的 timing 失效（真缺陷）。 */
+  --rm-ease: var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
 }
 
-/* 深色主题 */
+/* 深色主题：与 :root 指向同一批 koi 令牌，仅兜底 hex 换成历史暗色值 ——
+   未加载 koi 的宿主保持原暗色观感，挂 koi 的宿主自动跟随 html.dark。 */
 .dark {
-  --rm-bg: #1e293b;
-  --rm-bg-hover: #334155;
-  --rm-bg-subtle: #0f172a;
-  --rm-bg-disabled: #334155;
-  --rm-bg-overlay: #1e293b;
+  --rm-bg: var(--bg-container, #1e293b);
+  --rm-bg-hover: var(--bg-hover, #334155);
+  --rm-bg-subtle: var(--bg-fill, #0f172a);
+  --rm-bg-disabled: var(--bg-fill, #334155);
+  --rm-bg-overlay: var(--bg-elevated, #1e293b);
 
-  --rm-border: #475569;
-  --rm-border-light: #334155;
-  --rm-border-hover: #64748b;
+  --rm-border: var(--border-default, #475569);
+  --rm-border-light: var(--border-subtle, #334155);
+  --rm-border-hover: var(--border-strong, #64748b);
 
-  --rm-text: #f1f5f9;
-  --rm-text-regular: #cbd5e1;
-  --rm-text-secondary: #94a3b8;
+  --rm-text: var(--text-primary, #f1f5f9);
+  --rm-text-regular: var(--text-secondary, #cbd5e1);
+  --rm-text-secondary: var(--text-tertiary, #94a3b8);
   --rm-text-disabled: #64748b;
+
+  --rm-overlay: var(--overlay-bg, rgba(0, 0, 0, 0.7));
 
   /* 深色下主色被提亮（500 档），白字压上去只有 3.68:1，
      墨色压深底也不够（3.98:1）。两条用途各自校到 4.5:1 以上：
        实心底 → 文字换近黑；文字墨色 → 提亮到 400 档。 */
   --rm-primary-ink: var(--brand-400, #60a5fa);
   --rm-on-primary: #0b1220;
-
-  --rm-overlay: rgba(0, 0, 0, 0.7);
 }
