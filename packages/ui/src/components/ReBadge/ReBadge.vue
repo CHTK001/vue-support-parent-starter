@@ -98,13 +98,13 @@ function rootEl(): HTMLElement | null {
 }
 
 /**
- * 为当前根节点内的 .el-badge__dot 元素添加 re-badge--breath 类，
+ * 为当前根节点内的 .el-badge__content.is-dot 红点元素添加 re-badge--breath 类，
  * 使用 MutationObserver 监听 dot 元素的出现/消失（el-badge 会按需挂载）。
  */
 function applyBreath() {
   const host = rootEl();
   if (!host) return;
-  const dot = host.querySelector<HTMLElement>(".el-badge__dot");
+  const dot = host.querySelector<HTMLElement>(".el-badge__content.is-dot");
   if (dot === observed) return;
   // 解除旧观察
   if (observer && observed) {
@@ -175,7 +175,9 @@ onBeforeUnmount(() => {
   }
 }
 
-.re-badge--breath.el-badge__dot {
+/* Element Plus 红点的真实类名是 .el-badge__content.is-dot（不存在 .el-badge__dot）；
+   re-badge--breath 由 applyBreath() 只加在 is-dot 元素上 */
+.re-badge--breath.el-badge__content {
   animation: re-badge-breath 1.8s ease-out infinite;
 }
 </style>
