@@ -16,7 +16,7 @@ import ProviderLogo from './ProviderLogo.vue'
 import OnnxExternalDialog from './OnnxExternalDialog.vue'
 import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
-import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS, WEB_CHAT_SCRIPT_CATALOG } from './model.constants'
+import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS, WEB_CHAT_SCRIPT_CATALOG, PROVIDER_TEMPLATES } from './model.constants'
 import { parseHeaders, validateHeadersText, resolveProviderBrand, headersToText } from './model.utils'
 import { channelApi, modelApi, type ChannelSummary } from '@/services/javaApi'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
@@ -347,8 +347,22 @@ const origExtra = ref<Record<string, any>>({})
 
 const selectedTemplate = ref<any>(null)
 
-/** 模板端点变体（同一家厂商的不同 baseUrl，如火山方舟标准端点与 Coding Plan 端点） */
-const templateVariants = computed<any[]>(() => (selectedTemplate.value?.variants || []) as any[])
+/** 腾讯 TokenHub 模板（混元官方 API 已废弃，腾讯统一走 TokenHub 国内/国际双站点） */
+const TENCENT_TOKENHUB_TEMPLATE = PROVIDER_TEMPLATES.find((t) => t.id === 'tencent-tokenhub')
+
+/** 腾讯 TokenHub 家族：含旧混元入口（tencent / hunyuan），都按 TokenHub 双站点口径展示 */
+const isTencentTokenhubFamily = computed(() => {
+  const ids = [String(providerType.value || '').toLowerCase(), String(selectedTemplate.value?.id || '').toLowerCase()]
+  return ids.some((id) => id === 'tencent-tokenhub' || id === 'tencent' || id === 'hunyuan')
+})
+
+/** 模板端点变体（同一家厂商的不同 baseUrl，如火山方舟标准端点与 Coding Plan 端点）。
+ *  编辑已有渠道时没有模板上下文：腾讯 TokenHub 家族按 platform 从模板库补齐双站点变体。 */
+const templateVariants = computed<any[]>(() => {
+  const fromTemplate = (selectedTemplate.value?.variants || []) as any[]
+  if (fromTemplate.length) return fromTemplate
+  return isTencentTokenhubFamily.value ? ((TENCENT_TOKENHUB_TEMPLATE?.variants || []) as any[]) : []
+})
 
 /** 当前选中的端点变体 id（空串 = 模板默认端点） */
 const activeVariantId = ref('')
@@ -361,7 +375,9 @@ const activeVariantId = ref('')
 const selectVariant = (variant: any) => {
   if (!variant) {
     activeVariantId.value = ''
-    form.apiUrl = selectedTemplate.value?.defaultApiUrl || selectedTemplate.value?.defaultUrl || ''
+    // 编辑已有渠道时没有模板上下文：腾讯 TokenHub 家族回退到模板库的国内站默认端点
+    form.apiUrl = selectedTemplate.value?.defaultApiUrl || selectedTemplate.value?.defaultUrl
+      || (isTencentTokenhubFamily.value ? TENCENT_TOKENHUB_TEMPLATE?.defaultApiUrl : '') || ''
     return
   }
   activeVariantId.value = String(variant.id || '')
@@ -835,6 +851,10 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   if (isLocalProvider.value) {
     form.apiUrl = ''
   }
+  // 端点变体回显：编辑态没有模板上下文，腾讯 TokenHub 家族按 platform 从模板库补齐变体；
+  // 当前地址命中某个变体端点时高亮该站点，否则回到默认端点（国内站）
+  const editVariant = templateVariants.value.find((v) => v.defaultApiUrl && v.defaultApiUrl === form.apiUrl)
+  activeVariantId.value = editVariant ? String(editVariant.id) : ''
   form.proxyUrl = provider.proxy || provider.proxyUrl || ''
   form.loadStrategy = provider.extra?.load_strategy || provider.loadStrategy || 'failover'
   form.autoSwitchOnRateLimit = provider.extra?.auto_switch_on_rate_limit !== false
@@ -1581,10 +1601,11 @@ watch(() => form.apiUrl, (v) => {
 
 /**
  * 手动把地址改成既不是模板默认端点、也不是任何变体端点时，取消「已选变体」高亮，
- * 避免切换器显示的选项与实际地址对不上。
+ * 避免切换器显示的选项与实际地址对不上。编辑态没有模板上下文：
+ * 变体与已知地址按 templateVariants（含腾讯 TokenHub 家族的模板库兜底）计算。
  */
 watch([() => form.apiUrl, selectedTemplate], ([v, tpl]) => {
-  const variants = (tpl?.variants || []) as any[]
+  const variants = templateVariants.value
   if (!variants.length) return
   const cur = String(v || '').trim()
   const known = [tpl?.defaultApiUrl, tpl?.defaultUrl, ...variants.map((x) => x?.defaultApiUrl)]
@@ -1770,7 +1791,7 @@ const protocolOptions = [
           <!-- 端点变体切换：同一家厂商的多个接入端点（如火山方舟标准端点 / Coding Plan 端点）。
                切换只回填该端点的默认地址，用户仍可手改；地址被改成未知值时高亮自动取消。 -->
           <div v-if="templateVariants.length" class="pf-variant-row">
-            <button type="button" class="pf-variant-btn" :class="{ 'is-active': !activeVariantId }" @click="selectVariant(null)">默认端点</button>
+            <button type="button" class="pf-variant-btn" :class="{ 'is-active': !activeVariantId }" :title="isTencentTokenhubFamily ? 'TokenHub 国内站端点（tokenhub.tencentmaas.com/v1）' : '模板默认端点'" @click="selectVariant(null)">{{ isTencentTokenhubFamily ? '国内站（广州）' : '默认端点' }}</button>
             <button
               v-for="v in templateVariants"
               :key="v.id"
@@ -1781,6 +1802,10 @@ const protocolOptions = [
               @click="selectVariant(v)"
             >{{ v.name }}</button>
           </div>
+          <!-- 腾讯 TokenHub 定制提示：Key 与站点绑定，跨站 401；订阅线 Key 与 TokenHub 不通用 -->
+          <p v-if="isTencentTokenhubFamily" class="pf-site-hint">
+            TokenHub 的 Key 与站点绑定：广州站 Key 调国内站端点、新加坡站 Key 调国际站端点，跨站调用返回 401（401002 Key 不存在/站点不匹配）；TokenPlan / CodingPlan 订阅 Key 与 TokenHub Key 不通用。
+          </p>
           <el-input v-model="form.apiUrl" placeholder="https://api.example.com/v1" clearable>
     <template #suffix>
       <el-tooltip content="检测协议" placement="top" :show-after="200">
@@ -2979,6 +3004,8 @@ const protocolOptions = [
   border-color: var(--el-color-primary); color: var(--el-color-primary);
   background: var(--el-color-primary-light-9); font-weight: 600;
 }
+/* 腾讯 TokenHub 双站点提示：小字次要色，紧贴站点切换按钮下方 */
+.pf-site-hint { margin: 2px 0 4px; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
 .pf-detect-btn { border: none; padding: 0 4px; }
 .pf-detect { display: flex; flex-direction: column; gap: 8px; }
 .pf-detect-empty { padding: 12px 0; color: var(--el-text-color-secondary); }
