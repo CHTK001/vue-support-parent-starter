@@ -158,7 +158,11 @@ export function createNdjsonService(config: NdjsonConfig): SocketTemplate {
    * 连接死亡，cancel 当前流使挂起的 read() 以 done 结束 → 走 close → 自动重连。
    */
   const startHeartbeatWatch = (): void => {
-    stopHeartbeatWatch();
+    // 仅重置定时器；activeReader 由 runStream 刚赋值，不能在此清除
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
     const timeout = config.heartbeatTimeout ?? 0;
     if (timeout <= 0) {
       return;
