@@ -504,7 +504,8 @@ export function syncWallpaperFromServer(force = false): Promise<void> {
           .loading(false)
           .noToast(true)
           .then((r: any) => r.data);
-        uploadRows = Array.isArray(uploadBody?.data) ? uploadBody.data : [];
+        const fetchedUploads: unknown = uploadBody?.data;
+        uploadRows = Array.isArray(fetchedUploads) ? fetchedUploads : [];
         sessionStore.set(userCacheKey("wallpaper-uploads"), { rows: uploadRows }, USER_CACHE_TTL_MS);
       }
       const remote = uploadRows
