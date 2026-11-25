@@ -361,6 +361,21 @@ export interface ProviderTemplate {
   variants?: ProviderTemplateVariant[]
 }
 
+/**
+ * 腾讯 TokenHub 双站点（2026-11-25 定版）：混元官方 API（api.hunyuan.cloud.tencent.com）
+ * 已废弃，腾讯统一从 TokenHub 控制台创建 Key 接入。Key 与站点绑定：
+ * 广州站 Key 只能调国内站端点、新加坡站 Key 只能调国际站端点，跨站返回 401（401002）。
+ * 默认端点 = 国内站（广州，实测 140 个模型）；国际站（新加坡）作为变体切换。
+ */
+const TENCENT_TOKENHUB_VARIANTS: ProviderTemplateVariant[] = [
+  {
+    id: 'tencent-tokenhub-intl',
+    name: '国际站（新加坡）',
+    description: 'TokenHub 国际站端点（tokenhub-intl.tencentmaas.com/v1），需搭配新加坡站 Key',
+    defaultApiUrl: 'https://tokenhub-intl.tencentmaas.com/v1',
+  },
+]
+
 export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // ===== 国际主流 =====
   { id: 'openai', name: 'OpenAI', description: 'GPT 系列模型官方 API', protocol: 'openai', defaultApiUrl: 'https://api.openai.com/v1', keywords: ['gpt', 'o1', 'o3', 'chatgpt'] },
@@ -419,8 +434,8 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'spark', name: '讯飞星火', description: '科大讯飞星火大模型', protocol: 'openai', defaultApiUrl: 'https://spark-api.cn-huabei-1.xf-yun.com/v1', keywords: ['spark', 'xfyun', '讯飞'] },
   { id: 'flytek', name: '科大讯飞', description: '讯飞开放平台星火系列', protocol: 'openai', defaultApiUrl: 'https://spark-api.cn-huabei-1.xf-yun.com/v1', keywords: ['spark', 'xfyun'] },
   { id: 'baidu-wenxin', name: '文心一言', description: '百度文心一言大模型', protocol: 'openai', defaultApiUrl: 'https://qianfan.baidubce.com/v2', keywords: ['wenxin', 'ernie', 'baidu'] },
-  { id: 'tencent', name: '腾讯混元', description: '腾讯混元大模型（Cloud API）', protocol: 'openai', defaultApiUrl: 'https://api.hunyuan.cloud.tencent.com/v1', keywords: ['hunyuan', '腾讯'] },
-  { id: 'hunyuan', name: '腾讯混元', description: '腾讯混元 Hunyuan 大模型', protocol: 'openai', defaultApiUrl: 'https://api.hunyuan.cloud.tencent.com/v1', keywords: ['hunyuan'] },
+  { id: 'tencent', name: '腾讯 TokenHub', description: '腾讯大模型统一入口（混元官方 API 已废弃，经 TokenHub 接入），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['hunyuan', '腾讯', 'tokenhub'], variants: TENCENT_TOKENHUB_VARIANTS },
+  { id: 'hunyuan', name: '腾讯 TokenHub（原混元）', description: '混元模型经腾讯 TokenHub 接入（官方 api.hunyuan 端点已废弃），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['hunyuan'], variants: TENCENT_TOKENHUB_VARIANTS },
   { id: 'modelscope', name: '魔搭 ModelScope', description: '阿里达摩院模型社区，免费使用多种开源模型', protocol: 'openai', defaultApiUrl: 'https://api-inference.modelscope.cn/v1', keywords: ['damo', '魔搭'] },
   { id: '360ai', name: '360 智脑', description: '360 安全智脑大模型', protocol: 'openai', defaultApiUrl: 'https://api.360.cn/v1', keywords: ['360', 'zhibo'] },
   { id: 'shusheng', name: '书生·端砚', description: '上海人工智能实验室书生（InternLM）大模型平台', protocol: 'openai', defaultApiUrl: 'https://discovery-api.intern-ai.org.cn/v1', keywords: ['shusheng', '书生', 'internlm', '浦语', '上海人工智能实验室'] },
@@ -548,7 +563,7 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'synthetic', name: 'Synthetic', description: 'Synthetic.new 推理服务', protocol: 'openai', defaultApiUrl: 'https://api.synthetic.new/openai/v1', keywords: ['synthetic'] },
   { id: 'tencent-coding-plan', name: 'Tencent Coding Plan (China)', description: '腾讯云编程套餐模型端点', protocol: 'openai', defaultApiUrl: 'https://api.lkeap.cloud.tencent.com/coding/v3', keywords: ['tencent', 'coding', 'plan', 'china'] },
   { id: 'tencent-token-plan', name: 'Tencent Token Plan', description: '腾讯云 Token 套餐端点', protocol: 'openai', defaultApiUrl: 'https://api.lkeap.cloud.tencent.com/plan/v3', keywords: ['tencent', 'token', 'plan'] },
-  { id: 'tencent-tokenhub', name: 'Tencent TokenHub', description: '腾讯 TokenHub 模型服务', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['tencent', 'tokenhub'] },
+  { id: 'tencent-tokenhub', name: 'Tencent TokenHub', description: '腾讯 TokenHub 模型服务（国内广州 / 国际新加坡双站点，Key 与站点绑定不互通）', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['tencent', 'tokenhub'], variants: TENCENT_TOKENHUB_VARIANTS },
   { id: 'thinkingmachines', name: 'Thinking Machines', description: 'Thinking Machines 的 Tinker 推理 API', protocol: 'openai', defaultApiUrl: 'https://tinker.thinkingmachines.dev/services/tinker-prod/anthropic/api/v1', keywords: ['thinking', 'machines'] },
   { id: 'tinfoil', name: 'Tinfoil', description: '机密计算推理服务（tinfoil.sh）', protocol: 'openai', defaultApiUrl: 'https://inference.tinfoil.sh/v1', keywords: ['tinfoil'] },
   { id: 'tokenrhythm', name: '基元律动', description: 'TokenRhythm 聚合平台，一个 Key 调全量模型，按百万 token 计价（人民币）', protocol: 'openai', defaultApiUrl: 'https://tokenrhythm.studio/v1', keywords: ['tokenrhythm', '基元律动'] },
