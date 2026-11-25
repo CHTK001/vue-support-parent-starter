@@ -83,19 +83,28 @@ const props = withDefaults(
   },
 );
 
-/** 根节点引用 */
-const root = ref<HTMLElement | null>(null);
+/** 根节点引用（el-badge 是组件，模板 ref 拿到的是组件实例） */
+const root = ref<HTMLElement | { $el?: HTMLElement } | null>(null);
 /** 当前正在监听的目标 dot 元素（用于清除 MutationObserver） */
 let observed: HTMLElement | null = null;
 let observer: MutationObserver | null = null;
+
+/** 取真实 DOM 根：组件实例时取 $el，普通元素直接用 */
+function rootEl(): HTMLElement | null {
+  const r = root.value;
+  if (!r) return null;
+  if (r instanceof HTMLElement) return r;
+  return (r.$el as HTMLElement | undefined) ?? null;
+}
 
 /**
  * 为当前根节点内的 .el-badge__dot 元素添加 re-badge--breath 类，
  * 使用 MutationObserver 监听 dot 元素的出现/消失（el-badge 会按需挂载）。
  */
 function applyBreath() {
-  if (!root.value) return;
-  const dot = root.value.querySelector<HTMLElement>(".el-badge__dot");
+  const host = rootEl();
+  if (!host) return;
+  const dot = host.querySelector<HTMLElement>(".el-badge__dot");
   if (dot === observed) return;
   // 解除旧观察
   if (observer && observed) {
@@ -111,7 +120,7 @@ function applyBreath() {
     dot.classList.add("re-badge--breath");
   }
   observer = new MutationObserver(applyBreath);
-  observer.observe(root.value, { childList: true, subtree: true });
+  observer.observe(host, { childList: true, subtree: true });
 }
 
 /** 同步 breath 类到当前 dot 元素 */
