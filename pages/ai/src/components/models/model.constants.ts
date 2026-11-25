@@ -438,6 +438,10 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'hunyuan', name: '腾讯 TokenHub（原混元）', description: '混元模型经腾讯 TokenHub 接入（官方 api.hunyuan 端点已废弃），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['hunyuan'], variants: TENCENT_TOKENHUB_VARIANTS },
   // 云知声 Unisound：MaaS 开放平台（maas-api.unisound.com），U2 系列模型，OpenAI 兼容
   { id: 'unisound', name: '云知声 TokenHub', description: '云知声 Unisound MaaS 大模型平台（U2 系列），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://maas-api.unisound.com/v1', keywords: ['unisound', '云知声', 'u2'] },
+  // LiblibAI（哩布哩布 AI）：星流 Star-3 Alpha 文生图，官方 OpenAPI 专有协议
+  // （HMAC-SHA1 签名 query 鉴权 + generateUuid 异步任务轮询），非 OpenAI 兼容；
+  // 调用走后端 ImageClient SPI（LiblibImageClient），此处 protocol 仅作表单 UI 标签。
+  { id: 'liblib', name: 'LiblibAI', description: 'LiblibAI（liblib.art）星流图像生成平台，文生图异步任务协议（签名鉴权 + 任务轮询）', protocol: 'openai', defaultApiUrl: 'https://openapi.liblibai.cloud', keywords: ['liblib', 'liblibai', '哩布', '星流', 'star'] },
   { id: 'modelscope', name: '魔搭 ModelScope', description: '阿里达摩院模型社区，免费使用多种开源模型', protocol: 'openai', defaultApiUrl: 'https://api-inference.modelscope.cn/v1', keywords: ['damo', '魔搭'] },
   { id: '360ai', name: '360 智脑', description: '360 安全智脑大模型', protocol: 'openai', defaultApiUrl: 'https://api.360.cn/v1', keywords: ['360', 'zhibo'] },
   { id: 'shusheng', name: '书生·端砚', description: '上海人工智能实验室书生（InternLM）大模型平台', protocol: 'openai', defaultApiUrl: 'https://discovery-api.intern-ai.org.cn/v1', keywords: ['shusheng', '书生', 'internlm', '浦语', '上海人工智能实验室'] },
