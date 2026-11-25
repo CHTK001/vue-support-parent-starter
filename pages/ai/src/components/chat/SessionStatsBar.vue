@@ -101,6 +101,14 @@
           <span class="stats-item">{{ tokensText }}</span>
           <span class="stats-sep">·</span>
           <span class="stats-item">{{ cacheHitText }}</span>
+          <!-- 会话预算（B1）：后端下发了预算快照才显示；熔断时标红提醒 -->
+          <template v-if="budgetInfo">
+            <span class="stats-sep">·</span>
+            <span class="stats-item" :class="{ 'stats-item--exceeded': budgetInfo.exceeded }"
+              :title="budgetInfo.exceeded ? t('chat.runStats.budgetExceeded') : undefined">
+              {{ budgetShortText }}
+            </span>
+          </template>
         </div>
       </template>
 
@@ -127,6 +135,35 @@
         <div class="stats-popover__row">
           <span class="stats-popover__label">{{ t('chat.runStats.outputTokens') }}</span>
           <span class="stats-popover__value">{{ formatFull(stats.completion) }} tok</span>
+        </div>
+        <!-- 预算明细（B1）：与 token 用量同卡展示，已用尽时整行标红 -->
+        <template v-if="budgetInfo">
+          <div class="stats-popover__row">
+            <span class="stats-popover__label">{{ t('chat.runStats.budgetLimit') }}</span>
+            <span class="stats-popover__value">{{ formatFull(budgetInfo.limitTokens) }} tok</span>
+          </div>
+          <div class="stats-popover__row">
+            <span class="stats-popover__label">{{ t('chat.runStats.budgetUsed') }}</span>
+            <span class="stats-popover__value" :class="{ 'stats-popover__value--danger': budgetInfo.exceeded }">
+              {{ formatFull(budgetInfo.usedTokens) }} tok
+            </span>
+          </div>
+          <div class="stats-popover__row">
+            <span class="stats-popover__label">{{ t('chat.runStats.budgetRemaining') }}</span>
+            <span class="stats-popover__value">{{ formatFull(budgetInfo.remainingTokens) }} tok</span>
+          </div>
+          <div v-if="budgetInfo.exceeded" class="stats-popover__row">
+            <span class="stats-popover__label stats-popover__label--danger">{{ t('chat.runStats.budgetExceeded') }}</span>
+          </div>
+        </template>
+        <!-- 每轮成本（B4）：后端计价可得才下发，缺省不显示 -->
+        <div v-if="lastCost" class="stats-popover__row">
+          <span class="stats-popover__label">{{ t('chat.runStats.lastTurnCost') }}</span>
+          <span class="stats-popover__value">{{ formatCost(lastCost.amount) }} {{ lastCost.currency }}</span>
+        </div>
+        <div v-if="sessionCost" class="stats-popover__row">
+          <span class="stats-popover__label">{{ t('chat.runStats.sessionCost') }}</span>
+          <span class="stats-popover__value">{{ formatCost(sessionCost.amount) }} {{ sessionCost.currency }}</span>
         </div>
       </div>
     </el-popover>
@@ -464,6 +501,78 @@ const breakdownRows = computed(() => {
 const modelTimeText = computed(() => formatSeconds(stats.value.modelDuration));
 const toolTimeText = computed(() => formatSeconds(stats.value.toolDuration));
 const ttftText = computed(() => formatSeconds(stats.value.ttftAvg));
+
+/**
+ * 会话预算快照（B1）：取最近一条带 budget 的助手消息元数据。
+ *
+ * 后端只在会话设置了目标预算时才随 turn_end 下发 budget；没有就是「未设预算」，
+ * 底栏不显示预算项，也不用 0/∞ 之类占位值冒充。
+ */
+const budgetInfo = computed(() => {
+  const msgs = list.value;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const b = msgs[i]?.metadata?.budget;
+    if (b && num(b.limitTokens) > 0) {
+      return {
+        limitTokens: num(b.limitTokens),
+        usedTokens: num(b.usedTokens),
+        remainingTokens: num(b.remainingTokens),
+        exceeded: b.exceeded === true,
+      };
+    }
+  }
+  return null;
+});
+
+/** 底栏预算短句：预算 12.3K/50K */
+const budgetShortText = computed(() => {
+  if (!budgetInfo.value) return '';
+  return t('chat.runStats.budgetShort', {
+    used: formatCount(budgetInfo.value.usedTokens),
+    limit: formatCount(budgetInfo.value.limitTokens),
+  });
+});
+
+/**
+ * 最近一轮成本（B4）：后端 turn_end 下发的 cost，取最近一条带值的消息。
+ * amount 是十进制字符串，展示时再转数字格式化。
+ */
+const lastCost = computed(() => {
+  const msgs = list.value;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const c = msgs[i]?.metadata?.cost;
+    if (c && Number.isFinite(Number(c.amount))) {
+      return { amount: Number(c.amount), currency: String(c.currency ?? '') };
+    }
+  }
+  return null;
+});
+
+/**
+ * 会话累计成本（B4）：各轮 cost 求和。币种不一致时不求和——
+ * 把不同币种的数字直接相加是假数据，此时只展示最近一轮。
+ */
+const sessionCost = computed(() => {
+  let total = 0;
+  let currency: string | null = null;
+  let any = false;
+  for (const m of list.value) {
+    const c = m?.metadata?.cost;
+    if (!c || !Number.isFinite(Number(c.amount))) continue;
+    const cur = String(c.currency ?? '');
+    if (currency === null) currency = cur;
+    else if (currency !== cur) return null;
+    total += Number(c.amount);
+    any = true;
+  }
+  return any ? { amount: total, currency: currency ?? '' } : null;
+});
+
+/** 成本格式化：费用常是小数（如 0.00234），保留 6 位并去掉尾零 */
+function formatCost(amount: number): string {
+  const trimmed = amount.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+  return trimmed === '' || trimmed === '-' ? '0' : trimmed;
+}
 
 const contextHint = computed(() => {
   const used = formatCount(usedTokens.value);
@@ -834,6 +943,20 @@ const ringArc = computed(() => {
   color: var(--el-text-color-primary);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+/* 预算已用尽（熔断，B1）：与上下文环形占用的危险档同色，明暗主题都由令牌出 */
+.stats-item--exceeded {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+
+.stats-popover__value--danger {
+  color: var(--el-color-danger);
+}
+
+.stats-popover__label--danger {
+  color: var(--el-color-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {

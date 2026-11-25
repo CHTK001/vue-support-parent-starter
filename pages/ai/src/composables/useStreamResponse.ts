@@ -86,6 +86,15 @@ interface StreamResponse {
   results?: Array<{ title: string; url: string }>;
   query?: string;
   usage?: any;
+  /** 本轮成本（turn_end 下发；后端无用量或费用非正时不下发） */
+  cost?: { amount: string; currency: string };
+  /** 会话预算快照（turn_end 下发；会话未设目标/预算时不下发） */
+  budget?: {
+    limitTokens: number;
+    usedTokens: number;
+    remainingTokens: number;
+    exceeded: boolean;
+  };
   finishReason?: string;
   error?: string;
   parentId?: string;
@@ -589,6 +598,14 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     }
     if (response.usage) {
       msgMeta.usage = response.usage;
+    }
+    // 本轮成本与会话预算快照（B1/B4）：后端 turn_end 下发才写；缺省即「后端无数据」，
+    // 不在前端伪造 0 / 100% 之类的占位值
+    if (response.cost) {
+      msgMeta.cost = response.cost;
+    }
+    if (response.budget) {
+      msgMeta.budget = response.budget;
     }
     message.metadata = msgMeta;
 

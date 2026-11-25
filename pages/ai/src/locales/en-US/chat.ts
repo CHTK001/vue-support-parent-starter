@@ -469,6 +469,14 @@ export default {
     cacheMiss: 'Uncached input',
     cacheRead: 'Cache read',
     outputTokens: 'Output',
+    // ── Session budget & per-turn cost (B1/B4): shown only when the backend sends them ──
+    budgetShort: 'Budget {used}/{limit}',
+    budgetLimit: 'Budget limit',
+    budgetUsed: 'Budget used',
+    budgetRemaining: 'Budget remaining',
+    budgetExceeded: 'Budget exhausted (circuit broken)',
+    lastTurnCost: 'Last turn cost',
+    sessionCost: 'Total cost',
     // ── Context popover ──
     contextUsed: 'Context used',
     bdSystem: 'System prompt',

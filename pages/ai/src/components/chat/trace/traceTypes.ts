@@ -9,7 +9,7 @@
 
 /** 单条轨迹（与后端 sys_ai_session_trace 一一对应） */
 export interface SessionTrace {
-  /** 类别：agent_start/agent_end/turn/thinking/text/tool_call/tool_args/tool_result/usage/hint/edge */
+  /** 类别：agent_start/agent_end/turn/thinking/text/tool_call/tool_args/tool_result/usage/hint/edge/adjudication/guardrail/eval */
   kind: string
   agentId?: string | null
   /** 所属区间标识；为空表示独立的点事件 */
@@ -51,6 +51,10 @@ export const KIND_LABELS: Record<string, string> = {
   tool_result: "工具结果",
   hint: "提示",
   edge: "边缘事件",
+  // ── 治理/可回放三类（B2）：裁决在工具闸门前、护栏在内容出口、评测在运行收尾 ──
+  adjudication: "工具裁决",
+  guardrail: "内容护栏",
+  eval: "运行评测",
 };
 
 /**
@@ -70,6 +74,10 @@ const LANE_BY_KIND: Record<string, TraceLane> = {
   tool_call: "tool",
   tool_args: "tool",
   tool_result: "tool",
+  // 治理事件（B2）：裁决伴随工具调用、护栏伴随模型输出、评测在运行收尾
+  adjudication: "tool",
+  guardrail: "model",
+  eval: "model",
 };
 
 /** 明细分组 */
@@ -96,6 +104,10 @@ const GROUP_BY_KIND: Record<string, TraceGroup> = {
   tool_result: "tool",
   turn: "assistant",
   text: "assistant",
+  // 治理事件（B2）：裁决归工具组、护栏归助手输出组、评测是运行级结论
+  adjudication: "tool",
+  guardrail: "assistant",
+  eval: "system",
 };
 
 /** 取轨迹类别对应的泳道 */

@@ -477,6 +477,14 @@ export default {
     cacheMiss: '未缓存输入',
     cacheRead: '缓存读取',
     outputTokens: '输出',
+    // ── 会话预算与每轮成本（B1/B4）：后端 turn_end 下发才显示，不伪造 0 ──
+    budgetShort: '预算 {used}/{limit}',
+    budgetLimit: '预算上限',
+    budgetUsed: '预算已用',
+    budgetRemaining: '预算剩余',
+    budgetExceeded: '预算已用尽（触发熔断）',
+    lastTurnCost: '本轮成本',
+    sessionCost: '累计成本',
     // ── 上下文悬浮卡 ──
     contextUsed: '上下文已用',
     bdSystem: '系统提示词',
