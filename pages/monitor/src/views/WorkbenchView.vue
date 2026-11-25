@@ -1934,6 +1934,35 @@ onBeforeUnmount(() => {
 .drawer-actions { display: flex; gap: 8px; margin-top: 18px; }
 .drawer-time { margin: 10px 0 0; font-size: 11px; color: var(--text-tertiary); }
 
+/* ── AI 诊断抽屉 ─────────────────────────────────────── */
+.ai-host-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.ai-host-meta { font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.ai-result {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-muted, color-mix(in srgb, var(--text-tertiary) 8%, transparent));
+}
+.ai-error {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--status-error);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+
 /* ── 通用 ──────────────────────────────────────────── */
 .section-error {
   display: flex;
