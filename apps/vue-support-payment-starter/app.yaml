@@ -1,0 +1,11 @@
+# 支付管理控制台（vue-support-payment-starter 宿主壳）
+#
+# 业务真身在 @pages/payment（pages/payment），本壳只做 Vite 启动壳。
+# openAuth=false：鉴权由 19127 宿主的 PaymentHostAuthFilterConfig 统一承担
+#（所有请求包装为本地管理员），本应用自身不带登录流程。
+app:
+  title: 支付管理控制台
+  openAuth: false
+
+routeConfig:
+  homePath: /orders

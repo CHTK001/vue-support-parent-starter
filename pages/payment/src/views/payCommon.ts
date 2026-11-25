@@ -1,0 +1,154 @@
+/**
+ * 支付管理控制台页面公共助手。
+ *
+ * <p>枚举 → el-tag 类型映射、金额/时间格式化。全部口径来自后端契约
+ * （contracts.md §23 枚举字典），前端只做展示映射，不做业务判定。</p>
+ */
+import {
+  CHANNEL_STATUSES,
+  CHANNEL_TYPES,
+  MERCHANT_STATUSES,
+  ORDER_STATES,
+  RECON_DIFF_TYPES,
+  RECON_STATUSES,
+  REFUND_STATUSES,
+  enumLabel,
+} from "../api/paymentApi";
+
+export type TagType = "success" | "warning" | "danger" | "info" | "primary";
+
+/** 订单状态 → tag 类型 */
+export const ORDER_STATE_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  PAYING: "primary",
+  PAID: "success",
+  COMPLETED: "success",
+  CANCELLED: "info",
+  TIMEOUT: "info",
+  FAILED: "danger",
+  REFUNDING: "warning",
+  REFUNDED: "info",
+};
+
+/** 退款单状态 → tag 类型 */
+export const REFUND_STATUS_TAG: Record<string, TagType> = {
+  PROCESSING: "warning",
+  REFUNDED: "success",
+  FAILED: "danger",
+};
+
+/** 对账单状态 → tag 类型 */
+export const RECON_STATUS_TAG: Record<string, TagType> = {
+  MATCHED: "success",
+  DIFF: "warning",
+  FAILED: "danger",
+};
+
+/** 对账差异类型 → tag 类型 */
+export const RECON_DIFF_TAG: Record<string, TagType> = {
+  LOCAL_MISSING: "warning",
+  CHANNEL_MISSING: "info",
+  AMOUNT_MISMATCH: "danger",
+};
+
+/** 渠道类型 → tag 类型 */
+export const CHANNEL_TYPE_TAG: Record<string, TagType> = {
+  WECHAT: "success",
+  ALIPAY: "primary",
+  EPAY: "warning",
+  COMPOSITE: "info",
+  WALLET: "info",
+};
+
+/** 商户状态（Integer）→ tag 类型 */
+export const MERCHANT_STATUS_TAG: Record<number, TagType> = {
+  0: "warning",
+  1: "success",
+  2: "info",
+  3: "danger",
+};
+
+/** 渠道状态（Integer）→ tag 类型 */
+export const CHANNEL_STATUS_TAG: Record<number, TagType> = {
+  0: "danger",
+  1: "success",
+};
+
+/** 交易流水状态（Integer：0=失败 1=成功 2=处理中） */
+export const TRANSACTION_STATUSES = [
+  { value: 0, label: "失败" },
+  { value: 1, label: "成功" },
+  { value: 2, label: "处理中" },
+] as const;
+
+export const TRANSACTION_STATUS_TAG: Record<number, TagType> = {
+  0: "danger",
+  1: "success",
+  2: "warning",
+};
+
+/** 交易类型（PAY=支付 / REFUND=退款，源码 recordTransaction 实证） */
+export const TRANSACTION_TYPES = [
+  { value: "PAY", label: "支付" },
+  { value: "REFUND", label: "退款" },
+] as const;
+
+/** 钱包订单状态（PENDING/PROCESSING/SUCCESS/FAILED，服务端流转） */
+export const WALLET_ORDER_STATUSES = [
+  { value: "PENDING", label: "待处理" },
+  { value: "PROCESSING", label: "处理中" },
+  { value: "SUCCESS", label: "成功" },
+  { value: "FAILED", label: "失败" },
+] as const;
+
+export const WALLET_ORDER_STATUS_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  PROCESSING: "primary",
+  SUCCESS: "success",
+  FAILED: "danger",
+};
+
+/** 提现审批状态 */
+export const WITHDRAW_APPROVAL_STATUSES = [
+  { value: "PENDING", label: "待审批" },
+  { value: "APPROVED", label: "已通过" },
+  { value: "REJECTED", label: "已拒绝" },
+] as const;
+
+export const WITHDRAW_APPROVAL_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  APPROVED: "success",
+  REJECTED: "danger",
+};
+
+/** 钱包流水业务类型（bizType） */
+export const WALLET_BIZ_TYPES = [
+  { value: "RECHARGE", label: "充值" },
+  { value: "WITHDRAW", label: "提现" },
+  { value: "TRANSFER", label: "转账" },
+  { value: "ORDER_PAY", label: "订单支付" },
+  { value: "ORDER_REFUND", label: "订单退款" },
+] as const;
+
+export {
+  CHANNEL_STATUSES,
+  CHANNEL_TYPES,
+  MERCHANT_STATUSES,
+  ORDER_STATES,
+  RECON_DIFF_TYPES,
+  RECON_STATUSES,
+  REFUND_STATUSES,
+  enumLabel,
+};
+
+/** 金额展示：后端 BigDecimal 序列化为字符串，直接展示避免精度丢失；空值显示 - */
+export function fmtAmount(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "-";
+  return String(value);
+}
+
+/** 时间展示：截掉毫秒与 T，空值显示 - */
+export function fmtTime(value: string | null | undefined): string {
+  if (!value) return "-";
+  return String(value).replace("T", " ").slice(0, 19);
+}

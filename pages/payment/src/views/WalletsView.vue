@@ -1,0 +1,564 @@
+<!--
+  钱包管理页。
+
+  <p>真实对接 /api/wallet/*：账户查询（merchantId+userId 必填）、账户充值、
+  钱包流水分页、钱包订单分页/详情/新建（充值/转账/提现）。全部为后端契约端点，无 mock。</p>
+-->
+<script setup lang="ts">
+import { ElMessage } from "element-plus";
+import { onMounted, reactive, ref } from "vue";
+import {
+  WALLET_ORDER_TYPES,
+  type WalletAccountLog,
+  type WalletAccountVO,
+  type WalletOrderVO,
+  type WalletRechargeDTO,
+  type WalletTransferDTO,
+  type WalletWithdrawDTO,
+  createWalletOrder,
+  fetchWalletAccount,
+  fetchWalletLogPage,
+  fetchWalletOrder,
+  fetchWalletOrderPage,
+  rechargeWalletAccount,
+} from "../api/paymentApi";
+import {
+  WALLET_BIZ_TYPES,
+  WALLET_ORDER_STATUSES,
+  WALLET_ORDER_STATUS_TAG,
+  type TagType,
+  enumLabel,
+  fmtAmount,
+  fmtTime,
+} from "./payCommon";
+
+const activeTab = ref("account");
+
+// ---------- 账户查询与充值 ----------
+const accountQuery = reactive({ merchantId: "", userId: "" });
+const account = ref<WalletAccountVO | null>(null);
+const accountLoading = ref(false);
+
+async function loadAccount(): Promise<void> {
+  const merchantId = Number(accountQuery.merchantId);
+  const userId = Number(accountQuery.userId);
+  if (!merchantId || !userId) {
+    ElMessage.warning("商户ID与用户ID均必填");
+    return;
+  }
+  accountLoading.value = true;
+  try {
+    account.value = await fetchWalletAccount(merchantId, userId);
+  } catch (error) {
+    account.value = null;
+    ElMessage.error(error instanceof Error ? error.message : "查询钱包账户失败");
+  } finally {
+    accountLoading.value = false;
+  }
+}
+
+const rechargeVisible = ref(false);
+const rechargeSubmitting = ref(false);
+const rechargeForm = reactive({ amount: "", operator: "admin", remark: "" });
+
+function openRecharge(): void {
+  if (!account.value) return;
+  rechargeForm.amount = "";
+  rechargeForm.operator = "admin";
+  rechargeForm.remark = "";
+  rechargeVisible.value = true;
+}
+
+async function submitRecharge(): Promise<void> {
+  if (!account.value) return;
+  if (!rechargeForm.amount) {
+    ElMessage.warning("请填写充值金额");
+    return;
+  }
+  rechargeSubmitting.value = true;
+  try {
+    const body: WalletRechargeDTO = {
+      merchantId: account.value.merchantId,
+      userId: account.value.userId,
+      amount: rechargeForm.amount,
+      operator: rechargeForm.operator || undefined,
+      remark: rechargeForm.remark || undefined,
+    };
+    account.value = await rechargeWalletAccount(body);
+    ElMessage.success("充值成功");
+    rechargeVisible.value = false;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "充值失败");
+  } finally {
+    rechargeSubmitting.value = false;
+  }
+}
+
+// ---------- 钱包流水 ----------
+const logFilters = reactive({ merchantId: "", userId: "", bizType: "", bizNo: "" });
+const logRows = ref<WalletAccountLog[]>([]);
+const logTotal = ref(0);
+const logPageNum = ref(1);
+const logPageSize = ref(10);
+const logLoading = ref(false);
+
+async function loadLogs(page = logPageNum.value): Promise<void> {
+  logLoading.value = true;
+  try {
+    const result = await fetchWalletLogPage({
+      pageNum: page,
+      pageSize: logPageSize.value,
+      merchantId: logFilters.merchantId ? Number(logFilters.merchantId) : undefined,
+      userId: logFilters.userId ? Number(logFilters.userId) : undefined,
+      bizType: logFilters.bizType || undefined,
+      bizNo: logFilters.bizNo.trim() || undefined,
+    });
+    logRows.value = result.data ?? [];
+    logTotal.value = result.total ?? 0;
+    logPageNum.value = page;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载钱包流水失败");
+  } finally {
+    logLoading.value = false;
+  }
+}
+
+function resetLogFilters(): void {
+  logFilters.merchantId = "";
+  logFilters.userId = "";
+  logFilters.bizType = "";
+  logFilters.bizNo = "";
+  void loadLogs(1);
+}
+
+// ---------- 钱包订单 ----------
+const orderFilters = reactive({ merchantId: "", userId: "", orderType: "", status: "" });
+const orderRows = ref<WalletOrderVO[]>([]);
+const orderTotal = ref(0);
+const orderPageNum = ref(1);
+const orderPageSize = ref(10);
+const orderLoading = ref(false);
+
+async function loadOrders(page = orderPageNum.value): Promise<void> {
+  orderLoading.value = true;
+  try {
+    const result = await fetchWalletOrderPage({
+      pageNum: page,
+      pageSize: orderPageSize.value,
+      merchantId: orderFilters.merchantId ? Number(orderFilters.merchantId) : undefined,
+      userId: orderFilters.userId ? Number(orderFilters.userId) : undefined,
+      orderType: orderFilters.orderType || undefined,
+      status: orderFilters.status || undefined,
+    });
+    orderRows.value = result.data ?? [];
+    orderTotal.value = result.total ?? 0;
+    orderPageNum.value = page;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载钱包订单失败");
+  } finally {
+    orderLoading.value = false;
+  }
+}
+
+function resetOrderFilters(): void {
+  orderFilters.merchantId = "";
+  orderFilters.userId = "";
+  orderFilters.orderType = "";
+  orderFilters.status = "";
+  void loadOrders(1);
+}
+
+// 订单详情
+const detailVisible = ref(false);
+const detailRow = ref<WalletOrderVO | null>(null);
+
+async function openDetail(row: WalletOrderVO): Promise<void> {
+  detailRow.value = row;
+  detailVisible.value = true;
+  try {
+    detailRow.value = await fetchWalletOrder(row.orderNo);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载钱包订单详情失败");
+  }
+}
+
+// 新建订单（充值/转账/提现）
+const createVisible = ref(false);
+const createKind = ref<"recharge" | "transfer" | "withdraw">("recharge");
+const createSubmitting = ref(false);
+const createForm = reactive({
+  merchantId: "",
+  userId: "",
+  toUserId: "",
+  amount: "",
+  bankAccount: "",
+  bankName: "",
+  accountName: "",
+  operator: "admin",
+  remark: "",
+});
+
+const CREATE_TITLES: Record<typeof createKind.value, string> = {
+  recharge: "钱包充值",
+  transfer: "钱包转账",
+  withdraw: "钱包提现",
+};
+
+function openCreate(kind: "recharge" | "transfer" | "withdraw"): void {
+  createKind.value = kind;
+  createForm.merchantId = "";
+  createForm.userId = "";
+  createForm.toUserId = "";
+  createForm.amount = "";
+  createForm.bankAccount = "";
+  createForm.bankName = "";
+  createForm.accountName = "";
+  createForm.operator = "admin";
+  createForm.remark = "";
+  createVisible.value = true;
+}
+
+async function submitCreate(): Promise<void> {
+  const merchantId = Number(createForm.merchantId);
+  const userId = Number(createForm.userId);
+  if (!merchantId || !userId || !createForm.amount) {
+    ElMessage.warning("商户ID、用户ID、金额均必填");
+    return;
+  }
+  if (createKind.value === "transfer" && !Number(createForm.toUserId)) {
+    ElMessage.warning("转账需填写收款用户ID");
+    return;
+  }
+  createSubmitting.value = true;
+  try {
+    let created: WalletOrderVO;
+    if (createKind.value === "recharge") {
+      const body: WalletRechargeDTO = {
+        merchantId,
+        userId,
+        amount: createForm.amount,
+        operator: createForm.operator || undefined,
+        remark: createForm.remark || undefined,
+      };
+      created = await createWalletOrder("recharge", body);
+    } else if (createKind.value === "transfer") {
+      const body: WalletTransferDTO = {
+        merchantId,
+        fromUserId: userId,
+        toUserId: Number(createForm.toUserId),
+        amount: createForm.amount,
+        operator: createForm.operator || undefined,
+        remark: createForm.remark || undefined,
+      };
+      created = await createWalletOrder("transfer", body);
+    } else {
+      const body: WalletWithdrawDTO = {
+        merchantId,
+        userId,
+        amount: createForm.amount,
+        bankAccount: createForm.bankAccount || undefined,
+        bankName: createForm.bankName || undefined,
+        accountName: createForm.accountName || undefined,
+        operator: createForm.operator || undefined,
+        remark: createForm.remark || undefined,
+      };
+      created = await createWalletOrder("withdraw", body);
+    }
+    ElMessage.success(`${CREATE_TITLES[createKind.value]}成功：${created.orderNo}`);
+    createVisible.value = false;
+    await loadOrders(1);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "创建钱包订单失败");
+  } finally {
+    createSubmitting.value = false;
+  }
+}
+
+function orderStatusTag(status: string | null): TagType {
+  return WALLET_ORDER_STATUS_TAG[status ?? ""] ?? "info";
+}
+
+onMounted(() => {
+  void loadLogs(1);
+  void loadOrders(1);
+});
+</script>
+
+<template>
+  <div class="pay-page">
+    <div class="pay-card">
+      <el-tabs v-model="activeTab">
+        <!-- 账户 -->
+        <el-tab-pane label="钱包账户" name="account">
+          <el-form inline :model="accountQuery" @submit.prevent>
+            <el-form-item label="商户ID">
+              <el-input v-model="accountQuery.merchantId" placeholder="商户ID" clearable style="width: 140px" @keyup.enter="loadAccount" />
+            </el-form-item>
+            <el-form-item label="用户ID">
+              <el-input v-model="accountQuery.userId" placeholder="用户ID" clearable style="width: 140px" @keyup.enter="loadAccount" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="accountLoading" @click="loadAccount">查询账户</el-button>
+            </el-form-item>
+          </el-form>
+
+          <el-descriptions v-if="account" :column="3" border size="small" class="pay-desc">
+            <el-descriptions-item label="账户ID">{{ account.id }}</el-descriptions-item>
+            <el-descriptions-item label="商户ID">{{ account.merchantId }}</el-descriptions-item>
+            <el-descriptions-item label="用户ID">{{ account.userId }}</el-descriptions-item>
+            <el-descriptions-item label="可用余额">
+              <span class="pay-amount pay-amount--in pay-stat__value" style="font-size: 16px">
+                {{ fmtAmount(account.availableBalance) }}
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="冻结余额">
+              <span class="pay-amount">{{ fmtAmount(account.frozenBalance) }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="状态">{{ account.status ?? "-" }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ fmtTime(account.createdAt) }}</el-descriptions-item>
+            <el-descriptions-item label="更新时间">{{ fmtTime(account.updatedAt) }}</el-descriptions-item>
+            <el-descriptions-item label="操作">
+              <el-button type="primary" size="small" @click="openRecharge">账户充值</el-button>
+            </el-descriptions-item>
+          </el-descriptions>
+          <div v-else class="pay-empty">输入商户ID与用户ID查询钱包账户</div>
+        </el-tab-pane>
+
+        <!-- 流水 -->
+        <el-tab-pane label="钱包流水" name="logs">
+          <el-form inline :model="logFilters" @submit.prevent>
+            <el-form-item label="商户ID">
+              <el-input v-model="logFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadLogs(1)" />
+            </el-form-item>
+            <el-form-item label="用户ID">
+              <el-input v-model="logFilters.userId" placeholder="用户ID" clearable style="width: 130px" @keyup.enter="loadLogs(1)" />
+            </el-form-item>
+            <el-form-item label="业务类型">
+              <el-select v-model="logFilters.bizType" placeholder="全部" clearable style="width: 140px">
+                <el-option v-for="t in WALLET_BIZ_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="业务单号">
+              <el-input v-model="logFilters.bizNo" placeholder="业务单号" clearable style="width: 200px" @keyup.enter="loadLogs(1)" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="logLoading" @click="loadLogs(1)">查询</el-button>
+              <el-button @click="resetLogFilters">重置</el-button>
+            </el-form-item>
+          </el-form>
+
+          <el-table v-loading="logLoading" :data="logRows" class="pay-table" border stripe>
+            <el-table-column label="业务单号" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }"><span class="pay-no">{{ row.bizNo ?? "-" }}</span></template>
+            </el-table-column>
+            <el-table-column label="业务类型" width="100">
+              <template #default="{ row }">{{ enumLabel(WALLET_BIZ_TYPES, row.bizType) }}</template>
+            </el-table-column>
+            <el-table-column label="变动类型" width="100">
+              <template #default="{ row }">{{ row.changeType ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="变动金额" width="120" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount" :class="row.changeType === 'DEBIT' ? 'pay-amount--out' : 'pay-amount--in'">
+                  {{ fmtAmount(row.changeAmount) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="变动前" width="110" align="right">
+              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.balanceBefore) }}</span></template>
+            </el-table-column>
+            <el-table-column label="变动后" width="110" align="right">
+              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.balanceAfter) }}</span></template>
+            </el-table-column>
+            <el-table-column prop="operator" label="操作人" width="100">
+              <template #default="{ row }">{{ row.operator ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
+            <template #empty>
+              <div class="pay-empty">暂无钱包流水</div>
+            </template>
+          </el-table>
+          <div class="pay-pagination">
+            <el-pagination
+              v-model:current-page="logPageNum"
+              v-model:page-size="logPageSize"
+              :total="logTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="(p: number) => loadLogs(p)"
+              @size-change="(s: number) => { logPageSize = s; loadLogs(1); }"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 订单 -->
+        <el-tab-pane label="钱包订单" name="orders">
+          <el-form inline :model="orderFilters" @submit.prevent>
+            <el-form-item label="商户ID">
+              <el-input v-model="orderFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadOrders(1)" />
+            </el-form-item>
+            <el-form-item label="用户ID">
+              <el-input v-model="orderFilters.userId" placeholder="用户ID" clearable style="width: 130px" @keyup.enter="loadOrders(1)" />
+            </el-form-item>
+            <el-form-item label="订单类型">
+              <el-select v-model="orderFilters.orderType" placeholder="全部" clearable style="width: 130px">
+                <el-option v-for="t in WALLET_ORDER_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="orderFilters.status" placeholder="全部" clearable style="width: 130px">
+                <el-option v-for="s in WALLET_ORDER_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="orderLoading" @click="loadOrders(1)">查询</el-button>
+              <el-button @click="resetOrderFilters">重置</el-button>
+              <el-button type="success" @click="openCreate('recharge')">充值</el-button>
+              <el-button @click="openCreate('transfer')">转账</el-button>
+              <el-button @click="openCreate('withdraw')">提现</el-button>
+            </el-form-item>
+          </el-form>
+
+          <el-table v-loading="orderLoading" :data="orderRows" class="pay-table" border stripe>
+            <el-table-column label="钱包订单号" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }"><span class="pay-no">{{ row.orderNo }}</span></template>
+            </el-table-column>
+            <el-table-column label="类型" width="90">
+              <template #default="{ row }">{{ enumLabel(WALLET_ORDER_TYPES, row.orderType) }}</template>
+            </el-table-column>
+            <el-table-column label="金额" width="120" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount" :class="row.orderType === 'WITHDRAW' ? 'pay-amount--out' : 'pay-amount--in'">
+                  {{ fmtAmount(row.amount) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="orderStatusTag(row.status)" size="small">{{ row.status ?? "-" }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="商户ID" width="90" align="center">
+              <template #default="{ row }">{{ row.merchantId }}</template>
+            </el-table-column>
+            <el-table-column label="用户ID" width="90" align="center">
+              <template #default="{ row }">{{ row.userId ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="创建时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.createTime) }}</template>
+            </el-table-column>
+            <el-table-column label="完成时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.completedAt) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="pay-empty">暂无钱包订单</div>
+            </template>
+          </el-table>
+          <div class="pay-pagination">
+            <el-pagination
+              v-model:current-page="orderPageNum"
+              v-model:page-size="orderPageSize"
+              :total="orderTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="(p: number) => loadOrders(p)"
+              @size-change="(s: number) => { orderPageSize = s; loadOrders(1); }"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <!-- 账户充值对话框 -->
+    <el-dialog v-model="rechargeVisible" title="钱包账户充值（直接入账）" width="480px" destroy-on-close>
+      <el-form label-width="110px">
+        <el-form-item label="充值金额">
+          <el-input v-model="rechargeForm.amount" placeholder="充值金额（元）" style="width: 240px" />
+        </el-form-item>
+        <el-form-item label="操作人">
+          <el-input v-model="rechargeForm.operator" placeholder="操作人" style="width: 240px" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="rechargeForm.remark" placeholder="备注" style="width: 240px" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="rechargeVisible = false">取消</el-button>
+        <el-button type="primary" :loading="rechargeSubmitting" @click="submitRecharge">确认充值</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 钱包订单详情 -->
+    <el-dialog v-model="detailVisible" title="钱包订单详情" width="680px" destroy-on-close>
+      <el-descriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
+        <el-descriptions-item label="订单号">{{ detailRow.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="类型">{{ enumLabel(WALLET_ORDER_TYPES, detailRow.orderType) }}</el-descriptions-item>
+        <el-descriptions-item label="金额">{{ fmtAmount(detailRow.amount) }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ detailRow.status ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="商户ID">{{ detailRow.merchantId }}</el-descriptions-item>
+        <el-descriptions-item label="用户ID">{{ detailRow.userId ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="关联用户ID">{{ detailRow.relatedUserId ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="第三方单号">{{ detailRow.thirdPartyOrderNo ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="收款银行">{{ detailRow.bankName ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="银行账户">{{ detailRow.bankAccount ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="账户名">{{ detailRow.accountName ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">{{ detailRow.operator ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ fmtTime(detailRow.createTime) }}</el-descriptions-item>
+        <el-descriptions-item label="完成时间">{{ fmtTime(detailRow.completedAt) }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ detailRow.remark ?? "-" }}</el-descriptions-item>
+      </el-descriptions>
+      <div v-if="detailRow?.responsePayload" class="pay-toolbar" style="margin-top: 12px">
+        <span class="pay-toolbar-title">渠道响应</span>
+      </div>
+      <pre v-if="detailRow?.responsePayload" class="pay-payload">{{ detailRow.responsePayload }}</pre>
+    </el-dialog>
+
+    <!-- 新建钱包订单 -->
+    <el-dialog v-model="createVisible" :title="CREATE_TITLES[createKind]" width="520px" destroy-on-close>
+      <el-form label-width="130px">
+        <el-form-item label="商户ID">
+          <el-input v-model="createForm.merchantId" placeholder="商户ID" style="width: 240px" />
+        </el-form-item>
+        <el-form-item :label="createKind === 'transfer' ? '付款用户ID' : '用户ID'">
+          <el-input v-model="createForm.userId" placeholder="用户ID" style="width: 240px" />
+        </el-form-item>
+        <el-form-item v-if="createKind === 'transfer'" label="收款用户ID">
+          <el-input v-model="createForm.toUserId" placeholder="收款用户ID" style="width: 240px" />
+        </el-form-item>
+        <el-form-item label="金额">
+          <el-input v-model="createForm.amount" placeholder="金额（元）" style="width: 240px" />
+        </el-form-item>
+        <template v-if="createKind === 'withdraw'">
+          <el-form-item label="收款银行">
+            <el-input v-model="createForm.bankName" placeholder="银行名称" style="width: 240px" />
+          </el-form-item>
+          <el-form-item label="银行账户">
+            <el-input v-model="createForm.bankAccount" placeholder="银行账号" style="width: 240px" />
+          </el-form-item>
+          <el-form-item label="账户名">
+            <el-input v-model="createForm.accountName" placeholder="账户名" style="width: 240px" />
+          </el-form-item>
+        </template>
+        <el-form-item label="操作人">
+          <el-input v-model="createForm.operator" placeholder="操作人" style="width: 240px" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="createForm.remark" placeholder="备注" style="width: 240px" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="createSubmitting" @click="submitCreate">确认</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>

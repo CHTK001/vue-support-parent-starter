@@ -1,0 +1,228 @@
+/**
+ * 支付管理控制台样式（@pages/payment）。
+ *
+ * <p>颜色 / 阴影 / 圆角一律引用 koi 设计令牌（packages/theme tokens.css），
+ * 本文件不定义任何局部颜色；选择器统一 pay- 前缀避免污染宿主。</p>
+ */
+
+.pay-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-height: 100%;
+  box-sizing: border-box;
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+/* ---------- 筛选区 ---------- */
+.pay-filter {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 14px 16px 0 16px;
+}
+
+.pay-filter .el-form-item {
+  margin-bottom: 14px;
+}
+
+.pay-filter-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-bottom: 14px;
+}
+
+/* ---------- 表格卡片 ---------- */
+.pay-card {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+}
+
+.pay-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pay-toolbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pay-toolbar-tip {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.pay-table {
+  width: 100%;
+}
+
+/* ---------- 分页 ---------- */
+.pay-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* ---------- 金额与单号 ---------- */
+.pay-amount {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+}
+
+.pay-amount--in {
+  color: var(--status-success);
+}
+
+.pay-amount--out {
+  color: var(--sev-p0-text);
+}
+
+.pay-no {
+  font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+/* ---------- 状态点 ---------- */
+.pay-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---------- 统计卡 ---------- */
+.pay-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.pay-stat {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pay-stat__label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.pay-stat__value {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.pay-stat__value--brand {
+  color: var(--brand-500);
+}
+
+.pay-stat__value--success {
+  color: var(--status-success);
+}
+
+.pay-stat__value--danger {
+  color: var(--sev-p0-text);
+}
+
+/* ---------- 详情描述 ---------- */
+.pay-desc {
+  margin-top: 4px;
+}
+
+/* ---------- 报文/日志等长文本 ---------- */
+.pay-payload {
+  background: var(--bg-fill);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+}
+
+/* ---------- 表单提示 ---------- */
+.pay-form-tip {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+/* ---------- 对账触发结果 ---------- */
+.pay-run-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- 空态 ---------- */
+.pay-empty {
+  padding: 32px 0;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+/* ---------- Element Plus 细节对齐 koi ---------- */
+.pay-page .el-table {
+  --el-table-border-color: var(--border-subtle);
+  --el-table-header-bg-color: var(--bg-fill);
+  --el-table-header-text-color: var(--text-secondary);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+}
+
+.pay-page .el-card {
+  --el-card-border-color: var(--border-subtle);
+  --el-card-border-radius: var(--radius-lg);
+}
+
+.pay-page .el-dialog {
+  --el-dialog-border-radius: var(--radius-lg);
+}
+
+.pay-page .el-button--primary {
+  --el-button-bg-color: var(--brand-500);
+  --el-button-border-color: var(--brand-500);
+  --el-button-hover-bg-color: var(--brand-400);
+  --el-button-hover-border-color: var(--brand-400);
+  --el-button-active-bg-color: var(--brand-600);
+  --el-button-active-border-color: var(--brand-600);
+}
+
+.pay-page .el-pagination {
+  --el-pagination-button-bg-color: var(--bg-container);
+}
