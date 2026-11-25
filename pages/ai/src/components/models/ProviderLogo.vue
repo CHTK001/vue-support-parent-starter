@@ -130,8 +130,13 @@ const monoDark = computed(() => MONO_DARK_ICONS.has(String(props.pid || '').toLo
  * 直接放在深色卡片上等于「黑压黑」，看起来像图标丢了或图错了。
  * 反色只发生在深色主题，且只作用于 MONO_DARK_ICONS 里的品牌；
  * 带品牌色的图标与浅色主题都不动。
+ *
+ * 不能写成 `:global(html.dark) .pl-mono` —— Vue SFC 编译后只剩裸 `html.dark`，
+ * `.pl-mono` 被吞掉，暗色模式下整页被 filter 反色（白罩，2026-11-25 实证）。
+ * 直接写后代选择器，由 scoped 编译补上 data-v 属性，只命中本组件的 mono
+ * 图标（同 ReidPage/OcrPage/FaceSearchPage 的坑位口径）。
  */
-:global(html.dark) .pl-mono {
+html.dark .pl-mono {
   filter: invert(1) hue-rotate(180deg);
 }
 </style>
