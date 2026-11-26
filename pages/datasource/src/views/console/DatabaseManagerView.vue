@@ -2408,7 +2408,6 @@ import {
   dbFilterNeedsValue2,
   dbFilterTakesNoValue,
   dbFilterTakesMultipleValues,
-  type DbFilterCondition,
   fetchTableDdl,
   fetchForeignKeys,
   executeDbSql,
@@ -4938,69 +4937,9 @@ async function loadTableMeta(tab: Tab | undefined, force = false): Promise<void>
 // ---------- 当前页查找（Ctrl+F） ----------
 // 只搜「已经取到本地的那一页」：不额外打 /data，也不改变服务端过滤条件。
 // 与 WHERE / 高级筛选是两件事 —— 前者是「在当前结果里找」，后者是「让服务端少返回」。
-const findOpen = ref(false);
-const findQuery = ref("");
-const findCursor = ref(0);
-
-
-/** 当前页里命中查询的单元格（按行序、列序） */
-const findMatches = computed<FindMatch[]>(() => {
-  const q = findQuery.value.trim().toLowerCase();
-  if (!q) return [];
-  const out: FindMatch[] = [];
-  tableData.rows.forEach((row, rowIndex) => {
-    for (const column of tableData.columns) {
-      if (formatCellValue(row[column]).toLowerCase().includes(q)) {
-        out.push({ rowIndex, column, row });
-      }
-    }
-  });
-  return out;
-});
-
-/** 当前定位到的命中项（用于高亮） */
-const findHit = computed(() => findMatches.value[findCursor.value] ?? null);
-
-watch(findQuery, () => {
-  findCursor.value = 0;
-});
-
-/** 打开查找条并聚焦输入框 */
-function openFind(): void {
-  findOpen.value = true;
-  void nextTick(() => {
-    document.querySelector<HTMLInputElement>('[data-testid="dbm-find-input"] input')?.focus();
-  });
-}
-
-/** 关闭查找条并清掉高亮 */
-function closeFind(): void {
-  findOpen.value = false;
-  findQuery.value = "";
-  findCursor.value = 0;
-}
-
-/**
- * 跳到下 / 上一个命中项并把它滚进视野。
- *
- * @param step 1=下一个，-1=上一个
- */
-function stepFind(step: number): void {
-  const total = findMatches.value.length;
-  if (!total) return;
-  findCursor.value = (findCursor.value + step + total) % total;
-  void nextTick(() => {
-    const hit = findHit.value;
-    if (!hit) return;
-    document.querySelectorAll(".vxe-body--row")[hit.rowIndex]
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
-  });
-}
-
-/** 查找框里的 Enter：Shift 反向 */
-function onFindEnter(e: KeyboardEvent): void {
-  stepFind(e.shiftKey ? -1 : 1);
-}
+const {
+  findOpen, findQuery, findCursor, findMatches, findHit, openFind, closeFind, stepFind, onFindEnter,
+} = useDbmPageFind(tableData);
 
 // ---------- BLOB / 二进制 / 长文本查看器（Navicat 的 Blob Viewer） ----------
 /** 该列是不是二进制类型（值以 base64 下发，必须解成字节才看得出内容） */
@@ -6113,160 +6052,14 @@ function showResultSet(r: DbStatementResult | undefined): void {
   fitQueryResultColumns();
 }
 
-// ---------- 查询历史（落 localStorage，刷新后仍在） ----------
-/**
- * 从 localStorage 读历史。
- *
- * <p>存储损坏（被别的标签页写坏、手工改坏）时返回空数组而不是抛错 ——
- * 历史是便利功能，不该因为它坏了就打不开查询页签。</p>
- */
-function loadQueryHistory(): QueryHistoryItem[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as QueryHistoryItem[]) : [];
-  } catch {
-    return [];
-  }
-}
-const queryHistory = ref<QueryHistoryItem[]>(loadQueryHistory());
-const historyVisible = ref(false);
-/** 切换历史面板显示（与模板面板互斥，避免两个面板叠在一起） */
-function toggleHistory(): void {
-  historyVisible.value = !historyVisible.value;
-  if (historyVisible.value) templatesVisible.value = false;
-}
-/** 记一条执行历史（最新在前；同一段 SQL 不重复记） */
-function pushQueryHistory(sql: string, summary: string): void {
-  const text = sql.trim();
-  if (!text) return;
-  const at = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-  const rest = queryHistory.value.filter(h => h.sql !== text);
-  queryHistory.value = [{ at, sql: text, summary }, ...rest].slice(0, HISTORY_LIMIT);
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(queryHistory.value));
-  } catch {
-    // 配额满 / 隐私模式禁写：历史降级为「仅本次会话」，不影响查询功能
-    message.warning("查询历史无法持久化（浏览器存储不可用），本次会话内仍可回看");
-  }
-}
-/** 点历史条目把 SQL 回填编辑器 */
-function loadFromHistory(sql: string): void {
-  const tab = activeTabObj.value;
-  if (!tab) return;
-  tab.sql = sql;
-  historyVisible.value = false;
-}
-/** 清空历史（localStorage 也要清，否则刷新后又回来） */
-function clearQueryHistory(): void {
-  queryHistory.value = [];
-  try {
-    localStorage.removeItem(HISTORY_KEY);
-  } catch {
-    // 同上：清不了就只清内存，提示一次
-  }
-  message.success("查询历史已清空");
-}
-
-// ---------- SQL 模板（第九批 7.2：保存/复用常用 SQL，落 localStorage，口径同历史） ----------
-/**
- * 从 localStorage 读模板。
- *
- * <p>存储损坏时返回空数组而不是抛错 —— 模板是便利功能，
- * 不该因为它坏了就打不开查询页签（与历史同一策略）。</p>
- *
- * @returns 模板列表
- */
-function loadSqlTemplates(): SqlTemplateItem[] {
-  try {
-    const raw = localStorage.getItem(TPL_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SqlTemplateItem[]) : [];
-  } catch {
-    return [];
-  }
-}
-const sqlTemplates = ref<SqlTemplateItem[]>(loadSqlTemplates());
-const templatesVisible = ref(false);
-/** 持久化模板（配额满 / 隐私模式降级为仅本次会话，与历史同策略） */
-function persistSqlTemplates(): void {
-  try {
-    localStorage.setItem(TPL_KEY, JSON.stringify(sqlTemplates.value));
-  } catch {
-    message.warning("SQL 模板无法持久化（浏览器存储不可用），本次会话内仍可使用");
-  }
-}
-/** 切换模板面板显示（与查询历史互斥） */
-function toggleTemplates(): void {
-  templatesVisible.value = !templatesVisible.value;
-  if (templatesVisible.value) historyVisible.value = false;
-}
-/** 把当前编辑器 SQL 存为模板（同名覆盖，走 prompt 与重命名表同款归一化） */
-async function saveSqlTemplate(): Promise<void> {
-  const tab = activeTabObj.value;
-  const sql = (tab?.sql || "").trim();
-  if (!sql) {
-    message.warning("当前编辑器没有可保存的 SQL");
-    return;
-  }
-  try {
-    const res = await ElMessageBox.prompt("模板名称（同名将覆盖）", "保存 SQL 模板", {
-      inputValue: "",
-      inputPlaceholder: "如：近 7 天订单汇总",
-      inputValidator: (v: string) => (v && v.trim() ? true : "请输入模板名称"),
-    });
-    const name = promptValue(res);
-    if (!name) return;
-    const at = new Date().toLocaleString("zh-CN", { hour12: false });
-    const rest = sqlTemplates.value.filter(t => t.name !== name);
-    sqlTemplates.value = [{ name, sql, at }, ...rest].slice(0, TPL_LIMIT);
-    persistSqlTemplates();
-    message.success(`模板「${name}」已保存`);
-  } catch {
-    // 用户取消 prompt（reject 是正常路径，不提示）
-  }
-}
-/** 点模板条目把 SQL 回填编辑器 */
-function loadSqlTemplate(t: SqlTemplateItem): void {
-  const tab = activeTabObj.value;
-  if (!tab) return;
-  tab.sql = t.sql;
-  templatesVisible.value = false;
-  message.success(`已载入模板「${t.name}」`);
-}
-/** 删一个模板（localStorage 同步清） */
-function removeSqlTemplate(name: string): void {
-  sqlTemplates.value = sqlTemplates.value.filter(t => t.name !== name);
-  persistSqlTemplates();
-}
+// ---------- 查询历史与 SQL 模板（共用当前编辑器，落 localStorage） ----------
+const {
+  queryHistory, historyVisible, toggleHistory, pushQueryHistory, loadFromHistory, clearQueryHistory,
+  sqlTemplates, templatesVisible, toggleTemplates, saveSqlTemplate, loadSqlTemplate, removeSqlTemplate,
+} = useDbmSqlLibrary(activeTabObj);
 
 // ---------- 执行超时（第九批 8.1：可配「会话时间」，原全局 10s 慢查询被前端掐断） ----------
-function loadExecTimeout(): number {
-  // 注意：Number(localStorage.getItem(..)) 在键缺失时是 Number(null)=0，
-  // 会恰好命中「不限」的 0 —— 默认值就从 120s 悄悄变成不限。必须先判空。
-  const raw = localStorage.getItem(EXEC_TIMEOUT_KEY);
-  if (raw == null || raw === "") return 120;
-  const n = Number(raw);
-  return execTimeoutOptions.some(o => o.value === n) ? n : 120;
-}
-const execTimeoutSec = ref<number>(loadExecTimeout());
-watch(execTimeoutSec, v => {
-  try {
-    localStorage.setItem(EXEC_TIMEOUT_KEY, String(v));
-  } catch {
-    // 存不了就只在本次会话生效，不打扰用户
-  }
-});
-/**
- * 当前执行超时毫秒。
- *
- * @returns {number} >0 为毫秒数；0 = 不限（axios timeout 0 即不设上限）
- */
-function execTimeoutMs(): number {
-  return execTimeoutSec.value > 0 ? execTimeoutSec.value * 1000 : 0;
-}
+const { execTimeoutSec, execTimeoutMs } = useDbmExecutionTimeout();
 
 // ---------- AI text2sql（第九批 7.2：后端有整个功能才显示入口） ----------
 const dbAi = ref<DbAiStatus>({ available: false });

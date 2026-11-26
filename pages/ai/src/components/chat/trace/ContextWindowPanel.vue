@@ -43,23 +43,21 @@
           @context-mode-change="setViewMode"
           @context-click="onChartClick"
         />
-        <div class="cw-mode-switch" role="tablist" aria-label="上下文窗口画法">
-          <button type="button" role="tab" class="cw-mode-btn" :class="{ 'is-active': viewMode === 'area' }"
-            :aria-selected="viewMode === 'area'" title="拼贴面积" aria-label="拼贴面积"
-            @click="setViewMode('area')">
-            <ContextModeIcon mode="area" :size="13" />
-          </button>
-          <button type="button" role="tab" class="cw-mode-btn" :class="{ 'is-active': viewMode === 'dots' }"
-            :aria-selected="viewMode === 'dots'" title="点阵密度" aria-label="点阵密度"
-            @click="setViewMode('dots')">
-            <ContextModeIcon mode="dots" :size="13" />
-          </button>
-          <button type="button" role="tab" class="cw-mode-btn" :class="{ 'is-active': viewMode === 'gauge' }"
-            :aria-selected="viewMode === 'gauge'" title="水位仪表" aria-label="水位仪表"
-            @click="setViewMode('gauge')">
-            <ContextModeIcon mode="gauge" :size="13" />
-          </button>
-        </div>
+        <ReButtonGroup
+          class="cw-mode-switch"
+          density="compact"
+          icon-only
+          aria-label="上下文窗口画法"
+          :model-value="viewMode"
+          :options="viewModeOptions"
+          @update:model-value="setViewMode"
+        >
+          <template #icon="{ option }">
+            <ContextModeIcon v-if="option.value === 'area'" mode="area" :size="13" aria-hidden="true" />
+            <ContextModeIcon v-else-if="option.value === 'dots'" mode="dots" :size="13" aria-hidden="true" />
+            <ContextModeIcon v-else mode="gauge" :size="13" aria-hidden="true" />
+          </template>
+        </ReButtonGroup>
       </div>
 
       <div class="cw-legend">
@@ -250,6 +248,7 @@ import { useSessionStore } from "@/stores/session";
 import { useSessionTokenStats } from "@/composables/useSessionTokenStats";
 import ReCharts, { ContextModeIcon } from "@repo/ui/re-charts";
 import type { ContextSlice, ContextViewMode, ReChartContextData } from "@repo/ui/re-charts";
+import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
 import { CONTEXT_KHAKI, CONTEXT_KHAKI_EXTRA } from "../contextPalette";
 
 /**
@@ -366,9 +365,14 @@ const catRows = computed(() =>
  * 三个视图共用同一份 slices，切视图不改数据、不重新请求。
  */
 const viewMode = ref<ContextViewMode>('area');
+const viewModeOptions: ReButtonGroupOption[] = [
+  { value: "area", label: "拼贴面积", title: "拼贴面积" },
+  { value: "dots", label: "点阵密度", title: "点阵密度" },
+  { value: "gauge", label: "水位仪表", title: "水位仪表" },
+];
 
-function setViewMode(mode: ContextViewMode) {
-  viewMode.value = mode;
+function setViewMode(mode: string) {
+  if (mode === "area" || mode === "dots" || mode === "gauge") viewMode.value = mode;
 }
 
 /**
@@ -896,6 +900,7 @@ watch(sessionIdRef, () => {
   right: 6px;
   bottom: 6px;
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   padding: 2px;
   border-radius: var(--el-radius-base, 6px);
@@ -904,29 +909,27 @@ watch(sessionIdRef, () => {
   backdrop-filter: blur(4px);
 }
 
-.cw-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.cw-mode-switch :deep(.re-button-group__option) {
   width: 22px;
   height: 22px;
+  min-width: 22px;
+  min-height: 22px;
   padding: 0;
   border: 0;
   border-radius: 4px;
-  background: transparent;
+  box-shadow: none;
   color: var(--el-text-color-secondary);
-  cursor: pointer;
-  transition: background-color var(--el-transition-duration-fast, 0.2s) ease;
 }
 
-.cw-mode-btn:hover {
+.cw-mode-switch :deep(.re-button-group__option:hover:not(.is-active)) {
   background: var(--el-fill-color-light);
   color: var(--el-text-color-regular);
 }
 
-.cw-mode-btn.is-active {
+.cw-mode-switch :deep(.re-button-group__option.is-active) {
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
+  box-shadow: none;
 }
 
 .cw-legend {

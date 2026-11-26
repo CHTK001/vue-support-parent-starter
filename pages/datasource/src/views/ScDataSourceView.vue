@@ -3362,7 +3362,7 @@ onMounted(load);
                   'is-active': current?.id === relationshipFederations[link.federationIndex]?.item.id
                     || current?.id === relationshipSources[link.sourceIndex]?.id,
                 }"
-                :d="`M 310 ${link.sourceY} C 430 ${link.sourceY}, 570 ${link.federationY}, 690 ${link.federationY}`"
+                :d="`M 320 ${link.sourceY} C 430 ${link.sourceY}, 570 ${link.federationY}, 680 ${link.federationY}`"
               />
             </svg>
 
@@ -4005,12 +4005,13 @@ onMounted(load);
                 </ReFormItem>
                 <ReFormItem label="共享给采集平台" class="is-full">
                   <ReSwitch
-                    v-model="form.sharedCollect"
+                    :model-value="form.sharedCollect ?? 0"
                     :active-value="1"
                     :inactive-value="0"
                     active-text="已注册：采集台数据源下拉只列已注册行"
                     inactive-text="未注册"
                     aria-label="共享给采集平台"
+                    @update:model-value="(value: string | number | boolean) => { form.sharedCollect = value === 1 || value === true ? 1 : 0; }"
                   />
                 </ReFormItem>
               </ReForm>
@@ -4910,6 +4911,7 @@ onMounted(load);
 .ds-relations__canvas {
   position: relative;
   min-height: 148px;
+  min-width: 640px;
   overflow: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -4921,7 +4923,7 @@ onMounted(load);
   position: absolute;
   inset: 0 auto auto 0;
   width: 100%;
-  min-width: 560px;
+  min-width: 640px;
   pointer-events: none;
   overflow: visible;
 }
@@ -4939,8 +4941,8 @@ onMounted(load);
 .ds-relation-node {
   position: absolute;
   z-index: 1;
-  width: min(42%, 320px);
-  min-width: 235px;
+  width: min(30%, 320px);
+  min-width: 200px;
 }
 .ds-relation-node--source { left: 16px; }
 .ds-relation-node__federations {
@@ -5066,6 +5068,66 @@ onMounted(load);
   font-size: inherit;
 }
 .ds-text-action:hover { text-decoration: underline; }
+
+@media (max-width: 720px) {
+  .ds-relations {
+    padding: 16px;
+  }
+  .ds-relations__head {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ds-relations__summary {
+    justify-content: flex-start;
+  }
+  .ds-relations__canvas {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+    height: auto !important;
+    padding: 36px 12px 12px;
+    overflow: visible;
+  }
+  .ds-relations__edges {
+    display: none;
+  }
+  .ds-relation-node,
+  .ds-relation-node--federation {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    min-width: 0;
+  }
+  .ds-relation-node__federations {
+    position: relative;
+    inset: auto;
+    display: contents;
+    min-width: 0;
+  }
+  .ds-relation-node__button {
+    min-height: 62px;
+  }
+  .ds-relations__axis {
+    top: 10px;
+  }
+  .ds-relations__axis--source {
+    left: 12px;
+  }
+  .ds-relations__axis--federation {
+    top: 10px;
+    right: 12px;
+  }
+  .ds-relations__empty {
+    position: static;
+    justify-content: center;
+    padding: 18px 8px 8px;
+    transform: none;
+    white-space: normal;
+    text-align: center;
+  }
+}
 
 /* 「更多」触发器：与相邻按钮同规格（32px 高、无内边距） */
 .ds-head__more {
