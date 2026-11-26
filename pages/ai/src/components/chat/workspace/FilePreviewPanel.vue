@@ -5,23 +5,25 @@
             class="shrink-0 flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
             <div class="flex items-center gap-2 min-w-0">
                 <!-- 预览/源码切换按钮（仅 md 和 html），放在左侧高频操作区 -->
-                <div v-if="canTogglePreview"
-                    class="flex items-center gap-0.5 bg-gray-100/80 dark:bg-gray-900 rounded-md p-0.5 shrink-0">
-                    <button class="preview-mode-btn" :class="{ 'is-active': renderMode === 'rendered' }" :title="t('chat.workspace.preview')"
-                        @click="renderMode = 'rendered'">
+                <ReButtonGroup
+                    v-if="canTogglePreview"
+                    class="preview-mode-btn-group shrink-0"
+                    icon-only
+                    density="compact"
+                    :aria-label="t('chat.workspace.preview') + ' / ' + t('chat.workspace.source')"
+                    :model-value="renderMode"
+                    :options="previewModeOptions"
+                    @update:model-value="setRenderMode"
+                >
+                    <template #icon="{ option }">
                         <el-icon :size="16">
-                            <Eye20Regular v-if="renderMode !== 'rendered'" />
-                            <Eye20Filled v-else />
+                            <Eye20Filled v-if="option.value === 'rendered' && renderMode === 'rendered'" />
+                            <Eye20Regular v-else-if="option.value === 'rendered'" />
+                            <Code20Filled v-else-if="renderMode === 'source'" />
+                            <Code20Regular v-else />
                         </el-icon>
-                    </button>
-                    <button class="preview-mode-btn" :class="{ 'is-active': renderMode === 'source' }" :title="t('chat.workspace.source')"
-                        @click="renderMode = 'source'">
-                        <el-icon :size="16">
-                            <Code20Regular v-if="renderMode !== 'source'" />
-                            <Code20Filled v-else />
-                        </el-icon>
-                    </button>
-                </div>
+                    </template>
+                </ReButtonGroup>
 
                 <span class="font-medium text-gray-600 dark:text-gray-400 truncate ml-2">
                     {{ tab.name }}
@@ -165,6 +167,8 @@ import { usePreviewMarkdown, buildMarkdownSrcDoc } from '@/composables/useMarkdo
 import { buildHtmlPreviewSrcDoc, buildHtmlPreviewSrcDocWithAssets } from '@/utils/htmlPreviewSrcDoc'
 import { useTheme } from '@/composables/useTheme'
 import { useHighlight } from '@/composables/useHighlight'
+import ReButtonGroup from '@repo/ui/re-button-group'
+import type { ReButtonGroupOption } from '@repo/ui/re-button-group'
 import ContextMenu, { type ContextMenuItem } from '@/components/ui/ContextMenu.vue'
 import type { UnifiedTab } from '@/composables/usePreviewTabCache'
 
@@ -204,6 +208,10 @@ const emit = defineEmits<{
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined
 const { t } = useI18n()
+const previewModeOptions = computed<ReButtonGroupOption[]>(() => [
+    { value: 'rendered', label: t('chat.workspace.preview'), title: t('chat.workspace.preview') },
+    { value: 'source', label: t('chat.workspace.source'), title: t('chat.workspace.source') },
+])
 
 // ── 预览状态 ──
 
@@ -261,6 +269,9 @@ watch(() => props.workspacePath, (val) => {
 const globalDefaultMode = useStorage<'rendered' | 'source'>('filePreviewMode', 'rendered')
 const renderMode = ref<'rendered' | 'source'>(globalDefaultMode.value)
 watch(renderMode, (mode) => { globalDefaultMode.value = mode })
+function setRenderMode(mode: string): void {
+    if (mode === 'rendered' || mode === 'source') renderMode.value = mode
+}
 
 // Markdown iframe ref
 const markdownIframeRef = ref<HTMLIFrameElement | null>(null)
@@ -1036,14 +1047,23 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
 }
 
 /* 预览/源码模式切换按钮 */
-.preview-mode-btn {
+.preview-mode-btn-group.re-button-group {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    gap: 2px;
+    padding: 2px;
+    /* 原值 4px → xs 档 */
+    border-radius: var(--el-radius-xs, 4px);
+    background: var(--el-fill-color-light);
+}
+
+.preview-mode-btn-group :deep(.re-button-group__option) {
     width: 24px;
     height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
     border: none;
-    /* 原值 4px → xs 档 */
     border-radius: var(--el-radius-xs, 4px);
     cursor: pointer;
     background: transparent;
@@ -1056,16 +1076,17 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
 }
 
 /* 键盘焦点环：24px 的小图标按钮上默认 outline 太弱 */
-.preview-mode-btn:focus-visible,
+.preview-mode-btn-group :deep(.re-button-group__option:focus-visible),
 .preview-close-btn:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
 
-.preview-mode-btn:hover {
+.preview-mode-btn-group :deep(.re-button-group__option:hover:not(:disabled):not(.is-active)) {
     background: var(--el-fill-color-light);
 }
 
-.preview-mode-btn.is-active {
+.preview-mode-btn-group :deep(.re-button-group__option.is-active) {
+    border-color: transparent;
     /* 原值 var(--color-text) → 主文字色令牌 */
     color: var(--el-text-color-primary);
     /* 原值 var(--color-bg) → 页面底色令牌（分段控件的「选中」需要比槽底更亮） */
@@ -1101,7 +1122,7 @@ watch(() => props.contentVersion, (newVer, oldVer) => {
 /* 尊重系统「减少动态效果」偏好。
    「源码」选中态靠底色 + 极浅投影表达，关掉过渡后仍然可辨。 */
 @media (prefers-reduced-motion: reduce) {
-    .preview-mode-btn,
+    .preview-mode-btn-group :deep(.re-button-group__option),
     .preview-close-btn {
         transition: none;
     }

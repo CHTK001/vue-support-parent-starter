@@ -22,6 +22,8 @@ import MonitorCardBoard from "./cards/MonitorCardBoard.vue";
 import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
 import ReStatsCard from "@repo/ui/re-stats-card";
 import type { ReStatsCardItem } from "@repo/ui/re-stats-card";
+import ReButtonGroup from "@repo/ui/re-button-group";
+import type { ReButtonGroupOption } from "@repo/ui/re-button-group";
 import ReTable from "@repo/ui/re-table";
 import ReTime, { formatDuration } from "@repo/ui/re-time";
 import { getServerInfo, getRestfulApiStats } from "../../api/systemApi";
@@ -259,6 +261,17 @@ const displayNetIfcs = computed<NetworkInterfaceInfo[]>(() => {
 /* ============ RESTful 实时统计（方案 A） ============ */
 type RestfulMode = "count" | "qps" | "top" | "ip";
 const restfulMode = ref<RestfulMode>("count");
+const restfulModeOptions: ReButtonGroupOption[] = [
+  { value: "count", label: "常规请求" },
+  { value: "qps", label: "QPS" },
+  { value: "top", label: "Top" },
+  { value: "ip", label: "IP" },
+];
+function setRestfulMode(mode: string): void {
+  if (mode === "count" || mode === "qps" || mode === "top" || mode === "ip") {
+    restfulMode.value = mode;
+  }
+}
 const restfulStats = ref<RestfulApiStats>({});
 const restfulTrendLabels = ref<string[]>([]);
 const restfulCountTrend = ref<number[]>([]);
@@ -917,12 +930,14 @@ function coreRowOpt(index: number): Opt {
         >
           <div class="srv-card__head">
             <h3 class="srv-card__title">RESTful 趋势</h3>
-            <div class="srv-seg srv-seg--pill">
-              <button class="srv-seg__btn" :class="{ 'is-active': restfulMode === 'count' }" @click="restfulMode = 'count'">常规请求</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': restfulMode === 'qps' }" @click="restfulMode = 'qps'">QPS</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': restfulMode === 'top' }" @click="restfulMode = 'top'">Top</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': restfulMode === 'ip' }" @click="restfulMode = 'ip'">IP</button>
-            </div>
+            <ReButtonGroup
+              class="srv-restful-mode"
+              density="compact"
+              aria-label="RESTful 趋势指标"
+              :options="restfulModeOptions"
+              :model-value="restfulMode"
+              @update:model-value="setRestfulMode"
+            />
           </div>
           <div class="srv-restful-panel__body">
             <div class="srv-restful-kpis">
@@ -2432,6 +2447,27 @@ function coreRowOpt(index: number): Opt {
 }
 .srv-seg--pill .srv-seg__btn { border-radius: 999px; }
 .srv-seg__btn.is-active {
+  background: var(--el-color-primary);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.srv-restful-mode.re-button-group {
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--el-fill-color);
+}
+.srv-restful-mode :deep(.re-button-group__option) {
+  min-height: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  box-shadow: none;
+  transition: all 0.15s ease;
+}
+.srv-restful-mode :deep(.re-button-group__option.is-active) {
+  border-color: transparent;
   background: var(--el-color-primary);
   color: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);

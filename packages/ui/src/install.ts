@@ -99,6 +99,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReStationMessage: () => import("./components/ReStationMessage"),
   ReTab: () => import("./components/ReTab"),
   ReTabs: () => import("./components/ReTabs"),
+  ReTags: () => import("./components/ReTags"),
   ReSwitch: () => import("./components/ReSwitch"),
   ReCron: () => import("./components/ReCron"),
   ReEmpty: () => import("./components/ReEmpty"),

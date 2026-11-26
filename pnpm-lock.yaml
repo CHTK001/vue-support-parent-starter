@@ -1415,6 +1415,9 @@ importers:
       '@repo/assets':
         specifier: workspace:*
         version: link:../../packages/assets
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@repo/core':
         specifier: workspace:*
         version: link:../../packages/core

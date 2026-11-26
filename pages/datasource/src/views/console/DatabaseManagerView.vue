@@ -1681,14 +1681,14 @@
           />
         </div>
         <div class="dbm-blob-tabs">
-          <button
-            v-for="m in blobModes"
-            :key="m"
-            type="button"
-            class="dbm-blob-tab"
-            :class="{ active: blobMode === m }"
-            @click="blobMode = m"
-          >{{ BLOB_MODE_LABELS[m] }}</button>
+          <ReButtonGroup
+            class="dbm-blob-mode"
+            density="compact"
+            aria-label="二进制内容查看方式"
+            :options="blobModeOptions"
+            :model-value="blobMode"
+            @update:model-value="setBlobMode"
+          />
           <span class="dbm-spacer" />
           <label class="dbm-switch">
             <ReSwitch v-model="blobEditing" aria-label="编辑二进制内容" />
@@ -2356,6 +2356,8 @@ import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } 
 import { ElCheckbox, ElCheckboxGroup } from "element-plus";
 import { CopyDocument } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
+import type { ReButtonGroupOption } from "@repo/ui/re-button-group";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReEmpty from "@repo/ui/re-empty";
@@ -5311,6 +5313,15 @@ const blobModes = computed(() => {
   }
   return modes;
 });
+const blobModeOptions = computed<ReButtonGroupOption[]>(() =>
+  blobModes.value.map((mode) => ({ value: mode, label: BLOB_MODE_LABELS[mode] })),
+);
+
+function setBlobMode(mode: string): void {
+  if (blobModes.value.some((availableMode) => availableMode === mode)) {
+    blobMode.value = mode as "text" | "hex" | "image";
+  }
+}
 
 const blobTitle = computed(() => `内容查看器 · ${blobColumn.value}`);
 const blobMeta = computed(() => {
@@ -11769,7 +11780,13 @@ onBeforeUnmount(() => {
 .dbm-blob-head { display: flex; align-items: center; gap: 8px; }
 .dbm-blob-meta { font-size: 12px; color: var(--el-text-color-secondary); }
 .dbm-blob-tabs { display: flex; align-items: center; gap: 6px; }
-.dbm-blob-tab {
+.dbm-blob-mode.re-button-group {
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+}
+.dbm-blob-mode :deep(.re-button-group__option) {
+  min-height: 0;
   padding: 3px 10px;
   font-size: 12px;
   line-height: 1.6;
@@ -11777,12 +11794,13 @@ onBeforeUnmount(() => {
   background: var(--el-fill-color-light);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-sm, 6px);
-  cursor: pointer;
+  box-shadow: none;
 }
-.dbm-blob-tab.active {
+.dbm-blob-mode :deep(.re-button-group__option.is-active) {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary);
   background: var(--el-color-primary-light-9, var(--el-fill-color-light));
+  box-shadow: none;
 }
 .dbm-blob-text {
   font-family: var(--el-font-family-mono, monospace);

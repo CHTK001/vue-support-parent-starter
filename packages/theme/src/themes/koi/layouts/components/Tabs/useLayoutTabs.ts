@@ -14,8 +14,8 @@ import { isRouteKeepAlive, resolveKeepAliveName } from "./keepAliveName";
 import { log } from "@repo/utils";
 
 /**
- * 布局标签栏共用逻辑（手写标签 + KoiScrollNav 横向滚动）
- * 风格由主题配置 globalStore.tabsStyle 控制（card | google | plain）
+ * 布局标签栏共用逻辑（普通标签 + ReTags IDEA 标签）。
+ * 风格由主题配置 globalStore.tabsStyle 控制（card | google | plain | editor）。
  */
 export type LayoutTabsRefs = {
   tabMenuRef: Ref<InstanceType<typeof ReTabMenu> | null>;
@@ -145,7 +145,9 @@ export function useLayoutTabs(
     }
     sortableInstance?.destroy();
     sortableInstance = Sortable.create(el, {
-      draggable: ".layout-tabs-bar__item",
+      draggable: ".layout-tabs-bar__item, .re-tabs__tab",
+      filter: ".re-tabs__close, .re-tabs__popout",
+      preventOnFilter: false,
       animation: 300,
       onEnd({ newIndex, oldIndex }) {
         if (newIndex == null || oldIndex == null || newIndex === oldIndex) return;
@@ -220,6 +222,7 @@ export function useLayoutTabs(
     removeTab,
     handleTabClick,
     handleTabsMenuParent,
-    handleTabsMenuChildren
+    handleTabsMenuChildren,
+    tabsDrop,
   };
 }

@@ -2,14 +2,13 @@
 /**
  * 服务管理 —— 协议服务器节点（Server 接口 + ServerFilter 插件）
  *
- * <p>版式：<b>左服务列表 / 右 Tab 工作区</b> 双栏（没有常驻第三栏）。</p>
+ * <p>版式：<b>服务目录工作台</b>。左侧状态/协议导航，右侧完整服务清单；详情与配置按需在抽屉中打开。</p>
  * <ul>
- *   <li><b>左栏</b>：服务索引。ReTable 后端分页（{@code GET /server/page}，
- *       滚动触底追加、无底部页码条），单行自定义列承载状态点 / 名称 / 协议·端口 / 过滤器数；右键弹出该服务的动作菜单。</li>
+ *   <li><b>左栏</b>：状态计数与协议筛选。</li>
+ *   <li><b>主区</b>：ReTable 后端分页（{@code GET /server/page}，滚动触底追加），展示服务、状态、协议、地址、过滤器与操作；右键仍弹出原动作菜单。</li>
  *   <li><b>右键「配置 ▸」二级菜单</b>：列出<b>该服务实际挂载</b>的 ServerFilter
  *       （来自行数据 {@code filters[]}），点一个就在右侧开一个该过滤器的配置 Tab。</li>
- *   <li><b>右栏</b>：ReTabs 多标签工作区。固定一个「概览」Tab（{@link ScServerDetailDrawer}
- *       的 detail 视图），其余是按需打开的「过滤器配置」Tab（embedded 的 filter 视图）。</li>
+ *   <li><b>按需详情抽屉</b>：ReTabs 多标签工作区，复用详情与过滤器配置视图。</li>
  * </ul>
  *
  * <p><b>每个 ServerFilter 的 UI 不是换色</b>：{@link ScFilterConfigPanel} 按
@@ -21,7 +20,7 @@
  * <p><b>真实链路保持不变</b>：取数与启停删改仍只走 {@link useServiceNodes} 门面；
  * 详情 / 配置的所有动作（启停重启、插件热启停、参数热更新、移除插件、复制地址、
  * 深度查看）仍由 {@link ScServerDetailDrawer} 的 embedded 模式承担，本页面只做
- * 「索引 → 页签」的编排，不重造动作层。保留 `/server/page`、`/server/summary`、
+ * 「目录 → 详情」的编排，不重造动作层。保留 `/server/page`、`/server/summary`、
  * 4 张统计卡、全局 POST SSE 状态推送与降级提示、P2P 房间深链、操作日志。</p>
  *
  * @author CH
@@ -54,10 +53,13 @@ import { useServiceNodes } from './service/useServiceNodes';
 const vm = useServiceNodes();
 const route = useRoute();
 
-/* ==================== 左栏：服务列表（ReTable 后端滚动分页） ==================== */
+/* ==================== 服务目录（ReTable 后端滚动分页） ==================== */
 
 /** ReTable 实例：动作后重取当前批（滚动模式下 reload 会重置回第 1 批） */
-const tableRef = ref<{ reload?: () => Promise<unknown> } | null>(null);
+const tableRef = ref<{
+  reload?: () => Promise<unknown>;
+  openRowMenu?: (row: Record<string, unknown>, event?: MouseEvent) => void;
+} | null>(null);
 
 /** 搜索框生效值：输入 320ms 后才进查询条件，避免每敲一个字打一次请求 */
 const appliedKeyword = ref('');
@@ -89,15 +91,15 @@ const sortOptions = [
   { label: '排序：状态', value: 'status' },
 ];
 
-/**
- * 左栏单行：一个自定义列吃掉整宽，表头隐藏。
- *
- * <p>用 ReTable 而非手写列表，是为了继续吃它成熟的后端分页（滚动触底追加）/ SSE 状态推送 /
- * 右键菜单定位能力；单列 + {@code showHeader:false} + {@code compact} 让它在窄左栏里看起来
- * 就是一行行服务卡，不带表格感。</p>
- */
+/** 清单列由真实节点视图字段组成；分页与筛选仍交给后端 ReTable loader。 */
 const columns = computed<ReTableColumn[]>(() => [
-  { prop: 'svc', label: '服务', slot: 'svc', showOverflowTooltip: false },
+  { prop: 'name', label: '服务', slot: 'service', minWidth: 190, showOverflowTooltip: false },
+  { prop: 'status', label: '状态', slot: 'status', width: 112, showOverflowTooltip: false },
+  { prop: 'protocol', label: '协议', slot: 'protocol', minWidth: 132, showOverflowTooltip: false },
+  { prop: 'listen', label: '监听地址', slot: 'listen', minWidth: 138, showOverflowTooltip: false },
+  { prop: 'endpoint', label: '访问 / 后端地址', slot: 'endpoint', minWidth: 170, showOverflowTooltip: false },
+  { prop: 'filters', label: '过滤器', slot: 'filters', width: 92, align: 'center', showOverflowTooltip: false },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 104, align: 'center', showOverflowTooltip: false },
 ]);
 
 /** 行还原成节点视图 */
@@ -149,17 +151,18 @@ function isFrpNode(node: ServerNodeView): boolean {
   return String(node.protocol || '').trim().toLowerCase() === 'frp';
 }
 
-/** 当前在左栏高亮（= 右栏概览对应的服务） */
+/** 当前在清单高亮（= 详情抽屉对应的服务） */
 const selectedId = ref<number | null>(null);
 
-/** 左键点行：切到 / 打开该服务的概览 Tab */
+/** 点行或详情按钮：切到 / 打开该服务的概览 Tab */
 function onRowClick(row: Record<string, unknown>): void {
   const node = rowOf(row);
   selectedId.value = node.id;
   openOverview(node);
+  detailVisible.value = true;
 }
 
-/* ==================== 右栏：ReTabs 工作区 ==================== */
+/* ==================== 按需详情抽屉：ReTabs 工作区 ==================== */
 
 /** 页签业务类型（比 ReTabsItem 多带服务 / 过滤器上下文） */
 type TabKind = 'overview' | 'filter';
@@ -184,6 +187,7 @@ function filterTabName(nodeId: number, index: number): string {
 
 const openTabs = ref<ServiceTab[]>([]);
 const activeTab = ref('');
+const detailVisible = ref(false);
 
 /**
  * 配置页签体重挂载计数（页签体 :key 的 epoch）。
@@ -261,6 +265,8 @@ function openOverview(node: ServerNodeView): void {
  * @param filter 过滤器描述（来自 /server/page 行数据）
  */
 function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilterDescriptor): void {
+  selectedId.value = node.id;
+  detailVisible.value = true;
   const name = filterTabName(node.id, index);
   // 每次点「配置 ▸」都换一次页签体 key：已开的页签可能已停在详情视图（如刚点过「返回详情」），
   // 重挂载让页签体重新按 initial-view='filter' 落到配置视图，并顺带刷新一次节点数据。
@@ -288,6 +294,7 @@ function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilter
     } as ServiceTab,
   ];
   activeTab.value = name;
+  detailVisible.value = true;
 }
 
 /** 关闭单个页签（概览不可关） */
@@ -298,6 +305,7 @@ function closeTab(name: string): void {
   openTabs.value = rest;
   if (activeTab.value === name) {
     activeTab.value = rest[Math.max(0, idx - 1)]?.name ?? '';
+    if (!activeTab.value) detailVisible.value = false;
   }
 }
 
@@ -305,6 +313,7 @@ function closeTab(name: string): void {
 function closeAllTabs(): void {
   openTabs.value = openTabs.value.filter(t => t.kind === 'overview');
   activeTab.value = openTabs.value[0]?.name ?? '';
+  if (!activeTab.value) detailVisible.value = false;
 }
 
 /** 页签右键菜单 */
@@ -329,9 +338,10 @@ function dropTabsOf(nodeId: number): void {
   if (rest.length === openTabs.value.length) return;
   openTabs.value = rest;
   if (!rest.some(t => t.name === activeTab.value)) activeTab.value = rest[rest.length - 1]?.name ?? '';
+  if (!rest.length) detailVisible.value = false;
 }
 
-/* ==================== 左栏右键菜单（含「配置 ▸」二级菜单） ==================== */
+/* ==================== 服务操作菜单（含「配置 ▸」二级菜单） ==================== */
 
 /** 主操作：运行中的能停，异常的给重启，其余能启 */
 type PrimaryAction = 'start' | 'stop' | 'restart';
@@ -515,13 +525,20 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
 
 /* ==================== 展示口径 ==================== */
 
-const runningPct = computed(() => {
-  const total = vm.summary.total;
-  return total ? Math.round((vm.summary.running / total) * 100) : 0;
-});
 const protocolKinds = computed(() => vm.protocolOptions.length);
+const detailDrawerTitle = computed(() => {
+  const tab = openTabs.value.find(item => item.name === activeTab.value);
+  if (!tab) return '服务详情';
+  return tab.kind === 'filter'
+    ? `${tab.nodeName} · ${tab.filterName || '过滤器配置'}`
+    : `${tab.nodeName} · 服务详情`;
+});
 
-/** 状态筛选胶囊（左栏顶部，全量口径来自 /server/summary） */
+function openRowMenu(row: Record<string, unknown>, event: MouseEvent): void {
+  tableRef.value?.openRowMenu?.(row, event);
+}
+
+/** 状态筛选（全量口径来自 /server/summary） */
 const statusFilters = computed(() => [
   { value: '' as const, label: '全部', count: vm.statusCounts.all, tone: 'is-all' },
   { value: 'RUNNING' as const, label: '运行', count: vm.statusCounts.running, tone: 'is-run' },
@@ -597,68 +614,82 @@ function tabCtx(name: string): ServiceTab | undefined {
       class="svm-notice"
     />
 
-    <!-- ============ 第一行：四张统计卡（全量口径，来自 /server/summary） ============ -->
-    <section class="svm-stats">
-      <article class="svm-stat">
-        <i class="svm-stat__accent is-all" aria-hidden="true" />
-        <header><span>服务总数</span><b>{{ vm.summary.total }}</b></header>
-        <p>{{ protocolKinds }} 种协议</p>
-      </article>
-      <article class="svm-stat">
-        <i class="svm-stat__accent is-run" aria-hidden="true" />
-        <header><span>运行中</span><b>{{ vm.summary.running }}</b></header>
-        <p>运行占比 {{ runningPct }}%</p>
-      </article>
-      <article class="svm-stat">
-        <i class="svm-stat__accent is-err" aria-hidden="true" />
-        <header><span>异常</span><b>{{ vm.summary.error }}</b></header>
-        <p>{{ vm.summary.error ? '需要重启排障' : '当前无异常' }}</p>
-      </article>
-      <article class="svm-stat">
-        <i class="svm-stat__accent is-stop" aria-hidden="true" />
-        <header><span>已停止</span><b>{{ vm.summary.stopped }}</b></header>
-        <p>{{ vm.summary.plugins }} 个过滤器可用</p>
-      </article>
-    </section>
-
-    <!-- ============ 主体：左服务列表 / 右 Tab 工作区 ============ -->
-    <div class="svm-body">
-      <!-- 左栏：服务索引 -->
-      <aside class="svm-rail">
-        <div class="svm-rail__head">
-          <span class="svm-rail__title">服务 <em>{{ vm.summary.total }}</em></span>
-          <ReButton layout="square" type="primary" icon="Plus" tip="新建服务" @click="vm.openCreate()" />
-          <ReButton layout="square" icon="Refresh" tip="刷新" :loading="vm.loading" @click="reloadAll" />
-        </div>
-
-        <!-- 工具条：搜索 + 下拉（单行，先压搜索框） -->
-        <div class="svm-tools">
-          <div class="svm-search">
-            <ReInput v-model="vm.keyword" placeholder="名称 / 端口 / 后端 / 报错" clearable />
-          </div>
-          <ReSelect v-model="vm.protocol" class="svm-pick" placeholder="全部协议" :data="vm.protocolOptions" clearable />
-          <ReSelect v-model="vm.sort" class="svm-pick svm-pick--sort" :data="sortOptions" />
+    <!-- ============ 目录工作台：左侧导航筛选 / 右侧完整服务清单 ============ -->
+    <div class="svm-directory">
+      <aside class="svm-facets" aria-label="服务筛选">
+        <header class="svm-facets__head">
+          <span>筛选</span>
           <ReButton v-if="vm.filtered" layout="square" icon="RefreshLeft" tip="清空筛选" @click="vm.resetFilters()" />
-        </div>
+        </header>
 
-        <!-- 状态筛选胶囊 -->
-        <div class="svm-filters">
+        <section class="svm-facet-group" aria-label="运行状态">
+          <h2 class="svm-facet-title">运行状态</h2>
           <button
             v-for="item in statusFilters"
             :key="item.value || 'all'"
             type="button"
-            class="svm-filter"
+            class="svm-facet-option"
             :class="{ on: vm.status === item.value }"
+            :aria-pressed="vm.status === item.value"
             @click="vm.status = item.value"
           >
             <i class="svm-kpi__dot" :class="item.tone" aria-hidden="true" />
-            <span>{{ item.label }}</span>
+            <span>{{ item.label === '全部' ? '全部服务' : item.label === '运行' ? '运行中' : item.label === '停止' ? '已停止' : item.label }}</span>
             <b>{{ item.count }}</b>
           </button>
-        </div>
+        </section>
 
-        <!-- 服务列表：ReTable 后端滚动分页（触底追加、无底部页码条） + 右键动态菜单（含「配置 ▸」二级菜单） -->
-        <div class="svm-list">
+        <section class="svm-facet-group svm-protocol-group" aria-label="协议">
+          <h2 class="svm-facet-title">协议 <span>{{ protocolKinds }}</span></h2>
+          <div class="svm-protocol-list">
+            <button
+              type="button"
+              class="svm-facet-option"
+              :class="{ on: !vm.protocol }"
+              :aria-pressed="!vm.protocol"
+              @click="vm.protocol = ''"
+            >
+              <span class="svm-protocol-mark" aria-hidden="true">···</span>
+              <span>全部协议</span>
+            </button>
+            <button
+              v-for="item in vm.protocolOptions"
+              :key="item.value"
+              type="button"
+              class="svm-facet-option"
+              :class="{ on: vm.protocol === item.value }"
+              :aria-pressed="vm.protocol === item.value"
+              :title="item.label"
+              @click="vm.protocol = item.value"
+            >
+              <span class="svm-protocol-mark" aria-hidden="true">{{ item.value.slice(0, 1).toUpperCase() }}</span>
+              <span>{{ item.label }}</span>
+            </button>
+            <p v-if="!vm.protocolOptions.length" class="svm-protocol-empty">协议目录暂无可选项</p>
+          </div>
+        </section>
+
+        <footer class="svm-facets__foot">数据与筛选项来自服务端</footer>
+      </aside>
+
+      <main class="svm-listing">
+        <header class="svm-listing__head">
+          <div class="svm-listing__title">
+            <h1>服务清单</h1>
+            <span class="svm-total">{{ vm.summary.total }}</span>
+            <span class="svm-listing__meta">{{ protocolKinds }} 种协议 · {{ vm.summary.plugins }} 个过滤器</span>
+          </div>
+          <div class="svm-listing__tools">
+            <div class="svm-listing__search">
+              <ReInput v-model="vm.keyword" placeholder="搜索名称、端口、后端或报错" clearable />
+            </div>
+            <ReSelect v-model="vm.sort" class="svm-sort" :data="sortOptions" />
+            <ReButton layout="square" icon="Refresh" tip="刷新服务" :loading="vm.loading" @click="reloadAll" />
+            <ReButton show-text type="primary" icon="Plus" @click="vm.openCreate()">新建服务</ReButton>
+          </div>
+        </header>
+
+        <div class="svm-table-wrap">
           <ReTable
             ref="tableRef"
             :loader="vm.loadPage"
@@ -667,50 +698,61 @@ function tabCtx(name: string): ServiceTab | undefined {
             :context-menu="buildContextMenu"
             :settings="{ highlightCurrentRow: true, compact: true }"
             :config="{ toolbar: { enable: false }, search: false, pagination: { pageSize: 20, mode: 'scroll', modePersist: false } }"
-            :layout-table="{ showHeader: false, fill: true }"
+            :layout-table="{ showHeader: true, fill: true, minHeight: 0 }"
             row-key="id"
             empty-text="没有命中条件的服务"
             :border="false"
-            table-id="service-manage"
+            table-id="service-manage-directory"
             @row-click="onRowClick"
             @context-menu-select="onContextMenuSelect"
           >
-            <template #col-svc="{ row }">
-              <div class="svc-row" :class="{ 'is-sel': selectedId === rowOf(row).id }">
+            <template #col-service="{ row }">
+              <div class="directory-service" :class="{ 'is-selected': selectedId === rowOf(row).id }">
                 <i class="svm-kpi__dot" :class="statusDotClass(rowOf(row))" aria-hidden="true" />
-                <div class="svc-row__main">
-                  <div class="svc-row__line">
-                    <b class="svc-row__name" :title="rowOf(row).name">{{ rowOf(row).name }}</b>
-                    <span class="svc-row__fc" :title="`${rowOf(row).filters?.length ?? 0} 个过滤器`">
-                      {{ rowOf(row).filters?.length ?? 0 }}
-                    </span>
-                  </div>
-                  <div class="svc-row__sub">
-                    <span>{{ rowOf(row).protocolDesc || rowOf(row).protocol }}</span>
-                    <i>·</i>
-                    <span class="svm-mono">{{ listenText(rowOf(row)) }}</span>
-                  </div>
-                  <div class="svc-row__ep svm-mono" :title="endpointText(rowOf(row))">
-                    {{ endpointText(rowOf(row)) }}
-                  </div>
-                  <div
+                <div class="directory-service__text">
+                  <b :title="rowOf(row).name">{{ rowOf(row).name }}</b>
+                  <span
                     v-if="errorBrief(rowOf(row))"
-                    class="svc-row__err"
+                    class="directory-service__error"
                     :title="rowOf(row).error || errorBrief(rowOf(row))"
                   >
                     {{ errorBrief(rowOf(row)) }}
-                  </div>
+                  </span>
                 </div>
               </div>
             </template>
+            <template #col-status="{ row }">
+              <span class="directory-status" :class="`is-${deriveStatusMeta(rowOf(row)).tone}`">
+                <i class="svm-kpi__dot" :class="statusDotClass(rowOf(row))" aria-hidden="true" />
+                {{ deriveStatusMeta(rowOf(row)).text }}
+              </span>
+            </template>
+            <template #col-protocol="{ row }">
+              <span class="directory-protocol" :title="rowOf(row).protocol">
+                {{ rowOf(row).protocolDesc || rowOf(row).protocol || '—' }}
+              </span>
+            </template>
+            <template #col-listen="{ row }">
+              <span class="svm-mono directory-address" :title="listenText(rowOf(row))">{{ listenText(rowOf(row)) }}</span>
+            </template>
+            <template #col-endpoint="{ row }">
+              <span class="svm-mono directory-address" :title="endpointText(rowOf(row))">{{ endpointText(rowOf(row)) }}</span>
+            </template>
+            <template #col-filters="{ row }">
+              <span class="directory-filter-count">{{ rowOf(row).filters?.length ?? 0 }}</span>
+            </template>
+            <template #col-actions="{ row }">
+              <div class="directory-actions">
+                <ReButton layout="square" icon="View" tip="打开服务详情" @click.stop="onRowClick(row)" />
+                <ReButton layout="square" icon="MoreFilled" tip="更多操作" @click.stop="openRowMenu(row, $event)" />
+              </div>
+            </template>
 
-            <!-- 空态二分：仓库还没有服务 → 新建 CTA；有筛选条件但没命中 → 清空筛选 CTA -->
             <template #empty>
               <div class="svm-empty">
                 <ReEmpty
                   layout="modern"
-                  style="padding: 18px 8px"
-                  :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有命中条件的服务'"
+                  :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'"
                 >
                   <ReButton
                     v-if="vm.summary.total === 0"
@@ -727,14 +769,12 @@ function tabCtx(name: string): ServiceTab | undefined {
             </template>
           </ReTable>
         </div>
+      </main>
+    </div>
 
-        <div class="svm-rail__foot">
-          <span class="kbd">右键</span> 服务 → <b>配置 ▸</b> 打开过滤器配置 Tab
-        </div>
-      </aside>
-
-      <!-- 右栏：ReTabs 多标签工作区 -->
-      <section class="svm-work">
+    <!-- 详情与配置按需打开；保留多服务概览、过滤器配置页签和原操作上下文 -->
+    <ReDrawer v-model="detailVisible" :title="detailDrawerTitle" :size="900" close-only :footer-hidden="true">
+      <div class="svm-drawer-work">
         <ReTabs
           v-model="activeTab"
           :tabs="openTabs"
@@ -742,13 +782,12 @@ function tabCtx(name: string): ServiceTab | undefined {
           show-close-all
           size="small"
           :context-menu="tabContextMenu"
-          empty-text="左键点服务看概览；右键「配置 ▸」打开某个 ServerFilter 的配置界面"
+          empty-text="选择服务后查看详情；也可在服务行右键打开过滤器配置"
           @close="closeTab"
           @close-all="closeAllTabs"
           @context-command="onTabCommand"
         >
           <template #default="{ tab }">
-            <!-- 每个页签按 name 回查业务字段（ReTabsItem 不带这些上下文） -->
             <div class="svm-panel">
               <ScServerDetailDrawer
                 v-if="tab.name"
@@ -764,8 +803,8 @@ function tabCtx(name: string): ServiceTab | undefined {
             </div>
           </template>
         </ReTabs>
-      </section>
-    </div>
+      </div>
+    </ReDrawer>
 
     <!-- 新增 / 编辑 / 克隆：表单抽屉 -->
     <ScServerFormDrawer

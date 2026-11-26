@@ -14,6 +14,7 @@
     "@element-plus/icons-vue": "catalog:",
     "@repo/app": "workspace:*",
     "@repo/assets": "workspace:*",
+    "@repo/config": "workspace:*",
     "@repo/core": "workspace:*",
     "@repo/pinia": "workspace:*",
     "@repo/ui": "workspace:*",

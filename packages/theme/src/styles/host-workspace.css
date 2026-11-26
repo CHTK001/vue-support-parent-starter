@@ -4,8 +4,7 @@
   font-size: var(--font-size-body);
 }
 .as--assets .as-body { border-radius: var(--radius-lg); }
-.as--assets .as-work > .re-tabs > .re-tabs__bar { padding-inline: var(--space-3); background: var(--bg-elevated); border-color: var(--border-default); }
-.as--assets .as-work .re-tabs__tab { border-radius: var(--radius-sm); font-size: var(--font-size-small); }
+.as--assets .as-work > .re-tags > .re-tabs__bar { background: var(--bg-elevated); border-color: var(--border-default); }
 .as--assets .as-work__bottom { min-height: var(--control-height-md); background: var(--bg-container); }
 .as--assets .tab-loader :is(.profile.is-embedded, .hd.is-embedded, .we, .wb, .op-page, .ha, .sched, .ap, .lg, .sw, .tu, .dk) {
   color: var(--text-primary);

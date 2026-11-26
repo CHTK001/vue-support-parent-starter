@@ -7,7 +7,29 @@
     @contextmenu.prevent="handleTabsMenuParent($event)"
     @wheel.capture="handleWheel"
   >
+    <ReTags
+      v-if="tabsStyle === 'editor'"
+      ref="ideaTagsRef"
+      class="layout-tabs-bar__tags"
+      :model-value="activeTab"
+      :tabs="ideaTabs"
+      :min-tab-width="settings.minWidth.value"
+      :aria-label="t('tabs.listLabel')"
+      layout="idea"
+      header-only
+      @update:model-value="handleTabClick"
+      @close="removeTab"
+      @tab-contextmenu="onIdeaTabMenu"
+    >
+      <template #tab="{ tab }">
+        <ReIcon v-if="tab.icon" :name="tab.icon" size="16" />
+        <span class="layout-tabs-bar__title">{{ tab.label }}</span>
+        <ReIcon v-if="!tab.closable" name="koi-affixed" width="16" height="16" />
+        <span v-if="sleep.isSleeping(tab.name)" class="layout-tabs-bar__sleep-dot" :aria-label="t('tabs.sleeping')" role="img" />
+      </template>
+    </ReTags>
     <ReScrollNav
+      v-else
       ref="scrollNavRef"
       class="layout-tabs-bar__scroll"
       height="42px"
@@ -104,6 +126,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { storeToRefs } from "pinia";
 import ReTabMenu from "@repo/theme/koi/layouts/components/Tabs/components/ReTabMenu.vue";
 import type { ReScrollNavExpose } from "@repo/ui/re-scroll-nav";
+import ReTags from "@repo/ui/re-tags";
+import type { ReTagsExpose, ReTagsItem } from "@repo/ui/re-tags";
 import { useLayoutTabs } from "@repo/theme/koi/layouts/components/Tabs/useLayoutTabs.ts";
 import { useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings.ts";
 import { useTabsSleep, TABS_SLEEP_KEY } from "@repo/theme/koi/layouts/components/Tabs/useTabsSleep.ts";
@@ -136,9 +160,13 @@ const tabsScrollGap = computed(() => {
 const rootRef = ref<HTMLElement | null>(null);
 const tabMenuRef = ref<InstanceType<typeof ReTabMenu> | null>(null);
 const scrollNavRef = ref<ReScrollNavExpose | null>(null);
+const ideaTagsRef = ref<ReTagsExpose | null>(null);
+const navigationRef = computed(() => tabsStyle.value === "editor" ? ideaTagsRef.value : scrollNavRef.value);
 
 const getTrackEl = () =>
-  rootRef.value?.querySelector(".koi-scroll-nav__track") as HTMLElement | null;
+  tabsStyle.value === "editor"
+    ? ideaTagsRef.value?.getNavElement() ?? null
+    : rootRef.value?.querySelector(".koi-scroll-nav__track") as HTMLElement | null;
 
 const {
   t,
@@ -150,8 +178,20 @@ const {
   removeTab,
   handleTabClick,
   handleTabsMenuParent,
-  handleTabsMenuChildren
-} = useLayoutTabs(getTrackEl, { tabMenuRef, scrollNavRef });
+  handleTabsMenuChildren,
+  tabsDrop,
+} = useLayoutTabs(getTrackEl, { tabMenuRef, scrollNavRef: navigationRef });
+
+watch(tabsStyle, async () => {
+  await nextTick();
+  tabsDrop();
+});
+
+function onIdeaTabMenu(tab: ReTagsItem, event: MouseEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  handleTabsMenuChildren(tab.name, event);
+}
 
 // 自动休眠：未激活页签延迟释放组件内存（固定页签与 exclude 命中除外）
 const sleep = useTabsSleep({
@@ -200,6 +240,14 @@ function getTabTitle(path: string): string {
   }
   return parts.filter(Boolean).join(" · ");
 }
+
+const ideaTabs = computed<ReTagsItem[]>(() => (tabList.value ?? []).map(item => ({
+  name: item.path,
+  label: getMenuLanguage(item.title),
+  title: getTabTitle(item.path),
+  icon: tabIcon.value ? item.icon : undefined,
+  closable: getClosable(item),
+})));
 
 /**
  * 滚轮切换页签（other.tabsBar.wheelSwitch）。
@@ -388,23 +436,9 @@ watch(
 );</script>
 
 <style lang="scss" scoped>
-.layout-tabs-bar.layout-tabs--editor .layout-tabs-bar__item {
-  height: 30px;
-  line-height: 28px;
-  margin-right: 4px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--radius-md);
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-regular);
-  font-size: 12px;
-  &.is-active {
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
-    border-color: var(--el-color-primary-light-5);
-  }
-  &:hover { border-color: var(--el-color-primary-light-5); }
-  &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
-}
+.layout-tabs-bar__tags { width: 100%; }
+.layout-tabs-bar__tags :deep(.re-tabs__bar) { border-bottom: 0; }
+.layout-tabs-bar.is-inactive-dimmed .layout-tabs-bar__tags :deep(.re-tabs__tab:not(.is-active):not(:hover):not(:focus-within)) { opacity: 0.68; }
 .layout-tabs-bar {
   /* 关闭按钮的尺寸与它和标题之间的间距。
      按钮是绝对定位、不在流内，标签的 flex:1 不会自动给它让位，

@@ -6,6 +6,8 @@
  */
 import { message } from "@repo/core";
 import { onMounted, ref, computed } from "vue";
+import ReButtonGroup from "@repo/ui/re-button-group";
+import type { ReButtonGroupOption } from "@repo/ui/re-button-group";
 import {
   Refresh, Delete, Edit, FolderOpened, Document,
   Coin, User, Files, TrendCharts, ArrowRight, CircleCheck,
@@ -295,6 +297,20 @@ const previewMode = ref<"json" | "raw">("json");
 const effectivePreviewMode = computed<"json" | "raw">(() =>
   isJsonValue.value ? previewMode.value : "raw",
 );
+const previewModeOptions = computed<ReButtonGroupOption[]>(() => [
+  {
+    value: "json",
+    label: "JSON",
+    title: isJsonValue.value ? "格式化为 JSON 展示" : "当前值不是合法 JSON",
+    disabled: !isJsonValue.value,
+  },
+  { value: "raw", label: "原始" },
+]);
+
+function setPreviewMode(mode: string): void {
+  if (mode === "json" && isJsonValue.value) previewMode.value = "json";
+  if (mode === "raw") previewMode.value = "raw";
+}
 
 /** 当前展示内容的纯文本（供复制，与查看器所见一致） */
 const codeText = computed(() => {
@@ -531,26 +547,14 @@ async function copyCode() {
 
             <!-- 查看器工具条：预览切换 + 统计 + 复制 -->
             <div class="code-toolbar">
-              <div class="code-mode">
-                <button
-                  type="button"
-                  class="code-mode__btn"
-                  :class="{ 'is-active': effectivePreviewMode === 'json' }"
-                  :disabled="!isJsonValue"
-                  :title="isJsonValue ? '格式化为 JSON 展示' : '当前值不是合法 JSON'"
-                  @click="previewMode = 'json'"
-                >
-                  JSON
-                </button>
-                <button
-                  type="button"
-                  class="code-mode__btn"
-                  :class="{ 'is-active': effectivePreviewMode === 'raw' }"
-                  @click="previewMode = 'raw'"
-                >
-                  原始
-                </button>
-              </div>
+              <ReButtonGroup
+                class="code-mode"
+                density="compact"
+                aria-label="缓存值预览方式"
+                :options="previewModeOptions"
+                :model-value="effectivePreviewMode"
+                @update:model-value="setPreviewMode"
+              />
               <span class="code-stats">
                 {{ codeStats.lines }} 行 · {{ formatNum(codeStats.chars) }} 字符
               </span>
@@ -933,7 +937,7 @@ html.dark .cache-monitor {
 .code-copy:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
-.code-mode {
+.code-mode.re-button-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -941,9 +945,9 @@ html.dark .cache-monitor {
   border-radius: var(--el-radius-full, 9999px);
   background: var(--el-fill-color-light);
 }
-.code-mode__btn {
+.code-mode :deep(.re-button-group__option) {
   box-sizing: border-box;
-  height: 26px;
+  min-height: 26px;
   padding: 0 14px;
   /* 透明边框给 .is-active 让位：koi 规约容器不加投影，选中态改用边框表达，
      预留 1px 边框才能保证 JSON/原始 切换时按钮宽度不抖动 */
@@ -960,15 +964,20 @@ html.dark .cache-monitor {
     color var(--el-transition-duration-fast, 0.2s) ease,
     border-color var(--el-transition-duration-fast, 0.2s) ease;
 }
-.code-mode__btn:hover:not(:disabled) { color: var(--el-color-primary); }
-.code-mode__btn.is-active {
+.code-mode :deep(.re-button-group__option:hover:not(:disabled):not(.is-active)) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--el-color-primary);
+  box-shadow: none;
+}
+.code-mode :deep(.re-button-group__option.is-active) {
   background: var(--el-bg-color);
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-7);
 }
-.code-mode__btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.code-mode :deep(.re-button-group__option:disabled) { cursor: not-allowed; opacity: 0.45; }
 /* 原生 button：自绘焦点环 */
-.code-mode__btn:focus-visible {
+.code-mode :deep(.re-button-group__option:focus-visible) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
 

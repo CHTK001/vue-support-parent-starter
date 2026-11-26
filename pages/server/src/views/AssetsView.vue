@@ -75,10 +75,10 @@ import { privateIpTextOf } from "../utils/hostProfileUi";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
 import HostAssetOverview from "../components/HostAssetOverview.vue";
 import "@repo/theme/styles/host-workspace.css";
-import ReTabs from "@repo/ui/re-tabs";
+import ReTags from "@repo/ui/re-tags";
 import ReLoader from "@repo/ui/re-loader";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
-import type { ReTabsContextItem, ReTabsItem } from "@repo/ui/re-tabs";
+import type { ReTagsContextItem as ReTabsContextItem, ReTagsItem as ReTabsItem } from "@repo/ui/re-tags";
 
 export interface Host {
   id: number;
@@ -1166,8 +1166,8 @@ function reloadSeqOf(name: string): number {
 }
 
 /** 页签右键菜单 */
-const tabContextMenu = computed<ReTabsContextItem[]>(() => {
-  const idx = openTabs.value.findIndex(t => t.name === activeTab.value);
+function tabContextMenu(tab: ReTabsItem): ReTabsContextItem[] {
+  const idx = openTabs.value.findIndex(t => t.name === tab.name);
   const hasRight = idx >= 0 && idx < openTabs.value.length - 1;
   return [
     { key: "refresh", label: "刷新当前页签", icon: "RefreshRight" },
@@ -1177,7 +1177,7 @@ const tabContextMenu = computed<ReTabsContextItem[]>(() => {
     { key: "close-right", label: "关闭右侧页签", icon: "DArrowRight", disabled: !hasRight },
     { key: "close-all", label: "关闭全部页签", icon: "Delete", danger: true, divided: true },
   ];
-});
+}
 
 /**
  * 页签右键命令分发。
@@ -2982,9 +2982,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
       <!-- ==================== 右侧：多标签工作区 ==================== -->
       <section class="as-work">
-        <ReTabs
+        <ReTags
           v-model="activeTab"
           :tabs="openTabs"
+          layout="idea"
           closable
           show-close-all
           :context-menu="tabContextMenu"
@@ -3130,7 +3131,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               </div>
             </div>
           </template>
-        </ReTabs>
+        </ReTags>
 
         <!-- 底部常驻条：CPU / 内存 / 磁盘 + 主机概要（hover 浮层）+ Dock 设置 —— 压成一行 -->
         <div class="as-work__bottom">

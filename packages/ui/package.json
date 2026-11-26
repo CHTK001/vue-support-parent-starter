@@ -351,6 +351,10 @@
       "types": "./src/components/ReTabs/index.ts",
       "default": "./src/components/ReTabs/index.ts"
     },
+    "./re-tags": {
+      "types": "./src/components/ReTags/index.ts",
+      "default": "./src/components/ReTags/index.ts"
+    },
     "./re-switch": {
       "types": "./src/components/ReSwitch/index.ts",
       "default": "./src/components/ReSwitch/index.ts"

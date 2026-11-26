@@ -11,6 +11,8 @@ export interface ReTabsItem {
   name: string;
   /** 主标题，如主机名 */
   label: string;
+  /** 自定义悬浮说明；缺省组合主标题与副标题。 */
+  title?: string;
   /**
    * 副标题（功能名：远控 / 端口 / 进程…）。
    *
@@ -44,9 +46,20 @@ export interface ReTabsContextItem {
   /** 图标名 */
   icon?: string;
   /** 是否禁用 */
-  disabled?: boolean;
+  disabled?: boolean | ((tab: ReTabsItem) => boolean);
   /** 危险操作（红色） */
   danger?: boolean;
   /** 该项之前插入分隔线 */
   divided?: boolean;
+}
+
+/** 菜单可按右键目标动态生成，不依赖当前激活项的更新时序。 */
+export type ReTabsContextMenu = ReTabsContextItem[] | ((tab: ReTabsItem) => ReTabsContextItem[]);
+
+/** 页签条与主题路由标签共用的导航能力。 */
+export interface ReTabsExpose {
+  getNavElement(): HTMLElement | null;
+  updateScrollState(): void;
+  scrollByDirection(direction: "prev" | "next"): void;
+  scrollToSelector(selector: string): void;
 }

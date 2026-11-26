@@ -13,9 +13,11 @@
  * @author CH
  * @since 4.0.0
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
-import type { ReTabsContextItem, ReTabsItem } from "./types";
+import ReContextMenu from "../ReContextMenu/ReContextMenu.vue";
+import type { ReContextMenuItem } from "../ReContextMenu/types";
+import type { ReTabsContextMenu, ReTabsExpose, ReTabsItem } from "./types";
 
 defineOptions({ name: "ReTabs", inheritAttrs: false });
 
@@ -28,7 +30,15 @@ const props = withDefaults(
     /** 是否显示关闭按钮（页签自身 closable 可覆盖） */
     closable?: boolean;
     /** 右键菜单项；为空时右键不出菜单 */
-    contextMenu?: ReTabsContextItem[];
+    contextMenu?: ReTabsContextMenu;
+    /** IDEA 单行页签外观；default 保留原工作区外观。 */
+    layout?: "default" | "idea";
+    /** 只渲染页签条，由宿主路由管理内容面板。 */
+    headerOnly?: boolean;
+    /** 页签导航的无障碍名称。 */
+    ariaLabel?: string;
+    /** 短标题页签的最小宽度，0 表示随内容。 */
+    minTabWidth?: number;
     /** 页签条右侧是否常显「关闭全部」按钮 */
     showCloseAll?: boolean;
     /** 无页签时的空态文案 */
@@ -57,6 +67,10 @@ const props = withDefaults(
     modelValue: "",
     closable: true,
     contextMenu: () => [],
+    layout: "default",
+    headerOnly: false,
+    ariaLabel: "工作区页签",
+    minTabWidth: 0,
     showCloseAll: false,
     emptyText: "从左侧选择主机，右键打开功能",
     id: "",
@@ -76,9 +90,13 @@ const emit = defineEmits<{
   (e: "close-all"): void;
   /** 页签被要求弹出到独立窗口（name 是页签名） */
   (e: "popout", name: string): void;
+  /** 无内置菜单时，宿主可接入自己的右键菜单。 */
+  (e: "tab-contextmenu", tab: ReTabsItem, event: MouseEvent): void;
 }>();
 
 const rootRef = ref<HTMLElement | null>(null);
+const navRef = ref<HTMLElement | null>(null);
+const listRef = ref<HTMLElement | null>(null);
 
 /* ==================== 记忆（id → localStorage） ==================== */
 
@@ -159,14 +177,14 @@ function ensureMounted(name: string): void {
 
 /** 当前页签是否需要渲染：已挂载或正是激活项 */
 function isMounted(tab: ReTabsItem): boolean {
-  return active.value === tab.name || mountedNames.value.includes(tab.name);
+  return !props.headerOnly && (active.value === tab.name || mountedNames.value.includes(tab.name));
 }
 
 // 激活项变化时记入已挂载集合；新页签直接成为激活项时也能立刻挂载
 watch(
   [active, () => props.tabs],
   ([name, tabs]) => {
-    if (name) ensureMounted(name);
+    if (name && !props.headerOnly) ensureMounted(name);
     // 页签关闭后剔除，避免 name 被复用（同主机同功能重开）时跳过挂载
     const alive = new Set(tabs.map(t => t.name));
     const kept = mountedNames.value.filter(n => alive.has(n));
@@ -198,7 +216,7 @@ function activate(tab: ReTabsItem): void {
  */
 function closeTab(event: MouseEvent, tab: ReTabsItem): void {
   event.stopPropagation();
-  if (tab.disabled) return;
+  if (!canClose(tab)) return;
   emit("close", tab.name);
 }
 
@@ -210,17 +228,21 @@ function canClose(tab: ReTabsItem): boolean {
 
 /* ==================== 右键菜单 ==================== */
 
-/** 菜单状态：位置 + 触发页签 */
-const menu = ref<{ visible: boolean; x: number; y: number; tab: ReTabsItem | null }>({
-  visible: false,
-  x: 0,
-  y: 0,
-  tab: null,
+const menuRef = ref<InstanceType<typeof ReContextMenu> | null>(null);
+const menuTab = ref<ReTabsItem | null>(null);
+const contextItems = computed(() => {
+  const tab = menuTab.value;
+  if (!tab) return [];
+  return typeof props.contextMenu === "function" ? props.contextMenu(tab) : props.contextMenu;
 });
-
-/** 菜单估算尺寸，用于贴边翻转 */
-const MENU_W = 176;
-const MENU_H = 210;
+const menuItems = computed<ReContextMenuItem[]>(() => contextItems.value.flatMap(item => {
+  const tab = menuTab.value;
+  const disabled = typeof item.disabled === "function" ? !tab || item.disabled(tab) : item.disabled;
+  const entry: ReContextMenuItem = {
+    command: item.key, label: item.label, icon: item.icon, danger: item.danger, disabled,
+  };
+  return item.divided ? [{ separator: true }, entry] : [entry];
+}));
 
 /**
  * 打开页签右键菜单。
@@ -229,72 +251,69 @@ const MENU_H = 210;
  * @param tab 触发页签
  */
 function openMenu(event: MouseEvent, tab: ReTabsItem): void {
-  if (!props.contextMenu.length) return;
+  if (tab.disabled) return;
+  emit("tab-contextmenu", tab, event);
+  menuTab.value = tab;
+  if (!contextItems.value.length) return;
   event.preventDefault();
   event.stopPropagation();
   // 右键先切到该页签：菜单项的可用态（能否「关闭其他 / 关闭右侧」）由父级按当前页签算，
   // 若不先切，右键一个未激活的页签会拿到另一个页签的菜单状态。
   if (tab.name !== props.modelValue && !tab.disabled) emit("update:modelValue", tab.name);
-  let x = event.clientX;
-  let y = event.clientY;
-  if (x + MENU_W > window.innerWidth - 8) x = window.innerWidth - MENU_W - 8;
-  if (y + MENU_H > window.innerHeight - 8) y = window.innerHeight - MENU_H - 8;
-  menu.value = { visible: true, x: Math.max(8, x), y: Math.max(8, y), tab };
+  menuRef.value?.open(event.clientX, event.clientY);
 }
 
 function closeMenu(): void {
-  if (!menu.value.visible) return;
-  menu.value = { visible: false, x: 0, y: 0, tab: null };
+  menuRef.value?.close();
 }
 
 /**
  * 菜单项点击：回传命令与触发页签，然后收起菜单。
  *
- * @param item 菜单项
+ * @param key 菜单命令
  */
-function runCommand(item: ReTabsContextItem): void {
-  const tab = menu.value.tab;
-  closeMenu();
-  if (!tab || item.disabled) return;
-  emit("context-command", { key: item.key, tab });
-}
-
-/** 菜单项禁用态：由父级通过 disabled 决定，这里补一条「页签已关闭」的兜底 */
-function itemDisabled(item: ReTabsContextItem): boolean {
-  return !!item.disabled;
-}
-
-/* ==================== 生命周期：外部点击 / ESC / 滚动 关闭菜单 ==================== */
-
-function onDocMouseDown(e: MouseEvent): void {
-  if (!menu.value.visible) return;
-  const el = e.target as HTMLElement | null;
-  // 菜单自身点击由菜单项处理；点在菜单外则关闭
-  if (el?.closest?.(".re-tabs__ctx")) return;
-  closeMenu();
-}
-
-function onKeyDown(e: KeyboardEvent): void {
-  if (e.key === "Escape") closeMenu();
+function runCommand(key: string): void {
+  const tab = menuTab.value;
+  if (!tab || !props.tabs.some(item => item.name === tab.name)) return;
+  emit("context-command", { key, tab });
 }
 
 onMounted(() => {
-  document.addEventListener("mousedown", onDocMouseDown);
-  document.addEventListener("keydown", onKeyDown);
-  // 捕获阶段监听滚动：页签条横向滚动时菜单应跟随收起，否则会飘在错误位置
-  window.addEventListener("scroll", closeMenu, true);
-  // 子组件的 mounted 先于父组件：在这里恢复，父级拿到值后依然走同一条 v-model 通路
   restoreActive();
+  updateScrollState();
+  revealActive();
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => {
+      updateScrollState();
+      revealActive();
+    });
+    if (navRef.value) resizeObserver.observe(navRef.value);
+    if (listRef.value) resizeObserver.observe(listRef.value);
+  }
+  window.addEventListener("resize", onResize);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener("mousedown", onDocMouseDown);
-  document.removeEventListener("keydown", onKeyDown);
-  window.removeEventListener("scroll", closeMenu, true);
+  resizeObserver?.disconnect();
+  window.removeEventListener("resize", onResize);
 });
 
 /** 页签是否超过容器宽度（决定是否显示左右滚动按钮） */
 const scrollable = ref(false);
+const canScrollPrev = ref(false);
+const canScrollNext = ref(false);
+let resizeObserver: ResizeObserver | undefined;
+
+function updateScrollState(): void {
+  const nav = navRef.value;
+  if (!nav) return;
+  // 按钮出现后会占用宽度，测量时把其占位加回，避免临界宽度反复显隐。
+  const controls = rootRef.value?.querySelector<HTMLElement>(".re-tabs__scroll-controls");
+  const fullWidth = nav.clientWidth + (controls?.offsetWidth ?? 0);
+  scrollable.value = nav.scrollWidth > fullWidth + 2;
+  canScrollPrev.value = nav.scrollLeft > 2;
+  canScrollNext.value = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+}
 
 /**
  * 横向滚动页签条。
@@ -302,15 +321,94 @@ const scrollable = ref(false);
  * @param dir -1 左移 / 1 右移
  */
 function scrollNav(dir: -1 | 1): void {
-  const nav = rootRef.value?.querySelector<HTMLElement>(".re-tabs__nav");
+  const nav = navRef.value;
   if (!nav) return;
-  nav.scrollBy({ left: dir * Math.max(160, nav.clientWidth * 0.6), behavior: "smooth" });
+  closeMenu();
+  nav.scrollBy({ left: dir * Math.max(160, nav.clientWidth * 0.6), behavior: scrollBehavior() });
 }
 
 function onNavScroll(): void {
-  const nav = rootRef.value?.querySelector<HTMLElement>(".re-tabs__nav");
-  if (nav) scrollable.value = nav.scrollWidth > nav.clientWidth + 2;
+  updateScrollState();
+  closeMenu();
 }
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
+function revealElement(target: HTMLElement | null): void {
+  const nav = navRef.value;
+  if (!nav || !target) return;
+  const outer = nav.getBoundingClientRect();
+  const inner = target.getBoundingClientRect();
+  const delta = inner.width > nav.clientWidth || inner.left < outer.left
+    ? inner.left - outer.left
+    : Math.max(0, inner.right - outer.right);
+  if (Math.abs(delta) > 1) nav.scrollBy({ left: delta, behavior: scrollBehavior() });
+}
+
+function revealActive(): void {
+  revealElement(navRef.value?.querySelector<HTMLElement>(".re-tabs__tab.is-active") ?? null);
+}
+
+function onResize(): void {
+  updateScrollState();
+  revealActive();
+  closeMenu();
+}
+
+function onNavWheel(event: WheelEvent): void {
+  const nav = navRef.value;
+  if (!nav || !scrollable.value || event.ctrlKey) return;
+  event.preventDefault();
+  const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? nav.clientWidth : 1;
+  nav.scrollLeft += (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * scale;
+}
+
+function onTabKeydown(event: KeyboardEvent, tab: ReTabsItem): void {
+  const enabled = props.tabs.filter(item => !item.disabled);
+  const index = enabled.findIndex(item => item.name === tab.name);
+  let next: ReTabsItem | undefined;
+  if (event.key === "ArrowLeft") next = enabled[(index - 1 + enabled.length) % enabled.length];
+  else if (event.key === "ArrowRight") next = enabled[(index + 1) % enabled.length];
+  else if (event.key === "Home") next = enabled[0];
+  else if (event.key === "End") next = enabled[enabled.length - 1];
+  else if (event.key === "Delete" && canClose(tab)) {
+    event.preventDefault();
+    emit("close", tab.name);
+    return;
+  } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    event.preventDefault();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    openMenu(new MouseEvent("contextmenu", { clientX: rect.left, clientY: rect.bottom }), tab);
+    return;
+  }
+  if (!next) return;
+  event.preventDefault();
+  activate(next);
+  const nextIndex = props.tabs.findIndex(item => item.name === next.name);
+  navRef.value?.querySelector<HTMLButtonElement>(`[data-tab-index="${nextIndex}"] .re-tabs__trigger`)?.focus({ preventScroll: true });
+}
+
+watch(
+  () => [props.modelValue, props.tabs.map(tab => [tab.name, tab.label, tab.hint, tab.badge, tab.closable, tab.disabled]), props.layout, props.size],
+  async () => {
+    await nextTick();
+    if (menuTab.value && !props.tabs.some(tab => tab.name === menuTab.value?.name)) closeMenu();
+    updateScrollState();
+    await nextTick();
+    updateScrollState();
+    revealActive();
+  },
+  { flush: "post" },
+);
+
+defineExpose<ReTabsExpose>({
+  getNavElement: () => listRef.value,
+  updateScrollState,
+  scrollByDirection: direction => scrollNav(direction === "prev" ? -1 : 1),
+  scrollToSelector: selector => revealElement(navRef.value?.querySelector<HTMLElement>(selector) ?? null),
+});
 
 /**
  * 状态点语义色类名
@@ -325,36 +423,38 @@ function statusClass(status?: string | null): string {
 <template>
   <div
     ref="rootRef"
-    class="re-tabs"
-    :class="[`re-tabs--${size}`, { 'is-small': size === 'small', 'is-mini': size === 'mini', 'is-bottom': position === 'bottom' }]"
+    class="re-tabs re-tags"
+    :class="[`re-tabs--${size}`, `re-tags--${layout}`, { 'is-small': size === 'small', 'is-mini': size === 'mini', 'is-bottom': position === 'bottom', 'is-header-only': headerOnly }]"
     v-bind="$attrs"
   >
     <!-- 页签条 -->
     <div class="re-tabs__bar">
-      <button
-        v-if="scrollable"
-        type="button"
-        class="re-tabs__scroll is-left"
-        title="向左滚动"
-        aria-label="向左滚动"
-        @click="scrollNav(-1)"
-      >
-        <ReIcon name="ArrowLeft" :size="12" />
-      </button>
-
-      <div class="re-tabs__nav" @scroll="onNavScroll">
+      <div ref="navRef" class="re-tabs__nav" @scroll="onNavScroll" @wheel="onNavWheel">
+        <div ref="listRef" class="re-tabs__list" role="group" :aria-label="ariaLabel">
         <div
-          v-for="tab in tabs"
+          v-for="(tab, index) in tabs"
           :key="tab.name"
           class="re-tabs__tab"
           :class="{
             'is-active': active === tab.name,
             'is-disabled': tab.disabled,
           }"
-          :title="[tab.label, tab.hint].filter(Boolean).join(' · ')"
-          @click="activate(tab)"
+          :data-tab-index="index"
+          :data-tab-name="tab.name"
+          :title="tab.title ?? [tab.label, tab.hint].filter(Boolean).join(' · ')"
+          :style="minTabWidth > 0 ? { minWidth: `${minTabWidth}px` } : undefined"
           @contextmenu="openMenu($event, tab)"
         >
+          <button
+            type="button"
+            class="re-tabs__trigger"
+            :disabled="tab.disabled"
+            :aria-pressed="active === tab.name"
+            :tabindex="active === tab.name || (!tabs.some(item => item.name === active && !item.disabled) && tabs.find(item => !item.disabled)?.name === tab.name) ? 0 : -1"
+            @click="activate(tab)"
+            @keydown="onTabKeydown($event, tab)"
+          >
+          <slot name="tab" :tab="tab" :active="active === tab.name">
           <span v-if="tab.status" class="re-tabs__dot" :class="statusClass(tab.status)" />
           <ReIcon v-if="tab.icon" :name="tab.icon" class="re-tabs__icon" :size="13" />
           <span class="re-tabs__text">
@@ -366,6 +466,8 @@ function statusClass(status?: string | null): string {
             v-if="tab.badge !== undefined && tab.badge !== null && tab.badge !== ''"
             class="re-tabs__badge"
           >{{ tab.badge }}</span>
+          </slot>
+          </button>
           <button
             v-if="poppable"
             type="button"
@@ -387,21 +489,20 @@ function statusClass(status?: string | null): string {
             <ReIcon name="Close" :size="10" />
           </button>
         </div>
+        </div>
       </div>
 
-      <button
-        v-if="scrollable"
-        type="button"
-        class="re-tabs__scroll is-right"
-        title="向右滚动"
-        aria-label="向右滚动"
-        @click="scrollNav(1)"
-      >
-        <ReIcon name="ArrowRight" :size="12" />
-      </button>
+      <div v-if="scrollable" class="re-tabs__scroll-controls">
+        <button type="button" class="re-tabs__scroll is-left" title="向左滚动" aria-label="向左滚动" :disabled="!canScrollPrev" @click="scrollNav(-1)">
+          <ReIcon name="ArrowLeft" :size="12" />
+        </button>
+        <button type="button" class="re-tabs__scroll is-right" title="向右滚动" aria-label="向右滚动" :disabled="!canScrollNext" @click="scrollNav(1)">
+          <ReIcon name="ArrowRight" :size="12" />
+        </button>
+      </div>
 
       <!-- 页签条右侧操作区 -->
-      <div class="re-tabs__actions">
+      <div v-if="$slots.actions || (showCloseAll && tabs.length)" class="re-tabs__actions">
         <slot name="actions" />
         <button
           v-if="showCloseAll && tabs.length"
@@ -417,13 +518,15 @@ function statusClass(status?: string | null): string {
     </div>
 
     <!-- 内容面板：首次激活才挂载，之后常驻、仅切换可见性，切走再切回不丢会话与表单 -->
-    <div class="re-tabs__panels">
+    <div v-if="!headerOnly" class="re-tabs__panels">
       <div
         v-for="tab in tabs"
         v-show="active === tab.name"
         :key="tab.name"
         class="re-tabs__panel"
         :data-tab="tab.name"
+        role="region"
+        :aria-label="[tab.label, tab.hint].filter(Boolean).join(' · ')"
       >
         <slot v-if="isMounted(tab)" :tab="tab" />
       </div>
@@ -433,30 +536,7 @@ function statusClass(status?: string | null): string {
     </div>
 
     <!-- 右键菜单 -->
-    <Teleport to="body">
-      <div v-if="menu.visible" class="re-tabs__ctx-backdrop" @mousedown="closeMenu" @contextmenu.prevent="closeMenu" />
-      <div
-        v-if="menu.visible"
-        class="re-tabs__ctx"
-        role="menu"
-        :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
-        @contextmenu.prevent
-      >
-        <button
-          v-for="item in contextMenu"
-          :key="item.key"
-          type="button"
-          class="re-tabs__ctx-item"
-          :class="{ 'is-danger': item.danger, 'is-disabled': itemDisabled(item), 'has-divider': item.divided }"
-          :disabled="itemDisabled(item)"
-          role="menuitem"
-          @click="runCommand(item)"
-        >
-          <ReIcon v-if="item.icon" :name="item.icon" :size="13" />
-          <span>{{ item.label }}</span>
-        </button>
-      </div>
-    </Teleport>
+    <ReContextMenu ref="menuRef" :items="menuItems" @select="runCommand" @close="menuTab = null" />
   </div>
 </template>
 
@@ -468,6 +548,11 @@ function statusClass(status?: string | null): string {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  border-radius: inherit;
+}
+
+.re-tabs.is-header-only {
+  flex: none;
 }
 
 /* ===== 页签条 ===== */
@@ -475,22 +560,32 @@ function statusClass(status?: string | null): string {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
   padding: 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  overflow: hidden;
 }
 
 .re-tabs__nav {
   display: flex;
   flex: 1 1 auto;
   align-items: stretch;
-  gap: 2px;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+.re-tabs__list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  min-width: 100%;
 }
 
 .re-tabs__nav::-webkit-scrollbar {
@@ -504,7 +599,7 @@ function statusClass(status?: string | null): string {
   align-items: center;
   gap: 5px;
   max-width: 220px;
-  padding: 0 8px 0 12px;
+  padding: 0 8px 0 0;
   height: 40px;
   box-sizing: border-box;
   border-radius: var(--el-radius-md, 8px) var(--el-radius-md, 8px) 0 0;
@@ -516,6 +611,32 @@ function statusClass(status?: string | null): string {
   transition:
     background-color var(--el-transition-duration, 0.2s) ease,
     color var(--el-transition-duration, 0.2s) ease;
+}
+
+.re-tabs__trigger {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: inherit;
+}
+
+.re-tabs__trigger:focus-visible,
+.re-tabs__close:focus-visible,
+.re-tabs__popout:focus-visible,
+.re-tabs__scroll:focus-visible,
+.re-tabs__close-all:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
 .re-tabs__tab:hover {
@@ -542,9 +663,11 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--small .re-tabs__tab {
   height: 32px;
-  padding: 0 7px 0 10px;
+  padding: 0 7px 0 0;
   font-size: 12.5px;
 }
+
+.re-tabs--small .re-tabs__trigger { padding-left: 10px; }
 
 /**
  * mini：单页工作台的底栏。
@@ -559,9 +682,45 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--mini .re-tabs__tab {
   height: 28px;
-  padding: 0 7px;
+  padding: 0 7px 0 0;
   border-radius: 6px;
   font-size: 12px;
+}
+
+.re-tabs--mini .re-tabs__trigger { padding-left: 7px; }
+
+/* IDEA：普通透明、悬停浅灰、选中浅主色底与边框；三态尺寸保持一致。 */
+.re-tags--idea .re-tabs__bar { padding: 0; }
+.re-tags--idea .re-tabs__nav { padding-block: 5px; }
+.re-tags--idea .re-tabs__list { gap: 4px; }
+.re-tags--idea .re-tabs__tab {
+  height: 30px;
+  max-width: 280px;
+  padding-inline: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font-size: var(--font-size-small);
+}
+.re-tags--idea .re-tabs__tab:hover:not(.is-disabled):not(.is-active) { background: var(--el-fill-color); }
+.re-tags--idea .re-tabs__tab.is-active {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-text-color-primary);
+}
+.re-tags--idea .re-tabs__trigger { padding-inline: 8px 3px; }
+.re-tags--idea .re-tabs__text { flex-direction: row; align-items: center; gap: 5px; }
+.re-tags--idea .re-tabs__label { font-weight: 400; }
+.re-tags--idea .re-tabs__hint { font-size: inherit; line-height: inherit; color: var(--el-text-color-secondary); }
+.re-tags--idea .re-tabs__hint::before { content: "·"; margin-inline-end: 5px; }
+.re-tags--idea .re-tabs__close { opacity: 0; }
+.re-tags--idea .re-tabs__tab:is(:hover, :focus-within, .is-active) .re-tabs__close { opacity: 1; }
+.re-tags--idea .re-tabs__tab.is-disabled .re-tabs__close { opacity: 0; }
+
+@media (hover: none) { .re-tags--idea .re-tabs__close { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .re-tabs__tab, .re-tabs__close, .re-tabs__popout { transition: none; }
 }
 
 .re-tabs--mini .re-tabs__tab.is-active {
@@ -740,6 +899,12 @@ function statusClass(status?: string | null): string {
 }
 
 /* ===== 滚动按钮 ===== */
+.re-tabs__scroll-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 .re-tabs__scroll {
   display: inline-flex;
   flex: none;
@@ -755,10 +920,12 @@ function statusClass(status?: string | null): string {
   cursor: pointer;
 }
 
-.re-tabs__scroll:hover {
+.re-tabs__scroll:hover:not(:disabled) {
   background: var(--el-fill-color-light);
   color: var(--el-color-primary);
 }
+
+.re-tabs__scroll:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* ===== 右侧操作区 ===== */
 .re-tabs__actions {
