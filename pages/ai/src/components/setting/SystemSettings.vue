@@ -24,7 +24,7 @@
                 </div>
                 <!-- 分组列表 -->
                 <ScrollContainer class="flex-1 py-3">
-                        <div v-for="group in groupedSidebarItems" :key="group.label" class="settings-nav-group">
+                    <div v-for="group in groupedSidebarItems" :key="group.label" class="settings-nav-group">
                         <div class="settings-nav-group__label">
                             {{ group.label }}
                         </div>

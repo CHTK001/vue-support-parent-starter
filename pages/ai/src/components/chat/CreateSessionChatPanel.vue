@@ -66,7 +66,7 @@
       <div class="w-full relative z-30">
         <ChatInput v-model:value="inputMessage.content" :config="chatInputConfig" mode="create"
           :character-id="currentSession.characterId != null ? String(currentSession.characterId) : ''" @config-change="handleConfigChange"
-          :buttons="chatInputButtons" :files="inputMessage.files" :streaming="false" @send="sendMessage" />
+          :buttons="chatInputButtons" v-model:files="inputMessage.files" :streaming="false" @send="sendMessage" />
       </div>
 
     </div>
@@ -735,7 +735,7 @@ const sendMessage = async (payload?: any): Promise<void> => {
     groupId: currentSession.value.groupId || null
   }, {
     content: cleanContent,
-    files: inputMessage.value.files || [],
+    files: payload?.files ?? inputMessage.value.files ?? [],
     knowledgeBaseIds: currentSession.value.settings?.referencedKbs || [],
     think: typeof payload?.think === 'boolean' ? payload.think : false,
     search: typeof payload?.search === 'boolean' ? payload.search : false,
@@ -810,6 +810,11 @@ const sendMessage = async (payload?: any): Promise<void> => {
 
 .character-chip {
   font: inherit;
+}
+
+.character-chip:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
 }
 
 .task-context-strip {
