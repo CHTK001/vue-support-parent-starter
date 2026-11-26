@@ -32,22 +32,7 @@
       <section class="ngc-main">
         <div class="ngc-bar">
           <span class="ngc-path mono" :title="currentPath">{{ currentPath || "请选择左侧配置文件" }}</span>
-          <div class="ngc-seg" role="group" aria-label="配置模式">
-            <button
-              type="button"
-              :class="{ 'is-active': mode === 'FILE' }"
-              @click="mode = 'FILE'"
-            >
-              文件模式
-            </button>
-            <button
-              type="button"
-              :class="{ 'is-active': mode === 'MODEL' }"
-              @click="mode = 'MODEL'"
-            >
-              表单模式
-            </button>
-          </div>
+          <ReButtonGroup v-model="mode" :options="configModes" ariaLabel="配置模式" density="compact" />
         </div>
 
         <ReAlert
@@ -264,6 +249,7 @@ import { ElSelect } from "element-plus";
 
 import DsmContextMenu from "./DsmContextMenu.vue";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
@@ -309,6 +295,10 @@ const emit = defineEmits<{
 const BLOCK_NAMES = ["location", "upstream", "if", "limit_except", "map", "types", "server"];
 
 const mode = ref<"FILE" | "MODEL">("FILE");
+const configModes = [
+  { value: "FILE", label: "文件模式" },
+  { value: "MODEL", label: "表单模式" },
+];
 const showHelp = computed(() => props.newbie);
 const files = ref<NginxConfigFile[]>([]);
 const filesLoading = ref(false);
@@ -855,46 +845,6 @@ defineExpose({ loadFiles, openFile, doPreview, doSave, hasChange, openAdd, metas
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* 文件/表单模式切换：与 Nginx 控制台「标准/新人」同款分段控件 */
-.ngc-seg {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elevated);
-  flex-shrink: 0;
-}
-
-.ngc-seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-right: 1px solid var(--border-default);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.ngc-seg button:last-child {
-  border-right: none;
-}
-
-.ngc-seg button:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.ngc-seg button.is-active {
-  background: var(--brand-50);
-  color: var(--brand-600);
-  font-weight: 600;
 }
 
 .ngc-alert {

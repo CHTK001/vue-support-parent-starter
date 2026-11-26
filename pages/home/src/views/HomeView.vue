@@ -16,14 +16,13 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import {
   Close,
   Delete,
-  Grid,
-  Menu,
   Picture,
   Promotion,
   Search,
   Star,
   StarFilled,
 } from "@element-plus/icons-vue";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import {
   cancelGenerateTask,
   createGenerateTask,
@@ -116,6 +115,10 @@ const sortBy = ref<"newest" | "oldest">("newest");
 const viewMode = ref<"gallery" | "grid">(
   localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "gallery",
 );
+const viewModes = [
+  { value: "gallery", label: "画廊视图", icon: "Menu" },
+  { value: "grid", label: "网格视图", icon: "Grid" },
+];
 
 /* 生成条 */
 const prompt = ref("");
@@ -495,24 +498,15 @@ onBeforeUnmount(() => {
         <el-option label="最早优先" value="oldest" />
       </el-select>
       <span class="hm-toolbar__spacer" />
-      <div class="hm-views" role="group" aria-label="视图切换">
-        <button
-          type="button"
-          :class="{ 'is-on': viewMode === 'gallery' }"
-          title="画廊视图"
-          @click="setViewMode('gallery')"
-        >
-          <el-icon><Menu /></el-icon>
-        </button>
-        <button
-          type="button"
-          :class="{ 'is-on': viewMode === 'grid' }"
-          title="网格视图"
-          @click="setViewMode('grid')"
-        >
-          <el-icon><Grid /></el-icon>
-        </button>
-      </div>
+      <ReButtonGroup
+        :model-value="viewMode"
+        :options="viewModes"
+        ariaLabel="视图切换"
+        class="hm-views"
+        iconOnly
+        density="compact"
+        @change="setViewMode($event as 'gallery' | 'grid')"
+      />
     </header>
 
     <!-- 任务画廊 -->

@@ -59,19 +59,14 @@
         <ReIcon name="Upload" :size="12" />
       </button>
 
-      <div class="df__seg" role="group" aria-label="布局">
-        <button
-          v-for="l in LAYOUTS"
-          :key="l.key"
-          type="button"
-          class="df__seg-btn"
-          :class="{ 'is-on': layout === l.key }"
-          :title="l.label"
-          @click="setLayout(l.key)"
-        >
-          <ReIcon :name="l.icon" :size="12" />
-        </button>
-      </div>
+      <ReButtonGroup
+        :model-value="layout"
+        :options="layoutOptions"
+        ariaLabel="布局"
+        iconOnly
+        density="compact"
+        @change="setLayout($event as LayoutKey)"
+      />
 
       <div class="df__sort">
         <button type="button" class="df__btn" :title="`排序：${sortLabel}`" @click.stop="sortOpen = !sortOpen">
@@ -324,6 +319,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import ReButtonGroup from "@repo/ui/re-button-group";
+import ReIcon from "@repo/ui/re-icon";
 import { sftpDelete, sftpList, sftpMkdir, sftpReadContent, sftpRename, sftpUpload, sftpWriteContent, sftpDownloadUrl } from "../../../api";
 
 interface FsEntry {
@@ -341,6 +338,11 @@ const LAYOUTS: Array<{ key: LayoutKey; label: string; icon: string }> = [
   { key: "list", label: "列表布局", icon: "List" },
   { key: "detail", label: "明细布局", icon: "Tickets" },
 ];
+const layoutOptions = LAYOUTS.map(({ key, label, icon }) => ({
+  value: key,
+  label,
+  icon,
+}));
 
 /** 排序定义 */
 type SortKey = "name" | "type" | "size";
@@ -1185,37 +1187,6 @@ watch(
 
 .df__search input::placeholder {
   color: #6f6a79;
-}
-
-.df__seg {
-  display: inline-flex;
-  flex: none;
-  padding: 1px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 6px;
-}
-
-.df__seg-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 19px;
-  color: #9d97ab;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-}
-
-.df__seg-btn:hover {
-  color: #fff;
-}
-
-.df__seg-btn.is-on {
-  color: #fff;
-  background: rgba(233, 84, 32, 0.7);
 }
 
 .df__sort {

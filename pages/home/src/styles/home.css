@@ -71,41 +71,6 @@
   background: color-mix(in srgb, var(--status-warning) 12%, transparent);
 }
 
-/* 视图切换（画廊 / 网格） */
-.hm-views {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.hm-views button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition: background 0.2s var(--ease-out, ease), color 0.2s var(--ease-out, ease);
-}
-
-.hm-views button + button {
-  border-left: 1px solid var(--border-default);
-}
-
-.hm-views button:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-
-.hm-views button.is-on {
-  color: var(--brand-500);
-  background: var(--brand-100);
-}
-
 /* ==================== 任务画廊 ==================== */
 
 .hm-feed {

@@ -17,7 +17,7 @@
 import { computed, ref } from 'vue';
 import ReInput from '@repo/ui/re-input';
 import ReButton from '@repo/ui/re-button';
-import type { FilterTypeMeta, FilterParamSchema } from '../../api';
+import type { FilterTypeMeta } from '../../api';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 
@@ -112,6 +112,7 @@ function addRemove(): void {
 /** 标量字段（stripPrefix / addPrefix）走 schema 行；其余新字段兜底 */
 const schema = computed(() => props.meta?.params ?? []);
 const scalarKeys = ['stripPrefix', 'addPrefix'];
+const scalarFields = computed(() => schema.value.filter(field => scalarKeys.includes(field.name)));
 const restFields = computed(() => schema.value.filter(f => !scalarKeys.includes(f.name)));
 
 function setScalar(name: string, value: string): void {
@@ -122,13 +123,14 @@ function setScalar(name: string, value: string): void {
 <template>
   <div class="fc-panels">
     <ScFilterSectionCard
+      v-if="scalarFields.length"
       title="路径"
       desc="路径前缀的裁剪与追加；stripPrefix 去掉最前 N 段，addPrefix 追加前缀"
-      :count="2"
+      :count="scalarFields.length"
       :no="1"
     >
       <ScFilterFieldRow
-        v-for="field in schema.filter(f => scalarKeys.includes(f.name))"
+        v-for="field in scalarFields"
         :key="field.name"
         :field="field"
         :value="modelValue?.[field.name]"
@@ -145,6 +147,7 @@ function setScalar(name: string, value: string): void {
       <div class="rw-textarea">
         <ReInput
           :model-value="setHeaderText"
+          aria-label="设置请求头规则"
           type="textarea"
           :rows="6"
           placeholder="每行一条：名 = 值&#10;X-Trace-Id = abc-123&#10;X-Env = dev"
@@ -168,6 +171,7 @@ function setScalar(name: string, value: string): void {
             icon="Delete"
             layout="square"
             type="danger"
+            :aria-label="`删除请求头 ${name}`"
             tip="删除这行"
             @click="dropRemove(name)"
           />
@@ -176,6 +180,7 @@ function setScalar(name: string, value: string): void {
           <ReInput
             v-model="newRemoveName"
             class="rw-row-name"
+            aria-label="新增待删除请求头名称"
             placeholder="新头名，如 Authorization"
             @keyup.enter="addRemove"
           />
@@ -193,6 +198,7 @@ function setScalar(name: string, value: string): void {
       <div class="rw-textarea">
         <ReInput
           :model-value="pathVarText"
+          aria-label="路径变量捕获规则"
           type="textarea"
           :rows="6"
           placeholder="每行一条：名 = 正则&#10;id = (\d+)&#10;slug = [^/]+"
@@ -256,6 +262,7 @@ function setScalar(name: string, value: string): void {
   width: 100%;
 }
 .rw-row {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -264,12 +271,12 @@ function setScalar(name: string, value: string): void {
   margin-top: 4px;
 }
 .rw-row-name {
-  flex: 0 0 40%;
-  min-width: 160px;
+  flex: 1 1 14rem;
+  min-width: min(100%, 12rem);
 }
 .rw-row-static {
-  flex: 0 0 40%;
-  min-width: 160px;
+  flex: 1 1 14rem;
+  min-width: 0;
   padding: 0 11px;
   height: 32px;
   line-height: 32px;
@@ -284,5 +291,11 @@ function setScalar(name: string, value: string): void {
 }
 .rw-row-del {
   flex-shrink: 0;
+}
+
+@media (max-width: 420px) {
+  .rw-row--new {
+    flex-wrap: wrap;
+  }
 }
 </style>

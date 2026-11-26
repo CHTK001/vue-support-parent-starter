@@ -13,11 +13,13 @@ const props = withDefaults(
     iconOnly?: boolean;
     density?: "default" | "compact";
     disabled?: boolean;
+    notifyOnReselect?: boolean;
   }>(),
   {
     iconOnly: false,
     density: "default",
     disabled: false,
+    notifyOnReselect: false,
   },
 );
 
@@ -42,7 +44,11 @@ function setButtonRef(element: unknown, index: number): void {
 }
 
 function selectOption(option: ReButtonGroupOption): void {
-  if (props.disabled || option.disabled || option.value === props.modelValue) return;
+  if (props.disabled || option.disabled) return;
+  if (option.value === props.modelValue) {
+    if (props.notifyOnReselect) emit("change", option.value);
+    return;
+  }
   emit("update:modelValue", option.value);
   emit("change", option.value);
 }
@@ -99,10 +105,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         { 'is-active': modelValue === option.value },
       ]"
       type="button"
+      :data-testid="option.testId"
       :disabled="disabled || option.disabled"
       :aria-label="iconOnly ? option.label : undefined"
       :aria-pressed="modelValue === option.value"
-      :title="iconOnly ? option.label : undefined"
+      :title="option.title ?? (iconOnly ? option.label : undefined)"
       :tabindex="tabStopIndex === index ? 0 : -1"
       @click="selectOption(option)"
       @keydown="onKeydown($event, index)"

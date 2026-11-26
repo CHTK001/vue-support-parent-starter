@@ -100,22 +100,22 @@ function patch(key: string, value: string): void {
         <label>
           <span>每秒请求数</span>
           <ReInputNumber
+            class="fwp-number"
             :model-value="Number(props.modelValue.qps || 0)"
             aria-label="每秒请求数"
             :min="0"
             :step="1"
-            style="width: 100%"
             @update:model-value="(v: any) => patch('qps', String(v ?? 0))"
           />
         </label>
         <label>
           <span>突发容量</span>
           <ReInputNumber
+            class="fwp-number"
             :model-value="Number(props.modelValue.burst || 0)"
             aria-label="突发容量"
             :min="0"
             :step="1"
-            style="width: 100%"
             @update:model-value="(v: any) => patch('burst', String(v ?? 0))"
           />
         </label>
@@ -152,6 +152,9 @@ function patch(key: string, value: string): void {
   gap: 4px;
   font-size: 11px;
   color: var(--el-text-color-secondary);
+}
+.fwp-number {
+  width: 100%;
 }
 
 .fwp-note {

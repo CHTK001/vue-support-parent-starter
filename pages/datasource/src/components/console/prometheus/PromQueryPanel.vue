@@ -3,10 +3,7 @@
     <!-- 查询输入区 -->
     <div class="pqs-input-card">
       <div class="pqs-toolbar">
-        <div class="dsm-seg" role="group" aria-label="查询模式">
-          <button type="button" :class="{ 'is-active': mode === 'instant' }" data-testid="prq-mode-instant" @click="mode = 'instant'">即时</button>
-          <button type="button" :class="{ 'is-active': mode === 'range' }" data-testid="prq-mode-range" @click="mode = 'range'">范围</button>
-        </div>
+        <ReButtonGroup v-model="mode" :options="queryModes" ariaLabel="查询模式" density="compact" />
         <template v-if="mode === 'range'">
           <ReSelect v-model="duration" class="pqs-select" data-testid="prq-select-duration" @change="() => {}">
             <ReOption value="15" label="近 15 分钟" />
@@ -89,6 +86,7 @@ import { message } from "@repo/core";
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
 import ReSelect from "@repo/ui/re-select";
 import { ReOption } from "@repo/ui/re-kit";
@@ -101,6 +99,10 @@ const props = defineProps<{
 }>();
 
 const mode = ref<"instant" | "range">("instant");
+const queryModes = [
+  { value: "instant", label: "即时", testId: "prq-mode-instant" },
+  { value: "range", label: "范围", testId: "prq-mode-range" },
+];
 const query = ref("up");
 const duration = ref("60");
 const sample = ref("");
@@ -229,26 +231,6 @@ onBeforeUnmount(() => {
 .pqs-spacer { flex: 1; }
 .pqs-select { width: 150px; }
 .pqs-select--wide { width: 340px; }
-
-.dsm-seg {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elevated);
-}
-.dsm-seg button {
-  padding: 4px 12px;
-  border: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-  &.is-active {
-    background: var(--brand-500);
-    color: #fff;
-  }
-}
 
 .pqs-textarea {
   width: 100%;

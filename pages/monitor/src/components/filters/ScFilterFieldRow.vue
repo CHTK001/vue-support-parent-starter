@@ -102,6 +102,11 @@ const changed = computed(() => {
     background: color-mix(in srgb, var(--el-color-primary) 3%, transparent);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .fc-field {
+    transition: none;
+  }
+}
 .fc-label {
   display: flex;
   align-items: center;

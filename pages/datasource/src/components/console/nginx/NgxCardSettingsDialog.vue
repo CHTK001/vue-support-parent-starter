@@ -8,10 +8,7 @@
     <div class="ngs">
       <!-- 模式切换：默认表单；自定义模式直接编辑 JSON -->
       <div class="ngs-mode">
-        <div class="dsm-seg" role="group" aria-label="配置模式">
-          <button type="button" :class="{ 'is-active': mode === 'form' }" data-testid="ngs-mode-form" @click="switchMode('form')">表单</button>
-          <button type="button" :class="{ 'is-active': mode === 'custom' }" data-testid="ngs-mode-custom" @click="switchMode('custom')">自定义 JSON</button>
-        </div>
+        <ReButtonGroup :model-value="mode" :options="editModes" ariaLabel="配置模式" density="compact" @change="switchMode($event as 'form' | 'custom')" />
         <span class="ngs-mode-hint">{{ mode === "form" ? "表单配置（默认）" : "直接编辑完整 JSON，适合高级参数" }}</span>
       </div>
 
@@ -209,6 +206,7 @@ import { message } from "@repo/core";
 import { computed, reactive, ref, watch } from "vue";
 
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
 import ReDialog from "@repo/ui/re-dialog";
@@ -238,6 +236,10 @@ const PRESET_COLORS = [
 ];
 
 const mode = ref<"form" | "custom">("form");
+const editModes = [
+  { value: "form", label: "表单", testId: "ngs-mode-form" },
+  { value: "custom", label: "自定义 JSON", testId: "ngs-mode-custom" },
+];
 const customText = ref("");
 const customError = ref("");
 
@@ -420,28 +422,6 @@ function save(): void {
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
-}
-
-.dsm-seg {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elevated);
-}
-
-.dsm-seg button {
-  padding: 4px 12px;
-  border: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-
-  &.is-active {
-    background: var(--brand-500);
-    color: #fff;
-  }
 }
 
 .ngs-mode-hint {

@@ -39,21 +39,13 @@
         <div class="dsm-view-bar">
           <span class="dsm-view-count">{{ keys.length }} 键</span>
           <span class="dsm-view-spacer" />
-          <ReButton
-            layout="square"
-            icon="Grid"
-            tip="平铺"
-            data-testid="dsm-view-flat"
-            :type="viewMode === 'flat' ? 'primary' : ''"
-            @click="viewMode = 'flat'"
-          />
-          <ReButton
-            layout="square"
-            icon="Share"
-            tip="树形"
-            data-testid="dsm-view-tree"
-            :type="viewMode === 'tree' ? 'primary' : ''"
-            @click="viewMode = 'tree'"
+          <ReButtonGroup
+            :model-value="viewMode"
+            :options="keyViews"
+            ariaLabel="键列表视图"
+            iconOnly
+            density="compact"
+            @change="viewMode = $event as 'flat' | 'tree'"
           />
         </div>
 
@@ -138,14 +130,13 @@
       <div class="dsm-content">
         <!-- 工作区切换：键详情 / 命令控制台（dsm-seg 分段，与字符串视图同一风格） -->
         <div class="dsm-content-bar">
-          <div class="dsm-seg" data-testid="dsm-console-views" role="group" aria-label="工作区">
-            <button type="button" :class="{ 'is-active': consoleMode === 'detail' }" data-testid="dsm-console-detail" @click="consoleMode = 'detail'">
-              <ReIcon name="Document" size="12" />键详情
-            </button>
-            <button type="button" :class="{ 'is-active': consoleMode === 'command' }" data-testid="dsm-console-command" @click="consoleMode = 'command'">
-              <ReIcon name="Terminal" size="12" />命令控制台
-            </button>
-          </div>
+          <ReButtonGroup
+            v-model="consoleMode"
+            :options="consoleViews"
+            ariaLabel="工作区"
+            density="compact"
+            data-testid="dsm-console-views"
+          />
         </div>
 
         <!-- 命令控制台：任意 Redis 命令（JSON.GET / TS.RANGE / GEOSEARCH 等模块命令的通用通道） -->
@@ -219,17 +210,15 @@
               <div class="dsm-data-title">
                 值
                 <div class="dsm-section-actions">
-                  <div class="dsm-seg" data-testid="dsm-string-views">
-                    <button type="button" :class="{ 'is-active': stringView === 'text' }" data-testid="dsm-view-text" @click="setStringView('text')">
-                      <ReIcon name="Document" size="12" />字符串
-                    </button>
-                    <button type="button" :class="{ 'is-active': stringView === 'hex' }" data-testid="dsm-view-hex" @click="setStringView('hex')">
-                      <ReIcon name="Coin" size="12" />HEX
-                    </button>
-                    <button type="button" :class="{ 'is-active': stringView === 'json' }" data-testid="dsm-view-json" @click="setStringView('json')">
-                      <ReIcon name="Files" size="12" />JSON
-                    </button>
-                  </div>
+                  <ReButtonGroup
+                    :model-value="stringView"
+                    :options="stringViews"
+                    ariaLabel="字符串值视图"
+                    density="compact"
+                    data-testid="dsm-string-views"
+                    notifyOnReselect
+                    @change="setStringView($event as 'text' | 'hex' | 'json')"
+                  />
                   <!-- 保存：字符串 / JSON 可保存，HEX 为只读字节视图不可保存。本轮补 tip：
                        与工具栏/行内 square 按钮同一契约（aria-label=保存值） -->
                   <ReButton layout="square" icon="Check" tip="保存值" v-if="stringView !== 'hex'" type="primary" :loading="saving" data-testid="dsm-btn-save" @click="saveStringValue" />
@@ -439,6 +428,7 @@ import { message } from "@repo/core";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
@@ -517,6 +507,15 @@ const nextCursor = ref("0");
 /** 键列表视图：平铺 / 树形（沿用旧 /redis 页的 localStorage 键） */
 /** 视图模式：每次进入控制台默认平铺（不恢复上次树形，2026-10-07 需求） */
 const viewMode = ref<"flat" | "tree">("flat");
+const keyViews = [
+  { value: "flat", label: "平铺", icon: "Grid", title: "平铺", testId: "dsm-view-flat" },
+  { value: "tree", label: "树形", icon: "Share", title: "树形", testId: "dsm-view-tree" },
+];
+const stringViews = [
+  { value: "text", label: "字符串", icon: "Document", testId: "dsm-view-text" },
+  { value: "hex", label: "HEX", icon: "Coin", testId: "dsm-view-hex" },
+  { value: "json", label: "JSON", icon: "Files", testId: "dsm-view-json" },
+];
 
 /** 侧栏宽度持久化键（沿用旧 /redis 页） */
 const LEFT_WIDTH_KEY = "redis-left-width";
@@ -615,6 +614,10 @@ const infoColumns = [
 
 /** 工作区视图：键详情 / 命令控制台 */
 const consoleMode = ref<"detail" | "command">("detail");
+const consoleViews = [
+  { value: "detail", label: "键详情", icon: "Document", testId: "dsm-console-detail" },
+  { value: "command", label: "命令控制台", icon: "Terminal", testId: "dsm-console-command" },
+];
 /** 命令编辑器文本 */
 const commandText = ref("");
 /** 命令执行中 */
@@ -1978,11 +1981,6 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-form-item { display: flex; flex-direction: column; gap: 6px; }
 .dsm-form-item label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
 .dsm-form-hint { font-size: 12px; line-height: 1.5; color: var(--text-tertiary); }
-.dsm-seg { display: inline-flex; border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; background: var(--bg-elevated); }
-.dsm-seg button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12px; color: var(--text-secondary); background: transparent; border: none; border-right: 1px solid var(--border-default); cursor: pointer; transition: background 0.15s, color 0.15s; }
-.dsm-seg button:last-child { border-right: none; }
-.dsm-seg button:hover { background: var(--bg-hover); color: var(--text-primary); }
-.dsm-seg button.is-active { background: var(--bg-hover, var(--apm-panel-active)); color: var(--brand-600, var(--apm-accent)); font-weight: 600; }
 .dsm-value-view { min-height: 80px; }
 /* JSON 叠加编辑器：高亮层绝对定位铺满（只读、透明度不透出），编辑层透明文字叠在其上；
    两层同 font/padding/white-space，保证逐字符对齐；滚动由编辑层驱动、高亮层跟随。 */

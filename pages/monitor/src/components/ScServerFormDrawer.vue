@@ -1144,7 +1144,7 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
 /* 尊重系统「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
   .pi-trigger,
-  .picker-item,
+  .si-go,
   .selected-item {
     transition: none;
   }

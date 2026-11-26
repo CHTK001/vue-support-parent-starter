@@ -15,24 +15,7 @@
       </div>
 
       <div class="dsm-toolbar-right">
-        <div class="dsm-seg ngm-mode" role="group" aria-label="使用模式">
-          <button
-            type="button"
-            data-testid="ngm-mode-standard"
-            :class="{ 'is-active': mode === 'standard' }"
-            @click="mode = 'standard'"
-          >
-            标准
-          </button>
-          <button
-            type="button"
-            data-testid="ngm-mode-newbie"
-            :class="{ 'is-active': mode === 'newbie' }"
-            @click="mode = 'newbie'"
-          >
-            新人
-          </button>
-        </div>
+        <ReButtonGroup v-model="mode" :options="usageModes" ariaLabel="使用模式" density="compact" />
 
         <div class="dsm-db-select">
           <ReSelect
@@ -160,6 +143,7 @@ import { message } from "@repo/core";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
 import ReSelect from "@repo/ui/re-select";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
@@ -185,6 +169,10 @@ const { datasourceId, source, gap, bind, ready } = useMiddlewareSource();
 
 /** 使用模式：新人模式会打开中文说明、引导条，并把默认页签落在模板库 */
 const mode = ref<"standard" | "newbie">("standard");
+const usageModes = [
+  { value: "standard", label: "标准", testId: "ngm-mode-standard" },
+  { value: "newbie", label: "新人", testId: "ngm-mode-newbie" },
+];
 const isNewbie = computed(() => mode.value === "newbie");
 
 /** 左侧菜单条目 */
@@ -427,44 +415,6 @@ onMounted(async () => {
 .dsm-db-select {
   width: 200px;
   flex-shrink: 0;
-}
-
-/* 标准/新人 切换：复用统一分段控件样式（同 Redis 字符串视图切换） */
-.dsm-seg {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elevated);
-}
-
-.dsm-seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-right: 1px solid var(--border-default);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.dsm-seg button:last-child {
-  border-right: none;
-}
-
-.dsm-seg button:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.dsm-seg button.is-active {
-  background: var(--brand-50);
-  color: var(--brand-600);
-  font-weight: 600;
 }
 
 /* 运行状态胶囊：五种状态各自语义色 */

@@ -10,7 +10,7 @@
 import { computed } from 'vue';
 import ReInput from '@repo/ui/re-input';
 import ReInputNumber from '@repo/ui/re-input-number';
-import type { FilterTypeMeta, FilterParamSchema } from '../../api';
+import type { FilterTypeMeta } from '../../api';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 
@@ -62,6 +62,7 @@ const restFields = computed(() => schema.value.filter(f => !handledKeys.includes
       <div class="mock-rules">
         <ReInput
           :model-value="rulesText"
+          aria-label="Mock 规则"
           type="textarea"
           :rows="10"
           placeholder="每行一条：&#10;/api/demo = 200|application/json|{&#34;ok&#34;:true}&#10;/api/users/* = 404|text/plain|not found"
@@ -84,11 +85,12 @@ const restFields = computed(() => schema.value.filter(f => !handledKeys.includes
       <label class="mock-status">
         <span>默认状态码</span>
         <ReInputNumber
+          class="mock-status-control"
           :model-value="defaultStatus"
+          aria-label="默认状态码"
           :min="100"
           :max="599"
           :step="1"
-          style="width: 100%"
           @update:model-value="(v: any) => patch('defaultStatus', String(v ?? 404))"
         />
       </label>
@@ -121,6 +123,7 @@ const restFields = computed(() => schema.value.filter(f => !handledKeys.includes
 
 /* 规则编辑区：textarea 跨满整行，说明文字在下方 */
 .mock-rules {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -149,5 +152,8 @@ const restFields = computed(() => schema.value.filter(f => !handledKeys.includes
   gap: 6px;
   font-size: 12px;
   color: var(--el-text-color-primary);
+}
+.mock-status-control {
+  width: 100%;
 }
 </style>

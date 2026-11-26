@@ -193,7 +193,8 @@ watch(
         border
         empty-text="暂无实例（请确认发现服务已启用，或调整协议 / 服务标识）"
         class="fc-table"
-        :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
+        :layout-table="{ fill: false, minHeight: 0 }"
         table-id="discovery-filter-instances"
       >
         <ReTableColumn prop="host" label="主机" min-width="140" show-overflow-tooltip />

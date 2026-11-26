@@ -44,17 +44,26 @@ const schema = computed(() => props.meta?.params ?? []);
 /** 当前类型对应的配置组件 */
 const panel = computed(() => resolveFilterPanel(props.filterType));
 
-/** 已配置项数量（与默认值不同的参数） */
-const configuredCount = computed(() =>
-  schema.value.filter(f => {
-    const v = props.modelValue?.[f.name];
-    return v !== undefined && v !== null && String(v) !== String(f.defaultValue ?? '');
-  }).length,
+const schemaNames = computed(() => new Set(schema.value.map(field => field.name)));
+const specializedFieldNames = computed(() =>
+  Object.keys(props.modelValue ?? {}).filter(name => !schemaNames.value.has(name)),
 );
+
+/** 已配置项数量（与默认值不同的参数） */
+const configuredCount = computed(() => {
+  const changedSchemaFields = schema.value.filter(field => {
+    const value = props.modelValue?.[field.name];
+    return value !== undefined && value !== null && String(value) !== String(field.defaultValue ?? '');
+  }).length;
+  return changedSchemaFields + specializedFieldNames.value.length;
+});
+
+/** 专用面板支持 schema 外参数（如映射规则、请求头前缀键），统计时也计入 */
+const parameterTotal = computed(() => schema.value.length + specializedFieldNames.value.length);
 
 /** 已调整占比（0-100），用于顶部进度条 */
 const configuredPercent = computed(() => {
-  const total = schema.value.length;
+  const total = parameterTotal.value;
   if (!total) return 0;
   return Math.round((configuredCount.value / total) * 100);
 });
@@ -83,6 +92,7 @@ function onApply() {
           icon="TopRight"
           layout="square"
           type="primary"
+          :aria-label="meta?.detailLabel || '查看详情'"
           :tip="meta?.detailLabel || '查看详情'"
           @click="emit('open-detail-page')"
         />
@@ -95,7 +105,7 @@ function onApply() {
     <div class="fc-bar">
       <div class="fc-count">
         <span class="fc-count-num">{{ configuredCount }}</span>
-        <span class="fc-count-of">/ {{ schema.length }} 项已调整</span>
+        <span class="fc-count-of">/ {{ parameterTotal }} 项已调整</span>
         <span
           class="fc-count-track"
           role="progressbar"

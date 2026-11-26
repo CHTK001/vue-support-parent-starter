@@ -2,14 +2,7 @@
   <div class="dsm-flex-col">
     <div class="pms-card">
       <div class="pms-toolbar">
-        <div class="dsm-seg" role="group" aria-label="监控视图">
-          <button type="button" :class="{ 'is-active': tab === 'targets' }" data-testid="pms-tab-targets" @click="switchTab('targets')">
-            抓取目标
-            <span v-if="tab === 'targets' && targets" class="pms-count">{{ targets }}</span>
-          </button>
-          <button type="button" :class="{ 'is-active': tab === 'rules' }" data-testid="pms-tab-rules" @click="switchTab('rules')">规则</button>
-          <button type="button" :class="{ 'is-active': tab === 'alerts' }" data-testid="pms-tab-alerts" @click="switchTab('alerts')">告警</button>
-        </div>
+        <ReButtonGroup :model-value="tab" :options="monitorViews" ariaLabel="监控视图" density="compact" @change="switchTab($event as 'targets' | 'rules' | 'alerts')" />
         <div class="pms-spacer" />
         <ReButton size="small" data-testid="pms-btn-refresh" @click="load(true)">
           <ReIcon name="Refresh" :size="13" />
@@ -125,8 +118,9 @@
 /**
  * 监控面板：抓取目标 / 规则 / 活跃告警 三视图。
  */
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import {
@@ -149,6 +143,11 @@ const targetList = ref<PromTarget[]>([]);
 const ruleGroups = ref<PromRuleGroup[]>([]);
 const alerts = ref<PromAlert[]>([]);
 const targets = ref(0);
+const monitorViews = computed(() => [
+  { value: "targets", label: "抓取目标", count: tab.value === "targets" && targets.value ? targets.value : undefined, testId: "pms-tab-targets" },
+  { value: "rules", label: "规则", testId: "pms-tab-rules" },
+  { value: "alerts", label: "告警", testId: "pms-tab-alerts" },
+]);
 
 const load = async (manual = false) => {
   void manual;
@@ -234,33 +233,6 @@ onMounted(() => {
   margin-bottom: 10px;
 }
 .pms-spacer { flex: 1; }
-.dsm-seg {
-  display: inline-flex;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-elevated);
-}
-.dsm-seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border: 0;
-  border-right: 1px solid var(--border-default);
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-  &:last-child { border-right: none; }
-  &.is-active { background: var(--brand-500); color: #fff; }
-}
-.pms-count {
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.24);
-}
 .pms-center { text-align: center; color: var(--text-tertiary); padding: 40px 0; font-size: 12px; }
 .pms-error { color: var(--status-error); font-size: 12px; padding: 12px; }
 .pms-table {

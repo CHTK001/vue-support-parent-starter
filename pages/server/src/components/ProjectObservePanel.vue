@@ -378,24 +378,7 @@
 
             <div class="obs-rule">
               <span>视图</span>
-              <div class="obs-seg" role="group" aria-label="视图切换">
-                <button
-                  type="button"
-                  class="obs-seg-btn"
-                  :class="{ 'is-on': httpView === 'tree' }"
-                  @click="httpView = 'tree'"
-                >
-                  树状
-                </button>
-                <button
-                  type="button"
-                  class="obs-seg-btn"
-                  :class="{ 'is-on': httpView === 'timeline' }"
-                  @click="httpView = 'timeline'"
-                >
-                  时间轴
-                </button>
-              </div>
+              <ReButtonGroup v-model="httpView" :options="httpViews" ariaLabel="视图切换" density="compact" />
               <b class="mono obs-dim">{{ httpViewNote }}</b>
             </div>
 
@@ -649,6 +632,7 @@
  */
 import { computed, onMounted, reactive, ref } from 'vue';
 import { message } from '@repo/core';
+import ReButtonGroup from '@repo/ui/re-button-group';
 import { fetchActuator, setActuatorLogLevel, type ActuatorHttpRecord } from '../api/releaseActuator';
 import { getApmStatus, getTrace, listTraces } from '@pages/apm/src/api/apmApi';
 import type { ApmSpan, ApmTrace } from '@pages/apm/src/api/apmApi';
@@ -1420,6 +1404,10 @@ const httpTraceExposed = ref(false);
  * 调用链按层级展开，时间轴把所有记录按时间戳排成瀑布。</p>
  */
 const httpView = ref<'tree' | 'timeline'>('tree');
+const httpViews = [
+  { value: 'tree', label: '树状' },
+  { value: 'timeline', label: '时间轴' },
+];
 /** 当前选中的 trace 组；null = 未选择；'' = 未关联组（普通请求，无链路头） */
 const httpTraceKey = ref<string | null>(null);
 /** 左侧树：trace 组是否折叠（键 = traceId，'' 表示未关联组） */
@@ -2743,32 +2731,6 @@ onMounted(() => {
   color: var(--el-text-color-secondary);
   font-size: 10px;
   text-align: center;
-}
-
-/* 视图切换（树状 / 时间轴）分段按钮 */
-.obs-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
-}
-
-.obs-seg-btn {
-  padding: 2px 9px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--el-text-color-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.obs-seg-btn.is-on {
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
 }
 
 .obs-trace-ms {

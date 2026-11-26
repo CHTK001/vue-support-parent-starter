@@ -294,26 +294,7 @@
                     </span>
                   </template>
                 </div>
-                <div class="da-view" role="group" aria-label="视图切换">
-                  <button
-                    type="button"
-                    class="da-view__btn"
-                    :class="{ 'is-active': viewMode === 'card' }"
-                    title="卡片台账"
-                    @click="viewMode = 'card'"
-                  >
-                    <ReIcon name="Grid" :size="12" />卡片
-                  </button>
-                  <button
-                    type="button"
-                    class="da-view__btn"
-                    :class="{ 'is-active': viewMode === 'table' }"
-                    title="表格台账"
-                    @click="viewMode = 'table'"
-                  >
-                    <ReIcon name="List" :size="12" />表格
-                  </button>
-                </div>
+                <ReButtonGroup v-model="viewMode" :options="deviceViews" ariaLabel="视图切换" density="compact" />
               </div>
 
               <!-- ============ 卡片台账（默认视图） ============ -->
@@ -839,6 +820,7 @@ import ReInput from '@repo/ui/re-input'
 import ReScrollbar from '@repo/ui/re-scrollbar'
 import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
 import ReButton from '@repo/ui/re-button'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import ReTable from '@repo/ui/re-table'
 import type {
   ReTableCellClickPayload,
@@ -919,6 +901,10 @@ const selection = ref<DeviceInfo[]>([])
 
 /** 台账视图：B 版默认卡片台账，可切回表格 */
 const viewMode = ref<'card' | 'table'>('card')
+const deviceViews = [
+  { value: 'card', label: '卡片', icon: 'Grid', title: '卡片台账' },
+  { value: 'table', label: '表格', icon: 'List', title: '表格台账' },
+]
 
 /* ==================== 左侧分组列 ==================== */
 const railCollapsed = ref(false)
@@ -3677,36 +3663,6 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* 视图切换：分段控件（卡片 / 表格） */
-.da-view {
-  flex: none;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
-}
-.da-view__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-}
-.da-view__btn:hover { color: var(--el-color-primary); }
-.da-view__btn.is-active {
-  color: var(--el-color-primary);
-  background: var(--el-bg-color);
-  box-shadow: var(--el-box-shadow-lighter);
-  font-weight: 600;
 }
 
 /* ============ 卡片台账（B 版默认视图） ============ */

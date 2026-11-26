@@ -20,6 +20,7 @@
  * @since 4.0.0.43
  */
 import { computed, ref, watch } from "vue";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReSelect from "@repo/ui/re-select";
 import type { OpsFacetGroup, OpsFilterField, OpsItem, OpsMode, OpsModeMeta, OpsTone } from "./types";
 
@@ -402,6 +403,9 @@ function toneClass(tone?: OpsTone): string {
 
 /** 详情栏展示的键值对 */
 const detailMeta = computed(() => picked.value?.meta ?? []);
+const modeOptions = computed(() =>
+  props.modes.map(({ id, label, thesis }) => ({ value: id, label, title: thesis })),
+);
 </script>
 
 <template>
@@ -409,20 +413,15 @@ const detailMeta = computed(() => picked.value?.meta ?? []);
     <!-- 页头：标题 + 说明 + 档位切换 + 页面自己的操作 -->
     <div class="op-head">
       <span class="op-workspace-label"><ReIcon name="Operation" :size="16" />{{ title }}</span>
-      <div v-if="modes.length > 1" class="op-modes" role="group" aria-label="布局档位">
-        <button
-          v-for="m in modes"
-          :key="m.id"
-          type="button"
-          class="op-mode"
-          :class="{ 'is-active': m.id === mode }"
-          :aria-pressed="m.id === mode"
-          :title="m.thesis"
-          @click="emit('update:mode', m.id)"
-        >
-          {{ m.label }}
-        </button>
-      </div>
+      <ReButtonGroup
+        v-if="modes.length > 1"
+        :model-value="mode"
+        :options="modeOptions"
+        ariaLabel="布局档位"
+        density="compact"
+        class="op-modes"
+        @change="emit('update:mode', $event as OpsMode)"
+      />
       <div v-if="$slots.actions" class="op-head__actions">
         <slot name="actions" />
       </div>
