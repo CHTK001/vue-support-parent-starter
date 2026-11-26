@@ -1858,7 +1858,10 @@ export class FlowGraphEngine {
     // 一旦被移动就当场弹回。若这里按 (0,0) 排布，起点会被弹回旧位置，
     // 结果整张图歪成「起点缩在中间、其余节点另起一列」，比整理前更难看。
     // 锚定现有坐标既尊重钉住规则，也让重复点击 tidy 幂等（第二次锚点还是同一个）。</p>
-    const anchorX = Math.min(...layers[0].map((id) => cellOf.get(id)?.position().x ?? 0));
+    const anchorCenterX = Math.min(...layers[0].map(id => {
+      const node = cellOf.get(id);
+      return node ? node.position().x + node.getSize().width / 2 : 0;
+    }));
     const anchorY = Math.min(...layers[0].map((id) => cellOf.get(id)?.position().y ?? 0));
     // 位置重排与端口重选必须合成一条撤销历史。
     //
@@ -1873,7 +1876,7 @@ export class FlowGraphEngine {
         layer.forEach((id, col) => {
           const node = cellOf.get(id);
           if (!node) return;
-          node.position(anchorX + (col - (layer.length - 1) / 2) * stepX, y, { skipHistory: false });
+          node.position(anchorCenterX + (col - (layer.length - 1) / 2) * stepX - node.getSize().width / 2, y, { skipHistory: false });
         });
       });
 
@@ -1887,7 +1890,7 @@ export class FlowGraphEngine {
     // fit()/zoomToFit 依赖 X6 已提交的 bbox，重排当帧量到的还是旧范围（一字长条），
     // 会算出一个按旧宽度缩小的倍率，竖向新图反而装不满。这里用确定的步长直接算。
     const totalW = (Math.max(...layers.map((l) => l.length)) - 1) * stepX + NODE_WIDTH;
-    const totalH = (layers.length - 1) * stepY + NODE_HEIGHT;
+    const totalH = (layers.length - 1) * stepY + Math.max(...layers.at(-1)!.map(id => cellOf.get(id)?.getSize().height ?? NODE_HEIGHT));
     // getGraphArea() 返回的是**图形坐标**下的可视范围（内部做过 graphToLocal，即 px/缩放），
     // 而 totalW / totalH 是纯图形尺寸。要拿像素视口去比，得把面积乘回当前缩放，
     // 否则第二次整理量到的视口会随上一次倍率一起放大，倍率越点越高。

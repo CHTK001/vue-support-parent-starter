@@ -13,6 +13,7 @@ import ReInputNumber from '@repo/ui/re-input-number';
 import ReSelect from '@repo/ui/re-select';
 import type { FilterTypeMeta } from '../../api';
 import { normalizeFilterType } from './index';
+import ScFilterSectionCard from './ScFilterSectionCard.vue';
 
 const props = defineProps<{
   /** 插件元数据 */
@@ -59,45 +60,48 @@ function patch(key: string, value: string): void {
 
 <template>
   <div class="fwp">
-    <section class="fwp-card">
-      <header class="fwp-head">
-        <span class="fwp-title">名单模式</span>
-        <span class="fwp-hint">
-          {{ isWhitelist ? '只有列表内的 IP 能访问' : '列表内的 IP 会被拒绝' }}
-        </span>
-      </header>
+    <ScFilterSectionCard
+      title="名单模式"
+      :desc="isWhitelist ? '只有列表内的 IP 能访问' : '列表内的 IP 会被拒绝'"
+      :no="1"
+    >
       <ReSelect
         :model-value="props.modelValue.mode || 'blacklist'"
         :data="MODE_OPTIONS"
-        style="width: 100%"
+        aria-label="名单模式"
+        class="fwp-control"
         @update:model-value="(v: any) => patch('mode', String(v))"
       />
-    </section>
+    </ScFilterSectionCard>
 
-    <section class="fwp-card">
-      <header class="fwp-head">
-        <span class="fwp-title">IP 列表</span>
-        <span class="fwp-hint">已填 {{ ipCount }} 个 · 逗号或换行分隔</span>
-      </header>
+    <ScFilterSectionCard
+      title="IP 列表"
+      :desc="`已填 ${ipCount} 个 · 逗号或换行分隔`"
+      :no="2"
+    >
       <ReInput
         :model-value="props.modelValue.ips || ''"
+        aria-label="IP 列表"
         type="textarea"
         :rows="4"
         placeholder="10.0.0.1, 10.0.0.2&#10;192.168.1.0/24 不支持网段，请写具体 IP"
+        class="fwp-control"
         @update:model-value="(v: any) => patch('ips', String(v))"
       />
-    </section>
+    </ScFilterSectionCard>
 
-    <section v-if="supportsRateLimit" class="fwp-card">
-      <header class="fwp-head">
-        <span class="fwp-title">限流</span>
-        <span class="fwp-hint">按客户端 IP 令牌桶；0 表示不限</span>
-      </header>
+    <ScFilterSectionCard
+      v-if="supportsRateLimit"
+      title="限流"
+      desc="按客户端 IP 令牌桶；0 表示不限"
+      :no="3"
+    >
       <div class="fwp-row">
         <label>
           <span>每秒请求数</span>
           <ReInputNumber
             :model-value="Number(props.modelValue.qps || 0)"
+            aria-label="每秒请求数"
             :min="0"
             :step="1"
             style="width: 100%"
@@ -108,6 +112,7 @@ function patch(key: string, value: string): void {
           <span>突发容量</span>
           <ReInputNumber
             :model-value="Number(props.modelValue.burst || 0)"
+            aria-label="突发容量"
             :min="0"
             :step="1"
             style="width: 100%"
@@ -118,7 +123,7 @@ function patch(key: string, value: string): void {
       <p class="fwp-note">
         命中名单返回 403；超过配额返回 429。tcp-proxy 没有状态码，直接断开连接。
       </p>
-    </section>
+    </ScFilterSectionCard>
   </div>
 </template>
 
@@ -129,38 +134,16 @@ function patch(key: string, value: string): void {
   gap: 10px;
 }
 
-.fwp-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
-}
-
-.fwp-head {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  flex-wrap: wrap;
-}
-
-.fwp-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.fwp-hint {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
+.fwp-control {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .fwp-row {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 10px 16px;
 }
 
 .fwp-row label {
@@ -172,6 +155,7 @@ function patch(key: string, value: string): void {
 }
 
 .fwp-note {
+  grid-column: 1 / -1;
   margin: 0;
   font-size: 11px;
   line-height: 1.6;

@@ -112,6 +112,7 @@ function dirLabel(d: Tunnel["dir"]): string {
   return d === "forward" ? "正向" : "反向";
 }
 const dirTone = (d: Tunnel["dir"]) => (d === "forward" ? "lb-info" : "lb-brand");
+const statusTone = (s: Tunnel["status"]) => (s === "running" ? "lb-ok" : s === "fail" ? "lb-bad" : "lb-mute");
 const statusLabel = (s: Tunnel["status"]) => (s === "running" ? "运行中" : s === "fail" ? "连接失败" : s === 'stopped' ? "已停止" : '状态未识别');
 
 /* ==================== 排序 ==================== */

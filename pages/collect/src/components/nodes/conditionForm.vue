@@ -44,7 +44,7 @@ const resultVariable = computed(() => valueOf("outputVariable").trim() || "condi
 /** 真分支的出边条件写法：填结果变量本身即可 */
 const trueEdgeCondition = computed(() => "${" + resultVariable.value + "}");
 
-/** 假分支的出边条件写法：留空表示默认；显式写死也可读 */
+/** 假分支必须明确取反；无条件连线会在真分支命中时同时执行。 */
 const falseEdgeCondition = computed(() => "${" + resultVariable.value + " == false}");
 </script>
 
@@ -55,7 +55,7 @@ const falseEdgeCondition = computed(() => "${" + resultVariable.value + " == fal
     :ctx="ctx"
     :section="section"
     :own-param-names="['expression', 'outputVariable']"
-    intro="判断节点：对下面的表达式求值，把结果写进结果变量；出边按该变量的真假分流 — 真分支填 ${结果变量名}，假分支留空。判断节点两条出边都要连到下游，否则流程会被校验拦下。"
+    intro="判断节点将表达式结果写入变量，出边按各自条件流转。使用「条件分支」可自动创建互斥的真、假两路；每条路径最终连接结束节点。"
     @set-param="(param: CollectParamMeta, value: unknown) => emit('set-param', param, value)"
     @set-pairs="(param: CollectParamMeta, pairs: ParamPair[]) => emit('set-pairs', param, pairs)"
   >
@@ -63,8 +63,8 @@ const falseEdgeCondition = computed(() => "${" + resultVariable.value + " == fal
       <div class="field-label">出边条件怎么写</div>
       <div class="edge-hint">
         真分支填 <code>{{ trueEdgeCondition }}</code>
-        ，假分支留空（也可写 <code>{{ falseEdgeCondition }}</code>）。
-        两条出边都没有条件时，判断节点会两条都走。
+        ，假分支填 <code>{{ falseEdgeCondition }}</code>。
+        条件留空的连线总会放行，不能用来代替假分支。
       </div>
     </div>
   </NodeParamForm>
@@ -76,18 +76,16 @@ const falseEdgeCondition = computed(() => "${" + resultVariable.value + " == fal
   padding: 6px 8px;
   font-size: 12px;
   line-height: 1.7;
-  /* 原为 #4e5969 / #f7f8fa：写死色值不跟随主题，改用令牌 */
   color: var(--el-text-color-regular);
   background: var(--el-fill-color-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .edge-hint code {
   padding: 0 3px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* 原先写死 #0e7490 / #eef6f8：不跟随主题，暗色下对比不足；改用主色令牌 */
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 </style>

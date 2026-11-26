@@ -129,15 +129,16 @@ const orchestration = computed<FlowGraphData>(() => {
   return { nodes, edges };
 });
 
-function fitOrchestration(): void {
-  flowGraph.value?.engine?.fitCenter();
-  if (!flowGraph.value?.engine) flowGraph.value?.fit();
+function fitOrchestration(readyEngine?: FlowGraphEngine): void {
+  const engine = flowGraph.value?.engine ?? readyEngine;
+  if (engine) engine.fitCenter();
+  else flowGraph.value?.fit();
 }
 
 function onOrchestrationReady(engine: FlowGraphEngine): void {
   nextTick(() => {
     // 图首次装入时画布尺寸尚未稳定，等视图挂载后再适配。
-    fitOrchestration();
+    fitOrchestration(engine);
     if (filters.value.length) engine.selectNode('filter-0');
   });
 }
@@ -281,7 +282,7 @@ function openUrl(url: string): void {
   <div class="sdb" :class="{ 'is-embedded': embedded }">
     <ReSkeleton :loading="loading" :rows="6" :count="1" animated>
       <template v-if="node">
-        <!-- ============ 详情：请求流水线 ============ -->
+        <!-- ============ 详情：请求编排 ============ -->
         <template v-if="view === 'detail'">
           <!-- 头部：状态 + 启停动作 -->
           <header class="sdb-head">
@@ -336,7 +337,7 @@ function openUrl(url: string): void {
             </div>
           </header>
 
-          <!-- 请求流水线 -->
+          <!-- 请求编排 -->
           <section class="sdb-card sdb-orchestration">
             <div class="sdb-sec">
               <span class="sdb-sec-title">请求编排</span>
@@ -908,9 +909,4 @@ function openUrl(url: string): void {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sdb-node {
-    transition: none;
-  }
-}
 </style>

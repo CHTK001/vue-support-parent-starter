@@ -12,6 +12,7 @@ import { computed } from 'vue';
 import ReInput from '@repo/ui/re-input';
 import type { FilterTypeMeta } from '../../api';
 import { normalizeFilterType } from './index';
+import ScFilterSectionCard from './ScFilterSectionCard.vue';
 
 const props = defineProps<{
   /** 插件元数据 */
@@ -76,61 +77,37 @@ function applyRows(text: string): void {
 </script>
 
 <template>
-  <div class="mapping-panel">
-    <header class="mapping-head">
-      <span class="mapping-title">{{ copy.title }}</span>
-      <span class="mapping-hint">{{ copy.hint }}</span>
-    </header>
+  <ScFilterSectionCard :title="copy.title" :desc="copy.hint" :count="ruleCount" :no="1">
+    <div class="mapping-content">
+      <ReInput
+        :model-value="rowsText"
+        aria-label="映射规则"
+        type="textarea"
+        :rows="10"
+        :placeholder="`每行一条：${copy.example}`"
+        @update:model-value="(v: any) => applyRows(String(v))"
+      />
 
-    <ReInput
-      :model-value="rowsText"
-      type="textarea"
-      :rows="10"
-      :placeholder="`每行一条：${copy.example}`"
-      @update:model-value="(v: any) => applyRows(String(v))"
-    />
-
-    <footer class="mapping-foot">
-      <span>已配置 {{ ruleCount }} 条规则</span>
-      <span class="mapping-note">支持 <code>{var}</code>、<code>{var:regex}</code>；空行与 # 开头的行会被忽略</span>
-    </footer>
-  </div>
+      <footer class="mapping-foot">
+        <span class="mapping-note">支持 <code>{var}</code>、<code>{var:regex}</code>；空行与 # 开头的行会被忽略</span>
+      </footer>
+    </div>
+  </ScFilterSectionCard>
 </template>
 
 <style scoped lang="scss">
-.mapping-panel {
+.mapping-content {
+  grid-column: 1 / -1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
-}
-
-.mapping-head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.mapping-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.mapping-hint {
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
 }
 
 .mapping-foot {
   display: flex;
   gap: 10px;
   align-items: baseline;
-  justify-content: space-between;
   flex-wrap: wrap;
   font-size: 11px;
   color: var(--el-text-color-secondary);
@@ -144,6 +121,6 @@ function applyRows(text: string): void {
   padding: 0 3px;
   font-family: var(--el-font-family-mono, monospace);
   background: var(--el-fill-color-light);
-  border-radius: 3px;
+  border-radius: var(--el-radius-xs, 4px);
 }
 </style>

@@ -60,12 +60,14 @@ const changed = computed(() => {
     <ReSwitch
       v-if="field.type === 'boolean'"
       class="fc-control fc-control--switch"
+      :aria-label="field.name"
       :model-value="asBool"
       @change="(v: any) => emit('update', v ? 'true' : 'false')"
     />
     <ReSelect
       v-else-if="field.type === 'enum' && options.length"
       class="fc-control"
+      :aria-label="field.name"
       :model-value="effective"
       :data="options"
       @change="(v: any) => emit('update', String(v))"
@@ -73,6 +75,7 @@ const changed = computed(() => {
     <ReInput
       v-else
       class="fc-control"
+      :aria-label="field.name"
       :model-value="effective"
       :placeholder="field.desc || field.name"
       @update:model-value="(v: any) => emit('update', String(v ?? ''))"

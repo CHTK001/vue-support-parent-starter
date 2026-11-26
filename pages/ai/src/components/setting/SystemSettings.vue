@@ -6,11 +6,11 @@
                 class="h-full sidebar-transparent-bg global-sidebar flex flex-col overflow-hidden">
                 <!-- 返回应用 -->
                 <div class="px-3 pt-3 pb-2">
-                    <div @click="goBack"
-                        class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover) transition-all duration-200">
+                    <button type="button" @click="goBack"
+                        class="settings-back-button flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover) transition-all duration-200">
                         <ArrowBackIosNewTwotone class="w-4 h-4" />
                         <span>{{ t('settings.system.backToApp') }}</span>
-                    </div>
+                    </button>
                 </div>
                 <!-- 设置项快速过滤：按 tab 名称 / 分组名本地过滤，只影响侧栏展示，不写 URL -->
                 <div class="px-3 pb-1">
@@ -42,7 +42,7 @@
                                     class="ml-auto shrink-0 rounded border px-1.5 py-0.5 text-xs leading-none text-(--el-color-primary) border-(--el-color-primary-light-5)">
                                     管理员
                                 </span>
-                            </div>
+                            </button>
                         </div>
                     </div>
                     <!-- 过滤无匹配：给一句明确的空态，避免侧栏整个静默变空 -->
@@ -1098,6 +1098,18 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.settings-back-button {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+}
+
+.settings-back-button:focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+}
+
 .settings-nav-group + .settings-nav-group {
     margin-top: 0.75rem;
     padding-top: 0.625rem;

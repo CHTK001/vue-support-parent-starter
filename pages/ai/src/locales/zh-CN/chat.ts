@@ -399,6 +399,13 @@ export default {
     greeting: 'Hi，想聊些什么？',
     pageTitle: '你今天想聊些什么',
     newSession: '新建对话',
+    workbenchLabel: '会话工作台',
+    workbenchHint: '模型、知识库和附件会随当前任务一起配置。',
+    contextSummary: '当前会话上下文',
+    model: '模型',
+    autoModel: '自动选择可用模型',
+    knowledgeBases: '知识库 {count}',
+    attachments: '附件 {count}',
     createFailedNoCharacter: '请先选择一个角色模板',
   },
 

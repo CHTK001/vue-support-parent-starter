@@ -129,22 +129,23 @@ watch(
 
 <template>
   <div class="fc-panels">
-    <ScFilterSectionCard
-      v-for="(section, i) in SECTIONS"
-      :key="section.title"
-      :title="section.title"
-      :desc="section.desc"
-      :count="fieldsOf(section.keys).length"
-      :no="i + 1"
-    >
-      <ScFilterFieldRow
-        v-for="field in fieldsOf(section.keys)"
-        :key="field.name"
-        :field="field"
-        :value="modelValue?.[field.name]"
-        @update="(v: string) => set(field.name, v)"
-      />
-    </ScFilterSectionCard>
+    <template v-for="(section, i) in SECTIONS" :key="section.title">
+      <ScFilterSectionCard
+        v-if="fieldsOf(section.keys).length"
+        :title="section.title"
+        :desc="section.desc"
+        :count="fieldsOf(section.keys).length"
+        :no="i + 1"
+      >
+        <ScFilterFieldRow
+          v-for="field in fieldsOf(section.keys)"
+          :key="field.name"
+          :field="field"
+          :value="modelValue?.[field.name]"
+          @update="(v: string) => set(field.name, v)"
+        />
+      </ScFilterSectionCard>
+    </template>
 
     <ScFilterSectionCard
       v-if="restFields.length"
@@ -170,12 +171,14 @@ watch(
       <div class="fc-query">
         <ReSelect
           v-model="discoveryProtocol"
+          aria-label="发现协议"
           placeholder="发现协议"
           clearable
           :data="discoveryProtocols.map(p => ({ label: p, value: p }))"
         />
         <ReInput
           v-model="discoveryUriSpec"
+          aria-label="服务标识"
           placeholder="服务标识（如 order-service）"
           clearable
         />
@@ -221,20 +224,17 @@ watch(
 }
 /* 查询条 + 结果表同处一张分区卡片内，故都必须占满卡片宽度跨满整行 */
 .fc-query {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
   grid-column: 1 / -1;
-}
-.fc-query :deep(.el-select),
-.fc-query :deep(.el-input) {
-  width: 200px;
+  min-width: 0;
 }
 /* 实例表同样跨满整行：七列挤在半行宽度里会逐列折行 */
 .fc-table {
   grid-column: 1 / -1;
-  margin-top: 4px;
+  min-width: 0;
 }
 .dim {
   font-size: 12px;

@@ -10,10 +10,10 @@
  * @author CH
  * @since 4.0.0.54
  */
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useSocketService } from "@repo/core";
 import { getHost } from "../api";
-import type { SoftwareInstance } from "@pages/monitor/src/api";
+import type { SoftwareInstance } from "../../../monitor/src/api";
 import ScSoftwarePanel from "./ScSoftwarePanel.vue";
 
 const props = withDefaults(defineProps<{
@@ -26,6 +26,8 @@ const props = withDefaults(defineProps<{
 const instances = ref<SoftwareInstance[]>([]);
 const loading = ref(false);
 const error = ref("");
+let requestSeq = 0;
+let sampleSeq = 0;
 
 /**
  * 解析后端可能给出的字符串或数组。
@@ -46,16 +48,19 @@ function parseSoftware(raw: unknown): SoftwareInstance[] {
  */
 async function load(): Promise<void> {
   if (!props.hostId) return;
+  const request = ++requestSeq, hostId = props.hostId, sample = sampleSeq;
   loading.value = true;
   error.value = "";
   try {
-    const h: any = await getHost(props.hostId);
+    const h: any = await getHost(hostId);
+    if (request !== requestSeq || hostId !== props.hostId || sample !== sampleSeq) return;
     instances.value = parseSoftware(h?.serverHostSoftware);
   } catch (e) {
+    if (request !== requestSeq || hostId !== props.hostId || sample !== sampleSeq) return;
     error.value = String((e as Error)?.message ?? e);
     instances.value = [];
   } finally {
-    loading.value = false;
+    if (request === requestSeq && hostId === props.hostId) loading.value = false;
   }
 }
 
@@ -63,19 +68,27 @@ async function load(): Promise<void> {
 let unsub: (() => void) | undefined;
 
 onMounted(() => {
-  void load();
   const socket = useSocketService();
   unsub = socket?.subscribe("monitor", "host-metrics", (msg) => {
     try {
       const d = (msg.data ?? msg) as { hostId?: number; software?: unknown };
-      if (d?.hostId !== props.hostId || !d.software) return;
-      const list = parseSoftware(d.software);
-      if (list.length) instances.value = list;
+      if (d?.hostId !== props.hostId || d.software == null) return;
+      let sample: unknown = d.software;
+      if (typeof sample === "string") sample = JSON.parse(sample);
+      if (!Array.isArray(sample)) return;
+      sampleSeq++;
+      instances.value = sample;
+      error.value = "";
     } catch { /* 静默 */ }
   });
 });
 
-onBeforeUnmount(() => unsub?.());
+watch(() => props.hostId, () => {
+  requestSeq++; sampleSeq++;
+  instances.value = []; error.value = ""; loading.value = false;
+  void load();
+}, { immediate: true });
+onBeforeUnmount(() => { requestSeq++; unsub?.(); });
 </script>
 
 <template>
@@ -95,7 +108,11 @@ onBeforeUnmount(() => unsub?.());
 .swi {
   height: 100%;
   min-height: 0;
-  padding: 12px 14px;
-  overflow-y: auto;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
 }
+.swi :deep(.ssp) { flex: 1; height: 100%; border: 0; border-radius: 0; }
+.swi :deep(.ssp-workspace) { min-height: 0; max-height: none; }
+@media (max-width: 600px) { .swi { height: auto; overflow: visible; }.swi :deep(.ssp) { height: auto; } }
 </style>

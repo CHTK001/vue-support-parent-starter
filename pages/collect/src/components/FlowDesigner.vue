@@ -444,22 +444,8 @@ function condLabel(condition?: string | null): string {
 }
 
 /**
- * 连线标签：判断节点的出边直接标「真 / 假」，其它节点沿用条件原文。
- *
- * <p>判断节点是靠出边条件分流的，但它的出边条件通常写成 {@code ${conditionResult}} 或留空，
- * 画布上看到的要么是一串占位符、要么什么都不显示 —— 用户没法一眼看出哪条是真的哪条是假的。
- * 这里按源节点类型换成人话；条件里显式比较 false 的算假，留空即默认出边（也就等于假分支，
- * 因为真分支已经被 {@code ${conditionResult}} 占掉了）。</p>
- *
- * @param edge        连线（至少有 condition）
- * @param sourceShape 源节点类型
- * @returns 画布上显示的连线标签
- */
-/**
- * 判断节点出边属于哪个分支：真 / 假。
- *
- * <p>判断节点是靠出边条件分流的：条件里显式比较 false 的算假，留空即默认出边
- * （也就等于假分支，因为真分支已经被 `${conditionResult}` 占掉了）。</p>
+ * 识别判断节点常见的变量/取反条件，仅用于标签与端口显示。
+ * 任意复杂表达式显示原文；空条件是无条件放行，不能显示成假分支。
  *
  * @param edge        连线（至少有 condition）
  * @param sourceShape 源节点类型
@@ -473,10 +459,9 @@ function branchOf(
     return "";
   }
   const raw = text(edge.condition).trim();
-  if (!raw) {
-    return "假";
-  }
-  return /false/.test(raw) ? "假" : "真";
+  if (/^\$\{\s*(?:!\s*[\w$.\[\]]+|[\w$.\[\]]+\s*==\s*false)\s*\}$/.test(raw)) return "假";
+  if (/^\$\{\s*(?:[\w$.\[\]]+|[\w$.\[\]]+\s*==\s*true)\s*\}$/.test(raw)) return "真";
+  return "";
 }
 
 /**
@@ -517,9 +502,9 @@ function edgeLabelOf(
   }
   const raw = text(edge.condition).trim();
   if (!raw) {
-    return "假（默认出边）";
+    return "无条件";
   }
-  return branchOf(edge, sourceShape);
+  return branchOf(edge, sourceShape) || condLabel(raw);
 }
 
 function toGraphData(dsl: CollectDsl): FlowGraphData {
@@ -1585,6 +1570,31 @@ function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "no
 }
 
 const appendOptions = computed(() => props.metas.filter(meta => !meta.hidden && !DEPRECATED_SHAPES.has(meta.shape) && meta.shape !== "start"));
+const insertOptions = computed(() => appendOptions.value.filter(meta => meta.shape !== "end"));
+
+/** 在线上插入步骤：保留原连线的条件、异常时机与变量传递设置。 */
+function insertStep(shape: string): void {
+  const eng = engine.value;
+  const selected = edgeForm.value;
+  if (!eng || !selected || !insertOptions.value.some(meta => meta.shape === shape)) return;
+  const original = eng.graph.getCellById(selected.id);
+  const target = eng.getData().nodes.find(node => node.id === selected.to);
+  if (!original?.isEdge() || !target) return;
+  let insertedId = "";
+  eng.graph.batchUpdate("insert-step", () => {
+    const added = eng.addNode(shape, target.x, target.y);
+    if (!added) return;
+    insertedId = added.id;
+    const seed = seedOf(shape);
+    uniqueOutput(seed.params, added.id, eng.getData());
+    eng.updateNode(added.id, { data: { ...seed, presentation: presentationOf(shape, seed.params, seed.fields) } });
+    original.setTarget({ cell: added.id, port: "top" });
+    const edge = eng.graph.addEdge({ shape: "flow-edge", source: { cell: added.id, port: "bottom" }, target: { cell: target.id, port: "top" } });
+    eng.updateEdge(edge.id, { kind: "normal", transfer: true, data: { condition: "", exceptionFlow: "2" } });
+    autoOptimize();
+  });
+  if (insertedId) eng.selectNode(insertedId);
+}
 const incomingCount = computed(() => {
   graphVersion.value;
   return nodeForm.value ? (engine.value?.getData().edges.filter(edge => edge.to === nodeForm.value!.id).length ?? 0) : 0;
@@ -1672,6 +1682,10 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 
           <!-- 连线属性：选中连线即显示（判断节点的真假分流条件在这里编） -->
           <div v-else-if="edgeForm" class="pane-grid">
+              <div class="field field-wide">
+                <ElDropdown trigger="click" @command="(shape: string) => insertStep(shape)"><ReButton icon="Plus">在连线上插入步骤</ReButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="meta in insertOptions" :key="meta.shape" :command="meta.shape">{{ meta.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+                <div class="field-tip">原有条件和触发时机保留在上游连线，插入后自动接回原来的下游。</div>
+              </div>
               <div class="field">
                 <div class="field-label">流转方向</div>
                 <ReInput  disabled :model-value="edgeFlowText"/>
@@ -1895,7 +1909,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   color: var(--el-color-danger);
   background: var(--el-color-danger-light-9);
   border: 1px solid var(--el-color-danger-light-7);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .pane-alert ul {
@@ -1944,7 +1958,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   /* 原为 #4f7cff / #f2f6ff：改用主色令牌 */
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .field-state {
@@ -1960,7 +1974,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   /* 原为 #4e5969 / #f5f7fa：改用令牌 */
   color: var(--el-text-color-regular);
   background: var(--el-fill-color-light);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 .field-state em {
@@ -2001,7 +2015,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   color: var(--el-color-warning);
   background: var(--el-color-warning-light-9);
   border: 1px solid var(--el-color-warning-light-7);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
   word-break: break-word;
   text-align: left;
@@ -2066,7 +2080,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   text-align: center;
   background: var(--el-fill-color-light);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-base, 4px);
+  border-radius: var(--radius-sm);
 }
 .pane-empty-sep {
   width: 1px;
@@ -2107,7 +2121,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   background-color: currentcolor;
   /* 对勾：用两条边框拼出来，省一个图标字体 */
   clip-path: polygon(14% 44%, 0 60%, 40% 100%, 100% 22%, 84% 8%, 38% 68%);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 .overview-stats {
   display: grid;
@@ -2123,7 +2137,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   text-align: center;
   background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
+  border-radius: var(--radius-lg);
 }
 .overview-stat b {
   font-size: 17px;

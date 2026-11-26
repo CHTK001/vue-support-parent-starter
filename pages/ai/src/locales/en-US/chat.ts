@@ -391,6 +391,13 @@ export default {
     greeting: 'Hi, what would you like to chat about?',
     pageTitle: 'What would you like to chat about today',
     newSession: 'New Chat',
+    workbenchLabel: 'Conversation workspace',
+    workbenchHint: 'Choose a model, knowledge bases, and attachments for this task.',
+    contextSummary: 'Current conversation context',
+    model: 'Model',
+    autoModel: 'Auto-select available model',
+    knowledgeBases: 'Knowledge bases {count}',
+    attachments: 'Attachments {count}',
     createFailedNoCharacter: 'Please select a character template first',
   },
 

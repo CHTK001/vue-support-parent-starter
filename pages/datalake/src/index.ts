@@ -1,7 +1,7 @@
 /**
  * @pages/datalake 包入口。
  *
- * 只导出路由与类型：视图走路由懒加载，避免入口静态再导出把页面拖进首屏 chunk。
+ * 导出路由、管线选择器与类型；完整控制台按路由或嵌入入口懒加载。
  */
 export { datalakeRoutes } from "./routes";
 export { default as PipelineSelect } from "./components/PipelineSelect.vue";

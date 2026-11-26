@@ -6,5 +6,9 @@ app:
   title: UI 组件模板
   openAuth: false
 
+# 文档站只读取本地配置，不向不存在的业务后端拉取设置。
+configConfig:
+  enable: false
+
 routeConfig:
   homePath: /template/docs

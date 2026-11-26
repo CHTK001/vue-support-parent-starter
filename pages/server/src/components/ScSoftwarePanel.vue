@@ -1,851 +1,133 @@
 <script setup lang="ts">
-/**
- * 软件实例面板（指标监控 / 软件实例页共用）。
- *
- * <p>这一块原本长在 {@code HostDetailView} 里，是「指标监控」页的一张卡片；
- * 工作区里的「软件实例」页签需要同一套版式，所以整块抽成组件：
- * 头部（标题 + 计数 + 显示设置）、按类型聚合的分组卡、实例明细弹窗、
- * 显示设置弹窗全部在这里，两个入口只负责准备 {@code instances}。</p>
- *
- * <p>组件只做「渲染 + 交互」，不自己拉主机数据：数据从哪来（sockET 推送、
- * 台账快照）由调用方决定，避免同一个页面出现两套采集口径。</p>
- *
- * @author CH
- * @since 4.0.0.55
- */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { SoftwareInstance } from "@pages/monitor/src/api";
-import { getAllConfig, saveConfig } from "@pages/monitor/src/api";
-import { message } from "@repo/core";
+/** 软件实例共用视图：按类型聚合真实进程，左侧巡检、右侧持续显示运行上下文。 */
+import { computed, onMounted, ref, watch } from 'vue';
+import type { SoftwareInstance } from '../../../monitor/src/api';
+import { getAllConfig, saveConfig } from '../../../monitor/src/api';
+import { message } from '@repo/core';
 
 const props = withDefaults(defineProps<{
-  /** 软件实例列表（调用方保证已解析成数组） */
-  instances: SoftwareInstance[];
-  /** 面板标题 */
-  title?: string;
-  /** 主机名，显示在标题右侧 */
-  hostName?: string;
-  /** 数据加载中（只影响刷新按钮与空态文案） */
-  loading?: boolean;
-  /** 数据加载失败信息 */
-  error?: string;
-  /** 是否显示「显示设置」按钮 */
-  showSettings?: boolean;
-  /** 是否在头部提供刷新按钮 */
-  refreshable?: boolean;
-  /** 空态说明 */
-  emptyHint?: string;
-}>(), {
-  title: "软件实例",
-  hostName: "",
-  loading: false,
-  error: "",
-  showSettings: true,
-  refreshable: false,
-  emptyHint: "软件实例来自主机采集（Agent / SSH / 本机 OSHI）的进程识别结果，确认采集通道正常后再刷新。",
+  instances: SoftwareInstance[]; title?: string; hostName?: string; loading?: boolean; error?: string;
+  showSettings?: boolean; refreshable?: boolean; emptyHint?: string;
+}>(), { title: '软件实例', hostName: '', loading: false, error: '', showSettings: true, refreshable: false, emptyHint: '实例来自主机采集的进程识别结果。请确认采集通道正常后重新读取。' });
+const emit = defineEmits<{ refresh: []; counts: [payload: { instanceCount: number; typeCount: number }] }>();
+const SW_VISIBLE_KEY = 'monitor.host.software.visible.types';
+const SOFTWARE_LABELS: Record<string,string> = { java:'Java 进程',mysql:'MySQL',mariadb:'MariaDB',postgres:'PostgreSQL',redis:'Redis','redis-sentinel':'Redis Sentinel',mongodb:'MongoDB',nginx:'Nginx',node:'Node.js',docker:'Docker',containerd:'containerd',elasticsearch:'Elasticsearch',kafka:'Kafka',zookeeper:'ZooKeeper',rabbitmq:'RabbitMQ',tomcat:'Tomcat',arthas:'Arthas',skywalking:'SkyWalking',memcached:'Memcached',etcd:'etcd',minio:'MinIO','node-exporter':'Node Exporter','redis-exporter':'Redis Exporter' };
+const swLabel = (type: string) => SOFTWARE_LABELS[type] || type;
+const num = (value: unknown) => value != null && Number.isFinite(Number(value)) ? Number(value) : 0;
+const numeric = (value: unknown, digits = 1) => value == null || !Number.isFinite(Number(value)) ? '未采集' : Number(value).toFixed(digits);
+function uptime(sec?: number): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '未采集';
+  const days=Math.floor(sec/86400),hours=Math.floor(sec%86400/3600),minutes=Math.floor(sec%3600/60);
+  return days ? `${days} 天 ${hours} 小时` : hours ? `${hours} 小时 ${minutes} 分` : `${minutes} 分`;
+}
+const iconOf = (type: string) => /mysql|maria|postgres|mongo|redis|elastic|memcached/.test(type) ? 'Coin' : /nginx|tomcat|node-exporter/.test(type) ? 'Connection' : /docker|containerd/.test(type) ? 'Box' : /kafka|rabbit|zoo|etcd/.test(type) ? 'Share' : 'Cpu';
+const visibleTypes = ref<Set<string> | null>(null), settingDraft = ref<Set<string>>(new Set());
+const settingOpen = ref(false), settingLoading = ref(true), settingSaving = ref(false), settingError = ref('');
+const settingTypes = computed(() => [...new Set([...Object.keys(SOFTWARE_LABELS), ...props.instances.map(s=>s.type)])].sort((a,b)=>swLabel(a).localeCompare(swLabel(b),'zh')));
+const visible = computed(() => visibleTypes.value ? props.instances.filter(s=>visibleTypes.value!.has(s.type)) : props.instances);
+interface Group { type:string; label:string; items:SoftwareInstance[]; cpu:number; memory:number; ports:number[]; longest:number | undefined }
+const groups = computed<Group[]>(() => {
+  const map = new Map<string,SoftwareInstance[]>();
+  visible.value.forEach(item=>{if(!map.has(item.type))map.set(item.type,[]);map.get(item.type)!.push(item);});
+  return [...map].map(([type,items])=>({type,label:swLabel(type),items:[...items].sort((a,b)=>num(b.cpu)-num(a.cpu)),cpu:items.reduce((s,x)=>s+num(x.cpu),0),memory:items.reduce((s,x)=>s+num(x.memMb),0),ports:[...new Set(items.map(x=>num(x.port)).filter(Boolean))],longest:items.some(x=>x.uptimeSec!=null)?Math.max(...items.filter(x=>x.uptimeSec!=null).map(x=>num(x.uptimeSec))):undefined})).sort((a,b)=>b.cpu-a.cpu);
 });
-
-const emit = defineEmits<{
-  /** 请求调用方重新拉数据 */
-  (e: "refresh"): void;
-  /** 可见统计变化（按显示设置过滤后），供调用方页头复用同一口径 */
-  (e: "counts", payload: { instanceCount: number; typeCount: number }): void;
-}>();
-
-/** 软件显示设置在 ms_monitor_config 中的 key；值为逗号分隔可见类型，空串=全部显示 */
-const SW_VISIBLE_KEY = "monitor.host.software.visible.types";
-
-/** 已知软件类型（与后端 SoftwareCatalog 对齐）的中文标签 */
-const SOFTWARE_LABELS: Record<string, string> = {
-  java: "Java 进程",
-  mysql: "MySQL",
-  mariadb: "MariaDB",
-  postgres: "PostgreSQL",
-  redis: "Redis",
-  "redis-sentinel": "Redis Sentinel",
-  mongodb: "MongoDB",
-  nginx: "Nginx",
-  node: "Node.js",
-  docker: "Docker",
-  containerd: "containerd",
-  elasticsearch: "Elasticsearch",
-  kafka: "Kafka",
-  zookeeper: "ZooKeeper",
-  rabbitmq: "RabbitMQ",
-  tomcat: "Tomcat",
-  arthas: "Arthas",
-  skywalking: "SkyWalking",
-  memcached: "Memcached",
-  etcd: "etcd",
-  minio: "MinIO",
-  "node-exporter": "Node Exporter",
-  "redis-exporter": "Redis Exporter",
-};
-
-/**
- * 类型中文名。
- *
- * @param t 类型
- */
-function swLabel(t: string): string {
-  return SOFTWARE_LABELS[t] || t;
-}
-
-/**
- * 数值兜底：null / 非数字都当 0。
- *
- * @param v 原值
- */
-function numOr0(v: unknown): number {
-  const n = Number(v);
-  return v == null || Number.isNaN(n) ? 0 : n;
-}
-
-/**
- * 运行时长：2d 3h / 4h 12m / 30m。
- *
- * @param sec 秒
- */
-function fmtUptime(sec?: number): string {
-  if (sec == null || sec < 0) return "—";
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (d) return `${d}d ${h}h`;
-  if (h) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
-/** 可见类型集合：null=全部显示（默认），Set=仅显示其中类型 */
-const visibleTypes = ref<Set<string> | null>(null);
-/** 显示设置弹窗 */
-const swSettingVisible = ref(false);
-const swSettingSaving = ref(false);
-
-/**
- * 打开显示设置。
- */
-function openSwSetting(): void {
-  swSettingVisible.value = true;
-}
-
-/** 设置弹窗候选类型（已知类型 ∪ 当前检测类型），按标签排序 */
-const swSettingTypes = computed<string[]>(() => {
-  const set = new Set<string>(Object.keys(SOFTWARE_LABELS));
-  for (const s of props.instances) set.add(s.type);
-  return [...set].sort((a, b) => swLabel(a).localeCompare(swLabel(b), "zh"));
+const query = ref(''), order = ref('cpu'), typeKey = ref(''), pidKey = ref<number | null>(null);
+const filteredGroups = computed(() => {
+  const q=query.value.trim().toLowerCase();
+  return [...groups.value].filter(g=>!q||[g.label,g.type,...g.items.flatMap(x=>[x.pid,x.port,x.cmd,x.displayName])].some(x=>String(x??'').toLowerCase().includes(q))).sort((a,b)=>order.value==='name'?a.label.localeCompare(b.label,'zh'):order.value==='memory'?b.memory-a.memory:b.cpu-a.cpu);
 });
-
-/**
- * 某类型当前是否勾选。
- *
- * @param t 类型
- */
-function swSettingChecked(t: string): boolean {
-  return visibleTypes.value ? visibleTypes.value.has(t) : true;
+const currentGroup = computed(()=>groups.value.find(g=>g.type===typeKey.value)||filteredGroups.value[0]);
+const currentInstance = computed(()=>currentGroup.value?.items.find(x=>x.pid===pidKey.value)||currentGroup.value?.items[0]);
+const totalCpu = computed(()=>visible.value.reduce((s,x)=>s+num(x.cpu),0));
+const totalMemory = computed(()=>visible.value.reduce((s,x)=>s+num(x.memMb),0));
+const relative = (group: Group,value: unknown) => {const max=Math.max(0,...group.items.map(x=>num(x.cpu)));return max>0?Math.max(0,num(value))/max*100:0;};
+const portsLabel = (group: Group) => group.ports.length ? group.ports.map((port: number) => ':' + port).join(' / ') : '端口未采集';
+const typeCount = (type: string) => props.instances.filter((instance: SoftwareInstance) => instance.type === type).length;
+function selectType(group:Group): void { typeKey.value=group.type;pidKey.value=null; }
+watch([()=>visible.value.length,()=>groups.value.length],([instanceCount,typeCount])=>emit('counts',{instanceCount,typeCount}),{immediate:true});
+watch(()=>props.hostName,()=>{typeKey.value='';pidKey.value=null;query.value='';});
+watch(groups, list => { if (!list.some(group => group.type === typeKey.value)) { typeKey.value = list[0]?.type || ''; pidKey.value = null; } }, { immediate: true });
+async function loadSettings(): Promise<void> {
+  settingLoading.value=true;settingError.value='';
+  try {const all=await getAllConfig();const raw=String(all?.[SW_VISIBLE_KEY]??'').trim();visibleTypes.value=raw?new Set(raw.split(',').map(s=>s.trim()).filter(Boolean)):null;}
+  catch(e){settingError.value=e instanceof Error?e.message:String(e);}
+  finally{settingLoading.value=false;}
 }
-
-/**
- * 勾选 / 取消某个类型。
- *
- * @param t 类型
- */
-function swSettingToggle(t: string): void {
-  // 首次切换时把当前“全选”物化成 Set
-  if (!visibleTypes.value) visibleTypes.value = new Set(swSettingTypes.value);
-  if (visibleTypes.value.has(t)) visibleTypes.value.delete(t);
-  else visibleTypes.value.add(t);
-}
-
-/**
- * 全选 / 全不选。
- *
- * @param on 是否全选
- */
-function swSettingAll(on: boolean): void {
-  visibleTypes.value = on ? new Set(swSettingTypes.value) : new Set();
-}
-
-/**
- * 读取显示设置（同一部署内对所有主机生效）。
- */
-async function loadSwSetting(): Promise<void> {
+function openSettings(): void {settingDraft.value=new Set(visibleTypes.value||settingTypes.value);settingOpen.value=true;}
+function toggleSetting(type:string): void {if(settingDraft.value.has(type))settingDraft.value.delete(type);else settingDraft.value.add(type);}
+async function saveSettings(): Promise<void> {
+  if(!settingDraft.value.size){message.warning('请至少选择一种类型；关闭弹窗可取消修改');return;}
+  settingSaving.value=true;
   try {
-    const all = await getAllConfig();
-    const raw = all?.[SW_VISIBLE_KEY];
-    if (raw == null || String(raw).trim() === "") {
-      visibleTypes.value = null;
-    } else {
-      visibleTypes.value = new Set(
-        String(raw).split(",").map(s => s.trim()).filter(Boolean));
-    }
-  } catch {
-    visibleTypes.value = null;
-  }
+    const allOn=settingTypes.value.every(type=>settingDraft.value.has(type));
+    const value=allOn?'':[...settingDraft.value].join(',');
+    await saveConfig([{monitorConfigKey:SW_VISIBLE_KEY,monitorConfigValue:value,monitorConfigDesc:'主机软件实例可见类型(逗号分隔,空=全部)'}]);
+    visibleTypes.value=allOn?null:new Set(settingDraft.value);settingOpen.value=false;message.success('显示设置已保存');
+  }catch(e){message.error(e instanceof Error?e.message:String(e));}finally{settingSaving.value=false;}
 }
-
-/**
- * 保存显示设置。
- */
-async function saveSwSetting(): Promise<void> {
-  swSettingSaving.value = true;
-  try {
-    // 全选（或候选为空）→ 存空串表示全部；否则存逗号列表
-    const allOn = !visibleTypes.value
-      || visibleTypes.value.size === swSettingTypes.value.length;
-    const value = allOn ? "" : [...(visibleTypes.value ?? [])].join(",");
-    await saveConfig([{
-      monitorConfigKey: SW_VISIBLE_KEY,
-      monitorConfigValue: value,
-      monitorConfigDesc: "主机软件实例可见类型(逗号分隔,空=全部)",
-    }]);
-    visibleTypes.value = value ? new Set(value.split(",")) : null;
-    swSettingVisible.value = false;
-    message.success("显示设置已保存");
-  } finally {
-    swSettingSaving.value = false;
-  }
-}
-
-/** 按类型聚合后的分组 */
-interface SoftwareGroup {
-  type: string;
-  label: string;
-  instances: SoftwareInstance[];
-  count: number;
-  totalCpu: number;
-  totalMem: number;
-  pids: number[];
-  ports: number[];
-  maxUptime: number;
-}
-
-/** 按可见设置过滤后的软件实例 */
-const visible = computed<SoftwareInstance[]>(() => {
-  if (!visibleTypes.value) return props.instances;
-  return props.instances.filter(s => visibleTypes.value!.has(s.type));
-});
-
-/** 按类型聚合的软件分组，按总 CPU 降序 */
-const groups = computed<SoftwareGroup[]>(() => {
-  const map = new Map<string, SoftwareInstance[]>();
-  for (const s of visible.value) {
-    if (!map.has(s.type)) map.set(s.type, []);
-    map.get(s.type)!.push(s);
-  }
-  const list: SoftwareGroup[] = [];
-  for (const [type, instances] of map) {
-    const ins = [...instances].sort((a, b) => numOr0(b.cpu) - numOr0(a.cpu));
-    list.push({
-      type,
-      label: swLabel(type),
-      instances: ins,
-      count: ins.length,
-      totalCpu: ins.reduce((acc, x) => acc + numOr0(x.cpu), 0),
-      totalMem: ins.reduce((acc, x) => acc + numOr0(x.memMb), 0),
-      pids: ins.map(x => numOr0(x.pid)),
-      ports: ins.map(x => numOr0(x.port)).filter(Boolean),
-      maxUptime: Math.max(0, ...ins.map(x => numOr0(x.uptimeSec))),
-    });
-  }
-  return list.sort((a, b) => b.totalCpu - a.totalCpu);
-});
-
-/** 可见类型数 */
-const typeCount = computed(() => groups.value.length);
-/** 可见实例总数 */
-const instanceCount = computed(() => visible.value.length);
-
-// 统计回传：页头「软件 X 类」与面板计数必须同一口径（都受显示设置过滤）
-watch(
-  [instanceCount, typeCount],
-  ([ic, tc]) => emit("counts", { instanceCount: ic, typeCount: tc }),
-  { immediate: true },
-);
-
-/**
- * 分组徽章首字母。
- *
- * @param g 分组
- */
-function swMonogram(g: SoftwareGroup): string {
-  return (g.label || g.type || "?").trim().charAt(0).toUpperCase();
-}
-
-/**
- * 卡片上展示的 PID（最多 3 个，超出显示 +N）。
- *
- * @param g 分组
- */
-function swCardPids(g: SoftwareGroup): { pids: number[]; rest: number } {
-  return { pids: g.pids.slice(0, 3), rest: Math.max(0, g.pids.length - 3) };
-}
-
-/**
- * 内联迷你条：某实例 CPU 相对组内最大值的宽度百分比。
- *
- * @param g 分组
- * @param v 该实例 CPU
- */
-function swBarWidth(g: SoftwareGroup, v: number): number {
-  const max = Math.max(1, ...g.instances.map(x => numOr0(x.cpu)));
-  return Math.max(4, Math.round((numOr0(v) / max) * 100));
-}
-
-/** 分组配色角色（循环取 el 主题色，全部走 CSS 变量） */
-const SW_COLOR_ROLES = ["primary", "success", "warning", "danger", "info"];
-
-/**
- * 第 i 个分组的配色角色。
- *
- * @param i 序号
- */
-function swColorRole(i: number): string {
-  return SW_COLOR_ROLES[i % SW_COLOR_ROLES.length];
-}
-
-// ---------------- 分组明细弹窗（实例表 + CPU 占比图） ----------------
-const swDetailVisible = ref(false);
-const swDetailGroup = ref<SoftwareGroup | null>(null);
-const swDetailChartRef = ref<HTMLDivElement>();
-/** echarts 实例（懒加载，避免软件实例页把 echarts 拖进首屏分包） */
-let swDetailChart: import("echarts").ECharts | null = null;
-/** 异步初始化令牌：弹窗在 init 完成前被关掉时不留下野实例 */
-let chartToken = 0;
-
-/**
- * 打开某分组的实例明细。
- *
- * @param g 分组
- */
-function openSwDetail(g: SoftwareGroup): void {
-  swDetailGroup.value = g;
-  swDetailVisible.value = true;
-}
-
-/**
- * 渲染 CPU 占比环形图。
- */
-async function renderSwDetailChart(): Promise<void> {
-  const g = swDetailGroup.value;
-  if (!swDetailChartRef.value || !g) return;
-  if (!swDetailChart) {
-    const token = ++chartToken;
-    const echarts = await import("echarts");
-    // 等待模块期间弹窗已关闭 / 组件已卸载：直接放弃
-    if (token !== chartToken || !swDetailVisible.value || !swDetailChartRef.value) return;
-    swDetailChart = echarts.init(swDetailChartRef.value);
-  }
-  swDetailChart.setOption({
-    tooltip: { trigger: "item", valueFormatter: (v: unknown) => `${v}%` },
-    legend: { bottom: 0, type: "scroll", textStyle: { fontSize: 11 } },
-    series: [{
-      type: "pie",
-      radius: ["42%", "68%"],
-      center: ["50%", "44%"],
-      avoidLabelOverlap: true,
-      itemStyle: { borderWidth: 2 },
-      label: { show: true, formatter: "{b}\n{d}%", fontSize: 10 },
-      data: g.instances.map(x => ({
-        name: `PID ${numOr0(x.pid)}`,
-        value: Number(numOr0(x.cpu).toFixed(2)),
-      })),
-    }],
-  }, true);
-  swDetailChart.resize();
-}
-
-watch(swDetailVisible, (v) => {
-  if (v) nextTick(() => void renderSwDetailChart());
-  else if (swDetailChart) {
-    chartToken += 1;
-    swDetailChart.dispose();
-    swDetailChart = null;
-  }
-});
-
-onMounted(() => {
-  void loadSwSetting();
-});
-
-onBeforeUnmount(() => {
-  chartToken += 1;
-  if (swDetailChart) {
-    swDetailChart.dispose();
-    swDetailChart = null;
-  }
-});
+async function copyCommand(): Promise<void> {try{await navigator.clipboard.writeText(currentInstance.value?.cmd||'');message.success('命令行已复制');}catch{message.warning('复制失败，请从命令行文本中手动复制');}}
+onMounted(()=>void loadSettings());
 </script>
 
 <template>
   <section class="ssp">
-    <div class="sp-head">
-      <span class="sp-title">{{ title }}</span>
-      <div class="sp-actions">
-        <span v-if="hostName" class="sp-host">{{ hostName }}</span>
-        <span class="sp-count mono">{{ instanceCount }} INSTANCE · {{ typeCount }} TYPE</span>
-        <ReButton v-if="refreshable" icon="Refresh" :loading="loading" @click="emit('refresh')">刷新</ReButton>
-        <ReButton v-if="showSettings" icon="Setting" @click="openSwSetting">显示设置</ReButton>
-      </div>
-    </div>
-
-    <div v-if="error" class="ssp-state is-error">
-      <ReIcon name="WarningFilled" :size="22" />
-      <span>读取软件实例失败：{{ error }}</span>
-      <ReButton v-if="refreshable" icon="Refresh" type="primary" @click="emit('refresh')">重试</ReButton>
-    </div>
-
-    <div v-else-if="!groups.length" class="ssp-state">
-      <ReIcon name="Box" :size="24" />
-      <b>{{ instances.length ? "当前筛选下没有软件实例" : "未识别到软件实例" }}</b>
-      <p>{{ emptyHint }}</p>
-    </div>
-
-    <div v-else class="sw-grid">
-      <div
-        v-for="(g, gi) in groups" :key="g.type"
-        class="sw-card" :class="`is-${swColorRole(gi)}`"
-      >
-        <div class="sw-top">
-          <div class="sw-badge">{{ swMonogram(g) }}</div>
-          <div class="sw-head">
-            <div class="sw-name-line">
-              <span class="sw-dn">{{ g.label }}</span>
-              <span v-if="g.count > 1" class="sw-chip mono">×{{ g.count }}</span>
-            </div>
-            <div class="sw-pidchips">
-              <span v-for="p in swCardPids(g).pids" :key="p" class="sw-pid mono">PID {{ p }}</span>
-              <span v-if="swCardPids(g).rest" class="sw-pid sw-pid-more mono">+{{ swCardPids(g).rest }}</span>
-            </div>
+    <div class="ssp-toolbar"><span class="ssp-title"><ReIcon name="Cpu" :size="18" />{{ title }}</span><span v-if="hostName" class="ssp-host">{{ hostName }}</span><span class="ssp-count">{{ visible.length }} 个实例 · {{ groups.length }} 类</span><ReButton v-if="refreshable" layout="square" icon="RefreshRight" :show-text="false" tip="重新读取软件实例" aria-label="重新读取软件实例" :loading="loading" @click="emit('refresh')" /><ReButton v-if="showSettings" layout="square" icon="Setting" :show-text="false" tip="设置所有主机显示的软件类型" aria-label="软件实例显示设置" :loading="settingLoading" :disabled="!!settingError" @click="openSettings" /></div>
+    <div v-if="settingError" class="ssp-notice"><ReIcon name="WarningFilled" :size="15" /><span>显示设置读取失败，当前展示已采集类型：{{ settingError }}</span><button type="button" @click="loadSettings">重试</button></div>
+    <div v-if="error" class="ssp-empty is-error" role="alert"><ReIcon name="WarningFilled" :size="34" /><strong>读取软件实例失败</strong><span>{{ error }}</span><ReButton v-if="refreshable" icon="RefreshRight" @click="emit('refresh')">重新读取</ReButton></div>
+    <div v-else-if="loading && !instances.length" class="ssp-empty" role="status"><ReIcon name="Loading" :size="34" /><strong>正在读取主机软件实例</strong><span>按真实进程识别结果展示</span></div>
+    <div v-else-if="!groups.length" class="ssp-empty"><span class="ssp-empty__icon"><ReIcon name="Box" :size="40" /></span><strong>{{ instances.length?'显示设置中没有当前识别的类型':'本次未识别到软件实例' }}</strong><span>{{ emptyHint }}</span><ReButton v-if="showSettings" icon="Setting" :disabled="!!settingError || settingLoading" @click="openSettings">调整显示类型</ReButton></div>
+    <template v-else>
+      <div class="ssp-summary"><div><ReIcon name="Cpu" :size="20" /><span>实例 CPU 合计</span><strong>{{ totalCpu.toFixed(1) }}<small>%</small></strong></div><div><ReIcon name="Coin" :size="20" /><span>实例内存合计</span><strong>{{ totalMemory.toFixed(0) }}<small>MB</small></strong></div><p>当前可见类型的进程采样<br /><span>CPU 为实例值相加，可超过 100%</span></p></div>
+      <div class="ssp-workspace">
+        <aside class="ssp-types">
+          <div class="ssp-pane-head"><ReIcon name="Collection" :size="16" /><strong>软件类型</strong><span>{{ filteredGroups.length }}</span></div>
+          <div class="ssp-type-tools">
+            <label><ReIcon name="Search" :size="14" /><input v-model="query" aria-label="筛选软件实例" placeholder="类型 / PID / 端口 / 命令" /></label>
+            <select v-model="order" aria-label="实例类型排序"><option value="cpu">CPU</option><option value="memory">内存</option><option value="name">名称</option></select>
           </div>
-          <ReButton class="sw-detail-btn" icon="View" @click="openSwDetail(g)">详情</ReButton>
-        </div>
-
-        <div class="sw-stats mono">
-          <div class="sw-stat"><span class="sw-k">CPU</span><span class="sw-v">{{ g.totalCpu.toFixed(1) }}%</span></div>
-          <div class="sw-stat"><span class="sw-k">MEM</span><span class="sw-v">{{ g.totalMem.toFixed(0) }}M</span></div>
-          <div class="sw-stat"><span class="sw-k">UP</span><span class="sw-v">{{ fmtUptime(g.maxUptime) }}</span></div>
-        </div>
-
-        <!-- 多实例：内联迷你条形（按 PID 的 CPU 分布）；单实例：端口 + 命令行 -->
-        <div v-if="g.count > 1" class="sw-bars">
-          <div v-for="x in g.instances.slice(0, 5)" :key="x.pid" class="sw-bar-row">
-            <span class="sw-bar-label mono">{{ x.pid }}</span>
-            <span class="sw-bar-track"><span class="sw-bar-fill" :style="{ width: swBarWidth(g, x.cpu) + '%' }" /></span>
-            <span class="sw-bar-val mono">{{ numOr0(x.cpu).toFixed(1) }}</span>
+          <div class="ssp-type-list">
+            <button v-for="group in filteredGroups" :key="group.type" type="button" class="ssp-type" :class="{'is-picked':group===currentGroup}" :aria-current="group===currentGroup?'true':undefined" @click="selectType(group)">
+              <span class="ssp-type__icon"><ReIcon :name="iconOf(group.type)" :size="23" /></span>
+              <span class="ssp-type__label"><strong>{{ group.label }}</strong><small>{{ group.items.length }} 个实例 · {{ portsLabel(group) }}</small></span>
+              <span class="ssp-type__metrics"><b>{{ group.cpu.toFixed(1) }}<small>%</small></b><span>{{ group.memory.toFixed(0) }} MB</span></span>
+            </button>
+            <div v-if="!filteredGroups.length" class="ssp-empty"><ReIcon name="Search" :size="28" /><strong>没有匹配的类型或进程</strong><span>调整关键词，右侧仍保留当前实例</span></div>
           </div>
-          <div v-if="g.instances.length > 5" class="sw-bars-more mono">其余 {{ g.instances.length - 5 }} 个实例见详情</div>
+          <div class="ssp-pane-foot"><ReIcon name="Monitor" :size="14" /><span>主机进程识别 · {{ visible.length }} 个实例</span></div>
+        </aside>
+        <section class="ssp-detail"><div class="ssp-pane-head"><span class="ssp-detail__icon"><ReIcon :name="iconOf(currentGroup?.type||'')" :size="24" /></span><div><small>{{ currentGroup?.type }}</small><h3>{{ currentGroup?.label }}</h3></div><b>{{ currentGroup?.items.length }} 个实例</b></div><div class="ssp-detail__body" v-if="currentGroup"><div class="ssp-group-facts"><span><ReIcon name="Cpu" :size="15" /><small>CPU 合计</small><b>{{ currentGroup.cpu.toFixed(1) }}%</b></span><span><ReIcon name="Coin" :size="15" /><small>内存合计</small><b>{{ currentGroup.memory.toFixed(0) }} MB</b></span><span><ReIcon name="Timer" :size="15" /><small>最长运行</small><b>{{ uptime(currentGroup.longest) }}</b></span></div><div class="ssp-section-label"><ReIcon name="DataAnalysis" :size="15" /><strong>实例 CPU 分布</strong><small>条长相对本组最高值</small></div><div class="ssp-processes"><button v-for="(instance,index) in currentGroup.items" :key="`${instance.pid}-${index}`" type="button" class="ssp-process" :class="{'is-picked':instance===currentInstance}" :aria-current="instance===currentInstance?'true':undefined" @click="pidKey=instance.pid"><span class="ssp-process__pid"><small>PID</small><b>{{ instance.pid }}</b></span><span class="ssp-process__name"><strong>{{ instance.displayName || currentGroup.label }}</strong><small>{{ instance.port?':'+instance.port:'端口未采集' }} · {{ uptime(instance.uptimeSec) }}</small></span><span class="ssp-process__meter"><i :style="{width:relative(currentGroup,instance.cpu)+'%'}"></i></span><span class="ssp-process__cpu">{{ numeric(instance.cpu) }}{{ instance.cpu!=null?'%':'' }}</span><span class="ssp-process__memory">{{ numeric(instance.memMb,0) }}{{ instance.memMb!=null?' MB':'' }}</span></button></div><template v-if="currentInstance"><div class="ssp-section-label"><ReIcon name="Document" :size="15" /><strong>当前实例上下文</strong><small>PID {{ currentInstance.pid }}</small></div><dl class="ssp-instance-facts"><div><dt>软件类型</dt><dd>{{ currentGroup.label }}</dd></div><div><dt>实例名称</dt><dd>{{ currentInstance.displayName||'未采集' }}</dd></div><div><dt>监听端口</dt><dd>{{ currentInstance.port||'未采集' }}</dd></div><div><dt>运行时长</dt><dd>{{ uptime(currentInstance.uptimeSec) }}</dd></div></dl><div class="ssp-command"><div><ReIcon name="Monitor" :size="15" /><span>启动命令</span><ReButton layout="square" icon="CopyDocument" :show-text="false" tip="复制当前实例命令行" aria-label="复制当前实例命令行" :disabled="!currentInstance.cmd" @click="copyCommand" /></div><pre tabindex="0">{{ currentInstance.cmd||'主机未采集命令行' }}</pre></div></template></div><div class="ssp-pane-foot"><ReIcon name="InfoFilled" :size="14" /><span>类型、PID 与端口均来自主机采样；实例变化随采集更新。</span></div></section>
+      </div>
+    </template>
+    <ReDialog v-model="settingOpen" title="软件实例显示设置" width="640px">
+      <div class="ssp-settings">
+        <div class="ssp-settings__note"><ReIcon name="Monitor" :size="20" /><span>对所有主机生效<small>只控制显示的软件类型，保存后持久化；取消保留原设置。</small></span><b>{{ settingDraft.size }} / {{ settingTypes.length }}</b></div>
+        <div class="ssp-settings__tools"><ReButton @click="settingDraft=new Set(settingTypes)">全选</ReButton><ReButton @click="settingDraft=new Set()">清空选择</ReButton></div>
+        <div class="ssp-settings__list">
+          <label v-for="type in settingTypes" :key="type" :class="{'is-checked':settingDraft.has(type)}">
+            <input type="checkbox" :checked="settingDraft.has(type)" :aria-label="swLabel(type)" @change="toggleSetting(type)" />
+            <ReIcon :name="iconOf(type)" :size="18" /><span>{{ swLabel(type) }}<small>{{ type }}</small></span><b>{{ typeCount(type) || '—' }}</b>
+          </label>
         </div>
-        <div v-else class="sw-single">
-          <span v-if="g.ports.length" class="sw-port mono">端口 :{{ g.ports.join(' / :') }}</span>
-          <span class="sw-cmd mono" :title="g.instances[0].cmd">{{ g.instances[0].cmd }}</span>
-        </div>
       </div>
-    </div>
-
-    <!-- 显示设置（持久化到 ms_monitor_config，对所有主机生效） -->
-    <ReDialog v-model="swSettingVisible" title="软件实例显示设置" width="580px">
-      <div class="swset-bar">
-        <ReButton @click="swSettingAll(true)">全选</ReButton>
-        <ReButton @click="swSettingAll(false)">全不选</ReButton>
-        <span class="swset-hint">仅勾选的软件类型会展示，对所有主机生效并持久化。</span>
-      </div>
-      <div class="swset-list">
-        <label v-for="t in swSettingTypes" :key="t" class="swset-item">
-          <el-checkbox :model-value="swSettingChecked(t)" @change="swSettingToggle(t)" />
-          <span class="swset-label">{{ swLabel(t) }}</span>
-          <span class="swset-type mono">{{ t }}</span>
-        </label>
-      </div>
-      <template #footer>
-        <ReButton @click="swSettingVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="swSettingSaving" @click="saveSwSetting">保存</ReButton>
-      </template>
-    </ReDialog>
-
-    <!-- 分组实例明细（合并占比图 + 实例表） -->
-    <ReDialog v-model="swDetailVisible" :title="`${swDetailGroup?.label ?? ''} · 实例明细`" width="800px">
-      <div v-if="swDetailGroup" class="swdet">
-        <div ref="swDetailChartRef" class="swdet-chart" />
-        <table class="swdet-table">
-          <thead>
-            <tr><th>PID</th><th>端口</th><th>CPU %</th><th>内存 M</th><th>运行时长</th><th>命令行</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="x in swDetailGroup.instances" :key="x.pid">
-              <td class="mono">{{ x.pid }}</td>
-              <td class="mono">{{ x.port || "—" }}</td>
-              <td class="mono">{{ numOr0(x.cpu).toFixed(1) }}</td>
-              <td class="mono">{{ numOr0(x.memMb).toFixed(0) }}</td>
-              <td class="mono">{{ fmtUptime(x.uptimeSec) }}</td>
-              <td class="swdet-cmd mono" :title="x.cmd">{{ x.cmd }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template #footer><ReButton :disabled="settingSaving" @click="settingOpen=false">取消</ReButton><ReButton type="primary" :loading="settingSaving" :disabled="!settingDraft.size" @click="saveSettings">保存显示设置</ReButton></template>
     </ReDialog>
   </section>
 </template>
 
 <style scoped>
-/* 与「指标监控」页同一套浅色遥测面板口径：外层 .hd 里是 --p-card / --p-line-2，
-   组件被单独挂在页签里时没有那层继承，所以这里给出同值兜底。 */
-.ssp {
-  --ssp-card: var(--p-card, #ffffff);
-  --ssp-line: var(--p-line-2, rgba(148, 163, 184, 0.1));
-  --ssp-text-3: var(--p-text-3, #94a3b8);
-  --ssp-mono: var(--p-mono, "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", monospace);
-  position: relative;
-  z-index: 1;
-  background: var(--ssp-card);
-  border: 1px solid var(--ssp-line);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.mono {
-  font-family: var(--ssp-mono);
-}
-
-.sp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--ssp-line);
-}
-
-.sp-title {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--el-text-color-primary);
-}
-
-.sp-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.sp-host {
-  padding: 1px 8px;
-  font-size: 11.5px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border-radius: 999px;
-}
-
-.sp-count {
-  font-size: 10.5px;
-  color: var(--ssp-text-3);
-  letter-spacing: 0.12em;
-}
-
-.sw-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 12px;
-  padding: 14px;
-}
-
-.sw-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.sw-card:hover {
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: var(--el-box-shadow-light);
-}
-
-.sw-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.sw-badge {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.sw-head {
-  flex: 1;
-  min-width: 0;
-}
-
-.sw-name-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sw-dn {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-}
-
-.sw-chip {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
-}
-
-.sw-pidchips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.sw-pid {
-  font-size: 10.5px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color-lighter);
-  color: var(--el-text-color-regular);
-}
-
-.sw-pid-more {
-  color: var(--el-text-color-secondary);
-}
-
-.sw-detail-btn {
-  flex: none;
-}
-
-.sw-stats {
-  display: flex;
-  gap: 8px;
-}
-
-.sw-stat {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  background: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color-extra-light);
-}
-
-.sw-k {
-  font-size: 10px;
-  color: var(--el-text-color-secondary);
-  letter-spacing: 0.08em;
-}
-
-.sw-v {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-}
-
-.sw-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.sw-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sw-bar-label {
-  width: 48px;
-  font-size: 10px;
-  color: var(--el-text-color-secondary);
-}
-
-.sw-bar-track {
-  flex: 1;
-  height: 8px;
-  border-radius: 5px;
-  background: var(--el-fill-color);
-  overflow: hidden;
-}
-
-.sw-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 5px;
-  background: var(--el-color-primary);
-  opacity: 0.85;
-}
-
-.sw-bar-val {
-  width: 38px;
-  text-align: right;
-  font-size: 10px;
-  color: var(--el-text-color-secondary);
-}
-
-.sw-bars-more {
-  font-size: 10px;
-  color: var(--el-text-color-placeholder);
-}
-
-.sw-single {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.sw-port {
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary);
-}
-
-.sw-cmd {
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 分组配色角色：徽章/条形全部走 el 变量，随主题切换 */
-.sw-card.is-primary .sw-badge { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
-.sw-card.is-success .sw-badge { background: var(--el-color-success-light-9); color: var(--el-color-success); }
-.sw-card.is-warning .sw-badge { background: var(--el-color-warning-light-9); color: var(--el-color-warning); }
-.sw-card.is-danger  .sw-badge { background: var(--el-color-danger-light-9);  color: var(--el-color-danger); }
-.sw-card.is-info    .sw-badge { background: var(--el-color-info-light-9);    color: var(--el-color-info); }
-.sw-card.is-success .sw-bar-fill { background: var(--el-color-success); }
-.sw-card.is-warning .sw-bar-fill { background: var(--el-color-warning); }
-.sw-card.is-danger  .sw-bar-fill { background: var(--el-color-danger); }
-.sw-card.is-info    .sw-bar-fill { background: var(--el-color-info); }
-
-/* 空态 / 错误态（指标监控里整块被 v-if 隐藏，页签里要看得到原因） */
-.ssp-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 44px 20px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
-}
-
-.ssp-state p {
-  max-width: 460px;
-  margin: 0;
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-}
-
-.ssp-state.is-error {
-  color: var(--el-color-danger);
-}
-
-/* 显示设置弹窗 */
-.swset-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-
-.swset-hint {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-}
-
-.swset-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 14px;
-  max-height: 340px;
-  overflow: auto;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-}
-
-.swset-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  cursor: pointer;
-}
-
-.swset-label {
-  font-size: 13px;
-  color: var(--el-text-color-primary);
-}
-
-.swset-type {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--el-text-color-placeholder);
-}
-
-/* 实例明细弹窗 */
-.swdet {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.swdet-chart {
-  width: 100%;
-  height: 200px;
-}
-
-.swdet-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.swdet-table th,
-.swdet-table td {
-  padding: 7px 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.swdet-table th {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-.swdet-table td {
-  color: var(--el-text-color-regular);
-}
-
-.swdet-cmd {
-  max-width: 240px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--el-text-color-secondary);
-}
+.ssp { display:flex; flex-direction:column; min-width:0; min-height:0; color:var(--text-primary); background:var(--bg-container); border:1px solid var(--border-default); border-radius:var(--radius-lg); overflow:hidden; container-type:inline-size; }
+.ssp-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); flex:none; padding:var(--space-3) var(--space-4); border-bottom:1px solid var(--border-default); }.ssp-title { display:flex; align-items:center; gap:var(--space-2); font-size:var(--font-size-small); font-weight:550; }.ssp-host { font-size:var(--font-size-caption); color:var(--text-tertiary); }.ssp-count { margin-left:auto; font-size:var(--font-size-caption); color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.ssp-summary { display:flex; align-items:center; gap:var(--space-4); margin:var(--space-4); padding:var(--space-4); border:1px solid var(--border-default); border-radius:var(--radius-lg); background:linear-gradient(110deg,var(--brand-100),var(--brand-50) 33%,var(--bg-container) 65%); flex:none; }.ssp-summary > div { display:grid; grid-template-columns:22px auto; gap:var(--space-2); min-width:140px; }.ssp-summary > div > svg { color:var(--brand-600); }.ssp-summary > div > span { font-size:var(--font-size-caption); color:var(--text-secondary); }.ssp-summary strong { grid-column:2; font-size:var(--font-size-heading); line-height:1.2; font-weight:550; font-variant-numeric:tabular-nums; }.ssp-summary strong small { margin-left:var(--space-1); font-size:var(--font-size-caption); color:var(--text-tertiary); font-weight:400; }.ssp-summary p { margin:0 0 0 auto; font-size:var(--font-size-caption); line-height:1.9; color:var(--text-secondary); }.ssp-summary p span { color:var(--text-tertiary); }
+.ssp-workspace { display:grid; grid-template-columns:minmax(235px,34%) minmax(0,1fr); gap:var(--space-4); margin:0 var(--space-4) var(--space-4); flex:1; min-height:460px; max-height:680px; }.ssp-types,.ssp-detail { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border:1px solid var(--border-default); border-radius:var(--radius-lg); background:var(--bg-container); }.ssp-detail { box-shadow:var(--shadow-sm); }.ssp-pane-head { display:flex; align-items:center; gap:var(--space-2); min-height:58px; padding:var(--space-3); box-sizing:border-box; background:var(--bg-elevated); border-bottom:1px solid var(--border-default); flex:none; font-size:var(--font-size-small); }.ssp-pane-head > strong { flex:1; font-weight:500; }.ssp-pane-head > span:last-child { color:var(--text-tertiary); font-size:var(--font-size-caption); }.ssp-pane-head h3 { margin:0; font-size:var(--font-size-body); font-weight:600; }.ssp-pane-head > div { flex:1; }.ssp-pane-head small { display:block; margin-bottom:var(--space-1); color:var(--text-tertiary); font-size:10px; }.ssp-pane-head > b { font-size:var(--font-size-caption); font-weight:400; color:var(--text-tertiary); }.ssp-detail__icon { display:grid; place-items:center; flex:none; width:40px; height:44px; border:1px solid var(--brand-100); border-radius:var(--radius-md); background:var(--bg-container); color:var(--brand-600); }
+.ssp-type-tools { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2); border-bottom:1px solid var(--border-subtle); }.ssp-type-tools label { display:flex; align-items:center; gap:var(--space-1); min-width:0; flex:1; padding-inline:var(--space-2); border:1px solid var(--border-default); border-radius:var(--radius-sm); color:var(--text-tertiary); }.ssp-type-tools input { width:100%; min-width:0; min-height:var(--control-height-md); border:0; outline:0; background:transparent; color:var(--text-primary); font:inherit; font-size:var(--font-size-caption); }.ssp-type-tools label:focus-within { box-shadow:var(--focus-ring); border-color:var(--brand-300); }.ssp-type-tools select { min-height:var(--control-height-md); width:63px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--bg-elevated); color:var(--text-secondary); font-size:var(--font-size-caption); }
+.ssp-type-list { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-2); }.ssp-type { display:flex; gap:var(--space-2); align-items:center; width:100%; min-height:92px; padding:var(--space-3); margin-bottom:var(--space-2); box-sizing:border-box; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--bg-container); color:var(--text-primary); text-align:left; font:inherit; cursor:pointer; }.ssp-type:hover { background:var(--bg-hover); }.ssp-type.is-picked { background:linear-gradient(100deg,var(--brand-100),var(--brand-50) 36%,var(--bg-container) 75%); border-color:var(--brand-300); box-shadow:inset 3px 0 var(--brand-500); }.ssp-type__icon { display:grid; place-items:center; flex:none; width:38px; height:42px; color:var(--brand-600); background:var(--bg-elevated); border:1px solid var(--border-default); border-radius:var(--radius-md); }.ssp-type__label { display:flex; flex-direction:column; gap:var(--space-2); flex:1; min-width:0; }.ssp-type__label strong { font-size:var(--font-size-small); font-weight:550; overflow-wrap:anywhere; }.ssp-type__label small { font-size:10px; color:var(--text-tertiary); overflow-wrap:anywhere; }.ssp-type__metrics { display:flex; flex-direction:column; align-items:flex-end; gap:var(--space-2); font-variant-numeric:tabular-nums; }.ssp-type__metrics > b { font-size:var(--font-size-body); font-weight:550; color:var(--metric-cpu); }.ssp-type__metrics small { font-size:10px; }.ssp-type__metrics > span { font-size:10px; color:var(--text-tertiary); }
+.ssp-detail__body { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-4); }.ssp-group-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2); }.ssp-group-facts > span { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:var(--space-2); padding:var(--space-3); border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--bg-elevated); color:var(--text-tertiary); }.ssp-group-facts small { font-size:10px; }.ssp-group-facts b { grid-column:1/-1; font-size:var(--font-size-small); font-weight:550; color:var(--text-primary); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }.ssp-section-label { display:flex; align-items:center; gap:var(--space-2); margin-block:var(--space-5) var(--space-3); color:var(--text-secondary); font-size:var(--font-size-caption); }.ssp-section-label strong { font-weight:500; flex:1; }.ssp-section-label small { color:var(--text-tertiary); font-size:10px; }
+.ssp-processes { display:flex; flex-direction:column; gap:var(--space-2); }.ssp-process { display:grid; grid-template-columns:56px minmax(70px,1fr) minmax(45px,.65fr) 55px 65px; gap:var(--space-2); align-items:center; width:100%; padding:var(--space-3); box-sizing:border-box; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--bg-container); color:var(--text-secondary); font:inherit; text-align:left; cursor:pointer; }.ssp-process.is-picked { background:var(--brand-50); border-color:var(--brand-300); }.ssp-process:hover { border-color:var(--brand-300); }.ssp-process__pid { display:flex; flex-direction:column; gap:var(--space-1); font-family:var(--font-family-mono); }.ssp-process__pid small { font-size:9px; color:var(--text-tertiary); }.ssp-process__pid b { font-size:var(--font-size-caption); font-weight:500; }.ssp-process__name { display:flex; flex-direction:column; gap:var(--space-1); min-width:0; }.ssp-process__name strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--font-size-caption); font-weight:500; }.ssp-process__name small { font-size:10px; color:var(--text-tertiary); }.ssp-process__meter { display:block; height:5px; border-radius:var(--el-radius-full); background:var(--bg-fill); overflow:hidden; }.ssp-process__meter i { display:block; height:100%; background:var(--metric-cpu); border-radius:inherit; transition:width var(--duration-metric) var(--ease-out); }.ssp-process__cpu,.ssp-process__memory { font-size:10px; font-family:var(--font-family-mono); font-variant-numeric:tabular-nums; text-align:right; }.ssp-process__cpu { color:var(--metric-cpu); }
+.ssp-instance-facts { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3); margin:0; }.ssp-instance-facts > div { min-width:0; padding:var(--space-3); border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--bg-elevated); }.ssp-instance-facts dt { margin-bottom:var(--space-2); color:var(--text-tertiary); font-size:var(--font-size-caption); }.ssp-instance-facts dd { margin:0; font-size:var(--font-size-caption); color:var(--text-secondary); overflow-wrap:anywhere; }.ssp-command { margin-top:var(--space-4); border:1px solid var(--border-default); border-radius:var(--radius-md); overflow:hidden; }.ssp-command > div { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3); background:var(--bg-elevated); font-size:var(--font-size-caption); color:var(--text-secondary); border-bottom:1px solid var(--border-subtle); }.ssp-command > div > span { flex:1; }.ssp-command pre { margin:0; padding:var(--space-3); max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--font-family-mono); font-size:var(--font-size-caption); line-height:1.9; color:var(--text-secondary); }.ssp-pane-foot { display:flex; align-items:center; gap:var(--space-2); flex:none; min-height:44px; padding:var(--space-2) var(--space-3); box-sizing:border-box; border-top:1px solid var(--border-default); font-size:var(--font-size-caption); line-height:1.7; color:var(--text-tertiary); background:var(--bg-container); }
+.ssp-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-3); padding:var(--space-5); min-height:280px; flex:1; color:var(--text-tertiary); text-align:center; font-size:var(--font-size-caption); line-height:1.9; }.ssp-empty strong { font-size:var(--font-size-body); font-weight:550; color:var(--text-primary); }.ssp-empty > span { max-width:460px; }.ssp-empty__icon { display:grid; place-items:center; width:84px; height:88px; background:var(--brand-50); border:1px solid var(--brand-100); border-radius:var(--radius-lg); color:var(--brand-500); }.ssp-empty.is-error { color:var(--status-error-text); }.ssp-notice { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-4); font-size:var(--font-size-caption); color:var(--sev-p2-text); background:var(--sev-p2-bg); }.ssp-notice > span { flex:1; }.ssp-notice button { border:0; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+.ssp-settings__note { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3); border:1px solid var(--brand-100); border-radius:var(--radius-md); color:var(--brand-600); background:var(--brand-50); font-size:var(--font-size-small); }.ssp-settings__note > span { flex:1; }.ssp-settings__note small { display:block; margin-top:var(--space-1); color:var(--text-tertiary); font-size:var(--font-size-caption); line-height:1.8; }.ssp-settings__note b { font-weight:500; }.ssp-settings__tools { display:flex; gap:var(--space-2); margin-block:var(--space-3); }.ssp-settings__list { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); max-height:380px; overflow:auto; }.ssp-settings__list label { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-3); min-width:0; border:1px solid var(--border-default); border-radius:var(--radius-md); background:var(--bg-container); cursor:pointer; font-size:var(--font-size-caption); color:var(--text-secondary); }.ssp-settings__list label.is-checked { background:var(--brand-50); border-color:var(--brand-100); color:var(--brand-600); }.ssp-settings__list input { accent-color:var(--brand-500); }.ssp-settings__list label > span { min-width:0; flex:1; }.ssp-settings__list small { display:block; color:var(--text-tertiary); font-size:10px; margin-top:var(--space-1); overflow-wrap:anywhere; }.ssp-settings__list b { font-weight:400; color:var(--text-tertiary); }
+button:focus-visible,select:focus-visible { outline:2px solid var(--brand-500); outline-offset:-2px; }
+@container(max-width:760px) { .ssp-workspace { grid-template-columns:210px minmax(0,1fr); gap:var(--space-3); margin-inline:var(--space-3); }.ssp-type__icon { display:none; }.ssp-summary p { display:none; }.ssp-process { grid-template-columns:50px 1fr 50px 60px; }.ssp-process__meter { display:none; }.ssp-group-facts { grid-template-columns:1fr 1fr; }.ssp-group-facts > :last-child { grid-column:1/-1; }.ssp-host { display:none; } }
+@container(max-width:560px) { .ssp-workspace { display:flex; flex-direction:column; flex:none; }.ssp-types { height:260px; flex:none; }.ssp-detail { max-height:780px; min-height:600px; }.ssp-summary { gap:var(--space-3); padding:var(--space-3); }.ssp-summary > div { min-width:0; flex:1; }.ssp-summary strong { font-size:var(--font-size-title); }.ssp-count { font-size:10px; }.ssp-type__icon { display:grid; }.ssp-type { min-height:76px; }.ssp-settings__list { grid-template-columns:1fr; } }
+@media(prefers-reduced-motion:reduce) { .ssp-process__meter i { transition:none; } }
 </style>

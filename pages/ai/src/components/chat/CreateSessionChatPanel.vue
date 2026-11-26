@@ -6,24 +6,28 @@
        为什么用纯 CSS 切换而不用 v-if 两套 DOM：输入框是同一 ChatInput 实例，
        切布局不能丢已输入内容与焦点；data-full 属性由底部的 computed 驱动，
        与 MainLayout 的 --content-max-width 同源（同读 useKbDisplay），不会打架。 -->
-  <div class="px-5 pb-2.5 w-full flex-1 flex flex-col items-center" :data-full="isFull ? '' : null"
+  <div class="create-session-workbench px-5 pb-2.5 w-full flex-1 flex flex-col items-center" :data-full="isFull ? '' : null"
     :class="isFull ? 'justify-end pb-6' : 'justify-center mb-20'">
-    <div class="w-full flex items-center justify-center mb-20">
-      <div class="banner w-20 mb-4">
-        <img :src="bannerPath" alt=""></img>
+    <div class="welcome-intro" :style="{ maxWidth: 'var(--content-max-width, 48rem)' }">
+      <div class="welcome-mark">
+        <img :src="bannerPath" alt="" />
       </div>
-      <h1 class="text-4xl mb-6 text-(--color-text) ml-5">
-        <span class="typewriter-text">{{ displayedText }}</span>
-        <span class="typewriter-cursor" :class="{ 'cursor-blink': isTypingComplete }"></span>
-      </h1>
+      <div class="welcome-copy">
+        <div class="welcome-eyebrow">{{ t('chat.welcome.workbenchLabel') }}</div>
+        <h1 class="welcome-title">
+          <span class="typewriter-text">{{ displayedText }}</span>
+          <span class="typewriter-cursor" :class="{ 'cursor-blink': isTypingComplete }"></span>
+        </h1>
+        <p class="welcome-subtitle">{{ t('chat.welcome.workbenchHint') }}</p>
+      </div>
     </div>
     <!-- 已选角色 + 抽屉切换 -->
     <!-- 满屏时跟随 MainLayout 注入的 --content-max-width: none 撑满；窄屏回落 48rem = 原 max-w-192 -->
     <div class="w-full flex flex-col items-start mx-auto relative" :style="{ maxWidth: 'var(--content-max-width, 48rem)' }">
       <!-- 角色选择行 -->
-      <div class="flex items-center justify-center gap-1.5 mb-4 text-sm text-(--color-text-gray) ml-4">
+      <div class="character-choice-row flex items-center gap-1.5 mb-4 text-sm text-(--color-text-gray)">
         <span>{{ t('chat.welcome.use') }}</span>
-        <span v-if="currentCharacter"
+        <button v-if="currentCharacter" type="button"
           class="character-chip group cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-(--size-dialog-rounded-radius) bg-(--color-surface) border border-(--color-surface-border) hover:bg-(--color-surface-hover) transition-colors"
           @click="goToCharacters">
           <Avatar :src="currentCharacter.avatarUrl" type="assistant" :name="currentCharacter.title"
@@ -33,8 +37,8 @@
             class="shrink-0 text-(--color-text-gray) group-hover:text-(--color-text) transition-colors">
             <ChevronRight24Regular />
           </el-icon>
-        </span>
-        <button v-else
+        </button>
+        <button v-else type="button"
           class="character-chip group cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-(--size-dialog-rounded-radius) bg-(--color-surface) border border-(--color-surface-border) hover:bg-(--color-surface-hover) transition-colors"
           @click="goToCharacters">
           <el-icon size="14" class="text-(--color-text-gray) group-hover:text-(--color-text) transition-colors">
@@ -46,6 +50,18 @@
         <span>{{ t('chat.welcome.startNewSession') }}</span>
       </div>
       <!-- 附加内容胶囊已并入 ChatInput 内部(与知识库标签同排),此处不再外置 -->
+      <div class="task-context-strip" role="group" :aria-label="t('chat.welcome.contextSummary')">
+        <span class="task-context-chip">
+          <span class="task-context-label">{{ t('chat.welcome.model') }}</span>
+          <strong class="task-context-value" :title="currentModelLabel">{{ currentModelLabel }}</strong>
+        </span>
+        <span class="task-context-chip">
+          <span class="task-context-label">{{ t('chat.welcome.knowledgeBases', { count: selectedKnowledgeBaseCount }) }}</span>
+        </span>
+        <span class="task-context-chip">
+          <span class="task-context-label">{{ t('chat.welcome.attachments', { count: selectedAttachmentCount }) }}</span>
+        </span>
+      </div>
       <ChatInputToolbar :config="chatInputConfig" @config-change="handleConfigChange" />
       <div class="w-full relative z-30">
         <ChatInput v-model:value="inputMessage.content" :config="chatInputConfig" mode="create"
@@ -259,6 +275,14 @@ const resolveAutoModelId = (): string | null => {
 
 // 当前使用的模型 ID
 const currentModelId = computed(() => resolveAutoModelId());
+
+const currentModelLabel = computed(() => {
+  const model = models.value.find((item) => String(item.id) === String(currentModelId.value));
+  return model?.name || model?.model || (currentModelId.value ? String(currentModelId.value) : t('chat.welcome.autoModel'));
+});
+
+const selectedKnowledgeBaseCount = computed(() => currentSession.value?.settings?.referencedKbs?.length || 0);
+const selectedAttachmentCount = computed(() => inputMessage.value.files?.length || 0);
 
 // 加载系统默认模型
 const loadSystemDefaultModel = async (): Promise<void> => {
@@ -725,6 +749,119 @@ const sendMessage = async (payload?: any): Promise<void> => {
 </script>
 
 <style scoped>
+.welcome-intro {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 auto clamp(1.25rem, 3.5vh, 2.5rem);
+}
+
+.welcome-mark {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+
+.welcome-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.welcome-copy {
+  min-width: 0;
+}
+
+.welcome-eyebrow {
+  margin-bottom: 0.25rem;
+  color: var(--brand-500);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.welcome-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.5rem, 2.8vw, 2rem);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.welcome-subtitle {
+  margin: 0.375rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.character-choice-row {
+  flex-wrap: wrap;
+  margin-left: 0.25rem;
+}
+
+.character-chip {
+  font: inherit;
+}
+
+.task-context-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.625rem;
+}
+
+.task-context-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--el-border-radius-round);
+  padding: 0.25rem 0.625rem;
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.task-context-label {
+  color: var(--text-tertiary);
+}
+
+.task-context-value {
+  max-width: min(18rem, 48vw);
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .welcome-intro {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .welcome-mark {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .task-context-chip {
+    padding-inline: 0.5rem;
+  }
+}
+
 /* 创建会话页：输入区域不透明，消除与工具栏负边距重叠时的半透明穿透 */
 :deep(.input-area) {
   background: var(--color-input-bg) !important;

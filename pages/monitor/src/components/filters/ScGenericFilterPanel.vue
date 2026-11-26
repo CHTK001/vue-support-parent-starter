@@ -59,32 +59,33 @@ function set(name: string, value: string) {
 
 <template>
   <div class="fc-panels">
-    <div v-if="!schema.length" class="fsc fsc--empty">
-      <div class="fsc-empty-text">
-        该插件未声明参数 schema，可直接保存；如需传参请改用「ServerFilter 全限定类名」并在参数中补充。
-      </div>
-    </div>
+      <ScFilterSectionCard
+        v-if="!schema.length"
+        title="没有可配置参数"
+        desc="该插件未通过后端 schema 声明参数。"
+      />
 
     <template v-else>
       <!-- 按字段「语义类型」自动分区：开关 / 枚举 / 文本。
            不按字段名硬编码分区是通用面板的关键——它服务于尚未注册专用组件的插件，
            前端不可能预先知道这些插件会声明哪些字段，但一定能判定出字段类型。 -->
-      <ScFilterSectionCard
-        v-for="(group, i) in TYPE_GROUPS"
-        :key="group.title"
-        :title="group.title"
-        :desc="group.desc"
-        :count="fieldsOfType(group.types).length"
-        :no="i + 1"
-      >
-        <ScFilterFieldRow
-          v-for="field in fieldsOfType(group.types)"
-          :key="field.name"
-          :field="field"
-          :value="modelValue?.[field.name]"
-          @update="(v: string) => set(field.name, v)"
-        />
-      </ScFilterSectionCard>
+      <template v-for="(group, i) in TYPE_GROUPS" :key="group.title">
+        <ScFilterSectionCard
+          v-if="fieldsOfType(group.types).length"
+          :title="group.title"
+          :desc="group.desc"
+          :count="fieldsOfType(group.types).length"
+          :no="i + 1"
+        >
+          <ScFilterFieldRow
+            v-for="field in fieldsOfType(group.types)"
+            :key="field.name"
+            :field="field"
+            :value="modelValue?.[field.name]"
+            @update="(v: string) => set(field.name, v)"
+          />
+        </ScFilterSectionCard>
+      </template>
 
       <!-- schema 声明了未识别 type 的字段：归到最后一区，保证不丢配置 -->
       <ScFilterSectionCard
@@ -111,17 +112,5 @@ function set(name: string, value: string) {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-/* 无 schema 时的空态卡片：与有参卡片同宽同圆角，避免出现一块异形灰区 */
-.fsc--empty {
-  background: var(--el-bg-color);
-  border: 1px dashed var(--el-border-color);
-  border-radius: var(--el-radius-lg, 12px);
-  padding: 16px;
-}
-.fsc-empty-text {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--el-text-color-secondary);
 }
 </style>

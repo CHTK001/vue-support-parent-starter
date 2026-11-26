@@ -13,9 +13,9 @@
 | 全部图表与小鸟 / 熊猫骨架 | `/template/charts` |
 | ReTable 固定列与虚拟滚动验证 | `/template/table-alignment` |
 
-主应用沿用 `createContextApp().ui().routes().mount()` 装配；专项页面均懒加载并进入侧边栏。
-`components.html` 是轻量预览入口，使用相同页面与路由，可直接切换专项页；
-主应用和轻量入口共用源码，不另存截图或效果图文件。
+唯一应用入口为 `src/main.ts`，沿用 `createContextApp().ui().routes().mount()` 装配；文档、拓扑、松鼠配置等页面均为 `.vue` 组件，通过 Vue Router 懒加载并进入侧边栏。没有额外的 HTML 演示入口。
+
+根页面由 `createVite` 的公共模板提供，应用目录不维护独立 `index.html`；开发与构建均从同一个 `src/main.ts` 启动。
 
 项目通过自己的 `vite.config.ts` 启动，不依赖其他应用的 `/@fs` 路径。标准启动方式（端口以工作区当前服务策略为准，默认配置为 8795）：
 
@@ -23,7 +23,9 @@
 pnpm --dir apps/vue-support-template-starter dev
 ```
 
-首页为 `/#/template/docs`，例如 `/#/template/docs?component=ReTable` 可直接定位表格并在刷新后保留。组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。
+访问本项目 Vite 服务的根地址即可进入 `/#/template/docs`，例如 `/#/template/docs?component=ReTable` 可直接定位表格并在刷新后保留。松鼠配置为 `/#/template/squirrel`，通用拓扑为 `/#/template/charts`。不要通过其它应用的 `/@fs` 访问源码来代替正常应用入口。
+
+组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。`app.yaml` 关闭鉴权和远程配置拉取，不依赖业务后端。
 
 文档目录以 `src/uiAll.ts` 为准，按需加载真实组件；API 从源码提取 Props、默认值、必填标记、注释、Events 与 Slots，在开发时随源文件变更刷新。已实现 TypeScript 宏、相对类型声明和少量 Options API 的解析，第三方继承或透传属性不伪装成已完整提取。`ReKit` 作为插件说明，带服务契约的业务组件展示接入要求。
 

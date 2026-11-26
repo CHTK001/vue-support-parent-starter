@@ -43,8 +43,8 @@ withDefaults(
   background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter);
   border-left: 2px solid var(--el-color-primary);
-  border-radius: var(--el-radius-md, 8px);
-  transition: border-color 200ms, background-color 200ms;
+  border-radius: var(--radius-md);
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
 }
 
 /* 高危警示：danger 文本 + danger-light-9 底 + 左侧 2px 竖条（契约 §4.4） */
@@ -55,7 +55,7 @@ withDefaults(
   color: var(--el-color-danger);
   background: var(--el-color-danger-light-9);
   border-left: 2px solid var(--el-color-danger);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .node-danger strong {
@@ -66,7 +66,7 @@ withDefaults(
   padding: 0 3px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: var(--el-fill-color-lighter);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .node-intro code {
@@ -74,6 +74,6 @@ withDefaults(
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 </style>

@@ -61,22 +61,23 @@ const STATES = [
 
 <template>
   <div class="fc-panels">
-    <ScFilterSectionCard
-      v-for="(section, i) in SECTIONS"
-      :key="section.title"
-      :title="section.title"
-      :desc="section.desc"
-      :count="fieldsOf(section.keys).length"
-      :no="i + 1"
-    >
-      <ScFilterFieldRow
-        v-for="field in fieldsOf(section.keys)"
-        :key="field.name"
-        :field="field"
-        :value="modelValue?.[field.name]"
-        @update="(v: string) => set(field.name, v)"
-      />
-    </ScFilterSectionCard>
+    <template v-for="(section, i) in SECTIONS" :key="section.title">
+      <ScFilterSectionCard
+        v-if="fieldsOf(section.keys).length"
+        :title="section.title"
+        :desc="section.desc"
+        :count="fieldsOf(section.keys).length"
+        :no="i + 1"
+      >
+        <ScFilterFieldRow
+          v-for="field in fieldsOf(section.keys)"
+          :key="field.name"
+          :field="field"
+          :value="modelValue?.[field.name]"
+          @update="(v: string) => set(field.name, v)"
+        />
+      </ScFilterSectionCard>
+    </template>
 
     <ScFilterSectionCard
       v-if="restFields.length"
@@ -126,7 +127,12 @@ const STATES = [
   gap: 10px;
   grid-column: 1 / -1;
 }
-@media (max-width: 680px) {
+@container (max-width: 560px) {
+  .cb-states {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 380px) {
   .cb-states {
     grid-template-columns: minmax(0, 1fr);
   }

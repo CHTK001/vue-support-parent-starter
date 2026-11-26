@@ -1223,7 +1223,7 @@ defineExpose({
   opacity: 0;
   pointer-events: none;
   transform: translateY(-4px);
-  transition: opacity 0.16s var(--ease-out), transform 0.16s var(--ease-out);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 .is-toolbar-hover.is-toolbar-bottom > .flow-toolbar { transform: translateY(4px); }
 .is-toolbar-hover:hover > .flow-toolbar,
@@ -1267,7 +1267,7 @@ defineExpose({
   border: 1px solid var(--flow-line);
   border-radius: var(--radius-sm);
   outline: none;
-  transition: border-color 0.16s ease, background 0.16s ease;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
 }
 .flow-palette-search-input::placeholder { color: var(--text-tertiary); }
 .flow-palette-search-input:focus { border-color: var(--flow-accent); background: var(--bg-container); }
@@ -1295,7 +1295,7 @@ defineExpose({
   cursor: grab;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  transition: all 0.16s ease;
+  transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 .flow-chip:hover { color: var(--chip-color); background: color-mix(in srgb, var(--chip-color) 8%, var(--bg-container)); border-color: color-mix(in srgb, var(--chip-color) 32%, var(--bg-container)); }
 .flow-chip:active { cursor: grabbing; transform: scale(0.98); }
@@ -1357,6 +1357,10 @@ defineExpose({
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
+.flow-minimap :deep(.x6-widget-minimap) { background-color: var(--bg-container); }
+.flow-minimap :deep(.x6-graph) { box-shadow: var(--shadow-sm); }
+.flow-minimap :deep(.x6-widget-minimap-viewport) { border-color: var(--brand-500); }
+.flow-minimap :deep(.x6-widget-minimap-viewport-zoom) { background-color: var(--bg-container); border-color: var(--brand-500); }
 .flow-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; pointer-events: none; }
 .flow-empty-title { font-size: 14px; color: var(--text-secondary); }
 .flow-empty-sub { font-size: 12px; color: var(--text-tertiary); }
@@ -1370,7 +1374,7 @@ defineExpose({
   background: var(--el-bg-color);
   border-left: 1px solid var(--el-border-color-lighter);
   /* 宽度过渡只在非拖拽时生效：拖拽中会「追着鼠标跑」，手感发飘 */
-  transition: width var(--el-transition-duration, 0.2s) ease;
+  transition: width var(--duration-normal) var(--ease-out);
 }
 .flow-props.is-resizing {
   transition: none;
@@ -1390,7 +1394,7 @@ defineExpose({
   width: 6px;
   cursor: col-resize;
   background: transparent;
-  transition: background-color var(--el-transition-duration, 0.2s) ease;
+  transition: background-color var(--duration-normal) var(--ease-out);
 }
 .flow-props-resizer::after {
   content: "";
@@ -1401,8 +1405,8 @@ defineExpose({
   height: 36px;
   margin-top: -18px;
   background: transparent;
-  border-radius: 2px;
-  transition: background-color var(--el-transition-duration, 0.2s) ease;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-normal) var(--ease-out);
 }
 .flow-props-resizer:hover::after,
 .flow-props.is-resizing .flow-props-resizer::after {
@@ -1440,7 +1444,7 @@ defineExpose({
   flex: none;
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
-  border-radius: var(--el-radius-lg, 12px);
+  border-radius: var(--radius-lg);
 }
 .flow-props-heading {
   display: flex;
@@ -1523,7 +1527,7 @@ defineExpose({
   text-align: center;
   background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
+  border-radius: var(--radius-lg);
 }
 .flow-props-stat b {
   font-size: 17px;
@@ -1652,7 +1656,7 @@ defineExpose({
  * 节点四边中点、用户摸得到；换成 180×36 卡片后 left/right 端口在长边中点，
  * 更需要显形，否则用户根本不知道从哪往外拉线。
  */
-:deep(.x6-port-body) { opacity: 0; transition: opacity 0.14s ease; }
+:deep(.x6-port-body) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 :deep(.x6-node:hover .x6-port-body) { opacity: 1; }
 :deep(.x6-node:hover .x6-edge),
 :deep(.x6-edge:hover) { cursor: pointer; }
@@ -1698,7 +1702,7 @@ defineExpose({
   fill: var(--el-color-primary-light-3);
   transform-box: fill-box;
   transform-origin: 88% 88%;
-  animation: re-flow-bird-flap 0.3s ease-in-out infinite alternate;
+  animation: re-flow-bird-flap 0.3s var(--ease-out) infinite alternate;
 }
 @keyframes re-flow-bird-flap {
   from { transform: rotate(-26deg) scaleY(0.86); }
@@ -1744,7 +1748,7 @@ defineExpose({
  */
 :deep(.flow-edge-focus .x6-edge:not(.flow-edge-active) .flow-edge-line) {
   opacity: 0.42;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--duration-normal) var(--ease-out);
 }
 :deep(.flow-edge-focus .x6-edge.flow-edge-active .flow-edge-line) {
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--el-color-primary) 55%, transparent));
@@ -1768,7 +1772,7 @@ defineExpose({
 }
 :deep(.flow-tracing .x6-edge:not(.flow-edge-trace-up):not(.flow-edge-trace-down) .flow-edge-line) {
   opacity: 0.3;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--duration-normal) var(--ease-out);
 }
 
 /* 无障碍：用户要求减少动态效果时，去掉虚线流动与翅膀扇动，只保留静态高亮 */

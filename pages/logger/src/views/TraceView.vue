@@ -2,7 +2,7 @@
 /**
  * 链路追踪（ReTree 树状富信息展示）：GET /v2/logger/traces 按 traceId 聚合摘要 + 树形逐条下钻。
  *
- * - 树第一层 = trace 根行（XRebel 风格单行富信息：traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
+ * - 树第一层 = trace 根行（traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
  * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
  * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
  * - 左侧链路树联动中间时间轴 / 流程图，右侧常驻完整事件详情；窄容器改用详情抽屉；
@@ -34,7 +34,7 @@ import { cacheTraceEvents, inflightEvents, traceEventsCache } from "../utils/tra
 const route = useRoute();
 const viewRoot = ref<HTMLElement | null>(null);
 const workspaceWidth = ref(0);
-const compactInspector = computed(() => workspaceWidth.value < 1120);
+const compactInspector = computed(() => workspaceWidth.value < 980);
 let layoutObserver: ResizeObserver | null = null;
 
 function measureWorkspace(): void {
@@ -179,6 +179,7 @@ function startFollowing(): void {
   stopFollow = openLogStream({
     traceId,
     onEvent: (event) => {
+      if (summary.value?.traceId !== traceId || detailLoading.value) return;
       const key = eventKey(event);
       if (followedKeys.has(key)) return;
       followedKeys.add(key);
@@ -444,7 +445,7 @@ const currentNodeKey = ref("");
 
 /**
  * 链路事件统一取数：缓存 → 在途请求 → 真实 fetch。
- * 点根行（联动下方详情区）与展开根节点（树懒加载）会同刻触发，共享在途 Promise 防止对
+ * 点根行（联动中间分析区）与展开根节点（树懒加载）会同刻触发，共享在途 Promise 防止对
  * /events 的重复全量扫描（缓存与在途请求表在 ../utils/traceEventsCache，模块级、跨重挂载存活）。
  */
 
@@ -575,6 +576,12 @@ let traceEventsReqSeq = 0;
 async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
   detailLoading.value = true;
+  // 保留跟随开关意图；新链路加载成功前不接收旧链路事件，也不显示旧详情。
+  stopFollow?.();
+  stopFollow = null;
+  liveConnected.value = false;
+  traceEvents.value = [];
+  eventsTruncated.value = false;
   activeEventIndex.value = -1;
   drawerEvent.value = null;
   drawerIndex.value = -1;
@@ -703,12 +710,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="trace-view logger-scope">
+  <div ref="viewRoot" class="trace-view logger-scope">
     <!-- 搜索工具条：应用 / TraceId 直查 / 链路状态 / 条数 + 搜索 / 重置 / 刷新 -->
     <div class="logger-card trace-toolbar">
       <div class="toolbar-field">
         <span class="field-label">应用</span>
-        <el-select v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" clearable filterable>
+        <el-select v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" aria-label="按应用查找链路" clearable filterable>
           <el-option v-for="opt in appOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
       </div>
@@ -718,20 +725,21 @@ onMounted(async () => {
           v-model="traceSearchModel.traceId"
           class="logger-mono-input tf-traceid"
           placeholder="输入 traceId 直查链路"
+          aria-label="TraceId 直查链路"
           clearable
           @keyup.enter="applyFilters"
         />
       </div>
       <div class="toolbar-field">
         <span class="field-label">链路状态</span>
-        <el-select v-model="traceSearchModel.errorOnly" class="tf-status">
+        <el-select v-model="traceSearchModel.errorOnly" class="tf-status" aria-label="链路状态">
           <el-option label="全部链路" value="all" />
           <el-option label="仅含错误" value="error" />
         </el-select>
       </div>
       <div class="toolbar-field">
         <span class="field-label">条数</span>
-        <el-select v-model="traceSearchModel.limit" class="tf-limit">
+        <el-select v-model="traceSearchModel.limit" class="tf-limit" aria-label="链路返回条数">
           <el-option label="50 条" :value="50" />
           <el-option label="100 条" :value="100" />
           <el-option label="200 条" :value="200" />
@@ -744,8 +752,9 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- 链路树：trace 根行（富信息单行）→ 懒加载事件子行 → 事件行内联展开详情 -->
-    <div class="logger-card trace-tree-card">
+    <div class="trace-workspace" :class="{ 'is-compact': compactInspector, 'is-stacked': workspaceWidth < 720 }">
+    <!-- 左侧保留三级下钻：链路摘要 → 事件 → 完整字段 -->
+    <section class="logger-card trace-tree-card" aria-label="链路列表">
       <div class="trace-tree-head">
         <span class="trace-tree-title">链路列表</span>
         <span class="trace-tree-count">共 {{ filteredTraces.length }} 条</span>
@@ -771,9 +780,11 @@ onMounted(async () => {
             <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
               <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
               <el-icon v-if="traceLoading[tn(node).key]" class="caret-spin"><Loading /></el-icon>
-              <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
-              <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
-              <span class="meta-badge">耗时 {{ formatDuration(tn(node).durationMs) }}</span>
+              <span class="trace-node-metrics">
+                <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
+                <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
+                <span class="meta-badge">{{ formatDuration(tn(node).durationMs) }}</span>
+              </span>
               <span class="trace-time">{{ formatTs(tn(node).firstTs, true) }} ~ {{ formatTs(tn(node).lastTs, true) }}</span>
               <span
                 class="trace-node-tags"
@@ -804,43 +815,58 @@ onMounted(async () => {
           </template>
         </ReTree>
       </div>
-    </div>
+      <p class="trace-panel-foot">展开链路查看事件，再展开事件查看完整字段</p>
+    </section>
 
-    <!-- 选中链路：摘要 + 视图切换（瀑布时间轴 / 流程图）+ 事件详情 -->
-    <div v-if="summary" class="logger-card trace-detail">
+    <!-- 中间分析区：摘要 / 时间轴 / 事件时序图 -->
+    <section v-if="summary" class="logger-card trace-detail" aria-label="链路分析">
       <div class="trace-detail-head">
-        <span class="trace-detail-title">链路详情</span>
-        <span class="trace-id">{{ summary.traceId }}</span>
-        <CopyButton :text="summary.traceId ?? ''" label="TraceId" />
-        <el-tag size="small" effect="light">事件 {{ summary.count ?? 0 }}</el-tag>
-        <el-tag size="small" effect="light" type="danger">错误 {{ summary.errorCount ?? 0 }}</el-tag>
-        <el-tag size="small" effect="light">耗时 {{ formatDuration(summary.durationMs) }}</el-tag>
-        <el-tag v-if="(summary.apps ?? []).length > 0" size="small" effect="light" type="info">{{ (summary.apps ?? []).join(", ") }}</el-tag>
+        <div class="trace-summary-title">
+          <h2 class="trace-detail-title">链路详情</h2>
+          <span class="trace-summary-id">
+            <span class="trace-id">{{ summary.traceId }}</span>
+            <CopyButton :text="summary.traceId ?? ''" label="TraceId" />
+          </span>
+        </div>
+        <div class="trace-summary-stats">
+          <div><strong>{{ formatDuration(summary.durationMs) }}</strong><span>首末事件间隔</span></div>
+          <div><strong>{{ summary.count ?? 0 }}</strong><span>日志事件</span></div>
+          <div :class="{ 'has-errors': Number(summary.errorCount) > 0 }"><strong>{{ summary.errorCount ?? 0 }}</strong><span>错误事件</span></div>
+        </div>
+        <div class="trace-summary-meta">
+          <span>起 <time>{{ formatTs(summary.firstTs, true) }}</time></span>
+          <span>止 <time>{{ formatTs(summary.lastTs, true) }}</time></span>
+          <span v-if="(summary.apps ?? []).length" class="trace-summary-source">应用 {{ (summary.apps ?? []).join(" · ") }}</span>
+          <span v-if="(summary.instances ?? []).length" class="trace-summary-source">实例 {{ (summary.instances ?? []).join(" · ") }}</span>
+        </div>
+      </div>
+      <div class="trace-detail-controls">
+        <el-segmented
+          :model-value="viewMode"
+          :options="VIEW_MODES"
+          size="small"
+          aria-label="链路事件视图"
+          @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'flow' ? 'flow' : 'timeline')"
+        />
         <span class="follow-switch" title="开启后通过 SSE 订阅该链路（服务端按 traceId 过滤），新事件实时追加">
-          <el-switch :model-value="following" size="small" @update:model-value="onFollowChange" />
+          <el-switch :model-value="following" :disabled="detailLoading" size="small" aria-label="实时跟随当前链路" @update:model-value="onFollowChange" />
           <span class="follow-label" :class="{ 'is-live': liveConnected }">
             <span class="live-dot" :class="{ 'is-live': liveConnected }"></span>
             {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
           </span>
         </span>
+        <el-button v-if="compactInspector" size="small" :disabled="!drawerEvent || detailLoading" @click="drawerVisible = true">事件详情</el-button>
         <span class="event-filters">
-          <el-select v-model="eventLevelFilter" size="small" class="level-filter" title="按级别过滤链路内事件">
+          <el-select v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
             <el-option label="全部级别" value="all" />
             <el-option v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
-          <el-input v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" clearable />
+          <el-input v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" aria-label="链路事件关键字" clearable />
           <span class="event-count-hint" title="当前展示 / 链路已加载事件总数">{{ visibleEvents.length }}/{{ traceEvents.length }} 条</span>
-        </span>
-        <span class="view-switch">
-          <el-segmented
-            :model-value="viewMode"
-            :options="VIEW_MODES"
-            size="small"
-            @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'flow' ? 'flow' : 'timeline')"
-          />
         </span>
       </div>
 
+      <div class="trace-analysis-body">
       <!-- 流程图视图：事件按时间顺序连边（时序近似，非服务调用拓扑），点节点看详情 -->
       <template v-if="viewMode === 'flow'">
         <p class="flow-hint">
@@ -848,7 +874,8 @@ onMounted(async () => {
           节点颜色对应日志级别，点击节点查看该事件完整详情。
         </p>
         <div v-loading="detailLoading" class="trace-flow">
-          <el-empty v-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <el-empty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReFlowGraph
             v-else
             :data="flowData"
@@ -872,7 +899,7 @@ onMounted(async () => {
         </p>
       </template>
 
-      <!-- 时间轴视图（默认）：事件瀑布图，点行开详情抽屉 -->
+      <!-- 时间轴视图（默认）：点行联动常驻检查器，窄容器改用抽屉 -->
       <template v-else>
         <div v-loading="detailLoading" class="trace-timeline">
           <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
@@ -880,11 +907,13 @@ onMounted(async () => {
           <p v-if="eventsTruncated" class="flow-truncated">
             事件较多：已加载前 {{ EVENTS_LIMIT }} 条（后端单次上限），完整链路请按应用 / 时间范围缩小后查看。
           </p>
-          <div
+          <button
             v-for="(event, index) in visibleEvents"
             :key="`${event.ts}-${index}`"
+            type="button"
             class="trace-row"
             :class="{ 'is-error': normLevel(event.level) === 'ERROR', 'is-active': index === activeEventIndex }"
+            :aria-pressed="index === activeEventIndex"
             title="点击查看事件详情"
             @click="openEventDetail(event, index)"
           >
@@ -893,15 +922,41 @@ onMounted(async () => {
               <span class="trace-bar" :class="`trace-bar--${normLevel(event.level).toLowerCase()}`" :style="barStyle(event, index)"></span>
             </span>
             <LevelTag :level="event.level" />
-            <span class="trace-app">{{ event.app || "-" }}</span>
-            <span class="trace-msg" :title="event.message">{{ event.logger || "-" }} · {{ event.message || "-" }}</span>
-          </div>
+            <span class="trace-event-text">
+              <span class="trace-msg" :title="event.message">{{ event.message || "-" }}</span>
+              <span class="trace-app" :title="`${event.app || '-'} / ${event.instance || '-'} · ${event.logger || '-'}`">{{ event.app || "-" }}<template v-if="event.instance"> / {{ event.instance }}</template> · {{ event.logger || "-" }}</span>
+            </span>
+          </button>
         </div>
       </template>
+      </div>
+      <p class="trace-panel-foot">{{ viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
+    </section>
+    <section v-else class="logger-card trace-detail trace-detail-empty" aria-label="链路分析">
+      <el-empty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
+    </section>
+
+    <!-- 宽屏常驻检查器，不覆盖时间轴；复用原事件详情组件的完整字段 -->
+    <aside v-if="!compactInspector" class="logger-card trace-inspector" aria-label="事件详情">
+      <div class="trace-inspector-head">
+        <h2 class="trace-detail-title">事件详情</h2>
+        <span v-if="drawerEvent" class="event-count-hint">第 {{ drawerIndex + 1 }} / {{ traceEvents.length }} 条</span>
+      </div>
+      <div v-loading="detailLoading" class="trace-inspector-body">
+        <TraceEventDetail
+          v-if="drawerEvent"
+          :event="drawerEvent"
+          :trace-id="summary?.traceId || drawerEvent.traceId"
+          :relative-ms="drawerRelativeMs"
+          :gap-ms="drawerGapMs"
+        />
+        <el-empty v-else description="选择时间轴事件、流程图节点或树中事件查看完整字段" :image-size="60" />
+      </div>
+    </aside>
     </div>
 
-    <!-- 事件详情抽屉：时间轴行 / 流程图节点共用（完整字段 + 相对时间 / 间隔标注） -->
-    <el-drawer v-model="drawerVisible" title="事件详情" size="520px" append-to-body class="trace-event-drawer">
+    <!-- 窄容器按需打开详情，宽屏只保留常驻检查器 -->
+    <el-drawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
       <TraceEventDetail
         v-if="drawerEvent"
         :event="drawerEvent"
@@ -914,23 +969,83 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 页面纵向排布：搜索工具条卡 + 链路树卡 + 链路详情卡（间距走 gap，不加包裹边距） */
+/* 01 + 04：链路目录 / 事件分析 / 常驻检查器；用容器实宽适配宿主侧栏。 */
 .trace-view {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.trace-view > .logger-card,
+.trace-workspace > .logger-card {
+  border-radius: var(--radius-md);
+}
+
+.trace-workspace {
+  display: grid;
+  grid-template-columns: minmax(248px, 0.9fr) minmax(360px, 1.65fr) minmax(300px, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 520px;
+  height: calc(100dvh - 236px);
+}
+
+.trace-workspace.is-compact {
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 2fr);
+}
+
+.trace-tree-card,
+.trace-detail,
+.trace-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.trace-panel-foot {
+  flex: none;
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-light);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.trace-detail-empty {
+  align-items: center;
+  justify-content: center;
 }
 
 /* ==================== 搜索工具条 ==================== */
 .trace-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 10px 16px;
+  flex: none;
+  align-items: flex-end;
+}
+
+.trace-toolbar .toolbar-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.trace-toolbar .field-label {
+  font-size: 12px;
 }
 
 .tf-app {
-  width: 170px;
+  width: 156px;
 }
 
 .tf-traceid {
@@ -950,6 +1065,11 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.toolbar-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* ==================== 链路树 ==================== */
@@ -957,7 +1077,10 @@ onMounted(async () => {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-bottom: 8px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-light);
+  flex: none;
 }
 
 .trace-tree-title {
@@ -972,19 +1095,36 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 
-/* 长列表在卡内滚动 */
+/* 三个面板独立滚动，事件展开不挤走分析区。 */
 .trace-tree-wrap {
-  max-height: 460px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 
-.trace-view :deep(.el-tree-node__content) {
-  border-radius: 6px;
+.trace-tree-wrap :deep(.el-tree-node__content) {
+  height: auto;
+  min-height: 36px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border-light);
+  border-radius: 0;
+}
+
+.trace-tree-wrap :deep(.el-tree-node__expand-icon) {
+  margin-top: 11px;
+}
+
+.trace-tree-wrap :deep(.re-tree__node-label) {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow: hidden;
 }
 
 /* 选中链路高亮（el-tree highlight-current + 直查 setCurrentKey） */
 .trace-view :deep(.el-tree-node.is-current > .el-tree-node__content) {
   background: var(--el-color-primary-light-9);
+  box-shadow: inset 3px 0 var(--el-color-primary);
 }
 
 .trace-id {
@@ -1006,24 +1146,30 @@ onMounted(async () => {
   }
 }
 
-/* trace 根行：单行富信息（XRebel 风格），内容超长各自 ellipsis */
+/* 窄目录内分层呈现摘要，TraceId 可完整换行。 */
 .trace-row-line {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 9px 6px;
   width: 100%;
   min-width: 0;
   font-size: 12px;
   line-height: 20px;
-  padding: 2px 0;
+  padding: 12px 10px 12px 0;
 }
 
 .trace-row-line .trace-id {
-  flex: 0 1 auto;
-  min-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.trace-node-metrics {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .meta-badge {
@@ -1032,7 +1178,7 @@ onMounted(async () => {
   line-height: 18px;
   padding: 0 6px;
   border: 1px solid var(--border-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -1043,25 +1189,25 @@ onMounted(async () => {
 }
 
 .trace-time {
-  flex: none;
+  grid-column: 1 / -1;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .trace-node-tags {
-  margin-left: auto;
-  display: inline-flex;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  flex: none;
-  overflow: hidden;
+  min-width: 0;
 }
 
 .node-chip {
-  flex: none;
-  max-width: 140px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1069,7 +1215,7 @@ onMounted(async () => {
   line-height: 18px;
   padding: 0 6px;
   border: 1px solid var(--border-light);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
 }
 
@@ -1080,26 +1226,28 @@ onMounted(async () => {
 
 /* 事件子行：级别 + 时间 + 应用/实例 + Logger · 消息 */
 .event-row-line {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 5px 8px;
   width: 100%;
   min-width: 0;
   font-size: 12px;
   line-height: 20px;
-  padding: 2px 0;
+  padding: 10px 10px 10px 0;
 }
 
 .event-ts {
-  flex: none;
-  width: 150px;
+  min-width: 0;
+  font-size: 10px;
+  white-space: normal;
   font-family: var(--font-mono);
   color: var(--text-secondary);
 }
 
 .event-app {
-  flex: none;
-  max-width: 200px;
+  grid-column: 1 / -1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1107,7 +1255,7 @@ onMounted(async () => {
 }
 
 .event-msg {
-  flex: 1 1 auto;
+  grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1121,8 +1269,14 @@ onMounted(async () => {
 .event-detail {
   display: block;
   width: 100%;
-  padding: 2px 0 6px 8px;
   white-space: normal;
+}
+
+.trace-tree-wrap :deep(.detail-item) {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .trace-placeholder {
@@ -1134,16 +1288,12 @@ onMounted(async () => {
 }
 
 /* ==================== 链路详情区（时间轴 / 流程图 / 跟随） ==================== */
-/* 视图切换（时间轴 / 流程图）顶到摘要行右侧 */
-.view-switch {
-  margin-left: auto;
-}
-
 /* 实时跟随开关与连接状态点 */
 .follow-switch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 .follow-label {
@@ -1152,6 +1302,7 @@ onMounted(async () => {
   gap: 4px;
   font-size: 12px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .follow-label.is-live {
@@ -1172,9 +1323,12 @@ onMounted(async () => {
 
 /* 链路内事件过滤（级别 / 关键字） */
 .event-filters {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .level-filter {
@@ -1182,7 +1336,9 @@ onMounted(async () => {
 }
 
 .kw-filter {
-  width: 150px;
+  flex: 1;
+  width: auto;
+  min-width: 130px;
 }
 
 .event-count-hint {
@@ -1193,60 +1349,159 @@ onMounted(async () => {
 }
 
 .flow-hint {
-  margin: 0 0 8px;
-  font-size: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 11px;
+  line-height: 1.7;
   color: var(--text-secondary);
+  flex: none;
 }
 
 .flow-hint b {
   color: var(--text-primary);
 }
 
-/* ReFlowGraph 组件壳是 height:100%，父容器必须显式给高 */
+/* 画布与时间轴共享剩余高度；操作栏由 ReFlowGraph 底部悬停配置承接。 */
 .trace-flow {
-  height: 420px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  flex: 1;
+  min-height: 280px;
+  height: 100%;
   overflow: hidden;
 }
 
 .flow-truncated {
-  margin: 8px 0 0;
-  font-size: 12px;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 11px;
+  line-height: 1.7;
   color: var(--text-secondary);
+  flex: none;
 }
 
 .trace-detail-head {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 12px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  flex: none;
 }
 
 .trace-detail-title {
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.trace-timeline {
+.trace-summary-title {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trace-summary-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trace-summary-id .trace-id {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.trace-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.trace-summary-stats > div {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-height: 60px;
-  max-height: 480px;
+  min-width: 0;
+}
+
+.trace-summary-stats strong {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.trace-summary-stats span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.trace-summary-stats .has-errors strong {
+  color: var(--status-error);
+}
+
+.trace-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.trace-summary-meta time {
+  font-family: var(--font-mono);
+}
+
+.trace-summary-source {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.trace-detail-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
+  flex: none;
+}
+
+.trace-analysis-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 4px 0;
+}
+
+.trace-timeline {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 100px;
+  overflow: auto;
 }
 
 .trace-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 86px 46px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 7px 10px;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
   font-size: 12px;
-  padding: 3px 6px;
-  border-radius: 6px;
+  text-align: left;
+  padding: 14px;
   cursor: pointer;
 }
 
@@ -1261,22 +1516,31 @@ onMounted(async () => {
 /* 时间轴选中行高亮（点行 / 点流程图节点后对应） */
 .trace-row.is-active {
   background: var(--el-color-primary-light-9);
-  outline: 1px solid var(--el-color-primary-light-7);
+  box-shadow: inset 3px 0 var(--el-color-primary);
+}
+
+.trace-row:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
 }
 
 .trace-ts {
-  width: 150px;
-  flex: none;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: start;
+  font-size: 10px;
+  line-height: 1.8;
   font-family: var(--font-mono);
   color: var(--text-secondary);
 }
 
 .trace-bar-track {
+  grid-column: 3;
+  grid-row: 1;
   position: relative;
-  flex: 1;
   height: 10px;
   background: var(--bg-sunken);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1284,7 +1548,7 @@ onMounted(async () => {
   position: absolute;
   top: 2px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--log-level-info);
 }
 
@@ -1302,8 +1566,9 @@ onMounted(async () => {
 }
 
 .trace-app {
-  width: 130px;
-  flex: none;
+  display: block;
+  font-size: 10px;
+  line-height: 1.7;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1311,12 +1576,149 @@ onMounted(async () => {
 }
 
 .trace-msg {
-  flex: 1;
+  display: block;
   min-width: 0;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
+  line-height: 1.7;
+}
+
+.trace-event-text {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.trace-inspector-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-light);
+  flex: none;
+}
+
+.trace-inspector-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.trace-inspector-body :deep(.detail-grid) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.trace-inspector-body :deep(.detail-item) {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  align-items: start;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.trace-inspector-body :deep(.detail-label) {
+  white-space: nowrap;
+}
+
+.trace-inspector-body :deep(.detail-block) {
+  margin-top: 16px;
+}
+
+.trace-inspector-body :deep(.detail-pre) {
+  max-height: none;
+}
+
+.trace-inspector-body :deep(.mdc-chip),
+.trace-tree-wrap :deep(.mdc-chip) {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.trace-inspector-body :deep(.mdc-chip .el-tag__content),
+.trace-tree-wrap :deep(.mdc-chip .el-tag__content) {
+  min-width: 0;
+  white-space: normal;
+}
+
+.trace-workspace.is-stacked {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  height: auto;
+}
+
+.trace-workspace.is-stacked .trace-tree-card {
+  max-height: 300px;
+}
+
+.trace-workspace.is-stacked .trace-tree-wrap {
+  min-height: 110px;
+}
+
+.trace-workspace.is-stacked .trace-detail {
+  height: 640px;
+  flex: none;
+}
+
+@container (max-width: 719px) {
+  .trace-toolbar .toolbar-field {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .tf-app,
+  .tf-traceid,
+  .tf-status,
+  .tf-limit {
+    width: 100%;
+  }
+
+  .toolbar-actions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .toolbar-actions :deep(.el-button) {
+    min-height: 44px;
+    flex: 1;
+  }
+
+  .trace-detail-controls :deep(.el-segmented__item),
+  .trace-detail-controls > :deep(.el-button) {
+    min-height: 44px;
+  }
+
+  .trace-detail-controls :deep(.el-switch) {
+    min-height: 44px;
+  }
+
+  .trace-toolbar :deep(.el-input__wrapper),
+  .trace-toolbar :deep(.el-select__wrapper),
+  .event-filters :deep(.el-input__wrapper),
+  .event-filters :deep(.el-select__wrapper) {
+    min-height: 40px;
+  }
+
+  .trace-row {
+    grid-template-columns: 74px 46px minmax(0, 1fr);
+    gap: 7px 8px;
+    padding: 12px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret-spin {
+    animation: none;
+  }
 }
 </style>

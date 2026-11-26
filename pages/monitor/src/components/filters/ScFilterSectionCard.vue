@@ -9,7 +9,7 @@
  *
  * 结构按「编号 → 标题 → 字段」三级：编号让参数分区有了可指代的顺序
  * （「第 2 区的 watermark」），与详情页的流水线环号同一种表达。
- * 字段栅格默认三列，窄屏自动回落两列 / 一列。
+ * 字段栅格根据卡片自身可用宽度回落，不依赖抽屉所在屏幕的宽度。
  *
  * 样式走 EP 语义令牌而非 pages/server/src/styles/page.css 的 `.panel`
  * （那份 tokens.css 只有 :root、无暗色变体，暗色模式下会停在亮色值）。
@@ -37,7 +37,7 @@ withDefaults(
       <div class="fsc-titles">
         <div class="fsc-title">
           <span class="fsc-title-text">{{ title }}</span>
-          <span v-if="count" class="fsc-count">{{ count }}</span>
+          <span v-if="count !== undefined" class="fsc-count">{{ count }}</span>
         </div>
         <div v-if="desc" class="fsc-desc">{{ desc }}</div>
       </div>
@@ -50,6 +50,7 @@ withDefaults(
 
 <style scoped lang="scss">
 .fsc {
+  container-type: inline-size;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-lg, 12px);
@@ -122,12 +123,12 @@ withDefaults(
   gap: 10px 16px;
   align-items: start;
 }
-@media (max-width: 1100px) {
+@container (max-width: 620px) {
   .fsc-body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 680px) {
+@container (max-width: 420px) {
   .fsc-body {
     grid-template-columns: minmax(0, 1fr);
   }

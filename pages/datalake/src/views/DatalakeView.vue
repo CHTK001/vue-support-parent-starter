@@ -1685,14 +1685,14 @@ onMounted(() => {
   height: 4px;
   overflow: hidden;
   background: var(--bg-fill, var(--el-fill-color-light));
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .dl-share i {
   display: block;
   height: 100%;
   background: var(--brand-gradient, var(--el-color-primary));
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 /* ---------- 详情抽屉 ---------- */
