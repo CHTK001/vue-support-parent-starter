@@ -344,26 +344,25 @@ function onElBlur(e: FocusEvent): void {
 </template>
 
 <style>
-/* 高度统一 34px（与 ReSelect / 表单控件基线对齐）；size=small/large 显式变体保持 element 原有尺寸。
-   盒模型与 el-select__wrapper 对齐：border-box + min-height 34px（含 1px 上下 border），
-   inner 内容高度 = 34 - 8(padding) - 2(border) = 24px，由 flex 垂直居中，box 总高恒为 34。 */
+/* 与 Modern、选择器、日期共用 36 / 28 / 44 三档外框高度。 */
 .re-input .el-input {
-  --el-input-height: 34px;
+  --el-input-height: var(--rm-height);
   /* 与 Modern 输入和 ReSelect 共用圆角，保留 --re-input-radius 显式覆盖。 */
   --el-input-border-radius: var(--re-input-radius, var(--rm-radius));
 }
 .re-input .el-input.el-input--small {
-  --el-input-height: 24px;
+  --el-input-height: var(--rm-height-sm);
   --el-input-border-radius: var(--re-input-radius, var(--rm-radius-sm));
 }
 .re-input .el-input.el-input--large {
-  --el-input-height: 40px;
+  --el-input-height: var(--rm-height-lg);
   --el-input-border-radius: var(--re-input-radius, var(--rm-radius-md));
 }
 .re-input .el-input .el-input__wrapper {
   box-sizing: border-box;
   min-height: var(--el-input-height);
-  height: auto;
+  height: var(--el-input-height) !important;
+  padding-block: 0 !important;
 }
 .re-input .el-textarea__inner {
   border-radius: var(--re-input-radius, var(--rm-radius));
@@ -381,9 +380,9 @@ function onElBlur(e: FocusEvent): void {
   box-shadow: 0 0 0 1px var(--el-color-danger) inset;
 }
 .re-input .el-input .el-input__inner {
-  height: auto;
-  min-height: calc(var(--el-input-height) - 10px);
-  line-height: calc(var(--el-input-height) - 10px);
+  height: 100%;
+  min-height: 0;
+  line-height: normal !important;
 }
 .re-input .el-input .el-input__prefix,
 .re-input .el-input .el-input__suffix {

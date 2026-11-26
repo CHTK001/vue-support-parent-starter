@@ -37,6 +37,7 @@ import { MiniMap } from "@antv/x6-plugin-minimap";
 import { Export } from "@antv/x6-plugin-export";
 import type { Component } from "vue";
 import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
+import { flowLayers } from "./layout";
 import {
   DEFAULT_DIAMOND_TYPES,
   DEFAULT_NODE_COLOR,
@@ -1840,60 +1841,14 @@ export class FlowGraphEngine {
       return 0;
     }
 
-    // 入度表 + 出边表：分层与层内排序都靠它
-    const indegree = new Map<string, number>();
-    const outgoing = new Map<string, string[]>();
-    nodes.forEach((node) => {
-      indegree.set(node.id, 0);
-      outgoing.set(node.id, []);
-    });
-    this.graph.getEdges().forEach((edge) => {
-      const source = edge.getSource() as { cell?: string } | undefined;
-      const target = edge.getTarget() as { cell?: string } | undefined;
-      if (!source?.cell || !target?.cell) return;
-      const from = String(source.cell);
-      const to = String(target.cell);
-      // 自环不参与分层，否则该节点永远等不到入度归零
-      if (from === to || !indegree.has(to) || !outgoing.has(from)) return;
-      indegree.set(to, (indegree.get(to) ?? 0) + 1);
-      outgoing.get(from)!.push(to);
-    });
-
-    // BFS 分层：入度 0 起一层，逐层推进；只进一次，避免环导致重复入队
-    const layers: string[][] = [];
-    const depth = new Map<string, number>();
-    let frontier = nodes
-      .filter((node) => (indegree.get(node.id) ?? 0) === 0)
-      .map((node) => node.id);
-    frontier.forEach((id) => depth.set(id, 0));
-    while (frontier.length) {
-      layers.push(frontier);
-      const next: string[] = [];
-      frontier.forEach((id) => {
-        outgoing.get(id)?.forEach((to) => {
-          if (depth.has(to)) return;
-          depth.set(to, (depth.get(id) ?? 0) + 1);
-          next.push(to);
-        });
-      });
-      frontier = next;
-    }
-    // 环里的节点拿不到入度 0 的入口：BFS 到不了它们。兜底单独成末层，别让它们留在原地。
-    const orphans = nodes
-      .map((node) => node.id)
-      .filter((id) => !depth.has(id));
-    if (orphans.length) {
-      layers.push(orphans);
-    }
-
-    // 层内按原 x 排序，保住用户手工拖出来的左右次序
+    const layers = flowLayers(
+      nodes.map(node => ({ id: node.id, x: node.position().x })),
+      this.getData().edges,
+    );
     const cellOf = new Map(nodes.map((node) => [node.id, node]));
-    layers.forEach((layer) => {
-      layer.sort((a, b) => (cellOf.get(a)?.position().x ?? 0) - (cellOf.get(b)?.position().x ?? 0));
-    });
 
     const stepX = NODE_WIDTH + TIDY_GAP_X;
-    const stepY = NODE_HEIGHT + TIDY_GAP_Y;
+    const stepY = Math.max(...nodes.map(node => node.getSize().height)) + TIDY_GAP_Y;
     // 原点锚在第 0 层**现有**坐标的左上角，而不是硬写 (0, 0)。
     //
     // <p>起因：起点节点被宿主用「载入时坐标」钉住（FlowDesigner.lockStartPosition），
@@ -1915,7 +1870,7 @@ export class FlowGraphEngine {
         layer.forEach((id, col) => {
           const node = cellOf.get(id);
           if (!node) return;
-          node.position(anchorX + col * stepX, y, { skipHistory: false });
+          node.position(anchorX + (col - (layer.length - 1) / 2) * stepX, y, { skipHistory: false });
         });
       });
 

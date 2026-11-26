@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   WALLET_ORDER_TYPES,
   type WalletAccountLog,
@@ -286,6 +287,14 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">钱包管理</h1>
+        <p class="pay-hero__description">按账户查看余额与资金变动，区分账户直接充值和钱包订单业务。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">WL</span><span>账户 · 流水 · 订单</span></div>
+    </header>
     <div class="pay-card">
       <el-tabs v-model="activeTab">
         <!-- 账户 -->
@@ -302,6 +311,11 @@ onMounted(() => {
             </el-form-item>
           </el-form>
 
+          <PaymentSummary v-if="account" :scope="`商户 ${account.merchantId} · 用户 ${account.userId} 的当前账户`" :loading="accountLoading" :items="[
+            { label: '可用余额', value: account.availableBalance, unit: '元', tone: 'brand' },
+            { label: '冻结余额', value: account.frozenBalance, unit: '元' },
+            { label: '账户状态', value: account.status },
+          ]" />
           <el-descriptions v-if="account" :column="3" border size="small" class="pay-desc">
             <el-descriptions-item label="账户ID">{{ account.id }}</el-descriptions-item>
             <el-descriptions-item label="商户ID">{{ account.merchantId }}</el-descriptions-item>
@@ -396,6 +410,10 @@ onMounted(() => {
 
         <!-- 订单 -->
         <el-tab-pane label="钱包订单" name="orders">
+          <nav class="pay-queue" aria-label="钱包订单状态快捷筛选">
+            <button type="button" :aria-pressed="!orderFilters.status" @click="orderFilters.status = ''; loadOrders(1)">全部订单</button>
+            <button v-for="state in WALLET_ORDER_STATUSES" :key="state.value" type="button" :aria-pressed="orderFilters.status === state.value" @click="orderFilters.status = state.value; loadOrders(1)">{{ state.label }}</button>
+          </nav>
           <el-form inline :model="orderFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input v-model="orderFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadOrders(1)" />

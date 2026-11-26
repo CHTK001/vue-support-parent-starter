@@ -52,6 +52,63 @@
   flex-shrink: 0;
 }
 
+/* 预览与回放共用弹窗的实际正文空间，标题变化、全屏与缩放不再依赖固定减数。 */
+.el-dialog.collect-visual-shell,
+.rm-dialog.collect-visual-shell,
+.el-dialog.collect-result-shell,
+.rm-dialog.collect-result-shell {
+  height: 90dvh;
+  max-height: 90dvh;
+  margin: 0 auto !important;
+}
+
+.collect-visual-shell > .el-dialog__body,
+.collect-visual-shell > .rm-dialog__body,
+.collect-result-shell > .el-dialog__body,
+.collect-result-shell > .rm-dialog__body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+.collect-visual-shell > .el-dialog__body > .dialog-content-wrapper,
+.collect-result-shell > .el-dialog__body > .dialog-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.collect-visual-shell .dialog-content-wrapper > * {
+  padding-right: 0;
+}
+
+.collect-result-shell > .rm-dialog__body {
+  flex-direction: column;
+}
+
+.collect-result-shell .collect-kv {
+  flex: none;
+}
+
+.collect-result-shell .collect-detail {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.el-dialog.collect-visual-shell.is-fullscreen {
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+.collector-config .re-tab-capsule__panel {
+  overflow: auto;
+}
+
 /* ---------------- 页头 ---------------- */
 
 .collect-head {

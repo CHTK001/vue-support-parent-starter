@@ -2354,7 +2354,6 @@ import { http, formatBytes as formatBytesBase } from "@repo/utils";
 import "@repo/ui/surface";
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from "vue";
 import { ElCheckbox, ElCheckboxGroup } from "element-plus";
-import { EditPen, CopyDocument, Delete, RefreshRight } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -2383,7 +2382,7 @@ import type { ReTableContextMenuItem } from "@repo/ui/re-table";
 import ReContextMenu from "@repo/ui/re-context-menu";
 import ReProcessTask from "@repo/ui/re-process-task";
 import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
-import type { ProgressSnapshot, ProgressStep } from "@repo/ui/re-progress-dialog";
+import type { ProgressSnapshot } from "@repo/ui/re-progress-dialog";
 import { ReFormItem, ReOption, ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 import DbSqlEditor from "../../components/console/DbSqlEditor.vue";
 import CreateTableDialog from "../../components/console/CreateTableDialog.vue";
@@ -2434,6 +2433,88 @@ import {
   type DbDocumentFormat,
 } from "../../api/manageConsoles";
 import { fetchDataSources, type DataSourceInfo } from "@pages/datasource";
+import type { Tab, TabDataSnapshot, DbTableClipboard } from "../../types/dbmTab";
+import type {
+  Column,
+  ColumnPref,
+  ColumnAttrSource,
+  DesignRow,
+  FindMatch,
+  CellEditRecord,
+  DataGridWidthApi,
+  QueryHistoryItem,
+  SqlTemplateItem,
+  SyncDiffRow,
+  StructureSyncLine,
+} from "../../types/dbmTable";
+import {
+  DEFAULT_DATASOURCE,
+  USER_GRANTS,
+  EXPORT_MIME,
+  COLUMN_PREF_KEY,
+  WIDE_TABLE_AUTO_HIDE_MIN,
+  MAX_FIXED_COLUMNS,
+  designGridHeight,
+  indexColumnDefs,
+  FOREIGN_KEY_RULE,
+  FK_ACTIONS,
+  ON_UPDATE_OPTIONS,
+  indexTypeOptions,
+  BLOB_MODE_LABELS,
+  STRING_LIKE_TYPE,
+  MAX_CELL_UNDO,
+  HISTORY_KEY,
+  HISTORY_LIMIT,
+  TPL_KEY,
+  TPL_LIMIT,
+  EXEC_TIMEOUT_KEY,
+  execTimeoutOptions,
+  ER_LAYOUT_CHOICES,
+  SYNC_KIND_LABELS,
+  SYNC_EXTRA_KINDS,
+  GROUP_ACTION_ORDER,
+  GROUP_TYPE_ORDER,
+  SQL_KEYWORDS,
+  DOC_FORMAT_LABELS,
+  DOC_TEMPLATE_LABELS,
+  TAB_SNAPSHOT_MAX_AGE_MS,
+  COL_WIDTH_MIN,
+  COL_WIDTH_MAX,
+  COPY_AUTO_CLOSE_MS,
+} from "../../constants/dbmConstants";
+import { columnTypeOptions, COLUMN_TYPE_ALIAS } from "../../constants/dbmColumnType";
+import { copyStepDefs } from "../../constants/dbmCopy";
+import {
+  GRID_MENU_TABLE,
+  GRID_MENU_VIEW,
+  buildTableMenuItems,
+  buildDatabaseMenuItems,
+  buildRootMenuItems,
+  buildTabMenuItems,
+  buildBlankMenuItems,
+} from "../../constants/dbmMenu";
+import { formatCellValue, isNullCell, isEmptyStringCell } from "../../utils/dbmCellFormat";
+import { base64ToBytes, bytesToHex, bytesToText, sniffImageMime, formatBytes, bytesToBase64 } from "../../utils/dbmBinary";
+import {
+  objectNodeKey,
+  categoryLabel,
+  tableNodeKey,
+  remarkKey,
+  headerLabel,
+  resultSetLabel,
+  dbLabel,
+  tabTitle,
+  qualified,
+  dsLabel,
+} from "../../utils/dbmLabels";
+import { normalizeColumnType } from "../../utils/dbmColumnType";
+import { sqlLiteral, sqlWhereEq, sqlHtmlEscape, sqlHighlight } from "../../utils/dbmSql";
+import { describeResult, describeBatch } from "../../utils/dbmResult";
+import { downloadText, promptValue, readGridAreaText, isTextEditingTarget, isDbmLoadingTarget } from "../../utils/dbmDom";
+import { copyStepStateLabel } from "../../utils/dbmCopy";
+import { normalizePrefixes, writeBackSilently } from "../../utils/dbmStructure";
+import { documentErrorMessage } from "../../utils/dbmDocument";
+import { legacyCopy } from "../../utils/clipboard";
 import {
   updateDbCell,
   fetchDbIndexes,

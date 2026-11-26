@@ -55,6 +55,7 @@ function resolvePanel(panel?: string): string {
 }
 
 const tab = ref(resolvePanel(props.panel));
+const panelLabel = (name: string): string => TABS.find(item => item.name === name)?.label || "";
 
 /**
  * 页签必须跟随外部入口走，不能只在 setup 里求值一次。
@@ -84,7 +85,7 @@ watch(
     :model-value="modelValue"
     width="1200px"
     top="10px"
-    :title="`采集器配置 · ${TABS.find(item => item.name === tab)?.label || ''}`"
+    :title="`采集器配置 · ${panelLabel(tab)}`"
     footer-hidden
     @update:model-value="emit('update:modelValue', $event)"
   >
@@ -125,6 +126,7 @@ watch(
 .rm-dialog.collect-config-shell {
   height: calc(100dvh - var(--space-5));
   max-height: calc(100dvh - var(--space-5));
+  margin: 0 auto !important;
 }
 .collect-config-shell > .el-dialog__body,
 .collect-config-shell > .rm-dialog__body {
@@ -133,5 +135,16 @@ watch(
   min-height: 0;
   max-height: none;
   overflow: hidden;
+}
+.collect-config-shell > .el-dialog__body > .dialog-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.collect-config-shell .dialog-content-wrapper > .collector-config {
+  padding: 0;
 }
 </style>

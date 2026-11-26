@@ -30,6 +30,7 @@ const registered = new Set<string>();
 const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReText: () => import("./components/ReText"),
   ReButton: () => import("./components/ReButton"),
+  ReButtonGroup: () => import("./components/ReButtonGroup"),
   ReInput: () => import("./components/ReInput"),
   ReInputNumber: () => import("./components/ReInputNumber"),
   ReSelect: () => import("./components/ReSelect"),

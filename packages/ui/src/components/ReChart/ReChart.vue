@@ -33,6 +33,7 @@
       :height="height"
       :theme="theme"
       :motion="topologyMotion"
+      :layout="topologyLayout"
     >
       <template v-for="name in topologySlots" :key="name" #[name]="scope">
         <slot :name="`topology-${name}`" v-bind="scope" />

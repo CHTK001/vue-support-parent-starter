@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type Compo
 import { useRoute, useRouter } from 'vue-router'
 import metadata, { components } from 'virtual:re-component-docs'
 import LiveExample from './LiveExample.vue'
-import { categories, examples, exampleCode, requirements } from './catalog'
+import { categories, examples, exampleCode, requirements, cloneExample } from './catalog'
 import type { DocProp } from './types'
 const route = useRoute(), router = useRouter()
 const search = ref(''), apiSearch = ref(''), tab = ref('preview')
@@ -35,7 +35,7 @@ async function load() {
     const value = scalarDefault(prop)
     if (value !== undefined && ['disabled', 'loading', 'clearable'].includes(prop.name)) values[prop.name] = value
   }
-  Object.assign(values, examples.get(name)?.props || {})
+  Object.assign(values, cloneExample(examples.get(name)?.props || {}))
   slotText.value = examples.get(name)?.slot || ''
   if (requirements[name]) { loading.value = false; return }
   try { const module = await components[name](); if (ticket === generation) target.value = module.default }

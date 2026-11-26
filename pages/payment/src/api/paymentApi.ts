@@ -669,6 +669,12 @@ export async function fetchWithdrawApprovalPage(params: PageQuery & { status?: s
   return unwrapPage<WalletWithdrawApproval>(res);
 }
 
+/** 提现申请详情（管理员权限与列表相同） */
+export async function fetchWithdrawApproval(id: number): Promise<WalletWithdrawApproval> {
+  const res = await http().get(`/api/wallet/withdraw-approval/${id}`);
+  return unwrapResult<WalletWithdrawApproval>(res);
+}
+
 /** 审批通过（成功消息「审批通过，提现订单已创建」） */
 export async function approveWithdraw(id: number): Promise<string> {
   const res = await http().post(`/api/wallet/withdraw-approval/${id}/approve`);
@@ -1674,7 +1680,7 @@ export async function retryNotifyError(id: number): Promise<boolean> {
     const obj = body as { code?: string | number; success?: boolean; ok?: boolean; data?: unknown };
     if (obj.success === false || obj.ok === false) return false;
     if (typeof obj.data === "boolean") return obj.data;
-    return true;
+    return false;
   }
   return false;
 }

@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   fetchOrderPartitionConfigs,
   previewOrderPartition,
@@ -199,6 +200,20 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">订单分表配置</h1>
+        <p class="pay-hero__description">检查分表规则、预览后端执行计划，并审慎触发建表或数据迁移。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">PT</span><span>存储策略</span></div>
+    </header>
+    <PaymentSummary scope="全部业务分表策略 · 以服务端当前配置为准" :loading="loading" :items="[
+      { label: '业务策略', value: rows.length, unit: '项' },
+      { label: '自动建表', value: rows.filter(row => row.autoCreateEnabled === true).length, unit: '项', tone: 'brand' },
+      { label: '自动迁移', value: rows.filter(row => row.autoMigrateEnabled === true).length, unit: '项' },
+      { label: '迁移演练', value: rows.filter(row => row.migrationDryRun === true).length, unit: '项' },
+    ]" />
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">订单分表配置</span>
@@ -296,6 +311,7 @@ onMounted(() => {
     <el-dialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
       <el-form label-width="130px">
         <el-form-item label="源表">
+          <template #label>源表</template>
           <el-input v-model="editForm.sourceTable" placeholder="源表名" style="width: 280px" />
         </el-form-item>
         <el-form-item label="分表前缀">
@@ -311,6 +327,7 @@ onMounted(() => {
             />
           </el-select>
         </el-form-item>
+        <el-divider content-position="left">保留与迁移周期</el-divider>
         <el-form-item label="保留天数">
           <el-input v-model="editForm.retentionDays" placeholder="如 365" style="width: 160px" />
         </el-form-item>
@@ -326,6 +343,7 @@ onMounted(() => {
         <el-form-item label="主键列">
           <el-input v-model="editForm.tableIdColumn" placeholder="分表主键字段" style="width: 280px" />
         </el-form-item>
+        <el-divider content-position="left">执行与数据保留</el-divider>
         <el-form-item label="自动建表">
           <el-switch v-model="editForm.autoCreateEnabled" />
         </el-form-item>

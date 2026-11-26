@@ -40,6 +40,7 @@ export type {
   ReChartEmit,
   ViewPane,
   TopologyNode,
+  TopologyLayout,
   TopologyEdge,
   TopologyNodeStatus,
   ReChartTopologyData,

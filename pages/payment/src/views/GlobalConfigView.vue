@@ -156,6 +156,14 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">全局配置</h1>
+        <p class="pay-hero__description">维护支付回调与回跳配置。保存后以服务端回读值为准，未保存改动可撤销或重新读取。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">CFG</span><span>系统设置</span></div>
+    </header>
     <div class="pay-card" v-loading="loading">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付全局配置</span>
@@ -163,6 +171,7 @@ onMounted(() => {
       </div>
 
       <el-form label-width="220px" class="pay-form" @submit.prevent>
+        <el-divider content-position="left">回调地址</el-divider>
         <el-form-item label="配置键">
           <span class="pay-no">{{ configKey ?? "-" }}</span>
         </el-form-item>
@@ -189,6 +198,7 @@ onMounted(() => {
           />
           <div class="pay-form-tip">{channel} 等占位符由后端渲染</div>
         </el-form-item>
+        <el-divider content-position="left">支付体验与提现规则</el-divider>
         <el-form-item label="支付页自动刷新间隔（秒）">
           <el-input-number v-model="form.paymentAutoRefreshSeconds" :min="1" :max="600" style="width: 160px" />
         </el-form-item>
@@ -198,6 +208,7 @@ onMounted(() => {
             开启后，订单中由优惠券抵扣的部分也计入可提现余额
           </span>
         </el-form-item>
+        <el-divider content-position="left">维护信息</el-divider>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="备注" style="width: 420px" />
         </el-form-item>

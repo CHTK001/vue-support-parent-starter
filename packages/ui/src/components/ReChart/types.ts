@@ -108,6 +108,7 @@ export interface ReChartProps {
   topology?: ReChartTopologyData;
   /** 拓扑装饰动画，默认开启；duration 为一次往返秒数，限制 4–30 秒。 */
   topologyMotion?: { enabled?: boolean; duration?: number };
+  topologyLayout?: TopologyLayout;
   contextWindow?: ReChartContextData;
   atlas?: ReChartAtlasData;
   orbit?: ReChartOrbitData;
@@ -203,7 +204,7 @@ export interface TopologyNode {
   status?: TopologyNodeStatus;
   /** 节点角标（最多展示 2 条） */
   meta?: string[];
-  /** 可展开的下级节点（例如供应商下的模型）；仅用于展示。 */
+  /** 可展开的下级节点；支持递归分组与子节点连线。 */
   children?: TopologyNode[];
   /** 初次展示时收起下级节点。 */
   collapsed?: boolean;
@@ -231,6 +232,11 @@ export interface TopologyEdge {
 export interface ReChartTopologyData {
   nodes: TopologyNode[];
   edges: TopologyEdge[];
+}
+
+/** 拓扑列展示配置；未配置的 kind 按首次出现顺序追加。 */
+export interface TopologyLayout {
+  columns?: Array<{ key: string; label?: string }>;
 }
 
 /* ==================== 上下文窗口（context） ==================== */

@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   type PageQuery,
   type TransactionRecord,
@@ -18,6 +19,7 @@ import {
   TRANSACTION_STATUSES,
   TRANSACTION_STATUS_TAG,
   TRANSACTION_TYPES,
+  sumDecimalStrings,
   type TagType,
   enumLabel,
   fmtAmount,
@@ -53,15 +55,8 @@ const displayRows = computed<TransactionRecord[]>(() => {
 });
 
 const pageSummary = computed(() => {
-  let pay = 0;
-  let refund = 0;
-  for (const row of displayRows.value) {
-    const amount = Number(row.amount ?? 0);
-    if (!Number.isFinite(amount)) continue;
-    if (row.transactionType === "REFUND") refund += amount;
-    else pay += amount;
-  }
-  return { pay: pay.toFixed(2), refund: refund.toFixed(2), count: displayRows.value.length };
+  const sum = (type: string) => sumDecimalStrings(displayRows.value.filter((row) => row.transactionType === type).map((row) => row.amount));
+  return { pay: sum("PAY"), refund: sum("REFUND"), count: displayRows.value.length };
 });
 
 async function load(page = pageNum.value): Promise<void> {
@@ -127,7 +122,25 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">交易流水</h1>
+        <p class="pay-hero__description">核对支付与退款资金记录。当前关键词和合计仅基于本页返回的数据。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">TX</span><span>资金记录</span></div>
+    </header>
+    <PaymentSummary scope="当前页可见流水 · 含所有状态，非结算净额" :loading="loading" :items="[
+      { label: '可见流水', value: pageSummary.count, unit: '笔' },
+      { label: '支付记录金额', value: pageSummary.pay, unit: '元', tone: 'brand' },
+      { label: '退款记录金额', value: pageSummary.refund, unit: '元' },
+      { label: '查询匹配总数', value: total, unit: '笔' },
+    ]" />
     <div class="pay-filter">
+      <nav class="pay-queue" aria-label="交易状态快捷筛选">
+        <button type="button" :aria-pressed="filters.status === ''" @click="filters.status = ''; load(1)">全部状态</button>
+        <button v-for="s in TRANSACTION_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
+      </nav>
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="商户ID">
           <el-input
@@ -264,7 +277,7 @@ onMounted(() => {
     </div>
 
     <!-- 流水详情对话框 -->
-    <el-dialog v-model="detailVisible" title="交易流水详情" width="760px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="交易流水详情" size="760px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading" class="pay-detail">
         <el-descriptions v-if="detail" :column="2" border size="small">
           <el-descriptions-item label="流水号">{{ detail.transactionNo }}</el-descriptions-item>
@@ -307,6 +320,6 @@ onMounted(() => {
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>

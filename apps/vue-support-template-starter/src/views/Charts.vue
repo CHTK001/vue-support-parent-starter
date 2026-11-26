@@ -29,11 +29,18 @@ const topology: ReChartTopologyData = {
     { id: 'provider', label: '提供商 A', kind: 'provider', status: 'active', collapsed: false, children: [
       { id: 'model-a', label: '模型 A', detail: '使用中', status: 'active' },
       { id: 'model-b', label: '模型 B', detail: '待命', status: 'idle' },
+      { id: 'model-c', label: '模型 C', detail: '长文本模型名称与参数显示', status: 'limited', statusText: '受限' },
+      { id: 'model-d', label: '模型 D', detail: '待命', status: 'idle' },
     ] },
-    { id: 'backup', label: '提供商 B', kind: 'provider', status: 'idle' },
+    { id: 'backup', label: '提供商 B', kind: 'provider', status: 'idle', collapsed: true, children: [
+      { id: 'backup-a', label: '备用 A', status: 'idle' },
+      { id: 'backup-b', label: '备用 B', status: 'offline', statusText: '离线' },
+    ] },
   ],
-  edges: [{ from: 'client', to: 'router', active: true }, { from: 'opencode', to: 'router', active: true }, { from: 'router', to: 'provider', active: true }, { from: 'router', to: 'backup' }],
+  edges: [{ from: 'client', to: 'router', active: true }, { from: 'opencode', to: 'router', active: true }, ...['model-a', 'model-b', 'model-c', 'model-d', 'backup-a', 'backup-b'].map(id => ({ from: 'router', to: id, active: id === 'model-a' }))],
 }
+const topologyCollapsed = ref(['backup'])
+const collapseMessage = ref('')
 const barOption: ReChartProps['option'] = { xAxis: { type: 'category', data: ['周一', '周二', '周三'] }, yAxis: { type: 'value' }, series: [{ name: '调用量', type: 'bar', data: [120, 200, 150] }] }
 const heatOption: ReChartProps['option'] = {
   tooltip: {}, grid: { left: 60, right: 20, top: 20, bottom: 55 },
@@ -59,7 +66,10 @@ const courierMotion = ref(true)
     <div class="chart-showcase__grid">
       <section id="heatmap"><h2>Heatmap 默认分类色</h2><ReChart type="heatmap" :context-window="context" height="330px" /></section>
       <section id="context"><h2>上下文窗口 · 面积 / 点阵 / 水位</h2><ReChart type="context" :context-window="context" height="330px" /></section>
-      <section id="topology" class="chart-showcase__wide"><h2>Router 分组拓扑 · 多入口</h2><button type="button" @click="courierMotion = !courierMotion">{{ courierMotion ? '暂停搬运' : '开始搬运' }}</button><ReRouterTopology :data="topology" :motion="{ enabled: courierMotion, duration: 7 }" height="380px"><template #footer><p>松鼠叼来源色出发，停靠吐出，再叼目标色返回。分组仍可展开与收起。</p></template></ReRouterTopology></section>
+      <section id="topology" class="chart-showcase__wide"><h2>通用分组拓扑 · 多入口与独立节点栅格</h2><ReRouterTopology v-model:collapsed-ids="topologyCollapsed" :data="topology" :layout="{ columns: [{ key: 'client', label: '入口' }, { key: 'router', label: '分发' }, { key: 'provider', label: '服务分组' }] }" :motion="{ enabled: courierMotion, duration: 7 }" height="500px" @collapse-change="collapseMessage = `${$event.node.label} 已${$event.collapsed ? '收起' : '展开'}`">
+        <template #header="{ expandAll, collapseAll }"><div class="chart-showcase__tools"><button type="button" @click="expandAll">全部展开</button><button type="button" @click="collapseAll">全部收起</button><button type="button" @click="courierMotion = !courierMotion">{{ courierMotion ? '暂停搬运' : '开始搬运' }}</button><output aria-live="polite">{{ collapseMessage }}</output></div></template>
+        <template #footer><p>节点独立排列；折叠时连线汇入分组标题，展开后连接对应节点。松鼠保持来源色去程、目标色返回。</p></template>
+      </ReRouterTopology></section>
       <section v-for="animal in ['bird', 'panda'] as const" :id="animal" :key="animal"><h2>{{ animal === 'bird' ? '小鸟' : '熊猫' }}骨架屏</h2>
         <div class="skeleton-host"><div class="route-skeleton"><RouteSkeletonCritter :animal="animal" />
           <div class="rs-card"><span class="rs-bone rs-line" /><span class="rs-bone rs-line is-short" /></div>
@@ -91,6 +101,8 @@ const courierMotion = ref(true)
 .chart-showcase__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .chart-showcase__grid > section { min-width: 0; }
 .chart-showcase__wide { grid-column: 1 / -1; }
+.chart-showcase__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.chart-showcase__tools output { color: var(--text-secondary); font-size: 12px; }
 .skeleton-host { position: relative; height: 380px; }
 .route-skeleton { position: absolute; inset: 0; overflow: clip; contain: layout; display: flex; flex-direction: column; gap: 12px; background: var(--bg-page); pointer-events: none; }
 .rs-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--bg-container); border-radius: var(--radius-lg); }

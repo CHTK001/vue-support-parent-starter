@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   PROFIT_SHARING_ACCOUNT_TYPES,
   PROFIT_SHARING_ORDER_STATUSES,
@@ -37,6 +38,7 @@ import {
   enumLabel,
   fmtAmount,
   fmtTime,
+  sumDecimalStrings,
 } from "./payCommon";
 
 const activeTab = ref("orders");
@@ -352,10 +354,28 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">分账管理</h1>
+        <p class="pay-hero__description">串联分账订单、接收方与回退记录；金额约束和渠道状态以服务端处理为准。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">PS</span><span>分账案卷</span></div>
+    </header>
+    <PaymentSummary v-if="activeTab === 'orders'" scope="当前分账查询 · 金额与状态计数仅统计本页" :loading="orderLoading" :items="[
+      { label: '匹配分账单', value: orderTotal, unit: '单' },
+      { label: '本页分账金额', value: sumDecimalStrings(orderRows.map(row => row.sharingAmount)), unit: '元', tone: 'brand' },
+      { label: '本页已成功', value: orderRows.filter(row => row.status === 'SUCCESS').length, unit: '单', tone: 'success' },
+      { label: '本页失败', value: orderRows.filter(row => row.status === 'FAILED').length, unit: '单', tone: 'danger' },
+    ]" />
     <div class="pay-card">
       <el-tabs v-model="activeTab" @tab-change="onTabChange">
         <!-- 分账订单 -->
         <el-tab-pane label="分账订单" name="orders">
+          <nav class="pay-queue" aria-label="分账状态快捷筛选">
+            <button type="button" :aria-pressed="!orderFilters.status" @click="orderFilters.status = ''; loadOrders(1)">全部分账单</button>
+            <button v-for="state in PROFIT_SHARING_ORDER_STATUSES" :key="state.value" type="button" :aria-pressed="orderFilters.status === state.value" @click="orderFilters.status = state.value; loadOrders(1)">{{ state.label }}</button>
+          </nav>
           <el-form inline :model="orderFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input
@@ -572,7 +592,7 @@ onMounted(() => {
     </div>
 
     <!-- 分账订单详情 -->
-    <el-dialog v-model="detailVisible" title="分账订单详情" width="820px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="分账订单详情" size="820px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading">
         <el-descriptions v-if="detail" :column="2" border size="small" class="pay-desc">
           <el-descriptions-item label="分账单号" :span="2">
@@ -636,7 +656,7 @@ onMounted(() => {
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <!-- 发起回退 -->
     <el-dialog v-model="returnVisible" title="发起分账回退" width="560px" destroy-on-close>

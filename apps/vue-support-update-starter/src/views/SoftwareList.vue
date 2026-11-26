@@ -46,78 +46,79 @@
       </template>
     </ReSearch>
 
-    <!-- 数据卡：只列需要更新的软件，操作列 square 按钮常显（详情 / 下载） -->
-    <el-card shadow="never" class="up-data-card">
-      <div class="up-table-wrap">
-        <ReTable
-          :data="listRows"
-          :columns="listColumns"
-          :loading="loading"
-          :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="软件目录里没有软件。先到「系统设置」确认软件目录，再到「任务」页提交联网检查。"
-          :layout-table="{ fill: true }"
-          table-id="update-software"
-        >
-          <template #col-name="{ row }">
-            <span class="up-name-cell">
-              <img v-if="iconOf(row)" class="up-logo" :src="iconOf(row)" :alt="asRow(row).name" />
-              <span v-else class="up-logo-fallback">{{ initialOf(row) }}</span>
-              <span class="up-name-text">{{ asRow(row).name }}</span>
+    <!-- 方案 03：左侧仅列可更新对象，右侧常驻呈现所选软件档案。 -->
+    <div class="up-split-layout up-software-layout">
+      <section class="up-object-list" aria-label="可更新软件">
+        <div class="up-object-list__head">
+          <span>可更新软件</span>
+          <span>{{ filteredRows.length }} / {{ updCount }}</span>
+        </div>
+        <div v-if="loading && !software.length" class="up-inline-empty">正在读取软件清单…</div>
+        <div v-else-if="!filteredRows.length" class="up-inline-empty">
+          {{ updCount ? "没有匹配的软件，请调整搜索条件。" : "当前清单里没有可更新的软件。可先联网检查版本。" }}
+        </div>
+        <div v-else class="up-object-list__items">
+          <button
+            v-for="row in filteredRows"
+            :key="row.name"
+            type="button"
+            class="up-object-item"
+            :class="{ 'is-active': selectedRow?.name === row.name }"
+            @click="selectedName = row.name"
+          >
+            <img v-if="iconMap[row.name]" class="up-logo" :src="iconMap[row.name]" :alt="row.name" />
+            <span v-else class="up-logo-fallback">{{ initialOf(row) }}</span>
+            <span class="up-object-item__body">
+              <span class="up-object-item__title">{{ row.name }}</span>
+              <span class="up-object-item__meta">{{ platformText(row.platform) }} · {{ row.localVersions.join(" / ") || "未记录本地版本" }}</span>
+              <span class="up-object-item__meta">{{ row.localVersions[0] || "?" }} → {{ row.latestVersions.join(" / ") || "待解析" }}</span>
             </span>
-            <el-tag v-if="asRow(row).activeVersion" class="up-active-tag" type="primary" effect="light" size="small">
-              当前 {{ asRow(row).activeVersion }}
-            </el-tag>
-            <el-tag v-if="asRow(row).records.length > 1" class="up-active-tag" type="info" effect="plain" size="small">
-              {{ asRow(row).records.length }} 个包
-            </el-tag>
-          </template>
-          <template #col-category="{ row }">
-            <el-tag class="up-src-tag" :type="asRow(row).category === 'library' ? 'warning' : 'primary'" effect="plain" size="small">
-              {{ asRow(row).category === "library" ? "动态库" : "软件" }}
-            </el-tag>
-          </template>
-          <template #col-platform="{ row }">
-            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
-              {{ platformText(asRow(row).platform) }}
-            </el-tag>
-          </template>
-          <template #col-status="{ row }">
-            <span class="up-st">
-              <i class="up-dot" :class="dlDot(asRow(row).name)" />
-              {{ dlText(asRow(row).name) }}
-            </span>
-            <div v-if="asRow(row).errors.length" class="up-meta up-err">{{ asRow(row).errors.join('；') }}</div>
-          </template>
-          <template #col-ops="{ row }">
-            <div class="up-ops">
-              <ReButton
-                layout="square"
-                icon="View"
-                type="default"
-                tip="详情"
-                @click="showDetail(asRow(row).name)"
-              />
-              <ReButton
-                layout="square"
-                icon="Switch"
-                type="default"
-                tip="版本与环境切换"
-                @click="showVersions(asRow(row).name)"
-              />
-              <ReButton
-                layout="square"
-                icon="Download"
-                type="primary"
-                tip="下载最新版到软件目录"
-                :loading="isDownloading(asRow(row).name)"
-                @click="downloadLatest(asRow(row))"
-              />
+            <span class="up-dot st-warn" aria-label="有新版本" />
+          </button>
+        </div>
+      </section>
+
+      <el-card shadow="never" class="up-data-card up-detail-card">
+        <template v-if="selectedRow">
+          <div class="up-detail-head">
+            <div class="up-name-cell">
+              <img v-if="iconMap[selectedRow.name]" class="up-logo" :src="iconMap[selectedRow.name]" :alt="selectedRow.name" />
+              <span v-else class="up-logo-fallback">{{ initialOf(selectedRow) }}</span>
+              <h2 class="up-detail-title">{{ selectedRow.name }}</h2>
             </div>
-          </template>
-        </ReTable>
-      </div>
-    </el-card>
+            <el-tag type="warning" effect="light">有新版本</el-tag>
+          </div>
+          <p class="up-detail-subtitle">{{ selectedRow.source || "软件清单" }} · {{ selectedRow.records.length }} 个版本记录</p>
+          <div class="up-detail-metrics">
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">当前使用版本</span>
+              <span class="up-detail-metric__value">{{ selectedRow.activeVersion || selectedRow.localVersions.join(" / ") || "—" }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">可用最新版本</span>
+              <span class="up-detail-metric__value" style="color: var(--brand-500)">{{ selectedRow.latestVersions.join(" / ") || "待解析" }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">平台 / 分类</span>
+              <span class="up-detail-metric__value">{{ platformText(selectedRow.platform) }} · {{ selectedRow.category === "library" ? "动态库" : "软件" }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">下载任务</span>
+              <span class="up-detail-metric__value">{{ dlText(selectedRow.name) }}</span>
+            </div>
+          </div>
+          <div v-if="selectedRow.errors.length" class="up-meta up-err">{{ selectedRow.errors.join("；") }}</div>
+          <div class="up-detail-actions">
+            <el-button @click="showDetail(selectedRow.name)">软件详情</el-button>
+            <el-button @click="showVersions(selectedRow.name)">版本与环境</el-button>
+            <el-button type="primary" :loading="isDownloading(selectedRow.name)" @click="downloadLatest(selectedRow)">下载最新版</el-button>
+          </div>
+        </template>
+        <div v-else class="up-inline-empty">
+          {{ loading ? "正在加载软件档案…" : "选择左侧软件查看版本与环境信息。" }}
+        </div>
+      </el-card>
+    </div>
 
     <!-- 软件详情（原静态页 alert 的等价弹窗）：公共信息 + 同名多包明细 -->
     <el-dialog v-model="detailVisible" :title="'软件详情：' + detailName" width="720px">
@@ -206,7 +207,7 @@
 
 <script setup lang="ts">
 /**
- * 软件目录页（方案 A：统计条 + ReSearch 工具栏 + 全宽清单表）
+ * 软件更新页（方案 03：可更新对象列表 + 常驻软件档案）
  *
  * 对应旧静态页 tab-software：列出设定软件目录里的全部软件，支持联网检查、
  * 下载全部更新、init 目录规整、单软件详情、下载最新版、版本与环境切换
@@ -269,7 +270,8 @@ const STATUS_PRIORITY = [
 
 // ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
 
-const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", category: "" });
+const searchModel = ref<Record<string, unknown>>({ keyword: "", category: "" });
+const selectedName = ref("");
 
 const searchFilters = [
   { key: "keyword", label: "软件名", type: "input" as const, placeholder: "按软件名过滤（本地过滤，不发请求）" },
@@ -283,14 +285,11 @@ const searchFilters = [
       { label: "动态库", value: "library" },
     ],
   },
-  {
-    key: "status",
-    label: "状态",
-    type: "select" as const,
-    placeholder: "全部状态",
-    options: STATUS_PRIORITY.map((s) => ({ label: statusText(s), value: s })),
-  },
 ];
+
+const selectedRow = computed(() =>
+  filteredRows.value.find((r) => r.name === selectedName.value) || filteredRows.value[0] || null,
+);
 
 /** 平台显示名（后端 platform 是小写标识） */
 const PLATFORM_LABEL: Record<string, string> = {
@@ -441,46 +440,6 @@ async function loadIcons() {
 
 // ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
 
-const listRows = computed(() => filteredRows.value as unknown as Record<string, unknown>[]);
-
-const listColumns = computed<ReTableColumn[]>(() => [
-  { prop: "name", label: "软件", minWidth: 200, showOverflowTooltip: true },
-  { prop: "category", label: "分类", width: 96 },
-  {
-    prop: "platform",
-    label: "平台",
-    width: 110,
-    formatter: (row) => platformText(asRow(row).platform),
-  },
-  {
-    prop: "localVersions",
-    label: "本地版本",
-    width: 150,
-    formatter: (row) => asRow(row).localVersions.join(" / ") || "?",
-  },
-  {
-    prop: "activeVersion",
-    label: "当前使用",
-    width: 120,
-    formatter: (row) => asRow(row).activeVersion || "-",
-  },
-  {
-    prop: "latestVersions",
-    label: "最新版本",
-    width: 150,
-    formatter: (row) => asRow(row).latestVersions.join(" / ") || "?",
-  },
-  { prop: "status", label: "状态", minWidth: 180 },
-  {
-    prop: "files",
-    label: "已下载文件",
-    minWidth: 200,
-    showOverflowTooltip: true,
-    formatter: (row) => asRow(row).files.join("；") || "-",
-  },
-  { prop: "ops", label: "操作", width: 150, align: "right", fixed: "right" },
-]);
-
 const detailTableRows = computed(() => detailRows.value as unknown as Record<string, unknown>[]);
 
 const detailColumns = computed<ReTableColumn[]>(() => [
@@ -565,13 +524,12 @@ const grouped = computed<AggregatedSoftwareRow[]>(() => {
   });
 });
 
-/** 过滤后的行（目录内全部软件；关键字对软件名包含匹配 + 分类/状态精确匹配） */
+/** 更新页只列确有新版本的软件；失败状态仍在概览计数中，不混入可更新列表。 */
 const filteredRows = computed(() => {
   const q = String(searchModel.value.keyword || "").trim().toLowerCase();
-  const st = String(searchModel.value.status || "");
   const cat = String(searchModel.value.category || "");
   return grouped.value.filter((r) => {
-    if (st && r.status !== st) return false;
+    if (r.status !== "NEW_VERSION_AVAILABLE") return false;
     if (cat && r.category !== cat) return false;
     if (q && !r.name.toLowerCase().includes(q)) return false;
     return true;

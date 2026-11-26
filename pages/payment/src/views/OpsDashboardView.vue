@@ -46,15 +46,15 @@ const summaryLoading = ref(false);
 const stats = computed<StatItem[]>(() => {
   const s = summary.value;
   return [
+    { label: "回调失败", value: s?.failedNotifyCount ?? "-", tone: "danger" },
+    { label: "回调请求数", value: s?.callbackRequestCount ?? "-" },
+    { label: "回调成功", value: s?.successNotifyCount ?? "-", tone: "success" },
     { label: "商户总数", value: s?.merchantTotal ?? "-" },
     { label: "启用商户", value: s?.activeMerchantCount ?? "-" },
     { label: "已配置支付商户", value: s?.configuredMerchantCount ?? "-" },
     { label: "支付订单数", value: s?.paymentOrderCount ?? "-" },
     { label: "退款单数", value: s?.refundCount ?? "-" },
     { label: "交易流水数", value: s?.transactionCount ?? "-" },
-    { label: "回调请求数", value: s?.callbackRequestCount ?? "-" },
-    { label: "回调成功", value: s?.successNotifyCount ?? "-", tone: "success" },
-    { label: "回调失败", value: s?.failedNotifyCount ?? "-", tone: "danger" },
     {
       label: "平均处理耗时",
       value: s?.averageProcessDurationMs == null ? "-" : `${s.averageProcessDurationMs} ms`,
@@ -110,7 +110,7 @@ async function loadOverview(): Promise<void> {
 }
 
 // ---------- 回调日志 ----------
-const activeTab = ref("logs");
+const activeTab = ref("errors");
 
 const logFilters = reactive({ notifyType: "", processStatus: "", orderNo: "", refundNo: "" });
 const logRows = ref<PaymentNotifyLog[]>([]);
@@ -236,12 +236,20 @@ function onTabChange(name: string | number): void {
 onMounted(() => {
   void loadSummary();
   void loadOverview();
-  void loadLogs(1);
+  void loadErrors(1);
 });
 </script>
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">支付运营台</h1>
+        <p class="pay-hero__description">查看服务端统计、回调审计与失败记录；重试提交和最终处理状态分别呈现。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">OP</span><span>运行与回调</span></div>
+    </header>
     <div class="pay-filter">
       <el-form inline @submit.prevent>
         <el-form-item label="统计区间">

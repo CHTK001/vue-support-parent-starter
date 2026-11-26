@@ -14,7 +14,6 @@
  */
 import { computed } from "vue";
 import HostNetworkAdapters from "../HostNetworkAdapters.vue";
-import NetAdapterGlyph from "../NetAdapterGlyph.vue";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import type { StripItem } from "./types";
 
@@ -40,6 +39,7 @@ const emit = defineEmits<{
 /** 网卡是否连接（Up） */
 function isUp(r: Record<string, any>): boolean {
   const s = String(r.status ?? "").toLowerCase();
+  if (/disconnect|disabled|down|未连接|禁用|断开/.test(s)) return false;
   return s.includes("up") || s.includes("connected") || s.includes("已连接");
 }
 
@@ -73,9 +73,9 @@ const strip = computed<StripItem[]>(() => {
     ?? view.value.find(v => v.up);
   return [
     { label: "网卡", value: `${view.value.length} 块` },
-    { label: "已连接", value: `${upCount} 块`, tone: upCount > 0 ? "ok" : "bad" },
+    { label: "已连接", value: `${upCount} 块`, tone: upCount > 0 ? "ok" : "" },
     { label: "有 IPv4", value: `${v4Count} 块` },
-    { label: "主链路", value: primary ? String(primary.raw.name ?? "—") : "—" },
+    { label: "已连接接口", value: primary ? String(primary.raw.name ?? "—") : "—", sub: "首个非回环接口，非默认路由判定" },
   ];
 });
 </script>
@@ -102,88 +102,3 @@ const strip = computed<StripItem[]>(() => {
   </ProfileSectionShell>
 </template>
 
-<style scoped lang="scss">
-@use "./_profile-kit.scss";
-
-.net-grid {
-  margin-bottom: 14px;
-}
-.net-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.net-card.off {
-  opacity: 0.72;
-}
-.net-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.net-icon {
-  display: inline-flex;
-  flex: none;
-  color: var(--el-color-primary, #6d5dfc);
-}
-.net-card.off .net-icon {
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.net-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.net-ip {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.net-ip-line {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.2px;
-  color: var(--el-text-color-primary, #1f2430);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.net-ip-v6 {
-  font-size: 10.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.net-meta {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--el-border-color-extra-light, #eef0f6);
-  font-size: 10.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.net-config {
-  border-top: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  padding-top: 11px;
-}
-.net-config-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.net-config-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.net-config-hint {
-  font-size: 11.5px;
-}
-</style>

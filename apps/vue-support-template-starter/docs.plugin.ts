@@ -50,6 +50,13 @@ function typeMembers(node: ts.TypeNode | undefined, file: string, seen = new Set
 
 const sourceOverrides: Record<string, string> = { ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue', ReDrawer: 'ReDrawer/theme/default/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue', ReRelationGraph: 'ReRelationGraph/internals/G6Graph.vue' }
 function sourceFile(name: string) {
+  if (sourceOverrides[name]) return path.join(componentRoot, sourceOverrides[name])
+  // 以公开安装入口实际导入的实现为准；同目录旧同名 .vue 不代表当前公共组件。
+  const entry = path.join(componentRoot, name, 'index.ts')
+  if (fs.existsSync(entry)) {
+    const vueImport = read(entry).match(/(?:from\s*|import\s*\(?\s*)["'](\.\/[^"']+\.vue)["']/)?.[1]
+    if (vueImport) return path.resolve(path.dirname(entry), vueImport)
+  }
   const candidates = [sourceOverrides[name], `${name}/${name}.vue`, `${name}/index.vue`, `${name}/theme/default/${name}.vue`, `${name}/theme/koi/${name}.vue`, `${name}/index.ts`].filter(Boolean)
   const found = candidates.map(file => path.join(componentRoot, file)).find(file => fs.existsSync(file))
   if (found?.endsWith('index.ts')) {
@@ -149,7 +156,7 @@ export function componentDocsPlugin(): Plugin {
       const names = [...read(listFile).matchAll(/"(Re\w+)"/g)].map(match => match[1])
       const entries = names.map(name => {
         const entry = name === 'ReRouterTopology' ? 'ReChart/topology/index.ts' : name === 'ReCharts' ? 'ReChart/charts.ts' : `${name}/index.ts`
-        const exact = name === 'ReDialog' || name === 'ReDrawer' || name === 'ReLoading' ? sourceFile(name)! : path.join(componentRoot, entry)
+        const exact = name !== 'ReKit' ? sourceFile(name) || path.join(componentRoot, entry) : path.join(componentRoot, entry)
         return `${JSON.stringify(name)}: () => import(${JSON.stringify(exact.replaceAll('\\', '/'))})`
       })
       return `export const components = {${entries.join(',')}}; export default ${JSON.stringify(names.map(name => { const file = sourceFile(name); if (file) this.addWatchFile(file); return metadata(name) }))}`

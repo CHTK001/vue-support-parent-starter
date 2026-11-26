@@ -8,12 +8,82 @@
 .pay-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: 18px;
+  padding: 22px clamp(14px, 2vw, 28px) 28px;
   min-height: 100%;
   box-sizing: border-box;
   background: var(--bg-page);
   color: var(--text-primary);
+}
+
+/* ---------- 清算工作台页头 ---------- */
+.pay-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 4px 2px 2px;
+}
+
+.pay-hero__copy { min-width: 0; }
+
+.pay-hero__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 7px;
+  color: var(--brand-500);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.pay-hero__eyebrow::before {
+  width: 20px;
+  height: 2px;
+  content: "";
+  background: var(--brand-500);
+}
+
+.pay-hero__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(22px, 2.1vw, 30px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+}
+
+.pay-hero__description {
+  max-width: 760px;
+  margin: 8px 0 0;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.pay-hero__aside {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.pay-hero__mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--brand-500);
+  background: var(--bg-container);
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 /* ---------- 筛选区 ---------- */
@@ -22,7 +92,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: 14px 16px 0 16px;
+  padding: 12px 14px 0;
 }
 
 .pay-filter .el-form-item {
@@ -33,7 +103,7 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
 }
 
 /* ---------- 表格卡片 ---------- */
@@ -42,7 +112,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: 16px;
+  overflow: hidden;
 }
 
 .pay-toolbar {
@@ -50,7 +120,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 16px;
 }
 
 .pay-toolbar-title {
@@ -67,6 +139,36 @@
 .pay-table {
   width: 100%;
 }
+
+.pay-card > .pay-table { border-radius: 0; }
+.pay-card > .pay-toolbar + .pay-table { border-top: 1px solid var(--border-subtle); }
+.pay-card > .pay-pagination { padding: 12px 14px; border-top: 1px solid var(--border-subtle); }
+.pay-card > .pay-toolbar + .el-tabs { padding: 0 16px; }
+.pay-card > .el-tabs { padding: 0 16px; }
+.pay-card .el-tabs__header { margin-bottom: 14px; }
+.pay-card > .el-form { padding: 10px 16px 0; }
+.pay-card .el-tabs .pay-toolbar { padding-right: 0; padding-left: 0; }
+.pay-card > .pay-toolbar:last-child { justify-content: flex-start; flex-wrap: wrap; }
+
+/* 清算摘要与队列切换；所有值由当前接口响应提供。 */
+.pay-summary { background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.pay-summary__scope { padding: 12px 16px 0; color: var(--text-tertiary); font-size: 12px; }
+.pay-summary__items { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0; }
+.pay-summary__item { padding: 14px 16px 18px; min-width: 0; }
+.pay-summary__item dt { color: var(--text-secondary); font-size: 12px; }
+.pay-summary__item dd { margin: 8px 0 0; font: 600 24px var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.pay-summary__item small { margin-left: 6px; font: 400 12px var(--font-family); color: var(--text-tertiary); }
+.pay-queue { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); }
+.pay-queue button { appearance: none; cursor: pointer; border: 0; border-radius: var(--radius-md); padding: 8px 12px; font: inherit; font-size: 13px; background: var(--bg-fill); color: var(--text-secondary); }
+.pay-queue button[aria-pressed="true"] { background: var(--el-color-primary-light-9); color: var(--brand-500); font-weight: 600; }
+.pay-queue button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.pay-section-title { margin: 0 0 18px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.pay-form .pay-section-title { border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px; }
+.pay-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.pay-workspace > * { min-width: 0; }
+.pay-drawer { max-width: 100%; }
+.pay-drawer .el-drawer__header { color: var(--text-primary); margin-bottom: 18px; }
+.pay-drawer .el-descriptions__cell { overflow-wrap: anywhere; }
 
 /* ---------- 分页 ---------- */
 .pay-pagination {
@@ -213,4 +315,18 @@
 
 .pay-page .el-pagination {
   --el-pagination-button-bg-color: var(--bg-container);
+}
+
+@media (max-width: 760px) {
+  .pay-page { gap: 14px; padding: 16px 12px 22px; }
+  .pay-hero { align-items: flex-start; }
+  .pay-hero__aside { display: none; }
+  .pay-filter { padding: 10px 10px 0; }
+  .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }
+  .pay-toolbar-tip { max-width: 100%; }
+  .pay-workspace { grid-template-columns: minmax(0, 1fr); }
+  .pay-summary__items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pay-form .el-input, .pay-form .el-textarea { max-width: 100%; }
+  .pay-card > .el-tabs,
+  .pay-card > .pay-toolbar + .el-tabs { padding: 0 10px; }
 }

@@ -52,6 +52,7 @@ const EXAMPLE_SCRIPT = "{ a, b -> a + b }";
 const builtinNames = ref<string[]>([]);
 
 const rows = ref<CollectFunction[]>([]);
+const enabledCount = computed(() => rows.value.filter(row => (row.collectFunctionEnabled ?? 1) === 1).length);
 /** 内置搜索区的草稿值：keyword 为空表示不按关键字过滤 */
 const searchModel = ref<Record<string, unknown>>({ keyword: "" });
 const visible = ref(false);
@@ -230,12 +231,13 @@ function showHelp(): void {
   ReDialog（新建编辑表单、试跑）原样保留；主操作挂在表格工具栏，统计信息不再单占一行。
 -->
 <template>
-  <div class="function-page">
+  <div class="collect-page function-page">
     <!-- 表格壳：搜索区由 ReTable 内置（SEARCH 配置），工具栏在此插槽 -->
     <div class="table-card">
       <ReTable
         class="collect-card"
         table-id="collect-function"
+        :layout-table="{ fill: true }"
         :loading="loading"
         :data="rows"
         :columns="columns"
@@ -269,7 +271,7 @@ function showHelp(): void {
             @click="showHelp"
           />
           <span class="collect-hint">
-            保存前编译 · 已启用 {{ rows.filter(r => (r.collectFunctionEnabled ?? 1) === 1).length }} / {{ rows.length }}
+            保存前编译 · 已启用 {{ enabledCount }} / {{ rows.length }}
             · 内置 {{ builtinNames.length }} 个名字不可占用 · 流程参数表达式 <code>${name(...)}</code> 与脚本节点
             <code>fn.name(...)</code> 都能调
           </span>
@@ -368,10 +370,7 @@ function showHelp(): void {
 <style scoped>
 /* ===== 页面骨架 ===== */
 .function-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 4px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -379,7 +378,9 @@ function showHelp(): void {
    不自绘卡片：底色 / 描边 / 圆角 / 投影都交给 ReTable 自身的表面，
    外层只承担 flex 布局与高度约束，避免「白底套白底」的双层卡片感。 */
 .table-card {
-  min-height: 240px;
+  flex: 1 1 0;
+  min-height: 0;
+  contain: layout size;
   background: transparent;
   border: none;
   border-radius: 0;

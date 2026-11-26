@@ -2,7 +2,7 @@
  * Re* 组件统一输入风格 —— 参考 ReSelect 高/样式全局对齐
  *
  * 说明：
- *  - 高度对齐：默认输入控件 34px（--rm-height），小号 28px（--rm-height-sm）
+ *  - 高度对齐：默认 36px（--rm-height），小号 28px，大号 44px
  *  - 扁平化：浅灰描边，聚焦保持静止态，不追加描边或光环
  *  - 柔和阴影：默认 0 1px 2px rgba(15,23,42,0.04)，悬浮 0 2px 8px primary 淡光
  *  - 仅当页面 import 本文件时生效（页面级统一，不影响未引入的项目）
@@ -123,6 +123,7 @@
 .el-input--small .el-input__wrapper,
 .el-input--small .el-select__wrapper,
 .el-select--small .el-select__wrapper,
+.el-range-editor--small.el-input__wrapper,
 .el-input-number--small .el-input__wrapper {
   min-height: var(--rm-height-sm) !important;
   padding: 2px 10px !important;
@@ -131,6 +132,7 @@
 
 .el-input--large .el-input__wrapper,
 .el-select--large .el-select__wrapper,
+.el-range-editor--large.el-input__wrapper,
 .el-input-number--large .el-input__wrapper {
   min-height: var(--rm-height-lg) !important;
   padding: 6px 14px !important;

@@ -2,12 +2,13 @@
   微信支付分订单页。
 
   <p>真实对接 /api/wechat/payscore/order/*：分页列表、详情、下单、同步、完结、取消。
-  支付分只做订单侧管理（渠道推理未接入），create/sync/complete/cancel 全部由后端
+   支付分只做订单侧管理，create/sync/complete/cancel 全部由后端
   向微信发起，前端只收集入参与展示返回状态；无 mock、无本地状态推断。</p>
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   cancelPayScoreOrder,
   completePayScoreOrder,
@@ -17,7 +18,7 @@ import {
   syncPayScoreOrder,
   type WechatPayScoreOrderVO,
 } from "../api/paymentApi";
-import { fmtAmount, fmtTime, payScoreStateTag } from "./payCommon";
+import { fmtAmount, fmtTime, payScoreStateTag, sumDecimalStrings } from "./payCommon";
 
 const filters = reactive({ merchantId: "", channelId: "", openId: "", state: "" });
 const rows = ref<WechatPayScoreOrderVO[]>([]);
@@ -302,7 +303,25 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">微信支付分订单</h1>
+        <p class="pay-hero__description">查看并操作支付分服务单。订单同步与状态变更由 payment 后端对接微信执行。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">WX</span><span>服务单管理</span></div>
+    </header>
+    <PaymentSummary scope="当前查询 · 状态计数与金额仅包含当前页服务单" :loading="loading" :items="[
+      { label: '匹配服务单', value: total, unit: '单' },
+      { label: '本页服务中', value: rows.filter(row => row.state === 'DOING').length, unit: '单', tone: 'brand' },
+      { label: '本页已完成', value: rows.filter(row => row.state === 'DONE').length, unit: '单', tone: 'success' },
+      { label: '本页订单金额', value: sumDecimalStrings(rows.map(row => row.totalAmount)), unit: '元' },
+    ]" />
     <div class="pay-filter">
+      <nav class="pay-queue" aria-label="支付分状态快捷筛选">
+        <button type="button" :aria-pressed="!filters.state" @click="filters.state = ''; load(1)">全部服务单</button>
+        <button v-for="state in ['CREATED', 'DOING', 'DONE', 'REVOKED']" :key="state" type="button" :aria-pressed="filters.state === state" @click="filters.state = state; load(1)">{{ state }}</button>
+      </nav>
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="商户ID">
           <el-input
@@ -431,7 +450,7 @@ onMounted(() => {
     </div>
 
     <!-- 详情 -->
-    <el-dialog v-model="detailVisible" title="支付分订单详情" width="820px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="支付分订单详情" size="820px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading">
         <el-descriptions v-if="detail" :column="2" border size="small" class="pay-desc">
           <el-descriptions-item label="商户订单号" :span="2">{{ detail.outOrderNo }}</el-descriptions-item>
@@ -474,7 +493,7 @@ onMounted(() => {
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <!-- 创建 -->
     <el-dialog v-model="createVisible" title="创建支付分订单" width="640px" destroy-on-close>

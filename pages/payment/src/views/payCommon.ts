@@ -203,6 +203,33 @@ export function fmtAmount(value: string | number | null | undefined): string {
   return String(value);
 }
 
+/** Sum plain decimal values using integer units; never pass money through floating point. */
+export function sumDecimalStrings(values: Iterable<string | null | undefined>): string | null {
+  let sum = BigInt(0);
+  let scale = 2;
+  for (const value of values) {
+    if (value == null || value === "") return null;
+    const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+    if (!match) return null;
+    const fraction = match[3] ?? "";
+    if (fraction.length > scale) {
+      sum *= BigInt(10) ** BigInt(fraction.length - scale);
+      scale = fraction.length;
+    }
+    const units = BigInt(match[2] + fraction.padEnd(scale, "0"));
+    sum += match[1] === "-" ? -units : units;
+  }
+  const digits = (sum < BigInt(0) ? -sum : sum).toString().padStart(scale + 1, "0");
+  return `${sum < BigInt(0) ? "-" : ""}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+}
+
+/** Difference of two plain decimal values without binary floating point. */
+export function subtractDecimalStrings(left: string | null | undefined, right: string | null | undefined): string | null {
+  if (left == null || right == null) return null;
+  const normalized = right.trim().replace(/^([+-]?)/, (sign) => sign === "-" ? "+" : "-");
+  return sumDecimalStrings([left, normalized]);
+}
+
 /** 时间展示：截掉毫秒与 T，空值显示 - */
 export function fmtTime(value: string | null | undefined): string {
   if (!value) return "-";

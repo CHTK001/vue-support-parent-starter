@@ -114,6 +114,7 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
 
 <template>
   <ReDialog
+    class="collect-visual-shell"
     :model-value="modelValue"
     :title="`流程预览 · ${flow?.collectFlowName || ''}`"
     width="1180px"
@@ -161,17 +162,16 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
 <style scoped>
 .flow-preview {
   display: flex;
-  gap: 12px;
-  height: calc(100vh - 210px);
-  /* 与 .collect-flow 的 min-height 对齐：画布要 520px 高，容器矮于它就会裁掉画布底部 */
-  min-height: 520px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space-3);
+  overflow: hidden;
 }
 .flow-preview__canvas {
   flex: 1;
   min-width: 0;
-  /* 显式给 520px：flex 子项默认 min-height:auto 会被 .collect-flow 的高度顶开，
-     这里锁住下界，保证画布容器本身不矮于设计器要求的尺寸 */
-  min-height: 520px;
+  min-height: 0;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-sm, 6px);
   overflow: hidden;
@@ -184,7 +184,9 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
   color: var(--el-text-color-placeholder);
 }
 .flow-preview__side {
-  width: 320px;
+  flex: 0 0 min(320px, 32%);
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--el-border-color-lighter);
@@ -193,6 +195,7 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
 }
 .side-head {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
@@ -201,6 +204,8 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .node-list {
+  flex: 1 1 0;
+  min-height: 0;
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -242,5 +247,9 @@ watch(() => [props.modelValue, props.flowId] as const, ([open]) => {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   word-break: break-all;
+}
+@media (max-width: 700px) {
+  .flow-preview { flex-direction: column; }
+  .flow-preview__side { flex-basis: 30%; }
 }
 </style>

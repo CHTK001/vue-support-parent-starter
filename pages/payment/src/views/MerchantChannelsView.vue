@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   CHANNEL_TYPES,
   MERCHANT_STATUSES,
@@ -483,6 +484,20 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">商户与支付渠道</h1>
+        <p class="pay-hero__description">维护商户资料、支付策略和钱包限额，并在同一工作区管理渠道凭据与启停状态。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">MC</span><span>商户工作区</span></div>
+    </header>
+    <PaymentSummary scope="商户目录与渠道查询 · 两个查询区独立生效" :items="[
+      { label: '匹配商户', value: mLoading ? null : mTotal, unit: '家' },
+      { label: '本页已激活', value: mLoading ? null : merchants.filter(row => row.status === 1).length, unit: '家', tone: 'success' },
+      { label: '渠道查询结果', value: cLoading ? null : channels.length, unit: '条', tone: 'brand' },
+      { label: '结果中已启用', value: cLoading ? null : channels.filter(row => row.status === 1).length, unit: '条' },
+    ]" />
     <!-- 商户列表 -->
     <div class="pay-card">
       <div class="pay-toolbar">
@@ -543,6 +558,7 @@ onMounted(() => {
             <el-button link type="primary" @click="openMerchantEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="openPayConfig(row)">支付配置</el-button>
             <el-button link type="primary" @click="openWalletLimit(row)">钱包限额</el-button>
+            <el-button link type="primary" @click="cFilters.merchantId = String(row.id); loadChannels()">查看渠道</el-button>
             <el-button v-if="row.status !== 1" link type="success" @click="onMerchantOperate(row, 'activate')">激活</el-button>
             <el-button v-if="row.status === 1" link type="warning" @click="onMerchantOperate(row, 'deactivate')">停用</el-button>
             <el-button link type="danger" @click="onMerchantDelete(row)">删除</el-button>

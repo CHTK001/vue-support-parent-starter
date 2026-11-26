@@ -453,6 +453,7 @@ onActivated(() => {
     </ReTable>
 
     <ReDialog
+      class="collect-visual-shell"
       v-model="logsVisible"
       :title="`节点日志 · ${logsTask?.collectTaskNo || ''}`"
       width="920px"
@@ -464,7 +465,7 @@ onActivated(() => {
         :data="logs"
         :columns="logColumns"
         :pagination="false"
-        :layout-table="{ maxHeight: 460 }"
+        :layout-table="{ fill: true }"
         row-key="collectTaskLogId"
         empty-text="该任务暂无节点日志"
         stripe

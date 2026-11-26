@@ -34,4 +34,5 @@ const config = createVite({
 
 // 文档会按需导入跨 packages 的组件；所有组件必须共用同一个 Vue 运行时。
 config.resolve = { ...config.resolve, dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity'] };
+config.optimizeDeps = { ...config.optimizeDeps, include: ['vue', 'vue-router', 'element-plus', '@element-plus/icons-vue', '@repo/core', '@repo/utils', '@repo/ui > cropperjs', '@repo/ui > viewerjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard'] };
 export default config;

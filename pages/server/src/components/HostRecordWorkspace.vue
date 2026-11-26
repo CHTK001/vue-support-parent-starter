@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /** 复用共享分栏画布，主机业务只提供对象、字段与操作插槽。 */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ReCanvasSplit } from '@repo/ui/re-page-kit';
 import type { HostRecord } from './HostRecordWorkspace.types';
 const props = withDefaults(defineProps<{ records: HostRecord[]; label: string; emptyText?: string }>(), { emptyText: '选择一个对象查看明细' });
 const emit = defineEmits<{ pick: [row: Record<string, unknown>] }>();
 function pick(key: string | number): void { picked.value = key; const next = props.records.find(r => String(r.key) === String(key)); if (next) emit('pick', next.raw); }
 const picked = ref<string | number | null>(null);
+watch(() => props.records, rows => { if (!rows.some(row => row.key === picked.value)) picked.value = rows[0]?.key ?? null; }, { immediate: true });
 const active = computed(() => props.records.some(r => r.key === picked.value) ? picked.value : props.records[0]?.key ?? null);
 const groups = computed(() => [{ key: 'records', label: props.label, rows: props.records }]);
 const keyOf = (row: Record<string, unknown>) => String(row.key);

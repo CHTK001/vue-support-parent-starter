@@ -80,12 +80,29 @@ const DESIGNER_Z_INDEX = 2000;
 </style>
 
 <style>
+.el-dialog.collect-design-shell {
+  --el-dialog-body-padding: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 !important;
+}
 .collect-design-shell > .el-dialog__body,
 .collect-design-shell > .rm-dialog__body {
   display: flex;
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
+  padding: 0;
+}
+.collect-design-shell > .el-dialog__body > .dialog-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.collect-design-shell .dialog-content-wrapper > .flow-design-dialog {
   padding: 0;
 }
 </style>

@@ -17,7 +17,7 @@ import {
   fetchStatementPage,
   runReconciliation,
 } from "../api/paymentApi";
-import { CHANNEL_TYPES, RECON_DIFF_TYPES, RECON_DIFF_TAG, RECON_STATUSES, RECON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, type TagType } from "./payCommon";
+import { CHANNEL_TYPES, RECON_DIFF_TYPES, RECON_DIFF_TAG, RECON_STATUSES, RECON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, sumDecimalStrings, subtractDecimalStrings, type TagType } from "./payCommon";
 
 const activeTab = ref("statements");
 
@@ -66,22 +66,18 @@ function statusTag(status: string): TagType {
 
 /** 本页对账汇总：金额恒为字符串（BigDecimal 序列化），只做展示级求和，不参与对账判定。 */
 const pageSummary = computed(() => {
-  let channelAmount = 0;
-  let localAmount = 0;
   let diffCount = 0;
   let failedCount = 0;
   for (const row of rows.value) {
-    const c = Number(row.channelAmount ?? 0);
-    const l = Number(row.localAmount ?? 0);
-    if (Number.isFinite(c)) channelAmount += c;
-    if (Number.isFinite(l)) localAmount += l;
     diffCount += row.diffCount ?? 0;
     if (row.status && row.status !== "SUCCESS" && row.status !== "MATCHED") failedCount += 1;
   }
+  const channelAmount = sumDecimalStrings(rows.value.map((row) => row.channelAmount));
+  const localAmount = sumDecimalStrings(rows.value.map((row) => row.localAmount));
   return {
-    channelAmount: channelAmount.toFixed(2),
-    localAmount: localAmount.toFixed(2),
-    balance: (channelAmount - localAmount).toFixed(2),
+    channelAmount,
+    localAmount,
+    balance: subtractDecimalStrings(channelAmount, localAmount),
     diffCount,
     failedCount,
     rowCount: rows.value.length,
@@ -233,6 +229,14 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">渠道对账</h1>
+        <p class="pay-hero__description">按商户、渠道与账期核对渠道账单和本地交易；差异结论由支付后端生成。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">RC</span><span>账单核验</span></div>
+    </header>
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">渠道对账</span>

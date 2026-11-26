@@ -754,11 +754,10 @@ defineExpose({
 /* 尺寸三档：default / small / large。
  *
  * 与根节点上的 re-select--{尺寸} 同元素复合，特异性 0,4,0，稳定压过上面的基础规则
- * 与 Element Plus 自带的尺寸规则；数值走 --rm-height* 令牌，default 保持历史值 34px
- * （modern-vars 里 --rm-height 是 36px，是其它组件的口径，直接换会让默认高度跳变）。
+ * 与 Element Plus 自带的尺寸规则；三档与输入和日期共用 --rm-height* 令牌。
  * card / square 布局的触发栏由各自布局文件按 controlSize 处理，不受这里影响。 */
 .re-select.re-select--default :deep(.el-select__wrapper) {
-  min-height: 34px;
+  min-height: var(--rm-height);
   padding: 4px 12px;
 }
 .re-select.re-select--small :deep(.el-select__wrapper) {

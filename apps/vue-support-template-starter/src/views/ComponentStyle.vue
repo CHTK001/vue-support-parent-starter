@@ -16,6 +16,8 @@ import KoiLoading from '@repo/ui/components/ReLoading/theme/koi/ReLoading.vue'
 // 展示数据仅用于模板项目，不请求或修改业务数据。
 const keyword = ref('')
 const startDate = ref('')
+const dateRange = ref<string[] | null>(null)
+const sizes = ['small', 'default', 'large'] as const
 const paginationMode = ref<'pager' | 'scroll'>('pager')
 const pageSource = ref<'local' | 'loader'>('local')
 const pagingRows = Array.from({ length: 45 }, (_, i) => ({ id: i + 1, name: `模板条目 ${String(i + 1).padStart(2, '0')}`, members: 45 - i, status: i % 2 ? '进行中' : '已就绪' }))
@@ -84,6 +86,13 @@ const columns = [
         <label>Modern 选择<ReSelect v-model="environment" layout="modern" :options="options" aria-label="Modern 选择器" /></label>
         <label>开始日期<ReDatePicker v-model="startDate" placeholder="选择开始日期" aria-label="开始日期" value-format="YYYY-MM-DD" clearable /></label>
       </div>
+      <div v-for="size in sizes" :key="size" class="component-style__size-row" :data-control-size="size">
+        <span>{{ size }} · {{ size === 'small' ? 28 : size === 'large' ? 44 : 36 }}px</span>
+        <ReInput v-model="workspace" :size="size" :aria-label="`${size} 输入框`" />
+        <ReSelect v-model="environment" :size="size" :options="options" :aria-label="`${size} 选择器`" />
+        <ReDatePicker v-model="startDate" :size="size" placeholder="选择日期" :aria-label="`${size} 日期`" value-format="YYYY-MM-DD" clearable />
+        <ReDatePicker v-model="dateRange" :size="size" type="daterange" start-placeholder="开始日期" end-placeholder="结束日期" :aria-label="`${size} 日期范围`" value-format="YYYY-MM-DD" clearable />
+      </div>
     </section>
     <section id="pagination-demo" aria-labelledby="style-pagination">
       <header class="component-style__section"><h2 id="style-pagination">分页与滚动追加</h2><p>本地数组直接分页；loader 接收 page、pageSize 并返回 records、total。以下 loader 仅使用模板本地数据演示契约。</p></header>
@@ -144,6 +153,10 @@ const columns = [
 .component-style__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
 .component-style label, .component-style__form label { display: flex; flex-direction: column; gap: 10px; color: var(--text-secondary); font-size: 13px; min-width: 0; }
 .component-style__form { display: grid; gap: 20px; }
+.component-style__size-row { display: grid; grid-template-columns: 96px repeat(3, minmax(0, 1fr)) minmax(240px, 1.5fr); gap: 12px; align-items: center; }
+.component-style__size-row > span { font-size: 12px; color: var(--text-secondary); }
+.component-style__size-row .re-date-picker { width: 100%; min-width: 0; }
+@media (max-width: 950px) { .component-style__size-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }.component-style__size-row > span { grid-column: 1 / -1; } }
 .component-style__intro { margin: 0 0 24px; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
 .component-style__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .component-style__name { display: grid; gap: 2px; }

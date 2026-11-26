@@ -9,12 +9,14 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   type WalletWithdrawApproval,
   approveWithdraw,
   confirmWithdrawFail,
   confirmWithdrawSuccess,
   fetchWithdrawApprovalPage,
+  fetchWithdrawApproval,
   rejectWithdraw,
 } from "../api/paymentApi";
 import {
@@ -56,6 +58,7 @@ const displayRows = computed<WalletWithdrawApproval[]>(() => {
 
 const pendingPageCount = computed(() => rows.value.filter((row) => row.status === "PENDING").length);
 const approvedPageCount = computed(() => rows.value.filter((row) => row.status === "APPROVED").length);
+const rejectedPageCount = computed(() => rows.value.filter((row) => row.status === "REJECTED").length);
 
 async function load(page = pageNum.value): Promise<void> {
   loading.value = true;
@@ -83,11 +86,20 @@ function resetFilters(): void {
 
 // ---------- 详情 ----------
 const detailVisible = ref(false);
+const detailLoading = ref(false);
 const detail = ref<WalletWithdrawApproval | null>(null);
 
-function openDetail(row: WalletWithdrawApproval): void {
+async function openDetail(row: WalletWithdrawApproval): Promise<void> {
   detail.value = row;
   detailVisible.value = true;
+  detailLoading.value = true;
+  try {
+    detail.value = await fetchWithdrawApproval(row.id);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载提现申请详情失败");
+  } finally {
+    detailLoading.value = false;
+  }
 }
 
 function statusTag(status: string | null): TagType {
@@ -169,7 +181,25 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">提现审核</h1>
+        <p class="pay-hero__description">优先处理待审批申请，随后回看到账结果。关键词匹配和状态统计限定在当前页。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">WD</span><span>审核队列</span></div>
+    </header>
+    <PaymentSummary scope="当前页审批队列 · 关键词与统计均基于当前页" :loading="loading" :items="[
+      { label: '匹配申请', value: total, unit: '笔' },
+      { label: '待审批', value: pendingPageCount, unit: '笔', tone: 'brand' },
+      { label: '已通过', value: approvedPageCount, unit: '笔', tone: 'success' },
+      { label: '已拒绝', value: rejectedPageCount, unit: '笔' },
+    ]" />
     <div class="pay-filter">
+      <nav class="pay-queue" aria-label="提现审批状态快捷筛选">
+        <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部申请</button>
+        <button v-for="s in WITHDRAW_APPROVAL_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
+      </nav>
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="审批状态">
           <el-select v-model="filters.status" placeholder="全部" clearable style="width: 160px">
@@ -302,7 +332,8 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 提现单详情对话框 -->
-    <el-dialog v-model="detailVisible" title="提现申请详情" width="700px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="提现申请详情" size="720px" class="pay-drawer" destroy-on-close>
+      <div v-loading="detailLoading" class="pay-detail">
       <el-descriptions v-if="detail" :column="2" border size="small">
         <el-descriptions-item label="提现单号">{{ detail.withdrawNo ?? "-" }}</el-descriptions-item>
         <el-descriptions-item label="状态">
@@ -323,9 +354,7 @@ onMounted(() => {
         <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
       </el-descriptions>
       <div v-else class="pay-empty">暂无详情</div>
-      <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+      </div>
+    </el-drawer>
   </div>
 </template>

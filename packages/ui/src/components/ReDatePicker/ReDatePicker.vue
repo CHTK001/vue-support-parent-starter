@@ -12,6 +12,7 @@
  */
 import { ref } from "vue";
 import { ElDatePicker } from "element-plus";
+import "../shared/modern-vars.css";
 
 defineOptions({ name: "ReDatePicker", inheritAttrs: true });
 
@@ -94,9 +95,29 @@ withDefaults(
 </template>
 
 <style>
-.re-date-picker { --el-input-border-radius: var(--radius-lg); }
+.re-date-picker {
+  --re-date-height: var(--rm-height);
+  --el-input-height: var(--re-date-height);
+  --el-input-border-radius: var(--rm-radius);
+}
+.re-date-picker.el-input--small,
+.re-date-picker.el-range-editor--small {
+  --re-date-height: var(--rm-height-sm);
+  --el-input-border-radius: var(--rm-radius-sm);
+}
+.re-date-picker.el-input--large,
+.re-date-picker.el-range-editor--large { --re-date-height: var(--rm-height-lg); }
+.re-date-picker.el-input { height: var(--re-date-height); }
 .re-date-picker .el-input__wrapper,
-.re-date-picker.el-range-editor { border-radius: var(--radius-lg); }
+.re-date-picker.el-range-editor {
+  box-sizing: border-box;
+  height: var(--re-date-height) !important;
+  min-height: var(--re-date-height) !important;
+  padding-block: 0 !important;
+  border-radius: var(--el-input-border-radius);
+}
+.re-date-picker .el-input__inner,
+.re-date-picker .el-range-input { min-height: 0; line-height: normal !important; }
 .re-date-picker .el-input__wrapper.is-focus,
 .re-date-picker.el-range-editor.is-active {
   outline: none;

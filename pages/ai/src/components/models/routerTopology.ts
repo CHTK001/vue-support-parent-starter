@@ -73,10 +73,10 @@ export function buildRouterTopology(options: {
     nodes: [...inbound, gateway, ...providers.values()],
     edges: [
       ...inbound.map((node) => ({ from: node.id, to: gateway.id, active: node.status === 'active' })),
-      ...[...providers.values()].map((node) => ({
+      ...[...providers.values()].flatMap(provider => (provider.children ?? []).map(node => ({
         from: gateway.id, to: node.id, active: node.status === 'active' || node.status === 'limited',
         status: node.status,
-      })),
+      }))),
     ],
   }
 }

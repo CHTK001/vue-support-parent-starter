@@ -9,6 +9,7 @@
 import { ElMessage } from "element-plus";
 import { ArrowDown } from "@element-plus/icons-vue";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   ORDER_STATES,
   type OrderStateLogVO,
@@ -17,6 +18,7 @@ import {
   enumLabel,
   fetchOrderLogs,
   fetchOrderPage,
+  fetchOrderDetail,
   operateOrder,
   refundOrder,
 } from "../api/paymentApi";
@@ -24,6 +26,7 @@ import {
   CHANNEL_TYPES,
   CHANNEL_TYPE_TAG,
   ORDER_STATE_TAG,
+  sumDecimalStrings,
   type TagType,
   fmtAmount,
   fmtTime,
@@ -76,9 +79,13 @@ async function openDetail(row: OrderVO): Promise<void> {
   detailVisible.value = true;
   detailLoading.value = true;
   try {
-    detailLogs.value = await fetchOrderLogs(row.id);
+    const results = await Promise.allSettled([fetchOrderDetail(row.id), fetchOrderLogs(row.id)]);
+    const [fresh, logs] = results;
+    if (fresh.status === "fulfilled") detailRow.value = fresh.value;
+    if (logs.status === "fulfilled") detailLogs.value = logs.value;
+    if (results.some((result) => result.status === "rejected")) ElMessage.warning("订单详情或状态日志加载失败，请关闭后重试");
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载订单日志失败");
+    ElMessage.error(error instanceof Error ? error.message : "加载订单详情失败");
   } finally {
     detailLoading.value = false;
   }
@@ -178,7 +185,25 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">支付订单</h1>
+        <p class="pay-hero__description">从订单状态、资金金额到状态日志，集中追踪每一笔支付的完整流转。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">PO</span><span>订单追踪</span></div>
+    </header>
+    <PaymentSummary scope="当前查询 · 金额仅汇总本页订单" :loading="loading" :items="[
+      { label: '匹配订单', value: total, unit: '笔' },
+      { label: '本页订单金额', value: sumDecimalStrings(rows.map(row => row.orderAmount)), unit: '元', tone: 'brand' },
+      { label: '本页实付金额', value: sumDecimalStrings(rows.map(row => row.paidAmount)), unit: '元' },
+      { label: '本页待支付', value: rows.filter(row => row.status === 'PENDING').length, unit: '笔' },
+    ]" />
     <div class="pay-filter">
+      <nav class="pay-queue" aria-label="订单状态快捷筛选">
+        <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部订单</button>
+        <button v-for="state in ORDER_STATES" :key="state.value" type="button" :aria-pressed="filters.status === state.value" @click="filters.status = state.value; load(1)">{{ state.label }}</button>
+      </nav>
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="订单号">
           <el-input
@@ -308,7 +333,8 @@ onMounted(() => {
     </div>
 
     <!-- 订单详情 + 状态日志 -->
-    <el-dialog v-model="detailVisible" title="订单详情" width="720px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="订单详情" size="760px" class="pay-drawer" destroy-on-close>
+      <div v-loading="detailLoading" class="pay-detail">
       <el-descriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="订单号">{{ detailRow.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="商户订单号">{{ detailRow.businessOrderNo ?? "-" }}</el-descriptions-item>
@@ -364,7 +390,8 @@ onMounted(() => {
         </el-timeline>
         <div v-else-if="!detailLoading" class="pay-empty">暂无状态日志</div>
       </div>
-    </el-dialog>
+      </div>
+    </el-drawer>
 
     <!-- 状态操作对话框 -->
     <el-dialog

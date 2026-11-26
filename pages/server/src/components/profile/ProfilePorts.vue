@@ -24,6 +24,7 @@ import {
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
 import type { StripItem } from "./types";
+import ReButtonGroup from "@repo/ui/components/ReButtonGroup/index";
 
 interface Props {
   rows: Record<string, any>[];
@@ -61,6 +62,7 @@ const emit = defineEmits<{
 /** 端口视图行 */
 interface PortView {
   raw: Record<string, any>;
+  key: string;
   /** 协议（大写），来自 protocol / type */
   proto: string;
   port: number;
@@ -135,7 +137,7 @@ function remoteOf(raw: Record<string, any>): {
 }
 
 const view = computed<PortView[]>(() =>
-  props.rows.map((raw) => {
+  props.rows.map((raw, index) => {
     const remote = remoteOf(raw);
     const proto =
       String(raw.protocol ?? raw.type ?? "OTHER")
@@ -144,6 +146,7 @@ const view = computed<PortView[]>(() =>
     const localAddr = localAddrOf(raw);
     return {
       raw,
+      key: `${proto}-${localAddr}-${raw.port ?? raw.localPort}-${remote.text}-${raw.pid}-${index}`,
       proto,
       port: numOf(raw.port ?? raw.localPort),
       localAddr,
@@ -205,9 +208,9 @@ const strip = computed<StripItem[]>(() => {
     { label: "本页 TCP", value: `${tcp} 个` },
     { label: "本页 UDP", value: `${udp} 个` },
     {
-      label: "本页对外暴露",
+      label: "本页非回环绑定",
       value: `${exposed} 个`,
-      sub: "监听在全部网卡",
+      sub: "含全部网卡及指定地址，实际可达性由网络与防火墙决定",
       tone: exposed > 0 ? "warn" : "",
     },
   ];
@@ -215,6 +218,11 @@ const strip = computed<StripItem[]>(() => {
 
 /** 视图模式：卡片 / 列表 */
 const viewMode = ref<"card" | "list" | "detail">("detail");
+const viewModes = [
+  { value: "detail", label: "端口详情", icon: "Tickets" },
+  { value: "card", label: "卡片视图", icon: "Grid" },
+  { value: "list", label: "列表视图", icon: "Menu" },
+];
 
 /* ==================== 列表视图排序 ==================== */
 
@@ -325,8 +333,8 @@ const listView = computed<PortView[]>(() => {
   return items;
 });
 const records = computed<HostRecord[]>(() =>
-  listView.value.map((p, i) => ({
-    key: `${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}-${i}`,
+  listView.value.map((p) => ({
+    key: p.key,
     title: `${p.proto} / ${p.port}`,
     subtitle: `${p.process || "无归属进程"}${p.pid > 0 ? ` · PID ${p.pid}` : ""}`,
     icon: "Connection",
@@ -345,11 +353,22 @@ const records = computed<HostRecord[]>(() =>
       { label: "远程端口", value: p.remoteText ? p.remotePort : "无远程连接" },
       { label: "进程", value: p.process },
       { label: "PID", value: p.pid > 0 ? p.pid : "无归属进程" },
-      { label: "监听范围", value: p.exposed ? "对外" : "仅本机" },
+      { label: "监听范围", value: bindingLabel(p) },
     ],
     note: "结束操作针对占用端口的进程，会影响该进程提供的全部服务。",
   })),
 );
+
+function bindingLabel(p: PortView): string {
+  if (!p.localAddr) return "地址未采集";
+  if (WILDCARD.has(p.localAddr)) return "全部网卡";
+  return p.exposed ? "指定网卡地址" : "仅本机";
+}
+
+function selectSort(value: unknown): void {
+  sortKey.value = value as SortKey;
+  sortDir.value = "asc";
+}
 </script>
 
 <template>
@@ -374,70 +393,39 @@ const records = computed<HostRecord[]>(() =>
     @refresh="emit('refresh')"
   >
     <template #tools>
-      <div class="port-view-toggle">
-        <ReButton
-          class="port-view-btn"
-          layout="square"
-          icon="Tickets"
-          tip="端口详情"
-          :class="{ on: viewMode === 'detail' }"
-          @click="viewMode = 'detail'"
-        />
-        <ReButton
-          class="port-view-btn"
-          layout="square"
-          size="small"
-          icon="Grid"
-          tip="卡片视图"
-          :class="{ on: viewMode === 'card' }"
-          @click="viewMode = 'card'"
-        >
-        </ReButton>
-        <ReButton
-          class="port-view-btn"
-          layout="square"
-          size="small"
-          icon="Menu"
-          tip="列表视图"
-          :class="{ on: viewMode === 'list' }"
-          @click="viewMode = 'list'"
-        >
-        </ReButton>
-      </div>
+      <ReButtonGroup
+        v-model="viewMode"
+        :options="viewModes"
+        aria-label="端口视图"
+        icon-only
+        density="compact"
+      />
     </template>
 
     <HostRecordWorkspace
       v-if="viewMode === 'detail'"
       :records="records"
       label="端口与连接"
-      ><template #list-tools
-        ><el-select
+    >
+      <template #list-tools>
+        <el-select
           class="port-sort"
           aria-label="端口排序"
-          :value="sortKey || 'port'"
-          @change="
-            toggleSort(($event.target as HTMLSelectElement).value as SortKey)
-          "
+          :model-value="sortKey || 'port'"
+          @change="selectSort"
         >
-          <el-option value="port">端口</el-option>
-          <el-option value="protocol">协议</el-option>
-          <el-option value="process">进程</el-option>
-          <el-option value="pid">PID</el-option>
-          <el-option value="scope">监听范围</el-option>
-        </el-select></template
-      ><template #actions="{ row }"
-        ><button
-          type="button"
-          class="pf-btn is-bad"
-          :disabled="
-            numOf(row.pid) <= 0 || busyKey === `netproc-${row.pid}-${row.port}`
-          "
-          @click="emit('close', row)"
-        >
-          <ReIcon name="SwitchButton" :size="14" />结束占用进程
-        </button></template
-      ></HostRecordWorkspace
-    >
+          <el-option v-for="option in [{value:'port',label:'端口'},{value:'protocol',label:'协议'},{value:'local',label:'本地地址'},{value:'remote',label:'远程地址'},{value:'remotePort',label:'远程端口'},{value:'state',label:'状态'},{value:'process',label:'进程'},{value:'pid',label:'PID'},{value:'scope',label:'监听范围'}]" :key="option.value" :value="option.value" :label="option.label" />
+        </el-select>
+        <ReButton layout="square" :icon="sortDir === 'asc' ? 'SortUp' : 'SortDown'" :tip="sortDir === 'asc' ? '当前升序，切换降序' : '当前降序，切换升序'" aria-label="切换排序方向" @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'" />
+      </template>
+      <template #detail-head="{ row }">
+        <div class="port-identity"><span><ReIcon name="Connection" :size="25" /></span><div><small>{{ row.protocol || row.type }} · {{ row.state || '状态未采集' }}</small><h3>{{ row.local || `${row.localAddr || '地址未采集'}:${row.port ?? row.localPort}` }}</h3><p>{{ row.process || '无归属进程' }}<b v-if="numOf(row.pid) > 0">PID {{ row.pid }}</b></p></div></div>
+      </template>
+      <template #actions="{ row }">
+        <span class="port-action-note">结束进程会影响该进程提供的全部服务</span>
+        <ReButton layout="square" type="danger" icon="SwitchButton" tip="结束占用进程" aria-label="结束占用进程" :disabled="numOf(row.pid) <= 0 || !!busyKey" :loading="busyKey === `netproc-${row.pid}-${row.port}`" @click="emit('close', row)" />
+      </template>
+    </HostRecordWorkspace>
     <div v-else-if="viewMode === 'card'" class="port-groups">
       <section v-for="g in groups" :key="g.name" class="port-group">
         <header class="port-group-head">
@@ -473,7 +461,7 @@ const records = computed<HostRecord[]>(() =>
                 class="port-tile port-tile--brand"
                 v-html="p.tile.brand"
               ></span>
-              <span v-else class="port-tile" :style="{ background: p.tile.bg }">
+              <span v-else class="port-tile">
                 <span
                   v-if="p.tile.glyph"
                   class="port-glyph"
@@ -495,7 +483,7 @@ const records = computed<HostRecord[]>(() =>
             </div>
             <div class="port-foot">
               <span :class="['pf-pill', p.exposed ? 't-warn' : 't-mute']">
-                {{ p.exposed ? "对外" : "仅本机" }}
+                {{ bindingLabel(p) }}
               </span>
               <span class="port-pid pf-mono pf-dim"
                 >PID {{ p.raw.pid ?? "—" }}</span
@@ -594,7 +582,7 @@ const records = computed<HostRecord[]>(() =>
               class="port-tile port-tile--brand"
               v-html="p.tile.brand"
             ></span>
-            <span v-else class="port-tile" :style="{ background: p.tile.bg }">
+            <span v-else class="port-tile">
               <span
                 v-if="p.tile.glyph"
                 class="port-glyph"
@@ -639,7 +627,7 @@ const records = computed<HostRecord[]>(() =>
             p.pid > 0 ? p.pid : "—"
           }}</span>
           <span :class="['pf-pill', p.exposed ? 't-warn' : 't-mute']">{{
-            p.exposed ? "对外" : "仅本机"
+            bindingLabel(p)
           }}</span>
           <ReButton
             layout="square"
@@ -658,7 +646,11 @@ const records = computed<HostRecord[]>(() =>
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
-
+.port-sort {
+  width: 100px;
+  max-width: 100px;
+}
+.port-identity { display:flex; align-items:center; gap:var(--space-3); }.port-identity > span { display:grid; place-items:center; width:48px; height:52px; flex:none; border:1px solid var(--brand-100); border-radius:var(--radius-md); color:var(--brand-600); background:var(--bg-container); box-shadow:var(--shadow-sm); }.port-identity > div { flex:1; min-width:0; }.port-identity small { font-size:var(--font-size-caption); color:var(--brand-600); }.port-identity h3 { margin:var(--space-2) 0; font-family:var(--font-family-mono); font-weight:600; font-size:var(--font-size-title); overflow-wrap:anywhere; }.port-identity p { margin:0; display:flex; flex-wrap:wrap; gap:var(--space-3); font-size:var(--font-size-small); color:var(--text-secondary); }.port-identity b { font-family:var(--font-family-mono); color:var(--text-tertiary); font-weight:400; }.port-action-note { margin-right:auto; font-size:var(--font-size-caption); color:var(--text-tertiary); }
 .port-groups {
   display: flex;
   flex-direction: column;
@@ -684,16 +676,16 @@ const records = computed<HostRecord[]>(() =>
   gap: 2px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 8px;
-  background: var(--el-bg-color, #fff);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
   transition:
-    border-color 0.16s,
-    background 0.16s;
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
 }
 .port-chip:hover {
-  border-color: var(--el-color-primary-light-7, #ece9ff);
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  border-color: var(--brand-300);
+  background: var(--brand-50);
 }
 .port-chip.is-closed {
   opacity: 0.62;
@@ -708,7 +700,7 @@ const records = computed<HostRecord[]>(() =>
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.3px;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
 }
 .port-proc {
   display: flex;
@@ -716,7 +708,7 @@ const records = computed<HostRecord[]>(() =>
   gap: 6px;
   min-width: 0;
   font-size: 11.5px;
-  color: var(--el-text-color-regular, #4a5162);
+  color: var(--text-secondary);
 }
 /* 进程前置图标：与进程分区同一口径（品牌 Logo / 品牌色块 + 线性图形 / 首字母） */
 .port-tile {
@@ -726,14 +718,15 @@ const records = computed<HostRecord[]>(() =>
   width: 18px;
   height: 18px;
   flex: none;
-  border-radius: 5px;
-  color: #fff;
+  border-radius: var(--radius-sm);
+  color: var(--brand-600);
+  background: var(--brand-50);
   font-size: 9px;
   font-weight: 700;
 }
 .port-tile--brand {
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
 }
 .port-tile :deep(svg) {
   display: block;
@@ -756,67 +749,12 @@ const records = computed<HostRecord[]>(() =>
   gap: 6px;
   margin-top: 5px;
   padding-top: 5px;
-  border-top: 1px dashed var(--el-border-color-extra-light, #eef0f6);
+  border-top: 1px dashed var(--border-subtle);
 }
 .port-pid {
   flex: 1;
   min-width: 0;
   font-size: 10.5px;
-}
-
-/* 视图切换按钮：ReButton 把 class 转发到内层 <button>，父组件的 scoped 属性
-   只落在它外层 tooltip 包裹上，普通后代选择器永远命中不到真正的按钮
-   （两个按钮看起来一样「激活」就是这么来的）。这里必须用 :deep()。 */
-.port-view-toggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--el-fill-color-light, #f5f7fa);
-
-  :deep(.rs-btn.port-view-btn) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    margin: 0;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--el-text-color-secondary, #5c6270);
-    box-shadow: none;
-    cursor: pointer;
-    transition:
-      background 0.16s,
-      color 0.16s,
-      border-color 0.16s,
-      box-shadow 0.16s;
-  }
-
-  /* 未选中：hover 只给一层浅底，不出现「白底 + 投影」，避免和真正选中的那个混淆 */
-  :deep(.rs-btn.port-view-btn:hover:not(.on):not(.is-disabled):not(:disabled)) {
-    background: var(--el-bg-color, #fff);
-    color: var(--el-text-color-regular, #4a5162);
-    border-color: var(--el-border-color-lighter, #e3e6ef);
-  }
-
-  /* 选中：唯一带白底 + 投影 + 主色的按钮，肉眼只会有这一个「亮着」 */
-  :deep(.rs-btn.port-view-btn.on) {
-    background: var(--el-bg-color, #fff);
-    color: var(--el-color-primary, #5a4bd9);
-    border-color: var(--el-border-color-lighter, #e3e6ef);
-    box-shadow: 0 1px 2px rgba(31, 36, 48, 0.12);
-  }
-
-  /* 选中态 hover 保持不变色，只保留轻微的投影加深 */
-  :deep(.rs-btn.port-view-btn.on:hover:not(.is-disabled):not(:disabled)) {
-    background: var(--el-bg-color, #fff);
-    color: var(--el-color-primary, #5a4bd9);
-    border-color: var(--el-border-color-lighter, #e3e6ef);
-    box-shadow: 0 1px 3px rgba(31, 36, 48, 0.16);
-  }
 }
 
 /* 列表视图 */
@@ -840,9 +778,9 @@ const records = computed<HostRecord[]>(() =>
   min-width: 760px;
   padding: 5px 10px;
   font-size: 10.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  background: var(--el-fill-color-light, #f5f7fa);
-  border-radius: 6px;
+  color: var(--text-tertiary);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
 }
 .port-list-row {
   display: grid;
@@ -854,12 +792,12 @@ const records = computed<HostRecord[]>(() =>
   align-items: center;
   min-width: 760px;
   padding: 5px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
-  transition: background 0.14s;
+  transition: background var(--duration-fast) var(--ease-out);
 }
 .port-list-row:hover {
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  background: var(--brand-50);
 }
 .port-list-row.is-closed {
   opacity: 0.62;
@@ -871,7 +809,7 @@ const records = computed<HostRecord[]>(() =>
   font-size: 13px;
   font-weight: 600;
   text-align: right;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
 }
 .plh-addr {
   min-width: 0;
@@ -880,7 +818,7 @@ const records = computed<HostRecord[]>(() =>
 .plh-remote {
   min-width: 0;
   font-size: 11px;
-  color: var(--el-text-color-regular, #4a5162);
+  color: var(--text-secondary);
 }
 .plh-rport {
   font-size: 11px;
@@ -892,7 +830,7 @@ const records = computed<HostRecord[]>(() =>
   gap: 6px;
   min-width: 0;
   font-size: 11.5px;
-  color: var(--el-text-color-regular, #4a5162);
+  color: var(--text-secondary);
 }
 .plh-pid {
   font-size: 11px;

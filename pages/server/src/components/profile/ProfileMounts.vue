@@ -1,282 +1,56 @@
 <script setup lang="ts">
-/**
- * 挂载盘分区 —— 当前挂载列表 + 挂载 / 卸载。
- *
- * <p>设计意图：挂载点本身是「一行一个设备」的定长结构，逐行用容量条把
- * 已用 / 总量画出来，比再开一张磁盘卡更容易横向比较。挂载与卸载都属于
- * 改变系统状态的动作，因此在分区内展开一个表单，而不是再叠一层弹窗。</p>
- *
- * <p>字段来自 {@code MountRowVO}：source / target / fsType / options /
- * totalBytes / usedBytes / availBytes / usage / volumeId。</p>
- *
- * @author CH
- * @since 4.0.0.51
- */
-import { computed, ref, watch } from "vue";
+/** 挂载管理：设备与目标关系、容量核对和挂载草稿。 */
+import { computed, ref, watch } from 'vue';
 import HostRecordWorkspace from '../HostRecordWorkspace.vue';
 import type { HostRecord } from '../HostRecordWorkspace.types';
-import ProfileSectionShell from "./ProfileSectionShell.vue";
-import type { StripItem } from "./types";
-
-interface Props {
-  rows: Record<string, any>[];
-  keyword?: string;
-  loading?: boolean;
-  error?: string;
-  busyKey?: string;
+import ProfileSectionShell from './ProfileSectionShell.vue';
+import type { StripItem } from './types';
+const props = withDefaults(defineProps<{rows: Record<string, any>[]; keyword?: string; loading?: boolean; error?: string; busyKey?: string}>(), {keyword:'', loading:false, error:'', busyKey:''});
+const emit = defineEmits<{search:[keyword:string]; commit:[keyword:string]; refresh:[]; mount:[payload:{source:string;target:string;fsType:string}]; unmount:[row:Record<string,any>]} >();
+const formOpen = ref(false), form = ref({source:'',target:'',fsType:''});
+const mountBusy = computed(() => props.busyKey.startsWith('mount-'));
+function openForm():void { form.value = {source:'',target:'',fsType:''}; formOpen.value = true; }
+function submit():void { const source=form.value.source.trim(), target=form.value.target.trim(); if(source && target && !props.busyKey) emit('mount',{source,target,fsType:form.value.fsType.trim()}); }
+function size(value:unknown):string {
+  if(value == null || value === '') return '未采集';
+  const bytes=Number(value); if(!Number.isFinite(bytes)||bytes<0) return '未采集';
+  const units=['B','KB','MB','GB','TB','PB']; let n=bytes, unit=0; while(n>=1024 && unit<units.length-1){n/=1024;unit++;}
+  return `${unit ? n.toFixed(1) : n} ${units[unit]}`;
 }
-
-const props = withDefaults(defineProps<Props>(), {
-  keyword: "",
-  loading: false,
-  error: "",
-  busyKey: "",
+function usage(row:Record<string,any>):number|null {
+  if(row.usage == null || row.usage === '') return null;
+  const value=Number(row.usage); return Number.isFinite(value)&&value>=0 ? Math.min(100,value) : null;
+}
+function tone(row:Record<string,any>):'ok'|'warn'|'bad'|'mute' { const value=usage(row); return value == null ? 'mute' : value>=85 ? 'bad' : value>=70 ? 'warn' : 'ok'; }
+const records=computed<HostRecord[]>(()=>props.rows.map((row,index)=>({key:`${row.target}-${row.source}-${index}`,title:String(row.target||'挂载点未采集'),subtitle:String(row.source||'设备未采集'),icon:'Files',status:usage(row)==null?'使用率未采集':`${usage(row)!.toFixed(1)}% 已用`,tone:tone(row),raw:row,fields:[{label:'设备 / 卷',value:row.source,mono:true},{label:'挂载点 / 盘符',value:row.target,mono:true},{label:'文件系统',value:row.fsType},{label:'挂载选项',value:row.options,mono:true},{label:'总容量',value:size(row.totalBytes)},{label:'已用容量',value:size(row.usedBytes)},{label:'可用容量',value:size(row.availBytes)},{label:'卷标识',value:row.volumeId,mono:true}]})));
+const strip=computed<StripItem[]>(()=>{
+  const measured=props.rows.filter(row=>usage(row)!=null);
+  const worst=measured.reduce<Record<string,any>|null>((found,row)=>!found||usage(row)!>usage(found)!?row:found,null);
+  const total=props.rows.filter(row=>row.totalBytes!=null&&Number.isFinite(Number(row.totalBytes))&&Number(row.totalBytes)>=0);
+  const used=props.rows.filter(row=>row.usedBytes!=null&&Number.isFinite(Number(row.usedBytes))&&Number(row.usedBytes)>=0);
+  return [{label:'挂载点',value:`${props.rows.length} 个`},{label:'总容量',value:total.length?size(total.reduce((sum,row)=>sum+Number(row.totalBytes),0)):'未采集',sub:`${total.length} 个挂载点已上报`},{label:'已用',value:used.length?size(used.reduce((sum,row)=>sum+Number(row.usedBytes),0)):'未采集'},{label:'最满挂载点',value:worst?`${usage(worst)!.toFixed(1)}%`:'未采集',sub:worst?String(worst.target||'—'):'',tone:worst?tone(worst):''}];
 });
-
-const emit = defineEmits<{
-  (e: "search", keyword: string): void;
-  (e: "commit", keyword: string): void;
-  (e: "refresh"): void;
-  (e: "mount", payload: { source: string; target: string; fsType: string }): void;
-  (e: "unmount", row: Record<string, any>): void;
-}>();
-
-/** 挂载表单开关与草稿 */
-const formOpen = ref(false);
-const form = ref({ source: "", target: "", fsType: "" });
-const records = computed<HostRecord[]>(() => props.rows.map(r => ({
-  key: `${r.target}-${r.source}`, title: String(r.target || '未命名挂载点'), subtitle: String(r.source || ''), icon: 'Files', status: `${pct(r).toFixed(1)}% 已用`, tone: pct(r) >= 85 ? 'bad' : pct(r) >= 70 ? 'warn' : 'ok', raw: r,
-  fields: [{ label: '设备 / 卷', value: r.source, mono: true }, { label: '挂载点 / 盘符', value: r.target, mono: true }, { label: '文件系统', value: r.fsType }, { label: '挂载选项', value: r.options, mono: true }, { label: '总容量', value: size(r.totalBytes) }, { label: '已用容量', value: size(r.usedBytes) }, { label: '可用容量', value: size(r.availBytes) }, { label: '卷标识', value: r.volumeId, mono: true }],
-})));
-
-function openForm(): void {
-  form.value = { source: "", target: "", fsType: "" };
-  formOpen.value = true;
-}
-
-function submit(): void {
-  const source = form.value.source.trim();
-  const target = form.value.target.trim();
-  if (!source || !target) return;
-  emit("mount", { source, target, fsType: form.value.fsType.trim() });
-}
-
-/** 容量格式化：统一按 1024 进位，取一位小数 */
-function size(bytes: unknown): string {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n < 0) return "—";
-  if (n === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let value = n;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
-function pct(row: Record<string, any>): number {
-  const v = Number(row.usage);
-  return Number.isFinite(v) && v >= 0 ? Math.max(0, Math.min(100, v)) : 0;
-}
-
-function tone(v: number): string {
-  if (v >= 85) return "t-bad";
-  if (v >= 70) return "t-warn";
-  return "t-ok";
-}
-
-/** 聚合条：挂载点数、总容量、已用容量、最满的挂载点 */
-const strip = computed<StripItem[]>(() => {
-  const rows = props.rows;
-  let total = 0;
-  let used = 0;
-  let worst = 0;
-  let worstTarget = "—";
-  for (const r of rows) {
-    const t = Number(r.totalBytes);
-    const u = Number(r.usedBytes);
-    if (Number.isFinite(t) && t > 0) total += t;
-    if (Number.isFinite(u) && u > 0) used += u;
-    const p = pct(r);
-    if (p > worst) {
-      worst = p;
-      worstTarget = String(r.target ?? "—");
-    }
-  }
-  return [
-    { label: "挂载点", value: `${rows.length} 个` },
-    { label: "总容量", value: size(total) },
-    { label: "已用", value: size(used) },
-    { label: "最满", value: `${worst.toFixed(1)}%`, sub: worstTarget, tone: worst >= 85 ? "bad" : worst >= 70 ? "warn" : "ok" },
-  ];
-});
-
-// 表单关闭时清掉草稿，避免下一次打开看到上次失败的值
-watch(formOpen, open => {
-  if (!open) form.value = { source: "", target: "", fsType: "" };
-});
+watch(formOpen,open=>{if(!open)form.value={source:'',target:'',fsType:''};});
 </script>
-
 <template>
-  <ProfileSectionShell
-    class="pfs--record"
-    :strip="strip"
-    :keyword="keyword"
-    keyword-placeholder="设备 / 挂载点 / 文件系统"
-    :loading="loading"
-    :error="error"
-    :has-rows="rows.length > 0"
-    empty-text="该主机没有可见的挂载点"
-    unit="个挂载点"
-    :total="rows.length"
-    @search="(kw: string) => emit('search', kw)"
-    @commit="(kw: string) => emit('commit', kw)"
-    @refresh="emit('refresh')"
-  >
-    <template #tools>
-      <ReButton icon="Plus" layout="square" :show-text="false" title="挂载设备" tip="挂载设备" @click="openForm" />
-    </template>
-
+  <ProfileSectionShell class="pfs--record" :strip="strip" :keyword="keyword" keyword-placeholder="设备 / 挂载点 / 文件系统" :loading="loading" :error="error" :has-rows="rows.length>0" empty-text="该主机没有可见的挂载点" unit="个挂载点" :total="rows.length" @search="(kw:string)=>emit('search',kw)" @commit="(kw:string)=>emit('commit',kw)" @refresh="emit('refresh')">
+    <template #tools><ReButton icon="Plus" layout="square" :show-text="false" title="挂载设备" tip="挂载设备" aria-label="挂载设备" :disabled="!!busyKey" @click="openForm" /></template>
     <template #before-content>
-    <!-- 挂载表单在空列表时同样可用。 -->
-    <div v-if="formOpen" class="mount-form">
-      <label class="mf-field">
-        <span class="mf-label">设备 / 卷</span>
-        <input v-model="form.source" class="mf-input pf-mono" placeholder="/dev/sdb1 或 \\?\Volume{...}\" />
-      </label>
-      <label class="mf-field">
-        <span class="mf-label">挂载点 / 盘符</span>
-        <input v-model="form.target" class="mf-input pf-mono" placeholder="/mnt/data 或 X:" />
-      </label>
-      <label class="mf-field is-narrow">
-        <span class="mf-label">文件系统</span>
-        <input v-model="form.fsType" class="mf-input pf-mono" placeholder="ext4（可空）" />
-      </label>
-      <div class="mf-acts">
-        <button class="pf-btn" @click="formOpen = false">取消</button>
-        <button class="pf-btn is-primary" :disabled="!form.source.trim() || !form.target.trim()" @click="submit">挂载</button>
-      </div>
-    </div>
+      <form v-if="formOpen" class="mount-form" @submit.prevent="submit">
+        <div class="mount-form__intro"><ReIcon name="Connection" :size="20" /><div><strong>新增挂载</strong><small>将设备或卷接入目标目录 / 盘符，结果由主机确认</small></div></div>
+        <div class="mount-form__fields"><label><span>设备 / 卷</span><input v-model="form.source" aria-label="挂载设备或卷" placeholder="/dev/sdb1 或卷标识" :disabled="mountBusy" required /></label><ReIcon class="mount-form__arrow" name="Right" :size="20" /><label><span>挂载点 / 盘符</span><input v-model="form.target" aria-label="挂载目标" placeholder="/mnt/data 或 X:" :disabled="mountBusy" required /></label><label class="is-narrow"><span>文件系统 · 可选</span><input v-model="form.fsType" aria-label="挂载文件系统" placeholder="ext4" :disabled="mountBusy" /></label><div class="mount-form__actions"><ReButton :disabled="mountBusy" @click="formOpen=false">取消</ReButton><ReButton type="primary" :disabled="!form.source.trim()||!form.target.trim()||!!busyKey" :loading="mountBusy" @click="submit">挂载</ReButton></div></div>
+      </form>
     </template>
-
-    <HostRecordWorkspace :records="records" label="挂载点"><template #actions="{ row }"><button type="button" class="pf-btn is-bad" :disabled="busyKey === `umount-${row.target}` || !row.target" @click="emit('unmount', row)"><ReIcon name="Remove" :size="14" />{{ busyKey === `umount-${row.target}` ? '卸载中' : '卸载挂载点' }}</button></template></HostRecordWorkspace>
+    <HostRecordWorkspace :records="records" label="挂载点">
+      <template #detail-head="{row}"><div class="mount-identity"><span><ReIcon name="Files" :size="26" /></span><div><small>{{ row.fsType || '文件系统未采集' }}</small><h3>{{ row.target || '挂载点未采集' }}</h3><p>{{ row.source || '设备未采集' }}</p></div><b :class="`is-${tone(row)}`">{{ usage(row)==null?'使用率未采集':`${usage(row)!.toFixed(1)}%` }}</b></div><div class="mount-capacity" :class="`is-${tone(row)}`"><span><i :style="{width:`${usage(row)??0}%`}"></i></span><small>已用 {{ size(row.usedBytes) }}<b>可用 {{ size(row.availBytes) }}</b></small></div></template>
+      <template #actions="{row}"><span class="mount-action-note">卸载将使该路径上的文件暂时不可访问</span><ReButton layout="square" type="danger" icon="Remove" tip="卸载挂载点" aria-label="卸载挂载点" :disabled="!!busyKey||!row.target" :loading="busyKey===`umount-${row.target}`" @click="emit('unmount',row)" /></template>
+    </HostRecordWorkspace>
   </ProfileSectionShell>
 </template>
-
-<style scoped lang="scss">
-@use "./_profile-kit.scss";
-
-.mount-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 10px;
-}
-.mf-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 190px;
-  flex: 1 1 190px;
-}
-.mf-field.is-narrow {
-  flex: 0 1 130px;
-  min-width: 110px;
-}
-.mf-label {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.mf-input {
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--el-border-color-light, #e3e6ef);
-  border-radius: 6px;
-  background: var(--el-bg-color, #fff);
-  color: var(--el-text-color-primary, #1f2430);
-  font-size: 12px;
-  outline: none;
-}
-.mf-input:focus {
-  border-color: var(--el-color-primary, #6d5dfc);
-}
-.mf-acts {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
-}
-.pf-btn.is-primary {
-  color: var(--el-color-primary, #5a4bd9);
-  border-color: var(--el-color-primary-light-5, #b3a9fe);
-  background: var(--el-color-primary-light-9, #f6f4ff);
-}
-
-.mount-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 10px;
-}
-.mount-row {
-  display: grid;
-  grid-template-columns: minmax(140px, 1.1fr) minmax(120px, 1fr) minmax(90px, 0.7fr) minmax(190px, 1.2fr) minmax(120px, 0.9fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 7px 11px;
-  background: var(--el-bg-color, #fff);
-  border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  font-size: 11.5px;
-  transition: background 0.14s;
-}
-.mount-row:last-child {
-  border-bottom: 0;
-}
-.mount-row:hover {
-  background: var(--el-color-primary-light-9, #f6f4ff);
-}
-.mount-row.is-head {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  background: var(--el-fill-color-light, #f5f7fa);
-}
-.mount-row.is-head:hover {
-  background: var(--el-fill-color-light, #f5f7fa);
-}
-.mf-opts {
-  color: var(--el-text-color-placeholder, #a8abb2);
-  cursor: help;
-}
-.mf-cap {
-  min-width: 0;
-}
-.mf-usage {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.mf-usage .pf-bar {
-  flex: 1 1 auto;
-  min-width: 42px;
-}
-
-@media (max-width: 900px) {
-  .mount-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-  .mount-row > :nth-child(3),
-  .mount-row > :nth-child(4),
-  .mount-row > :nth-child(5) {
-    display: none;
-  }
-}
+<style scoped>
+.mount-form { display:flex; flex-direction:column; gap:var(--space-3); flex:none; padding:var(--space-4); margin-bottom:var(--space-3); border:1px solid var(--brand-300); border-radius:var(--radius-lg); background:linear-gradient(110deg,var(--brand-50),var(--bg-container) 65%); color:var(--text-primary); }.mount-form__intro { display:flex; align-items:center; gap:var(--space-2); color:var(--brand-600); }.mount-form__intro > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-3); }.mount-form strong { font-size:var(--font-size-body); font-weight:600; }.mount-form small { font-size:var(--font-size-caption); color:var(--text-tertiary); }.mount-form__fields { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); }.mount-form label { display:flex; flex-direction:column; gap:var(--space-2); min-width:150px; flex:1; }.mount-form label.is-narrow { flex:.6; }.mount-form label > span { font-size:var(--font-size-caption); color:var(--text-secondary); }.mount-form input { width:100%; min-width:0; box-sizing:border-box; min-height:var(--control-height-md); padding:0 var(--space-3); border:1px solid var(--border-default); border-radius:var(--radius-md); background:var(--bg-container); color:var(--text-primary); font-family:var(--font-family-mono); font-size:var(--font-size-small); }.mount-form input:focus { outline:0; border-color:var(--brand-300); box-shadow:var(--focus-ring); }.mount-form__arrow { flex:none; margin-bottom:var(--space-2); color:var(--brand-500); }.mount-form__actions { display:flex; gap:var(--space-2); margin-left:auto; }.mount-form__actions :deep(.rs-btn) { margin:0; }
+.mount-identity { display:flex; align-items:center; gap:var(--space-3); }.mount-identity > span { display:grid; place-items:center; width:48px; height:52px; border:1px solid var(--border-default); border-radius:var(--radius-md); background:var(--bg-container); color:var(--brand-600); flex:none; }.mount-identity > div { flex:1; min-width:0; }.mount-identity small,.mount-identity p { font-size:var(--font-size-caption); color:var(--text-tertiary); }.mount-identity h3 { font-family:var(--font-family-mono); font-size:var(--font-size-heading); font-weight:600; margin:var(--space-1) 0; overflow-wrap:anywhere; }.mount-identity p { margin:0; overflow-wrap:anywhere; }.mount-identity > b { font-size:var(--font-size-title); font-weight:500; font-variant-numeric:tabular-nums; }.is-ok { color:var(--metric-usage-normal); }.is-warn { color:var(--metric-usage-elevated); }.is-bad { color:var(--metric-usage-high); }.is-mute { color:var(--text-tertiary); }
+.mount-capacity { margin-top:var(--space-4); }.mount-capacity > span { display:block; height:8px; overflow:hidden; background:var(--bg-fill); border-radius:var(--el-radius-full); }.mount-capacity i { display:block; height:100%; background:currentColor; border-radius:inherit; transition:width var(--duration-metric) var(--ease-out); }.mount-capacity small { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-2); margin-top:var(--space-2); color:var(--text-tertiary); font-size:var(--font-size-caption); }.mount-capacity small b { font-weight:400; }.mount-action-note { margin-right:auto; color:var(--text-tertiary); font-size:var(--font-size-caption); }
+@media(max-width:600px) { .mount-form__arrow { display:none; }.mount-form label { flex-basis:100%; }.mount-identity { flex-wrap:wrap; } }
+@media(prefers-reduced-motion:reduce) { .mount-capacity i { transition:none; } }
 </style>

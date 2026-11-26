@@ -31,6 +31,16 @@ import {
 } from "./payCommon";
 
 const activeTab = ref("templates");
+const templateAccessMessage = ref("");
+const couponAccessMessage = ref("");
+
+function permissionMessage(error: unknown): string | null {
+  const value = error as { status?: unknown; response?: { status?: unknown }; message?: unknown } | null;
+  const status = Number(value?.status ?? value?.response?.status);
+  if (status === 401) return "登录状态已失效，请重新登录后访问优惠券管理。";
+  if (status === 403) return "当前账号无权访问此优惠券功能，请联系管理员确认权限。";
+  return null;
+}
 
 // ---------- 模板列表 ----------
 const templateFilters = reactive({ merchantId: "", name: "", status: "" });
@@ -51,10 +61,13 @@ async function loadTemplates(page = templatePageNo.value): Promise<void> {
       status: templateFilters.status || undefined,
     });
     templateRows.value = result.data ?? [];
+    templateAccessMessage.value = "";
     templateTotal.value = result.total ?? 0;
     templatePageNo.value = page;
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载优惠券模板失败");
+    const denied = permissionMessage(error);
+    if (denied) templateAccessMessage.value = denied;
+    else ElMessage.error(error instanceof Error ? error.message : "加载优惠券模板失败");
   } finally {
     templateLoading.value = false;
   }
@@ -267,10 +280,13 @@ async function loadCoupons(page = couponPageNo.value): Promise<void> {
       couponNo: couponFilters.couponNo.trim() || undefined,
     });
     couponRows.value = result.data ?? [];
+    couponAccessMessage.value = "";
     couponTotal.value = result.total ?? 0;
     couponPageNo.value = page;
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载用户优惠券失败");
+    const denied = permissionMessage(error);
+    if (denied) couponAccessMessage.value = denied;
+    else ElMessage.error(error instanceof Error ? error.message : "加载用户优惠券失败");
   } finally {
     couponLoading.value = false;
   }
@@ -297,10 +313,22 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">优惠券</h1>
+        <p class="pay-hero__description">管理优惠券模板与发放记录。配额、有效期和可见范围按服务端校验结果执行。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">CP</span><span>模板与发放</span></div>
+    </header>
     <div class="pay-card">
       <el-tabs v-model="activeTab" @tab-change="onTabChange">
         <!-- 优惠券模板 -->
         <el-tab-pane label="优惠券模板" name="templates">
+          <el-alert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
+            <template #default><el-button link type="primary" @click="loadTemplates(1)">重新检查</el-button></template>
+          </el-alert>
+          <template v-else>
           <el-form inline :model="templateFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input
@@ -420,10 +448,15 @@ onMounted(() => {
               @size-change="(s: number) => { templatePageSize = s; loadTemplates(1); }"
             />
           </div>
+          </template>
         </el-tab-pane>
 
         <!-- 用户优惠券 -->
         <el-tab-pane label="用户优惠券" name="coupons">
+          <el-alert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
+            <template #default><el-button link type="primary" @click="loadCoupons(1)">重新检查</el-button></template>
+          </el-alert>
+          <template v-else>
           <el-form inline :model="couponFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input
@@ -532,6 +565,7 @@ onMounted(() => {
               @size-change="(s: number) => { couponPageSize = s; loadCoupons(1); }"
             />
           </div>
+          </template>
         </el-tab-pane>
       </el-tabs>
     </div>

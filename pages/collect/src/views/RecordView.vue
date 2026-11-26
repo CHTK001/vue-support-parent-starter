@@ -515,7 +515,7 @@ function reloadAfterFieldSave(): void {
 
     <HanziStrokeDialog v-model="strokeVisible" :character="strokeChar" :loadStrokeData="loadStrokeData" />
 
-    <ReDialog v-model="detailVisible" title="采集结果详情" width="720px" top="8vh" footer-hidden>
+    <ReDialog class="collect-result-shell" v-model="detailVisible" title="采集结果详情" width="720px" top="8vh" footer-hidden>
       <dl v-if="detail" class="collect-kv">
         <dt>ID</dt>
         <dd>{{ detail.collectRecordId }}</dd>
@@ -538,7 +538,7 @@ function reloadAfterFieldSave(): void {
         :columns="[{ prop: 'name', label: '字段', width: 180 }, { prop: 'value', label: '值', showOverflowTooltip: true }]"
         :pagination="false"
         :toolbar="false"
-        :layout-table="{ maxHeight: 360 }"
+        :layout-table="{ fill: true }"
         empty-text="该结果没有字段"
       />
     </ReDialog>

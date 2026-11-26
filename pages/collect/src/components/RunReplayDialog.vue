@@ -207,6 +207,7 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 
 <template>
   <ReDialog
+    class="collect-visual-shell"
     :model-value="modelValue"
     width="1150px"
     top="5vh"
@@ -295,6 +296,8 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 <style scoped>
 .replay__bar {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 0 2px 10px;
@@ -302,11 +305,12 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 }
 .replay {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
-  gap: 12px;
-  max-height: calc(100vh - 120px);
-  overflow: auto;
-  padding: 2px;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space-3);
+  overflow: hidden;
 }
 .speed {
   display: flex;
@@ -323,15 +327,14 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 }
 .replay__body {
   display: flex;
-  gap: 12px;
-  height: calc(100vh - 240px);
-  /* 上部流程 + 下部轨迹 + 右栏，三块都要有可读高度 */
-  min-height: 720px;
+  flex: 1 1 0;
+  gap: var(--space-3);
+  min-height: 0;
 }
 .replay__visual {
   flex: 1;
   min-width: 0;
-  min-height: 720px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -339,7 +342,7 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 .replay__canvas {
   flex: 1;
   min-width: 0;
-  min-height: 440px;
+  min-height: 0;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-sm, 6px);
   overflow: hidden;
@@ -357,7 +360,9 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
   color: var(--el-text-color-placeholder);
 }
 .replay__side {
-  width: 340px;
+  flex: 0 0 min(340px, 32%);
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--el-border-color-lighter);
@@ -366,6 +371,7 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 }
 .side-head {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
@@ -452,6 +458,10 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
 }
 
 /* 尊重系统「减少动态效果」偏好 */
+@media (max-width: 700px) {
+  .replay__body { flex-direction: column; }
+  .replay__side { flex-basis: 30%; }
+}
 @media (prefers-reduced-motion: reduce) {
   /* 步骤项淡入淡出：关掉后「已完成/未到达」仍由 opacity 静态值区分，不丢信息 */
   .step-item {

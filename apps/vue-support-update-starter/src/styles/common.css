@@ -6,7 +6,7 @@
 .up-page {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
   min-height: 0;
 }
@@ -19,23 +19,24 @@
    ============================================================ */
 .up-stat-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+  gap: 8px;
 }
 
 .up-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 11px 14px;
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+  transition: border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
 }
 
 .up-stat-value {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -43,7 +44,7 @@
 }
 
 .up-stat-label {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -90,6 +91,56 @@ button.up-stat-btn:hover {
 .up-stat-btn.active .up-stat-value,
 .up-stat-btn.active .up-stat-label {
   color: var(--brand-600);
+}
+
+/* Keep ReSearch's real Koi controls, but remove its title strip: the shell has no page header. */
+.up-page .koi-search {
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  background: var(--bg-container) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-lg) !important;
+  color: var(--text-primary) !important;
+}
+
+.up-page .koi-search__topbar {
+  min-height: 0;
+  margin: 0 0 8px;
+}
+
+.up-page .koi-search__topbar-left {
+  display: none;
+}
+
+.up-page .koi-search__topbar-right {
+  width: 100%;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.up-page .koi-search__badge {
+  color: var(--brand-600);
+  background: var(--brand-50);
+  border-color: var(--brand-100);
+}
+
+.up-page .koi-search__body {
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.up-page .koi-search__fields {
+  gap: 8px 10px;
+}
+
+.up-page .koi-search__field-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.up-page .koi-search__footer {
+  margin-top: 8px;
+  color: var(--text-secondary);
 }
 
 /* SSE 实时心跳徽标（任务页）：on 呼吸 / off 熄灭 */
@@ -144,6 +195,9 @@ button.up-stat-btn:hover {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
 }
 
 /* 表单卡：自然高度（页面级布局再决定拉伸） */
@@ -156,6 +210,11 @@ button.up-stat-btn:hover {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+.up-data-card .vxe-table--header-wrapper,
+.up-data-card .vxe-table--body-wrapper {
+  background: var(--bg-container);
 }
 
 /* 表格容器：吃掉数据卡剩余高度（ReTable fill 按父元素实测高度撑满） */
@@ -314,7 +373,7 @@ button.up-stat-btn:hover {
 }
 
 .up-mono {
-  font-family: var(--el-font-family, monospace);
+  font-family: var(--font-family-mono, var(--el-font-family, monospace));
   font-size: 12px;
 }
 
@@ -340,6 +399,296 @@ button.up-stat-btn:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 4px 16px;
+}
+
+/* Shared Koi focus, surface and responsive rules for all six real Vue pages. */
+.up-page :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
+  transition: box-shadow 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
+}
+
+.up-page :is(.el-input__wrapper, .el-select__wrapper).is-focus {
+  box-shadow: var(--focus-ring) !important;
+}
+
+.up-page .el-button {
+  border-radius: var(--radius-md);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+}
+
+.up-page .el-button:not(.is-disabled):hover {
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 1100px) {
+  .up-stat-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  }
+
+  .up-page .koi-search__topbar-right {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .up-page {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .up-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .up-page .koi-search {
+    padding: 8px !important;
+  }
+
+  .up-page .koi-search__topbar-right {
+    justify-content: flex-start;
+  }
+
+  .up-page .koi-search__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Version-checker object/detail workspaces. Both columns are real-data views. */
+.up-split-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(250px, 0.72fr) minmax(0, 1.65fr);
+  gap: 10px;
+}
+
+.up-object-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.up-object-list__head,
+.up-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.up-object-list__head {
+  padding: 4px 6px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.up-object-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.up-object-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  padding: 10px;
+  color: var(--text-primary);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out);
+}
+
+.up-object-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-subtle);
+}
+
+.up-object-item.is-active {
+  background: var(--brand-50);
+  border-color: var(--brand-100);
+}
+
+.up-object-item__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.up-object-item__title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-object-item__meta {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-object-item__action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.up-detail-card {
+  overflow: auto;
+}
+
+.up-detail-card .el-card__body {
+  gap: 14px;
+  padding: 18px;
+}
+
+.up-detail-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-detail-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.up-detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.up-detail-metric {
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.up-detail-metric__label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.up-detail-metric__value {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.up-inline-empty {
+  display: grid;
+  flex: 1;
+  min-height: 120px;
+  place-items: center;
+  padding: 20px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.up-provider-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.up-provider-detail > div {
+  min-width: 0;
+}
+
+.up-provider-detail dt {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.up-provider-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.up-job-log {
+  flex: 1;
+  min-height: 100px;
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  color: var(--text-primary);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family-mono, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 840px) {
+  .up-split-layout {
+    grid-template-columns: minmax(210px, 0.8fr) minmax(0, 1.2fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .up-split-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .up-object-list {
+    flex: 0 0 auto;
+    max-height: 34vh;
+  }
+
+  .up-detail-card {
+    flex: 1;
+    min-height: 280px;
+  }
+
+  .up-provider-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 软件详情弹窗：包明细区块（同名多包时逐包列出版本/状态/文件/SHA-256） */

@@ -201,21 +201,21 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
 
 <template>
   <div class="collector-workbench">
-    <header class="workbench-heading"><div><h1>采集器</h1><p>设计数据流程，安排自动运行，查看每一次产出。</p></div><div class="heading-actions">
-      <ReButton icon="Refresh" @click="reload">刷新</ReButton>
-      <ElDropdown trigger="click" @command="(command: string) => openConfig(command)"><ReButton icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
-        <ElDropdownItem command="global">全局配置总览</ElDropdownItem><ElDropdownItem command="settings">运行参数</ElDropdownItem>
-        <ElDropdownItem command="variable" divided>全局变量</ElDropdownItem><ElDropdownItem command="function">函数库</ElDropdownItem><ElDropdownItem command="notice">执行通知</ElDropdownItem>
-      </ElDropdownMenu></template></ElDropdown>
-      <ReButton type="primary" icon="Plus" @click="openDesign(null)">新建采集器</ReButton>
-    </div></header>
     <div v-if="loadError" class="workbench-error" role="alert"><span>采集器加载失败：{{ loadError }}</span><ReButton @click="reload">重试</ReButton></div>
     <p v-if="legacyBackend" class="compatibility-note">当前服务暂不支持按最近运行筛选。采集器与运行记录均来自实际数据，可按名称、分类与调度状态查询。</p>
     <div class="workbench-layout" :class="{ 'has-context': selected }">
       <ReTable ref="tableRef" class="collector-table" table-id="collect-workbench" :loader="loadCollectors" :columns="columns"
         v-model:search-model="searchModel" :search="SEARCH" :toolbar-config="toolbarConfig" :page-size="20" :page-sizes="[10, 20, 50, 100]"
         :layout-table="{ fill: true }" row-key="collectFlowId" :stripe="false" @search-reset="tableRef?.goto(1)">
-        <template #toolbar><span class="list-caption">共 {{ total }} 个采集器</span></template>
+        <template #toolbar>
+          <span class="list-caption">共 {{ total }} 个采集器</span>
+          <ReButton icon="Refresh" @click="reload">刷新</ReButton>
+          <ElDropdown trigger="click" @command="(command: string) => openConfig(command)"><ReButton icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
+            <ElDropdownItem command="global">全局配置总览</ElDropdownItem><ElDropdownItem command="settings">运行参数</ElDropdownItem>
+            <ElDropdownItem command="variable" divided>全局变量</ElDropdownItem><ElDropdownItem command="function">函数库</ElDropdownItem><ElDropdownItem command="notice">执行通知</ElDropdownItem>
+          </ElDropdownMenu></template></ElDropdown>
+          <ReButton type="primary" icon="Plus" @click="openDesign(null)">新建采集器</ReButton>
+        </template>
         <template #empty><ReEmpty description="没有匹配的采集器，可调整筛选或新建一个流程" /></template>
         <template #name="{ row }"><button class="collector-name" :class="{ 'is-selected': selectedId === row.collectFlowId }" @click="select(asFlow(row))"><span class="object-mark"><ReIcon name="Share" :size="17" /></span><span><strong>{{ row.collectFlowName }}</strong><small>{{ categoryName(asFlow(row)) }} · {{ row.collectFlowCode }}</small></span></button></template>
         <template #lastRun="{ row }"><div class="run-cell"><ReTag v-if="row.running" type="primary" effect="plain">运行中</ReTag><ReTag v-else-if="latest(asFlow(row))" :type="statusTagType(latest(asFlow(row))!.status)" effect="plain">{{ statusText(latest(asFlow(row))!.status) }}</ReTag><span v-else class="muted">{{ idleText(asFlow(row)) }}</span><small>{{ latest(asFlow(row))?.beginTime || row.collectFlowLastExecTime || '—' }}</small><div v-if="row.recentTasks.length" class="run-trend" aria-label="最近五次运行"><span v-for="task in row.recentTasks" :key="task.id" :class="`trend-${task.status.toLowerCase()}`" :title="`${task.no} · ${statusText(task.status)}`" /></div></div></template>
@@ -257,11 +257,9 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
 
 <style scoped>
 .collector-workbench { display: flex; flex-direction: column; gap: var(--space-4); height: 100%; min-width: 0; min-height: 0; overflow: hidden; box-sizing: border-box; }
-.workbench-heading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-.workbench-heading h1 { margin: 0; color: var(--text-primary); font-size: var(--font-size-heading); font-weight: 600; }
-.workbench-heading p { margin: var(--space-1) 0 0; color: var(--text-tertiary); font-size: var(--font-size-body); }
-.heading-actions, .row-actions, .context-actions, .context-links { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.row-actions, .context-actions, .context-links { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .row-actions { flex-wrap: nowrap; }.row-actions :deep(.el-button + .el-button) { margin-left: 0; }
+.row-actions :deep(.el-button.is-text) { padding-inline: var(--space-1); }
 .collector-name:focus-visible, .context-tabs button:focus-visible, .recent-run:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .workbench-layout { display: grid; flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-4); align-items: stretch; contain: layout size; }
 .workbench-layout.has-context { grid-template-columns: minmax(0, 1fr) 330px; }
@@ -287,5 +285,5 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
 .failure-note, .workbench-error { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; color: var(--status-error-text); background: var(--status-error-bg); border: 1px solid var(--status-error-border); border-radius: var(--radius-md); padding: var(--space-3); font-size: var(--font-size-small); }.failure-note span { overflow-wrap: anywhere; }.workbench-error span { flex: 1; }
 .recent-run { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 0 var(--space-3); border: 0; border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); background: transparent; text-align: left; cursor: pointer; }.recent-run > div { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }.recent-run span, .recent-run small { font-size: var(--font-size-caption); color: var(--text-tertiary); }.recent-run strong { font-weight: 500; font-size: var(--font-size-small); overflow-wrap: anywhere; }.context-empty, .muted { color: var(--text-tertiary); }.mobile-details { display: none; }
 @media (max-width: 1440px) { .workbench-layout.has-context { grid-template-columns: minmax(0, 1fr); }.collector-context { display: none; } }
-@media (max-width: 600px) { .heading-actions { width: 100%; }.workbench-heading h1 { font-size: var(--font-size-title); }.full-facts { grid-template-columns: 90px minmax(0, 1fr); } }
+@media (max-width: 600px) { .full-facts { grid-template-columns: 90px minmax(0, 1fr); } }
 </style>

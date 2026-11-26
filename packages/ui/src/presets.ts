@@ -32,6 +32,7 @@ export type UiPreset = readonly string[];
  */
 export const CORE_PRESET: UiPreset = [
   "ReButton",
+  "ReButtonGroup",
   "ReTag",
   "ReBadge",
   "ReInput",

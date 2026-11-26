@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   REFUND_STATUSES,
   type RefundOrderVO,
@@ -15,7 +16,7 @@ import {
   fetchRefundPage,
   operateRefund,
 } from "../api/paymentApi";
-import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime } from "./payCommon";
+import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, sumDecimalStrings } from "./payCommon";
 
 const filters = reactive({
   merchantId: "",
@@ -137,7 +138,25 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
+    <header class="pay-hero">
+      <div class="pay-hero__copy">
+        <p class="pay-hero__eyebrow">Payment operations</p>
+        <h1 class="pay-hero__title">退款管理</h1>
+        <p class="pay-hero__description">关联原支付订单查看退款进度；登记结果前核对金额、原因与第三方退款单号。</p>
+      </div>
+      <div class="pay-hero__aside"><span class="pay-hero__mark">RF</span><span>退款案卷</span></div>
+    </header>
+    <PaymentSummary scope="当前查询 · 退款金额仅汇总本页" :loading="loading" :items="[
+      { label: '匹配退款单', value: total, unit: '笔' },
+      { label: '本页退款金额', value: sumDecimalStrings(rows.map(row => row.refundAmount)), unit: '元', tone: 'brand' },
+      { label: '本页处理中', value: rows.filter(row => row.status === 'PROCESSING').length, unit: '笔' },
+      { label: '本页失败', value: rows.filter(row => row.status === 'FAILED').length, unit: '笔', tone: 'danger' },
+    ]" />
     <div class="pay-filter">
+      <nav class="pay-queue" aria-label="退款状态快捷筛选">
+        <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部退款</button>
+        <button v-for="s in REFUND_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
+      </nav>
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="退款单号">
           <el-input
@@ -282,7 +301,7 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 退款单详情对话框 -->
-    <el-dialog v-model="detailVisible" title="退款单详情" width="760px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="退款单详情" size="760px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading" class="pay-detail">
         <template v-if="detail">
           <el-descriptions :column="2" border size="small">
@@ -324,6 +343,6 @@ onMounted(() => {
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
