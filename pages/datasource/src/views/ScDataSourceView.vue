@@ -2498,7 +2498,8 @@ const relationshipFederations = computed(() =>
     const memberIds = calciteMemberIds(item);
     const memberIndexes = memberIds
       .map(id => relationshipSources.value.findIndex(source => source.id === id))
-      .filter(sourceIndex => sourceIndex >= 0);
+      .filter(sourceIndex => sourceIndex >= 0)
+      .filter((sourceIndex, index, indexes) => indexes.indexOf(sourceIndex) === index);
     return { item, index, memberIds, memberIndexes };
   }),
 );
@@ -2507,7 +2508,7 @@ const relationshipFederations = computed(() =>
 const relationshipLinks = computed(() =>
   relationshipFederations.value.flatMap(federation =>
     federation.memberIndexes.map(sourceIndex => ({
-      key: `${federation.item.id ?? federation.index}-${sourceIndex}`,
+      key: `${federation.item.id ?? federation.item.name}-${sourceIndex}`,
       sourceIndex,
       sourceY: 46 + sourceIndex * 86 + 36,
       federationIndex: federation.index,
@@ -3359,8 +3360,8 @@ onMounted(load);
                 :key="link.key"
                 class="ds-relations__edge"
                 :class="{
-                  'is-active': current?.id === relationshipFederations[link.federationIndex]?.item.id
-                    || current?.id === relationshipSources[link.sourceIndex]?.id,
+                  'is-active': current === relationshipFederations[link.federationIndex]?.item
+                    || current === relationshipSources[link.sourceIndex],
                 }"
                 :d="`M 320 ${link.sourceY} C 430 ${link.sourceY}, 570 ${link.federationY}, 680 ${link.federationY}`"
               />
@@ -3368,7 +3369,7 @@ onMounted(load);
 
             <div
               v-for="(source, index) in relationshipSources"
-              :key="source.id ?? 'system-source'"
+              :key="source.id ?? source.name"
               class="ds-relation-node ds-relation-node--source"
               :class="{ 'is-active': current === source }"
               :style="{ top: `${46 + index * 86}px` }"
@@ -3416,7 +3417,7 @@ onMounted(load);
                   </span>
                   <span class="ds-relation-node__body">
                     <strong>{{ federation.item.name }}</strong>
-                    <span class="ds-relation-node__meta">{{ federation.memberIds.length }} 个成员 · Calcite 联邦</span>
+                    <span class="ds-relation-node__meta">{{ federation.memberIndexes.length }} 个成员 · Calcite 联邦</span>
                   </span>
                   <span class="ds-relation-node__state is-federation">运行时</span>
                 </button>

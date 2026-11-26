@@ -43,6 +43,7 @@ const searchModel = ref<Record<string, unknown>>({ app: "", instance: "", levels
 const submitted = ref<SearchQuery>({ app: "", instance: "", levels: [], keyword: "", traceId: "", range: null });
 const page = ref(1);
 const apps = ref<LoggerAppInfo[]>([]);
+const appsLoaded = ref(false);
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void } | null>(null);
 
 const cursorByPage = new Map<number, string>();
@@ -56,10 +57,42 @@ const columns: ReTableColumn[] = [
   { prop: "message", label: "消息", minWidth: 320, showOverflowTooltip: true },
 ];
 
+/**
+ * ReTable may restore a cached page number, but cursor tokens only live in this component.
+ * Rebuild the cursor chain after a full reload before requesting the restored page.
+ */
+async function cursorForPage(targetPage: number, pageSize: number, query: SearchQuery): Promise<string> {
+  if (targetPage <= 1) return "";
+  for (let previousPage = 1; previousPage < targetPage; previousPage += 1) {
+    const nextPage = previousPage + 1;
+    if (cursorByPage.has(nextPage)) {
+      if (!cursorByPage.get(nextPage)) return "";
+      continue;
+    }
+    const previousCursor = previousPage === 1 ? "" : cursorByPage.get(previousPage) ?? "";
+    const response = await fetchEvents({
+      cursor: previousCursor,
+      limit: pageSize,
+      app: query.app || undefined,
+      instance: query.instance || undefined,
+      level: query.levels,
+      keyword: query.keyword || undefined,
+      traceId: query.traceId || undefined,
+      startTs: query.range?.[0],
+      endTs: query.range?.[1],
+    });
+    const nextCursor = response.cursor ?? "";
+    cursorByPage.set(nextPage, nextCursor);
+    if (!nextCursor) return "";
+  }
+  return cursorByPage.get(targetPage) ?? "";
+}
+
 const loader: ReTableLoader = async ({ page, pageSize }) => {
   const query = submitted.value;
+  const cursor = await cursorForPage(page, pageSize, query);
   const resp = await fetchEvents({
-    cursor: cursorByPage.get(page) ?? "",
+    cursor,
     limit: pageSize,
     app: query.app || undefined,
     instance: query.instance || undefined,
@@ -113,8 +146,9 @@ const instanceOptions = computed<string[]>(() => {
 
 /** 草稿应用变化收窄实例选项：失效实例过滤复位 */
 watch(
-  () => searchModel.value.app,
+  () => [searchModel.value.app, appsLoaded.value] as const,
   () => {
+    if (!appsLoaded.value) return;
     const draftInstance = String(searchModel.value.instance ?? "");
     if (draftInstance && !instanceOptions.value.includes(draftInstance)) {
       searchModel.value = { ...searchModel.value, instance: "" };
@@ -302,6 +336,8 @@ onMounted(async () => {
     apps.value = (await fetchApps()) ?? [];
   } catch {
     // 错误提示由 http 层统一弹出
+  } finally {
+    appsLoaded.value = true;
   }
 });
 </script>

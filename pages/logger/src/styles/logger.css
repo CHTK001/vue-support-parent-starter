@@ -417,8 +417,19 @@ body.logger-standalone {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+.apps-summary > * {
+  flex: 0 0 auto;
+}
+
+.apps-summary > span,
+.refresh-label {
+  white-space: nowrap;
 }
 
 .apps-summary .is-error {
@@ -456,6 +467,8 @@ body.logger-standalone {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .refresh-label {

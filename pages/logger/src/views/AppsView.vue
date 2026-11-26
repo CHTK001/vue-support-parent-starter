@@ -38,10 +38,16 @@ const filteredRows = computed<LoggerAppInfo[]>(() => {
   return rows.value.filter((row) => `${row.app ?? ""}\n${row.instance ?? ""}`.toLowerCase().includes(kw));
 });
 
-const errorTotal = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.errorCount) || 0), 0));
+/** /apps may contain both app summaries (no instance) and per-instance rows. */
+const instanceRows = computed(() => rows.value.filter((row) => Boolean(row.instance)));
+const summaryRows = computed(() => rows.value.filter((row) => !row.instance));
+const errorTotal = computed(() => {
+  const source = summaryRows.value.length > 0 ? summaryRows.value : instanceRows.value;
+  return source.reduce((sum, row) => sum + (Number(row.errorCount) || 0), 0);
+});
 
 /** 在线实例数（未达离线阈值） */
-const onlineCount = computed(() => rows.value.filter((row) => !isOffline(row)).length);
+const onlineCount = computed(() => instanceRows.value.filter((row) => !isOffline(row)).length);
 
 /** 排序：默认保持后端顺序；支持按错误数 / 日志数 / 最近上报降序（本地数据模式，无需后端参数） */
 type SortKey = "default" | "errorCount" | "eventCount" | "lastSeen";
@@ -132,7 +138,7 @@ onBeforeUnmount(() => {
   <div class="apps-view logger-scope">
     <div class="logger-card apps-toolbar">
       <div class="apps-summary">
-        <span>实例 {{ rows.length }}</span>
+        <span>实例 {{ instanceRows.length }}</span>
         <span>在线 {{ onlineCount }}</span>
         <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
         <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
