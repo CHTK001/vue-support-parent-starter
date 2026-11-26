@@ -517,6 +517,7 @@ import {
   Close,
   Document,
   FolderOpened,
+  Grid,
   MagicStick,
   Notebook,
   Plus,

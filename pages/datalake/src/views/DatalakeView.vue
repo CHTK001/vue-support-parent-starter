@@ -1324,7 +1324,7 @@ onMounted(() => {
               <el-button size="small" :icon="Plus" @click="addFormSink">添加 Sink</el-button>
             </div>
             <div v-if="formSinkIncomplete" class="dl-field-warn">
-              还有 Sink 行未选择类型；保存时未选类型的行会被忽略，请为每一行选择 Sink 类型后再保存。
+              还有 Sink 行未选择类型；请先选择类型或移除该行，再保存。
             </div>
             <div class="dl-field-help">
               <span class="dl-dsl-ok">按顺序投递到各目标；已有 Sink 参数完整保留。更多参数可切换 JSON 编辑。</span>

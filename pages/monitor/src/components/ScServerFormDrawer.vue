@@ -246,6 +246,11 @@ function groupItems(items: FilterTypeMeta[]) {
   return items.filter(i => `${i.type} ${i.desc}`.toLowerCase().includes(kw));
 }
 
+/** 当前搜索命中的可用插件数，用于保持空态与列表互斥 */
+const visibleFilterCount = computed(() =>
+  filterGroups.value.reduce((count, group) => count + groupItems(group.items).length, 0),
+);
+
 /** 已选插件数量统计 */
 const selectedCount = computed(() => form.value.filters.length);
 
@@ -705,7 +710,14 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
           <div class="picker-col picker-left">
             <div class="picker-head">
               <span>可用插件</span>
-              <ReInput v-model="pickerKeyword" placeholder="搜索" clearable prefix-icon="Search" style="width: 130px" />
+              <ReInput
+                v-model="pickerKeyword"
+                class="picker-search"
+                aria-label="搜索可用插件"
+                placeholder="搜索插件"
+                clearable
+                prefix-icon="Search"
+              />
             </div>
             <div class="picker-body">
               <div v-for="group in filterGroups" :key="group.key" class="picker-group">
@@ -715,31 +727,29 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
                     v-for="item in groupItems(group.items)"
                     :key="item.type"
                     class="picker-item"
-                    role="button"
-                    tabindex="0"
-                    @click="addFilter(item)"
-                    @keydown.enter.prevent="addFilter(item)"
-                    @keydown.space.prevent="addFilter(item)"
                   >
-                    <div class="pi-main">
-                      <span class="pi-type">{{ item.type }}</span>
-                      <span class="pi-desc">{{ item.desc }}</span>
-                      <!-- 自定义实现：必须由用户填真实 FQCN，否则后端拿到的是一句说明文字 -->
-                      <div v-if="isCustomPickerItem(item)" class="pi-custom" @click.stop @keydown.stop>
-                        <ReInput
-                          v-model="customFilterType"
-                          placeholder="com.example.MyServerFilter"
-                          clearable
-                          style="width: 100%"
-                        />
+                    <button type="button" class="pi-trigger" @click="addFilter(item)">
+                      <div class="pi-main">
+                        <span class="pi-type">{{ item.type }}</span>
+                        <span class="pi-desc">{{ item.desc }}</span>
                       </div>
+                      <ReTag :type="item.spi ? 'success' : 'primary'">{{ item.spi ? 'SPI' : '预设' }}</ReTag>
+                      <Plus class="pi-add" aria-hidden="true" />
+                    </button>
+                    <!-- 自定义实现：必须由用户填真实 FQCN，否则后端拿到的是一句说明文字 -->
+                    <div v-if="isCustomPickerItem(item)" class="pi-custom">
+                      <ReInput
+                        v-model="customFilterType"
+                        aria-label="ServerFilter 全限定类名"
+                        placeholder="com.example.MyServerFilter"
+                        clearable
+                      />
                     </div>
-                    <ReTag :type="item.spi ? 'success' : 'primary'">{{ item.spi ? 'SPI' : '预设' }}</ReTag>
-                    <Plus class="pi-add" />
                   </div>
                 </template>
               </div>
               <div v-if="!filterTypes.length" class="picker-empty">未获取到插件元数据</div>
+              <div v-else-if="!visibleFilterCount" class="picker-empty">没有匹配的插件，试试其他关键词</div>
             </div>
           </div>
 
@@ -758,45 +768,43 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
                 :key="f.name"
                 class="selected-item"
                 :class="{ 'is-off': f.enabled === false }"
-                role="button"
-                tabindex="0"
-                @click="openFilterConfig(index)"
-                @keydown.enter.prevent="openFilterConfig(index)"
-                @keydown.space.prevent="openFilterConfig(index)"
               >
-                <div class="si-order">{{ index + 1 }}</div>
-                <div class="si-main">
-                  <div class="si-name">
-                    {{ f.name }}
-                    <ReTag v-if="f.type && f.type !== f.name" type="info">{{ f.type }}</ReTag>
+                <button type="button" class="si-open" @click="openFilterConfig(index)">
+                  <div class="si-order">{{ index + 1 }}</div>
+                  <div class="si-main">
+                    <div class="si-name">
+                      {{ f.name }}
+                      <ReTag v-if="f.type && f.type !== f.name" type="info">{{ f.type }}</ReTag>
+                    </div>
+                    <div class="si-meta">
+                      <span class="dim">order {{ f.order ?? 100 }}</span>
+                      <span class="dim">·</span>
+                      <span class="dim">{{ Object.keys(f.params || {}).length }} 个参数</span>
+                      <ReTag :type="f.enabled === false ? 'info' : 'success'">
+                        {{ f.enabled === false ? '已停用' : '已启用' }}
+                      </ReTag>
+                    </div>
                   </div>
-                  <div class="si-meta">
-                    <span class="dim">order {{ f.order ?? 100 }}</span>
-                    <span class="dim">·</span>
-                    <span class="dim">{{ Object.keys(f.params || {}).length }} 个参数</span>
-                    <ReTag :type="f.enabled === false ? 'info' : 'success'">
-                      {{ f.enabled === false ? '已停用' : '已启用' }}
-                    </ReTag>
-                  </div>
-                </div>
-                <!-- 整行可点进配置页，箭头是唯一的可点提示：原先只有 cursor:pointer 暗示 -->
-                <ArrowRight class="si-go" aria-hidden="true" />
-                <div class="si-ops" @click.stop>
+                  <ArrowRight class="si-go" aria-hidden="true" />
+                </button>
+                <div class="si-ops">
                   <ReSwitch
                     :model-value="f.enabled !== false"
+                    :aria-label="`${f.name} 启用`"
                     @change="(v: any) => { toggleDraft(index, !!v); toggleLive(index, !!v); }"
                   />
                   <span class="si-ops-line" aria-hidden="true" />
-                  <ReButton icon="Setting" layout="square" type="primary" tip="配置该插件" @click="openFilterConfig(index)" />
-                  <ReButton icon="Top" layout="square" tip="上移一位" :disabled="index === 0" @click="moveFilter(index, -1)" />
+                  <ReButton icon="Setting" layout="square" type="primary" tip="配置该插件" aria-label="配置该插件" @click="openFilterConfig(index)" />
+                  <ReButton icon="Top" layout="square" tip="上移一位" aria-label="上移一位" :disabled="index === 0" @click="moveFilter(index, -1)" />
                   <ReButton
                     icon="Bottom"
                     layout="square"
                     tip="下移一位"
+                    aria-label="下移一位"
                     :disabled="index === form.filters.length - 1"
                     @click="moveFilter(index, 1)"
                   />
-                  <ReButton icon="Delete" layout="square" type="danger" tip="从链上移除" @click="removeFilter(index)" />
+                  <ReButton icon="Delete" layout="square" type="danger" tip="从链上移除" aria-label="从链上移除" @click="removeFilter(index)" />
                 </div>
               </div>
             </div>
@@ -887,9 +895,10 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
 /* 左选右加 */
 .picker {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   min-height: 300px;
+  min-width: 0;
 }
 .picker-col {
   display: flex;
@@ -911,6 +920,9 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   background: var(--el-fill-color-lighter);
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
+.picker-search {
+  width: clamp(140px, 40%, 220px);
+}
 .picker-body {
   flex: 1;
   overflow-y: auto;
@@ -928,27 +940,32 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
 }
 .picker-item {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  flex-direction: column;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-md, 8px);
-  cursor: pointer;
-  outline: none;
   background: var(--el-bg-color);
-  transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-  &:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  }
+  overflow: hidden;
+}
+.pi-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--el-transition-duration-fast, 0.2s) ease;
   &:hover {
-    border-color: var(--el-color-primary);
-    background: color-mix(in srgb, var(--el-color-primary) 6%, var(--el-bg-color));
-    transform: translateX(3px);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--el-color-primary) 15%, transparent);
+    background: color-mix(in srgb, var(--el-color-primary) 5%, var(--el-bg-color));
+  }
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 }
 .pi-main {
@@ -969,6 +986,9 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pi-custom {
+  padding: 0 10px 8px;
 }
 .pi-add {
   width: 14px;
@@ -991,24 +1011,34 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-md, 8px);
   background: var(--el-bg-color);
-  cursor: pointer;
-  outline: none;
   transition:
     border-color 0.2s ease,
-    box-shadow 0.2s ease,
     background-color 0.2s ease;
   &:hover {
     border-color: var(--el-color-primary-light-5);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
     background: color-mix(in srgb, var(--el-color-primary) 4%, var(--el-bg-color));
   }
+}
+.si-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--el-radius-sm, 6px);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   &:focus-visible {
-    border-color: var(--el-color-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 }
 .selected-item.is-off {
-  opacity: 0.62;
+  background: var(--el-fill-color-lighter);
 }
 .si-order {
   width: 22px;
@@ -1080,28 +1110,40 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding-top: 10px;
-  position: relative;
-  /* 顶部科技感渐变光带 */
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg,
-      transparent 0%,
-      var(--el-color-primary-light-5) 30%,
-      var(--el-color-primary) 50%,
-      var(--el-color-primary-light-5) 70%,
-      transparent 100%);
-    opacity: 0.6;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  min-width: 0;
+}
+.filter-page-bar .dim {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .picker-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .picker-search {
+    width: 100%;
+  }
+  .selected-item {
+    flex-wrap: wrap;
+  }
+  .si-ops {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 
 /* 尊重系统「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
+  .pi-trigger,
   .picker-item,
   .selected-item {
     transition: none;

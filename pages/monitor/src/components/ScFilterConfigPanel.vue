@@ -96,7 +96,14 @@ function onApply() {
       <div class="fc-count">
         <span class="fc-count-num">{{ configuredCount }}</span>
         <span class="fc-count-of">/ {{ schema.length }} 项已调整</span>
-        <span class="fc-count-track" aria-hidden="true">
+        <span
+          class="fc-count-track"
+          role="progressbar"
+          aria-label="已调整参数比例"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="configuredPercent"
+        >
           <span class="fc-count-fill" :style="{ width: `${configuredPercent}%` }" />
         </span>
       </div>
@@ -128,6 +135,7 @@ function onApply() {
    --text-secondary --text-tertiary / --brand-500 / --warning-600），而那份 tokens.css
    只有 :root、没有暗色变体，暗色模式下这些值全部停留在亮色。上面已统一改走 EP 语义令牌。 */
 .filter-config {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -220,6 +228,7 @@ function onApply() {
   gap: 10px;
   flex-wrap: wrap;
   margin-left: auto;
+  min-width: 0;
 }
 .dim {
   font-size: 11px;
@@ -228,6 +237,20 @@ function onApply() {
 @media (prefers-reduced-motion: reduce) {
   .fc-count-fill {
     transition: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .fc-bar {
+    align-items: flex-start;
+  }
+  .fc-bar-ops {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+  .fc-bar-ops .dim {
+    flex: 1 1 12rem;
   }
 }
 </style>
