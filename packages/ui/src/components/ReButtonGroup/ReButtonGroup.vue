@@ -182,6 +182,18 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   box-shadow: var(--shadow-sm);
 }
 
+.re-button-group__option.is-active.is-ok {
+  color: var(--sev-p3-text);
+}
+
+.re-button-group__option.is-active.is-warn {
+  color: var(--sev-p2-text);
+}
+
+.re-button-group__option.is-active.is-bad {
+  color: var(--status-error-text);
+}
+
 .re-button-group__option:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);

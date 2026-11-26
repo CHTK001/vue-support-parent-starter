@@ -155,16 +155,13 @@
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
 
-          <div class="lib-view-toggle">
-            <button type="button" class="lib-view-btn" :class="{ 'is-active': viewMode === 'grid' }"
-              title="网格视图" @click="viewMode = 'grid'">
-              <el-icon><Grid /></el-icon>
-            </button>
-            <button type="button" class="lib-view-btn" :class="{ 'is-active': viewMode === 'list' }"
-              title="列表视图" @click="viewMode = 'list'">
-              <el-icon><Menu /></el-icon>
-            </button>
-          </div>
+          <ReButtonGroup
+            v-model="viewMode"
+            :options="viewModes"
+            ariaLabel="重识别库视图"
+            icon-only
+            density="compact"
+          />
         </div>
 
         <!-- 网格 -->
@@ -415,10 +412,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from '@repo/core'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
-  CircleCheck, Delete, Download, Edit, Files, Grid, Hide, Menu, Postcard, Refresh, Search, Select, Setting, Plus,
+  CircleCheck, Delete, Download, Edit, Files, Hide, Postcard, Refresh, Search, Select, Setting, Plus,
   Upload, UploadFilled, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
@@ -478,6 +476,10 @@ const loadError = ref(false)
 const busy = ref(false)
 /** 当前视图。 */
 const viewMode = ref<'grid' | 'list'>('grid')
+const viewModes = [
+  { value: 'grid', label: '网格视图', icon: 'Grid' },
+  { value: 'list', label: '列表视图', icon: 'Menu' },
+]
 /** 检索词（本页内存过滤：底库接口不分页）。 */
 const keyword = ref('')
 /** 勾选集合（按记录 ID）。 */

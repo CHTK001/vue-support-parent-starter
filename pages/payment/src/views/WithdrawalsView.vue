@@ -87,16 +87,18 @@ function resetFilters(): void {
 // ---------- 详情 ----------
 const detailVisible = ref(false);
 const detailLoading = ref(false);
+const detailError = ref("");
 const detail = ref<WalletWithdrawApproval | null>(null);
 
 async function openDetail(row: WalletWithdrawApproval): Promise<void> {
-  detail.value = row;
+  detail.value = null;
+  detailError.value = "";
   detailVisible.value = true;
   detailLoading.value = true;
   try {
     detail.value = await fetchWithdrawApproval(row.id);
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载提现申请详情失败");
+    detailError.value = error instanceof Error ? error.message : "加载提现申请详情失败";
   } finally {
     detailLoading.value = false;
   }
@@ -189,11 +191,11 @@ onMounted(() => {
       </div>
       <div class="pay-hero__aside"><span class="pay-hero__mark">WD</span><span>审核队列</span></div>
     </header>
-    <PaymentSummary scope="当前页审批队列 · 关键词与统计均基于当前页" :loading="loading" :items="[
+    <PaymentSummary scope="匹配申请为分页总数 · 审批计数基于整页，关键词仅过滤表格" :loading="loading" :items="[
       { label: '匹配申请', value: total, unit: '笔' },
-      { label: '待审批', value: pendingPageCount, unit: '笔', tone: 'brand' },
-      { label: '已通过', value: approvedPageCount, unit: '笔', tone: 'success' },
-      { label: '已拒绝', value: rejectedPageCount, unit: '笔' },
+      { label: '本页待审批', value: pendingPageCount, unit: '笔', tone: 'brand' },
+      { label: '本页已通过', value: approvedPageCount, unit: '笔', tone: 'success' },
+      { label: '本页已拒绝', value: rejectedPageCount, unit: '笔' },
     ]" />
     <div class="pay-filter">
       <nav class="pay-queue" aria-label="提现审批状态快捷筛选">
@@ -334,6 +336,7 @@ onMounted(() => {
     <!-- 提现单详情对话框 -->
     <el-drawer v-model="detailVisible" title="提现申请详情" size="720px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading" class="pay-detail">
+      <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
       <el-descriptions v-if="detail" :column="2" border size="small">
         <el-descriptions-item label="提现单号">{{ detail.withdrawNo ?? "-" }}</el-descriptions-item>
         <el-descriptions-item label="状态">
@@ -353,7 +356,7 @@ onMounted(() => {
         <el-descriptions-item label="更新时间">{{ fmtTime(detail.updatedAt) }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
       </el-descriptions>
-      <div v-else class="pay-empty">暂无详情</div>
+      <div v-else-if="!detailLoading && !detailError" class="pay-empty">暂无详情</div>
       </div>
     </el-drawer>
   </div>

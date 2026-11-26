@@ -19,7 +19,8 @@
     "@repo/config": "workspace:*",
     "@repo/pinia": "workspace:*",
     "@repo/theme": "workspace:*",
-    "@pages/datasource": "workspace:*"
+    "@pages/datasource": "workspace:*",
+    "@pages/datalake": "workspace:*"
   },
   "devDependencies": {
     "typescript": "catalog:"

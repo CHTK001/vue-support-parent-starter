@@ -7,6 +7,7 @@ import HostRecordWorkspace from '../HostRecordWorkspace.vue';
 import type { HostRecord } from '../HostRecordWorkspace.types';
 import ProfileProcessProperties from './ProfileProcessProperties.vue';
 import ProfileSectionShell from './ProfileSectionShell.vue';
+import ReButtonGroup from '@repo/ui/re-button-group';
 
 interface Props {
   rows: Record<string, any>[]; hostId?: number; keyword?: string; loading?: boolean; error?: string;
@@ -46,7 +47,10 @@ const startupGroups = computed(() => [
 const countState = (key: string) => props.rows.filter(r => state(r) === key).length;
 const cellCount = (start: string, status: string) => props.rows.filter(r => startupKey(r) === start && state(r) === status).length;
 const stoppedAuto = computed(() => cellCount('auto', 'stopped'));
-const filters = computed(() => [{ key: 'all', label: '全部服务', icon: 'Grid', count: props.rows.length }, ...states.value.map(s => ({ ...s, count: countState(s.key) }))]);
+const filters = computed(() => [
+  { value: 'all', label: '全部服务', icon: 'Grid', count: props.rows.length },
+  ...states.value.map(s => ({ value: s.key, label: s.label, icon: s.icon, count: countState(s.key), tone: s.key === 'running' ? 'ok' as const : undefined })),
+]);
 const filterText = computed(() => [startFilter.value === 'all' ? '' : startupGroups.value.find(s => s.key === startFilter.value)?.label, statusFilter.value === 'all' ? '' : states.value.find(s => s.key === statusFilter.value)?.label].filter(Boolean).join(' · ') || '全部服务');
 const filtered = computed(() => props.rows.filter(r => (statusFilter.value === 'all' || state(r) === statusFilter.value) && (startFilter.value === 'all' || startupKey(r) === startFilter.value)).slice().sort((a, b) => sortBy.value === 'pid' ? Number(b.pid || 0) - Number(a.pid || 0) : sortBy.value === 'state' ? state(a).localeCompare(state(b)) : String(a.displayName || a.name).localeCompare(String(b.displayName || b.name), 'zh-CN')));
 const records = computed<HostRecord[]>(() => filtered.value.map(r => ({ key: `${r.name || 'service'}-${props.rows.indexOf(r)}`, title: String(r.displayName || r.name || '未命名服务'), icon: 'SetUp', raw: r })));
@@ -100,7 +104,7 @@ onBeforeUnmount(invalidateProcess);
       </div>
     </template>
     <div class="service-workspace">
-      <div class="service-filters" role="group" aria-label="服务状态"><button v-for="filter in filters" :key="filter.key" type="button" :data-state="filter.key" :aria-pressed="statusFilter === filter.key" @click="statusFilter = filter.key"><ReIcon :name="filter.icon" :size="14" /><span>{{ filter.label }}</span><b>{{ filter.count }}</b></button><label class="service-start-filter"><ReIcon name="SwitchButton" :size="14" /><select v-model="startFilter" aria-label="筛选启动方式"><option value="all">全部启动方式</option><option v-for="group in startupGroups" :key="group.key" :value="group.key">{{ group.label }}</option></select></label><small>{{ filtered.length }} / {{ rows.length }} 个 · 当前页</small></div>
+       <div class="service-filters"><ReButtonGroup v-model="statusFilter" :options="filters" ariaLabel="服务状态" /><label class="service-start-filter"><ReIcon name="SwitchButton" :size="14" /><select v-model="startFilter" aria-label="筛选启动方式"><option value="all">全部启动方式</option><option v-for="group in startupGroups" :key="group.key" :value="group.key">{{ group.label }}</option></select></label><small>{{ filtered.length }} / {{ rows.length }} 个 · 当前页</small></div>
       <HostRecordWorkspace class="service-records" :records="records" label="服务清单" :empty-text="`没有符合「${filterText}」的服务，可重置筛选`" @pick="invalidateProcess">
         <template #list-tools><select v-model="sortBy" class="service-sort" aria-label="服务排序"><option value="name">名称排序</option><option value="state">状态排序</option><option value="pid">PID 从高到低</option></select></template>
         <template #rail-item="{ row, picked }"><span class="service-item" :class="[`is-${state(row)}`, { 'is-picked': picked }]"><span class="service-item__icon"><ReIcon :name="stateIcon(state(row))" :size="18" /></span><span class="service-item__text"><strong>{{ row.displayName || row.name }}</strong><small>{{ row.name }}</small><span class="service-item__meta"><span>{{ startupLabel(row) }}</span><code v-if="Number(row.pid) > 0">PID {{ row.pid }}</code></span></span><span class="service-item__status"><i></i>{{ stateLabel(row) }}</span></span></template>

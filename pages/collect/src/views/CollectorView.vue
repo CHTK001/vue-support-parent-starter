@@ -1,6 +1,6 @@
 <!-- 采集工作台：服务端分页清单与当前对象详情，复用已有流程、调度和排查能力。 -->
 <script setup lang="ts">
-import { computed, onActivated, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onActivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { getRouter, msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -18,6 +18,8 @@ import FlowPreviewDialog from "../components/FlowPreviewDialog.vue";
 import CollectorConfigDialog from "../components/CollectorConfigDialog.vue";
 import FlowVersionDrawer from "../components/FlowVersionDrawer.vue";
 import TaskStatsDrawer from "../components/TaskStatsDrawer.vue";
+import { getConfig } from "@repo/config";
+const DatalakeConsole = defineAsyncComponent(() => import("@pages/datalake/src/views/DatalakeView.vue"));
 import { copyFlow, deleteFlow, fetchCategoryOptions, getFlow, pageFlows, pageTasks, pageWorkbench, runFlow, setFlowStatus, workbenchUnavailable } from "../api/collectApi";
 import { costMs, statusTagType, statusText, triggerText } from "../constants/taskStatus";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
@@ -54,6 +56,12 @@ const configVisible = ref(false);
 const configPanel = ref("variable");
 const statsVisible = ref(false);
 const versionsVisible = ref(false);
+const datalakeVisible = ref(false);
+const compactActions = ref(window.matchMedia("(max-width: 600px)").matches);
+const actionMedia = window.matchMedia("(max-width: 600px)");
+function updateActionMedia(): void { compactActions.value = actionMedia.matches; }
+onMounted(() => actionMedia.addEventListener("change", updateActionMedia));
+onUnmounted(() => actionMedia.removeEventListener("change", updateActionMedia));
 
 useCollectView(async () => { categories.value = (await fetchCategoryOptions()) ?? []; });
 const SEARCH = computed<ReTableSearchConfig>(() => ({
@@ -68,13 +76,13 @@ const SEARCH = computed<ReTableSearchConfig>(() => ({
     ] }] : []),
   ],
 }));
-const columns: ReTableColumn[] = [
+const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectFlowName", label: "采集器", minWidth: 200, slot: "name" },
   { prop: "lastRun", label: "最近运行", minWidth: 160, slot: "lastRun" },
   { prop: "collectFlowCron", label: "自动调度", width: 155, slot: "schedule" },
   { prop: "collectFlowRecordCount", label: "累计产出", width: 110, align: "right", slot: "counts" },
-  { prop: "action", label: "操作", width: 200, fixed: "right", slot: "action" },
-];
+  { prop: "action", label: "操作", width: compactActions.value ? 56 : 200, fixed: "right", slot: "action" },
+]);
 const toolbarConfig: ReTableToolbarConfig = {
   position: "top",
   batchDelete: { enabled: true, tip: "批量删除", confirmMessage: "删除选中的采集器？运行记录与采集结果会保留。", handler: batchDeleteFlows },
@@ -168,7 +176,9 @@ async function batchDeleteFlows(items: Record<string, unknown>[]): Promise<void>
   reload();
 }
 function more(command: string, flow: CollectorRow): void {
-  if (command === "edit") openEdit(flow);
+  if (command === "design") openDesign(flow.collectFlowId);
+  else if (command === "run") void runNow(flow);
+  else if (command === "edit") openEdit(flow);
   else if (command === "preview") openPreview(flow);
   else if (command === "runs") gotoRuns(flow);
   else if (command === "records") gotoRecords(flow);
@@ -210,6 +220,7 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
         <template #toolbar>
           <span class="list-caption">共 {{ total }} 个采集器</span>
           <ReButton icon="Refresh" @click="reload">刷新</ReButton>
+          <ReButton icon="Connection" @click="datalakeVisible = true">数据中台</ReButton>
           <ElDropdown trigger="click" @command="(command: string) => openConfig(command)"><ReButton icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
             <ElDropdownItem command="global">全局配置总览</ElDropdownItem><ElDropdownItem command="settings">运行参数</ElDropdownItem>
             <ElDropdownItem command="variable" divided>全局变量</ElDropdownItem><ElDropdownItem command="function">函数库</ElDropdownItem><ElDropdownItem command="notice">执行通知</ElDropdownItem>
@@ -221,7 +232,8 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
         <template #lastRun="{ row }"><div class="run-cell"><ReTag v-if="row.running" type="primary" effect="plain">运行中</ReTag><ReTag v-else-if="latest(asFlow(row))" :type="statusTagType(latest(asFlow(row))!.status)" effect="plain">{{ statusText(latest(asFlow(row))!.status) }}</ReTag><span v-else class="muted">{{ idleText(asFlow(row)) }}</span><small>{{ latest(asFlow(row))?.beginTime || row.collectFlowLastExecTime || '—' }}</small><div v-if="row.recentTasks.length" class="run-trend" aria-label="最近五次运行"><span v-for="task in row.recentTasks" :key="task.id" :class="`trend-${task.status.toLowerCase()}`" :title="`${task.no} · ${statusText(task.status)}`" /></div></div></template>
         <template #schedule="{ row }"><div class="schedule-cell"><span>{{ row.collectFlowStatus === 1 ? '已启用' : '已停用' }}</span><ReCron v-if="row.collectFlowCron" :model-value="row.collectFlowCron" mode="text" /><small v-else>手动运行</small></div></template>
         <template #counts="{ row }"><div class="count-cell"><strong>{{ formatLarge(row.collectFlowRecordCount) }}</strong><small>{{ formatLarge(row.collectFlowExecCount) }} 次运行</small></div></template>
-        <template #action="{ row }"><div class="row-actions"><ReButton v-bind="COLLECT_ACTIONS.designFlow" text @click="openDesign(row.collectFlowId)">设计</ReButton><ReButton v-bind="COLLECT_ACTIONS.runFlow" text :loading="runningIds[row.collectFlowId]" @click="runNow(asFlow(row))">运行</ReButton><ElDropdown trigger="click" @command="(command: string) => more(command, asFlow(row))"><ReButton v-bind="COLLECT_ACTIONS.flowMore" aria-label="采集器更多操作" /><template #dropdown><ElDropdownMenu>
+        <template #action="{ row }"><div class="row-actions"><template v-if="!compactActions"><ReButton v-bind="COLLECT_ACTIONS.designFlow" text @click="openDesign(row.collectFlowId)">设计</ReButton><ReButton v-bind="COLLECT_ACTIONS.runFlow" text :loading="runningIds[row.collectFlowId]" @click="runNow(asFlow(row))">运行</ReButton></template><ElDropdown trigger="click" @command="(command: string) => more(command, asFlow(row))"><ReButton v-bind="COLLECT_ACTIONS.flowMore" aria-label="采集器更多操作" /><template #dropdown><ElDropdownMenu>
+          <template v-if="compactActions"><ElDropdownItem command="design">设计流程</ElDropdownItem><ElDropdownItem command="run" :disabled="runningIds[row.collectFlowId]">运行一次</ElDropdownItem></template>
           <ElDropdownItem command="edit">属性与调度</ElDropdownItem><ElDropdownItem command="preview">预览采集结果</ElDropdownItem><ElDropdownItem command="runs">运行记录</ElDropdownItem><ElDropdownItem command="records">数据结果</ElDropdownItem><ElDropdownItem command="schedule">{{ row.collectFlowStatus === 1 ? '停用自动调度' : '启用自动调度' }}</ElDropdownItem><ElDropdownItem command="copy" divided>复制采集器</ElDropdownItem><ElDropdownItem command="delete">删除采集器</ElDropdownItem>
         </ElDropdownMenu></template></ElDropdown></div></template>
       </ReTable>
@@ -252,6 +264,9 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
     <CollectorConfigDialog v-model="configVisible" :panel="configPanel" />
     <FlowVersionDrawer v-model="versionsVisible" :flow-id="selectedId" @rolledback="reload" />
     <TaskStatsDrawer v-model="statsVisible" :flow-id="selectedId" />
+    <ReDrawer v-model="datalakeVisible" title="数据中台 · 管线与投递" size="90%" footer-hidden close-only>
+      <DatalakeConsole v-if="datalakeVisible" embedded :api-base="getConfig().http?.baseUrl ?? ''" />
+    </ReDrawer>
   </div>
 </template>
 

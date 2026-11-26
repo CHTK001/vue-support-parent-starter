@@ -112,7 +112,9 @@ interface FlowNodeTypeDef {
 | `nodeTypes`        | `FlowNodeTypeDef[]` | `[]`          | 调色板节点类型，一般由后端 metas 驱动     |
 | `readonly`         | `boolean`           | `false`       | 只读（禁拖拽、禁连线、禁编辑），**运行中可切** |
 | `height` / `width` | `string \| number`  | `"100%"`      | 容器尺寸，数字按 px                      |
-| `showToolbar`      | `boolean`           | `true`        | 顶部工具条                               |
+| `showToolbar`      | `boolean`           | `true`        | 操作栏总开关；false 时优先于其他操作栏配置隐藏 |
+| `toolbarVisibility` | `"always" \| "hover" \| "hidden"` | 编辑 `always`，只读 `hover` | 常显 / 鼠标移入或键盘聚焦显示 / 完全隐藏 |
+| `toolbarPosition` | `"top" \| "bottom"` | 编辑 `top`，只读 `bottom` | 顶部 / 底部悬浮；悬停模式始终悬浮、不挤动画布 |
 | `showPalette`      | `boolean`           | `true`        | 左侧调色板                               |
 | `showProperties`   | `boolean`           | `true`        | 右侧属性停靠区，只读视图可关掉           |
 | `showMinimap`      | `boolean`           | `false`       | 缩略图初值；prop 后续变更也会跟随         |
@@ -126,6 +128,25 @@ interface FlowNodeTypeDef {
 | `menuItems`        | `FlowMenuItem[]`    | 内置四项      | 右键菜单项；`[]` 即关掉右键菜单          |
 | `nodeComponent`    | `Component \| null` | `null`        | 自定义节点体组件，替代内置卡片            |
 | `traceOnSelect`    | `boolean`           | `false`       | 选中节点/连线时自动高亮上下游链路（上游蓝、下游青、其余压暗） |
+
+### 预览操作栏
+
+default 主题按 `readonly`、koi 主题按 `editable` 自动选择默认形态：编辑时沿用顶部常显，
+只读预览改为底部悬浮，鼠标移入组件或键盘焦点进入后显示。只读时不显示撤销 / 重做。
+触屏等无悬停能力的设备始终显示悬停模式操作栏；减少动态效果偏好下禁用显隐动画。
+`showToolbar=false` 或 `toolbarVisibility="hidden"` 会卸载整个操作栏（含 `#toolbar` 插槽）。
+这些 prop 可运行时切换，不会重建图数据或撤销历史。底部悬浮条横向溢出可滚动。
+
+```vue
+<!-- 只读预览：缺省即底部悬停显示 -->
+<ReFlowGraph :data="data" readonly :show-palette="false" :show-properties="false" />
+<!-- 显式恢复顶部常显，兼容依赖原来位置的调用方 -->
+<ReFlowGraph :data="data" readonly toolbar-visibility="always" toolbar-position="top" />
+<!-- 完全隐藏；koi 与 default 主题均支持 -->
+<ReFlowGraph :data="data" :show-toolbar="false" />
+```
+
+`FlowToolbarVisibility` / `FlowToolbarPosition` 从 `@repo/ui/re-flow-graph` 导出。
 
 ### 交互开关的边界
 

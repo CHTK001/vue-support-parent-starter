@@ -570,8 +570,8 @@ export class FlowGraphEngine {
             visible: true,
             type: "dot",
             args: [
-              { color: "#e9edf2", thickness: 1 },
-              { color: "#f3f6fa", thickness: 1, factor: 4 },
+              { color: getComputedStyle(options.container).getPropertyValue("--border-default").trim(), thickness: 1 },
+              { color: getComputedStyle(options.container).getPropertyValue("--border-subtle").trim(), thickness: 1, factor: 4 },
             ],
           },
       // factor 1.1 / 缩放区间取自官方 DAG 示例；modifiers 放宽到 meta 以兼容 mac
@@ -585,7 +585,7 @@ export class FlowGraphEngine {
       // 拖拽画面：直接左键拖空白区即为平移，不再要求按空格（默认 leftMouseDown）
       panning: { enabled: options.panning !== false },
       connecting: {
-        router: { name: "orth", args: { padding: 28 } },
+        router: { name: "manhattan", args: { padding: 12, step: 10 } },
         connector: { name: "rounded", args: { radius: 8 } },
         anchor: "center",
         connectionPoint: "boundary",
@@ -653,16 +653,16 @@ export class FlowGraphEngine {
       highlighting: {
         magnetAvailable: {
           name: "stroke",
-          args: { padding: 4, attrs: { strokeWidth: 1.5, stroke: "#4f7cff" } },
+          args: { padding: 4, attrs: { strokeWidth: 1.5, stroke: "var(--brand-500)" } },
         },
         // 磁吸命中态：官方 DAG 用青色 + 4px 描边并补 fill，未命中时锚点会"实心塌陷"
         magnetAdsorbed: {
           name: "stroke",
-          args: { padding: 4, attrs: { fill: "#ffffff", strokeWidth: 4, stroke: "#31d0c6" } },
+          args: { padding: 4, attrs: { fill: "var(--bg-container)", strokeWidth: 4, stroke: "var(--status-success)" } },
         },
         nodeAvailable: {
           name: "stroke",
-          args: { padding: 4, attrs: { strokeWidth: 1.5, stroke: "#4f7cff" } },
+          args: { padding: 4, attrs: { strokeWidth: 1.5, stroke: "var(--brand-500)" } },
         },
       },
       interacting: readonly
@@ -1293,6 +1293,9 @@ export class FlowGraphEngine {
       if (Object.keys(body).length) {
         node.setAttrs({ body } as never);
       }
+      if (patch.label != null) {
+        node.setAttrs({ label: { text: patch.label } });
+      }
     } else if (patch.stateText != null) {
       // 卡片型节点：有状态文本时加高一行，否则收回默认高度（重播信息不能被 36px 裁掉）
       const target = patch.stateText ? NODE_HEIGHT + 18 : NODE_HEIGHT;
@@ -1329,7 +1332,7 @@ export class FlowGraphEngine {
     // attrs 与 data 必须一次同步改完：虚实语义住在 attrs 里，flowTransfer 住在 data 里，
     // 分开写会出现「线已经是虚的但 data 还记着传递变量」，下次读回来就被覆盖成实线
     edge.setAttrs(flowEdgeAttrs(kind, transfer));
-    edge.setLabels(patch.label ? [{ position: 0.5, attrs: { label: { text: patch.label } } }] : []);
+    edge.setLabels(patch.label ? [{ position: 0.5, attrs: { label: { text: patch.label, style: { fontSize: "11px" }, fill: "var(--text-secondary)" }, body: { fill: "var(--bg-container)", stroke: "var(--border-subtle)" } } }] : []);
     edge.setData({
       flowKind: kind,
       flowTransfer: transfer,
@@ -1828,8 +1831,8 @@ export class FlowGraphEngine {
    * 末尾节点直接溢出画布右边界。「适应画布」只能缩放看全，不能让布局变整齐，
    * 所以这里补一次真正的重排。</p>
    *
-   * <p><b>算法</b>：以「入度为 0 的节点」为第 0 层做 BFS，按连线方向分层；
-   * 同层节点按各自当前 x 排序（保留用户手工调整的相对顺序），层内垂直居中、
+   * <p><b>算法</b>：拓扑排序按最长路径分层，汇合节点排在所有前驱之后；
+   * 同层节点以原有 x 为初序，经交替重心排序减少交叉，并围绕首层居中、
    * 跨层留 {@link TIDY_GAP_X} / {@link TIDY_GAP_Y} 的净间距。有环时兜底把
    * 没能分层的节点顺次追加到最后一层，不会漏排。</p>
    *
@@ -1925,7 +1928,7 @@ export class FlowGraphEngine {
     });
     this.graph.getEdges().forEach((edge) => {
       // X6 的 getSource() 返回 { cell, port }；cell 缺失说明这条边已经脱钩，跳过
-      const source = edge.getSource() as { cell?: string } | undefined;
+      const source = edge.getSource() as { cell?: string; port?: string } | undefined;
       const target = edge.getTarget() as { cell?: string } | undefined;
       if (!source?.cell || !target?.cell) return;
       const from = String(source.cell);
@@ -1936,7 +1939,7 @@ export class FlowGraphEngine {
       const ports = pickFlowPorts(
         { x: src.x, y: src.y },
         { x: dst.x, y: dst.y },
-        undefined,
+        isDiamondType(src.type, this.diamondTypes) ? source.port : undefined,
         undefined,
         {
           fromType: src.type,

@@ -40,119 +40,110 @@
       </template>
     </ReSearch>
 
-    <!-- 数据卡：检索结果，操作列 square 按钮常显（版本目录 / 下载最新） -->
-    <el-card shadow="never" class="up-data-card">
-      <div class="up-table-wrap">
-        <ReTable
-          :data="resultRows"
-          :columns="resultColumns"
-          :loading="searching"
-          :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="未命中。可换关键字或平台；检索源由内置包源 SPI 提供（npm / Maven / PyPI / NuGet / winget 等）。"
-          :layout-table="{ fill: true }"
-          table-id="update-search"
-        >
-          <template #col-name="{ row }">
-            <span class="up-name">{{ asEntry(row).name }}</span>
-            <div v-if="asEntry(row).description" class="up-meta">{{ asEntry(row).description }}</div>
-          </template>
-          <template #col-provider="{ row }">
-            <span>{{ providerOf(asEntry(row)) }}</span>
-          </template>
-          <template #col-platform="{ row }">
-            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
-              {{ platformText(asEntry(row).platform) }}
-            </el-tag>
-          </template>
-          <template #col-category="{ row }">
-            <el-tag class="up-src-tag" :type="asEntry(row).category === 'library' ? 'warning' : 'primary'" effect="plain" size="small">
-              {{ categoryText(asEntry(row).category) }}
-            </el-tag>
-          </template>
-          <template #col-tags="{ row }">
-            <el-tag class="up-src-tag" :type="asEntry(row).vendor === 'third-party' ? 'warning' : 'success'" effect="plain" size="small">
-              {{ vendorText(asEntry(row).vendor) }}
-            </el-tag>
-            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
-              {{ regionText(asEntry(row).region) }}
-            </el-tag>
-          </template>
-          <template #col-status="{ row }">
-            <span class="up-st">
-              <i class="up-dot" :class="statusDot(asEntry(row).status)" />
-              {{ statusText(asEntry(row).status) }}
+    <!-- 方案 03：左侧检索对象，右侧常驻档案、版本选择与下载操作。 -->
+    <div class="up-split-layout up-search-layout">
+      <section class="up-object-list" aria-label="检索结果">
+        <div class="up-object-list__head">
+          <span>检索结果</span>
+          <span>{{ results.length }}</span>
+        </div>
+        <div v-if="searching && !results.length" class="up-inline-empty">正在检索包源…</div>
+        <div v-else-if="!results.length" class="up-inline-empty">
+          {{ searchMsg || "输入软件名称并搜索；结果来自当前配置的包源。" }}
+        </div>
+        <div v-else class="up-object-list__items">
+          <button
+            v-for="entry in results"
+            :key="entry.name + ':' + (entry.sourceId || entry.source || '')"
+            type="button"
+            class="up-object-item"
+            :class="{ 'is-active': selectedEntry === entry }"
+            :aria-pressed="selectedEntry === entry"
+            @click="selectEntry(entry)"
+          >
+            <span class="up-logo-fallback">{{ entry.name.charAt(0).toUpperCase() || "?" }}</span>
+            <span class="up-object-item__body">
+              <span class="up-object-item__title">{{ entry.name }}</span>
+              <span class="up-object-item__meta">{{ providerOf(entry) }} · {{ platformText(entry.platform) }}</span>
+              <span class="up-object-item__meta">{{ entry.localVersion || "未安装" }} → {{ entry.latestVersion || "版本待查询" }}</span>
             </span>
-          </template>
-          <template #col-ops="{ row }">
-            <div class="up-ops">
-              <ReButton
-                layout="square"
-                icon="View"
-                type="default"
-                tip="版本目录"
-                @click="showVersions(asEntry(row).name, asEntry(row).sourceId || asEntry(row).source)"
-              />
-              <ReButton
-                layout="square"
-                icon="Download"
-                type="primary"
-                tip="下载到软件目录"
-                :loading="isDownloading(asEntry(row).name)"
-                @click="downloadLatest(asEntry(row))"
-              />
-            </div>
-          </template>
-        </ReTable>
-      </div>
-    </el-card>
+            <el-tag size="small" effect="plain" :type="entry.vendor === 'third-party' ? 'warning' : 'success'">
+              {{ vendorText(entry.vendor) }}
+            </el-tag>
+          </button>
+        </div>
+      </section>
 
-    <!-- 版本目录弹窗：列出全部可选版本（新→旧），选择后下载 / 演练 -->
-    <el-dialog v-model="verVisible" :title="'版本目录：' + currentSoftware" width="760px" top="6vh">
-      <div class="up-sub">版本由该结果的包源提供（npm / Maven / PyPI / NuGet / winget），按「新 → 旧」列出</div>
-      <div class="up-toolbar">
-        <el-input
-          v-model="wantedVersion"
-          class="up-q"
-          placeholder="目标版本号（留空=所选/最新，可带通配符）"
-          clearable
-        />
-        <el-button type="primary" :loading="downloading" @click="downloadPicked(false)">下载所选版本</el-button>
-        <el-button :disabled="downloading" @click="downloadPicked(true)">演练（不下载）</el-button>
-      </div>
-      <ReTable
-        :data="versionRows"
-        :columns="versionColumns"
-        :loading="verLoading"
-        :settings="{ border: true, highlightCurrentRow: true }"
-        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-        empty-text="未取到版本列表"
-        :max-height="380"
-        table-id="update-versions"
-        @row-click="onVerRowClick"
-      >
-        <template #col-version="{ row }">
-          <span class="up-name">{{ asVersion(row).version }}</span>
-          <el-tag v-if="asVersion(row).prerelease" class="up-src-tag" type="warning" size="small">预发布</el-tag>
+      <el-card shadow="never" class="up-data-card up-detail-card">
+        <template v-if="selectedEntry">
+          <div class="up-detail-head">
+            <div class="up-name-cell">
+              <span class="up-logo-fallback">{{ selectedEntry.name.charAt(0).toUpperCase() || "?" }}</span>
+              <h2 class="up-detail-title">{{ selectedEntry.name }}</h2>
+            </div>
+            <el-tag effect="plain" type="info">{{ selectedEntry.sourceId || selectedEntry.source || "包源" }}</el-tag>
+          </div>
+          <p class="up-detail-subtitle">{{ selectedEntry.description || providerOf(selectedEntry) }}</p>
+          <div class="up-detail-metrics">
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">本地版本</span>
+              <span class="up-detail-metric__value">{{ selectedEntry.localVersion || "未安装" }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">最新版本</span>
+              <span class="up-detail-metric__value up-brand-value">{{ selectedEntry.latestVersion || "未提供" }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">平台 / 分类</span>
+              <span class="up-detail-metric__value">{{ platformText(selectedEntry.platform) }} · {{ categoryText(selectedEntry.category) }}</span>
+            </div>
+            <div class="up-detail-metric">
+              <span class="up-detail-metric__label">来源 / 区域</span>
+              <span class="up-detail-metric__value">{{ vendorText(selectedEntry.vendor) }} · {{ regionText(selectedEntry.region) }}</span>
+            </div>
+          </div>
+          <div class="up-version-toolbar">
+            <el-input v-model="wantedVersion" placeholder="目标版本（留空使用所选版本，可带通配符）" clearable />
+            <el-button type="primary" :loading="downloading" :disabled="!versions.length" @click="downloadPicked(false)">下载所选版本</el-button>
+            <el-button :disabled="downloading || !versions.length" @click="downloadPicked(true)">演练（不下载）</el-button>
+            <el-button :loading="isDownloading(selectedEntry.name)" @click="downloadLatest(selectedEntry)">下载最新版</el-button>
+          </div>
+          <div class="up-version-summary">
+            <span>{{ verMsg || (verLoading ? "正在读取版本目录…" : "版本目录") }}</span>
+            <span v-if="providerName">来源 {{ providerName }}</span>
+          </div>
+          <div class="up-version-list">
+            <button
+              v-for="version in versions"
+              :key="version.version"
+              type="button"
+              class="up-version-item"
+              :class="{ 'is-active': selectedVersion === version.version }"
+              :aria-pressed="selectedVersion === version.version"
+              @click="onVerRowClick(version)"
+            >
+              <span class="up-version-item__name">{{ version.version }}</span>
+              <el-tag v-if="version.prerelease" size="small" type="warning" effect="plain">预发布</el-tag>
+              <span class="up-version-item__meta">{{ fmtDate(version.publishedAt) || "发布时间未提供" }}</span>
+              <span class="up-version-item__meta">{{ version.source || providerName || "包源" }}</span>
+            </button>
+            <div v-if="!verLoading && !versions.length" class="up-inline-empty">
+              {{ verMsg || "该结果暂无可用版本目录。" }}
+            </div>
+          </div>
         </template>
-      </ReTable>
-      <div class="up-toolbar" style="margin-top: 10px">
-        <span class="up-msg" :class="verCls">{{ verMsg }}</span>
-      </div>
-      <template #footer>
-        <el-button @click="verVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+        <div v-else class="up-inline-empty">选择左侧检索结果查看软件档案与版本目录。</div>
+      </el-card>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 搜索 / 下载 / 版本页（方案 A：统计条 + ReSearch 工具栏 + 全宽结果表）
+ * 搜索 / 下载 / 版本页（方案 03：检索对象列表 + 常驻版本档案）
  *
- * 对应旧静态页 tab-search：按名称检索（通配符）、版本目录弹窗（点击行选版本 →
- * 下载 / 演练）、单软件直接下载最新。检索走 GET /api/search，版本走 GET /api/versions，
- * 下载统一走 POST /api/download（dryRun=true 为演练）。
+ * 按名称检索（通配符），常驻显示真实版本目录；提交下载走异步任务，演练仍调用
+ * POST /api/download（dryRun=true）。检索与版本目录分别使用 GET /api/search 和 GET /api/versions。
  *
  * 指标全部由真实检索结果聚合（命中 / 有新版本 / 已最新 / 本地已有），不编造字段。
  */
@@ -171,16 +162,14 @@ import {
   type SourceInfo,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
-import { statusDot, statusText, fmtDate } from "@/utils/tags";
+import { fmtDate } from "@/utils/tags";
 import { startDownloadJob, isDownloading } from "@/utils/downloads";
-import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
-import ReButton from "@repo/ui/re-button";
 
 const router = useRouter();
 
 const results = ref<SearchEntry[]>([]);
+const selectedEntry = ref<SearchEntry | null>(null);
 const searching = ref(false);
 const searchMsg = ref("");
 const searchCls = computed(() => (searchMsg.value.includes("失败") ? "err" : searchMsg.value ? "ok" : ""));
@@ -282,115 +271,43 @@ async function loadSources() {
 async function restoreLastSearch() {
   const kw = String(searchModel.value.keyword || "").trim();
   if (kw) return; // 用户已经开始输入，不覆盖
+  const requestId = ++searchRequest;
   try {
     const last = await getLastSearch();
+    if (requestId !== searchRequest || String(searchModel.value.keyword || "").trim()) return;
     const entries = last?.entries || [];
     if (!entries.length) return;
     results.value = entries;
+    selectedEntry.value = entries[0] || null;
     searchModel.value.keyword = last.pattern || "";
     searchModel.value.platform = last.platform || "";
     searchModel.value.category = last.category || "";
     lastSearchAt.value = last.at ? fmtDate(last.at) : "";
     searchMsg.value = "已恢复上次检索「" + (last.pattern || "") + "」" + (lastSearchAt.value ? "（" + lastSearchAt.value + "）" : "");
+    if (selectedEntry.value) {
+      await showVersions(selectedEntry.value.name, selectedEntry.value.sourceId || selectedEntry.value.source);
+    }
   } catch {
     /* 没有检索数据库或读取失败：保持空态 */
   }
 }
 
-const verVisible = ref(false);
 const verLoading = ref(false);
 const downloading = ref(false);
 const currentSoftware = ref("");
-/** 当前版本弹窗对应的包源（空 = 本地提供商配置） */
+/** 当前选中结果对应的包源（空 = 本地提供商配置） */
 const currentSource = ref("");
 const versions = ref<VersionInfo[]>([]);
-const versionTotal = ref<number | null>(null);
 const providerName = ref("");
 const selectedVersion = ref("");
 const wantedVersion = ref("");
 const verMsg = ref("");
-const verCls = computed(() => (verMsg.value.includes("失败") ? "err" : verMsg.value ? "ok" : ""));
 
-// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
-
-const resultRows = computed(() => results.value as unknown as Record<string, unknown>[]);
-
-const resultColumns = computed<ReTableColumn[]>(() => [
-  { prop: "name", label: "软件 / 包名", minWidth: 180, showOverflowTooltip: true },
-  {
-    prop: "provider",
-    label: "提供商",
-    minWidth: 170,
-    showOverflowTooltip: true,
-    formatter: (row) => providerOf(asEntry(row)),
-  },
-  {
-    prop: "platform",
-    label: "平台",
-    width: 110,
-    formatter: (row) => platformText(asEntry(row).platform),
-  },
-  {
-    prop: "category",
-    label: "分类",
-    width: 96,
-    formatter: (row) => categoryText(asEntry(row).category),
-  },
-  { prop: "tags", label: "标签", width: 150 },
-  {
-    prop: "localVersion",
-    label: "本地版本",
-    width: 120,
-    formatter: (row) => asEntry(row).localVersion || "-",
-  },
-  {
-    prop: "latestVersion",
-    label: "版本",
-    width: 120,
-    formatter: (row) => asEntry(row).latestVersion || "-",
-  },
-  { prop: "status", label: "状态", width: 160 },
-  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
-]);
-
-const versionRows = computed(() => versions.value as unknown as Record<string, unknown>[]);
-
-const versionColumns = computed<ReTableColumn[]>(() => [
-  { prop: "version", label: "版本", minWidth: 150 },
-  {
-    prop: "publishedAt",
-    label: "发布时间",
-    width: 120,
-    formatter: (row) => fmtDate(asVersion(row).publishedAt),
-  },
-  {
-    prop: "source",
-    label: "来源",
-    width: 130,
-    showOverflowTooltip: true,
-    formatter: (row) => asVersion(row).source || "-",
-  },
-  {
-    prop: "downloadUrl",
-    label: "下载直链",
-    minWidth: 260,
-    showOverflowTooltip: true,
-    className: "up-mono",
-    formatter: (row) => asVersion(row).downloadUrl || "-",
-  },
-]);
-
-function asEntry(row: unknown): SearchEntry {
-  return row as SearchEntry;
-}
-
-function asVersion(row: unknown): VersionInfo {
-  return row as VersionInfo;
-}
+let versionRequest = 0;
+let searchRequest = 0;
 
 /** 版本目录单选：点击行即选中该版本（默认选中第一行=最新，见 showVersions） */
-function onVerRowClick(row: unknown) {
-  const v = row as VersionInfo;
+function onVerRowClick(v: VersionInfo) {
   if (v?.version) selectedVersion.value = v.version;
 }
 
@@ -402,10 +319,21 @@ const intlCount = computed(() => results.value.filter((r) => r.region !== "cn").
 
 /** 清空检索结果与关键字（仅本地视图；检索数据库由后端「新检索先清空再写入」维护） */
 function clearResults() {
+  searchRequest++;
+  versionRequest++;
+  searching.value = false;
+  verLoading.value = false;
   searchModel.value.keyword = "";
   searchModel.value.platform = "";
   searchModel.value.category = "";
   results.value = [];
+  selectedEntry.value = null;
+  versions.value = [];
+  providerName.value = "";
+  verMsg.value = "";
+  currentSoftware.value = "";
+  selectedVersion.value = "";
+  wantedVersion.value = "";
   searchMsg.value = "";
   lastSearchAt.value = "";
 }
@@ -413,12 +341,17 @@ function clearResults() {
 /**
  * 按名称检索（ReSearch @search 触发；关键字为空时不发请求）。
  *
- * 不写「检索中…」文案：ReTable 自带 loading 动画；检索结果由后端写入检索数据库，
+ * 检索结果由后端写入检索数据库，
  * 下次打开页面经 /api/search/last 回放。
  */
 async function doSearch() {
   const p = String(searchModel.value.keyword || "").trim();
-  if (!p) return;
+  const requestId = ++searchRequest;
+  versionRequest++;
+  if (!p) {
+    searching.value = false;
+    return;
+  }
   searching.value = true;
   searchMsg.value = "";
   try {
@@ -426,31 +359,48 @@ async function doSearch() {
       platform: String(searchModel.value.platform || "") || undefined,
       category: String(searchModel.value.category || "") || undefined,
     });
+    if (requestId !== searchRequest) return;
     results.value = list || [];
+    selectedEntry.value = results.value[0] || null;
     searchMsg.value = "命中 " + results.value.length + " 项";
+    if (selectedEntry.value) {
+      await showVersions(selectedEntry.value.name, selectedEntry.value.sourceId || selectedEntry.value.source);
+    } else {
+      versionRequest++;
+      versions.value = [];
+      selectedVersion.value = "";
+      providerName.value = "";
+      verMsg.value = "";
+    }
   } catch (e) {
+    if (requestId !== searchRequest) return;
     searchMsg.value = "检索失败: " + errMsg(e);
   } finally {
-    searching.value = false;
+    if (requestId === searchRequest) searching.value = false;
   }
 }
 
-/** 打开版本目录弹窗（source 非空时按包源 SPI 取版本） */
+/** 选择检索结果并在常驻档案区读取真实版本目录。 */
+function selectEntry(entry: SearchEntry) {
+  if (selectedEntry.value === entry) return;
+  selectedEntry.value = entry;
+  void showVersions(entry.name, entry.sourceId || entry.source);
+}
+
 async function showVersions(name: string, source?: string) {
+  const requestId = ++versionRequest;
   currentSoftware.value = name;
   currentSource.value = source && source !== "registry" ? source : "";
   wantedVersion.value = "";
   selectedVersion.value = "";
   versions.value = [];
-  versionTotal.value = null;
   providerName.value = "";
   verMsg.value = "";
-  verVisible.value = true;
   verLoading.value = true;
   try {
     const c = await getVersions(name, 100, currentSource.value || undefined);
+    if (requestId !== versionRequest) return;
     versions.value = c.versions || [];
-    versionTotal.value = c.total ?? null;
     providerName.value = c.providerName || "";
     // 默认选中第一行（最新版本），与旧页 radio[0].checked 一致（高亮由用户点击行承接）
     if (versions.value.length) {
@@ -459,9 +409,10 @@ async function showVersions(name: string, source?: string) {
     verMsg.value =
       "共 " + (c.total ?? versions.value.length) + " 个版本" + (providerName.value ? "（来源 " + providerName.value + "）" : "");
   } catch (e) {
+    if (requestId !== versionRequest) return;
     verMsg.value = "版本查询失败: " + errMsg(e);
   } finally {
-    verLoading.value = false;
+    if (requestId === versionRequest) verLoading.value = false;
   }
 }
 
@@ -476,7 +427,6 @@ async function downloadPicked(dryRun: boolean) {
     try {
       const j = await startDownloadJob(name, version, { source: currentSource.value || undefined });
       verMsg.value = j ? "已提交下载任务 " + j.id + "：" + j.title : name + " 已在下载中";
-      verVisible.value = false;
       router.push("/jobs");
     } catch (e) {
       verMsg.value = "失败: " + errMsg(e);

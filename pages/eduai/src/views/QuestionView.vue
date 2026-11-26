@@ -115,26 +115,13 @@
           :tabs="SORT_TABS"
           @tab-change="onSortTabChange"
         />
-        <div class="view-toggle" role="group" aria-label="视图切换">
-          <button
-            type="button"
-            class="view-toggle__btn"
-            :class="{ 'is-active': viewMode === 'list' }"
-            title="列表视图"
-            @click="viewMode = 'list'"
-          >
-            <el-icon><Menu /></el-icon>
-          </button>
-          <button
-            type="button"
-            class="view-toggle__btn"
-            :class="{ 'is-active': viewMode === 'card' }"
-            title="卡片视图"
-            @click="viewMode = 'card'"
-          >
-            <el-icon><Grid /></el-icon>
-          </button>
-        </div>
+        <ReButtonGroup
+          v-model="viewMode"
+          :options="viewModes"
+          ariaLabel="视图切换"
+          icon-only
+          density="compact"
+        />
       </div>
 
       <div v-loading="loading" class="table-wrap">
@@ -713,9 +700,7 @@ import {
   Delete,
   Document,
   EditPen,
-  Grid,
   MagicStick,
-  Menu,
   Plus,
   RefreshLeft,
   Search,
@@ -730,6 +715,7 @@ import type { EduGrade, EduSubject, KnowledgePoint, Question, QuestionGradeDimen
 import ReRichText from "@repo/ui/re-rich-text";
 import ReTab from "@repo/ui/re-tab";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReTable from "@repo/ui/components/ReTable/ReTable.vue";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import {isAdmin, message} from "@repo/core";
@@ -825,6 +811,10 @@ const stemSummary = (row: Question) => renderMathSummary(row.questionStem, 80) |
 // ========== 筛选草稿 + 分页 ==========
 
 const viewMode = ref<"list" | "card">("list");
+const viewModes = [
+  { value: "list", label: "列表视图", icon: "Menu" },
+  { value: "card", label: "卡片视图", icon: "Grid" },
+];
 const loading = ref(false);
 const rows = ref<Question[]>([]);
 const total = ref(0);

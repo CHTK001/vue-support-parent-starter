@@ -15,6 +15,7 @@ import { useGlobalStore } from "@repo/pinia";
 import { attachRouterLoader } from "@repo/ui/re-loader";
 import "./styles/common.css";
 import updateRoutes from "./router";
+import { restoreDownloadJobs } from "./utils/downloads";
 
 const app = await createContextApp({
   appName: "vue-support-update-starter",
@@ -43,3 +44,6 @@ updateGlobalStore.setGlobalState("isTabsShown", updateLayout?.tabsShown ?? false
 
 // 把 ReLoader 挂到路由上：切页时收掉路由级加载遮罩（全局单例，不收会盖住新页面）
 attachRouterLoader(app.context.router);
+
+// 页面重载后从真实任务参数恢复下载状态；读取失败不阻塞应用挂载。
+void restoreDownloadJobs().catch(() => {});

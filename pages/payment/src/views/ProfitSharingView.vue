@@ -364,9 +364,9 @@ onMounted(() => {
     </header>
     <PaymentSummary v-if="activeTab === 'orders'" scope="当前分账查询 · 金额与状态计数仅统计本页" :loading="orderLoading" :items="[
       { label: '匹配分账单', value: orderTotal, unit: '单' },
-      { label: '本页分账金额', value: sumDecimalStrings(orderRows.map(row => row.sharingAmount)), unit: '元', tone: 'brand' },
-      { label: '本页已成功', value: orderRows.filter(row => row.status === 'SUCCESS').length, unit: '单', tone: 'success' },
-      { label: '本页失败', value: orderRows.filter(row => row.status === 'FAILED').length, unit: '单', tone: 'danger' },
+      { label: '本页分账金额', value: sumDecimalStrings(orderRows.map((row: ProfitSharingOrderVO) => row.sharingAmount)), unit: '元', tone: 'brand' },
+      { label: '本页已成功', value: orderRows.filter((row: ProfitSharingOrderVO) => row.status === 'SUCCEEDED').length, unit: '单', tone: 'success' },
+      { label: '本页失败', value: orderRows.filter((row: ProfitSharingOrderVO) => row.status === 'FAILED').length, unit: '单', tone: 'danger' },
     ]" />
     <div class="pay-card">
       <el-tabs v-model="activeTab" @tab-change="onTabChange">

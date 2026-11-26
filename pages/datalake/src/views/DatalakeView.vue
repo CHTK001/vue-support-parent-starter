@@ -54,15 +54,11 @@ import { CopyDocument, Delete, Download, Edit, Plus, Refresh, Search, Upload, Vi
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTime from "@repo/ui/re-time";
+import { readPipelineSinks, writePipelineSinks } from "../utils/pipelineForm";
+import type { PipelineSinkForm } from "../utils/pipelineForm";
 import {
   DatalakeError,
-  deletePipeline,
-  getPipeline,
-  getStats,
-  listPipelines,
-  listSinks,
-  listSubscribers,
-  savePipeline,
+  createDatalakeApi,
 } from "../api/datalakeApi";
 import type {
   DatalakePipeline,
@@ -73,6 +69,8 @@ import type {
 } from "../types/datalake";
 
 defineOptions({ name: "DatalakeConsole" });
+const props = withDefaults(defineProps<{ apiBase?: string; embedded?: boolean }>(), { apiBase: "", embedded: false });
+const { deletePipeline, getPipeline, getStats, listPipelines, listSinks, listSubscribers, savePipeline } = createDatalakeApi(props.apiBase);
 
 /** 整页加载态 */
 const loading = ref(false);
@@ -102,7 +100,7 @@ const editorSaving = ref(false);
 /** 编辑器模式：form=结构化表单（编辑 Sink 投递链）/ json=完整 DSL 文本 */
 const editorMode = ref<"form" | "json">("form");
 /** 表单模式下的 Sink 投递链（仅编辑 stages.default.sink，其余 DSL 字段保持原样） */
-const formSinks = ref<Array<{ type: string }>>([]);
+const formSinks = ref<PipelineSinkForm[]>([]);
 /** 进入表单模式时解析出的 DSL 基座（保留 filter/parser 等字段）；DSL 无法解析时为 null */
 const formBase = ref<Record<string, unknown> | null>(null);
 /** 当前选中的模板 key（仅新建时可选，用于高亮） */
@@ -266,10 +264,11 @@ async function loadAll(options?: { quiet?: boolean }): Promise<void> {
     listSubscribers(),
     listSinks(),
   ]);
+  // 只有核心管线端点明确 404 才表示不可用；权限/网络失败保留原始错误。
   const results = [pipelinesResult, statsResult, subscribersResult, sinksResult];
   const failure = results.find((item) => item.status === "rejected") as PromiseRejectedResult | undefined;
   const failureReason = failure?.reason;
-  if (failureReason instanceof DatalakeError && failureReason.status === 404) {
+  if (pipelinesResult.status === "rejected" && pipelinesResult.reason instanceof DatalakeError && pipelinesResult.reason.status === 404) {
     notEnabled.value = true;
     if (!quiet) {
       loading.value = false;
@@ -416,14 +415,7 @@ function syncFormFromDsl(): void {
     formSinks.value = [];
     return;
   }
-  let list: Array<{ type: string }> = [];
-  const sinkList = (formBase.value as unknown as DslShape)?.stages?.default?.sink;
-  if (Array.isArray(sinkList)) {
-    list = sinkList.map((item) => ({
-      type: item && typeof item === "object" && typeof item.type === "string" ? item.type : "",
-    }));
-  }
-  formSinks.value = list;
+  formSinks.value = readPipelineSinks(formBase.value);
 }
 
 /** 由表单状态重建 DSL：仅替换 stages.default.sink，其余字段保留基座原样；基座不可解析时保持原文 */
@@ -431,21 +423,7 @@ function buildDslFromForm(): string {
   if (formBase.value === null) {
     return editorDsl.value;
   }
-  const base: Record<string, unknown> = { ...formBase.value };
-  const rawStages = base.stages;
-  const stages: Record<string, unknown> =
-    rawStages && typeof rawStages === "object" && !Array.isArray(rawStages)
-      ? { ...(rawStages as Record<string, unknown>) }
-      : {};
-  const rawDefault = stages.default;
-  const dflt: Record<string, unknown> =
-    rawDefault && typeof rawDefault === "object" && !Array.isArray(rawDefault)
-      ? { ...(rawDefault as Record<string, unknown>) }
-      : {};
-  dflt.sink = formSinks.value.filter((s) => s.type).map((s) => ({ type: s.type }));
-  stages.default = dflt;
-  base.stages = stages;
-  return JSON.stringify(base, null, 2);
+  return writePipelineSinks(formBase.value, formSinks.value);
 }
 
 /** 模式切换：进表单时从 DSL 解析 Sink 链；回 JSON 时把表单状态落回 DSL 文本 */
@@ -458,7 +436,7 @@ watch(editorMode, (mode) => {
 
 /** 表单添加一个 Sink 行（类型待选） */
 function addFormSink(): void {
-  formSinks.value.push({ type: "" });
+  formSinks.value.push({ type: "", config: {} });
   editorDsl.value = buildDslFromForm();
 }
 
@@ -471,6 +449,14 @@ function removeFormSink(index: number): void {
 /** 表单里 Sink 类型变化（v-model 直接改行对象，这里负责把状态落回 DSL 文本） */
 function onFormSinkChange(): void {
   editorDsl.value = buildDslFromForm();
+}
+
+function moveFormSink(index: number, delta: number): void {
+  const next = index + delta;
+  if (next < 0 || next >= formSinks.value.length) return;
+  const [item] = formSinks.value.splice(index, 1);
+  formSinks.value.splice(next, 0, item);
+  onFormSinkChange();
 }
 
 /** 应用模板（仅新建）：以模板骨架重置 DSL；表单模式下同步刷新 Sink 链 */
@@ -944,7 +930,7 @@ onMounted(() => {
     </el-empty>
   </div>
 
-  <div v-else class="dl-page">
+  <div v-else class="dl-page" :class="{ 'dl-page--embedded': embedded }">
     <header class="dl-head">
       <div class="dl-head-text">
         <div class="dl-eyebrow">DATALAKE CONSOLE · /v2/datalake</div>
@@ -1327,6 +1313,9 @@ onMounted(() => {
                 <el-select v-model="s.type" class="dl-sink-select" placeholder="选择 Sink 类型" @change="onFormSinkChange">
                   <el-option v-for="opt in sinks" :key="opt.type" :label="opt.type" :value="opt.type" />
                 </el-select>
+                <el-input v-if="s.type === 'jdbc'" v-model="s.config.table" placeholder="目标表（使用已绑定数据源）" aria-label="JDBC 目标表" @input="onFormSinkChange" />
+                <el-button link :disabled="idx === 0" @click="moveFormSink(idx, -1)">上移</el-button>
+                <el-button link :disabled="idx === formSinks.length - 1" @click="moveFormSink(idx, 1)">下移</el-button>
                 <el-button link type="danger" :icon="Delete" @click="removeFormSink(idx)">移除</el-button>
               </div>
               <div v-if="!formSinks.length" class="dl-dim">暂无 Sink，点击下方按钮添加投递目标。</div>
@@ -1338,7 +1327,7 @@ onMounted(() => {
               还有 Sink 行未选择类型；保存时未选类型的行会被忽略，请为每一行选择 Sink 类型后再保存。
             </div>
             <div class="dl-field-help">
-              <span class="dl-dsl-ok">表单模式仅编辑 stages.default.sink；filter / parser 等其余字段保持原样。</span>
+              <span class="dl-dsl-ok">按顺序投递到各目标；已有 Sink 参数完整保留。更多参数可切换 JSON 编辑。</span>
             </div>
           </template>
         </div>
@@ -1388,6 +1377,7 @@ onMounted(() => {
 .dl-page {
   padding: 16px 20px 28px;
 }
+.dl-page--embedded { padding: 0; }
 
 .dl-page--empty {
   min-height: 60vh;
@@ -2041,6 +2031,7 @@ onMounted(() => {
 
 .dl-sink-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

@@ -85,6 +85,7 @@ const REPO_ALIAS: Record<string, string> = {
   // 数据湖控制台（@pages/datalake）：main.ts 深导入 src/routes（路由常量）。
   // exports 子路径 dev 不参与 node 解析，深路径必须先于裸名前缀显式登记。
   "@pages/datalake/src/routes": "pages/datalake/src/routes",
+  "@pages/datalake/src/views": "pages/datalake/src/views",
   "@pages/datalake": "pages/datalake/src",
   "@repo/env": "packages/env/src",
   "@repo/images": "packages/images/src",

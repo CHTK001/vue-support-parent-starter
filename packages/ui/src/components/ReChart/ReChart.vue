@@ -223,6 +223,8 @@ import type {
   ReChartEmit,
   ViewPane,
   ReChartTopologyData,
+  TopologyLayout,
+  TopologyMotionOptions,
   ReChartContextData,
   ReChartAtlasData,
   ReChartOrbitData,
@@ -236,7 +238,8 @@ const topologySlots = computed(() => ['header', 'footer', 'empty', 'column-title
 /** 公共类型同时驱动运行时 props，避免入口文档与实现产生两套契约。 */
 const props = withDefaults(defineProps<ReChartProps & {
   /** 显式声明运行时入口，按需加载时也能响应动画配置更新。 */
-  topologyMotion?: { enabled?: boolean; duration?: number };
+  topologyMotion?: TopologyMotionOptions;
+  topologyLayout?: TopologyLayout;
 }>(), {
   type: "line" as ReChartType,
   engine: "echarts" as ReChartEngine,

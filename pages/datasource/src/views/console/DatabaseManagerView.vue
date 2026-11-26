@@ -2349,11 +2349,12 @@
  * @since 4.0.0
  */
 import { message } from "@repo/core";
-import { http, formatBytes as formatBytesBase } from "@repo/utils";
+import { http } from "@repo/utils";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，--dense 为 12px/10px 内距档）
 import "@repo/ui/surface";
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from "vue";
 import { ElCheckbox, ElCheckboxGroup } from "element-plus";
+import { CopyDocument } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -2423,7 +2424,6 @@ import {
   type DbErTable,
   type DbErRelation,
   compareDbStructure,
-  type DbStructureDiffItem,
   fetchDbAiStatus,
   requestDbText2Sql,
   type DbAiStatus,
@@ -2474,7 +2474,6 @@ import {
   SYNC_EXTRA_KINDS,
   GROUP_ACTION_ORDER,
   GROUP_TYPE_ORDER,
-  SQL_KEYWORDS,
   DOC_FORMAT_LABELS,
   DOC_TEMPLATE_LABELS,
   TAB_SNAPSHOT_MAX_AGE_MS,
@@ -2482,7 +2481,7 @@ import {
   COL_WIDTH_MAX,
   COPY_AUTO_CLOSE_MS,
 } from "../../constants/dbmConstants";
-import { columnTypeOptions, COLUMN_TYPE_ALIAS } from "../../constants/dbmColumnType";
+import { columnTypeOptions } from "../../constants/dbmColumnType";
 import { copyStepDefs } from "../../constants/dbmCopy";
 import {
   GRID_MENU_TABLE,
@@ -2508,7 +2507,7 @@ import {
   dsLabel,
 } from "../../utils/dbmLabels";
 import { normalizeColumnType } from "../../utils/dbmColumnType";
-import { sqlLiteral, sqlWhereEq, sqlHtmlEscape, sqlHighlight } from "../../utils/dbmSql";
+import { sqlLiteral, sqlWhereEq, sqlHighlight } from "../../utils/dbmSql";
 import { describeResult, describeBatch } from "../../utils/dbmResult";
 import { downloadText, promptValue, readGridAreaText, isTextEditingTarget, isDbmLoadingTarget } from "../../utils/dbmDom";
 import { copyStepStateLabel } from "../../utils/dbmCopy";
@@ -2696,10 +2695,6 @@ function objectErrorOf(db: string, category: DbObjectCategory): string {
   return objectErrors[db]?.[category] ?? "";
 }
 
-/** 分类节点的树 key */
-function objectNodeKey(db: string, category: DbObjectCategory): string {
-  return `obj:${db}:${category}`;
-}
 
 /** 分类节点是否展开（用 dbm-tree 的箭头判断，避免与表节点状态混在一起） */
 function objectNodeExpanded(db: string, category: DbObjectCategory): boolean {
@@ -2771,10 +2766,6 @@ async function openObjectDefinition(category: DbObjectCategory, name: string, db
   }
 }
 
-/** 类别中文名 */
-function categoryLabel(category: DbObjectCategory): string {
-  return DB_OBJECT_CATEGORIES.find(c => c.value === category)?.label ?? category;
-}
 
 /**
  * 对象页签的标题。
@@ -2965,14 +2956,6 @@ function treeObjectsOf(db: string, category: DbObjectCategory): DbObjectInfo[] {
   return list.filter(o => treeHit(o.name, o.definer));
 }
 
-/**
- * 表节点 key
- * @param db 库名
- * @param table 表名
- */
-function tableNodeKey(db: string, table: string): string {
-  return db + "." + table;
-}
 
 /**
  * 展开/收起表节点并懒加载字段
@@ -3059,19 +3042,6 @@ function refreshTableRowCount(db: string, table: string): void {
 const activeTable = ref<string>("");
 
 // 标签页
-interface Tab {
-  id: string;
-  /** object = 存储过程/函数/触发器/事件的定义页 */
-  type: "table" | "design" | "query" | "object" | "er" | "users";
-  title: string;
-  tableName?: string;
-  database?: string;
-  sql?: string;
-  /** object 页签：对象类别 */
-  objectCategory?: DbObjectCategory;
-  /** object 页签：对象名 */
-  objectName?: string;
-}
 const tabs = ref<Tab[]>([]);
 const activeTab = ref<string>("");
 const activeTabObj = computed(() => tabs.value.find(t => t.id === activeTab.value));
@@ -3184,16 +3154,6 @@ const remarkEditor = reactive({
   saving: false,
 });
 
-/**
- * 备注编辑器的定位键。
- *
- * @param db         库名
- * @param tableName  表名
- * @param columnName 列名
- */
-function remarkKey(db: string, tableName: string, columnName: string): string {
-  return `${db}.${tableName}.${columnName}`;
-}
 
 /**
  * 打开列备注编辑器。
@@ -3688,18 +3648,6 @@ function headerFitLinesFor(col: string): string[] {
   return lines;
 }
 
-/**
- * 表头文案。
- *
- * <p>v2 起表头**恒显示字段名**：注释与类型不再抢占字段名的位置，
- * 而是各自作为下面的补充行（见模板里的 {@code dbm-header-sub}）。
- * 这里保留函数是为了让「显示名」只有一个来源（列宽弹窗 / 列设置 / 导出都用它）。</p>
- *
- * @param col 列名
- */
-function headerLabel(col: string): string {
-  return col;
-}
 
 /**
  * 当前打开的是不是视图。
@@ -3714,34 +3662,7 @@ const activeIsView = computed(() => {
   return (getTablesForDb(db).find(t => t.name === tab.tableName)?.type || "TABLE").toUpperCase() === "VIEW";
 });
 
-/** 网格右键菜单（Navicat 风格：行操作 + 复制为 SQL + 表操作，替代操作列；icon 传组件） */
-const GRID_MENU_TABLE = [
-  { key: "edit", label: "编辑该行", icon: EditPen },
-  { key: "duplicate", label: "复制该行（插入副本）", icon: CopyDocument },
-  { key: "copy-insert", label: "复制为 INSERT 语句", icon: CopyDocument },
-  { key: "copy-update", label: "复制为 UPDATE 语句", icon: CopyDocument },
-  { key: "copy-json", label: "复制该行 JSON", icon: CopyDocument },
-  { key: "delete", label: "删除该行", icon: Delete, divided: true },
-  { key: "refresh", label: "刷新", icon: RefreshRight, divided: true },
-  { key: "truncate", label: "清空表", icon: Delete, divided: true },
-  { key: "drop", label: "删除表", icon: Delete },
-];
 
-/** 视图只读性实测（MariaDB，jdbc_acc，2026-10-12）：简单视图可 UPDATE/DELETE/INSERT，
- *  SELECT/SHOW CREATE/DESCRIBE 一律正常；真正会失败的是 TRUNCATE、DROP TABLE，
- *  以及跨库复制表里的那几条 CREATE TABLE 候选。所以这里只收起那几项，
- *  不把编辑/删除该行这类对简单视图能用的功能一起砍掉。 */
-const GRID_MENU_VIEW = [
-  { key: "edit", label: "编辑该行", icon: EditPen },
-  { key: "duplicate", label: "复制该行（插入副本）", icon: CopyDocument },
-  { key: "copy-insert", label: "复制为 INSERT 语句", icon: CopyDocument },
-  { key: "copy-update", label: "复制为 UPDATE 语句", icon: CopyDocument },
-  { key: "copy-select", label: "复制为 SELECT 语句", icon: CopyDocument },
-  { key: "copy-json", label: "复制该行 JSON", icon: CopyDocument },
-  { key: "delete", label: "删除该行", icon: Delete, divided: true },
-  { key: "refresh", label: "刷新", icon: RefreshRight, divided: true },
-  { key: "drop", label: "删除视图", icon: Delete },
-];
 
 const gridMenuItems = computed<ReTableContextMenuItem[]>(() => {
   const base = activeIsView.value ? GRID_MENU_VIEW : GRID_MENU_TABLE;
@@ -3913,19 +3834,6 @@ const createDatabase = async () => {
 };
 
 // ==================== 添加用户 ====================
-/** 可授予的全局权限选项 */
-const USER_GRANTS = [
-  "ALL PRIVILEGES",
-  "SELECT",
-  "INSERT",
-  "UPDATE",
-  "DELETE",
-  "CREATE",
-  "DROP",
-  "ALTER",
-  "INDEX",
-  "REFERENCES",
-] as const;
 
 const createUserVisible = ref(false);
 const creatingUser = ref(false);
@@ -4154,38 +4062,10 @@ function openExportDialog(tableName?: string, database?: string): void {
   exportVisible.value = true;
 }
 
-/** 把后端返回的内容落盘为文件 */
-function downloadText(filename: string, content: string, mime: string): void {
-  // CSV 带 BOM，Excel 打开中文才不乱码
-  const needsBom = mime.includes("csv");
-  const blob = new Blob([needsBom ? "\ufeff" : "", content], { type: `${mime};charset=utf-8;` });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
 
-/** 导出格式 → MIME 与是否结构化（结构化格式的 scope 强制为结构） */
-const EXPORT_MIME: Record<string, string> = {
-  csv: "text/csv",
-  tsv: "text/tab-separated-values",
-  json: "application/json",
-  xml: "application/xml",
-  sql: "application/sql",
-};
 
 // ==================== 行编辑 ====================
-/** 值 → SQL 字面量：NULL 必须还原为 NULL 关键字，包成 'null' 会把字符串写进库 */
-const sqlLiteral = (v: unknown): string => {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  return `'${String(v).replace(/'/g, "''")}'`;
-};
 
-/** 等值条件：NULL 只能用 IS NULL 比较，= 'null' 恒不成立 */
-const sqlWhereEq = (key: string, v: unknown): string =>
-  v === null || v === undefined ? `${key} IS NULL` : `${key} = ${sqlLiteral(v)}`;
 
 const rowDialogVisible = ref(false);
 const rowDialogMode = ref<'edit' | 'add'>('add');
@@ -4301,21 +4181,8 @@ const tableLoading = ref(false);
  * 2026-10-02 验收复现。</p>
  */
 const tableDataReqSeq = ref(0);
-/** 本地表格列定义（ReTable 的列结构） */
-type Column = { prop: string; label: string; width?: number; minWidth?: number; showOverflowTooltip?: boolean; slot?: string; fixed?: boolean | "left" | "right"; sortable?: boolean | "custom"; formatter?: (row: any) => string; headerSlot?: string; headerFitLines?: () => string[] };
 
 // ---------- E2 列显示 / 固定列 / 排序标志 ----------
-/**
- * 每张表的列偏好（隐藏哪些、固定哪些）。
- *
- * <p>按 `库.表` 存，**不是**全局一份 —— 宽表和大宽表的可见列集完全不同，
- * 用全局一份会导致在 A 表隐藏的列到 B 表也消失，用户完全无法预期。</p>
- */
-const COLUMN_PREF_KEY = "dbm-column-pref";
-interface ColumnPref {
-  hidden?: string[];
-  pinned?: string[];
-}
 const columnPrefs = ref<Record<string, ColumnPref>>({});
 
 /** 读列偏好；存储被写坏时降级为空对象而不是抛错（偏好丢了不该打不开表） */
@@ -4338,14 +4205,6 @@ function columnPrefKey(): string {
   return `${tab.database || activeDatabase.value}.${tab.tableName}`;
 }
 
-/**
- * 宽表阈值：可见列超过该数量时，启用「全空列自动折叠」默认视图。
- *
- * <p>列数是拖拽列宽松手重排的线性因子（每一轮重建 ≈ 可见列 × 渲染行数），
- * 而全空列不承载任何信息：默认折叠既不改信息量，又能直接减少逐列重建的节点数。
- * 用户在「列显示设置」里显式保存过偏好后，一律以用户选择为准，不再自动折叠。</p>
- */
-const WIDE_TABLE_AUTO_HIDE_MIN = 16;
 
 /**
  * 每张表的全空列判定只做一次。
@@ -4479,14 +4338,6 @@ function resetColumnViewSettings(): void {
   columnViewDialogVisible.value = false;
 }
 
-/**
- * 固定列上限。
- *
- * <p>vxe 的每个固定列容器都是一整套表头 + 逐行单元格的复制渲染：
- * 固定列越多，松手列宽重排时要重建的节点越多（实测固定容器与主容器同量级）。
- * 这里只对用户主动固定的列做上限保护，勾选列（选择列）仍固定在最左。</p>
- */
-const MAX_FIXED_COLUMNS = 2;
 
 const tableColumns = computed<Column[]>(() => {
   const hidden = hiddenColumns.value;
@@ -4567,90 +4418,12 @@ const cellTitles = computed(() => {
 });
 
 // ==================== 表设计（可编辑网格，Navicat 风格） ====================
-/**
- * 「列属性」弹窗的入参形状。
- *
- * <p>刻意用结构化窄类型而不是让 {@link DesignRow} `extends DbColumnInfo` ——
- * 两者对 `size` 的声明不一致（网格用 `number | null` 表示「无长度」，
- * 接口用 `number`），`extends` 会直接报 TS2430。
- * 这里只列弹窗真正要读的字段，于是 `DbColumnInfo`（接口层返回）与
- * `DesignRow`（网格行）都能满足同一个签名。</p>
- */
-interface ColumnAttrSource {
-  name: string;
-  type?: string;
-  default?: string;
-  remark?: string;
-  nullable?: boolean;
-  baseType?: string;
-  unsigned?: boolean;
-  zerofill?: boolean;
-  autoIncrement?: boolean;
-  charset?: string;
-  collation?: string;
-  enumValues?: string[];
-  scale?: number | null;
-}
 
-/**
- * 设计行：包含原始值快照用于脏检测。
- *
- * <p>字段与共享列网格模型 {@link DesignColumnRow} **同名同义**（primaryKey / size / scale
- * / enumText …），因此行对象可以直接喂给 `DesignColumnGrid`，不需要再映射一层 ——
- * 这也是「改一处两处同时生效」的前提。额外字段（originalName / origin / 无符号 / 字符集
- * 等）只服务于本视图的脏检测与列属性弹窗，网格不展示但会原样带回去。</p>
- */
-interface DesignRow extends DesignColumnRow {
-  originalName: string;
-  default?: string;
-  remark?: string;
-  baseType?: string;
-  unsigned?: boolean;
-  zerofill?: boolean;
-  charset?: string;
-  collation?: string;
-  /** 枚举取值（列属性弹窗回填用；网格里展示的是 {@link DesignColumnRow.enumText} 文本） */
-  enumValues?: string[];
-  origin: { name: string; type: string; size: number | null; nullable: boolean; defaultValue: string; comment: string };
-}
 
 const designRows = ref<DesignRow[]>([]);
 const designLoading = ref(false);
 
-/** 方言类型名 → 编辑用规范类型（H2 返回 CHARACTER VARYING 等） */
-const COLUMN_TYPE_ALIAS: Record<string, string> = {
-  "CHARACTER VARYING": "VARCHAR",
-  CHARACTER: "VARCHAR",
-  INTEGER: "INT",
-  NUMERIC: "DECIMAL",
-  TIMESTAMP: "DATETIME",
-  DATE: "DATETIME",
-  TIME: "DATETIME",
-  BOOL: "BOOLEAN",
-  BIT: "BOOLEAN",
-  REAL: "FLOAT",
-  "DOUBLE PRECISION": "DOUBLE",
-  CLOB: "TEXT",
-  BINARY: "BLOB",
-  VARBINARY: "BLOB",
-};
 
-/**
- * 归一化方言类型名到设计网格下拉项
- * @param type 元数据类型名
- */
-function normalizeColumnType(type?: string | null): string {
-  let raw = String(type ?? "").toUpperCase().trim();
-  // ClickHouse 的可空列在元数据里是 Nullable(Int32) 这种包装：
-  // 不剥掉的话整串不在下拉项里，会被兜底成 VARCHAR，用户看到的是错类型。
-  // 可空性本身由行上的 nullable 字段表达，不靠类型名。
-  const wrapped = /^NULLABLE\((.+)\)$/.exec(raw);
-  if (wrapped) {
-    raw = wrapped[1].trim();
-  }
-  const mapped = COLUMN_TYPE_ALIAS[raw] ?? raw;
-  return columnTypeOptions.includes(mapped) ? mapped : "VARCHAR";
-}
 
 /** 列结构（供索引弹窗 / 建表语句兜底） */
 const designColumns = computed<DbColumnInfo[]>(() =>
@@ -4762,13 +4535,6 @@ function isDesignDirty(row: DesignColumnRow): boolean {
 /** 共享列网格的行 key 自增（行对象要能直接喂给 DesignColumnGrid） */
 let designRowSeq = 0;
 
-/**
- * 表结构网格高度：设计视图是整块区域，交给 ReTable 的 maxHeight 走内滚。
- *
- * <p>网格是共享的 DesignColumnGrid（内部 ReTable），自身不撑满高度；
- * 这里给一个足够大的上限，让行多时在表体内滚动而不是把工具栏顶出视口。</p>
- */
-const designGridHeight = "calc(100vh - 320px)";
 
 /**
  * 拖拽排序（共享网格回调）：重排 designRows 后落库列顺序。
@@ -4857,21 +4623,10 @@ async function saveDesignAll(): Promise<void> {
 const designSubTab = ref<"columns" | "indexes" | "foreignKeys" | "versions">("columns");
 const indexes = ref<DbIndexInfo[]>([]);
 const indexLoading = ref(false);
-const indexColumnDefs = [
-  { prop: "indexName", label: "索引名", minWidth: 160 },
-  { prop: "columnName", label: "列名", minWidth: 120 },
-  { prop: "nonUnique", label: "非唯一", width: 90, formatter: (r: any) => (r.nonUnique ? "是" : "否") },
-  { prop: "indexType", label: "类型", width: 80 },
-  { prop: "seqInIndex", label: "序号", width: 80 },
-  { prop: "__actions", label: "操作", width: 90, slot: "actions", fixed: "right" as const },
-];
 
 // 外键页签（可增删）
 const foreignKeys = ref<DbForeignKeyInfo[]>([]);
 const fkLoading = ref(false);
-const FOREIGN_KEY_RULE: Record<number, string> = {
-  0: "CASCADE", 1: "RESTRICT", 2: "SET NULL", 3: "NO ACTION", 4: "SET DEFAULT",
-};
 const foreignKeyColumnDefs = [
   { prop: "fkName", label: "约束名", minWidth: 160 },
   { prop: "columnName", label: "本表列", minWidth: 130 },
@@ -4882,8 +4637,6 @@ const foreignKeyColumnDefs = [
   { prop: "__actions", label: "操作", width: 80, slot: "fk-actions", fixed: "right" as const },
 ];
 
-/** 引用动作的可选项（与后端白名单一致） */
-const FK_ACTIONS = ["CASCADE", "RESTRICT", "SET NULL", "NO ACTION"] as const;
 
 /** 新增外键弹窗 */
 const fkDialogVisible = ref(false);
@@ -5061,29 +4814,13 @@ async function loadForeignKeys(): Promise<void> {
 const columnDialogVisible = ref(false);
 const columnDialogMode = ref<"add" | "edit">("add");
 
-/**
- * 列类型全集的两个视图：扁平下拉项与分组下拉项。
- *
- * <p>类型表本身（{@link COLUMN_TYPE_GROUPS}）已抽到 `utils/columnTypes.ts` ——
- * 「设计表」建表对话框要与这里用同一份，否则下拉选项会各改各的。</p>
- *
- * <p>分组项刻意是计算属性而不是常量：`openColumnDialog` 遇到后端类型表以外的类型时
- * 会往分组里补一条「其他」，常量快照看不到补进去的项。</p>
- */
-const columnTypeOptions = COLUMN_TYPE_GROUPS.flatMap(g => g.types);
+/** 分组下拉项保持计算属性，兼容元数据补入的类型。 */
 const columnTypeSelectOptions = computed(() =>
   COLUMN_TYPE_GROUPS.flatMap(g => g.types.map(t => ({ label: t, value: t, group: g.label })))
 );
 
-/** ON UPDATE 可选值（后端只放行这几个） */
-const ON_UPDATE_OPTIONS = ["", "CURRENT_TIMESTAMP", "NOW()", "CURRENT_TIMESTAMP(3)", "CURRENT_TIMESTAMP(6)"];
 /** ON UPDATE 下拉项 */
 const onUpdateOptions = ON_UPDATE_OPTIONS.map(v => ({ label: v || "不设置", value: v }));
-/** 索引类型下拉项（空 = 由内核决定） */
-const indexTypeOptions = ["", "BTREE", "HASH", "RTREE"].map(v => ({
-  label: v || "默认（内核决定）",
-  value: v,
-}));
 /** 存储引擎下拉项（内核下发） */
 const engineOptions = computed(() =>
   tableOptionValues.value.engines.map(e => ({ label: e, value: e }))
@@ -5458,42 +5195,8 @@ async function loadTableMeta(tab: Tab | undefined, force = false): Promise<void>
   }
 }
 
-/**
- * 单元格值展示。
- *
- * <p>三种「没有值」必须能区分，否则运维会把「字段是空的」和「字段存了空串」
- * 当成同一件事 —— 前者是 NULL（不占长度、不参与 = 比较），后者是长度为 0 的
- * 真实值（参与比较、能命中索引）。所以空串不显示成空白，而显式写出「空字符串」。</p>
- *
- * @param v 原始值
- * @returns 展示文本
- */
-function formatCellValue(v: unknown) {
-  // 口径统一成短标签：网格里 `NULL` / `空串` 各自可辨，又不至于把列挤满
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "string" && v.length === 0) return "空串";
-  return String(v);
-}
 
-/**
- * 该单元格是不是 SQL NULL。
- *
- * <p>只认真正的 null / undefined：空串、0、false 都是有值，不能一起变灰。</p>
- *
- * @param v 原始值
- */
-function isNullCell(v: unknown): boolean {
-  return v === null || v === undefined;
-}
 
-/**
- * 该单元格是不是长度为 0 的字符串。
- *
- * @param v 原始值
- */
-function isEmptyStringCell(v: unknown): boolean {
-  return typeof v === "string" && v.length === 0;
-}
 
 // ---------- 当前页查找（Ctrl+F） ----------
 // 只搜「已经取到本地的那一页」：不额外打 /data，也不改变服务端过滤条件。
@@ -5502,11 +5205,6 @@ const findOpen = ref(false);
 const findQuery = ref("");
 const findCursor = ref(0);
 
-interface FindMatch {
-  rowIndex: number;
-  column: string;
-  row: Record<string, any>;
-}
 
 /** 当前页里命中查询的单元格（按行序、列序） */
 const findMatches = computed<FindMatch[]>(() => {
@@ -5579,51 +5277,10 @@ function isLongTextCol(col: string): boolean {
   return longTextColumns.value.has(col);
 }
 
-/** base64 解码成字节，失败返回空数组（宁可显示「无法解码」也不抛） */
-function base64ToBytes(b64: string): Uint8Array {
-  try {
-    const raw = atob((b64 || "").replace(/\s+/g, ""));
-    const out = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-    return out;
-  } catch {
-    return new Uint8Array(0);
-  }
-}
 
-/** 字节的十六进制全文（连续大写） */
-function bytesToHex(bytes: Uint8Array): string {
-  let s = "";
-  for (const b of bytes) s += b.toString(16).padStart(2, "0").toUpperCase();
-  return s;
-}
 
-/** 字节按 UTF-8 解码（不可解码的字节用替换符，不抛） */
-function bytesToText(bytes: Uint8Array): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-}
 
-/** 按 MIME 魔数猜图片类型，不是图片返回空串 */
-function sniffImageMime(bytes: Uint8Array): string {
-  if (bytes.length < 4) return "";
-  const sig = (a: number, b: number, c: number, d: number) =>
-    bytes[0] === a && bytes[1] === b && bytes[2] === c && bytes[3] === d;
-  if (sig(0xff, 0xd8, 0xff, 0xe0) || sig(0xff, 0xd8, 0xff, 0xe1)) return "image/jpeg";
-  if (sig(0x89, 0x50, 0x4e, 0x47)) return "image/png";
-  if (sig(0x47, 0x49, 0x46, 0x38)) return "image/gif";
-  if (sig(0x42, 0x4d, 0x00, 0x00)) return "image/bmp";
-  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
-    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
-    return "image/webp";
-  }
-  return "";
-}
 
-const BLOB_MODE_LABELS: Record<string, string> = {
-  text: "文本",
-  hex: "HEX",
-  image: "图片",
-};
 const blobVisible = ref(false);
 const blobEditing = ref(false);
 const blobSaving = ref(false);
@@ -5663,10 +5320,6 @@ const blobMeta = computed(() => {
     : `文本 · ${blobText.value.length} 字符`;
 });
 
-/** 人类可读的字节数 */
-function formatBytes(n: number): string {
-  return formatBytesBase(n, { digits: { KB: 1, MB: 2 } });
-}
 
 /** 格子里的摘要：一行就能看出「多大、什么类型」 */
 function blobSummary(col: string, value: unknown): string {
@@ -5835,23 +5488,7 @@ async function saveBlobNull(): Promise<void> {
   }
 }
 
-/** 字节数组 → base64（分块喂给 btoa，避免超长参数爆栈） */
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin);
-}
 
-/**
- * 是否字符类型（只有字符类型存在「空串」语义）。
- *
- * <p>DATE / DATETIME / JSON / BOOL / BLOB 的「空」只能是 NULL：把空串写进
- * DATETIME 在 MySQL 严格模式下直接报错，非严格模式会静默写成零日期。</p>
- */
-const STRING_LIKE_TYPE = /CHAR|TEXT|ENUM|SET/;
 
 function isStringCol(col: string) {
   return STRING_LIKE_TYPE.test((columnTypes.value.get(col) || "").toUpperCase());
@@ -6052,22 +5689,7 @@ async function saveCell(row: Record<string, any>, col: string) {
   await commitCell(row, col, normalizeCellValue(col, cell.value));
 }
 
-/**
- * 一次单元格编辑的撤销记录。
- *
- * <p>{@code before/after} 存的是**库值**（不是编辑器字符串），撤销时原样写回；
- * {@code tabId} 用来把撤销栈按页签隔离，切页签后旧记录不再参与。</p>
- */
-interface CellEditRecord {
-  tabId: string;
-  row: Record<string, any>;
-  column: string;
-  before: unknown;
-  after: unknown;
-}
 
-/** 撤销栈上限：只保留最近 30 次，够用且不会把旧行对象一直吊住 */
-const MAX_CELL_UNDO = 30;
 const cellUndoStack = ref<CellEditRecord[]>([]);
 const cellRedoStack = ref<CellEditRecord[]>([]);
 
@@ -6303,23 +5925,6 @@ function moveIndexColumn(index: number, delta: number) {
   indexForm.prefixes = prefixes;
 }
 
-/**
- * 把前缀长度数组对齐到给定的列序列。
- *
- * <p>多选增删列会让 prefixes 与 columns 长度不一致，后端按下标取，
- * 对不齐就会把 A 列的前缀套到 B 列上 —— 这里统一按**当前列**重新排布，
- * 能按列名对上的沿用原值，对不上的置 0（整列）。</p>
- *
- * @param columns 当前列序列
- * @param previous 调整前的前缀数组（与旧列序列同序）
- * @returns 与 columns 等长的前缀数组
- */
-function normalizePrefixes(columns: string[], previous: number[]): number[] {
-  return columns.map((_, i) => {
-    const value = previous[i];
-    return typeof value === "number" && value > 0 ? value : 0;
-  });
-}
 
 /**
  * 调整主键的列序。
@@ -6734,28 +6339,6 @@ const queryColumns = computed(() =>
   (queryResult.columns || []).map(col => ({ prop: col, label: col, minWidth: 120, showOverflowTooltip: true }))
 );
 
-/**
- * 结果集页签文案：既标第几条，也标这条是查询还是更新。
- *
- * <p>只写「第 3 条」不够 —— 用户看到第 3 条是空的，得知道那是因为它是
- * `UPDATE` 而不是「查询没查到东西」。</p>
- *
- * @param r 结果集
- * @param i 下标
- * @returns 页签文案
- */
-function resultSetLabel(r: DbStatementResult, i: number): string {
-  if (r.columns !== undefined) {
-    return `第 ${i + 1} 条 · 查询 · ${r.rowCount ?? 0} 行`;
-  }
-  if (r.affectedRows !== undefined) {
-    return `第 ${i + 1} 条 · 更新 · 影响 ${r.affectedRows} 行`;
-  }
-  if (r.message) {
-    return `第 ${i + 1} 条 · 失败`;
-  }
-  return `第 ${i + 1} 条 · 无结果`;
-}
 
 /**
  * 切换当前显示的结果集。
@@ -6785,16 +6368,6 @@ function showResultSet(r: DbStatementResult | undefined): void {
 }
 
 // ---------- 查询历史（落 localStorage，刷新后仍在） ----------
-const HISTORY_KEY = "dbm-query-history";
-/** 历史条数上限：再往上浏览器存储会被撑大，而 200 条已经远超日常回溯需要 */
-const HISTORY_LIMIT = 200;
-interface QueryHistoryItem {
-  /** 执行时刻 HH:MM:SS */
-  at: string;
-  sql: string;
-  /** 结果摘要（行数 / 影响行数 / 失败原因） */
-  summary: string;
-}
 /**
  * 从 localStorage 读历史。
  *
@@ -6851,17 +6424,6 @@ function clearQueryHistory(): void {
 }
 
 // ---------- SQL 模板（第九批 7.2：保存/复用常用 SQL，落 localStorage，口径同历史） ----------
-const TPL_KEY = "dbm-sql-templates";
-/** 模板条数上限：单条就是一段 SQL，100 个已远超日常需要 */
-const TPL_LIMIT = 100;
-interface SqlTemplateItem {
-  /** 模板名（用户起的，唯一键；同名覆盖） */
-  name: string;
-  /** 模板 SQL 原文 */
-  sql: string;
-  /** 保存时刻 */
-  at: string;
-}
 /**
  * 从 localStorage 读模板。
  *
@@ -6935,21 +6497,6 @@ function removeSqlTemplate(name: string): void {
 }
 
 // ---------- 执行超时（第九批 8.1：可配「会话时间」，原全局 10s 慢查询被前端掐断） ----------
-const EXEC_TIMEOUT_KEY = "dbm-exec-timeout-sec";
-/**
- * 可选超时（秒）。
- *
- * <p>刻意**不含 60s**：后端语句级超时默认正好 60s，前后端同刻竞争会让用户
- * 看到 axios 的「timeout of 60000ms exceeded」而不是后端可读的超时原因。
- * 默认 120s（> 60s）保证后端先报、错误信息可读。</p>
- */
-const execTimeoutOptions = [
-  { label: "10s", value: 10 },
-  { label: "30s", value: 30 },
-  { label: "120s", value: 120 },
-  { label: "300s", value: 300 },
-  { label: "不限", value: 0 },
-];
 function loadExecTimeout(): number {
   // 注意：Number(localStorage.getItem(..)) 在键缺失时是 Number(null)=0，
   // 会恰好命中「不限」的 0 —— 默认值就从 120s 悄悄变成不限。必须先判空。
@@ -7332,10 +6879,6 @@ async function onDatasourceChange() {
   await loadTree();
 }
 
-/** 树/下拉的展示名：文件库兜底出的空串库位显示「默认库」（值仍传 ""，链路不变） */
-function dbLabel(db: string) {
-  return db || "默认库";
-}
 
 async function loadTree() {
   try {
@@ -7522,27 +7065,9 @@ function openTableDesign(tableName: string, database = activeDatabase.value) {
   loadTableDesign(tab, true);
 }
 
-/**
- * 页签标题：带库名前缀，避免同名表页签看不出区别
- * @param tableName 表名
- * @param database 所属库
- */
-function tabTitle(tableName: string, database: string) {
-  return database ? `${database}.${tableName}` : tableName;
-}
 
 // ---------- F1 ER 图（表关系可视化） ----------
 
-/** 可选布局。刻意只给非层级布局：树形布局在普通关系图上会抛
- *  "Tree structure not found"（G6 内部异步抛出，组件侧 try/catch 拦不住）。 */
-const ER_LAYOUT_CHOICES = [
-  { value: "dagre" as const, label: "有向分层" },
-  { value: "antv-dagre" as const, label: "有向分层(antv)" },
-  { value: "force" as const, label: "力导向" },
-  { value: "d3-force" as const, label: "D3 力导向" },
-  { value: "circular" as const, label: "环形" },
-  { value: "grid" as const, label: "网格" },
-];
 /**
  * 当前布局。
  *
@@ -7632,19 +7157,6 @@ function openErExportDialog(database = activeDatabase.value) {
 
 // ---------- F3 结构同步（比较两个库并生成同步脚本） ----------
 
-/** 差异类别 → 中文 */
-const SYNC_KIND_LABELS: Record<string, string> = {
-  MISSING_TABLE: "缺表",
-  MISSING_COLUMN: "缺列",
-  COLUMN_MISMATCH: "列不一致",
-  MISSING_INDEX: "缺索引",
-  INDEX_MISMATCH: "索引不一致",
-  MISSING_FOREIGN_KEY: "缺外键",
-  EXTRA_TABLE: "目标多表",
-  EXTRA_COLUMN: "目标多列",
-};
-/** 只提示、不生成脚本的类别 */
-const SYNC_EXTRA_KINDS = new Set(["EXTRA_TABLE", "EXTRA_COLUMN"]);
 
 const syncVisible = ref(false);
 const syncLoading = ref(false);
@@ -7688,32 +7200,13 @@ const syncOptVisible = ref(false);
 const syncOptStopOnError = ref(true);
 const syncOptIncludeExtra = ref(true);
 
-/** 结构同步差异行：在服务端 DiffItem 之上加勾选标记与来源 kind */
-interface SyncDiffRow extends DbStructureDiffItem {
-  checked: boolean;
-  originalKind: string;
-}
 
-/** 结构同步日志行 */
-interface StructureSyncLine {
-  no: string;
-  sql: string;
-  msg?: string;
-  ok?: boolean;
-  affected?: number;
-  error?: string;
-}
 
 /** 可比较的数据源选项（默认主数据源 + JDBC 家族），源/目标两侧共用 */
 const syncDsOptions = computed(() =>
   datasources.value.filter(d => isJdbcFamilyType(d.type) || (d.id ?? 0) === 0),
 );
 
-/** 数据源展示名 */
-function dsLabel(ds: DataSourceInfo | undefined | null): string {
-  if (!ds) return "未选择";
-  return ds.id === 0 || ds.type === "master" ? ds.name || "默认主数据源" : ds.name || `数据源 #${ds.id}`;
-}
 
 function dsById(id: number): DataSourceInfo | undefined {
   return datasources.value.find(d => d.id === id);
@@ -7816,21 +7309,7 @@ const syncExtraCount = computed(
   () => syncItems.value.filter(d => SYNC_EXTRA_KINDS.has(d.kind)).length,
 );
 
-/** 差异按操作分组 */
-const GROUP_ACTION_ORDER = [
-  { key: "modify", name: "要修改的对象", kinds: ["COLUMN_MISMATCH", "INDEX_MISMATCH"] },
-  { key: "create", name: "要创建的对象", kinds: ["MISSING_TABLE", "MISSING_COLUMN", "MISSING_INDEX", "MISSING_FOREIGN_KEY"] },
-  { key: "delete", name: "要删除的对象", kinds: ["EXTRA_TABLE", "EXTRA_COLUMN"] },
-  { key: "none", name: "无操作", kinds: [] },
-];
 
-/** 差异按对象类型分组 */
-const GROUP_TYPE_ORDER = [
-  { key: "table", name: "表", kinds: ["MISSING_TABLE", "EXTRA_TABLE"] },
-  { key: "column", name: "列", kinds: ["MISSING_COLUMN", "EXTRA_COLUMN", "COLUMN_MISMATCH"] },
-  { key: "index", name: "索引", kinds: ["MISSING_INDEX", "INDEX_MISMATCH"] },
-  { key: "foreignKey", name: "外键", kinds: ["MISSING_FOREIGN_KEY"] },
-];
 
 /** 当前分组的完整列表（含空组，便于展示 0 计数） */
 const syncGroupDefs = computed(() =>
@@ -7899,49 +7378,8 @@ function syncOpVerb(d: SyncDiffRow): string {
   return "无操作";
 }
 
-/** SQL 关键字（高亮用） */
-const SQL_KEYWORDS = new Set([
-  "SELECT","FROM","WHERE","AND","OR","NOT","NULL","IS","IN","LIKE","BETWEEN",
-  "INSERT","INTO","VALUES","UPDATE","SET","DELETE","CREATE","TABLE","ALTER","ADD",
-  "DROP","INDEX","PRIMARY","KEY","FOREIGN","REFERENCES","CONSTRAINT","UNIQUE",
-  "DEFAULT","ENGINE","CHARSET","COMMENT","AUTO_INCREMENT","IF","EXISTS","USE",
-  "BEGIN","COMMIT","ROLLBACK","TRUNCATE","RENAME","MODIFY","CHANGE","COLUMN",
-  "VARCHAR","INT","BIGINT","TINYINT","CHAR","TEXT","LONGTEXT","DECIMAL","DOUBLE",
-  "FLOAT","BOOLEAN","DATE","DATETIME","TIMESTAMP","JSON","BLOB","MEDIUMTEXT",
-]);
 
-function sqlHtmlEscape(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
-/** 轻量 SQL 语法高亮：字符串/反引号标识符/注释/数字/关键字上色 */
-function sqlHighlight(sql: string): string {
-  if (!sql) return "";
-  const re =
-    /'([^'\\]|\\.)*'|`([^`\\]|\\.)*`|--[^\n]*|\/\*[\s\S]*?\*\/|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b/gi;
-  let out = "";
-  let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(sql)) !== null) {
-    out += sqlHtmlEscape(sql.slice(last, m.index));
-    const tok = m[0];
-    let cls = "";
-    if (tok.startsWith("'")) cls = "sql-str";
-    else if (tok.startsWith("`")) cls = "sql-id";
-    else if (tok.startsWith("--") || tok.startsWith("/*")) cls = "sql-com";
-    else if (/^\d/.test(tok)) cls = "sql-num";
-    else if (SQL_KEYWORDS.has(tok.toUpperCase())) cls = "sql-kw";
-    out += cls ? `<span class="${cls}">${sqlHtmlEscape(tok)}</span>` : sqlHtmlEscape(tok);
-    last = re.lastIndex;
-  }
-  out += sqlHtmlEscape(sql.slice(last));
-  return out;
-}
 
 /** 某分组内的全部项（不分有无 DDL：勾选态与行内 checkbox 完全一致） */
 function groupItems(key: string): SyncDiffRow[] {
@@ -8337,28 +7775,7 @@ const docPreviewContent = ref("");
 const docPreviewError = ref("");
 const docPreviewDatabase = ref("");
 
-/** 格式中文名（渲染器名保持英文，与后端 SPI 名一致，便于对排查） */
-const DOC_FORMAT_LABELS: Record<string, string> = {
-  markdown: "Markdown（.md，纯文本）",
-  html: "HTML（.html，浏览器可预览）",
-  word: "Word（.docx）",
-  pdf: "PDF（.pdf）",
-};
 
-/**
- * 模板样式中文名。
- *
- * <p>可选项仍以后端 {@code /document/formats} 返回的枚举名为准，这里只补显示名：
- * 以前下拉里直接显示 {@code DEFAULT / SWAGGER / AURORA / STRIPE}，用户看不出
- * 风格取向。未收录的模板回落到枚举名本身，后端新增模板不会漏渲染。</p>
- */
-const DOC_TEMPLATE_LABELS: Record<string, string> = {
-  DEFAULT: "默认（简洁表格）",
-  SWAGGER: "Swagger（侧栏导航）",
-  AURORA: "Aurora（深色玻璃拟态）",
-  STRIPE: "Stripe（开发者文档）",
-  SCREW: "Screw（工业螺丝装配图，默认）",
-};
 
 /**
  * 打开文档导出对话框。
@@ -8408,23 +7825,6 @@ async function openDocumentExport(database = activeDatabase.value) {
  * <p>文件名取后端给的（它按文档标题生成），而不是前端拼一个：中文标题经
  * RFC 5987 编码后由后端给出，前端再拼一次容易出现两套命名。</p>
  */
-/**
- * 文档导出/预览失败的友好文案。
- *
- * <p>后端对「主数据源（datasourceId=0）」一律抛
- * {@code 本操作必须显式指定数据源}，HTTP 层再包一层 500/409 + JSON。
- * 原样抛给用户就是一段看不懂的报文，这里翻成一句可执行的提示。</p>
- *
- * @param e 异常
- * @returns 可直接展示的文案
- */
-function documentErrorMessage(e: unknown): string {
-  const raw = String((e as Error)?.message ?? e);
-  if (raw.includes("必须显式指定数据源")) {
-    return "主数据源不支持文档导出/预览，请从数据源中心的具体数据源进入后再试";
-  }
-  return raw;
-}
 
 async function doDocumentExport() {
   if (!docExportDatabase.value || docExportLoading.value) return;
@@ -8611,13 +8011,6 @@ function exportErDot(): void {
   message.success(`已导出 ${erRelations.value.length} 条关系`);
 }
 
-/**
- * 页签内显示的 库.表 全名
- * @param tab 当前页签
- */
-function qualified(tab: Tab) {
-  return tabTitle(tab.tableName || "", tab.database || "");
-}
 
 /**
  * 新建 SQL 查询页签
@@ -8817,27 +8210,6 @@ function refreshTableData() {
   }
 }
 
-/**
- * 每个表页签最近一次取到的数据快照。
- *
- * <p>切页签、重复点同一张表**不该再问一遍后端**：数据刚刚才取过，用户要的是
- * 「回到刚才那张表」，不是「重新查一次」。以前切回来会重发 {@code /data}
- * （外加两次 {@code /columns}），大表上就是几百毫秒的转圈，而屏幕上的数据
- * 其实一秒前就在。</p>
- *
- * <p>快照随每次成功加载覆盖，所以它永远等于「这张表最后一次看到的样子」；
- * 想拿最新数据有刷新按钮，也有翻页/排序这些天然会对齐的操作。</p>
- */
-interface TabDataSnapshot {
-  data: DbTableDataResult;
-  /** 快照对应的排序：恢复时必须一起恢复，否则表头箭头与行内容对不上 */
-  sortProp: string;
-  sortOrder: "ASC" | "DESC" | "";
-  /** 快照对应的筛选条件指纹：条件变了（用户改了筛选）就不能拿旧行糊弄 */
-  filterSig: string;
-  /** 快照落成/刷新的时间戳（ms），超时后不再还原，避免「打开表看到的是几小时前的缓存」 */
-  at: number;
-}
 
 /** 当前筛选条件指纹（WHERE 文本 + 结构化条件） */
 function currentFilterSignature(): string {
@@ -8847,14 +8219,6 @@ function currentFilterSignature(): string {
 /** 表页签数据快照：键为页签 id */
 const tabDataCache = new Map<string, TabDataSnapshot>();
 
-/**
- * 快照最大保鲜时长。
- *
- * <p>切页签 / 重复点同一张表仍然先用快照做纯本地还原（不转圈、不重查），
- * 但快照不能永远充当「后台最新数据」—— 另一个会话/脚本可能已经把表改了。
- * 超过这个时间就放弃快照，走真实取数并亮转圈，确保用户看到的是后端当前数据。</p>
- */
-const TAB_SNAPSHOT_MAX_AGE_MS = 10_000;
 
 /**
  * 记下某页签刚取到的数据。
@@ -8918,44 +8282,6 @@ function restoreTabDataSnapshot(tab: Tab): boolean {
   return true;
 }
 
-/**
- * 静默刷新的写回：保持 rows / columns 两个数组的引用不变。
- *
- * <p>vxe-table 对 data prop 的换引用与长度变化各管一个 watch
- * （vxe-table es table.js 14185-14198），命中即走内部
- * loadTableData —— 期间 reactData.isRowLoading 为 true，
- * 整表 loading 遮罩会亮数帧（3796 置位、3894 经三轮
- * nextTick 才复位）；columns prop 换引用同样会触发列重建
- * （isColLoading）。遮罩一闪正是「静默刷新」要消灭的闪烁，
- * 故同行数时逐行写回字段、列名列表内容不变时保留原数组，
- * 让 prop 引用纹丝不动，vxe 的两个 watch 都不触发。</p>
- *
- * @param cur 当前表数据（被原地写回）
- * @param next 接口返回的新数据
- */
-function writeBackSilently(cur: DbTableDataResult, next: DbTableDataResult): void {
-  const rows = cur.rows;
-  if (next.rows.length === rows.length) {
-    // 同行数：逐行写回字段，数组与行对象引用都不变
-    for (let i = 0; i < rows.length; i++) {
-      Object.assign(rows[i], next.rows[i]);
-    }
-  } else {
-    // 行数变了（他人并发增删）：真实数据变化，换数组走正常重载
-    cur.rows = next.rows;
-  }
-  // 列名列表：内容不变就不换引用 —— tableColumns 依赖它，
-  // 换引用会重算并换掉 ReTable 的 columns prop
-  if (
-    next.columns.length !== cur.columns.length ||
-    next.columns.some((c, i) => c !== cur.columns[i])
-  ) {
-    cur.columns = next.columns;
-  }
-  cur.total = next.total;
-  cur.page = next.page;
-  cur.pageSize = next.pageSize;
-}
 
 /**
  * 静默刷新当前表数据（单元格编辑保存后用）：与 {@link refreshTableData} 同一条
@@ -9119,17 +8445,6 @@ async function executeQuery() {
   message.info(`耗时 ${Date.now() - started} ms`);
 }
 
-/**
- * 结果摘要（进查询历史）。
- *
- * @param r 单条结果
- * @returns 一行摘要
- */
-function describeResult(r: DbQueryResult | DbStatementResult): string {
-  if (r.columns !== undefined) return `${r.rowCount ?? 0} 行`;
-  if (r.affectedRows !== undefined) return `影响 ${r.affectedRows} 行`;
-  return "失败";
-}
 
 // ---------- E4 显式事务 ----------
 
@@ -9438,14 +8753,6 @@ function applyBatchResult(batch: DbBatchResult): void {
   }
 }
 
-/** 批量结果摘要（进查询历史） */
-function describeBatch(batch: DbBatchResult): string {
-  const n = batch.statementCount ?? batch.results?.length ?? 0;
-  if (batch.failedIndex !== undefined && batch.failedIndex >= 0) {
-    return `${n} 条，第 ${batch.failedIndex + 1} 条失败`;
-  }
-  return `${n} 条全部成功`;
-}
 
 /**
  * 执行计划（EXPLAIN）。
@@ -9664,27 +8971,6 @@ function onContentBlankContextMenu(e: MouseEvent) {
   treeMenuRef.value?.open(e.clientX, e.clientY);
 }
 
-/**
- * 右键目标是否落在「加载中」的元素上。
- *
- * 加载动画（占位文字 + 转圈 + 全屏/半屏遮罩）没有右键语义：业务菜单里此时什么都没有选中，
- * 弹出去只有不可用的项；浏览器菜单的「粘贴/全选/.reload」对动画也没有意义。
- *
- * 已覆盖的场景：
- *  - 连接树端：懒加载库/表/字段/对象分类时的 `.dbm-tree-loading`（`dbm-spinner` 在这片里）
- *  - 数据层：表格层 v-loading / vxe-loading 的全屏遮罩
- *  - 预览/同步：数据导入预览、文档预览、结构同步比较的载载入层
- *
- * @param target 右键事件的目标节点
- * @returns 是否是加载中元素
- */
-function isDbmLoadingTarget(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof HTMLElement)) return false;
-  if (target.closest('.dbm-tree-loading')) return true;
-  if (target.closest('.dbm-sync-compare-mask, .dbm-import-preview-hint, .dbm-doc-preview-loading')) return true;
-  if (target.closest('.el-loading-mask, .vxe-loading')) return true;
-  return false;
-}
 
 /**
  * 页签右键（第九批 item 7：顶部页签支持右键关闭）
@@ -9939,31 +9225,7 @@ function openColumnViewFromHeaderMenu(): void {
 
 // ==================== 列宽（设置列宽… / 调整列宽以适应内容） ====================
 
-/**
- * 列宽可调区间。
- *
- * <p>下限 60 是「再窄就看不见内容」的经验值，上限 520 是「再宽一列就吃掉整个视口」。
- * 列定义里写了 minWidth / maxWidth 的列以列定义为准（ReTable 内部再夹一次）。</p>
- */
-const COL_WIDTH_MIN = 60;
-const COL_WIDTH_MAX = 520;
 
-/**
- * 数据网格 ReTable 暴露出来的列宽接口。
- *
- * <p>刻意不写 {@code InstanceType<typeof ReTable>}：宽度这件事归 ReTable 管
- * （存档键、按表分键、拖拽落盘都在它里面），这里只声明「我要用哪几个方法」，
- * 组件加别的方法不影响这里，少一个方法则编译期就报错。</p>
- */
-interface DataGridWidthApi {
-  setColumnWidth(prop: string, width: number): void;
-  setColumnWidths(widths: Record<string, number>): void;
-  getColumnWidths(): Record<string, number>;
-  resetColumnWidths(): void;
-  autoFitColumns(propsList?: string[]): Record<string, number>;
-  /** 表头内容行数变了（注释 / 类型补充行开关）之后重量表头高度 */
-  recalculate(): void;
-}
 
 /** 数据网格实例（只用到列宽那几个方法） */
 const dataGridRef = ref<DataGridWidthApi | null>(null);
@@ -10115,124 +9377,10 @@ function autoFitFromHeaderMenu(scope: "column" | "all"): void {
 
 // ==================== 右键菜单项（ReContextMenu） ====================
 
-/**
- * 表 / 视图节点菜单。
- *
- * <p>视图与表共用一套菜单，但能做的操作不同：视图不能重命名、不能清空、不能复制表、
- * 也不能用 DROP TABLE 删，所以这几项按 isView 收起 —— 露出来只会是必然失败的入口。</p>
- *
- * @param tableName 对象名（仅用于回显，动作在 {@link onTreeMenuSelect} 里从 contextMenu 取）
- * @param database 库名
- * @param isView 是否视图节点
- */
-function buildTableMenuItems(tableName: string, database: string, isView: boolean): ReContextMenuItem[] {
-  const items: ReContextMenuItem[] = [
-    { label: "打开表", icon: "Grid", command: "table:open" },
-    { label: "设计表", icon: "Edit", command: "table:design" },
-    { label: "查询数据", icon: "EditPen", command: "table:query" },
-    { label: "查看建表语句", icon: "Document", command: "table:ddl" },
-    { separator: true },
-    { label: "重命名表", icon: "EditPen", command: "table:rename" },
-  ];
-  if (!isView) {
-    items.push({
-      label: "复制",
-      icon: "CopyDocument",
-      children: [
-        { label: "只复制表结构", command: "copy:structure" },
-        { label: "复制表结构和数据", command: "copy:data" },
-      ],
-    });
-  }
-  items.push(
-    { label: "复制表名", icon: "CopyDocument", command: "table:copy-name" },
-    { separator: true },
-    { label: "导入数据", icon: "Upload", command: "table:import" },
-    { label: "导出数据", icon: "Download", command: "table:export" },
-    {
-      label: "刷新",
-      icon: "Refresh",
-      hint: database || "",
-      command: "table:refresh",
-    },
-    { separator: true },
-  );
-  if (isView) {
-    items.push({ label: "删除视图", icon: "Delete", danger: true, command: "table:drop-view" });
-  } else {
-    items.push(
-      { label: "清空表", icon: "Delete", danger: true, command: "table:truncate" },
-      { label: "删除表", icon: "Delete", danger: true, command: "table:drop" },
-    );
-  }
-  return items;
-}
 
-/** 库节点菜单 */
-function buildDatabaseMenuItems(database: string): ReContextMenuItem[] {
-  return [
-    { label: "新建表", icon: "Plus", command: "db:create-table" },
-    {
-      label: "粘贴表",
-      icon: "CopyDocument",
-      hint: tableClipboard.value ? tableClipboard.value.table : "剪贴板为空",
-      disabled: !tableClipboard.value,
-      command: "db:paste",
-    },
-    { label: "导入数据到本库", icon: "Upload", command: "db:import" },
-    { label: "新建查询", icon: "EditPen", command: "db:query" },
-    { label: "查看文档", icon: "View", command: "db:doc" },
-    { label: "ER 图（表关系）", icon: "Share", command: "db:er" },
-    { label: "结构同步（与目标库比较）", icon: "Sort", command: "db:sync" },
-    { label: "导出数据库文档", icon: "Document", command: "db:doc-export" },
-    { label: "添加用户", icon: "User", command: "db:add-user" },
-    // 用户管理入口始终显示：非 MySQL/MariaDB 内核由面板自己降级提示，避免入口时有时无
-    { label: "用户管理", icon: "UserFilled", command: "db:users" },
-    { label: "复制库名", icon: "CopyDocument", command: "db:copy-name" },
-    { separator: true },
-    { label: "刷新", icon: "Refresh", hint: database, command: "db:refresh" },
-    { separator: true },
-    { label: "删除数据库", icon: "Delete", danger: true, command: "db:drop" },
-  ];
-}
 
-/** 数据源根节点菜单 */
-function buildRootMenuItems(): ReContextMenuItem[] {
-  return [
-    { label: "查看数据库文档", icon: "View", command: "root:doc" },
-    { label: "新建数据库", icon: "FolderAdd", command: "root:create-db" },
-    { label: "新建表", icon: "Plus", command: "root:create-table" },
-    { label: "新建查询", icon: "EditPen", command: "root:query" },
-    { label: "导入数据", icon: "Upload", command: "root:import" },
-    { label: "导出数据", icon: "Download", command: "root:export" },
-    { separator: true },
-    { label: "刷新", icon: "Refresh", command: "root:refresh" },
-  ];
-}
 
-/** 页签菜单 */
-function buildTabMenuItems(): ReContextMenuItem[] {
-  return [
-    { label: "关闭当前", icon: "Close", command: "tab:close" },
-    { label: "关闭其他", icon: "CircleClose", command: "tab:close-others" },
-    { separator: true },
-    { label: "关闭全部", icon: "Delete", danger: true, command: "tab:close-all" },
-  ];
-}
 
-/** 空白区域菜单（无上下文：只给新建与刷新） */
-function buildBlankMenuItems(): ReContextMenuItem[] {
-  return [
-    { label: "新建数据库", icon: "FolderAdd", command: "blank:create-db" },
-    { label: "新建表", icon: "Plus", command: "blank:create-table" },
-    { label: "新建查询", icon: "EditPen", command: "blank:query" },
-    { label: "导入数据", icon: "Upload", command: "blank:import" },
-    // 导入/导出成对出现在同一组：此前空白处只有「导入数据」，导出只能从工具栏进
-    { label: "导出数据", icon: "Download", command: "blank:export" },
-    { separator: true },
-    { label: "刷新", icon: "Refresh", command: "blank:refresh" },
-  ];
-}
 
 /**
  * 当前右键上下文对应的菜单项。
@@ -10244,7 +9392,7 @@ const treeMenuItems = computed<ReContextMenuItem[]>(() => {
   if (contextMenu.tableName) {
     return buildTableMenuItems(contextMenu.tableName, contextMenu.database, contextMenu.isView);
   }
-  if (contextMenu.database) return buildDatabaseMenuItems(contextMenu.database);
+  if (contextMenu.database) return buildDatabaseMenuItems(contextMenu.database, tableClipboard.value);
   if (contextMenu.root) return buildRootMenuItems();
   if (contextMenu.tabId) return buildTabMenuItems();
   return buildBlankMenuItems();
@@ -10657,18 +9805,6 @@ async function resolveColumnsForTable(table: string): Promise<string[]> {
 const ddlVisible = ref(false);
 const ddlText = ref("");
 
-/**
- * 归一化 ElMessageBox.prompt 的返回值。
- *
- * <p>Element Plus 不同版本 prompt 的 resolve 结果可能是字符串，也可能是
- * {@code { value, action }}；统一取出并 trim，避免 {@code .trim is not a function}。</p>
- *
- * @param res prompt 结果
- */
-function promptValue(res: unknown): string {
-  const raw = typeof res === "string" ? res : (res as { value?: unknown } | null)?.value;
-  return raw == null ? "" : String(raw).trim();
-}
 
 /**
  * 复制文本到剪贴板。
@@ -10698,42 +9834,6 @@ async function copyText(text: string): Promise<void> {
   message.warning("复制失败，请手动选中文本复制");
 }
 
-/**
- * 非安全上下文的复制兜底：用离屏 textarea + execCommand('copy')。
- *
- * <p>该命令虽然已废弃，但在明文 HTTP 下是唯一可行的路径，且各浏览器都还支持。
- * textarea 必须 {@code readonly} 且固定定位在视口内，否则移动端与
- * iOS Safari 会拒绝复制；复制完立刻移除，别留在 DOM 里。</p>
- *
- * @param text 文本
- * @returns 是否复制成功
- */
-function legacyCopy(text: string): boolean {
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "true");
-  area.style.position = "fixed";
-  area.style.top = "0";
-  area.style.left = "0";
-  area.style.width = "1px";
-  area.style.height = "1px";
-  area.style.padding = "0";
-  area.style.border = "none";
-  area.style.outline = "none";
-  area.style.boxShadow = "none";
-  area.style.background = "transparent";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  try {
-    area.select();
-    area.setSelectionRange(0, area.value.length);
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(area);
-  }
-}
 
 /**
  * 以指定 SQL 打开新查询页签
@@ -10790,26 +9890,6 @@ async function renameTable(tableName: string, database?: string): Promise<void> 
 
 // ==================== 跨库复制表（剪贴板 + 进度弹窗 + 全局进度流） ====================
 
-/**
- * 页面内的「表剪贴板」。
- *
- * <p>不用系统剪贴板：跨库复制要带的是「源数据源 + 库 + 表 + 是否带数据」这组
- * 上下文，系统剪贴板只能放纯文本；而且明文 HTTP 下 {@code navigator.clipboard}
- * 本身就不存在（见 {@link copyText}）。页面内的剪贴板也天然只活在这个标签页里，
- * 不会把带库表名的文本漏到别的应用。</p>
- */
-interface DbTableClipboard {
-  /** 源数据源 ID */
-  sourceDatasourceId: number;
-  /** 源数据源名称（提示里回显） */
-  sourceDatasourceName: string;
-  /** 源库名 */
-  database: string;
-  /** 源表名 */
-  table: string;
-  /** 是否连同数据一起复制 */
-  withData: boolean;
-}
 
 /** 当前剪贴板里的表（空 = 还没复制过） */
 const tableClipboard = ref<DbTableClipboard | null>(null);
@@ -10844,15 +9924,7 @@ const lastCopyRequest = ref<{
 let copyStreamStop: ReturnType<typeof subscribeDbCopyTasks> | null = null;
 /** 进度看护定时器（SSE 断流 / 后端重启时靠它对台账收敛状态） */
 let copyWatchdog: ReturnType<typeof setInterval> | null = null;
-/** 成功结论在浮层里停留多久再自动消失 */
-const COPY_AUTO_CLOSE_MS = 2400;
 
-/** 首帧快照到达前先铺出来的三步（与后端步骤键一致） */
-const copyStepDefs: ProgressStep[] = [
-  { key: "structure", title: "读取表结构", description: "取源表建表语句并改写目标表名" },
-  { key: "create", title: "创建目标表", description: "在目标库执行建表语句" },
-  { key: "data", title: "复制数据", description: "分批搬运行数据" },
-];
 
 /** 复制是否已结束（快照未到时不结束） */
 const copyFinished = computed(() => {
@@ -10866,24 +9938,6 @@ const copySucceeded = computed(() => copySnapshot.value?.status === "SUCCESS");
 /** 是否还能取消：仍在跑 + 后端没声明不可取消 */
 const copyCanCancel = computed(() => !copyFinished.value && copySnapshot.value?.cancellable !== false);
 
-/** 步骤状态中文标签（后端没给 statusLabel 时的兜底） */
-function copyStepStateLabel(status?: string): string {
-  switch (status) {
-    case "SUCCESS":
-      return "已完成";
-    case "SKIPPED":
-      return "已跳过";
-    case "ERROR":
-    case "FAILED":
-      return "失败";
-    case "CANCELLED":
-      return "已取消";
-    case "RUNNING":
-      return "进行中";
-    default:
-      return "待执行";
-  }
-}
 
 /**
  * 喂给 {@code ReProcessTask} 的任务数据（同一时刻只有一个复制任务）。
@@ -11314,41 +10368,6 @@ function clearCopyAutoClose(): void {
   }
 }
 
-/**
- * 读取网格里框选区域的文本（TSV，可直接粘进 Excel）。
- *
- * <p>vxe 的区域选择只画一层 overlay（{@code .vxe-table--cell-area}），并且把
- * 复制实现挂在表格实例的可选方法上（{@code handleCyClAreaEvent}），本仓这套
- * 构建里并不存在 —— 所以这里按几何关系自己取：把 overlay 的矩形和每个单元格
- * 的矩形求交。</p>
- *
- * <p>单格点选（1×1）返回 null：Ctrl+C 在那种情况下仍应保持原来的
- * 「复制整张表」语义，否则用户随手点一下单元格就会改变老习惯。</p>
- *
- * @returns TSV 文本；没有多格框选时返回 null
- */
-function readGridAreaText(): string | null {
-  const main = document.querySelector<HTMLElement>(".vxe-table--cell-area .vxe-table--cell-main-area");
-  if (!main) return null;
-  const area = main.getBoundingClientRect();
-  if (area.width < 2 || area.height < 2) return null;
-  const table = main.closest(".vxe-table");
-  if (!table) return null;
-  const lines: string[] = [];
-  let picked = 0;
-  for (const row of table.querySelectorAll<HTMLElement>(".vxe-body--row")) {
-    const values: string[] = [];
-    for (const cell of row.querySelectorAll<HTMLElement>(".vxe-body--column")) {
-      const r = cell.getBoundingClientRect();
-      const hit = r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom;
-      if (!hit) continue;
-      values.push((cell.querySelector<HTMLElement>(".dbm-cell-value, .dbm-cell-blob-text")?.innerText ?? "").trim());
-      picked += 1;
-    }
-    if (values.length) lines.push(values.join("\t"));
-  }
-  return picked >= 2 ? lines.join("\n") : null;
-}
 
 /**
  * 写剪贴板并提示结果。
@@ -11364,18 +10383,6 @@ async function copyGridArea(text: string): Promise<void> {
   }
 }
 
-/**
- * 判断键盘事件是否落在文本输入控件里（页面级快捷键要给它们让路）。
- *
- * @param target 事件目标
- * @returns 是否在输入类控件里
- */
-function isTextEditingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || typeof el.closest !== "function") return false;
-  if (el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return true;
-  return Boolean(el.closest(".cm-editor, .CodeMirror, .vxe-cell--edit, .dbm-sql-editor"));
-}
 
 /**
  * Ctrl+C / Ctrl+V：树上选中表后复制该表，在目标库粘贴。

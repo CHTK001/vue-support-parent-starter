@@ -25,3 +25,6 @@ const props = defineProps<{ options: { label: string; value: string }[] }>()
 标准和 Modern 的 Element 选择器使用单层描边，统一 12px 圆角，小号/mini 为 8px；
 聚焦时保持普通边框，不追加主色描边或光环；错误校验反馈保留。Modern 样式匹配当前 Element 的 `.el-select__wrapper`。
 选项、插槽、远程加载与键盘行为保持原实现。实时效果在模板项目 `/template/style`。
+## 尺寸对齐
+
+默认下拉与 Modern 布局使用 small 28px、default 36px、large 44px，与 ReInput 和 ReDatePicker 一致；多选内容可继续换行增高。card / square 使用各自布局，保持原有交互。可在模板 `/template/style` 查看三档并排的真实控件。

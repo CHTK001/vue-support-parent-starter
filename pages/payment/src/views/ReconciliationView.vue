@@ -8,12 +8,14 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   type ReconciliationDiffVO,
   type ReconciliationStatementVO,
   type ReconciliationTriggerDTO,
   fetchDiffPage,
   fetchStatementDiffs,
+  fetchStatementDetail,
   fetchStatementPage,
   runReconciliation,
 } from "../api/paymentApi";
@@ -67,10 +69,8 @@ function statusTag(status: string): TagType {
 /** 本页对账汇总：金额恒为字符串（BigDecimal 序列化），只做展示级求和，不参与对账判定。 */
 const pageSummary = computed(() => {
   let diffCount = 0;
-  let failedCount = 0;
   for (const row of rows.value) {
     diffCount += row.diffCount ?? 0;
-    if (row.status && row.status !== "SUCCESS" && row.status !== "MATCHED") failedCount += 1;
   }
   const channelAmount = sumDecimalStrings(rows.value.map((row) => row.channelAmount));
   const localAmount = sumDecimalStrings(rows.value.map((row) => row.localAmount));
@@ -79,7 +79,6 @@ const pageSummary = computed(() => {
     localAmount,
     balance: subtractDecimalStrings(channelAmount, localAmount),
     diffCount,
-    failedCount,
     rowCount: rows.value.length,
   };
 });
@@ -145,19 +144,25 @@ const statementDetailVisible = ref(false);
 const statementDetail = ref<ReconciliationStatementVO | null>(null);
 const statementDiffs = ref<ReconciliationDiffVO[]>([]);
 const statementDiffsLoading = ref(false);
+const statementDetailError = ref("");
+const statementDiffsError = ref("");
 
 async function openStatementDetail(row: ReconciliationStatementVO): Promise<void> {
-  statementDetail.value = row;
+  statementDetail.value = null;
+  statementDiffs.value = [];
+  statementDetailError.value = "";
+  statementDiffsError.value = "";
   statementDetailVisible.value = true;
   statementDiffsLoading.value = true;
-  try {
-    statementDiffs.value = await fetchStatementDiffs(row.statementNo);
-  } catch (error) {
-    statementDiffs.value = [];
-    ElMessage.error(error instanceof Error ? error.message : "加载单据差异失败");
-  } finally {
-    statementDiffsLoading.value = false;
-  }
+  const [statementResult, diffsResult] = await Promise.allSettled([
+    fetchStatementDetail(row.statementNo),
+    fetchStatementDiffs(row.statementNo),
+  ]);
+  if (statementResult.status === "fulfilled") statementDetail.value = statementResult.value;
+  else statementDetailError.value = statementResult.reason instanceof Error ? statementResult.reason.message : "加载对账单详情失败";
+  if (diffsResult.status === "fulfilled") statementDiffs.value = diffsResult.value;
+  else statementDiffsError.value = diffsResult.reason instanceof Error ? diffsResult.reason.message : "加载单据差异失败";
+  statementDiffsLoading.value = false;
 }
 
 /** 单据差异明细 */
@@ -165,16 +170,19 @@ const detailVisible = ref(false);
 const detailStatement = ref<ReconciliationStatementVO | null>(null);
 const detailRows = ref<ReconciliationDiffVO[]>([]);
 const detailLoading = ref(false);
+const detailError = ref("");
 
 async function openDetail(row: ReconciliationStatementVO): Promise<void> {
   detailStatement.value = row;
+  detailRows.value = [];
+  detailError.value = "";
   detailVisible.value = true;
   detailLoading.value = true;
   try {
     detailRows.value = await fetchStatementDiffs(row.statementNo);
   } catch (error) {
     detailRows.value = [];
-    ElMessage.error(error instanceof Error ? error.message : "加载差异明细失败");
+    detailError.value = error instanceof Error ? error.message : "加载差异明细失败";
   } finally {
     detailLoading.value = false;
   }
@@ -237,12 +245,22 @@ onMounted(() => {
       </div>
       <div class="pay-hero__aside"><span class="pay-hero__mark">RC</span><span>账单核验</span></div>
     </header>
+    <PaymentSummary v-if="activeTab === 'statements'" scope="匹配对账单为分页总数 · 金额与差异数仅汇总本页" :loading="loading" :items="[
+      { label: '匹配对账单', value: total, unit: '张' },
+      { label: '本页渠道金额', value: pageSummary.channelAmount, unit: '元', tone: 'brand' },
+      { label: '本页本地金额', value: pageSummary.localAmount, unit: '元' },
+      { label: '本页金额差额', value: pageSummary.balance, unit: '元' },
+      { label: '本页差异', value: pageSummary.diffCount, unit: '条', tone: 'danger' },
+    ]" />
+    <PaymentSummary v-else scope="匹配差异为分页总数 · 差额合计仅统计本页差异行" :loading="dLoading" :items="[
+      { label: '匹配差异', value: dTotal, unit: '条' },
+      { label: '本页差额合计', value: sumDecimalStrings(dRows.map((row: ReconciliationDiffVO) => row.diffAmount)), unit: '元', tone: 'danger' },
+    ]" />
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">渠道对账</span>
         <span class="pay-toolbar-tip">
-          本页 {{ pageSummary.rowCount }} 张：渠道合计 {{ pageSummary.channelAmount }} 元、本地合计
-          {{ pageSummary.localAmount }} 元、差额 {{ pageSummary.balance }} 元、差异 {{ pageSummary.diffCount }} 条
+          {{ activeTab === 'statements' ? '对账单与差异联动查询' : `当前差异查询共 ${dTotal} 条` }}
         </span>
         <el-button type="primary" @click="openRun">触发对账</el-button>
       </div>
@@ -250,6 +268,10 @@ onMounted(() => {
       <el-tabs v-model="activeTab">
         <!-- 对账单 -->
         <el-tab-pane label="对账单" name="statements">
+          <nav class="pay-queue" aria-label="对账单状态快捷筛选">
+            <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部对账单</button>
+            <button v-for="state in RECON_STATUSES" :key="state.value" type="button" :aria-pressed="filters.status === state.value" @click="filters.status = state.value; load(1)">{{ state.label }}</button>
+          </nav>
           <el-form inline :model="filters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input v-model="filters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="load(1)" />
@@ -365,6 +387,10 @@ onMounted(() => {
 
         <!-- 差异列表 -->
         <el-tab-pane label="对账差异" name="diffs">
+          <nav class="pay-queue" aria-label="对账差异类型快捷筛选">
+            <button type="button" :aria-pressed="!dFilters.diffType" @click="dFilters.diffType = ''; loadDiffs(1)">全部差异</button>
+            <button v-for="kind in RECON_DIFF_TYPES" :key="kind.value" type="button" :aria-pressed="dFilters.diffType === kind.value" @click="dFilters.diffType = kind.value; loadDiffs(1)">{{ kind.label }}</button>
+          </nav>
           <el-form inline :model="dFilters" @submit.prevent>
             <el-form-item label="对账单号">
               <el-input v-model="dFilters.statementNo" placeholder="对账单号" clearable style="width: 200px" @keyup.enter="loadDiffs(1)" />
@@ -472,12 +498,15 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 差异明细对话框 -->
-    <el-dialog
+    <el-drawer
       v-model="detailVisible"
       :title="`差异明细${detailStatement ? '：' + detailStatement.statementNo : ''}`"
-      width="860px"
+      size="920px"
+      class="pay-drawer"
       destroy-on-close
     >
+      <p class="pay-form-tip">账单摘要为当前列表快照，以下差异明细在打开时重新查询。</p>
+      <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
       <el-descriptions v-if="detailStatement" :column="3" border size="small" class="pay-desc">
         <el-descriptions-item label="账期">{{ detailStatement.billDate ?? "-" }}</el-descriptions-item>
         <el-descriptions-item label="商户ID">{{ detailStatement.merchantId }}</el-descriptions-item>
@@ -516,21 +545,24 @@ onMounted(() => {
           <template #default="{ row }">{{ fmtAmount(row.diffAmount) }}</template>
         </el-table-column>
         <template #empty>
-          <div class="pay-empty">该对账单无差异</div>
+          <div class="pay-empty">{{ detailLoading ? '正在查询差异' : detailError ? '差异加载失败' : '该对账单无差异' }}</div>
         </template>
       </el-table>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
 
     <!-- 对账单详情对话框 -->
-    <el-dialog
+    <el-drawer
       v-model="statementDetailVisible"
       :title="`对账单详情${statementDetail ? '：' + statementDetail.statementNo : ''}`"
-      width="880px"
+      size="920px"
+      class="pay-drawer"
       destroy-on-close
     >
+      <el-alert v-if="statementDetailError" :title="statementDetailError" type="error" show-icon :closable="false" />
+      <div v-loading="statementDiffsLoading" class="pay-detail">
       <div v-if="statementDetail">
         <el-descriptions :column="2" border size="small" class="pay-desc">
           <el-descriptions-item label="对账单号">
@@ -560,9 +592,7 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="金额差额">
             {{
-              (
-                Number(statementDetail.channelAmount ?? 0) - Number(statementDetail.localAmount ?? 0)
-              ).toFixed(2)
+              subtractDecimalStrings(statementDetail.channelAmount, statementDetail.localAmount) ?? '—'
             }}
           </el-descriptions-item>
           <el-descriptions-item label="生成时间">{{ fmtTime(statementDetail.createdAt) }}</el-descriptions-item>
@@ -583,7 +613,9 @@ onMounted(() => {
             去差异列表处理
           </el-button>
         </div>
-        <el-table v-loading="statementDiffsLoading" :data="statementDiffs" class="pay-table" border size="small">
+      </div>
+      <el-alert v-if="statementDiffsError" :title="statementDiffsError" type="error" show-icon :closable="false" />
+        <el-table :data="statementDiffs" class="pay-table" border size="small">
           <el-table-column label="差异类型" width="140">
             <template #default="{ row }">
               <el-tag :type="diffTag(row.diffType)" size="small">
@@ -607,14 +639,13 @@ onMounted(() => {
             <template #default="{ row }">{{ fmtAmount(row.diffAmount) }}</template>
           </el-table-column>
           <template #empty>
-            <div class="pay-empty">该对账单无差异</div>
+            <div class="pay-empty">{{ statementDiffsLoading ? '正在查询差异' : statementDiffsError ? '差异加载失败' : '该对账单无差异' }}</div>
           </template>
         </el-table>
       </div>
-      <div v-else class="pay-empty">暂无详情</div>
       <template #footer>
         <el-button @click="statementDetailVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>

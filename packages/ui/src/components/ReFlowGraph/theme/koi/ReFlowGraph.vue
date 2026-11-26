@@ -17,6 +17,8 @@ import type {
   FlowNodeTypeDef,
   FlowSelection,
   FlowStructureIssue,
+  FlowToolbarPosition,
+  FlowToolbarVisibility,
 } from "../../internals/types";
 
 defineOptions({ name: "ReFlowGraph" });
@@ -30,6 +32,10 @@ const props = withDefaults(
     /** 需要现场编排时打开，默认只读 */
     editable?: boolean;
     showToolbar?: boolean;
+    /** 缺省随 editable：编辑常显，只读悬停显示。 */
+    toolbarVisibility?: FlowToolbarVisibility;
+    /** 缺省随 editable：编辑顶部，只读底部悬浮。 */
+    toolbarPosition?: FlowToolbarPosition;
     startType?: string;
     endType?: string;
     propertiesTitle?: string;
@@ -113,6 +119,8 @@ defineExpose({
     :height="height"
     :width="width"
     :show-toolbar="showToolbar"
+    :toolbar-visibility="toolbarVisibility"
+    :toolbar-position="toolbarPosition"
     :show-palette="editable"
     :show-properties="editable"
     :readonly="!editable"

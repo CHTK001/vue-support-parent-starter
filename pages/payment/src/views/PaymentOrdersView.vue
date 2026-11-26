@@ -195,9 +195,9 @@ onMounted(() => {
     </header>
     <PaymentSummary scope="当前查询 · 金额仅汇总本页订单" :loading="loading" :items="[
       { label: '匹配订单', value: total, unit: '笔' },
-      { label: '本页订单金额', value: sumDecimalStrings(rows.map(row => row.orderAmount)), unit: '元', tone: 'brand' },
-      { label: '本页实付金额', value: sumDecimalStrings(rows.map(row => row.paidAmount)), unit: '元' },
-      { label: '本页待支付', value: rows.filter(row => row.status === 'PENDING').length, unit: '笔' },
+      { label: '本页订单金额', value: sumDecimalStrings(rows.map((row: OrderVO) => row.orderAmount)), unit: '元', tone: 'brand' },
+      { label: '本页实付金额', value: sumDecimalStrings(rows.map((row: OrderVO) => row.paidAmount)), unit: '元' },
+      { label: '本页待支付', value: rows.filter((row: OrderVO) => row.status === 'PENDING').length, unit: '笔' },
     ]" />
     <div class="pay-filter">
       <nav class="pay-queue" aria-label="订单状态快捷筛选">

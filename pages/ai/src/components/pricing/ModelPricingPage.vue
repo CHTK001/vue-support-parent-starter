@@ -2,10 +2,12 @@
   <div class="h-full overflow-hidden flex flex-col" data-page="model-pricing">
     <PageHeader title="模型价格">
       <template #actions>
-        <el-radio-group v-model="viewMode" size="small" class="mp-view-toggle" aria-label="视图切换">
-          <el-radio-button value="card">卡片</el-radio-button>
-          <el-radio-button value="table">表格</el-radio-button>
-        </el-radio-group>
+        <ReButtonGroup
+          v-model="viewMode"
+          :options="viewModes"
+          ariaLabel="视图切换"
+          class="mp-view-toggle"
+        />
         <el-button circle :loading="loading" title="刷新" @click="() => load(false)">
           <el-icon><Refresh /></el-icon>
         </el-button>
@@ -287,6 +289,7 @@ import { Search, Refresh, HotWater, ArrowDown } from '@element-plus/icons-vue'
 
 import PageHeader from '@/components/PageHeader.vue'
 import { modelMetricsApi } from '@/services/javaApi'
+import ReButtonGroup from '@repo/ui/re-button-group'
 
 /** 分档计价的一档（后端已折算 USD/百万 token；按次价保留 USD/次） */
 interface PriceTier {
@@ -462,6 +465,10 @@ const barWidth = (q: ProviderQuote, m: ModelCard) => {
 
 /** 视图模式：卡片墙 / 报价表格 */
 const viewMode = ref<'card' | 'table'>('card')
+const viewModes = [
+  { value: 'card', label: '卡片' },
+  { value: 'table', label: '表格' },
+]
 /** 已展开档位明细面板的模型名（同时只展开一个） */
 const expanded = ref<string | null>(null)
 

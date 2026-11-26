@@ -64,8 +64,8 @@
           </template>
           <template #col-status="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="downloads.active[insKey(row)] ? 'st-info' : dotCls(row)" />
-              {{ downloads.active[insKey(row)] ? downloadLabel(insKey(row)) : statusLabel(row) }}
+              <i class="up-dot" :class="rowDownload(row) ? 'st-info' : dotCls(row)" />
+              {{ rowDownload(row) ? downloadLabel(rowDownload(row)!.name) : statusLabel(row) }}
             </span>
           </template>
           <template #col-ops="{ row }">
@@ -84,7 +84,7 @@
                 type="success"
                 tip="下载对应版本并安装"
                 :disabled="!asApp(row).matchedType"
-                :loading="isDownloading(insKey(row))"
+                :loading="!!rowDownload(row)"
                 @click="doInstall(row)"
               />
             </div>
@@ -107,7 +107,7 @@
  * （跟随 q / matched，不跟随 status）；「未知状态」= 全部 − 三类已知状态
  * （真实差值，不编造接口不存在的字段）。
  */
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -115,11 +115,11 @@ import {
   getInstalledPage,
   getInstalledIcons,
   syncInstalled,
-  createJob,
   type InstalledApp,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
-import { downloads, downloadLabel, isDownloading, startDownloadJob } from "@/utils/downloads";
+import { downloads, downloadFor, downloadLabel, startDownloadJob } from "@/utils/downloads";
+import { submitJob } from "@/utils/jobs";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
@@ -400,7 +400,7 @@ async function doInstalledCheck() {
   }
   checkSubmitting.value = true;
   try {
-    const j = await createJob({ type: "installed-check", only });
+    const j = await submitJob({ type: "installed-check", only });
     insMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     msgCls.value = "ok";
     void router.push("/jobs");
@@ -426,7 +426,7 @@ async function doRowCheck(row: unknown) {
   }
   rowChecking.value = target.displayName;
   try {
-    const j = await createJob({ type: "installed-check", only: target.displayName });
+    const j = await submitJob({ type: "installed-check", only: target.displayName });
     insMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     msgCls.value = "ok";
     void router.push("/jobs");
@@ -443,6 +443,10 @@ async function doRowCheck(row: unknown) {
 /** 行级状态键：同一 displayName 的不同识别类型互不干扰 */
 function insKey(row: unknown): string {
   return "ins:" + nameOf(row);
+}
+
+function rowDownload(row: unknown) {
+  return downloadFor(insKey(row), asApp(row).matchedType);
 }
 
 /**
@@ -520,5 +524,9 @@ function dotCls(row: unknown): string {
 onMounted(() => {
   // 列表首取由 ReTable 远程模式挂载时自动完成，这里只补 KPI 计数
   void loadCounts();
+});
+
+watch(() => downloads.settled, () => {
+  void Promise.all([tableRef.value?.goto(1), loadCounts()]);
 });
 </script>

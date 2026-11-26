@@ -559,7 +559,7 @@ onMounted(() => {
     </div>
 
     <!-- 回调日志详情 -->
-    <el-dialog v-model="logDetailVisible" title="回调日志详情" width="760px" destroy-on-close>
+    <el-drawer v-model="logDetailVisible" title="回调日志详情" size="800px" class="pay-drawer" destroy-on-close>
       <el-descriptions v-if="logDetail" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="日志ID">{{ logDetail.id }}</el-descriptions-item>
         <el-descriptions-item label="回调类型">{{ logDetail.notifyType ?? "-" }}</el-descriptions-item>
@@ -599,10 +599,10 @@ onMounted(() => {
       <pre class="pay-payload">{{ logDetail?.requestHeaders || "（无请求头）" }}</pre>
       <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestBody || "（无请求体）" }}</pre>
       <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestParams || "（无请求参数）" }}</pre>
-    </el-dialog>
+    </el-drawer>
 
     <!-- 失败回调详情 -->
-    <el-dialog v-model="errorDetailVisible" title="失败回调详情" width="760px" destroy-on-close>
+    <el-drawer v-model="errorDetailVisible" title="失败回调详情" size="800px" class="pay-drawer" destroy-on-close>
       <el-descriptions v-if="errorDetail" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="记录ID">{{ errorDetail.id }}</el-descriptions-item>
         <el-descriptions-item label="回调日志ID">{{ errorDetail.notifyLogId ?? "-" }}</el-descriptions-item>
@@ -637,6 +637,6 @@ onMounted(() => {
         <span class="pay-toolbar-title">错误堆栈</span>
       </div>
       <pre class="pay-payload">{{ errorDetail?.errorStack || "（无堆栈）" }}</pre>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>

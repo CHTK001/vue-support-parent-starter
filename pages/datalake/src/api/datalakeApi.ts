@@ -119,14 +119,14 @@ function unwrap(value: unknown): unknown {
  * @param body   请求体（序列化为 JSON；GET/DELETE 不传）
  * @return 业务数据
  */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, apiBase = ""): Promise<T> {
   const headers = authHeaders();
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
   let response: Response;
   try {
-    response = await fetch(BASE + path, {
+    response = await fetch(apiBase.replace(/\/+$/, "") + BASE + path, {
       method,
       headers,
       credentials: "same-origin",
@@ -143,6 +143,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw await toError(response);
   }
   return unwrap(await response.json()) as T;
+}
+
+/** 嵌入宿主可明确指定其后端前缀；不改变独立数据中台的同源默认值。 */
+export function createDatalakeApi(apiBase = "") {
+  return {
+    listPipelines: () => request<DatalakePipeline[]>("GET", "/pipelines", undefined, apiBase),
+    getPipeline: (id: string) => request<DatalakePipelineDetail>("GET", `/pipelines/${encodeURIComponent(id)}`, undefined, apiBase),
+    savePipeline: (id: string, dsl: string) => request<{ id: string }>("POST", "/pipelines", { id, dsl }, apiBase),
+    deletePipeline: (id: string) => request<{ id: string; deleted: boolean }>("DELETE", `/pipelines/${encodeURIComponent(id)}`, undefined, apiBase),
+    getStats: () => request<DatalakeStats>("GET", "/stats", undefined, apiBase),
+    listSubscribers: () => request<DatalakeSubscriber[]>("GET", "/subscribers", undefined, apiBase),
+    listSinks: () => request<DatalakeSink[]>("GET", "/sinks", undefined, apiBase),
+  };
 }
 
 /** 全部管线（含 DSL 原文、审计时间与运行计数），按 id 升序 */

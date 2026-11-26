@@ -36,9 +36,15 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { msgError, msgSuccess, takeThirdCallbackParams } from "@repo/core";
+import {
+  msgError,
+  msgSuccess,
+  takeThirdCallbackParams,
+  THIRD_PARTY_POPUP_CHANNEL_PREFIX,
+  THIRD_PARTY_POPUP_CALLBACK_EVENT,
+} from "@repo/core";
 import {
   getThirdPartyProviders,
   thirdBindCode,
@@ -71,6 +77,29 @@ const loading = ref(true);
 const acting = ref("");
 const router = useRouter();
 
+interface BindPopupCallback {
+  redirectParam: string;
+  bindToken: string;
+  thirdMsg: string;
+  redirect: string;
+}
+
+interface BindPopupSession {
+  id: string;
+  loginType: string;
+  popup: Window;
+  timer: number;
+  channel: BroadcastChannel | null;
+}
+
+interface BindPopupMessage {
+  type: typeof THIRD_PARTY_POPUP_CALLBACK_EVENT;
+  popupId: string;
+  callback: BindPopupCallback;
+}
+
+let activePopup: BindPopupSession | null = null;
+
 function label(p: string): string {
   return LABELS[p] ?? p;
 }
@@ -96,21 +125,99 @@ async function refresh(): Promise<void> {
   }
 }
 
+function closeActivePopup(): void {
+  if (!activePopup) return;
+  window.clearInterval(activePopup.timer);
+  activePopup.channel?.close();
+  try {
+    activePopup.popup.close();
+  } catch {
+    // 忽略已被浏览器关闭的窗口。
+  }
+  activePopup = null;
+  acting.value = "";
+}
+
+async function acceptBindCallback(popupId: string, value: unknown): Promise<void> {
+  const session = activePopup;
+  if (!session || session.id !== popupId || !value || typeof value !== "object") return;
+  const callback = value as Partial<BindPopupCallback>;
+  if (
+    typeof callback.redirectParam !== "string" ||
+    typeof callback.bindToken !== "string" ||
+    typeof callback.thirdMsg !== "string" ||
+    typeof callback.redirect !== "string"
+  ) return;
+
+  closeActivePopup();
+  if (callback.thirdMsg) {
+    msgError(callback.thirdMsg);
+    return;
+  }
+  await refresh();
+  if (bound.value.includes(session.loginType.toLowerCase())) {
+    msgSuccess(`${label(session.loginType)} 绑定成功`);
+  } else {
+    msgError("未检测到绑定结果，请刷新后确认");
+  }
+}
+
+function createPopupId(): string {
+  try {
+    if (typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+  } catch {
+    // HTTP 内网环境可能不开放 randomUUID；流程 ID 仅用于消息关联。
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function handlePopupMessage(event: MessageEvent<unknown>): void {
+  if (event.origin !== window.location.origin || !event.data || typeof event.data !== "object") return;
+  const data = event.data as Partial<BindPopupMessage>;
+  if (data.type !== THIRD_PARTY_POPUP_CALLBACK_EVENT || !activePopup || event.source !== activePopup.popup) return;
+  void acceptBindCallback(data.popupId || "", data.callback);
+}
+
 async function handleBind(loginType: string): Promise<void> {
   acting.value = loginType;
+  const popupId = createPopupId();
+  const popup = window.open("about:blank", `third-party-bind-${popupId}`, "popup,width=640,height=760,resizable=yes,scrollbars=yes");
+  if (!popup) {
+    acting.value = "";
+    msgError("授权窗口被浏览器拦截，请允许此站点打开弹窗后重试");
+    return;
+  }
+  let channel: BroadcastChannel | null = null;
   try {
-    const callback = `${window.location.origin}${window.location.pathname}`;
+    channel = new BroadcastChannel(`${THIRD_PARTY_POPUP_CHANNEL_PREFIX}${popupId}`);
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      const data = event.data as Partial<BindPopupMessage> | null;
+      if (data?.type === THIRD_PARTY_POPUP_CALLBACK_EVENT && data.popupId === popupId) {
+        void acceptBindCallback(popupId, data.callback);
+      }
+    };
+  } catch {
+    // 不支持 BroadcastChannel 时使用同源 window.opener 消息。
+  }
+  const timer = window.setInterval(() => {
+    if (popup.closed && activePopup?.id === popupId) closeActivePopup();
+  }, 500);
+  activePopup = { id: popupId, loginType, popup, timer, channel };
+  try {
+    const callbackUrl = new URL(`${window.location.origin}${window.location.pathname}`);
+    callbackUrl.searchParams.set("oauthPopupId", popupId);
+    const callback = callbackUrl.toString();
     const res = await thirdBindCode({ loginType, thirdType: "0", loginCode: "", callback });
     const url = unwrap<string>(res);
     if (typeof url === "string" && url) {
-      window.location.href = url;
+      if (!popup.closed) popup.location.assign(url);
     } else {
+      closeActivePopup();
       msgError("第三方绑定未配置或未启用，请联系管理员");
     }
   } catch (e) {
+    closeActivePopup();
     msgError((e as Error)?.message || "第三方绑定失败");
-  } finally {
-    acting.value = "";
   }
 }
 
@@ -128,6 +235,7 @@ async function handleUnbind(loginType: string): Promise<void> {
 }
 
 onMounted(() => {
+  window.addEventListener("message", handlePopupMessage);
   // 三方绑定回跳错误提示：跨域回跳 flash 必丢，错误经 query（thirdMsg）携带；
   // 参数由 core 启动期快照（守卫 replace 可能清空 route.query），此处一次性取用。
   const third = takeThirdCallbackParams();
@@ -138,9 +246,15 @@ onMounted(() => {
     const rest = { ...current.query };
     delete rest.thirdMsg;
     delete rest.redirectParam;
+    delete rest.oauthPopupId;
     void router.replace({ path: current.path, query: rest, hash: current.hash });
   }
   void refresh();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("message", handlePopupMessage);
+  closeActivePopup();
 });
 </script>
 

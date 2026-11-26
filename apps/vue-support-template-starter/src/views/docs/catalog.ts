@@ -63,10 +63,10 @@ set('ReFlowGraph', { height: '320px', data: { nodes: [{ id: 'start', type: 'star
 set('ReChart', { type: 'bar', height: '300px', categories: ['一月', '二月', '三月', '四月'], series: [{ name: '访问量', data: [120, 200, 150, 180] }] })
 examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts' })
 set('ReRouterTopology', {
-  height: '360px', motion: { enabled: true, duration: 7 },
+  height: '440px', motion: { enabled: true, duration: 7 },
   data: {
-    nodes: [{ id: 'web', kind: 'client', label: 'Web 客户端', status: 'active' }, { id: 'app', kind: 'client', label: 'App 客户端', status: 'active' }, { id: 'router', kind: 'router', label: '路由分组', status: 'active' }, { id: 'provider', kind: 'provider', label: '模型提供商', status: 'active' }],
-    edges: [{ from: 'web', to: 'router', active: true }, { from: 'app', to: 'router', active: true }, { from: 'router', to: 'provider', active: true }],
+    nodes: [{ id: 'web', kind: 'client', label: 'Web 客户端', status: 'active' }, { id: 'app', kind: 'client', label: 'App 客户端', status: 'active' }, { id: 'router', kind: 'router', label: '路由分组', status: 'active' }, { id: 'provider', kind: 'provider', label: '模型提供商', status: 'active', children: [{ id: 'model-a', label: '模型 A', status: 'active' }, { id: 'model-b', label: '模型 B', status: 'idle' }, { id: 'model-c', label: '模型 C', status: 'idle' }] }],
+    edges: [{ from: 'web', to: 'router', active: true }, { from: 'app', to: 'router', active: true }, { from: 'router', to: 'model-a', active: true }, { from: 'router', to: 'model-b' }, { from: 'router', to: 'model-c' }],
   },
 })
 categories.set('ReRouterTopology', '图表与三维'); categories.set('ReCharts', '图表与三维')

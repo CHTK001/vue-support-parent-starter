@@ -211,6 +211,8 @@
       // 前缀，与 @pages/channel 同口径；宿主统一写 @pages/datasource/src/... 深导入）。
       "@pages/datasource": ["pages/datasource/src/index.ts"],
       "@pages/datasource/*": ["pages/datasource/*"],
+      "@pages/datalake": ["pages/datalake/src/index.ts"],
+      "@pages/datalake/*": ["pages/datalake/*"],
       // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表运行期配置，
       // bare 指向 src/index.ts，通配带路径留 src 前缀，与 @pages/datasource 同口径。
       "@pages/datasource-hub": ["pages/datasource-hub/src/index.ts"],

@@ -162,30 +162,13 @@
               视图切换：列表（密排，一屏看十几行）/ 卡片（指标 6 格，一眼比较参数）。
               同一份 filteredModels、同一套筛选与批量选择，只是排版不同。
             -->
-            <div class="view-switch" role="group" aria-label="模型视图">
-              <button
-                type="button"
-                class="view-btn"
-                :class="{ 'is-on': viewMode === 'list' }"
-                title="列表视图"
-                aria-label="列表视图"
-                :aria-pressed="viewMode === 'list'"
-                @click="viewMode = 'list'"
-              >
-                <el-icon :size="15"><ViewListOutlined /></el-icon>
-              </button>
-              <button
-                type="button"
-                class="view-btn"
-                :class="{ 'is-on': viewMode === 'card' }"
-                title="卡片视图"
-                aria-label="卡片视图"
-                :aria-pressed="viewMode === 'card'"
-                @click="viewMode = 'card'"
-              >
-                <el-icon :size="15"><GridViewOutlined /></el-icon>
-              </button>
-            </div>
+            <ReButtonGroup
+              v-model="viewMode"
+              :options="viewModes"
+              ariaLabel="模型视图"
+              icon-only
+              density="compact"
+            />
             <!-- 排序：两个视图共用一套状态（卡片没有表头，从工具栏设）。
                  与搜索框同宽档，放视图切换与搜索之间，不挤批量工具栏。 -->
             <el-select
@@ -862,10 +845,11 @@ import { useI18n } from 'vue-i18n'
 import { message } from '@repo/core'
 import Avatar from '../ui/Avatar.vue'
 import CardAvatar from '../ui/CardAvatar.vue'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import {
   SettingsOutlined, RemoveCircleOutlineRound, ScienceOutlined,
   PlusOutlined, LinkOutlined, EditOutlined, DeleteOutlined,
-  SearchOutlined, ViewListOutlined, GridViewOutlined, SpeedOutlined,
+  SearchOutlined, SpeedOutlined,
 } from '@vicons/material'
 import {
   TextT24Regular, Image24Regular, DocumentText24Regular,
@@ -996,6 +980,10 @@ const readViewMode = (): ModelViewMode => {
   }
 }
 const viewMode = ref<ModelViewMode>(readViewMode())
+const viewModes = [
+  { value: 'list', label: '列表视图', icon: 'Menu' },
+  { value: 'card', label: '卡片视图', icon: 'Grid' },
+]
 watch(viewMode, (mode) => {
   try {
     localStorage.setItem(VIEW_MODE_KEY, mode)
@@ -3089,37 +3077,6 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   background: var(--el-border-color-lighter);
 }
 
-/* 视图切换：两个方形图标按钮，选中的那个浮一层白底（与页签同语义）。
-   放在标题/计数右边，不抢搜索框与批量工具栏的位置。 */
-.view-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-md, 8px);
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--border-subtle, var(--color-surface-border));
-}
-.view-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 6px;
-  color: var(--color-text-gray);
-  background: transparent;
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-}
-.view-btn:hover { color: var(--color-primary); }
-.view-btn.is-on {
-  color: var(--color-primary);
-  background: var(--color-surface, #fff);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
-}
-
 /* 模型搜索框 */
 .model-search-input { width: 210px; }
 
@@ -3933,8 +3890,7 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   .mc::before,
   .mc-btn,
   .ml-row,
-  .view-btn,
-  .batch-toolbar,
+   .batch-toolbar,
   .ctx-tag {
     transition: none;
   }

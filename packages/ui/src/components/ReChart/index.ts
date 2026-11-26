@@ -41,6 +41,7 @@ export type {
   ViewPane,
   TopologyNode,
   TopologyLayout,
+  TopologyMotionOptions,
   TopologyEdge,
   TopologyNodeStatus,
   ReChartTopologyData,

@@ -79,26 +79,13 @@
         <div class="filter-actions">
           <el-button type="primary" :icon="Plus" :loading="loading" @click="reload">搜索</el-button>
           <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
-          <div class="view-toggle" role="group" aria-label="视图切换">
-            <button
-              type="button"
-              class="view-toggle__btn"
-              :class="{ 'is-active': viewMode === 'grid' }"
-              title="网格视图"
-              @click="viewMode = 'grid'"
-            >
-              <el-icon><Grid /></el-icon>
-            </button>
-            <button
-              type="button"
-              class="view-toggle__btn"
-              :class="{ 'is-active': viewMode === 'list' }"
-              title="列表视图"
-              @click="viewMode = 'list'"
-            >
-              <el-icon><Menu /></el-icon>
-            </button>
-          </div>
+          <ReButtonGroup
+            v-model="viewMode"
+            :options="viewModes"
+            ariaLabel="视图切换"
+            icon-only
+            density="compact"
+          />
         </div>
       </div>
     </el-card>
@@ -530,9 +517,7 @@ import {
   Close,
   Document,
   FolderOpened,
-  Grid,
   MagicStick,
-  Menu,
   Notebook,
   Plus,
   Reading,
@@ -550,6 +535,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import KnowledgeFilePreview from "../components/KnowledgeFilePreview.vue";
 import { GRADE_LEVEL_OPTIONS } from "../utils/dict";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReInputNumber from "@repo/ui/re-input-number";
 
 /** 已提交的过滤条件（openCreate 预填用） */
@@ -563,6 +549,10 @@ const loading = ref(false);
 const tableRef = ref();
 
 const viewMode = ref<"grid" | "list">("grid");
+const viewModes = [
+  { value: "grid", label: "网格视图", icon: "Grid" },
+  { value: "list", label: "列表视图", icon: "Menu" },
+];
 const sortMode = ref<"updated" | "created" | "name">("updated");
 
 /** 网格视图分页：卡片视图原来全量渲染，几百条就开始掉帧，页脚也没有「共 N 条」 */

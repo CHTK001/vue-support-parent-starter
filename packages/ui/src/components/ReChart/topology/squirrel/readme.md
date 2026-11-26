@@ -54,3 +54,5 @@ import animatedSquirrel from './svg/run-animated.svg?url'
 | 96—100% | 低头叼取 | 准备下一轮 |
 
 往返、动作帧、数据包共用 SVG 时间线，离屏和标签页隐藏时一起暂停。系统减少动态效果时拓扑隐藏搬运形象；独立动画 SVG 改为显示静态等待姿态。多入口、多实例的帧和引用互不覆盖。动画仅表示活动线路，不代替后端请求状态。
+
+拓扑可通过 `motion` 配置 `courierScale`（整体大小）、`packetScale`（嘴部物件，默认1.8倍）、`duration`（往返周期）和 `runDuration`（八帧奔跑循环）。完整参数见 [公共拓扑组件](../readme.md)。模板 `/template/squirrel` 提供四个滑块和恢复默认，直接调节真实组件。独立导出的 run-animated.svg 固定为 0.6 秒循环，不受 Vue 配置影响。

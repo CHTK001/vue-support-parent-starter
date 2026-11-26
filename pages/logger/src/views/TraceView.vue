@@ -5,7 +5,7 @@
  * - 树第一层 = trace 根行（XRebel 风格单行富信息：traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
  * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
  * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
- * - 点根行同时联动下方瀑布时间轴 / 流程图详情区（viewMode 切换）；
+ * - 左侧链路树联动中间时间轴 / 流程图，右侧常驻完整事件详情；窄容器改用详情抽屉；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
  * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）由页面自持搜索工具条承接
  *   （列表从 ReTable 换为 ReTree 后，不再有 ReTable 内置搜索区）；「仅看含错误链路」
@@ -32,6 +32,14 @@ import CopyButton from "../components/CopyButton.vue";
 import { cacheTraceEvents, inflightEvents, traceEventsCache } from "../utils/traceEventsCache";
 
 const route = useRoute();
+const viewRoot = ref<HTMLElement | null>(null);
+const workspaceWidth = ref(0);
+const compactInspector = computed(() => workspaceWidth.value < 1120);
+let layoutObserver: ResizeObserver | null = null;
+
+function measureWorkspace(): void {
+  workspaceWidth.value = viewRoot.value?.clientWidth ?? 0;
+}
 
 /** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 / 懒加载占位节点 */
 type TraceNode = ReTreeItem & {
@@ -104,26 +112,47 @@ const visibleEvents = computed<LoggerEvent[]>(() => {
 /** 后端单次返回被截断（cursor 非空）时提示 */
 const eventsTruncated = ref(false);
 
-/** 选中事件详情抽屉：时间轴行 / 流程图节点共用 */
+/** 常驻详情与窄屏抽屉共用同一事件选择，切换容器宽度不丢失当前事件 */
 const drawerVisible = ref(false);
 const drawerEvent = ref<LoggerEvent | null>(null);
 const drawerIndex = ref(-1);
 /** 时间轴当前选中行（高亮） */
 const activeEventIndex = ref(-1);
 
-/** 抽屉内相对首条偏移 / 距上一条间隔（毫秒），由组件渲染 */
+/** 相对首条偏移 / 距上一条间隔（毫秒），由完整链路序列计算 */
 const drawerRelativeMs = computed<number | undefined>(() => {
   const event = drawerEvent.value;
   if (!event) return undefined;
-  const first = Number(visibleEvents.value[0]?.ts ?? event.ts ?? 0);
+  const first = Number(traceEvents.value[0]?.ts ?? event.ts ?? 0);
   return Math.max(0, Number(event.ts ?? first) - first);
 });
 const drawerGapMs = computed<number | null>(() => {
   const event = drawerEvent.value;
   if (!event || drawerIndex.value <= 0) return null;
-  const prev = visibleEvents.value[drawerIndex.value - 1];
+  const prev = traceEvents.value[drawerIndex.value - 1];
   if (!prev) return null;
   return Math.max(0, Number(event.ts ?? 0) - Number(prev.ts ?? 0));
+});
+
+watch(compactInspector, (compact) => {
+  if (!compact) drawerVisible.value = false;
+});
+
+// 过滤、实时排序或内存裁剪后按事件身份重定位，避免索引变化让高亮与详情错位。
+watch(visibleEvents, (events) => {
+  const event = drawerEvent.value;
+  if (!event) return;
+  const key = eventKey(event);
+  const index = events.findIndex((item) => eventKey(item) === key);
+  if (index < 0) {
+    drawerEvent.value = null;
+    drawerIndex.value = -1;
+    activeEventIndex.value = -1;
+    drawerVisible.value = false;
+    return;
+  }
+  activeEventIndex.value = index;
+  drawerIndex.value = traceEvents.value.findIndex((item) => eventKey(item) === key);
 });
 
 /** 实时跟随：SSE 订阅当前链路（服务端按 traceId 过滤），新事件自动追加去重 */
@@ -234,6 +263,9 @@ if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") 
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
 }
 onBeforeUnmount(() => {
+  layoutObserver?.disconnect();
+  layoutObserver = null;
+  window.removeEventListener("resize", measureWorkspace);
   themeObserver?.disconnect();
   themeObserver = null;
   stopFollowing();
@@ -304,16 +336,16 @@ function flowNodeLabel(event: LoggerEvent, index: number): string {
   return `#${index + 1} ${formatTs(event.ts)} ${msg}`.slice(0, 60);
 }
 
-/** 打开事件详情抽屉（时间轴行 / 流程图节点点击共用），并高亮时间轴对应行 */
+/** 时间轴 / 流程图 / 树下钻共用事件选择；窄容器点击时才打开详情抽屉 */
 function openEventDetail(event: LoggerEvent | null | undefined, index: number): void {
   if (!event) return;
   drawerEvent.value = event;
-  drawerIndex.value = index;
+  drawerIndex.value = traceEvents.value.findIndex((item) => eventKey(item) === eventKey(event));
   activeEventIndex.value = index;
-  drawerVisible.value = true;
+  drawerVisible.value = compactInspector.value;
 }
 
-/** 点流程图节点：按节点 id（evt-<index>）定位事件，打开详情抽屉 */
+/** 点流程图节点：按节点 id（evt-<index>）定位事件并联动详情 */
 function onFlowNodeClick(node: FlowNode): void {
   const m = /^evt-(\d+)$/.exec(String(node?.id ?? ""));
   if (!m) return;
@@ -437,9 +469,20 @@ function ensureTraceEvents(traceId: string): Promise<{ items: LoggerEvent[]; tru
   return task;
 }
 
-/** 点树节点：trace 根 → 选中该链路并联动下方详情区；事件行 / 详情节点点击不处理（展开由 el-tree 接管） */
-function onTreeNodeClick(data: ReTreeItem): void {
+/** 点根行选择链路；事件 / 详情节点同时联动检查器，原有三级展开仍由树接管 */
+async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
   const node = data as TraceNode;
+  if ((node.kind === "event" || node.kind === "detail") && node.event) {
+    if (selected.value?.traceId !== node.traceId || detailLoading.value) await selectByTraceId(node.traceId);
+    if (selected.value?.traceId !== node.traceId || detailLoading.value) return;
+    // 树保留完整事件序列；显式点选树事件时恢复其在中间视图中的可见性。
+    eventLevelFilter.value = "all";
+    eventKeyword.value = "";
+    const key = eventKey(node.event);
+    const index = visibleEvents.value.findIndex((event) => eventKey(event) === key);
+    if (index >= 0) openEventDetail(visibleEvents.value[index], index);
+    return;
+  }
   if (node.kind !== "trace" || !node.traceId) return;
   currentNodeKey.value = node.key;
   selected.value = {
@@ -533,6 +576,8 @@ async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
   detailLoading.value = true;
   activeEventIndex.value = -1;
+  drawerEvent.value = null;
+  drawerIndex.value = -1;
   drawerVisible.value = false;
   try {
     const { items, truncated } = await ensureTraceEvents(traceId);
@@ -556,6 +601,10 @@ async function loadTraceEvents(traceId: string): Promise<void> {
         instances: Array.from(new Set(events.map((item) => item.instance || "").filter(Boolean))),
       };
     }
+    // 宽屏选中链路后直接呈现首个匹配事件；窄屏保持画布，不自动弹出抽屉。
+    drawerEvent.value = visibleEvents.value[0] ?? null;
+    activeEventIndex.value = drawerEvent.value ? 0 : -1;
+    drawerIndex.value = drawerEvent.value ? events.indexOf(drawerEvent.value) : -1;
     // 跟随中切换链路：旧订阅按旧 traceId 过滤，需重建
     restartFollow();
   } catch {
@@ -625,6 +674,13 @@ function hashQueryParam(name: string): string {
 }
 
 onMounted(async () => {
+  measureWorkspace();
+  if (typeof ResizeObserver !== "undefined" && viewRoot.value) {
+    layoutObserver = new ResizeObserver(measureWorkspace);
+    layoutObserver.observe(viewRoot.value);
+  } else {
+    window.addEventListener("resize", measureWorkspace);
+  }
   try {
     apps.value = (await fetchApps()) ?? [];
   } catch {
@@ -801,6 +857,8 @@ onMounted(async () => {
             :show-palette="false"
             :show-properties="false"
             :show-toolbar="true"
+            toolbar-visibility="hover"
+            toolbar-position="bottom"
             :menu-items="[]"
             height="100%"
             @node-click="onFlowNodeClick"

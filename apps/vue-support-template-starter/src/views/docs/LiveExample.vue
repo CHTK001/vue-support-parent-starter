@@ -15,12 +15,13 @@ const ActualExample = defineComponent({
     return () => {
       const events: Record<string, unknown> = {}
       for (const key of ['modelValue', 'page', 'currentPage', 'pageSize', 'loading', 'visible', 'width']) events[`onUpdate:${key}`] = (value: unknown) => emit('update', key, value)
-      events.onClick = () => emit('activity', '已触发 click')
+      // 弹层内按钮的 click 会冒泡到根；保留 cancel/confirm 的具体结果。
+      if (!['ReDialog', 'ReDrawer', 'ReProgressDialog', 'ReFilePicker'].includes(props.name)) events.onClick = () => emit('activity', '已触发 click')
       events.onChange = (value: unknown) => emit('activity', `change: ${JSON.stringify(value)}`)
       events.onConfirm = () => { emit('update', 'modelValue', false); emit('activity', '已确认，示例已关闭') }
       events.onOk = () => { emit('update', 'modelValue', false); emit('activity', '已确认，示例已关闭') }
       events.onCancel = () => { emit('update', 'modelValue', false); emit('activity', '已取消，示例已关闭') }
-      events.onClose = () => emit('update', 'modelValue', false)
+      if (['ReDialog', 'ReDrawer', 'ReProgressDialog', 'ReFilePicker', 'ReFloatWindow'].includes(props.name)) events.onClose = () => emit('update', 'modelValue', false)
       events.onSelect = (value: unknown) => emit('activity', `select: ${JSON.stringify(value)}`)
       const slots: Record<string, () => unknown> = {}
       if (props.slotText || props.children?.length) slots.default = () => props.children?.map(child) || props.slotText

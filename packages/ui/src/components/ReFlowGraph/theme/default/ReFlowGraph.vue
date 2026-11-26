@@ -32,6 +32,8 @@ import type {
   FlowNodeTypeDef,
   FlowSelection,
   FlowStructureIssue,
+  FlowToolbarPosition,
+  FlowToolbarVisibility,
 } from "../../internals/types";
 import type { Component } from "vue";
 import ReDialog from "../../../ReDialog";
@@ -49,6 +51,10 @@ const props = withDefaults(
     height?: string | number;
     width?: string | number;
     showToolbar?: boolean;
+    /** 编辑时常显，只读时悬停显示；hidden 与 showToolbar=false 均完全隐藏。 */
+    toolbarVisibility?: FlowToolbarVisibility;
+    /** 编辑时位于顶部，只读时在底部悬浮；可显式覆盖。 */
+    toolbarPosition?: FlowToolbarPosition;
     showPalette?: boolean;
     /** 右侧属性停靠区，只读视图可关掉 */
     showProperties?: boolean;
@@ -279,6 +285,13 @@ const shellStyle = computed(() => ({
   width: typeof props.width === "number" ? `${props.width}px` : props.width,
 }));
 
+const resolvedToolbarVisibility = computed(() =>
+  props.showToolbar ? (props.toolbarVisibility ?? (props.readonly ? "hover" : "always")) : "hidden",
+);
+const resolvedToolbarPosition = computed(() =>
+  props.toolbarPosition ?? (props.readonly ? "bottom" : "top"),
+);
+
 /**
  * 属性面板样式。
  *
@@ -321,7 +334,7 @@ function iconOf(t: FlowNodeTypeDef): string {
 
 /** 调色板项的主色（CSS 变量） */
 function chipStyle(t: FlowNodeTypeDef): Record<string, string> {
-  return { "--chip-color": t.color || "#4f7cff" };
+  return { "--chip-color": t.color || "var(--brand-500)" };
 }
 
 /**
@@ -879,14 +892,24 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flow-shell" :style="shellStyle">
+  <div
+    class="flow-shell"
+    :class="{
+      'is-toolbar-hover': resolvedToolbarVisibility === 'hover',
+      'is-toolbar-bottom': resolvedToolbarPosition === 'bottom',
+    }"
+    :style="shellStyle"
+    :tabindex="resolvedToolbarVisibility === 'hover' ? 0 : undefined"
+    role="region"
+    aria-label="流程画布"
+  >
     <!-- 工具条 -->
-    <div v-if="showToolbar" class="flow-toolbar">
-      <div class="flow-tb-group">
+    <div v-if="resolvedToolbarVisibility !== 'hidden'" class="flow-toolbar" role="group" aria-label="画布操作">
+      <div v-if="!readonly" class="flow-tb-group">
         <ReButton layout="square" icon="RefreshLeft" :disabled="!ui.canUndo" @click="engine?.undo()">撤销</ReButton>
         <ReButton layout="square" icon="RefreshRight" :disabled="!ui.canRedo" @click="engine?.redo()">重做</ReButton>
       </div>
-      <i class="flow-tb-sep" />
+      <i v-if="!readonly" class="flow-tb-sep" />
       <div class="flow-tb-group">
         <ReButton layout="square" icon="ZoomIn" @click="zoom(0.15)">放大</ReButton>
         <ReButton layout="square" icon="ZoomOut" @click="zoom(-0.15)">缩小</ReButton>
@@ -1136,18 +1159,18 @@ defineExpose({
 
 <style scoped>
 .flow-shell {
-  --flow-accent: #4f7cff;
-  --flow-chrome: #1f2429;
-  --flow-chrome-2: #272d34;
-  --flow-line: #e8eaef;
+  --flow-accent: var(--brand-500);
+  --flow-chrome: var(--bg-container);
+  --flow-chrome-2: var(--bg-container);
+  --flow-line: var(--border-default);
   --flow-font: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #f7f8fa;
+  background: var(--bg-page);
   border: 1px solid var(--flow-line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-family: var(--flow-font);
 }
 .flow-toolbar {
@@ -1158,50 +1181,109 @@ defineExpose({
   flex: none;
   padding: 0 10px;
   background: linear-gradient(180deg, var(--flow-chrome-2), var(--flow-chrome));
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
 }
-.flow-tb-group { display: flex; align-items: center; gap: 4px; }
-.flow-tb-sep { width: 1px; height: 18px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+.flow-tb-group { display: flex; flex: none; align-items: center; gap: 4px; }
+.flow-tb-sep { width: 1px; flex: none; height: 18px; margin: 0 4px; background: var(--border-default); }
 .flow-tb-spacer { flex: 1; }
-.flow-tb-stat { display: flex; gap: 6px; font-size: 12px; color: #98a2ad; font-variant-numeric: tabular-nums; }
+.flow-tb-stat { display: flex; flex: none; gap: 6px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .flow-tb-stat i { font-style: normal; opacity: 0.4; }
+/* 预览操作栏悬浮于外壳内，出现/消失均不挤动画布。 */
+.is-toolbar-hover > .flow-toolbar,
+.is-toolbar-bottom > .flow-toolbar {
+  position: absolute;
+  z-index: 30;
+  top: 10px;
+  right: 10px;
+  left: 10px;
+  box-sizing: border-box;
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+.is-toolbar-bottom > .flow-toolbar { top: auto; bottom: 10px; }
+.is-toolbar-hover > .flow-toolbar .flow-tb-group,
+.is-toolbar-bottom > .flow-toolbar .flow-tb-group { flex: none; }
+.is-toolbar-hover > .flow-toolbar .flow-tb-sep,
+.is-toolbar-bottom > .flow-toolbar .flow-tb-sep {
+  flex: none;
+  background: var(--el-border-color-light);
+}
+.is-toolbar-hover > .flow-toolbar .flow-tb-stat,
+.is-toolbar-bottom > .flow-toolbar .flow-tb-stat {
+  flex: none;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.is-toolbar-hover > .flow-toolbar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 0.16s var(--ease-out), transform 0.16s var(--ease-out);
+}
+.is-toolbar-hover.is-toolbar-bottom > .flow-toolbar { transform: translateY(4px); }
+.is-toolbar-hover:hover > .flow-toolbar,
+.is-toolbar-hover:focus-within > .flow-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.flow-shell:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+@media (hover: none), (pointer: coarse) {
+  .is-toolbar-hover > .flow-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-toolbar-hover > .flow-toolbar { transition: none; }
+}
+@media print {
+  .is-toolbar-hover > .flow-toolbar { display: none; }
+}
 .flow-main { display: flex; flex: 1; min-height: 0; }
 .flow-palette {
   width: 148px;
   flex: none;
   overflow-y: auto;
   padding: 8px;
-  background: #fff;
+  background: var(--bg-container);
   border-right: 1px solid var(--flow-line);
 }
-.flow-palette-title { margin: 6px 2px; font-size: 11px; letter-spacing: 0.5px; color: #a4abb5; }
+.flow-palette-title { margin: 6px 2px; font-size: 11px; letter-spacing: 0.5px; color: var(--text-tertiary); }
 .flow-palette-search { position: relative; margin-bottom: 8px; }
 .flow-palette-search-input {
   width: 100%;
   box-sizing: border-box;
   padding: 5px 22px 5px 8px;
   font-size: 12px;
-  color: #4e5969;
-  background: #f5f7fa;
+  color: var(--text-primary);
+  background: var(--bg-fill);
   border: 1px solid var(--flow-line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   outline: none;
   transition: border-color 0.16s ease, background 0.16s ease;
 }
-.flow-palette-search-input::placeholder { color: #a8b0bb; }
-.flow-palette-search-input:focus { border-color: var(--flow-accent); background: #fff; }
+.flow-palette-search-input::placeholder { color: var(--text-tertiary); }
+.flow-palette-search-input:focus { border-color: var(--flow-accent); background: var(--bg-container); }
 .flow-palette-search-clear {
   position: absolute;
   top: 50%;
   right: 6px;
   font-size: 14px;
   line-height: 1;
-  color: #a8b0bb;
+  color: var(--text-tertiary);
   cursor: pointer;
   transform: translateY(-50%);
   user-select: none;
 }
-.flow-palette-search-clear:hover { color: #4e5969; }
-.flow-palette-empty { padding: 14px 4px; font-size: 12px; color: #a8b0bb; text-align: center; }
+.flow-palette-search-clear:hover { color: var(--text-primary); }
+.flow-palette-empty { padding: 14px 4px; font-size: 12px; color: var(--text-tertiary); text-align: center; }
 .flow-palette-items { display: flex; flex-direction: column; gap: 4px; }
 .flow-chip {
   display: flex;
@@ -1209,22 +1291,22 @@ defineExpose({
   gap: 8px;
   padding: 5px 7px;
   font-size: 12px;
-  color: #4e5969;
+  color: var(--text-primary);
   cursor: grab;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   transition: all 0.16s ease;
 }
-.flow-chip:hover { color: var(--chip-color); background: color-mix(in srgb, var(--chip-color) 8%, #fff); border-color: color-mix(in srgb, var(--chip-color) 32%, #fff); }
+.flow-chip:hover { color: var(--chip-color); background: color-mix(in srgb, var(--chip-color) 8%, var(--bg-container)); border-color: color-mix(in srgb, var(--chip-color) 32%, var(--bg-container)); }
 .flow-chip:active { cursor: grabbing; transform: scale(0.98); }
 .flow-chip-badge {
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  color: #fff;
+  color: var(--text-inverse);
   background: var(--chip-color);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .flow-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flow-canvas-wrap { position: relative; flex: 1; min-width: 0; }
@@ -1240,44 +1322,44 @@ defineExpose({
   align-items: center;
   gap: 2px;
   padding: 5px 8px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--bg-elevated);
   border: 1px solid var(--flow-line);
-  border-radius: 999px;
-  box-shadow: 0 6px 18px rgba(15, 23, 32, 0.12);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
   transform: translateX(-50%);
 }
-.flow-align-bar-label { padding: 0 6px; font-size: 12px; color: #4e5969; white-space: nowrap; }
+.flow-align-bar-label { padding: 0 6px; font-size: 12px; color: var(--text-primary); white-space: nowrap; }
 .flow-align-bar-sep { width: 1px; height: 14px; margin: 0 4px; background: var(--flow-line); }
 .flow-align-bar-btn {
   padding: 3px 8px;
   font-size: 12px;
-  color: #4e5969;
+  color: var(--text-primary);
   white-space: nowrap;
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
-  transition: all 0.15s ease;
+  border-radius: var(--radius-sm);
+  transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
 }
 .flow-align-bar-btn:hover {
   color: var(--flow-accent);
-  background: color-mix(in srgb, var(--flow-accent) 8%, #fff);
-  border-color: color-mix(in srgb, var(--flow-accent) 30%, #fff);
+  background: color-mix(in srgb, var(--flow-accent) 8%, var(--bg-container));
+  border-color: color-mix(in srgb, var(--flow-accent) 30%, var(--bg-container));
 }
-.flow-align-bar-btn--dim { color: #a8b0bb; }
+.flow-align-bar-btn--dim { color: var(--text-tertiary); }
 .flow-minimap {
   position: absolute;
   right: 12px;
   bottom: 12px;
   padding: 6px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--bg-elevated);
   border: 1px solid var(--flow-line);
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(15, 23, 32, 0.08);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
 }
 .flow-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; pointer-events: none; }
-.flow-empty-title { font-size: 14px; color: #8f98a3; }
-.flow-empty-sub { font-size: 12px; color: #b2b9c2; }
+.flow-empty-title { font-size: 14px; color: var(--text-secondary); }
+.flow-empty-sub { font-size: 12px; color: var(--text-tertiary); }
 .flow-props {
   position: relative;
   display: flex;
@@ -1468,13 +1550,13 @@ defineExpose({
 .flow-issue {
   padding: 6px 10px;
   font-size: 12px;
-  color: #b26a1f;
+  color: var(--sev-p2-text);
   cursor: pointer;
-  background: rgba(255, 247, 232, 0.96);
-  border: 1px solid #f7d9a8;
-  border-radius: 6px;
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-sm);
 }
-.flow-issue.error { color: #c9403f; background: rgba(255, 240, 240, 0.96); border-color: #f5b9b9; }
+.flow-issue.error { color: var(--status-error-text); background: var(--status-error-bg); border-color: var(--status-error-border); }
 .flow-rename {
   position: fixed;
   z-index: 20;
@@ -1482,8 +1564,8 @@ defineExpose({
   font-size: 12px;
   text-align: center;
   border: 1px solid var(--flow-accent);
-  border-radius: 5px;
-  box-shadow: 0 4px 12px rgba(79, 124, 255, 0.2);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-brand);
 }
 .flow-menu {
   position: fixed;
@@ -1493,23 +1575,23 @@ defineExpose({
   padding: 4px;
   font-size: 12px;
   list-style: none;
-  background: #fff;
+  background: var(--bg-container);
   border: 1px solid var(--flow-line);
-  border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(15, 23, 32, 0.14);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
 }
-.flow-menu li { padding: 6px 10px; color: #4e5969; cursor: pointer; border-radius: 5px; }
-.flow-menu li:hover { background: #f2f6ff; color: var(--flow-accent); }
-.flow-menu li.danger:hover { background: #fff1f0; color: #c9403f; }
+.flow-menu li { padding: 6px 10px; color: var(--text-primary); cursor: pointer; border-radius: var(--radius-sm); }
+.flow-menu li:hover { background: var(--bg-hover); color: var(--flow-accent); }
+.flow-menu li.danger:hover { background: var(--status-error-bg); color: var(--status-error-text); }
 /* 禁用项：置灰且不响应 hover 反馈，光靠 onClick 里 return 拦截的话用户看不出为什么点不动 */
-.flow-menu li.disabled { color: #c9cdd4; cursor: not-allowed; }
-.flow-menu li.disabled:hover { background: none; color: #c9cdd4; }
+.flow-menu li.disabled { color: var(--text-tertiary); cursor: not-allowed; }
+.flow-menu li.disabled:hover { background: none; color: var(--text-tertiary); }
 /* 分组标题：不可点，视觉上把「添加节点」等同名分组隔开 */
 .flow-menu-head {
   padding: 5px 10px 3px;
   font-size: 11px;
   letter-spacing: 0.5px;
-  color: #a4abb5;
+  color: var(--text-tertiary);
   user-select: none;
 }
 /* 二级菜单：父项 hover 时在右侧展开 */
@@ -1521,7 +1603,7 @@ defineExpose({
   position: absolute;
   right: 10px;
   top: 4px;
-  color: #a4abb5;
+  color: var(--text-tertiary);
   font-size: 14px;
 }
 .flow-menu-sub {
@@ -1537,19 +1619,19 @@ defineExpose({
   padding: 4px;
   list-style: none;
   font-size: 12px;
-  background: #fff;
+  background: var(--bg-container);
   border: 1px solid var(--flow-line);
-  border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(15, 23, 32, 0.16);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
 }
 .flow-menu-parent:hover .flow-menu-sub {
   display: block;
 }
-.flow-menu-sub li { padding: 6px 10px; color: #4e5969; cursor: pointer; border-radius: 5px; }
-.flow-menu-sub li:hover { background: #f2f6ff; color: var(--flow-accent); }
-.flow-menu-sub li.danger:hover { background: #fff1f0; color: #c9403f; }
-.flow-menu-sub li.disabled { color: #c9cdd4; cursor: not-allowed; }
-.flow-menu-sub li.disabled:hover { background: none; color: #c9cdd4; }
+.flow-menu-sub li { padding: 6px 10px; color: var(--text-primary); cursor: pointer; border-radius: var(--radius-sm); }
+.flow-menu-sub li:hover { background: var(--bg-hover); color: var(--flow-accent); }
+.flow-menu-sub li.danger:hover { background: var(--status-error-bg); color: var(--status-error-text); }
+.flow-menu-sub li.disabled { color: var(--text-tertiary); cursor: not-allowed; }
+.flow-menu-sub li.disabled:hover { background: none; color: var(--text-tertiary); }
 .flow-menu-sub .flow-menu-head { cursor: default; }
 /* 浮起态：脱离 flex 流、absolute 定位于外壳内，整块可拖动。
  * 高度取外壳高度 - 上下边距（定值才能让 body 的 flex:1 + overflow 生效，
@@ -1558,8 +1640,8 @@ defineExpose({
   position: absolute;
   z-index: 40;
   height: calc(100% - 16px);
-  box-shadow: 0 14px 34px rgba(15, 23, 32, 0.22);
-  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-md);
 }
 .flow-props.is-floated .flow-props-head { cursor: move; }
 /*
@@ -1602,14 +1684,14 @@ defineExpose({
 :deep(.flow-bird-head) { fill: var(--el-color-primary); }
 /* 尾羽比身体深一档，分叉燕尾才有层次 */
 :deep(.flow-bird-tail) {
-  fill: color-mix(in srgb, var(--el-color-primary) 72%, #000);
+  fill: color-mix(in srgb, var(--el-color-primary) 72%, var(--text-primary));
 }
 /* 肚皮用固定浅色：主题的 light-8 在暗色下会混成近黑，看起来像身体破了个洞 */
-:deep(.flow-bird-belly) { fill: #eaf4ff; }
+:deep(.flow-bird-belly) { fill: var(--brand-100); }
 :deep(.flow-bird-beak) { fill: var(--el-color-warning); }
-:deep(.flow-bird-eye) { fill: #fff; }
-:deep(.flow-bird-pupil) { fill: #303133; }
-:deep(.flow-bird-glint) { fill: #fff; }
+:deep(.flow-bird-eye) { fill: var(--text-inverse); }
+:deep(.flow-bird-pupil) { fill: var(--text-primary); }
+:deep(.flow-bird-glint) { fill: var(--text-inverse); }
 
 /* 翅膀：以肩部翼根为轴扇动，0.3s 一个来回，肉眼能明确看出在扑 */
 :deep(.flow-bird-wing) {
@@ -1626,19 +1708,19 @@ defineExpose({
 /* 数据包裹（信封）：起点躺着的那份、鸟叼着的那份、放入终点的那份共用同一套配色 */
 :deep(.flow-parcel-fill) {
   fill: var(--el-color-warning);
-  stroke: var(--el-bg-color, #fff);
+  stroke: var(--bg-container);
   stroke-width: 0.9;
 }
 :deep(.flow-parcel-flap) {
   fill: none;
-  stroke: var(--el-bg-color, #fff);
+  stroke: var(--bg-container);
   stroke-width: 0.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 :deep(.flow-parcel-seal) {
   fill: var(--el-color-danger);
-  stroke: var(--el-bg-color, #fff);
+  stroke: var(--bg-container);
   stroke-width: 0.6;
 }
 

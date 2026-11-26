@@ -88,6 +88,7 @@ const orphanRows = computed(() =>
 
 /** 失效行下标集合：逐行标出「当前表中不存在」，不只在底部汇总 */
 const orphanIndexes = computed(() => new Set(orphanRows.value.map(item => item.index)));
+const orphanNames = computed(() => orphanRows.value.map(item => item.row.key).join("、"));
 
 /**
  * 目标列下拉的候选：真实列 + 已失效的历史列（禁用项）。
@@ -207,7 +208,7 @@ function typeHint(name: string): string {
 
       <div v-if="orphanRows.length" class="mapping-orphan">
         <ReTag type="warning">当前表里已不存在 {{ orphanRows.length }} 列</ReTag>
-        <span class="mapping-orphan-list">{{ orphanRows.map(item => item.row.key).join("、") }}</span>
+        <span class="mapping-orphan-list">{{ orphanNames }}</span>
         <span class="mapping-orphan-hint">这些列已被表结构删除，请改选或删掉对应行，否则保存后也写不进去。</span>
       </div>
 

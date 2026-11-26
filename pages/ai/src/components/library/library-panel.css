@@ -340,39 +340,6 @@ button.lib-stat:active {
   width: 210px;
 }
 
-.lib-view-toggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--lib-radius-sm);
-  background: var(--lib-surface-subtle);
-}
-
-.lib-view-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: var(--el-radius-xs, 4px);
-  background: transparent;
-  color: var(--lib-text-secondary);
-  font-size: 15px;
-  cursor: pointer;
-  transition: background var(--lib-transition), color var(--lib-transition);
-}
-
-.lib-view-btn:hover {
-  color: var(--el-color-primary);
-}
-
-.lib-view-btn.is-active {
-  background: var(--lib-surface);
-  color: var(--color-primary-ink);
-}
-
 /* ── 网格 ─────────────────────────────────────────────── */
 .lib-grid {
   display: grid;
@@ -872,7 +839,6 @@ button.lib-stat:active {
 /* ── 键盘焦点可见性（可达性）──────────────────────────────
    交互控件统一 2px 主色焦点框（与 .lib-stat:focus-visible 同口径）；
    仅 :focus-visible 时出现，鼠标点击不打扰。 */
-.lib-view-btn:focus-visible,
 .lib-check:focus-visible,
 .lib-act:focus-visible,
 .il-btn:focus-visible {

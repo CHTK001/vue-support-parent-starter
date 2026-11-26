@@ -124,7 +124,11 @@ export function buildDatabaseMenuItems(database: string, clipboard: DbTableClipb
     { label: "添加用户", icon: "User", command: "db:add-user" },
     // 用户管理入口始终显示：非 MySQL/MariaDB 内核由面板自己降级提示，避免入口时有时无
     { label: "用户管理", icon: "UserFilled", command: "db:users" },
+    { label: "复制库名", icon: "CopyDocument", command: "db:copy-name" },
     { separator: true },
+    { label: "刷新", icon: "Refresh", hint: database, command: "db:refresh" },
+    { separator: true },
+    { label: "删除数据库", icon: "Delete", danger: true, command: "db:drop" },
   ];
 }
 

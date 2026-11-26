@@ -26,6 +26,7 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from "vue";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { usePersistentFilters } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import ReDialog from "@repo/ui/re-dialog";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
@@ -1252,17 +1253,7 @@ async function save() {
         <span><i class="dot dot--idle"></i>停止 <b>{{ stoppedCount }}</b></span>
       </div>
       <span class="tunnel-page__bar-grow"></span>
-      <div class="seg" role="group" aria-label="按状态筛选">
-        <button
-          v-for="item in filters"
-          :key="item.value"
-          type="button"
-          :aria-pressed="filter === item.value"
-          @click="filter = item.value"
-        >
-          {{ item.label }}<span class="seg__n">{{ item.count }}</span>
-        </button>
-      </div>
+      <ReButtonGroup v-model="filter" :options="filters" ariaLabel="按状态筛选" density="compact" />
       <ReButton layout="square" icon="Refresh" :loading="loading" title="刷新" @click="reload" />
       <ReButton type="primary" icon="Plus" @click="openCreate">新增映射</ReButton>
     </div>
@@ -1851,62 +1842,6 @@ async function save() {
 
 .dot--idle {
   background: var(--pulse-offline);
-}
-
-.seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-}
-
-.seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.seg button:hover {
-  color: var(--brand-600);
-}
-
-.seg button[aria-pressed="true"] {
-  background: var(--bg-container);
-  color: var(--brand-600);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
-}
-
-.seg__n {
-  min-width: 15px;
-  padding: 0 4px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  color: var(--text-tertiary);
-  font-size: 10.5px;
-  font-weight: 400;
-  line-height: 14px;
-  text-align: center;
-}
-
-.seg button[aria-pressed="true"] .seg__n {
-  background: var(--brand-100);
-  color: var(--brand-600);
 }
 
 /* ==================== 骨架 ==================== */

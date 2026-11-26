@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import ReInput from "@repo/ui/re-input";
 import ReIcon from "@repo/ui/re-icon";
 import type { Component } from "vue";
@@ -69,15 +69,16 @@ const tabs = computed<TabKey[]>(() => {
   return list;
 });
 
-const active = ref<TabKey>("basic");
+const active = ref<TabKey>("input");
+watch(() => props.node.id, () => { active.value = hasInput.value ? "input" : "basic"; });
 const current = computed<TabKey>(() => (tabs.value.includes(active.value) ? active.value : tabs.value[0] || "basic"));
 
 const TAB_LABELS: Record<TabKey, string> = {
-  basic: "基础信息",
-  input: "输入参数",
-  output: "输出参数",
+  basic: "信息",
+  input: "配置",
+  output: "输出",
   loop: "循环",
-  advanced: "高级配置",
+  advanced: "高级",
 };
 
 const nodeInfo = computed(() =>
@@ -173,7 +174,7 @@ function emitPairs(param: CollectParamMeta, pairs: ParamPair[]): void {
   font-size: 12px;
   line-height: 1;
   color: var(--el-text-color-secondary);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .node-tabs__tab:hover {
@@ -186,7 +187,16 @@ function emitPairs(param: CollectParamMeta, pairs: ParamPair[]): void {
   font-weight: 600;
 }
 .node-tabs__pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   min-width: 0;
+}
+.node-tabs__pane :deep(.field) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .field {
   min-width: 0;

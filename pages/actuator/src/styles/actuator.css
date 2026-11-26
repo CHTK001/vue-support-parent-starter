@@ -497,41 +497,6 @@
    所以底盘只做三件事：行更薄、首列钉住、分页永远在视口底部。
    ========================================================================== */
 
-/* 密度切换：两档分段按钮，选中态用品牌色（不新增色板） */
-.act-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border: 1px solid var(--border-subtle, var(--el-border-color-lighter, #ebeef5));
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-elevated, var(--el-fill-color-lighter, #f5f7fa));
-}
-
-.act-seg__btn {
-  height: 24px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--radius-sm, 6px);
-  background: transparent;
-  color: var(--text-secondary, var(--el-text-color-regular, #606266));
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.act-seg__btn:hover {
-  color: var(--brand-500, #6d5dfc);
-}
-
-.act-seg__btn.is-active {
-  background: var(--bg-container, var(--el-bg-color, #fff));
-  color: var(--brand-500, #6d5dfc);
-  font-weight: 600;
-}
-
 /**
  * 表格 + 分页的两行网格。
  *

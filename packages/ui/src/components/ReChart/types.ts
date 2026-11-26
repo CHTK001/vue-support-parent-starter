@@ -107,7 +107,7 @@ export interface ReChartProps {
   /** 拓扑、上下文和内置图形的数据契约 */
   topology?: ReChartTopologyData;
   /** 拓扑装饰动画，默认开启；duration 为一次往返秒数，限制 4–30 秒。 */
-  topologyMotion?: { enabled?: boolean; duration?: number };
+  topologyMotion?: TopologyMotionOptions;
   topologyLayout?: TopologyLayout;
   contextWindow?: ReChartContextData;
   atlas?: ReChartAtlasData;
@@ -188,6 +188,20 @@ export interface ViewPane<TData = unknown> {
 
 /** 拓扑节点状态：正常 / 正在使用 / 受限 / 离线 */
 export type TopologyNodeStatus = "idle" | "active" | "limited" | "offline";
+
+/** 拓扑搬运动画；默认使用棕松鼠，courier/packet 插槽可替换 SVG。 */
+export interface TopologyMotionOptions {
+  /** 显示活动线路上的搬运动画，默认 true。 */
+  enabled?: boolean;
+  /** 一次往返秒数，4–30，默认 7。 */
+  duration?: number;
+  /** 松鼠与叼取物的整体倍率，0.5–2，默认 1。 */
+  courierScale?: number;
+  /** 叼取物相对嘴部的独立倍率，0.5–3，默认 1.8。 */
+  packetScale?: number;
+  /** 八帧奔跑循环秒数，0.3–2，默认 0.6；不改变线路往返周期。 */
+  runDuration?: number;
+}
 
 /** 拓扑节点 */
 export interface TopologyNode {

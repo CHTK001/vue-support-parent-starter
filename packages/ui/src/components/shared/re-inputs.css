@@ -68,7 +68,17 @@
   color: var(--rm-text);
   font-weight: 500;
   height: 100% !important;
-  line-height: 26px !important;
+  line-height: normal !important;
+}
+
+/* 单行输入由外框定高，避免 inner 的 100% 高度再叠加上下 padding。 */
+.el-input { --el-input-height: var(--rm-height); }
+.el-input.el-input--small { --el-input-height: var(--rm-height-sm); }
+.el-input.el-input--large { --el-input-height: var(--rm-height-lg); }
+.el-input .el-input__wrapper {
+  box-sizing: border-box;
+  height: var(--el-input-height) !important;
+  padding-block: 0 !important;
 }
 
 .el-input::placeholder,
@@ -138,6 +148,23 @@
   padding: 6px 14px !important;
   border-radius: var(--rm-radius-lg) !important;
 }
+
+/* 原生 DatePicker 与 ReDatePicker 同档；范围编辑器的根本身就是 wrapper。 */
+.el-date-editor { --rm-date-height: var(--rm-height); }
+.el-date-editor.el-input--small,
+.el-date-editor.el-range-editor--small { --rm-date-height: var(--rm-height-sm); }
+.el-date-editor.el-input--large,
+.el-date-editor.el-range-editor--large { --rm-date-height: var(--rm-height-lg); }
+.el-date-editor.el-input { height: var(--rm-date-height); }
+.el-date-editor.el-input .el-input__wrapper,
+.el-date-editor.el-range-editor.el-input__wrapper {
+  box-sizing: border-box;
+  min-height: var(--rm-date-height) !important;
+  height: var(--rm-date-height) !important;
+  padding-block: 0 !important;
+}
+.el-date-editor .el-input__inner,
+.el-date-editor .el-range-input { min-height: 0; line-height: normal !important; }
 
 /* ============ 禁用态 ============ */
 .el-input.is-disabled .el-input__wrapper,

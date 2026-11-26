@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   COUPON_STATUSES,
   COUPON_TEMPLATE_STATUSES,
@@ -35,8 +36,8 @@ const templateAccessMessage = ref("");
 const couponAccessMessage = ref("");
 
 function permissionMessage(error: unknown): string | null {
-  const value = error as { status?: unknown; response?: { status?: unknown }; message?: unknown } | null;
-  const status = Number(value?.status ?? value?.response?.status);
+  const value = error as { status?: unknown; code?: unknown; response?: { status?: unknown }; message?: unknown } | null;
+  const status = Number(value?.status ?? value?.response?.status ?? value?.code);
   if (status === 401) return "登录状态已失效，请重新登录后访问优惠券管理。";
   if (status === 403) return "当前账号无权访问此优惠券功能，请联系管理员确认权限。";
   return null;
@@ -329,6 +330,15 @@ onMounted(() => {
             <template #default><el-button link type="primary" @click="loadTemplates(1)">重新检查</el-button></template>
           </el-alert>
           <template v-else>
+          <PaymentSummary scope="模板总数为当前查询结果 · 启用数量仅统计本页" :loading="templateLoading" :items="[
+            { label: '匹配模板', value: templateTotal, unit: '个' },
+            { label: '本页已启用', value: templateRows.filter((row: CouponTemplateVO) => row.status === 'ENABLED').length, unit: '个', tone: 'brand' },
+            { label: '本页已停用', value: templateRows.filter((row: CouponTemplateVO) => row.status === 'DISABLED').length, unit: '个' },
+          ]" />
+          <nav class="pay-queue" aria-label="优惠券模板状态快捷筛选">
+            <button type="button" :aria-pressed="!templateFilters.status" @click="templateFilters.status = ''; loadTemplates(1)">全部模板</button>
+            <button v-for="state in COUPON_TEMPLATE_STATUSES" :key="state.value" type="button" :aria-pressed="templateFilters.status === state.value" @click="templateFilters.status = state.value; loadTemplates(1)">{{ state.label }}</button>
+          </nav>
           <el-form inline :model="templateFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input
@@ -457,6 +467,16 @@ onMounted(() => {
             <template #default><el-button link type="primary" @click="loadCoupons(1)">重新检查</el-button></template>
           </el-alert>
           <template v-else>
+          <PaymentSummary scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading" :items="[
+            { label: '匹配优惠券', value: couponTotal, unit: '张' },
+            { label: '本页未使用', value: couponRows.filter((row: CouponVO) => row.status === 'UNUSED').length, unit: '张', tone: 'brand' },
+            { label: '本页已使用', value: couponRows.filter((row: CouponVO) => row.status === 'USED').length, unit: '张', tone: 'success' },
+            { label: '本页已过期', value: couponRows.filter((row: CouponVO) => row.status === 'EXPIRED').length, unit: '张' },
+          ]" />
+          <nav class="pay-queue" aria-label="用户优惠券状态快捷筛选">
+            <button type="button" :aria-pressed="!couponFilters.status" @click="couponFilters.status = ''; loadCoupons(1)">全部优惠券</button>
+            <button v-for="state in COUPON_STATUSES" :key="state.value" type="button" :aria-pressed="couponFilters.status === state.value" @click="couponFilters.status = state.value; loadCoupons(1)">{{ state.label }}</button>
+          </nav>
           <el-form inline :model="couponFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input

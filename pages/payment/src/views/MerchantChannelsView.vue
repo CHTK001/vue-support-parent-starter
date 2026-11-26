@@ -494,9 +494,9 @@ onMounted(() => {
     </header>
     <PaymentSummary scope="商户目录与渠道查询 · 两个查询区独立生效" :items="[
       { label: '匹配商户', value: mLoading ? null : mTotal, unit: '家' },
-      { label: '本页已激活', value: mLoading ? null : merchants.filter(row => row.status === 1).length, unit: '家', tone: 'success' },
+      { label: '本页已激活', value: mLoading ? null : merchants.filter((row: MerchantVO) => row.status === 1).length, unit: '家', tone: 'success' },
       { label: '渠道查询结果', value: cLoading ? null : channels.length, unit: '条', tone: 'brand' },
-      { label: '结果中已启用', value: cLoading ? null : channels.filter(row => row.status === 1).length, unit: '条' },
+      { label: '结果中已启用', value: cLoading ? null : channels.filter((row: MerchantChannelVO) => row.status === 1).length, unit: '条' },
     ]" />
     <!-- 商户列表 -->
     <div class="pay-card">

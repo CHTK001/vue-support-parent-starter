@@ -148,9 +148,9 @@ onMounted(() => {
     </header>
     <PaymentSummary scope="当前查询 · 退款金额仅汇总本页" :loading="loading" :items="[
       { label: '匹配退款单', value: total, unit: '笔' },
-      { label: '本页退款金额', value: sumDecimalStrings(rows.map(row => row.refundAmount)), unit: '元', tone: 'brand' },
-      { label: '本页处理中', value: rows.filter(row => row.status === 'PROCESSING').length, unit: '笔' },
-      { label: '本页失败', value: rows.filter(row => row.status === 'FAILED').length, unit: '笔', tone: 'danger' },
+      { label: '本页退款金额', value: sumDecimalStrings(rows.map((row: RefundOrderVO) => row.refundAmount)), unit: '元', tone: 'brand' },
+      { label: '本页处理中', value: rows.filter((row: RefundOrderVO) => row.status === 'PROCESSING').length, unit: '笔' },
+      { label: '本页失败', value: rows.filter((row: RefundOrderVO) => row.status === 'FAILED').length, unit: '笔', tone: 'danger' },
     ]" />
     <div class="pay-filter">
       <nav class="pay-queue" aria-label="退款状态快捷筛选">

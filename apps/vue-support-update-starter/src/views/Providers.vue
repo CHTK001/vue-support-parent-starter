@@ -54,54 +54,131 @@
       </template>
     </ReSearch>
 
-    <!-- 数据卡：配置列表，操作列 square 按钮常显（编辑 / 删除） -->
-    <el-card shadow="never" class="up-data-card">
-      <div class="up-table-wrap">
-        <ReTable
-          :data="providerRows"
-          :columns="providerColumns"
-          :loading="loading"
-          :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="暂无提供商配置，点「新增提供商」或从模板下拉开始"
-          :layout-table="{ fill: true }"
-          table-id="update-providers"
-        >
-          <template #col-name="{ row }">
-            <span class="up-name">{{ asProvider(row).name }}</span>
-            <el-tag class="up-active-tag" :type="asProvider(row).builtin ? 'info' : 'primary'" size="small" effect="plain">
-              {{ asProvider(row).builtin ? '内置' : '用户' }}
+    <!-- 方案 03：提供商对象列表 + 常驻档案 / 编辑表单。 -->
+    <div class="up-split-layout up-provider-layout">
+      <section class="up-object-list" aria-label="提供商配置">
+        <div class="up-object-list__head">
+          <span>提供商配置</span>
+          <span>{{ filteredProviders.length }} / {{ providers.length }}</span>
+        </div>
+        <div v-if="loading && !providers.length" class="up-inline-empty">正在读取配置…</div>
+        <div v-else-if="!filteredProviders.length" class="up-inline-empty">没有匹配的提供商配置。</div>
+        <div v-else class="up-object-list__items">
+          <button
+            v-for="provider in filteredProviders"
+            :key="provider.name"
+            type="button"
+            class="up-object-item"
+            :class="{ 'is-active': selectedProvider?.name === provider.name && !editorOpen }"
+            :aria-pressed="selectedProvider?.name === provider.name && !editorOpen"
+            @click="selectProvider(provider.name)"
+          >
+            <span class="up-logo-fallback">{{ provider.name.charAt(0).toUpperCase() || "?" }}</span>
+            <span class="up-object-item__body">
+              <span class="up-object-item__title">{{ provider.name }}</span>
+              <span class="up-object-item__meta">{{ provider.aliases?.join(" · ") || provider.platform || "未设置别名" }}</span>
+            </span>
+            <el-tag size="small" effect="plain" :type="provider.builtin ? 'info' : 'primary'">
+              {{ provider.builtin ? "内置" : "用户" }}
             </el-tag>
-          </template>
-          <template #col-tags="{ row }">
-            <el-tag class="up-src-tag" :type="asProvider(row).vendor === 'third-party' ? 'warning' : 'success'" effect="plain" size="small">
-              {{ asProvider(row).vendor === "third-party" ? "三方" : "官方" }}
-            </el-tag>
-            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
-              {{ asProvider(row).region === "cn" ? "国内" : "国外" }}
-            </el-tag>
-          </template>
-          <template #col-ops="{ row }">
-            <div class="up-ops">
-              <ReButton
-                layout="square"
-                icon="Edit"
-                type="default"
-                tip="编辑 / 同名覆盖"
-                @click="openEdit(asProvider(row))"
-              />
-              <ReButton
-                layout="square"
-                icon="Delete"
-                type="danger"
-                tip="删除"
-                @click="delProvider(asProvider(row).name)"
-              />
+          </button>
+        </div>
+      </section>
+
+      <el-card shadow="never" class="up-data-card up-detail-card up-provider-card">
+        <template v-if="editorOpen">
+          <div class="up-detail-head">
+            <div>
+              <h2 class="up-detail-title">{{ drawerTitle }}</h2>
+              <p class="up-detail-subtitle">配置保存到后端提供商清单。</p>
             </div>
-          </template>
-        </ReTable>
-      </div>
-    </el-card>
+            <el-button @click="cancelEditor">取消编辑</el-button>
+          </div>
+          <el-form label-position="top" class="up-inline-provider-form">
+            <div class="up-form-grid">
+              <el-form-item label="名称 name" required>
+                <el-input v-model="form.name" placeholder="必填，如 myapp" clearable />
+              </el-form-item>
+              <el-form-item label="别名 aliases">
+                <el-input v-model="form.aliases" placeholder="逗号分隔" clearable />
+              </el-form-item>
+              <el-form-item label="官网 officialSite">
+                <el-input v-model="form.officialSite" placeholder="https://..." clearable />
+              </el-form-item>
+              <el-form-item label="发布页 releasePage">
+                <el-input v-model="form.releasePage" placeholder="https://..." clearable />
+              </el-form-item>
+              <el-form-item label="GitHub 仓库 githubRepo">
+                <el-input v-model="form.githubRepo" placeholder="owner/repo" clearable />
+              </el-form-item>
+              <el-form-item label="下载模板 downloadUrl">
+                <el-input v-model="form.downloadUrl" placeholder="支持 {version} 占位符" clearable />
+              </el-form-item>
+              <el-form-item label="包格式 format">
+                <el-input v-model="form.format" placeholder="exe / msi / zip" clearable />
+              </el-form-item>
+              <el-form-item label="平台 platform">
+                <el-select v-model="form.platform" placeholder="按平台检索 / 安装">
+                  <el-option v-for="p in platformOptions" :key="p.value" :label="p.label" :value="p.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="分类 category">
+                <el-select v-model="form.category">
+                  <el-option label="软件" value="software" />
+                  <el-option label="动态库" value="library" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="厂商 vendor">
+                <el-select v-model="form.vendor">
+                  <el-option label="官方" value="official" />
+                  <el-option label="三方" value="third-party" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="区域 region">
+                <el-select v-model="form.region">
+                  <el-option label="国内" value="cn" />
+                  <el-option label="国外" value="intl" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="备注 note">
+                <el-input v-model="form.note" clearable />
+              </el-form-item>
+            </div>
+            <p class="up-sub">同名字段覆盖：目录级 update-providers.json &gt; 用户 providers.json &gt; 内置。内置项可同名覆盖，不可删除。</p>
+          </el-form>
+          <div class="up-detail-actions">
+            <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
+            <el-button type="primary" :loading="saving" @click="saveProvider">保存配置</el-button>
+          </div>
+        </template>
+        <template v-else-if="selectedProvider">
+          <div class="up-detail-head">
+            <div class="up-name-cell">
+              <span class="up-logo-fallback">{{ selectedProvider.name.charAt(0).toUpperCase() || "?" }}</span>
+              <h2 class="up-detail-title">{{ selectedProvider.name }}</h2>
+            </div>
+            <el-tag :type="selectedProvider.builtin ? 'info' : 'primary'" effect="plain">{{ selectedProvider.builtin ? "内置配置" : "用户配置" }}</el-tag>
+          </div>
+          <p class="up-detail-subtitle">{{ selectedProvider.aliases?.join(" · ") || "未配置别名" }}</p>
+          <dl class="up-provider-detail">
+            <div><dt>平台 / 分类</dt><dd>{{ platformText(selectedProvider.platform) }} · {{ selectedProvider.category === "library" ? "动态库" : "软件" }}</dd></div>
+            <div><dt>厂商 / 区域</dt><dd>{{ selectedProvider.vendor === "third-party" ? "三方" : "官方" }} · {{ selectedProvider.region === "cn" ? "国内" : "国外" }}</dd></div>
+            <div><dt>官网</dt><dd>{{ selectedProvider.officialSite || "未设置" }}</dd></div>
+            <div><dt>发布页</dt><dd>{{ selectedProvider.releasePage || "未设置" }}</dd></div>
+            <div><dt>GitHub 仓库</dt><dd>{{ selectedProvider.githubRepo || "未设置" }}</dd></div>
+            <div><dt>包格式</dt><dd>{{ selectedProvider.format || "未设置" }}</dd></div>
+            <div class="up-provider-detail__wide"><dt>下载模板</dt><dd>{{ selectedProvider.downloadUrl || "未设置" }}</dd></div>
+            <div class="up-provider-detail__wide"><dt>备注</dt><dd>{{ selectedProvider.note || "未设置" }}</dd></div>
+          </dl>
+          <div class="up-detail-actions">
+            <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
+            <el-button @click="openEdit(selectedProvider)">编辑配置</el-button>
+            <el-button type="danger" :disabled="selectedProvider.builtin" @click="delProvider(selectedProvider.name)">删除配置</el-button>
+          </div>
+        </template>
+        <div v-else class="up-inline-empty">选择左侧配置查看提供商档案。</div>
+      </el-card>
+    </div>
 
     <!-- 包源能力：内置包源 SPI（检索 / 版本 / 下载 / 安装由同一实现承担） -->
     <el-dialog v-model="sourcesVisible" title="检索源能力（包管理器 SPI）" width="880px" top="8vh">
@@ -132,65 +209,6 @@
       </template>
     </el-dialog>
 
-    <!-- 新增 / 编辑抽屉：表单移入抽屉，保存带 loading -->
-    <el-drawer v-model="drawerVisible" :title="drawerTitle" size="560px" :close-on-click-modal="false">
-      <el-form label-position="top" class="up-drawer-form">
-        <div class="up-form-grid">
-          <el-form-item label="名称 name" required>
-            <el-input v-model="form.name" placeholder="必填，如 myapp" clearable />
-          </el-form-item>
-          <el-form-item label="别名 aliases">
-            <el-input v-model="form.aliases" placeholder="逗号分隔" clearable />
-          </el-form-item>
-          <el-form-item label="官网 officialSite">
-            <el-input v-model="form.officialSite" placeholder="https://..." clearable />
-          </el-form-item>
-          <el-form-item label="发布页 releasePage">
-            <el-input v-model="form.releasePage" placeholder="https://..." clearable />
-          </el-form-item>
-          <el-form-item label="GitHub 仓库 githubRepo">
-            <el-input v-model="form.githubRepo" placeholder="owner/repo" clearable />
-          </el-form-item>
-          <el-form-item label="下载模板 downloadUrl">
-            <el-input v-model="form.downloadUrl" placeholder="支持 {version} 占位符" clearable />
-          </el-form-item>
-          <el-form-item label="包格式 format">
-            <el-input v-model="form.format" placeholder="exe / msi / zip" clearable />
-          </el-form-item>
-          <el-form-item label="平台 platform">
-            <el-select v-model="form.platform" placeholder="按平台检索 / 安装">
-              <el-option v-for="p in platformOptions" :key="p.value" :label="p.label" :value="p.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="分类 category">
-            <el-select v-model="form.category">
-              <el-option label="软件" value="software" />
-              <el-option label="动态库" value="library" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="厂商 vendor">
-            <el-select v-model="form.vendor">
-              <el-option label="官方" value="official" />
-              <el-option label="三方" value="third-party" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="区域 region">
-            <el-select v-model="form.region">
-              <el-option label="国内" value="cn" />
-              <el-option label="国外" value="intl" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="备注 note">
-            <el-input v-model="form.note" clearable />
-          </el-form-item>
-        </div>
-        <div class="up-sub">同名字段覆盖：目录级 update-providers.json &gt; 用户 providers.json &gt; 内置。内置项不可删除，可同名覆盖。</div>
-      </el-form>
-      <template #footer>
-        <el-button @click="drawerVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveProvider">保存（新增 / 覆盖）</el-button>
-      </template>
-    </el-drawer>
   </div>
 </template>
 
@@ -198,10 +216,8 @@
 /**
  * 提供商配置页
  *
- * 对应旧静态页 tab-providers：表单移入右侧抽屉（新增 / 同名覆盖共用），
- * 模板按生态分组收进工具栏下拉（选即预填，不再独占一整块卡）；
- * 列表操作列 square 按钮常显（编辑 / 删除）。
- * 删除走确认框，内置项由后端拒绝删除。只收集非空字段，aliases 按逗号拆分为数组。
+ * 提供商对象列表旁常驻档案和编辑表单；模板预填、同名覆盖、删除确认与包源能力保留。
+ * 删除是否允许由后端判定；aliases 按逗号拆分为数组。
  *
  * 指标与筛选全部基于真实 /api/providers 结果做本地聚合，不新增字段。
  */
@@ -222,7 +238,6 @@ import { errMsg } from "@/api/http";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
-import ReButton from "@repo/ui/re-button";
 
 const providers = ref<ProviderConfig[]>([]);
 const loading = ref(false);
@@ -326,14 +341,14 @@ const templateGroups = computed(() => {
 /** 模板下拉当前选中项（只作触发用，选完即复位，避免与「已应用」状态混淆） */
 const templatePick = ref("");
 
-/** 下拉选中某模板：按名称取模板 → 预填抽屉 → 复位下拉 */
+/** 下拉选中某模板：按名称取模板 → 预填常驻编辑区 → 复位下拉 */
 function onTemplatePick(name: string) {
   const t = PROVIDER_TEMPLATES.find((x) => x.name === name);
   templatePick.value = "";
   if (t) applyTemplate(t);
 }
 
-/** 点击模板：预填表单并打开抽屉（新增语义） */
+/** 点击模板：预填表单并打开编辑区（新增语义） */
 function applyTemplate(t: ProviderTemplate) {
   resetForm();
   form.name = t.name;
@@ -345,7 +360,7 @@ function applyTemplate(t: ProviderTemplate) {
   form.format = t.format || "";
   form.note = t.note || "";
   editingName.value = null;
-  drawerVisible.value = true;
+  editorOpen.value = true;
 }
 
 // ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
@@ -435,48 +450,19 @@ const filteredProviders = computed(() => {
   });
 });
 
-// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
+const selectedProvider = computed(() =>
+  filteredProviders.value.find((provider) => provider.name === selectedName.value) || filteredProviders.value[0] || null,
+);
 
-const providerRows = computed(() => filteredProviders.value as unknown as Record<string, unknown>[]);
-
-const providerColumns = computed<ReTableColumn[]>(() => [
-  { prop: "name", label: "名称", minWidth: 180, showOverflowTooltip: true },
-  {
-    prop: "aliases",
-    label: "别名",
-    minWidth: 140,
-    showOverflowTooltip: true,
-    formatter: (row) => (asProvider(row).aliases || []).join(", ") || "-",
-  },
-  {
-    prop: "platform",
-    label: "平台",
-    width: 110,
-    formatter: (row) => platformText(asProvider(row).platform),
-  },
-  {
-    prop: "category",
-    label: "分类",
-    width: 96,
-    formatter: (row) => (asProvider(row).category === "library" ? "动态库" : "软件"),
-  },
-  { prop: "tags", label: "标签", width: 150 },
-  {
-    prop: "format",
-    label: "格式",
-    width: 90,
-    formatter: (row) => asProvider(row).format || "-",
-  },
-  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
-]);
-
-function asProvider(row: unknown): ProviderConfig {
-  return row as ProviderConfig;
+function selectProvider(name: string) {
+  selectedName.value = name;
+  editorOpen.value = false;
 }
 
-// ---------- 抽屉表单（新增 / 同名覆盖共用） ----------
+// ---------- 常驻档案表单（新增 / 同名覆盖共用） ----------
 
-const drawerVisible = ref(false);
+const editorOpen = ref(false);
+const selectedName = ref("");
 /** 正在编辑的配置名；null 表示新增 */
 const editingName = ref<string | null>(null);
 const drawerTitle = computed(() =>
@@ -519,7 +505,7 @@ function resetForm() {
 function openCreate() {
   resetForm();
   editingName.value = null;
-  drawerVisible.value = true;
+  editorOpen.value = true;
 }
 
 function openEdit(p: ProviderConfig) {
@@ -537,7 +523,13 @@ function openEdit(p: ProviderConfig) {
   form.region = p.region || "intl";
   form.note = p.note || "";
   editingName.value = p.name;
-  drawerVisible.value = true;
+  selectedName.value = p.name;
+  editorOpen.value = true;
+}
+
+function cancelEditor() {
+  editorOpen.value = false;
+  editingName.value = null;
 }
 
 async function loadProviders() {
@@ -584,7 +576,9 @@ async function saveProvider() {
     pMsg.value = "已保存 " + name;
     msgCls.value = "ok";
     ElMessage.success("已保存 " + name);
-    drawerVisible.value = false;
+    selectedName.value = name;
+    editorOpen.value = false;
+    editingName.value = null;
     await loadProviders();
   } catch (e) {
     pMsg.value = "保存失败: " + errMsg(e);
@@ -612,6 +606,7 @@ async function delProvider(name: string) {
     msgCls.value = r.removed ? "ok" : "err";
     if (r.removed) ElMessage.success(r.message);
     else ElMessage.warning(r.message);
+    if (r.removed && selectedName.value === name) selectedName.value = "";
     await loadProviders();
   } catch (e) {
     pMsg.value = "删除失败: " + errMsg(e);

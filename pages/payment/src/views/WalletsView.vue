@@ -31,6 +31,7 @@ import {
   enumLabel,
   fmtAmount,
   fmtTime,
+  sumDecimalStrings,
 } from "./payCommon";
 
 const activeTab = ref("account");
@@ -172,14 +173,20 @@ function resetOrderFilters(): void {
 // 订单详情
 const detailVisible = ref(false);
 const detailRow = ref<WalletOrderVO | null>(null);
+const detailLoading = ref(false);
+const detailError = ref("");
 
 async function openDetail(row: WalletOrderVO): Promise<void> {
-  detailRow.value = row;
+  detailRow.value = null;
+  detailError.value = "";
+  detailLoading.value = true;
   detailVisible.value = true;
   try {
     detailRow.value = await fetchWalletOrder(row.orderNo);
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载钱包订单详情失败");
+    detailError.value = error instanceof Error ? error.message : "加载钱包订单详情失败";
+  } finally {
+    detailLoading.value = false;
   }
 }
 
@@ -340,6 +347,12 @@ onMounted(() => {
 
         <!-- 流水 -->
         <el-tab-pane label="钱包流水" name="logs">
+          <PaymentSummary scope="匹配流水为分页总数 · 变动总额与方向计数仅统计本页，不代表净额" :loading="logLoading" :items="[
+            { label: '匹配流水', value: logTotal, unit: '条' },
+            { label: '本页变动总额', value: sumDecimalStrings(logRows.map((row: WalletAccountLog) => row.changeAmount)), unit: '元', tone: 'brand' },
+            { label: '本页借记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'DEBIT').length, unit: '条' },
+            { label: '本页贷记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'CREDIT').length, unit: '条', tone: 'success' },
+          ]" />
           <el-form inline :model="logFilters" @submit.prevent>
             <el-form-item label="商户ID">
               <el-input v-model="logFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadLogs(1)" />
@@ -410,6 +423,12 @@ onMounted(() => {
 
         <!-- 订单 -->
         <el-tab-pane label="钱包订单" name="orders">
+          <PaymentSummary scope="匹配订单为分页总数 · 金额和状态计数仅包含本页" :loading="orderLoading" :items="[
+            { label: '匹配订单', value: orderTotal, unit: '笔' },
+            { label: '本页订单金额', value: sumDecimalStrings(orderRows.map((row: WalletOrderVO) => row.amount)), unit: '元', tone: 'brand' },
+            { label: '本页处理中', value: orderRows.filter((row: WalletOrderVO) => row.status === 'PROCESSING').length, unit: '笔' },
+            { label: '本页失败', value: orderRows.filter((row: WalletOrderVO) => row.status === 'FAILED').length, unit: '笔', tone: 'danger' },
+          ]" />
           <nav class="pay-queue" aria-label="钱包订单状态快捷筛选">
             <button type="button" :aria-pressed="!orderFilters.status" @click="orderFilters.status = ''; loadOrders(1)">全部订单</button>
             <button v-for="state in WALLET_ORDER_STATUSES" :key="state.value" type="button" :aria-pressed="orderFilters.status === state.value" @click="orderFilters.status = state.value; loadOrders(1)">{{ state.label }}</button>
@@ -516,7 +535,9 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 钱包订单详情 -->
-    <el-dialog v-model="detailVisible" title="钱包订单详情" width="680px" destroy-on-close>
+    <el-drawer v-model="detailVisible" title="钱包订单详情" size="720px" class="pay-drawer" destroy-on-close>
+      <div v-loading="detailLoading" class="pay-detail">
+      <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
       <el-descriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="订单号">{{ detailRow.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ enumLabel(WALLET_ORDER_TYPES, detailRow.orderType) }}</el-descriptions-item>
@@ -538,7 +559,8 @@ onMounted(() => {
         <span class="pay-toolbar-title">渠道响应</span>
       </div>
       <pre v-if="detailRow?.responsePayload" class="pay-payload">{{ detailRow.responsePayload }}</pre>
-    </el-dialog>
+      </div>
+    </el-drawer>
 
     <!-- 新建钱包订单 -->
     <el-dialog v-model="createVisible" :title="CREATE_TITLES[createKind]" width="520px" destroy-on-close>

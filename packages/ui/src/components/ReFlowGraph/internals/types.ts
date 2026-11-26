@@ -5,6 +5,12 @@
  * 上层页面拿到 getData() 后几乎不需要转换即可提交后端。
  */
 
+/** 操作栏显示方式；showToolbar=false 时始终隐藏。 */
+export type FlowToolbarVisibility = "always" | "hover" | "hidden";
+
+/** 操作栏位置；bottom 为不占画布布局的底部悬浮条。 */
+export type FlowToolbarPosition = "top" | "bottom";
+
 /** 节点类型定义（调色板一项；通常由后端 /designer/metas 驱动） */
 export interface FlowNodeTypeDef {
   /** 类型标识，落到节点 shape 上 */

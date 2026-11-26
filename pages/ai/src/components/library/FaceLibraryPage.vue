@@ -459,20 +459,13 @@
           <el-option label="无图片" value="noThumb" />
         </el-select>
 
-        <div class="lib-view-toggle">
-          <button type="button" class="lib-view-btn" :class="{ 'is-active': viewMode === 'grid' }"
-            title="网格视图" @click="viewMode = 'grid'">
-            <el-icon><Grid /></el-icon>
-          </button>
-          <button type="button" class="lib-view-btn" :class="{ 'is-active': viewMode === 'list' }"
-            title="列表视图" @click="viewMode = 'list'">
-            <el-icon><Menu /></el-icon>
-          </button>
-          <button type="button" class="lib-view-btn" :class="{ 'is-active': viewMode === 'table' }"
-            title="表格视图（服务端分页/排序，适合大量条目）" @click="viewMode = 'table'">
-            <el-icon><Tickets /></el-icon>
-          </button>
-        </div>
+        <ReButtonGroup
+          v-model="viewMode"
+          :options="viewModes"
+          ariaLabel="人脸库视图"
+          icon-only
+          density="compact"
+        />
 
         <!-- 以图搜人：上传一张脸走后端 1:N 检索，命中按相似度排序，可一键打开档案 -->
         <button type="button" class="il-btn lib-search-face" :disabled="loading" @click="openSearch">
@@ -914,7 +907,7 @@ import { message } from "@repo/core";
 import { formatBytes as formatBytesBase } from "@repo/utils";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  Aim, Close, Delete, Download, EditPen, Files, Grid, Hide, Location, MagicStick, Menu, Plus,
+  Aim, Close, Delete, Download, EditPen, Files, Hide, Location, MagicStick, Plus,
   Position, Refresh, RefreshRight, Search, Select, Switch, Tickets, Upload, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import Viewer from 'viewerjs'
@@ -922,6 +915,7 @@ import 'viewerjs/dist/viewer.css'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import type { FaceCompareResult, FaceIdentifyResult } from '@/services/modules/face.api'
 import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, ageBucket, maskIdCard, normalizeGroupName, type FaceRecord } from '@/composables/useFaceRegistry'
@@ -993,6 +987,11 @@ const statusFilter = ref<'all' | 'thumb' | 'noThumb'>('all')
  * 满屏可扫的表格 + 右侧常驻档案抽屉比网格更适合；网格/列表仍保留给看图场景。
  */
 const viewMode = ref<'grid' | 'list' | 'table'>('table')
+const viewModes = [
+  { value: 'grid', label: '网格视图', icon: 'Grid' },
+  { value: 'list', label: '列表视图', icon: 'Menu' },
+  { value: 'table', label: '表格视图（服务端分页/排序，适合大量条目）', icon: 'Tickets' },
+]
 const page = ref(1)
 const pageSize = 24
 /** 服务端排序（表格列头点出来的）；空 = 登记顺序 */

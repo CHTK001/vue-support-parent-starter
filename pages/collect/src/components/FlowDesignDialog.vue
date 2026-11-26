@@ -12,7 +12,7 @@
   整个设计器被卸载（画布 1→0、节点 30→0、面板 1→0，hash 不变），配合 destroy-on-close
   会连未保存的草稿一起销毁。属性面板里的「弹窗配置」与占位弹层也都在 ReDialog 体系内，
   用户想「关掉那个小弹层」按 Esc 时会把整个设计器一起带走。
-  设计器改用头部关闭按钮退出；内层弹层仍按 Esc 关闭（只关最内层）。
+  设计器改用操作栏的退出按钮；内层弹层仍按 Esc 关闭（只关最内层）。
 -->
 <script setup lang="ts">
 import ReDialog from "@repo/ui/re-dialog";
@@ -56,12 +56,15 @@ const DESIGNER_Z_INDEX = 2000;
     :title="props.title || (props.flowId ? '流程设计' : '新建采集器流程')"
     :destroy-on-close="true"
     :close-on-press-escape="false"
+    :close-on-click-modal="false"
+    :show-close="false"
     footer-hidden
     :z-index="DESIGNER_Z_INDEX"
     @update:model-value="emit('update:modelValue', $event)"
   >
+    <template #header><span /></template>
     <div class="flow-design-dialog">
-      <FlowView embedded :flow-id="props.flowId ?? null" @saved="emit('saved', $event)" />
+      <FlowView embedded :flow-id="props.flowId ?? null" @saved="emit('saved', $event)" @close="emit('update:modelValue', false)" />
     </div>
   </ReDialog>
 </template>
@@ -85,6 +88,10 @@ const DESIGNER_Z_INDEX = 2000;
   height: 100dvh;
   max-height: 100dvh;
   margin: 0 !important;
+}
+.collect-design-shell > .el-dialog__header,
+.collect-design-shell > .rm-dialog__header {
+  display: none;
 }
 .collect-design-shell > .el-dialog__body,
 .collect-design-shell > .rm-dialog__body {

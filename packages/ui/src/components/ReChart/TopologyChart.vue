@@ -64,7 +64,7 @@
               <slot name="edge-label" :wire="wire" :edge="wire.edge">{{ wire.label }}</slot>
             </text>
 
-            <TopologyCourier v-if="wire.active && motion?.enabled !== false" :path="wire.d" :duration="duration" :begin="wire.begin" :facing="wire.facing" :source="wire.source" :target="wire.target" :edge="wire.edge" :source-color="nodeColor(wire.source)" :target-color="nodeColor(wire.target)">
+            <TopologyCourier v-if="wire.active && resolvedMotion.enabled" :path="wire.d" :duration="duration" :begin="wire.begin" :facing="wire.facing" :source="wire.source" :target="wire.target" :edge="wire.edge" :source-color="nodeColor(wire.source)" :target-color="nodeColor(wire.target)" :courier-scale="resolvedMotion.courierScale" :packet-scale="resolvedMotion.packetScale" :run-duration="resolvedMotion.runDuration">
               <template v-if="$slots.courier" #courier="scope"><slot name="courier" v-bind="scope" /></template>
               <template v-if="$slots.packet" #packet="scope"><slot name="packet" v-bind="scope" /></template>
             </TopologyCourier>
@@ -107,9 +107,10 @@
  * 容器尺寸变化、数据变化都会重测：ResizeObserver + 深 watch + nextTick。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch } from "vue";
-import type { ReChartTopologyData, TopologyNode, TopologyEdge, TopologyLayout } from "./types";
+import type { ReChartTopologyData, TopologyNode, TopologyEdge, TopologyLayout, TopologyMotionOptions } from "./types";
 import TopologyCourier from './topology/TopologyCourier.vue';
 import TopologyNodeItem from './topology/TopologyNodeItem.vue';
+import { resolveTopologyMotion } from './topology/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -119,7 +120,7 @@ const props = withDefaults(
     height?: string;
     /** 主题 */
     theme?: "light" | "dark";
-    motion?: { enabled?: boolean; duration?: number };
+    motion?: TopologyMotionOptions;
     /** 自定义列名和顺序，与业务领域无关。 */
     layout?: TopologyLayout;
     /** 可选受控折叠状态；省略时组件自行保留折叠状态。 */
@@ -142,7 +143,8 @@ const nodeIndex = computed(() => {
   visit(props.data?.nodes ?? []);
   return map;
 });
-const duration = computed(() => Math.min(30, Math.max(4, props.motion?.duration ?? 7)));
+const resolvedMotion = computed(() => resolveTopologyMotion(props.motion));
+const duration = computed(() => resolvedMotion.value.duration);
 const KIND_COLORS: Record<string, string> = { client: 'var(--chart-context-tool)', app: 'var(--chart-context-tool)', router: 'var(--brand-500)', gateway: 'var(--brand-500)', provider: 'var(--chart-context-file)', model: 'var(--chart-context-skill)' };
 const nodeColor = (node: TopologyNode): string => {
   const parentId = nodeIndex.value.get(node.id)?.parent;
@@ -270,7 +272,10 @@ const columnsRef = ref<HTMLElement | null>(null);
 const nodeEls = new Map<string, HTMLElement>();
 
 function registerNode(id: string, el: unknown) {
-  if (el instanceof HTMLElement) nodeEls.set(id, el);
+  const previous = nodeEls.get(id);
+  if (previous === el) return;
+  if (previous) observer?.unobserve(previous);
+  if (el instanceof HTMLElement) { nodeEls.set(id, el); observer?.observe(el); }
   else nodeEls.delete(id);
 }
 
@@ -309,7 +314,11 @@ async function measure() {
   };
 
   const portY = (id: string, direction: 'from' | 'to', edgeIndex: number, box: NodeBox) => {
-    const siblings = data.edges.map((edge, index) => ({ edge, index })).filter(item => visibleId(item.edge[direction]) === id && visibleId(item.edge.from) !== visibleId(item.edge.to));
+    const opposite = direction === 'from' ? 'to' : 'from';
+    // 端口跟随对端的垂直顺序，避免接口 edges 顺序不同导致扇出交叉。
+    const siblings = data.edges.map((edge, index) => ({ edge, index }))
+      .filter(item => visibleId(item.edge[direction]) === id && visibleId(item.edge.from) !== visibleId(item.edge.to))
+      .sort((a, b) => (posOf(visibleId(a.edge[opposite]) ?? '')?.cy ?? 0) - (posOf(visibleId(b.edge[opposite]) ?? '')?.cy ?? 0) || a.index - b.index);
     const position = siblings.findIndex(item => item.index === edgeIndex);
     return box.cy + (position - (siblings.length - 1) / 2) * Math.min(14, Math.max(0, box.bottom - box.top - 24) / Math.max(1, siblings.length - 1));
   };
@@ -343,15 +352,18 @@ async function measure() {
       y0 += startShift; c1y += startShift;
       y1 += endShift; c2y += endShift;
 
+      const path = `M ${round(x0)} ${round(y0)} C ${round(c1x)} ${round(c1y)}, ${round(c2x)} ${round(c2y)}, ${round(x1)} ${round(y1)}`;
+      const mx = round((x0 + 3 * c1x + 3 * c2x + x1) / 8);
+      const my = round((y0 + 3 * c1y + 3 * c2y + y1) / 8);
+
       const active = edge.active === true;
       // 分散往返相位，避免多条线路同时发车。
       const dur = duration.value;
       return {
         id: `${index}:${edge.from}->${edge.to}`,
-        d: `M ${round(x0)} ${round(y0)} C ${round(c1x)} ${round(c1y)}, ${round(c2x)} ${round(c2y)}, ${round(x1)} ${round(y1)}`,
-        // 三次贝塞尔 t=0.5 的解析解，用于放线标签
-        mx: round((x0 + 3 * c1x + 3 * c2x + x1) / 8),
-        my: round((y0 + 3 * c1y + 3 * c2y + y1) / 8),
+        d: path,
+        mx,
+        my,
         label: edge.label,
         active,
         source: nodeIndex.value.get(edge.from)!.node,
@@ -393,6 +405,7 @@ onMounted(() => {
     });
     observer.observe(rootRef.value);
     if (columnsRef.value) observer.observe(columnsRef.value);
+    nodeEls.forEach(el => observer?.observe(el));
   }
   window.addEventListener("resize", onWindowResize);
   document.addEventListener('visibilitychange', syncPlayback);
@@ -454,6 +467,7 @@ watch(nodeIndex, index => {
   display: flex;
   gap: 76px;
   align-items: center;
+  justify-content: center;
   min-height: 100%;
 }
 .re-chart-topology__col {
@@ -464,8 +478,8 @@ watch(nodeIndex, index => {
   gap: 8px;
   height: auto;
 }
-.re-chart-topology__col:last-child { flex: 1 1 0; }
-.re-chart-topology__col.has-groups { flex: 1 0 340px; }
+.re-chart-topology__col:last-child { flex: 1 0 260px; max-width: 400px; }
+.re-chart-topology__col.has-groups { flex: 1 0 300px; max-width: 400px; }
 .re-chart-topology__col-title {
   display: block;
   font-size: 11px;
@@ -574,14 +588,14 @@ watch(nodeIndex, index => {
   padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer;
 }
 .re-chart-topology__group-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: var(--radius-sm); }
-.re-chart-topology__group-count { margin-left: auto; color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.re-chart-topology__group-count { margin-left: 2px; color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .re-chart-topology__chevron { flex-shrink: 0; color: var(--text-tertiary); transform: rotate(-90deg); }
 .re-chart-topology__chevron.is-open { transform: rotate(0); }
 .re-chart-topology__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .re-chart-topology__status { font-size: 11px; color: var(--text-secondary); text-align: right; }
 .re-chart-topology__children {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 12px;
 }
@@ -595,8 +609,9 @@ watch(nodeIndex, index => {
   background: transparent;
 }
 .re-chart-topology__node.is-group-head .re-chart-topology__node-detail { margin-top: 0; }
+.re-chart-topology__item.is-group:not(.is-expanded) > .re-chart-topology__node { width: fit-content; min-width: 140px; max-width: 100%; }
 @media (max-width: 700px) {
-  .re-chart-topology__columns { gap: 48px; min-width: 660px; }
+  .re-chart-topology__columns { gap: 48px; min-width: 660px; justify-content: flex-start; }
   .re-chart-topology__col { flex-basis: 110px; }
   .re-chart-topology__col.has-groups { flex-basis: 300px; }
   .re-chart-topology__stage { overflow-x: auto; }

@@ -66,9 +66,9 @@ const courierMotion = ref(true)
     <div class="chart-showcase__grid">
       <section id="heatmap"><h2>Heatmap 默认分类色</h2><ReChart type="heatmap" :context-window="context" height="330px" /></section>
       <section id="context"><h2>上下文窗口 · 面积 / 点阵 / 水位</h2><ReChart type="context" :context-window="context" height="330px" /></section>
-      <section id="topology" class="chart-showcase__wide"><h2>通用分组拓扑 · 多入口与独立节点栅格</h2><ReRouterTopology v-model:collapsed-ids="topologyCollapsed" :data="topology" :layout="{ columns: [{ key: 'client', label: '入口' }, { key: 'router', label: '分发' }, { key: 'provider', label: '服务分组' }] }" :motion="{ enabled: courierMotion, duration: 7 }" height="500px" @collapse-change="collapseMessage = `${$event.node.label} 已${$event.collapsed ? '收起' : '展开'}`">
+      <section id="topology" class="chart-showcase__wide"><h2>通用分组拓扑 · 多入口与纵向独立节点</h2><ReRouterTopology v-model:collapsed-ids="topologyCollapsed" :data="topology" :layout="{ columns: [{ key: 'client', label: '入口' }, { key: 'router', label: '分发' }, { key: 'provider', label: '服务分组' }] }" :motion="{ enabled: courierMotion, duration: 7 }" height="620px" @collapse-change="collapseMessage = `${$event.node.label} 已${$event.collapsed ? '收起' : '展开'}`">
         <template #header="{ expandAll, collapseAll }"><div class="chart-showcase__tools"><button type="button" @click="expandAll">全部展开</button><button type="button" @click="collapseAll">全部收起</button><button type="button" @click="courierMotion = !courierMotion">{{ courierMotion ? '暂停搬运' : '开始搬运' }}</button><output aria-live="polite">{{ collapseMessage }}</output></div></template>
-        <template #footer><p>节点独立排列；折叠时连线汇入分组标题，展开后连接对应节点。松鼠保持来源色去程、目标色返回。</p></template>
+        <template #footer><p>节点纵向独立排列，连线从侧边接入；折叠时汇入分组标题，展开后恢复对应节点。松鼠保持来源色去程、目标色返回。</p></template>
       </ReRouterTopology></section>
       <section v-for="animal in ['bird', 'panda'] as const" :id="animal" :key="animal"><h2>{{ animal === 'bird' ? '小鸟' : '熊猫' }}骨架屏</h2>
         <div class="skeleton-host"><div class="route-skeleton"><RouteSkeletonCritter :animal="animal" />

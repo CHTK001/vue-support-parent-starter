@@ -368,7 +368,7 @@
       </el-dialog>
 
       <!-- 第三方登录（与个人中心绑定面板共用 /v2/setting/sso/providers 配置源） -->
-      <ReThirdLogin />
+      <ReThirdLogin @callback="handlePopupThirdCallback" />
     </el-form>
   </div>
 </template>
@@ -379,7 +379,7 @@ import { ref, reactive, toRef, computed, onMounted, onBeforeUnmount, nextTick, w
 import type { FormInstance, FormRules } from "element-plus";
 import type { LoginTypeConfig } from "@repo/config";
 import { msgWarning, msgError, msgSuccess, getCaptcha, thirdLoginExchange, thirdBindPending, thirdBindComplete, takeThirdCallbackParams, clearThirdCallbackSearchParams, setUserRoles, setUserPerms, refreshDefaultSetting, setActiveBaseUrl, applyActiveBaseUrl, resetActiveBaseUrl, sendSmsCode, smsLogin } from "@repo/core";
-import type { ThirdBindPendingInfo } from "@repo/core";
+import type { ThirdBindPendingInfo, ThirdCallbackParams } from "@repo/core";
 import {
   readRememberedLogin,
   saveRememberedLogin,
@@ -838,6 +838,7 @@ const stripThirdCallbackQuery = async () => {
   delete rest.redirectParam;
   delete rest.bindToken;
   delete rest.thirdMsg;
+  delete rest.oauthPopupId;
   if (Object.keys(rest).length === Object.keys(current.query).length) return;
   await router.replace({ path: current.path, query: rest, hash: current.hash });
 };
@@ -952,6 +953,25 @@ const enterBindMode = async (token: string, redirect: string) => {
     await stripThirdCallbackQuery();
   } finally {
     loading.value = false;
+  }
+};
+
+/** 授权弹窗把回调结果交还本页；换票/绑定仍沿用同一条登录流程。 */
+const handlePopupThirdCallback = async (
+  callback: Pick<ThirdCallbackParams, "redirectParam" | "bindToken" | "thirdMsg" | "redirect">,
+) => {
+  if (callback.redirectParam) {
+    await consumeThirdLogin(callback.redirectParam, callback.redirect);
+    return;
+  }
+  if (callback.bindToken) {
+    await enterBindMode(callback.bindToken, callback.redirect);
+    return;
+  }
+  if (callback.thirdMsg) {
+    msgError(callback.thirdMsg);
+  } else {
+    msgError("第三方登录未返回有效结果，请重试");
   }
 };
 
@@ -1473,4 +1493,3 @@ const submitLogin = async (otpCode: string) => {
   letter-spacing: 1px;
 }
 </style>
-

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 主机配置工作台：按后端分组，先读当前值，再编辑草稿，逐项应用。 */
 import { computed, reactive, ref, watch } from 'vue';
+import ReButtonGroup from '@repo/ui/re-button-group';
 import ProfileSectionShell from './ProfileSectionShell.vue';
 interface Props { rows: Record<string, any>[]; keyword?: string; loading?: boolean; error?: string; busyKey?: string }
 const props = withDefaults(defineProps<Props>(), { keyword: '', loading: false, error: '', busyKey: '' });
@@ -25,6 +26,7 @@ const modes = computed(() => [
   { key: 'readonly', label: '实时只读', icon: 'View', count: props.rows.filter(r => !r.editable).length },
   { key: 'dirty', label: '待应用', icon: 'EditPen', count: dirtyRows.value.length },
 ]);
+const modeOptions = computed(() => modes.value.map(mode => ({ value: mode.key, label: mode.label, icon: mode.icon, count: mode.count })));
 const visibleRows = computed(() => (currentGroup.value?.rows || []).filter(r => filter.value === 'all' || filter.value === 'editable' && r.editable || filter.value === 'readonly' && !r.editable || filter.value === 'dirty' && r.editable && dirty(r)));
 function optionsOf(row: Record<string, any>): { label: string; value: string }[] {
   return String(row.options ?? '').split(';').filter(p => p.trim()).map(part => { const at = part.indexOf('='); return at < 0 ? { label: part.trim(), value: part.trim() } : { label: part.slice(at + 1).trim(), value: part.slice(0, at).trim() }; }).filter(o => o.value !== '');
@@ -50,7 +52,7 @@ const groupIcon = (name: string) => /网络|TCP|连接|端口/i.test(name) ? 'Co
       <aside class="cfg-sidebar"><div class="cfg-sidebar__label"><ReIcon name="Setting" :size="16" />参数分组<span>{{ groups.length }}</span></div><nav class="cfg-nav" aria-label="配置分组"><button v-for="group in groups" :key="group.name" type="button" :aria-current="group === currentGroup ? 'true' : undefined" @click="selectedGroup = group.name"><span class="cfg-nav__icon"><ReIcon :name="groupIcon(group.name)" :size="18" /></span><span><strong>{{ group.name }}</strong><small>{{ editableCount(group.rows) }} 可修改 · {{ group.rows.length - editableCount(group.rows) }} 只读</small></span><b v-if="groupDirty(group.rows)" class="cfg-dirty-count">{{ groupDirty(group.rows) }}</b><b v-else>{{ group.rows.length }}</b></button></nav><div class="cfg-sidebar__note"><ReIcon name="InfoFilled" :size="16" /><span>参数由主机平台提供<small>权限、校验和生效规则以主机返回为准</small></span></div></aside>
       <section class="cfg-main">
         <div class="cfg-group-head"><span class="cfg-group-head__icon"><ReIcon :name="groupIcon(currentGroup?.name || '')" :size="25" /></span><div><h3>{{ currentGroup?.name }}<small>{{ currentGroup?.rows.length }} 项</small></h3><p>查看当前采集值，修改后逐项应用到主机。</p></div><span v-if="dirtyRows.length" class="cfg-pending"><i></i>{{ dirtyRows.length }} 项待应用</span></div>
-        <div class="cfg-filters" role="group" aria-label="配置类型"><button v-for="mode in modes" :key="mode.key" type="button" :aria-pressed="filter === mode.key" :data-filter="mode.key" @click="filter = mode.key"><ReIcon :name="mode.icon" :size="14" />{{ mode.label }}<b>{{ mode.count }}</b></button></div>
+         <div class="cfg-filters"><ReButtonGroup v-model="filter" :options="modeOptions" ariaLabel="配置类型" /></div>
         <div class="cfg-list"><article v-for="row in visibleRows" :key="String(row.key)" class="cfg-card" :class="{ 'is-dirty': dirty(row), 'is-readonly': !row.editable }">
           <div class="cfg-card__title"><span class="cfg-card__glyph"><ReIcon :name="!row.editable ? 'View' : row.requiresConfirm ? 'Lock' : 'Setting'" :size="17" /></span><div><h4>{{ row.label || row.key }}<span v-if="row.requiresConfirm" class="cfg-important">重要参数</span></h4><code>{{ row.key }}</code></div><span class="cfg-timing" :class="{ 'is-hot': row.hot && row.editable }"><ReIcon :name="!row.editable ? 'View' : row.hot ? 'Lightning' : 'RefreshRight'" :size="13" />{{ !row.editable ? '实时只读' : row.hot ? '立即生效' : '需重启 / 新会话' }}</span></div>
           <p v-if="row.tip" class="cfg-explanation">{{ row.tip }}</p>

@@ -4,7 +4,7 @@
  * 节点按 X6 官方 DAG 示例（https://x6.antv.antgroup.com/examples/showcase/practices/#dag ，
  * 源码 site/examples/showcase/practices/demo/dag.tsx）的做法，**节点体交给框架组件渲染**：
  * 官方用 `@antv/x6-react-shape` 的 `register()`，本组件用 Vue 侧对应物
- * `@antv/x6-vue-shape` 的 `register()`，注册一个 180×36 的横向卡片节点。
+ * `@antv/x6-vue-shape` 的 `register()`，注册一个支持摘要的横向卡片节点。
  *
  * 连线仍是自绘 SVG 图形：连线的语义色、虚实、箭头都由 attrs 决定，与节点体无关，
  * 交给框架组件反而要额外维护一份 diff 逻辑，收益为负。
@@ -26,21 +26,17 @@ export const FLOW_NODE_SHAPE = "flow-card";
 export const FLOW_EDGE_SHAPE = "flow-edge";
 
 /**
- * 卡片宽度，取自官方 DAG 的 180。
- *
- * 官方这个尺寸是给「图标 + 104px 标签 + 状态位」排的；本组件去掉了状态位、给类型标签
- * 让出空间，180 仍能容下约 14 个汉字。
+ * 卡片宽度，为图标、名称、配置摘要和循环标记预留空间。
  */
 export const NODE_WIDTH = 216;
 
-/** 卡片高度，取自官方 DAG 的 36 */
+/** 名称与配置摘要两行的卡片高度；执行状态由引擎另加一行。 */
 export const NODE_HEIGHT = 64;
 
 /**
  * 「整理布局」重排时相邻节点之间的净间距（不含卡片自身尺寸）。
  *
- * <p>取 60 / 70 是对齐 {@link NODE_WIDTH}+60、36+70 这组已在用的手工布局步长——
- * 60px 横距给连线留出走线空间，70px 竖距在 36px 卡高下留出约一卡高的呼吸。</p>
+ * <p>60px 横距给连线留出走线空间，70px 竖距与实际节点高度相加作为层间步长。</p>
  */
 export const TIDY_GAP_X = 60;
 export const TIDY_GAP_Y = 70;
@@ -215,6 +211,8 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       textAnchor: "middle",
       textVerticalAnchor: "middle",
       fontSize: 13,
+      // UnoCSS attributify 会把 SVG font-size="13" 匹配为 3.25rem，内联样式明确隔离。
+      style: { fontSize: "13px" },
       fill: "var(--text-primary)",
     },
     typeLabel: {
@@ -224,6 +222,7 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       textAnchor: "middle",
       textVerticalAnchor: "middle",
       fontSize: 11,
+      style: { fontSize: "11px" },
       fill: "var(--text-tertiary)",
     },
   };
@@ -352,7 +351,7 @@ export function ensureFlowRegistered(nodeComponent?: Component | null): string {
       // 路由器装不下就绕路 —— 实测连线会从右端口向左、翻过卡片顶、再折回左端口，
       // 画布上一串「拱门」。8 时最小间隙那条仍会留一个小台阶（20 - 2×8 只剩 4px 直行段），
       // 4 才能让 20px 间隙也走成直线。
-      router: { name: "orth", args: { padding: 4 } },
+      router: { name: "manhattan", args: { padding: 12, step: 10 } },
       connector: { name: "rounded", args: { radius: 8 } },
     },
     true,
@@ -532,7 +531,7 @@ export function buildFlowEdgeMetadata(input: {
     target: { cell: input.to, port: input.toPort ?? "top" },
     attrs: flowEdgeAttrs(input.kind, input.transfer),
     labels: input.label
-      ? [{ position: 0.5, attrs: { label: { text: input.label } } }]
+      ? [{ position: 0.5, attrs: { label: { text: input.label, style: { fontSize: "11px" }, fill: "var(--text-secondary)" }, body: { fill: "var(--bg-container)", stroke: "var(--border-subtle)" } } }]
       : [],
     data: {
       flowKind: input.kind ?? "normal",

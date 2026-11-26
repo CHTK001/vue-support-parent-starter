@@ -1,9 +1,10 @@
 <template>
   <div class="global-sidebar flex flex-col h-full sidebar-transparent-bg overflow-hidden ">
     <!-- 导航菜单 -->
-    <div class="px-2 py-2 space-y-0.5">
+    <div class="sidebar-navigation px-2 py-2 space-y-0.5">
+      <div class="sidebar-section-label">工作台</div>
       <!--
-        前 6 个是普通菜单（无分组），正常平铺。
+        常用菜单（无分组）与模型管理平铺；
         有分组的菜单收进「更多」的 hover 弹层：侧栏总高度有限，13 个分组项平铺
         会把下方的会话/任务列表挤出可视区（实测任务列表被顶掉）。弹层里仍按分组
         显示，清单仍来自 config/sidebarMenu.ts，与「配置中心 → 菜单管理」同源。
@@ -1090,15 +1091,20 @@ const currentActiveTab = computed(() => {
   return ''
 })
 
-// 普通菜单（无 section）：前 6 个直接平铺在侧栏
-const primaryNavItems = computed(() => navItems.value.filter((item) => !item.section))
+// 常用入口直接平铺；模型管理虽然属于 AI 配置分组，但作为高频工作台入口单独置顶。
+const primaryNavItems = computed(() => {
+  const items = navItems.value.filter((item) => !item.section || item.key === 'models')
+  const modelIndex = items.findIndex((item) => item.key === 'models')
+  if (modelIndex > 1) items.splice(1, 0, items.splice(modelIndex, 1)[0])
+  return items
+})
 
 // 有分组的菜单，按 section 首次出现的顺序聚合，供「更多」弹层渲染
 const groupedNav = computed(() => {
   const order: string[] = []
   const bucket = new Map<string, SidebarMenuItem[]>()
   for (const item of navItems.value) {
-    if (!item.section) continue
+    if (!item.section || item.key === 'models') continue
     let list = bucket.get(item.section)
     if (!list) {
       list = []
@@ -1960,6 +1966,15 @@ onUnmounted(() => {
 /* 令牌口径：本文件的 --color-* 多半是 refactor.css 里真实存在的令牌（明暗各一份），
    可以继续用；需要收敛的是手写半透明蒙版、魔法圆角与写死时长。
    遮罩渐变里的 rgba(0,0,0,.65) 是 mask 的「不透明度阶梯」，不是颜色，必须保留。 */
+
+.sidebar-section-label {
+  padding: 0.125rem 0.625rem 0.375rem;
+  color: var(--text-tertiary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 
 /* 会话项样式 */
 /* 草稿圆点：会话里还有没发送的草稿（amber 警示色，亮但不抢 active 态的高亮） */

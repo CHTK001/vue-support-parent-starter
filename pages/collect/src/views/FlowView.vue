@@ -8,6 +8,7 @@
 <script setup lang="ts">
   import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref } from "vue";
 import { msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
+import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
 import ReDialog from "@repo/ui/re-dialog";
@@ -88,7 +89,7 @@ const props = withDefaults(
   { embedded: false, flowId: null },
 );
 
-const emit = defineEmits<{ (event: "saved", flowId: number): void }>();
+const emit = defineEmits<{ (event: "saved", flowId: number): void; (event: "close"): void }>();
 
 const designer = ref<InstanceType<typeof FlowDesigner> | null>(null);
 
@@ -640,6 +641,7 @@ async function doDryRun(): Promise<void> {
   if (!dsl) {
     return;
   }
+  if (dsl.nodes?.some(node => node.shape === "datalake") && !(await confirmAction("当前流程含数据中台投递节点，试运行会真实写入管线目标，已成功的写入不会自动回滚。继续试运行？"))) return;
   try {
     const task = await dryRun(dsl);
     msgInfo(`试运行已提交：${task.collectTaskNo}`);
@@ -761,8 +763,19 @@ async function refreshStates(): Promise<void> {
 }
 
 /** 顶部「自动优化」：整理节点位置并自适应画布 */
-function autoOptimize(): void {
-  designer.value?.autoOptimize();
+async function closeDesigner(): Promise<void> {
+  if (dirty.value && !(await confirmAction("流程还有未保存的改动，退出后将丢弃。确定退出？", "退出流程设计"))) return;
+  emit("close");
+}
+
+function moreAction(command: string): void {
+  if (command === "validate") void validate();
+  else if (command === "ai") aiVisible.value = true;
+  else if (command === "copy") void doCopy();
+  else if (command === "delete") void doDelete();
+  else if (command === "category") categoryVisible.value = true;
+  else if (command === "version") versionVisible.value = true;
+  else if (command === "states") void refreshStates();
 }
 </script>
 
@@ -773,7 +786,7 @@ function autoOptimize(): void {
       <span class="collect-error__text">数据加载失败：{{ error }}</span>
       <button type="button" class="collect-error__retry" @click="reload">重试</button>
     </div>
-    <div class="collect-toolbar">
+    <div class="collect-toolbar" :class="{ 'collect-toolbar--embedded': embedded }">
       <template v-if="!embedded">
         <span class="tb-label">流程</span>
         <ReSelect
@@ -788,38 +801,30 @@ function autoOptimize(): void {
         />
         <ReButton layout="square" icon="DocumentAdd" tip="新建流程" @click="newFlow" />
       </template>
-      <span v-else class="tb-label">流程设计</span>
+      <span v-else class="tb-label">{{ form.name || '未命名采集器' }}</span>
       <ReTag v-if="dirty"  type="warning">未保存</ReTag>
       <ReTag v-else-if="currentId"  type="success">已保存</ReTag>
       <ReTag v-if="currentId" type="info">在途 {{ inflight }}</ReTag>
       <span class="tb-sep"/>
-      <ReButton layout="square" type="primary" icon="Check" tip="保存流程" :loading="saving" @click="save" />
-      <ReButton layout="square" icon="CircleCheck" tip="结构校验" @click="validate" />
-      <ReButton layout="square" icon="MagicStick" tip="AI 生成流程" @click="aiVisible = true" />
-      <ReButton layout="square" icon="Sort" tip="自动优化：整理节点位置并自适应画布" @click="autoOptimize">自动优化</ReButton>
-      <ReButton layout="square" icon="VideoPlay" tip="试运行" @click="doDryRun" />
-      <ReButton layout="square" icon="Promotion" tip="运行" :disabled="!currentId" @click="doRun" />
+      <ReButton type="primary" icon="Check" :loading="saving" @click="save">保存</ReButton>
+      <ReButton icon="VideoPlay" @click="doDryRun">试运行</ReButton>
+      <ReButton icon="Promotion" :disabled="!currentId || dirty" :title="dirty ? '先保存改动再运行' : '运行已保存的流程'" @click="doRun">运行</ReButton>
       <ReButton
         layout="square"
         type="danger"
         plain
         icon="VideoPause"
         tip="停止运行"
-        :disabled="!activeTaskId || !taskRunning"
+        v-if="activeTaskId && taskRunning"
         @click="doStop"
       />
       <span class="tb-sep"/>
-      <ReButton layout="square" icon="Setting" tip="流程属性" @click="openProps" />
-      <ReButton layout="square" icon="CopyDocument" tip="复制流程" :disabled="!currentId" @click="doCopy" />
-      <ReButton layout="square" type="danger" icon="Delete" tip="删除流程" :disabled="!currentId" @click="doDelete" />
-      <ReButton layout="square" icon="Files" tip="分类管理" @click="categoryVisible = true" />
-      <ReButton
-        layout="square"
-        icon="Clock"
-        tip="版本历史：对比与回滚（有未保存改动时不可用）"
-        :disabled="!currentId || dirty"
-        @click="versionVisible = true"
-      />
+      <ReButton icon="Setting" @click="openProps">属性与调度</ReButton>
+      <ElDropdown trigger="click" @command="moreAction"><ReButton icon="MoreFilled">更多</ReButton><template #dropdown><ElDropdownMenu>
+        <ElDropdownItem command="validate">服务端校验</ElDropdownItem><ElDropdownItem command="ai">AI 生成流程</ElDropdownItem>
+        <ElDropdownItem command="version" :disabled="!currentId || dirty">版本历史</ElDropdownItem><ElDropdownItem command="states">刷新节点状态</ElDropdownItem>
+        <ElDropdownItem command="category" divided>分类管理</ElDropdownItem><ElDropdownItem command="copy" :disabled="!currentId">复制流程</ElDropdownItem><ElDropdownItem command="delete" :disabled="!currentId">删除流程</ElDropdownItem>
+      </ElDropdownMenu></template></ElDropdown>
       <span class="spacer"/>
       <span class="tb-label">调度</span>
       <ReSwitch
@@ -828,8 +833,8 @@ function autoOptimize(): void {
         :disabled="!currentId"
         @update:model-value="toggleSchedule"
       />
-      <ReButton layout="square" icon="RefreshRight" tip="刷新节点状态" @click="refreshStates" />
       <ReButton v-if="!embedded" layout="square" icon="Refresh" tip="刷新列表" @click="reload" />
+      <ReButton v-else icon="Close" aria-label="退出流程设计" @click="closeDesigner">退出</ReButton>
     </div>
 
     <div v-if="!embedded" class="collect-card collect-runtime">
@@ -1040,17 +1045,17 @@ function autoOptimize(): void {
 
 .tb-label {
   font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary);
 }
 
 .tb-sep {
   width: 1px;
   align-self: stretch;
-  background: var(--border-subtle, var(--el-border-color-lighter, #e4e7ed));
+  background: var(--border-subtle);
 }
 
 .tb-dot {
-  color: var(--text-tertiary, var(--el-text-color-placeholder, #a8abb2));
+  color: var(--text-tertiary);
 }
 
 .collect-runtime {
@@ -1058,10 +1063,22 @@ function autoOptimize(): void {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary);
 }
 
 .collect-runtime .spacer {
   flex: 1 1 auto;
+}
+.collect-toolbar--embedded {
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+.collect-toolbar--embedded > .tb-label:first-child {
+  max-width: min(24vw, 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

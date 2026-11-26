@@ -19,56 +19,21 @@
       <span class="act__count">{{ countText }}</span>
       <div class="act__bar-right">
         <slot name="tools" />
-        <div v-if="autoRefresh" class="act-seg" role="group" aria-label="自动刷新">
-          <button
-            type="button"
-            class="act-seg__btn"
-            :class="{ 'is-active': refreshInterval === 0 }"
-            :aria-pressed="refreshInterval === 0"
-            @click="setRefreshInterval(0)"
-          >
-            关
-          </button>
-          <button
-            type="button"
-            class="act-seg__btn"
-            :class="{ 'is-active': refreshInterval === 10 }"
-            :aria-pressed="refreshInterval === 10"
-            @click="setRefreshInterval(10)"
-          >
-            10s
-          </button>
-          <button
-            type="button"
-            class="act-seg__btn"
-            :class="{ 'is-active': refreshInterval === 30 }"
-            :aria-pressed="refreshInterval === 30"
-            @click="setRefreshInterval(30)"
-          >
-            30s
-          </button>
-        </div>
+        <ReButtonGroup
+          v-if="autoRefresh"
+          v-model="refreshMode"
+          :options="refreshModes"
+          ariaLabel="自动刷新"
+          density="compact"
+        />
         <span v-if="autoRefresh && updatedAgo" class="act__ago">{{ updatedAgo }}</span>
-        <div v-if="density" class="act-seg" role="group" aria-label="表格密度">
-          <button
-            type="button"
-            class="act-seg__btn"
-            :class="{ 'is-active': actuatorDensity === 'compact' }"
-            :aria-pressed="actuatorDensity === 'compact'"
-            @click="setDensity('compact')"
-          >
-            紧凑
-          </button>
-          <button
-            type="button"
-            class="act-seg__btn"
-            :class="{ 'is-active': actuatorDensity === 'comfortable' }"
-            :aria-pressed="actuatorDensity === 'comfortable'"
-            @click="setDensity('comfortable')"
-          >
-            舒适
-          </button>
-        </div>
+        <ReButtonGroup
+          v-if="density"
+          v-model="densityMode"
+          :options="densityModes"
+          ariaLabel="表格密度"
+          density="compact"
+        />
         <ReButton layout="modern" icon="Refresh" :loading="loading" @click="emit('refresh')">刷新</ReButton>
       </div>
     </div>
@@ -102,6 +67,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import ReInput from "@repo/ui/re-input";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import { ACTUATOR_ENDPOINTS } from "../endpoints";
 import { actuatorDensity, setActuatorDensity, type ActuatorDensity } from "./useActuatorTable";
 
@@ -210,6 +176,23 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 /** 自动刷新间隔（秒）；0 = 关 */
 const refreshInterval = ref(0);
+const refreshModes = [
+  { value: "0", label: "关" },
+  { value: "10", label: "10s" },
+  { value: "30", label: "30s" },
+];
+const refreshMode = computed<string>({
+  get: () => String(refreshInterval.value),
+  set: (value) => setRefreshInterval(Number(value)),
+});
+const densityModes = [
+  { value: "compact", label: "紧凑" },
+  { value: "comfortable", label: "舒适" },
+];
+const densityMode = computed<string>({
+  get: () => actuatorDensity.value,
+  set: (value) => setDensity(value as ActuatorDensity),
+});
 
 /** 1s 心跳：驱动「x 秒前更新」的相对时间（只在面板可见时走表） */
 const nowTick = ref(Date.now());

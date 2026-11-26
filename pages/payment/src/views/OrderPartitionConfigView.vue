@@ -210,9 +210,9 @@ onMounted(() => {
     </header>
     <PaymentSummary scope="全部业务分表策略 · 以服务端当前配置为准" :loading="loading" :items="[
       { label: '业务策略', value: rows.length, unit: '项' },
-      { label: '自动建表', value: rows.filter(row => row.autoCreateEnabled === true).length, unit: '项', tone: 'brand' },
-      { label: '自动迁移', value: rows.filter(row => row.autoMigrateEnabled === true).length, unit: '项' },
-      { label: '迁移演练', value: rows.filter(row => row.migrationDryRun === true).length, unit: '项' },
+      { label: '自动建表', value: rows.filter((row: OrderPartitionConfigVO) => row.autoCreateEnabled === true).length, unit: '项', tone: 'brand' },
+      { label: '自动迁移', value: rows.filter((row: OrderPartitionConfigVO) => row.autoMigrateEnabled === true).length, unit: '项' },
+      { label: '迁移演练', value: rows.filter((row: OrderPartitionConfigVO) => row.migrationDryRun === true).length, unit: '项' },
     ]" />
     <div class="pay-card">
       <div class="pay-toolbar">
@@ -311,7 +311,6 @@ onMounted(() => {
     <el-dialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
       <el-form label-width="130px">
         <el-form-item label="源表">
-          <template #label>源表</template>
           <el-input v-model="editForm.sourceTable" placeholder="源表名" style="width: 280px" />
         </el-form-item>
         <el-form-item label="分表前缀">

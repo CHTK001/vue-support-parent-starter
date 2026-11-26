@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 import { body, tail, head, poses, openMouth, closedEye, runFrameSeconds } from './artwork'
-defineProps<{ duration: number; begin: string }>()
+const props = defineProps<{ duration: number; begin: string; runDuration?: number }>()
 const id = `squirrel-${useId().replace(/[^\w-]/g, '')}`
-const cycle = runFrameSeconds * 8
+const cycle = computed(() => props.runDuration ?? runFrameSeconds * 8)
 const timing = (index: number) => {
   const times = [...new Set([0, index / 8, (index + 1) / 8, 1])].sort((a, b) => a - b)
   return { times: times.join(';'), values: times.map(t => t >= index / 8 && t < (index + 1) / 8 ? 1 : 0).join(';') }

@@ -227,7 +227,7 @@ const records = computed<HostRecord[]>(() =>
       <ReButtonGroup
         v-model="level"
         :options="levels"
-        aria-label="日志分类"
+        ariaLabel="日志分类"
       />
       <label class="log-search"
         ><ReIcon name="Search" :size="15" /><input

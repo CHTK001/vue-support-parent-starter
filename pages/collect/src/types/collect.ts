@@ -38,6 +38,8 @@ export type CollectParamType =
   | "pairs"
   | "fields"
   | "flow"
+  /** 数据中台已保存管线 */
+  | "pipeline"
   /** 数据源下拉，候选项由数据源选项接口给出 */
   | "datasource"
   /** 数据表下拉，候选项随 dependsOn 指向的数据源级联刷新 */

@@ -39,4 +39,6 @@ export type {
   FlowNodeTypeDef,
   FlowSelection,
   FlowStructureIssue,
+  FlowToolbarPosition,
+  FlowToolbarVisibility,
 } from "./internals/types";

@@ -33,14 +33,16 @@
           type="button"
           class="up-anchor-item"
           :class="{ active: activeSection === s.id }"
+          :aria-current="activeSection === s.id ? 'location' : undefined"
           @click="gotoSection(s.id)"
         >
           {{ s.title }}
         </button>
       </aside>
 
-      <div ref="scrollRef" class="up-settings-scroll" @scroll="onScroll">
-        <el-card shadow="never" class="up-form-card">
+      <div ref="scrollRef" class="up-settings-scroll" :aria-busy="loading" @scroll="onScroll">
+        <div v-if="loading" class="up-inline-empty">正在读取系统设置…</div>
+        <el-card v-else shadow="never" class="up-form-card">
           <el-form label-width="150px" class="up-settings-form">
             <section
               v-for="s in sections"
@@ -122,8 +124,8 @@
     <div class="up-save-bar">
       <span class="up-msg" :class="msgCls">{{ sMsg }}</span>
       <div class="up-save-bar-actions">
-        <el-button :disabled="saving" @click="reload">重置（重新加载）</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
+        <el-button :disabled="saving || loading" :loading="loading" @click="reload">重置（重新加载）</el-button>
+        <el-button type="primary" :disabled="loading" :loading="saving" @click="save">保存设置</el-button>
       </div>
     </div>
   </div>
@@ -149,6 +151,7 @@ import { errMsg } from "@/api/http";
 const sMsg = ref("");
 const msgCls = ref("");
 const saving = ref(false);
+const loading = ref(false);
 
 const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "autoCheckEnabled">> & {
   softwareDir: string;
@@ -227,6 +230,7 @@ function onScroll() {
 
 /** 从 /api/settings 回填表单（dir = 当前生效目录，settings = 持久化配置） */
 async function reload() {
+  loading.value = true;
   try {
     const s = await getSettings();
     const c = s.settings || {};
@@ -249,6 +253,8 @@ async function reload() {
   } catch (e) {
     sMsg.value = "配置加载失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -431,7 +437,7 @@ onBeforeUnmount(() => {
 
 /* ===== 表单网格（设置字段较宽：两列，窄屏回落一列） ===== */
 .up-settings-grid {
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
 }
 
 .up-settings-form :deep(.el-input-number) {
@@ -460,7 +466,45 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .up-anchor-nav {
-    display: none;
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px;
+  }
+
+  .up-anchor-item {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .up-settings-body {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .up-settings-page {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .up-save-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .up-save-bar-actions {
+    justify-content: flex-end;
+  }
+
+  .up-settings-form :deep(.el-form-item) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .up-settings-form :deep(.el-form-item__label) {
+    justify-content: flex-start;
+    width: auto !important;
   }
 }
 </style>

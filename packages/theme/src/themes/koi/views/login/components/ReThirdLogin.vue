@@ -78,8 +78,11 @@ import {
   setUserRoles,
   setUserPerms,
   refreshDefaultSetting,
+  THIRD_PARTY_POPUP_CHANNEL_PREFIX,
+  THIRD_PARTY_POPUP_CALLBACK_EVENT,
 } from "@repo/core";
 import type { LoginResult, WechatMiniQrCode } from "@repo/core";
+import type { ThirdCallbackParams } from "@repo/core";
 import { useRouter } from "vue-router";
 import useUserStore from "@repo/pinia/modules/user";
 import useAuthStore from "@repo/pinia/modules/auth";
@@ -154,6 +157,20 @@ const MINI_POLL_INTERVAL = 2000;
 const providers = ref<string[]>([]);
 const loadingProvider = ref("");
 
+interface PopupSession {
+  popup: Window;
+  timer: number;
+  channel: BroadcastChannel | null;
+}
+
+interface PopupCallbackMessage {
+  type: typeof THIRD_PARTY_POPUP_CALLBACK_EVENT;
+  popupId: string;
+  callback: Pick<ThirdCallbackParams, "redirectParam" | "bindToken" | "thirdMsg" | "redirect">;
+}
+
+const popupSessions = new Map<string, PopupSession>();
+
 const miniVisible = ref(false);
 const miniLoading = ref(false);
 /** 出码失败/过期时的提示文案（为空时面板不显示错误） */
@@ -168,6 +185,10 @@ const userStore = useUserStore();
 const authStore = useAuthStore();
 const tabsStore = useTabsStore();
 const keepAliveStore = useKeepAliveStore();
+
+const emit = defineEmits<{
+  (event: "callback", params: PopupCallbackMessage["callback"]): void;
+}>();
 
 function providerLabel(p: string): string {
   return LABELS[p] ?? p;
@@ -322,32 +343,139 @@ async function openMiniLogin(): Promise<void> {
   await loadMiniQr();
 }
 
-/** 取授权 URL 后整页跳转（与后端 state 缓存链路对齐） */
+/** 授权弹窗回传；BroadcastChannel 保证同源，流程 ID 隔离并发授权窗口。 */
+function acceptPopupCallback(popupId: string, rawCallback: unknown): void {
+  const session = popupSessions.get(popupId);
+  if (!session || !rawCallback || typeof rawCallback !== "object") return;
+  const callback = rawCallback as PopupCallbackMessage["callback"];
+  if (
+    typeof callback.redirectParam !== "string" ||
+    typeof callback.bindToken !== "string" ||
+    typeof callback.thirdMsg !== "string" ||
+    typeof callback.redirect !== "string"
+  ) return;
+
+  window.clearInterval(session.timer);
+  session.channel?.close();
+  popupSessions.delete(popupId);
+  try {
+    session.popup.close();
+  } catch {
+    // 关闭失败不影响回调参数交还给原页面。
+  }
+  loadingProvider.value = "";
+  emit("callback", {
+    redirectParam: callback.redirectParam,
+    bindToken: callback.bindToken,
+    thirdMsg: callback.thirdMsg,
+    redirect: callback.redirect,
+  });
+}
+
+/** 兼容不支持 BroadcastChannel 的浏览器；仍校验同源、窗口引用和流程 ID。 */
+function handlePopupMessage(event: MessageEvent<unknown>): void {
+  if (event.origin !== window.location.origin || !event.data || typeof event.data !== "object") return;
+  const data = event.data as Partial<PopupCallbackMessage>;
+  if (data.type !== THIRD_PARTY_POPUP_CALLBACK_EVENT || typeof data.popupId !== "string") return;
+  const session = popupSessions.get(data.popupId);
+  if (!session || event.source !== session.popup) return;
+  acceptPopupCallback(data.popupId, data.callback);
+}
+
+function clearPopupSessions(): void {
+  for (const [popupId, session] of popupSessions) {
+    window.clearInterval(session.timer);
+    session.channel?.close();
+    try {
+      session.popup.close();
+    } catch {
+      // 忽略已被浏览器关闭的窗口。
+    }
+    popupSessions.delete(popupId);
+  }
+}
+
+function createPopupId(): string {
+  try {
+    if (typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+  } catch {
+    // HTTP 内网环境可能不开放 randomUUID；流程 ID 仅用于消息关联。
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** 取授权 URL 后在新窗口完成 OAuth，回调由同源 postMessage 交还登录页。 */
 async function handleLogin(loginType: string): Promise<void> {
   if (loginType === WECHAT_MINI) {
     await openMiniLogin();
     return;
   }
   loadingProvider.value = loginType;
+  const popupId = createPopupId();
+  const popup = window.open("about:blank", `third-party-oauth-${popupId}`, "popup,width=640,height=760,resizable=yes,scrollbars=yes");
+  if (!popup) {
+    loadingProvider.value = "";
+    msgError("授权窗口被浏览器拦截，请允许此站点打开弹窗后重试");
+    return;
+  }
+  let channel: BroadcastChannel | null = null;
   try {
-    const callback = `${window.location.origin}${window.location.pathname}`;
+    channel = new BroadcastChannel(`${THIRD_PARTY_POPUP_CHANNEL_PREFIX}${popupId}`);
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      const data = event.data as Partial<PopupCallbackMessage> | null;
+      if (data?.type === THIRD_PARTY_POPUP_CALLBACK_EVENT && data.popupId === popupId) {
+        acceptPopupCallback(popupId, data.callback);
+      }
+    };
+  } catch {
+    // 旧浏览器由 window.opener 的同源 postMessage 接管回传。
+  }
+  const timer = window.setInterval(() => {
+    if (popup.closed) {
+      const session = popupSessions.get(popupId);
+      if (session) {
+        window.clearInterval(session.timer);
+        session.channel?.close();
+      }
+      popupSessions.delete(popupId);
+      loadingProvider.value = "";
+    }
+  }, 500);
+  popupSessions.set(popupId, { popup, timer, channel });
+  try {
+    const callbackUrl = new URL(`${window.location.origin}${window.location.pathname}`);
+    callbackUrl.searchParams.set("oauthPopupId", popupId);
+    const callback = callbackUrl.toString();
     const res = await thirdLoginCode({ loginType, thirdType: "1", loginCode: "", callback });
     const url = (res as unknown as { data?: unknown })?.data ?? (res as unknown as string);
     if (typeof url === "string" && url) {
-      window.location.href = url;
+      if (!popup.closed) popup.location.assign(url);
     } else {
+      window.clearInterval(timer);
+      channel?.close();
+      popupSessions.delete(popupId);
+      popup.close();
+      loadingProvider.value = "";
       msgError("第三方登录未配置或未启用，请联系管理员");
     }
   } catch (e) {
-    msgError((e as Error)?.message || "第三方登录失败");
-  } finally {
+    window.clearInterval(timer);
+    channel?.close();
+    popupSessions.delete(popupId);
+    popup.close();
     loadingProvider.value = "";
+    msgError((e as Error)?.message || "第三方登录失败");
   }
 }
 
-onBeforeUnmount(stopMiniPolling);
+onBeforeUnmount(() => {
+  stopMiniPolling();
+  window.removeEventListener("message", handlePopupMessage);
+  clearPopupSessions();
+});
 
 onMounted(() => {
+  window.addEventListener("message", handlePopupMessage);
   void loadProviders();
 });
 </script>

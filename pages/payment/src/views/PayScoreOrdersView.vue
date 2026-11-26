@@ -313,9 +313,9 @@ onMounted(() => {
     </header>
     <PaymentSummary scope="当前查询 · 状态计数与金额仅包含当前页服务单" :loading="loading" :items="[
       { label: '匹配服务单', value: total, unit: '单' },
-      { label: '本页服务中', value: rows.filter(row => row.state === 'DOING').length, unit: '单', tone: 'brand' },
-      { label: '本页已完成', value: rows.filter(row => row.state === 'DONE').length, unit: '单', tone: 'success' },
-      { label: '本页订单金额', value: sumDecimalStrings(rows.map(row => row.totalAmount)), unit: '元' },
+      { label: '本页服务中', value: rows.filter((row: WechatPayScoreOrderVO) => row.state === 'DOING').length, unit: '单', tone: 'brand' },
+      { label: '本页已完成', value: rows.filter((row: WechatPayScoreOrderVO) => row.state === 'DONE').length, unit: '单', tone: 'success' },
+      { label: '本页订单金额', value: sumDecimalStrings(rows.map((row: WechatPayScoreOrderVO) => row.totalAmount)), unit: '元' },
     ]" />
     <div class="pay-filter">
       <nav class="pay-queue" aria-label="支付分状态快捷筛选">

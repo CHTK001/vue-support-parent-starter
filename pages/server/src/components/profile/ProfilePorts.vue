@@ -396,7 +396,7 @@ function selectSort(value: unknown): void {
       <ReButtonGroup
         v-model="viewMode"
         :options="viewModes"
-        aria-label="端口视图"
+        ariaLabel="端口视图"
         icon-only
         density="compact"
       />

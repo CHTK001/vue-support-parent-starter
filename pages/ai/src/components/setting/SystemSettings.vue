@@ -24,17 +24,17 @@
                 </div>
                 <!-- 分组列表 -->
                 <ScrollContainer class="flex-1 py-3">
-                    <div v-for="group in groupedSidebarItems" :key="group.label" class="mb-2">
-                        <div
-                            class="px-4 pt-2 pb-1.5 text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide">
+                        <div v-for="group in groupedSidebarItems" :key="group.label" class="settings-nav-group">
+                        <div class="settings-nav-group__label">
                             {{ group.label }}
                         </div>
-                        <div class="px-2 space-y-1">
-                            <div v-for="item in group.items" :key="item.path" @click="handleItemClick(item.path)"
-                                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition-all duration-200"
+                        <div class="settings-nav-group__items">
+                            <button v-for="item in group.items" :key="item.path" type="button" @click="handleItemClick(item.path)"
+                                class="settings-nav-item"
+                                :aria-current="currentTabValue === item.path ? 'page' : undefined"
                                 :class="currentTabValue === item.path
-                                    ? 'bg-(--color-sidebar-bg-active) text-(--color-sidebar-text-active)'
-                                    : 'text-(--color-text) hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover)'">
+                                    ? 'is-active'
+                                    : ''">
                                 <component :is="item.icon" class="w-4.5 h-4.5 shrink-0" />
                                 <span class="text-sm font-medium">{{ item.label }}</span>
                                 <!-- 管理员专属项加标记：与 filteredSidebarItems 的 adminOnly 同一个来源 -->
@@ -1098,6 +1098,58 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.settings-nav-group + .settings-nav-group {
+    margin-top: 0.75rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.settings-nav-group__label {
+    padding: 0.5rem 1rem 0.375rem;
+    color: var(--text-tertiary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.settings-nav-group__items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0 0.5rem;
+}
+
+.settings-nav-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.625rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    padding: 0.375rem 0.625rem;
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.settings-nav-item:hover,
+.settings-nav-item.is-active {
+    background: var(--bg-fill);
+    color: var(--text-primary);
+}
+
+.settings-nav-item.is-active {
+    box-shadow: inset 2px 0 0 var(--brand-500);
+}
+
+.settings-nav-item:focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+}
+
 /* 图像库 tab：三栏工作台（分组栏 / 台账-画布 / 检查器）需要一整块确定高度，
  * 否则三栏的 height:100% 会退化成内容高、各自滚动也失效。留白交给页面自己，
  * 这里只负责撑满。 */
@@ -1150,4 +1202,3 @@ onMounted(() => {
     color: var(--el-text-color-secondary, #909399);
 }
 </style>
-

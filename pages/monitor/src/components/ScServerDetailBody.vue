@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务管理 —— Server 节点详情正文（请求流水线视图）。
+ * 服务管理 —— Server 节点详情正文（请求编排视图）。
  *
  * <p>上一版把「详情」写成 10 项两列描述表 + 一条插件行列表，抽屉模式与嵌入模式
  * 各抄了整整一份模板（约 250 行重复），任何一处改动都得同步两遍。本组件把正文
@@ -8,7 +8,7 @@
  *
  * <p>信息结构按「请求怎么穿过插件」组织：
  *   ① 头部：状态与启停动作；
- *   ② 请求流水线：请求 → 各环 → 上游，点选某一环即就地展开该环参数；
+ *   ② 请求编排：请求 → 各环 → 上游，点选某一环即就地展开该环参数；
  *   ③ 规格带：监听 / 访问 / 引擎 / 自动启用 / 备注（原来占满一张描述表）；
  *   ④ 协议配置：默认收起，展开是参数 chips；
  *   ⑤ 插件配置页：保持原入口，按分区卡片编排参数。</p>
@@ -16,8 +16,10 @@
  * <p>所有接口调用与业务行为保持原样：插件热启停、参数热更新、移除插件、深度查看、
  * 复制访问地址、启动/停止/重启节点，仍由父组件发起，本组件只发意图。</p>
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { message } from '@repo/core';
+import ReFlowGraph from '@repo/ui/re-flow-graph';
+import type { FlowGraphData, FlowGraphEngine, FlowNodeTypeDef } from '@repo/ui/re-flow-graph';
 import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api';
 import ScFilterConfigPanel from './ScFilterConfigPanel.vue';
 import { hasFilterDetail } from '../utils/filterDetail';
@@ -88,6 +90,74 @@ watch(
 
 /** 当前选中的过滤器 */
 const selectedFilter = computed<ServerFilterDescriptor | null>(() => filters.value[selected.value] ?? null);
+
+/** 编排画布只呈现后端当前过滤器顺序，不提供拖拽改序，避免制造未接入 API 的假编辑能力。 */
+const flowGraph = ref<{ fit: () => void; engine?: FlowGraphEngine | null } | null>(null);
+const flowNodeTypes: FlowNodeTypeDef[] = [
+  { type: 'request-entry', label: '请求入口', color: 'var(--brand-500)', fixed: true },
+  { type: 'server-filter-enabled', label: 'ServerFilter', color: 'var(--brand-600)', fixed: true },
+  { type: 'server-filter-bypassed', label: 'ServerFilter', color: 'var(--text-tertiary)', fixed: true },
+  { type: 'upstream-exit', label: '上游出口', color: 'var(--status-success)', fixed: true },
+];
+
+/** 将真实过滤器数组映射为只读编排图；节点点击仍由现有参数面板承接。 */
+const orchestration = computed<FlowGraphData>(() => {
+  const nodes: FlowGraphData['nodes'] = [
+    { id: 'request-entry', type: 'request-entry', label: '请求', x: 0, y: 72 },
+    ...filters.value.map((filter, index) => ({
+      id: `filter-${index}`,
+      type: filter.enabled === false ? 'server-filter-bypassed' : 'server-filter-enabled',
+      label: filter.name || filter.type || `过滤器 ${index + 1}`,
+      x: (index + 1) * 240,
+      y: 72,
+      data: {
+        presentation: {
+          summary: `${filter.type || filter.name || 'ServerFilter'} · ${paramCount(index)} 参数`,
+          badges: [filter.enabled === false ? '旁路' : '启用'],
+        },
+      },
+    })),
+    { id: 'upstream-exit', type: 'upstream-exit', label: '上游', x: (filters.value.length + 1) * 240, y: 72 },
+  ];
+  const edges: FlowGraphData['edges'] = nodes.slice(1).map((node, index) => ({
+    id: `pipeline-${index}`,
+    from: nodes[index].id,
+    to: node.id,
+    kind: 'normal',
+    transfer: true,
+  }));
+  return { nodes, edges };
+});
+
+function fitOrchestration(): void {
+  flowGraph.value?.engine?.fitCenter();
+  if (!flowGraph.value?.engine) flowGraph.value?.fit();
+}
+
+function onOrchestrationReady(engine: FlowGraphEngine): void {
+  nextTick(() => {
+    // 图首次装入时画布尺寸尚未稳定，等视图挂载后再适配。
+    fitOrchestration();
+    if (filters.value.length) engine.selectNode('filter-0');
+  });
+}
+
+function onOrchestrationNodeClick(node: { id: string }): void {
+  const match = /^filter-(\d+)$/.exec(node.id);
+  if (!match) return;
+  const index = Number(match[1]);
+  if (filters.value[index]) selected.value = index;
+}
+
+watch(selected, index => {
+  if (!filters.value[index]) return;
+  nextTick(() => flowGraph.value?.engine?.selectNode(`filter-${index}`));
+});
+
+watch(
+  () => filters.value.map(filter => `${filter.name}:${filter.type}:${filter.enabled !== false}`).join('|'),
+  () => nextTick(fitOrchestration),
+);
 
 /** 当前配置页的过滤器 */
 const activeFilter = computed<ServerFilterDescriptor | null>(() => filters.value[props.activeIndex] ?? null);
@@ -267,93 +337,93 @@ function openUrl(url: string): void {
           </header>
 
           <!-- 请求流水线 -->
-          <section class="sdb-card sdb-pipe">
+          <section class="sdb-card sdb-orchestration">
             <div class="sdb-sec">
-              <span class="sdb-sec-title">请求流水线</span>
-              <span class="sdb-hint">请求自左向右穿过插件；停用的直接旁路</span>
+              <span class="sdb-sec-title">请求编排</span>
+              <span class="sdb-hint">按服务当前过滤器顺序执行 · 点击节点查看参数</span>
+              <ReButton class="sdb-fit" icon="FullScreen" @click="fitOrchestration">适应画布</ReButton>
             </div>
 
-            <div v-if="!filters.length" class="sdb-empty">
-              未挂载任何 ServerFilter 插件，点击「编辑」进入编排
+            <div class="sdb-orchestration__canvas">
+              <ReFlowGraph
+                ref="flowGraph"
+                :data="orchestration"
+                :node-types="flowNodeTypes"
+                :height="228"
+                :show-toolbar="false"
+                :editable="false"
+                :node-draggable="false"
+                :show-minimap="false"
+                :trace-on-select="true"
+                :menu-items="[]"
+                @ready="onOrchestrationReady"
+                @node-click="onOrchestrationNodeClick"
+              />
+            </div>
+            <div v-if="filters.length" class="sdb-orchestration__a11y" role="group" aria-label="键盘选择过滤器">
+              <button
+                v-for="(filter, index) in filters"
+                :key="`filter-${index}`"
+                type="button"
+                :aria-pressed="selected === index"
+                @click="selected = index"
+              >
+                第 {{ index + 1 }} 环：{{ filter.name || filter.type || `过滤器 ${index + 1}` }}
+              </button>
+            </div>
+            <div v-if="!filters.length" class="sdb-empty sdb-orchestration__empty">
+              当前没有挂载过滤器；请求将直接转发至上游。
             </div>
 
-            <template v-else>
-              <div class="sdb-flow">
-                <div class="sdb-node is-io">请求</div>
-                <template v-for="(f, i) in filters" :key="f.name">
-                  <span class="sdb-arrow" aria-hidden="true">›</span>
-                  <div
-                    class="sdb-node is-stage"
-                    :class="{ 'is-sel': selected === i, 'is-off': f.enabled === false }"
-                    role="button"
-                    tabindex="0"
-                    :aria-pressed="selected === i"
-                    @click="selected = i"
-                    @keydown.enter.prevent="selected = i"
-                    @keydown.space.prevent="selected = i"
-                  >
-                    <div class="sdb-node-top">
-                      <span class="sdb-node-idx">{{ String(i + 1).padStart(2, '0') }}</span>
-                      <ReSwitch
-                        :model-value="f.enabled !== false"
-                        :disabled="!isLive"
-                        @click.stop
-                        @change="(v: any) => emit('toggle-filter', i, !!v)"
-                      />
-                    </div>
-                    <div class="sdb-node-name" :title="f.name">{{ f.name }}</div>
-                    <div class="sdb-node-type" :title="f.type || f.name">{{ f.type || f.name }}</div>
-                    <div class="sdb-node-foot">{{ paramCount(i) }} 参</div>
-                  </div>
-                </template>
-                <span class="sdb-arrow" aria-hidden="true">›</span>
-                <div class="sdb-node is-io">上游</div>
+            <!-- 选中环参数：点击图中节点后就地展开 -->
+            <div v-if="selectedFilter" class="sdb-stage">
+              <div class="sdb-stage-head">
+                <span class="sdb-hint">第 {{ selected + 1 }} 环</span>
+                <span class="sdb-stage-name">{{ selectedFilter.name }}</span>
+                <ReTag v-if="selectedFilter.type && selectedFilter.type !== selectedFilter.name" type="info">
+                  {{ selectedFilter.type }}
+                </ReTag>
+                <ReTag v-if="metaOf(selected)?.spi" type="success">SPI</ReTag>
+                <ReTag v-if="metaOf(selected)?.group">{{ metaOf(selected)?.group }}</ReTag>
+                <span class="sdb-stage-ops">
+                  <ReSwitch
+                    :model-value="selectedFilter.enabled !== false"
+                    :disabled="!isLive || acting"
+                    :aria-label="`${selectedFilter.name}启用状态`"
+                    @change="(v: string | number | boolean) => emit('toggle-filter', selected, Boolean(v))"
+                  />
+                  <ReButton text type="primary" @click="openConfig(selected)">配置参数</ReButton>
+                  <ReButton
+                    v-if="hasDetail(selected)"
+                    icon="TopRight"
+                    layout="square"
+                    type="success"
+                    :tip="metaOf(selected)?.detailLabel || '查看详情'"
+                    @click="node && emit('open-detail-page', node, selected)"
+                  />
+                  <ReButton
+                    icon="Delete"
+                    layout="square"
+                    type="danger"
+                    tip="从链上移除"
+                    @click="emit('remove-filter', selected)"
+                  />
+                </span>
               </div>
-
-              <!-- 选中环的参数：就地展开，不再跳页 -->
-              <div v-if="selectedFilter" class="sdb-stage">
-                <div class="sdb-stage-head">
-                  <span class="sdb-hint">第 {{ selected + 1 }} 环</span>
-                  <span class="sdb-stage-name">{{ selectedFilter.name }}</span>
-                  <ReTag v-if="selectedFilter.type && selectedFilter.type !== selectedFilter.name" type="info">
-                    {{ selectedFilter.type }}
-                  </ReTag>
-                  <ReTag v-if="metaOf(selected)?.spi" type="success">SPI</ReTag>
-                  <ReTag v-if="metaOf(selected)?.group">{{ metaOf(selected)?.group }}</ReTag>
-                  <span class="sdb-stage-ops">
-                    <ReButton text type="primary" @click="openConfig(selected)">配置参数</ReButton>
-                    <ReButton
-                      v-if="hasDetail(selected)"
-                      icon="TopRight"
-                      layout="square"
-                      type="success"
-                      :tip="metaOf(selected)?.detailLabel || '查看详情'"
-                      @click="node && emit('open-detail-page', node, selected)"
-                    />
-                    <ReButton
-                      icon="Delete"
-                      layout="square"
-                      type="danger"
-                      tip="从链上移除"
-                      @click="emit('remove-filter', selected)"
-                    />
-                  </span>
-                </div>
-                <div class="sdb-stage-desc">
-                  {{ metaOf(selected)?.desc || '未找到该插件的元数据' }}
-                </div>
-                <div v-if="metaOf(selected)?.require" class="sdb-stage-require">
-                  前提：{{ metaOf(selected)?.require }}
-                </div>
-                <div v-if="paramEntries(selected).length" class="sdb-params">
-                  <div v-for="p in paramEntries(selected)" :key="p.key" class="sdb-param">
-                    <span class="sdb-param-k">{{ p.key }}</span>
-                    <span class="sdb-param-v" :title="p.value">{{ p.value }}</span>
-                  </div>
-                </div>
-                <div v-else class="sdb-hint">该环未配置参数，进入「配置参数」补齐</div>
+              <div class="sdb-stage-desc">
+                {{ metaOf(selected)?.desc || '未找到该插件的元数据' }}
               </div>
-            </template>
+              <div v-if="metaOf(selected)?.require" class="sdb-stage-require">
+                前提：{{ metaOf(selected)?.require }}
+              </div>
+              <div v-if="paramEntries(selected).length" class="sdb-params">
+                <div v-for="p in paramEntries(selected)" :key="p.key" class="sdb-param">
+                  <span class="sdb-param-k">{{ p.key }}</span>
+                  <span class="sdb-param-v" :title="p.value">{{ p.value }}</span>
+                </div>
+              </div>
+              <div v-else class="sdb-hint">该环未配置参数，进入「配置参数」补齐</div>
+            </div>
           </section>
 
           <!-- 规格带：原来占满整张描述表的字段 -->
@@ -588,106 +658,61 @@ function openUrl(url: string): void {
   border-radius: var(--el-radius-md, 8px);
 }
 
-/* ---------- 流水线 ---------- */
-/* 环多时横向滚动，不把每一环压成读不出名字的细条：环宽有下限，宽度不够就滚 */
-.sdb-flow {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  padding-bottom: 6px;
-  overflow-x: auto;
+/* ---------- 请求编排图 ---------- */
+.sdb-orchestration {
+  min-width: 0;
 }
-.sdb-node {
-  flex: 1 1 132px;
-  min-width: 118px;
-  max-width: 300px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-md, 8px);
-  padding: 8px 9px;
-  background: var(--el-bg-color);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+.sdb-orchestration .sdb-sec {
+  margin-bottom: 8px;
 }
-.sdb-node.is-io {
-  flex: 0 0 46px;
-  align-items: center;
-  justify-content: center;
+.sdb-fit {
+  margin-left: auto;
+}
+.sdb-orchestration__canvas {
+  width: 100%;
+  height: 228px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+.sdb-orchestration__empty {
+  margin-top: 8px;
+}
+.sdb-orchestration__a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sdb-orchestration__a11y:focus-within {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  margin: 8px 0 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+.sdb-orchestration__a11y button {
+  padding: 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font: inherit;
   font-size: 11px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-lighter);
-  border-style: dashed;
-  cursor: default;
-}
-.sdb-node.is-stage {
   cursor: pointer;
-  text-align: left;
 }
-.sdb-node.is-stage:hover {
-  border-color: color-mix(in srgb, var(--el-color-primary) 30%, var(--el-border-color-lighter));
-}
-.sdb-node.is-stage:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--el-color-primary) 55%, transparent);
-  outline-offset: 1px;
-}
-.sdb-node.is-sel {
-  border-color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 4%, var(--el-bg-color));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-.sdb-node.is-off {
-  background: var(--el-fill-color-lighter);
-  border-style: dashed;
-  opacity: 0.8;
-}
-.sdb-node.is-off .sdb-node-name,
-.sdb-node.is-off .sdb-node-type {
-  color: var(--el-text-color-placeholder);
-}
-.sdb-node-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-.sdb-node-idx {
-  font-size: 10px;
-  line-height: 1;
-  color: var(--el-color-primary);
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  letter-spacing: 0.04em;
-}
-.sdb-node-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sdb-node-type {
-  font-size: 10px;
-  color: var(--el-text-color-secondary);
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sdb-node-foot {
-  margin-top: 3px;
-  font-size: 10px;
-  color: var(--el-text-color-placeholder);
-  text-align: right;
-}
-.sdb-arrow {
-  flex: 0 0 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--el-border-color);
-  font-size: 12px;
-  user-select: none;
+.sdb-orchestration__a11y button:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
 }
 
 /* 选中环参数面板 */
@@ -873,17 +898,10 @@ function openUrl(url: string): void {
   flex-wrap: wrap;
 }
 
-/* 窄屏：流水线横向滚动，规格带改两列 */
+/* 窄屏：编排图保持画布平移/缩放交互，规格带改两列 */
 @media (max-width: 720px) {
-  .sdb-flow {
-    overflow-x: auto;
-    padding-bottom: 6px;
-  }
-  .sdb-node {
-    flex: 0 0 104px;
-  }
-  .sdb-node.is-io {
-    flex: 0 0 46px;
+  .sdb-orchestration__canvas {
+    height: 210px;
   }
   .sdb-spec-item {
     flex: 1 1 45%;

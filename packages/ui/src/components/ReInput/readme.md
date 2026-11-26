@@ -26,3 +26,6 @@ const name = ref('')
 `--re-input-radius` 显式覆盖。多行输入遵循相同圆角。事件和 Element 属性透传保持原实现。
 实时效果在模板项目 `/template/style`，包括双向同步的默认 / Modern 输入。
 聚焦保持普通边框，不额外绘制主色描边、outline 或光环；错误、警告与成功校验反馈保留。
+## 尺寸对齐
+
+普通输入与 Modern 布局都使用 small 28px、default 36px、large 44px，与 ReSelect 和 ReDatePicker 一致。`textarea` 仍按内容和 rows 自适应。可在模板 `/template/style` 查看三档并排的真实控件。

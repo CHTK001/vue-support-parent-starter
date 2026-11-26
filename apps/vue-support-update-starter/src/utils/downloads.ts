@@ -8,7 +8,8 @@
  * 状态是模块级单例（reactive），不随页面组件挂载卸载销毁；轮询在终态自动停止。
  */
 import { reactive } from "vue";
-import { createJob, getJob, getJobs, type Job } from "@/api/update";
+import { getJob, type Job } from "@/api/update";
+import { fetchJobsSnapshot, rememberJob, submitJob } from "./jobs";
 
 /** 一个正在跟踪的下载任务 */
 export interface TrackedDownload {
@@ -42,18 +43,19 @@ function isTerminal(state: string): boolean {
 
 /** 该状态键当前是否有任务在跑（页面行级 loading 依据） */
 export function isDownloading(key: string): boolean {
-  return !!downloads.active[key];
+  return !!downloadFor(key);
 }
 
 /** 正在下载的软件数（统计条用） */
 export function activeDownloadCount(): number {
-  return Object.keys(downloads.active).length;
+  return new Set(Object.values(downloads.active).map((task) => task.jobId || task.name)).size;
 }
 
 /** 状态键 → 当前任务的展示文案（无任务时返回空串） */
 export function downloadLabel(key: string): string {
-  const t = downloads.active[key];
+  const t = downloadFor(key);
   if (!t) return "";
+  if (t.state === "SUBMITTING") return "提交中";
   if (t.state === "QUEUED") return "排队中";
   return t.install ? "下载 / 安装中" : "下载中";
 }
@@ -62,6 +64,8 @@ export function downloadLabel(key: string): string {
 export function downloadFor(...keys: Array<string | null | undefined>): TrackedDownload | undefined {
   for (const k of keys) {
     if (k && downloads.active[k]) return downloads.active[k];
+    const task = Object.values(downloads.active).find((item) => item.name === k);
+    if (task) return task;
   }
   return undefined;
 }
@@ -73,9 +77,11 @@ function poll(jobId: string, key: string) {
       const j: Job = await getJob(jobId);
       const cur = downloads.active[key];
       if (!cur || cur.jobId !== jobId) return;
+      rememberJob(j);
       cur.state = j.state;
       cur.message = j.message;
       if (isTerminal(j.state)) {
+        delete timers[key];
         delete downloads.active[key];
         downloads.settled++;
         return;
@@ -83,6 +89,7 @@ function poll(jobId: string, key: string) {
     } catch {
       /* 后端重启瞬间取不到任务：下一拍再试 */
     }
+    if (downloads.active[key]?.jobId !== jobId) return;
     timers[key] = window.setTimeout(tick, 1500);
   };
   timers[key] = window.setTimeout(tick, 1000);
@@ -109,14 +116,24 @@ export async function startDownloadJob(
   opts: StartDownloadOptions = {},
 ): Promise<Job | null> {
   const key = opts.key || name;
-  if (downloads.active[key]) return null;
-  const j = await createJob({
-    type: "download",
-    name,
-    version: version || undefined,
-    install: opts.install,
-    source: opts.source,
-  });
+  if (downloadFor(key, name)) return null;
+  downloads.active[key] = {
+    jobId: "", name, version, state: "SUBMITTING", install: !!opts.install, source: opts.source,
+  };
+  let j: Job;
+  try {
+    j = await submitJob({
+      type: "download", name, version: version || undefined, install: opts.install, source: opts.source,
+    });
+  } catch (error) {
+    delete downloads.active[key];
+    throw error;
+  }
+  if (isTerminal(j.state)) {
+    delete downloads.active[key];
+    downloads.settled++;
+    return j;
+  }
   downloads.active[key] = {
     jobId: j.id,
     name,
@@ -128,4 +145,23 @@ export async function startDownloadJob(
   if (timers[key]) window.clearTimeout(timers[key]);
   poll(j.id, key);
   return j;
+}
+
+/** 从真实任务参数恢复运行中的下载；不依赖浏览器伪造或持久化的任务进度。 */
+export async function restoreDownloadJobs() {
+  const jobs = await fetchJobsSnapshot();
+  for (const job of jobs) {
+    const name = job.params?.name;
+    if (job.type !== "download" || !name || isTerminal(job.state) || downloadFor(name)) continue;
+    downloads.active[name] = {
+      jobId: job.id,
+      name,
+      version: job.params?.version,
+      state: job.state,
+      message: job.message,
+      install: job.params?.install === "true",
+      source: job.params?.source,
+    };
+    poll(job.id, name);
+  }
 }

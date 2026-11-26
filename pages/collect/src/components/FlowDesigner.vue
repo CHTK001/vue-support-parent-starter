@@ -590,6 +590,7 @@ function cloneFields(fields: CollectExtractField[] | undefined): CollectExtractF
 }
 
 function readNodeForm(node: FlowNode): void {
+  edgeForm.value = null;
   const held = (node.data ?? {}) as NodeCanvas;
   const seed = held.params && held.fields ? null : seedOf(node.type);
   nodeForm.value = {
@@ -602,6 +603,7 @@ function readNodeForm(node: FlowNode): void {
 }
 
 function readEdgeForm(edge: FlowEdge): void {
+  nodeForm.value = null;
   const held = (edge.data ?? {}) as EdgeCanvas;
   edgeForm.value = {
     id: edge.id,
@@ -1172,10 +1174,22 @@ function seedCanvasNodes(data: FlowGraphData): void {
   data.nodes.forEach(node => {
     if ((node.data as NodeCanvas | undefined)?.params) return;
     const seed = seedOf(node.type);
+    uniqueOutput(seed.params, node.id, data);
     eng.updateNode(node.id, {
       data: { params: cloneParams(seed.params), fields: cloneFields(seed.fields), presentation: presentationOf(node.type, seed.params, seed.fields) },
     });
   });
+}
+
+/** 新步骤的输出名自动建议未占用名称，最终唯一性仍由后端校验。 */
+function uniqueOutput(params: CollectParam[], id: string, data: FlowGraphData): void {
+  const output = params.find(param => param.name === "outputVariable");
+  if (!output?.value) return;
+  const used = new Set(data.nodes.filter(node => node.id !== id).flatMap(node =>
+    ((node.data as NodeCanvas | undefined)?.params ?? []).filter(param => param.name === "outputVariable").map(param => param.value)));
+  const base = output.value;
+  let index = 2;
+  while (used.has(output.value)) output.value = `${base}${index++}`;
 }
 
 /** 画布上的就地改名与删除要同步回面板镜像 */
@@ -1531,7 +1545,6 @@ function startWith(name: string): void {
 
 function autoOptimize(): void {
   graphRef.value?.tidy?.();
-  graphRef.value?.fit?.();
 }
 
 /** 从选中节点添加后续步骤；直接调用图引擎，新增与连线合并为一次可撤销操作。 */
@@ -1546,16 +1559,18 @@ function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "no
     const added = eng.addNode(shape, sourceNode.x + 108, sourceNode.y + 190);
     if (!added) return;
     const seed = seedOf(shape);
+    uniqueOutput(seed.params, added.id, eng.getData());
     eng.updateNode(added.id, { data: { ...seed, presentation: presentationOf(shape, seed.params, seed.fields) } });
     const data = { condition: "", exceptionFlow: mode === "exception" ? "1" : "2" };
-    graph.addEdge({
+    const incoming = graph.addEdge({
       shape: "flow-edge", source: { cell: source.id, port: "bottom" }, target: { cell: added.id, port: "top" },
       data: { flowKind: mode === "exception" ? "exception" : "normal", flowTransfer: true, flowData: data },
     });
-    eng.updateEdge(graph.getEdges().at(-1)!.id, { kind: mode === "exception" ? "exception" : "normal", label: mode === "exception" ? "异常时" : "", data });
+    eng.updateEdge(incoming.id, { kind: mode === "exception" ? "exception" : "normal", label: mode === "exception" ? "异常时" : "", data });
     if (mode === "branch") {
-      // 判断后的两路用独立终点占位，用户可继续在任一路追加，不自动制造等待汇合。
-      for (const [index, condition] of ["${data}", "${!data}"].entries()) {
+      // 判断后的两路用独立终点占位，可替换终点或重新连线，不自动制造等待汇合。
+      const result = seed.params.find(param => param.name === "outputVariable")?.value || "conditionResult";
+      for (const [index, condition] of ["${" + result + "}", "${!" + result + "}"].entries()) {
         const terminal = eng.addNode("end", sourceNode.x + (index ? 280 : -60), sourceNode.y + 390);
         if (!terminal) continue;
         eng.updateNode(terminal.id, { label: index ? "条件为假" : "条件为真" });
@@ -1563,9 +1578,10 @@ function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "no
         eng.updateEdge(edge.id, { kind: "condition", label: index ? "假" : "真", transfer: true, data: { condition, exceptionFlow: "2" } });
       }
     }
+    // 与插入合并为一条历史，撤销一次即可退回原流程及其布局。
+    autoOptimize();
   });
-  readNodeForm(eng.getData().nodes.find(node => node.id === source.id)!);
-  autoOptimize();
+  eng.selectNode(source.id);
 }
 
 const appendOptions = computed(() => props.metas.filter(meta => !meta.hidden && !DEPRECATED_SHAPES.has(meta.shape) && meta.shape !== "start"));
@@ -1620,7 +1636,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
         <!-- 节点参数：属性面板唯一常驻内容，选中节点即显示 -->
         <template v-if="nodeForm && selectedMeta">
           <div v-if="nodeForm.shape !== 'end'" class="step-actions">
-            <ElDropdown trigger="click" @command="(shape: string) => appendStep(shape)"><ReButton icon="Plus">添加下一步</ReButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="meta in appendOptions" :key="meta.shape" :command="meta.shape">{{ meta.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+            <ElDropdown trigger="click" @command="(shape: string) => appendStep(shape)"><ReButton icon="Plus">添加分支步骤</ReButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="meta in appendOptions" :key="meta.shape" :command="meta.shape">{{ meta.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
             <ReButton v-if="metaMap.condition && metaMap.end" @click="appendStep('condition', 'branch')">条件分支</ReButton>
             <ReButton v-if="metaMap.end" @click="appendStep('end', 'exception')">异常路径</ReButton>
           </div>
@@ -1809,6 +1825,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 </template>
 
 <style scoped>
+.step-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .collect-flow {
   display: flex;
   flex: 1 1 0;

@@ -7,17 +7,10 @@
   出参变量名在「输出参数」页签、超时/超时策略在「高级配置」页签，统一由 NodeParamForm 渲染。
   开始节点不是可迭代单元（NON_LOOP_SHAPES），所以没有「循环」页签。
 
-  UI 稿形态（颜色全走 koi 体系令牌，不写死色值）：
-    · 三个分段按钮（种子 URL 列表 / 定时触发 / Webhook 回调）
-    · 种子 URL 收在一张描边卡片里，卡片头带「必填」与实时行数，正文用等宽字体
-    · 底部「输出变量」区用虚线框，把下游可引用的 ${data} / ${url} 摆出来
-
-  三个分段里只有「种子 URL 列表」有后端参数支撑（/designer/metas 的 start 只下发
-  urls + outputVariable）。另两段是占位：选中后如实说明「后端尚未下发该触发方式的参数」，
-  而不是画一个能点却什么都不做的按钮。
+  只呈现后端实际支持的种子 URL 配置；定时调度统一放在流程属性。
 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import NodeAlert from "./NodeAlert.vue";
 import NodeParamForm from "./NodeParamForm.vue";
 import ParamField from "./ParamField.vue";
@@ -44,8 +37,7 @@ const emit = defineEmits<{
 
 /** 节点级说明：页签外壳每个页签都显示一次 */
 const INTRO =
-  "流程入口：定义种子 URL 列表（每行一个），流程会以列表里的每个地址各自跑一遍下游；"
-  + "结果写入 data（同 url，种子 URL 列表），供后续节点引用。";
+  "每行填写一个种子 URL，开始节点将列表交给下游。定时运行在「属性与调度」中设置。";
 
 /** 开始节点专属参数：种子 URL；其余后端参数由 orderedParams 的兜底段带出 */
 const { fields, valueOf, pairsOfParam } = useShapeFieldList(
@@ -53,23 +45,6 @@ const { fields, valueOf, pairsOfParam } = useShapeFieldList(
   () => props.meta,
   ["urls"],
 );
-
-/** 当前分段：种子 URL / 定时触发 / Webhook 回调 */
-type Channel = "urls" | "cron" | "webhook";
-const channel = ref<Channel>("urls");
-
-const CHANNELS: { key: Channel; label: string }[] = [
-  { key: "urls", label: "种子 URL 列表" },
-  { key: "cron", label: "定时触发" },
-  { key: "webhook", label: "Webhook 回调" },
-];
-
-/** 后端是否为当前分段下发了参数：没有就别画可点的分段，直接说明缺什么 */
-const CHANNEL_SUPPORTED: Record<Channel, boolean> = {
-  urls: true,
-  cron: false,
-  webhook: false,
-};
 
 /** 种子 URL 的非空行数：与后端「空行自动忽略」的口径一致 */
 const urlRowCount = computed(() =>
@@ -135,45 +110,7 @@ const outputs = computed(() => {
   />
 
   <template v-else>
-    <!-- 开始配置：分段切换。UI 稿的三个入口 -->
-    <div class="field field-wide">
-      <div class="channel-row" role="tablist" aria-label="开始配置方式">
-        <button
-          v-for="item in CHANNELS"
-          :key="item.key"
-          type="button"
-          role="tab"
-          class="channel"
-          :class="{ 'is-active': channel === item.key }"
-          :aria-selected="channel === item.key"
-          @click="channel = item.key"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-    </div>
-
-    <!-- 未被后端支撑的分段：说明原因，不给一个点了没反应的面板 -->
-    <div v-if="!CHANNEL_SUPPORTED[channel]" class="field field-wide channel-empty">
-      <span>
-        后端尚未为开始节点下发「{{ CHANNELS.find(i => i.key === channel)?.label }}」的参数，
-        该触发方式暂不可配置。
-      </span>
-    </div>
-
-    <template v-else>
-      <!--
-        种子 URL：独立成一张描边卡片。
-        ParamField 负责真正的输入控件与表达式插入器，这里只提供卡片外壳
-        （标题行 + 必填星号 + 实时行数 + 等宽正文），避免两处各写一套 label。
-      -->
-      <div v-if="urlsParam" class="field field-wide url-card">
-        <div class="url-card__head">
-          <span class="url-card__title">
-            {{ urlsParam.label }}<span v-if="urlsParam.required" class="req">*</span>
-          </span>
-          <span class="url-card__count">{{ urlRowCount }} 行</span>
-        </div>
+      <div v-if="urlsParam" class="field field-wide seed-urls">
         <ParamField
           :param="urlsParam"
           :hint="extraTip('urls')"
@@ -184,6 +121,7 @@ const outputs = computed(() => {
           @update="(value: unknown) => urlsParam && emit('set-param', urlsParam, value)"
           @pairs="(value: ParamPair[]) => urlsParam && emit('set-pairs', urlsParam, value)"
         />
+        <span class="seed-count">{{ urlRowCount }} 行种子 URL</span>
       </div>
 
       <!-- 其余后端输入参数（兜底段带出来的），维持原有字段流 -->
@@ -199,8 +137,6 @@ const outputs = computed(() => {
         @update="(value: unknown) => emit('set-param', param, value)"
         @pairs="(value: ParamPair[]) => emit('set-pairs', param, value)"
       />
-    </template>
-
     <!-- 输出变量：虚线框，告诉下游能引用什么 -->
     <div class="field field-wide output-box">
       <span class="output-box__label">输出变量</span>
@@ -228,96 +164,20 @@ const outputs = computed(() => {
   grid-column: 1 / -1;
 }
 
-/* 前端补充的参数说明由 ParamField 的 hint 承载，这里只留分段与卡片样式 */
-.req {
-  margin-left: 2px;
-  color: var(--el-color-danger);
-}
-
-/* ---- 开始配置：分段切换 ---- */
-
-.channel-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-md);
-  background: var(--el-fill-color-light);
-}
-
-.channel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--el-radius-sm);
-  background: transparent;
-  color: var(--el-text-color-regular);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.channel:hover {
-  color: var(--el-color-primary);
-}
-
-.channel.is-active {
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
-  font-weight: 600;
-  box-shadow: var(--el-box-shadow-light);
-}
-
-/* 未支撑的分段：把「为什么不能选」说清，而不是留一个能点却空转的面板 */
-.channel-empty {
-  padding: 12px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border: 1px dashed var(--el-border-color);
-  border-radius: var(--el-radius-md);
-}
-
-/* ---- 种子 URL 卡片 ---- */
-
-.url-card {
+.seed-urls {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-radius-md);
-  background: var(--el-bg-color);
-}
-
-.url-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.url-card__title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
 }
 
 /* 行数实时跟着输入走：URL 是逐行语义，用户需要立刻看到"现在算几条" */
-.url-card__count {
+.seed-count {
   font-size: 11px;
   color: var(--el-text-color-secondary);
 }
 
 /* URL 正文用等宽：多行 URL 的对齐与可读性都靠它，普通比例字体会显得散 */
-.url-card :deep(.el-textarea__inner) {
+.seed-urls :deep(.el-textarea__inner) {
   font-family: ui-monospace, "Cascadia Mono", "Consolas", monospace;
   font-size: 12px;
   line-height: 1.7;

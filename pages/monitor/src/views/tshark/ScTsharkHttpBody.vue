@@ -19,17 +19,13 @@
       <span class="http-body__title">{{ title }}</span>
       <span class="http-body__meta">{{ meta }}</span>
       <span class="http-spacer"></span>
-      <span class="view-switch" role="group" aria-label="正文视图">
-        <button
-          v-for="item in VIEWS"
-          :key="item.value"
-          type="button"
-          class="view-switch__item"
-          :class="{ 'is-on': view === item.value }"
-          :aria-pressed="view === item.value"
-          @click="view = item.value"
-        >{{ item.label }}</button>
-      </span>
+      <ReButtonGroup
+        :model-value="view"
+        :options="VIEWS"
+        ariaLabel="正文视图"
+        density="compact"
+        @update:model-value="view = $event as BodyView"
+      />
       <ReButton text type="primary" @click="copy(shownText, '正文已复制')">复制</ReButton>
     </div>
 
@@ -64,6 +60,7 @@ import { computed, ref } from 'vue'
 import { message } from '@repo/core'
 import { formatBytes as formatBytesBase } from '@repo/utils'
 import ReButton from '@repo/ui/re-button'
+import ReButtonGroup from '@repo/ui/re-button-group'
 
 type BodyView = 'auto' | 'form' | 'json' | 'text' | 'hex'
 
@@ -647,36 +644,4 @@ function safeFileName(name: string): string {
   word-break: break-all;
 }
 
-/* 视图切换：分段控件，选中格浮起一层底（与时间轴粒度切换同一形态） */
-.view-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--el-fill-color-light);
-}
-.view-switch__item {
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  cursor: pointer;
-  transition: color var(--el-transition-duration-fast, 0.2s) ease,
-    background-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-.view-switch__item:hover {
-  color: var(--el-text-color-primary);
-}
-.view-switch__item.is-on {
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
-}
-.view-switch__item:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--el-color-primary) 40%, transparent);
-  outline-offset: 1px;
-}
 </style>

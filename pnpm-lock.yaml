@@ -2707,6 +2707,9 @@ importers:
       '@pages/datasource':
         specifier: workspace:*
         version: link:../datasource
+      '@pages/datalake':
+        specifier: workspace:*
+        version: link:../datalake
       '@repo/config':
         specifier: workspace:*
         version: link:../../packages/config

@@ -40,129 +40,84 @@
       </template>
     </ReSearch>
 
-    <!-- 任务表：全宽 + 进度条内嵌 + 操作常显（详情 / 取消 / 重试） -->
-    <el-card shadow="never" class="up-data-card">
-      <div class="up-table-wrap">
-        <ReTable
-          :data="jobRows"
-          :columns="jobColumns"
-          :loading="loading"
-          :settings="{ border: false }"
-          :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="暂无任务。检查 / 更新 / 下载类操作会在这里实时显示进度。"
-          :layout-table="{ fill: true }"
-          table-id="update-jobs"
-        >
-          <template #col-state="{ row }">
-            <span class="up-st">
-              <i class="up-dot" :class="jobStateDot(stateOf(row))" />
-              {{ jobStateText(stateOf(row)) }}
+    <div class="up-split-layout">
+      <section class="up-object-list" aria-label="任务列表">
+        <div class="up-object-list__head"><span>执行记录</span><span>{{ filteredJobs.length }}</span></div>
+        <div v-if="!filteredJobs.length" class="up-inline-empty">{{ loading ? "正在读取任务…" : "暂无匹配任务，检查与下载进度会在此显示。" }}</div>
+        <div v-else class="up-object-list__items">
+          <button v-for="job in filteredJobs" :key="job.id" type="button" class="up-object-item"
+            :class="{ 'is-active': current?.id === job.id }" :aria-pressed="current?.id === job.id" @click="selectJob(job.id)">
+            <span class="up-logo-fallback">{{ typeText(job.type).charAt(0) }}</span>
+            <span class="up-object-item__body">
+              <span class="up-object-item__title">{{ job.title }}</span>
+              <span class="up-object-item__meta">{{ jobStateText(job.state) }} · {{ progressText(job) }}</span>
+              <span class="up-object-item__meta">{{ job.message || fmtTime(job.createdAt) }}</span>
             </span>
-            <div v-if="asJob(row).error" class="up-meta up-err">{{ asJob(row).error }}</div>
-          </template>
-          <template #col-progress="{ row }">
-            <div class="up-prog">
-              <el-progress
-                :percentage="Math.max(0, asJob(row).progress)"
-                :status="progressStatus(stateOf(row))"
-                :stroke-width="8"
-                :show-text="false"
-              />
-              <span class="up-pct">{{ progressText(asJob(row)) }}</span>
-            </div>
-          </template>
-          <template #col-time="{ row }">
-            <div>{{ fmtTime(timeOf(row)) }}</div>
-            <div v-if="asJob(row).finishedAt" class="up-meta">{{ fmtTime(asJob(row).finishedAt) }}</div>
-          </template>
-          <template #col-ops="{ row }">
-            <div class="up-ops">
-              <ReButton layout="square" icon="View" type="default" tip="详情 / 日志" @click="showJob(asJob(row).id)" />
-              <ReButton
-                v-if="jobCancellable(stateOf(row))"
-                layout="square"
-                icon="CircleClose"
-                type="warning"
-                tip="取消任务"
-                @click="cancel(asJob(row).id)"
-              />
-              <ReButton
-                v-if="canRetry(asJob(row))"
-                layout="square"
-                icon="RefreshRight"
-                type="primary"
-                tip="按类型重新提交"
-                @click="retryJob(asJob(row))"
-              />
-            </div>
-          </template>
-        </ReTable>
-      </div>
-    </el-card>
-
-    <!-- 定时自动检查已迁至系统设置（配置归位：任务页只管任务） -->
-
-    <!-- 任务详情弹窗（日志 + 关键信息） -->
-    <el-dialog v-model="logVisible" :title="'任务详情：' + (current?.id || '')" width="760px" top="6vh">
-      <template v-if="current">
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="标题">{{ current.title }}</el-descriptions-item>
-          <el-descriptions-item label="类型">{{ typeText(current.type) }}</el-descriptions-item>
-          <el-descriptions-item label="状态">
-            <span class="up-st">
-              <i class="up-dot" :class="jobStateDot(current.state)" />
-              {{ jobStateText(current.state) }}
-            </span>
-          </el-descriptions-item>
-          <el-descriptions-item label="进度">{{ progressText(current) }}</el-descriptions-item>
-          <el-descriptions-item label="错误" :span="2">
-            <span class="up-mono">{{ current.error || '-' }}</span>
-          </el-descriptions-item>
-        </el-descriptions>
-        <div class="up-sub" style="margin-top: 12px">--- 日志（最近 {{ (current.logs || []).length }} 条）---</div>
-        <pre class="up-log">{{ (current.logs || []).join('\n') || '（无）' }}</pre>
-      </template>
-      <template #footer>
-        <el-button @click="logVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+            <i class="up-dot" :class="jobStateDot(job.state)" />
+          </button>
+        </div>
+      </section>
+      <el-card shadow="never" class="up-data-card up-detail-card">
+        <template v-if="current">
+          <div class="up-detail-head">
+            <h2 class="up-detail-title">{{ current.title }}</h2>
+            <span class="up-st"><i class="up-dot" :class="jobStateDot(current.state)" />{{ jobStateText(current.state) }}</span>
+          </div>
+          <p class="up-detail-subtitle">{{ typeText(current.type) }} · {{ current.id }}</p>
+          <el-progress :percentage="Math.min(100, Math.max(0, current.progress))" :status="progressStatus(current.state)" :show-text="false" :stroke-width="8" />
+          <strong class="up-job-progress">{{ progressText(current) }}</strong>
+          <p v-if="current.message" class="up-detail-subtitle">{{ current.message }}</p>
+          <dl class="up-provider-detail">
+            <div><dt>创建时间</dt><dd>{{ fmtTime(current.createdAt) || "—" }}</dd></div>
+            <div><dt>开始时间</dt><dd>{{ fmtTime(current.startedAt) || "—" }}</dd></div>
+            <div v-if="current.finishedAt"><dt>结束时间</dt><dd>{{ fmtTime(current.finishedAt) }}</dd></div>
+          </dl>
+          <p v-if="current.error" class="up-msg err">{{ current.error }}</p>
+          <span class="up-meta">执行日志 · 最近 {{ current.logs?.length || 0 }} 条</span>
+          <pre class="up-job-log">{{ current.logs?.join('\n') || "暂无日志" }}</pre>
+          <div class="up-detail-actions">
+            <el-button v-if="jobCancellable(current.state)" type="warning" :loading="cancelling === current.id" @click="cancel(current.id)">取消任务</el-button>
+            <el-button v-if="canRetry(current)" type="primary" :loading="retrying" @click="retryJob(current)">重新提交</el-button>
+          </div>
+        </template>
+        <div v-else class="up-inline-empty">选择左侧任务查看实时进度和执行日志。</div>
+      </el-card>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 任务页（方案 C：统计条 + ReSearch 工具栏 + 全宽任务表）
+ * 任务页：对象列表与常驻详情，共享任务快照由 SSE 实时更新。
  *
- * 对应旧静态页 tab-jobs：任务列表改为 SSE 实时推送（/api/jobs/stream，
- * EventSource 订阅，替代 2s 轮询）；进度条内嵌；操作列 square 按钮常显
- * （详情 / 取消 / 重试——重试按任务类型重新提交，download 类需原始参数不提供重试）。
- * 定时自动检查属于「参数」，已统一收口到系统设置，本页只保留任务列表与执行记录。
- * 下载类操作已收敛到软件清单页同步直接下载（不建任务）；本页仅保留检查更新任务入口与历史任务管理。
+ * 任务状态使用 /api/jobs/stream 的 SSE 快照；选中任务后读取真实详情日志，
+ * 取消与重试继续走后端任务契约。定时检查配置归系统设置页管理。
  *
  * 指标为任务列表的真实状态计数；状态以圆点 + 中文文案呈现。
  */
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import {
-  getJobs,
   getJob,
-  createJob,
   cancelJob,
   openJobsStream,
   type Job,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { jobCancellable, jobStateDot, jobStateText, fmtTime } from "@/utils/tags";
-import ReTable from "@repo/ui/re-table";
-import type { ReTableColumn } from "@repo/ui/re-table";
+import { acceptJobsSnapshot, fetchJobsSnapshot, rememberJob, submitJob, taskState } from "@/utils/jobs";
 import ReSearch from "@repo/ui/re-search";
-import ReButton from "@repo/ui/re-button";
 
-const jobs = ref<Job[]>([]);
+const jobs = computed(() => taskState.jobs);
+const selectedId = ref(taskState.lastCreatedId);
+const cancelling = ref("");
+const retrying = ref(false);
 const loading = ref(false);
 const checkSubmitting = ref(false);
 const jobMsg = ref("");
 const msgCls = ref("");
+let detailRequest = 0;
+let detailTimer: number | null = null;
+let lastDetailAt = 0;
 
 // ---------- SSE 实时流 ----------
 
@@ -178,8 +133,9 @@ function connectStream() {
   closeStream?.();
   closeStream = openJobsStream({
     onJobs: (list) => {
-      jobs.value = list;
+      acceptJobsSnapshot(list);
       live.value = "on";
+      if (current.value) scheduleSelectedDetail(current.value.id);
     },
     onPing: () => {
       live.value = "on";
@@ -243,40 +199,6 @@ const filteredJobs = computed(() => {
   });
 });
 
-// ---------- ReTable 列定义与行工具（插槽行是 Record<string, unknown>，经工具函数收窄） ----------
-
-const jobRows = computed(() => filteredJobs.value as unknown as Record<string, unknown>[]);
-
-const jobColumns = computed<ReTableColumn[]>(() => [
-  { prop: "id", label: "ID", width: 140, showOverflowTooltip: true },
-  { prop: "type", label: "类型", width: 110, formatter: (row) => typeText(asJob(row).type) },
-  { prop: "title", label: "标题", minWidth: 170, showOverflowTooltip: true },
-  { prop: "state", label: "状态", width: 130 },
-  { prop: "progress", label: "进度", width: 220 },
-  {
-    prop: "message",
-    label: "消息",
-    minWidth: 160,
-    showOverflowTooltip: true,
-    formatter: (row) => asJob(row).message || "-",
-  },
-  { prop: "time", label: "时间", width: 150 },
-  { prop: "ops", label: "操作", width: 140, align: "right", fixed: "right" },
-]);
-
-function asJob(row: unknown): Job {
-  return row as Job;
-}
-
-function stateOf(row: unknown): string {
-  return (row as Job).state || "";
-}
-
-function timeOf(row: unknown): string {
-  const j = row as Job;
-  return j.startedAt || j.createdAt || "";
-}
-
 /** 任务类型中文文案 */
 const TYPE_TEXT: Record<string, string> = {
   check: "检查更新",
@@ -297,8 +219,38 @@ const counts = computed(() => ({
   failed: jobs.value.filter((j) => j.state === "FAILED").length,
 }));
 
-const logVisible = ref(false);
-const current = ref<Job | null>(null);
+const current = computed(() => filteredJobs.value.find((job) => job.id === selectedId.value) || filteredJobs.value[0] || null);
+
+async function refreshSelectedDetail(id: string) {
+  const request = ++detailRequest;
+  try {
+    const detail = await getJob(id);
+    if (request === detailRequest && current.value?.id === id) {
+      lastDetailAt = Date.now();
+      rememberJob(detail);
+    }
+  } catch {
+    // 列表快照仍可展示状态；详情接口暂时不可用时保留已有日志。
+  }
+}
+
+function scheduleSelectedDetail(id: string) {
+  if (detailTimer !== null) return;
+  const delay = Math.max(0, 750 - (Date.now() - lastDetailAt));
+  detailTimer = window.setTimeout(() => {
+    detailTimer = null;
+    if (current.value?.id === id) void refreshSelectedDetail(id);
+  }, delay);
+}
+
+function selectJob(id: string) {
+  selectedId.value = id;
+  void refreshSelectedDetail(id);
+}
+
+watch(() => current.value?.id, (id) => {
+  if (id) void refreshSelectedDetail(id);
+});
 
 /** 进度文本：progress=-1 表示无进度；total>0 时附计数 */
 function progressText(j: Job): string {
@@ -317,18 +269,23 @@ function progressStatus(state: Job["state"]): "success" | "exception" | "warning
 
 /** 首拉一次快照（SSE 建立前的兜底，避免首屏空白） */
 async function loadJobs() {
+  loading.value = true;
   try {
-    jobs.value = (await getJobs()) || [];
+    await fetchJobsSnapshot();
   } catch {
     /* 首拉失败静默（后端重启瞬间），交给 SSE 推送 */
+  } finally {
+    loading.value = false;
   }
 }
 
 /** 提交全量检查任务 */
 async function createCheck() {
+  if (checkSubmitting.value) return;
   checkSubmitting.value = true;
   try {
-    const j = await createJob({ type: "check" });
+    const j = await submitJob({ type: "check" });
+    selectedId.value = j.id;
     jobMsg.value = "已提交任务 " + j.id + "：" + j.title;
     msgCls.value = "ok";
   } catch (e) {
@@ -341,13 +298,18 @@ async function createCheck() {
 
 /** 取消任务 */
 async function cancel(id: string) {
+  if (cancelling.value) return;
+  cancelling.value = id;
   try {
     const r = await cancelJob(id);
     jobMsg.value = r.message;
     msgCls.value = r.cancelled ? "ok" : "err";
+    if (r.cancelled) rememberJob(await getJob(id));
   } catch (e) {
     jobMsg.value = "取消失败: " + errMsg(e);
     msgCls.value = "err";
+  } finally {
+    cancelling.value = "";
   }
 }
 
@@ -360,24 +322,18 @@ function canRetry(j: Job): boolean {
 /** 重试：按原任务类型重新提交一个新任务 */
 async function retryJob(j: Job) {
   const type = j.type as "check" | "update" | "installed-check";
-  if (!canRetry(j)) return;
+  if (!canRetry(j) || retrying.value) return;
+  retrying.value = true;
   try {
-    const nj = await createJob({ type });
+    const nj = await submitJob({ type, only: j.params?.only, dryRun: j.params?.dryRun === "true" });
+    selectedId.value = nj.id;
     jobMsg.value = "已重新提交任务 " + nj.id + "：" + nj.title;
     msgCls.value = "ok";
   } catch (e) {
     jobMsg.value = "重试失败: " + errMsg(e);
     msgCls.value = "err";
-  }
-}
-
-/** 打开任务详情弹窗 */
-async function showJob(id: string) {
-  try {
-    current.value = await getJob(id);
-    logVisible.value = true;
-  } catch (e) {
-    ElMessage.error("查询失败: " + errMsg(e));
+  } finally {
+    retrying.value = false;
   }
 }
 
@@ -385,47 +341,14 @@ onMounted(() => {
   loadJobs();
   // SSE 实时订阅：任务状态变化由服务端推送，组件卸载时关闭连接
   connectStream();
+  if (current.value) void refreshSelectedDetail(current.value.id);
 });
 
 onUnmounted(() => {
   closeStream?.();
   closeStream = null;
+  if (detailTimer !== null) window.clearTimeout(detailTimer);
+  detailTimer = null;
+  detailRequest++;
 });
 </script>
-
-<style scoped>
-/* 进度条内嵌：条 + 文本同行，文本不换行 */
-.up-prog {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.up-prog .el-progress {
-  flex: 1;
-  min-width: 0;
-}
-
-.up-prog .up-pct {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* 操作列：square 按钮常显 */
-.up-ops {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.up-log {
-  background: var(--el-fill-color-darker);
-  color: var(--el-text-color-primary);
-  padding: 14px;
-  border-radius: var(--radius-md);
-  overflow: auto;
-  font-size: 12px;
-  max-height: 420px;
-  margin: 0;
-}
-</style>

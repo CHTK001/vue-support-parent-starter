@@ -64,6 +64,7 @@
             type="button"
             class="up-object-item"
             :class="{ 'is-active': selectedRow?.name === row.name }"
+            :aria-pressed="selectedRow?.name === row.name"
             @click="selectedName = row.name"
           >
             <img v-if="iconMap[row.name]" class="up-logo" :src="iconMap[row.name]" :alt="row.name" />
@@ -230,7 +231,6 @@ import {
   getInstalled,
   getInstalledIcons,
   initDir,
-  createJob,
   selectVersion,
   type SoftwareRecord,
   type SoftwareDetail,
@@ -240,10 +240,10 @@ import {
 import { errMsg } from "@/api/http";
 import { statusDot, statusText } from "@/utils/tags";
 import { startDownloadJob, downloads, isDownloading, activeDownloadCount } from "@/utils/downloads";
+import { submitJob } from "@/utils/jobs";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
-import ReButton from "@repo/ui/re-button";
 
 const router = useRouter();
 
@@ -555,7 +555,7 @@ async function loadAll() {
 async function doCheck() {
   checkSubmitting.value = true;
   try {
-    const j = await createJob({ type: "check" });
+    const j = await submitJob({ type: "check" });
     swMsg.value = "已提交检查任务 " + j.id + "，请到「任务 / 定时」页查看进度";
     router.push("/jobs");
   } catch (e) {
