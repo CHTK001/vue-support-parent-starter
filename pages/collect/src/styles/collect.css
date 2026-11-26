@@ -11,14 +11,14 @@
  */
 
 :root {
-  --cc-gap: 12px;
-  --cc-gap-sm: 8px;
-  --cc-gap-lg: 16px;
-  --cc-radius: 10px;
-  --cc-radius-sm: 8px;
-  --cc-duration: 180ms;
-  --cc-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --cc-font-num: ui-monospace, sfmono-regular, consolas, "Courier New", monospace;
+  --cc-gap: var(--space-3);
+  --cc-gap-sm: var(--space-2);
+  --cc-gap-lg: var(--space-4);
+  --cc-radius: var(--radius-lg);
+  --cc-radius-sm: var(--radius-md);
+  --cc-duration: var(--duration-fast);
+  --cc-ease: var(--ease-out);
+  --cc-font-num: var(--font-family-mono);
 }
 
 /* 数值与时刻列：等宽数字，翻页/刷新时列宽不跳 */
@@ -33,6 +33,23 @@
   flex-direction: column;
   gap: var(--cc-gap);
   height: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  contain: layout size;
+}
+
+.collect-page > .re-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.collect-page > .collect-head,
+.collect-page > .collect-toolbar,
+.collect-page > .collect-runtime,
+.collect-page > .collect-error {
+  flex-shrink: 0;
 }
 
 /* ---------------- 页头 ---------------- */
@@ -151,7 +168,7 @@
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--cc-radius);
   background: var(--el-fill-color-blank);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 4%);
+  box-shadow: var(--shadow-sm);
 }
 
 .collect-toolbar .spacer {

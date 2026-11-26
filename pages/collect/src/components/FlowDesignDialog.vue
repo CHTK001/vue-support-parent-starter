@@ -50,6 +50,7 @@ const DESIGNER_Z_INDEX = 2000;
 
 <template>
   <ReDialog
+    class="collect-design-shell"
     :model-value="modelValue"
     fullscreen
     :title="props.title || (props.flowId ? '流程设计' : '新建采集器流程')"
@@ -66,12 +67,25 @@ const DESIGNER_Z_INDEX = 2000;
 </template>
 
 <style scoped>
-/* 全屏弹窗里减去标题栏与内边距，剩余高度全部给画布 */
+/* 正文由弹窗 flex 分配，画布继承剩余高度，不猜测标题栏高度。 */
 .flow-design-dialog {
-  height: calc(100vh - 132px);
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 .flow-design-dialog :deep(.collect-page) {
   height: 100%;
+}
+</style>
+
+<style>
+.collect-design-shell > .el-dialog__body,
+.collect-design-shell > .rm-dialog__body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
 }
 </style>

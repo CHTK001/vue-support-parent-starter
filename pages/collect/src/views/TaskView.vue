@@ -373,6 +373,7 @@ onActivated(() => {
       ref="tableRef"
       class="collect-card"
       table-id="collect-task"
+      :layout-table="{ fill: true }"
       :loader="loadTasks"
       :params="query"
       :columns="columns"

@@ -211,6 +211,7 @@ export interface CollectFlow {
   collectFlowLastExecTime: string | null;
   collectFlowNextExecTime: string | null;
   collectFlowExecCount: number;
+  collectFlowRecordCount: number;
   nodeCount: number | null;
   edgeCount: number | null;
   running: boolean;
@@ -219,6 +220,32 @@ export interface CollectFlow {
   createName: string | null;
   createTime: string | null;
   updateTime: string | null;
+}
+
+/** 工作台最近运行摘要，不包含执行参数或节点日志正文。 */
+export interface CollectRunSummary {
+  id: number;
+  no: string;
+  status: CollectTaskStatus;
+  triggerType: CollectTriggerType;
+  beginTime: string | null;
+  cost: number | null;
+  recordCount: number | null;
+  error: string | null;
+}
+
+export interface CollectWorkbenchRow {
+  flow: CollectFlow;
+  recentTasks: CollectRunSummary[];
+}
+
+export interface CollectWorkbenchQuery {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  categoryId?: string;
+  status?: string;
+  lastRunStatus?: string;
 }
 
 /** 运行入参 */

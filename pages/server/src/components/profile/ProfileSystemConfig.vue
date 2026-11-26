@@ -1,392 +1,76 @@
 <script setup lang="ts">
-/**
- * 系统配置分区 —— 按平台动态渲染的「主机配置」。
- *
- * <p>参数集合由后端平台 SPI 给出（Windows 走注册表，Linux 走 sysctl / limits.d），
- * 前端不再区分系统：{@code group} 分组、{@code type} 决定控件（数字 / 开关 / 下拉 / 文本），
- * {@code hot=false} 统一提示「需重启 / 新会话」。只读项（句柄总数等实时统计）不给输入框。</p>
- *
- * <p>字段来自 {@code SystemConfigItemVO}：key / label / value / unit / scope /
- * source / editable / hot / requiresConfirm / tip / group / type / options。</p>
- *
- * @author CH
- * @since 4.0.0.51
- */
-import { computed, reactive, ref, watch } from "vue";
-import ProfileSectionShell from "./ProfileSectionShell.vue";
-import type { StripItem } from "./types";
-
-interface Props {
-  rows: Record<string, any>[];
-  keyword?: string;
-  loading?: boolean;
-  error?: string;
-  busyKey?: string;
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  keyword: "",
-  loading: false,
-  error: "",
-  busyKey: "",
-});
-
+/** 主机配置工作台：按后端分组，先读当前值，再编辑草稿，逐项应用。 */
+import { computed, reactive, ref, watch } from 'vue';
+import ProfileSectionShell from './ProfileSectionShell.vue';
+interface Props { rows: Record<string, any>[]; keyword?: string; loading?: boolean; error?: string; busyKey?: string }
+const props = withDefaults(defineProps<Props>(), { keyword: '', loading: false, error: '', busyKey: '' });
 const emit = defineEmits<{
-  (e: "search", keyword: string): void;
-  (e: "commit", keyword: string): void;
-  (e: "refresh"): void;
-  (e: "apply", payload: {
-    key: string;
-    value: string;
-    label: string;
-    tip: string;
-    hot: boolean;
-    requiresConfirm: boolean;
-  }): void;
+  search: [keyword: string]; commit: [keyword: string]; refresh: [];
+  apply: [payload: { key: string; value: string; label: string; tip: string; hot: boolean; requiresConfirm: boolean }];
 }>();
-
-/** 每行草稿：以 key 为键，刷新后用服务端当前值覆盖 */
 const drafts = reactive<Record<string, string>>({});
-
-watch(
-  () => props.rows,
-  rows => {
-    for (const r of rows) {
-      const key = String(r.key ?? "");
-      if (key) drafts[key] = String(r.value ?? "");
-    }
-  },
-  { immediate: true, deep: true },
-);
-
-/** 按后端给的 group 分组，保持首次出现顺序（Windows / Linux 的组不同，不写死） */
-const groups = computed<Array<{ name: string; rows: Record<string, any>[] }>>(() => {
-  const out: Array<{ name: string; rows: Record<string, any>[] }> = [];
-  for (const row of props.rows) {
-    const name = String(row.group ?? "其它");
-    let g = out.find(x => x.name === name);
-    if (!g) {
-      g = { name, rows: [] };
-      out.push(g);
-    }
-    g.rows.push(row);
-  }
-  return out;
+watch(() => props.rows, rows => { for (const row of rows) if (row.key) drafts[String(row.key)] = String(row.value ?? ''); }, { immediate: true, deep: true });
+const groups = computed(() => {
+  const result: { name: string; rows: Record<string, any>[] }[] = [];
+  for (const row of props.rows) { const name = String(row.group ?? '其它'); let group = result.find(g => g.name === name); if (!group) { group = { name, rows: [] }; result.push(group); } group.rows.push(row); }
+  return result;
 });
-const selectedGroup = ref('');
+const selectedGroup = ref(''), filter = ref('all');
 const currentGroup = computed(() => groups.value.find(g => g.name === selectedGroup.value) || groups.value[0]);
-
-/**
- * 解析枚举候选。
- * @param row 配置行
- * @returns 候选项；非枚举返回空数组
- */
-function optionsOf(row: Record<string, any>): Array<{ label: string; value: string }> {
-  const raw = String(row.options ?? "").trim();
-  if (!raw) return [];
-  return raw.split(";").map(part => {
-    const at = part.indexOf("=");
-    return at < 0
-      ? { label: part.trim(), value: part.trim() }
-      : { label: part.slice(at + 1).trim(), value: part.slice(0, at).trim() };
-  }).filter(o => o.value !== "");
+const dirty = (row: Record<string, any>) => String(drafts[String(row.key)] ?? '').trim() !== String(row.value ?? '').trim();
+const dirtyRows = computed(() => props.rows.filter(r => r.editable && dirty(r)));
+const modes = computed(() => [
+  { key: 'all', label: '全部参数', icon: 'Grid', count: props.rows.length },
+  { key: 'editable', label: '可修改', icon: 'Edit', count: props.rows.filter(r => r.editable).length },
+  { key: 'readonly', label: '实时只读', icon: 'View', count: props.rows.filter(r => !r.editable).length },
+  { key: 'dirty', label: '待应用', icon: 'EditPen', count: dirtyRows.value.length },
+]);
+const visibleRows = computed(() => (currentGroup.value?.rows || []).filter(r => filter.value === 'all' || filter.value === 'editable' && r.editable || filter.value === 'readonly' && !r.editable || filter.value === 'dirty' && r.editable && dirty(r)));
+function optionsOf(row: Record<string, any>): { label: string; value: string }[] {
+  return String(row.options ?? '').split(';').filter(p => p.trim()).map(part => { const at = part.indexOf('='); return at < 0 ? { label: part.trim(), value: part.trim() } : { label: part.slice(at + 1).trim(), value: part.slice(0, at).trim() }; }).filter(o => o.value !== '');
 }
-
-/**
- * 判断控件类型：优先用后端 type，缺失时按候选/值形态推断。
- * @param row 配置行
- * @returns int / bool / enum / text
- */
 function controlType(row: Record<string, any>): string {
-  const declared = String(row.type ?? "").trim();
-  if (declared) return declared;
-  const opts = optionsOf(row);
-  if (opts.length === 2 && opts.every(o => o.value === "0" || o.value === "1")) return "bool";
-  if (opts.length) return "enum";
-  return /^-?\d+$/.test(String(row.value ?? "")) ? "int" : "text";
+  if (row.type) return String(row.type);
+  const options = optionsOf(row);
+  if (options.length === 2 && options.every(o => o.value === '0' || o.value === '1')) return 'bool';
+  return options.length ? 'enum' : /^-?\d+$/.test(String(row.value ?? '')) ? 'int' : 'text';
 }
-
 function apply(row: Record<string, any>): void {
-  const key = String(row.key ?? "");
-  if (!key) return;
-  emit("apply", {
-    key,
-    value: String(drafts[key] ?? "").trim(),
-    label: String(row.label ?? key),
-    tip: String(row.tip ?? ""),
-    hot: !!row.hot,
-    requiresConfirm: !!row.requiresConfirm,
-  });
+  if (!row.key) return;
+  emit('apply', { key: String(row.key), value: String(drafts[String(row.key)] ?? '').trim(), label: String(row.label ?? row.key), tip: String(row.tip ?? ''), hot: !!row.hot, requiresConfirm: !!row.requiresConfirm });
 }
-
-function dirty(row: Record<string, any>): boolean {
-  const key = String(row.key ?? "");
-  return String(drafts[key] ?? "").trim() !== String(row.value ?? "").trim();
-}
-
-/** 聚合条：项数、可热更新、需重启/新会话、重要项 */
-const strip = computed<StripItem[]>(() => {
-  const rows = props.rows;
-  const hot = rows.filter(r => r.hot && r.editable).length;
-  const cold = rows.filter(r => !r.hot && r.editable).length;
-  const important = rows.filter(r => r.requiresConfirm).length;
-  return [
-    { label: "配置项", value: `${rows.length} 项` },
-    { label: "立即生效", value: `${hot} 项`, sub: "写入即生效", tone: hot ? "ok" : "" },
-    { label: "需重启/新会话", value: `${cold} 项`, sub: "已运行进程不变" },
-    { label: "重要项", value: `${important} 项`, sub: "二次确认", tone: important ? "warn" : "" },
-  ];
-});
+function restore(row: Record<string, any>): void { drafts[String(row.key)] = String(row.value ?? ''); }
+const groupDirty = (rows: Record<string, any>[]) => rows.filter(r => r.editable && dirty(r)).length;
+const editableCount = (rows: Record<string, any>[]) => rows.filter(r => r.editable).length;
+const groupIcon = (name: string) => /网络|TCP|连接|端口/i.test(name) ? 'Connection' : /内存|进程|CPU/i.test(name) ? 'Cpu' : /磁盘|文件|句柄/i.test(name) ? 'Files' : /安全|远程|登录/i.test(name) ? 'Lock' : 'Setting';
 </script>
-
 <template>
-  <ProfileSectionShell
-    class="pfs--record"
-    :strip="strip"
-    :keyword="keyword"
-    keyword-placeholder="配置键 / 分组 / 说明"
-    :loading="loading"
-    :error="error"
-    :has-rows="rows.length > 0"
-    empty-text="该主机未上报系统配置项（平台通道未接入或读取失败）"
-    unit="项配置"
-    :total="rows.length"
-    @search="(kw: string) => emit('search', kw)"
-    @commit="(kw: string) => emit('commit', kw)"
-    @refresh="emit('refresh')"
-  >
+  <ProfileSectionShell class="pfs--record config-console" :keyword="keyword" keyword-placeholder="查找参数键 / 分组 / 说明" :loading="loading" :error="error" :has-rows="rows.length > 0" empty-text="该主机未上报系统配置项（平台通道未接入或读取失败）" unit="项配置" :total="rows.length" @search="emit('search', $event)" @commit="emit('commit', $event)" @refresh="emit('refresh')">
     <div class="cfg-workspace">
-    <nav class="cfg-nav" aria-label="配置分组"><button v-for="g in groups" :key="g.name" type="button" :aria-current="g === currentGroup ? 'true' : undefined" @click="selectedGroup = g.name"><ReIcon name="Setting" :size="17" /><span>{{ g.name }}</span><b>{{ g.rows.length }}</b></button></nav>
-    <div class="cfg-list">
-      <div class="cfg-row is-head">
-        <span>配置项</span>
-        <span>当前值</span>
-        <span>作用域 / 来源</span>
-        <span>生效时机</span>
-        <span>修改</span>
-      </div>
-      <template v-for="g in currentGroup ? [currentGroup] : []" :key="g.name">
-        <div class="cfg-group">{{ g.name }}<span class="cfg-group-n">{{ g.rows.length }}</span></div>
-        <div v-for="r in g.rows" :key="String(r.key)" class="cfg-row">
-          <div class="cfg-name">
-            <b>
-              {{ r.label || r.key }}
-              <span v-if="r.requiresConfirm" class="cfg-flag">重要</span>
-            </b>
-            <span class="cfg-key pf-mono">{{ r.key }}{{ r.unit && r.unit !== '—' ? ` · ${r.unit}` : '' }}</span>
-          </div>
-          <div class="cfg-now pf-mono pf-ellipsis" :title="String(r.value ?? '')">
-            {{ r.value === "" || r.value == null ? "—" : r.value }}
-          </div>
-          <div class="cfg-src">
-            <span class="cfg-scope">{{ r.scope || "—" }}</span>
-            <span class="cf-sc dim pf-ellipsis" :title="String(r.source ?? '')">{{ r.source || "—" }}</span>
-          </div>
-          <div class="cfg-timing">
-            <span class="pf-pill" :class="r.hot ? 't-brand' : 't-mute'">{{ r.hot ? "立即生效" : "需重启/新会话" }}</span>
-            <el-tooltip v-if="r.tip" :content="String(r.tip)" placement="top" :show-after="200">
-              <span class="cfg-tip">ⓘ</span>
-            </el-tooltip>
-            <small v-if="r.tip" class="cfg-explanation">{{ r.tip }}</small>
-          </div>
-          <div class="cfg-edit">
-            <template v-if="r.editable">
-              <select
-                v-if="controlType(r) === 'bool' || controlType(r) === 'enum'"
-                v-model="drafts[String(r.key)]"
-                class="cfg-input cfg-select"
-                :disabled="busyKey === `cfg-${r.key}`"
-              >
-                <option v-for="o in optionsOf(r)" :key="o.value" :value="o.value">{{ o.label }}（{{ o.value }}）</option>
-              </select>
-              <input
-                v-else
-                v-model="drafts[String(r.key)]"
-                class="cfg-input pf-mono"
-                :placeholder="String(r.value ?? '')"
-                :disabled="busyKey === `cfg-${r.key}`"
-              />
-              <button
-                class="pf-btn pf-btn--icon"
-                :class="{ 'is-primary': dirty(r) }"
-                :disabled="busyKey === `cfg-${r.key}` || !String(drafts[String(r.key)] ?? '').trim()"
-                :title="dirty(r) ? '应用修改' : '应用'"
-                aria-label="应用"
-                @click="apply(r)"
-              >{{ busyKey === `cfg-${r.key}` ? "…" : "✓" }}</button>
-            </template>
-            <span v-else class="pf-dim">实时只读</span>
-          </div>
-        </div>
-      </template>
-    </div>
+      <aside class="cfg-sidebar"><div class="cfg-sidebar__label"><ReIcon name="Setting" :size="16" />参数分组<span>{{ groups.length }}</span></div><nav class="cfg-nav" aria-label="配置分组"><button v-for="group in groups" :key="group.name" type="button" :aria-current="group === currentGroup ? 'true' : undefined" @click="selectedGroup = group.name"><span class="cfg-nav__icon"><ReIcon :name="groupIcon(group.name)" :size="18" /></span><span><strong>{{ group.name }}</strong><small>{{ editableCount(group.rows) }} 可修改 · {{ group.rows.length - editableCount(group.rows) }} 只读</small></span><b v-if="groupDirty(group.rows)" class="cfg-dirty-count">{{ groupDirty(group.rows) }}</b><b v-else>{{ group.rows.length }}</b></button></nav><div class="cfg-sidebar__note"><ReIcon name="InfoFilled" :size="16" /><span>参数由主机平台提供<small>权限、校验和生效规则以主机返回为准</small></span></div></aside>
+      <section class="cfg-main">
+        <div class="cfg-group-head"><span class="cfg-group-head__icon"><ReIcon :name="groupIcon(currentGroup?.name || '')" :size="25" /></span><div><h3>{{ currentGroup?.name }}<small>{{ currentGroup?.rows.length }} 项</small></h3><p>查看当前采集值，修改后逐项应用到主机。</p></div><span v-if="dirtyRows.length" class="cfg-pending"><i></i>{{ dirtyRows.length }} 项待应用</span></div>
+        <div class="cfg-filters" role="group" aria-label="配置类型"><button v-for="mode in modes" :key="mode.key" type="button" :aria-pressed="filter === mode.key" :data-filter="mode.key" @click="filter = mode.key"><ReIcon :name="mode.icon" :size="14" />{{ mode.label }}<b>{{ mode.count }}</b></button></div>
+        <div class="cfg-list"><article v-for="row in visibleRows" :key="String(row.key)" class="cfg-card" :class="{ 'is-dirty': dirty(row), 'is-readonly': !row.editable }">
+          <div class="cfg-card__title"><span class="cfg-card__glyph"><ReIcon :name="!row.editable ? 'View' : row.requiresConfirm ? 'Lock' : 'Setting'" :size="17" /></span><div><h4>{{ row.label || row.key }}<span v-if="row.requiresConfirm" class="cfg-important">重要参数</span></h4><code>{{ row.key }}</code></div><span class="cfg-timing" :class="{ 'is-hot': row.hot && row.editable }"><ReIcon :name="!row.editable ? 'View' : row.hot ? 'Lightning' : 'RefreshRight'" :size="13" />{{ !row.editable ? '实时只读' : row.hot ? '立即生效' : '需重启 / 新会话' }}</span></div>
+          <p v-if="row.tip" class="cfg-explanation">{{ row.tip }}</p>
+          <div class="cfg-value-flow"><div class="cfg-current"><span>当前采集值</span><strong>{{ row.value === '' || row.value == null ? '—' : row.value }}<small v-if="row.unit && row.unit !== '—'">{{ row.unit }}</small></strong></div><template v-if="row.editable"><ReIcon class="cfg-value-arrow" name="Right" :size="19" /><label class="cfg-draft"><span>{{ dirty(row) ? '修改草稿 · 尚未应用' : '修改为' }}</span><select v-if="controlType(row) === 'bool' || controlType(row) === 'enum'" v-model="drafts[String(row.key)]" :aria-label="`修改${row.label || row.key}`" :disabled="!!busyKey"><option v-for="option in optionsOf(row)" :key="option.value" :value="option.value">{{ option.label }}（{{ option.value }}）</option></select><input v-else v-model="drafts[String(row.key)]" :aria-label="`修改${row.label || row.key}`" :placeholder="String(row.value ?? '')" :inputmode="controlType(row) === 'int' ? 'numeric' : 'text'" :disabled="!!busyKey" /></label></template><span v-else class="cfg-readonly-note"><ReIcon name="Lock" :size="14" />该值由主机提供，仅可查看</span></div>
+          <div class="cfg-card__foot"><div class="cfg-source"><span><ReIcon name="Monitor" :size="13" />{{ row.scope || '作用域未提供' }}</span><code :title="String(row.source || '')">{{ row.source || '来源未提供' }}</code></div><div v-if="row.editable" class="cfg-actions"><ReButton v-if="dirty(row)" layout="square" icon="RefreshLeft" :show-text="false" tip="放弃本项修改" aria-label="放弃本项修改" :disabled="!!busyKey" @click="restore(row)" /><ReButton layout="square" :type="dirty(row) ? 'primary' : 'default'" icon="Check" :show-text="false" :tip="dirty(row) ? '应用本项修改' : '应用当前值'" :aria-label="`应用${row.label || row.key}`" :loading="busyKey === `cfg-${row.key}`" :disabled="!!busyKey || !String(drafts[String(row.key)] ?? '').trim()" @click="apply(row)" /></div></div>
+        </article><div v-if="!visibleRows.length" class="cfg-empty"><ReIcon name="DocumentChecked" :size="28" /><strong>{{ filter === 'dirty' ? '本分组没有待应用的修改' : '本分组没有符合条件的参数' }}</strong><span>选择其它分组，或切换到全部参数</span></div></div>
+        <div class="cfg-main__foot"><ReIcon name="InfoFilled" :size="14" /><span>应用保留现有确认流程；刷新将重新读取主机值并覆盖草稿。</span><b>{{ visibleRows.length }} 项</b></div>
+      </section>
     </div>
   </ProfileSectionShell>
 </template>
-
-<style scoped lang="scss">
-@use "./_profile-kit.scss";
-.cfg-workspace { display: flex; gap: var(--space-4); height: 100%; min-height: 0; overflow: hidden; }.cfg-nav { display: flex; flex: 0 0 190px; flex-direction: column; gap: var(--space-1); overflow: auto; }.cfg-nav button { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height-lg); padding: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-secondary); background: var(--bg-container); font: inherit; font-size: var(--font-size-small); cursor: pointer; text-align: left; }.cfg-nav span { flex: 1; }.cfg-nav b { font-weight: 400; color: var(--text-tertiary); }.cfg-nav button[aria-current=true] { border-color: var(--brand-200); color: var(--brand-600); background: var(--brand-50); }.cfg-workspace .cfg-list { flex: 1; min-width: 0; overflow: auto; }.cfg-explanation { display: block; margin-top: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
-@media(max-width: 900px) { .cfg-workspace { flex-direction: column; }.cfg-nav { flex: none; flex-direction: row; }.cfg-nav button { flex: none; }.cfg-workspace .cfg-row { grid-template-columns: minmax(150px,1fr) minmax(90px, .7fr); }.cfg-row.is-head { display: none; }.cfg-row .cfg-edit { grid-column: 1 / -1; } }
-
-.cfg-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 10px;
-}
-.cfg-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: var(--el-text-color-secondary, #5c6270);
-  background: var(--el-fill-color-light, #f5f7fa);
-  border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-}
-.cfg-group-n {
-  padding: 0 5px;
-  font-weight: 500;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  border: 1px solid var(--el-border-color-light, #e3e6ef);
-  border-radius: 20px;
-}
-.cfg-row {
-  display: grid;
-  grid-template-columns: minmax(170px, 1.1fr) minmax(80px, 0.6fr) minmax(170px, 1.2fr) minmax(110px, 0.7fr) minmax(210px, 1.2fr);
-  gap: 10px;
-  align-items: center;
-  padding: 7px 11px;
-  background: var(--el-bg-color, #fff);
-  border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  font-size: 11.5px;
-  transition: background 0.14s;
-}
-.cfg-row:last-child {
-  border-bottom: 0;
-}
-.cfg-row:hover {
-  background: var(--el-color-primary-light-9, #f6f4ff);
-}
-.cfg-row.is-head {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  background: var(--el-fill-color-light, #f5f7fa);
-}
-.cfg-row.is-head:hover {
-  background: var(--el-fill-color-light, #f5f7fa);
-}
-.cfg-name {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.cfg-name b {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.cfg-flag {
-  margin-left: 5px;
-  padding: 0 5px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--el-color-danger, #c9403a);
-  background: var(--el-color-danger-light-9, rgba(229, 83, 75, 0.09));
-  border: 1px solid var(--el-color-danger-light-7, rgba(229, 83, 75, 0.22));
-  border-radius: 20px;
-}
-.cfg-key {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.cfg-now {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.cfg-src {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.cfg-scope {
-  font-size: 11px;
-  color: var(--el-text-color-secondary, #5c6270);
-}
-.cf-sc {
-  font-size: 10.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.cfg-timing {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.cfg-tip {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  cursor: help;
-}
-.cfg-tip:hover {
-  color: var(--el-color-primary, #6d5dfc);
-}
-.cfg-edit {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.cfg-input {
-  width: 100%;
-  min-width: 0;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid var(--el-border-color-light, #e3e6ef);
-  border-radius: 6px;
-  background: var(--el-bg-color, #fff);
-  color: var(--el-text-color-primary, #1f2430);
-  font-size: 11.5px;
-  outline: none;
-}
-.cfg-select {
-  cursor: pointer;
-}
-.cfg-input:focus {
-  border-color: var(--el-color-primary, #6d5dfc);
-}
-.pf-btn.is-primary {
-  flex: none;
-  color: var(--el-color-primary, #5a4bd9);
-  border-color: var(--el-color-primary-light-5, #b3a9fe);
-  background: var(--el-color-primary-light-9, #f6f4ff);
-}
-/* 应用按钮收成图标：一行里输入框 + 文字按钮太挤，✓ 与标题提示足够表达 */
-.pf-btn--icon {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  line-height: 1;
-}
-
-@media (max-width: 900px) {
-  .cfg-workspace .cfg-row { grid-template-columns: 1fr; }
-}
-.cfg-workspace .cfg-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-5); margin-bottom: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
-.cfg-workspace .cfg-row.is-head { display: none; }
-.cfg-workspace .cfg-edit { grid-column: 1 / -1; }
-.cfg-workspace .cfg-timing { display: flex; flex-wrap: wrap; align-content: flex-start; }
-.cfg-explanation { flex-basis: 100%; }
-.cfg-workspace .cfg-group { padding: var(--space-3) 0; background: transparent; border: 0; font-size: var(--font-size-body); }
-.cfg-workspace .cfg-list { border: 0; background: transparent; }
+<style scoped>
+.config-console { container-type: inline-size; }
+.cfg-workspace { display: flex; gap: var(--space-4); height: 100%; min-height: 0; overflow: hidden; }
+.cfg-sidebar { display: flex; flex: 0 0 215px; flex-direction: column; min-height: 0; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }.cfg-sidebar__label { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-default); font-size: var(--font-size-small); color: var(--text-secondary); }.cfg-sidebar__label > span { margin-left: auto; color: var(--text-tertiary); }.cfg-nav { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: var(--space-1); padding: var(--space-2); overflow: auto; }.cfg-nav button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-3) var(--space-2); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; font: inherit; text-align: left; cursor: pointer; }.cfg-nav__icon { display: grid; place-items: center; width: 30px; height: 34px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); flex: none; color: var(--brand-600); }.cfg-nav button > span:nth-child(2) { flex: 1; min-width: 0; }.cfg-nav strong { display: block; font-weight: 500; font-size: var(--font-size-small); overflow-wrap: anywhere; }.cfg-nav small { display: block; margin-top: var(--space-1); color: var(--text-tertiary); font-size: 10px; white-space: nowrap; }.cfg-nav b { color: var(--text-tertiary); font-size: var(--font-size-caption); font-weight: 400; }.cfg-nav button[aria-current=true] { border-color: var(--brand-300); color: var(--brand-600); background: linear-gradient(110deg,var(--brand-100),var(--brand-50)); box-shadow: inset 3px 0 var(--brand-500); }.cfg-nav .cfg-dirty-count { color: var(--sev-p2-text); background: var(--sev-p2-bg); padding: var(--space-1); border-radius: var(--radius-sm); }.cfg-sidebar__note { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.7; }.cfg-sidebar__note small { display: block; margin-top: var(--space-1); font-size: 10px; }
+.cfg-main { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-sm); }.cfg-group-head { display: flex; flex: none; align-items: center; gap: var(--space-3); padding: var(--space-4); background: linear-gradient(110deg,var(--brand-50),var(--bg-container) 65%); border-bottom: 1px solid var(--border-subtle); }.cfg-group-head__icon { display: grid; place-items: center; width: 44px; height: 48px; flex: none; border: 1px solid var(--brand-100); border-radius: var(--radius-lg); color: var(--brand-600); background: var(--bg-container); box-shadow: var(--shadow-sm); }.cfg-group-head > div { flex: 1; }.cfg-group-head h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--font-size-title); font-weight: 600; }.cfg-group-head h3 small { font-size: var(--font-size-caption); font-weight: 400; color: var(--text-tertiary); }.cfg-group-head p { margin: var(--space-2) 0 0; color: var(--text-tertiary); font-size: var(--font-size-caption); }.cfg-pending { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--sev-p2-text); font-size: var(--font-size-caption); }.cfg-pending i { width: 5px; height: 5px; border-radius: var(--el-radius-full); background: currentColor; }.cfg-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); flex: none; padding: var(--space-3) var(--space-4); }.cfg-filters button { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-height-sm); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); color: var(--text-secondary); font: inherit; font-size: var(--font-size-caption); cursor: pointer; }.cfg-filters b { font-weight: 400; color: var(--text-tertiary); }.cfg-filters button[aria-pressed=true] { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-300); }
+.cfg-list { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-4) var(--space-4); scrollbar-gutter: stable; }.cfg-card { margin-bottom: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-container); }.cfg-card.is-dirty { border-color: var(--brand-300); box-shadow: inset 3px 0 var(--brand-500),var(--shadow-sm); }.cfg-card__title { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }.cfg-card__glyph { display: grid; place-items: center; flex: none; width: 30px; height: 34px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--brand-600); background: var(--brand-50); }.cfg-card__title > div { flex: 1; min-width: 0; }.cfg-card h4 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-primary); font-size: var(--font-size-small); font-weight: 550; }.cfg-card__title code { display: block; margin-top: var(--space-1); color: var(--text-tertiary); font-size: 10px; font-family: var(--font-family-mono); overflow-wrap: anywhere; }.cfg-important { padding: 1px var(--space-1); border-radius: var(--radius-sm); color: var(--status-error-text); background: var(--status-error-bg); font-size: 10px; font-weight: 400; }.cfg-timing { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-tertiary); font-size: 10px; white-space: nowrap; }.cfg-timing.is-hot { color: var(--sev-p3-text); }.cfg-explanation { margin: var(--space-3) var(--space-4) 0; font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.9; }
+.cfg-value-flow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); }.cfg-current,.cfg-draft { display: flex; flex: 1; flex-direction: column; gap: var(--space-2); min-width: 0; }.cfg-current > span,.cfg-draft > span { color: var(--text-tertiary); font-size: var(--font-size-caption); }.cfg-current strong { color: var(--text-primary); font-size: var(--font-size-heading); font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }.cfg-current small { margin-left: var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); font-weight: 400; }.cfg-value-arrow { flex: none; color: var(--text-tertiary); }.cfg-draft input,.cfg-draft select { width: 100%; box-sizing: border-box; min-height: var(--control-height-lg); padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-elevated); font: inherit; font-family: var(--font-family-mono); font-size: var(--font-size-body); outline: none; }.cfg-draft input:focus,.cfg-draft select:focus { border-color: var(--brand-300); box-shadow: var(--focus-ring); }.is-dirty .cfg-draft > span { color: var(--brand-600); }.is-dirty .cfg-draft input,.is-dirty .cfg-draft select { border-color: var(--brand-300); background: var(--brand-50); }.cfg-readonly-note { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.cfg-card__foot { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); background: var(--bg-elevated); }.cfg-source { display: flex; flex: 1; flex-direction: column; gap: var(--space-1); min-width: 0; font-size: 10px; color: var(--text-tertiary); }.cfg-source span { display: inline-flex; align-items: center; gap: var(--space-2); }.cfg-source code { font-family: var(--font-family-mono); overflow-wrap: anywhere; }.cfg-actions { display: flex; align-items: center; gap: var(--space-2); }.cfg-actions :deep(.rs-btn) { margin: 0; }.cfg-main__foot { display: flex; align-items: center; gap: var(--space-2); flex: none; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-default); font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.6; }.cfg-main__foot span { flex: 1; }.cfg-main__foot b { font-weight: 400; white-space: nowrap; }.cfg-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-8) var(--space-4); background: var(--bg-elevated); border: 1px dashed var(--border-default); border-radius: var(--radius-lg); color: var(--text-tertiary); font-size: var(--font-size-small); }.cfg-empty strong { font-weight: 500; }
+button:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+@container(max-width:750px) { .cfg-sidebar { flex-basis: 170px; }.cfg-nav__icon { display: none; }.cfg-timing { white-space: normal; }.cfg-current strong { font-size: var(--font-size-title); }.cfg-card__title { flex-wrap: wrap; }.cfg-timing { margin-left: 38px; } }
+@container(max-width:520px) { .cfg-workspace { flex-direction: column; height: auto; overflow: visible; }.cfg-sidebar { flex: none; }.cfg-nav { flex-direction: row; overflow: auto; }.cfg-nav button { width: auto; flex: none; min-width: 125px; }.cfg-sidebar__note { display: none; }.cfg-main { flex: none; max-height: 800px; }.cfg-list { min-height: 200px; }.cfg-group-head { flex-wrap: wrap; }.cfg-value-flow { flex-wrap: wrap; }.cfg-current { flex-basis: 100%; }.cfg-value-arrow { display: none; }.cfg-group-head__icon { display: none; }.cfg-card__title,.cfg-value-flow { padding-inline: var(--space-3); }.cfg-card__foot { padding-inline: var(--space-3); }.cfg-pending { flex-basis: 100%; } }
 </style>

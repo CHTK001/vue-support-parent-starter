@@ -80,6 +80,7 @@ watch(
 
 <template>
   <ReDialog
+    class="collect-config-shell"
     :model-value="modelValue"
     width="1200px"
     top="10px"
@@ -88,7 +89,7 @@ watch(
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="collector-config">
-      <ReTab v-model="tab" :tabs="TABS" variant="capsule">
+      <ReTab v-model="tab" :tabs="TABS" variant="capsule" stretch>
         <template #global>
           <CollectActionConfig />
         </template>
@@ -111,7 +112,26 @@ watch(
 
 <style scoped>
 .collector-config {
-  height: calc(100vh - 220px);
-  overflow: auto;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+</style>
+
+<style>
+.el-dialog.collect-config-shell,
+.rm-dialog.collect-config-shell {
+  height: calc(100dvh - var(--space-5));
+  max-height: calc(100dvh - var(--space-5));
+}
+.collect-config-shell > .el-dialog__body,
+.collect-config-shell > .rm-dialog__body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
 }
 </style>

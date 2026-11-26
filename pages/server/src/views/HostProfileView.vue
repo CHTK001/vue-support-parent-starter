@@ -1287,6 +1287,7 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
           <!-- 服务：运行中 / 已停止 双列 -->
           <ProfileServices
             v-else-if="active === 'services'"
+            :host-id="selectedHost.id"
             :rows="clientRows"
             :keyword="sectionKeyword"
             :loading="loadingSection"

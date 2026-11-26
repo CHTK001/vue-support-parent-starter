@@ -1754,6 +1754,7 @@ function onProfileCommit(kw: string): void {
         <!-- 服务：运行中 / 已停止 双列 -->
         <ProfileServices
           v-else-if="profileTab === 'services'"
+          :host-id="hostId"
           :rows="profileVisibleRows"
           :keyword="profileKeyword"
           :loading="profileLoading"

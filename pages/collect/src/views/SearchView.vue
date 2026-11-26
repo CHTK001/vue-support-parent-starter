@@ -178,6 +178,7 @@ async function rebuild(): Promise<void> {
       ref="tableRef"
       class="collect-card"
       table-id="collect-record-search"
+      :layout-table="{ fill: true }"
       :loader="loadResults"
       :params="query"
       :columns="columns"

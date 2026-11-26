@@ -438,6 +438,7 @@ function reloadAfterFieldSave(): void {
       ref="tableRef"
       class="collect-card"
       table-id="collect-record"
+      :layout-table="{ fill: true }"
       :loader="loadRecords"
       :params="query"
       :columns="columns"

@@ -72,6 +72,16 @@
               {{ asRow(row).records.length }} 个包
             </el-tag>
           </template>
+          <template #col-category="{ row }">
+            <el-tag class="up-src-tag" :type="asRow(row).category === 'library' ? 'warning' : 'primary'" effect="plain" size="small">
+              {{ asRow(row).category === "library" ? "动态库" : "软件" }}
+            </el-tag>
+          </template>
+          <template #col-platform="{ row }">
+            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
+              {{ platformText(asRow(row).platform) }}
+            </el-tag>
+          </template>
           <template #col-status="{ row }">
             <span class="up-st">
               <i class="up-dot" :class="dlDot(asRow(row).name)" />
@@ -101,7 +111,7 @@
                 type="primary"
                 tip="下载最新版到软件目录"
                 :loading="isDownloading(asRow(row).name)"
-                @click="downloadLatest(asRow(row).name)"
+                @click="downloadLatest(asRow(row))"
               />
             </div>
           </template>
@@ -259,10 +269,20 @@ const STATUS_PRIORITY = [
 
 // ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
 
-const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", category: "" });
 
 const searchFilters = [
   { key: "keyword", label: "软件名", type: "input" as const, placeholder: "按软件名过滤（本地过滤，不发请求）" },
+  {
+    key: "category",
+    label: "分类",
+    type: "select" as const,
+    placeholder: "全部分类",
+    options: [
+      { label: "软件", value: "software" },
+      { label: "动态库", value: "library" },
+    ],
+  },
   {
     key: "status",
     label: "状态",
@@ -271,6 +291,23 @@ const searchFilters = [
     options: STATUS_PRIORITY.map((s) => ({ label: statusText(s), value: s })),
   },
 ];
+
+/** 平台显示名（后端 platform 是小写标识） */
+const PLATFORM_LABEL: Record<string, string> = {
+  windows: "Windows",
+  node: "Node.js",
+  java: "Java",
+  python: "Python",
+  dotnet: ".NET",
+  linux: "Linux",
+  macos: "macOS",
+  android: "Android",
+};
+
+function platformText(p?: string): string {
+  if (!p) return "-";
+  return PLATFORM_LABEL[p] || p;
+}
 
 /** 点搜索 / 重置时的回调（过滤本身由 computed 随 modelValue 实时生效） */
 function applySearch() {
@@ -408,6 +445,13 @@ const listRows = computed(() => filteredRows.value as unknown as Record<string, 
 
 const listColumns = computed<ReTableColumn[]>(() => [
   { prop: "name", label: "软件", minWidth: 200, showOverflowTooltip: true },
+  { prop: "category", label: "分类", width: 96 },
+  {
+    prop: "platform",
+    label: "平台",
+    width: 110,
+    formatter: (row) => platformText(asRow(row).platform),
+  },
   {
     prop: "localVersions",
     label: "本地版本",
@@ -481,6 +525,10 @@ interface AggregatedSoftwareRow {
   status: string;
   errors: string[];
   files: string[];
+  /** 分类 / 平台 / 包源取自该软件的第一条记录（后端已归一，无空值） */
+  category: string;
+  platform: string;
+  source?: string;
 }
 
 /** 按 name 聚合：一个软件一行；多包时版本/文件并列展示，状态取最需关注的一个 */
@@ -510,16 +558,21 @@ const grouped = computed<AggregatedSoftwareRow[]>(() => {
       status,
       errors: uniq(records.map((r) => r.error)),
       files: uniq(records.map((r) => r.downloadedFile || r.packageFile)),
+      category: records[0]?.category || "software",
+      platform: records[0]?.platform || "windows",
+      source: records[0]?.source,
     };
   });
 });
 
-/** 过滤后的行（目录内全部软件；关键字对软件名包含匹配 + 状态精确匹配） */
+/** 过滤后的行（目录内全部软件；关键字对软件名包含匹配 + 分类/状态精确匹配） */
 const filteredRows = computed(() => {
   const q = String(searchModel.value.keyword || "").trim().toLowerCase();
   const st = String(searchModel.value.status || "");
+  const cat = String(searchModel.value.category || "");
   return grouped.value.filter((r) => {
     if (st && r.status !== st) return false;
+    if (cat && r.category !== cat) return false;
     if (q && !r.name.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -566,7 +619,7 @@ async function doCheck() {
 async function doUpdate() {
   const pending = grouped.value
     .filter((r) => r.status === "NEW_VERSION_AVAILABLE")
-    .map((r) => r.name);
+    .map((r) => ({ name: r.name, source: r.source }));
   if (!pending.length) {
     ElMessage.info("当前没有可更新的软件");
     return;
@@ -583,11 +636,11 @@ async function doUpdate() {
   updateSubmitting.value = true;
   try {
     let submitted = 0;
-    for (const name of pending) {
+    for (const item of pending) {
       try {
-        if (await startDownloadJob(name)) submitted++;
+        if (await startDownloadJob(item.name, null, { source: item.source })) submitted++;
       } catch (e) {
-        ElMessage.error(name + " 提交失败: " + errMsg(e));
+        ElMessage.error(item.name + " 提交失败: " + errMsg(e));
       }
     }
     if (submitted) {
@@ -665,11 +718,17 @@ function dlDot(name: string): string {
   return statusDot(row?.status);
 }
 
-/** 下载单个软件最新版：提交为异步任务并直接进「任务」页（本页行级 loading 由跨页状态驱动） */
-async function downloadLatest(name: string) {
+/**
+ * 下载单个软件最新版：提交为异步任务并直接进「任务」页（本页行级 loading 由跨页状态驱动）。
+ *
+ * 包源非 registry 时（npm / Maven / winget 等）带 source 与已知版本，由对应 SPI 源
+ * 直接落到配置的软件目录。
+ */
+async function downloadLatest(row: AggregatedSoftwareRow) {
+  const name = row.name;
   swMsg.value = "正在提交下载任务：" + name;
   try {
-    const j = await startDownloadJob(name);
+    const j = await startDownloadJob(name, row.latestVersions[0] || null, { source: row.source });
     if (!j) {
       swMsg.value = name + " 已在下载中";
       router.push("/jobs");

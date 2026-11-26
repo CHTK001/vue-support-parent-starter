@@ -9,7 +9,7 @@
 import { createVite } from "../../turbo/vite/createVite.ts";
 import { componentDocsPlugin } from './docs.plugin';
 
-export default createVite({
+const config = createVite({
   appName: "vue-support-template-starter",
   title: "UI 组件模板",
   plugins: [componentDocsPlugin()],
@@ -31,3 +31,7 @@ export default createVite({
     host: "0.0.0.0",
   },
 });
+
+// 文档会按需导入跨 packages 的组件；所有组件必须共用同一个 Vue 运行时。
+config.resolve = { ...config.resolve, dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity'] };
+export default config;

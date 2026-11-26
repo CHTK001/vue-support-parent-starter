@@ -21,7 +21,7 @@ defineOptions({ name: "CollectActionConfig" });
 const GROUPS: Array<{ list: string; actions: CollectActionKey[] }> = [
   {
     list: "采集流程",
-    actions: ["designFlow", "previewFlow", "runFlow", "flowRuns", "flowRecords", "flowMore"],
+    actions: ["designFlow", "runFlow", "flowMore"],
   },
   { list: "运行记录", actions: ["replay", "records", "logs", "deleteRun"] },
   { list: "采集结果", actions: ["viewResult", "deleteRecord"] },

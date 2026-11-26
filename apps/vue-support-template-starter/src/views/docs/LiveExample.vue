@@ -4,6 +4,7 @@ import type { DemoNode } from '../../demos'
 const props = defineProps<{ component: Component; name: string; values: Record<string, unknown>; slotText: string; children?: DemoNode[] }>()
 const emit = defineEmits<{ update: [key: string, value: unknown]; activity: [message: string] }>()
 const error = ref('')
+const contextMenu = ref<{ open: (x: number, y: number) => void }>()
 onErrorCaptured((e: Error) => { error.value = e.message; return false })
 const ActualExample = defineComponent({
   props: { target: { type: [Object, Function] as PropType<Component>, required: true } },
@@ -13,14 +14,19 @@ const ActualExample = defineComponent({
     }
     return () => {
       const events: Record<string, unknown> = {}
-      for (const key of ['modelValue', 'currentPage', 'pageSize', 'loading', 'visible']) events[`onUpdate:${key}`] = (value: unknown) => emit('update', key, value)
+      for (const key of ['modelValue', 'currentPage', 'pageSize', 'loading', 'visible', 'width']) events[`onUpdate:${key}`] = (value: unknown) => emit('update', key, value)
       events.onClick = () => emit('activity', '已触发 click')
       events.onChange = (value: unknown) => emit('activity', `change: ${JSON.stringify(value)}`)
       events.onConfirm = () => { emit('update', 'modelValue', false); emit('activity', '已确认，示例已关闭') }
+      events.onOk = () => { emit('update', 'modelValue', false); emit('activity', '已确认，示例已关闭') }
+      events.onSelect = (value: unknown) => emit('activity', `select: ${JSON.stringify(value)}`)
       const slots: Record<string, () => unknown> = {}
       if (props.slotText || props.children?.length) slots.default = () => props.children?.map(child) || props.slotText
       if (props.name === 'ReTab' || props.name === 'ReTabs') { slots.overview = () => h('p', '这里是概览内容，点击设置切换页签。'); slots.settings = () => h('p', '这里是设置内容。') }
-      if (props.name === 'ReSplitLayout') { slots.left = () => '左侧内容'; slots.right = () => '右侧内容' }
+      if (props.name === 'ReSplitLayout') return h('div', { style: { height: '240px', width: '100%' } }, [h(p.target, { ...props.values, ...events }, { panel: ({ activeTab }: { activeTab: { label: string } }) => h('p', activeTab.label + '面板，可拖拽调整宽度。') })])
+      if (props.name === 'ReContextMenu') return h('div', { style: { width: '100%' } }, [h('button', { class: 'docs-button', onClick: (event: MouseEvent) => contextMenu.value?.open(event.clientX, event.clientY) }, '打开右键菜单'), h(p.target, { ...props.values, ...events, ref: contextMenu })])
+      if (props.name === 'ReRailSplit') return h('div', { style: { display: 'flex', width: '100%', height: '160px' } }, [h('div', { style: { width: `${props.values.width}px`, background: 'var(--bg-fill)' } }, '左侧内容'), h(p.target, { ...props.values, ...events }), h('div', { style: { flex: 1 } }, '拖动分隔条调整宽度')])
+      if (props.name === 'ReProcessTask') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events })])
       return h(p.target, { ...props.values, ...events }, slots)
     }
   },

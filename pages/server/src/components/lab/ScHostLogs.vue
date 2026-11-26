@@ -19,8 +19,8 @@
  * @author CH
  * @since 4.0.0.45
  */
-import { computed, onMounted, ref, watch } from "vue";
-import ReIcon from "@repo/ui/re-icon";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import HostLogReader from './HostLogReader.vue';
 import { runCommand } from "../../api";
 
 type LogKind = "sys" | "login";
@@ -150,13 +150,6 @@ const rows = computed(() =>
     .filter((line) => line.length > 0 && line !== "-- No entries --"),
 );
 
-/** 关键字过滤后的行（纯前端过滤，不重复打目标机） */
-const shownRows = computed(() => {
-  const q = keyword.value.trim().toLowerCase();
-  if (!q) return rows.value;
-  return rows.value.filter((line) => line.toLowerCase().includes(q));
-});
-
 /** 一条结构化登录记录：回答「什么时候、谁、从哪个 IP、成没成」 */
 interface LoginRow {
   /** 事件时间；解析不到时显示原始日志中的时间或「—」 */
@@ -251,7 +244,7 @@ function parseLinuxLogin(lines: string[]): LoginRow[] {
  */
 function parseWindowsLogin(text: string): LoginRow[] {
   const out: LoginRow[] = [];
-  const events = text.replace(/\r\n?/g, "\n").split(/(?=Event\[\d+\]:)/);
+  const events = text.replace(/\r\n?/g, "\n").split(/(?=Event\[\d+\]:?)/);
   for (const block of events) {
     const users = [...block.matchAll(/(?:Account Name|账户名|帐户名|用户名)\s*[:：]\s*(.+)/gi)]
       .map((m) => m[1].trim())
@@ -279,60 +272,17 @@ const loginRows = computed<LoginRow[]>(() => {
   return isWindows.value ? parseWindowsLogin(output.value) : parseLinuxLogin(rows.value);
 });
 
-/** 结构化登录记录的关键字过滤（与原始日志共用同一个输入框） */
-const shownLoginRows = computed(() => {
-  const q = keyword.value.trim().toLowerCase();
-  if (!q) return loginRows.value;
-  return loginRows.value.filter((r) =>
-    [r.time, r.user, r.ip, r.method, r.result].some((v) => String(v).toLowerCase().includes(q)),
-  );
-});
-
-/**
- * 结果标签配色：失败红、成功/在线绿、已退出保持中性灰。
- *
- * @param result 结构化结果文本
- * @returns 标签的 tone 类名
- */
-function resultTone(result: string): string {
-  if (result === "失败") return "is-bad";
-  if (result === "成功" || result === "在线") return "is-ok";
-  return "";
-}
-
-/** 页脚统计文案：登录日志按「次登录」计，其余按行计 */
-const statText = computed(() => {
-  const filtered = keyword.value.trim();
-  if (isLogin.value && loginRows.value.length) {
-    return `${loginRows.value.length} 次登录${filtered ? ` · 匹配 ${shownLoginRows.value.length}` : ""}`;
-  }
-  return `${rows.value.length} 行${filtered ? ` · 匹配 ${shownRows.value.length}` : ""}`;
-});
-
-/**
- * 行着色：错误 / 告警 / 成功三类一眼可辨。
- *
- * <p>日志是纯文本，没有结构化 level，只能按常见关键字判；
- * 判错只是颜色不准，不影响内容与排序，所以宁可粗一点。</p>
- *
- * @param line 日志原文
- */
-function lineTone(line: string): string {
-  if (/\b(error|failed|failure|fatal|panic|denied|refused|critical|crit)\b/i.test(line)) return "is-bad";
-  if (/\b(warn|warning|notice)\b/i.test(line)) return "is-warn";
-  if (/\b(accepted|success|successful)\b/i.test(line)) return "is-ok";
-  return "";
-}
-
 /** 从目标机读取日志 */
 async function load(): Promise<void> {
+  const mine = ++seq;
   if (!props.hostId) {
     output.value = "";
     command.value = "";
+    loading.value = false;
+    costMs.value = null;
     error.value = "未选择主机，无法读取日志。";
     return;
   }
-  const mine = ++seq;
   loading.value = true;
   error.value = "";
   copied.value = false;
@@ -341,18 +291,18 @@ async function load(): Promise<void> {
     const list = await runCommand([props.hostId], command.value, 30);
     if (mine !== seq) return;
     const row = Array.isArray(list) && list.length ? list[0] : null;
-    const text = String(row?.serverExecLogOutput ?? "").trim();
-    const cost = Number(row?.serverExecLogCostMs ?? 0);
+    const text = String(row?.serverExecLogOutput ?? row?.msExecLogOutput ?? "").trim();
+    const cost = Number(row?.serverExecLogCostMs ?? row?.msExecLogCostMs ?? 0);
     costMs.value = Number.isFinite(cost) && cost > 0 ? Math.round(cost) : null;
     if (!row) {
       output.value = "";
       error.value = "本次执行没有返回结果：请确认主机在线，且已绑定可用的登录身份。";
       return;
     }
-    const status = String(row.serverExecLogStatus ?? "").toUpperCase();
+    const status = String(row.serverExecLogStatus ?? row.msExecLogStatus ?? "").toUpperCase();
     if (status !== "SUCCESS") {
       output.value = text;
-      error.value = explain(String(row.serverExecLogError ?? "").trim() || "读取日志失败");
+      error.value = explain(String(row.serverExecLogError ?? row.msExecLogError ?? "").trim() || "读取日志失败");
       return;
     }
     if (!text) {
@@ -397,381 +347,10 @@ async function copyAll(): Promise<void> {
 }
 
 onMounted(load);
-watch(() => [props.hostId, props.kind, props.platform], () => void load());
+watch(() => [props.hostId, props.kind, props.platform], () => { output.value = ''; costMs.value = null; keyword.value = ''; void load(); });
+onBeforeUnmount(() => { seq++; if (copyTimer) clearTimeout(copyTimer); });
 </script>
 
 <template>
-  <div class="lg">
-    <!-- 页头：明确「这是哪台机器的日志」，避免与平台软件日志混淆 -->
-    <div class="lb-head lg-head">
-      <span class="lb-title">{{ title }}</span>
-      <span class="lb-pill lb-pill--plain lg-host">{{ hostName || "未命名主机" }}</span>
-      <span class="lb-pill" :class="isWindows ? 'lb-info' : 'lb-ok'">{{ osLabel }}</span>
-      <span class="lb-spacer" />
-      <span class="lb-dim lg-note">只读 · 读取这台服务器自身的日志，不是平台软件日志</span>
-    </div>
-
-    <section class="lb-pane lg-pane">
-      <div class="lb-pane__head">
-        <ReIcon :name="isLogin ? 'Unlock' : 'Tickets'" :size="12" />
-        <span>{{ isLogin ? "认证 / 登录记录" : "系统运行日志" }}</span>
-        <span class="lb-spacer" />
-        <label class="lg-field">
-          <ReIcon name="Search" :size="12" />
-          <input
-            v-model="keyword"
-            class="lg-input"
-            type="search"
-            :placeholder="isLogin ? '过滤用户 / IP / 结果' : '过滤关键字'"
-          />
-        </label>
-        <select v-model.number="count" class="lg-select" title="读取行数" @change="load">
-          <option :value="200">200 行</option>
-          <option :value="300">300 行</option>
-          <option :value="500">500 行</option>
-          <option :value="1000">1000 行</option>
-        </select>
-        <button type="button" class="lb-btn" :disabled="loading" title="重新从目标机读取" @click="load">
-          <ReIcon name="RefreshRight" :size="12" :class="{ 'lg-spin': loading }" />
-          <span>{{ loading ? "读取中" : "刷新" }}</span>
-        </button>
-        <button type="button" class="lb-btn" :disabled="!output" title="复制原始输出" @click="copyAll">
-          <ReIcon name="CopyDocument" :size="12" />
-          <span>{{ copied ? "已复制" : "复制" }}</span>
-        </button>
-      </div>
-
-      <div class="lg-body">
-        <div v-if="error" class="lg-alert">
-          <ReIcon name="WarningFilled" :size="13" />
-          <span>{{ error }}</span>
-        </div>
-
-        <div v-if="loading && !rows.length" class="lg-state">
-          正在从 {{ hostName || "目标主机" }} 读取{{ title }}…
-        </div>
-        <div v-else-if="!rows.length && !error" class="lg-state">
-          {{
-            isLogin
-              ? "没有读到登录 / 认证记录（已尝试 auth.log、secure、journal 与 last）"
-              : "没有读到日志行"
-          }}
-        </div>
-
-        <!-- 登录日志主表：与 Windows 安全日志同构，回答「什么时候、谁、从哪个 IP、成没成」 -->
-        <template v-if="isLogin && loginRows.length">
-          <table class="lg-table">
-            <thead>
-              <tr>
-                <th class="lg-col-time">时间</th>
-                <th class="lg-col-user">用户</th>
-                <th class="lg-col-ip">来源 IP</th>
-                <th class="lg-col-method">方式</th>
-                <th class="lg-col-result">结果</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(r, i) in shownLoginRows" :key="i" :title="r.raw">
-                <td class="lg-col-time"><span class="lg-time">{{ r.time }}</span></td>
-                <td class="lg-col-user"><span class="lg-user">{{ r.user }}</span></td>
-                <td class="lg-col-ip"><code class="lg-ip">{{ r.ip }}</code></td>
-                <td class="lg-col-method">{{ r.method }}</td>
-                <td class="lg-col-result">
-                  <span class="lg-tag" :class="resultTone(r.result)">{{ r.result }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="!shownLoginRows.length" class="lg-state">
-            没有匹配「{{ keyword }}」的登录记录
-          </div>
-          <!-- 原始行留档：sudo / CRON 等非登录记录不强行入表，需要时展开核对 -->
-          <details class="lg-raw">
-            <summary>原始日志（{{ rows.length }} 行）</summary>
-            <ol class="lg-lines">
-              <li v-for="(line, i) in shownRows" :key="i" class="lg-line" :class="lineTone(line)">
-                <span class="lg-no">{{ i + 1 }}</span>
-                <span class="lg-text">{{ line }}</span>
-              </li>
-            </ol>
-          </details>
-        </template>
-
-        <template v-else>
-          <ol v-if="rows.length" class="lg-lines">
-            <li v-for="(line, i) in shownRows" :key="i" class="lg-line" :class="lineTone(line)">
-              <span class="lg-no">{{ i + 1 }}</span>
-              <span class="lg-text">{{ line }}</span>
-            </li>
-          </ol>
-          <div v-if="rows.length && !shownRows.length" class="lg-state">
-            没有匹配「{{ keyword }}」的日志行
-          </div>
-        </template>
-      </div>
-    </section>
-
-    <!-- 页脚：命令与统计。命令直接摆出来，用户能判断读的是不是自己要的那份日志 -->
-    <div class="lg-foot">
-      <span class="lb-dim lg-stat">命令</span>
-      <code class="lg-cmd" :title="command">{{ command || "—" }}</code>
-      <span class="lb-dim lg-stat">{{ statText }}</span>
-      <span v-if="costMs" class="lb-dim lg-stat">{{ costMs }} ms</span>
-    </div>
-  </div>
+  <HostLogReader :host-name="hostName" :title="title" :os="osLabel" :windows="isWindows" :login="isLogin" :rows="rows" :output="output" :login-rows="loginRows" :keyword="keyword" :count="count" :loading="loading" :error="error" :command="command" :cost-ms="costMs" :copied="copied" @keyword="keyword = $event" @count="count = $event; load()" @refresh="load" @copy="copyAll" />
 </template>
-
-<style scoped lang="scss">
-@use "./_lab-kit.scss";
-
-.lg {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  gap: 8px;
-  padding: 12px 14px;
-  box-sizing: border-box;
-}
-.lg-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.lg-note {
-  font-size: 11px;
-}
-.lg-pane {
-  flex: 1;
-  min-height: 0;
-}
-.lg-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 7px;
-  height: 24px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  background: var(--el-fill-color-light, #f5f7fa);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 6px;
-}
-.lg-input {
-  width: 150px;
-  min-width: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--el-text-color-regular, #4a5162);
-  background: transparent;
-  border: none;
-  outline: none;
-}
-.lg-input::-webkit-search-cancel-button {
-  cursor: pointer;
-}
-.lg-select {
-  height: 24px;
-  padding: 0 4px;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--el-text-color-regular, #4a5162);
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-light, #e3e6ef);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.lg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  /* 日志阅读用暗底：与工作台里其他终端面板一致，长时间看不刺眼 */
-  background: #111111;
-  overflow-anchor: none;
-}
-.lg-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 8px;
-  padding: 7px 9px;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: #ffb4ae;
-  background: rgba(229, 83, 75, 0.12);
-  border: 1px solid rgba(229, 83, 75, 0.32);
-  border-radius: 7px;
-}
-.lg-state {
-  padding: 18px 12px;
-  font-size: 12px;
-  color: #8a919e;
-  text-align: center;
-}
-
-/* ==================== 结构化登录表（登录日志专用） ==================== */
-/* 表头吸顶：行数多时滚动仍知道每列是什么 */
-.lg-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-.lg-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 7px 12px;
-  font-size: 10.5px;
-  font-weight: 600;
-  text-align: left;
-  color: #8a919e;
-  white-space: nowrap;
-  background: #181818;
-  border-bottom: 1px solid #2a2a2a;
-}
-.lg-table td {
-  padding: 5px 12px;
-  color: #c9ced8;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-.lg-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.045);
-}
-.lg-col-time {
-  width: 22%;
-  white-space: nowrap;
-}
-.lg-col-user {
-  width: 20%;
-}
-.lg-col-ip {
-  width: 26%;
-}
-.lg-col-method {
-  width: 26%;
-}
-.lg-col-result {
-  width: 120px;
-}
-.lg-user {
-  font-weight: 600;
-  color: #e6e9ef;
-}
-.lg-time {
-  color: #aeb6c4;
-  white-space: nowrap;
-}
-.lg-ip {
-  font-family: var(--el-font-family-mono, ui-monospace, "SF Mono", Consolas, monospace);
-  color: #9fd0ff;
-}
-/* 结果标签：失败红、在线/成功绿、已退出中性灰 */
-.lg-tag {
-  display: inline-block;
-  min-width: 38px;
-  padding: 0 7px;
-  font-size: 10.5px;
-  line-height: 18px;
-  text-align: center;
-  color: #b9bec8;
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: 9px;
-}
-.lg-tag.is-bad {
-  color: #ff8b84;
-  background: rgba(229, 83, 75, 0.16);
-}
-.lg-tag.is-ok {
-  color: #7fd58f;
-  background: rgba(63, 178, 106, 0.16);
-}
-/* 原始日志留档：默认折叠，展开后自身滚动，避免把主表顶出视口 */
-.lg-raw {
-  border-top: 1px solid #262626;
-}
-.lg-raw > summary {
-  padding: 7px 12px;
-  font-size: 11px;
-  color: #8a919e;
-  cursor: pointer;
-  user-select: none;
-}
-.lg-raw > summary:hover {
-  color: #c9ced8;
-  background: rgba(255, 255, 255, 0.04);
-}
-.lg-raw .lg-lines {
-  max-height: 260px;
-  overflow: auto;
-}
-.lg-lines {
-  margin: 0;
-  padding: 6px 0 10px;
-  list-style: none;
-}
-.lg-line {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 10px;
-  padding: 0 12px 0 6px;
-  font-family: var(--el-font-family-mono, ui-monospace, "SF Mono", Consolas, monospace);
-  font-size: 11.5px;
-  line-height: 1.62;
-}
-.lg-line:hover {
-  background: rgba(255, 255, 255, 0.045);
-}
-.lg-no {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: #555c68;
-  user-select: none;
-}
-.lg-text {
-  min-width: 0;
-  color: #c9ced8;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.lg-line.is-bad .lg-text {
-  color: #ff8b84;
-}
-.lg-line.is-warn .lg-text {
-  color: #f0c674;
-}
-.lg-line.is-ok .lg-text {
-  color: #7fd58f;
-}
-.lg-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 10.5px;
-}
-.lg-stat {
-  flex: none;
-  white-space: nowrap;
-}
-.lg-cmd {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--el-font-family-mono, ui-monospace, Consolas, monospace);
-  font-size: 10.5px;
-  color: var(--el-text-color-secondary, #5c6270);
-}
-.lg-spin {
-  animation: lg-spin 0.9s linear infinite;
-}
-@keyframes lg-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>

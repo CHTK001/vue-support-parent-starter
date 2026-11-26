@@ -168,20 +168,20 @@ interface EdgeForm {
 
 /** 分组主色，与节点库观感一致 */
 const GROUP_COLORS: Record<string, string> = {
-  来源: "#4f7cff",
-  解析: "#8e4ec6",
-  控制: "#f59a23",
-  输出: "#00b96b",
-  AI: "#8e4ec6",
+  来源: "var(--brand-500)",
+  解析: "var(--proto-vnc)",
+  控制: "var(--status-warning)",
+  输出: "var(--status-success)",
+  AI: "var(--proto-vnc)",
 };
 
 /** 执行状态描边色 */
 const STATE_RING: Record<string, string> = {
-  SUCCESS: "#00b96b",
-  FAILURE: "#e5484d",
-  RUNNING: "#4f7cff",
-  SKIPPED: "#f59a23",
-  STOPPED: "#a8b3c0",
+  SUCCESS: "var(--status-success)",
+  FAILURE: "var(--status-error)",
+  RUNNING: "var(--brand-500)",
+  SKIPPED: "var(--status-warning)",
+  STOPPED: "var(--pulse-offline)",
 };
 
 const STATE_LABELS: Record<string, string> = {
@@ -331,7 +331,7 @@ const nodeTypes = computed<FlowNodeTypeDef[]>(() =>
       type: meta.shape,
       label: meta.label,
       group: meta.group || "其他",
-      color: GROUP_COLORS[meta.group ?? ""] ?? "#5b6b7b",
+      color: GROUP_COLORS[meta.group ?? ""] ?? "var(--text-secondary)",
       tips: [meta.description, meta.outputVariable].filter(Boolean).join("\n"),
     })),
 );
@@ -1415,7 +1415,7 @@ function applyStates(): void {
           looping: node.id === props.loopingNodeId,
         });
       } else if (unregistered) {
-        eng.updateNode(node.id, { strokeColor: "#f53f3f", strokeWidth: 3, stateText: "", looping: false });
+        eng.updateNode(node.id, { strokeColor: "var(--status-error)", strokeWidth: 3, stateText: "", looping: false });
       } else {
         eng.updateNode(node.id, { strokeColor: "", strokeWidth: 1.5, stateText: "", looping: false });
       }
@@ -1751,14 +1751,10 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 <style scoped>
 .collect-flow {
   display: flex;
-  flex: 1 1 auto;
-  /* height 与 min-height 必须同时给：ReFlowGraph 的壳是 `height: 100%`，而百分比只在
-     父级有**确定**高度时才解析。本组件原先只有 min-height（父 height 为 auto），
-     壳回退成 auto → 只剩工具条高度 → .flow-main / .flow-canvas-wrap 塌成 0 →
-     X6 画布没有布局盒，节点全部不可见（状态栏却照常显示「N 节点 / M 连线」）。
-     宿主是弹层时必现：弹层给的是 flex:1 的自动高度，撑不开这条百分比链。 */
+  flex: 1 1 0;
+  /* 宿主已给出确定高度，画布占工具栏以外的空间；短窗口不再被固定下限撑破。 */
   height: 100%;
-  min-height: 520px;
+  min-height: 0;
 }
 
 .collect-flow > * {

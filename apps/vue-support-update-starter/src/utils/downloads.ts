@@ -8,7 +8,7 @@
  * 状态是模块级单例（reactive），不随页面组件挂载卸载销毁；轮询在终态自动停止。
  */
 import { reactive } from "vue";
-import { createJob, getJob, type Job } from "@/api/update";
+import { createJob, getJob, getJobs, type Job } from "@/api/update";
 
 /** 一个正在跟踪的下载任务 */
 export interface TrackedDownload {
@@ -21,6 +21,8 @@ export interface TrackedDownload {
   message?: string;
   /** 下载完成后是否静默安装 */
   install?: boolean;
+  /** 包源标识（重新打开页面按任务 params 还原状态时用） */
+  source?: string;
 }
 
 export const downloads = reactive({
@@ -56,6 +58,14 @@ export function downloadLabel(key: string): string {
   return t.install ? "下载 / 安装中" : "下载中";
 }
 
+/** 按多个状态键取任务（同一次会话用行级键，重载后按软件名键恢复） */
+export function downloadFor(...keys: Array<string | null | undefined>): TrackedDownload | undefined {
+  for (const k of keys) {
+    if (k && downloads.active[k]) return downloads.active[k];
+  }
+  return undefined;
+}
+
 /** 轮询单任务，直到终态（失败的取任务详情异常忽略，下一拍重试） */
 function poll(jobId: string, key: string) {
   const tick = async () => {
@@ -84,6 +94,8 @@ export interface StartDownloadOptions {
   install?: boolean;
   /** 跨页状态键：默认=软件名；已安装页用「行唯一键」，避免同类型多行互相覆盖 loading */
   key?: string;
+  /** 包源标识（npm / maven / winget …）：决定后端走哪个 SPI 源下载与安装 */
+  source?: string;
 }
 
 /**
@@ -103,6 +115,7 @@ export async function startDownloadJob(
     name,
     version: version || undefined,
     install: opts.install,
+    source: opts.source,
   });
   downloads.active[key] = {
     jobId: j.id,
@@ -110,6 +123,7 @@ export async function startDownloadJob(
     version: version || null,
     state: j.state,
     install: !!opts.install,
+    source: opts.source,
   };
   if (timers[key]) window.clearTimeout(timers[key]);
   poll(j.id, key);

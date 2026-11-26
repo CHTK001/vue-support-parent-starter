@@ -13,9 +13,14 @@
  * @since 4.0.0.42
  */
 import { computed, ref } from "vue";
-import HostRecordWorkspace from '../HostRecordWorkspace.vue';
-import type { HostRecord } from '../HostRecordWorkspace.types';
-import { leadTileOf, numOf, portOpen, stateTone } from "../../utils/hostProfileUi";
+import HostRecordWorkspace from "../HostRecordWorkspace.vue";
+import type { HostRecord } from "../HostRecordWorkspace.types";
+import {
+  leadTileOf,
+  numOf,
+  portOpen,
+  stateTone,
+} from "../../utils/hostProfileUi";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
 import type { StripItem } from "./types";
@@ -88,7 +93,13 @@ function isExposed(local: unknown): boolean {
   const s = String(local ?? "").trim();
   if (!s) return false;
   if (s === "*" || s === "0.0.0.0" || s === "::" || s === "[::]") return true;
-  if (s.startsWith("127.") || s === "::1" || s === "[::1]" || s.startsWith("localhost")) return false;
+  if (
+    s.startsWith("127.") ||
+    s === "::1" ||
+    s === "[::1]" ||
+    s.startsWith("localhost")
+  )
+    return false;
   return true;
 }
 
@@ -103,10 +114,15 @@ function localAddrOf(raw: Record<string, any>): string {
 }
 
 /** 远端地址 / 端口：未连接时后端给 0.0.0.0:0 或空串 */
-function remoteOf(raw: Record<string, any>): { addr: string; port: number; text: string } {
+function remoteOf(raw: Record<string, any>): {
+  addr: string;
+  port: number;
+  text: string;
+} {
   const addr = String(raw.remoteAddr ?? "").trim();
   const port = numOf(raw.remotePort);
-  if (port > 0 || !WILDCARD.has(addr)) return { addr, port, text: `${addr || "*"}:${port}` };
+  if (port > 0 || !WILDCARD.has(addr))
+    return { addr, port, text: `${addr || "*"}:${port}` };
   // 只有 remote 展示文本、没有拆分字段时，从 addr:port 里还原
   const text = String(raw.remote ?? "").trim();
   if (text) {
@@ -118,27 +134,34 @@ function remoteOf(raw: Record<string, any>): { addr: string; port: number; text:
   return { addr: "", port: 0, text: "" };
 }
 
-const view = computed<PortView[]>(() => props.rows.map(raw => {
-  const remote = remoteOf(raw);
-  const proto = String(raw.protocol ?? raw.type ?? "OTHER").trim().toUpperCase() || "OTHER";
-  const localAddr = localAddrOf(raw);
-  return {
-    raw,
-    proto,
-    port: numOf(raw.port ?? raw.localPort),
-    localAddr,
-    remoteAddr: remote.addr,
-    remotePort: remote.port,
-    remoteText: remote.text,
-    open: portOpen(raw.state),
-    tone: stateTone(raw.state),
-    exposed: isExposed(localAddr),
-    process: String(raw.process ?? "").trim(),
-    pid: numOf(raw.pid),
-    // 端口行只有 process 字段，图标要按进程名取，不能直接把整行交给 leadTileOf（它读 name）
-    tile: leadTileOf("processes", { name: String(raw.process ?? raw.name ?? "").trim() }),
-  };
-}));
+const view = computed<PortView[]>(() =>
+  props.rows.map((raw) => {
+    const remote = remoteOf(raw);
+    const proto =
+      String(raw.protocol ?? raw.type ?? "OTHER")
+        .trim()
+        .toUpperCase() || "OTHER";
+    const localAddr = localAddrOf(raw);
+    return {
+      raw,
+      proto,
+      port: numOf(raw.port ?? raw.localPort),
+      localAddr,
+      remoteAddr: remote.addr,
+      remotePort: remote.port,
+      remoteText: remote.text,
+      open: portOpen(raw.state),
+      tone: stateTone(raw.state),
+      exposed: isExposed(localAddr),
+      process: String(raw.process ?? "").trim(),
+      pid: numOf(raw.pid),
+      // 端口行只有 process 字段，图标要按进程名取，不能直接把整行交给 leadTileOf（它读 name）
+      tile: leadTileOf("processes", {
+        name: String(raw.process ?? raw.name ?? "").trim(),
+      }),
+    };
+  }),
+);
 
 /** 协议的固定顺序：TCP 在前、UDP 在后，未知协议沉底 */
 const PROTO_ORDER = ["TCP", "TCP4", "TCP6", "UDP", "UDP4", "UDP6"];
@@ -174,9 +197,9 @@ const groups = computed<Array<{ name: string; list: PortView[] }>>(() => {
 const strip = computed<StripItem[]>(() => {
   const rows = view.value;
   const total = props.paged ? props.total : rows.length;
-  const tcp = rows.filter(p => p.proto.startsWith("TCP")).length;
-  const udp = rows.filter(p => p.proto.startsWith("UDP")).length;
-  const exposed = rows.filter(p => p.exposed).length;
+  const tcp = rows.filter((p) => p.proto.startsWith("TCP")).length;
+  const udp = rows.filter((p) => p.proto.startsWith("UDP")).length;
+  const exposed = rows.filter((p) => p.exposed).length;
   return [
     { label: "监听总数", value: `${total} 个` },
     { label: "本页 TCP", value: `${tcp} 个` },
@@ -196,7 +219,16 @@ const viewMode = ref<"card" | "list" | "detail">("detail");
 /* ==================== 列表视图排序 ==================== */
 
 /** 可排序列；操作列没有可比较的值，不参与排序 */
-type SortKey = "protocol" | "port" | "local" | "remote" | "remotePort" | "state" | "process" | "pid" | "scope";
+type SortKey =
+  | "protocol"
+  | "port"
+  | "local"
+  | "remote"
+  | "remotePort"
+  | "state"
+  | "process"
+  | "pid"
+  | "scope";
 
 const sortKey = ref<SortKey | "">("");
 const sortDir = ref<"asc" | "desc">("asc");
@@ -241,7 +273,10 @@ function isBlank(key: SortKey, p: PortView): boolean {
 function compareBy(key: SortKey, a: PortView, b: PortView): number {
   switch (key) {
     case "protocol":
-      return protoRank(a.proto) - protoRank(b.proto) || a.proto.localeCompare(b.proto);
+      return (
+        protoRank(a.proto) - protoRank(b.proto) ||
+        a.proto.localeCompare(b.proto)
+      );
     case "port":
       return a.port - b.port;
     case "local":
@@ -254,7 +289,10 @@ function compareBy(key: SortKey, a: PortView, b: PortView): number {
       // 监听态在前：一眼先看到「开着什么」，再是已建立的连接
       const oa = a.open === null ? 2 : a.open ? 0 : 1;
       const ob = b.open === null ? 2 : b.open ? 0 : 1;
-      return oa - ob || String(a.raw.state ?? "").localeCompare(String(b.raw.state ?? ""));
+      return (
+        oa - ob ||
+        String(a.raw.state ?? "").localeCompare(String(b.raw.state ?? ""))
+      );
     }
     case "process":
       return a.process.localeCompare(b.process);
@@ -272,7 +310,9 @@ const listView = computed<PortView[]>(() => {
   const items = [...view.value];
   const key = sortKey.value;
   if (!key) {
-    items.sort((a, b) => protoRank(a.proto) - protoRank(b.proto) || a.port - b.port);
+    items.sort(
+      (a, b) => protoRank(a.proto) - protoRank(b.proto) || a.port - b.port,
+    );
     return items;
   }
   const dir = sortDir.value === "asc" ? 1 : -1;
@@ -284,9 +324,32 @@ const listView = computed<PortView[]>(() => {
   });
   return items;
 });
-const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key: `${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}-${i}`, title: `${p.proto} / ${p.port}`, subtitle: `${p.process || '无归属进程'}${p.pid > 0 ? ` · PID ${p.pid}` : ''}`, icon: 'Connection', status: p.raw.state || '状态未采集', tone: p.exposed ? 'warn' : 'brand', raw: p.raw,
-  fields: [{ label: '协议', value: p.proto }, { label: '本地端口', value: p.port, mono: true }, { label: '本地地址', value: p.raw.local || p.localAddr, mono: true }, { label: '远程地址', value: p.remoteAddr || p.remoteText || '无远程连接', mono: true }, { label: '远程端口', value: p.remoteText ? p.remotePort : '无远程连接' }, { label: '进程', value: p.process }, { label: 'PID', value: p.pid > 0 ? p.pid : '无归属进程' }, { label: '监听范围', value: p.exposed ? '对外' : '仅本机' }], note: '结束操作针对占用端口的进程，会影响该进程提供的全部服务。',
-})));
+const records = computed<HostRecord[]>(() =>
+  listView.value.map((p, i) => ({
+    key: `${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}-${i}`,
+    title: `${p.proto} / ${p.port}`,
+    subtitle: `${p.process || "无归属进程"}${p.pid > 0 ? ` · PID ${p.pid}` : ""}`,
+    icon: "Connection",
+    status: p.raw.state || "状态未采集",
+    tone: p.exposed ? "warn" : "brand",
+    raw: p.raw,
+    fields: [
+      { label: "协议", value: p.proto },
+      { label: "本地端口", value: p.port, mono: true },
+      { label: "本地地址", value: p.raw.local || p.localAddr, mono: true },
+      {
+        label: "远程地址",
+        value: p.remoteAddr || p.remoteText || "无远程连接",
+        mono: true,
+      },
+      { label: "远程端口", value: p.remoteText ? p.remotePort : "无远程连接" },
+      { label: "进程", value: p.process },
+      { label: "PID", value: p.pid > 0 ? p.pid : "无归属进程" },
+      { label: "监听范围", value: p.exposed ? "对外" : "仅本机" },
+    ],
+    note: "结束操作针对占用端口的进程，会影响该进程提供的全部服务。",
+  })),
+);
 </script>
 
 <template>
@@ -312,7 +375,14 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
   >
     <template #tools>
       <div class="port-view-toggle">
-        <ReButton layout="square" icon="Tickets" tip="端口详情" :class="{ on: viewMode === 'detail' }" @click="viewMode = 'detail'" />
+        <ReButton
+          class="port-view-btn"
+          layout="square"
+          icon="Tickets"
+          tip="端口详情"
+          :class="{ on: viewMode === 'detail' }"
+          @click="viewMode = 'detail'"
+        />
         <ReButton
           class="port-view-btn"
           layout="square"
@@ -336,11 +406,48 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
       </div>
     </template>
 
-    <HostRecordWorkspace v-if="viewMode === 'detail'" :records="records" label="端口与连接"><template #list-tools><select class="port-sort" aria-label="端口排序" :value="sortKey || 'port'" @change="toggleSort(($event.target as HTMLSelectElement).value as SortKey)"><option value="port">端口</option><option value="protocol">协议</option><option value="process">进程</option><option value="pid">PID</option><option value="scope">监听范围</option></select></template><template #actions="{ row }"><button type="button" class="pf-btn is-bad" :disabled="numOf(row.pid) <= 0 || busyKey === `netproc-${row.pid}-${row.port}`" @click="emit('close', row)"><ReIcon name="SwitchButton" :size="14" />结束占用进程</button></template></HostRecordWorkspace>
+    <HostRecordWorkspace
+      v-if="viewMode === 'detail'"
+      :records="records"
+      label="端口与连接"
+      ><template #list-tools
+        ><el-select
+          class="port-sort"
+          aria-label="端口排序"
+          :value="sortKey || 'port'"
+          @change="
+            toggleSort(($event.target as HTMLSelectElement).value as SortKey)
+          "
+        >
+          <el-option value="port">端口</el-option>
+          <el-option value="protocol">协议</el-option>
+          <el-option value="process">进程</el-option>
+          <el-option value="pid">PID</el-option>
+          <el-option value="scope">监听范围</el-option>
+        </el-select></template
+      ><template #actions="{ row }"
+        ><button
+          type="button"
+          class="pf-btn is-bad"
+          :disabled="
+            numOf(row.pid) <= 0 || busyKey === `netproc-${row.pid}-${row.port}`
+          "
+          @click="emit('close', row)"
+        >
+          <ReIcon name="SwitchButton" :size="14" />结束占用进程
+        </button></template
+      ></HostRecordWorkspace
+    >
     <div v-else-if="viewMode === 'card'" class="port-groups">
       <section v-for="g in groups" :key="g.name" class="port-group">
         <header class="port-group-head">
-          <span :class="['pf-pill', g.name.startsWith('TCP') ? 't-brand' : 't-warn']">{{ g.name }}</span>
+          <span
+            :class="[
+              'pf-pill',
+              g.name.startsWith('TCP') ? 't-brand' : 't-warn',
+            ]"
+            >{{ g.name }}</span
+          >
           <span class="pf-dim port-group-count">{{ g.list.length }} 个</span>
         </header>
 
@@ -352,37 +459,59 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
           >
             <div class="port-chip-top">
               <b class="port-no pf-mono">{{ p.port }}</b>
-              <span v-if="p.open !== null" :class="['pf-pill', p.open ? 't-ok' : 't-bad']">
+              <span
+                v-if="p.open !== null"
+                :class="['pf-pill', p.open ? 't-ok' : 't-bad']"
+              >
                 {{ p.open ? "监听" : "关闭" }}
               </span>
               <span v-else class="pf-pill t-mute">未知</span>
             </div>
             <div class="port-proc" :title="p.process || '无归属进程'">
-              <span v-if="p.tile.brand" class="port-tile port-tile--brand" v-html="p.tile.brand"></span>
+              <span
+                v-if="p.tile.brand"
+                class="port-tile port-tile--brand"
+                v-html="p.tile.brand"
+              ></span>
               <span v-else class="port-tile" :style="{ background: p.tile.bg }">
-                <span v-if="p.tile.glyph" class="port-glyph" v-html="p.tile.glyph"></span>
+                <span
+                  v-if="p.tile.glyph"
+                  class="port-glyph"
+                  v-html="p.tile.glyph"
+                ></span>
                 <template v-else>{{ p.tile.letter }}</template>
               </span>
               <span class="pf-mono pf-ellipsis">{{ p.process || "—" }}</span>
             </div>
-            <div class="port-addr pf-mono pf-dim pf-ellipsis">{{ p.raw.local || p.localAddr || "—" }}</div>
+            <div class="port-addr pf-mono pf-dim pf-ellipsis">
+              {{ p.raw.local || p.localAddr || "—" }}
+            </div>
             <div
               v-if="p.remoteText"
               class="port-peer pf-mono pf-dim pf-ellipsis"
               :title="`远端 ${p.remoteText}`"
-            >→ {{ p.remoteText }}</div>
+            >
+              → {{ p.remoteText }}
+            </div>
             <div class="port-foot">
               <span :class="['pf-pill', p.exposed ? 't-warn' : 't-mute']">
                 {{ p.exposed ? "对外" : "仅本机" }}
               </span>
-              <span class="port-pid pf-mono pf-dim">PID {{ p.raw.pid ?? "—" }}</span>
+              <span class="port-pid pf-mono pf-dim"
+                >PID {{ p.raw.pid ?? "—" }}</span
+              >
               <ReButton
                 layout="square"
                 type="danger"
                 icon="Delete"
                 tip="结束"
-                :title="numOf(p.raw.pid) > 0 ? '' : '该端口无归属进程，无法结束'"
-                :disabled="numOf(p.raw.pid) <= 0 || busyKey === `netproc-${p.raw.pid}-${p.port}`"
+                :title="
+                  numOf(p.raw.pid) > 0 ? '' : '该端口无归属进程，无法结束'
+                "
+                :disabled="
+                  numOf(p.raw.pid) <= 0 ||
+                  busyKey === `netproc-${p.raw.pid}-${p.port}`
+                "
                 @click="emit('close', p.raw)"
               />
             </div>
@@ -395,15 +524,63 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
     <div v-else class="port-list">
       <div class="port-list-scroll">
         <div class="port-list-head">
-          <ProfileSortHead label="进程" :active="sortKey === 'process'" :dir="sortDir" @sort="toggleSort('process')" />
-          <ProfileSortHead label="协议" :active="sortKey === 'protocol'" :dir="sortDir" @sort="toggleSort('protocol')" />
-          <ProfileSortHead label="端口" :active="sortKey === 'port'" :dir="sortDir" align="right" @sort="toggleSort('port')" />
-          <ProfileSortHead label="地址" :active="sortKey === 'local'" :dir="sortDir" @sort="toggleSort('local')" />
-          <ProfileSortHead label="远程地址" :active="sortKey === 'remote'" :dir="sortDir" @sort="toggleSort('remote')" />
-          <ProfileSortHead label="远程端口" :active="sortKey === 'remotePort'" :dir="sortDir" align="right" @sort="toggleSort('remotePort')" />
-          <ProfileSortHead label="状态" :active="sortKey === 'state'" :dir="sortDir" @sort="toggleSort('state')" />
-          <ProfileSortHead label="PID" :active="sortKey === 'pid'" :dir="sortDir" align="right" @sort="toggleSort('pid')" />
-          <ProfileSortHead label="范围" :active="sortKey === 'scope'" :dir="sortDir" @sort="toggleSort('scope')" />
+          <ProfileSortHead
+            label="进程"
+            :active="sortKey === 'process'"
+            :dir="sortDir"
+            @sort="toggleSort('process')"
+          />
+          <ProfileSortHead
+            label="协议"
+            :active="sortKey === 'protocol'"
+            :dir="sortDir"
+            @sort="toggleSort('protocol')"
+          />
+          <ProfileSortHead
+            label="端口"
+            :active="sortKey === 'port'"
+            :dir="sortDir"
+            align="right"
+            @sort="toggleSort('port')"
+          />
+          <ProfileSortHead
+            label="地址"
+            :active="sortKey === 'local'"
+            :dir="sortDir"
+            @sort="toggleSort('local')"
+          />
+          <ProfileSortHead
+            label="远程地址"
+            :active="sortKey === 'remote'"
+            :dir="sortDir"
+            @sort="toggleSort('remote')"
+          />
+          <ProfileSortHead
+            label="远程端口"
+            :active="sortKey === 'remotePort'"
+            :dir="sortDir"
+            align="right"
+            @sort="toggleSort('remotePort')"
+          />
+          <ProfileSortHead
+            label="状态"
+            :active="sortKey === 'state'"
+            :dir="sortDir"
+            @sort="toggleSort('state')"
+          />
+          <ProfileSortHead
+            label="PID"
+            :active="sortKey === 'pid'"
+            :dir="sortDir"
+            align="right"
+            @sort="toggleSort('pid')"
+          />
+          <ProfileSortHead
+            label="范围"
+            :active="sortKey === 'scope'"
+            :dir="sortDir"
+            @sort="toggleSort('scope')"
+          />
           <span class="plh-action"></span>
         </div>
         <div
@@ -412,23 +589,58 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
           :class="['port-list-row', p.open === false ? 'is-closed' : '']"
         >
           <span class="plh-proc" :title="p.process || '无归属进程'">
-            <span v-if="p.tile.brand" class="port-tile port-tile--brand" v-html="p.tile.brand"></span>
+            <span
+              v-if="p.tile.brand"
+              class="port-tile port-tile--brand"
+              v-html="p.tile.brand"
+            ></span>
             <span v-else class="port-tile" :style="{ background: p.tile.bg }">
-              <span v-if="p.tile.glyph" class="port-glyph" v-html="p.tile.glyph"></span>
+              <span
+                v-if="p.tile.glyph"
+                class="port-glyph"
+                v-html="p.tile.glyph"
+              ></span>
               <template v-else>{{ p.tile.letter }}</template>
             </span>
             <span class="pf-mono pf-ellipsis">{{ p.process || "—" }}</span>
           </span>
-          <span class="plh-proto"><span :class="['pf-pill', p.proto.startsWith('TCP') ? 't-brand' : 't-warn']">{{ p.proto }}</span></span>
+          <span class="plh-proto"
+            ><span
+              :class="[
+                'pf-pill',
+                p.proto.startsWith('TCP') ? 't-brand' : 't-warn',
+              ]"
+              >{{ p.proto }}</span
+            ></span
+          >
           <b class="plh-port pf-mono">{{ p.port }}</b>
-          <span class="plh-addr pf-mono pf-dim pf-ellipsis" :title="p.raw.local || p.localAddr">{{ p.raw.local || p.localAddr || "—" }}</span>
-          <span v-if="p.remoteText" class="plh-remote pf-mono pf-ellipsis" :title="p.remoteText">{{ p.remoteAddr || p.remoteText }}</span>
+          <span
+            class="plh-addr pf-mono pf-dim pf-ellipsis"
+            :title="p.raw.local || p.localAddr"
+            >{{ p.raw.local || p.localAddr || "—" }}</span
+          >
+          <span
+            v-if="p.remoteText"
+            class="plh-remote pf-mono pf-ellipsis"
+            :title="p.remoteText"
+            >{{ p.remoteAddr || p.remoteText }}</span
+          >
           <span v-else class="plh-remote pf-dim">—</span>
-          <span class="plh-rport pf-mono pf-dim">{{ p.remoteText ? p.remotePort : "—" }}</span>
-          <span v-if="p.open !== null" :class="['pf-pill', p.open ? 't-ok' : 't-bad']">{{ p.open ? "监听" : "关闭" }}</span>
+          <span class="plh-rport pf-mono pf-dim">{{
+            p.remoteText ? p.remotePort : "—"
+          }}</span>
+          <span
+            v-if="p.open !== null"
+            :class="['pf-pill', p.open ? 't-ok' : 't-bad']"
+            >{{ p.open ? "监听" : "关闭" }}</span
+          >
           <span v-else class="pf-pill t-mute">未知</span>
-          <span class="plh-pid pf-mono pf-dim">{{ p.pid > 0 ? p.pid : "—" }}</span>
-          <span :class="['pf-pill', p.exposed ? 't-warn' : 't-mute']">{{ p.exposed ? "对外" : "仅本机" }}</span>
+          <span class="plh-pid pf-mono pf-dim">{{
+            p.pid > 0 ? p.pid : "—"
+          }}</span>
+          <span :class="['pf-pill', p.exposed ? 't-warn' : 't-mute']">{{
+            p.exposed ? "对外" : "仅本机"
+          }}</span>
           <ReButton
             layout="square"
             type="danger"
@@ -475,7 +687,9 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
   border: 1px solid var(--el-border-color-extra-light, #eef0f6);
   border-radius: 8px;
   background: var(--el-bg-color, #fff);
-  transition: border-color 0.16s, background 0.16s;
+  transition:
+    border-color 0.16s,
+    background 0.16s;
 }
 .port-chip:hover {
   border-color: var(--el-color-primary-light-7, #ece9ff);
@@ -574,7 +788,11 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
     color: var(--el-text-color-secondary, #5c6270);
     box-shadow: none;
     cursor: pointer;
-    transition: background 0.16s, color 0.16s, border-color 0.16s, box-shadow 0.16s;
+    transition:
+      background 0.16s,
+      color 0.16s,
+      border-color 0.16s,
+      box-shadow 0.16s;
   }
 
   /* 未选中：hover 只给一层浅底，不出现「白底 + 投影」，避免和真正选中的那个混淆 */
@@ -613,7 +831,10 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
 }
 .port-list-head {
   display: grid;
-  grid-template-columns: minmax(126px, 1.05fr) 58px 56px minmax(92px, 1fr) minmax(104px, 1fr) 64px 56px 54px 52px 36px;
+  grid-template-columns: minmax(126px, 1.05fr) 58px 56px minmax(
+      92px,
+      1fr
+    ) minmax(104px, 1fr) 64px 56px 54px 52px 36px;
   gap: 8px;
   align-items: center;
   min-width: 760px;
@@ -625,7 +846,10 @@ const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key
 }
 .port-list-row {
   display: grid;
-  grid-template-columns: minmax(126px, 1.05fr) 58px 56px minmax(92px, 1fr) minmax(104px, 1fr) 64px 56px 54px 52px 36px;
+  grid-template-columns: minmax(126px, 1.05fr) 58px 56px minmax(
+      92px,
+      1fr
+    ) minmax(104px, 1fr) 64px 56px 54px 52px 36px;
   gap: 8px;
   align-items: center;
   min-width: 760px;

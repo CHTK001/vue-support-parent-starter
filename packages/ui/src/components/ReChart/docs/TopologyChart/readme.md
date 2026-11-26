@@ -66,14 +66,14 @@ const topology: ReChartTopologyData = {
 | `topology-edge` | `{ wire, edge, source, target }` | SVG 连线（path）；wire 包含 d、mx、my 坐标 |
 | `topology-edge-label` | `{ wire, edge }` | SVG text 内部文案 / tspan；需提供 edge.label |
 | `topology-courier` | `{ source, target, edge }` | SVG 搬运形象，原点在身体中心，面朝 +X；翻转、往返由组件管理 |
-| `topology-packet` | `{ direction, color, source, target, edge }` | SVG 数据包，建议画在 x=15,y=0；direction 为 outbound / return |
+| `topology-packet` | `{ direction, color, source, target, edge }` | SVG 数据包，默认在 x=27,y=-4 对齐嘴部；direction 为 outbound / return |
 
 SVG 插槽必须返回 SVG 图元；HTML 插槽用于节点与头尾。节点插槽改变大小后连线由 ResizeObserver 重新实测。
 
 只有 `edge.active=true` 的线路显示松鼠；仅节点 status=active 不会自动开启线路动画。
 周期：0–40% 搬来源色到目标，40–50% 停靠吐出，50–90% 搬目标色返回，90–100% 吐出再出发。
 这只是活动线路的装饰演示，不表示真实请求完成或后端响应事件。
-默认松鼠有四条独立腿，对角错相跑动，身体轻微起伏，尾巴连同纹理一起摆动。
+默认松鼠按棕松鼠参考图重绘，使用 8 帧独立 SVG 姿态奔跑，停靠切换叼取和吐出动作。源码和 12 个独立动作 SVG 见 [动作资源](../../topology/squirrel/readme.md)，预览见 template `/template/squirrel`。
 展开收起按钮自带 `aria-expanded`，当前不对外抛展开事件。
 窄屏在组件内部横向滚动，SVG 与节点处于同一坐标系。
 系统减少动态效果时隐藏搬运并停用流线；离屏、页签隐藏时暂停。组件不请求供应商 API、不自行选择活动线路。

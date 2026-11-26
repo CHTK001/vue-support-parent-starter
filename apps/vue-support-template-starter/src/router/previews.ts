@@ -3,6 +3,11 @@ import type { RouteConfigsTable } from '@repo/core'
 
 export const componentPreviewRoutes: RouteConfigsTable[] = [
   {
+    path: '/template/squirrel', name: 'TemplateSquirrelMotion',
+    component: () => import('../views/SquirrelMotion.vue'),
+    meta: { title: '松鼠 SVG 动作', icon: 'VideoPlay', showLink: true, rank: 1 },
+  },
+  {
     path: '/template/style', name: 'TemplateComponentStyle',
     component: () => import('../views/ComponentStyle.vue'),
     meta: { title: '组件统一样式', icon: 'MagicStick', showLink: true, rank: 9 },

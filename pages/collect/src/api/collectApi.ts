@@ -3,7 +3,7 @@
  *
  * 后端契约要点集中在 ./http.ts 的注释里；本文件只描述各接口的路径与出参类型。
  */
-import { del, get, post, put } from "./http";
+import { ConsoleError, del, get, post, put } from "./http";
 import type {
   CollectCategory,
   CollectCategoryNode,
@@ -38,9 +38,21 @@ import type {
   CollectSettingItem,
   CollectShapeMeta,
   CollectVariable,
+  CollectWorkbenchRow,
+  CollectWorkbenchQuery,
 } from "../types/collect";
 
 const API = "/v2/collect";
+
+/** 工作台分页：筛选与最近运行摘要均由后端提供。 */
+export async function pageWorkbench(query: CollectWorkbenchQuery): Promise<CollectPage<CollectWorkbenchRow>> {
+  return toPage<CollectWorkbenchRow>(await get<unknown>(`${API}/flow/workbench`, { ...query }));
+}
+
+/** 仅用来识别旧部署缺失的端点，不将鉴权、断网或服务异常吞成旧版本。 */
+export function workbenchUnavailable(error: unknown): boolean {
+  return error instanceof ConsoleError && error.httpStatus === 404;
+}
 
 /** 解包分页对象为统一形状（空分页时后端 data 为 null） */
 function toPage<T>(value: unknown): CollectPage<T> {

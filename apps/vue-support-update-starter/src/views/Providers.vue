@@ -15,8 +15,8 @@
         <span class="up-stat-label">用户</span>
       </div>
       <div class="up-stat is-run">
-        <span class="up-stat-value">{{ githubCount }}</span>
-        <span class="up-stat-label">含 GitHub 仓库</span>
+        <span class="up-stat-value">{{ sourceCount }}</span>
+        <span class="up-stat-label">包源（SPI）</span>
       </div>
     </div>
 
@@ -29,6 +29,7 @@
       @reset="applySearch"
     >
       <template #title-extra>
+        <el-button @click="sourcesVisible = true">包源能力（SPI）</el-button>
         <el-select
           v-model="templatePick"
           class="up-tpl-pick"
@@ -72,6 +73,14 @@
               {{ asProvider(row).builtin ? '内置' : '用户' }}
             </el-tag>
           </template>
+          <template #col-tags="{ row }">
+            <el-tag class="up-src-tag" :type="asProvider(row).vendor === 'third-party' ? 'warning' : 'success'" effect="plain" size="small">
+              {{ asProvider(row).vendor === "third-party" ? "三方" : "官方" }}
+            </el-tag>
+            <el-tag class="up-src-tag" type="info" effect="plain" size="small">
+              {{ asProvider(row).region === "cn" ? "国内" : "国外" }}
+            </el-tag>
+          </template>
           <template #col-ops="{ row }">
             <div class="up-ops">
               <ReButton
@@ -93,6 +102,35 @@
         </ReTable>
       </div>
     </el-card>
+
+    <!-- 包源能力：内置包源 SPI（检索 / 版本 / 下载 / 安装由同一实现承担） -->
+    <el-dialog v-model="sourcesVisible" title="检索源能力（包管理器 SPI）" width="880px" top="8vh">
+      <div class="up-sub">
+        检索、版本、下载、安装由同一个包源实现承担；命中结果的「提供商」列即这里的能力名，下载时按该源落盘到配置的软件目录。
+      </div>
+      <ReTable
+        :data="sourceRows"
+        :columns="sourceColumns"
+        :loading="sourcesLoading"
+        :settings="{ border: true }"
+        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
+        empty-text="未取到包源清单（/api/sources）"
+        :layout-table="{ fill: false, minHeight: 0 }"
+        table-id="update-sources"
+      >
+        <template #col-tags="{ row }">
+          <el-tag class="up-src-tag" :type="asSource(row).vendor === 'third-party' ? 'warning' : 'success'" effect="plain" size="small">
+            {{ asSource(row).vendor === "third-party" ? "三方" : "官方" }}
+          </el-tag>
+          <el-tag class="up-src-tag" type="info" effect="plain" size="small">
+            {{ asSource(row).region === "cn" ? "国内" : "国外" }}
+          </el-tag>
+        </template>
+      </ReTable>
+      <template #footer>
+        <el-button @click="sourcesVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 新增 / 编辑抽屉：表单移入抽屉，保存带 loading -->
     <el-drawer v-model="drawerVisible" :title="drawerTitle" size="560px" :close-on-click-modal="false">
@@ -118,6 +156,29 @@
           </el-form-item>
           <el-form-item label="包格式 format">
             <el-input v-model="form.format" placeholder="exe / msi / zip" clearable />
+          </el-form-item>
+          <el-form-item label="平台 platform">
+            <el-select v-model="form.platform" placeholder="按平台检索 / 安装">
+              <el-option v-for="p in platformOptions" :key="p.value" :label="p.label" :value="p.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="分类 category">
+            <el-select v-model="form.category">
+              <el-option label="软件" value="software" />
+              <el-option label="动态库" value="library" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="厂商 vendor">
+            <el-select v-model="form.vendor">
+              <el-option label="官方" value="official" />
+              <el-option label="三方" value="third-party" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="区域 region">
+            <el-select v-model="form.region">
+              <el-option label="国内" value="cn" />
+              <el-option label="国外" value="intl" />
+            </el-select>
           </el-form-item>
           <el-form-item label="备注 note">
             <el-input v-model="form.note" clearable />
@@ -151,9 +212,11 @@ import {
   getProviders,
   saveProvider as saveProviderApi,
   deleteProvider,
+  getSources,
   PROVIDER_TEMPLATES,
   type ProviderConfig,
   type ProviderTemplate,
+  type SourceInfo,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import ReTable from "@repo/ui/re-table";
@@ -171,7 +234,79 @@ const msgCls = ref("");
 
 const builtinCount = computed(() => providers.value.filter((p) => !!p.builtin).length);
 const userCount = computed(() => providers.value.filter((p) => !p.builtin).length);
-const githubCount = computed(() => providers.value.filter((p) => !!p.githubRepo).length);
+
+// ---------- 包源清单（SPI）与平台下拉 ----------
+
+const sources = ref<SourceInfo[]>([]);
+const sourcesVisible = ref(false);
+const sourcesLoading = ref(false);
+
+/** 包源 SPI 能力数（/api/sources：检索 / 版本 / 下载 / 安装同一实现） */
+const sourceCount = computed(() => sources.value.length);
+
+const PLATFORM_LABEL: Record<string, string> = {
+  windows: "Windows",
+  node: "Node.js",
+  java: "Java",
+  python: "Python",
+  dotnet: ".NET",
+  linux: "Linux",
+  macos: "macOS",
+  android: "Android",
+};
+
+function platformText(p?: string): string {
+  if (!p) return "-";
+  return PLATFORM_LABEL[p] || p;
+}
+
+/** 平台下拉：包源声明的平台 + 已配置提供商用到的平台 */
+const platformOptions = computed(() => {
+  const set = new Set<string>(["windows"]);
+  for (const s of sources.value) {
+    if (s.platform) set.add(s.platform);
+  }
+  for (const p of providers.value) {
+    if (p.platform) set.add(p.platform);
+  }
+  return [...set].map((p) => ({ label: platformText(p), value: p }));
+});
+
+async function loadSources() {
+  sourcesLoading.value = true;
+  try {
+    sources.value = (await getSources()) || [];
+  } catch (e) {
+    pMsg.value = "包源清单加载失败: " + errMsg(e);
+    msgCls.value = "err";
+  } finally {
+    sourcesLoading.value = false;
+  }
+}
+
+const sourceRows = computed(() => sources.value as unknown as Record<string, unknown>[]);
+
+const sourceColumns = computed<ReTableColumn[]>(() => [
+  { prop: "label", label: "包源", minWidth: 200, showOverflowTooltip: true },
+  { prop: "id", label: "标识", width: 130, showOverflowTooltip: true },
+  {
+    prop: "platform",
+    label: "平台",
+    width: 110,
+    formatter: (row) => platformText(asSource(row).platform),
+  },
+  {
+    prop: "category",
+    label: "分类",
+    width: 96,
+    formatter: (row) => (asSource(row).category === "library" ? "动态库" : "软件"),
+  },
+  { prop: "tags", label: "标签", width: 150 },
+]);
+
+function asSource(row: unknown): SourceInfo {
+  return row as SourceInfo;
+}
 
 // ---------- 模板目录（按 group 分组，保持模板声明顺序） ----------
 
@@ -215,9 +350,16 @@ function applyTemplate(t: ProviderTemplate) {
 
 // ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
 
-const searchModel = ref<Record<string, unknown>>({ keyword: "", source: "" });
+const searchModel = ref<Record<string, unknown>>({
+  keyword: "",
+  source: "",
+  platform: "",
+  category: "",
+  vendor: "",
+  region: "",
+});
 
-const searchFilters = [
+const searchFilters = computed(() => [
   { key: "keyword", label: "关键词", type: "input" as const, placeholder: "名称 / 别名" },
   {
     key: "source",
@@ -229,7 +371,44 @@ const searchFilters = [
       { label: "用户", value: "user" },
     ],
   },
-];
+  {
+    key: "platform",
+    label: "平台",
+    type: "select" as const,
+    placeholder: "全部平台",
+    options: platformOptions.value,
+  },
+  {
+    key: "category",
+    label: "分类",
+    type: "select" as const,
+    placeholder: "全部分类",
+    options: [
+      { label: "软件", value: "software" },
+      { label: "动态库", value: "library" },
+    ],
+  },
+  {
+    key: "vendor",
+    label: "厂商",
+    type: "select" as const,
+    placeholder: "不限",
+    options: [
+      { label: "官方", value: "official" },
+      { label: "三方", value: "third-party" },
+    ],
+  },
+  {
+    key: "region",
+    label: "区域",
+    type: "select" as const,
+    placeholder: "不限",
+    options: [
+      { label: "国内", value: "cn" },
+      { label: "国外", value: "intl" },
+    ],
+  },
+]);
 
 /** 点搜索 / 重置时的回调（过滤本身由 computed 随 modelValue 实时生效） */
 function applySearch() {
@@ -239,9 +418,17 @@ function applySearch() {
 const filteredProviders = computed(() => {
   const q = String(searchModel.value.keyword || "").trim().toLowerCase();
   const src = String(searchModel.value.source || "");
+  const platform = String(searchModel.value.platform || "");
+  const category = String(searchModel.value.category || "");
+  const vendor = String(searchModel.value.vendor || "");
+  const region = String(searchModel.value.region || "");
   return providers.value.filter((p) => {
     if (src === "builtin" && !p.builtin) return false;
     if (src === "user" && p.builtin) return false;
+    if (platform && (p.platform || "windows") !== platform) return false;
+    if (category && (p.category || "software") !== category) return false;
+    if (vendor && (p.vendor || "official") !== vendor) return false;
+    if (region && (p.region || "intl") !== region) return false;
     if (!q) return true;
     const hay = [p.name, ...(p.aliases || [])].join(" ").toLowerCase();
     return hay.includes(q);
@@ -253,7 +440,7 @@ const filteredProviders = computed(() => {
 const providerRows = computed(() => filteredProviders.value as unknown as Record<string, unknown>[]);
 
 const providerColumns = computed<ReTableColumn[]>(() => [
-  { prop: "name", label: "名称", minWidth: 160, showOverflowTooltip: true },
+  { prop: "name", label: "名称", minWidth: 180, showOverflowTooltip: true },
   {
     prop: "aliases",
     label: "别名",
@@ -262,26 +449,18 @@ const providerColumns = computed<ReTableColumn[]>(() => [
     formatter: (row) => (asProvider(row).aliases || []).join(", ") || "-",
   },
   {
-    prop: "officialSite",
-    label: "官网",
-    minWidth: 180,
-    showOverflowTooltip: true,
-    formatter: (row) => asProvider(row).officialSite || "-",
+    prop: "platform",
+    label: "平台",
+    width: 110,
+    formatter: (row) => platformText(asProvider(row).platform),
   },
   {
-    prop: "releasePage",
-    label: "发布页",
-    minWidth: 180,
-    showOverflowTooltip: true,
-    formatter: (row) => asProvider(row).releasePage || "-",
+    prop: "category",
+    label: "分类",
+    width: 96,
+    formatter: (row) => (asProvider(row).category === "library" ? "动态库" : "软件"),
   },
-  {
-    prop: "githubRepo",
-    label: "GitHub",
-    minWidth: 150,
-    showOverflowTooltip: true,
-    formatter: (row) => asProvider(row).githubRepo || "-",
-  },
+  { prop: "tags", label: "标签", width: 150 },
   {
     prop: "format",
     label: "格式",
@@ -312,6 +491,10 @@ const form = reactive({
   githubRepo: "",
   downloadUrl: "",
   format: "",
+  platform: "windows",
+  category: "software",
+  vendor: "official",
+  region: "intl",
   note: "",
 });
 
@@ -324,6 +507,10 @@ function resetForm() {
   form.githubRepo = "";
   form.downloadUrl = "";
   form.format = "";
+  form.platform = "windows";
+  form.category = "software";
+  form.vendor = "official";
+  form.region = "intl";
   form.note = "";
   pMsg.value = "";
   msgCls.value = "";
@@ -344,6 +531,10 @@ function openEdit(p: ProviderConfig) {
   form.githubRepo = p.githubRepo || "";
   form.downloadUrl = p.downloadUrl || "";
   form.format = p.format || "";
+  form.platform = p.platform || "windows";
+  form.category = p.category || "software";
+  form.vendor = p.vendor || "official";
+  form.region = p.region || "intl";
   form.note = p.note || "";
   editingName.value = p.name;
   drawerVisible.value = true;
@@ -380,6 +571,10 @@ async function saveProvider() {
   put(form.githubRepo, "githubRepo");
   put(form.downloadUrl, "downloadUrl");
   put(form.format, "format");
+  body.platform = form.platform;
+  body.category = form.category;
+  body.vendor = form.vendor;
+  body.region = form.region;
   put(form.note, "note");
   const aliases = form.aliases.trim();
   if (aliases) body.aliases = aliases.split(",").map((s) => s.trim()).filter(Boolean);
@@ -425,5 +620,8 @@ async function delProvider(name: string) {
   }
 }
 
-onMounted(loadProviders);
+onMounted(() => {
+  void loadProviders();
+  void loadSources();
+});
 </script>

@@ -1,4 +1,4 @@
-# Vue 组件模板应用
+# Vue 组件文档站（Vite）
 
 所有通用前端组件的展示、参数文档、设计对比和回归示例统一维护在此项目。
 组件实现和安装契约仍由 `packages/ui` 提供，模板通过 `@repo/ui` 复用，避免复制实现。
@@ -7,7 +7,8 @@
 | --- | --- |
 | 全量组件分组 | `/template/overview` 及其分组入口 |
 | 组件统一样式（共享默认样式） | `/template/style` |
-| 组件参数与源码 | `/template/docs` |
+| 组件文档（默认首页、实时调参 / API / 代码 / 接入说明） | `/template/docs` |
+| 参考图松鼠 SVG 动作、逐帧下载与拓扑效果 | `/template/squirrel` |
 | 五套组件设计对比 | `/template/design` |
 | 全部图表与小鸟 / 熊猫骨架 | `/template/charts` |
 | ReTable 固定列与虚拟滚动验证 | `/template/table-alignment` |
@@ -16,16 +17,24 @@
 `components.html` 是轻量预览入口，使用相同页面与路由，可直接切换专项页；
 主应用和轻量入口共用源码，不另存截图或效果图文件。
 
-当前已运行的开发服务也可直接打开工作区内的轻量入口：
-<http://localhost:8848/@fs/D:/ch/project/vue-support-parent-starter/apps/vue-support-template-starter/components.html#/template/charts>。
-此地址直接加载本项目源码，页面顶部可切换设计、图表、固定列验证和参数示例。
+项目通过自己的 `vite.config.ts` 启动，不依赖其他应用的 `/@fs` 路径。标准启动方式（端口以工作区当前服务策略为准，默认配置为 8795）：
+
+```sh
+pnpm --dir apps/vue-support-template-starter dev
+```
+
+首页为 `/#/template/docs`，例如 `/#/template/docs?component=ReTable` 可直接定位表格并在刷新后保留。组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。
+
+文档目录以 `src/uiAll.ts` 为准，按需加载真实组件；API 从源码提取 Props、默认值、必填标记、注释、Events 与 Slots，在开发时随源文件变更刷新。已实现 TypeScript 宏、相对类型声明和少量 Options API 的解析，第三方继承或透传属性不伪装成已完整提取。`ReKit` 作为插件说明，带服务契约的业务组件展示接入要求。
+
+`src/views/docs/catalog.ts` 维护本地示例数据。参数直接绑定真实组件，代码由当前示例参数生成；重置示例、JSON 校验、加载失败、深链接、异步切换均有独立处理。Dialog / Drawer / FilePicker 提供打开入口，加载遮罩可限时展示。新增组件需在 `src/uiAll.ts` 登记，并补充合理的非零尺寸、必要数据与插槽。
 
 `/template/style` 展示 ReDialog（标准 / Modern / Koi）、ReDrawer（标准 / Koi）、
 ReTable、ReInput、ReSelect 和加载状态的共享默认样式，不加载设计对比页覆盖 CSS。
 进行中按钮保留旋转，提交底栏显示移动进度线，表格显示旋转与文案。
 全部使用 koi 令牌；减少动画偏好下保留静态状态提示。
 
-源码位置：`src/views/docs` 为原账号模块的参数示例站，`src/previews/re-components`
+源码位置：`src/views/docs` 为组件文档、预览与 API 元数据，`src/previews/re-components`
 为原 monitor 独立入口的设计对比与表格验证，`src/views/Charts.vue` 为图表和骨架示例。
 示例数据仅限此模板应用，不发业务写入请求。
 

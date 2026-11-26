@@ -34,8 +34,27 @@ export interface UpdateSettings {
   autoCheckIntervalMinutes?: number | null;
 }
 
+/**
+ * 分类 / 平台 / 厂商 / 区域标签。
+ *
+ * 后端在清单与检索结果上统一给出有效值（老数据缺字段时按
+ * software / windows / official / intl 归一），前端只做展示与筛选。
+ */
+export interface TagFields {
+  /** software（软件）/ library（动态库 / 依赖库） */
+  category?: string;
+  /** windows / node / java / python / dotnet … */
+  platform?: string;
+  /** official（官方）/ third-party（三方） */
+  vendor?: string;
+  /** cn（国内）/ intl（国外） */
+  region?: string;
+  /** 来源包源标识：registry / npm / maven / pypi / nuget / winget … */
+  source?: string;
+}
+
 /** 清单中的软件记录 */
-export interface SoftwareRecord {
+export interface SoftwareRecord extends TagFields {
   name: string;
   localVersion?: string;
   latestVersion?: string;
@@ -63,14 +82,45 @@ export interface SoftwareDetail {
 }
 
 /** 检索命中项（GET /api/search） */
-export interface SearchEntry {
+export interface SearchEntry extends TagFields {
   name: string;
-  source?: string;
   localVersion?: string;
   latestVersion?: string;
   status?: string;
   officialSite?: string;
   githubRepo?: string;
+  /** 提供检索 / 下载 / 安装的包源标识（下载时原样回传） */
+  sourceId?: string;
+  /** 包源显示名（如 npm registry / winget） */
+  provider?: string;
+  /** 一句话描述（包源给出时才有） */
+  description?: string;
+  downloadUrl?: string;
+}
+
+/** 检索快照（GET /api/search/last） */
+export interface LastSearch {
+  /** 上次检索关键字（无检索时为空） */
+  pattern?: string;
+  platform?: string;
+  category?: string;
+  /** 检索时间（ISO-8601） */
+  at?: string;
+  entries?: SearchEntry[];
+}
+
+/** 包源 SPI 能力描述（GET /api/sources） */
+export interface SourceInfo extends TagFields {
+  id: string;
+  label: string;
+  platform: string;
+  category: string;
+  vendor: string;
+  region: string;
+  /** 是否支持检索 */
+  search?: boolean;
+  /** 是否有安装命令 */
+  install?: boolean;
 }
 
 /** 可选版本（GET /api/versions） */
@@ -100,7 +150,7 @@ export interface DownloadResult {
 }
 
 /** 提供商配置（GET/POST/DELETE /api/providers） */
-export interface ProviderConfig {
+export interface ProviderConfig extends TagFields {
   name: string;
   builtin?: boolean;
   aliases?: string[];
@@ -157,6 +207,8 @@ export interface Job {
   createdAt?: string;
   startedAt?: string;
   finishedAt?: string;
+  /** 提交参数快照（download 任务含 name / version / install） */
+  params?: Record<string, string>;
 }
 
 export interface JobCancelResult {
@@ -186,11 +238,24 @@ export const getSoftware = () => http.get<unknown, SoftwareManifest>("/software"
 export const getSoftwareDetail = (name: string) =>
   http.get<unknown, SoftwareDetail>("/software/detail", { params: { name } });
 
-export const searchSoftware = (pattern: string) =>
-  http.get<unknown, SearchEntry[]>("/search", { params: { pattern, dir: 1 } });
+/** 检索参数：platform / category 为空表示不限 */
+export interface SearchQuery {
+  pattern: string;
+  platform?: string;
+  category?: string;
+}
 
-export const getVersions = (name: string, limit = 100) =>
-  http.get<unknown, VersionCatalog>("/versions", { params: { name, limit } });
+export const searchSoftware = (pattern: string, opts: { platform?: string; category?: string } = {}) =>
+  http.get<unknown, SearchEntry[]>("/search", { params: { pattern, dir: 1, ...opts } });
+
+/** 上次检索结果（检索数据库回放，UI 重新打开时直接显示） */
+export const getLastSearch = () => http.get<unknown, LastSearch>("/search/last");
+
+/** 包源 SPI 能力清单（检索 / 下载 / 安装能力由各源声明） */
+export const getSources = () => http.get<unknown, SourceInfo[]>("/sources");
+
+export const getVersions = (name: string, limit = 100, source?: string) =>
+  http.get<unknown, VersionCatalog>("/versions", { params: { name, limit, source } });
 
 export const getProviders = () => http.get<unknown, ProviderConfig[]>("/providers");
 
@@ -226,6 +291,8 @@ export const downloadSoftware = (data: {
   name: string;
   version?: string | null;
   dryRun?: boolean;
+  /** 包源标识（不传 / registry 走本地提供商配置解析） */
+  source?: string;
 }) => http.post<unknown, DownloadResult>("/download", data);
 
 export const initDir = (data: { online: boolean; rename?: Record<string, string> }) =>
@@ -250,6 +317,8 @@ export interface JobCreateBody {
   install?: boolean;
   /** 覆盖自动判定的静默安装参数（一般留空） */
   installArgs?: string;
+  /** 包源标识：npm / maven / pypi / nuget / winget …（决定下载与安装方式） */
+  source?: string;
 }
 
 export const createJob = (data: JobCreateBody) =>

@@ -4,6 +4,8 @@ import { computed, ref } from 'vue';
 import { ReCanvasSplit } from '@repo/ui/re-page-kit';
 import type { HostRecord } from './HostRecordWorkspace.types';
 const props = withDefaults(defineProps<{ records: HostRecord[]; label: string; emptyText?: string }>(), { emptyText: '选择一个对象查看明细' });
+const emit = defineEmits<{ pick: [row: Record<string, unknown>] }>();
+function pick(key: string | number): void { picked.value = key; const next = props.records.find(r => String(r.key) === String(key)); if (next) emit('pick', next.raw); }
 const picked = ref<string | number | null>(null);
 const active = computed(() => props.records.some(r => r.key === picked.value) ? picked.value : props.records[0]?.key ?? null);
 const groups = computed(() => [{ key: 'records', label: props.label, rows: props.records }]);
@@ -11,7 +13,7 @@ const keyOf = (row: Record<string, unknown>) => String(row.key);
 const record = (row: Record<string, unknown>) => row as unknown as HostRecord;
 </script>
 <template>
-  <ReCanvasSplit class="host-records" :rows="records" :groups="groups" :row-key="keyOf" :active-key="active" :rail-width="300" :empty-text="emptyText" @pick="picked = $event">
+  <ReCanvasSplit class="host-records" :rows="records" :groups="groups" :row-key="keyOf" :active-key="active" :rail-width="300" :empty-text="emptyText" @pick="pick">
     <template #rail-head><div class="hr-list-label"><ReIcon name="Collection" :size="15" /><span>{{ label }}</span><b>{{ records.length }}</b><slot name="list-tools" /></div></template>
     <template #rail-item="{ row, picked }"><slot name="rail-item" :row="record(row).raw" :record="record(row)" :picked="picked"><span class="hr-item-icon" :class="`hr-tone-${record(row).tone || 'brand'}`"><ReIcon :name="record(row).icon || 'Document'" :size="19" /></span><span class="hr-item-text"><strong>{{ record(row).title }}</strong><small>{{ record(row).subtitle || record(row).status || '查看详细信息' }}</small></span><span v-if="record(row).status" class="hr-item-status" :class="`hr-tone-${record(row).tone || 'mute'}`"><i></i>{{ record(row).status }}</span></slot></template>
     <template #detail-head="{ row }"><slot name="detail-head" :row="record(row).raw" :record="record(row)"><div class="hr-object"><span class="hr-object-icon" :class="`hr-tone-${record(row).tone || 'brand'}`"><ReIcon :name="record(row).icon || 'Document'" :size="27" /></span><div><h3>{{ record(row).title }}</h3><p>{{ record(row).subtitle }}</p></div><span v-if="record(row).status" class="hr-state" :class="`hr-tone-${record(row).tone || 'mute'}`">{{ record(row).status }}</span></div></slot></template>

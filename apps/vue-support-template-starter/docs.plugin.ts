@@ -48,7 +48,7 @@ function typeMembers(node: ts.TypeNode | undefined, file: string, seen = new Set
   return []
 }
 
-const sourceOverrides: Record<string, string> = { ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue', ReDrawer: 'ReDrawer/theme/default/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue' }
+const sourceOverrides: Record<string, string> = { ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue', ReDrawer: 'ReDrawer/theme/default/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue', ReRelationGraph: 'ReRelationGraph/internals/G6Graph.vue' }
 function sourceFile(name: string) {
   const candidates = [sourceOverrides[name], `${name}/${name}.vue`, `${name}/index.vue`, `${name}/theme/default/${name}.vue`, `${name}/theme/koi/${name}.vue`, `${name}/index.ts`].filter(Boolean)
   const found = candidates.map(file => path.join(componentRoot, file)).find(file => fs.existsSync(file))
@@ -108,6 +108,23 @@ function metadata(name: string) {
     ts.forEachChild(node, visit)
   }
   visit(ast)
+  // 兼容少量仍使用 Options API 的公共组件（Cropper / Lazy）。
+  function runtimeOptions(node: ts.Node) {
+    if (ts.isPropertyAssignment(node) && memberName(node) === 'props' && ts.isObjectLiteralExpression(node.initializer)) {
+      for (const item of node.initializer.properties) if (ts.isPropertyAssignment(item)) {
+        const key = memberName(item), value = item.initializer
+        let type = 'unknown', initial: string | null = null, required = false
+        if (ts.isObjectLiteralExpression(value)) for (const option of value.properties) if (ts.isPropertyAssignment(option)) {
+          if (memberName(option) === 'type') type = textOf(option.initializer)
+          if (memberName(option) === 'default') initial = textOf(option.initializer)
+          if (memberName(option) === 'required') required = textOf(option.initializer) === 'true'
+        }
+        props.set(key, { name: key, type, default: initial, required, description: commentOf(item), options: [] })
+      }
+    }
+    ts.forEachChild(node, runtimeOptions)
+  }
+  if (!props.size && name !== 'ReKit') runtimeOptions(ast)
   for (const prop of props.values()) if (defaults.has(prop.name)) { prop.default = defaults.get(prop.name)!; prop.required = false }
   if (file.endsWith('.vue')) {
     const template = parse(read(file)).descriptor.template?.content || ''
@@ -132,7 +149,8 @@ export function componentDocsPlugin(): Plugin {
       const names = [...read(listFile).matchAll(/"(Re\w+)"/g)].map(match => match[1])
       const entries = names.map(name => {
         const entry = name === 'ReRouterTopology' ? 'ReChart/topology/index.ts' : name === 'ReCharts' ? 'ReChart/charts.ts' : `${name}/index.ts`
-        return `${JSON.stringify(name)}: () => import(${JSON.stringify(path.join(componentRoot, entry).replaceAll('\\', '/'))})`
+        const exact = name === 'ReDialog' || name === 'ReDrawer' || name === 'ReLoading' ? sourceFile(name)! : path.join(componentRoot, entry)
+        return `${JSON.stringify(name)}: () => import(${JSON.stringify(exact.replaceAll('\\', '/'))})`
       })
       return `export const components = {${entries.join(',')}}; export default ${JSON.stringify(names.map(name => { const file = sourceFile(name); if (file) this.addWatchFile(file); return metadata(name) }))}`
     },
