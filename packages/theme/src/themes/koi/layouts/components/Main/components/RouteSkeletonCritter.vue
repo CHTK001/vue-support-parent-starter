@@ -1,47 +1,40 @@
 <template>
-  <span ref="root" class="rs-critter" :class="`rs-critter--${animal}`" aria-hidden="true">
+  <span ref="root" class="rs-critter" :class="[`rs-critter--${animal}`, { 'is-moving': moving }]" aria-hidden="true">
     <span class="rs-critter__body">
-      <!-- 小熊猫：白身黑耳/黑眼圈，颜色写死而不是 currentColor —— 熊猫靠黑白对比辨认，
-           反色会变成另一只动物；深色主题下白身也照样看得见 -->
-      <svg v-if="animal === 'panda'" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-        <g fill="#ffffff" stroke="rgba(15, 23, 42, 0.3)" stroke-width="1">
-          <ellipse cx="16" cy="21" rx="9" ry="8.2" />
-          <circle cx="16" cy="11.6" r="8" />
-          <ellipse cx="12" cy="28.4" rx="3.1" ry="2.2" />
-          <ellipse cx="20" cy="28.4" rx="3.1" ry="2.2" />
+      <!-- 大头、短四肢与清楚的眼圈，在骨架屏的小尺寸下也能辨认。 -->
+      <svg v-if="animal === 'panda'" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+        <g class="rs-critter__ink">
+          <circle cx="10" cy="8" r="5" /><circle cx="30" cy="8" r="5" />
+          <ellipse cx="20" cy="29" rx="11" ry="9" />
+          <ellipse class="rs-critter__paw rs-critter__paw--left" cx="9" cy="27" rx="4" ry="6" />
+          <ellipse class="rs-critter__paw rs-critter__paw--right" cx="31" cy="27" rx="4" ry="6" />
+          <ellipse cx="13" cy="36" rx="5" ry="3" /><ellipse cx="27" cy="36" rx="5" ry="3" />
         </g>
-        <g fill="#1f2328">
-          <circle cx="9.6" cy="5.6" r="3.1" />
-          <circle cx="22.4" cy="5.6" r="3.1" />
-          <ellipse cx="12.4" cy="11.4" rx="2.4" ry="3" transform="rotate(-20 12.4 11.4)" />
-          <ellipse cx="19.6" cy="11.4" rx="2.4" ry="3" transform="rotate(20 19.6 11.4)" />
-          <ellipse cx="16" cy="15.2" rx="1.2" ry="0.9" />
-          <ellipse cx="8.2" cy="20.4" rx="2.4" ry="3.2" transform="rotate(24 8.2 20.4)" />
-          <ellipse cx="23.8" cy="20.4" rx="2.4" ry="3.2" transform="rotate(-24 23.8 20.4)" />
+        <ellipse class="rs-critter__paper" cx="20" cy="29" rx="7" ry="7" />
+        <ellipse class="rs-critter__face" cx="20" cy="16" rx="15" ry="13" />
+        <g class="rs-critter__ink">
+          <ellipse cx="13.5" cy="16" rx="4" ry="5" transform="rotate(24 13.5 16)" />
+          <ellipse cx="26.5" cy="16" rx="4" ry="5" transform="rotate(-24 26.5 16)" />
+          <path d="M17.5 21Q20 19.5 22.5 21Q22 24 20 24Q18 24 17.5 21Z" />
         </g>
-        <g fill="#ffffff">
-          <circle cx="12.8" cy="11" r="0.95" />
-          <circle cx="19.2" cy="11" r="0.95" />
-        </g>
+        <g class="rs-critter__paper"><circle cx="14.6" cy="15" r="1.4" /><circle cx="25.4" cy="15" r="1.4" /></g>
+        <g class="rs-critter__cheek"><ellipse cx="9" cy="21" rx="2.8" ry="1.5" /><ellipse cx="31" cy="21" rx="2.8" ry="1.5" /></g>
+        <path d="M17 24.5Q20 27 23 24.5" class="rs-critter__smile" />
       </svg>
 
-      <!-- 小鸟（默认）：纯色剪影，跟随主题文字色 -->
-      <svg v-else viewBox="0 0 32 30" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
-        <path d="M10.4 16.2 1.6 11.4l2.6 9.2 6.2-4.4Z" />
-        <ellipse cx="17.2" cy="18.2" rx="8.6" ry="7.2" />
-        <circle cx="22.8" cy="10.4" r="5.4" />
-        <path d="M27.4 10.2 32 8.8l-4.2 4.2-.4-2.8Z" />
-        <path class="rs-critter__wing" d="M12.6 15.4c3.2-3.4 7.4-3.6 10.4-.4-3.3 3.6-7.4 3.6-10.4.4Z" />
-        <circle class="rs-critter__eye" cx="24.4" cy="9.2" r="1.15" />
-        <path
-          d="M14.6 25v3M20 25v3"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.4"
-          stroke-linecap="round"
-        />
+      <svg v-else viewBox="0 0 40 36" xmlns="http://www.w3.org/2000/svg">
+        <path class="rs-critter__ink" d="m12 23-10-7 3 12 10-2Z" />
+        <path class="rs-critter__bird-back" d="M9 23C7 15 14 10 23 12C25 5 33 6 35 13L38 16 34 19C33 30 24 33 17 31C12 30 10 27 9 23Z" />
+        <path class="rs-critter__paper" d="M17 20C20 16 26 16 32 19C30 29 23 32 17 28C14 26 14 23 17 20Z" />
+        <path class="rs-critter__beak" d="m34 13 6 3-6 2Z" />
+        <path class="rs-critter__wing" d="M17 22C10 19 9 11 12 7C16 10 23 13 24 18C25 22 21 25 17 22Z" />
+        <circle class="rs-critter__ink" cx="30" cy="12.7" r="1.8" />
+        <circle class="rs-critter__paper" cx="30.6" cy="12.1" r=".65" />
+        <ellipse class="rs-critter__cheek" cx="30.5" cy="18" rx="2.3" ry="1.3" />
+        <path class="rs-critter__feet" d="M18 30v4m-2 0h4m6-4v4m-2 0h4" />
       </svg>
     </span>
+    <span ref="dust" class="rs-critter__dust" />
   </span>
 </template>
 
@@ -99,6 +92,15 @@ const mode = computed<"hop" | "climb">(
 );
 
 const root = ref<HTMLElement | null>(null);
+const dust = ref<HTMLElement | null>(null);
+const moving = ref(false);
+const effects = new Set<Animation>();
+
+function trackEffect(animation: Animation) {
+  effects.add(animation);
+  animation.finished.catch(() => {}).finally(() => effects.delete(animation));
+  return animation;
+}
 
 /** 下一次移动的定时器；null 表示没排 */
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -155,32 +157,29 @@ function faceTo(dir: 1 | -1) {
 /** 落地受击：身体压一下再弹回，160ms 结束（只有跳会用到） */
 function squash(el: HTMLElement) {
   const body = el.firstElementChild as HTMLElement | null;
-  body?.animate(
+  if (!body) return;
+  trackEffect(body.animate(
     [
       { transform: `scaleX(${facing}) scaleY(1)` },
       { transform: `scaleX(${facing}) scaleY(0.86)` },
       { transform: `scaleX(${facing}) scaleY(1)` },
     ],
     { duration: 160, easing: "ease-out" },
-  );
+  ));
 }
 
 /** 落地小尘土：一个点从脚下扩散淡出（260ms），用完即删（只有跳会扬尘） */
 function puff(el: HTMLElement, container: HTMLElement, x: number, y: number) {
-  const dot = document.createElement("span");
-  dot.className = "rs-critter__dust";
-  const base = `translate(${x + el.offsetWidth / 2 - 3}px, ${y + el.offsetHeight - 3}px)`;
-  dot.style.transform = base;
-  container.appendChild(dot);
-
-  const anim = dot.animate(
+  const dot = dust.value;
+  if (!dot) return;
+  // 由 Vue 预渲染并 scoped 的绝对定位节点；禁止往 flex 骨架中 append 无样式 span。
+  trackEffect(dot.animate(
     [
-      { transform: `${base} scale(0.4)`, opacity: "0.45" },
-      { transform: `${base} scale(1.9)`, opacity: "0" },
+      { transform: "scale(0.4)", opacity: "0.45" },
+      { transform: "scale(1.9)", opacity: "0" },
     ],
     { duration: 260, easing: "ease-out" },
-  );
-  anim.onfinish = () => dot.remove();
+  ));
 }
 
 /** 收集可站的骨头（太窄的站不稳，比如分页按钮 32px，直接跳过） */
@@ -316,6 +315,7 @@ function move() {
 
   const anim = el.animate(keyframes, { duration, easing });
   flying = anim;
+  moving.value = true;
 
   anim.onfinish = () => {
     if (!alive) return;
@@ -323,6 +323,7 @@ function move() {
     el.style.transform = `translate(${target.x}px, ${target.y}px)`;
     anim.cancel();
     flying = null;
+    moving.value = false;
 
     if (!climbing) {
       squash(el);
@@ -434,6 +435,7 @@ function startExit() {
   const start = currentXY(el, container);
   flying?.cancel();
   flying = null;
+  moving.value = true;
 
   if (motionOff) {
     el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "linear", fill: "forwards" });
@@ -453,6 +455,9 @@ watch(
 function onVisibility() {
   if (document.hidden) {
     clearTimer();
+    flying?.cancel();
+    flying = null;
+    moving.value = false;
   } else {
     movesInARow = 0;
     schedule(rand(180, 520));
@@ -469,6 +474,7 @@ function onResize() {
   clearTimer();
   flying?.cancel();
   flying = null;
+  moving.value = false;
   settleOnPerch();
   schedule(rand(200, 480));
 }
@@ -516,6 +522,8 @@ onBeforeUnmount(() => {
   clearTimer();
   flying?.cancel();
   flying = null;
+  effects.forEach((animation) => animation.cancel());
+  effects.clear();
   resizeObserver?.disconnect();
   resizeObserver = null;
   motionQuery?.removeEventListener?.("change", onMotionPref);
@@ -532,22 +540,17 @@ onBeforeUnmount(() => {
   left: 0;
   z-index: 1;
   display: block;
-  width: 26px;
-  height: 24px;
+  width: 34px;
+  height: 30px;
   pointer-events: none;
   will-change: transform;
   color: var(--el-text-color-primary);
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 18%));
-
-  html.dark & {
-    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 45%));
-  }
 }
 
 /* 小熊猫细节多：给大一点，黑白块才分得清 */
 .rs-critter--panda {
-  width: 30px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
 }
 
 .rs-critter__body {
@@ -584,21 +587,39 @@ svg {
 }
 
 /* 翅与眼用底色挖出来：纯色剪影里它们才是可辨认的细节 */
-.rs-critter__wing,
-.rs-critter__eye {
-  fill: var(--el-bg-color, #fff);
+.rs-critter__ink { fill: var(--critter-ink); }
+.rs-critter__paper { fill: var(--critter-paper); }
+.rs-critter__face { fill: var(--critter-paper); stroke: var(--border-default); stroke-width: .8; }
+.rs-critter__cheek { fill: var(--critter-cheek); }
+.rs-critter__bird-back { fill: var(--text-primary); }
+.rs-critter__beak { fill: var(--chart-context-memory); }
+.rs-critter__feet, .rs-critter__smile { fill: none; stroke: var(--critter-ink); stroke-width: 1.3; stroke-linecap: round; }
+.rs-critter__wing {
+  fill: var(--chart-context-tool);
+  transform-box: view-box;
+  transform-origin: 21px 21px;
+  animation: rs-critter-flap 1.1s var(--ease-out) infinite;
+}
+.is-moving .rs-critter__wing { animation-duration: .18s; }
+.is-moving .rs-critter__paw { transform-box: fill-box; transform-origin: center top; animation: rs-critter-paw .32s ease-in-out infinite alternate; }
+.is-moving .rs-critter__paw--right { animation-delay: -.32s; }
+@keyframes rs-critter-flap { 0%, 100% { transform: rotate(-8deg) scaleY(.85); } 50% { transform: rotate(38deg) scaleY(.4); } }
+@keyframes rs-critter-paw { to { transform: rotate(18deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .rs-critter__wing, .rs-critter__paw { animation: none; }
 }
 
 /* 落地尘土：绝对定位、不参与排版，动画结束即被移除 */
 .rs-critter__dust {
   position: absolute;
-  top: 0;
-  left: 0;
+  bottom: -2px;
+  left: calc(50% - 3px);
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--el-text-color-placeholder);
   pointer-events: none;
+  opacity: 0;
   will-change: transform, opacity;
 }
 </style>

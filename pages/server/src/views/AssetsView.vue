@@ -73,6 +73,7 @@ import { osIconSvg } from "../utils/osIcon";
 import { useSocketService, message } from "@repo/core";
 import { privateIpTextOf } from "../utils/hostProfileUi";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
+import HostAssetOverview from "../components/HostAssetOverview.vue";
 import ReTabs from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
@@ -1079,8 +1080,8 @@ const activeTabHost = computed<Host | null>(() => {
 /** 左侧选中的主机（用于右键菜单与状态条） */
 const selectedHost = ref<Host | null>(null);
 
-/** 底部状态条要展示的主机：有激活页签看激活页签，否则看左侧选中的主机 */
-const statusHost = computed<Host | null>(() => activeTabHost.value ?? selectedHost.value);
+/** 资产概览默认选首台；控制管理仍等待用户选择。激活页签始终优先。 */
+const statusHost = computed<Host | null>(() => activeTabHost.value ?? selectedHost.value ?? (isControl.value ? null : hosts.value[0] ?? null));
 
 /** 页签刷新代次（按页签 name 计），作为子组件 key 的一部分，变化即重建内容 */
 const tabReloadSeq = reactive<Record<string, number>>({});
@@ -1727,7 +1728,9 @@ function openEdit(h: Host): void {
 }
 // ---- 删除 / 启停 / 批量 ----
 async function removeHost(h: Host): Promise<void> {
-  await message.confirm(`删除主机「${h.serverHostName}」？`, "删除确认");
+  try {
+    await message.confirm(`删除主机「${h.serverHostName}」？`, "删除确认");
+  } catch { return; }
   try {
     const ok = await delHost(h.id);
     if (ok === false) { message.warning("删除未生效（可能仍有绑定）"); return; }
@@ -2013,6 +2016,17 @@ const diskUsageText = computed(() => {
   if (!m.diskTotalGb) return "";
   const used = (m.diskTotalGb * Math.max(0, Math.min(100, m.disk))) / 100;
   return `${used.toFixed(1)} GB / ${m.diskTotalGb.toFixed(1)} GB`;
+});
+
+/** 概览沿用实时/台账指标来源，未采集的单项保持空值。 */
+const overviewMetrics = computed(() => {
+  const h = statusHost.value;
+  const live = h ? rtMetrics[h.id] : undefined;
+  return [
+    { key: "cpu", label: "CPU 使用率", value: live?.cpu ?? h?.serverHostCpuUsage ?? null, detail: h?.serverHostCpuCores ? `${h.serverHostCpuCores} 核处理器` : "" },
+    { key: "mem", label: "内存使用率", value: live?.mem ?? h?.serverHostMemUsage ?? null, detail: memUsageText.value },
+    { key: "disk", label: "磁盘使用率", value: live?.disk ?? h?.serverHostDiskUsage ?? null, detail: diskUsageText.value },
+  ];
 });
 
 /** 概要浮层里的行（原先画像页左侧那套「概要信息」） */
@@ -2532,8 +2546,8 @@ interface ActivityItem {
   at: number;
 }
 
-/** Dock 是否展开（宽屏默认展开，用户手动收起后记住） */
-const dockOpen = ref(localStorage.getItem("assets-dock-open") !== "0");
+/** Dock 缺省收起；显式展开过的偏好继续保留。 */
+const dockOpen = ref(localStorage.getItem("assets-dock-open") === "1");
 
 /** 最近活动（最新的在前，最多 12 条） */
 const activities = ref<ActivityItem[]>([]);
@@ -2712,7 +2726,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="as">
+  <div class="as" :class="{ 'as--assets': !isControl, 'as--overview': !openTabs.length && !isControl }">
     <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="fetchAll" />
 
     <div class="as-body">
@@ -2827,6 +2841,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 v-for="h in g.hosts"
                 :key="h.id"
                 class="rail-host"
+                tabindex="0"
+                role="button"
+                :aria-label="`选择主机 ${h.serverHostName}`"
                 draggable="true"
                 :class="{
                   'is-active': statusHost?.id === h.id,
@@ -2837,6 +2854,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                   'is-drop-target': dragOverHostId === h.id,
                 }"
                 @click="onHostRowClick(h)"
+                @keydown.enter.self.prevent="onHostRowClick(h)"
                 @dblclick="multiSelect || openTab(h, isControl ? 'remote' : 'metrics')"
                 @contextmenu="openCtxMenu($event, h)"
                 @dragstart="onHostDragStart($event, h)"
@@ -3055,7 +3073,23 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           </template>
 
           <template #empty>
-            <div class="work-empty">
+            <HostAssetOverview
+              v-if="!isControl && statusHost"
+              :host="statusHost"
+              :online="liveOnlineState(statusHost)"
+              :protocol="protocolOf(statusHost)"
+              :group="groupName(statusHost.serverGroupId)"
+              :delay="delayText(liveDelayMs(statusHost))"
+              :rows="statusOverviewRows"
+              :metrics="overviewMetrics"
+              @remote="openTab(statusHost!, 'remote')"
+              @files="openTab(statusHost!, 'files')"
+              @metrics="openTab(statusHost!, 'metrics')"
+              @edit="openEdit(statusHost!)"
+              @more="openCtxMenuFromButton($event, statusHost!)"
+              @inspect="openTab(statusHost!, $event)"
+            />
+            <div v-else class="work-empty">
               <ReIcon name="Position" :size="30" />
               <b class="work-empty__title">{{ isControl ? '选择左侧主机开始远控' : '还没有打开任何功能' }}</b>
               <p class="work-empty__desc">
@@ -3770,12 +3804,12 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 .rail-tool.is-primary {
-  color: #fff;
+  color: var(--text-inverse);
   background: var(--el-color-primary);
 }
 
 .rail-tool.is-primary:hover {
-  color: #fff;
+  color: var(--text-inverse);
   background: var(--el-color-primary-light-3);
 }
 
@@ -4685,6 +4719,83 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   .as-split {
     display: none;
   }
+}
+
+/* 资产页以目录和对象概览构成同一个工作面；控制管理沿用原布局。 */
+.as--assets .as-body {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-container);
+  overflow: hidden;
+}
+.as--assets .as-rail {
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--bg-elevated);
+  box-shadow: none;
+}
+.as--assets .rail-head {
+  padding: 20px 16px 17px;
+  gap: 17px;
+  border-color: var(--border-subtle);
+}
+.as--assets .rail-head__title { font-size: 13px; font-weight: 500; }
+.as--assets .rail-head__count { font-size: 10px; }
+.as--assets .rail-tool { width: 25px; height: 28px; background: transparent; color: var(--text-secondary); }
+.as--assets .rail-tool.is-primary { color: var(--text-inverse); background: var(--brand-500); }
+.as--assets .rail-tool:hover:not(:disabled) { color: var(--brand-600); background: var(--brand-50); }
+.as--assets .rail-tool.is-primary:hover { color: var(--text-inverse); background: var(--brand-600); }
+.as--assets .rail-filters { gap: 0; padding: 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--border-default); }
+.as--assets .rail-chip { min-height: 34px; padding: 0 2px 9px; border-radius: 0; font-size: 10px; gap: 5px; }
+.as--assets .rail-chip.is-active { color: var(--brand-600); background: transparent; box-shadow: 0 2px 0 var(--brand-500); }
+.as--assets .rail-chip.is-active b { color: var(--brand-600); }
+.as--assets .rail-list { padding: 9px 0; }
+.as--assets .rail-group { margin-bottom: 10px; }
+.as--assets .rail-group__head { height: 33px; padding: 0 18px; font-size: 10px; }
+.as--assets .rail-group__name { font-weight: 400; }
+.as--assets .rail-group__stat { font-size: 9px; }
+.as--assets .rail-group__dot { background: var(--brand-300); }
+.as--assets .rail-host { gap: 10px; padding: 17px 16px; min-height: 76px; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
+.as--assets .rail-host.is-active { background: var(--bg-container); box-shadow: inset 3px 0 0 var(--brand-500); }
+.as--assets .rail-host.is-checked { background: var(--brand-50); }
+.as--assets .rail-host__drag { position: absolute; left: 3px; width: 10px; }
+.as--assets .rail-host__os { width: 31px; height: 34px; border-radius: var(--radius-md); }
+.as--assets .rail-host__name-text { font-size: 12px; font-weight: 500; }
+.as--assets .rail-host__addr { margin-top: 5px; font-size: 10px; color: var(--text-tertiary); }
+.as--assets .rail-host__right { gap: 7px; }
+.as--assets .rail-host__delay { font-size: 9px; }
+.as--assets .rail-host__mini { width: 24px; }
+.as--assets .rail-host__ops { right: 12px; background: var(--bg-container); padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+.as--assets .rail-host:focus-within .rail-host__ops { display: inline-flex; }
+.as--assets .rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
+.as--assets .as-split { background: var(--bg-container); }
+.as--assets .as-work { border: 0; border-radius: 0; background: var(--bg-container); box-shadow: none; }
+.as--assets .as-work__bottom { background: var(--bg-elevated); border-color: var(--border-subtle); }
+.as--assets .as-dock { border: 0; border-left: 1px solid var(--border-subtle); border-radius: 0; background: var(--bg-elevated); box-shadow: none; }
+.as--assets .rail-foot { padding: 12px 16px; border-color: var(--border-subtle); }
+.as--overview .as-work :deep(.re-tabs__bar) { display: none; }
+.as--overview .as-work :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
+.as--overview .as-work :deep(.re-tabs__panels) { overflow: auto; }
+@media (max-width: 1100px) {
+  .as--assets .as-dock { width: 158px; }
+  .as--assets .dock-quick { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .as--assets .as-rail { width: 100%; height: 320px; max-height: 38vh; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--border-default); }
+  .as--assets .rail-head { padding: 13px 16px; gap: 10px; }
+  .as--assets .rail-host { min-height: 65px; padding-block: 13px; }
+  .as--assets .as-dock { width: 100%; max-height: 170px; border-left: 0; border-top: 1px solid var(--border-subtle); }
+  .as--assets .dock-quick { grid-template-columns: repeat(4, 1fr); }
+  .as--assets .as-dock .dock-sec, .as--assets .dock-act, .as--assets .dock-stat { display: none; }
+  .as--assets .as-rail.is-collapsed { width: 100%; height: 40px; max-height: 40px; }
+  .as--assets .rail-strip { flex-direction: row; padding: 5px 14px; gap: 15px; }
+  .as--assets .rail-strip__count { flex-direction: row; }
+  .as--assets .rail-strip__dots { flex-direction: row; }
+  .as--assets .rail-host__ops { display: inline-flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as--assets .rail-host, .as--assets .rail-tool, .as--assets .rail-chip { transition: none; }
 }
 </style>
 

@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page">
+  <div class="dsm tel-page data-workspace data-console">
     <!-- 顶栏：与 Redis/ZK/etcd 等控制台同款（左=图标+标题+运行状态；右=模式/实例/操作） -->
     <!-- 顶部工具条：卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
     <div class="dsm-toolbar re-surface">

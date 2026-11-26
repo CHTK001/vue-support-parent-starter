@@ -34,7 +34,7 @@
 
     <!-- 服务端目录未拉到：明示正在展示内置款，避免误当成全部库存 -->
     <p v-if="dictFallback" class="avatar-frame-fallback-tip">
-      服务端头像框目录暂不可用，正在展示内置款；恢复后自动换回完整目录。
+      服务端头像框目录暂不可用，内置款仅供预览；恢复连接后请刷新页面。
     </p>
 
     <template v-if="frameShow">
@@ -241,6 +241,7 @@
                   class="avatar-frame-poster"
                   :src="cardSrc(frame)"
                   :alt="frame.name"
+                  :style="framePosterStyle(frame, 52)"
                   loading="lazy"
                   @error="onPosterError(frame)"
                   @mouseenter="hoveredFrame = frame.id"
@@ -279,6 +280,8 @@
         :image-size="80"
       />
     </template>
+
+    <AvatarFrameAssetGallery :avatar="avatar" :frames="dictFallback ? [] : avatarFrameDict" @wear="activateFrame" />
 
     <!-- 大图试戴：52px 卡片预览看不清动效细节，弹出 120px「头像+框」组合预览，确认后再佩戴 -->
     <el-dialog v-model="previewVisible" width="min(340px, 92vw)" append-to-body destroy-on-close>
@@ -390,7 +393,7 @@
  * 供个人中心等页面复用：分组展示「不佩戴 / 常规 / 灵动 / 生肖 / 星座 / 神兽 / 限定」头像框，点选即佩戴。
  * 字典来源：GET /v2/avatar-frame/list（服务端已按生日窗口过滤生日框）；
  * 限定帧（acquire 非 default）需先 POST /v2/avatar-frame/acquire 解锁，解锁记录取
- * GET /v2/avatar-frame/user。佩戴与显隐持久化：PUT /v2/user/update，
+ * GET /v2/avatar-frame/user。佩戴与显隐持久化：PUT /v2/user/updateProfile，404 时兼容 update，
  * 成功后刷新登录用户信息并 emit updated。
  */
 import { computed, onMounted, ref, watch } from "vue";
@@ -406,13 +409,15 @@ import {
   avatarFramePosterPath,
   defaultFrameLayerStyle,
   frameLayerStyle,
+  framePosterStyle,
+  framePreviewUrl,
   hasFrameVisual,
   isAvatarFrameEnabled,
   isAvatarFrameLocked,
   loadAvatarFrames,
-  resolveAvatarFrameUrl,
   type AvatarFrame,
 } from "./avatarFrames";
+import AvatarFrameAssetGallery from "./AvatarFrameAssetGallery.vue";
 import { AVATAR_SETS, recommendByBirthday, type AvatarSet } from "./avatarSets";
 import {
   acquireOrnament,
@@ -571,11 +576,9 @@ const reducedMotion =
 
 /** 卡片预览图地址：hover 取 APNG 动图，其余取 poster 静帧；减少动态时保持静帧 */
 function cardSrc(frame: AvatarFrame): string | undefined {
-  if (!frame.image) return undefined;
-  const poster = avatarFramePosterPath(frame.image);
-  if (!poster || posterBroken.value.has(frame.id)) return resolveAvatarFrameUrl(frame.image);
-  if (hoveredFrame.value === frame.id && !reducedMotion?.matches) return resolveAvatarFrameUrl(frame.image);
-  return resolveAvatarFrameUrl(poster);
+  const still = !posterBroken.value.has(frame.id) &&
+    (hoveredFrame.value !== frame.id || reducedMotion?.matches === true);
+  return framePreviewUrl(frame, 52, still);
 }
 
 function onPosterError(frame: AvatarFrame): void {
@@ -593,10 +596,8 @@ const applyingSet = ref("");
 /** 头像框封面：优先 poster 静帧（无 poster 回退 APNG） */
 function framePosterById(frameId: number): string | undefined {
   const frame = avatarFrameDict.value.find((f) => f.id === frameId);
-  if (!frame?.image) return undefined;
-  const poster = avatarFramePosterPath(frame.image);
-  const usePoster = poster && !posterBroken.value.has(frame.id);
-  return resolveAvatarFrameUrl(usePoster ? (poster as string) : frame.image);
+  if (!frame) return undefined;
+  return framePreviewUrl(frame, 52, !posterBroken.value.has(frame.id));
 }
 
 /** 套装封面 */
@@ -1143,12 +1144,7 @@ async function persistWear(
   rollbackTo: number,
 ): Promise<boolean> {
   try {
-    const { getApiHttp } = await import("@repo/core");
-    const res = await getApiHttp()
-      .put("/v2/user/update")
-      .loading(false)
-      .data(payload as Record<string, unknown>)
-      .then<{ code?: string; msg?: string }>((r) => r.data);
+    const res = await saveFrameProfile(payload);
     if (Http.isSuccessful(res)) {
       await authStore.getLoginUserInfo(false);
       emit("updated");
@@ -1205,6 +1201,10 @@ async function wearPreview(): Promise<void> {
  * @returns 佩戴是否成功（未变化视为成功，便于套装 / 搭配的整体结果提示）
  */
 async function activateFrame(frame: AvatarFrame): Promise<boolean> {
+  if (avatarFrameDictFallback.value) {
+    msgWarning("服务端目录暂不可用，请恢复连接后再佩戴");
+    return false;
+  }
   if (selectedFrame.value === frame.id) return true;
   const previous = selectedFrame.value;
   if (isLocked(frame) && !(await acquireFrame(frame.id))) return false;
@@ -1221,13 +1221,8 @@ async function activateFrame(frame: AvatarFrame): Promise<boolean> {
 /** 显隐开关：关闭后仍保留佩戴记录，只隐藏头像框 */
 async function persistShow(value: boolean | string | number): Promise<void> {
   const next = value ? 1 : 0;
-  const { getApiHttp } = await import("@repo/core");
   try {
-    const res = await getApiHttp()
-      .put("/v2/user/update")
-      .loading(false)
-      .data({ sysUserAvatarFrameShow: next } as Record<string, unknown>)
-      .then<{ code?: string; msg?: string }>((r) => r.data);
+    const res = await saveFrameProfile({ sysUserAvatarFrameShow: next });
     if (Http.isSuccessful(res)) {
       await authStore.getLoginUserInfo(false);
       emit("updated");
@@ -1238,6 +1233,21 @@ async function persistShow(value: boolean | string | number): Promise<void> {
   } catch (e) {
     frameShow.value = next === 1;
     msgError("设置失败：" + ((e as Error)?.message || "网络异常"));
+  }
+}
+
+/** 与头像上传同一自助接口；只有 404 才兼容旧部署，不携带用户 ID。 */
+async function saveFrameProfile(payload: Record<string, unknown>) {
+  const { getApiHttp } = await import("@repo/core");
+  try {
+    return await getApiHttp().put("/v2/user/updateProfile").loading(false).data(payload)
+      .then<{ code?: string; msg?: string }>((response) => response.data);
+  } catch (error) {
+    const status = (error as { response?: { status?: number }; status?: number })?.response?.status ??
+      (error as { status?: number })?.status;
+    if (status !== 404) throw error;
+    return getApiHttp().put("/v2/user/update").loading(false).data(payload)
+      .then<{ code?: string; msg?: string }>((response) => response.data);
   }
 }
 

@@ -9,8 +9,8 @@
       popper-style="border-radius: 10px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);"
     >
       <template #reference>
-        <div class="user-avatar-ring" :style="{ padding: frameSpill(32) + 'px' }">
-          <div class="user-avatar-frame">
+        <div class="user-avatar-ring" :style="{ padding: `${Math.min(frameSpill(32), 8)}px ${frameSpill(32)}px` }">
+          <div class="user-avatar-frame" :style="{ top: Math.min(3, Math.max(0, frameSpill(32) - 8)) + 'px' }">
             <div v-if="avatarFrameVisible" class="user-avatar-frame-layer" :style="avatarFrameStyle(32)"></div>
             <span v-else class="koi-avatar-default-frame" :style="defaultAvatarFrame(32)"></span>
             <!-- alt：el-image 内部渲染 <img> 但不自带 alt，缺了会命中 axe image-alt -->
@@ -238,7 +238,7 @@ const handleCommand = (command: string | number) => {
 }
 
 // 头像环形边框占位（预留后续边框样式能力）
-// padding 由 frameSpill(32) 内联下发：为头像框的外溢部分留位，避免压到 header 与其它工具项
+// 水平预留完整破框空间；垂直留白最多 8px，防止透明画布撑高固定高度的顶栏
 .user-avatar-ring {
   display: inline-flex;
   align-items: center;

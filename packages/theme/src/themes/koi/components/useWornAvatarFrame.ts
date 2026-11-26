@@ -9,6 +9,7 @@ import { resolveUserDisplayInfo } from "@repo/utils";
 import useAuthStore from "@repo/pinia/modules/auth";
 import {
   defaultFrameLayerStyle,
+  findAvatarFrame,
   getAvatarFrameLayerStyle,
   hasAvatarFrame,
   isAvatarFrameEnabled,
@@ -59,7 +60,7 @@ export function useWornAvatarFrame(
     getAvatarFrameLayerStyle(Number(worn()?.avatarFrame ?? 0), avatarSize, maxMultiple);
   // 预留外边距：无帧时也占同样的位置，避免佩戴/取下时布局跳动
   const spillPx = (avatarSize: number, maxMultiple?: number): number =>
-    wornFrameSpillPx(avatarSize, maxMultiple);
+    wornFrameSpillPx(avatarSize, maxMultiple, findAvatarFrame(Number(worn()?.avatarFrame ?? 0)));
   // 未佩戴（或隐藏/功能关闭）时用默认光环兜底，保证头像始终有精致的收边
   const defaultVisible = computed(() => !visible.value);
   const defaultStyle = (avatarSize: number): Record<string, string> =>

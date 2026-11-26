@@ -22,6 +22,9 @@ import RePageHead from '@/components/ui/RePageHead.vue'
 import { adminApi } from '@/framework/context'
 import ProviderLogo from '../models/ProviderLogo.vue'
 import { resolveProviderBrand } from '../models/model.utils'
+import ReChart from '@repo/ui/re-chart'
+import type { TopologyNode } from '@repo/ui/re-chart'
+import { buildRouterTopology } from '../models/routerTopology'
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets 一致） */
 const ROUTER_GROUP_PLATFORM = 'router-group'
@@ -228,6 +231,21 @@ const memberLabel = (m: Upstream) => m.label || `${m.provider_id}:${m.model}`
 
 /** 路由组自建标识的品牌（解析后得到 router-group，对应群节点 logo） */
 const groupBrand = computed(() => resolveProviderBrand({ platform: ROUTER_GROUP_PLATFORM }))
+
+const topologyData = computed(() => buildRouterTopology({
+  id: groupId.value, name: group.value?.name || '路由组', strategy: strategyLabel.value,
+  members: upstreams.value, activeLabel: activeLabel.value, failed: activeFailed.value,
+  activeText: activeFailed.value ? '调用失败' : '命中',
+  inbound: inboundKeys.value.map((key) => ({
+    id: key.app_key, name: key.name || `${key.app_key.slice(0, 8)}…`,
+    detail: `${key.calls} 次 · ${fmtCompact(key.tokens)} token`, active: isKeyHot(key),
+  })),
+}))
+function topologyBrand(node: TopologyNode) {
+  if (node.kind === 'gateway') return groupBrand.value
+  const member = upstreams.value.find((m) => node.id === `provider:${m.provider_id}` || node.id.startsWith(`provider:${m.provider_id}:`))
+  return resolveProviderBrand({ platform: member?.platform, provider_id: member?.provider_id, name: node.label })
+}
 
 const initial = (name?: string | null) => {
   const text = String(name || '?').trim()
@@ -549,123 +567,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div ref="boardRef" class="rt-board">
-        <!--
-          连线口径：每个入站 Key、每个上游成员都有一条底图实线（.rt-link），表示「这条通道存在」；
-          只有此刻真有流量的那条再叠成流动虚线（hot / bad），实线变虚线代表请求正在走这条通道。
-          其余成员保持静止实线——静止不等于有流量，所以不做流动动画。
-        -->
-        <svg class="rt-links" :width="svgW" :height="svgH" aria-hidden="true">
-          <template v-for="(d, i) in inPaths" :key="`in-link-${i}`">
-            <path class="rt-link" :class="{ hot: isKeyHot(inboundKeys[i]) }" :d="d" />
-          </template>
-          <template v-for="(d, i) in upPaths" :key="`up-link-${i}`">
-            <path
-              class="rt-link"
-              :class="{ hot: isUpstreamHot(upstreams[i], i), bad: isUpstreamFailed(upstreams[i], i) }"
-              :d="d"
-            />
-          </template>
-        </svg>
-
-        <div>
-          <div class="rt-col-h">
-            <span>入站</span>
-            <span class="mono">{{ inboundKeys.length }} KEYS</span>
-          </div>
-          <div v-if="inboundKeys.length === 0" class="rt-col-empty">
-            窗口内没有带 AppKey 的请求
-          </div>
-          <div class="rt-inbounds">
-            <div
-              v-for="key in inboundKeys"
-              :key="key.app_key"
-              class="rt-in"
-              :class="{ hot: isKeyHot(key) }"
-              :title="key.app_key"
-            >
-              <span class="rt-mark">{{ initial(key.name || key.app_key) }}</span>
-              <div class="rt-in-main">
-                <div class="rt-in-name mono">{{ key.name || `${key.app_key.slice(0, 10)}…` }}</div>
-                <div class="rt-in-meta">
-                  {{ key.calls }} 次 · {{ fmtCompact(key.tokens) }} tok
-                  <span v-if="key.avg_latency_ms != null">· {{ fmtMs(key.avg_latency_ms) }}</span>
-                </div>
-              </div>
-              <div class="rt-in-end">
-                <b class="mono">{{ fmtMoney(key.balance) }}</b>
-                <span>余额</span>
-              </div>
-            </div>
-            <div v-if="inboundKeys.length" class="rt-more">{{ relative(total.last_at) }}有入站流量</div>
-          </div>
-        </div>
-
-        <div class="rt-gw">
-          <div class="rt-chips">
-            <span
-              v-for="(label, code) in STRATEGY_LABELS"
-              :key="code"
-              class="rt-chip"
-              :class="{ on: code === strategyCode }"
-              :title="STRATEGY_HINTS[code]"
-            >
-              {{ label }}
-            </span>
-          </div>
-          <div class="rt-gw-node" :class="{ busy: activeDecision != null }">
-            <ProviderLogo
-              :pid="groupBrand"
-              :name="group?.name || '路由组'"
-              :size="34"
-              class="rt-gw-logo"
-            />
-            <div class="rt-gw-name">{{ group?.name || groups.find((g) => g.provider_id === groupId)?.name || '路由组' }}</div>
-            <div class="rt-gw-st">router-group · {{ upstreams.length }} 成员 · {{ strategyLabel }}</div>
-          </div>
-          <div class="rt-gw-hint">{{ strategyHint }}</div>
-        </div>
-
-        <div>
-          <div class="rt-col-h">
-            <span>上游</span>
-            <span class="mono">按命中排序</span>
-          </div>
-          <div v-if="upstreams.length === 0" class="rt-col-empty">
-            这个路由组还没有成员。去「模型管理」把模型加进来。
-          </div>
-          <div class="rt-ups">
-            <div
-              v-for="(m, i) in upstreams"
-              :key="memberLabel(m)"
-              class="rt-up"
-              :class="{ hot: isUpstreamHot(m, i), bad: isUpstreamFailed(m, i) }"
-            >
-              <i class="rt-pulse" />
-              <span class="rt-mark">{{ initial(m.alias || m.model) }}</span>
-              <div class="rt-up-main">
-                <div class="rt-up-name">
-                  {{ m.alias || m.model }}
-                  <span v-if="m.context_window" class="rt-tag">{{ fmtCtx(m.context_window) }}</span>
-                  <span v-if="m.free" class="rt-tag free">免费</span>
-                  <span v-if="m.effort" class="rt-tag">{{ m.effort }}</span>
-                  <span v-if="m.enabled === false" class="rt-tag warn">停用</span>
-                </div>
-                <div class="rt-up-meta">
-                  <span>{{ m.provider_name || m.provider_id }}</span>
-                  <span v-if="m.platform">· {{ m.platform }}</span>
-                  <span v-if="m.weight">· 权重 {{ m.weight }}</span>
-                  <span class="mono">· {{ priceText(m) }}</span>
-                </div>
-              </div>
-              <div class="rt-up-stat" :title="`命中率 ${hitRateText(m)}`">
-                <b class="mono">{{ isUpstreamHot(m, i) ? (activeFailed ? '失败' : '命中') : '空闲' }}</b>
-                <span>{{ successRateText(m) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ReChart type="topology" :topology="topologyData" :height="`${Math.max(300, upstreams.length * 52 + 80)}px`">
+        <template #topology-icon="{ node }">
+          <ProviderLogo v-if="node.kind !== 'client'" :pid="topologyBrand(node)" :name="node.label" size="sm" />
+        </template>
+      </ReChart>
 
       <div class="rt-tail">
         <div class="rt-dec">

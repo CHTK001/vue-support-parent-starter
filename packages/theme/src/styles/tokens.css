@@ -13,6 +13,20 @@
   --brand-50: #f6f4ff;
   --brand-gradient: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-400) 100%);
 
+  /* 上下文图表分类色：点阵、面积图、图例共用，保持类别辨识。 */
+  --chart-context-prompt: #8b5cf6;
+  --chart-context-tool: #0ea5e9;
+  --chart-context-skill: #64748b;
+  --chart-context-memory: #f59e0b;
+  --chart-context-file: #10b981;
+  --chart-context-result: #ea580c;
+  --chart-context-history: #4f46e5;
+  --chart-context-free: #eeeeef;
+  --chart-context-hatch: #dfe2e8;
+  --critter-ink: #242936;
+  --critter-paper: #ffffff;
+  --critter-cheek: #f4b7b0;
+
    /* 中性色（light） */
    --bg-page: #f6f7fb;
    --bg-container: #ffffff;
@@ -191,6 +205,15 @@ html, body {
    此处只覆盖应用自定义的 --bg-* / --text-* / --border-* 等
    ============================================================ */
 html.dark {
+  --chart-context-prompt: #a78bfa;
+  --chart-context-tool: #38bdf8;
+  --chart-context-skill: #94a3b8;
+  --chart-context-memory: #fbbf24;
+  --chart-context-file: #34d399;
+  --chart-context-result: #fb923c;
+  --chart-context-history: #818cf8;
+  --chart-context-free: #2a2e3d;
+  --chart-context-hatch: #3a3f52;
   /* 中性色（dark） */
   --bg-page: #0f1117;
   --bg-container: #1a1d27;

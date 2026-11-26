@@ -17,6 +17,7 @@ import { tenantMenus, tenantRoutes } from "@pages/tenant";
 import { getActiveAnnouncements, markAnnouncementRead } from "@pages/system/api/announcementApi";
 // home widget 贡献器：各 pages 模块贡献的 widget 挂到 app 上
 import { defineWidgetContribution } from "@repo/theme/koi/views/home/registry";
+import installSystemAvatarFrames from "@pages/system/avatar-frames/install";
 // 监控大屏的领域卡片贡献（Actuator / APM）：元数据与组件加载器留在各自 pages 包，
 // 这里只负责在 mount 前登记，大屏本体不反向依赖它们。
 import { actuatorContribution, actuatorRoutes } from "@pages/actuator";
@@ -121,6 +122,7 @@ createContextApp({
   .routes([...systemRoutes, ...tenantRoutes, ...actuatorRoutes] as never)
   // 监控大屏卡片：各 pages 包自己注册（见 @pages/actuator、@pages/apm/monitor）
   .widgets([
+    installSystemAvatarFrames,
     actuatorContribution,
     apmContribution,
     defineWidgetContribution(systemWidgets),

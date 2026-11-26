@@ -115,7 +115,7 @@ export function isRaceData(raw: unknown): raw is ReChartRaceData {
  * <p>`free` / `other` 是"空闲 / 未分类"的中性语义，保持灰调、不随主题转色相；
  * 浅色底、深色描边仍由面板自行处理。</p>
  */
-const KIND_HUE_OFFSET: Record<ContextSliceKind, number | null> = {
+const KIND_HUE_OFFSET: Partial<Record<ContextSliceKind, number | null>> = {
   file: 0,
   image: -30,
   tool: 170,
@@ -212,6 +212,12 @@ function rotateHue(hex: string, offset: number): string {
  */
 export function sliceColor(slice: ContextSlice): string {
   if (slice.color) return slice.color;
+  const tokens: Record<string, string> = {
+    prompt: "prompt", tool: "tool", file: "file", image: "file",
+    turn: "history", history: "history", memory: "memory", skill: "skill",
+    result: "result", free: "free", other: "skill",
+  };
+  if (slice.kind && tokens[slice.kind]) return `var(--chart-context-${tokens[slice.kind]})`;
   const primary = currentPrimaryColor();
   if (slice.kind) {
     const neutral = NEUTRAL_KIND_COLOR[slice.kind];
@@ -234,6 +240,10 @@ export function sliceKindLabel(kind?: ContextSliceKind): string {
     turn: "历史轮次",
     prompt: "提示词",
     free: "剩余空间",
+    memory: "记忆",
+    skill: "技能",
+    history: "会话内容",
+    result: "工具结果",
   };
   return map[kind];
 }

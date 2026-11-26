@@ -1962,7 +1962,9 @@ export function useUsageBoard() {
           // 首档=随主题的中性空态灰（0 值 / 未来格明确区别于有数据格，
           // 也不再是近白紫连成一片）；其后为 GitHub 风格紫色阶（对齐 koi 品牌紫族）。
           // canvas 不认 var()，emptyCellBg 取自计算后的 Element Plus 令牌真实值。
-          color: [emptyCellBg.value, "#e9e3ff", "#d4c9fd", "#b3a9fe", "#8f83fd", "#6d5dfc", "#5a4bd9", "#4338ca"],
+          color: [emptyCellBg.value, ...['prompt', 'tool', 'memory', 'file', 'history'].map((key) =>
+            getComputedStyle(document.documentElement).getPropertyValue(`--chart-context-${key}`).trim()
+          )],
         },
       },
       series: [

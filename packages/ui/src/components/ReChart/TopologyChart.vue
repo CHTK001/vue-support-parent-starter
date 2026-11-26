@@ -24,19 +24,37 @@
                 :key="node.id"
                 :ref="setNodeRef(node.id)"
                 class="re-chart-topology__node"
-                :class="`is-${node.status || 'idle'}`"
+                :class="[`is-${node.status || 'idle'}`, { 'has-children': !!node.children?.length }]"
               >
-                <div class="re-chart-topology__node-head">
-                  <span class="re-chart-topology__node-dot" />
+                <button v-if="node.children?.length" type="button" class="re-chart-topology__group-toggle"
+                  :aria-expanded="!isCollapsed(node)" :aria-label="`${isCollapsed(node) ? '展开' : '收起'}${node.label}`"
+                  @click="toggleNode(node)">
+                  <span class="re-chart-topology__icon"><slot name="node-icon" :node="node"><span class="re-chart-topology__node-dot" /></slot></span>
                   <span class="re-chart-topology__node-label">{{ node.label }}</span>
-                </div>
-                <div v-if="node.detail" class="re-chart-topology__node-detail">
-                  {{ node.detail }}
-                </div>
-                <div v-if="node.meta?.length" class="re-chart-topology__node-meta">
-                  <span v-for="m in node.meta.slice(0, 2)" :key="m" class="re-chart-topology__chip">
-                    {{ m }}
-                  </span>
+                  <span v-if="node.detail" class="re-chart-topology__group-detail">{{ node.detail }}</span>
+                  <span v-if="node.badge" class="re-chart-topology__chip">{{ node.badge }}</span>
+                  <span class="re-chart-topology__chevron" :class="{ 'is-open': !isCollapsed(node) }">⌄</span>
+                </button>
+                <template v-else>
+                  <div class="re-chart-topology__node-head">
+                    <span class="re-chart-topology__icon"><slot name="node-icon" :node="node"><span class="re-chart-topology__node-dot" /></slot></span>
+                    <span class="re-chart-topology__node-label">{{ node.label }}</span>
+                  </div>
+                  <div v-if="node.detail" class="re-chart-topology__node-detail" :title="node.detail">{{ node.detail }}</div>
+                  <div v-if="node.meta?.length || node.badge" class="re-chart-topology__node-meta">
+                    <span v-if="node.badge" class="re-chart-topology__chip">{{ node.badge }}</span>
+                    <span v-for="m in node.meta?.slice(0, 2)" :key="m" class="re-chart-topology__chip">{{ m }}</span>
+                  </div>
+                </template>
+                <div v-if="node.statusText" class="re-chart-topology__status">{{ node.statusText }}</div>
+                <div v-if="node.children?.length && !isCollapsed(node)" class="re-chart-topology__children">
+                  <div v-for="child in node.children" :key="child.id" class="re-chart-topology__child" :class="`is-${child.status || 'idle'}`">
+                    <span class="re-chart-topology__node-dot" />
+                    <span class="re-chart-topology__icon"><slot name="node-icon" :node="child" /></span>
+                    <span class="re-chart-topology__node-label">{{ child.label }}</span>
+                    <code v-if="child.detail" :title="child.detail">{{ child.detail }}</code>
+                    <span class="re-chart-topology__child-state">{{ child.statusText }}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -192,6 +210,13 @@ const columns = computed<Column[]>(() => {
     nodes,
   }));
 });
+
+const collapsed = reactive(new Map<string, boolean>());
+const isCollapsed = (node: TopologyNode) => collapsed.get(node.id) ?? node.collapsed ?? false;
+function toggleNode(node: TopologyNode) {
+  collapsed.set(node.id, !isCollapsed(node));
+  void measure();
+}
 
 /* ==================== 连线坐标实测 ==================== */
 
@@ -358,26 +383,28 @@ watch(
   flex: 1 1 auto;
   min-height: 220px;
   padding: 6px 4px 12px;
-  border-radius: 12px;
-  background: var(--el-fill-color-lighter, #f8fafc);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
   overflow: hidden;
 }
 .re-chart-topology__columns {
   position: relative;
   z-index: 1;
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  height: 100%;
+  gap: 58px;
+  align-items: center;
+  min-height: 100%;
 }
 .re-chart-topology__col {
-  flex: 1 1 0;
+  flex: 0 0 140px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: 100%;
+  height: auto;
 }
+.re-chart-topology__col:last-child { flex: 1 1 0; }
+.re-chart-topology__col-title { display: none; }
 .re-chart-topology__col-title {
   font-size: 11px;
   font-weight: 600;
@@ -399,15 +426,15 @@ watch(
 .re-chart-topology__node {
   position: relative;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-lighter, #e5e7eb);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-sm);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .re-chart-topology__node.is-active {
-  border-color: var(--el-color-primary, #6366f1);
-  box-shadow: 0 0 0 3px var(--el-color-primary-light-9, rgba(99, 102, 241, 0.12));
+  border-color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
 .re-chart-topology__node.is-limited {
   border-color: var(--el-color-warning, #f59e0b);
@@ -478,6 +505,29 @@ watch(
   pointer-events: none;
   overflow: visible;
 }
+.re-chart-topology__group-toggle {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px;
+  padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer;
+}
+.re-chart-topology__group-detail { color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-chart-topology__group-toggle .re-chart-topology__chip { margin-left: auto; flex-shrink: 0; }
+.re-chart-topology__chevron { flex-shrink: 0; color: var(--text-tertiary); transform: rotate(-90deg); }
+.re-chart-topology__chevron.is-open { transform: rotate(0); }
+.re-chart-topology__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.re-chart-topology__status { font-size: 11px; color: var(--text-secondary); text-align: right; }
+.re-chart-topology__children { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; border-left: 1px solid var(--border-default); padding-left: 10px; }
+.re-chart-topology__child { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); min-width: 0; }
+.re-chart-topology__child.is-active { border-color: var(--text-primary); }
+.re-chart-topology__child.is-active > .re-chart-topology__node-dot { background: var(--chart-context-memory); }
+.re-chart-topology__child.is-offline { opacity: .6; }
+.re-chart-topology__child code { color: var(--text-secondary); background: var(--bg-fill); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-chart-topology__child-state { margin-left: auto; flex-shrink: 0; font-size: 11px; color: var(--text-secondary); }
+.re-chart-topology__node.has-children { padding: 4px 10px 7px; background: var(--bg-elevated); }
+@media (max-width: 700px) {
+  .re-chart-topology__columns { gap: 22px; min-width: 600px; }
+  .re-chart-topology__col { flex-basis: 110px; }
+  .re-chart-topology__stage { overflow-x: auto; }
+}
 .re-chart-topology__wire {
   fill: none;
   stroke: var(--el-border-color, #cbd5e1);
@@ -493,10 +543,10 @@ watch(
   stroke-dasharray: 2 4;
 }
 .re-chart-topology__wire.is-active {
-  stroke: var(--el-color-primary, #6366f1);
-  stroke-width: 2.2;
+  stroke: var(--chart-context-memory);
+  stroke-width: 1.6;
   opacity: 1;
-  stroke-dasharray: 7 7;
+  stroke-dasharray: 2 6;
   animation: re-chart-topology-flow 0.9s linear infinite;
 }
 .re-chart-topology__wire-glow {

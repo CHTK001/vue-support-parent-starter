@@ -98,6 +98,8 @@ export function applyHttpCodecSettings(items: readonly SettingItem[] | null | un
       if (value) patch.serverPublicKey = value;
     }
   }
+  // [codec-diag] 临时诊断：打印 applyHttpCodecSettings 收到的行与计算出的补丁
+  console.log('[codec-diag] apply rows=' + String(items.length) + ' names=' + items.map((i) => String(i?.sysSettingName ?? i?.sysSettingCode ?? '')).join('|') + ' patch=' + JSON.stringify(patch));
   if (Object.keys(patch).length > 0) {
     runtime = { ...runtime, ...patch };
   }

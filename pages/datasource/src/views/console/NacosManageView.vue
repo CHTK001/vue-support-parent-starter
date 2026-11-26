@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page" :class="{ resizing }">
+  <div class="dsm tel-page data-workspace data-console" :class="{ resizing }">
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
         <ReIcon name="Setting" :size="18" class="dsm-title-icon dsm-nacos-icon" />

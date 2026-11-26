@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>白羊顶部动效</title>
+  <link rel="stylesheet" href="../../../../../packages/theme/src/styles/tokens.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:var(--bg-page);color:var(--text-primary);font-family:"Microsoft YaHei","PingFang SC",sans-serif}main{max-width:1040px;margin:auto;padding:36px 24px}header{display:flex;justify-content:space-between;gap:24px;align-items:center}h1{font-size:28px;font-weight:500;margin:0 0 10px;letter-spacing:.04em}p{font-size:13px;line-height:1.9;color:var(--text-secondary);margin:0}button,label,a{font:inherit;font-size:12px}button,label{cursor:pointer;padding:9px 13px;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-container);color:var(--text-secondary)}button:hover,label:hover{background:var(--bg-hover)}button:focus-visible,a:focus-visible,label:focus-within{outline:0;box-shadow:var(--focus-ring)}.tools{display:flex;gap:8px;flex-wrap:wrap}.upload input{position:absolute;width:1px;height:1px;opacity:0}.layout{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:32px}.panel{border:1px solid var(--border-default);border-radius:var(--radius-xl);background:var(--bg-container);overflow:hidden}.panel-head{padding:20px 22px;border-bottom:1px solid var(--border-default)}h2{margin:0 0 6px;font-size:16px;font-weight:500}.zoom{height:360px;display:flex;align-items:center;justify-content:center}.portrait{display:block;border-radius:50%;object-fit:cover}.frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.stage{position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0}.zoom .stage{width:256px;height:256px}.zoom .portrait{width:128px;height:128px}.zoom .frame{width:256px;height:256px}.caption{font-size:11px;color:var(--text-tertiary);text-align:center;padding:0 20px 24px;line-height:1.8}.toolbar{height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;border-bottom:1px solid var(--border-default);background:var(--bg-container)}.toolbar-label{font-size:12px;color:var(--text-secondary)}.toolbar-actions{display:flex;align-items:center;gap:16px}.toolbar-icon{font-size:17px;color:var(--text-tertiary)}.header-target{display:flex;align-items:center;justify-content:center;padding:8px 16px;height:50px;flex-shrink:0}.header-target .stage{width:32px;height:32px}.header-target .portrait{width:32px;height:32px}.header-target .frame{width:64px;height:64px}.actual{display:grid;gap:16px;padding:34px 0 20px}.old .header-target{padding:7px;height:48px}.old .frame{width:44.444px;height:44.444px}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 22px 28px}.comparison-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;border-top:1px solid var(--border-default);padding-top:20px;min-height:112px}.comparison-cell span{font-size:11px;color:var(--text-tertiary)}.center{display:flex;align-items:center;justify-content:center;min-height:64px}.center .stage{width:32px;height:32px}.center .portrait{width:32px;height:32px}.center .frame{width:64px;height:64px}.center.old .frame{width:44.444px;height:44.444px}.downloads{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}.downloads a{color:var(--brand-500);text-decoration:none}.note{margin-top:20px;font-size:12px;color:var(--text-tertiary)}.hidden-avatar .portrait{opacity:0}@media(max-width:760px){main{padding:24px 14px}header{align-items:flex-start;flex-direction:column}.layout{grid-template-columns:1fr;gap:18px;margin-top:24px}.zoom{height:310px}h1{font-size:24px}.toolbar{padding:0 12px}.toolbar-label{font-size:11px}.toolbar-actions{gap:10px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+    .header-target .stage{top:3px}.old .header-target .stage{top:0}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>白羊座 · 羊头放大动效</h1><p>羊头做主角：大卷角、软绒脸，点头摇摆，眨眼与星光。</p></div>
+    <div class="tools"><button id="motion">暂停动画</button><button id="theme">深色背景</button><button id="avatar">隐藏头像</button><label class="upload">换头像试戴<input id="upload" type="file" accept="image/*" aria-label="选择本地头像"></label></div>
+  </header>
+  <section class="layout" aria-label="白羊头像框预览">
+    <article class="panel"><div class="panel-head"><h2>顶部羊头 · 动态细节</h2><p>顶部主体放大，圆环固定，羊头独立活动。</p></div>
+      <div class="zoom"><div class="stage"><img class="portrait" src="../../../../../packages/assets/src/images/avatar/default-avatar.png" alt="试戴头像"><img class="frame current" data-size="large" src="../assets/aries.apng" alt="白羊头像框动态放大预览"></div></div>
+      <div class="caption">放大观察动效 · 实际顶栏效果见右侧<br>48 帧 / 20fps · 2.4 秒循环 · 透明 APNG</div>
+    </article>
+    <article class="panel"><div class="panel-head"><h2>顶部头像 · 真实尺寸</h2><p>32px 头像本体，完整保留顶部羊头和角。</p></div>
+      <div class="actual">
+        <div class="toolbar" aria-label="新版 56px 顶栏"><span class="toolbar-label">工作台</span><div class="toolbar-actions"><span class="toolbar-icon" aria-hidden="true">⌕</span><span class="toolbar-icon" aria-hidden="true">☼</span><div class="header-target"><div class="stage"><img class="portrait" src="../../../../../packages/assets/src/images/avatar/default-avatar.png" alt="新版顶部头像"><img class="frame current" data-size="compact" src="../assets/aries-compact.apng" alt="新版顶部白羊动画"></div></div></div></div>
+        <div class="caption">新版 · 56px 顶栏内的实际效果</div>
+        <div class="toolbar old" aria-label="旧版 56px 顶栏"><span class="toolbar-label">工作台</span><div class="toolbar-actions"><span class="toolbar-icon" aria-hidden="true">⌕</span><span class="toolbar-icon" aria-hidden="true">☼</span><div class="header-target"><div class="stage"><img class="portrait" src="../../../../../packages/assets/src/images/avatar/default-avatar.png" alt="旧版顶部头像"><img class="frame" src="reference/aries-before-compact.apng" alt="旧版顶部头像框"></div></div></div></div>
+        <div class="caption">旧版 · 顶部羊头和摆动过小</div>
+      </div>
+      <div class="comparison"><div class="comparison-cell"><div class="center old"><div class="stage"><img class="portrait" src="../../../../../packages/assets/src/images/avatar/default-avatar.png" alt="旧版对比头像"><img class="frame" src="reference/aries-before-compact.png" alt="旧版静态头像框"></div></div><span>旧版 · 同为 32px 头像</span></div><div class="comparison-cell"><div class="center"><div class="stage"><img class="portrait" src="../../../../../packages/assets/src/images/avatar/default-avatar.png" alt="新版对比头像"><img class="frame current" data-size="compact" src="../assets/aries-compact.apng" alt="新版动态头像框"></div></div><span>新版 · 羊头更大，默认播放</span></div></div>
+    </article>
+  </section>
+  <div class="downloads"><a href="../assets/aries.apng" download="白羊座-顶部主体强化.apng">下载大图 APNG</a><a href="../assets/aries-compact.apng" download="白羊座-顶栏.apng">下载顶栏 APNG</a><a href="../assets/aries.png" download="白羊座-静帧.png">下载静帧 PNG</a></div>
+  <p class="note">已完成 29 款顶部主体强化动图，<a href="../../../../../public/assets/avatar-frames/q-series/index.html">查看全部公共素材</a>。只在明确开启“减少动态”时默认显示静帧。</p>
+</main>
+<script>
+  let animated=!matchMedia('(prefers-reduced-motion: reduce)').matches,avatarUrl='../../../../../packages/assets/src/images/avatar/default-avatar.png';
+  const motion=document.getElementById('motion');
+  function updateMotion(){document.querySelectorAll('.current').forEach(image=>{image.src=`../assets/aries${image.dataset.size==='compact'?'-compact':''}.${animated?'apng':'png'}`;});motion.textContent=animated?'暂停动画':'播放动画';motion.setAttribute('aria-pressed',String(animated));}
+  updateMotion();motion.onclick=()=>{animated=!animated;updateMotion();};
+  document.getElementById('theme').onclick=function(){this.textContent=document.documentElement.classList.toggle('dark')?'浅色背景':'深色背景';};
+  document.getElementById('avatar').onclick=function(){this.textContent=document.body.classList.toggle('hidden-avatar')?'显示头像':'隐藏头像';};
+  document.getElementById('upload').onchange=event=>{const file=event.target.files[0];if(!file)return;if(avatarUrl.startsWith('blob:'))URL.revokeObjectURL(avatarUrl);avatarUrl=URL.createObjectURL(file);document.querySelectorAll('.portrait').forEach(image=>{image.src=avatarUrl;});};
+</script>
+</body>
+</html>

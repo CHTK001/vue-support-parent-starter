@@ -1,10 +1,9 @@
 <template>
-  <div class="dsm tel-page sync-tasks">
+  <div class="dsm tel-page sync-tasks data-workspace">
     <!-- ================= 顶栏：标题 + 环境 + 全局口径 + 时间窗 + 动作 ================= -->
     <div class="dsm-toolbar v11-hd">
       <div class="dsm-toolbar-left v11-hd-left">
         <span class="dsm-title st-page-title">数据同步</span>
-        <span class="st-env-badge">● 生产环境</span>
         <span class="v11-hd-sum">
           {{ tasks.length }} 任务 · {{ enabledTaskCount }} 启用 · {{ windowLabel }} {{ windowRuns.length }} 次执行
           <template v-if="windowFailedCount"> · <b class="v11-danger">{{ windowFailedCount }} 次失败</b></template>
@@ -33,9 +32,16 @@
     <!-- ================= ① 数据流向：所选时间窗内「读了多少、写下多少、多少真正生效」 =================
          数据全部来自真实执行日志（/datasync/logs 最近若干条）：源表读取 = 读行数合计，
          写入目标 = 写行数合计，成功任务写入 = 仅成功执行的写行数；差额即丢弃量与失败量。 -->
-    <section class="v11-card v11-flow">
+    <div v-if="!loading && !tasks.length" class="sync-empty">
+      <span class="sync-empty__icon"><ReIcon name="Connection" :size="34" /></span>
+      <h2>建立第一条数据链路</h2>
+      <p>选择输入数据，配置字段映射与目标，再设置执行方式。</p>
+      <div class="sync-empty__path"><span><ReIcon name="Download" :size="18" />读取输入</span><i></i><span><ReIcon name="Switch" :size="18" />字段映射</span><i></i><span><ReIcon name="Upload" :size="18" />写入目标</span></div>
+      <ReButton type="primary" @click="openCreate"><template #icon><ReIcon name="Plus" /></template>新建任务</ReButton>
+      <small>任务创建后，这里会显示真实链路、执行流水和当前任务详情。</small>
+    </div>
+    <section v-if="tasks.length || loading" class="v11-card v11-flow">
       <div class="v11-fl-hd">
-        <span class="v11-step">1</span>
         <div>
           <b>数据流向</b>
           <span>{{ windowLabel }}累计行数</span>
@@ -83,11 +89,10 @@
     </section>
 
     <!-- ================= 主区左列：② 数据链路 + ③ 执行流水 ================= -->
-    <div class="v11-main">
+    <div v-if="tasks.length || loading" class="v11-main">
       <div class="v11-left">
         <div class="v11-card v11-topo">
           <div class="v11-c-hd">
-            <span class="v11-step">2</span>
             <span class="v11-sect-t">数据链路 <span class="v11-num">{{ tasks.length }} 条</span></span>
             <div class="v11-legend">
               <span><i class="st-dot success" />正常</span>
@@ -144,7 +149,6 @@
         <!-- ③ 执行流水：24h 密度条 + 按小时分组的事件流，失败行直接给「重试」 -->
         <div class="v11-card v11-stream">
           <div class="v11-c-hd">
-            <span class="v11-step">3</span>
             <span class="v11-sect-t">执行流水 <span class="v11-num">{{ windowLabel }} · 按时间倒序</span></span>
             <span v-if="runningIds.size" class="v11-live"><i />实时</span>
             <span class="v11-num v11-ml-auto">最近 {{ recentRuns.length }} 条</span>
@@ -213,7 +217,6 @@
       <aside class="v11-right">
         <div v-if="selectedTask" class="v11-card v11-wb">
           <div class="v11-wb-hd">
-            <span class="v11-step">4</span>
             <div class="v11-wb-t">
               <div class="t">
                 {{ selectedTask.syncTaskName }}
@@ -3512,6 +3515,7 @@ onUnmounted(() => {
 });
 </script>
 
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped>
 /* ==================== 页面底 ==================== */
 /* koi 变量口径：--bg-page 页面底 / --bg-container 卡面 / --border-subtle 柔和边框 /

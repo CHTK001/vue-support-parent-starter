@@ -19,7 +19,6 @@ import { message } from "@repo/core";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElCheckbox } from "element-plus";
-import { CircleCheck, Clock, Timer } from "@element-plus/icons-vue";
 // 组件全部显式引入：本页被采集台与监控台共用，两个应用都不保证全局注册 Re*，
 // 只靠全局注册会出现「卡片能显示但按钮/表格不渲染」的问题。
 import ReButton from "@repo/ui/re-button";
@@ -31,7 +30,6 @@ import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
-import ReStatCard from "@repo/ui/re-stat-card";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTab from "@repo/ui/re-tab";
 import ReTable from "@repo/ui/re-table";
@@ -2973,11 +2971,12 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="ds">
+  <div class="ds data-workspace">
     <div class="ds-layout">
       <!-- 左栏：状态过滤 / 搜索 / 数据源列表 / 添加入口 -->
       <aside class="ds-side">
         <div class="ds-side-card">
+          <div class="ds-directory-label"><ReIcon name="Coin" :size="15" />数据源<span>{{ list.length }} 个连接</span></div>
           <!-- 状态过滤：一行四段 el-segmented（滑动块选中态）。
               相比原先「纵向四行」的 ul 列表省下一整行高度，数据源列表显示空间更大；
               圆点/计数仍走 #default 插槽自绘，视觉与原先一致。 -->
@@ -3224,14 +3223,6 @@ onMounted(load);
       <div class="ds-main">
         <div class="ds-main-card">
           <div class="ds-head">
-            <div class="ds-head__top">
-              <span class="ds-crumb">
-                <ReIcon name="DataBoard" :size="15" class="ds-crumb__icon" />
-                <span>基础设施</span>
-                <ReIcon name="ArrowRight" :size="12" class="ds-crumb__arrow" />
-                <span>数据源中心</span>
-              </span>
-            </div>
             <div class="ds-head__row">
               <div class="ds-head__main">
                 <span
@@ -3248,7 +3239,10 @@ onMounted(load);
                   <b v-else class="ds-mark ds-mark--lg">{{ typeMeta(current.type).mark }}</b>
 
                 </span>
-                <h2 class="ds-detail__name" :title="current?.name">{{ current?.name ?? "数据源中心" }}</h2>
+                <div class="ds-subject">
+                  <h2 class="ds-detail__name" :title="current?.name">{{ current?.name ?? "数据源中心" }}</h2>
+                  <p v-if="current" class="ds-subject__address">{{ formatAddress(current) }}</p>
+                </div>
                 <template v-if="current">
                   <span class="ds-detail__chip" :style="{ '--tile': typeMeta(current.type).color }">
                     {{ sourceTypeChip(current) }}
@@ -3260,21 +3254,14 @@ onMounted(load);
                 </template>
               </div>
               <div class="ds-head__actions">
-                <ReInput
-                  v-model="keyword"
-                  class="ds-head__search"
-                  prefix-icon="Search"
-                  placeholder="搜索数据源"
-                  clearable
-                />
                 <!-- 页头动作一律方形图标钮（文字进 tooltip / aria-label）：
                      文字按钮会把标题行撑高，长名称一换行头卡就跟着跳。 -->
                 <ReButton icon="Plus" :show-text="false" layout="square" @click="openCreate">新增数据源</ReButton>
                 <template v-if="current && !isSystemSource(current)">
-                  <ReButton icon="Lightning" :show-text="false" layout="square" :loading="testing === current.id" @click="test(current)">测试连接</ReButton>
+                  <ReButton icon="Lightning" :show-text="true" :loading="testing === current.id" @click="test(current)">测试连接</ReButton>
                 </template>
                 <template v-if="current && hasManagerPage(current)">
-                  <ReButton icon="View" :show-text="false" type="primary" layout="square" @click="openManager(current)">打开管理</ReButton>
+                  <ReButton icon="View" :show-text="true" type="primary" @click="openManager(current)">打开管理</ReButton>
                 </template>
                 <template v-if="runtimeHubAvailable">
                   <ReButton icon="Operation" :show-text="false" layout="square" @click="openRuntimeHub">运行时管理</ReButton>
@@ -3351,10 +3338,10 @@ onMounted(load);
             <template #overview>
               <div class="ds-overview">
                 <div class="ds-stats">
-                  <ReStatCard size="compact" title="连接延迟" :value="connectLatencyText" :icon="Timer" icon-color="var(--metric-cpu, var(--el-color-primary))" />
-                  <ReStatCard size="compact" title="会话延迟" :value="sessionLatencyText" :icon="Timer" icon-color="var(--status-success)" />
-                  <ReStatCard size="compact" title="最后检测" :value="lastTestText" :icon="Clock" icon-color="var(--metric-jvm)" />
-                  <ReStatCard size="compact" title="运行状态" :value="runtimeText" :icon="CircleCheck" icon-color="var(--brand-500)" />
+                  <div class="ds-metric"><span>连接延迟</span><strong>{{ connectLatencyText }}</strong></div>
+                  <div class="ds-metric"><span>会话延迟</span><strong>{{ sessionLatencyText }}</strong></div>
+                  <div class="ds-metric"><span>最后检测</span><strong>{{ lastTestText }}</strong></div>
+                  <div class="ds-metric"><span>运行状态</span><strong>{{ runtimeText }}</strong></div>
                 </div>
 
                 <div class="ds-overview-grid">
@@ -4152,6 +4139,7 @@ onMounted(load);
   </div>
 </template>
 
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped lang="scss">
 /* ============================================================
    数据源中心（独立页面包）—— 全部使用 koi / Element 令牌

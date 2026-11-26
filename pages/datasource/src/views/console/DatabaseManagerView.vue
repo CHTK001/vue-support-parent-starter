@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dbm" :class="{ 'is-embedded': embedded, 'dbm--fullscreen': isFullscreen }">
+  <div class="dbm data-workspace data-console" :class="{ 'is-embedded': embedded, 'dbm--fullscreen': isFullscreen }">
     <!-- 顶部工具栏
          页面级动作只留数据源切换与一个刷新：新建查询 / 新建库表 / 导入数据已下沉到右键菜单
          （表 / 库 / 空白 三套），与 Navicat 的操作面一致。

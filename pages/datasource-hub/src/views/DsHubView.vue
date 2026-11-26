@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="ds-hub">
+  <div class="ds-hub data-workspace">
     <div class="hub-back-row">
       <el-button size="small" link :icon="ArrowLeft" @click="goBackToCenter">返回数据源中心</el-button>
     </div>

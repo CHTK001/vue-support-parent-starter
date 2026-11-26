@@ -95,7 +95,7 @@
           <span
             v-if="cell.w > 64 && cell.h > 46"
             class="re-chart-context__cell-tokens"
-          >{{ formatTokens(cell.slice.tokens) }}</span>
+          >{{ formatTokens(cell.slice.tokens) }} · {{ ((cell.slice.tokens / (vm?.total || 1)) * 100).toFixed(0) }}%</span>
         </div>
         <div v-if="!cells.length" class="re-chart-context__placeholder">
           切片为空，无法绘制面积图
@@ -105,9 +105,11 @@
       <!-- 画法 B：点阵图（200 格，同一份数据） -->
       <div
         v-show="viewMode === 'dots'"
+        ref="dotsRef"
         class="re-chart-context__dots"
+        :style="{ gridTemplateColumns: `repeat(${dotColumns}, minmax(0, 1fr))` }"
         :class="{ 'is-dimmed': !!hoveredKey }"
-        :aria-label="`${DOT_COUNT} 格点阵，每格约 ${perDotText} tokens`"
+        :aria-label="`${dotCount} 格点阵，每格约 ${perDotText} tokens`"
         @mouseleave="onPointerLeave"
       >
         <span
@@ -311,8 +313,11 @@ const viewMode = computed<ContextViewMode>({
   },
 });
 
-/** 点阵固定格数：200 格 = 每格 0.5%，肉眼可数又不至于糊成一片 */
-const DOT_COUNT = 200;
+/** 约 22px 的方格随容器适配，窄侧栏与全宽面板共用同一份数据。 */
+const dotsRef = ref<HTMLElement | null>(null);
+const dotSize = reactive({ w: 280, h: 132 });
+const dotColumns = computed(() => Math.max(8, Math.floor(dotSize.w / 22)));
+const dotCount = computed(() => dotColumns.value * Math.max(4, Math.floor(dotSize.h / (dotSize.w / dotColumns.value))));
 
 /** 归一后的数据（含自动补齐的剩余空间） */
 const vm = computed<ReChartContextData | null>(() => {
@@ -443,11 +448,19 @@ const areaSize = reactive({ w: 0, h: 0 });
 const themeTick = ref(0);
 let themeStyleObserver: MutationObserver | null = null;
 
-const cells = computed(() =>
-  areaSize.w > 0 && areaSize.h > 0
-    ? layoutTreemap(sortedSlices.value, areaSize.w, areaSize.h)
-    : [],
-);
+const cells = computed(() => {
+  if (areaSize.w <= 0 || areaSize.h <= 0) return [];
+  const slices = sortedSlices.value;
+  const free = slices.filter((s) => s.kind === "free");
+  const used = slices.filter((s) => s.kind !== "free");
+  const sum = slices.reduce((n, s) => n + Math.max(0, s.tokens), 0);
+  const freeTokens = free.reduce((n, s) => n + Math.max(0, s.tokens), 0);
+  const usedWidth = sum > 0 ? areaSize.w * (1 - freeTokens / sum) : 0;
+  return [
+    ...layoutTreemap(used, usedWidth, areaSize.h),
+    ...layoutTreemap(free, areaSize.w - usedWidth, areaSize.h).map((cell) => ({ ...cell, x: cell.x + usedWidth })),
+  ];
+});
 
 /** 块只靠圆角与描边分隔（不缩 w/h），保证面积严格等于 token 占比 */
 function cellStyle(cell: { x: number; y: number; w: number; h: number; slice: ContextSlice }) {
@@ -455,17 +468,17 @@ function cellStyle(cell: { x: number; y: number; w: number; h: number; slice: Co
   const free = cell.slice.kind === "free";
   const color = sliceColor(cell.slice);
   return {
-    left: `${cell.x}px`,
-    top: `${cell.y}px`,
-    width: `${cell.w}px`,
-    height: `${cell.h}px`,
+    left: `${cell.x + 2}px`,
+    top: `${cell.y + 2}px`,
+    width: `${Math.max(0, cell.w - 4)}px`,
+    height: `${Math.max(0, cell.h - 4)}px`,
     // 底色提到 22%：浅色类（橙/青）在 16% 时几乎与白底同色，
     // 叠加下面按亮度压深的文字色，11px 标签才看得清。
-    background: free ? "var(--el-fill-color, #eef2f7)" : tint(color, 22),
+    backgroundColor: free ? "var(--bg-container)" : tint(color, 12),
     borderColor: free
-      ? "var(--el-border-color-light, #dbe2ea)"
-      : tint(color, 55),
-    color: free ? "var(--el-text-color-secondary, #94a3b8)" : readableTextColor(color),
+      ? "var(--border-default)"
+      : tint(color, 36),
+    color: free ? "var(--text-tertiary)" : `color-mix(in srgb, ${color} 78%, var(--text-primary))`,
   };
 }
 
@@ -509,8 +522,8 @@ const dots = computed(() => {
   void themeTick.value; // 建立响应依赖：换主题色后重算点阵取色
   const d = vm.value;
   if (!d) return [];
-  const ordered = sortedSlices.value;
-  const owners = assignDots(ordered, d.total, DOT_COUNT);
+  const ordered = [...d.slices.filter((s) => s.kind !== 'free'), ...d.slices.filter((s) => s.kind === 'free')];
+  const owners = assignDots(ordered, d.total, dotCount.value);
   return owners.map((idx) => {
     const slice = ordered[idx];
     return {
@@ -523,7 +536,7 @@ const dots = computed(() => {
 const perDotText = computed(() => {
   const d = vm.value;
   if (!d) return "0";
-  return formatTokens(d.total / DOT_COUNT);
+  return formatTokens(d.total / dotCount.value);
 });
 
 /* ==================== 图例 ==================== */
@@ -535,7 +548,7 @@ const legend = computed(() => {
   if (!d) return [];
   const map = new Map<string, { kind: string; color: string; tokens: number; label: string }>();
   for (const s of d.slices) {
-    const kind = s.kind ?? "other";
+    const kind = s.kind ?? s.key;
     const hit = map.get(kind);
     if (hit) hit.tokens += s.tokens;
     else
@@ -543,7 +556,7 @@ const legend = computed(() => {
         kind,
         color: sliceColor(s),
         tokens: s.tokens,
-        label: sliceKindLabel(s.kind),
+        label: s.kind ? sliceKindLabel(s.kind) : s.label,
       });
   }
   return [...map.values()]
@@ -588,6 +601,11 @@ let observer: ResizeObserver | null = null;
  * areaSize 留成旧值/0，切回来要么空白、要么按旧宽度排）。</p>
  */
 function syncSize() {
+  const dotsBox = dotsRef.value?.getBoundingClientRect();
+  if (dotsBox && dotsBox.width > 0 && dotsBox.height > 0) {
+    dotSize.w = dotsBox.width;
+    dotSize.h = dotsBox.height;
+  }
   const el = areaRef.value;
   if (!el) return;
   const box = el.getBoundingClientRect();
@@ -605,7 +623,6 @@ function syncSize() {
  * 这里在 DOM 更新后立刻量，切换当帧就有格子。
  */
 watch(viewMode, (mode) => {
-  if (mode !== "area") return;
   nextTick(() => syncSize());
 });
 
@@ -614,6 +631,7 @@ onMounted(() => {
   if (typeof ResizeObserver !== "undefined" && areaRef.value) {
     observer = new ResizeObserver(() => syncSize());
     observer.observe(areaRef.value);
+    if (dotsRef.value) observer.observe(dotsRef.value);
   }
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
     themeStyleObserver = new MutationObserver(() => {
@@ -767,15 +785,13 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 1 1 auto;
   min-height: 160px;
-  padding: 2px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--el-fill-color-lighter, #f8fafc);
-  box-shadow: inset 0 0 0 1px var(--el-border-color-extra-light, #eef2f7);
+  background: var(--bg-container);
 }
 .re-chart-context__cell {
   position: absolute;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   box-sizing: border-box;
   padding: 4px 6px;
@@ -789,6 +805,9 @@ onBeforeUnmount(() => {
   transition: opacity 0.18s ease, box-shadow 0.18s ease;
 }
 /* 同类别保持清晰、其余类别退到 0.2：一组占多少一眼可读 */
+.re-chart-context__cell.is-free {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--chart-context-hatch) 5px 6px);
+}
 .re-chart-context__cell.is-dim {
   opacity: 0.2;
 }
@@ -832,21 +851,19 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-height: 160px;
   display: grid;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 4px;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--el-fill-color-lighter, #f8fafc);
-  box-shadow: inset 0 0 0 1px var(--el-border-color-extra-light, #eef2f7);
+  gap: 2px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-container);
 }
 .re-chart-context__dot {
-  border-radius: 3px;
+  border-radius: 2px;
   min-height: 4px;
   transition: transform 0.15s ease, opacity 0.18s ease;
 }
 .re-chart-context__dot.is-free {
-  opacity: 0.5;
+  opacity: 1;
 }
 .re-chart-context__dot.is-dim {
   opacity: 0.18;

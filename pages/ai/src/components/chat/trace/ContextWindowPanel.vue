@@ -368,7 +368,7 @@ const catRows = computed(() =>
  * 当前画法：拼贴面积 / 点阵密度 / 水位仪表。
  * 三个视图共用同一份 slices，切视图不改数据、不重新请求。
  */
-const viewMode = ref<ContextViewMode>('area');
+const viewMode = ref<ContextViewMode>('dots');
 
 function setViewMode(mode: ContextViewMode) {
   viewMode.value = mode;

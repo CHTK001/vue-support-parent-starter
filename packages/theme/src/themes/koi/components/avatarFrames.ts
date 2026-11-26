@@ -5,17 +5,15 @@
  * 头像框字典来自服务端 `/v2/avatar-frame/list`（含生日框按生日窗口下发），
  * 本模块把字典缓存在模块级 ref 上，渲染函数直接读缓存，因此组件里调用即响应式。
  *
- * 目录构成（种子 id=1 为透明占位「经典」，即不佩戴）：
- *  - 生肖 201-212、生日 100：`sys_avatar_frame_image` 指向
- *    public/assets/avatar-frames/*.apng，400 画布、静态珐琅环 + 动物动画。
- *  - 灵动 111-116（dyn-*）：动态特效环（极光/焰心/星环/樱雪/雷弧/星漩）。
- *  - 星座 301-312（const-*）：十二星座元素色环 + 金色星群 + 顶部符牌。
- *  以上均为中心镂空环（孔径 0.72），由 scripts/build-avatar-frames.mjs 生成；
- *  灵动/星座为 256 画布、8 帧、索引色（渲染坐标仍按 400 标定后降采样）。
+ * pages 模块可通过 avatarFrameRegistry 注入视觉资源、孔径和破框参数。
+ * 注册只替换后端目录项的视觉，不改变目录与获取资格；未匹配项仅供图鉴试戴。
+ * 未注入时沿用服务端图片或 public/assets/avatar-frames 下的兼容素材。
  */
 import { ref, shallowRef } from "vue";
 import { getConfig } from "@repo/config";
 import { sessionStore } from "@repo/utils";
+import { resolveAvatarFrameRegistration, selectAvatarFrameAsset } from "./avatarFrameRegistry";
+import { userCacheKey } from "./userCacheKey";
 
 /** 生日框记录ID（数据库固定 id=100，type=birthday） */
 export const BIRTHDAY_FRAME_ID = 100;
@@ -35,9 +33,9 @@ export interface AvatarFrame {
 
 /**
  * 特效帧素材的孔径占画布比例（洞径 ÷ 画布边长）。
- * <p>素材中心孔径统一 0.72（环带较细、外径 1.39 倍头像；画布 400/256 均按此比例），
+ * <p>兼容素材中心孔径为 0.72（环带较细、外径约 1.39 倍头像），
  * 叠加层放大到 1/0.72 ≈ 1.39 倍头像即可把孔对准头像。</p>
- * <p>与 generate_avatar_frames.py 的 HOLE_SIZE 保持一致；改素材需同步改这里。</p>
+ * <p>注入素材的实际孔径由注册项 apertureRatio 提供。</p>
  */
 const HOLE_RATIO_IMG = 0.72;
 
@@ -54,6 +52,14 @@ const HOLE_RATIO_GRAD = 0.74;
  * 保留此上限用于兜底更宽的旧素材，避免小尺寸下压到卡片圆角与文字。</p>
  */
 export const WORN_FRAME_MAX_MULTIPLE = 1.45;
+
+/** 用户的减少动态偏好在所有佩戴位共享，变化后改用静帧。 */
+const reducedMotion = ref(false);
+if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  reducedMotion.value = media.matches;
+  media.addEventListener("change", (event) => { reducedMotion.value = event.matches; });
+}
 
 /** 遮罩：中心挖空到渐变环的孔径比例，其余保留，用于把渐变画成环 */
 const HOLE_MASK = `radial-gradient(circle farthest-side, rgba(0,0,0,0) 0 ${
@@ -118,6 +124,7 @@ export const avatarFrameDict = shallowRef<AvatarFrame[]>(FALLBACK_AVATAR_FRAMES)
 export const avatarFrameDictFallback = ref(true);
 
 let loadPromise: Promise<void> | null = null;
+let loadPromiseKey = "";
 
 /** 头像框总开关：系统设置 other.avatarFrame.enable（默认开启，显式 false 才关闭） */
 export function isAvatarFrameEnabled(): boolean {
@@ -139,6 +146,9 @@ function assetBase(): string {
 export function resolveAvatarFrameUrl(image: string): string {
   if (/^(https?:|data:|blob:)/.test(image)) return image;
   const base = assetBase();
+  // Vite import / new URL 产出的 URL 已经带 base，不能再拼一次 /system。
+  if (base && (image === base || image.startsWith(`${base}/`))) return image;
+  if (image.startsWith("//")) return image;
   return `${base}${image.startsWith("/") ? "" : "/"}${image}`;
 }
 
@@ -164,7 +174,6 @@ export function avatarFramePosterPath(image: string): string | undefined {
 }
 
 /** 头像框字典会话缓存（sessionStorage，TTL 30 分钟）：F5/重挂载不再重付慢接口，新开会话仍拉新 */
-const AVATAR_FRAME_CACHE_KEY = "koi:cache:avatar-frame-list";
 const AVATAR_FRAME_CACHE_TTL_MS = 30 * 60 * 1000;
 
 /**
@@ -175,14 +184,18 @@ const AVATAR_FRAME_CACHE_TTL_MS = 30 * 60 * 1000;
 export function loadAvatarFrames(): Promise<void> {
   // 总开关未开：一个请求都不发（开关口径见 isAvatarFrameEnabled）
   if (!isAvatarFrameEnabled()) return Promise.resolve();
-  if (loadPromise) return loadPromise;
+  const cacheKey = userCacheKey("avatar-frame-list:v2");
+  if (loadPromise && loadPromiseKey === cacheKey) return loadPromise;
+  loadPromiseKey = cacheKey;
+  avatarFrameDict.value = FALLBACK_AVATAR_FRAMES;
+  avatarFrameDictFallback.value = true;
   loadPromise = (async () => {
     try {
       // 会话字典缓存（30 分钟）：命中直接重放下方后处理，不再打慢接口。
-      // { rows } 包装区分「空目录」与「无缓存」；空目录不写缓存（沿用兜底字典）。
-      const cached = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(AVATAR_FRAME_CACHE_KEY);
+      // { rows } 包装区分「空目录」与「无缓存」；成功的空目录也必须保留。
+      const cached = sessionStore.get<{ rows: Array<Record<string, unknown>> }>(cacheKey);
       let rows: Array<Record<string, unknown>> = [];
-      if (cached?.rows?.length) {
+      if (Array.isArray(cached?.rows)) {
         rows = cached.rows;
       } else {
         const { getApiHttp } = await import("@repo/core");
@@ -190,20 +203,14 @@ export function loadAvatarFrames(): Promise<void> {
           .get(getConfig()?.url?.avatarFrameList || "/v2/avatar-frame/list")
           .loading(false)
           .then<{ code?: number; data?: Array<Record<string, unknown>> }>((r) => r.data);
-        rows = Array.isArray(res?.data) ? res.data : [];
-        if (rows.length) {
-          sessionStore.set(AVATAR_FRAME_CACHE_KEY, { rows }, AVATAR_FRAME_CACHE_TTL_MS);
-        }
+        if (!Array.isArray(res?.data)) return;
+        rows = res.data;
+        sessionStore.set(cacheKey, { rows }, AVATAR_FRAME_CACHE_TTL_MS);
       }
-      if (!rows.length) return;
-      const fetched = rows.map(toFrame);
-      // 生日窗口外后端不下发生日框，但已佩戴记录仍需能解析出资源
-      const merged = [...fetched];
-      for (const fallback of FALLBACK_AVATAR_FRAMES) {
-        if (!merged.some((f) => f.id === fallback.id)) merged.push(fallback);
-      }
-      merged.sort((a, b) => a.id - b.id);
-      avatarFrameDict.value = merged;
+      // 成功目录（含空目录）严格以后端为准，不能把被过滤/停用的项目补回选择器。
+      // 旧账号未完成的请求不覆盖新账号目录。
+      if (loadPromiseKey !== cacheKey) return;
+      avatarFrameDict.value = rows.map(toFrame);
       avatarFrameDictFallback.value = false;
     } catch {
       // 服务端不可用时沿用兜底字典
@@ -221,6 +228,7 @@ export function findAvatarFrame(frameId: number): AvatarFrame | undefined {
 /** 该帧是否有可视内容（透明占位帧「经典」返回 false，即不佩戴） */
 export function hasFrameVisual(frame: AvatarFrame | undefined): frame is AvatarFrame {
   if (!frame) return false;
+  if (resolveAvatarFrameRegistration(frame)) return true;
   if (frame.image) return true;
   return Boolean(frame.color) && frame.color !== "transparent";
 }
@@ -251,17 +259,18 @@ export function frameLayerStyle(
   maxMultiple = 0,
 ): Record<string, string> {
   if (!hasFrameVisual(frame)) return {};
-  if (frame.image) {
-    const layer = Math.round(avatarSize / HOLE_RATIO_IMG);
+  const registration = resolveAvatarFrameRegistration(frame);
+  if (frame.image || registration) {
+    const layer = avatarSize / (registration?.apertureRatio ?? HOLE_RATIO_IMG);
     const style: Record<string, string> = {
       width: `${layer}px`,
       height: `${layer}px`,
       "background-size": "100% 100%",
       "background-repeat": "no-repeat",
       "background-position": "center",
-      "filter": "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28))",
+      "z-index": "1",
     };
-    if (maxMultiple > 0) {
+    if (maxMultiple > 0 && !registration?.breakout) {
       const outer = Math.round(avatarSize * maxMultiple);
       if (outer < layer) {
         const clip = `circle(${outer / 2}px at 50% 50%)`;
@@ -269,7 +278,10 @@ export function frameLayerStyle(
         style["clip-path"] = clip;
       }
     }
-    style["background-image"] = `url("${resolveAvatarFrameUrl(frame.image)}")`;
+    const image = registration
+      ? selectAvatarFrameAsset(registration, avatarSize, reducedMotion.value)
+      : frame.image!;
+    style["background-image"] = `url("${resolveAvatarFrameUrl(image)}")`;
     return style;
   }
   return {
@@ -288,11 +300,32 @@ export function frameLayerStyle(
  * @param avatarSize 头像渲染尺寸（px）
  * @param maxMultiple 与叠加层一致的裁剪倍数，0 表示不裁剪
  */
-export function wornFrameSpillPx(avatarSize: number, maxMultiple = WORN_FRAME_MAX_MULTIPLE): number {
-  const outer = maxMultiple > 0
-    ? Math.min(avatarSize / HOLE_RATIO_IMG, Math.round(avatarSize * maxMultiple))
-    : Math.round(avatarSize / HOLE_RATIO_IMG);
-  return Math.max(0, Math.round((outer - avatarSize) / 2));
+export function wornFrameSpillPx(
+  avatarSize: number,
+  maxMultiple = WORN_FRAME_MAX_MULTIPLE,
+  frame?: AvatarFrame,
+): number {
+  const registration = frame ? resolveAvatarFrameRegistration(frame) : undefined;
+  const full = avatarSize / (registration?.apertureRatio ?? HOLE_RATIO_IMG);
+  const outer = maxMultiple > 0 && !registration?.breakout
+    ? Math.min(full, avatarSize * maxMultiple)
+    : full;
+  return Math.max(0, Math.ceil((outer - avatarSize) / 2));
+}
+
+/** 目录卡片和图鉴都按同一孔径定位静帧；避免固定 72px 导致孔与头像错位。 */
+export function framePosterStyle(frame: AvatarFrame, avatarSize: number): Record<string, string> {
+  const registration = resolveAvatarFrameRegistration(frame);
+  const size = avatarSize / (registration?.apertureRatio ?? HOLE_RATIO_IMG);
+  return { width: `${size}px`, height: `${size}px` };
+}
+
+/** 注入素材优先；服务端图片仍保留既有 poster 回退行为。 */
+export function framePreviewUrl(frame: AvatarFrame, avatarSize: number, still: boolean): string | undefined {
+  const registration = resolveAvatarFrameRegistration(frame);
+  if (registration) return resolveAvatarFrameUrl(selectAvatarFrameAsset(registration, avatarSize, still));
+  if (!frame.image) return undefined;
+  return resolveAvatarFrameUrl(still ? avatarFramePosterPath(frame.image) ?? frame.image : frame.image);
 }
 
 /**

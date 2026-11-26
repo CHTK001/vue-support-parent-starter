@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page">
+  <div class="dsm tel-page data-workspace data-console">
     <!-- 顶栏 -->
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">

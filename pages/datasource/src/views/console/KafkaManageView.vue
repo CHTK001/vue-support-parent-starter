@@ -1,15 +1,16 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page">
-    <!-- 页头：ReSectionHead + 右侧操作（能力声明 / 测试连接 / 刷新 / 只读查询） -->
-    <ReSectionHead class="page-head" title="Kafka 消息队列管理" description="主题/分区浏览 + 只读查询，能力声明未安装时降级展示原因">
-      <template #actions>
+  <div class="dsm tel-page data-workspace data-console">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">{{ source?.name || 'Kafka' }}<small>主题与消息</small></span>
+      <div class="workspace-tools__actions">
         <ReButton size="small" icon="Setting" tip="能力声明" show-text data-testid="kafka-btn-capability" :loading="capabilityLoading" @click="loadCapability">能力声明</ReButton>
         <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="kafka-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
         <ReButton size="small" icon="Refresh" tip="刷新" show-text data-testid="kafka-btn-refresh" :loading="loading" @click="refresh">刷新</ReButton>
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton size="small" type="primary" icon="Search" tip="只读查询" show-text data-testid="kafka-btn-query" :disabled="!source" @click="activeTab = 'query'">只读查询</ReButton>
-      </template>
-    </ReSectionHead>
+      </div>
+    </div>
 
     <!-- 统计卡：主题总数（有数据时展示，顶部 3px 色条） -->
     <div class="stat-grid" v-if="topics.length">
@@ -178,7 +179,6 @@ import { message } from "@repo/core";
 import { ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
-import ReSectionHead from "@repo/ui/re-section-head";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReTable from "@repo/ui/re-table";

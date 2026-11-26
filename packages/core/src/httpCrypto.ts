@@ -641,6 +641,10 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
     // 也要生成临时密钥对，公钥经 x-codec-keylog-pub 头下发，后端据此加密本次响应
     //（每请求新鲜密钥；一次性私钥留存于 config，供响应拦截器解密回包）。
     const isKeylog = codecCandidate && codecType === "keylog";
+    // [codec-diag] 临时诊断：打印每次非 GET 请求的 codec 门控与运行时快照
+    if (config.method !== 'get') {
+      console.log('[codec-diag] req url=' + String(config.url) + ' method=' + String(config.method) + ' reqOpen=' + runtimeCodec.requestOpen + ' respOpen=' + runtimeCodec.responseOpen + ' traceOpen=' + runtimeCodec.traceOpen + ' keyLen=' + String(runtimeCodec.key).length + ' type=' + runtimeType + ' pubLen=' + String(runtimeCodec.serverPublicKey).length + ' auto=' + autoCodec + ' explicit=' + explicitCodec + ' isEnc=' + isEncryptable(config.data) + ' excl=' + isCodecRequestExcluded(config.url));
+    }
 
     if (isKeylog) {
       // 服务端长期公钥来自后端设置（CodecServerPublicKey）；显式 .codec(true) 的

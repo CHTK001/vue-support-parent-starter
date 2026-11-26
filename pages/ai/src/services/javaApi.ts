@@ -182,6 +182,22 @@ export const agentApi = {
   update: (id: string, data: any) => apiHttp.put(`/api/agents/managed/${id}`, data),
   delete: (id: string) => apiHttp.delete(`/api/agents/managed/${id}`),
   get: (id: string) => apiHttp.get(`/api/agents/managed/${id}`),
+  // ==================== 运行时解析（配置中心「Agent 配置」用，管理员专属） ====================
+  /**
+   * 按唯一名称解析运行时 Agent（`GET /api/agents/runtime/configured`）。
+   *
+   * 缺省解析当前已保存的 `agent.agent_name` 配置；传 `name` 时为保存前的
+   * 「测试解析」——不读库，直接验证该名称能否命中 AgentRegistry。
+   * noToast：「未配置」「名称未注册」是本端点的预期业务态（配置面板就地
+   * 展示状态徽标/测试结果），不走全局错误提示，避免每次打开面板都弹 toast。
+   */
+  resolveConfigured: (name?: string) =>
+    apiHttp.get('/api/agents/runtime/configured', {
+      params: name ? { name } : undefined,
+      noToast: true,
+    }),
+  /** 已注册 Agent 名称清单（`GET /api/agents/runtime/names`，字典序，供配置下拉选择） */
+  runtimeNames: () => apiHttp.get('/api/agents/runtime/names'),
   // 子Agent管理（主从工作流）
   /**
    * ⚠️ **后端未实现该 GET**：`ApiAgentManageController` 对

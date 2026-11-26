@@ -32,7 +32,11 @@
       :data="topologyData"
       :height="height"
       :theme="theme"
-    />
+    >
+      <template v-if="$slots['topology-icon']" #node-icon="{ node }">
+        <slot name="topology-icon" :node="node" />
+      </template>
+    </TopologyChart>
 
     <!-- 内置视图 2：上下文窗口（拼贴面积 / 点阵密度 / 水位仪表，同一份数据的三种画法） -->
     <ContextWindowChart

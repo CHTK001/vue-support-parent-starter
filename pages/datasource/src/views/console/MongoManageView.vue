@@ -1,8 +1,9 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page" :class="{ resizing }">
-    <!-- 页头：ReSectionHead + 右侧操作（逻辑库选择 / 测试连接 / 刷新） -->
-    <ReSectionHead class="page-head" title="MongoDB 文档管理" description="逻辑库/集合浏览 + Mongo Shell 只读查询 + 文档查看">
-      <template #actions>
+  <div class="dsm tel-page data-workspace data-console" :class="{ resizing }">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">{{ source?.name || 'MongoDB' }}<small>文档管理</small></span>
+      <div class="workspace-tools__actions">
         <div class="dsm-db-select" data-testid="dsm-db-select">
           <ReSelect
             v-model="activeDatabase"
@@ -16,8 +17,8 @@
         <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
         <ReButton size="small" icon="Refresh" tip="刷新" show-text data-testid="dsm-btn-refresh" :loading="loading" @click="refresh">刷新</ReButton>
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
-      </template>
-    </ReSectionHead>
+      </div>
+    </div>
 
     <!-- 统计卡：逻辑库数 + 集合数（有数据时展示，顶部 3px 色条） -->
     <div class="stat-grid" v-if="databases.length || collections.length">
@@ -158,7 +159,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
-import ReSectionHead from "@repo/ui/re-section-head";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";

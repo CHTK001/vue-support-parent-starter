@@ -172,6 +172,14 @@ export interface TopologyNode {
   status?: TopologyNodeStatus;
   /** 节点角标（最多展示 2 条） */
   meta?: string[];
+  /** 可展开的下级节点（例如供应商下的模型）；仅用于展示。 */
+  children?: TopologyNode[];
+  /** 初次展示时收起下级节点。 */
+  collapsed?: boolean;
+  /** 右侧状态说明。 */
+  statusText?: string;
+  /** 状态/策略标签。 */
+  badge?: string;
 }
 
 /** 拓扑连线 */
@@ -197,7 +205,7 @@ export interface ReChartTopologyData {
 /* ==================== 上下文窗口（context） ==================== */
 
 /** 上下文切片类别（决定配色） */
-export type ContextSliceKind = "file" | "image" | "tool" | "turn" | "prompt" | "free" | "other";
+export type ContextSliceKind = "file" | "image" | "tool" | "turn" | "prompt" | "free" | "other" | "memory" | "skill" | "history" | "result";
 
 /**
  * 上下文窗口的画法：

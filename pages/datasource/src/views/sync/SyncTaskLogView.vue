@@ -1,5 +1,5 @@
 <template>
-  <div class="flow-page">
+  <div class="flow-page data-workspace">
     <!-- 健康度总览：有执行记录才展示（ReStatCard 四卡 + 失败原因归类）——没有数据时整块隐藏，避免一片 0 值卡片占位 -->
     <section v-if="statsLoaded && !noRunData" class="flow-health">
       <div class="flow-health-stats">
@@ -744,6 +744,7 @@ onMounted(async () => {
 });
 </script>
 
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped>
 /* 透明型根容器（与 .tel-page 卡片型二选一）：外层 .main-content 已给 8px 留白，
    这里不再叠 padding —— 否则透明根自带一圈边距会与外壳留白重复堆积（历史罪案）。

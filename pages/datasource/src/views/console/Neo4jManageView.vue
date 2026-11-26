@@ -1,5 +1,6 @@
+<style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page">
+  <div class="dsm tel-page data-workspace data-console">
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
         <ReIcon name="Share" :size="18" class="dsm-title-icon dsm-neo4j-icon" />

@@ -273,6 +273,9 @@ onBeforeUnmount(() => {
   gap: 12px;
   background: var(--el-bg-color-page);
   pointer-events: none;
+  /* 动画层不扩张祖先滚动范围；脚下尘土也始终不参与 flex 排版。 */
+  overflow: clip;
+  contain: layout;
 }
 
 /* 小动物是骨架里的绝对定位元素（组件自带 position/top/left），
@@ -332,6 +335,7 @@ onBeforeUnmount(() => {
 /* 骨头统一质感：与 ReLoader 内置骨架同一套呼吸动画，观感一致 */
 .rs-bone {
   display: block;
+  flex-shrink: 0;
   border-radius: 6px;
   background: linear-gradient(
     90deg,

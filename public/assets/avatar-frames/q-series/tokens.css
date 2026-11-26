@@ -1,0 +1,261 @@
+/**
+ * 共享设计令牌 v2 —— 来源 apps/vue-support-monitor-starter
+ * 品牌色(koi #6d5dfc) / 中性色 / 监控域语义色 / 告警级别色 / 状态点
+ * 由 @repo/theme 提供，monitor / collect-scheduler 两个宿主 app 均引入
+ */
+:root {
+  /* 品牌色 */
+  --brand-500: #6d5dfc;
+  --brand-600: #5a4bd9;
+  --brand-400: #8f83fd;
+  --brand-300: #b3a9fe;
+  --brand-100: #ece9ff;
+  --brand-50: #f6f4ff;
+  --brand-gradient: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-400) 100%);
+
+   /* 中性色（light） */
+   --bg-page: #f6f7fb;
+   --bg-container: #ffffff;
+   --bg-elevated: #fbfbff;
+   --bg-fill: #f5f7fa;
+   --border-subtle: #eef0f6;
+   --border-default: #e3e6ef;
+   --text-primary: #1f2430;
+   --text-secondary: #5c6270;
+   --text-tertiary: #6b7280;
+   /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
+   --text-inverse: #ffffff;
+
+  /* 监控域语义色（cpu/mem/disk 与 --proto-ssh/vnc/rdp 同值，改引用协议色，消除重复字面量——见 docs/tokens-收敛方案.md Step 4） */
+  --metric-cpu: var(--proto-ssh);
+  --metric-mem: var(--proto-vnc);
+  --metric-disk: var(--proto-rdp);
+  --metric-net: #06b6d4;
+  --metric-jvm: #14b8a6;
+  --metric-redis: #ef4444;
+  --metric-db: #0ea5e9;
+  /* 消息中间件（MQ）分组语义色；与 VNC 协议同值，沿用 --metric-* → --proto-* 别名先例 */
+  --metric-message: var(--proto-vnc);
+
+  /* 状态语义色：图表曲线 / 状态胶囊用。
+     之前只有 --status-online/offline/unknown/alarm 四个别名（见下方别名段），
+     没有 --status-success / --status-warning，导致趋势图这两条线只能回落到
+     --el-color-* 兜底值。这里补齐，让图表配色在两套主题里都有明确来源。 */
+  --status-success: #2fbf71;
+  --status-warning: #f59e0b;
+
+  /* 告警级别色（P0~P4） */
+  --sev-p0-bg: #fdecef;
+  --sev-p0-text: #9b1c2e;
+  --sev-p0-border: #fbc0c9;
+  --sev-p1-bg: #fff1ed;
+  --sev-p1-text: #a4341a;
+  --sev-p1-border: #fcc4b3;
+  --sev-p2-bg: #fff7e6;
+  --sev-p2-text: #8a5a00;
+  --sev-p2-border: #fde2a4;
+  --sev-p3-bg: #ecfdf3;
+  --sev-p3-text: #0f6e3a;
+  --sev-p3-border: #bbe5c8;
+  --sev-p4-bg: #eef2f7;
+  --sev-p4-text: #475569;
+  --sev-p4-border: #cfd6e0;
+
+  /* 状态点 */
+  --pulse-online: #2fbf71;
+  --pulse-offline: #9aa3b2;
+  --pulse-unknown: #f5a524;
+  --pulse-alarm: #f04a5d;
+  --pulse-online-glow-in: 0 0 0 0 rgba(47, 191, 113, 0.5);
+  --pulse-online-glow-out: 0 0 0 6px rgba(47, 191, 113, 0);
+  --empty-bg-gradient: rgba(109, 93, 252, 0.04);
+
+  /* 协议色（远程控制） */
+  --proto-ssh: #3b82f6;
+  --proto-vnc: #8b5cf6;
+  --proto-rdp: #f59e0b;
+
+  /* 终端背景 */
+  --terminal-bg: #0d1117;
+  /* 终端前景文字：深底浅字，明暗主题共用 */
+  --terminal-fg: #d7dae0;
+
+  /* 告警错误色（用于错误提示框） */
+  --status-error-bg: #fdecef;
+  --status-error-border: #fbc0c9;
+  --status-error-text: #9b1c2e;
+  /* 别名：pages.css / 视图层历史使用 --status-*（曾未定义导致状态点无色，此处兜底） */
+  --status-online: var(--pulse-online);
+  --status-offline: var(--pulse-offline);
+  --status-unknown: var(--pulse-unknown);
+  --status-alarm: var(--pulse-alarm);
+  /* 纯红错误色（区别于 --status-error-text 那套「错误提示框」的深红文字）。
+     视图层大量使用 var(--status-error) 而本文件此前未定义，导致颜色声明
+     computed-value-time invalid → 退化成继承色（状态点/图标直接不可见）。 */
+  --status-error: #ff4c4c;
+
+  /* 阴影 */
+  --bg-hover: #f1f2f8;
+  /* 浮层蒙层背景：弹窗/抽屉遮罩（配合 backdrop-filter 使用；明暗各自定义） */
+  --overlay-bg: rgba(15, 18, 33, 0.5);
+  --shadow-sm: 0 1px 2px rgba(15, 18, 33, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 18, 33, 0.06);
+  --shadow-lg: 0 8px 24px rgba(15, 18, 33, 0.08);
+  --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.25);
+  --badge-glow: 0 0 6px rgba(109, 93, 252, 0.5);
+  --alarm-glow-in: 0 0 0 0 rgba(240, 74, 93, 0.4);
+  --alarm-glow-out: 0 0 0 4px rgba(240, 74, 93, 0);
+  --scroll-thumb: #d5d9e6;
+  --scroll-thumb-hover: #b9bfd2;
+  --selection-bg: rgba(109, 93, 252, 0.18);
+  --selection-bg-fade: rgba(109, 93, 252, 0.035);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  /* 浮层圆角：弹窗/抽屉/消息框统一 8px（框架级默认，可用变量覆盖） */
+  --radius-dialog: var(--radius-md);
+  --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.18);
+  --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 告警级别色（P0~P4） — 快捷类使用语义 token，与 --sev-p* 保持一致 */
+.lv-p0 { color: var(--sev-p0-text); background: var(--sev-p0-bg); border-color: var(--sev-p0-border); }
+.lv-p1 { color: var(--sev-p1-text); background: var(--sev-p1-bg); border-color: var(--sev-p1-border); }
+.lv-p2 { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
+.lv-p3 { color: var(--sev-p3-text); background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }
+.lv-p4 { color: var(--sev-p4-text); background: var(--sev-p4-bg); border-color: var(--sev-p4-border); }
+
+/* 状态点（在线呼吸 1.6s / 告警闪烁 0.8s / 其余静止） */
+.pdot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.pdot-online {
+  background: var(--pulse-online);
+  animation: pdot-breathe 1.6s ease-in-out infinite;
+}
+.pdot-offline { background: var(--pulse-offline); }
+.pdot-unknown { background: var(--pulse-unknown); }
+.pdot-alarm {
+  background: var(--pulse-alarm);
+  animation: pdot-blink 0.8s step-start infinite;
+}
+@keyframes pdot-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(47, 191, 113, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(47, 191, 113, 0.12); }
+}
+@keyframes pdot-blink {
+  50% { opacity: 0.35; }
+}
+
+/* ============================================================
+   全局打磨：字体渲染 / 选区 / 焦点环 / 滚动条
+   ============================================================ */
+html, body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", system-ui, sans-serif;
+}
+::selection { background: var(--selection-bg); }
+:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ============================================================
+   深色主题（html.dark）—— 覆盖 :root 中的自定义设计令牌
+   element-plus 自身的 --el-* 深色变量由 dark/css-vars.css 提供
+   此处只覆盖应用自定义的 --bg-* / --text-* / --border-* 等
+   ============================================================ */
+html.dark {
+  /* 中性色（dark） */
+  --bg-page: #0f1117;
+  --bg-container: #1a1d27;
+  --bg-elevated: #222633;
+  --bg-fill: #262a38;
+  --bg-hover: #2a2e3d;
+  --overlay-bg: rgba(0, 0, 0, 0.6);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --text-primary: #e4e6ef;
+  --text-secondary: #9ca0b0;
+  --text-tertiary: #6b7080;
+  --text-inverse: #ffffff;
+
+  /* 品牌色（dark 下略微提亮以保证对比度） */
+  --brand-50: rgba(109, 93, 252, 0.15);
+  --brand-100: rgba(109, 93, 252, 0.25);
+  --brand-400: #8f83fd;
+  --brand-500: #6d5dfc;
+  --brand-600: #7c6cf0;
+  --brand-gradient: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-400) 100%);
+
+  /* 阴影（dark 下更深更柔） */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.4);
+  --badge-glow: 0 0 6px rgba(109, 93, 252, 0.6);
+
+  /* 状态语义色在深底上需要提亮才够对比度。
+     亮色下的 #2fbf71 / #f59e0b 放到 #1a1d27 上偏暗，曲线细线几乎看不出。 */
+  --status-success: #4ade80;
+  --status-warning: #fbbf24;
+
+  /* 滚动条 */
+  --scroll-thumb: #3a3f52;
+  --scroll-thumb-hover: #4a5068;
+  --selection-bg: rgba(109, 93, 252, 0.3);
+  --selection-bg-fade: rgba(109, 93, 252, 0.08);
+
+  /* 告警级别色（dark 下半透明底 + 亮色文字） */
+  --sev-p0-bg: rgba(239, 68, 68, 0.15);
+  --sev-p0-text: #fca5a5;
+  --sev-p0-border: rgba(239, 68, 68, 0.3);
+  --sev-p1-bg: rgba(249, 115, 22, 0.15);
+  --sev-p1-text: #fdba74;
+  --sev-p1-border: rgba(249, 115, 22, 0.3);
+  --sev-p2-bg: rgba(245, 158, 11, 0.15);
+  --sev-p2-text: #fcd34d;
+  --sev-p2-border: rgba(245, 158, 11, 0.3);
+  --sev-p3-bg: rgba(16, 185, 129, 0.15);
+  --sev-p3-text: #6ee7b7;
+  --sev-p3-border: rgba(16, 185, 129, 0.3);
+  --sev-p4-bg: rgba(148, 163, 184, 0.12);
+  --sev-p4-text: #94a3b8;
+  --sev-p4-border: rgba(148, 163, 184, 0.25);
+
+  /* 状态错误色 */
+  --status-error-bg: rgba(239, 68, 68, 0.15);
+  --status-error-border: rgba(239, 68, 68, 0.3);
+  --status-error-text: #fca5a5;
+  /* 暗色下纯红 #ff4c4c 对比度不足，提到 red-400 档保证状态原因仍清晰可读 */
+  --status-error: #ff6b6b;
+
+  --empty-bg-gradient: rgba(109, 93, 252, 0.08);
+  --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.25);
+}

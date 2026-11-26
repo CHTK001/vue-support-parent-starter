@@ -37,6 +37,28 @@ export interface NpmApi {
 }
 
 /**
+ * 补齐第二层统一响应解包。
+ *
+ * 本模块端点的响应体是「全局包装 {code,data} → 业务 ApiResult {success,data}」
+ * 双层结构，框架 unwrapBody 只剥外层，_request 拿到的仍是带 data 字段的包装
+ * 对象；这里再取一次 data。前提：本模块四个端点的业务载荷（清单数组、
+ * {success,...}、{enabled,...}）自身均无 data 字段，不会误剥业务数据。
+ */
+function unwrapInner<T>(payload: unknown): T {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    !Array.isArray(payload) &&
+    "data" in payload &&
+    payload.data !== null &&
+    typeof payload.data === "object"
+  ) {
+    return (payload as { data: unknown }).data as T;
+  }
+  return payload as T;
+}
+
+/**
  * npm 安装型插件管理 API。
  *
  * 后端：NpmPluginController（/v2/plugins/npm/*），安装/卸载真实执行 npm 命令，
@@ -44,23 +66,27 @@ export interface NpmApi {
  */
 export const npmApi: NpmApi = {
   async listNpmPlugins(this: ApiContext) {
-    return await this._request("/plugins/npm/list");
+    return unwrapInner<NpmPluginInfo[]>(await this._request("/plugins/npm/list"));
   },
 
   async installNpmPlugin(this: ApiContext, name: string, version?: string) {
-    return await this._request("/plugins/npm/install", {
-      method: "POST",
-      data: { name, version: version && version.trim() ? version.trim() : null },
-    });
+    return unwrapInner<NpmPluginOpResult>(
+      await this._request("/plugins/npm/install", {
+        method: "POST",
+        data: { name, version: version && version.trim() ? version.trim() : null },
+      }),
+    );
   },
 
   async uninstallNpmPlugin(this: ApiContext, name: string) {
-    return await this._request(`/plugins/npm?name=${encodeURIComponent(name)}`, {
-      method: "DELETE",
-    });
+    return unwrapInner<NpmPluginOpResult>(
+      await this._request(`/plugins/npm?name=${encodeURIComponent(name)}`, {
+        method: "DELETE",
+      }),
+    );
   },
 
   async npmStatus(this: ApiContext) {
-    return await this._request("/plugins/npm/status");
+    return unwrapInner<NpmPluginStatus>(await this._request("/plugins/npm/status"));
   },
 };
