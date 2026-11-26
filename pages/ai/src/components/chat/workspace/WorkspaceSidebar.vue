@@ -202,7 +202,7 @@
                 </div>
 
                 <WorkspaceTree v-else :nodes="treeData" :show-hidden="showHidden" :selected-path="selectedNodePath" :loading-paths="loadingPaths"
-                    :on-load="(node) => handleTreeNodeToggle(node, true)" @select="handleTreeNodeSelect"
+                    :on-load="(node: WorkspaceNode) => handleTreeNodeToggle(node, true)" @select="handleTreeNodeSelect"
                     @toggle="handleTreeNodeExpandToggle" @contextmenu="handleContextMenu" />
             </div>
         </div>

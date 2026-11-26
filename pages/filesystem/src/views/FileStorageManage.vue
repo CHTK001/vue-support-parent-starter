@@ -5282,6 +5282,8 @@ function onFileKeydown(e: KeyboardEvent): void {
   if (hasOpenOverlay()) return;
   if (nav.value !== "all") return;
   if (e.key === "F2") {
+    // 只有明确的单选对象才消费重命名；空选/多选交给框架命令面板。
+    if (!singleTarget()) return;
     e.preventDefault();
     void startInlineRename();
     return;

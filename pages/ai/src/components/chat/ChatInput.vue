@@ -383,6 +383,7 @@ import { estimateTokens } from '@/composables/useTurnStats';
 import { useBreakpoints, breakpointsTailwind } from '@vueuse/core'
 import { apiService } from '@/services/ApiService';
 import { mcpApi } from '@/services/javaApi';
+import { randomUuid } from '@/utils/clientId';
 import {isAdmin, message} from '@repo/core';
 import ReDialog from '@repo/ui/re-dialog';
 
@@ -850,6 +851,7 @@ const props = defineProps({
    * 每次发送都会先覆盖记录，所以恢复的总是刚刚发失败的那一条。</p>
    */
   sendFailureSignal: { type: Number, default: 0 },
+  sendFailureId: { type: String, default: '' },
 });
 
 // 切会话：旧会话草稿立刻落盘（不等防抖），再回填新会话的草稿。
@@ -2546,10 +2548,12 @@ const sendMessage = async () => {
 
   // 发送失败草稿保护：先记下这次要发的内容，再乐观清空。
   // 父组件发送失败（sendFailureSignal +1）时把文本/附件原样放回编辑器。
-  lastSentForRestore = { content, files: uploadedFiles };
+  const clientSendId = randomUuid();
+  lastSentForRestore = { id: clientSendId, sessionId: props.sessionId };
 
   // 发送消息(仅包含已上传完成的文件)；content 已剥离技能徽标，skillNames 单独透传
   emit('send', {
+    clientSendId,
     content,
     files: uploadedFiles,
     knowledgeBaseIds: props.config?.knowledgeBaseIds || [],
@@ -2567,20 +2571,16 @@ const sendMessage = async () => {
 };
 
 /** 最近一次发送的内容（发送失败时据此恢复）；每次 sendMessage 都会覆盖 */
-let lastSentForRestore: { content: string; files: ChatFile[] } | null = null;
+let lastSentForRestore: { id: string; sessionId: unknown } | null = null;
 
-// 发送失败：把刚清空的输入放回去（文本 + 附件），并提示用户。
-// 信号只在 handleSendMessage 的同步 catch 里 +1，期间不会有新的发送覆盖 lastSentForRestore，
-// 所以恢复的必然是刚刚发失败的那一条；用户随后重新编辑/再发送都会正常覆盖或清除。
+// 父组件保留失败内容；信号按发送标识匹配，迟到失败不能干扰后续输入。
 watch(() => props.sendFailureSignal, (now, before) => {
   if (now <= (before ?? 0)) return;
   const failed = lastSentForRestore;
-  if (!failed || (!failed.content.trim() && failed.files.length === 0)) return;
-  setDraftText(failed.content);
-  if (failed.files.length) {
-    uploadFiles.value = failed.files;
-  }
-  ElMessage.warning(t('chat.input.sendFailedRestored'));
+  if (!failed || failed.id !== props.sendFailureId || failed.sessionId !== props.sessionId) return;
+  // 完整失败内容由父组件保存在队列；输入区保留用户的新草稿，避免同一消息出现两个重试入口。
+  lastSentForRestore = null;
+  ElMessage.warning('发送未确认，内容已保留在消息队列，请核对会话后重试');
 });
 
 // 显示上传等待对话框

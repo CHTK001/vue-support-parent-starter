@@ -4,10 +4,8 @@
  *
  * 设计要点：
  *   - 极致扁平、hover 主色背景
- *   - 当前页渐变 + 内白色高光 + 主色发光
- *   - size 选择按钮玻璃质感、激活态主色
- *   - chevron 按钮 hover 主色背景 + scale 1.1 反馈
- *   - dropdown 玻璃卡片 + 主色激活
+ *   - 当前页轻主色底，无额外外框和光晕
+ *   - 条数菜单与页码统一，保留尺寸档位
  */
 import { computed, ref } from "vue";
 import "../../shared/modern-vars.css";
@@ -101,6 +99,7 @@ function onSizeChange(size: number): void {
 
 <template>
   <nav
+    aria-label="表格分页"
     :class="['rm-pager', { 'rm-pager--small': small, 'rm-pager--mini': size === 'mini', 'rm-pager--disabled': disabled }]"
     v-bind="$attrs"
   >
@@ -109,7 +108,7 @@ function onSizeChange(size: number): void {
 
     <!-- Size select -->
     <div v-if="pageSizes.length > 0" class="rm-pager__sizes">
-      <button class="rm-pager__size-btn" type="button" @click="showSizeSelect = !showSizeSelect">
+      <button class="rm-pager__size-btn" type="button" :disabled="disabled" :aria-expanded="showSizeSelect" aria-label="每页条数" @click="showSizeSelect = !showSizeSelect" @keydown.esc="showSizeSelect = false">
         {{ pageSize }} 条/页
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
@@ -147,6 +146,8 @@ function onSizeChange(size: number): void {
         },
       ]"
       :disabled="p === -1 || disabled"
+      :aria-current="p === currentPage ? 'page' : undefined"
+      :aria-label="p === -1 ? '更多页码' : `第 ${p} 页`"
       type="button"
       @click="p !== -1 ? goPage(p) : undefined"
     >
@@ -174,7 +175,7 @@ function onSizeChange(size: number): void {
   gap: 4px;
   padding: 4px;
   border-radius: var(--rm-radius-lg);
-  background: color-mix(in srgb, var(--rm-bg-subtle) 60%, transparent);
+  background: transparent;
   font-size: var(--rm-font-md);
   color: var(--rm-text-regular);
   user-select: none;
@@ -247,8 +248,7 @@ function onSizeChange(size: number): void {
   border: 1px solid var(--rm-border);
   border-radius: var(--rm-radius);
   background: var(--rm-bg);
-  box-shadow:
-    0 2px 8px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow-md);
 }
 .rm-pager__size-option {
   display: block;
@@ -338,11 +338,12 @@ function onSizeChange(size: number): void {
 }
 
 .rm-pager__btn--active {
-  background: var(--rm-primary);
-  color: var(--rm-on-primary);
+  background: var(--rm-primary-light-9);
+  color: var(--rm-primary);
   border-color: transparent;
   box-shadow: none;
 }
+.rm-pager button:focus-visible { outline: 2px solid var(--brand-400); outline-offset: 2px; }
 .rm-pager__btn:disabled {
   color: var(--rm-text-disabled);
   cursor: not-allowed;

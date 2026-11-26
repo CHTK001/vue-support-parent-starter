@@ -1,5 +1,24 @@
 @use "./variable.scss" as *;
 
+/* 输入焦点保持普通态：不新增品牌描边或光环，错误校验仍由表单表达。 */
+.el-input:not(.is-disabled) .el-input__wrapper.is-focus,
+.el-select .el-select__wrapper.is-focused,
+.el-range-editor.is-active,
+.el-textarea .el-textarea__inner:focus {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+}
+.el-input__inner:focus-visible,
+.el-select__input:focus-visible,
+.el-range-input:focus-visible,
+.el-textarea__inner:focus-visible { outline: none !important; }
+.el-form-item.is-error .el-input .el-input__wrapper.is-focus,
+.el-form-item.is-error .el-select .el-select__wrapper.is-focused,
+.el-form-item.is-error .el-range-editor.is-active,
+.el-form-item.is-error .el-textarea .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+
 /* ==================== 文本灰阶：WCAG AA 达标（可访问性硬指标，非口味选择） ====================
  *
  * <p>Element Plus 默认的两档灰在本项目实测不达标（2026-10-02，六个代表页 182 个

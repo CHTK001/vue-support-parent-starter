@@ -19,6 +19,7 @@ import { createApp } from "vue";
 // unplugin 不解析指令，必须显式注册。locale / size 由 SingleApp.vue 的
 // el-config-provider 统一提供，不再 app.use(ElementPlus)。
 import { ElLoadingDirective } from "element-plus";
+import { routerTopologyPlugin } from "@repo/ui/re-chart";
 
 import App from "./App.vue";
 // AI 对话分区 + 悬浮球注册（@repo/theme 注册表 + @repo/web-llm 注入点；副作用模块）
@@ -573,6 +574,7 @@ async function bootstrapAndMount() {
   app.use(pinia);
   app.use(router);
   app.use(i18n);
+  app.use(routerTopologyPlugin);
   // v-loading 指令显式注册：unplugin-vue-components 只解析 <el-*> 组件、不解析指令，
   // 漏注册时模板里的 v-loading 会被 Vue 当成未解析指令跳过（不报错但无加载遮罩）。
   app.directive("loading", ElLoadingDirective);

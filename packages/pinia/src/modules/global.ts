@@ -60,6 +60,7 @@ const globalStore = defineStore("global", {
       /** 用户是否已主动选择导航布局（ThemeConfig chooseLayout 置位并持久化）；false=跟随应用入口设置的默认布局 */
       layoutChosen: false,
       tabsStyle: "google",
+      menuActiveStyle: "bracket" as "bracket" | "soft" | "outline" | "solid" | "underline",
       transition: "none",
       /** 登录页样式，取值见 themes/koi/views/login/loginStyles.ts 的 loginStyleOptions */
       loginStyle: "default",
@@ -69,10 +70,17 @@ const globalStore = defineStore("global", {
       asideInverted: false,
       headerInverted: false,
       isHeaderShown: true,
+      /** 分栏布局顶部显隐：未设置时沿用通用偏好，用户修改后仅作用于分栏布局。 */
+      columnsHeaderShown: undefined as boolean | undefined,
       /** 混合布局顶栏菜单形态：card=卡片（图标在上文字在下，默认）/ standard=标准（图标在左文字在右，同横向布局） */
       optimumHeaderStyle: "card" as "card" | "standard",
       /** 是否显示悬浮导航（Dock 布局）：false=隐藏悬浮坞及其二级弹层 */
       dockShown: true,
+      /** 悬浮导航模式：默认保留现有磁贴，minimal 为图标文字与列表面板。 */
+      dockMode: "existing" as "existing" | "minimal",
+      /** 悬浮布局独立显隐偏好：未设置时沿用通用设置。 */
+      dockHeaderShown: undefined as boolean | undefined,
+      dockTabsShown: undefined as boolean | undefined,
       /** Dock 布局显示位置：bottom=底部（默认）/ top=顶部 / left=左侧 / right=右侧 */
       dockPosition: "bottom" as "bottom" | "top" | "left" | "right",
       /** Dock 折叠收缩：true=缩为边缘角落小圆钮（鼠标经过临时展开，点击恢复常驻） */

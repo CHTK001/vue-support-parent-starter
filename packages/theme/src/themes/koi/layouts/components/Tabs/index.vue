@@ -121,6 +121,7 @@ const settings = useTabsBarSettings();
 const tabIcon = computed(() => isToolbarVisible("tabIcon"));
 
 const tabsRootClass = computed(() => {
+  if (tabsStyle.value === "editor") return "layout-tabs--editor";
   if (tabsStyle.value === "google") return "layout-tabs--google";
   if (tabsStyle.value === "plain") return "layout-tabs--plain";
   return "layout-tabs--glass-cards";
@@ -387,6 +388,23 @@ watch(
 );</script>
 
 <style lang="scss" scoped>
+.layout-tabs-bar.layout-tabs--editor .layout-tabs-bar__item {
+  height: 30px;
+  line-height: 28px;
+  margin-right: 4px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-md);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary-light-5);
+  }
+  &:hover { border-color: var(--el-color-primary-light-5); }
+  &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+}
 .layout-tabs-bar {
   /* 关闭按钮的尺寸与它和标题之间的间距。
      按钮是绝对定位、不在流内，标签的 flex:1 不会自动给它让位，

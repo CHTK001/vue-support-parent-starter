@@ -6,10 +6,11 @@
 -->
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   type PageQuery,
   type TransactionRecord,
+  fetchTransactionDetail,
   fetchTransactionPage,
 } from "../api/paymentApi";
 import {
@@ -28,12 +29,40 @@ const filters = reactive({
   orderNo: "",
   transactionType: "",
   status: "" as string | number,
+  keyword: "",
 });
 const rows = ref<TransactionRecord[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+
+/**
+ * 关键词过滤：后端 /transaction/page 无时间区间与关键词参数（只有 merchantId/orderNo/
+ * transactionType/status），单号类关键字在本页内过滤，界面标注「本页」。
+ */
+const displayRows = computed<TransactionRecord[]>(() => {
+  const kw = filters.keyword.trim().toLowerCase();
+  if (!kw) return rows.value;
+  return rows.value.filter((row) =>
+    [row.transactionNo, row.orderNo ?? "", row.thirdPartyTransactionNo ?? "", String(row.merchantId)]
+      .join(" ")
+      .toLowerCase()
+      .includes(kw),
+  );
+});
+
+const pageSummary = computed(() => {
+  let pay = 0;
+  let refund = 0;
+  for (const row of displayRows.value) {
+    const amount = Number(row.amount ?? 0);
+    if (!Number.isFinite(amount)) continue;
+    if (row.transactionType === "REFUND") refund += amount;
+    else pay += amount;
+  }
+  return { pay: pay.toFixed(2), refund: refund.toFixed(2), count: displayRows.value.length };
+});
 
 async function load(page = pageNum.value): Promise<void> {
   loading.value = true;
@@ -64,7 +93,26 @@ function resetFilters(): void {
   filters.orderNo = "";
   filters.transactionType = "";
   filters.status = "";
+  filters.keyword = "";
   void load(1);
+}
+
+// ---------- 详情 ----------
+const detailVisible = ref(false);
+const detailLoading = ref(false);
+const detail = ref<TransactionRecord | null>(null);
+
+async function openDetail(row: TransactionRecord): Promise<void> {
+  detail.value = row;
+  detailVisible.value = true;
+  detailLoading.value = true;
+  try {
+    detail.value = await fetchTransactionDetail(row.id);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载流水详情失败");
+  } finally {
+    detailLoading.value = false;
+  }
 }
 
 function statusTag(status: number | null): TagType {
@@ -119,9 +167,21 @@ onMounted(() => {
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="关键词">
+          <el-input
+            v-model="filters.keyword"
+            placeholder="流水号 / 订单号 / 第三方交易号"
+            clearable
+            style="width: 240px"
+          />
+        </el-form-item>
         <div class="pay-filter-actions">
           <el-button type="primary" :loading="loading" @click="load(1)">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
+        </div>
+        <div class="pay-form-tip" style="width: 100%">
+          后端分页不支持时间区间；关键词在本页内过滤。本页 {{ pageSummary.count }} 条：支付合计
+          {{ pageSummary.pay }} 元，退款合计 {{ pageSummary.refund }} 元。
         </div>
       </el-form>
     </div>
@@ -131,7 +191,7 @@ onMounted(() => {
         <span class="pay-toolbar-title">交易流水</span>
         <span class="pay-toolbar-tip">共 {{ total }} 条</span>
       </div>
-      <el-table v-loading="loading" :data="rows" class="pay-table" border stripe>
+      <el-table v-loading="loading" :data="displayRows" class="pay-table" border stripe>
         <el-table-column label="交易流水号" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="pay-no">{{ row.transactionNo }}</span>
@@ -180,6 +240,11 @@ onMounted(() => {
         <el-table-column label="时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+          </template>
+        </el-table-column>
         <template #empty>
           <div class="pay-empty">暂无交易流水</div>
         </template>
@@ -197,5 +262,51 @@ onMounted(() => {
         />
       </div>
     </div>
+
+    <!-- 流水详情对话框 -->
+    <el-dialog v-model="detailVisible" title="交易流水详情" width="760px" destroy-on-close>
+      <div v-loading="detailLoading" class="pay-detail">
+        <el-descriptions v-if="detail" :column="2" border size="small">
+          <el-descriptions-item label="流水号">{{ detail.transactionNo }}</el-descriptions-item>
+          <el-descriptions-item label="订单号">{{ detail.orderNo ?? "-" }}</el-descriptions-item>
+          <el-descriptions-item label="交易类型">
+            {{ detail.transactionType === "REFUND" ? "退款" : detail.transactionType === "PAY" ? "支付" : (detail.transactionType ?? "-") }}
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="statusTag(detail.status)" size="small">
+              {{ enumLabel(TRANSACTION_STATUSES, detail.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="金额">
+            <span class="pay-amount" :class="detail.transactionType === 'REFUND' ? 'pay-amount--out' : 'pay-amount--in'">
+              {{ fmtAmount(detail.amount) }}
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="渠道">
+            <el-tag v-if="detail.channelType" :type="CHANNEL_TYPE_TAG[detail.channelType] ?? 'info'" size="small">
+              {{ detail.channelType }}
+            </el-tag>
+            <span v-else>-</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="商户ID">{{ detail.merchantId }}</el-descriptions-item>
+          <el-descriptions-item label="渠道ID">{{ detail.channelId ?? "-" }}</el-descriptions-item>
+          <el-descriptions-item label="第三方交易号" :span="2">
+            {{ detail.thirdPartyTransactionNo ?? "-" }}
+          </el-descriptions-item>
+          <el-descriptions-item label="发生时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="备注">{{ detail.remark ?? "-" }}</el-descriptions-item>
+          <el-descriptions-item label="请求报文" :span="2">
+            <pre class="pay-payload">{{ detail.requestPayload ?? "-" }}</pre>
+          </el-descriptions-item>
+          <el-descriptions-item label="响应报文" :span="2">
+            <pre class="pay-payload">{{ detail.responsePayload ?? "-" }}</pre>
+          </el-descriptions-item>
+        </el-descriptions>
+        <div v-else class="pay-empty">暂无详情</div>
+      </div>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>

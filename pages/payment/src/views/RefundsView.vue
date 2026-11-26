@@ -11,6 +11,7 @@ import {
   REFUND_STATUSES,
   type RefundOrderVO,
   type RefundOperateDTO,
+  fetchRefundDetail,
   fetchRefundPage,
   operateRefund,
 } from "../api/paymentApi";
@@ -74,6 +75,8 @@ function openOperate(action: "success" | "fail", row: RefundOrderVO): void {
   opRow.value = row;
   opForm.operator = "admin";
   opForm.remark = "";
+  // 退款金额取自退款单本身，只读展示：金额在申请时已锁定，
+  // 由列表侧临时改写会与真实资金流水不符（后端 refundFail 只用 remark 作为失败原因）。
   opForm.refundAmount = row.refundAmount ?? "";
   opForm.thirdPartyRefundNo = row.thirdPartyRefundNo ?? "";
   opVisible.value = true;
@@ -82,9 +85,13 @@ function openOperate(action: "success" | "fail", row: RefundOrderVO): void {
 async function submitOperate(): Promise<void> {
   const row = opRow.value;
   if (!row) return;
+  if (opAction.value === "fail" && !opForm.remark.trim()) {
+    ElMessage.warning("请填写退款失败原因");
+    return;
+  }
   const body: RefundOperateDTO = {
     operator: opForm.operator || undefined,
-    remark: opForm.remark || undefined,
+    remark: opForm.remark.trim() || undefined,
     refundAmount: opForm.refundAmount || undefined,
     thirdPartyRefundNo: opForm.thirdPartyRefundNo || undefined,
   };
@@ -98,6 +105,24 @@ async function submitOperate(): Promise<void> {
     ElMessage.error(error instanceof Error ? error.message : "操作失败");
   } finally {
     opSubmitting.value = false;
+  }
+}
+
+// ---------- 详情 ----------
+const detailVisible = ref(false);
+const detailLoading = ref(false);
+const detail = ref<RefundOrderVO | null>(null);
+
+async function openDetail(row: RefundOrderVO): Promise<void> {
+  detail.value = row;
+  detailVisible.value = true;
+  detailLoading.value = true;
+  try {
+    detail.value = await fetchRefundDetail(row.id);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载退款单详情失败");
+  } finally {
+    detailLoading.value = false;
   }
 }
 
@@ -198,8 +223,9 @@ onMounted(() => {
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button link type="success" @click="openOperate('success', row)">标记成功</el-button>
             <el-button link type="danger" @click="openOperate('fail', row)">标记失败</el-button>
           </template>
@@ -234,18 +260,69 @@ onMounted(() => {
           <el-input v-model="opForm.operator" placeholder="操作人" style="width: 260px" />
         </el-form-item>
         <el-form-item label="退款金额">
-          <el-input v-model="opForm.refundAmount" placeholder="退款金额（元）" style="width: 260px" />
+          <el-input v-model="opForm.refundAmount" readonly placeholder="退款金额（元）" style="width: 260px" />
         </el-form-item>
         <el-form-item label="第三方退款单号">
           <el-input v-model="opForm.thirdPartyRefundNo" placeholder="第三方退款单号" style="width: 260px" />
         </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="opForm.remark" placeholder="备注" style="width: 260px" />
+        <el-form-item :label="opAction === 'fail' ? '失败原因' : '备注'" :required="opAction === 'fail'">
+          <el-input
+            v-model="opForm.remark"
+            type="textarea"
+            :rows="2"
+            :placeholder="opAction === 'fail' ? '请填写退款失败原因（必填）' : '备注（可选）'"
+            style="width: 300px"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="opVisible = false">取消</el-button>
         <el-button type="primary" :loading="opSubmitting" @click="submitOperate">确认</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 退款单详情对话框 -->
+    <el-dialog v-model="detailVisible" title="退款单详情" width="760px" destroy-on-close>
+      <div v-loading="detailLoading" class="pay-detail">
+        <template v-if="detail">
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="退款单号">{{ detail.refundNo }}</el-descriptions-item>
+            <el-descriptions-item label="订单号">{{ detail.orderNo }}</el-descriptions-item>
+            <el-descriptions-item label="商户">
+              {{ detail.merchantName ?? detail.merchantId }}
+            </el-descriptions-item>
+            <el-descriptions-item label="状态">
+              <el-tag :type="statusTag(detail.status)" size="small">
+                {{ detail.statusDesc ?? detail.status }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="退款金额">
+              <span class="pay-amount pay-amount--out">{{ fmtAmount(detail.refundAmount) }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="第三方退款单号">
+              {{ detail.thirdPartyRefundNo ?? "-" }}
+            </el-descriptions-item>
+            <el-descriptions-item label="退款原因">{{ detail.reason ?? "-" }}</el-descriptions-item>
+            <el-descriptions-item label="操作人">{{ detail.operator ?? "-" }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
+            <el-descriptions-item label="更新时间">{{ fmtTime(detail.updatedAt) }}</el-descriptions-item>
+            <el-descriptions-item label="回调状态">{{ detail.notifyStatus ?? "-" }}</el-descriptions-item>
+            <el-descriptions-item label="源订单状态">
+              {{ detail.sourceOrderStatusDesc ?? detail.sourceOrderStatus ?? "-" }}
+            </el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
+            <el-descriptions-item label="请求报文" :span="2">
+              <pre class="pay-payload">{{ detail.requestPayload ?? "-" }}</pre>
+            </el-descriptions-item>
+            <el-descriptions-item label="响应报文" :span="2">
+              <pre class="pay-payload">{{ detail.responsePayload ?? "-" }}</pre>
+            </el-descriptions-item>
+          </el-descriptions>
+        </template>
+        <div v-else class="pay-empty">暂无详情</div>
+      </div>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>

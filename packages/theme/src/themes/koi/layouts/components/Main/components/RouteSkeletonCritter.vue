@@ -1,37 +1,34 @@
 <template>
-  <span ref="root" class="rs-critter" :class="[`rs-critter--${animal}`, { 'is-moving': moving }]" aria-hidden="true">
+  <span ref="root" class="rs-critter" :class="[`rs-critter--${animal}`, { 'is-moving': moving, 'is-paused': paused }]" :data-grip-y="gripY" aria-hidden="true">
     <span class="rs-critter__body">
-      <!-- 大头、短四肢与清楚的眼圈，在骨架屏的小尺寸下也能辨认。 -->
-      <svg v-if="animal === 'panda'" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+      <svg v-if="animal === 'panda'" viewBox="0 0 48 52" xmlns="http://www.w3.org/2000/svg">
         <g class="rs-critter__ink">
-          <circle cx="10" cy="8" r="5" /><circle cx="30" cy="8" r="5" />
-          <ellipse cx="20" cy="29" rx="11" ry="9" />
-          <ellipse class="rs-critter__paw rs-critter__paw--left" cx="9" cy="27" rx="4" ry="6" />
-          <ellipse class="rs-critter__paw rs-critter__paw--right" cx="31" cy="27" rx="4" ry="6" />
-          <ellipse cx="13" cy="36" rx="5" ry="3" /><ellipse cx="27" cy="36" rx="5" ry="3" />
+          <path class="rs-critter__paw rs-critter__paw--left" d="M14 27C1 24 3 7 16 2Q22 0 22 5Q22 9 16 10Q9 15 18 22Z" />
+          <path class="rs-critter__paw rs-critter__paw--right" d="M34 27C47 24 45 7 32 2Q26 0 26 5Q26 9 32 10Q39 15 30 22Z" />
+          <path class="rs-critter__foot rs-critter__foot--left" d="M15 35Q4 36 9 47Q13 51 19 43Z" />
+          <path class="rs-critter__foot rs-critter__foot--right" d="M32 35Q44 35 40 46Q36 51 29 43Z" />
+          <circle cx="13" cy="10" r="6" /><circle cx="35" cy="10" r="6" />
         </g>
-        <ellipse class="rs-critter__paper" cx="20" cy="29" rx="7" ry="7" />
-        <ellipse class="rs-critter__face" cx="20" cy="16" rx="15" ry="13" />
-        <g class="rs-critter__ink">
-          <ellipse cx="13.5" cy="16" rx="4" ry="5" transform="rotate(24 13.5 16)" />
-          <ellipse cx="26.5" cy="16" rx="4" ry="5" transform="rotate(-24 26.5 16)" />
-          <path d="M17.5 21Q20 19.5 22.5 21Q22 24 20 24Q18 24 17.5 21Z" />
-        </g>
-        <g class="rs-critter__paper"><circle cx="14.6" cy="15" r="1.4" /><circle cx="25.4" cy="15" r="1.4" /></g>
-        <g class="rs-critter__cheek"><ellipse cx="9" cy="21" rx="2.8" ry="1.5" /><ellipse cx="31" cy="21" rx="2.8" ry="1.5" /></g>
-        <path d="M17 24.5Q20 27 23 24.5" class="rs-critter__smile" />
+        <path class="rs-critter__face" d="M11 25C11 16 37 16 37 27L39 37C39 49 9 49 10 37Z" />
+        <path class="rs-critter__ink" d="M11 24Q24 15 37 24L38 29Q24 23 10 30Z" />
+        <ellipse class="rs-critter__face" cx="24" cy="16" rx="15" ry="12" />
+        <path class="rs-critter__fur-line" d="m21 6 3 2 3-2M16 33q8 3 16 0" />
+        <circle class="rs-critter__tail" cx="24" cy="40" r="4.5" />
+        <g class="rs-critter__pads"><path d="m17 4 3 1m8 0 3-1M11 44l3 1m20 0 3-1" /></g>
       </svg>
 
       <svg v-else viewBox="0 0 40 36" xmlns="http://www.w3.org/2000/svg">
-        <path class="rs-critter__ink" d="m12 23-10-7 3 12 10-2Z" />
+        <path class="rs-critter__ink" d="m12 23-10-9 2 7-2 4 6 3 7-2Z" />
+        <path class="rs-critter__feather" d="m4 20 7 5M5 25l6 1" />
         <path class="rs-critter__bird-back" d="M9 23C7 15 14 10 23 12C25 5 33 6 35 13L38 16 34 19C33 30 24 33 17 31C12 30 10 27 9 23Z" />
         <path class="rs-critter__paper" d="M17 20C20 16 26 16 32 19C30 29 23 32 17 28C14 26 14 23 17 20Z" />
         <path class="rs-critter__beak" d="m34 13 6 3-6 2Z" />
-        <path class="rs-critter__wing" d="M17 22C10 19 9 11 12 7C16 10 23 13 24 18C25 22 21 25 17 22Z" />
-        <circle class="rs-critter__ink" cx="30" cy="12.7" r="1.8" />
-        <circle class="rs-critter__paper" cx="30.6" cy="12.1" r=".65" />
+        <path class="rs-critter__paper" d="M25 9 22 4l5 3 2-4 2 5Z" />
+        <g class="rs-critter__wing"><path d="M17 22C10 19 9 11 12 7C16 10 23 13 24 18C25 22 21 25 17 22Z" /><path class="rs-critter__feather" d="m13 12 6 8m-6-3 4 5m1-7 4 5" /></g>
+        <g class="rs-critter__eye"><circle class="rs-critter__ink" cx="30" cy="12.7" r="1.8" /><circle class="rs-critter__paper" cx="30.6" cy="12.1" r=".65" /></g>
         <ellipse class="rs-critter__cheek" cx="30.5" cy="18" rx="2.3" ry="1.3" />
-        <path class="rs-critter__feet" d="M18 30v4m-2 0h4m6-4v4m-2 0h4" />
+        <path class="rs-critter__feather" d="m19 25 2 1m3-3 2 1m-5 4 2 1" />
+        <path class="rs-critter__feet" d="M18 30v4m-3 1 3-1 3 1m5-5v4m-3 1 3-1 3 1" />
       </svg>
     </span>
     <span ref="dust" class="rs-critter__dust" />
@@ -46,8 +43,8 @@
  * 小鸟 = hop 抛物线跳；小熊猫 = climb 上下爬）。新增动物只要加一个 SVG 和一条动作分支。</p>
  *
  * <p><b>落脚点</b>：骨架里的每一根「骨头」（{@code .rs-bone}，即加载条）都是栖木。
- * hop 随机换一根跳过去（含纵向）；climb 只挑纵向最近的一两根，沿骨头爬上去/爬下来，
- * 不跳、不起弧、也不扬尘。</p>
+ * hop 随机换一根跳过去（含纵向）；climb 把现有骨架条当作竹节攀爬，
+ * 手脚交替抓握，不做横向平移，不跳、不扬尘。</p>
  *
  * <p><b>为什么用 Web Animations API</b>：落点每次都不同，距离、时长要按两点算
  * （高度恒定，见 {@link HOP_ARC}）；WAAPI 可以把每次移动写成一次性 transform 动画，
@@ -80,7 +77,7 @@ const props = withDefaults(
     animal?: "bird" | "panda";
     /** 动作：hop=抛物线跳；climb=上下爬。不传按形象推导 */
     motion?: "hop" | "climb";
-    /** 加载结束：停止跳动并播离场动画（鸟飞出屏幕 / 熊猫溜走） */
+    /** 加载结束：停止循环并播离场动画（鸟飞出 / 熊猫沿竹爬升淡出） */
     leaving?: boolean;
   }>(),
   { animal: "bird", motion: undefined, leaving: false },
@@ -94,6 +91,8 @@ const mode = computed<"hop" | "climb">(
 const root = ref<HTMLElement | null>(null);
 const dust = ref<HTMLElement | null>(null);
 const moving = ref(false);
+const paused = ref(false);
+const gripY = ref<number | null>(null);
 const effects = new Set<Animation>();
 
 function trackEffect(animation: Animation) {
@@ -120,6 +119,7 @@ let motionOff = false;
 let alive = true;
 /** 是否已进入离场：进入后不再排新的跳动 */
 let exiting = false;
+let climbDirection = -1;
 
 /** 骨架尺寸变化监听：换页时卡片高度、宽度都可能变，骨头坐标跟着变 */
 let resizeObserver: ResizeObserver | null = null;
@@ -216,25 +216,16 @@ function pointOn(el: HTMLElement, perch: Perch) {
 function pickPerch(el: HTMLElement, container: HTMLElement, fromY: number) {
   const list = collectPerches(el, container);
   if (!list.length) return null;
-
-  if (mode.value === "climb") {
-    const feet = fromY + el.offsetHeight;
-    const candidates = list
-      .filter((p) => Math.abs(p.top - feet) > 6)
-      .sort((a, b) => Math.abs(a.top - feet) - Math.abs(b.top - feet))
-      .slice(0, 3);
-    if (!candidates.length) return null;
-    const perch = candidates[Math.floor(Math.random() * candidates.length)];
-    lastPerch = perch.node;
-
-    // 爬：尽量沿同一列上下，只做小幅横移（左右各 24px），看起来才像顺着架子爬
-    const w = el.offsetWidth;
-    const minX = perch.left + 2;
-    const maxX = Math.max(minX, perch.left + perch.width - w - 2);
-    return {
-      x: Math.min(Math.max(pos.x + rand(-24, 24), minX), maxX),
-      y: Math.max(2, perch.top - el.offsetHeight),
-    };
+  if (mode.value === 'climb') {
+    const holds = list.filter(p => p.top + el.offsetHeight - 8 <= container.clientHeight).sort((a, b) => a.top - b.top);
+    let candidates = holds.filter(p => (p.top - 8 - fromY) * climbDirection > 6);
+    if (!candidates.length) { climbDirection *= -1; candidates = holds.filter(p => (p.top - 8 - fromY) * climbDirection > 6); }
+    const hold = candidates.sort((a, b) => Math.abs(a.top - 8 - fromY) - Math.abs(b.top - 8 - fromY))[0];
+    if (!hold) return null;
+    lastPerch = hold.node;
+    gripY.value = hold.top;
+    // 手掌抓在真实骨架条顶边；同列骨架保持同一攀爬轴，条块位置变化也会重新实测。
+    return { x: Math.max(0, hold.left + Math.min(hold.width / 3, 42) - el.offsetWidth / 2), y: Math.max(2, hold.top - 8) };
   }
 
   const pool = list.length > 1 ? list.filter((p) => p.node !== lastPerch) : list;
@@ -248,13 +239,13 @@ function settleOnPerch() {
   const el = root.value;
   const container = el?.parentElement;
   if (!el || !container) return;
-  const perch = pickPerch(el, container, pos.y);
+  const perch = pickPerch(el, container, mode.value === 'climb' ? container.clientHeight : pos.y);
   if (!perch) return;
   pos = perch;
   el.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
 }
 
-/** 一次移动：hop 走抛物线、climb 走带摆动的直线；落点写回内联 transform */
+/** 一次移动：hop 走抛物线，climb 分步抓握相邻骨架条；落点写回内联 transform。 */
 function move() {
   if (!alive || exiting) return;
   const el = root.value;
@@ -270,7 +261,7 @@ function move() {
   const dist = Math.hypot(dx, dy);
   if (dist < 6) return schedule(rand(180, 320));
 
-  faceTo(dx >= 0 ? 1 : -1);
+  faceTo(mode.value === 'climb' ? 1 : dx >= 0 ? 1 : -1);
   pos = target;
 
   const climbing = mode.value === "climb";
@@ -279,20 +270,18 @@ function move() {
   let easing: string;
 
   if (climbing) {
-    // 爬：不抬弧，沿着两点的直线走，身体左右摆一下 = 四肢交替
-    const wobble = 3;
-    duration = Math.round(480 + Math.min(dist * 2.4, 460));
-    easing = "ease-in-out";
+    // 先抓上方真实骨架条再提身；四肢交替，不改变骨架节点或尺寸。
+    duration = 1150;
+    easing = "linear";
     keyframes = [
       { transform: `translate(${from.x}px, ${from.y}px) rotate(0deg)`, offset: 0 },
       {
-        transform: `translate(${from.x + dx * 0.35}px, ${from.y + dy * 0.3}px) rotate(${wobble}deg)`,
-        offset: 0.32,
+        transform: `translate(${from.x + dx * .12}px, ${from.y + dy * .12}px)`, offset: .22,
       },
       {
-        transform: `translate(${from.x + dx * 0.7}px, ${from.y + dy * 0.7}px) rotate(${-wobble}deg)`,
-        offset: 0.68,
+        transform: `translate(${from.x + dx * .5}px, ${from.y + dy * .5}px)`, offset: .42,
       },
+      { transform: `translate(${from.x + dx * .55}px, ${from.y + dy * .55}px)`, offset: .7 },
       { transform: `translate(${target.x}px, ${target.y}px) rotate(0deg)`, offset: 1 },
     ];
   } else {
@@ -384,43 +373,17 @@ function exitBird(el: HTMLElement, start: { x: number; y: number; base: DOMRect 
   };
 }
 
-/** 熊猫离场：顺着当前这根骨头滑到地面，再从右侧哒哒哒跑出屏幕 */
+/** 熊猫沿骨架条向上攀爬并淡出。 */
 function exitPanda(el: HTMLElement, start: { x: number; y: number; base: DOMRect }) {
   faceTo(1);
-  const ground = Math.max(0, start.base.height - el.offsetHeight);
-  const outX = window.innerWidth - start.base.left + 100;
-  const drop = trackEffect(el.animate(
+  const climb = trackEffect(el.animate(
     [
       { transform: `translate(${start.x}px, ${start.y}px)`, opacity: 1 },
-      { transform: `translate(${start.x}px, ${ground}px)`, opacity: 1 },
+      { transform: `translate(${start.x}px, ${Math.max(-52, start.y - 90)}px)`, opacity: 0 },
     ],
-    { duration: 260, easing: "cubic-bezier(.45,0,.9,1)" },
+    { duration: 680, easing: 'ease-in', fill: 'forwards' },
   ));
-  drop.onfinish = () => {
-    if (!alive) return;
-    const span = outX - start.x;
-    const run = trackEffect(el.animate(
-      [
-        { transform: `translate(${start.x}px, ${ground}px) rotate(0deg)`, opacity: 1, offset: 0 },
-        {
-          transform: `translate(${start.x + span * 0.35}px, ${ground - 3}px) rotate(-5deg)`,
-          opacity: 1,
-          offset: 0.35,
-        },
-        {
-          transform: `translate(${start.x + span * 0.7}px, ${ground}px) rotate(5deg)`,
-          opacity: 1,
-          offset: 0.7,
-        },
-        { transform: `translate(${outX}px, ${ground}px) rotate(0deg)`, opacity: 0.85, offset: 1 },
-      ],
-      { duration: 440, easing: "linear", fill: "forwards" },
-    ));
-    run.onfinish = () => {
-      el.style.transform = `translate(${outX}px, ${ground}px)`;
-      el.style.opacity = "0";
-    };
-  };
+  climb.onfinish = () => { el.style.opacity = '0'; };
 }
 
 /** 进入离场：停表 → 取当前视觉位置 → 按形象播对应动画；reduce-motion 只淡出 */
@@ -453,6 +416,7 @@ watch(
 );
 
 function onVisibility() {
+  paused.value = document.hidden;
   if (document.hidden) {
     clearTimer();
     flying?.cancel();
@@ -514,6 +478,8 @@ onMounted(() => {
   if (motionOff) return;
 
   document.addEventListener("visibilitychange", onVisibility);
+  paused.value = document.hidden;
+  if (paused.value) return;
   // 路由骨架常常只活一两百毫秒：挂载就开始动，保证"看到它时它就在动"
   move();
 });
@@ -550,9 +516,17 @@ onBeforeUnmount(() => {
 
 /* 小熊猫细节多：给大一点，黑白块才分得清 */
 .rs-critter--panda {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 52px;
 }
+.rs-critter--panda { z-index: 2; }
+.rs-critter--panda .rs-critter__body { animation: none; }
+.rs-critter__fur-line { fill: none; stroke: var(--border-default); stroke-width: 1; stroke-linecap: round; }
+.rs-critter__tail { fill: var(--critter-paper); stroke: var(--border-default); stroke-width: 1; }
+.rs-critter__pads { fill: none; stroke: var(--critter-cheek); stroke-width: 2; stroke-linecap: round; }
+.rs-critter__feather { fill: none; stroke: var(--critter-paper); stroke-width: .8; stroke-linecap: round; opacity: .7; }
+.rs-critter__eye { transform-origin: 30px 13px; animation: rs-critter-blink 4s infinite; }
+@keyframes rs-critter-blink { 0%, 43%, 47%, 100% { transform: scaleY(1); } 45% { transform: scaleY(.1); } }
 
 .rs-critter__body {
   display: block;
@@ -563,6 +537,11 @@ onBeforeUnmount(() => {
      flip 在 keyframes 里一起写，否则动画会把 --rs-facing 的翻转覆盖掉。 */
   animation: rs-critter-breathe 2.4s ease-in-out infinite;
 }
+.rs-critter.is-paused .rs-critter__body,
+.rs-critter.is-paused .rs-critter__wing,
+.rs-critter.is-paused .rs-critter__eye,
+.rs-critter.is-paused .rs-critter__paw,
+.rs-critter.is-paused .rs-critter__foot { animation-play-state: paused; }
 
 @keyframes rs-critter-breathe {
   0%,
@@ -602,12 +581,12 @@ svg {
   animation: rs-critter-flap 1.1s var(--ease-out) infinite;
 }
 .is-moving .rs-critter__wing { animation-duration: .18s; }
-.is-moving .rs-critter__paw { transform-box: fill-box; transform-origin: center top; animation: rs-critter-paw .32s ease-in-out infinite alternate; }
-.is-moving .rs-critter__paw--right { animation-delay: -.32s; }
+.is-moving .rs-critter__paw, .is-moving .rs-critter__foot { transform-box: fill-box; transform-origin: center; animation: rs-critter-paw .575s ease-in-out infinite alternate; }
+.is-moving .rs-critter__paw--right, .is-moving .rs-critter__foot--left { animation-delay: -.575s; }
 @keyframes rs-critter-flap { 0%, 100% { transform: rotate(-8deg) scaleY(.85); } 50% { transform: rotate(38deg) scaleY(.4); } }
-@keyframes rs-critter-paw { to { transform: rotate(18deg); } }
+@keyframes rs-critter-paw { from { transform: translateY(-3px) rotate(-8deg); } to { transform: translateY(3px) rotate(8deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .rs-critter__wing, .rs-critter__paw { animation: none; }
+  .rs-critter__wing, .rs-critter__paw, .rs-critter__foot, .rs-critter__eye { animation: none; }
 }
 
 /* 落地尘土：绝对定位、不参与排版，动画结束即被移除 */

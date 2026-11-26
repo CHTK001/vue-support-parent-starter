@@ -117,11 +117,14 @@ const selectCharacter = async (character: any): Promise<void> => {
   if (!(await confirmDiscardIfDirty())) return
 
   isNew.value = false
-  selectedId.value = String(character.id)
+  const targetId = String(character.id)
+  selectedId.value = targetId
   current.value = character
   try {
     const fresh = await apiService.fetchCharacter(character.id)
-    if (fresh) current.value = fresh
+    // 详情回读可能晚于用户的下一次选择（首屏默认选中与手工点选并发时尤其明显），
+    // 只有该角色仍是当前选中项时才应用，否则晚到的响应会把用户刚选的角色覆盖回去。
+    if (fresh && selectedId.value === targetId) current.value = fresh
   } catch (error: any) {
     console.error('获取助手详情失败:', error)
   }
@@ -186,10 +189,12 @@ const handleSave = async (): Promise<void> => {
     await Promise.all([loadGroups(), loadCharacters(currentGroupId.value || undefined)])
     if (characterId) {
       isNew.value = false
-      selectedId.value = String(characterId)
+      const savedId = String(characterId)
+      selectedId.value = savedId
       try {
         const fresh = await apiService.fetchCharacter(characterId)
-        if (fresh) current.value = fresh
+        // 与 selectCharacter 同口径：回读期间用户可能已切走，不回填非当前选中项。
+        if (fresh && selectedId.value === savedId) current.value = fresh
       } catch (error: any) {
         console.error('回读助手详情失败:', error)
       }

@@ -18,7 +18,19 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   return legacyCopy(text);
 }
 
-function legacyCopy(text: string): boolean {
+/**
+ * 非安全上下文的复制兜底：离屏 textarea + {@code execCommand('copy')}。
+ *
+ * <p>该命令虽已废弃，但在明文 HTTP（局域网 IP 访问控制台）下是唯一可行路径。
+ * textarea 必须 {@code readonly} 且固定定位在视口内，否则移动端与 iOS Safari
+ * 会拒绝复制；复制完立刻移除，别留在 DOM 里。</p>
+ *
+ * <p>导出给「复制失败要区分提示」的调用方复用，避免同一个兜底在各页面各写一份。</p>
+ *
+ * @param text 文本
+ * @returns 是否复制成功
+ */
+export function legacyCopy(text: string): boolean {
   const area = document.createElement("textarea");
   area.value = text;
   area.setAttribute("readonly", "true");

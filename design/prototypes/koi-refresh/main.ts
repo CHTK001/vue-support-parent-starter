@@ -1,0 +1,12 @@
+import { createApp, defineComponent, h, type Component } from 'vue';
+import ElementPlus from 'element-plus';
+import { HomeFilled, Bell, Coin, Monitor, Setting, Menu, Location, WindPower, Drizzling, Sunny } from '@element-plus/icons-vue';
+import 'element-plus/dist/index.css';
+import 'element-plus/theme-chalk/dark/css-vars.css';
+import '../../../packages/theme/src/styles/tokens.css';
+import '../../../packages/theme/src/themes/koi/styles/navigation.scss';
+import Exploration from './Exploration.vue';
+const app = createApp(Exploration);
+const icons: Record<string, Component> = { 'ri:home-5-line': HomeFilled, 'ri:notification-3-line': Bell, 'ri:database-2-line': Coin, 'ri:computer-line': Monitor, 'ri:settings-3-line': Setting, 'ri:map-pin-2-line': Location, 'ri:windy-line': WindPower, 'ri:drop-line': Drizzling, 'ri:temp-hot-line': Sunny };
+app.component('ReIcon', defineComponent({ props: { name: String, size: [String, Number] }, setup: (p: { name?: string; size?: string | number }) => () => h('span', { style: { display: 'inline-flex', width: `${p.size}px`, height: `${p.size}px`, flexShrink: 0 } }, [h(icons[p.name || ''] || Menu)]) }));
+app.use(ElementPlus).mount('#design-root');

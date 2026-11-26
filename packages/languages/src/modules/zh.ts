@@ -403,6 +403,7 @@ export default {
   },
   themeConfig: {
     title: "主题配置",
+    menuEffect: { label: "菜单激活效果", sample: "工作台", bracket: "包裹边框", soft: "柔和填充", outline: "细线描边", solid: "品牌实色", underline: "轻盈底线" },
     tabs: {
       appearance: "外观",
       interface: "界面",
@@ -489,6 +490,7 @@ export default {
         card: "标签风格",
         google: "谷歌风格",
         plain: "简约风格",
+        editor: "编辑器页签",
       },
       tabsMinWidth: {
         label: "页签最小宽度",
@@ -510,6 +512,12 @@ export default {
         scatter: "散开",
       },
       dockSection: "悬浮坞专属配置",
+      dockConfig: "悬浮导航配置",
+      dockMode: { label: "模式", existing: "现有", minimal: "简约" },
+      dockHeader: "显示顶部 Header",
+      dockFocusEnter: "一键专注",
+      dockFocusExit: "退出专注",
+      dockFocusHint: "同时控制顶部 Header 与页签",
       switchOn: "开启",
       switchOff: "关闭",
       optimumHeaderStyle: {
@@ -547,6 +555,12 @@ export default {
         sub: "顶部导航",
         tip: "控制顶部 Header 栏显示/隐藏",
         description: "隐藏后顶部导航栏将不显示",
+      },
+      columnsHeaderHidden: {
+        title: "隐藏顶部",
+        sub: "分栏布局",
+        tip: "仅隐藏分栏布局的顶部 Header，保留页面标签栏",
+        description: "主题配置入口收进左下角头像菜单，可随时恢复顶部",
       },
       dockShown: {
         title: "显示悬浮导航",
@@ -984,6 +998,7 @@ export default {
     tip: "仅对没有显式传 layout 的 ReEmpty 生效，改动即时预览并保存",
   },
   header: {
+    userMenu: "用户菜单",
     searchMenu: "搜索菜单",
     componentSize: "组件大小",
     refreshCache: "刷新缓存",

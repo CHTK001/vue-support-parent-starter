@@ -20,35 +20,7 @@
       </div>
     </div>
 
-    <!-- 模板目录：按生态分组，点击模板预填表单并打开抽屉 -->
-    <el-card shadow="never" class="up-data-card up-tpl-card">
-      <template #header>
-        <div class="up-tpl-head">
-          <span class="up-card-title">提供商模板目录</span>
-          <span class="up-sub">点击模板一键预填；{version} / {owner} / {repo} 等占位符由后端在下载时替换，其余路径段按实际仓库改写</span>
-        </div>
-      </template>
-      <div class="up-tpl-groups">
-        <div v-for="g in templateGroups" :key="g.group" class="up-tpl-group">
-          <span class="up-tpl-group-name">{{ g.group }}</span>
-          <div class="up-tpl-chips">
-            <button
-              v-for="t in g.items"
-              :key="t.name"
-              type="button"
-              class="up-tpl-chip"
-              :title="t.desc"
-              @click="applyTemplate(t)"
-            >
-              <span class="up-tpl-chip-name">{{ t.name }}</span>
-              <span class="up-tpl-chip-desc">{{ t.desc }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </el-card>
-
-    <!-- 工具栏：ReSearch（关键词 / 来源）+ 新增入口放 title-extra -->
+    <!-- 工具栏：ReSearch（关键词 / 来源 + 模板下拉）+ 新增入口放 title-extra -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -57,10 +29,26 @@
       @reset="applySearch"
     >
       <template #title-extra>
+        <el-select
+          v-model="templatePick"
+          class="up-tpl-pick"
+          placeholder="从模板新增"
+          clearable
+          filterable
+          @change="onTemplatePick"
+        >
+          <el-option-group v-for="g in templateGroups" :key="g.group" :label="g.group">
+            <el-option
+              v-for="t in g.items"
+              :key="t.name"
+              :label="t.name + ' · ' + t.desc"
+              :value="t.name"
+            />
+          </el-option-group>
+        </el-select>
         <el-button type="primary" :icon="Plus" @click="openCreate">新增提供商</el-button>
       </template>
       <template #footer>
-        <span class="up-meta">{{ filteredProviders.length }} / {{ providers.length }} 项 · 同名字段逐级覆盖：目录 &gt; 用户 &gt; 内置</span>
         <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
       </template>
     </ReSearch>
@@ -74,7 +62,7 @@
           :loading="loading"
           :settings="{ border: false }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="暂无提供商配置，可从上方模板目录一键新增"
+          empty-text="暂无提供商配置，点「新增提供商」或从模板下拉开始"
           :layout-table="{ fill: true }"
           table-id="update-providers"
         >
@@ -150,7 +138,8 @@
  * 提供商配置页
  *
  * 对应旧静态页 tab-providers：表单移入右侧抽屉（新增 / 同名覆盖共用），
- * 模板目录按生态分组一键预填；列表操作列 square 按钮常显（编辑 / 删除）。
+ * 模板按生态分组收进工具栏下拉（选即预填，不再独占一整块卡）；
+ * 列表操作列 square 按钮常显（编辑 / 删除）。
  * 删除走确认框，内置项由后端拒绝删除。只收集非空字段，aliases 按逗号拆分为数组。
  *
  * 指标与筛选全部基于真实 /api/providers 结果做本地聚合，不新增字段。
@@ -198,6 +187,16 @@ const templateGroups = computed(() => {
   }
   return groups;
 });
+
+/** 模板下拉当前选中项（只作触发用，选完即复位，避免与「已应用」状态混淆） */
+const templatePick = ref("");
+
+/** 下拉选中某模板：按名称取模板 → 预填抽屉 → 复位下拉 */
+function onTemplatePick(name: string) {
+  const t = PROVIDER_TEMPLATES.find((x) => x.name === name);
+  templatePick.value = "";
+  if (t) applyTemplate(t);
+}
 
 /** 点击模板：预填表单并打开抽屉（新增语义） */
 function applyTemplate(t: ProviderTemplate) {

@@ -105,6 +105,17 @@ const countText = computed(() => {
 
 const canPrev = computed(() => props.paged && props.page > 1 && !props.loading);
 const canNext = computed(() => props.paged && !props.loading && props.page * props.pageSize < props.total);
+const pageCount = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)));
+function statIcon(label: string): string {
+  if (/容量|空间|磁盘|已用|最满/.test(label)) return 'Files';
+  if (/进程|线程|PID/.test(label)) return 'Cpu';
+  if (/网络|连接|链路|IPv4|网卡|端口/.test(label)) return 'Connection';
+  if (/放行|拒绝|入站|规则/.test(label)) return 'Lock';
+  if (/路径|文件/.test(label)) return 'FolderOpened';
+  if (/生效|重启|重要/.test(label)) return 'SwitchButton';
+  if (/配置|作用域/.test(label)) return 'Setting';
+  return 'Collection';
+}
 </script>
 
 <template>
@@ -112,7 +123,7 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
     <!-- 聚合条：先看数字 -->
     <div v-if="strip.length" class="pf-strip">
       <div v-for="item in strip" :key="item.label" class="pf-stat">
-        <span class="pf-stat-l">{{ item.label }}</span>
+        <span class="pf-stat-l"><ReIcon :name="statIcon(item.label)" :size="13" />{{ item.label }}</span>
         <span :class="['pf-stat-v', item.tone ? `t-${item.tone}` : '']">{{ item.value }}</span>
         <span v-if="item.sub" class="pf-stat-s">{{ item.sub }}</span>
       </div>
@@ -120,7 +131,7 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
 
     <!-- 工具条 -->
     <div class="pfs-bar">
-      <span class="pfs-count pf-dim ml-4">{{ countText }}</span>
+      <span class="pfs-count"><ReIcon name="Collection" :size="14" />{{ countText }}</span>
       <div class="pfs-tools">
         <ReInput
           v-if="searchable"
@@ -135,7 +146,7 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
         <template v-if="paged">
           <ReButton icon="Search" layout="square" :show-text="false" :disabled="loading" title="搜索" tip="搜索" @click="commitSearch" />
           <ReButton icon="ArrowLeft" layout="square" :show-text="false" :disabled="!canPrev" title="上一页" tip="上一页" @click="emit('page', -1)" />
-          <span class="pfs-page pf-mono">{{ page }}</span>
+          <span class="pfs-page pf-mono" :aria-label="`第 ${page} 页，共 ${pageCount} 页`">{{ page }}<span class="pfs-page__total"> / {{ pageCount }}</span></span>
           <ReButton icon="ArrowRight" layout="square" :show-text="false" :disabled="!canNext" title="下一页" tip="下一页" @click="emit('page', 1)" />
         </template>
         <slot name="tools" />
@@ -153,11 +164,12 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
 
     <!-- 内容 -->
     <div v-if="errorInfo" :class="['pf-error', errorInfo.tone === 'warn' ? 'is-warn' : '']">
-      <b class="pf-error-title">{{ errorInfo.title }}</b>
+      <b class="pf-error-title"><ReIcon name="Warning" :size="16" />{{ errorInfo.title }}</b>
       <span class="pf-error-text">{{ errorInfo.text }}</span>
     </div>
-    <div v-if="loading && !hasRows" class="pf-loading">正在拉取…</div>
-    <div v-else-if="!hasRows && !errorInfo" class="pf-empty">{{ keyword.trim() ? "关键字未命中任何一行" : emptyText }}</div>
+    <slot name="before-content" />
+    <div v-if="loading && !hasRows" class="pf-loading" role="status"><ReIcon class="pfs-loading-icon" name="Loading" :size="24" /><span>正在读取主机数据…</span></div>
+    <div v-else-if="!hasRows && !errorInfo" class="pf-empty"><slot name="empty"><ReIcon :name="keyword.trim() ? 'Search' : 'Collection'" :size="28" /><span>{{ keyword.trim() ? "关键字未命中任何一行" : emptyText }}</span><small>{{ keyword.trim() ? '调整关键字后重新搜索' : '可刷新重试，或检查该主机的采集通道' }}</small></slot></div>
     <!-- 刷新失败但之前已拉到行时继续显示旧数据，错误块挂在上方（见 loadSection 的注释） -->
     <div v-if="hasRows" class="pfs-body">
       <slot />
@@ -178,19 +190,24 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
 .pfs-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: nowrap;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
+  flex-shrink: 0;
 }
 .pfs-count {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
 .pfs-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: nowrap;
   margin-left: auto;
 }
@@ -200,13 +217,30 @@ const canNext = computed(() => props.paged && !props.loading && props.page * pro
 }
 .pfs-page {
   min-width: 22px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   text-align: center;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-secondary);
 }
+.pfs-page__total { color: var(--text-tertiary); }
+.pf-error-title { display: flex; align-items: center; gap: var(--space-2); }
+.pf-empty, .pf-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-height: 180px; color: var(--text-tertiary); }
+.pf-empty small { font-size: var(--font-size-caption); }
+.pfs-loading-icon { animation: pfs-spin 1s linear infinite; }
+@keyframes pfs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pfs-loading-icon { animation: none; } }
 .pfs-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+.pf-strip, .pf-error { flex-shrink: 0; }
+.pfs--record { overflow: hidden; height: 100%; }
+.pfs--record .pfs-body { display: flex; overflow: hidden; }
+.pfs--record .pfs-body > :first-child { flex: 1 1 0; min-height: 0; min-width: 0; }
+@media (max-width: 600px) {
+  .pfs--record { height: auto; flex: none; overflow: visible; }
+  .pfs--record .pfs-body { flex: none; min-height: 580px; overflow: visible; }
+  .pfs--record .pfs-body > :first-child { flex: none; width: 100%; }
+  .pfs-tools { flex-wrap: wrap; }
 }
 </style>

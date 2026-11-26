@@ -1,0 +1,88 @@
+/** 各布局共用激活态；通过导航专用类限定，包含 Teleport 后的子菜单。 */
+.koi-nav-item,
+.koi-nav-branch > .el-sub-menu__title {
+  position: relative;
+  border-radius: var(--radius-md);
+}
+
+html body .koi-nav-item:is(.is-active, .is-active-leaf, .is-active-chain),
+html body .koi-nav-branch.is-active > .el-sub-menu__title {
+  color: var(--el-menu-active-text-color) !important;
+  background: var(--el-menu-active-bg-color) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  border-radius: var(--radius-md) !important;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--el-color-primary);
+    border-right: 0;
+    border-left-width: 3px;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    pointer-events: none;
+  }
+}
+
+/* 五种激活方案在同一导航契约上生效，覆盖折叠后 Teleport 的菜单。 */
+@each $effect in soft, outline, solid, underline {
+  html[data-koi-menu-active="#{$effect}"] body {
+    .koi-nav-item:is(.is-active, .is-active-leaf, .is-active-chain),
+    .koi-nav-branch.is-active > .el-sub-menu__title {
+      &::after { content: none; }
+      @if $effect == soft {
+        background: var(--el-menu-active-bg-color) !important;
+        font-weight: 600;
+      }
+      @if $effect == outline {
+        background: transparent !important;
+        box-shadow: inset 0 0 0 1px var(--el-color-primary) !important;
+      }
+      @if $effect == solid {
+        color: var(--el-color-white) !important;
+        background: var(--el-color-primary) !important;
+      }
+      @if $effect == underline {
+        background: transparent !important;
+        &::after {
+          content: "";
+          inset: auto 14px 3px;
+          width: auto;
+          height: 3px;
+          border: 0;
+          border-radius: var(--radius-sm);
+          background: var(--el-color-primary);
+        }
+      }
+    }
+  }
+}
+
+/* 导航弹层共用舒适密度；Header 本身继续满宽贴边。 */
+html body .el-menu--popup:has(.koi-nav-item, .koi-nav-branch) {
+  min-width: 208px;
+  padding: 6px !important;
+  border: 1px solid var(--el-border-color-lighter) !important;
+  border-radius: var(--radius-lg) !important;
+  background: var(--el-bg-color-overlay) !important;
+  box-shadow: var(--shadow-lg);
+  .koi-nav-item, .koi-nav-branch > .el-sub-menu__title {
+    height: 40px !important;
+    margin: 2px 0;
+    padding-inline: 12px !important;
+    border-radius: var(--radius-md) !important;
+    color: var(--el-text-color-regular);
+    .menu-title-wrap { gap: 10px; }
+    &:hover { background: var(--el-fill-color-light); }
+  }
+  .koi-nav-branch > .el-sub-menu__title { padding-right: 32px !important; }
+}
+
+.koi-nav-item:focus-visible,
+.koi-nav-branch > .el-sub-menu__title:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}

@@ -1,9 +1,9 @@
 // stores/session.ts
 import { defineStore } from 'pinia'
-import { ref, computed, type Ref } from 'vue'
+import { ref, computed, watch, type Ref } from 'vue'
 import type { Session, SessionState, SessionSettings, QueuedMessage } from '@/types/session'
 import { randomUuid } from '@/utils/clientId'
-import { listChatContext, removeChatContext, saveChatContext } from '@repo/utils'
+import { listChatContext, removeChatContext, updateChatContext } from '@repo/utils'
 import { useAuthStore } from './auth'
 
 /**
@@ -110,13 +110,17 @@ export const useSessionStore = defineStore('session', () => {
      * 不能等异步 IDB，所以这里必须常驻内存。</p>
      */
     const queueCache = new Map<string, QueuedMessage[]>()
+    const queueWrites = new Map<string, Promise<void>>()
+    let queueGeneration = 0
+    const deliveryOwners = new Map<string, string | null>()
 
-    /** 一批排队消息的合法化：非字符串内容的条目丢弃，status 一律归位 queued */
+    /** 非法及过期项不恢复；未确认发送保留 failed，刷新不自动重发。 */
     const sanitizeQueueItems = (items: unknown): QueuedMessage[] => {
         if (!Array.isArray(items)) return []
         return items
-            .filter((item: any) => item && typeof item.content === 'string')
-            .map((item: any) => ({ ...item, status: 'queued' as const }))
+            .filter((item: any) => item && typeof item.content === 'string'
+                && typeof item.createdAt === 'number' && Date.now() - item.createdAt <= QUEUE_TTL_MS)
+            .map((item: any) => ({ ...item, status: item.status === 'sending' || item.status === 'failed' ? 'failed' as const : 'queued' as const }))
     }
 
     /**
@@ -128,6 +132,7 @@ export const useSessionStore = defineStore('session', () => {
      */
     const hydrateQueues = async (): Promise<void> => {
         const owner = queueOwner()
+        const generation = queueGeneration
         /** 合并结果：sessionId -> { items, savedAt }；同会话后读到的覆盖先读到的 */
         const merged = new Map<string, { items: QueuedMessage[]; savedAt: number }>()
         // 1) 旧版明文键迁移（登录前可能落在匿名分组，一并收进来，避免升级即丢消息）
@@ -146,8 +151,8 @@ export const useSessionStore = defineStore('session', () => {
                 window.localStorage.removeItem(storageKey)
             }
         } catch { /* 隐私模式等读不了 localStorage：跳过迁移 */ }
-        // 2) 加密库：当前账号 + 匿名分组（历史遗留）都收，同会话当前账号优先
-        const owners = owner ? [null, owner] : [null]
+        // 2) 仅读取当前身份分组，匿名内容不迁给随后登录的其他用户。
+        const owners = [owner]
         for (const ownerName of owners) {
             try {
                 const stored = await listChatContext<{ savedAt?: number; items?: QueuedMessage[] }>(ownerName, QUEUE_NAMESPACE)
@@ -159,6 +164,14 @@ export const useSessionStore = defineStore('session', () => {
             } catch { /* 加密库不可用：用明文迁移结果兜底 */ }
         }
         // 3) TTL 过滤 + 落缓存 + 回填已存在的会话状态 + 清理过期记录
+        if (generation !== queueGeneration) return
+        const receipts = await listChatContext(owner, 'queue-delivery')
+        if (generation !== queueGeneration) return
+        for (const receipt of receipts) {
+            if (Date.now() - receipt.savedAt > QUEUE_TTL_MS) {
+                void removeChatContext({ owner, namespace: 'queue-delivery', key: receipt.key })
+            }
+        }
         const now = Date.now()
         for (const [sessionId, entry] of merged) {
             if (now - entry.savedAt > QUEUE_TTL_MS) {
@@ -174,6 +187,15 @@ export const useSessionStore = defineStore('session', () => {
         }
     }
     void hydrateQueues()
+    watch(queueOwner, () => {
+        queueGeneration++
+        queueCache.clear()
+        deliveryOwners.clear()
+        sessions.value.clear()
+        sessionsMap.value.clear()
+        activeSessionId.value = null
+        void hydrateQueues()
+    }, { flush: 'sync' })
 
     /**
      * 读取会话的排队消息（同步：读内存缓存，数据来自启动水合 + 后续写穿透）。
@@ -182,7 +204,7 @@ export const useSessionStore = defineStore('session', () => {
      * @returns 未过期的排队消息（TTL 在水合时已过滤）；没有时返回空数组
      */
     const loadQueue = (sessionId: string): QueuedMessage[] => {
-        return queueCache.get(sessionId) ?? []
+        return (queueCache.get(sessionId) ?? []).map(item => ({ ...item }))
     }
 
     /**
@@ -193,17 +215,29 @@ export const useSessionStore = defineStore('session', () => {
     const saveQueue = (sessionId: string): void => {
         try {
             const items = getSessionState(sessionId).messageQueue
-            if (!items.length) {
-                queueCache.delete(sessionId)
-                void removeChatContext({ owner: queueOwner(), namespace: QUEUE_NAMESPACE, key: sessionId }).catch(() => undefined)
-                return
-            }
+            const previous = queueCache.get(sessionId) ?? []
             const snapshot = items.map((item) => ({ ...item }))
+            const removed = new Set(previous.filter(item => !snapshot.some(next => next.id === item.id)).map(item => item.id))
+            const changed = snapshot.filter(item => JSON.stringify(item) !== JSON.stringify(previous.find(old => old.id === item.id)))
             queueCache.set(sessionId, snapshot)
-            void saveChatContext(
-                { owner: queueOwner(), namespace: QUEUE_NAMESPACE, key: sessionId },
-                { savedAt: Date.now(), items: snapshot },
-            ).catch(() => { /* 隐私模式/存储满：仅内存态，下次写入再试 */ })
+            const owner = queueOwner()
+            const writeKey = `${owner}::${sessionId}`
+            const pending = (queueWrites.get(writeKey) ?? Promise.resolve()).then(async () => {
+                await updateChatContext<{ savedAt: number; items: QueuedMessage[] }>(
+                    { owner, namespace: QUEUE_NAMESPACE, key: sessionId }, current => {
+                        const merged = (current?.items ?? []).filter(item => !removed.has(item.id))
+                        for (const item of changed) {
+                            const index = merged.findIndex(old => old.id === item.id)
+                            if (index < 0) merged.push(item)
+                            else merged[index] = item
+                        }
+                        // 仅重排本标签页已知条目，其他标签页新加的消息始终保留。
+                        const order = new Map(snapshot.map((item, index) => [item.id, index]))
+                        merged.sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER))
+                        return merged.length ? { savedAt: Date.now(), items: merged } : null
+                    })
+            }).catch(error => console.warn('排队消息持久化失败:', error))
+            queueWrites.set(writeKey, pending)
         } catch { /* 静默降级为仅内存态 */ }
     }
 
@@ -514,30 +548,52 @@ export const useSessionStore = defineStore('session', () => {
         return queue.length > 0 ? queue[0] : null
     }
 
-    /**
-     * 领取队列第一条，跨标签页安全。
-     *
-     * <p>重启后的自动发送走这里而不是直接 dequeue：先重读 localStorage 确认它
-     * 仍是磁盘上的队首，再一起从磁盘与内存里移除。两个标签页同时恢复同一个会话时，
-     * 只有真正读到队首的那个能把它拿走，另一个会把内存队列按磁盘重置后退出。</p>
-     *
-     * @param sessionId 会话 ID
-     * @returns 领取到的消息；队列已空、已被别的标签页拿走或已过期时返回 null
-     */
-    const claimFirstQueuedMessage = (sessionId: string): QueuedMessage | null => {
+    /** 在共享加密库内原子领取队首；发送前不移除，进程中断时可恢复为待确认项。 */
+    const claimFirstQueuedMessage = async (sessionId: string): Promise<QueuedMessage | null> => {
         const state = getSessionState(sessionId)
         if (state.messageQueue.length === 0) return null
         const head = state.messageQueue[0]
-        const onDisk = loadQueue(sessionId)
-        if (!onDisk.length || onDisk[0].id !== head.id) {
-            // 磁盘为准：别的标签页已经发掉了这一条，本页不能再发一遍
-            state.messageQueue = onDisk
-            saveQueue(sessionId)
+        if (head.status !== 'queued') return null
+        const owner = queueOwner()
+        const generation = queueGeneration
+        let claimed = false
+        let previousStatus: string | undefined
+        await updateChatContext<{ status: string }>({ owner, namespace: 'queue-delivery', key: head.id }, current => {
+            if (current) { previousStatus = current.status; return current }
+            claimed = true
+            return { status: 'sending' }
+        })
+        if (generation !== queueGeneration) return null
+        if (!claimed) {
+            if (previousStatus === 'accepted') removeQueuedMessage(sessionId, head.id)
+            else updateQueuedMessage(sessionId, head.id, { status: 'failed', error: '另一标签页已领取，请核对会话后处理' })
             return null
         }
-        state.messageQueue.shift()
-        saveQueue(sessionId)
-        return head
+        updateQueuedMessage(sessionId, head.id, { status: 'sending', error: undefined })
+        deliveryOwners.set(head.id, owner)
+        await queueWrites.get(`${owner}::${sessionId}`)
+        if (generation !== queueGeneration) return null
+        return { ...head }
+    }
+
+    /** 确认后端已接收才移除；持久化回执防止另一标签页的旧队列重复发送。 */
+    const acknowledgeQueuedMessage = async (sessionId: string, id: string): Promise<void> => {
+        if (!deliveryOwners.has(id)) throw new Error('消息身份已变化，请核对原会话')
+        const owner = deliveryOwners.get(id)
+        await updateChatContext({ owner, namespace: 'queue-delivery', key: id }, () => ({ status: 'accepted' }))
+        if (owner !== queueOwner()) return
+        deliveryOwners.delete(id)
+        removeQueuedMessage(sessionId, id)
+        await queueWrites.get(`${owner}::${sessionId}`)
+    }
+
+    /** 用户明确重试失败项时释放上次领取；自动消费永不释放不确定的领取。 */
+    const retryQueuedMessage = async (sessionId: string, id: string): Promise<void> => {
+        const owner = queueOwner()
+        await updateChatContext({ owner, namespace: 'queue-delivery', key: id }, () => null)
+        if (owner !== queueOwner()) return
+        updateQueuedMessage(sessionId, id, { status: 'queued', error: undefined })
+        moveToFront(sessionId, id)
     }
 
     const getMessageQueue = (sessionId: string): QueuedMessage[] => {
@@ -837,6 +893,8 @@ export const useSessionStore = defineStore('session', () => {
         dequeueMessage,
         peekQueue,
         claimFirstQueuedMessage,
+        acknowledgeQueuedMessage,
+        retryQueuedMessage,
         getMessageQueue,
         removeQueuedMessage,
         updateQueuedMessage,

@@ -16,6 +16,8 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
+import HostRecordWorkspace from '../components/HostRecordWorkspace.vue';
+import type { HostRecord } from '../components/HostRecordWorkspace.types';
 import {
   listSchedules,
   saveSchedule,
@@ -56,6 +58,9 @@ const filtered = computed(() => {
       (r.remark ?? "").toLowerCase().includes(k),
   );
 });
+const records = computed<HostRecord[]>(() => filtered.value.map(r => ({ key: String(r.id), title: r.msScheduleName, subtitle: r.expression, icon: 'Clock', status: r.status === 0 ? '已停用' : '启用中', tone: r.status === 0 ? 'mute' : 'ok', raw: r as unknown as Record<string, any>,
+  fields: [{ label: 'Cron 表达式', value: r.expression, mono: true }, { label: '关联主机', value: props.hostName }, { label: '执行命令', value: r.command, mono: true }, { label: '备注', value: r.remark }, { label: '创建时间', value: r.createdAt }], note: '调度与批量计划任务共用数据。删除时只从该任务移除当前主机。',
+})));
 
 onMounted(load);
 
@@ -159,48 +164,14 @@ function openDraft(item?: ScheduleItem): void {
 <template>
   <div class="sched">
     <div class="sched__head">
-      <ReIcon name="Clock" :size="12" />
-      <span class="sched__head-title">{{ hostName }} · 调度信息</span>
+      <span class="sched__head-title"><ReIcon name="Clock" :size="16" />{{ filtered.length }} 条调度规则</span>
       <span class="lb-spacer" />
       <ReInput v-model="keyword" placeholder="按规则名 / 命令 / 备注搜索" clearable class="sched__search" />
       <ReButton @click.stop="() => openDraft()">新增</ReButton>
+      <ReButton icon="Refresh" :show-text="false" :loading="loading" title="刷新调度" @click="load" />
     </div>
 
-    <div class="sched__table">
-      <div class="sched__row sched__row--head">
-        <div class="sched__cell sched__cell--1">规则名</div>
-        <div class="sched__cell sched__cell--2">表达式</div>
-        <div class="sched__cell sched__cell--3">命令</div>
-        <div class="sched__cell sched__cell--4">备注</div>
-        <div class="sched__cell sched__cell--5">状态</div>
-        <div class="sched__cell sched__cell--6">操作</div>
-      </div>
-      <div v-if="loading" class="sched__empty">加载中…</div>
-      <div v-else-if="!filtered.length" class="sched__empty">
-        {{ rows.length ? "没有匹配的调度规则" : "暂无调度规则" }}
-      </div>
-      <div v-for="r in filtered" :key="r.id" class="sched__row">
-        <div class="sched__cell sched__cell--1" :title="r.msScheduleName">{{ r.msScheduleName }}</div>
-        <div class="sched__cell sched__cell--2 mono" :title="r.expression">{{ r.expression }}</div>
-        <div class="sched__cell sched__cell--3 mono" :title="r.command">{{ r.command }}</div>
-        <div class="sched__cell sched__cell--4" :title="r.remark">{{ r.remark }}</div>
-        <div class="sched__cell sched__cell--5">
-          <button
-            type="button"
-            class="lb-btn sched__status"
-            :class="{ 'is-off': r.status === 0 }"
-            :title="r.status === 0 ? '点击启用' : '点击停用'"
-            @click.stop="toggle(r)"
-          >
-            {{ r.status === 0 ? "已停用" : "启用中" }}
-          </button>
-        </div>
-        <div class="sched__cell sched__cell--6">
-          <button type="button" class="lb-btn" @click.stop="() => openDraft(r)">编辑</button>
-          <button type="button" class="lb-btn lb-btn--danger" @click.stop="remove(r)">删除</button>
-        </div>
-      </div>
-    </div>
+    <div class="sched__workspace"><HostRecordWorkspace :records="records" label="调度规则" :empty-text="loading ? '正在读取调度规则' : rows.length ? '没有匹配的调度规则' : '暂无调度规则，可在上方新增'"><template #actions="{ row }"><ReButton :icon="row.status === 0 ? 'VideoPlay' : 'VideoPause'" :show-text="true" @click="toggle(row as ScheduleItem)">{{ row.status === 0 ? '启用调度' : '停用调度' }}</ReButton><ReButton icon="Edit" :show-text="true" @click="openDraft(row as ScheduleItem)">编辑规则</ReButton><ReButton icon="Delete" type="danger" :show-text="true" @click="remove(row as ScheduleItem)">移除规则</ReButton></template></HostRecordWorkspace></div>
 
     <ReDialog v-model="dialogOpen" :title="draft?.id ? '编辑调度规则' : '新增调度规则'" width="560px" destroy-on-close>
       <div class="sched__form">
@@ -230,6 +201,8 @@ function openDraft(item?: ScheduleItem): void {
   height: 100%;
   min-height: 0;
 }
+.sched__workspace { display: flex; flex: 1 1 0; overflow: hidden; min-height: 0; }
+.sched__head-title { display: flex; align-items: center; gap: var(--space-2); }
 .sched__head {
   display: flex;
   align-items: center;

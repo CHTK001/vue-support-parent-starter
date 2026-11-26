@@ -9,6 +9,7 @@
  * 与改造前完全一致，不会因为升级前端而突然加密所有请求。</p>
  */
 import type { SettingItem } from "./api";
+import { clearSniffTicket } from "./botSniff";
 
 /** 前端 codec 运行时配置 */
 export interface HttpCodecRuntime {
@@ -18,6 +19,8 @@ export interface HttpCodecRuntime {
   responseOpen: boolean;
   /** 分段传输开关（后端 CodecTraceOpen）：密文按 traceId 分片上传、响应分片拉取 */
   traceOpen: boolean;
+  /** 嗅探（bot 挑战）开关（后端 CodecSniffOpen）：遇到 428 挑战先解答再重放 */
+  sniffOpen: boolean;
   /** 请求/响应共用的 codec 密钥（后端 CodecRequestKey） */
   key: string;
   /** codec 类型；含 aes 时走 AES-256-CBC，keylog 走一次性会话密钥帧，其余为兼容 hex */
@@ -33,6 +36,7 @@ const DEFAULT_RUNTIME: HttpCodecRuntime = {
   requestOpen: false,
   responseOpen: false,
   traceOpen: false,
+  sniffOpen: false,
   key: "",
   type: "aes",
   serverPublicKey: "",
@@ -53,6 +57,8 @@ export function setHttpCodecRuntime(patch: Partial<HttpCodecRuntime>): void {
 /** 恢复默认全关状态（登出/测试用）。 */
 export function resetHttpCodecRuntime(): void {
   runtime = { ...DEFAULT_RUNTIME };
+  // 嗅探 ticket 与用户会话绑定：登出/换人必须一起清掉，否则下一个人白嫖上一个人的挑战结果
+  clearSniffTicket();
 }
 
 function asBool(value: unknown): boolean | undefined {
@@ -67,7 +73,7 @@ function asBool(value: unknown): boolean | undefined {
  * 从后端设置列表吸收 codec 开关。
  *
  * <p>兼容两种返回形态：设置名在 {@code sysSettingName}，或已被后端映射成
- * {@code sysSettingCode}。只认六个明确的名字，避免把同组其它配置误当开关。</p>
+ * {@code sysSettingCode}。只认七个明确的名字，避免把同组其它配置误当开关。</p>
  */
 export function applyHttpCodecSettings(items: readonly SettingItem[] | null | undefined): void {
   if (!Array.isArray(items)) return;
@@ -84,6 +90,9 @@ export function applyHttpCodecSettings(items: readonly SettingItem[] | null | un
     } else if (name === "CodecTraceOpen") {
       const value = asBool(item.sysSettingValue);
       if (value !== undefined) patch.traceOpen = value;
+    } else if (name === "CodecSniffOpen") {
+      const value = asBool(item.sysSettingValue);
+      if (value !== undefined) patch.sniffOpen = value;
     } else if (name === "CodecRequestKey") {
       const value = String(item.sysSettingValue ?? "").trim();
       // 后端敏感字段可能返回掩码；掩码不能拿来当密钥
@@ -98,8 +107,6 @@ export function applyHttpCodecSettings(items: readonly SettingItem[] | null | un
       if (value) patch.serverPublicKey = value;
     }
   }
-  // [codec-diag] 临时诊断：打印 applyHttpCodecSettings 收到的行与计算出的补丁
-  console.log('[codec-diag] apply rows=' + String(items.length) + ' names=' + items.map((i) => String(i?.sysSettingName ?? i?.sysSettingCode ?? '')).join('|') + ' patch=' + JSON.stringify(patch));
   if (Object.keys(patch).length > 0) {
     runtime = { ...runtime, ...patch };
   }

@@ -90,6 +90,7 @@ export const SETTING_LABELS: Record<string, string> = {
   "@CodecRequestKey": "请求加密密钥",
   "@CodecResponseOpen": "响应体加密",
   "@CodecTraceOpen": "传输体分段（traceId 分片）",
+  "@CodecSniffOpen": "嗅探（bot 挑战）",
   "@CodecType": "加解密算法类型（keylog/aes/sm4）",
   "@CodecServerPublicKey": "服务端公钥（keylog，自动下发）",
   "@ApiSignOpen": "接口强制签名",

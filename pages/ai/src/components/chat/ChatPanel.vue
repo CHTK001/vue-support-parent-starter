@@ -176,6 +176,7 @@
               :session-id="effectiveSessionId" :editing="!!editMode" :character-id="props.session?.characterId != null ? String(props.session.characterId) : ''"
               :config="chatInputConfig" :streaming="isStreaming" :readonly="readonly" mode="chat"
               :send-failure-signal="inputRestoreSignal"
+              :send-failure-id="inputRestoreId"
               :backdrop="hasWallpaper" :history="promptHistory" :history-has-more="hasMoreMessages && !!currentSessionId"
               :history-loading-more="isLoadingMore"
               @config-change="handleConfigChange" @send="handleSendMessage" @abort="abortResponse"
@@ -244,6 +245,7 @@ import { useSessionChat } from '@/composables/useSessionChat'
 import { useMessageOperations } from '@/composables/useMessageOperations'
 import { useSessionTokenStats } from '@/composables/useSessionTokenStats'
 import { useKbDisplay } from '@/composables/useKbDisplay'
+import { useSessionEvents } from '@/composables/useSessionEvents'
 
 // 组件导入
 import TurnItem from "./TurnItem.vue";
@@ -277,6 +279,7 @@ const contentMaxWidthStyle = computed(() => ({
 const { confirm, editText, toast, notify } = usePopup();
 const authStore = useAuthStore()
 const sessionStore = useSessionStore();
+const { drainQueue } = useSessionEvents();
 const layoutStore = useLayoutStore();
 const workspaceStore = useWorkspaceStore();
 
@@ -358,6 +361,7 @@ const currentSessionId = ref<string | null>(null);
  * ChatInput 收到信号后把最近一次发送的内容放回输入框，用户不必重新打字。</p>
  */
 const inputRestoreSignal = ref(0);
+const inputRestoreId = ref('');
 
 // 共享的 Token 统计（useSessionTokenStats 自动监听流状态刷新）
 const currentSessionIdRef = computed(() => currentSessionId.value);
@@ -1070,19 +1074,6 @@ watch(() => isStreaming.value, async (newVal, oldVal) => {
     if (activeMessages.value.length == 2 && !hasGeneratedTitle.value) {
       await generateTitleIfNeeded(currentSessionId.value!, activeMessages.value, currentSession);
     }
-    // 自动消费消息队列
-    if (currentSessionId.value) {
-      const queuedMsg = sessionStore.dequeueMessage(currentSessionId.value);
-      if (queuedMsg) {
-        console.log('Auto-sending queued message:', queuedMsg);
-        await handleSendMessage({
-          content: queuedMsg.content,
-          files: queuedMsg.files || [],
-          knowledgeBaseIds: queuedMsg.knowledgeBaseIds || [],
-          skillNames: queuedMsg.skillNames || [],
-        });
-      }
-    }
   }
 }, { immediate: true });
 
@@ -1473,14 +1464,7 @@ async function resumeQueuedMessagesOnLoad(sessionId: string) {
     return
   }
 
-  const first = sessionStore.claimFirstQueuedMessage(sessionId)
-  if (!first) return
-  await handleSendMessage({
-    content: first.content,
-    files: first.files || [],
-    knowledgeBaseIds: first.knowledgeBaseIds || [],
-    skillNames: first.skillNames || [],
-  })
+  await drainQueue(sessionId)
 }
 
 /** 确认条「继续」：把「继续」作为一条真实用户消息发出去 */
@@ -1624,11 +1608,12 @@ async function handleStreamResponseWithCreate(
       mode,
       filesMeta,
     )
-  } catch (error) {
+  } catch (error: any) {
     if ((error as Error).message.includes('SessionBusyError')) {
       notify.warning(t('chat.panel.sessionBusy'), t('chat.panel.sessionBusyDesc'))
-      return
+      throw error
     }
+    if (error.streamAccepted === false) throw error;
     if (error.name !== 'AbortError') {
       // 传输层中断（连接掉线等）：挂恢复条，用户可「重新接入」观察同一轮流
       markStreamInterrupted(streamingSessionId)
@@ -1908,6 +1893,10 @@ async function copyMessage(message: any) {
 async function handleSendMessage(payload?: InputMessageState) {
   const data = payload;
   if (!data || (!data.content?.trim() && !(data.files?.length))) return;
+  const sendingSessionId = currentSessionId.value;
+  const sendingOwner = authStore.user?.id;
+  const sendOptions = { model: currentModelId.value, characterId: props.session?.characterId,
+    mode: currentRunMode.value, mcpServerIds: isFrontendModelId(currentModelId.value) ? '' : currentSession.value?.mcpServerIds || '' };
 
   // 本机输入历史先落一条：即使随后发送失败、或用户事后清空会话消息，
   // ↑ 历史提示也还能翻到这次输入。写库是异步的，不阻塞发送——历史只是便利功能，
@@ -1930,6 +1919,9 @@ async function handleSendMessage(payload?: InputMessageState) {
         files: prepared.updatedFiles.filter((f: any) => f.id),
         knowledgeBaseIds: prepared.knowledgeBaseIds,
         skillNames: Array.isArray(skillNames) ? skillNames : [],
+        think, search, model: currentModelId.value, characterId: props.session?.characterId,
+        mode: currentRunMode.value,
+        mcpServerIds: isFrontendModelId(currentModelId.value) ? '' : currentSession.value?.mcpServerIds || '',
       });
       return;
     }
@@ -1970,7 +1962,7 @@ async function handleSendMessage(payload?: InputMessageState) {
           fileSize: f.fileSize ?? f.size ?? 0,
           previewUrl: f.previewUrl ?? f.url ?? '',
         }));
-      handleStreamResponseWithCreate(
+      await handleStreamResponseWithCreate(
         currentSessionId.value,
         prepared.content,
         prepared.fileIds,
@@ -1989,9 +1981,15 @@ async function handleSendMessage(payload?: InputMessageState) {
     }
   } catch (error: any) {
     notify.error(t('chat.panel.sendMessageFailed'), error.message);
+    // 完整失败项留在原会话，旧请求不能覆盖用户正在编辑的新草稿。
+    if (sendingSessionId && sendingOwner === authStore.user?.id) {
+      const id = sessionStore.enqueueMessage(sendingSessionId, { ...data, ...sendOptions });
+      sessionStore.updateQueuedMessage(sendingSessionId, id, { status: 'failed', error: error.message });
+    }
     // 通知输入框把刚才清掉的内容放回去（发送失败草稿保护）：覆盖文件上传失败、
     // 流式启动失败这类「消息还没落库」的同步异常。流中途的失败由 SSE 事件驱动恢复检测，
     // 那时用户消息已创建，不能回填（否则会重复）。
+    inputRestoreId.value = data.clientSendId || '';
     inputRestoreSignal.value += 1;
   }
 }
@@ -2005,18 +2003,23 @@ function handleReorderQueue(fromId: string, toId: string) {
   }
 }
 
-function handleSendNow(item: QueuedMessage) {
+async function handleSendNow(item: QueuedMessage) {
   if (!currentSessionId.value) return
-  // 从队列中移除该消息
-  const msg = sessionStore.removeFromQueue(currentSessionId.value, item.id)
-  if (msg) {
-    // 立即发送
-    handleSendMessage({
-      content: msg.content,
-      files: msg.files || [],
-      knowledgeBaseIds: msg.knowledgeBaseIds || [],
-      skillNames: msg.skillNames || [],
-    })
+  const sessionId = currentSessionId.value
+  try {
+  if (item.status === 'failed') {
+    if (!await confirm('重试排队消息', '上次请求可能已经被接收。请先核对会话，确认需要再次发送。')) return
+    const prepared = await prepareNewMessage(item.content, item.files, null, item.knowledgeBaseIds)
+    sessionStore.updateQueuedMessage(sessionId, item.id, { content: prepared.content,
+      files: prepared.updatedFiles.filter((file: any) => file.id), knowledgeBaseIds: prepared.knowledgeBaseIds })
+    await sessionStore.retryQueuedMessage(sessionId, item.id)
+  } else {
+    sessionStore.moveToFront(sessionId, item.id)
+  }
+  if (!sessionStore.sessionIsStreaming(sessionId)) await drainQueue(sessionId)
+  } catch (error: any) {
+    sessionStore.updateQueuedMessage(sessionId, item.id, { status: 'failed', error: error.message || '重试失败' })
+    toast.error(error.message || '重试失败，内容已保留')
   }
 }
 

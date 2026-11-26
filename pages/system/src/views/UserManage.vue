@@ -1773,23 +1773,9 @@ onUnmounted(() => {
   letter-spacing: 0.3px;
 }
 .user-table :deep(.vxe-table--render-default .vxe-header--column) {
-  background: var(--bg-fill) !important;
+  background-color: var(--bg-fill);
 }
-/* 行高交给内容：用户列两行、联系方式两行，固定 51px 会把第二行裁掉 */
-.user-table :deep(.vxe-body--row),
-.user-table :deep(.vxe-body--row > .vxe-body--column) {
-  height: auto !important;
-  min-height: 56px;
-}
-.user-table :deep(.vxe-body--row > .vxe-body--column) {
-  padding-top: 8px !important;
-  padding-bottom: 8px !important;
-}
-.user-table :deep(.vxe-body--column .vxe-cell) {
-  height: auto !important;
-  min-height: 0 !important;
-  line-height: 1.45;
-}
+/* 行高、内边距与多行内容测量由 vxe 统一管理，固定列共享同一份布局结果。 */
 /* ===== 表格单元格内容 ===== */
 .user-contact,
 .user-login {

@@ -17,6 +17,8 @@ export interface UpdateStatus {
 
 /** 系统配置（update-settings.json） */
 export interface UpdateSettings {
+  /** 软件目录（可编辑，保存后后端热切换，无需重启进程） */
+  softwareDir?: string | null;
   connectTimeoutSeconds?: number | null;
   requestTimeoutSeconds?: number | null;
   downloadTimeoutSeconds?: number | null;
@@ -162,13 +164,11 @@ export interface JobCancelResult {
   cancelled: boolean;
 }
 
-/** 定时检查配置（GET/POST /api/schedule） */
-export interface ScheduleInfo {
-  enabled: boolean;
-  intervalMinutes: number;
-  lastAutoCheckAt?: string;
-  lastAutoCheckSummary?: string;
-  nextCheckAt?: string;
+/** 系统配置快照（GET /api/settings）：当前生效目录 + 配置本体 */
+export interface SettingsSnapshot {
+  /** 当前生效的软件目录（后端 volatile dir，可热切换） */
+  dir: string;
+  settings: UpdateSettings;
 }
 
 /** 目录初始化结果（POST /api/init） */
@@ -218,7 +218,7 @@ export const getJobs = () => http.get<unknown, Job[]>("/jobs");
 export const getJob = (id: string) =>
   http.get<unknown, Job>("/jobs/get", { params: { id } });
 
-export const getSchedule = () => http.get<unknown, ScheduleInfo>("/schedule");
+export const getSettings = () => http.get<unknown, SettingsSnapshot>("/settings");
 
 // ---------- 命令类 ----------
 
@@ -246,6 +246,10 @@ export interface JobCreateBody {
   dryRun?: boolean;
   name?: string;
   version?: string;
+  /** 下载完成后静默安装（已安装软件的「下载对应版本」） */
+  install?: boolean;
+  /** 覆盖自动判定的静默安装参数（一般留空） */
+  installArgs?: string;
 }
 
 export const createJob = (data: JobCreateBody) =>
@@ -254,8 +258,12 @@ export const createJob = (data: JobCreateBody) =>
 export const cancelJob = (id: string) =>
   http.post<unknown, JobCancelResult>("/jobs/cancel", null, { params: { id } });
 
-export const saveSchedule = (data: { enabled: boolean; intervalMinutes: number }) =>
-  http.post<unknown, ScheduleInfo>("/schedule", data);
+/** 多版本切换：把目录内该软件的指定版本标记为「当前使用」，并刷新 .updater/current 硬链接 */
+export const selectVersion = (name: string, version?: string | null) =>
+  http.post<unknown, SoftwareRecord>("/use", {
+    name,
+    version: version || undefined,
+  });
 
 export const saveSettings = (data: UpdateSettings) =>
   http.post<unknown, unknown>("/settings", data);

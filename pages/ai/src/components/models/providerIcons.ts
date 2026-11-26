@@ -53,6 +53,7 @@ export const PROVIDER_ICONS: Record<string, string> = {
   web: 'web.svg',
   commandcode: 'commandcode.png',
   agnes: 'agnes.svg',
+  tokenrouter: 'tokenrouter.png',
   opencode: 'opencode.svg',
   'opencode-go': 'opencode.svg',
   siliconflow: 'siliconflow.svg',

@@ -395,6 +395,7 @@ export default {
   },
   themeConfig: {
     title: "Theme Config",
+    menuEffect: { label: "Active menu effect", sample: "Workspace", bracket: "Bracket", soft: "Soft fill", outline: "Outline", solid: "Solid", underline: "Underline" },
     tabs: {
       appearance: "Appearance",
       interface: "Interface",
@@ -481,6 +482,7 @@ export default {
         card: "Card",
         google: "Google",
         plain: "Plain",
+        editor: "Editor tabs",
       },
       tabsMinWidth: {
         label: "Tab Min Width",
@@ -502,6 +504,12 @@ export default {
         scatter: "Scatter",
       },
       dockSection: "Floating nav settings",
+      dockConfig: "Floating navigation settings",
+      dockMode: { label: "Mode", existing: "Original", minimal: "Minimal" },
+      dockHeader: "Show Header",
+      dockFocusEnter: "Focus mode",
+      dockFocusExit: "Exit focus",
+      dockFocusHint: "Toggle the Header and page tabs together",
       switchOn: "On",
       switchOff: "Off",
       optimumHeaderStyle: {
@@ -539,6 +547,12 @@ export default {
         sub: "Top Nav",
         tip: "Toggle Header visibility",
         description: "Header will hide when off",
+      },
+      columnsHeaderHidden: {
+        title: "Hide Header",
+        sub: "Columns layout",
+        tip: "Hide only the Columns header while keeping page tabs",
+        description: "Theme settings move to the bottom-left avatar menu, where you can restore the header",
       },
       dockShown: {
         title: "Show Floating Nav",
@@ -976,6 +990,7 @@ export default {
     tip: "Applies only to ReEmpty without an explicit layout; changes preview and save instantly",
   },
   header: {
+    userMenu: "User menu",
     searchMenu: "Search menu",
     componentSize: "Component size",
     refreshCache: "Refresh cache",

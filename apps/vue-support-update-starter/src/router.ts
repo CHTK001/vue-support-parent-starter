@@ -22,7 +22,7 @@ export const updateRoutes: RouteConfigsTable[] = [
         path: "/software",
         name: "SoftwareList",
         component: () => import("./views/SoftwareList.vue"),
-        meta: { title: "软件清单", icon: "Box", showLink: true, rank: 1 },
+        meta: { title: "软件更新", icon: "Box", showLink: true, rank: 1 },
       },
       {
         path: "/search",
@@ -40,7 +40,8 @@ export const updateRoutes: RouteConfigsTable[] = [
   },
 
   // ==================== 系统运维 ====================
-  // 提供商（下载源）、异步任务 / 定时检查、系统参数，都是控制台自身的运维配置。
+  // 提供商（下载源）、任务列表、系统设置，都是控制台自身的运维配置。
+  // 定时自动检查属于「参数」而非「任务」，已随系统设置统一收口。
   {
     path: "/grp-ops",
     name: "GroupOps",
@@ -56,7 +57,7 @@ export const updateRoutes: RouteConfigsTable[] = [
         path: "/jobs",
         name: "Jobs",
         component: () => import("./views/Jobs.vue"),
-        meta: { title: "任务 / 定时", icon: "Timer", showLink: true, rank: 2 },
+        meta: { title: "任务", icon: "Timer", showLink: true, rank: 2 },
       },
       {
         path: "/settings",

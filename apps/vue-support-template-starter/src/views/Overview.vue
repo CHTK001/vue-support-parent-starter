@@ -7,6 +7,7 @@
  */
 import { computed } from "vue";
 import { demoGroups, demoItemCount } from "../demos";
+import { componentPreviewRoutes } from "../router/previews";
 
 const groupSummaries = computed(() =>
   demoGroups.map((group) => ({
@@ -31,6 +32,10 @@ const groupSummaries = computed(() =>
     </header>
 
     <div class="tpl-overview-grid">
+      <RouterLink v-for="page in componentPreviewRoutes" :key="page.path" class="tpl-overview-card" :to="page.path">
+        <div class="tpl-overview-title"><span>{{ page.meta?.title }}</span></div>
+        <p class="tpl-overview-desc">真实组件交互预览，直接在浏览器查看效果。</p>
+      </RouterLink>
       <RouterLink
         v-for="group in groupSummaries"
         :key="group.key"

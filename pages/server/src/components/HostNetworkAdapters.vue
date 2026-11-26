@@ -17,6 +17,9 @@ import {
 } from "../api";
 import NetAdapterGlyph from "./NetAdapterGlyph.vue";
 import { ReRadioGroup, ReRadio } from '@repo/ui/re-kit';
+import { message } from '@repo/core';
+import HostRecordWorkspace from './HostRecordWorkspace.vue';
+import type { HostRecord } from './HostRecordWorkspace.types';
 
 const props = defineProps<{
   hostId: number;
@@ -111,6 +114,7 @@ watch(() => [props.hostId, props.platform], () => {
 /** 网卡是否处于连接（Up） */
 function isUp(r: Record<string, any>): boolean {
   const s = String(r.status ?? "").toLowerCase();
+  if (/disconnect|disabled|未连接|禁用/.test(s)) return false;
   return s.includes("up") || s.includes("connected") || s.includes("已连接");
 }
 
@@ -126,8 +130,8 @@ function adapterKind(r: Record<string, any>): "ethernet" | "wifi" | "loopback" {
 function statusText(r: Record<string, any>): string {
   const s = String(r.status ?? "").toLowerCase();
   if (s.includes("disabled") || s.includes("禁用")) return "已禁用";
-  if (s.includes("up") || s.includes("connected")) return "已连接";
   if (s.includes("disconnect") || s.includes("拔出")) return "网络电缆被拔出";
+  if (s.includes("up") || s.includes("connected")) return "已连接";
   return s ? r.status : "—";
 }
 
@@ -135,6 +139,8 @@ function statusText(r: Record<string, any>): string {
 const statusVisible = ref(false);
 const statusLoading = ref(false);
 const detail = ref<NetworkAdapterDetail | null>(null);
+const detailError = ref('');
+const canConfigure = (row: Record<string, any>): boolean => winRows.value.some(r => r.name === row.name);
 
 const detailRows = computed(() => {
   const d = detail.value;
@@ -155,11 +161,15 @@ const detailRows = computed(() => {
 });
 
 async function openStatus(r: Record<string, any>): Promise<void> {
+  activeAdapter.value = r;
   statusVisible.value = true;
   statusLoading.value = true;
   detail.value = null;
+  detailError.value = '';
   try {
     detail.value = await fetchAdapterDetail(props.hostId, String(r.name));
+  } catch (e) {
+    detailError.value = e instanceof Error && e.message ? e.message : '无法读取网卡状态';
   } finally {
     statusLoading.value = false;
   }
@@ -221,6 +231,9 @@ async function openIPv4(): Promise<void> {
       dnsPreferred: cfg.dnsPreferred ?? "",
       dnsAlternate: cfg.dnsAlternate ?? "",
     };
+  } catch (e) {
+    message.error(e instanceof Error && e.message ? e.message : '无法读取 IPv4 配置');
+    ipv4Visible.value = false;
   } finally {
     ipv4Loading.value = false;
   }
@@ -244,6 +257,8 @@ async function saveIPv4(): Promise<void> {
     ipv4Visible.value = false;
     propsVisible.value = false;
     emit("applied");
+  } catch (e) {
+    message.error(e instanceof Error && e.message ? e.message : 'IPv4 配置保存失败');
   } finally {
     ipv4Saving.value = false;
   }
@@ -259,58 +274,19 @@ const tableColumns = [
   { key: "mtu", label: "MTU", width: "90px" },
   { key: "speed", label: "速率", width: "110px" },
 ];
+const records = computed<HostRecord[]>(() => tiles.value.map((r, i) => ({ key: `${r.name}-${r.mac}-${i}`, title: String(r.name || '未命名网卡'), subtitle: String(r.description || r.ipv4 || r.mac || ''), icon: adapterKind(r) === 'wifi' ? 'Connection' : 'Share', status: statusText(r), tone: isUp(r) ? 'ok' : 'mute', raw: r,
+  fields: [{ label: '网卡名称', value: r.name }, { label: '描述', value: r.description }, { label: 'IPv4 地址', value: r.ipv4, mono: true }, { label: 'IPv6 地址', value: r.ipv6, mono: true }, { label: '物理地址 MAC', value: r.mac, mono: true }, { label: 'MTU', value: r.mtu }, { label: '链路速率', value: r.linkSpeed || r.speed }, { label: '连接状态', value: r.status }],
+})));
 </script>
 
 <template>
   <div class="hna">
-    <!-- Windows：网卡磁贴 -->
-    <div v-if="isWindows" class="ncpa-grid">
-      <div
-        v-for="(r, i) in tiles"
-        :key="i"
-        :class="['ncpa-tile', { off: !isUp(r) }]"
-      >
-        <div class="nt-icon">
-          <!-- 网卡类型图标（RJ45 / Wi-Fi / 回环），颜色随状态 -->
-          <NetAdapterGlyph :kind="adapterKind(r)" :size="44" />
-        </div>
-        <div class="nt-meta">
-          <b class="nt-name">{{ r.name }}</b>
-          <span class="nt-status">{{ statusText(r) }}</span>
-          <span v-if="isUp(r) && r.ipv4" class="nt-ip mono">{{ r.ipv4 }}</span>
-        </div>
-        <div class="nt-actions">
-          <ReButton layout="square" @click="openStatus(r)">状态</ReButton>
-          <ReButton layout="square" @click="openProps(r)">属性</ReButton>
-        </div>
-      </div>
-    </div>
-
-    <!-- 非 Windows：通用表格 -->
-    <table v-else class="hna-tbl">
-      <thead>
-        <tr>
-          <th v-for="c in tableColumns" :key="c.key" :style="c.width ? { width: c.width } : {}">{{ c.label }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(r, i) in rows" :key="i">
-          <td v-for="c in tableColumns" :key="c.key">
-            <template v-if="c.key === 'name'">
-              <span :class="['tb-net-ico', { off: !isUp(r) }]">
-                <NetAdapterGlyph :kind="adapterKind(r)" :size="26" />
-              </span>
-              {{ r.name }}
-            </template>
-            <template v-else>{{ r[c.key] ?? "" }}</template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <HostRecordWorkspace :records="records" label="网络适配器"><template v-if="isWindows" #actions="{ row }"><ReButton icon="Odometer" :show-text="true" :disabled="!canConfigure(row)" title="仅系统网卡支持读取连接状态" @click="openStatus(row)">连接状态</ReButton><ReButton icon="Setting" :show-text="true" :disabled="!canConfigure(row)" title="仅系统网卡支持修改 IPv4" @click="openProps(row)">网卡属性</ReButton><small v-if="!canConfigure(row)" class="hna-readonly">该接口仅提供采集信息</small></template></HostRecordWorkspace>
 
     <!-- 状态弹窗 -->
     <ReDialog v-model="statusVisible" :title="`状态：${activeAdapter?.name ?? ''}`" width="460px">
       <div v-if="statusLoading" class="hna-loading">正在读取网卡状态…</div>
+      <div v-else-if="detailError" class="hna-loading" role="status">{{ detailError }}</div>
       <div v-else class="kv-list">
         <div v-for="row in detailRows" :key="row.label" class="kv-row">
           <span class="kv-label">{{ row.label }}</span>
@@ -393,6 +369,8 @@ const tableColumns = [
 </template>
 
 <style scoped lang="scss">
+.hna { display: flex; flex: 1 1 0; height: 100%; min-height: 0; overflow: hidden; }
+.hna-readonly { color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .ncpa-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

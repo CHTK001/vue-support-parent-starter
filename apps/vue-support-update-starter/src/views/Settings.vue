@@ -53,7 +53,17 @@
                 <p class="up-section-desc">{{ s.desc }}</p>
               </div>
               <div class="up-form-grid up-settings-grid">
-                <template v-if="s.id === 'sec-timeout'">
+                <template v-if="s.id === 'sec-dir'">
+                  <el-form-item label="软件目录" class="up-dir-item">
+                    <el-input
+                      v-model="form.softwareDir"
+                      placeholder="如 D:\\software-updates（留空 = 保持当前目录）"
+                      clearable
+                    />
+                    <span class="up-meta">保存后立即生效并持久化，无需重启服务</span>
+                  </el-form-item>
+                </template>
+                <template v-else-if="s.id === 'sec-timeout'">
                   <el-form-item label="连接超时（秒）">
                     <el-input-number v-model="form.connectTimeoutSeconds" :min="0" :max="600" />
                   </el-form-item>
@@ -93,7 +103,7 @@
                     <el-input-number v-model="form.proxyPort" :min="0" :max="65535" />
                   </el-form-item>
                 </template>
-                <template v-else>
+                <template v-else-if="s.id === 'sec-schedule'">
                   <el-form-item label="启用定时自动检查">
                     <el-switch v-model="form.autoCheckEnabled" />
                   </el-form-item>
@@ -133,7 +143,7 @@
  */
 import { onMounted, onBeforeUnmount, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { getStatus, saveSettings, type UpdateSettings } from "@/api/update";
+import { getSettings, saveSettings, type UpdateSettings } from "@/api/update";
 import { errMsg } from "@/api/http";
 
 const sMsg = ref("");
@@ -141,6 +151,7 @@ const msgCls = ref("");
 const saving = ref(false);
 
 const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "autoCheckEnabled">> & {
+  softwareDir: string;
   connectTimeoutSeconds: number;
   requestTimeoutSeconds: number;
   downloadTimeoutSeconds: number;
@@ -153,6 +164,7 @@ const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "au
   proxyPort: number;
   autoCheckIntervalMinutes: number;
 }>({
+  softwareDir: "",
   connectTimeoutSeconds: 0,
   requestTimeoutSeconds: 0,
   downloadTimeoutSeconds: 0,
@@ -171,6 +183,7 @@ const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "au
 // ---------- 分区锚点导航 ----------
 
 const sections = [
+  { id: "sec-dir", title: "软件目录", desc: "清单与下载产物的落盘目录，保存后热切换" },
   { id: "sec-timeout", title: "超时与重试", desc: "联网解析与下载的时间上限、失败重试策略" },
   { id: "sec-search", title: "检索与解析", desc: "检索结果条数、版本解析深度与搜索引擎兜底" },
   { id: "sec-network", title: "网络代理", desc: "User-Agent 与出网代理（留空 = 直连）" },
@@ -212,11 +225,12 @@ function onScroll() {
   activeSection.value = current;
 }
 
-/** 从 /api/status 的 settings 回填表单 */
+/** 从 /api/settings 回填表单（dir = 当前生效目录，settings = 持久化配置） */
 async function reload() {
   try {
-    const s = await getStatus();
+    const s = await getSettings();
     const c = s.settings || {};
+    form.softwareDir = s.dir || c.softwareDir || "";
     form.connectTimeoutSeconds = c.connectTimeoutSeconds ?? 0;
     form.requestTimeoutSeconds = c.requestTimeoutSeconds ?? 0;
     form.downloadTimeoutSeconds = c.downloadTimeoutSeconds ?? 0;
@@ -240,7 +254,14 @@ async function reload() {
 
 /** 保存设置 */
 async function save() {
+  const dir = form.softwareDir.trim();
+  if (!dir) {
+    sMsg.value = "软件目录不能为空";
+    msgCls.value = "err";
+    return;
+  }
   const body: UpdateSettings = {
+    softwareDir: dir,
     connectTimeoutSeconds: +form.connectTimeoutSeconds,
     requestTimeoutSeconds: +form.requestTimeoutSeconds,
     downloadTimeoutSeconds: +form.downloadTimeoutSeconds,
@@ -305,9 +326,6 @@ onBeforeUnmount(() => {
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  align-self: flex-start;
-  position: sticky;
-  top: 0;
 }
 
 .up-anchor-item {
@@ -335,13 +353,33 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* 右侧表单区：满高内滚 */
+/* 右侧表单区：满高内滚
+   卡片自身也拉满可视高度（flex:1 0 auto）：内容不足时卡片补齐到容器底部，
+   内容超长时按内容自然撑高、由容器滚动，不会把卡片压扁。 */
 .up-settings-scroll {
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+.up-form-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.up-form-card :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.up-settings-form {
+  flex: 1;
 }
 
 .up-settings-section {
@@ -398,6 +436,15 @@ onBeforeUnmount(() => {
 
 .up-settings-form :deep(.el-input-number) {
   width: 100%;
+}
+
+/* 软件目录输入较长：占满整行，提示换行显示 */
+.up-settings-form .up-dir-item {
+  grid-column: 1 / -1;
+}
+
+.up-dir-item :deep(.el-input) {
+  max-width: 620px;
 }
 
 .up-settings-form .up-meta {

@@ -13,6 +13,10 @@ import { ref, type Ref } from "vue";
 import { useRouter } from "vue-router";
 import { useSessionStore } from "@/stores/session";
 import { apiService } from "@/services/ApiService";
+import { useStreamResponse } from '@/composables/useStreamResponse';
+
+/** 页面和全局事件共用单一消费者；同一标签页同会话同时只处理一条。 */
+const drainingSessions = new Set<string>();
 
 export function useSessionEvents() {
   const sessionStore = useSessionStore();
@@ -186,45 +190,40 @@ export function useSessionEvents() {
   /**
    * 消费指定会话的队列
    *
-   * 统一用 fire-and-forget (POST /chat/send) 发送。
-   * 活动会话：后端 stream_started 事件到达后 ChatPage 自动 subscribeToActiveStream
-   *   （POST /chat/send 的 source.clientId=null，不会被 ChatPage 的"忽略自身发起"逻辑过滤）
-   * 非活动会话：后台运行，用户切回时从后端重新读取消息
+   * 使用与手动发送相同的流处理器，把回显与回复直接写入会话 store。
+   * 收到接收帧才确认出队，异常项等待人工核对后重试。
    */
   async function drainQueue(targetSessionId: string) {
-    while (sessionStore.getQueueLength(targetSessionId) > 0) {
-      const item = sessionStore.peekQueue(targetSessionId);
-      if (!item) break;
-
-      sessionStore.updateQueuedMessage(targetSessionId, item.id, {
-        status: "sending",
-      });
-
-      try {
-        await apiService.sendMessage({
-          sessionId: targetSessionId,
-          content: item.content,
-          fileIds: item.files.map((f: any) => f.id),
-          knowledgeBaseIds: item.knowledgeBaseIds,
-        });
-        // 成功：出队
-        sessionStore.dequeueMessage(targetSessionId);
-        return; // 等下一次 stream_finished 触发
-      } catch (error) {
-        const errMsg = (error as Error).message || "";
-        if (
-          errMsg.includes("SessionBusyError") ||
-          errMsg.includes("SESSION_BUSY")
-        ) {
-          sessionStore.updateQueuedMessage(targetSessionId, item.id, {
-            status: "queued",
-          });
-          return; // 等下一次 stream_finished
+    if (drainingSessions.has(targetSessionId)) return;
+    drainingSessions.add(targetSessionId);
+    try {
+      while (sessionStore.getQueueLength(targetSessionId) > 0) {
+        const head = sessionStore.peekQueue(targetSessionId);
+        if (!head || head.status !== 'queued') return;
+        let accepted = false;
+        try {
+          const item = await sessionStore.claimFirstQueuedMessage(targetSessionId);
+          if (!item) {
+            if (sessionStore.peekQueue(targetSessionId)?.id !== head.id) continue;
+            return;
+          }
+          const handler = useStreamResponse(sessionStore, apiService);
+          await handler.processStreamWithCreate(targetSessionId, item.content,
+            item.files.map((file: any) => file.id), null, item.knowledgeBaseIds, item.think, item.search,
+            item.model, item.skillNames, item.characterId, item.mcpServerIds, item.mode, item.files, async () => {
+              await sessionStore.acknowledgeQueuedMessage(targetSessionId, item.id);
+              accepted = true;
+            });
+          if (!accepted) throw new Error('未收到消息接收确认，请核对会话后重试');
+        } catch (error) {
+          if (!accepted) sessionStore.updateQueuedMessage(targetSessionId, head.id,
+            { status: 'failed', error: (error as Error).message || '发送失败，请核对会话后重试' });
+          console.error('[useSessionEvents] 队列发送未完成:', error);
+          return;
         }
-        // 其他错误：出队避免死循环
-        sessionStore.dequeueMessage(targetSessionId);
-        console.error("[useSessionEvents] 队列消息发送失败:", errMsg);
       }
+    } finally {
+      drainingSessions.delete(targetSessionId);
     }
   }
 

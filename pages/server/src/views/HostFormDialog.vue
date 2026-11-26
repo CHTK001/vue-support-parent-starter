@@ -818,9 +818,10 @@ watch(() => props.modelValue, (v) => {
     </div>
 
     <ReForm :model="form" label-position="top" class="form-vertical">
+      <nav v-if="formMode === 'manual'" class="host-form-nav" aria-label="主机配置分区"><button v-for="section in ['基本信息','认证方式','分组与标签','执行通道','Docker 通道','采集配置','远控配置']" :key="section" type="button" @click="($event.currentTarget as HTMLElement).closest('.form-vertical')?.querySelector(`[data-section='${section}']`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })">{{ section }}</button></nav>
       <div v-show="formMode === 'manual'" class="form-grid">
         <!-- ─── 基本信息 ─── -->
-        <div class="form-section full">基本信息</div>
+        <div class="form-section full" data-section="基本信息">基本信息</div>
         <ReFormItem label="主机名称" class="col-span-2" required>
           <ReInput v-model="form.serverHostName" placeholder="如 prod-nginx-01" style="width:100%" />
         </ReFormItem>
@@ -859,7 +860,7 @@ watch(() => props.modelValue, (v) => {
 
         <!-- ─── 认证方式（本机自采集无需凭据）─── -->
         <template v-if="!isLocalCollect">
-        <div class="form-section full">认证方式</div>
+        <div class="form-section full" data-section="认证方式">认证方式</div>
         <ReFormItem label="登录方式">
           <ReSelect v-model="formAuthMethod" style="width:100%" :options="authMethods" />
         </ReFormItem>
@@ -893,7 +894,7 @@ watch(() => props.modelValue, (v) => {
         </template>
 
         <!-- ─── 分组与标签 ─── -->
-        <div class="form-section full">分组与标签</div>
+        <div class="form-section full" data-section="分组与标签">分组与标签</div>
         <ReFormItem label="分组">
           <ReSelect v-model="form.serverGroupId" clearable placeholder="未分组" style="width:100%" :options="groupOptionsWithAdd" @change="onGroupChange" />
         </ReFormItem>
@@ -905,7 +906,7 @@ watch(() => props.modelValue, (v) => {
         </ReFormItem>
 
         <!-- ─── 执行通道 ─── -->
-        <div class="form-section full">执行通道</div>
+        <div class="form-section full" data-section="执行通道">执行通道</div>
         <ReFormItem label="开启 SSH" class="col-span-2">
           <div class="switch-row">
             <ReSwitch layout="square" v-model="form.serverHostSshEnabled" :active-value="1" :inactive-value="0" />
@@ -914,7 +915,7 @@ watch(() => props.modelValue, (v) => {
         </ReFormItem>
 
         <!-- ─── Docker 通道（CMD=docker CLI / API=Docker Engine HTTP）─── -->
-        <div class="form-section full">Docker 通道</div>
+        <div class="form-section full" data-section="Docker 通道">Docker 通道</div>
         <ReFormItem label="Docker 通道" class="col-span-2">
           <div style="display:flex;gap:8px;align-items:center;width:100%;">
             <ReSelect v-model="form.serverHostDockerMode" style="width:240px;flex:none;" :options="dockerModeOptions" />
@@ -925,7 +926,7 @@ watch(() => props.modelValue, (v) => {
         </ReFormItem>
 
         <!-- ─── 采集配置 ─── -->
-        <div class="form-section full">采集配置</div>
+        <div class="form-section full" data-section="采集配置">采集配置</div>
         <ReFormItem label="采集方式" class="col-span-2">
           <ReSelect v-model="form.serverHostCollectMode" style="width:100%" :options="collectModeOptions" @change="onCollectModeChange" />
         </ReFormItem>
@@ -958,7 +959,7 @@ watch(() => props.modelValue, (v) => {
         </ReFormItem>
 
         <!-- ─── 远控配置（原主机画像中的远控设置，统一在此维护）─── -->
-        <div class="form-section full">远控配置</div>
+        <div class="form-section full" data-section="远控配置">远控配置</div>
         <ReFormItem label="远程控制" class="col-span-2">
           <div class="switch-row">
             <ReSwitch layout="square" v-model="form.serverHostRemoteEnabled" :active-value="1" :inactive-value="0" />
@@ -1040,6 +1041,8 @@ watch(() => props.modelValue, (v) => {
 </template>
 
 <style scoped lang="scss">
+.form-vertical { display: grid; grid-template-columns: 142px minmax(0,1fr); gap: var(--space-5); align-items: start; }.host-form-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-1); border-right: 1px solid var(--border-default); padding-right: var(--space-3); }.host-form-nav button { padding: var(--space-3); border: 0; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; text-align: left; font: inherit; font-size: var(--font-size-small); cursor: pointer; }.host-form-nav button:hover, .host-form-nav button:focus-visible { color: var(--brand-600); background: var(--brand-50); }.form-section { scroll-margin-top: var(--space-4); }
+@media(max-width: 700px) { .form-vertical { grid-template-columns: 1fr; }.host-form-nav { position: static; flex-direction: row; overflow: auto; border-right: 0; border-bottom: 1px solid var(--border-default); padding: 0 0 var(--space-2); }.host-form-nav button { flex: none; }.form-grid { gap: var(--space-3) !important; padding: 0 !important; } }
 /* 弹窗表单两列布局（从 AssetsView 迁入，三列改为两列） */
 .form-grid {
   display: grid;

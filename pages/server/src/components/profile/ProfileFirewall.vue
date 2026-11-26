@@ -11,7 +11,9 @@
  * @author CH
  * @since 4.0.0.42
  */
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import HostRecordWorkspace from '../HostRecordWorkspace.vue';
+import type { HostRecord } from '../HostRecordWorkspace.types';
 import { stateTone } from "../../utils/hostProfileUi";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import type { StripItem } from "./types";
@@ -64,6 +66,10 @@ const view = computed(() => props.rows.map(r => ({
   allow: isAllow(r.action),
   tone: stateTone(r.action),
 })));
+const direction = ref('all');
+const records = computed<HostRecord[]>(() => view.value.filter(f => direction.value === 'all' || (direction.value === 'in') === f.inbound).map((f, index) => ({ key: `${f.raw.name}-${index}`, title: String(f.raw.name || f.raw.chain || '未命名规则'), subtitle: [f.raw.protocol || 'any', f.raw.localPort].filter(v => v != null).join(' · '), icon: f.inbound ? 'Download' : 'Upload', status: f.raw.action || '未采集动作', tone: f.allow ? 'ok' : 'warn', raw: f.raw,
+  fields: [{ label: '方向', value: f.raw.direction || '未采集' }, { label: '动作', value: f.raw.action }, { label: '协议', value: f.raw.protocol }, { label: '本地端口', value: f.raw.localPort, mono: true }, { label: '配置文件', value: f.raw.profile }, { label: '规则链', value: f.raw.chain, mono: true }],
+})));
 
 /** 聚合条：规则数、放行、拒绝、入站 */
 const strip = computed<StripItem[]>(() => {
@@ -83,6 +89,7 @@ const strip = computed<StripItem[]>(() => {
 
 <template>
   <ProfileSectionShell
+    class="pfs--record"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="规则名 / 链 / 方向 / 动作 / 协议 / 端口"
@@ -101,34 +108,15 @@ const strip = computed<StripItem[]>(() => {
     @page="(d: number) => emit('page', d)"
     @refresh="emit('refresh')"
   >
-    <div class="fw-list">
-      <div v-for="(f, idx) in view" :key="idx" class="fw-row">
-        <span :class="['fw-dir', f.inbound ? 'is-in' : 'is-out']" :title="f.inbound ? '入站' : '出站'">
-          {{ f.inbound ? "↓" : "↑" }}
-        </span>
-
-        <div class="fw-main">
-          <b class="fw-name pf-ellipsis" :title="String(f.raw.name ?? '')">{{ f.raw.name || "—" }}</b>
-          <span class="fw-spec pf-mono pf-dim">
-            {{ f.raw.protocol || "any" }}
-            <template v-if="f.raw.localPort !== null && f.raw.localPort !== undefined">
-              / {{ f.raw.localPort }}
-            </template>
-          </span>
-        </div>
-
-        <span :class="['pf-pill', f.allow ? 't-ok' : 't-bad']">
-          {{ f.allow ? "放行" : "拒绝" }}
-        </span>
-        <span v-if="f.raw.profile" class="pf-pill t-mute">{{ f.raw.profile }}</span>
-        <span v-if="f.raw.chain" class="fw-chain pf-mono pf-dim">{{ f.raw.chain }}</span>
-      </div>
-    </div>
+    <div class="fw-workspace"><div class="fw-directions" role="group" aria-label="规则方向"><button v-for="filter in [{ key: 'all', label: '全部方向' }, { key: 'in', label: '入站' }, { key: 'out', label: '出站' }]" :key="filter.key" type="button" :aria-pressed="direction === filter.key" @click="direction = filter.key">{{ filter.label }}</button><span>按本页规则筛选 · 动作以主机返回值为准</span></div><HostRecordWorkspace :records="records" label="防火墙规则" /></div>
   </ProfileSectionShell>
 </template>
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
+.fw-workspace { height: 100%; overflow: hidden; min-height: 0 !important; }
+.fw-directions { flex: none; }
+.fw-workspace { display: flex; flex-direction: column; gap: var(--space-3); min-height: 100%; }.fw-directions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }.fw-directions button { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); font: inherit; font-size: var(--font-size-small); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }.fw-directions button[aria-pressed=true] { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-300); }.fw-directions > span { font-size: var(--font-size-caption); color: var(--text-tertiary); margin-left: auto; }
 
 .fw-list {
   display: flex;

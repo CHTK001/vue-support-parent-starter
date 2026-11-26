@@ -1,9 +1,9 @@
 <template>
   <!-- 悬浮 Dock 布局：内容整页铺满，一级菜单收进底部悬浮玻璃 Dock；
        二级为 Dock 上方竖列方形卡片，三级及以上为横排小卡片（见 DockCards.vue） -->
-  <div class="layout-dock-host">
+  <div class="layout-dock-host" :class="{ 'is-minimal': dockMode === 'minimal' }">
     <div class="layout-dock-body">
-      <el-header v-if="globalStore.isHeaderShown" class="layout-header">
+      <el-header v-if="dockHeaderShown" class="layout-header">
         <Logo :layout="globalStore.layout" class="flex-shrink-0" />
         <Header class="header m-l-8px" />
       </el-header>
@@ -23,8 +23,9 @@
           <div class="dock-col">
             <div v-for="item in openMenuChildren" :key="item.path" class="dock-col-cell">
               <el-tooltip :content="titleOf(item)" :placement="cardTooltipPlacement" :show-after="300">
-                <button type="button" class="dock-card" :class="cardClass(item)" @click="handleCardClick(item)">
+                <button type="button" class="dock-card koi-nav-item" :class="cardClass(item)" :aria-label="titleOf(item)" :aria-current="cardClass(item)['is-active-leaf'] ? 'page' : undefined" :aria-expanded="hasChildren(item) ? expandedPaths.includes(String(item.path)) : undefined" @click="handleCardClick(item)">
                   <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
+                  <span v-if="dockMode === 'minimal'" class="dock-card-label">{{ titleOf(item) }}</span>
                   <i v-if="hasChildren(item)" class="dock-card-dot" />
                 </button>
               </el-tooltip>
@@ -38,6 +39,7 @@
             :expanded-paths="expandedPaths"
             :active-menu="activeMenu"
             :menu-default-icon="menuDefaultIcon"
+            :show-labels="dockMode === 'minimal'"
             @toggle="handleToggle"
             @navigate="handleNavigate"
           />
@@ -46,27 +48,40 @@
 
       <!-- 磁贴条折叠/展开动画：收起时向所在边缘滑出消隐，恢复时滑回；把手弹出/缩回 -->
       <transition name="dock-bar">
-        <div v-show="dockVisible" class="dock-bar" :class="{ 'is-scatter': globalStore.dockTileStyle === 'scatter', 'is-peek': isPeekPreview }">
-          <el-tooltip
-            v-for="item in topLevelMenus"
-            :key="item.path"
-            :content="titleOf(item)"
-            :placement="tileTooltipPlacement" :show-after="300"
-          >
-            <button type="button" class="dock-tile" :class="tileClass(item)" :ref="el => setTileRef(item.path, el)" @click="handleTileClick(item)" @mouseenter="handleTileHover(item)">
-              <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
-            </button>
-          </el-tooltip>
+        <div v-show="dockVisible" class="dock-bar" :class="{ 'is-scatter': dockMode === 'existing' && globalStore.dockTileStyle === 'scatter', 'is-peek': isPeekPreview }">
+          <div class="dock-items">
+            <el-tooltip
+              v-for="item in topLevelMenus"
+              :key="item.path"
+              :content="titleOf(item)"
+              :placement="tileTooltipPlacement" :show-after="300"
+            >
+              <button
+                type="button"
+                class="dock-tile koi-nav-item"
+                :class="tileClass(item)"
+                :aria-label="titleOf(item)"
+                :aria-expanded="hasChildren(item) ? openMenuPath === String(item.path) : undefined"
+                :ref="(el: Element | ComponentPublicInstance | null) => setTileRef(item.path, el)"
+                @click="handleTileClick(item)"
+                @mouseenter="handleTileHover(item)"
+              >
+                <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
+                <span v-if="dockMode === 'minimal'" class="dock-tile-label">{{ titleOf(item) }}</span>
+              </button>
+            </el-tooltip>
+          </div>
 
           <!-- 悬浮坞专属配置：条尾齿轮按钮 + popover，就地调整悬浮导航配置（无需进设置抽屉） -->
           <el-popover :placement="configPopoverPlacement" :width="272" trigger="click" popper-class="dock-config-popover">
             <template #reference>
-              <button type="button" class="dock-config" aria-label="dock config">
+              <button type="button" class="dock-config" :aria-label="t('themeConfig.interface.dockConfig')">
                 <el-icon :size="16"><Setting /></el-icon>
               </button>
             </template>
             <div class="dock-config-panel">
               <div class="dock-config-title">{{ t("themeConfig.interface.dockSection") }}</div>
+              <DockDisplaySettings />
               <div class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.interface.dockPosition.label") }}</span>
                 <el-segmented
@@ -80,7 +95,7 @@
                   ]"
                 />
               </div>
-              <div class="dock-config-row">
+              <div v-if="dockMode === 'existing'" class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.interface.dockTileStyle.label") }}</span>
                 <el-segmented
                   v-model="dockTileStyleModel"
@@ -139,7 +154,9 @@ import Header from "@repo/theme/koi/layouts/components/Header/index.vue";
 import Logo from "@repo/theme/koi/layouts/components/Logo/index.vue";
 import Main from "@repo/theme/koi/layouts/components/Main/index.vue";
 import DockCards from "./DockCards.vue";
-import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
+import DockDisplaySettings from "./DockDisplaySettings.vue";
+import { useDockPreferences } from "./useDockPreferences";
+import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount, type ComponentPublicInstance } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import useAuthStore from "@repo/pinia/modules/auth";
@@ -154,6 +171,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const globalStore = useGlobalStore();
 const { t } = useI18n();
+const { mode: dockMode, headerShown: dockHeaderShown } = useDockPreferences();
 
 // 缺省菜单图标：菜单未配置 meta.icon 时兜底，避免图标位空白
 const menuDefaultIcon = resolveMenuDefaultIcon();
@@ -211,8 +229,8 @@ const expandedL2 = computed(() => openMenuChildren.value.find((item: any) => exp
 const popupRef = ref<HTMLElement | null>(null);
 /** 各磁贴 DOM 引用：计算弹层锚点用 */
 const tileEls = new Map<string, HTMLElement>();
-const setTileRef = (path: any, el: any) => {
-  if (el) tileEls.set(String(path), el as HTMLElement);
+const setTileRef = (path: unknown, el: Element | ComponentPublicInstance | null) => {
+  if (el instanceof HTMLElement) tileEls.set(String(path), el);
   else tileEls.delete(String(path));
 };
 
@@ -272,7 +290,7 @@ watch(expandedPaths, () => {
 });
 
 watch(
-  () => globalStore.dockPosition,
+  [() => globalStore.dockPosition, dockMode],
   () => {
     if (!openMenuPath.value) return;
     presetPopupShift();
@@ -650,6 +668,10 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
+.dock-items {
+  display: contents;
+}
+
 /* 磁贴条：底部居中玻璃胶囊 */
 .dock-bar {
   display: flex;
@@ -738,11 +760,6 @@ onBeforeUnmount(() => {
     transform: translateY(-4px) scale(1.06);
   }
 
-  /* 弹层锚定磁贴：激活态之外再叠一圈描边，标示弹层挂点 */
-  &.is-open {
-    outline: 2px solid var(--el-color-primary-light-5);
-    outline-offset: 2px;
-  }
 }
 
 /* ===== 散开形态（dockTileStyle=scatter）：去胶囊外壳，一级磁贴以二级卡片同款
@@ -767,18 +784,18 @@ onBeforeUnmount(() => {
 .dock-bar.is-scatter .dock-tile {
   width: 46px;
   height: 46px;
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--el-bg-color);
   color: var(--el-text-color-secondary);
-  box-shadow: 0 6px 16px rgb(15 23 42 / 10%);
+  box-shadow: var(--shadow-md);
 
   html.dark & {
-    box-shadow: 0 6px 16px rgb(0 0 0 / 45%);
+    box-shadow: var(--shadow-md);
   }
 
   &:hover {
     background: var(--el-bg-color);
-    box-shadow: 0 8px 20px rgb(15 23 42 / 14%);
+    box-shadow: var(--shadow-lg);
   }
 
   &.is-active {
@@ -997,9 +1014,6 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 14px;
-  transition:
-    left 0.18s ease,
-    top 0.18s ease;
 }
 
 .dock-col {
@@ -1036,14 +1050,14 @@ onBeforeUnmount(() => {
   height: 46px;
   padding: 0;
   border: none;
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--el-bg-color);
   color: var(--el-text-color-secondary);
   cursor: pointer;
-  box-shadow: 0 6px 16px rgb(15 23 42 / 10%);
+  box-shadow: var(--shadow-md);
 
   html.dark & {
-    box-shadow: 0 6px 16px rgb(0 0 0 / 45%);
+    box-shadow: var(--shadow-md);
   }
 
   transition:
@@ -1054,7 +1068,7 @@ onBeforeUnmount(() => {
 
   &:hover {
     color: var(--el-color-primary);
-    transform: translateY(-3px);
+    transform: translateY(-1px);
   }
 
   &.is-branch .dock-card-dot {
@@ -1113,6 +1127,119 @@ onBeforeUnmount(() => {
 .is-right .dock-popup-enter-from,
 .is-right .dock-popup-leave-to {
   transform: translateX(10px);
+}
+
+/* 简约模式：具名导航与列表面板，尺寸溢出只在导航内部滚动。 */
+.is-minimal {
+  .dock-root.is-bottom { bottom: max(12px, env(safe-area-inset-bottom)); }
+  .dock-root.is-top { top: max(12px, env(safe-area-inset-top)); }
+  .dock-root.is-left { left: max(12px, env(safe-area-inset-left)); }
+  .dock-root.is-right { right: max(12px, env(safe-area-inset-right)); }
+
+  .dock-bar,
+  .dock-bar.is-scatter {
+    gap: 6px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    height: auto;
+    padding: 6px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: var(--radius-lg);
+    background: var(--el-bg-color-overlay);
+    backdrop-filter: none;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .dock-items {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .dock-tile {
+    flex: none;
+    flex-direction: column;
+    gap: 5px;
+    width: 64px;
+    height: 52px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .dock-tile:hover { transform: none; }
+  .dock-tile.is-open { outline: none; }
+
+  .dock-tile-label {
+    width: 56px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    line-height: 14px;
+  }
+
+  .is-left .dock-bar,
+  .is-right .dock-bar {
+    width: auto;
+    max-height: calc(100vh - 112px);
+    overflow: visible;
+  }
+
+  .is-left .dock-items,
+  .is-right .dock-items { flex-direction: column; }
+
+  .dock-popup {
+    gap: 8px;
+    max-width: calc(100vw - 24px);
+    align-items: flex-end;
+  }
+
+  .dock-col {
+    flex: none;
+    width: 184px;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: var(--radius-lg);
+    background: var(--el-bg-color-overlay);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .dock-col .dock-card {
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .dock-col .dock-card:hover { background: var(--el-fill-color-light); }
+
+  .dock-card-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .dock-col .dock-card-dot {
+    position: static;
+    margin-left: auto;
+    width: 5px;
+    height: 5px;
+    background: var(--el-color-primary);
+    box-shadow: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

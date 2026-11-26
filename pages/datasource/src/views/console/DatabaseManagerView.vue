@@ -12943,22 +12943,7 @@ onBeforeUnmount(() => {
      el-input 会自动铺到父盒宽度；左右 -4/-8 的负 margin 以前是
      想「出血」盖住格边框，实测反而留了一圈缝 —— 归零后贴边。 */
 }
-/* 吃满「整个」cell：vxe 单元格自带左右内边距（实测 12/16px），
-   只归零 .dbm-cell-edit 自身仍比格窄一圈。编辑态把格链 padding
-   一起清零，编辑框才真正贴满格边界（行高由 vxe 内联 height 决定，
-   清 padding 不影响行高）。:has 只命中正在编辑的那一列。 */
-:deep(.vxe-body--column):has(.dbm-cell-edit) {
-  padding: 0 !important;
-}
-/* vxe 在省略列（show-overflow）还给 .vxe-cell 设内联
-   width = renderWidth - cellOffsetWidth（border 表的滚动条补偿，
-   实测 4px）——只清 padding 右缘仍差这 4px。编辑态覆盖为 auto，
-   编辑框才真正吃满整个 td（.vxe-cell 是块级 flex，auto 即铺满
-   td 内容盒）；:has 只命中正在编辑的那一列，不动其他列的补偿。 */
-:deep(.vxe-body--column):has(.dbm-cell-edit) > .vxe-cell {
-  padding: 0 !important;
-  width: auto !important;
-}
+/* 编辑控件遵循 vxe 单元格尺寸与滚动补偿，不覆盖引擎的 width / padding。 */
 .dbm-cell-edit :deep(.el-input),
 .dbm-cell-edit :deep(textarea) { width: 100%; }
 .dbm-cell-edit :deep(.el-input__inner),

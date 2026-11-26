@@ -917,7 +917,10 @@ function onKey(ev: KeyboardEvent): void {
   if (ev.key === "Enter" && selectedEntry.value) enter(selectedEntry.value);
   else if (ev.key === "Backspace") enterParent();
   else if (ev.key === "Delete") void removeSelected();
-  else if (ev.key === "F2") void rename();
+  else if (ev.key === "F2" && selectedEntry.value) {
+    ev.preventDefault();
+    void rename();
+  }
   else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") {
     ev.preventDefault();
     selected.value = view.value.map((e) => e.path);

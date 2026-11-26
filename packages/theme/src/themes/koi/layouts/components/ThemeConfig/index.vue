@@ -355,6 +355,22 @@
               </div>
             </div>
 
+            <div class="config-section">
+              <div class="section-header"><el-icon :size="18"><Operation /></el-icon><span class="section-title">{{ t('themeConfig.menuEffect.label') }}</span></div>
+              <MenuActiveStylePicker v-model="globalStore.menuActiveStyle" />
+            </div>
+            <div v-if="layout === 'columns'" class="config-section columns-layout-config">
+              <ReSwitch
+                layout="card"
+                :card-hide-switch="false"
+                :title="t('themeConfig.switchBlocks.columnsHeaderHidden.title')"
+                :sub="t('themeConfig.switchBlocks.columnsHeaderHidden.sub')"
+                :tip="t('themeConfig.switchBlocks.columnsHeaderHidden.tip')"
+                :description="t('themeConfig.switchBlocks.columnsHeaderHidden.description')"
+                v-model="columnsHeaderHidden"
+              />
+            </div>
+
             <!-- 顶栏菜单形态：仅混合布局显示。标准=图标在左文字在右（同横向布局），卡片=图标在上文字在下（默认） -->
             <div class="config-section" v-if="layout === 'optimum'">
               <div class="section-card">
@@ -378,6 +394,7 @@
                 <div class="dock-config-heading">
                   {{ t("themeConfig.interface.dockSection") }}
                 </div>
+                <DockDisplaySettings />
 
                 <!-- 是否显示悬浮导航：关闭后隐藏悬浮坞及其二级弹层 -->
                 <div class="config-item">
@@ -405,7 +422,7 @@
                 </div>
 
                 <!-- 一级磁贴形态（聚合胶囊条 / 散开卡片） -->
-                <div class="config-item">
+                <div v-if="globalStore.dockMode !== 'minimal'" class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.dockTileStyle.label") }}</div>
                   <ReRadioGroup v-model="dockTileStyle" class="config-input dock-position-group">
                     <ReRadioButton label="aggregate">{{ t("themeConfig.interface.dockTileStyle.aggregate") }}</ReRadioButton>
@@ -523,13 +540,9 @@
                   <ReInputNumber layout="card" :min="200" :max="260" :step="2" suffix="px" v-model="menuWidth" class="config-input" />
                 </div>
 
-                <div class="config-item">
+                <div class="config-item config-item--tabs-style">
                   <div class="config-label">{{ t("themeConfig.interface.tabsStyle.label") }}</div>
-                  <el-select :placeholder="t('themeConfig.interface.tabsStyle.placeholder')" v-model="tabsStyle" class="config-input">
-                    <el-option :label="t('themeConfig.interface.tabsStyle.card')" value="card" />
-                    <el-option :label="t('themeConfig.interface.tabsStyle.google')" value="google" />
-                    <el-option :label="t('themeConfig.interface.tabsStyle.plain')" value="plain" />
-                  </el-select>
+                  <TabsStylePicker v-model="tabsStyle" class="config-input" />
                 </div>
 
                 <div class="config-item">
@@ -808,6 +821,10 @@ import { useTheme } from "@repo/theme";
 import { storeToRefs } from "pinia";
 import { mittBus, applyMessageColorVars, mixColor, normalizeThemeColor } from "@repo/utils";
 import useGlobalStore from "@repo/pinia/modules/global";
+import DockDisplaySettings from "../../LayoutDock/DockDisplaySettings.vue";
+import MenuActiveStylePicker from "./components/MenuActiveStylePicker.vue";
+import TabsStylePicker from "./components/TabsStylePicker.vue";
+import { useDockPreferences } from "../../LayoutDock/useDockPreferences";
 import {msgSuccess, message} from "@repo/core";
 import { useI18n } from "vue-i18n";
 import { getConfig, setConfig } from "@repo/config";
@@ -878,13 +895,26 @@ const {
    isDark
  } = storeToRefs(globalStore);
 
+const dockPreferences = useDockPreferences();
 const headerShown = computed({
-  get: () => isHeaderShown.value,
-  set: (v: boolean) => globalStore.setGlobalState("isHeaderShown", v),
+  get: () => layout.value === "columns"
+    ? globalStore.columnsHeaderShown ?? isHeaderShown.value
+    : layout.value === "dock" ? dockPreferences.headerShown.value : isHeaderShown.value,
+  set: (v: boolean) => {
+    if (layout.value === "dock") dockPreferences.headerShown.value = v;
+    else globalStore.setGlobalState(layout.value === "columns" ? "columnsHeaderShown" : "isHeaderShown", v);
+  },
+});
+const columnsHeaderHidden = computed({
+  get: () => !headerShown.value,
+  set: (v: boolean) => { headerShown.value = !v; },
 });
 const tabsShown = computed({
-  get: () => isTabsShown.value,
-  set: (v: boolean) => globalStore.setGlobalState("isTabsShown", v),
+  get: () => layout.value === "dock" ? dockPreferences.tabsShown.value : isTabsShown.value,
+  set: (v: boolean) => {
+    if (layout.value === "dock") dockPreferences.tabsShown.value = v;
+    else globalStore.setGlobalState("isTabsShown", v);
+  },
 });
 
 /** 混合布局顶栏菜单形态：card=卡片（图标上/文字下，默认）/ standard=标准（图标左/文字右，同横向布局） */
@@ -1362,13 +1392,18 @@ const exportUserConfig = () => {
       loginStyle: globalStore.loginStyle,
       transition: globalStore.transition,
       tabsStyle: globalStore.tabsStyle,
+      menuActiveStyle: globalStore.menuActiveStyle,
       dimension: globalStore.dimension,
       menuWidth: globalStore.menuWidth,
       uniqueOpened: globalStore.uniqueOpened,
       asideInverted: globalStore.asideInverted,
       headerInverted: globalStore.headerInverted,
+      columnsHeaderShown: globalStore.columnsHeaderShown,
       optimumHeaderStyle: globalStore.optimumHeaderStyle,
       dockShown: globalStore.dockShown,
+      dockMode: globalStore.dockMode,
+      dockHeaderShown: globalStore.dockHeaderShown,
+      dockTabsShown: globalStore.dockTabsShown,
       dockPosition: globalStore.dockPosition,
       dockCollapsed: globalStore.dockCollapsed,
       dockTileStyle: globalStore.dockTileStyle,
@@ -1473,13 +1508,18 @@ const applyImportedConfig = (data: {
     ["loginStyle", g.loginStyle],
     ["transition", g.transition],
     ["tabsStyle", g.tabsStyle],
+    ["menuActiveStyle", ["bracket", "soft", "outline", "solid", "underline"].includes(g.menuActiveStyle) ? g.menuActiveStyle : undefined],
     ["dimension", g.dimension],
     ["menuWidth", g.menuWidth],
     ["uniqueOpened", g.uniqueOpened],
     ["asideInverted", g.asideInverted],
     ["headerInverted", g.headerInverted],
+    ["columnsHeaderShown", g.columnsHeaderShown],
     ["optimumHeaderStyle", g.optimumHeaderStyle],
     ["dockShown", g.dockShown],
+    ["dockMode", g.dockMode === "existing" || g.dockMode === "minimal" ? g.dockMode : undefined],
+    ["dockHeaderShown", typeof g.dockHeaderShown === "boolean" ? g.dockHeaderShown : undefined],
+    ["dockTabsShown", typeof g.dockTabsShown === "boolean" ? g.dockTabsShown : undefined],
     ["dockPosition", g.dockPosition],
     ["dockCollapsed", g.dockCollapsed],
     ["dockTileStyle", g.dockTileStyle],
@@ -2870,6 +2910,13 @@ html.dark .koi-layout-double.koi-layout-item {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.config-item--tabs-style {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  .config-label { margin-right: 0; }
+  .config-input { width: 100%; }
 }
 
 .config-item {

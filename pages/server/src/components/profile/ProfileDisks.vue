@@ -22,6 +22,9 @@
  * @since 4.0.0.42
  */
 import { computed, ref } from "vue";
+import HostRecordWorkspace from '../HostRecordWorkspace.vue';
+import type { HostRecord } from '../HostRecordWorkspace.types';
+import { usageColor } from '../../utils/hostMetricUi';
 import {
   diskLetterOf,
   diskRootOf,
@@ -330,10 +333,15 @@ function openVolume(d: DiskRow): void {
   if (d.activity) return;
   emit("open", d.root || "/");
 }
+const showTable = ref(false);
+const records = computed<HostRecord[]>(() => sorted.value.map((d, i) => ({ key: `${d.name}-${d.root}-${d.pid}-${i}`, title: d.name || d.letter || '未命名驱动器', subtitle: d.activity ? `${d.file} · PID ${d.pid}` : d.sub, icon: 'Files', status: d.activity ? fmtRate(d.total) : `${d.usage.toFixed(1)}% 已用`, tone: d.tone === 'bad' ? 'bad' : d.tone === 'warn' ? 'warn' : 'ok', raw: d as unknown as Record<string, any>,
+  fields: d.activity ? [{ label: '进程 PID', value: d.pid }, { label: '文件', value: d.file, mono: true }, { label: '读取速率均值', value: fmtRate(d.read) }, { label: '写入速率均值', value: fmtRate(d.write) }, { label: '总速率均值', value: fmtRate(d.total) }, { label: 'I/O 优先级', value: d.ioPriority }, { label: '响应时间', value: d.responseMs == null ? null : `${d.responseMs} ms` }] : [{ label: '挂载点', value: d.raw.mount, mono: true }, { label: '文件系统', value: d.raw.fsType }, { label: '总容量', value: fmtCapacity(d.raw.totalGb) }, { label: '已用容量', value: fmtCapacity(d.raw.usedGb) }, { label: '可用容量', value: fmtCapacity(d.raw.availGb) }, { label: '使用率', value: `${d.usage.toFixed(1)}%` }],
+})));
 </script>
 
 <template>
   <ProfileSectionShell
+    :class="{ 'pfs--record': !showTable }"
     :strip="strip"
     :keyword="keyword"
     :keyword-placeholder="hasActivity ? '进程 / PID / 文件 / I/O 优先级' : '盘符 / 挂载点 / 文件系统'"
@@ -347,11 +355,13 @@ function openVolume(d: DiskRow): void {
     @commit="(kw: string) => emit('commit', kw)"
     @refresh="emit('refresh')"
   >
-    <p v-if="!hasActivity && filtered.length" class="disk-note">
+    <template #tools><ReButton :icon="showTable ? 'Tickets' : 'Menu'" layout="square" :tip="showTable ? '驱动器详情' : '排序表格'" @click="showTable = !showTable" /></template>
+    <template #before-content><p v-if="!hasActivity && filtered.length" class="disk-note">
       后端当前只上报分区容量，未上报进程级磁盘活动；下表为分区容量与占用情况。
-    </p>
+    </p></template>
+    <HostRecordWorkspace v-if="!showTable" :records="records" :label="hasActivity ? '磁盘活动' : '驱动器'"><template #list-tools><button type="button" class="pf-btn" @click="toggleSort(hasActivity ? 'total' : 'usage')"><ReIcon name="Sort" :size="13" />用量</button></template><template #default="{ record, row }"><div v-if="!row.activity" class="disk-capacity"><span class="disk-capacity__bar"><i :style="{ transform: `scaleX(${row.usage / 100})`, background: usageColor(row.usage) }"></i></span><strong :style="{ color: usageColor(row.usage) }">{{ row.usage.toFixed(1) }}<small>% 已使用</small></strong></div><dl class="disk-details"><div v-for="field in record.fields" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value == null || field.value === '' ? '未采集' : field.value }}</dd></div></dl></template><template #actions="{ row }"><button v-if="!row.activity" type="button" class="pf-btn is-primary" @click="openVolume(row as DiskRow)"><ReIcon name="FolderOpened" :size="15" />打开根目录</button></template></HostRecordWorkspace>
 
-    <div :class="['disk-table', hasActivity ? 'disk-table--activity' : 'disk-table--volume']">
+    <div v-else :class="['disk-table', hasActivity ? 'disk-table--activity' : 'disk-table--volume']">
       <div class="disk-scroll">
         <!-- 磁盘活动视图：进程读写明细 -->
         <template v-if="hasActivity">
@@ -441,6 +451,7 @@ function openVolume(d: DiskRow): void {
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
+.disk-capacity { display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-6); }.disk-capacity__bar { height: 16px; border-radius: var(--el-radius-full); background: var(--bg-fill); overflow: hidden; }.disk-capacity__bar i { display: block; width: 100%; height: 100%; transform-origin: left; transition: transform var(--duration-metric) var(--ease-out); }.disk-capacity strong { font-size: var(--font-size-display); font-weight: 600; }.disk-capacity small { margin-left: var(--space-2); font-size: var(--font-size-small); font-weight: 400; }.disk-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-5); margin: 0; }.disk-details > div { min-width: 0; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }.disk-details dt { color: var(--text-tertiary); font-size: var(--font-size-caption); }.disk-details dd { margin: var(--space-2) 0 0; color: var(--text-secondary); overflow-wrap: anywhere; font-size: var(--font-size-small); }
 
 .disk-note {
   margin: 0 0 8px;

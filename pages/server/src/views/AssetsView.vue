@@ -575,6 +575,19 @@ interface RtMetric {
 
 const realtimeEnabled = ref(localStorage.getItem('assets-realtime-enabled') !== 'false');
 const rtMetrics = reactive<Record<number, RtMetric>>({});
+/** 只在真实 socket 消息到达时记录，台账首帧不会冒充实时推送。 */
+const rtReceivedAt = reactive<Record<number, number>>({});
+const metricSourceText = computed(() => {
+  if (!realtimeEnabled.value) return '推送已暂停 · 最近采集值';
+  const h = statusHost.value;
+  const received = h ? rtReceivedAt[h.id] : undefined;
+  const interval = Number(h?.serverHostCollectInterval) || 0;
+  const cadence = interval > 0 ? ` · 每 ${interval % 60 === 0 ? `${interval / 60} 分钟` : `${interval} 秒`}采集` : '';
+  return received
+    ? `最近推送 ${new Date(received).toLocaleTimeString('zh-CN', { hour12: false })}${cadence}`
+    : `等待实时推送${cadence}`;
+});
+const metricSourceActive = computed(() => realtimeEnabled.value && !!(statusHost.value && rtReceivedAt[statusHost.value.id]));
 
 /**
  * 实时监控开关。
@@ -589,6 +602,7 @@ function onRealtimeToggle(v: boolean): void {
   localStorage.setItem('assets-realtime-enabled', String(v));
   if (!v) {
     Object.keys(rtMetrics).forEach(k => delete rtMetrics[Number(k)]);
+    Object.keys(rtReceivedAt).forEach(k => delete rtReceivedAt[Number(k)]);
     return;
   }
   syncRtFromHosts();
@@ -2336,6 +2350,7 @@ onMounted(() => {
           netTx: hasIo ? Number(d.netTx) || 0 : prev?.netTx ?? 0,
           hasIo: hasIo || !!prev?.hasIo,
         };
+        rtReceivedAt[d.hostId] = Date.now();
       }
     } catch { /* 静默 */ }
   });
@@ -2592,7 +2607,7 @@ const railCollapsed = ref(localStorage.getItem("assets-rail-collapsed") === "1")
 
 /** 左栏宽度偏好（拖拽手柄改的就是它，折叠时仍保留，展开后恢复） */
 const RAIL_WIDTH_KEY = "assets.rail.width.v1";
-const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, isControl.value ? 268 : 304));
+const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, 268));
 
 /** 展开/收起左侧主机栏，并记住选择 */
 function toggleRail(): void {
@@ -2899,11 +2914,6 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                   <span class="rail-host__delay mono" :class="{ bad: delayBad(liveDelayMs(h)) }">{{ delayText(liveDelayMs(h)) }}</span>
                   <i class="rail-host__dot" :class="liveOnlineState(h) === 1 ? 'is-on' : 'is-off'" />
                 </span>
-                <span v-if="!isControl" class="rail-host__summary">
-                  <span><i :class="{ 'is-on': liveOnlineState(h) === 1 }"></i>{{ liveOnlineState(h) === 1 ? '在线' : '离线' }}</span>
-                  <span v-if="hasUsage(h)">CPU <b>{{ usageOf(h, 'cpu').toFixed(1) }}%</b><span class="rail-host__summary-divider">/</span>内存 <b>{{ usageOf(h, 'mem').toFixed(1) }}%</b></span>
-                  <span v-else>等待资源采集</span>
-                </span>
                 <!-- 行内操作：悬停浮出，不占常态宽度；控制管理只留远控一个 -->
                 <span v-if="isControl" class="rail-host__ops">
                   <button type="button" :class="{ 'is-blocked': !!remoteBlockReason(h) }" :title="remoteBlockReason(h) ?? '远程控制'" @click.stop="openTab(h, 'remote')">
@@ -2966,7 +2976,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         v-model:width="railWidth"
         class="as-split"
         storage-key="assets.rail.width.v1"
-        :default-width="isControl ? 268 : 304"
+        :default-width="268"
         label="拖拽调整主机列表宽度"
       />
 
@@ -3093,6 +3103,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               :delay="delayText(liveDelayMs(statusHost))"
               :rows="statusOverviewRows"
               :metrics="overviewMetrics"
+              :received-at="rtReceivedAt[statusHost.id]"
+              @configure="configHost = statusHost; configMode = 'metric'; configVisible = true"
               @remote="openTab(statusHost!, 'remote')"
               @files="openTab(statusHost!, 'files')"
               @metrics="openTab(statusHost!, 'metrics')"
@@ -3146,6 +3158,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             :inode-total="statusSummary.inodeTotal"
             :inode-mount="statusSummary.inodeMount"
             :rows="statusOverviewRows"
+            :source-text="metricSourceText"
             @metric-click="openMetricHistory"
           />
           <!-- Dock 开关：箭头直接销毁 / 恢复右侧快捷操作面板（控制管理页不需要这层入口） -->
@@ -4736,25 +4749,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   }
 }
 
-/* 资产页以目录和对象概览构成同一个工作面；控制管理沿用原布局。 */
-.as--assets .as-body {
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xl);
-  background: var(--bg-container);
-  overflow: hidden;
-}
-.as--assets .as-rail {
-  border: 0;
-  border-right: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: var(--bg-elevated);
-  box-shadow: none;
-}
-.as--assets .rail-head {
-  padding: 24px 18px 16px;
-  gap: 16px;
-  border-color: var(--border-subtle);
-}
+/* 主机目录与控制管理共用紧凑行样式；嵌入时只保留检索与业务操作。 */
 .rail-inventory { padding-bottom: 5px; }
 .rail-inventory__label { color: var(--text-secondary); font-size: 13px; font-weight: 550; }
 .rail-inventory__counts { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
@@ -4762,51 +4757,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .rail-inventory__counts small { margin-left: 9px; color: var(--text-tertiary); font-size: 11px; font-weight: 400; letter-spacing: 0; }
 .rail-inventory__counts > span { display: inline-flex; align-items: center; gap: 6px; color: var(--sev-p3-text); font-size: 11px; }
 .rail-inventory__counts i { width: 6px; height: 6px; background: var(--pulse-online); border-radius: var(--el-radius-full); }
-.as--assets .rail-head__title { font-size: 12px; font-weight: 550; }
-.as--assets .rail-head__count { font-size: 10px; }
-.as--assets .rail-head__row { gap: 5px; }
-.as--assets .rail-tool { width: 27px; height: 29px; background: transparent; color: var(--text-secondary); }
-.as--assets .rail-tool.is-primary { color: var(--text-inverse); background: var(--brand-500); }
-.as--assets .rail-tool:hover:not(:disabled) { color: var(--brand-600); background: var(--brand-50); }
-.as--assets .rail-tool.is-primary:hover { color: var(--text-inverse); background: var(--brand-600); }
-.as--assets .rail-filters { gap: 3px; padding: 3px; background: var(--bg-fill); border-radius: var(--radius-md); }
-.as--assets .rail-chip { height: 29px; padding: 0 3px; border-radius: var(--radius-sm); font-size: 11px; gap: 5px; }
-.as--assets .rail-chip.is-active { color: var(--brand-600); background: var(--bg-container); box-shadow: var(--shadow-sm); }
-.as--assets .rail-chip.is-active b { color: var(--brand-600); }
-.as--assets .rail-list { padding: 9px 10px; }
-.as--assets .rail-group { margin-bottom: 10px; }
-.as--assets .rail-group__head { height: 35px; padding: 0 9px; font-size: 11px; }
-.as--assets .rail-group__name { font-weight: 400; }
-.as--assets .rail-group__stat { font-size: 9px; }
-.as--assets .rail-group__dot { background: var(--brand-300); }
-.as--assets .rail-host { display: grid; grid-template-columns: 37px minmax(0, 1fr) auto; gap: 0 11px; padding: 15px 12px 0; margin-bottom: 9px; min-height: 99px; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
-.as--assets .rail-host:hover { border-color: var(--brand-300); }
-.as--assets .rail-host.is-active { background: var(--brand-50); border-color: var(--brand-300); box-shadow: var(--shadow-sm); }
-.as--assets .rail-host.is-checked { background: var(--brand-50); }
-.as--assets .rail-host:has(.rail-host__check) { grid-template-columns: 13px 33px minmax(0, 1fr) auto; column-gap: 8px; }
-.as--assets .rail-host__drag { position: absolute; left: 3px; width: 10px; }
-.as--assets .rail-host__os { width: 37px; height: 37px; border-radius: var(--radius-md); }
-.as--assets .rail-host__name-text { font-size: 13px; font-weight: 550; }
-.as--assets .rail-host__addr { margin-top: 5px; font-size: 11px; color: var(--text-tertiary); }
-.as--assets .rail-host__right { gap: 7px; }
-.as--assets .rail-host__delay { font-size: 10px; }
-.as--assets .rail-host__mini, .as--assets .rail-host__dot { display: none; }
-.rail-host__summary { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; margin-top: 12px; border-top: 1px solid var(--border-subtle); font-size: 10px; color: var(--text-tertiary); }
-.rail-host__summary > span { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
-.rail-host__summary b { font-weight: 500; color: var(--text-secondary); }
-.rail-host__summary i { width: 5px; height: 5px; border-radius: var(--el-radius-full); background: var(--pulse-offline); }
-.rail-host__summary i.is-on { background: var(--pulse-online); }
-.rail-host__summary-divider { margin-inline: 2px; color: var(--border-default); }
-.as--assets .rail-host__ops { right: 12px; background: var(--bg-container); padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
-.as--assets .rail-host:focus-within .rail-host__ops { display: inline-flex; }
-.as--assets .rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
-.as--assets .as-split { background: var(--bg-container); }
-.as--assets .as-work { border: 0; border-radius: 0; background: var(--bg-container); box-shadow: none; }
-.as--assets .as-work__bottom { background: var(--bg-elevated); border-color: var(--border-subtle); }
-.as--assets .as-dock { border: 0; border-left: 1px solid var(--border-subtle); border-radius: 0; background: var(--bg-elevated); box-shadow: none; }
-.as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; padding: 0 var(--space-4); border-color: var(--border-subtle); }
+.rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
+.as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; }
 .as--assets .as-work__bottom { height: var(--control-height-lg); box-sizing: border-box; }
-.as--assets.as--embedded .rail-head { padding-top: var(--space-4); }
 .as--overview .as-work :deep(.re-tabs__bar) { display: none; }
 .as--overview .as-work :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
 .as--overview .as-work :deep(.re-tabs__panels) { overflow: auto; }
@@ -4817,27 +4770,18 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 @media (max-width: 860px) {
   .as--assets .as-body { flex-direction: row; }
   .as--assets .as-split { display: block; }
-  .as--assets .as-rail { width: 224px; height: auto; max-height: none; border-right: 1px solid var(--border-default); border-bottom: 0; }
-  .as--assets .rail-head { padding: 18px 12px 13px; gap: 12px; }
+  .as--assets .as-rail { width: 224px; height: auto; max-height: none; }
   .as--assets .rail-head__row { flex-wrap: wrap; }
   .as--assets .rail-head__gap { min-width: 25px; }
   .as--assets .rail-inventory__counts > strong { font-size: 31px; }
-  .as--assets .rail-host { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 10px 0; }
-  .as--assets .rail-host__os { width: 28px; height: 32px; }
-  .as--assets .rail-host__right { display: none; }
-  .as--assets .rail-host__summary { flex-wrap: wrap; padding-block: 7px; gap: 6px; }
-  .as--assets .rail-host__ops { right: 7px; top: 10px; }
   .as--assets .as-dock { display: none; }
   .as--assets .as-rail.is-collapsed { width: 44px; height: auto; max-height: none; }
 }
 @media (max-width: 600px) {
-  .as--assets .as-rail { width: 100%; height: 320px; max-height: 38vh; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--border-default); }
+  .as--assets .as-rail { width: 100%; height: 260px; max-height: 38vh; flex-shrink: 0; }
   .as--assets .as-body { flex-direction: column; }
   .as--assets .as-split { display: none; }
   .as--assets .rail-inventory { display: none; }
-  .as--assets .rail-head { padding: 13px 16px; gap: 10px; }
-  .as--assets .rail-host { grid-template-columns: 31px minmax(0, 1fr) auto; min-height: 99px; }
-  .as--assets .rail-host__right { display: flex; }
   .as--assets .as-dock { width: 100%; max-height: 170px; border-left: 0; border-top: 1px solid var(--border-subtle); }
   .as--assets .dock-quick { grid-template-columns: repeat(4, 1fr); }
   .as--assets .as-dock .dock-sec, .as--assets .dock-act, .as--assets .dock-stat { display: none; }

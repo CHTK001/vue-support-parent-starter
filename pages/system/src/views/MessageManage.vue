@@ -1543,11 +1543,6 @@ onMounted(() => {
 .system-panel :deep(.re-table__toolbar-row) {
   margin-bottom: 6px;
 }
-/* 表头单元格上下 padding（原 9px）收窄，行高更紧凑 */
-.system-panel :deep(.vxe-header--column) {
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
-}
 
 /* ===== 本页行内视觉精修 ===== */
 

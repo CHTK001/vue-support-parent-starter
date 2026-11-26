@@ -15,7 +15,7 @@
           placement="right"
         >
           <div
-            class="left-column"
+            class="left-column koi-nav-item"
             :class="{
               'is-active': activeTopPath === String(item.path)
             }"
@@ -33,16 +33,24 @@
         <!-- 系统配置入口（图标栏按钮坞，纯图标模式） -->
         <NavSettingEntry compact />
         <el-popover
+          ref="columnUserPopoverRef"
           placement="right-start"
           :width="240"
-          trigger="hover"
+          :trigger="['hover', 'click']"
           :show-arrow="false"
           :offset="8"
           popper-class="layout-column-user-popover"
-          popper-style="border-radius: 10px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);"
+          popper-style="border-radius: var(--radius-md); box-shadow: var(--shadow-lg);"
+          @show="columnUserPopoverOpen = true"
+          @hide="columnUserPopoverOpen = false"
         >
           <template #reference>
-            <div class="column-footer-btn" role="button" tabindex="0">
+            <button
+              type="button"
+              class="column-footer-btn column-user-trigger"
+              :aria-label="$t('header.userMenu')"
+              :aria-expanded="columnUserPopoverOpen"
+            >
               <!-- <el-image
                 class="column-user-avatar"
                 fit="cover"
@@ -53,7 +61,7 @@
               <div v-if="avatarFrameVisible" class="user-avatar-frame-layer" :style="avatarFrameStyle(36)"></div>
               <span v-else class="koi-avatar-default-frame" :style="defaultAvatarFrame(36)"></span>
               <OrnamentBadge :size="12" />
-            </div>
+            </button>
           </template>
           <div class="user-card-content">
             <div class="user-card-header">
@@ -76,23 +84,34 @@
             </div>
             <div class="user-card-menu">
               <!-- v-if="authStore.buttonList.includes('system:personage:list') || authStore.buttonList.includes('*')" -->
-              <div
+              <button
                 v-if="isLoggedIn && toolbarConfig.userMenu.personalCenter"
+                type="button"
                 class="user-menu-item"
                 @click="handleCommand('koiMine')"
               >
                 <el-icon :size="15"><User /></el-icon>
                 <span>{{ $t("header.personalCenter") }}</span>
-              </div>
-          <div
-            v-if="isLoggedIn && toolbarConfig.userMenu.lock"
-            class="user-menu-item"
-            @click="handleCommand('lock')"
-          >
-            <el-icon :size="15"><Lock /></el-icon>
-            <span>锁屏</span>
-          </div>
-        </div>
+              </button>
+              <button
+                v-if="!headerVisible"
+                type="button"
+                class="user-menu-item column-theme-entry"
+                @click="handleCommand('themeConfig')"
+              >
+                <el-icon :size="15"><Setting /></el-icon>
+                <span>{{ $t("themeConfig.title") }}</span>
+              </button>
+              <button
+                v-if="isLoggedIn && toolbarConfig.userMenu.lock"
+                type="button"
+                class="user-menu-item"
+                @click="handleCommand('lock')"
+              >
+                <el-icon :size="15"><Lock /></el-icon>
+                <span>锁屏</span>
+              </button>
+            </div>
             <div class="user-card-footer">
               <el-button icon="SwitchButton" plain @click="handleCommand('logout')">
                 {{ $t("header.logout") }}
@@ -124,7 +143,7 @@
       </div>
     </el-aside>
     <el-container>
-      <el-header v-if="globalStore.isHeaderShown" class="layout-header">
+      <el-header v-if="headerVisible" class="layout-header">
         <Header></Header>
       </el-header>
       <!-- 路由页面 -->
@@ -151,11 +170,11 @@ import useGlobalStore from "@repo/pinia/modules/global";
 import { HOME_URL, LOGIN_URL, getConfig, resolveMenuDefaultIcon } from "@repo/config";
 import { defaultAvatarUrl } from "@repo/assets";
 import { msgError, hasRouter, getRouter } from "@repo/core";
-import { clearSessionStorage, getUserInfo } from "@repo/utils";
+import { clearSessionStorage, getUserInfo, mittBus } from "@repo/utils";
 import useUserStore from "@repo/pinia/modules/user";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
-import { Lock, User } from "@element-plus/icons-vue";
+import { Lock, Setting, User } from "@element-plus/icons-vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -165,6 +184,9 @@ const globalStore = useGlobalStore();
 const userStore = useUserStore();
 const tabsStore = useTabsStore();
 const keepAliveStore = useKeepAliveStore();
+const columnUserPopoverRef = ref<{ hide: () => void } | null>(null);
+const columnUserPopoverOpen = ref(false);
+const headerVisible = computed(() => globalStore.columnsHeaderShown ?? globalStore.isHeaderShown);
 
 // 动态绑定左侧菜单animate动画（路由动画关闭时菜单动画同步关闭）
 const menuAnimate = computed(() => (!globalStore.transition || globalStore.transition === "none" ? "" : settings.menuAnimate));
@@ -401,12 +423,16 @@ const handleLayout = async () => {
 
 // 下拉折叠
 const handleCommand = (command: string | number) => {
+  columnUserPopoverRef.value?.hide();
   switch (command) {
     case "koiMine":
       router.push(getConfig().route.personagePath || "/personage");
       break;
     case "lock":
       window.dispatchEvent(new CustomEvent("lock:screen"));
+      break;
+    case "themeConfig":
+      mittBus.emit("handleThemeConfig");
       break;
     case "logout":
       handleLayout();
@@ -542,6 +568,10 @@ watch(
     flex-shrink: 0;
   }
 
+  .column-user-trigger {
+    padding: 0;
+  }
+
   .user-avatar-frame-layer {
     position: absolute;
     left: 50%;
@@ -551,25 +581,6 @@ watch(
     background-repeat: no-repeat;
     background-position: center;
     pointer-events: none;
-  }
-
-  .user-avatar-card-layer {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    background-position: center;
-    pointer-events: none;
-  }
-
-  .user-card-avatar-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
   }
 
   .column-scrollbar {
@@ -694,8 +705,27 @@ watch(
   box-sizing: border-box;
 }
 
-/* 第一列头像 Popover 挂载在 body，需非 scoped */
+/* 头像浮层由 Teleport 挂到 body，样式不可依赖 .layout-column 祖先。 */
 .layout-column-user-popover {
+  .user-card-avatar-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .user-avatar-card-layer {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+    pointer-events: none;
+  }
+
   .user-card-content {
     padding: 0;
   }
@@ -755,6 +785,10 @@ watch(
     transition: all 0.3s ease;
     cursor: pointer;
     line-height: 1;
+    border: none;
+    font-family: inherit;
+    color: inherit;
+    text-align: left;
 
     &:hover {
       color: var(--el-color-primary);

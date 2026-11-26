@@ -39,6 +39,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReTimeline: () => import("./components/ReTimeline"),
   ReAlbum: () => import("./components/ReAlbum"),
   ReCard: () => import("./components/ReCard"),
+  ReCardTextarea: () => import("./components/ReCardTextarea"),
   ReDialog: () => import("./components/ReDialog"),
   ReFloatWindow: () => import("./components/ReFloatWindow"),
   ReProgressDialog: () => import("./components/ReProgressDialog"),
@@ -48,6 +49,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReIcon: () => import("./components/ReIcon"),
   ReIp: () => import("./components/ReIp"),
   ReIpText: () => import("./components/ReIpText"),
+  ReCostText: () => import("./components/ReCostText"),
   ReTime: () => import("./components/ReTime"),
   ReIconSelect: () => import("./components/ReIconSelect"),
   ReScrollNav: () => import("./components/ReScrollNav"),
@@ -66,7 +68,8 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReRelationGraph: () => import("./components/ReRelationGraph"),
   ReFlowGraph: () => import("./components/ReFlowGraph"),
   ReChart: () => import("./components/ReChart"),
-  ReCharts: () => import("./components/ReCharts"),
+  ReRouterTopology: () => import("./components/ReChart/topology"),
+  ReCharts: () => import("./components/ReChart/charts"),
   ReEcharts: () => import("./components/ReEcharts"),
   ReCropper: () => import("./components/ReCropper"),
   ReCode: () => import("./components/ReCode"),
@@ -118,6 +121,9 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReCommand: () => import("./components/ReCommand"),
   ReContextMenu: () => import("./components/ReContextMenu"),
   ReSplitLayout: () => import("./components/ReSplitLayout"),
+  ReElementPicker: () => import("./components/ReElementPicker"),
+  RePlaceholderPicker: () => import("./components/RePlaceholderPicker"),
+  ReRailSplit: () => import("./components/ReRailSplit"),
 };
 
 /**

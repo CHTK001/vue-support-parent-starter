@@ -7,7 +7,7 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   type ReconciliationDiffVO,
   type ReconciliationStatementVO,
@@ -64,6 +64,40 @@ function statusTag(status: string): TagType {
   return RECON_STATUS_TAG[status] ?? "info";
 }
 
+/** 本页对账汇总：金额恒为字符串（BigDecimal 序列化），只做展示级求和，不参与对账判定。 */
+const pageSummary = computed(() => {
+  let channelAmount = 0;
+  let localAmount = 0;
+  let diffCount = 0;
+  let failedCount = 0;
+  for (const row of rows.value) {
+    const c = Number(row.channelAmount ?? 0);
+    const l = Number(row.localAmount ?? 0);
+    if (Number.isFinite(c)) channelAmount += c;
+    if (Number.isFinite(l)) localAmount += l;
+    diffCount += row.diffCount ?? 0;
+    if (row.status && row.status !== "SUCCESS" && row.status !== "MATCHED") failedCount += 1;
+  }
+  return {
+    channelAmount: channelAmount.toFixed(2),
+    localAmount: localAmount.toFixed(2),
+    balance: (channelAmount - localAmount).toFixed(2),
+    diffCount,
+    failedCount,
+    rowCount: rows.value.length,
+  };
+});
+
+/** 从对账单直接跳到差异列表并按该单据过滤（复现真实排查路径） */
+function jumpToDiffs(row: ReconciliationStatementVO): void {
+  dFilters.statementNo = row.statementNo;
+  dFilters.merchantId = "";
+  dFilters.channelType = row.channelType ?? "";
+  dFilters.diffType = "";
+  activeTab.value = "diffs";
+  void loadDiffs(1);
+}
+
 // ---------- 触发对账 ----------
 const runVisible = ref(false);
 const runSubmitting = ref(false);
@@ -77,6 +111,19 @@ function openRun(): void {
 }
 
 async function submitRun(): Promise<void> {
+  const scope =
+    runForm.merchantId || runForm.channelType || runForm.billDate
+      ? `商户=${runForm.merchantId || "全部"}、渠道=${runForm.channelType || "全部"}、账期=${runForm.billDate || "最近账期"}`
+      : "全部商户 / 全部渠道 / 最近账期";
+  try {
+    await ElMessageBox.confirm(
+      `将按「${scope}」重新执行对账并生成对账单，已有同账期对账单可能被覆盖，确认执行？`,
+      "触发对账",
+      { type: "warning", confirmButtonText: "执行对账", cancelButtonText: "取消" },
+    );
+  } catch {
+    return; // 用户取消
+  }
   runSubmitting.value = true;
   try {
     const body: ReconciliationTriggerDTO = {
@@ -89,10 +136,31 @@ async function submitRun(): Promise<void> {
     runVisible.value = false;
     activeTab.value = "statements";
     await load(1);
+    await loadDiffs(1);
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "触发对账失败");
   } finally {
     runSubmitting.value = false;
+  }
+}
+
+/** 对账单详情（含差异内嵌列表） */
+const statementDetailVisible = ref(false);
+const statementDetail = ref<ReconciliationStatementVO | null>(null);
+const statementDiffs = ref<ReconciliationDiffVO[]>([]);
+const statementDiffsLoading = ref(false);
+
+async function openStatementDetail(row: ReconciliationStatementVO): Promise<void> {
+  statementDetail.value = row;
+  statementDetailVisible.value = true;
+  statementDiffsLoading.value = true;
+  try {
+    statementDiffs.value = await fetchStatementDiffs(row.statementNo);
+  } catch (error) {
+    statementDiffs.value = [];
+    ElMessage.error(error instanceof Error ? error.message : "加载单据差异失败");
+  } finally {
+    statementDiffsLoading.value = false;
   }
 }
 
@@ -168,6 +236,10 @@ onMounted(() => {
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">渠道对账</span>
+        <span class="pay-toolbar-tip">
+          本页 {{ pageSummary.rowCount }} 张：渠道合计 {{ pageSummary.channelAmount }} 元、本地合计
+          {{ pageSummary.localAmount }} 元、差额 {{ pageSummary.balance }} 元、差异 {{ pageSummary.diffCount }} 条
+        </span>
         <el-button type="primary" @click="openRun">触发对账</el-button>
       </div>
 
@@ -255,9 +327,18 @@ onMounted(() => {
             <el-table-column label="生成时间" width="170">
               <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="100" fixed="right">
+            <el-table-column label="操作" width="250" fixed="right">
               <template #default="{ row }">
+                <el-button link type="primary" @click="openStatementDetail(row)">详情</el-button>
                 <el-button link type="primary" @click="openDetail(row)">差异明细</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  :disabled="(row.diffCount ?? 0) === 0"
+                  @click="jumpToDiffs(row)"
+                >
+                  去差异列表
+                </el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -302,7 +383,6 @@ onMounted(() => {
               <el-button @click="resetDiffFilters">重置</el-button>
             </el-form-item>
           </el-form>
-
           <el-table v-loading="dLoading" :data="dRows" class="pay-table" border stripe>
             <el-table-column label="对账单号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><span class="pay-no">{{ row.statementNo ?? "-" }}</span></template>
@@ -437,6 +517,99 @@ onMounted(() => {
       </el-table>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 对账单详情对话框 -->
+    <el-dialog
+      v-model="statementDetailVisible"
+      :title="`对账单详情${statementDetail ? '：' + statementDetail.statementNo : ''}`"
+      width="880px"
+      destroy-on-close
+    >
+      <div v-if="statementDetail">
+        <el-descriptions :column="2" border size="small" class="pay-desc">
+          <el-descriptions-item label="对账单号">
+            <span class="pay-no">{{ statementDetail.statementNo }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="statusTag(statementDetail.status)" size="small">
+              {{ statementDetail.statusDesc ?? statementDetail.status }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="商户ID">{{ statementDetail.merchantId }}</el-descriptions-item>
+          <el-descriptions-item label="渠道ID">{{ statementDetail.channelId ?? "-" }}</el-descriptions-item>
+          <el-descriptions-item label="渠道类型">
+            {{ enumLabel(CHANNEL_TYPES, statementDetail.channelType) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="账期">{{ statementDetail.billDate ?? "-" }}</el-descriptions-item>
+          <el-descriptions-item label="渠道笔数/金额">
+            {{ statementDetail.channelCount ?? 0 }} 笔 / {{ fmtAmount(statementDetail.channelAmount) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="本地笔数/金额">
+            {{ statementDetail.localCount ?? 0 }} 笔 / {{ fmtAmount(statementDetail.localAmount) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="差异笔数">
+            <el-tag :type="(statementDetail.diffCount ?? 0) > 0 ? 'danger' : 'success'" size="small">
+              {{ statementDetail.diffCount ?? 0 }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="金额差额">
+            {{
+              (
+                Number(statementDetail.channelAmount ?? 0) - Number(statementDetail.localAmount ?? 0)
+              ).toFixed(2)
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="生成时间">{{ fmtTime(statementDetail.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ fmtTime(statementDetail.updatedAt) }}</el-descriptions-item>
+          <el-descriptions-item label="失败原因" :span="2">
+            {{ statementDetail.failReason ?? "-" }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="pay-toolbar" style="margin-top: 12px">
+          <span class="pay-toolbar-title">差异明细</span>
+          <el-button
+            v-if="statementDiffs.length"
+            link
+            type="primary"
+            @click="jumpToDiffs(statementDetail)"
+          >
+            去差异列表处理
+          </el-button>
+        </div>
+        <el-table v-loading="statementDiffsLoading" :data="statementDiffs" class="pay-table" border size="small">
+          <el-table-column label="差异类型" width="140">
+            <template #default="{ row }">
+              <el-tag :type="diffTag(row.diffType)" size="small">
+                {{ row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="本地订单号" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
+          </el-table-column>
+          <el-table-column label="渠道单号" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.thirdPartyNo ?? "-" }}</template>
+          </el-table-column>
+          <el-table-column label="渠道金额" width="110" align="right">
+            <template #default="{ row }">{{ fmtAmount(row.channelAmount) }}</template>
+          </el-table-column>
+          <el-table-column label="本地金额" width="110" align="right">
+            <template #default="{ row }">{{ fmtAmount(row.localAmount) }}</template>
+          </el-table-column>
+          <el-table-column label="差额" width="100" align="right">
+            <template #default="{ row }">{{ fmtAmount(row.diffAmount) }}</template>
+          </el-table-column>
+          <template #empty>
+            <div class="pay-empty">该对账单无差异</div>
+          </template>
+        </el-table>
+      </div>
+      <div v-else class="pay-empty">暂无详情</div>
+      <template #footer>
+        <el-button @click="statementDetailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>

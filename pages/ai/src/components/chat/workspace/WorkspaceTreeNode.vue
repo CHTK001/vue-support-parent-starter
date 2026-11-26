@@ -5,7 +5,7 @@
             :class="{ 'is-selected': selectedPath === node.path }"
             :style="{ paddingLeft: depth * 16 + 8 + 'px' }"
             @click="handleClick"
-            @contextmenu.prevent="(e) => $emit('contextmenu', e, node)"
+            @contextmenu.prevent="(e: MouseEvent) => $emit('contextmenu', e, node)"
         >
             <!-- 展开/折叠图标（仅目录） -->
             <span v-if="node.isDirectory" class="expand-icon" @click.stop="toggle">
@@ -53,9 +53,9 @@
                 :loading-paths="loadingPaths"
                 :on-load="onLoad"
                 :show-hidden="showHidden"
-                @select="(n, isPreview) => $emit('select', n, isPreview)"
-                @toggle="(n, e) => $emit('toggle', n, e)"
-                @contextmenu="(e, n) => $emit('contextmenu', e, n)"
+                @select="(n: WorkspaceNode, isPreview?: boolean) => $emit('select', n, isPreview)"
+                @toggle="(n: WorkspaceNode, e: boolean) => $emit('toggle', n, e)"
+                @contextmenu="(e: MouseEvent, n: WorkspaceNode) => $emit('contextmenu', e, n)"
             />
         </div>
     </div>

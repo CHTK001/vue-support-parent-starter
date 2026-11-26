@@ -5,27 +5,27 @@
       <span class="rglive-status">{{ members.length }} 个成员 · {{ liveOn ? '实时' : '待命' }}</span>
     </header>
     <p v-if="!members.length" class="rglive-empty">还没有成员。先在下方添加模型，这里会显示实时路由。</p>
-    <ReCharts v-else type="topology" :topology="topologyData" :height="`${Math.max(240, members.length * 52 + 70)}px`">
-      <template #topology-icon="{ node }">
+    <ReRouterTopology v-else :data="topologyData" :motion="{ enabled: true, duration: 7 }" :height="`${Math.max(280, Math.max(inbound.length, members.length) * 70 + 70)}px`">
+      <template #node-icon="{ node }">
         <ProviderLogo :pid="brandFor(node)" :name="node.label" size="sm" />
       </template>
-    </ReCharts>
+    </ReRouterTopology>
   </section>
 </template>
 
 <script setup lang="ts">
 /** 路由接口负责决策；页面只把快照交给共享 topology 组件。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import ReCharts from '@repo/ui/re-charts'
-import type { TopologyNode } from '@repo/ui/re-charts'
+import { ReRouterTopology, type TopologyNode } from '@repo/ui/re-chart'
 import { adminApi } from '@/framework/context'
 import { resolveProviderBrand } from './model.utils'
 import ProviderLogo from './ProviderLogo.vue'
-import { buildRouterTopology, type RouterGraphMember } from './routerTopology'
+import { buildRouterTopology, type RouterGraphMember, type RouterGraphInbound } from './routerTopology'
 
 const props = withDefaults(defineProps<{ providerId: string; providerName?: string }>(), { providerName: '' })
 const setting = ref<Record<string, any>>({ strategy: 'smart' })
 const members = ref<RouterGraphMember[]>([])
+const inbound = ref<RouterGraphInbound[]>([])
 const activeLabel = ref<string | null>(null)
 const activeFailed = ref(false)
 const activeCost = ref(0)
@@ -53,6 +53,7 @@ const stateText = computed(() => activeFailed.value ? '失败，已切换' : now
 const topologyData = computed(() => buildRouterTopology({
   id: props.providerId, name: props.providerName, strategy: strategy.value[0], members: members.value,
   activeLabel: activeLabel.value, failed: activeFailed.value, activeText: stateText.value,
+  inbound: inbound.value,
 }))
 function brandFor(node: TopologyNode) {
   if (node.kind === 'gateway') return resolveProviderBrand({ platform: 'router-group' })
@@ -60,6 +61,7 @@ function brandFor(node: TopologyNode) {
   return resolveProviderBrand({ platform: member?.platform, provider_id: member?.provider_id, name: node.label })
 }
 let disposed = false
+const pendingSnapshots = new Set<string>()
 async function loadConfig() {
   const id = props.providerId
   if (!id) return
@@ -76,10 +78,20 @@ async function pollLive() {
   if (!id) return
   nowTick.value = Date.now()
   if (nowTick.value - activeAt.value >= 15000) activeLabel.value = null
+  if (pendingSnapshots.has(id)) return
+  pendingSnapshots.add(id)
   try {
-    const res: any = await adminApi.get(`/api/providers/${encodeURIComponent(id)}/router-group/live`)
+    // 同一个快照同时提供入口、组配置、成员与决策，保留后端给出的多个入口。
+    const res: any = await adminApi.get(`/api/providers/${encodeURIComponent(id)}/router-group/topology`, { params: { window_hours: 1, key_limit: 8 } })
     if (disposed || id !== props.providerId) return
     const data = res?.data ?? res
+    if (Array.isArray(data?.upstreams)) members.value = data.upstreams
+    if (data?.group?.strategy) setting.value = { ...setting.value, strategy: data.group.strategy }
+    inbound.value = (Array.isArray(data?.inbound?.keys) ? data.inbound.keys : []).map((key: any) => ({
+      id: String(key.app_key), name: key.name || `${String(key.app_key).slice(0, 8)}…`,
+      detail: `${Number(key.calls || 0)} 次 · ${Number(key.tokens || 0).toLocaleString()} token`,
+      active: Number(key.last_at || 0) > 0 && nowTick.value - Number(key.last_at) < 15000,
+    }))
     const list: any[] = Array.isArray(data?.decisions) ? data.decisions : []
     const fresh = list.find((d) => nowTick.value - Number(d.at || 0) < 15000)
     activeLabel.value = fresh?.member_label ?? null
@@ -87,6 +99,7 @@ async function pollLive() {
     activeCost.value = Number(fresh?.cost_ms || 0)
     activeAt.value = Number(fresh?.at || 0)
   } catch { /* 无新决策时不制造流量。 */ }
+  finally { pendingSnapshots.delete(id) }
 }
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let configTimer: ReturnType<typeof setInterval> | undefined
@@ -94,6 +107,7 @@ watch(() => props.providerId, () => {
   activeLabel.value = null
   activeAt.value = 0
   members.value = []
+  inbound.value = []
   void loadConfig()
   void pollLive()
 })

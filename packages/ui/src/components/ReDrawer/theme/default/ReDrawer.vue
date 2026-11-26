@@ -10,6 +10,8 @@
 import { ElDrawer, ElButton } from "element-plus";
 import { computed, onMounted, ref, watch } from "vue";
 import { getStorageKey } from "@repo/config";
+import "../../../shared/modern-vars.css";
+import "../../../shared/overlay-shell.css";
 
 defineOptions({ name: "ReDrawer", inheritAttrs: true });
 
@@ -175,6 +177,8 @@ function onCancel(): void {
 
 <template>
   <ElDrawer
+    class="re-drawer"
+    :class="{ 're-drawer--busy': effectiveConfirmLoading }"
     v-model="visible"
     v-bind="$attrs"
     :title="title"
@@ -226,4 +230,11 @@ function onCancel(): void {
   justify-content: flex-end;
   gap: 8px;
 }
+</style>
+
+<style>
+.el-drawer.re-drawer .el-drawer__header { margin: 0; padding: 20px 24px 16px; color: var(--rm-text); }
+.el-drawer.re-drawer .el-drawer__title { font-size: 16px; font-weight: 600; }
+.el-drawer.re-drawer .el-drawer__body { padding: 8px 24px 24px; }
+.el-drawer.re-drawer .el-drawer__footer { padding: 16px 24px; background: var(--rm-bg-subtle); border: 0; }
 </style>

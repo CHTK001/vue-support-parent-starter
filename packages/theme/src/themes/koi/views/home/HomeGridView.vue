@@ -131,13 +131,15 @@ const { hostRef, rowHeight } = useFillRowHeight(totalRows);
   overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
-  /* 与欢迎区卡片对齐：welcome 内容盒左右 20px，widget 卡片距 grid 边缘只有 12px，差 8px */
-  padding: 0 8px;
+  padding: 0;
 }
 
 .home-grid__layout {
   background: transparent;
   flex: 1;
+  /* grid-layout-plus 自带一圈 margin，只在布局层抵消，与欢迎卡片外沿对齐。 */
+  margin: -12px;
+  width: calc(100% + 24px);
 }
 
 .home-grid__item {
@@ -150,7 +152,7 @@ const { hostRef, rowHeight } = useFillRowHeight(totalRows);
   min-height: 0;
   margin: 0;
   padding: 56px 24px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   /* 与 home-card 共同的内层背景 */
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);

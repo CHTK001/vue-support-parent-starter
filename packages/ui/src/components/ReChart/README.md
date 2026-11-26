@@ -1,195 +1,149 @@
-# ReChart —— 聚合图表组件
+# ReChart 统一图表组件
 
-聚合图表面板，把「图类型 + 渲染引擎」统一成一句话语法。支持三种渲染后端：
+热力图、上下文窗口、Router 拓扑和其他图表统一通过 `@repo/ui/re-charts` 使用。
+源码仅保留 `ReChart/` 一个目录。`@repo/ui/re-chart` 与 `@repo/ui/re-charts`
+复用同一个组件、类型及主题实现，`ReCharts` 是兼容注册名称。
+公共组件只接收展示数据，不访问业务接口，不判断路由策略或权限。
 
-| `type` | 引擎 | 说明 |
-|--------|------|------|
-| `bar` / `line` | `echarts`（默认） | 柱状 / 折线，传 `categories` + `series` 即可 |
-| `sankey` | `echarts` 或 `d3` | 桑基/流线图，传 `sankey.nodes` + `sankey.links` |
-| `pie` / `scatter` / `gauge` / `custom` | `echarts` | 需直接传完整 `option` |
-| `flow` | `@antv/g6`（固定） | 资金流/决策流线图，传 `data` 树结构 |
-| `topology` | 自绘 SVG | 链路拓扑：连线流动 + 在用线路高亮 + 小鸟搬运 |
-| `context` | 自绘 | 上下文窗口：面积 / 点阵 / 水位三种画法 |
-| `atlas` | 自绘 | 关系星图：分组聚簇 + 连线，节点大小 = 权重 |
-| `orbit` | 自绘 SVG | 权限轨道：同心弧量表，弧长 = 覆盖率 |
-| `matrix` | 自绘 | 热力矩阵：行 × 列 的强度分档网格 |
-| `race` | echarts（官方 bar-race） | 动态竞速条形：多帧快照逐帧推进，条长插值 + 名次换位 |
+效果通过 `apps/vue-support-template-starter` 的「图表与骨架屏」页面实时查看，
+路径 `/template/charts`。文档不保存效果图文件。
 
-> 自绘类型（topology / context / atlas / orbit / matrix / race）的配色全部取 koi 令牌
-> （`--brand-*` / `--bg-*` / `--text-*` / `--status-*`），亮暗主题自动跟随，不写死色值。
-> canvas 不认 `var(--x)`，race 会先用 `normalizeColor` 解析成 sRGB 再交给 ECharts。
+## 引入与安装
 
-## 快速上手
-
-上下文默认分类色来自 `--chart-context-*`：提示词紫、工具蓝、技能灰、记忆橙、
-文件绿、工具结果深橙、会话靛蓝、剩余空间中性灰。`contextMode="dots"` 是等尺寸
-分类点阵；也可直接用 `type="heatmap" :context-window="snapshot"`，默认使用该点阵配色。
-`contextMode="area"` 是浅底面积块，剩余空间固定在右侧并带斜纹。
-普通 ECharts 数值热力图仍通过 `type="heatmap" :option="option"` 使用原引擎。
-调用方显式传入 `slices[].color` 时仍优先使用该颜色；类别数字只消费接口快照。
-
-拓扑节点可传 `children: TopologyNode[]` 生成可展开的供应商分组，`collapsed`
-控制初始收起状态，`badge` / `statusText` 展示策略与实时状态。
-`#topology-icon="{ node }"` 插槽可放供应商品牌图标；共享组件不读取供应商接口。
-只有 `edges[].active === true` 的线路才播放小鸟与流动虚线，待命线路保持静止。
+推荐局部引入，按用量加载：
 
 ```vue
-<!-- 折线/柱状（echarts 引擎，传简单数据） -->
-<ReChart type="bar" height="320px"
-         :categories="['周一','周二','周三']"
-         :series="[{ name:'交易量', data:[120,200,150,80] }]" />
+<script setup lang="ts">
+import ReCharts from '@repo/ui/re-charts'
+</script>
 
-<!-- 桑基（echarts 引擎） -->
-<ReChart type="sankey" height="320px"
-         :sankey="{ nodes:[{name:'A'},{name:'B'},{name:'C'}],
-                    links:[{source:'A',target:'B',value:10},{source:'A',target:'C',value:6}] }" />
-
-<!-- 桑基（d3 引擎，通过 engine 切换） -->
-<ReChart type="sankey" engine="d3" height="320px" :sankey="sankeyData" />
-
-<!-- 资金流线图（G6，复用官方 fund-flow 示例） -->
-<ReChart type="flow" height="480px" :data="flowTree" />
-
-<!-- 关系星图：同 kind 聚成一簇，weight 决定节点直径 -->
-<ReChart type="atlas" height="420px" :atlas="{
-  groups: [{ key: 'core', label: '管理核心' }, { key: 'biz', label: '业务角色' }],
-  nodes: [
-    { id: 'r1', label: '超级管理员', detail: 'SUPER_ADMIN', kind: 'core', weight: 91, state: 'active' },
-    { id: 'r2', label: '内容管理员', detail: 'CONTENT_ADMIN', kind: 'biz', weight: 42 },
-  ],
-  edges: [{ from: 'r1', to: 'r2', label: '派生', dashed: true }],
-}" />
-
-<!-- 权限轨道：一圈一个维度，弧长 = 覆盖率 -->
-<ReChart type="orbit" height="420px" :orbit="{
-  center: { label: '内容管理员', detail: 'CONTENT_ADMIN', caption: '03 / 10' },
-  rings: [
-    { key: 'menu', label: '菜单权限', percent: 46, value: '42 / 91' },
-    { key: 'data', label: '数据范围', percent: 75 },
-  ],
-}" />
-
-<!-- 热力矩阵：values[row][col] 取 0~levels，null = 不适用 -->
-<ReChart type="matrix" height="420px" :matrix="{
-  rows: [{ key: 'r1', label: '内容管理员', detail: 'CONTENT_ADMIN' }],
-  columns: [{ key: 'c1', label: '监控中心' }, { key: 'c2', label: '内容中心' }],
-  values: [[2, 4]],
-  levels: 4,
-  activeColumn: 'c1',
-}" />
-
-<!-- 动态竞速条形：items 定条目，frames 是多帧快照（帧里按 id 取数） -->
-<ReChart type="race" height="420px" :race="{
-  title: '模型调用量',
-  items: [
-    { id: 'gpt', label: 'GPT-4o' },
-    { id: 'claude', label: 'Claude 3.7' },
-    { id: 'qwen', label: 'Qwen2.5-72B', color: 'var(--metric-db)' },
-  ],
-  frames: [
-    { label: '2026-01', values: { gpt: 8200, claude: 4200, qwen: 1500 } },
-    { label: '2026-02', values: { gpt: 9600, claude: 6100, qwen: 3400 } },
-    { label: '2026-03', values: { gpt: 11200, claude: 8900, qwen: 7200 } },
-  ],
-  top: 10,
-  unit: ' 次',
-}" />
+<template>
+  <ReCharts type="bar" :option="{
+    xAxis: { type: 'category', data: ['周一', '周二', '周三'] },
+    yAxis: { type: 'value' },
+    series: [{ type: 'bar', data: [120, 200, 150] }],
+  }" height="280px" />
+</template>
 ```
 
-### 动态竞速条形（type="race"）
-
-数据是**多帧快照**，不是单帧：每条只需要一个稳定 `id`，帧里按 `id` 给数值（缺项按 0）。
-
-| 字段 | 说明 |
-|------|------|
-| `items[].id` | 稳定 id，颜色与名次跟着它走 |
-| `items[].label` | 轴标签（条左端的名字） |
-| `items[].color` | 可选，hex / rgb / `var(--token)`；不填按序取 koi 令牌 |
-| `items[].detail` | 可选，悬停提示里的补充说明 |
-| `frames[].label` | 帧标签（年份 / 期数），显示在左上角 |
-| `frames[].values` | `id → 数值` |
-| `top` | 显示前 N 名，默认 10 |
-| `duration` / `hold` | 单帧动画 ms（默认 900）/ 帧末停留 ms（默认 300） |
-| `loop` | 播完是否回第一帧重播，默认 `true` |
-| `valueFormat` / `unit` | 读数的格式化函数 / 单位后缀 |
-
-名次换位交给 ECharts 官方的 `series.realtimeSort`：数据**保持 items 原始顺序**，
-只由 `yAxis.max` 控制露出前 N 名；自己先排好序再喂进去会让换位动画变成瞬移。
-
-`chrome`（默认 `true`）渲染自带头部（帧标签 + 播放/暂停 + 帧计数 + 进度条）；
-宿主已有抬头时置 `false`。面板暴露 `seek(frame)` / `play()` / `pause()` / `isPlaying()`，
-点条时抛 `@select="{ type: 'race', id, label, value }"`。
-系统开启「减少动态效果」时自动不插值，直接跳帧。
-
-## 引擎切换
-
-- 默认 `engine="echarts"`，传 `engine="d3"` 走 d3-sankey；
-- `type="flow"` 固定走 G6（`@antv/g6` 官方「资金流向图」实现），此时 `engine` 被忽略；
-- 可选开 `engine-selector`，渲染一个前台引擎切换条。
-
-## 流线图（type="flow"）数据模型
-
-树结构，节点字段对应官方示例：
+也可在应用已有安装阶段注册（挂载前执行）：
 
 ```ts
-{
-  id: 'root',
-  name: '资金中心',
-  label: '100000000',        // 金额
-  currency: '元',
-  variableName: '占比',      // 变量名
-  variableValue: 0.35,       // 涨跌值 (0~1) → 百分比
-  variableUp: true,          // 涨/跌 → 三角朝向
-  status: 'G',               // B/R/Y/G/DI → 涨跌配色
-  rate: 0.62,                // 进度条比例
-  children: [
-    { id:'c1', name:'地产', label:'35000000', currency:'元',
-      variableName:'较上季度', variableValue:-0.12, variableUp:false, status:'R', rate:0.3 }
-  ]
-}
+import { installUi } from '@repo/ui'
+await installUi(app, { components: ['ReCharts'] })
 ```
 
-## 异步加载
+只注册该组件时可以 `import { install } from '@repo/ui/re-charts'`，
+再 `await install.install(app)`。两种安装方式都注册异步外壳，首次渲染才加载实现。
+无需同时安装 `ReChart` 和 `ReCharts`；历史页面可以继续使用旧名。
 
-ECharts 是同步轻量路径；d3 与 G6 引擎经 `ReAsync` 异步按需 `import()`（源码见
-`engines/D3Chart.vue` / `flow/ReChartFlow.vue`），带统一 loading 骨架与错误重试，
-可在 `#loading` / `#error` 插槽中自定义。
+## 各组件说明与在线示例
 
-## 组件目录
+每份说明含小例子、参数、交互与约束；动态效果在模板应用中查看。
 
-```text
-components/ReChart/
-├── index.ts                 # 主题化导出 + 类型再导出
-├── ReChart.vue              # 聚合面板（echarts 同步；d3/g6 走 ReAsync）
-├── types.ts                 # 通用 props / 各数据结构的契约类型
-├── contract.ts              # 形状校验 + 公共几何 / 配色
-├── TopologyChart.vue        # 内置：链路拓扑
-├── ContextWindowChart.vue   # 内置：上下文窗口
-├── AtlasChart.vue           # 内置：关系星图
-├── OrbitChart.vue           # 内置：权限轨道
-├── MatrixChart.vue          # 内置：热力矩阵
-├── RaceChart.vue            # 内置：动态竞速条形（官方 realtimeSort）
-├── engines/
-│   ├── echarts.ts           # 通用 type → EChartsOption 构建
-│   └── D3Chart.vue          # d3-sankey 渲染引擎
-└── flow/
-    ├── ReChartFlow.vue      # G6 流线图组件
-    └── treeNode.ts          # 复刻官方 fund-flow 自定义节点（tree-node）
+| 组件 | 选择方式 | 说明 |
+| --- | --- | --- |
+| [Heatmap](./docs/Heatmap/readme.md) | `type="heatmap"` | 分类点阵或 ECharts 数值热力图 |
+| [ContextWindowChart](./docs/ContextWindowChart/readme.md) | `type="context"` | 面积、点阵、水位三种画法 |
+| [TopologyChart](./docs/TopologyChart/readme.md) | `type="topology"` | 分组节点、图标、线路动画与展开收起 |
+| [ECharts 图表](./docs/ECharts/readme.md) | `line/area/bar/pie/donut/radar/funnel/scatter/gauge/sankey/custom` | 通用数值图表 |
+| [AtlasChart](./docs/AtlasChart/readme.md) | `type="atlas"` | 关系星图 |
+| [OrbitChart](./docs/OrbitChart/readme.md) | `type="orbit"` | 覆盖率轨道 |
+| [MatrixChart](./docs/MatrixChart/readme.md) | `type="matrix"` | 行列强度矩阵 |
+| [RaceChart](./docs/RaceChart/readme.md) | `type="race"` | 多帧条形竞速 |
+| [D3Chart](./docs/D3Chart/readme.md) | `type="sankey" engine="d3"` | SVG 桑基图 |
+| [ReChartFlow](./docs/ReChartFlow/readme.md) | `type="flow"` | G6 树形流线图 |
+| [ContextModeIcon](./docs/ContextModeIcon/readme.md) | 命名导出 | 上下文切换图标 |
+
+底层 [ReEcharts](../ReEcharts/readme.md) 和路由骨架屏的
+[小鸟 / 熊猫](../../../../theme/src/themes/koi/layouts/components/Main/components/RouteSkeletonCritter/readme.md)
+也有独立说明。骨架动物属于主题布局，不作为图表 `type`。
+
+## 公共参数
+
+类型全部由 `ReChartProps` 导出，同时作为运行时 props 的唯一声明。
+
+| 参数 | 类型 | 默认值 / 作用 |
+| --- | --- | --- |
+| `type` | `ReChartType` | `line`，见上表 |
+| `engine` | `echarts \| d3` | `echarts`；D3 只支持桑基；flow 固定 G6，内置面板忽略此项 |
+| `height` / `width` | `string` | `100%`；建议传确定高度，父级无高度时百分比不能撑开画布 |
+| `theme` | `light \| dark` | `light`；ECharts 主题需由宿主传入，DOM 图表配色读取系统令牌 |
+| `autoResize` | `boolean` | `true`，ECharts 自动跟随容器调整 |
+| `notMerge` | `boolean` | `false`，ECharts 更新时是否完全替换旧配置 |
+| `option` | `EChartsOption` | 无；优先于简版数值配置，顶层浅合并默认配置 |
+| `categories` / `values` | `string[]` / `number[] \| number[][]` | 无；简版系列数据，见 ECharts 说明 |
+| `series` / `name` | `ChartSimpleSeries` / `string` | 无；简版系列和名称 |
+| `sankey` | `ReChartSankeyData` | 无，桑基节点和连线 |
+| `data` | `ReChartFlowData \| ReChartFlowNode` | 无，G6 树数据 |
+| `indent` / `collapseDepth` | `number` | 子组件默认 `300` / `2`，G6 缩进和折叠深度 |
+| `topology` | `ReChartTopologyData` | 无，拓扑数据 |
+| `topologyMotion` | `{ enabled?: boolean; duration?: number }` | 松鼠往返动画；默认开启，周期 7 秒 |
+| `contextWindow` | `ReChartContextData` | 无，上下文快照；heatmap 同时收到此值时优先渲染分类点阵 |
+| `contextMode` | `area \| dots \| gauge` | `area`；heatmap 分类模式强制 `dots` |
+| `contextChrome` | `boolean` | `true`，显示上下文头部、统计、图例 |
+| `contextClickToExpand` | `boolean` | `true`，点击切片展开明细；关闭后切片不触发点击事件 |
+| `atlas` / `orbit` / `matrix` / `race` | 对应 `ReChart*Data` | 无，各自类型的数据 |
+| `zoomable` | `boolean` | `false`，星图缩放控件 |
+| `raceChrome` / `raceAutoplay` | `boolean` | 均为 `true`，竞速控制条和自动播放 |
+| `views` | `ViewPane[]` | `[]`，多视图配置 |
+| `activeViewKey` | `string` | 首项；更新该值会同步切换，点击后通过事件回传 |
+| `engineSelector` | `boolean` | `false`，普通图表的引擎切换栏；仅桑基适合切换 ECharts / D3 |
+| `minHeight` | `string` | `auto`，异步引擎加载容器最小高度 |
+
+## 事件、插槽与实例方法
+
+| 事件 | 载荷 | 范围 |
+| --- | --- | --- |
+| `ready` | `{ engine: 'echarts', instance }` | 普通 ECharts 分支初始化后；不包含内置 race、D3、G6 |
+| `click` / `mouseover` / `mouseout` | `ECElementEvent` | 普通 ECharts 分支 |
+| `globalout` | 无 | 指针移出整个 ECharts 画布 |
+| `context-mode-change` | `ContextViewMode` | 上下文内部切换画法，可用于写回 `contextMode` |
+| `context-click` | `ContextSlice` | 上下文切片点击 |
+| `view-change` | `{ key, type }` | 多视图切换 |
+| `select` | `ReChartSelectPayload` | atlas/orbit/matrix/race；带 `type` 和对应 id 或行列 key |
+
+| 插槽 | 参数 | 作用 |
+| --- | --- | --- |
+| `topology-icon` | `{ node: TopologyNode }` | 节点品牌或业务图标，包含子节点 |
+| `topology-node` / `topology-child` / `topology-node-footer` | 见拓扑文档 | 节点、组内子节点与附加内容 |
+| `topology-header` / `topology-footer` / `topology-legend` / `topology-empty` / `topology-column-title` | 见拓扑文档 | 头尾、图例、空态与列标题 |
+| `topology-edge` / `topology-edge-label` / `topology-courier` / `topology-packet` | 见拓扑文档 | SVG 连线、文字、搬运形象和数据包 |
+| `loading` | 无 | D3 / G6 加载过程的自定义内容 |
+| `error` | `{ error, retry }` | 异步模块加载失败；可提供重试按钮 |
+
+模板 ref 暴露 `getInstance()`、`resize()`、`getEngine()`、`getType()`、`switchView(key)`。
+`getInstance()` / `resize()` 只操作普通 ECharts 分支，其他分支返回空值或无操作。
+`getEngine()` 返回门面的引擎配置，不能用于判断自绘面板或 G6 的实际渲染器。
+竞速子组件自身的 `play/seek/pause` 不由门面 ref 透传；可使用自带播放控件。
+
+## 多视图
+
+```vue
+<script setup lang="ts">
+import ReCharts, { type ViewPane } from '@repo/ui/re-charts'
+const views: ViewPane[] = [
+  { key: 'context', label: '上下文', type: 'context',
+    data: { used: 30, total: 100, slices: [{ key: 'p', label: '提示词', tokens: 30, kind: 'prompt' }] } },
+  { key: 'route', label: '链路', type: 'topology',
+    data: { nodes: [{ id: 'client', label: '客户端' }], edges: [] } },
+]
+</script>
+<template><ReCharts :views="views" height="320px" /></template>
 ```
 
-## 事件
+每个视图的 `data` 要符合**该视图自己的** `type` 契约，不要求不同图表使用同一形状。
+可用 `transform(raw)` 显式转换接口快照，转换失败或形状不符显示空态并告警。
+ECharts 视图使用 `options: { option }`，数值热力图不要把数值数组放进 `views[].data`
+（该位置的 heatmap 契约用于上下文快照）。
+`options` 目前只覆盖 ECharts 的 option/简版系列/notMerge/engine 和 G6 的 data/indent/collapseDepth；
+尺寸、主题及内置面板配置放在门面 props。图标可通过 `markRaw` 包装后传给 `icon`。
 
-- `@ready="{ engine, instance }"`（echarts 引擎就绪）
-- `@click` / `@mouseover` / `@mouseout`（echarts 引擎转发）
-- `@select="{ type, id?, rowKey?, columnKey? }"`（星图节点 / 轨道环 / 矩阵行·列·单元格 / 竞速条目）
+## 主题与页面约束
 
-## 安装与验证
-
-组件已注册到 `install.ts`（`ReChart`），并新增 `@repo/ui/re-chart` 子路径。
-新增的直接依赖：`@antv/g`、`d3-sankey`（含本地类型声明 `d3-sankey.d.ts`）。
-
-需在仓库根目录执行 `pnpm install` 让新依赖落盘，然后：
-
-```bash
-pnpm --filter @repo/ui typecheck   # 或 vue-tsc --noEmit
-```
+- 应用使用现有 koi 主题装配，分类色唯一来源为 `packages/theme/src/styles/tokens.css` 的 `--chart-context-*`。
+- 页面自定义颜色也使用系统令牌。DOM 画布支持 CSS 变量；ECharts 的自定义 option 应先把令牌解析成实际颜色。
+- 页面只把后端快照映射为契约；组件不计算额度、渠道启用状态、权限或归属。
+- 为可滚动拓扑保留容器宽度；嵌入卡片时使用组件自己的间距和布局 `gap`，避免双层内边距。
+- 模板应用使用本地示例数据，不代表真实渠道连接或业务验证结果。
+- 完整数据结构及更多配置例子见 [reference.md](./reference.md)。

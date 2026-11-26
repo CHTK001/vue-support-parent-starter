@@ -12,6 +12,8 @@
 @use "./nprogress.scss";
 // element配置
 @use "./element.scss";
+// 所有布局的导航激活包裹边框
+@use "./navigation.scss";
 // 默认头像光环（未佩戴头像框时的底款）
 @use "./avatar-frame.scss";
 // 动画配置

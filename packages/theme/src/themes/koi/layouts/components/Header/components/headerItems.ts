@@ -24,7 +24,7 @@ import type { AppConfig } from "@repo/config";
 import type { HeaderFlagKey } from "./headerKeys";
 
 import ReTopMenus from "@repo/theme/koi/layouts/components/Header/components/ReTopMenus.vue";
-import ReSearchMenu from "@repo/theme/koi/layouts/components/Header/components/ReSearchMenu.vue";
+import CommandPaletteTrigger from "./CommandPaletteTrigger.vue";
 import Refresh from "@repo/theme/koi/layouts/components/Header/components/Refresh.vue";
 import ReStationMessage from "@repo/ui/re-station-message";
 import ReDark from "@repo/theme/koi/layouts/components/Header/components/ReDark.vue";
@@ -83,7 +83,7 @@ export interface HeaderItemDef {
   enabled?: (ctx: HeaderItemContext) => boolean;
   /**
    * 是否用 v-show 隐藏（保留组件实例）而不是 v-if 卸载。
-   * ReSearchMenu 历史上用 v-show，卸载重建会丢搜索态，这里保持原行为。
+   * 只用于需要保留局部状态的顶栏条目；命令面板已移至布局常驻层。
    */
   keepMounted?: boolean;
   /** 组件是否接受 `options` 这个 prop（不接受就不传，避免落到根元素的 HTML 属性上） */
@@ -99,7 +99,7 @@ export interface HeaderItemDef {
 export const HEADER_ITEMS: readonly HeaderItemDef[] = [
   // 顶部菜单（菜单管理里「菜单位置=顶部」的菜单），历史上恒显示、无布尔开关
   { key: "topMenus", component: ReTopMenus, collapsible: false },
-  { key: "searchMenu", component: ReSearchMenu, flag: "searchMenu", keepMounted: true },
+  { key: "searchMenu", component: CommandPaletteTrigger, flag: "searchMenu" },
   { key: "refresh", component: Refresh, flag: "refresh" },
   // 站内消息：展示位置由 app.yaml messages.position 决定，right-bottom 时改由布局层浮窗挂载
   {

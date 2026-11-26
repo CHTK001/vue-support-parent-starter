@@ -199,6 +199,10 @@ export function uiExplicitAliases(): Array<{ find: string; replacement: string }
   const compDir = path.resolve(WORKSPACE_ROOT, "packages/ui/src/components");
   if (!fs.existsSync(compDir)) return [];
   const alias: Array<{ find: string; replacement: string }> = [];
+  // 图表只有 ReChart 一个目录；ReCharts 历史名称映射到同目录的轻量入口。
+  const chartAlias = path.join(compDir, "ReChart", "charts.ts");
+  alias.push({ find: "@repo/ui/re-charts", replacement: chartAlias });
+  alias.push({ find: "@repo/ui/ReCharts", replacement: chartAlias });
   const entries = fs.readdirSync(compDir, { withFileTypes: true });
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;

@@ -699,13 +699,14 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     characterId?: string | null,
     mcpServerIds?: string,
     mode?: string | null,
+    onAccepted?: () => Promise<void> | void,
   ): Promise<void> {
     // 平台访问密钥门禁：web:/onnx: 模型开聊前先经后端 /v2/platform-keys/verify 校验
     // （安全校验在后端，前端只把用户输入的密钥送后端比对）。用户取消输入或校验
     // 未通过时直接返回：此时尚未置流式状态、尚未插入乐观用户消息，界面零残留。
     if (model && platformOfModel(model)) {
       const allowed = await ensurePlatformKeyForModel(model);
-      if (!allowed) return;
+      if (!allowed) throw Object.assign(new Error('本次发送已取消'), { streamAccepted: false });
     }
     sessionStore.setSessionIsStreaming(streamingSessionId, true);
 
@@ -747,6 +748,7 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     let contentIndex = 0;
     // user_message 认领后本地用户消息的真实 id（web 推理落库回填时按它查找）
     let claimedUserId: string | null = null;
+    let streamAccepted = false;
     // 修复：添加标志位，确保一次流式会话只更新一次时间戳
     let hasUpdatedActiveTime = false;
     // 工具执行阶段计时：tool_call 到达时开始，tool_calls_response 到达时结算
@@ -789,6 +791,10 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
         : apiService.chat(chatParams);
 
       for await (const response of eventSource) {
+        if (!streamAccepted && (response.type === 'user_message' || response.type === 'create')) {
+          streamAccepted = true;
+          await onAccepted?.();
+        }
         // 修复：实时检测并保存 usage，不等待 finish 事件
         // 这样即使被取消或发生异常，已接收到的 usage 也不会丢失
         if (response.usage && message && contentIndex !== undefined) {
@@ -1109,11 +1115,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
         void importWebTurn(streamingSessionId, userMessage, message, contentIndex, chatParams.model, claimedUserId);
       }
     } catch (error) {
+      if (error instanceof Error) Object.assign(error, { streamAccepted });
       handleStreamCatchError(error as Error, message, contentIndex);
-      // 如果是会话忙碌错误，不抛出异常，由调用者处理通知
-      if ((error as Error).message.includes("SessionBusyError")) {
-        return;
-      }
       console.error("stream error:", error);
       throw error; // 重新抛出错误，由调用者处理
     } finally {
@@ -1183,6 +1186,7 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     mode?: string | null,
     /** 附件元数据（TurnItem 渲染形状）：随 userMessage 透传给 web 推理链路 */
     filesMeta?: any[],
+    onAccepted?: () => Promise<void> | void,
   ): Promise<void> {
     await processStreamLoop(streamingSessionId, null, null, {
       content,
@@ -1190,7 +1194,7 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
       filesMeta,
       replaceMessageId: replaceMessageId || undefined,
       knowledgeBaseIds,
-    }, null, think, search, model, skillNames, characterId, mcpServerIds, mode);
+    }, null, think, search, model, skillNames, characterId, mcpServerIds, mode, onAccepted);
   }
 
   /**

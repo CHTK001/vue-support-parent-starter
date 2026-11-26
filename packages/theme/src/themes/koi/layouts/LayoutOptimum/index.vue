@@ -43,7 +43,7 @@
                 <div
                   v-for="item in topLevelMenus"
                   :key="item.path"
-                  class="left-row line-clamp-1"
+                  class="left-row line-clamp-1 koi-nav-item"
                   :class="{
                     'is-active': activeTopPath === String(item.path)
                   }"

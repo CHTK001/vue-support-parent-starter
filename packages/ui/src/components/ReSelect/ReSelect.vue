@@ -586,7 +586,7 @@ defineExpose({
     :loading="loading || dataLoading"
     :size="elSelectSize"
     :filter-method="onInput"
-    :popper-class="isRichLayout ? 're-select__popper--rich' : ''"
+    :popper-class="isRichLayout ? 're-select__popper re-select__popper--rich' : 're-select__popper'"
     :teleported="true"
     class="re-select"
     :class="[`re-select--${layout}`, `re-select--${controlSize}`, { 're-select--compact': isCompact }]"
@@ -667,29 +667,29 @@ defineExpose({
    共享样式 shared/re-inputs.css 只在页面显式 import 时才加载，未引入的应用
    （如采集调度）拿不到，所以组件自身必须自成一套。 */
 .re-select :deep(.el-select__wrapper) {
-  background: color-mix(in srgb, var(--rm-bg) 92%, transparent);
+  background: var(--rm-bg);
   border: 1px solid var(--rm-border);
   border-radius: var(--rm-radius);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--rm-bg) 60%, transparent),
-    0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  box-shadow: none;
   transition:
     border-color var(--rm-transition),
     box-shadow var(--rm-transition-slow),
     background var(--rm-transition);
 }
-.re-select :deep(.el-select__wrapper:hover) {
-  border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--rm-bg) 60%, transparent),
-    0 2px 8px color-mix(in srgb, var(--rm-primary) 10%, transparent) !important;
+.re-select :deep(.el-select__wrapper:hover:not(.is-disabled)) {
+  border-color: var(--rm-border-hover);
 }
 .re-select :deep(.el-select__wrapper.is-focused) {
-  border-color: var(--rm-primary);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--rm-bg) 60%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--rm-primary) 12%, transparent),
-    0 4px 14px color-mix(in srgb, var(--rm-primary) 18%, transparent) !important;
+  border-color: var(--rm-border);
+  box-shadow: none;
+}
+:global(.el-form-item.is-error) .re-select :deep(.el-select__wrapper) {
+  border-color: var(--el-color-danger);
+}
+.re-select :deep(.el-select__wrapper.is-disabled) {
+  background: var(--rm-bg-disabled);
+  border-color: var(--rm-border-light);
+  box-shadow: none;
 }
 .re-select :deep(.el-select__placeholder) {
   color: var(--rm-text-disabled);
@@ -765,12 +765,14 @@ defineExpose({
   min-height: var(--rm-height-sm);
   padding: 2px 10px;
   font-size: var(--rm-font-sm);
+  border-radius: var(--rm-radius-sm);
 }
 /* mini 档：比 small 再压薄（element 原生无 mini，复用 small 的 :size + 这里压高度） */
 .re-select.re-select--mini :deep(.el-select__wrapper) {
   min-height: 24px;
   padding: 0 8px;
   font-size: 12px;
+  border-radius: var(--rm-radius-sm);
 }
 .re-select.re-select--mini :deep(.el-select__placeholder),
 .re-select.re-select--mini :deep(.el-select__selected-item) {
@@ -837,6 +839,18 @@ defineExpose({
 </style>
 
 <style>
+/* 下拉浮层 teleport 到 body，不能使用控件根下的 scoped 后代选择器。 */
+.el-popper.re-select__popper {
+  border-color: var(--rm-border-light);
+  border-radius: var(--rm-radius);
+  box-shadow: var(--rm-shadow-lg);
+}
+.re-select__popper .el-select-dropdown__item {
+  border-radius: var(--rm-radius-sm);
+  margin: 2px 6px;
+  padding: 0 10px;
+}
+.re-select__popper .el-select-dropdown__item.is-hovering:not(.is-disabled) { background: var(--rm-bg-hover); }
 /* popper 内的 option 默认样式重置 */
 .re-select__popper--rich .el-select-dropdown__item {
   padding: 0 !important;

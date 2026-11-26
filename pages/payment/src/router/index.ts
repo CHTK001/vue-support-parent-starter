@@ -1,7 +1,7 @@
 /**
  * 支付管理控制台路由树（router 模式，hash 路由由框架默认提供）。
  *
- * <p>8 条管理路由，菜单由 createContextApp 的 buildMenuFromRoutes 从本表
+ * <p>13 条管理路由，菜单由 createContextApp 的 buildMenuFromRoutes 从本表
  * 自动推导（meta.title/icon/showLink/rank）。兜底路由把未知 hash 重定向回
  * /orders，避免直达陌生地址白屏。</p>
  */
@@ -14,6 +14,11 @@ import WalletsView from "../views/WalletsView.vue";
 import MerchantChannelsView from "../views/MerchantChannelsView.vue";
 import GlobalConfigView from "../views/GlobalConfigView.vue";
 import ReconciliationView from "../views/ReconciliationView.vue";
+import CouponsView from "../views/CouponsView.vue";
+import ProfitSharingView from "../views/ProfitSharingView.vue";
+import PayScoreOrdersView from "../views/PayScoreOrdersView.vue";
+import OrderPartitionConfigView from "../views/OrderPartitionConfigView.vue";
+import OpsDashboardView from "../views/OpsDashboardView.vue";
 
 export const paymentRoutes: RouteConfigsTable[] = [
   {
@@ -63,6 +68,36 @@ export const paymentRoutes: RouteConfigsTable[] = [
     name: "PaymentReconciliation",
     component: ReconciliationView,
     meta: { title: "渠道对账", icon: "DocumentChecked", showLink: true, rank: 8 },
+  },
+  {
+    path: "/coupons",
+    name: "PaymentCoupons",
+    component: CouponsView,
+    meta: { title: "优惠券", icon: "Discount", showLink: true, rank: 9 },
+  },
+  {
+    path: "/profit-sharing",
+    name: "PaymentProfitSharing",
+    component: ProfitSharingView,
+    meta: { title: "分账管理", icon: "Share", showLink: true, rank: 10 },
+  },
+  {
+    path: "/payscore-orders",
+    name: "PaymentPayScoreOrders",
+    component: PayScoreOrdersView,
+    meta: { title: "支付分订单", icon: "Stopwatch", showLink: true, rank: 11 },
+  },
+  {
+    path: "/order-partitions",
+    name: "PaymentOrderPartitions",
+    component: OrderPartitionConfigView,
+    meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 12 },
+  },
+  {
+    path: "/ops-dashboard",
+    name: "PaymentOpsDashboard",
+    component: OpsDashboardView,
+    meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
   },
   {
     path: "/:pathMatch(.*)*",

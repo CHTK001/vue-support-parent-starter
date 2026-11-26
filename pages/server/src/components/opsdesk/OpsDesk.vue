@@ -408,10 +408,7 @@ const detailMeta = computed(() => picked.value?.meta ?? []);
   <div class="op-page">
     <!-- 页头：标题 + 说明 + 档位切换 + 页面自己的操作 -->
     <div class="op-head">
-      <div class="op-head__titles">
-        <h2 class="op-head__title">{{ title }}</h2>
-        <p v-if="desc" class="op-head__desc">{{ desc }}</p>
-      </div>
+      <span class="op-workspace-label"><ReIcon name="Operation" :size="16" />{{ title }}</span>
       <div v-if="modes.length > 1" class="op-modes" role="group" aria-label="布局档位">
         <button
           v-for="m in modes"
@@ -477,7 +474,7 @@ const detailMeta = computed(() => picked.value?.meta ?? []);
     <div v-if="error" class="op-error">{{ error }}</div>
 
     <!-- 主体：按档位渲染 -->
-    <div class="op-body">
+    <div class="op-body" :aria-label="title">
       <div v-if="loading && !items.length" class="op-loading">正在读取…</div>
 
       <template v-else-if="!items.length">
@@ -700,6 +697,8 @@ const detailMeta = computed(() => picked.value?.meta ?? []);
 
 <style scoped lang="scss">
 @use "./_ops-kit.scss";
+.op-workspace-label { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); font-weight: 500; }
+.op-page { overflow: hidden; }.op-page .op-body { min-height: 0; overflow: hidden; gap: var(--space-4); }.op-page .op-pane, .op-page .op-detail, .op-page .op-facets { min-height: 0; overflow: auto; border-radius: var(--radius-lg); }.op-page .op-pane__body { overflow: auto; min-height: 0; }.op-page .op-detail { width: clamp(290px, 34%, 440px); flex: none; padding: var(--space-5); }.op-page .op-detail__title { font-size: var(--font-size-title); line-height: 1.6; }.op-page .op-row { min-height: 65px; padding: var(--space-3); }.op-page .op-row.is-active { background: var(--brand-50); box-shadow: inset 3px 0 var(--brand-500); }.op-page .op-code { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-elevated); padding: var(--space-3); font-family: var(--font-family-mono); font-size: var(--font-size-caption); line-height: 1.9; }.op-page .op-head { flex-wrap: wrap; }
 
 /* 控制栏里的输入框由页面通过 #filters 插槽塞进来，它们带的是页面的作用域，
    所以这里用 :slotted 兜住样式 —— 否则四个页面各抄一份 20 行的输入框样式。 */

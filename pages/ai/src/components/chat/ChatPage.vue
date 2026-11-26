@@ -115,13 +115,15 @@
                   <!-- 会话面板：主会话和子 Agent 共用同一个 ChatPanel，通过 session 切换 -->
                   <!-- 全屏模式下 ChatPanel 通过 Teleport 搬至浮动容器 -->
                   <Teleport :disabled="teleportDisabled" to="#floating-chat">
-                    <ChatPanel v-if="chatPanelReady" ref="chatPanelRef" :session="panelSession" :readonly="activeTabId !== 'main'"
+                    <ChatPanel v-if="chatPanelReady" v-show="activeTabId === 'main'" ref="chatPanelRef" :session="panelSession" :readonly="false"
                       :hide-header="activeTabId !== 'main'" :agent-tabs="agentTabs" :active-tab-id="activeTabId"
                       @switch-agent="switchTab"
                       @save-settings="handleSaveSessionSettings"
                       @open-session="handleOpenSession"
                       @open-context="openContextPanel"
                       @select-character="handleSelectCharacter" />
+                    <SubAgentRunPanel v-if="chatPanelReady && activeTabId !== 'main'" :run="activeSubAgentRun" :tabs="agentTabs"
+                      :active-id="activeTabId" @switch="switchTab" />
                   </Teleport>
 
                   <!-- 右侧大纲导航。
@@ -209,6 +211,7 @@ interface AgentTab {
 
 // 引入组件
 import PageHeader from "@/components/PageHeader.vue";
+import SubAgentRunPanel, { type SubAgentRun } from './SubAgentRunPanel.vue';
 import LTooltip from "@/components/ui/LTooltip.vue";
 import DropdownMenu from "@/components/ui/DropdownMenu.vue";
 import DropdownMenuItem from "@/components/ui/DropdownMenuItem.vue";
@@ -311,7 +314,7 @@ async function renameSession(): Promise<void> {
   const session = mainSession.value;
   if (!session) return;
   try {
-    const next = await editText('重命名会话', String(session.title || ''));
+    const next = await editText({ title: '重命名会话', defaultValue: String(session.title || '') });
     const title = String(next || '').trim();
     if (!title || title === session.title) return;
     await apiService.updateSession(session.id, { title });
@@ -447,20 +450,15 @@ const agentTabs = ref<AgentTab[]>([
 const activeTabId = ref('main');
 
 // 子会话列表（从主会话同步，支持动态增删）
-const subSessions = ref<Session[]>([]);
+const subSessions = ref<SubAgentRun[]>([]);
+const activeSubAgentRun = computed(() => subSessions.value.find(run => run.id === activeTabId.value) ?? null);
 
 /**
  * 面板当前展示的会话对象
  * - main Tab：使用 mainSession（主会话）
  * - 子 Agent Tab：从 subSessions 中查找对应的子会话
  */
-const panelSession = computed(() => {
-  if (activeTabId.value === 'main') {
-    return mainSession.value;
-  }
-  // 从子会话列表中查找
-  return subSessions.value.find((s) => s.id === activeTabId.value) || null;
-});
+const panelSession = computed(() => mainSession.value);
 
 /**
  * 会话是否已就绪（可挂载 ChatPanel / ChatInput）。
@@ -482,14 +480,14 @@ function handleSubAgentCreate(event: any) {
   const subSessionId = payload.subSessionId;
   const name = payload.name || t('chat.panel.subTask');
   const session = payload.session;
-  if (!subSessionId) return;
+  if (!subSessionId || String(payload.parentSessionId ?? session?.sessionId ?? '') !== mainSession.value?.id) return;
 
   const exists = agentTabs.value.find(t => t.id === subSessionId);
   if (!exists) {
     agentTabs.value.push({
       id: subSessionId,
       name,
-      status: 'completed',
+      status: payload.status === 'RUNNING' ? 'running' : payload.status === 'FAILED' ? 'error' : 'completed',
       loaded: false,
       avatarUrl: session?.avatarUrl || session?.character?.avatarUrl || undefined,
     });
@@ -498,7 +496,8 @@ function handleSubAgentCreate(event: any) {
   // 同步加入 subSessions，确保 stream_started 能识别该子 Agent
   const subExists = subSessions.value.find(s => s.id === subSessionId);
   if (!subExists && session) {
-    subSessions.value.push(session);
+    subSessions.value.push({ ...session, sessionId: payload.parentSessionId, input: payload.input,
+      output: payload.output, error: payload.error });
   }
 }
 
@@ -510,22 +509,28 @@ function handleSubAgentClosed(event: any) {
   const subSessionId = payload.subSessionId;
   if (!subSessionId) return;
 
-  // 从 agentTabs 中移除对应的子 Agent
-  const index = agentTabs.value.findIndex(t => t.id === subSessionId);
-  if (index > -1) {
-    agentTabs.value.splice(index, 1);
-  }
+  const run = subSessions.value.find(item => item.id === subSessionId);
+  if (!run) return;
+  Object.assign(run, payload);
+  const tab = agentTabs.value.find(item => item.id === subSessionId);
+  if (tab) { tab.status = payload.status === 'FAILED' ? 'error' : 'completed'; tab.error = payload.error; }
+  // 旧版事件只带状态时补查真实结果，完成记录保留在页签中。
+  const parentId = mainSession.value?.id;
+  if (!parentId) return;
+  void sessionAgentApi.listSubSessions(parentId).then((response: any) => {
+    const items = response?.data?.data?.items ?? response?.data?.items ?? response?.items ?? [];
+    const latest = items.find((item: SubAgentRun) => item.id === subSessionId);
+    if (mainSession.value?.id === parentId && latest && subSessions.value.includes(run)) Object.assign(run, latest);
+  }).catch((error: unknown) => console.warn('刷新子 Agent 结果失败:', error));
+}
 
-  // 如果当前激活的是被关闭的子 Agent，切回主线程
-  if (activeTabId.value === subSessionId) {
-    activeTabId.value = 'main';
-  }
-
-  // 从 subSessions 中移除
-  const subIndex = subSessions.value.findIndex(s => s.id === subSessionId);
-  if (subIndex > -1) {
-    subSessions.value.splice(subIndex, 1);
-  }
+function handleSubAgentStatus(event: any) {
+  const payload = event.payload || {};
+  const run = subSessions.value.find(item => item.id === payload.subSessionId);
+  if (!run) return;
+  Object.assign(run, payload);
+  const tab = agentTabs.value.find(item => item.id === payload.subSessionId);
+  if (tab) tab.status = payload.status === 'RUNNING' ? 'running' : payload.status === 'FAILED' ? 'error' : 'completed';
 }
 
 /**
@@ -861,6 +866,7 @@ let unsubscribeStreamStarted: (() => void) | null = null;
 let unsubscribeStreamFinished: (() => void) | null = null;
 let unsubscribeSubAgentCreate: (() => void) | null = null;
 let unsubscribeSubAgentClosed: (() => void) | null = null;
+let unsubscribeSubAgentStatus: (() => void) | null = null;
 
 
 // 业务逻辑函数
@@ -868,10 +874,14 @@ let unsubscribeSubAgentClosed: (() => void) | null = null;
 /**
  * 根据会话 ID 从 API 获取会话详情
  */
+let sessionLoadRevision = 0;
 const fetchSession = async (sessionId: string) => {
+  const revision = ++sessionLoadRevision;
   try {
     const session = await apiService.fetchSession(sessionId);
+    if (revision !== sessionLoadRevision) return;
     mainSession.value = session;
+    activeTabId.value = 'main';
     restoreStatusPanel(session);
     // 切会话时回到对话视图：轨迹页签不做记忆，避免切回旧会话直接看到一个空面板
     showTracePanel.value = false;
@@ -882,12 +892,13 @@ const fetchSession = async (sessionId: string) => {
     let subs: any[] = [];
     try {
       const subRes: any = await sessionAgentApi.listSubSessions(sessionId);
-      const subItems = subRes?.data?.items;
+      const subItems = subRes?.data?.data?.items ?? subRes?.data?.items ?? subRes?.items;
       if (Array.isArray(subItems)) subs = subItems;
     } catch (subError) {
       console.warn('加载子会话列表失败:', subError);
     }
-    subSessions.value = subs as Session[];
+    if (revision !== sessionLoadRevision) return;
+    subSessions.value = subs;
     {
       // 保留 main Tab，重建子 Agent Tabs（状态以 isStreaming 为准）
       const mainTab = agentTabs.value.find(t => t.id === 'main');
@@ -896,12 +907,13 @@ const fetchSession = async (sessionId: string) => {
         ...subSessions.value.map((sub) => ({
           id: sub.id,
           name: sub.title || t('chat.panel.subTask'),
-          status: (sub.isStreaming ? 'running' : 'completed') as 'running' | 'completed' | 'error',
+          status: (sub.status === 'RUNNING' ? 'running' : sub.status === 'FAILED' ? 'error' : 'completed') as 'running' | 'completed' | 'error',
           loaded: true,
         })),
       ];
     }
   } catch (error) {
+    if (revision !== sessionLoadRevision) return;
     console.error('获取会话详情失败:', error);
     toast.error(t('common.error.loadFailed'));
     goChatRoute(null);
@@ -915,6 +927,7 @@ const goChatRoute = async (sessionId: string | null) => {
   if (sessionId) {
     router.replace({ name: 'Chat', params: { sessionId: sessionId } });
   } else {
+    sessionLoadRevision++;
     router.replace({ name: 'Chat', params: { sessionId: 'new-session' } });
     mainSession.value = null;
   }
@@ -1210,6 +1223,7 @@ onMounted(async () => {
   // 注册子 Agent 生命周期事件监听（仅负责增删 Tab）
   unsubscribeSubAgentCreate = apiService.onSessionEvent('sub_agent_create', handleSubAgentCreate);
   unsubscribeSubAgentClosed = apiService.onSessionEvent('sub_agent_closed', handleSubAgentClosed);
+  unsubscribeSubAgentStatus = apiService.onSessionEvent('sub_agent_status', handleSubAgentStatus);
 });
 
 // 工作目录隐藏时重置预览模式和全屏状态
@@ -1222,6 +1236,7 @@ watch(() => layoutStore.workspaceVisible, (visible) => {
 
 // 组件卸载时取消监听
 onUnmounted(() => {
+  unsubscribeSubAgentStatus?.();
   if (unsubscribeStreamStarted) {
     unsubscribeStreamStarted();
     unsubscribeStreamStarted = null;

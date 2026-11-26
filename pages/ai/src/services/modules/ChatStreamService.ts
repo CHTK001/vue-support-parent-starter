@@ -45,6 +45,7 @@ export interface ChatStreamParams {
   skillNames?: string[];
   // 当前会话绑定的角色（助手）id，后端据此加载角色人设 systemPrompt
   characterId?: string | null;
+  mcpServerIds?: string;
   // 运行模式：build（默认，允许执行工具/动作）或 plan（只读规划，首轮不产生副作用）；仅管理员经 Agent 生效
   mode?: string | null;
   // 传输方式：auto（优先 WS，失败降级 SSE，默认）/ ws / sse
@@ -103,6 +104,7 @@ export class ChatStreamService {
       model,
       skillNames,
       characterId = null,
+      mcpServerIds,
       mode = null,
       thinkingEffort = null,
       transport = "auto",
@@ -139,6 +141,7 @@ export class ChatStreamService {
       model,
       skillNames,
       characterId,
+      mcpServerIds,
       mode,
       // 思考强度档位：'default'/空 = 不传（后端仅在非空且非 default 时写 parameters.thinking_effort）
       thinkingEffort: thinkingEffort && thinkingEffort !== "default" ? thinkingEffort : undefined,

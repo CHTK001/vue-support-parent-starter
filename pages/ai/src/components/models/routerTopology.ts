@@ -16,6 +16,14 @@ export interface RouterGraphMember {
   hits?: number
   success_hits?: number
 }
+/** 后端入站快照的展示契约；每个入口保留独立节点与连线。 */
+export interface RouterGraphInbound {
+  id: string
+  name: string
+  detail: string
+  active: boolean
+  color?: string
+}
 
 export function buildRouterTopology(options: {
   id: string
@@ -25,7 +33,7 @@ export function buildRouterTopology(options: {
   activeLabel?: string | null
   failed?: boolean
   activeText?: string
-  inbound?: Array<{ id: string; name: string; detail: string; active: boolean }>
+  inbound?: RouterGraphInbound[]
 }): ReChartTopologyData {
   const providers = new Map<string, TopologyNode>()
   for (const member of options.members) {
@@ -55,6 +63,7 @@ export function buildRouterTopology(options: {
   const inbound: TopologyNode[] = (options.inbound || []).map((item) => ({
     id: `inbound:${item.id}`, kind: 'client', label: item.name, detail: item.detail,
     status: item.active ? 'active' : 'idle',
+    color: item.color,
   }))
   const gateway: TopologyNode = {
     id: `gateway:${options.id}`, kind: 'gateway', label: options.name || '路由组',

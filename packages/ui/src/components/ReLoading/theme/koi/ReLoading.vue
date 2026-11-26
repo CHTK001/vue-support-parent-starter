@@ -2,15 +2,17 @@
 /**
  * ReLoading koi 主题 —— 全屏加载遮罩（KoiLoading 移植）
  *
- * 独立动画结构（gooey 流体小球），不依赖 element-plus loading。
+ * 轻量旋转指示和加载文案，不依赖 SVG 滤镜或图片资源。
  */
+import "../../../shared/modern-vars.css";
 defineOptions({ name: "ReLoading", inheritAttrs: true });
 
 const props = withDefaults(
   defineProps<{
     loading?: boolean;
+    text?: string;
   }>(),
-  { loading: false },
+  { loading: false, text: "加载中" },
 );
 </script>
 
@@ -20,21 +22,11 @@ const props = withDefaults(
         ，否则加载完成后内容不可见（主题逻辑只负责盖遮罩，不负责丢内容） -->
     <slot />
     <transition name="el-fade-in-linear">
-      <div v-if="props.loading" class="koi-loading-box">
+      <div v-if="props.loading" class="koi-loading-box" role="status" aria-live="polite">
         <div class="koi-loading">
-          <span :style="{ '--i': i }" v-for="i in 7" :key="i"></span>
+          <span class="koi-loading__spinner" aria-hidden="true"></span>
+          <span>{{ props.text }}</span>
         </div>
-        <svg>
-          <filter id="koi-gooey">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="10" />
-            <feColorMatrix
-              values="1 0 0 0 0 
-                      0 1 0 0 0
-                      0 0 1 0 0 
-                      0 0 0 20 -10"
-            />
-          </filter>
-        </svg>
       </div>
     </transition>
   </span>
@@ -51,53 +43,29 @@ const props = withDefaults(
   justify-content: center;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  will-change: clip-path;
-  animation-fill-mode: both;
-
-  svg {
-    width: 0;
-    height: 0;
-  }
+  background: var(--rm-overlay);
 
   .koi-loading {
-    position: relative;
-    width: 300px;
-    height: 300px;
-    filter: url("#koi-gooey");
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 16px;
+    padding: 28px 36px;
+    border-radius: var(--rm-radius-xl);
+    background: var(--rm-bg-overlay);
+    color: var(--rm-text-secondary);
+    font-size: var(--rm-font-sm);
+    box-shadow: var(--rm-shadow-lg);
   }
-
-  .koi-loading span {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    animation: koi-loading 3s ease-in-out infinite;
-    animation-delay: calc(0.2s * var(--i));
+  .koi-loading__spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid var(--rm-border-light);
+    border-top-color: var(--rm-primary);
+    border-radius: var(--rm-radius-full);
+    animation: koi-loading-spin .8s linear infinite;
   }
-
-  .koi-loading span::before {
-    position: absolute;
-    top: 0;
-    left: calc(50% - 28px);
-    width: 56px;
-    height: 56px;
-    content: "";
-    background: var(--el-color-primary, #409eff);
-    border-radius: 50%;
-  }
-
-  @keyframes koi-loading {
-    0% {
-      transform: rotate(0deg);
-    }
-    50%,
-    100% {
-      transform: rotate(360deg);
-    }
-  }
+  @keyframes koi-loading-spin { to { transform: rotate(360deg); } }
 }
+@media (prefers-reduced-motion: reduce) { .koi-loading-box .koi-loading__spinner { animation: none; } }
 </style>

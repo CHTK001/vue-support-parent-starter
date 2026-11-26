@@ -13,6 +13,8 @@
  * @since 4.0.0.42
  */
 import { computed, ref } from "vue";
+import HostRecordWorkspace from '../HostRecordWorkspace.vue';
+import type { HostRecord } from '../HostRecordWorkspace.types';
 import { leadTileOf, numOf, portOpen, stateTone } from "../../utils/hostProfileUi";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
@@ -189,7 +191,7 @@ const strip = computed<StripItem[]>(() => {
 });
 
 /** 视图模式：卡片 / 列表 */
-const viewMode = ref<"card" | "list">("list");
+const viewMode = ref<"card" | "list" | "detail">("detail");
 
 /* ==================== 列表视图排序 ==================== */
 
@@ -282,10 +284,14 @@ const listView = computed<PortView[]>(() => {
   });
   return items;
 });
+const records = computed<HostRecord[]>(() => listView.value.map((p, i) => ({ key: `${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}-${i}`, title: `${p.proto} / ${p.port}`, subtitle: `${p.process || '无归属进程'}${p.pid > 0 ? ` · PID ${p.pid}` : ''}`, icon: 'Connection', status: p.raw.state || '状态未采集', tone: p.exposed ? 'warn' : 'brand', raw: p.raw,
+  fields: [{ label: '协议', value: p.proto }, { label: '本地端口', value: p.port, mono: true }, { label: '本地地址', value: p.raw.local || p.localAddr, mono: true }, { label: '远程地址', value: p.remoteAddr || p.remoteText || '无远程连接', mono: true }, { label: '远程端口', value: p.remoteText ? p.remotePort : '无远程连接' }, { label: '进程', value: p.process }, { label: 'PID', value: p.pid > 0 ? p.pid : '无归属进程' }, { label: '监听范围', value: p.exposed ? '对外' : '仅本机' }], note: '结束操作针对占用端口的进程，会影响该进程提供的全部服务。',
+})));
 </script>
 
 <template>
   <ProfileSectionShell
+    :class="{ 'pfs--record': viewMode === 'detail' }"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="端口 / 地址 / 状态 / 进程名"
@@ -306,6 +312,7 @@ const listView = computed<PortView[]>(() => {
   >
     <template #tools>
       <div class="port-view-toggle">
+        <ReButton layout="square" icon="Tickets" tip="端口详情" :class="{ on: viewMode === 'detail' }" @click="viewMode = 'detail'" />
         <ReButton
           class="port-view-btn"
           layout="square"
@@ -329,7 +336,8 @@ const listView = computed<PortView[]>(() => {
       </div>
     </template>
 
-    <div v-if="viewMode === 'card'" class="port-groups">
+    <HostRecordWorkspace v-if="viewMode === 'detail'" :records="records" label="端口与连接"><template #list-tools><select class="port-sort" aria-label="端口排序" :value="sortKey || 'port'" @change="toggleSort(($event.target as HTMLSelectElement).value as SortKey)"><option value="port">端口</option><option value="protocol">协议</option><option value="process">进程</option><option value="pid">PID</option><option value="scope">监听范围</option></select></template><template #actions="{ row }"><button type="button" class="pf-btn is-bad" :disabled="numOf(row.pid) <= 0 || busyKey === `netproc-${row.pid}-${row.port}`" @click="emit('close', row)"><ReIcon name="SwitchButton" :size="14" />结束占用进程</button></template></HostRecordWorkspace>
+    <div v-else-if="viewMode === 'card'" class="port-groups">
       <section v-for="g in groups" :key="g.name" class="port-group">
         <header class="port-group-head">
           <span :class="['pf-pill', g.name.startsWith('TCP') ? 't-brand' : 't-warn']">{{ g.name }}</span>

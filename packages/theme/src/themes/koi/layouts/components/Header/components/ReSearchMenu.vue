@@ -1,16 +1,5 @@
 <template>
   <div class="search-menu-trigger">
-    <!-- 命令面板入口：icons-animated 动画放大镜（hover/focus 播放）。
-         去掉 koi-pulse-i——它是 hover 期间无限脉动，会与图标自带动画持续抢帧。 -->
-    <div
-      class="hover:bg-[--el-header-icon-hover-bg-color] koi-icon w-36px h-36px rounded-md flex flex-justify-center flex-items-center"
-      @click="isShowSearch = true"
-    >
-      <el-tooltip :content="$t('header.commandPalette.tip')">
-        <ReIcon name="anim:tabler:search" size="18" />
-      </el-tooltip>
-    </div>
-
     <ReDialog
       v-model="isShowSearch"
       class="search-menu-dialog"
@@ -141,8 +130,7 @@
  * 命令面板（原「搜索菜单」升级版）
  *
  * <p>三合一：**菜单跳转 + 动作执行 + 最近访问**，一个输入框搞定。
- * 之所以不新开一个顶栏组件，是因为搜索入口已经存在——再挂一个图标只会让
- * 顶栏变挤，而两者的交互形态本来就是一回事（输入 → 选中 → 执行）。</p>
+ * 面板由布局常驻挂载，顶栏仅提供共享入口；隐藏顶栏后 F2 仍可使用。</p>
  *
  * <p>结果统一成 {@link PaletteItem}：`kind=menu|recent` 走路由跳转，
  * `kind=action` 直接执行。空输入时给出「最近访问 + 动作」的默认面板，
@@ -177,6 +165,7 @@ import {
   PALETTE_SOURCE_TIMEOUT_MS,
 } from "./paletteRegistry";
 import type { PaletteSourceItem } from "./paletteRegistry";
+import { commandPaletteOpen } from "./commandPalette";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -368,7 +357,7 @@ function toPagePaletteItems(kw: string): PaletteItem[] {
 const activeId = ref("");
 const menuInputRef = ref<InputInstance | null>(null);
 const menuListRef = ref<HTMLElement | null>(null);
-const isShowSearch = ref(false);
+const isShowSearch = commandPaletteOpen;
 const keyword = ref("");
 const resultList = ref<PaletteItem[]>([]);
 
@@ -674,15 +663,17 @@ const invokeActive = () => {
 
 /** 全局快捷键 F2：开/关面板 */
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (event.key === "F2") {
+  if (event.key === "F2" && !event.defaultPrevented && !event.isComposing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
     event.preventDefault();
     isShowSearch.value = !isShowSearch.value;
   }
 }
 
-onMounted(() => document.addEventListener("keydown", onGlobalKeydown));
+// 冒泡至 window 后再处理，让文件列表等局部 F2（重命名）优先消费事件。
+onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
 onBeforeUnmount(() => {
-  document.removeEventListener("keydown", onGlobalKeydown);
+  window.removeEventListener("keydown", onGlobalKeydown);
+  isShowSearch.value = false;
   document.removeEventListener("keydown", keyboardOperation);
 });
 </script>

@@ -26,6 +26,7 @@ import { FullScreen, Crop } from "@element-plus/icons-vue";
 import ReDialogCloseFab from "./CloseFab.vue";
 import { useResponsiveDialog } from "./composables/useResponsiveDialog";
 import "../shared/modern-vars.css";
+import "../shared/overlay-shell.css";
 
 /** Modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
@@ -412,6 +413,7 @@ const showCloseFab = computed(() => props.headless);
       're-dialog--headless': headless,
       're-dialog--responsive': responsive,
       're-dialog--compact': compact,
+      're-dialog--busy': confirmLoading,
     }"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @open="emit('open')"
@@ -476,11 +478,12 @@ const showCloseFab = computed(() => props.headless);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: 20px;
+  padding-right: 36px;
 }
 .re-dialog__title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 16px;
+  color: var(--rm-text);
 }
 .re-dialog__header-actions {
   display: inline-flex;
@@ -499,24 +502,32 @@ const showCloseFab = computed(() => props.headless);
   不会污染其他弹窗）。koi 主题与 DragLab 的 .ddl-tall.el-dialog 都是这个做法。
 -->
 <style>
-/* ===== 间距：头尾压薄，把高度让给内容 ===== */
+/* ===== 间距：头、正文、底栏各负责一层留白 ===== */
 
 /**
- * 顶部 / 底部留白：Element Plus 原生给 .el-dialog 四周 16px 内边距；koi 主题又把
- * 顶部固定成 16px（--el-dialog-header-padding-top）。弹窗壳自己把上下各压到 4px：
- * 2 类 + !important，高于主题的 .el-dialog，能稳定生效。
+ * 壳层不再叠加 padding，由头、正文、底栏提供留白。
+ * 正文变量可在嵌入已有内边距的内容时显式覆盖为 0。
  */
 .el-dialog.re-dialog {
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
+  --el-dialog-body-padding: 8px 24px 24px;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  max-height: 94vh;
 }
+.el-dialog.re-dialog.is-fullscreen { max-height: 100vh; }
+.re-dialog .el-dialog__header,
+.re-dialog .el-dialog__footer { flex: none; }
 
 .re-dialog .el-dialog__header {
   cursor: default;
-  /* 上下不留白，标题栏高度只由标题行本身决定；左右交给 .el-dialog 自身的 16px 内边距 */
-  padding: 2px 0 6px !important;
+  /* 标题与正文共享水平对齐轴。 */
+  padding: 20px 24px 12px !important;
   margin-right: 0 !important;
+  border: 0;
+  background: transparent;
 }
+.re-dialog .el-dialog__body { padding: var(--el-dialog-body-padding); min-height: 0; }
 /* 可拖拽时 header 是原生手柄，给出 move 光标（原生 draggable 自身不设样式） */
 .re-dialog--draggable:not(.re-dialog--fullscreen) .el-dialog__header {
   cursor: move;
@@ -540,27 +551,32 @@ const showCloseFab = computed(() => props.headless);
 
 .el-dialog.re-dialog .el-dialog__headerbtn {
   top: 50%;
-  right: 0;
+  right: 20px;
   transform: translateY(-50%);
 }
 
 /**
- * body 的内边距交给主题变量（koi 主题统一置 0，由各弹窗内容自行控制），
- * 这里只补上「内容超高就地滚动」的上限：头尾压薄后内容区从 84vh 提到 88vh。
+ * 正文在窗口约束内滚动，避免长内容挤出底栏。
  */
 .re-dialog:not(.re-dialog--fullscreen) .el-dialog__body {
   max-height: calc(88vh - 88px);
   overflow-y: auto;
 }
 .re-dialog--fullscreen .el-dialog__body {
-  height: calc(100vh - 100px);
+  flex: 1 1 auto;
+  height: auto;
   overflow: auto;
 }
 
-/* footer：Element 原生 padding-top 16px，这里压到 6px / 4px；左右仍交给 .el-dialog 的 16px */
+/* footer 使用浅底分区，不增加叠加描边。 */
 .re-dialog .el-dialog__footer {
-  padding: 6px 0 4px;
+  padding: 16px 24px;
+  background: var(--rm-bg-subtle);
+  border: 0;
 }
+.el-dialog.re-dialog--compact { --el-dialog-body-padding: var(--rm-compact-body-padding); }
+.re-dialog--compact .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
+.re-dialog--compact .el-dialog__footer { padding: var(--rm-compact-footer-padding); }
 
 /* compact 模式下 footer 按钮进一步缩小（使用共享令牌） */
 .re-dialog--compact .el-dialog__footer .el-button {
@@ -590,7 +606,7 @@ const showCloseFab = computed(() => props.headless);
   left: 0;
   right: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 !important;
   display: block;
   height: 44px;
   overflow: hidden;

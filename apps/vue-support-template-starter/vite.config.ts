@@ -7,10 +7,12 @@
  * 端口 8795：避开既有 app（8848 / 15689 / 19092 / 19093 / 19096 / 8095 / 8096 / 8890 / 8790）。
  */
 import { createVite } from "../../turbo/vite/createVite.ts";
+import { componentDocsPlugin } from './docs.plugin';
 
 export default createVite({
   appName: "vue-support-template-starter",
   title: "UI 组件模板",
+  plugins: [componentDocsPlugin()],
   alias: {
     "@": "apps/vue-support-template-starter/src",
     // 可视化大屏（@pages/bigscreen，实目录 pages/screen）：七屏展厅 + 自定义大屏，

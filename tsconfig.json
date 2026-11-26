@@ -58,7 +58,7 @@
       "@repo/ui/re-card-textarea": ["packages/ui/src/components/ReCardTextarea/index.ts"],
       "@repo/ui/re-carousel": ["packages/ui/src/components/ReCarousel/index.ts"],
       "@repo/ui/re-chart": ["packages/ui/src/components/ReChart/index.ts"],
-      "@repo/ui/re-charts": ["packages/ui/src/components/ReCharts/index.ts"],
+      "@repo/ui/re-charts": ["packages/ui/src/components/ReChart/charts.ts"],
       "@repo/ui/re-chat": ["packages/ui/src/components/ReChat/index.ts"],
       "@repo/ui/re-cline-character": ["packages/ui/src/components/ReClineCharacter/index.ts"],
       "@repo/ui/re-code": ["packages/ui/src/components/ReCode/index.ts"],

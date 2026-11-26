@@ -12,6 +12,8 @@ import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell } from "./useKoiWindowShell";
 import KoiShellHeaderActions from "./KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "./KoiShellMinimizedDock.vue";
+import "../../../shared/modern-vars.css";
+import "../../../shared/overlay-shell.css";
 
 defineOptions({ name: "ReDrawer", inheritAttrs: false });
 
@@ -155,7 +157,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 <template>
   <ElDrawer
-    :class="['koi-drawer-shell', drawerClass]"
+    :class="['koi-drawer-shell', drawerClass, { 'is-window-fullscreen': windowFullscreen }]"
     v-model="visible"
     :title="title"
     :size="mergedDrawerSize"
@@ -201,7 +203,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
           <slot></slot>
         </slot>
       </div>
-      <div class="footer" v-if="!footerHidden">
+      <div class="footer" v-if="!footerHidden" :class="{ 're-overlay-footer--busy': loading }" :aria-busy="loading">
         <!--
           业务 #footer 插槽优先，未提供时才用内置「确定/取消」。
 
@@ -217,7 +219,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
           <el-button class="koi-btn-borderless" type="primary" :loading="confirmLoading" @click="koiConfirm">
             {{ confirmText || "确定" }}
           </el-button>
-          <el-button class="koi-btn-borderless" type="danger" @click="koiCancel">{{ cancelText || "取消" }}</el-button>
+          <el-button class="koi-btn-borderless" @click="koiCancel">{{ cancelText || "取消" }}</el-button>
         </template>
       </div>
     </div>
@@ -253,9 +255,9 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     width: 28px;
     height: 28px;
     flex-shrink: 0;
-    border: 1px solid var(--el-border-color);
-    border-radius: 8px;
-    background: var(--el-bg-color);
+    border: 0;
+    border-radius: var(--rm-radius-sm);
+    background: var(--rm-bg-subtle);
   }
 
   .koi-drawer-header-icon {
@@ -278,10 +280,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   flex-direction: column;
   width: 100%;
   height: 100%;
+  min-height: 0;
 
   .body {
     flex: 1;
-    padding-right: 8px;
+    min-height: 0;
+    padding: 8px 24px 24px;
     overflow-y: auto;
     color: var(--theme-color-text, var(--el-text-color-primary));
   }
@@ -289,7 +293,11 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   .footer {
     display: flex;
     align-items: center;
-    height: 50px;
+    flex: none;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 24px;
+    background: var(--rm-bg-subtle);
     margin-top: auto;
   }
 
@@ -317,9 +325,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 <style lang="scss">
 .el-drawer.koi-drawer-shell .el-drawer__header {
   margin-bottom: 0;
+  padding: 20px 24px 16px;
+  color: var(--rm-text);
 }
+.el-drawer.koi-drawer-shell .el-drawer__title { font-size: 16px; font-weight: 600; }
 
 .el-drawer.koi-drawer-shell .el-drawer__body {
-  padding-bottom: 8px;
+  padding: 0;
 }
 </style>

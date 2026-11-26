@@ -26,6 +26,10 @@
   --critter-ink: #242936;
   --critter-paper: #ffffff;
   --critter-cheek: #f4b7b0;
+  --critter-squirrel-fur: #b57645;
+  --critter-squirrel-light: #edc798;
+  --critter-squirrel-shadow: #794829;
+  --critter-squirrel-cream: #f5e7cd;
 
    /* 中性色（light） */
    --bg-page: #f6f7fb;
@@ -50,6 +54,20 @@
   --metric-db: #0ea5e9;
   /* 消息中间件（MQ）分组语义色；与 VNC 协议同值，沿用 --metric-* → --proto-* 别名先例 */
   --metric-message: var(--proto-vnc);
+  /* 使用率的展示分段；文字与连续进度条共用，明暗主题跟随语义令牌。 */
+  --metric-usage-normal: var(--sev-p3-text);
+  --metric-usage-elevated: var(--sev-p2-text);
+  --metric-usage-high: var(--status-error-text);
+  --metric-usage-unknown: var(--text-tertiary);
+  /* 进程状态：行前部着色与图例同源，保留约三分之一的辨识面积。 */
+  --process-running: var(--metric-cpu);
+  --process-sleeping: var(--metric-net);
+  --process-orphan: var(--status-success);
+  --process-idle: var(--sev-p2-text);
+  --process-zombie: var(--text-primary);
+  --process-ending: var(--status-error-text);
+  --process-row-tint: 18%;
+  --process-row-tint-hover: 26%;
 
   /* 状态语义色：图表曲线 / 状态胶囊用。
      之前只有 --status-online/offline/unknown/alarm 四个别名（见下方别名段），
@@ -127,6 +145,13 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  /* 天气插画与实况卡片，共享中性色和语义色，随 koi 明暗主题变化。 */
+  --weather-clear-surface: color-mix(in srgb, var(--proto-ssh) 12%, var(--bg-container));
+  --weather-cloud-surface: color-mix(in srgb, var(--text-tertiary) 13%, var(--bg-container));
+  --weather-rain-surface: color-mix(in srgb, var(--metric-net) 12%, var(--bg-container));
+  --weather-storm-surface: color-mix(in srgb, var(--proto-vnc) 16%, var(--bg-container));
+  --weather-cloud-ink: var(--proto-ssh);
+  --weather-sun: var(--status-warning);
   /* 浮层圆角：弹窗/抽屉/消息框统一 8px（框架级默认，可用变量覆盖） */
   --radius-dialog: var(--radius-md);
   --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.18);
@@ -147,11 +172,13 @@
   --font-size-title: 16px;
   --font-size-heading: 24px;
   --font-size-display: 36px;
+  --font-family-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   --control-height-sm: 28px;
   --control-height-md: 36px;
   --control-height-lg: 44px;
   --duration-fast: 150ms;
   --duration-normal: 250ms;
+  --duration-metric: 600ms;
 }
 
 /* 告警级别色（P0~P4） — 快捷类使用语义 token，与 --sev-p* 保持一致 */
@@ -226,6 +253,8 @@ html, body {
    此处只覆盖应用自定义的 --bg-* / --text-* / --border-* 等
    ============================================================ */
 html.dark {
+  --process-row-tint: 24%;
+  --process-row-tint-hover: 32%;
   --chart-context-prompt: #a78bfa;
   --chart-context-tool: #38bdf8;
   --chart-context-skill: #94a3b8;

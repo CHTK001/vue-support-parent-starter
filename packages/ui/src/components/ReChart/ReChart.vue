@@ -25,14 +25,18 @@
       </button>
     </div>
 
-    <!-- 内置视图 1：链路拓扑（连线流动 + 在用线路高亮 + 小鸟搬运） -->
+    <!-- 内置视图 1：链路拓扑（活动连线 + 松鼠往返搬运） -->
     <TopologyChart
       v-if="activeType === 'topology'"
       class="re-chart__body"
       :data="topologyData"
       :height="height"
       :theme="theme"
+      :motion="topologyMotion"
     >
+      <template v-for="name in topologySlots" :key="name" #[name]="scope">
+        <slot :name="`topology-${name}`" v-bind="scope" />
+      </template>
       <template v-if="$slots['topology-icon']" #node-icon="{ node }">
         <slot name="topology-icon" :node="node" />
       </template>
@@ -193,7 +197,7 @@
  * 上游给的不是这个形状时，**必须**同时传 {@link ViewPane.transform} 显式归一；
  * 既不一致又没有 transform 时，本组件不猜字段，直接告警 + 渲染空态。
  */
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, useSlots } from "vue";
 import ReAsync from "../ReAsync";
 import ReEcharts from "../ReEcharts";
 import TopologyChart from "./TopologyChart.vue";
@@ -225,9 +229,14 @@ import type {
   ReChartRaceData,
   ContextViewMode,
 } from "./types";
+const slots = useSlots();
+const topologySlots = computed(() => ['header', 'footer', 'empty', 'column-title', 'node', 'child', 'node-footer', 'edge', 'edge-label', 'courier', 'packet', 'legend'].filter(name => slots[`topology-${name}`]));
 
 /** 公共类型同时驱动运行时 props，避免入口文档与实现产生两套契约。 */
-const props = withDefaults(defineProps<ReChartProps>(), {
+const props = withDefaults(defineProps<ReChartProps & {
+  /** 显式声明运行时入口，按需加载时也能响应动画配置更新。 */
+  topologyMotion?: { enabled?: boolean; duration?: number };
+}>(), {
   type: "line" as ReChartType,
   engine: "echarts" as ReChartEngine,
   engineSelector: false,

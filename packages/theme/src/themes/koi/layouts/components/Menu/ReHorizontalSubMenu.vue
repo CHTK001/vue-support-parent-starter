@@ -3,6 +3,7 @@
   <template v-for="item in menuList" :key="item.path">
     <!-- 非叶子节点 -->
     <el-menu-item
+		class="koi-nav-item"
 		v-if="collapseSingleChild && item.children?.length === 1"
 		:index="item.children[0].path"
 		@click="handleMenuRouter(item.children[0])"
@@ -22,7 +23,7 @@
 		</template>
 	</el-menu-item>
 	<!-- 有下级且多于1个 -->
-	<el-sub-menu v-else-if="item.children?.length" :index="item.path">
+	<el-sub-menu v-else-if="item.children?.length" :index="item.path" class="koi-nav-branch">
       <template #title>
         <el-tooltip
           :content="getMenuLanguage(item.meta?.title)"
@@ -39,7 +40,7 @@
       <ReHorizontalSubMenu :menuList="item.children" />
     </el-sub-menu>
     <!-- 叶子节点[功能节点] -->
-    <el-menu-item v-else :index="item.path" @click="handleMenuRouter(item)">
+    <el-menu-item v-else :index="item.path" class="koi-nav-item" @click="handleMenuRouter(item)">
       <template #title>
         <el-tooltip
           :content="getMenuLanguage(item.meta?.title)"

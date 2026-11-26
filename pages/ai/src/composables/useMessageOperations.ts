@@ -72,6 +72,7 @@ export function useMessageOperations(
         if (!currentSessionId.value) {
             throw new Error(t('chat.message.noActiveSession'))
         }
+        const preparingSessionId = currentSessionId.value
 
         // 分离三类文件：已上传的、需上传的、Electron本地路径引用的
         const uploadedFiles = files.filter(file => file.id && typeof file.id === 'string' && file.id.length > 10)
@@ -81,7 +82,7 @@ export function useMessageOperations(
         // 串行上传未上传的文件，确保 createdAt 顺序与用户选择顺序一致
         const uploadResults = []
         for (const file of filesWithContent) {
-            const result = await apiService.uploadFile(currentSessionId.value, file.file)
+            const result = await apiService.uploadFile(preparingSessionId, file.file)
             uploadResults.push(result)
         }
 
@@ -122,8 +123,9 @@ export function useMessageOperations(
             finalContent = text + pathLines.join('')
         }
 
-        // 清空输入框
-        inputMessage.value = { content: "", files: [], knowledgeBaseIds: undefined, isWaiting: false };
+        if (currentSessionId.value !== preparingSessionId) {
+            throw new Error('会话已切换，本次发送已取消')
+        }
 
         return {
             content: finalContent,

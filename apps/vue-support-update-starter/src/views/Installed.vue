@@ -64,8 +64,8 @@
           </template>
           <template #col-status="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="dotCls(row)" />
-              {{ statusLabel(row) }}
+              <i class="up-dot" :class="downloads.active[insKey(row)] ? 'st-info' : dotCls(row)" />
+              {{ downloads.active[insKey(row)] ? downloadLabel(insKey(row)) : statusLabel(row) }}
             </span>
           </template>
           <template #col-ops="{ row }">
@@ -77,6 +77,15 @@
                 tip="检查更新"
                 :loading="rowChecking === nameOf(row)"
                 @click="doRowCheck(row)"
+              />
+              <ReButton
+                layout="square"
+                icon="Download"
+                type="success"
+                tip="下载对应版本并安装"
+                :disabled="!asApp(row).matchedType"
+                :loading="isDownloading(insKey(row))"
+                @click="doInstall(row)"
               />
             </div>
           </template>
@@ -100,7 +109,7 @@
  */
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessageBox } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import {
   getInstalled,
   getInstalledPage,
@@ -110,6 +119,7 @@ import {
   type InstalledApp,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
+import { downloads, downloadLabel, isDownloading, startDownloadJob } from "@/utils/downloads";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
@@ -206,7 +216,7 @@ const columns = computed<ReTableColumn[]>(() => [
     showOverflowTooltip: true,
     formatter: (row) => asApp(row).publisher || "-",
   },
-  { prop: "ops", label: "操作", width: 90, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 130, align: "right", fixed: "right" },
 ]);
 
 function asApp(row: unknown): InstalledApp {
@@ -425,6 +435,50 @@ async function doRowCheck(row: unknown) {
     msgCls.value = "err";
   } finally {
     rowChecking.value = "";
+  }
+}
+
+// ---------- 跨页下载 / 安装（下载对应版本后后台静默安装） ----------
+
+/** 行级状态键：同一 displayName 的不同识别类型互不干扰 */
+function insKey(row: unknown): string {
+  return "ins:" + nameOf(row);
+}
+
+/**
+ * 下载该软件对应的版本，下载完成后由后端在任务内静默安装。
+ *
+ * 后端只认注册表里的软件名（= matchedType），displayName 无法解析，
+ * 因此这里用 matchedType 作为下载目标，版本取行上的 latestVersion（为空 = 最新版）。
+ */
+async function doInstall(row: unknown) {
+  const app = row as InstalledApp;
+  const name = app.matchedType;
+  if (!name) {
+    ElMessage.error("该行未识别出软件类型，无法下载对应版本");
+    return;
+  }
+  const version = app.latestVersion || "";
+  const tail = version ? " " + version : " 最新版";
+  try {
+    await ElMessageBox.confirm(
+      "将把「" + app.displayName + "」" + tail + "下载到软件目录，下载完成后在后台静默安装。是否继续？",
+      "下载并安装",
+      { confirmButtonText: "下载并安装", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return; // 用户取消
+  }
+  try {
+    const job = await startDownloadJob(name, version || null, { install: true, key: insKey(row) });
+    if (!job) return; // 同名任务已在跑，按钮为 loading 态
+    insMsg.value = "已提交下载并安装任务 " + job.id + "，请到「任务」页查看进度";
+    msgCls.value = "ok";
+    void router.push("/jobs");
+  } catch (e) {
+    insMsg.value = "提交失败: " + errMsg(e);
+    msgCls.value = "err";
+    ElMessage.error(insMsg.value);
   }
 }
 

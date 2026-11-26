@@ -2,7 +2,7 @@
   <TransitionGroup name="queue" tag="div" class="queued-messages">
     <div v-for="item in queue" :key="item.id" class="queue-item"
       :class="{ 'is-sending': item.status === 'sending', 'dragging': draggingId === item.id }"
-      draggable="true"
+      :draggable="item.status === 'queued'"
       @dragstart="handleDragStart($event, item)"
       @dragend="handleDragEnd"
       @dragover.prevent="handleDragOver($event, item)"
@@ -17,7 +17,7 @@
       <!-- 消息内容 -->
       <!-- role/tabindex/键盘处理：queue-content 是带 @click 的 div，此前只挂了 :focus-visible
            焦点环但元素不可聚焦（环不生效）；补 tabindex 后键盘用户可聚焦、回车/空格编辑 -->
-      <div class="queue-content" role="button" tabindex="0" @click="editIfQueued(item)"
+      <div class="queue-content" :role="item.status === 'queued' ? 'button' : undefined" :tabindex="item.status === 'queued' ? 0 : undefined" @click="editIfQueued(item)"
         @keydown.enter.prevent="editIfQueued(item)" @keydown.space.prevent="editIfQueued(item)">
         <span class="queue-text">{{ item.content }}</span>
         <div class="queue-files" v-if="item.files?.length > 0">
@@ -28,22 +28,23 @@
       
       <!-- 状态 -->
       <div class="queue-status">
+        <span v-if="item.status === 'failed'" :title="item.error" class="queue-error">发送未确认</span>
         <el-icon v-if="item.status === 'sending'" class="is-loading" size="12">
           <Loading />
         </el-icon>
       </div>
       
       <!-- 操作按钮 -->
-      <div class="queue-actions" v-if="item.status === 'queued'">
+      <div class="queue-actions" v-if="item.status !== 'sending'">
         <!-- 提前发送 -->
         <button class="queue-action-btn" @click="emit('moveToFront', item.id)" title="提前发送">
           <el-icon size="14"><ArrowUp24Regular /></el-icon>
         </button>
         <!-- 手动发送 -->
         <button class="send-now-btn" @click="emit('sendNow', item)" title="立即发送">
-          发送
+          {{ item.status === 'failed' ? '核对后重试' : '发送' }}
         </button>
-        <button class="queue-action-btn" @click="emit('edit', item)" :title="t('chat.queue.edit')">
+        <button v-if="item.status === 'queued'" class="queue-action-btn" @click="emit('edit', item)" :title="t('chat.queue.edit')">
           <el-icon size="14"><Edit24Regular /></el-icon>
         </button>
         <button class="queue-action-btn" @click="emit('remove', item.id)" :title="t('chat.queue.withdraw')">
@@ -111,6 +112,7 @@ const handleDrop = (e: DragEvent, targetItem: QueuedMessage) => {
 </script>
 
 <style scoped>
+.queue-error { color: var(--status-error-text); font-size: 12px; }
 /* ============================================================================
    令牌口径（与本批 8 个聊天组件统一）：
    1. 颜色走 --el-*（refactor.css 已把 --el-* 映射到 --color-* 主题层，

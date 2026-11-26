@@ -146,12 +146,7 @@ button.up-stat-btn:hover {
   flex-direction: column;
 }
 
-/* 模板目录卡：内容不是 fill 表格，回到自然高度并恢复内边距 */
-.el-card.up-tpl-card {
-  --el-card-padding: 14px;
-  flex: none;
-}
-
+/* 表单卡：自然高度（页面级布局再决定拉伸） */
 .el-card.up-form-card {
   --el-card-padding: 14px;
 }
@@ -171,70 +166,9 @@ button.up-stat-btn:hover {
   flex-direction: column;
 }
 
-/* ---------- 提供商模板目录（按生态分组的可点 chips） ---------- */
-.up-tpl-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.up-tpl-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.up-tpl-group {
-  display: grid;
-  grid-template-columns: 120px 1fr;
-  gap: 10px;
-  align-items: start;
-}
-
-.up-tpl-group-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  padding-top: 7px;
-}
-
-.up-tpl-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.up-tpl-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 6px 12px;
-  background: var(--bg-fill);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font: inherit;
-  transition:
-    background-color 0.16s var(--ease-out),
-    border-color 0.16s var(--ease-out);
-}
-
-.up-tpl-chip:hover {
-  background: var(--brand-50);
-  border-color: var(--brand-400);
-}
-
-.up-tpl-chip-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.up-tpl-chip-desc {
-  font-size: 11px;
-  color: var(--text-secondary);
+/* 模板下拉：与工具栏按钮同高，宽度按内容自适应但不超过一屏窄屏 */
+.up-tpl-pick {
+  width: 240px;
 }
 
 /* ---------- 工具条 / 消息 / 计数 ---------- */
@@ -411,6 +345,12 @@ button.up-stat-btn:hover {
 /* 软件详情弹窗：包明细区块（同名多包时逐包列出版本/状态/文件/SHA-256） */
 .up-detail-packages {
   margin-top: 12px;
+}
+
+/* 版本与环境切换弹窗：顶部说明条 */
+.up-ver-note {
+  display: block;
+  margin-bottom: 10px;
 }
 
 .up-detail-subtitle {

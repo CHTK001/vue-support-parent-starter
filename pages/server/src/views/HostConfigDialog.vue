@@ -48,6 +48,12 @@ const emit = defineEmits<{
 }>();
 
 const saving = ref(false);
+let loadSequence = 0;
+const modeInfo = computed(() => props.mode === 'metric'
+  ? { icon: 'Odometer', label: '资源采集', description: '设置主机资源的采集通道与周期。资源图表和常驻指标使用这些采样。' }
+  : props.mode === 'online'
+    ? { icon: 'Connection', label: '在线探测', description: '通过主机端口的连通性判断在离线状态，检测由后台执行。' }
+    : { icon: 'Timer', label: '网络响应', description: '周期测量 TCP 连接耗时，在主机清单与底部指标展示最近结果。' });
 const form = ref({
   // 在离线
   serverHostOnlineEnabled: 1,
@@ -93,14 +99,15 @@ function fillFrom(source: Partial<Host>): void {
   lastDelayMs.value = source.serverHostDelayMs;
 }
 
-watch(() => [props.modelValue, props.mode] as const, async ([v]) => {
+watch(() => [props.modelValue, props.mode, props.host?.id] as const, async ([v]) => {
+  const request = ++loadSequence;
   if (!v || !props.host) return;
   // 行数据先填充；详情接口返回后覆盖为最新值
   fillFrom(props.host);
   lastDelayMs.value = props.host.serverHostDelayMs;
   try {
     const full = (await getHost(props.host.id)) as Partial<Host> | undefined;
-    if (full && props.modelValue) fillFrom(full);
+    if (full && props.modelValue && request === loadSequence) fillFrom(full);
   } catch { /* 保留行数据 */ }
 });
 
@@ -123,7 +130,8 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <ReDialog :model-value="props.modelValue" @update:model-value="emit('update:modelValue', $event)" :title="title" width="420px" :close-on-click-modal="false">
+  <ReDialog :model-value="props.modelValue" @update:model-value="emit('update:modelValue', $event)" :title="title" width="680px" :close-on-click-modal="false">
+    <div class="host-config-workspace"><aside class="host-config-context"><span><ReIcon :name="modeInfo.icon" :size="27" /></span><h3>{{ modeInfo.label }}</h3><p>{{ modeInfo.description }}</p><strong>{{ host?.serverHostName }}</strong></aside><div class="host-config-form">
     <ReForm v-if="props.mode === 'online'" :model="form" label-position="top">
       <ReFormItem label="在离线检测">
         <ReSwitch layout="square" v-model="form.serverHostOnlineEnabled" :active-value="1" :inactive-value="0" />
@@ -164,6 +172,7 @@ async function save(): Promise<void> {
       </ReFormItem>
       <p class="hint">后台按间隔 TCP 建连测 RTT，结果回写「最近延迟」列。</p>
     </ReForm>
+    </div></div>
 
     <template #footer>
       <ReButton @click="emit('update:modelValue', false)">取消</ReButton>
@@ -173,10 +182,12 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
+.host-config-workspace { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr); gap: var(--space-6); }.host-config-context { color: var(--text-secondary); border-right: 1px solid var(--border-default); padding-right: var(--space-5); }.host-config-context > span { display: grid; place-items: center; width: 52px; height: 56px; color: var(--brand-600); background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: var(--radius-lg); }.host-config-context h3 { font-size: var(--font-size-title); color: var(--text-primary); margin: var(--space-4) 0 var(--space-3); }.host-config-context p { font-size: var(--font-size-small); line-height: 1.9; color: var(--text-tertiary); }.host-config-context strong { display: block; margin-top: var(--space-5); font-size: var(--font-size-small); font-weight: 500; overflow-wrap: anywhere; }.host-config-form { min-width: 0; }
+@media(max-width: 600px) { .host-config-workspace { grid-template-columns: 1fr; gap: var(--space-4); }.host-config-context { border-right: 0; border-bottom: 1px solid var(--border-default); padding: 0 0 var(--space-3); }.host-config-context > span, .host-config-context strong { display: none; }.host-config-context h3 { margin-top: 0; } }
 .hint {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--text-tertiary, #9aa0b4);
+  color: var(--text-tertiary);
   line-height: 1.5;
 }
 .delay-view {
@@ -186,10 +197,10 @@ async function save(): Promise<void> {
   font-size: 13px;
 }
 .delay-view .bad {
-  color: var(--danger, #f56c6c);
+  color: var(--status-error-text);
 }
 .delay-view .dim {
-  color: var(--text-tertiary, #9aa0b4);
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 </style>

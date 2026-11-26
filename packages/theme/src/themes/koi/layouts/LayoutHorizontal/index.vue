@@ -20,6 +20,7 @@
               >
                 <template v-for="item in menuList" :key="item.path">
                   <el-sub-menu
+                    class="koi-nav-branch"
                     v-if="item.children?.length"
                     :index="item.path + 'el-sub-menu'"
                     :key="item.path"
@@ -36,6 +37,7 @@
                     <ReHorizontalSubMenu :menuList="item.children" />
                   </el-sub-menu>
                   <el-menu-item
+                    class="koi-nav-item"
                     v-else
                     :index="item.path"
                     :key="item.path + 'el-menu-item'"
@@ -104,27 +106,6 @@ const activeMenu = computed(
 
 <style lang="scss" scoped>
 .layout-horizontal-host {
-  --grad-glass-blur: 28px;
-  --grad-glass-saturate: 1.12;
-  --grad-panel-bg-light: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.05) 100%
-    ),
-    radial-gradient(
-      ellipse 560px 420px at 85% 18%,
-      color-mix(in srgb, var(--el-color-primary) 6.75%, transparent) 0%,
-      transparent 70%
-    ),
-    rgba(248, 248, 248, 0.22);
-  --grad-panel-bg-dark: linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.1) 100%),
-    radial-gradient(ellipse 560px 420px at 85% 18%, rgba(255, 255, 255, 0.26), transparent 70%),
-    rgba(3, 2, 12, 0.38);
-  --grad-panel-bg: var(--grad-panel-bg-light);
-  --grad-chrome-bg-dark: linear-gradient(180deg, rgba(0, 0, 0, 0.13) 0%, rgba(0, 0, 0, 0.052) 100%),
-    radial-gradient(ellipse 92% 72% at 100% 6%, rgba(255, 255, 255, 0.12), transparent 52%),
-    rgba(5, 6, 17, 0.52);
-
   display: flex;
   flex-direction: column;
   width: 100vw;
@@ -144,14 +125,13 @@ const activeMenu = computed(
     #f8f8f8;
 
   html.dark & {
-    --grad-panel-bg: var(--grad-panel-bg-dark);
     background: radial-gradient(ellipse 560px 420px at 85% 18%, rgba(255, 255, 255, 0.34), transparent 70%),
       radial-gradient(460px circle at 20% 80%, rgba(255, 255, 255, 0.3), transparent 65%), #03020c;
   }
 
   /*
    * 壁纸模式：本布局自带一块实色底（上面那组径向渐变 + #f8f8f8 / #03020c），
-   * 不透明就会把壁纸整块盖住。这里让出底层，顶栏卡片本身是半透明玻璃，不必再改。
+   * 不透明就会把壁纸整块盖住。这里让出底层，顶栏透明度由共享 --koi-surface-header 控制。
    * 必须写在 html.dark & 之后：两者选择器权重相同，靠顺序覆盖暗色那条。
    */
   html.koi-wallpaper-on & {
@@ -168,7 +148,7 @@ const activeMenu = computed(
 
 .layout-horizontal-topbar {
   flex-shrink: 0;
-  padding: 0 14px 6px;
+  width: 100%;
 }
 
 /** Logo + 菜单 + 工具栏：同一行 flex，工具栏不绝对定位 */
@@ -176,31 +156,12 @@ const activeMenu = computed(
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: calc(#{$aside-header-height} + 8px);
-  padding: 6px 10px 6px 12px;
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 36%, transparent);
-  border-top: none;
-  border-radius: 0 0 22px 22px;
-  background: var(--grad-panel-bg);
-  backdrop-filter: blur(var(--grad-glass-blur)) saturate(var(--grad-glass-saturate));
-  -webkit-backdrop-filter: blur(var(--grad-glass-blur)) saturate(var(--grad-glass-saturate));
-  box-shadow: 0 10px 28px rgb(15 23 42 / 5%);
-
-  html.dark & {
-    background: var(--grad-chrome-bg-dark);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 38%);
-    border-color: color-mix(in srgb, var(--el-border-color) 44%, transparent);
-  }
-
-  .layout-horizontal-host--header-inverted & {
-    --grad-panel-bg: var(--grad-panel-bg-dark);
-    --grad-glass-blur: 30px;
-    background: var(--koi-surface-header);
-    backdrop-filter: blur(30px) saturate(var(--grad-glass-saturate));
-    -webkit-backdrop-filter: blur(30px) saturate(var(--grad-glass-saturate));
-    box-shadow: 0 14px 36px rgb(0 0 0 / 38%);
-    border-color: var(--el-header-toolbar-border-color);
-  }
+  width: 100%;
+  height: $aside-header-height;
+  padding: 0 #{$layout-header-padding-x};
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--el-header-toolbar-border-color);
+  background: var(--koi-surface-header);
 }
 
 .layout-horizontal-host--header-inverted .layout-horizontal-toolbar-wrap {
@@ -303,8 +264,8 @@ const activeMenu = computed(
     }
   }
 
-  > .el-menu-item:hover,
-  > .el-sub-menu:hover > .el-sub-menu__title {
+  > .el-menu-item:not(.is-active):hover,
+  > .el-sub-menu:not(.is-active):hover > .el-sub-menu__title {
     color: var(--el-menu-hover-text-color);
     background: var(--el-menu-hover-bg-color) !important;
 
@@ -315,12 +276,10 @@ const activeMenu = computed(
 
   > .el-menu-item.is-active,
   > .el-sub-menu.is-active > .el-sub-menu__title {
-    color: var(--el-menu-active-text-color) !important;
-    background: var(--el-menu-active-bg-color) !important;
     font-weight: 600;
 
     .el-sub-menu__icon-arrow {
-      color: var(--el-menu-active-text-color);
+      color: currentColor;
     }
   }
 }

@@ -137,6 +137,26 @@ export async function loadChatContext<T = unknown>(
 }
 
 /**
+ * 原子修改加密上下文。用于多标签页领取等必须保证互斥的场景；存储不可用时抛错，
+ * 不能降级到各标签页独立内存，否则会失去互斥保证。
+ */
+export async function updateChatContext<T>(
+  ref: ChatContextRef,
+  updater: (current: T | null) => T | null,
+): Promise<T | null> {
+  if (memoryOnly) throw new Error('共享存储不可用，无法安全领取消息');
+  let updated: T | null = null;
+  await store.update<StoredContext>(recordId(ref), (record) => {
+    const current = record ? JSON.parse(decrypt(record.cipher, secretKey.AES_PWD_SECRET_KEY)) as T : null;
+    updated = updater(current);
+    if (updated === null) return null;
+    return { id: recordId(ref), owner: normalizeOwner(ref.owner), namespace: ref.namespace, key: ref.key,
+      cipher: encrypt(JSON.stringify(updated), secretKey.AES_PWD_SECRET_KEY), savedAt: Date.now() };
+  });
+  return updated;
+}
+
+/**
  * 删除一段聊天上下文（不存在时静默）。
  *
  * @param ref 记录定位（owner / namespace / key）

@@ -3,7 +3,7 @@
  *
  * 说明：
  *  - 高度对齐：默认输入控件 34px（--rm-height），小号 28px（--rm-height-sm）
- *  - 扁平化：浅灰描边 + 透明背景，悬浮描边加深，聚焦主色光晕（4px 柔和环）
+ *  - 扁平化：浅灰描边，聚焦保持静止态，不追加描边或光环
  *  - 柔和阴影：默认 0 1px 2px rgba(15,23,42,0.04)，悬浮 0 2px 8px primary 淡光
  *  - 仅当页面 import 本文件时生效（页面级统一，不影响未引入的项目）
  */
@@ -16,8 +16,7 @@
 :root {
   --rm-input-rest-border: var(--rm-border);
   --rm-input-rest-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--rm-bg) 60%, transparent),
-    0 1px 2px rgba(15, 23, 42, 0.04);
+    none;
 }
 
 /* ============ 输入盒（el-input / el-select / el-date-editor / el-cascader / el-input-number） ============ */
@@ -59,11 +58,9 @@
 .el-range-editor.is-active,
 .el-tree-select .el-select__wrapper.is-focused,
 .el-cascader.is-focus .el-input__wrapper {
-  border-color: var(--rm-primary) !important;
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--rm-bg) 60%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--rm-primary) 12%, transparent),
-    0 4px 14px color-mix(in srgb, var(--rm-primary) 18%, transparent) !important;
+  border-color: var(--rm-input-rest-border) !important;
+  box-shadow: var(--rm-input-rest-shadow) !important;
+  outline: none;
 }
 
 /* 输入内容 */
@@ -106,10 +103,17 @@
 }
 
 .el-textarea__inner:focus {
-  border-color: var(--rm-primary) !important;
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--rm-primary) 12%, transparent),
-    0 4px 14px color-mix(in srgb, var(--rm-primary) 18%, transparent) !important;
+  border-color: var(--rm-input-rest-border) !important;
+  box-shadow: var(--rm-input-rest-shadow) !important;
+  outline: none;
+}
+/* 校验错误保留红色反馈，焦点偏好只影响普通态。 */
+.el-form-item.is-error .el-input__wrapper,
+.el-form-item.is-error .el-select__wrapper,
+.el-form-item.is-error .el-textarea__inner,
+.el-form-item.is-error .el-range-editor {
+  border-color: var(--el-color-danger) !important;
+  box-shadow: none !important;
 }
 
 /* ============ 尺寸：small / large ============ */

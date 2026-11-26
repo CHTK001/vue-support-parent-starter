@@ -6,8 +6,8 @@
   读取与保存均为后端契约端点，成功后回显服务端返回的最新配置。</p>
 -->
 <script setup lang="ts">
-import { ElMessage } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   type PaymentGlobalConfigDTO,
   type PaymentGlobalConfigVO,
@@ -23,26 +23,61 @@ const configKey = ref<string | null>(null);
 const samplePayNotifyUrl = ref<string | null>(null);
 const sampleRefundNotifyUrl = ref<string | null>(null);
 
-const form = reactive({
+const EMPTY_FORM = {
   paymentNotifyBaseUrl: "",
   paymentReturnUrl: "",
   paymentCallbackPathTemplate: "",
   paymentAutoRefreshSeconds: 5,
   couponDeductWithdrawable: false,
   remark: "",
-});
+};
+
+const form = reactive({ ...EMPTY_FORM });
+
+/** 后端当前值（脏检查与「撤销改动」都以它为基准） */
+const baseline = ref({ ...EMPTY_FORM });
+
+function snapshotToForm(source: {
+  paymentNotifyBaseUrl: string;
+  paymentReturnUrl: string;
+  paymentCallbackPathTemplate: string;
+  paymentAutoRefreshSeconds: number;
+  couponDeductWithdrawable: boolean;
+  remark: string;
+}): void {
+  form.paymentNotifyBaseUrl = source.paymentNotifyBaseUrl;
+  form.paymentReturnUrl = source.paymentReturnUrl;
+  form.paymentCallbackPathTemplate = source.paymentCallbackPathTemplate;
+  form.paymentAutoRefreshSeconds = source.paymentAutoRefreshSeconds;
+  form.couponDeductWithdrawable = source.couponDeductWithdrawable;
+  form.remark = source.remark;
+}
+
+const dirty = computed(
+  () =>
+    form.paymentNotifyBaseUrl !== baseline.value.paymentNotifyBaseUrl ||
+    form.paymentReturnUrl !== baseline.value.paymentReturnUrl ||
+    form.paymentCallbackPathTemplate !== baseline.value.paymentCallbackPathTemplate ||
+    form.paymentAutoRefreshSeconds !== baseline.value.paymentAutoRefreshSeconds ||
+    form.couponDeductWithdrawable !== baseline.value.couponDeductWithdrawable ||
+    form.remark !== baseline.value.remark,
+);
 
 async function load(): Promise<void> {
   loading.value = true;
   try {
     const cfg: PaymentGlobalConfigVO = await fetchGlobalConfig();
     configKey.value = cfg.configKey;
-    form.paymentNotifyBaseUrl = cfg.paymentNotifyBaseUrl ?? "";
-    form.paymentReturnUrl = cfg.paymentReturnUrl ?? "";
-    form.paymentCallbackPathTemplate = cfg.paymentCallbackPathTemplate ?? "";
-    form.paymentAutoRefreshSeconds = cfg.paymentAutoRefreshSeconds ?? 5;
-    form.couponDeductWithdrawable = cfg.couponDeductWithdrawable ?? false;
-    form.remark = cfg.remark ?? "";
+    const next = {
+      paymentNotifyBaseUrl: cfg.paymentNotifyBaseUrl ?? "",
+      paymentReturnUrl: cfg.paymentReturnUrl ?? "",
+      paymentCallbackPathTemplate: cfg.paymentCallbackPathTemplate ?? "",
+      paymentAutoRefreshSeconds: cfg.paymentAutoRefreshSeconds ?? 5,
+      couponDeductWithdrawable: cfg.couponDeductWithdrawable ?? false,
+      remark: cfg.remark ?? "",
+    };
+    baseline.value = { ...next };
+    snapshotToForm(next);
     samplePayNotifyUrl.value = cfg.paymentSamplePayNotifyUrl;
     sampleRefundNotifyUrl.value = cfg.paymentSampleRefundNotifyUrl;
     updatedAt.value = cfg.updatedAt;
@@ -50,6 +85,42 @@ async function load(): Promise<void> {
     ElMessage.error(error instanceof Error ? error.message : "读取全局配置失败");
   } finally {
     loading.value = false;
+  }
+}
+
+/** 撤销未保存改动：回到后端当前值 */
+function revertToBackend(): void {
+  if (!dirty.value) {
+    ElMessage.info("当前表单与后端一致，无需撤销");
+    return;
+  }
+  snapshotToForm(baseline.value);
+  ElMessage.success("已撤销未保存的改动，表单回到后端当前值");
+}
+
+/** 重新读取（有未保存改动时二次确认，避免误丢输入） */
+async function reloadWithConfirm(): Promise<void> {
+  if (dirty.value) {
+    try {
+      await ElMessageBox.confirm(
+        "当前表单有未保存的改动，重新读取会丢弃这些改动，确认继续？",
+        "重新读取全局配置",
+        { type: "warning" },
+      );
+    } catch {
+      return; // 用户取消
+    }
+  }
+  await load();
+}
+
+async function copyText(text: string | null, label: string): Promise<void> {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success(`${label}已复制`);
+  } catch {
+    ElMessage.warning("浏览器不允许访问剪贴板，请手动选择复制");
   }
 }
 
@@ -133,15 +204,23 @@ onMounted(() => {
 
         <el-form-item v-if="samplePayNotifyUrl" label="支付回调示例地址">
           <span class="pay-no">{{ samplePayNotifyUrl }}</span>
+          <el-button link type="primary" @click="copyText(samplePayNotifyUrl, '支付回调示例地址')">
+            复制
+          </el-button>
         </el-form-item>
         <el-form-item v-if="sampleRefundNotifyUrl" label="退款回调示例地址">
           <span class="pay-no">{{ sampleRefundNotifyUrl }}</span>
+          <el-button link type="primary" @click="copyText(sampleRefundNotifyUrl, '退款回调示例地址')">
+            复制
+          </el-button>
         </el-form-item>
       </el-form>
 
       <div class="pay-toolbar" style="margin-top: 8px">
         <el-button type="primary" :loading="saving" @click="submit">保存配置</el-button>
-        <el-button :disabled="loading" @click="load">重新读取</el-button>
+        <el-button :disabled="loading || !dirty" @click="revertToBackend">撤销改动</el-button>
+        <el-button :disabled="loading" @click="reloadWithConfirm">重新读取</el-button>
+        <span v-if="dirty" class="pay-form-tip">有未保存的改动</span>
       </div>
     </div>
   </div>

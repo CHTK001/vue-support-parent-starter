@@ -1,16 +1,20 @@
 <template>
   <!-- Dock 三级及以上层级：横排纯方形卡片，展开的子级在父卡片上方再叠一行（每层缩一号）。
        卡片尺寸经 --dock-card-size 从父层内联样式继承，跨组件作用域也能生效 -->
-  <div class="dock-row" :style="{ zIndex: depth, '--dock-card-size': cardSize }">
+  <div class="dock-row" :class="{ 'has-labels': showLabels }" :style="{ zIndex: depth, '--dock-card-size': cardSize }">
     <div v-for="item in items" :key="item.path" class="dock-row-cell">
       <el-tooltip :content="titleOf(item)" placement="top" :show-after="300">
         <button
           type="button"
-          class="dock-card"
+          class="dock-card koi-nav-item"
           :class="cardClass(item)"
+          :aria-label="titleOf(item)"
+          :aria-current="isLeafActive(item) ? 'page' : undefined"
+          :aria-expanded="hasChildren(item) ? isExpanded(item) : undefined"
           @click="handleClick(item)"
         >
           <ReIcon :name="item.meta?.icon || menuDefaultIcon" :size="depth > 3 ? 15 : 18" />
+          <span v-if="showLabels" class="dock-card-label">{{ titleOf(item) }}</span>
           <i v-if="hasChildren(item)" class="dock-card-dot" />
         </button>
       </el-tooltip>
@@ -21,6 +25,7 @@
         :expanded-paths="expandedPaths"
         :active-menu="activeMenu"
         :menu-default-icon="menuDefaultIcon"
+        :show-labels="showLabels"
         @toggle="forwardToggle"
         @navigate="forwardNavigate"
       />
@@ -42,6 +47,8 @@ const props = defineProps<{
   activeMenu: string;
   /** 缺省菜单图标 */
   menuDefaultIcon: string;
+  /** 简约模式显示名称并把每层排成列表。 */
+  showLabels?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -184,5 +191,64 @@ const forwardNavigate = (item: any) => emit("navigate", item);
     color: #fff;
     transform: translateY(-3px);
   }
+}
+
+.dock-row.has-labels {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 184px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-lg);
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--shadow-lg);
+
+  .dock-card {
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .dock-card:hover {
+    background: var(--el-fill-color-light);
+  }
+
+  .dock-card-dot {
+    position: static;
+    margin-left: auto;
+    width: 5px;
+    height: 5px;
+    background: var(--el-color-primary);
+    box-shadow: none;
+  }
+}
+.dock-row.has-labels > .dock-row-cell > .dock-row {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin: 4px 0 4px 12px;
+  padding: 0 0 0 6px;
+  border: none;
+  border-left: 1px solid var(--el-border-color-light);
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.dock-card-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
 }
 </style>

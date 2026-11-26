@@ -12,6 +12,7 @@
     </el-menu-item-group>
     <!-- 单个子菜单且启用折叠：直接渲染子菜单项，用父级图标 -->
     <el-menu-item
+      class="koi-nav-item"
       v-else-if="collapseSingleChild && item.children?.length === 1"
       :index="item.children[0].path"
       :data-menu-path="item.children[0].path"
@@ -40,7 +41,7 @@
       </template>
     </el-menu-item>
     <!-- 有下级且多于1个 -->
-    <el-sub-menu v-else-if="item.children?.length" :index="item.path" :data-menu-path="item.path">
+    <el-sub-menu v-else-if="item.children?.length" :index="item.path" :data-menu-path="item.path" class="koi-nav-branch">
       <template #title>
         <el-tooltip :content="getMenuLanguage(item.meta?.title)" :show-after="1500" placement="right">
           <div class="menu-title-wrap">
@@ -57,6 +58,7 @@
     </el-sub-menu>
     <!-- 叶子节点[功能节点]；空分组（isGroup 且无可见子项）不渲染，避免悬空分组标题与不可点的分组路径项 -->
     <el-menu-item
+      class="koi-nav-item"
       v-else-if="!(item.meta?.isGroup && !groupChildren(item).length)"
       :index="item.path"
       :data-menu-path="item.path"
@@ -219,26 +221,6 @@ const handleMenuRouter = (value: any) => {
   &.is-active {
     color: var(--el-menu-active-text-color);
     background: var(--el-menu-active-bg-color);
-
-    /* 左侧强调色条：用 background 而非 border-left 画。
-       原写法 `border-left: 4px solid var(--el-menu-border-left-color)` 里那个变量
-       **在整个 koi 主题中从未定义**，整条 border-left 因变量无法解析而作废，
-       实测 width 恒为 0px —— 激活态一直没有任何左侧色条。这里改用确定有定义的
-       --el-color-primary，并用绝对定位独立控制粗细/高度/圆角，不再依赖边框。 */
-    &::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 50%;
-      width: 3px;
-      height: 18px;
-      transform: translateY(-50%);
-      z-index: auto;
-      pointer-events: none;
-      background-color: var(--el-color-primary);
-      border-radius: 0 3px 3px 0;
-      transition: opacity 0.2s ease-in-out;
-    }
 
     .menu-icon {
       color: var(--el-menu-active-text-color);

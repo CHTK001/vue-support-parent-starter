@@ -21,7 +21,7 @@
 .as--assets .tab-loader .profile .pill-bad { color: var(--status-error-text); background: var(--status-error-bg); border-color: var(--status-error-border); }
 .as--assets .tab-loader .profile .pill-warn { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
 .as--assets .tab-loader .profile .pf-strip { min-height: 76px; margin-bottom: var(--space-4); border-color: var(--border-default); border-radius: var(--radius-md); background: var(--border-subtle); }
-.as--assets .tab-loader .profile .pf-stat { height: 76px; padding: var(--space-3) var(--space-4); gap: var(--space-1); background: var(--bg-elevated); }
+.as--assets .tab-loader .profile .pf-stat { min-height: 84px; height: auto; padding: var(--space-3) var(--space-4); gap: var(--space-1); background: linear-gradient(115deg, var(--brand-50), var(--bg-container) 65%); }
 .as--assets .tab-loader .profile .pf-stat-v { color: var(--text-primary); font-size: var(--font-size-heading); font-weight: 600; }
 .as--assets .tab-loader .profile :is(.pf-stat-l, .pf-stat-s) { color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .as--assets .tab-loader .profile .pfs-bar { min-height: var(--control-height-lg); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
@@ -31,6 +31,19 @@
 .as--assets .tab-loader .profile :is(.pf-code, .pf-btn) { border-color: var(--border-default); border-radius: var(--radius-sm); }
 .as--assets .tab-loader .profile .pf-pill { border-radius: var(--radius-sm); }
 .as--assets .tab-loader .profile :is(.pf-empty, .pf-loading) { padding: var(--space-8) var(--space-4); color: var(--text-tertiary); }
+
+/* 进程列表与固定详情区：状态底色由业务组件按前三分之一绘制。 */
+.as--assets .tab-loader .profile .proc-metric { gap: var(--space-1); padding: var(--space-1); background: var(--bg-fill); border-radius: var(--radius-md); }
+.as--assets .tab-loader .profile .proc-metric-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); width: auto; min-height: var(--control-height-sm); padding-inline: var(--space-2); color: var(--text-secondary); border-radius: var(--radius-sm); font-size: var(--font-size-caption); }
+.as--assets .tab-loader .profile .proc-metric-btn.on { color: var(--brand-600); background: var(--bg-container); box-shadow: var(--shadow-sm); }
+.as--assets .tab-loader .profile .proc-head { min-height: var(--control-height-md); background: var(--bg-elevated); border-block: 1px solid var(--border-subtle); color: var(--text-tertiary); }
+.as--assets .tab-loader .profile .proc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: var(--space-2); }
+.as--assets .tab-loader .profile .proc-compare-hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.as--assets .tab-loader .profile :is(.proc-row, .proc-child) { color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.as--assets .tab-loader .profile .proc-row:is(.open, .picked) { outline: 1px solid var(--brand-300); outline-offset: -1px; }
+.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar { height: var(--space-2); background: var(--bg-fill); border-radius: var(--el-radius-full); }
+.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i { background: var(--brand-500); border-radius: inherit; transition: width var(--duration-metric) var(--ease-out), background-color var(--duration-metric) var(--ease-out); }
+.as--assets .tab-loader .profile .proc-row.t-dying { color: var(--status-error-text); background: var(--status-error-bg); }
 
 /* 主机遥测：沿用真实仪表与趋势，去除独立的光晕、扫描线和背景网格。 */
 .as--assets .tab-loader .hd.is-embedded { padding: var(--space-4); }
@@ -46,6 +59,10 @@
 .as--assets .tab-loader .hd.is-embedded .ring-fg.mem { stroke: var(--metric-mem); }
 .as--assets .tab-loader .hd.is-embedded .ring-fg.disk { stroke: var(--metric-disk); }
 .as--assets .tab-loader .hd.is-embedded .ring-fg.jvm { stroke: var(--metric-jvm); }
+.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.ring-fg) { stroke: var(--metric-usage-elevated); }
+.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.ring-fg) { stroke: var(--metric-usage-high); }
+.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.g-num, .g-unit) { color: var(--metric-usage-elevated); }
+.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.g-num, .g-unit) { color: var(--metric-usage-high); }
 .as--assets .tab-loader .hd.is-embedded .ring-bg { stroke: var(--bg-fill); }
 .as--assets .tab-loader .hd.is-embedded .tr-btn.on { background: var(--brand-50); color: var(--brand-600); border-radius: var(--radius-sm); box-shadow: none; }
 
@@ -88,6 +105,14 @@
   .as--assets .tab-loader .profile .pfs-tools { flex-wrap: wrap; }
   .as--assets .tab-loader .profile .pfs-search { width: 170px; }
 }
+@media (max-width: 600px) {
+  .as--assets .tab-loader .profile.is-embedded .profile-detail { overflow: auto; }
+  .as--assets .tab-loader .profile .pfs--process { flex: none; }
+  .as--assets .tab-loader .profile .pfs--process .pf-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .as--assets .tab-loader .profile .pfs--process .pfs-tools { width: 100%; margin-left: 0; }
+  .as--assets .tab-loader .profile .pfs--process .pfs-body { flex: none; overflow: visible; }
+}
 @media (prefers-reduced-motion: reduce) {
   .as--assets .tab-loader .pf-card { transition: none; }
+  .as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i { transition: none; }
 }

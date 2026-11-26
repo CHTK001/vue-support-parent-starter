@@ -8,7 +8,7 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   type WalletWithdrawApproval,
   approveWithdraw,
@@ -25,12 +25,37 @@ import {
   fmtTime,
 } from "./payCommon";
 
-const filters = reactive({ status: "" });
+const filters = reactive({ status: "", keyword: "" });
 const rows = ref<WalletWithdrawApproval[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+
+/**
+ * 关键词过滤：后端 /wallet/withdraw-approval/page 只接受 pageNum/pageSize/status，
+ * 因此单号、商户、用户、收款人只在「当前页」做前端过滤，界面已明确标注「本页」。
+ */
+const displayRows = computed<WalletWithdrawApproval[]>(() => {
+  const kw = filters.keyword.trim().toLowerCase();
+  if (!kw) return rows.value;
+  return rows.value.filter((row) => {
+    const haystack = [
+      row.withdrawNo ?? "",
+      String(row.merchantId),
+      String(row.userId),
+      row.accountName ?? "",
+      row.bankName ?? "",
+      row.bankAccount ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(kw);
+  });
+});
+
+const pendingPageCount = computed(() => rows.value.filter((row) => row.status === "PENDING").length);
+const approvedPageCount = computed(() => rows.value.filter((row) => row.status === "APPROVED").length);
 
 async function load(page = pageNum.value): Promise<void> {
   loading.value = true;
@@ -52,7 +77,17 @@ async function load(page = pageNum.value): Promise<void> {
 
 function resetFilters(): void {
   filters.status = "";
+  filters.keyword = "";
   void load(1);
+}
+
+// ---------- 详情 ----------
+const detailVisible = ref(false);
+const detail = ref<WalletWithdrawApproval | null>(null);
+
+function openDetail(row: WalletWithdrawApproval): void {
+  detail.value = row;
+  detailVisible.value = true;
 }
 
 function statusTag(status: string | null): TagType {
@@ -146,9 +181,21 @@ onMounted(() => {
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="关键词">
+          <el-input
+            v-model="filters.keyword"
+            placeholder="单号 / 商户ID / 用户ID / 收款人"
+            clearable
+            style="width: 240px"
+          />
+        </el-form-item>
         <div class="pay-filter-actions">
           <el-button type="primary" :loading="loading" @click="load(1)">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
+        </div>
+        <div class="pay-form-tip" style="width: 100%">
+          关键词在本页内过滤（后端分页仅支持审批状态筛选）；待审批 {{ pendingPageCount }} 条、已通过
+          {{ approvedPageCount }} 条（本页）。
         </div>
       </el-form>
     </div>
@@ -158,7 +205,7 @@ onMounted(() => {
         <span class="pay-toolbar-title">提现审核</span>
         <span class="pay-toolbar-tip">共 {{ total }} 条</span>
       </div>
-      <el-table v-loading="loading" :data="rows" class="pay-table" border stripe>
+      <el-table v-loading="loading" :data="displayRows" class="pay-table" border stripe>
         <el-table-column label="提现单号" min-width="190" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="pay-no">{{ row.withdrawNo ?? "-" }}</span>
@@ -197,8 +244,9 @@ onMounted(() => {
         <el-table-column label="申请时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
             <template v-if="row.status === 'PENDING'">
               <el-button link type="success" @click="onApprove(row)">通过</el-button>
               <el-button link type="danger" @click="openOperate('reject', row)">拒绝</el-button>
@@ -207,7 +255,7 @@ onMounted(() => {
               <el-button link type="primary" @click="openOperate('success', row)">到账确认</el-button>
               <el-button link type="danger" @click="openOperate('fail', row)">提现失败</el-button>
             </template>
-            <span v-else class="pay-form-tip">-</span>
+            <span v-else class="pay-form-tip">无可执行操作</span>
           </template>
         </el-table-column>
         <template #empty>
@@ -250,6 +298,33 @@ onMounted(() => {
       <template #footer>
         <el-button @click="opVisible = false">取消</el-button>
         <el-button type="primary" :loading="opSubmitting" @click="submitOperate">确认</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 提现单详情对话框 -->
+    <el-dialog v-model="detailVisible" title="提现申请详情" width="700px" destroy-on-close>
+      <el-descriptions v-if="detail" :column="2" border size="small">
+        <el-descriptions-item label="提现单号">{{ detail.withdrawNo ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="statusTag(detail.status)" size="small">{{ detail.status ?? "-" }}</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="商户ID">{{ detail.merchantId }}</el-descriptions-item>
+        <el-descriptions-item label="用户ID">{{ detail.userId }}</el-descriptions-item>
+        <el-descriptions-item label="提现金额">
+          <span class="pay-amount pay-amount--out">{{ fmtAmount(detail.amount) }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="收款人">{{ detail.accountName ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="开户银行">{{ detail.bankName ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="银行账号">{{ detail.bankAccount ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="审批人">{{ detail.operator ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="审批时间">{{ fmtTime(detail.approveTime) }}</el-descriptions-item>
+        <el-descriptions-item label="申请时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
+        <el-descriptions-item label="更新时间">{{ fmtTime(detail.updatedAt) }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
+      </el-descriptions>
+      <div v-else class="pay-empty">暂无详情</div>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>

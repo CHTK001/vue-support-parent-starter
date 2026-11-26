@@ -82,6 +82,7 @@ const strip = computed<StripItem[]>(() => {
 
 <template>
   <ProfileSectionShell
+    class="pfs--record"
     :strip="strip"
     :searchable="false"
     :loading="loading"
@@ -92,46 +93,12 @@ const strip = computed<StripItem[]>(() => {
     :total="view.length"
     @refresh="emit('refresh')"
   >
-    <!-- 网卡总览卡：一眼看清地址与链路状态 -->
-    <div class="pf-grid net-grid">
-      <div v-for="(n, idx) in view" :key="idx" :class="['pf-card net-card', { off: !n.up }]">
-        <div class="net-head">
-          <span class="net-icon"><NetAdapterGlyph :kind="n.kind" :size="26" /></span>
-          <b class="net-name pf-mono pf-ellipsis">{{ n.raw.name || "—" }}</b>
-          <span :class="['pf-pill', n.up ? 't-ok' : 't-mute']">{{ n.up ? "已连接" : "未连接" }}</span>
-        </div>
-
-        <div class="net-ip">
-          <template v-if="n.v4.length">
-            <div v-for="ip in n.v4" :key="ip" class="net-ip-line pf-mono">{{ ip }}</div>
-          </template>
-          <div v-else class="net-ip-line pf-dim">无 IPv4 地址</div>
-          <div v-for="ip in n.v6.slice(0, 2)" :key="ip" class="net-ip-v6 pf-mono pf-dim">{{ ip }}</div>
-        </div>
-
-        <div class="net-meta">
-          <span class="pf-ellipsis" :title="String(n.raw.mac ?? '')">MAC {{ n.raw.mac || "—" }}</span>
-          <span v-if="n.raw.mtu">MTU {{ n.raw.mtu }}</span>
-          <span v-if="n.raw.speed">{{ n.raw.speed }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- 配置区：保留原网卡的「状态 / 属性 / IPv4」能力 -->
-    <div class="net-config">
-      <div class="net-config-head">
-        <span class="net-config-title">网卡配置</span>
-        <span class="pf-dim net-config-hint">
-          {{ String(platform || '').toUpperCase().includes('WIN') ? '可查看状态、修改 IPv4' : '查看网卡明细' }}
-        </span>
-      </div>
       <HostNetworkAdapters
         :host-id="hostId"
         :rows="rows"
         :platform="platform"
         @applied="emit('applied')"
       />
-    </div>
   </ProfileSectionShell>
 </template>
 

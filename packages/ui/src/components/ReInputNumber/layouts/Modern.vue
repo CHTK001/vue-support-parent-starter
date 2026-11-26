@@ -230,7 +230,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 /* ===================== Focus ===================== */
 .rm-number--focused {
-  box-shadow: 0 0 0 1px var(--rm-primary) inset, 0 0 0 4px var(--rm-primary-light-9);
+  box-shadow: 0 0 0 1px var(--rm-num-border) inset;
 }
 
 /* ===================== States ===================== */

@@ -50,6 +50,7 @@ class ChatSocketManager {
       return this.connecting;
     }
 
+    this.socket?.close();
     const socket = this.build();
     this.socket = socket;
     const connection = new Promise<SocketTemplate>((resolve, reject) => {
@@ -90,7 +91,7 @@ class ChatSocketManager {
     }, () => {
       if (this.connecting === connection) this.connecting = null;
     });
-    return this.connecting;
+    return connection;
   }
 
   /** 身份切换或退出时关闭旧连接，并结束旧身份的请求路由。 */

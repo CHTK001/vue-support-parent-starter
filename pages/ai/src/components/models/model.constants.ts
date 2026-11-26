@@ -396,6 +396,9 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'openrouter', name: 'OpenRouter', description: '聚合 API，支持数百个模型', protocol: 'openai', defaultApiUrl: 'https://openrouter.ai/api/v1', keywords: ['router'] },
   { id: 'commandcode', name: 'commandcode', description: '聚合 API，支持数百个模型', protocol: 'openai', defaultApiUrl: 'https://api.commandcode.ai/provider/v1', keywords: ['router'] },
   { id: 'agnes', name: 'Agnes AI', description: '聚合 API，免费使用多种模型', protocol: 'openai', defaultApiUrl: 'https://apihub.agnes-ai.cn/v1', keywords: ['apihub'] },
+  // TokenRouter：OpenAI 兼容聚合网关（/v1/models 实测 160 个模型）。上游是 new-api
+  // 二次开发实例，模型名带 `<厂商>/<模型>` 前缀；额度不足时上游回 403 insufficient_user_quota。
+  { id: 'tokenrouter', name: 'TokenRouter', description: '聚合 API，OpenAI 兼容网关，一个 Key 调多家模型', protocol: 'openai', defaultApiUrl: 'https://api.tokenrouter.com/v1', keywords: ['token', 'router', '网关'] },
   // 免费渠道＝渠道管理的统一入口：模型取自渠道管理里所有已开启的模型，调用时按模型
   // 自动切换到对应渠道的上游地址与凭据。它没有自己的上游地址，模板不带 defaultApiUrl，
   // 表单也不再要求填写（地址/Key 都在渠道管理维护）。
@@ -720,6 +723,7 @@ const PROVIDER_CATEGORY_MAP: Readonly<Record<string, ProviderCategory>> = {
   openrouter: 'aggregator',
   commandcode: 'aggregator',
   agnes: 'aggregator',
+  tokenrouter: 'aggregator',
   'free-channel': 'aggregator',
   'router-group': 'aggregator',
   opencode: 'aggregator',

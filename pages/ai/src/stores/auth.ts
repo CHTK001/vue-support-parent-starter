@@ -67,7 +67,8 @@ function toUser(raw: Record<string, any>): User {
  */
 export const useAuthStore = defineStore('ai-auth', () => {
     // 状态：store 创建时立即从框架 storage 恢复，确保刷新后数据不丢失
-    const user: Ref<User | null> = ref((cachedUserInfo<MePayload>() as User | null) ?? null)
+    const cachedProfile = cachedUserInfo<Record<string, any>>()
+    const user: Ref<User | null> = ref(cachedProfile ? toUser(cachedProfile) : null)
     const token: Ref<string | null> = ref(currentToken() || null)
 
     // 免登录状态

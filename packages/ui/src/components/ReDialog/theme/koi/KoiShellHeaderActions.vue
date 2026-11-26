@@ -67,15 +67,15 @@ defineEmits<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   color: var(--el-text-color-regular);
   cursor: pointer;
   user-select: none;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
-  transition: all 0.2s ease;
+  border-radius: var(--rm-radius-sm);
+  background: transparent;
+  transition: background var(--rm-transition), color var(--rm-transition), transform var(--rm-transition);
 
   &:hover {
     color: var(--el-color-primary);
@@ -90,9 +90,11 @@ defineEmits<{
   &:active {
     transform: scale(0.96);
   }
+  &:focus-visible { outline: 2px solid var(--rm-primary); outline-offset: 2px; }
 
   :deep(.el-icon) {
     font-size: 13px;
   }
 }
+@media (prefers-reduced-motion: reduce) { .koi-toolbar-btn { transition: none; } }
 </style>

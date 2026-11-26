@@ -96,21 +96,6 @@
   word-break: break-all;
 }
 
-/* ---------- 状态点 ---------- */
-.pay-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pay-dot::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 /* ---------- 统计卡 ---------- */
 .pay-stat-grid {
   display: grid;
@@ -158,6 +143,16 @@
   margin-top: 4px;
 }
 
+/* 详情弹窗内容：不加内边距（弹窗 body 自带），只保证最小高度与加载遮罩可感知 */
+.pay-detail {
+  min-height: 80px;
+}
+
+/* 全局配置表单：表单自带项间距，这里只约束最大宽度避免字段拉满整屏 */
+.pay-form {
+  max-width: 860px;
+}
+
 /* ---------- 报文/日志等长文本 ---------- */
 .pay-payload {
   background: var(--bg-fill);
@@ -180,13 +175,6 @@
   font-size: 12px;
   color: var(--text-tertiary);
   line-height: 1.5;
-}
-
-/* ---------- 对账触发结果 ---------- */
-.pay-run-result {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 /* ---------- 空态 ---------- */

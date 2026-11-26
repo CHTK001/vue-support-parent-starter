@@ -14,17 +14,25 @@
         <span class="up-stat-value">{{ updCount }}</span>
         <span class="up-stat-label">可更新</span>
       </div>
+      <div class="up-stat">
+        <span class="up-stat-value">{{ multiCount }}</span>
+        <span class="up-stat-label">多版本软件</span>
+      </div>
+      <div class="up-stat is-err">
+        <span class="up-stat-value">{{ activeDownloadCount() }}</span>
+        <span class="up-stat-label">下载中</span>
+      </div>
       <div class="up-stat is-err">
         <span class="up-stat-value">{{ failCount }}</span>
         <span class="up-stat-label">检查 / 下载失败</span>
       </div>
     </div>
 
-    <!-- 工具栏：ReSearch（名称 / 状态）+ 页面级操作放 title-extra -->
+    <!-- 工具栏：ReSearch（名称）+ 页面级操作放 title-extra -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
-      title="清单过滤"
+      title="软件目录"
       @search="applySearch"
       @reset="applySearch"
     >
@@ -34,17 +42,11 @@
         <el-button :loading="initSubmitting" @click="doInit">init 目录规整</el-button>
       </template>
       <template #footer>
-        <span class="up-meta">
-          目录 <b>{{ status?.dir || '-' }}</b>
-          · 清单 <b>{{ status?.manifestFile || '-' }}</b>
-          · HTTP SPI <b>{{ status?.httpSpi || '-' }}</b>
-          · {{ filteredRows.length }} / {{ grouped.length }} 个软件
-        </span>
         <span class="up-msg" :class="msgCls">{{ swMsg }}</span>
       </template>
     </ReSearch>
 
-    <!-- 数据卡：高密度清单表，操作列 square 按钮常显（详情 / 下载最新） -->
+    <!-- 数据卡：只列需要更新的软件，操作列 square 按钮常显（详情 / 下载） -->
     <el-card shadow="never" class="up-data-card">
       <div class="up-table-wrap">
         <ReTable
@@ -53,7 +55,7 @@
           :loading="loading"
           :settings="{ border: false }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-          empty-text="清单为空：先 scan/check，或到「搜索」页直接按名下载。"
+          empty-text="软件目录里没有软件。先到「系统设置」确认软件目录，再到「任务」页提交联网检查。"
           :layout-table="{ fill: true }"
           table-id="update-software"
         >
@@ -72,8 +74,8 @@
           </template>
           <template #col-status="{ row }">
             <span class="up-st">
-              <i class="up-dot" :class="statusDot(asRow(row).status)" />
-              {{ statusText(asRow(row).status) }}
+              <i class="up-dot" :class="dlDot(asRow(row).name)" />
+              {{ dlText(asRow(row).name) }}
             </span>
             <div v-if="asRow(row).errors.length" class="up-meta up-err">{{ asRow(row).errors.join('；') }}</div>
           </template>
@@ -88,9 +90,17 @@
               />
               <ReButton
                 layout="square"
+                icon="Switch"
+                type="default"
+                tip="版本与环境切换"
+                @click="showVersions(asRow(row).name)"
+              />
+              <ReButton
+                layout="square"
                 icon="Download"
                 type="primary"
-                tip="下载最新"
+                tip="下载最新版到软件目录"
+                :loading="isDownloading(asRow(row).name)"
                 @click="downloadLatest(asRow(row).name)"
               />
             </div>
@@ -131,22 +141,75 @@
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- 版本与环境切换：目录内该软件的已下载版本，切换「当前使用」（node / java 等多版本环境） -->
+    <el-dialog v-model="versionVisible" :title="'版本与环境切换：' + versionName" width="780px">
+      <div class="up-meta up-ver-note">
+        切换会把该版本登记为「当前使用」，并在 .updater/current 下重建入口文件；
+        后续安装 / 取用都指向这个版本。
+      </div>
+      <ReTable
+        :data="versionRows"
+        :columns="versionColumns"
+        :settings="{ border: true }"
+        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
+        empty-text="该软件还没有本地版本记录，先下载一次安装包。"
+        :layout-table="{ fill: false, minHeight: 0 }"
+        table-id="update-software-versions"
+      >
+        <template #col-version="{ row }">
+          <span class="up-name-cell">
+            <span class="up-name-text">{{ asRecord(row).localVersion || "?" }}</span>
+            <el-tag v-if="isActiveVersion(asRecord(row))" type="primary" effect="light" size="small">
+              当前使用
+            </el-tag>
+          </span>
+        </template>
+        <template #col-status="{ row }">
+          <span class="up-st">
+            <i class="up-dot" :class="statusDot(asRecord(row).status)" />
+            {{ statusText(asRecord(row).status) }}
+          </span>
+        </template>
+        <template #col-file="{ row }">
+          <span class="up-mono">{{ fileOf(asRecord(row)) }}</span>
+        </template>
+        <template #col-ops="{ row }">
+          <el-button
+            size="small"
+            :type="isActiveVersion(asRecord(row)) ? 'success' : 'primary'"
+            :disabled="isActiveVersion(asRecord(row)) || switching === asRecord(row).localVersion"
+            :loading="switching === asRecord(row).localVersion"
+            @click="useVersion(asRecord(row))"
+          >
+            {{ isActiveVersion(asRecord(row)) ? "已在使用" : "切换使用" }}
+          </el-button>
+        </template>
+      </ReTable>
+      <template #footer>
+        <span class="up-msg" :class="verMsgCls">{{ verMsg }}</span>
+        <el-button @click="versionVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 软件清单页（方案 A：统计条 + ReSearch 工具栏 + 全宽清单表）
+ * 软件目录页（方案 A：统计条 + ReSearch 工具栏 + 全宽清单表）
  *
- * 对应旧静态页 tab-software：清单表格 + 联网检查 / 下载全部更新 / init 目录规整 /
- * 单软件详情 / 单软件下载最新。任务类操作提交后跳转「任务 / 定时」页查看进度。
+ * 对应旧静态页 tab-software：列出设定软件目录里的全部软件，支持联网检查、
+ * 下载全部更新、init 目录规整、单软件详情、下载最新版、版本与环境切换
+ * （node / java 等多版本软件切换「当前使用」，对应后端 /api/use）。下载提交为
+ * 异步任务后跳转「任务」页看进度，本页行级 loading 由跨页下载状态驱动，
+ * 直到任务完成或取消。任务类操作提交后跳转「任务」页查看进度。
  *
  * 指标全部来自真实接口（/api/status 的 softwareCount / installedCount 与清单聚合出的
  * 状态计数）。软件列展示注册表解析出的系统真实图标：先经 /api/installed 的 matchedType
  * 找到该类型的已安装项显示名，再由 /api/installed/icons（后端 SPI 按 DisplayIcon /
  * InstallLocation 提取）取图标，无归属或解析失败的软件走字母占位。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -155,9 +218,9 @@ import {
   getStatus,
   getInstalled,
   getInstalledIcons,
-  downloadSoftware,
   initDir,
   createJob,
+  selectVersion,
   type SoftwareRecord,
   type SoftwareDetail,
   type UpdateStatus,
@@ -165,6 +228,7 @@ import {
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { statusDot, statusText } from "@/utils/tags";
+import { startDownloadJob, downloads, isDownloading, activeDownloadCount } from "@/utils/downloads";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
@@ -218,6 +282,60 @@ const detailName = ref("");
 const detail = ref<SoftwareDetail | null>(null);
 /** 详情弹窗的包明细：同一软件名下的全部清单记录（前端聚合，不依赖 detail 接口的单条命中） */
 const detailRows = ref<SoftwareRecord[]>([]);
+
+// ---------- 版本与环境切换弹窗 ----------
+
+const versionVisible = ref(false);
+const versionName = ref("");
+const switching = ref("");
+const verMsg = ref("");
+const verMsgCls = computed(() => (verMsg.value.includes("失败") ? "err" : verMsg.value ? "ok" : ""));
+
+/** 当前弹窗软件的本地版本记录（含未下载成功的记录，状态列可辨） */
+const versionRows = computed(() =>
+  (grouped.value.find((g) => g.name === versionName.value)?.records ?? []) as unknown as Record<string, unknown>[],
+);
+
+const versionColumns = computed<ReTableColumn[]>(() => [
+  { prop: "localVersion", label: "版本", width: 140 },
+  { prop: "status", label: "状态", width: 120 },
+  { prop: "file", label: "本地文件", minWidth: 260, showOverflowTooltip: true },
+  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
+]);
+
+/** 该记录的文件路径（下载过取 downloadedFile，扫描登记的老包取 packageFile） */
+function fileOf(r: SoftwareRecord): string {
+  return r.downloadedFile || r.packageFile || "-";
+}
+
+/** 该记录是否就是当前激活版本 */
+function isActiveVersion(r: SoftwareRecord): boolean {
+  return !!r.localVersion && activeMap.value[versionName.value] === r.localVersion;
+}
+
+/** 打开版本与环境切换弹窗 */
+function showVersions(name: string) {
+  versionName.value = name;
+  verMsg.value = "";
+  versionVisible.value = true;
+}
+
+/** 切换当前使用版本（后端登记 activeVersions + 重建 .updater/current 入口） */
+async function useVersion(r: SoftwareRecord) {
+  const version = r.localVersion || "";
+  verMsg.value = "正在切换到 " + version + "…";
+  switching.value = version;
+  try {
+    await selectVersion(versionName.value, version);
+    verMsg.value = versionName.value + " 已切换到 " + version;
+    await loadAll();
+  } catch (e) {
+    verMsg.value = "切换失败: " + errMsg(e);
+    ElMessage.error(verMsg.value);
+  } finally {
+    switching.value = "";
+  }
+}
 
 /** name -> 当前激活版本（来自 /api/software 的 activeVersions） */
 const activeMap = ref<Record<string, string>>({});
@@ -297,6 +415,12 @@ const listColumns = computed<ReTableColumn[]>(() => [
     formatter: (row) => asRow(row).localVersions.join(" / ") || "?",
   },
   {
+    prop: "activeVersion",
+    label: "当前使用",
+    width: 120,
+    formatter: (row) => asRow(row).activeVersion || "-",
+  },
+  {
     prop: "latestVersions",
     label: "最新版本",
     width: 150,
@@ -310,7 +434,7 @@ const listColumns = computed<ReTableColumn[]>(() => [
     showOverflowTooltip: true,
     formatter: (row) => asRow(row).files.join("；") || "-",
   },
-  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 150, align: "right", fixed: "right" },
 ]);
 
 const detailTableRows = computed(() => detailRows.value as unknown as Record<string, unknown>[]);
@@ -390,7 +514,7 @@ const grouped = computed<AggregatedSoftwareRow[]>(() => {
   });
 });
 
-/** 过滤后的行（关键字对软件名包含匹配 + 状态精确匹配） */
+/** 过滤后的行（目录内全部软件；关键字对软件名包含匹配 + 状态精确匹配） */
 const filteredRows = computed(() => {
   const q = String(searchModel.value.keyword || "").trim().toLowerCase();
   const st = String(searchModel.value.status || "");
@@ -401,8 +525,9 @@ const filteredRows = computed(() => {
   });
 });
 
-/** 可更新 / 失败行数（真实数据聚合，不编造） */
+/** 可更新 / 多版本 / 失败行数（真实数据聚合，不编造） */
 const updCount = computed(() => grouped.value.filter((r) => r.status === "NEW_VERSION_AVAILABLE").length);
+const multiCount = computed(() => grouped.value.filter((r) => r.localVersions.length > 1).length);
 const failCount = computed(
   () => grouped.value.filter((r) => r.status === "CHECK_FAILED" || r.status === "DOWNLOAD_FAILED").length,
 );
@@ -437,16 +562,18 @@ async function doCheck() {
   }
 }
 
-/** 下载全部更新：不走后台任务，逐项调用同步下载接口，直接落盘到配置目录 */
+/** 下载全部更新：逐项提交下载任务（任务页可看进度），提交后直接进「任务」页 */
 async function doUpdate() {
-  const pending = grouped.value.filter((r) => r.status === "NEW_VERSION_AVAILABLE");
+  const pending = grouped.value
+    .filter((r) => r.status === "NEW_VERSION_AVAILABLE")
+    .map((r) => r.name);
   if (!pending.length) {
     ElMessage.info("当前没有可更新的软件");
     return;
   }
   try {
     await ElMessageBox.confirm(
-      "确认直接下载全部可更新软件到配置目录？共 " + pending.length + " 项，将逐项联网下载新版本安装包，完成后自动刷新清单。",
+      "确认提交下载全部可更新软件？共 " + pending.length + " 项，将逐项联网下载新版本安装包，进度可在「任务」页查看。",
       "下载全部更新",
       { type: "warning", confirmButtonText: "确认下载", cancelButtonText: "取消" },
     );
@@ -454,29 +581,18 @@ async function doUpdate() {
     return; // 用户取消
   }
   updateSubmitting.value = true;
-  let ok = 0;
-  const failed: string[] = [];
   try {
-    for (let i = 0; i < pending.length; i++) {
-      const name = pending[i].name;
-      swMsg.value = "正在下载 (" + (i + 1) + "/" + pending.length + ")：" + name + " …";
+    let submitted = 0;
+    for (const name of pending) {
       try {
-        const r = await downloadSoftware({ name });
-        // 成功口径 = 确实拿到安装包（UPDATED/UP_TO_DATE 或有 downloadedFile）；
-        // NEEDS_MANUAL（无直链）/DOWNLOAD_FAILED/请求异常都计入失败并附原因
-        if (r.status === "UPDATED" || r.status === "UP_TO_DATE" || r.downloadedFile) ok++;
-        else failed.push(name + "（" + (r.error || r.status || "未获取到安装包") + "）");
+        if (await startDownloadJob(name)) submitted++;
       } catch (e) {
-        failed.push(name + "（" + errMsg(e) + "）");
+        ElMessage.error(name + " 提交失败: " + errMsg(e));
       }
-      await loadAll(); // 每项落盘后刷新清单，状态实时可见
     }
-    if (failed.length) {
-      swMsg.value = "下载完成：成功 " + ok + " 个，失败 " + failed.length + " 个";
-      ElMessage.error(swMsg.value + "：" + failed.slice(0, 5).join("；") + (failed.length > 5 ? " 等" : ""));
-    } else {
-      swMsg.value = "下载完成：成功 " + ok + " 个，安装包已保存到配置目录";
-      ElMessage.success(swMsg.value);
+    if (submitted) {
+      swMsg.value = "已提交 " + submitted + " 个下载任务";
+      router.push("/jobs");
     }
   } finally {
     updateSubmitting.value = false;
@@ -530,18 +646,50 @@ async function showDetail(name: string) {
   }
 }
 
-/** 下载单个软件最新版 */
+/** 行内状态文案：下载任务在跑时显示任务态，否则显示清单状态 */
+function dlText(name: string): string {
+  const t = downloads.active[name];
+  if (t) {
+    if (t.state === "QUEUED") return "排队中";
+    return "下载中" + (t.message ? " · " + t.message : "");
+  }
+  const row = grouped.value.find((g) => g.name === name);
+  return row ? statusText(row.status) : "-";
+}
+
+/** 行内状态圆点：下载任务在跑时走运行态圆点 */
+function dlDot(name: string): string {
+  const t = downloads.active[name];
+  if (t) return t.state === "QUEUED" ? "st-off" : "st-info";
+  const row = grouped.value.find((g) => g.name === name);
+  return statusDot(row?.status);
+}
+
+/** 下载单个软件最新版：提交为异步任务并直接进「任务」页（本页行级 loading 由跨页状态驱动） */
 async function downloadLatest(name: string) {
-  swMsg.value = "下载 " + name + " 最新版…";
+  swMsg.value = "正在提交下载任务：" + name;
   try {
-    const r = await downloadSoftware({ name });
-    swMsg.value = name + " -> " + (r.status || "-") + (r.downloadedFile ? "（" + r.downloadedFile + "）" : "");
-    if (r.status === "DOWNLOAD_FAILED") ElMessage.error(swMsg.value);
-    await loadAll();
+    const j = await startDownloadJob(name);
+    if (!j) {
+      swMsg.value = name + " 已在下载中";
+      router.push("/jobs");
+      return;
+    }
+    swMsg.value = "已提交下载任务 " + j.id + "：" + j.title;
+    router.push("/jobs");
   } catch (e) {
-    swMsg.value = "下载失败: " + errMsg(e);
+    swMsg.value = "提交失败: " + errMsg(e);
+    ElMessage.error(swMsg.value);
   }
 }
+
+/* 任一跨页下载任务结算（完成 / 失败 / 取消）后刷新清单：状态与「可更新」计数随之变化 */
+watch(
+  () => downloads.settled,
+  () => {
+    void loadAll();
+  },
+);
 
 onMounted(loadAll);
 </script>

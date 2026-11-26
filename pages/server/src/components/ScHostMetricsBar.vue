@@ -16,6 +16,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ReIcon from "@repo/ui/re-icon";
 import type { MetricRow } from "./ScHostMetricsBar.types";
+import { usageColor as barColor, usageLabel } from "../utils/hostMetricUi";
 
 interface Props {
   /** 主机名 */
@@ -64,6 +65,8 @@ interface Props {
   inodeMount?: string;
   /** 概要浮层内容 */
   rows?: MetricRow[];
+  /** 最近真实推送或首帧采集值的来源提示。 */
+  sourceText?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -90,6 +93,7 @@ const props = withDefaults(defineProps<Props>(), {
   inodeTotal: -1,
   inodeMount: "",
   rows: () => [],
+  sourceText: '',
 });
 
 /** 指标被点击：交给外层打开「历史数据」（复用指标监控那套历史弹窗） */
@@ -129,18 +133,6 @@ onBeforeUnmount(() => {
   document.removeEventListener("mousedown", onDocDown);
   if (hideTimer) clearTimeout(hideTimer);
 });
-
-/**
- * 占用率条的颜色：与监控域语义色一致（<70 主色 / 70-85 警告 / ≥85 危险）
- *
- * @param pct 百分比
- */
-function barColor(pct: number): string {
-  const v = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (v >= 85) return "var(--el-color-danger)";
-  if (v >= 70) return "var(--el-color-warning)";
-  return "var(--el-color-primary)";
-}
 
 function pctText(v: number): string {
   return `${(Math.round((Number(v) || 0) * 10) / 10).toFixed(1)}%`;
@@ -246,9 +238,9 @@ function clampPct(v: number): number {
 
 /** 三条指标的定义，避免模板里重复三份结构 */
 const bars = computed(() => [
-  { key: "cpu" as const, label: "CPU", value: props.cpu, detail: ringDetail("cpu") },
-  { key: "mem" as const, label: "内存", value: props.mem, detail: ringDetail("mem") },
-  { key: "disk" as const, label: "磁盘", value: props.disk, detail: ringDetail("disk") },
+  { key: "cpu" as const, icon: 'Cpu', label: "CPU", value: props.cpu, detail: ringDetail("cpu") },
+  { key: "mem" as const, icon: 'Coin', label: "内存", value: props.mem, detail: ringDetail("mem") },
+  { key: "disk" as const, icon: 'Files', label: "磁盘", value: props.disk, detail: ringDetail("disk") },
 ]);
 </script>
 
@@ -291,9 +283,9 @@ const bars = computed(() => [
               <!-- 内存 / 磁盘：数值下方补一条「外壳 + 内条」占用率 -->
               <div v-if="r.percent != null" class="hmb__pop-bar">
                 <span class="hmb__pop-bar-track">
-                  <i :style="{ width: clampPct(r.percent) + '%', background: barColor(r.percent) }" />
+                  <i :style="{ transform: `scaleX(${clampPct(r.percent) / 100})`, background: barColor(r.percent) }" />
                 </span>
-                <span class="hmb__pop-bar-text">{{ r.percentText || pctText(r.percent) }}</span>
+                <span class="hmb__pop-bar-text" :style="{ color: barColor(r.percent) }">{{ r.percentText || pctText(r.percent) }}</span>
               </div>
             </div>
           </div>
@@ -305,7 +297,7 @@ const bars = computed(() => [
     <div class="hmb__spacer" />
 
     <!-- 常驻指标：CPU / 内存 / 磁盘（hover 环形图，点击看历史） -->
-    <div class="hmb__metrics">
+    <div class="hmb__metrics" :title="sourceText">
       <el-popover
         v-for="b in bars"
         :key="b.key"
@@ -316,20 +308,23 @@ const bars = computed(() => [
         popper-class="hmb-metric-pop"
       >
         <template #reference>
-          <div
+          <button
+            type="button"
             class="hmb__metric is-clickable"
             :class="{ 'is-dim': !hasMetrics }"
-            :title="`${b.label} 使用率 · 点击查看历史`"
+            :title="`${b.label} 使用率 · ${hasMetrics ? usageLabel(b.value) : '等待采集'} · ${sourceText} · 点击查看历史`"
             @click="emit('metric-click', b.key)"
+            @keydown.enter.stop.prevent="emit('metric-click', b.key)"
+            @keydown.space.stop.prevent="emit('metric-click', b.key)"
           >
-            <span class="hmb__metric-label">{{ b.label }}</span>
+            <span class="hmb__metric-label"><ReIcon :name="b.icon" :size="13" />{{ b.label }}</span>
             <span class="hmb__track">
-              <i :style="{ width: clampPct(b.value) + '%', background: barColor(b.value) }" />
+              <i :style="{ transform: `scaleX(${hasMetrics ? clampPct(b.value) / 100 : 0})`, background: barColor(b.value) }" />
             </span>
-            <span class="hmb__metric-val" :class="{ 'is-dim': !hasMetrics }">
+            <span class="hmb__metric-val" :style="{ color: barColor(hasMetrics ? b.value : null) }" :class="{ 'is-dim': !hasMetrics }">
               {{ hasMetrics ? pctText(b.value) : '—' }}
             </span>
-          </div>
+          </button>
         </template>
         <div class="hmb__ring-card" @click="emit('metric-click', b.key)">
           <div class="hmb__ring-wrap">
@@ -340,7 +335,7 @@ const bars = computed(() => [
                 :style="{ stroke: barColor(b.value), strokeDasharray: `${hasMetrics ? clampPct(b.value) : 0} 100` }"
               />
             </svg>
-            <span class="hmb__ring-val">{{ hasMetrics ? pctText(b.value) : '—' }}</span>
+            <span class="hmb__ring-val" :style="{ color: barColor(hasMetrics ? b.value : null) }">{{ hasMetrics ? pctText(b.value) : '—' }}</span>
           </div>
           <b class="hmb__ring-title">{{ b.label }} 使用率</b>
           <span v-if="b.detail" class="hmb__ring-detail">{{ b.detail }}</span>
@@ -425,9 +420,9 @@ const bars = computed(() => [
   min-width: 0;
   padding: 4px 8px;
   margin-left: -8px;
-  border-radius: var(--el-radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: default;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .hmb__summary:hover {
@@ -438,7 +433,7 @@ const bars = computed(() => [
   flex: none;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--el-radius-full);
 }
 
 .hmb__dot.is-on {
@@ -492,8 +487,8 @@ const bars = computed(() => [
   padding: 12px 14px;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
-  box-shadow: var(--el-box-shadow-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   cursor: default;
 }
 
@@ -590,14 +585,16 @@ const bars = computed(() => [
   overflow: hidden;
   background: var(--el-fill-color-light);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
+  border-radius: var(--el-radius-full);
 }
 
 .hmb__pop-bar-track i {
   display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s ease;
+  transform-origin: left;
+  border-radius: inherit;
+  transition: transform var(--duration-metric) var(--ease-out), background-color var(--duration-metric) var(--ease-out);
 }
 
 .hmb__pop-bar-text {
@@ -614,10 +611,10 @@ const bars = computed(() => [
   flex: none;
   cursor: help;
   color: var(--el-text-color-placeholder);
-  transition: color 0.14s;
+  transition: color var(--duration-fast) var(--ease-out);
 }
 .hmb__tip-ico:hover {
-  color: var(--el-color-primary, #409eff);
+  color: var(--brand-600);
 }
 
 /* 已扫描端口明细 popover：浮层渲染在 body，需全局选择器 */
@@ -650,8 +647,8 @@ const bars = computed(() => [
 .hmb-pop-enter-active,
 .hmb-pop-leave-active {
   transition:
-    opacity 0.14s ease,
-    transform 0.14s ease;
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .hmb-pop-enter-from,
@@ -680,9 +677,17 @@ const bars = computed(() => [
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
 }
 
 .hmb__metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   flex: none;
   font-size: 11px;
   color: var(--el-text-color-placeholder);
@@ -696,14 +701,16 @@ const bars = computed(() => [
   height: 5px;
   overflow: hidden;
   background: var(--el-fill-color);
-  border-radius: 999px;
+  border-radius: var(--el-radius-full);
 }
 
 .hmb__track i {
   display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s ease;
+  transform-origin: left;
+  border-radius: inherit;
+  transition: transform var(--duration-metric) var(--ease-out), background-color var(--duration-metric) var(--ease-out);
 }
 
 .hmb__metric-val {
@@ -713,6 +720,7 @@ const bars = computed(() => [
   font-variant-numeric: tabular-nums;
   color: var(--el-text-color-primary);
   text-align: right;
+  transition: color var(--duration-metric) var(--ease-out);
 }
 
 .hmb__metric-val.is-dim {
@@ -723,14 +731,15 @@ const bars = computed(() => [
 .hmb__metric.is-clickable {
   padding: 2px 5px;
   margin: -2px -1px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background-color 0.14s ease;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .hmb__metric.is-clickable:hover {
   background: var(--el-fill-color-light);
 }
+.hmb__metric:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; box-shadow: var(--focus-ring); }
 
 /* ===== 环形图（hover 浮层） ===== */
 .hmb__ring-card {
@@ -761,7 +770,7 @@ const bars = computed(() => [
   fill: none;
   stroke-width: 4;
   stroke-linecap: round;
-  transition: stroke-dasharray 0.3s ease;
+  transition: stroke-dasharray var(--duration-metric) var(--ease-out), stroke var(--duration-metric) var(--ease-out);
 }
 
 .hmb__ring-val {
@@ -814,10 +823,10 @@ const bars = computed(() => [
   align-items: center;
   gap: 5px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
   cursor: pointer;
-  transition: background-color 0.14s ease;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .hmb__io-item:hover {
@@ -917,7 +926,7 @@ const bars = computed(() => [
   line-height: 1.5;
   white-space: nowrap;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
+  border-radius: var(--el-radius-full);
   background: var(--el-fill-color-light);
   color: var(--el-text-color-secondary);
 }
@@ -987,5 +996,8 @@ const bars = computed(() => [
   .hmb__pill.is-mute {
     display: none;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hmb__track i, .hmb__pop-bar-track i, .hmb__metric-val, .hmb__ring-fg { transition: none; }
 }
 </style>

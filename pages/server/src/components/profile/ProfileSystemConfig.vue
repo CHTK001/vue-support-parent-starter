@@ -12,7 +12,7 @@
  * @author CH
  * @since 4.0.0.51
  */
-import { computed, reactive, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import type { StripItem } from "./types";
 
@@ -73,6 +73,8 @@ const groups = computed<Array<{ name: string; rows: Record<string, any>[] }>>(()
   }
   return out;
 });
+const selectedGroup = ref('');
+const currentGroup = computed(() => groups.value.find(g => g.name === selectedGroup.value) || groups.value[0]);
 
 /**
  * 解析枚举候选。
@@ -139,6 +141,7 @@ const strip = computed<StripItem[]>(() => {
 
 <template>
   <ProfileSectionShell
+    class="pfs--record"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="配置键 / 分组 / 说明"
@@ -152,6 +155,8 @@ const strip = computed<StripItem[]>(() => {
     @commit="(kw: string) => emit('commit', kw)"
     @refresh="emit('refresh')"
   >
+    <div class="cfg-workspace">
+    <nav class="cfg-nav" aria-label="配置分组"><button v-for="g in groups" :key="g.name" type="button" :aria-current="g === currentGroup ? 'true' : undefined" @click="selectedGroup = g.name"><ReIcon name="Setting" :size="17" /><span>{{ g.name }}</span><b>{{ g.rows.length }}</b></button></nav>
     <div class="cfg-list">
       <div class="cfg-row is-head">
         <span>配置项</span>
@@ -160,7 +165,7 @@ const strip = computed<StripItem[]>(() => {
         <span>生效时机</span>
         <span>修改</span>
       </div>
-      <template v-for="g in groups" :key="g.name">
+      <template v-for="g in currentGroup ? [currentGroup] : []" :key="g.name">
         <div class="cfg-group">{{ g.name }}<span class="cfg-group-n">{{ g.rows.length }}</span></div>
         <div v-for="r in g.rows" :key="String(r.key)" class="cfg-row">
           <div class="cfg-name">
@@ -182,6 +187,7 @@ const strip = computed<StripItem[]>(() => {
             <el-tooltip v-if="r.tip" :content="String(r.tip)" placement="top" :show-after="200">
               <span class="cfg-tip">ⓘ</span>
             </el-tooltip>
+            <small v-if="r.tip" class="cfg-explanation">{{ r.tip }}</small>
           </div>
           <div class="cfg-edit">
             <template v-if="r.editable">
@@ -214,11 +220,14 @@ const strip = computed<StripItem[]>(() => {
         </div>
       </template>
     </div>
+    </div>
   </ProfileSectionShell>
 </template>
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
+.cfg-workspace { display: flex; gap: var(--space-4); height: 100%; min-height: 0; overflow: hidden; }.cfg-nav { display: flex; flex: 0 0 190px; flex-direction: column; gap: var(--space-1); overflow: auto; }.cfg-nav button { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height-lg); padding: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-secondary); background: var(--bg-container); font: inherit; font-size: var(--font-size-small); cursor: pointer; text-align: left; }.cfg-nav span { flex: 1; }.cfg-nav b { font-weight: 400; color: var(--text-tertiary); }.cfg-nav button[aria-current=true] { border-color: var(--brand-200); color: var(--brand-600); background: var(--brand-50); }.cfg-workspace .cfg-list { flex: 1; min-width: 0; overflow: auto; }.cfg-explanation { display: block; margin-top: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
+@media(max-width: 900px) { .cfg-workspace { flex-direction: column; }.cfg-nav { flex: none; flex-direction: row; }.cfg-nav button { flex: none; }.cfg-workspace .cfg-row { grid-template-columns: minmax(150px,1fr) minmax(90px, .7fr); }.cfg-row.is-head { display: none; }.cfg-row .cfg-edit { grid-column: 1 / -1; } }
 
 .cfg-list {
   display: flex;
@@ -371,12 +380,13 @@ const strip = computed<StripItem[]>(() => {
 }
 
 @media (max-width: 900px) {
-  .cfg-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
-  }
-  .cfg-row > :nth-child(3),
-  .cfg-row > :nth-child(4) {
-    display: none;
-  }
+  .cfg-workspace .cfg-row { grid-template-columns: 1fr; }
 }
+.cfg-workspace .cfg-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-5); margin-bottom: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
+.cfg-workspace .cfg-row.is-head { display: none; }
+.cfg-workspace .cfg-edit { grid-column: 1 / -1; }
+.cfg-workspace .cfg-timing { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.cfg-explanation { flex-basis: 100%; }
+.cfg-workspace .cfg-group { padding: var(--space-3) 0; background: transparent; border: 0; font-size: var(--font-size-body); }
+.cfg-workspace .cfg-list { border: 0; background: transparent; }
 </style>

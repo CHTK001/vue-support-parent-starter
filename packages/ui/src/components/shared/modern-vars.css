@@ -73,19 +73,18 @@
   --rm-height-sm: 28px;
   --rm-height-lg: 44px;
 
-  /* 圆角：档位对齐 radius-vars.css 的 --el-radius-* 六档
+  /* 圆角：默认控件跟随 koi --radius-lg，小号跟随 --radius-md。
+     档位对齐 radius-vars.css 的 --el-radius-* 六档
      （xs=4 / sm=6 / md=8 / lg=12 / xl=16 / full=胶囊）。
-     默认档 --rm-radius 对齐 Element 控件圆角（--el-border-radius-base），
-     与 el-button 统一；原先 8px，与 ReButton Square（曾硬编码 10px）
-     和 el-button 三者不一。
+     默认 12px，小号 8px，浮层 16px，引用系统圆角令牌。
      xs = 极细元素（表单错误气泡 / 分页尺寸选项 / 进度徽标），此前未定义；
      full = 胶囊档（round 按钮 / 徽标 / 开关轨道），此前未定义，round 系列全变直角（真缺陷）。 */
-  --rm-radius: var(--el-radius-sm, 6px);
+  --rm-radius: var(--radius-lg, var(--el-radius-lg, 12px));
   --rm-radius-xs: var(--el-radius-xs, 4px);
-  --rm-radius-sm: var(--el-radius-sm, 6px);
-  --rm-radius-md: 10px;
-  --rm-radius-lg: 12px;
-  --rm-radius-xl: 16px;
+  --rm-radius-sm: var(--radius-md, var(--el-radius-md, 8px));
+  --rm-radius-md: var(--radius-lg, var(--el-radius-lg, 12px));
+  --rm-radius-lg: var(--radius-lg, var(--el-radius-lg, 12px));
+  --rm-radius-xl: var(--radius-xl, var(--el-radius-xl, 16px));
   --rm-radius-full: var(--el-radius-full, 9999px);
 
   /* 字号 */

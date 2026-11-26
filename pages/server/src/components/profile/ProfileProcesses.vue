@@ -1,17 +1,17 @@
 <script setup lang="ts">
 /**
- * 进程分区 —— 排名条 + 可展开详情。
+ * 进程分区 —— 资源排名列表 + 固定详情区。
  *
  * <p>设计意图：进程页最常见的问题是「谁在吃 CPU / 内存」，所以默认按占用降序排成横向条，
  * 一眼看出头部；条长按当前指标的最大值归一，而不是按 100%，否则 CPU 5% 的进程会全部看起来一样长。
- * 点击行展开命令行、路径、父进程、启动时间，并给出重启 / 结束 / 内存分析入口。</p>
+ * 点击行在详情区显示命令行、路径、父进程、启动时间、线程与子进程，保留重启 / 结束 / 内存分析入口。</p>
  *
  * <p>字段来自 {@code ProcessRowVO}：pid / ppid / name / user / cpu / memory / threads / startTime / command / path。</p>
  *
  * @author CH
  * @since 4.0.0.42
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from "vue";
 import { message } from "@repo/core";
 import {
   fmt1,
@@ -25,6 +25,7 @@ import { fetchProcessChildren, fetchProcessThreads, type ThreadInfo } from "../.
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileProcessProperties from "./ProfileProcessProperties.vue";
 import type { StripItem } from "./types";
+import { usageColor } from "../../utils/hostMetricUi";
 
 interface Props {
   rows: Record<string, any>[];
@@ -120,8 +121,10 @@ const pidFilter = ref("");
 /** 行色图例默认折叠，点击「颜色说明」展开 */
 const legendOpen = ref(false);
 
-/** 展开的行（同一时刻只展开一个，避免长命令行把列表撑散） */
+/** 当前查看的进程；只改变详情区，保持排名列表稳定。 */
 const expandedPid = ref<number | null>(null);
+/** 固定详情区与列表共用当前行；翻页后不保留已离开当前结果的进程。 */
+const inspectorId = `process-inspector-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
 /** 后端线程列表缓存：pid → ThreadInfo[] */
 const threadsMap = ref<Map<number, ThreadInfo[]>>(new Map());
@@ -168,6 +171,10 @@ const view = computed<ProcView[]>(() => {
   // 表头排序：后端已按页返回，这里只决定「当前页内」的先后
   applySort(list);
   return list;
+});
+const inspectedProcess = computed(() => view.value.find(p => p.pid === expandedPid.value) ?? null);
+watch(() => props.rows, () => {
+  if (expandedPid.value != null && !props.rows.some(r => numOf(r.pid) === expandedPid.value)) expandedPid.value = null;
 });
 
 /**
@@ -305,8 +312,8 @@ function isZombie(row: Record<string, any> | null | undefined): boolean {
 }
 
 /**
- * 行背景着色（按状态）：
- * 僵尸（黑）> 结束中（红，动画过渡到移除）> 无主（青）> 运行（天蓝）/ 睡眠（湖蓝）/ 其它（浅黄）。
+ * 行前部底色（按状态）：
+ * 僵尸 > 结束中 > 无主 > 运行 / 睡眠 / 其它，均引用 koi 语义令牌。
  * 负载高低不再染行底色，由占用条与数值表达。
  */
 function rowToneClass(p: ProcView): string {
@@ -340,6 +347,7 @@ function busyLabelOf(p: ProcView): string {
 
 /** 状态展示文本：空状态说明该通道没有这一列（Windows），不显示成异常 */
 function stateLabelOf(row: Record<string, any> | null | undefined): string {
+  if (row && numOf(row.pid) === 0) return '空闲进程';
   const s = String(row?.state ?? "").trim();
   if (!s) return "—";
   const map: Record<string, string> = { R: "运行", S: "睡眠", D: "不可中断", T: "已停止", Z: "僵尸", I: "空闲" };
@@ -469,6 +477,7 @@ const ctxMenu = reactive<{ visible: boolean; x: number; y: number; row: Record<s
   y: 0,
   row: null,
 });
+const contextMenuEl = ref<HTMLElement | null>(null);
 
 /** 菜单项：label 为空表示分隔线 */
 interface CtxItem {
@@ -542,6 +551,12 @@ function onRowContextMenu(e: MouseEvent, p: ProcView): void {
   ctxMenu.x = e.clientX;
   ctxMenu.y = e.clientY;
   ctxMenu.row = p.raw;
+  void nextTick(() => {
+    const rect = contextMenuEl.value?.getBoundingClientRect();
+    if (!rect) return;
+    ctxMenu.x = Math.max(8, Math.min(ctxMenu.x, window.innerWidth - rect.width - 8));
+    ctxMenu.y = Math.max(8, Math.min(ctxMenu.y, window.innerHeight - rect.height - 8));
+  });
 }
 
 type RowCommand = "restart" | "kill" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command";
@@ -603,6 +618,7 @@ onBeforeUnmount(() => {
 
 <template>
   <ProfileSectionShell
+    class="pfs--process"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="PID / 进程名 / 用户 / 命令行"
@@ -623,11 +639,11 @@ onBeforeUnmount(() => {
   >
     <template #tools>
       <div class="proc-metric">
-        <button :class="['proc-metric-btn', { on: metric === 'cpu' }]" @click="metric = 'cpu'" title="按 CPU 排序">
-          <ReIcon name="Cpu" :size="14" />
+        <button type="button" :class="['proc-metric-btn', { on: metric === 'cpu' }]" :aria-pressed="metric === 'cpu'" @click="metric = 'cpu'" title="比较本页进程的 CPU 占用">
+          <ReIcon name="Cpu" :size="14" /><span>CPU</span>
         </button>
-        <button :class="['proc-metric-btn', { on: metric === 'mem' }]" @click="metric = 'mem'" title="按内存排序">
-          <ReIcon name="Histogram" :size="14" />
+        <button type="button" :class="['proc-metric-btn', { on: metric === 'mem' }]" :aria-pressed="metric === 'mem'" @click="metric = 'mem'" title="比较本页进程的内存占用">
+          <ReIcon name="Coin" :size="14" /><span>内存</span>
         </button>
       </div>
       <div class="proc-pid-filter">
@@ -636,7 +652,23 @@ onBeforeUnmount(() => {
       <ReButton icon="DataAnalysis" layout="square" :show-text="false" title="内存分析" tip="内存分析" @click="emit('analyze')" />
     </template>
 
-    <div class="proc-list">
+    <div class="proc-workspace">
+      <aside class="proc-inspector" aria-label="选中进程详情">
+        <template v-if="inspectedProcess">
+          <div class="proc-inspector__identity">
+            <span class="proc-inspector__eyebrow"><ReIcon name="Cpu" :size="14" />进程详情<button type="button" aria-label="收起进程详情" @click="expandedPid = null"><ReIcon name="Close" :size="16" /></button></span>
+            <strong>{{ inspectedProcess.raw.name || '未命名进程' }}</strong>
+            <span class="proc-inspector__meta">PID {{ inspectedProcess.pid }}<span>·</span>{{ stateLabelOf(inspectedProcess.raw) === '—' ? '状态未采集' : stateLabelOf(inspectedProcess.raw) }}</span>
+          </div>
+          <div class="proc-inspector__metrics"><span><ReIcon name="Cpu" :size="15" /><small>CPU</small><b>{{ fmt1(inspectedProcess.raw.cpu) }}%</b></span><span><ReIcon name="Coin" :size="15" /><small>内存</small><b>{{ fmtMemory(inspectedProcess.raw.memory) }}</b></span></div>
+          <dl class="proc-inspector__facts"><div><dt>属主</dt><dd>{{ inspectedProcess.raw.user || '—' }}</dd></div><div><dt>父进程</dt><dd>{{ inspectedProcess.raw.ppid ?? '—' }}</dd></div><div><dt>启动时间</dt><dd>{{ inspectedProcess.raw.startTime || '—' }}</dd></div></dl>
+          <div class="proc-inspector__command"><span>可执行路径</span><p>{{ inspectedProcess.raw.path || '未采集' }}</p><span>命令行</span><p>{{ inspectedProcess.raw.command || '未采集' }}</p></div>
+          <button type="button" class="proc-inspector__properties" @click="propsRow = inspectedProcess.raw; propsVisible = true"><ReIcon name="View" :size="15" />完整属性 · 性能 / 网络 / 环境<ReIcon name="TopRight" :size="14" /></button>
+        </template>
+        <div v-else class="proc-inspector__empty"><ReIcon name="Pointer" :size="30" /><strong>选择一个进程</strong><span>查看资源占用、线程与子进程</span><small>勾选框用于批量操作，右键可查看全部动作</small></div>
+        <div :id="inspectorId" class="proc-inspector__runtime"></div>
+      </aside>
+      <div class="proc-list">
       <!-- 表头：全选 + 列名。列顺序与行内栅格一一对应，扫读时不必靠猜 -->
       <div class="proc-head">
         <label class="proc-check" title="全选本页">
@@ -691,18 +723,19 @@ onBeforeUnmount(() => {
           title="展开 / 收起颜色说明"
           @click="legendOpen = !legendOpen"
         >
-          <span class="proc-legend__swatches" aria-hidden="true"><i style="background: #6fc0f2"></i><i style="background: #35a7cb"></i><i style="background: #2fa898"></i><i style="background: #eed482"></i><i style="background: #1b1c20"></i><i style="background: #f0938a"></i></span>
+          <span class="proc-legend__swatches" aria-hidden="true"><i style="background: var(--metric-cpu)"></i><i style="background: var(--metric-net)"></i><i style="background: var(--status-success)"></i><i style="background: var(--sev-p2-text)"></i><i style="background: var(--text-primary)"></i><i style="background: var(--status-error-text)"></i></span>
           颜色说明
           <span class="proc-legend__chevron" aria-hidden="true">{{ legendOpen ? "▾" : "▸" }}</span>
         </button>
         <span v-show="legendOpen" class="proc-legend__body">
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #6fc0f2"></i>运行中</span>
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #35a7cb"></i>睡眠</span>
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #2fa898"></i>无主进程（父进程已退出）</span>
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #eed482"></i>已停止 / 空闲 / 不可中断</span>
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #1b1c20"></i>僵尸进程</span>
-          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: #f0938a"></i>结束中（变红渐隐后移除）</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--metric-cpu)"></i>运行中</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--metric-net)"></i>睡眠</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--status-success)"></i>无主进程（父进程已退出）</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--sev-p2-text)"></i>已停止 / 空闲 / 不可中断</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--text-primary)"></i>僵尸进程</span>
+          <span class="proc-legend__item"><i class="proc-legend__dot" style="background: var(--status-error-text)"></i>结束中（变红渐隐后移除）</span>
         </span>
+        <span class="proc-compare-hint">条长对比本页占用 · 整机使用率见底部</span>
       </div>
 
       <!-- 动作进度横幅：批量结束会逐条移除行并清空选择，进度必须挂在选择之外才不会中途消失 -->
@@ -735,15 +768,7 @@ onBeforeUnmount(() => {
         :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid), busy: !!busyLabelOf(p) }]"
         @contextmenu.prevent.stop="onRowContextMenu($event, p)"
       >
-        <el-popover
-          placement="right"
-          :width="380"
-          trigger="hover"
-          popper-class="proc-detail-pop"
-          :disabled="!p.raw"
-        >
-          <template #reference>
-            <div class="proc-main" @click="($event.shiftKey ? toggleSelect(p.pid, true) : toggleRow(p.pid))">
+            <div class="proc-main" role="button" tabindex="0" :aria-expanded="expandedPid === p.pid" :aria-controls="inspectorId" :aria-label="`查看 ${p.raw.name || '进程'}（PID ${p.pid}）详情`" @keydown.enter.prevent="toggleRow(p.pid)" @keydown.space.prevent="toggleRow(p.pid)" @click="($event.shiftKey ? toggleSelect(p.pid, true) : toggleRow(p.pid))">
               <label class="proc-check" @click.stop.prevent="toggleSelect(p.pid, $event.shiftKey)">
                 <input
                   type="checkbox"
@@ -767,31 +792,16 @@ onBeforeUnmount(() => {
               </span>
 
               <span class="proc-bar-wrap">
-                <span class="pf-bar"><i :style="{ width: p.ratio + '%' }" /></span>
+                <span class="pf-bar"><i :style="{ width: p.ratio + '%', background: metric === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }" /></span>
               </span>
 
-              <b class="proc-val pf-mono">{{ p.valueText }}</b>
+              <b class="proc-val pf-mono" :style="{ color: metric === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }">{{ p.valueText }}</b>
               <span class="proc-pid pf-mono pf-dim">{{ p.pid }}</span>
               <span class="proc-user pf-dim pf-ellipsis">{{ p.raw.user || "—" }}</span>
             </div>
-          </template>
-          <!-- hover 浮层：当前详情 -->
-          <div class="proc-detail-pop__head">
-            <b class="pf-mono pf-ellipsis">{{ p.raw.name || "—" }}</b>
-            <span class="pf-mono pf-dim">PID {{ p.pid }}</span>
-          </div>
-          <div class="proc-detail-pop__grid">
-            <div class="proc-f"><i>内存</i><b class="pf-mono">{{ fmtMemory(p.raw.memory) }}</b></div>
-            <div class="proc-f"><i>线程</i><b class="pf-mono">{{ p.raw.threads ?? "—" }}</b></div>
-            <div class="proc-f"><i>父进程</i><b class="pf-mono">{{ p.raw.ppid ?? "—" }}</b></div>
-            <div class="proc-f"><i>启动时间</i><b class="pf-mono">{{ p.raw.startTime || "—" }}</b></div>
-            <div class="proc-f"><i>状态</i><b :class="{ 'proc-zombie-text': isZombie(p.raw) }">{{ stateLabelOf(p.raw) }}</b></div>
-          </div>
-          <div class="proc-detail-pop__label">命令行</div>
-          <div class="pf-code proc-detail-pop__code">{{ p.raw.command || "—" }}</div>
-        </el-popover>
 
-        <div v-if="expandedPid === p.pid" class="proc-detail">
+        <Teleport v-if="expandedPid === p.pid" :to="`#${inspectorId}`">
+        <div class="proc-detail">
           <!-- 线程列表（后端 API 拉取） -->
           <div class="proc-threads">
             <div class="proc-threads__cap">
@@ -870,6 +880,8 @@ onBeforeUnmount(() => {
             >{{ busyKey === `kill-${p.pid}` ? "结束中…" : "结束进程" }}</button>
           </div>
         </div>
+        </Teleport>
+      </div>
       </div>
     </div>
   </ProfileSectionShell>
@@ -877,6 +889,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="ctxMenu.visible"
+        ref="contextMenuEl"
         class="pf-ctx"
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
@@ -892,7 +905,7 @@ onBeforeUnmount(() => {
             :aria-disabled="item.disabled ? 'true' : 'false'"
             @click="!item.disabled && item.action()"
           >
-            <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
+            <ReIcon v-if="item.icon" :name="item.icon" :size="16" />
             <span class="pf-ctx-item__label">{{ item.label }}</span>
             <span v-if="item.hint" class="pf-ctx-item__hint">{{ item.hint }}</span>
           </div>
@@ -916,8 +929,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 7px;
-  background: var(--el-fill-color-light, #f5f7fa);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
 }
 .proc-metric-btn {
   display: inline-flex;
@@ -927,19 +940,19 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--el-text-color-secondary, #5c6270);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
-  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 .proc-metric-btn.on {
-  background: var(--el-bg-color, #fff);
-  color: var(--el-text-color-primary, #1f2430);
+  background: var(--bg-container);
+  color: var(--text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(31, 36, 48, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .proc-pid-filter {
@@ -953,6 +966,50 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
 }
+.pfs--process :deep(.pfs-body) { container-type: inline-size; }
+.proc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); gap: var(--space-4); min-height: 0; height: 100%; }
+.proc-workspace > .proc-list { grid-area: 1 / 1; min-width: 0; overflow: auto; padding: 1px; }
+.proc-inspector { grid-area: 1 / 2; min-width: 0; overflow: auto; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
+.proc-inspector__identity { padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.proc-inspector__eyebrow { display: flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.proc-inspector__eyebrow button { display: grid; place-items: center; margin-left: auto; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }
+.proc-inspector__identity > strong { display: block; margin-top: var(--space-2); font-size: var(--font-size-title); font-weight: 600; overflow-wrap: anywhere; }
+.proc-inspector__meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--font-size-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.proc-inspector__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border-subtle); }
+.proc-inspector__metrics > span { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-2); padding: var(--space-4); }
+.proc-inspector__metrics > span + span { border-left: 1px solid var(--border-subtle); }
+.proc-inspector__metrics small { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.proc-inspector__metrics b { grid-column: 1 / -1; font-size: var(--font-size-title); font-variant-numeric: tabular-nums; }
+.proc-inspector__facts { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: var(--space-4); }
+.proc-inspector__facts > div { display: grid; grid-template-columns: 62px 1fr; gap: var(--space-2); font-size: var(--font-size-small); }
+.proc-inspector__facts dt { color: var(--text-tertiary); }
+.proc-inspector__facts dd { margin: 0; overflow-wrap: anywhere; }
+.proc-inspector__command { padding-inline: var(--space-4); font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.proc-inspector__command p { margin: var(--space-2) 0 var(--space-4); max-height: 120px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-secondary); line-height: 1.7; }
+.proc-inspector__properties { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-2); width: 100%; min-height: var(--control-height-md); padding: var(--space-2); font: inherit; font-size: var(--font-size-caption); color: var(--brand-600); background: var(--brand-50); border: 0; border-block: 1px solid var(--border-subtle); cursor: pointer; }
+.proc-inspector__empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-height: 260px; padding: var(--space-5); text-align: center; color: var(--text-tertiary); }
+.proc-inspector__empty strong { font-size: var(--font-size-body); color: var(--text-secondary); }
+.proc-inspector__empty span, .proc-inspector__empty small { font-size: var(--font-size-caption); line-height: 1.7; }
+.proc-inspector__runtime .proc-detail { padding: var(--space-4); margin: 0; }
+.proc-inspector__runtime :is(.proc-threads__cap, .proc-children__cap) { color: var(--text-secondary); }
+.proc-inspector__runtime .proc-thread { flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-2); }
+.proc-inspector__runtime .proc-thread__name { flex-basis: 45%; }
+.proc-inspector__runtime .proc-child { flex-wrap: wrap; }
+.proc-inspector__runtime .proc-acts { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+.proc-main:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; border-radius: var(--radius-sm); }
+@container (min-width: 901px) {
+  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: 18px 12px 26px minmax(90px, 1fr) minmax(60px, .8fr) 62px 52px; gap: var(--space-2); }
+  .proc-workspace .proc-head__user, .proc-workspace .proc-user { display: none; }
+  .proc-workspace .proc-compare-hint { width: 100%; margin-left: 0; }
+}
+@container (max-width: 900px) {
+  .proc-workspace { display: flex; flex-direction: column; height: auto; }
+  .proc-workspace > .proc-list { overflow: visible; }
+  .proc-inspector { order: -1; max-height: 420px; overflow: auto; }
+  .proc-inspector__empty { min-height: 160px; }
+  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: 18px 12px 26px minmax(80px, 1fr) 64px; gap: var(--space-2); }
+  .proc-workspace :is(.proc-head__bar, .proc-head__pid, .proc-head__user, .proc-bar-wrap, .proc-pid, .proc-user) { display: none; }
+}
 
 /* 表头：与 .proc-main 同一套栅格，列宽必须逐字一致，否则表头会错位 */
 .proc-head {
@@ -962,7 +1019,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 2px 8px 4px;
   font-size: 10.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-head__l { min-width: 0; }
 .proc-head__r { text-align: right; }
@@ -972,10 +1029,10 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 .proc-sort:hover {
-  color: var(--el-text-color-primary, #303133);
+  color: var(--text-primary);
 }
 .proc-sort.on {
-  color: var(--el-color-primary, #5a4bd9);
+  color: var(--brand-600);
 }
 .proc-sort__caret {
   font-style: normal;
@@ -991,16 +1048,16 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-bottom: 4px;
   padding: 5px 8px;
-  border: 1px solid var(--el-color-primary-light-7, #ece9ff);
-  border-radius: 8px;
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  border: 1px solid var(--brand-100);
+  border-radius: var(--radius-md);
+  background: var(--brand-50);
   font-size: 12px;
 }
 .proc-batch__n {
-  color: var(--el-text-color-regular, #4a5162);
+  color: var(--text-secondary);
 }
 .proc-batch__n b {
-  color: var(--el-color-primary, #5a4bd9);
+  color: var(--brand-600);
 }
 .proc-batch__spacer {
   flex: 1;
@@ -1018,21 +1075,21 @@ onBeforeUnmount(() => {
   height: 13px;
   margin: 0;
   cursor: pointer;
-  accent-color: var(--el-color-primary, #5a4bd9);
+  accent-color: var(--brand-500);
 }
 .proc-row {
-  border-radius: 8px;
-  transition: background 0.14s;
+  border-radius: var(--radius-md);
+  transition: background var(--duration-fast) var(--ease-out);
 }
 .proc-row.picked {
-  background: var(--el-color-primary-light-9, #f6f4ff);
-  box-shadow: inset 2px 0 0 var(--el-color-primary, #5a4bd9);
+  background: var(--brand-50);
+  box-shadow: inset 2px 0 0 var(--brand-500);
 }
 .proc-row:hover {
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  background: var(--brand-50);
 }
 .proc-row.open {
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  background: var(--brand-50);
 }
 /* ===== 动作执行中：整行降透明度 + 名称旁「结束中…」胶囊 + 批量进度横幅 ===== */
 .proc-row.busy .proc-main {
@@ -1040,8 +1097,8 @@ onBeforeUnmount(() => {
 }
 .proc-busy {
   margin-left: 6px;
-  background: var(--el-fill-color-dark, #e9e9eb);
-  color: var(--el-text-color-secondary, #5c6270);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
 }
 .proc-busy-banner {
   display: flex;
@@ -1049,18 +1106,18 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 6px 10px;
   margin: 4px 0;
-  border-radius: 7px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-regular, #4e5160);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
   font-size: 12.5px;
 }
 .proc-busy-banner__spin {
   flex: none;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--el-color-info-light-5, #b1b3b8);
-  border-top-color: var(--el-color-primary, #5a4bd9);
+  border-radius: var(--el-radius-full);
+  border: 2px solid var(--border-default);
+  border-top-color: var(--brand-500);
   animation: proc-busy-spin 0.8s linear infinite;
 }
 @keyframes proc-busy-spin {
@@ -1069,43 +1126,47 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .proc-busy-banner__spin { animation: none; }
 }
-/* ===== 行背景着色（按状态）：天蓝=运行 / 湖蓝=睡眠 / 青=无主 / 浅黄=停止·空闲·不可中断 / 黑=僵尸 / 红=结束中 ===== */
-/* 主列表行与展开区子进程行共用同一套状态色 */
+/* 状态由左侧窄条表达，资源占用排名保持清楚；子进程沿用同一口径。 */
+.proc-row, .proc-child { color: var(--text-primary); background: var(--bg-container); border-bottom: 1px solid var(--border-subtle); }
 .proc-row.t-run,
 .proc-child.t-run {
-  background: #d9eefd;
+  border-left: 3px solid var(--process-running);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-running) var(--process-row-tint), var(--bg-container)) 0 30%, var(--bg-container) 43%);
 }
 .proc-row.t-run:hover,
 .proc-row.t-run.open,
 .proc-row.t-run.picked {
-  background: #c5e4fb;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-running) var(--process-row-tint-hover), var(--bg-container)) 0 30%, var(--bg-elevated) 43%);
 }
 .proc-row.t-sleep,
 .proc-child.t-sleep {
-  background: #c8e6f0;
+  border-left: 3px solid var(--process-sleeping);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-sleeping) var(--process-row-tint), var(--bg-container)) 0 30%, var(--bg-container) 43%);
 }
 .proc-row.t-sleep:hover,
 .proc-row.t-sleep.open,
 .proc-row.t-sleep.picked {
-  background: #b3dbe9;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-sleeping) var(--process-row-tint-hover), var(--bg-container)) 0 30%, var(--bg-elevated) 43%);
 }
 .proc-row.t-idle,
 .proc-child.t-idle {
-  background: #faf0cb;
+  border-left: 3px solid var(--process-idle);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-idle) var(--process-row-tint), var(--bg-container)) 0 30%, var(--bg-container) 43%);
 }
 .proc-row.t-idle:hover,
 .proc-row.t-idle.open,
 .proc-row.t-idle.picked {
-  background: #f3e5a8;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-idle) var(--process-row-tint-hover), var(--bg-container)) 0 30%, var(--bg-elevated) 43%);
 }
 .proc-row.t-zombie {
-  background: #1b1c20;
-  color: #f4f4f5;
+  border-left: 3px solid var(--process-zombie);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-zombie) var(--process-row-tint), var(--bg-container)) 0 30%, var(--bg-container) 43%);
+  color: var(--text-primary);
 }
 .proc-row.t-zombie:hover,
 .proc-row.t-zombie.open,
 .proc-row.t-zombie.picked {
-  background: #2b2c33;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-zombie) var(--process-row-tint-hover), var(--bg-container)) 0 30%, var(--bg-elevated) 43%);
 }
 .proc-row.t-zombie .proc-name,
 .proc-row.t-zombie .proc-val,
@@ -1115,17 +1176,18 @@ onBeforeUnmount(() => {
   color: inherit;
 }
 .proc-row.t-zombie .pf-bar {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--bg-fill);
 }
 .proc-row.t-ownerless,
 .proc-child.t-ownerless {
-  background: #c8ece7;
-  color: #1c1c1e;
+  border-left: 3px solid var(--process-orphan);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-orphan) var(--process-row-tint), var(--bg-container)) 0 30%, var(--bg-container) 43%);
+  color: var(--text-primary);
 }
 .proc-row.t-ownerless:hover,
 .proc-row.t-ownerless.open,
 .proc-row.t-ownerless.picked {
-  background: #b2e2da;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--process-orphan) var(--process-row-tint-hover), var(--bg-container)) 0 30%, var(--bg-elevated) 43%);
 }
 .proc-row.t-ownerless .proc-name,
 .proc-row.t-ownerless .proc-val,
@@ -1137,13 +1199,15 @@ onBeforeUnmount(() => {
 /* 结束中：整行变红并呼吸渐隐，进程移除后该行消失（先变红再消失） */
 .proc-row.t-dying,
 .proc-child.t-dying {
-  background: #f0938a;
-  animation: proc-dying 0.9s ease-in-out infinite;
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-left: 3px solid var(--status-error-text);
+  animation: proc-dying 0.9s var(--ease-out) infinite;
 }
 .proc-row.t-dying:hover,
 .proc-row.t-dying.open,
 .proc-row.t-dying.picked {
-  background: #ec8076;
+  background: var(--status-error-bg);
 }
 @keyframes proc-dying {
   0%,
@@ -1168,7 +1232,7 @@ onBeforeUnmount(() => {
   gap: 4px 14px;
   padding: 0 8px 6px;
   font-size: 11px;
-  color: var(--el-text-color-secondary, #5c6270);
+  color: var(--text-secondary);
 }
 .proc-legend__item {
   display: inline-flex;
@@ -1179,8 +1243,8 @@ onBeforeUnmount(() => {
   display: inline-block;
   width: 10px;
   height: 10px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
 }
 /* 折叠开关：常显一行小色卡 + 「颜色说明」，点击展开完整图例 */
 .proc-legend__toggle {
@@ -1190,15 +1254,15 @@ onBeforeUnmount(() => {
   padding: 2px 7px 2px 5px;
   margin-left: -5px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 .proc-legend__toggle:hover {
-  color: var(--el-text-color-primary, #303133);
-  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--text-primary);
+  background: var(--bg-fill);
 }
 .proc-legend__swatches {
   display: inline-flex;
@@ -1208,15 +1272,15 @@ onBeforeUnmount(() => {
   width: 10px;
   height: 10px;
   margin-left: -3px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
 }
 .proc-legend__swatches i:first-child {
   margin-left: 0;
 }
 .proc-legend__chevron {
   font-size: 10px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-legend__body {
   display: inline-flex;
@@ -1230,17 +1294,18 @@ onBeforeUnmount(() => {
   min-width: 160px;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  padding: 5px;
-  box-shadow: var(--el-box-shadow);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1);
+  box-shadow: var(--shadow-lg);
 }
 .pf-ctx-item {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 13px;
+  min-height: var(--control-height-md);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 .pf-ctx-item:hover { background: var(--el-fill-color); }
@@ -1252,12 +1317,12 @@ onBeforeUnmount(() => {
 .pf-ctx-item__hint {
   flex: none;
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .pf-ctx-sep {
   height: 1px;
   margin: 4px 6px;
-  background: var(--el-border-color-lighter, #eef0f6);
+  background: var(--border-subtle);
 }
 .proc-main {
   display: grid;
@@ -1269,7 +1334,7 @@ onBeforeUnmount(() => {
 }
 .proc-caret {
   font-size: 10px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
   text-align: center;
 }
 .proc-tile {
@@ -1278,15 +1343,15 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  color: #fff;
+  border-radius: var(--radius-md);
+  color: var(--text-inverse);
   font-size: 11px;
   font-weight: 700;
   flex: none;
 }
 .proc-tile--brand {
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
 }
 .proc-tile :deep(svg) {
   display: block;
@@ -1300,7 +1365,7 @@ onBeforeUnmount(() => {
 .proc-name {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
 }
 /* 名称与「僵尸」标记共用一个栅格单元：标记单独占一格会把后面的列整体挤到下一位，
    行尾的用户列直接被换行藏掉（表头还会错位）。 */
@@ -1320,7 +1385,7 @@ onBeforeUnmount(() => {
   line-height: 16px;
 }
 .proc-zombie-text {
-  color: var(--el-color-danger, #c9403a);
+  color: var(--status-error-text);
   font-weight: 600;
 }
 .proc-bar-wrap {
@@ -1334,7 +1399,7 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   font-weight: 600;
   text-align: right;
-  color: var(--tone, var(--el-text-color-primary, #1f2430));
+  color: var(--text-primary);
 }
 .proc-pid {
   font-size: 11px;
@@ -1362,17 +1427,17 @@ onBeforeUnmount(() => {
 .proc-f i {
   font-style: normal;
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-f b {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
 }
 .proc-label {
   margin: 8px 0 4px;
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-acts {
   margin-top: 10px;
@@ -1384,8 +1449,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   padding: 6px 8px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  border-radius: 8px;
+  background: var(--bg-fill);
+  border-radius: var(--radius-md);
 }
 .proc-children__cap {
   display: flex;
@@ -1393,26 +1458,26 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-bottom: 4px;
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-children__cap b {
-  color: var(--el-text-color-secondary, #5c6270);
+  color: var(--text-secondary);
 }
 .proc-children__empty {
   padding: 10px 2px;
   font-size: 11.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-child {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 4px 6px 4px calc(8px + (var(--child-depth, 0) * 18px));
-  border-radius: 6px;
-  transition: background 0.14s;
+  border-radius: var(--radius-sm);
+  transition: background var(--duration-fast) var(--ease-out);
 }
 .proc-child:hover {
-  background: var(--el-bg-color, #fff);
+  background: var(--bg-container);
 }
 .proc-child__tile {
   display: inline-flex;
@@ -1421,15 +1486,15 @@ onBeforeUnmount(() => {
   width: 20px;
   height: 20px;
   flex: none;
-  border-radius: 5px;
-  color: #fff;
+  border-radius: var(--radius-sm);
+  color: var(--text-inverse);
   font-size: 9.5px;
   font-weight: 700;
 }
 /* 品牌 Logo 是彩色图形，不能压在色块上：换成中性白底 + 细边，与主列表同一口径 */
 .proc-child__tile.proc-tile--brand {
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
 }
 .proc-child__tile :deep(svg) {
   display: block;
@@ -1441,7 +1506,7 @@ onBeforeUnmount(() => {
   flex: 1;
   font-size: 12px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
 }
 .proc-child__pid {
   flex: none;
@@ -1452,7 +1517,7 @@ onBeforeUnmount(() => {
   width: 62px;
   font-size: 11.5px;
   text-align: right;
-  color: var(--tone, var(--el-text-color-primary, #1f2430));
+  color: var(--text-primary);
 }
 
 /* ===== 展开区：线程列表 ===== */
@@ -1461,8 +1526,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   padding: 6px 8px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  border-radius: 8px;
+  background: var(--bg-fill);
+  border-radius: var(--radius-md);
   margin-bottom: 8px;
 }
 .proc-threads__cap {
@@ -1471,10 +1536,10 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-bottom: 4px;
   font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-threads__cap b {
-  color: var(--el-text-color-secondary, #5c6270);
+  color: var(--text-secondary);
 }
 .proc-detail-loading {
   font-size: 11px;
@@ -1491,11 +1556,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   padding: 3px 4px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
 }
 .proc-thread:hover {
-  background: var(--el-bg-color, #fff);
+  background: var(--bg-container);
 }
 .proc-thread__tid {
   flex: none;
@@ -1512,7 +1577,7 @@ onBeforeUnmount(() => {
   flex: none;
   font-size: 9.5px;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .proc-thread__cpu {
   flex: none;
@@ -1529,7 +1594,7 @@ onBeforeUnmount(() => {
 .proc-threads__empty {
   padding: 6px 2px;
   font-size: 11.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .proc-thread-toggle {
   align-self: flex-start;
@@ -1557,58 +1622,5 @@ onBeforeUnmount(() => {
   .proc-detail {
     padding-left: 12px;
   }
-}
-</style>
-
-<style>
-/* hover 浮层（el-popover 弹到 body，scoped 样式作用不到，独立全局块） */
-.proc-detail-pop__head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #eef0f6);
-}
-.proc-detail-pop__head b {
-  min-width: 0;
-  flex: 1;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.proc-detail-pop__head span {
-  flex: none;
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.proc-detail-pop__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px 16px;
-  margin-bottom: 10px;
-}
-.proc-detail-pop__grid .proc-f i {
-  font-style: normal;
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.proc-detail-pop__grid .proc-f b {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.proc-detail-pop__label {
-  margin: 8px 0 4px;
-  font-size: 11px;
-  color: var(--el-text-color-placeholder, #a8abb2);
-}
-.proc-detail-pop__code {
-  max-height: 150px;
-  overflow-y: auto;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: var(--el-text-color-regular, #4a5162);
-  word-break: break-all;
 }
 </style>

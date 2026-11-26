@@ -422,7 +422,7 @@ export interface SoftwareInstance {
   cmd: string;
   port?: number;
 }
-export const getHostMetricHistory = (hostId: number, hours = 1): Promise<HostMetricPoint[]> =>
+export const getHostMetricHistory = (hostId: number, hours = 1, options?: { throwOnError?: boolean }): Promise<HostMetricPoint[]> =>
   http()
     .get(`${B}/host/${hostId}/metric-history?hours=${hours}`)
     .timeout(30000)
@@ -431,9 +431,13 @@ export const getHostMetricHistory = (hostId: number, hours = 1): Promise<HostMet
       if (d && (d.code === '00000' || d.code === '200')) {
         return (d.data ?? []) as HostMetricPoint[];
       }
+      if (options?.throwOnError) throw new Error(d?.msg || '历史采样读取失败');
       return [];
     })
-    .catch(() => []);
+    .catch(error => {
+      if (options?.throwOnError) throw error;
+      return [];
+    });
 
 // ===== 告警策略 / 规则 / 事件 =====
 export const getAlarmPolicies = () => http().get(`${B}/alarm/policy`).then(r => unwrap<any[]>(r));

@@ -121,6 +121,62 @@ export const WITHDRAW_APPROVAL_TAG: Record<string, TagType> = {
   REJECTED: "danger",
 };
 
+/** 通用启用/停用状态（优惠券模板、分账接收方）→ tag 类型 */
+export const ENABLED_STATUS_TAG: Record<string, TagType> = {
+  ENABLED: "success",
+  DISABLED: "info",
+};
+
+/** 用户优惠券状态 → tag 类型 */
+export const COUPON_STATUS_TAG: Record<string, TagType> = {
+  UNUSED: "primary",
+  FROZEN: "warning",
+  USED: "success",
+  EXPIRED: "info",
+};
+
+/** 分账订单状态 → tag 类型 */
+export const PROFIT_SHARING_ORDER_STATUS_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  PROCESSING: "primary",
+  SUCCEEDED: "success",
+  FAILED: "danger",
+  RETURNED: "info",
+};
+
+/** 分账回退状态 → tag 类型 */
+export const PROFIT_SHARING_RETURN_STATUS_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  SUCCEEDED: "success",
+  FAILED: "danger",
+};
+
+/** 回调日志处理状态 → tag 类型 */
+export const NOTIFY_PROCESS_STATUS_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  PROCESSING: "primary",
+  SUCCESS: "success",
+};
+
+/** 回调错误处理状态 → tag 类型 */
+export const NOTIFY_ERROR_STATUS_TAG: Record<string, TagType> = {
+  PENDING: "warning",
+  PROCESSING: "primary",
+  RESOLVED: "success",
+  ABANDONED: "info",
+};
+
+/** 微信支付分订单状态 → tag 类型（上游回填，未知名回落 info） */
+export function payScoreStateTag(state: string | null | undefined): TagType {
+  const value = (state ?? "").toUpperCase();
+  if (["COMPLETE", "COMPLETED", "SUCCESS", "DONE", "FINISH", "FINISHED", "PAID"].includes(value)) {
+    return "success";
+  }
+  if (["CANCEL", "CANCELLED", "CLOSE", "CLOSED", "REVOKED"].includes(value)) return "info";
+  if (["DOING", "USER_CONFIRM", "USER_PAYING", "PENDING", "CREATED"].includes(value)) return "warning";
+  return "info";
+}
+
 /** 钱包流水业务类型（bizType） */
 export const WALLET_BIZ_TYPES = [
   { value: "RECHARGE", label: "充值" },

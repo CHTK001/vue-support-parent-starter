@@ -10,10 +10,10 @@
 
 :root {
   /* 背景 */
-  --rt-bg: var(--el-bg-color, #ffffff);
-  --rt-bg-header: var(--el-fill-color-lighter, #f5f7fa);
+  --rt-bg: var(--el-bg-color);
+  --rt-bg-header: var(--el-fill-color-light);
   --rt-bg-row-hover: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
-  --rt-bg-strip: var(--el-fill-color-blank, #fafafa);
+  --rt-bg-strip: var(--el-fill-color-extra-light);
   --rt-bg-overlay: var(--el-bg-color-overlay, #ffffff);
 
   /* 边框 */
@@ -34,12 +34,12 @@
   --rt-text-white: #ffffff;
 
   /* 圆角 */
-  --rt-radius-sm: 4px;
+  --rt-radius-sm: var(--radius-sm, var(--el-radius-sm, 6px));
   /* 卡片主圆角：对齐 re-surface 登记的 16px，与 ReSurface / ReCard 系列同口径。
      表头/表体容器用 calc(--rt-radius + 2px)，见 ReTable 的 --vxe-table-border-radius。 */
-  --rt-radius: var(--re-surface-radius, 16px);
-  --rt-radius-md: 10px;
-  --rt-radius-lg: 14px;
+  --rt-radius: var(--re-surface-radius, var(--radius-xl, 16px));
+  --rt-radius-md: var(--radius-md, var(--el-radius-md, 8px));
+  --rt-radius-lg: var(--radius-lg, var(--el-radius-lg, 12px));
   --rt-radius-full: 9999px;
 
   /* 间距 */
@@ -87,11 +87,4 @@
   --rt-empty-height: 440px;
 }
 
-.dark {
-  --rt-bg: #1e293b;
-  --rt-bg-header: #334155;
-  --rt-bg-strip: #243042;
-  --rt-bg-overlay: #1e293b;
-  --rt-border: #475569;
-  --rt-border-hover: #64748b;
-}
+/* 明暗配色由宿主的 --el-* 统一决定，不另建一套深色调色板。 */

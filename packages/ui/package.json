@@ -160,8 +160,8 @@
       "default": "./src/components/ReChart/index.ts"
     },
     "./re-charts": {
-      "types": "./src/components/ReCharts/index.ts",
-      "default": "./src/components/ReCharts/index.ts"
+      "types": "./src/components/ReChart/charts.ts",
+      "default": "./src/components/ReChart/charts.ts"
     },
     "./re-cropper": {
       "types": "./src/components/ReCropper/index.ts",

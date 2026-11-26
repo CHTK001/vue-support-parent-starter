@@ -1,0 +1,77 @@
+/* ReDialog / ReDrawer 共用浮层表面，仅管理外观，不接管定位与窗口行为。 */
+.el-dialog.re-dialog,
+.el-dialog.koi-dialog-shell,
+.el-drawer.re-drawer,
+.el-drawer.koi-drawer-shell {
+  border: 0;
+  background: var(--rm-bg);
+  color: var(--rm-text);
+  box-shadow: var(--rm-shadow-lg);
+}
+.el-dialog.re-dialog,
+.el-dialog.koi-dialog-shell {
+  --el-dialog-border-radius: var(--rm-radius-xl);
+  border-radius: var(--el-dialog-border-radius);
+}
+.el-dialog.re-dialog.is-fullscreen,
+.el-dialog.koi-dialog-shell.is-fullscreen { border-radius: 0; }
+.el-drawer.re-drawer.rtl,
+.el-drawer.koi-drawer-shell.rtl { border-radius: var(--rm-radius-xl) 0 0 var(--rm-radius-xl); }
+.el-drawer.re-drawer.ltr,
+.el-drawer.koi-drawer-shell.ltr { border-radius: 0 var(--rm-radius-xl) var(--rm-radius-xl) 0; }
+.el-drawer.re-drawer.ttb,
+.el-drawer.koi-drawer-shell.ttb { border-radius: 0 0 var(--rm-radius-xl) var(--rm-radius-xl); }
+.el-drawer.re-drawer.btt,
+.el-drawer.koi-drawer-shell.btt { border-radius: var(--rm-radius-xl) var(--rm-radius-xl) 0 0; }
+.el-drawer.koi-drawer-shell.is-window-fullscreen { border-radius: 0; }
+.re-dialog__header-actions .el-button,
+.re-dialog .el-dialog__headerbtn,
+.re-drawer .el-drawer__close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--rm-radius-sm);
+  color: var(--rm-text-secondary);
+  background: transparent;
+  transition: background var(--rm-transition), color var(--rm-transition);
+}
+.re-dialog__header-actions .el-button:hover,
+.re-dialog .el-dialog__headerbtn:hover,
+.re-drawer .el-drawer__close-btn:hover { background: var(--rm-bg-hover); color: var(--rm-text); }
+.re-dialog .el-dialog__footer .el-button,
+.koi-dialog-shell .el-dialog__footer .el-button,
+.re-drawer .el-drawer__footer .el-button,
+.koi-drawer-shell .footer .el-button {
+  border-radius: var(--rm-radius);
+  font-weight: 500;
+}
+/* 进行中提示只在自身底栏移动，不占布局高度。 */
+.re-overlay-footer--busy,
+.re-dialog--busy .el-dialog__footer,
+.koi-dialog--busy .el-dialog__footer,
+.re-drawer--busy .el-drawer__footer { position: relative; }
+.re-overlay-footer--busy::after,
+.re-dialog--busy .el-dialog__footer::after,
+.koi-dialog--busy .el-dialog__footer::after,
+.re-drawer--busy .el-drawer__footer::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 2px;
+  border-radius: var(--rm-radius-full);
+  background: var(--rm-primary);
+  animation: re-overlay-progress 1.35s var(--rm-ease) infinite;
+  transform-origin: left center;
+  pointer-events: none;
+}
+@keyframes re-overlay-progress {
+  from { transform: translateX(0) scaleX(.2); opacity: .35; }
+  50% { opacity: 1; }
+  to { transform: translateX(80%) scaleX(.2); opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-overlay-footer--busy::after,
+  .re-dialog--busy .el-dialog__footer::after,
+  .koi-dialog--busy .el-dialog__footer::after,
+  .re-drawer--busy .el-drawer__footer::after { animation: none; width: 100%; opacity: .6; }
+}

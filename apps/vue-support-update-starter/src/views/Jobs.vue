@@ -36,7 +36,6 @@
         <el-button :loading="checkSubmitting" @click="createCheck">检查更新</el-button>
       </template>
       <template #footer>
-        <span class="up-meta">{{ filteredJobs.length }} / {{ jobs.length }} 个任务 · SSE 实时推送，无需刷新</span>
         <span class="up-msg" :class="msgCls">{{ jobMsg }}</span>
       </template>
     </ReSearch>
@@ -101,24 +100,7 @@
       </div>
     </el-card>
 
-    <!-- 定时自动检查：同样是数据卡（组件自带内边距，不再外包一层） -->
-    <el-card shadow="never" class="up-data-card up-sched-card">
-      <template #header>
-        <span class="up-sched-title">定时自动检查</span>
-      </template>
-      <div class="up-toolbar">
-        <span class="up-label">启用定时检查</span>
-        <el-switch v-model="sched.enabled" />
-        <span class="up-label">间隔（分钟）</span>
-        <el-input-number v-model="sched.intervalMinutes" :min="1" :max="10080" :step="30" />
-        <el-button type="primary" @click="saveSched">保存定时设置</el-button>
-      </div>
-      <div class="up-sub up-sched-info">
-        上次自动检查: {{ schedInfo.lastAutoCheckAt ? fmtTime(schedInfo.lastAutoCheckAt) : '尚未执行' }}
-        <template v-if="schedInfo.lastAutoCheckSummary"><br />结果: {{ schedInfo.lastAutoCheckSummary }}</template>
-        <br />{{ schedInfo.nextCheckAt ? '下次检查: ' + fmtTime(schedInfo.nextCheckAt) : '（未启用）' }}
-      </div>
-    </el-card>
+    <!-- 定时自动检查已迁至系统设置（配置归位：任务页只管任务） -->
 
     <!-- 任务详情弹窗（日志 + 关键信息） -->
     <el-dialog v-model="logVisible" :title="'任务详情：' + (current?.id || '')" width="760px" top="6vh">
@@ -149,28 +131,25 @@
 
 <script setup lang="ts">
 /**
- * 任务 / 定时页（方案 C：统计条 + ReSearch 工具栏 + 全宽任务表）
+ * 任务页（方案 C：统计条 + ReSearch 工具栏 + 全宽任务表）
  *
  * 对应旧静态页 tab-jobs：任务列表改为 SSE 实时推送（/api/jobs/stream，
  * EventSource 订阅，替代 2s 轮询）；进度条内嵌；操作列 square 按钮常显
  * （详情 / 取消 / 重试——重试按任务类型重新提交，download 类需原始参数不提供重试）。
- * 定时设置卡（GET/POST /api/schedule）保留。
+ * 定时自动检查属于「参数」，已统一收口到系统设置，本页只保留任务列表与执行记录。
  * 下载类操作已收敛到软件清单页同步直接下载（不建任务）；本页仅保留检查更新任务入口与历史任务管理。
  *
  * 指标为任务列表的真实状态计数；状态以圆点 + 中文文案呈现。
  */
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import {
   getJobs,
   getJob,
   createJob,
   cancelJob,
-  getSchedule,
-  saveSchedule,
   openJobsStream,
   type Job,
-  type ScheduleInfo,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { jobCancellable, jobStateDot, jobStateText, fmtTime } from "@/utils/tags";
@@ -318,9 +297,6 @@ const counts = computed(() => ({
   failed: jobs.value.filter((j) => j.state === "FAILED").length,
 }));
 
-const sched = reactive({ enabled: false, intervalMinutes: 360 });
-const schedInfo = ref<ScheduleInfo>({ enabled: false, intervalMinutes: 360 });
-
 const logVisible = ref(false);
 const current = ref<Job | null>(null);
 
@@ -345,18 +321,6 @@ async function loadJobs() {
     jobs.value = (await getJobs()) || [];
   } catch {
     /* 首拉失败静默（后端重启瞬间），交给 SSE 推送 */
-  }
-}
-
-async function loadSchedule() {
-  try {
-    const s = await getSchedule();
-    schedInfo.value = s;
-    sched.enabled = !!s.enabled;
-    sched.intervalMinutes = s.intervalMinutes ?? 360;
-  } catch (e) {
-    jobMsg.value = "定时设置加载失败: " + errMsg(e);
-    msgCls.value = "err";
   }
 }
 
@@ -417,23 +381,8 @@ async function showJob(id: string) {
   }
 }
 
-/** 保存定时设置 */
-async function saveSched() {
-  try {
-    const s = await saveSchedule({ enabled: sched.enabled, intervalMinutes: sched.intervalMinutes });
-    jobMsg.value = "定时设置已保存";
-    msgCls.value = "ok";
-    if (s) schedInfo.value = s;
-    await loadSchedule();
-  } catch (e) {
-    jobMsg.value = "保存失败: " + errMsg(e);
-    msgCls.value = "err";
-  }
-}
-
 onMounted(() => {
   loadJobs();
-  loadSchedule();
   // SSE 实时订阅：任务状态变化由服务端推送，组件卸载时关闭连接
   connectStream();
 });
@@ -445,11 +394,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.up-label {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
 /* 进度条内嵌：条 + 文本同行，文本不换行 */
 .up-prog {
   display: flex;
@@ -472,21 +416,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.up-sched-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-/* 定时卡采用带表头的数据卡：内边距由 el-card 自身提供（压过数据卡的 0 内边距） */
-.el-card.up-sched-card {
-  --el-card-padding: 14px;
-}
-
-.up-sched-info {
-  margin: 10px 0 0;
 }
 
 .up-log {

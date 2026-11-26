@@ -13,6 +13,8 @@
  * @since 4.0.0.51
  */
 import { computed, ref, watch } from "vue";
+import HostRecordWorkspace from '../HostRecordWorkspace.vue';
+import type { HostRecord } from '../HostRecordWorkspace.types';
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import type { StripItem } from "./types";
 
@@ -42,6 +44,10 @@ const emit = defineEmits<{
 /** 挂载表单开关与草稿 */
 const formOpen = ref(false);
 const form = ref({ source: "", target: "", fsType: "" });
+const records = computed<HostRecord[]>(() => props.rows.map(r => ({
+  key: `${r.target}-${r.source}`, title: String(r.target || '未命名挂载点'), subtitle: String(r.source || ''), icon: 'Files', status: `${pct(r).toFixed(1)}% 已用`, tone: pct(r) >= 85 ? 'bad' : pct(r) >= 70 ? 'warn' : 'ok', raw: r,
+  fields: [{ label: '设备 / 卷', value: r.source, mono: true }, { label: '挂载点 / 盘符', value: r.target, mono: true }, { label: '文件系统', value: r.fsType }, { label: '挂载选项', value: r.options, mono: true }, { label: '总容量', value: size(r.totalBytes) }, { label: '已用容量', value: size(r.usedBytes) }, { label: '可用容量', value: size(r.availBytes) }, { label: '卷标识', value: r.volumeId, mono: true }],
+})));
 
 function openForm(): void {
   form.value = { source: "", target: "", fsType: "" };
@@ -115,6 +121,7 @@ watch(formOpen, open => {
 
 <template>
   <ProfileSectionShell
+    class="pfs--record"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="设备 / 挂载点 / 文件系统"
@@ -132,7 +139,8 @@ watch(formOpen, open => {
       <ReButton icon="Plus" layout="square" :show-text="false" title="挂载设备" tip="挂载设备" @click="openForm" />
     </template>
 
-    <!-- 挂载表单：设备 + 目标目录 + 可选文件系统类型 -->
+    <template #before-content>
+    <!-- 挂载表单在空列表时同样可用。 -->
     <div v-if="formOpen" class="mount-form">
       <label class="mf-field">
         <span class="mf-label">设备 / 卷</span>
@@ -151,42 +159,9 @@ watch(formOpen, open => {
         <button class="pf-btn is-primary" :disabled="!form.source.trim() || !form.target.trim()" @click="submit">挂载</button>
       </div>
     </div>
+    </template>
 
-    <div class="mount-list">
-      <div class="mount-row is-head">
-        <span>设备 / 卷</span>
-        <span>挂载点</span>
-        <span>文件系统</span>
-        <span>已用 / 总量</span>
-        <span>使用率</span>
-        <span />
-      </div>
-      <div v-for="r in rows" :key="`${r.target}-${r.source}`" class="mount-row">
-        <b class="pf-mono pf-ellipsis" :title="String(r.source ?? '')">{{ r.source || "—" }}</b>
-        <span class="pf-mono pf-ellipsis" :title="String(r.target ?? '')">{{ r.target || "—" }}</span>
-        <span class="pf-ellipsis">
-          {{ r.fsType || "—" }}
-          <span v-if="r.options" class="mf-opts" :title="String(r.options)">· 选项</span>
-        </span>
-        <span class="mf-cap">
-          <span class="pf-mono">{{ size(r.usedBytes) }}</span>
-          <span class="pf-dim"> / {{ size(r.totalBytes) }}</span>
-          <span class="pf-dim">（可用 {{ size(r.availBytes) }}）</span>
-        </span>
-        <span class="mf-usage">
-          <span class="pf-bar" :class="tone(pct(r))"><i :style="{ width: pct(r) + '%' }" /></span>
-          <span class="pf-mono">{{ pct(r).toFixed(1) }}%</span>
-        </span>
-        <span class="mf-acts">
-          <button
-            class="pf-btn is-bad"
-            :disabled="busyKey === `umount-${r.target}` || !r.target"
-            :title="`卸载 ${r.target || ''}`"
-            @click="emit('unmount', r)"
-          >{{ busyKey === `umount-${r.target}` ? "…" : "卸载" }}</button>
-        </span>
-      </div>
-    </div>
+    <HostRecordWorkspace :records="records" label="挂载点"><template #actions="{ row }"><button type="button" class="pf-btn is-bad" :disabled="busyKey === `umount-${row.target}` || !row.target" @click="emit('unmount', row)"><ReIcon name="Remove" :size="14" />{{ busyKey === `umount-${row.target}` ? '卸载中' : '卸载挂载点' }}</button></template></HostRecordWorkspace>
   </ProfileSectionShell>
 </template>
 

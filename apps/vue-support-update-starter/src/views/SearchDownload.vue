@@ -32,7 +32,6 @@
         <el-button @click="clearResults">清空结果</el-button>
       </template>
       <template #footer>
-        <span class="up-meta">检索走 GET /api/search（通配符 * ?），下载统一走 POST /api/download</span>
         <span class="up-msg" :class="searchCls">{{ searchMsg }}</span>
       </template>
     </ReSearch>
@@ -77,7 +76,7 @@
                 icon="Download"
                 type="primary"
                 tip="下载最新"
-                :loading="downloadingName === asEntry(row).name"
+                :loading="isDownloading(asEntry(row).name)"
                 @click="downloadLatest(asEntry(row).name)"
               />
             </div>
@@ -136,23 +135,25 @@
  * 指标全部由真实检索结果聚合（命中 / 有新版本 / 已最新 / 本地已有），不编造字段。
  */
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
   searchSoftware,
   getVersions,
   downloadSoftware,
-  getSoftware,
-  getStatus,
   type SearchEntry,
   type VersionInfo,
   type DownloadResult,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { statusDot, statusText, fmtDate } from "@/utils/tags";
+import { startDownloadJob, isDownloading } from "@/utils/downloads";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
 import ReButton from "@repo/ui/re-button";
+
+const router = useRouter();
 
 const results = ref<SearchEntry[]>([]);
 const searching = ref(false);
@@ -243,9 +244,6 @@ function asVersion(row: unknown): VersionInfo {
   return row as VersionInfo;
 }
 
-/** 行内「下载最新」的行级 loading（按软件名匹配） */
-const downloadingName = ref("");
-
 /** 版本目录单选：点击行即选中该版本（默认选中第一行=最新，见 showVersions） */
 function onVerRowClick(row: unknown) {
   const v = row as VersionInfo;
@@ -315,20 +313,36 @@ async function showVersions(name: string) {
   }
 }
 
-/** 下载所选 / 演练。wantedVersion 非空时优先生效（可带通配符）。 */
+/** 下载所选 / 演练。wantedVersion 非空时优先生效（可带通配符）。真下载提交为任务后进「任务」页。 */
 async function downloadPicked(dryRun: boolean) {
   const version = wantedVersion.value.trim() || selectedVersion.value || null;
-  verMsg.value = (dryRun ? "演练" : "下载") + " " + currentSoftware.value + " " + (version || "latest") + "…";
+  const name = currentSoftware.value;
+  if (!dryRun) {
+    // 真下载：统一走异步任务（任务页可见进度与执行记录），本页直接跳转
+    verMsg.value = "提交下载 " + name + " " + (version || "latest") + "…";
+    downloading.value = true;
+    try {
+      const j = await startDownloadJob(name, version);
+      verMsg.value = j ? "已提交下载任务 " + j.id + "：" + j.title : name + " 已在下载中";
+      verVisible.value = false;
+      router.push("/jobs");
+    } catch (e) {
+      verMsg.value = "失败: " + errMsg(e);
+      ElMessage.error(verMsg.value);
+    } finally {
+      downloading.value = false;
+    }
+    return;
+  }
+  // 演练：同步调用 dryRun，只回显规划结果，不落盘、不跳转
+  verMsg.value = "演练 " + name + " " + (version || "latest") + "…";
   downloading.value = true;
   try {
-    const r: DownloadResult = await downloadSoftware({ name: currentSoftware.value, version, dryRun });
+    const r: DownloadResult = await downloadSoftware({ name, version, dryRun });
     verMsg.value =
-      currentSoftware.value + " " + (r.latestVersion || version || "latest") + " -> " + (r.status || "-")
+      name + " " + (r.latestVersion || version || "latest") + " -> " + (r.status || "-")
       + (r.downloadedFile ? "（" + r.downloadedFile + "）" : "");
     if (r.status === "DOWNLOAD_FAILED") ElMessage.error(verMsg.value);
-    // 下载会改清单 / 状态，静默刷新（本页不直接展示，仅保持全局一致）
-    getSoftware().catch(() => {});
-    getStatus().catch(() => {});
   } catch (e) {
     verMsg.value = "失败: " + errMsg(e);
   } finally {
@@ -336,20 +350,18 @@ async function downloadPicked(dryRun: boolean) {
   }
 }
 
-/** 直接下载最新版（行级 loading，防重复提交） */
+/** 直接下载最新版：提交为异步任务后进「任务」页（行级 loading 由跨页下载状态驱动） */
 async function downloadLatest(name: string) {
-  downloadingName.value = name;
   try {
-    const r = await downloadSoftware({ name });
-    if (r.status === "DOWNLOAD_FAILED") {
-      ElMessage.error(name + " -> " + (r.status || "-") + (r.downloadedFile ? "（" + r.downloadedFile + "）" : ""));
+    const j = await startDownloadJob(name);
+    if (!j) {
+      ElMessage.info(name + " 已在下载中");
     } else {
-      ElMessage.success(name + " -> " + (r.status || "-") + (r.downloadedFile ? "（" + r.downloadedFile + "）" : ""));
+      ElMessage.success("已提交下载任务：" + j.title);
     }
+    router.push("/jobs");
   } catch (e) {
     ElMessage.error("下载失败: " + errMsg(e));
-  } finally {
-    downloadingName.value = "";
   }
 }
 </script>

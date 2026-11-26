@@ -18,7 +18,7 @@
             <div
               v-for="item in topLevelMenus"
               :key="item.path"
-              class="layout-double-first-item"
+              class="layout-double-first-item koi-nav-item"
               :class="{
                 'is-active': activeTopPath === String(item.path),
                 'is-hover': hoveredTopPath === String(item.path)

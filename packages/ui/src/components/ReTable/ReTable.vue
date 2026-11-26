@@ -2439,12 +2439,8 @@ const vxeTableSize = computed<"medium" | "small" | "mini">(() => {
   return "medium";
 });
 
-/** 行配置：主键字段 / hover 高亮 / 当前行高亮，统一在这里给定。
- *
- * <p>⚠ 刻意不设 {@code height}：vxe 的 {@code rowConfig.height} 会在 JS 侧把行高定死
- * （实测设 44px 时行实际渲染 58.94px，且 CSS 与 --vxe-table-row-height-* 都覆盖不动），
- * 与 element 引擎由内容决定的行高（51px）分叉。行高统一交给下方 CSS 的
- * {@code .re-table .vxe-body--row} 控制，两套引擎才对得上。</p>
+/** 行配置：主键字段 / hover 高亮 / 当前行高亮。
+ * 行高和单元格测量交给 vxe，禁止用 CSS 覆盖其内联 height / min-height。
  */
 const vxeRowConfig = computed(() => ({
   keyField: props.rowKey,
@@ -3237,9 +3233,6 @@ function onElementHeaderDragend(
   _oldWidth: number,
   column: TableColumnCtx<Record<string, unknown>>,
 ): void {
-  // 与 vxe 同一条收尾路径：拖宽结束后的表头重建不参与行高全量对齐
-  holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
-  enterFixedRowAfterDrag();
   armHeaderClickGuard();
   persistColumnWidth((column as { property?: string })?.property ?? "", newWidth);
 }
@@ -3334,31 +3327,6 @@ const resizeTipRef = ref<HTMLElement | null>(null);
 let colResizeTipStart: { clientX: number; width: number; invert: boolean } | null = null;
 
 /**
- * 拖宽期间续期行高同步静默期的最小间隔。
- *
- * <p>mousemove 频率高于 60Hz，每次都重排定时器属于无谓开销；按 120ms 节流续期，
- * 静默期本身留 300ms 余量，足够覆盖两次续期间的任何一帧。</p>
- */
-const RESIZE_QUIET_HOLD_MS = 300;
-const RESIZE_QUIET_RENEW_INTERVAL_MS = 120;
-let resizeQuietRenewedAt = 0;
-
-/**
- * 拖宽期间把「行高全量同步」冻结住（见 {@link holdFixedRowSync}）。
- *
- * <p>拖宽收尾时 vxe 会走 {@code analyColumnWidth → recalculate → refreshScroll}，
- * 50 列 × 60 行 + 左右固定浮层的重建会连续叫醒 ResizeObserver / MutationObserver，
- * 每叫醒一次就跑一轮 180 次 {@code getBoundingClientRect} 的全量对齐。
- * 这些轮次量到的都是过渡态，纯属浪费；统一推迟到松手后的收尾窗口补一次。</p>
- */
-function renewResizeQuiet(): void {
-  const now = performance.now();
-  if (now - resizeQuietRenewedAt < RESIZE_QUIET_RENEW_INTERVAL_MS) return;
-  resizeQuietRenewedAt = now;
-  holdFixedRowSync(RESIZE_QUIET_HOLD_MS);
-}
-
-/**
  * 写出提示（只做 transform + textContent，无任何布局读取）。
  *
  * <p>两种摆放（见 {@link props.resizeTipMode}）都只是 transform 的位移不同，
@@ -3428,9 +3396,6 @@ function onDocMousedownResizeTip(e: MouseEvent): void {
   if (!target || typeof target.closest !== "function") return;
   const handle = target.closest(".vxe-cell--col-resizable");
   if (!handle) return;
-  // 按下即进入行高同步静默期：vxe 在整段拖拽里一直挂着 col-drag--resize，
-  // 期间任何重建都不该触发 180 次 rect 的全量对齐（见 holdFixedRowSync）
-  renewResizeQuiet();
   const th = handle.closest("th");
   const colgroup = th?.closest("table")?.querySelector("colgroup");
   const tr = th?.parentElement;
@@ -3456,8 +3421,7 @@ function onDocMousedownResizeTip(e: MouseEvent): void {
 function onDocMousemoveResizeTip(e: MouseEvent): void {
   const start = colResizeTipStart;
   if (!start) return;
-  // 拖多久静默多久：拖拽期间 vxe 每帧只改手柄位置，行高一律不量
-  renewResizeQuiet();
+  // 宽度提示只跟随指针，不读取行高或触发表格重排
   const delta = (e.clientX - start.clientX) * (start.invert ? -1 : 1);
   // 与 vxe 的下限（默认最小列宽）保持一个合理正数，避免提示出现 0px/负数
   const width = Math.max(20, Math.round(start.width + delta));
@@ -3466,13 +3430,6 @@ function onDocMousemoveResizeTip(e: MouseEvent): void {
 
 /** 松开 / 失焦：收起提示 */
 function onDocMouseupResizeTip(): void {
-  if (colResizeTipStart) {
-    // 松手后 vxe 还要 analyColumnWidth → recalculate → refreshScroll，
-    // 这串重建（实测 400ms+）同样不该触发全量行高对齐，交给静默期结束后的收尾
-    holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
-    enterFixedRowAfterDrag();
-    resizeQuietRenewedAt = 0;
-  }
   hideResizeTip();
 }
 
@@ -3481,46 +3438,14 @@ onMounted(() => {
   document.addEventListener("mousemove", onDocMousemoveResizeTip, { capture: true, passive: true });
   document.addEventListener("mouseup", onDocMouseupResizeTip, true);
   window.addEventListener("blur", onDocMouseupResizeTip);
-  // 固定列浮层的行高对齐（见 syncFixedRowHeights）：tbody 要等 vxe 首次渲染，内部自带重试
-  ensureFixedRowObserver();
-  // Web 字体是异步落地的：字体一换，行高就变，「开表时没对齐、滚一下才正常」多半是它
-  void document.fonts?.ready
-    .then(() => {
-      if (tableUnmounted) return;
-      resyncFixedRowHeights();
-    })
-    .catch(() => undefined);
 });
 
 onBeforeUnmount(() => {
-  tableUnmounted = true;
   document.removeEventListener("mousedown", onDocMousedownResizeTip, true);
   document.removeEventListener("mousemove", onDocMousemoveResizeTip, true);
   document.removeEventListener("mouseup", onDocMouseupResizeTip, true);
   window.removeEventListener("blur", onDocMouseupResizeTip);
   hideResizeTip();
-  fixedRowObserver?.disconnect();
-  fixedRowObserver = null;
-  fixedRowMutationObserver?.disconnect();
-  fixedRowMutationObserver = null;
-  fixedRowObserverTarget = null;
-  clearFixedRowSettle();
-  if (fixedRowSyncQuietTimer) window.clearTimeout(fixedRowSyncQuietTimer);
-  fixedRowSyncQuietTimer = 0;
-  fixedRowSyncQuietUntil = 0;
-  if (fixedRowSettleDebounceTimer) window.clearTimeout(fixedRowSettleDebounceTimer);
-  fixedRowSettleDebounceTimer = 0;
-  fixedRowSettleDebounceDeadline = 0;
-  if (fixedRowAfterDragTimer) window.clearTimeout(fixedRowAfterDragTimer);
-  fixedRowAfterDragTimer = 0;
-  fixedRowAfterDrag = false;
-  fixedRowLastFullSyncAt = 0;
-  if (fixedHeaderSyncFrame) cancelAnimationFrame(fixedHeaderSyncFrame);
-  fixedHeaderSyncFrame = 0;
-  if (fixedRowSyncFrame) cancelAnimationFrame(fixedRowSyncFrame);
-  fixedRowSyncFrame = 0;
-  if (fixedRowVerifyFrame) cancelAnimationFrame(fixedRowVerifyFrame);
-  fixedRowVerifyFrame = 0;
 });
 
 /** 监听 tableId / columns 变化时重载列配置 */
@@ -3610,555 +3535,6 @@ function clampWidthForColumn(col: ReTableColumn, width: number): number {
 function recalculateVxe(): void {
   const inst = vxeTableRef.value as unknown as { recalculate?: (refull?: boolean) => unknown } | null;
   inst?.recalculate?.();
-  // 重排后行高可能变了（换行 / 内容变化），固定列的行高要跟着走
-  scheduleFixedRowSync();
-}
-
-/**
- * 固定列浮层（fixed-left / fixed-right）的行高对齐。
- *
- * <p><b>为什么必须自己对齐</b>：vxe 的固定列不是「同一张表里的 sticky 单元格」，而是
- * 另外渲染的<b>独立 table</b>（见 es/table/src/table.js 的 {@code renderTable}：
- * 主表体一处、固定左一处、固定右一处，各自有自己的 tbody）。平时三者能对齐，靠的是
- * vxe 给每个单元格写**内联 height/min-height**（{@code --vxe-ui-table-row-height-*}）
- * 把行高钉成同一个值 —— 而 ReTable 为了拿到「内容驱动的行高」（表头补充行、两行文本、
- * 行内附注都靠它撑开），把这批内联高度全部清成了 {@code auto !important}（见下方
- * CSS 的「行高对齐 element」段）。两边一清，三张表就再没有共同的高度来源了，
- * 于是各自按自己的内容长：实测 report.ms_server_host 打开「行显示 · 注释」后，
- * 主表体行高 32 → <b>54px</b>，固定左（勾选列）纹丝不动停在 <b>28px</b>，
- * 勾选框与整行错位，并且越往下错得越多。</p>
- *
- * <p>同一个根因还有第二个表现：操作列（{@code fixed: "right"}）里放了按钮，
- * 按钮比数据格高，固定右就会比主表体高 —— 用户反馈的「加了 fixed 就对不齐」。</p>
- *
- * <p>做法：按行号取三张表的行高，<b>取最大值</b>再回写给三张表。取 max 而不是
- * 「以主表体为准」是因为任一侧变矮都会裁掉自己的内容；取 max 只会让矮的那几行补白，
- * 视觉上正好是「同一行」。写之前先清掉<b>我们自己写过的</b>高度（用
- * {@code data-rt-sync-h} 标记，不碰 vxe 自己写的内联 height），否则下一轮量到的是
- * 上一轮回写的结果，行高只会单调增长、永远收不回来。</p>
- *
- * <p><b>为什么写自定义属性而不是内联 {@code style.height}</b>：ReTable 各尺寸档为了让
- * 行高由内容决定，写的是 {@code .re-table--mini .vxe-body--row { height: auto !important }}
- * 这类<b>带 !important 的样式表规则</b>；样式表里的 !important 优先级高于内联的普通声明，
- * 直接写 {@code tr.style.height = "32px"} 会被它压掉 —— 实测写进去了、{@code style} 属性上
- * 看得见 {@code height: 32px}，量出来还是 28px。所以这里只写两个东西：
- * {@code --rt-row-h}（数值）与 {@code data-rt-sync-h}（标记），由下方样式段里一条
- * 选择器更具体的规则去消费它。</p>
- *
- * <p>开销：只在真有变化时跑，rAF 合并；50 行 × 3 张表约 150 次 {@code getBoundingClientRect}，
- * 单帧量级，且清空 → 读取 → 回写都在同一帧内完成，中间不会出现可见闪烁。</p>
- */
-const FIXED_ROW_SIDES = ["left", "right"] as const;
-
-/**
- * 同步行高用的自定义属性名。
- *
- * <p>值形如 {@code "54px"}；消费方是样式段里的
- * {@code .re-table .vxe-body--row[data-rt-sync-h] { height: var(--rt-row-h) !important }}。</p>
- */
-const RT_ROW_H_VAR = "--rt-row-h";
-
-/** 摘掉我们自己写过的行高（只认自己的标记，不碰 vxe 写的内联 height） */
-function clearSyncedRowHeight(tr: HTMLElement): void {
-  if (!tr.dataset.rtSyncH) return;
-  tr.style.removeProperty(RT_ROW_H_VAR);
-  delete tr.dataset.rtSyncH;
-}
-
-/** 取某一部分（表体 / 表头）主表体与各固定浮层的行元素，按「主表体在最前」排列 */
-function collectRowGroups(root: HTMLElement, part: "body" | "header"): HTMLElement[][] {
-  const cls = part === "body" ? "vxe-body--row" : "vxe-header--row";
-  const main = Array.from(root.querySelectorAll<HTMLElement>(`.vxe-table--main-wrapper .${cls}`));
-  if (main.length === 0) return [];
-  const groups: HTMLElement[][] = [main];
-  for (const side of FIXED_ROW_SIDES) {
-    const rows = Array.from(root.querySelectorAll<HTMLElement>(`.vxe-table--fixed-${side}-wrapper .${cls}`));
-    if (rows.length > 0) groups.push(rows);
-  }
-  return groups;
-}
-
-/**
- * 对齐某一组（表体 / 表头）三张表的行高：清标记 → 量 → 取 max → 回写。
- *
- * <p>先清再量，量完 <b>三张表本来就一样高</b>（绝大多数行）时一次都不写 ——
- * 写进去只会多一轮样式变更与重排，没有任何视觉收益。真正需要写的只有「某一侧比
- * 另一侧高」的那些行（勾选列、操作列按钮、行注释把主表体撑开）。</p>
- *
- * <p>表头也走同一条路：表头三张表高度不一致时整行往下错，视觉上和表体错位一样难看，
- * 而表头行高来自同一批被清掉的内联 height，根因完全相同。</p>
- */
-function syncRowHeightsOfPart(root: HTMLElement, part: "body" | "header"): void {
-  // 静默期内一律不量：调用方可能是沉降期定时器，也可能是拖拽中途的一次重建
-  if (isFixedRowSyncQuiet()) return;
-  const groups = collectRowGroups(root, part);
-  if (groups.length === 0) return;
-  // 先清掉上轮回写的高度，否则这一轮量到的是自己上一轮的结果，行高只会单调变高
-  for (const rows of groups) {
-    for (const tr of rows) clearSyncedRowHeight(tr);
-  }
-  // 只有一组说明当前没有固定列浮层，行高交回 CSS 的内容驱动即可
-  if (groups.length < 2) return;
-  const heights = groups.map((rows) => rows.map((tr) => Math.round(tr.getBoundingClientRect().height)));
-  const count = Math.min(...heights.map((h) => h.length));
-  for (let i = 0; i < count; i++) {
-    let max = 0;
-    let min = Number.POSITIVE_INFINITY;
-    for (const h of heights) {
-      if (h[i] > max) max = h[i];
-      if (h[i] < min) min = h[i];
-    }
-    if (max <= 0) continue;
-    // 三张表本来一致：不写（写了也只是把同一个值再钉一遍）
-    if (max === min) continue;
-    const next = `${max}px`;
-    for (const rows of groups) {
-      const tr = rows[i];
-      if (tr.style.getPropertyValue(RT_ROW_H_VAR) === next) continue;
-      tr.style.setProperty(RT_ROW_H_VAR, next);
-      tr.dataset.rtSyncH = "1";
-    }
-  }
-}
-
-/** 列宽自愈的重排次数与冷却计时器（防止「重排 → 复核 → 重排」成环） */
-let fixedColumnWidthRecalcCount = 0;
-let fixedColumnWidthRecalcTimer = 0;
-
-function syncFixedRowHeights(): void {
-  const root = (vxeTableRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
-  if (!root) return;
-  syncRowHeightsOfPart(root, "body");
-  syncRowHeightsOfPart(root, "header");
-  syncFixedColumnWidths(root);
-}
-
-/**
- * 固定列浮层的列宽自愈（fixed-left / fixed-right）。
- *
- * <p><b>为什么需要</b>：vxe 把固定列渲染成三张独立的表（主 / 固定左 / 固定右），
- * 表头与表体又各自一张；列宽靠 vxe 各算一遍再对齐。一旦某次重建后两边的列宽没落到
- * 同一个值，就出现「表头与表体错开几十像素」「加载态左侧多出一条空白带」，
- * 而且<b>滚一下横向就恢复</b> —— 和行高那组问题的症状是同一类：对齐跑得比 vxe
- * 的重建尾巴早。行高已经由 {@link syncRowHeightsOfPart} 在这些时间点兜住，
- * 列宽同样在这里补一次复核。</p>
- *
- * <p><b>只量不改</b>：两层列宽一致（绝大多数情况）时一个字节都不写；只有检出差异
- * 才让 vxe 整体重排一次，并用计数器与 1.5s 冷却封顶，杜绝重排 → 复核 → 重排的循环。</p>
- */
-function syncFixedColumnWidths(root: HTMLElement): void {
-  if (isFixedRowSyncQuiet()) return;
-  const mainRow = root.querySelector<HTMLElement>(".vxe-table--main-wrapper .vxe-body--row");
-  if (!mainRow) return;
-  const mainCells = Array.from(mainRow.querySelectorAll<HTMLElement>(".vxe-body--column"));
-  if (mainCells.length === 0) return;
-  let drift = false;
-  for (const side of FIXED_ROW_SIDES) {
-    const wrap = root.querySelector<HTMLElement>(`.vxe-table--fixed-${side}-wrapper`);
-    if (!wrap) continue;
-    const headRow = wrap.querySelector<HTMLElement>(".vxe-header--row");
-    const bodyRow = wrap.querySelector<HTMLElement>(".vxe-body--row");
-    if (!headRow || !bodyRow) continue;
-    const heads = Array.from(headRow.querySelectorAll<HTMLElement>(".vxe-header--column"));
-    const cells = Array.from(bodyRow.querySelectorAll<HTMLElement>(".vxe-body--column"));
-    // ① 同一浮层里「表头列宽 == 表体列宽」：不等就是用户看到的那种错位
-    const n = Math.min(heads.length, cells.length);
-    for (let i = 0; i < n; i++) {
-      const hw = heads[i].getBoundingClientRect().width;
-      const bw = cells[i].getBoundingClientRect().width;
-      if (Math.abs(hw - bw) > 1) {
-        drift = true;
-        break;
-      }
-    }
-    // ② 浮层列宽与主表同列一致：左固定对应主表前 N 列，右固定对应末 N 列
-    if (!drift) {
-      const offset = side === "left" ? 0 : mainCells.length - cells.length;
-      for (let i = 0; i < cells.length; i++) {
-        const mw = mainCells[offset + i]?.getBoundingClientRect().width ?? 0;
-        const fw = cells[i].getBoundingClientRect().width;
-        if (mw > 0 && Math.abs(fw - mw) > 1) {
-          drift = true;
-          break;
-        }
-      }
-    }
-    if (drift) break;
-  }
-  if (!drift) return;
-  if (fixedColumnWidthRecalcCount >= 2) return;
-  fixedColumnWidthRecalcCount++;
-  window.clearTimeout(fixedColumnWidthRecalcTimer);
-  fixedColumnWidthRecalcTimer = window.setTimeout(() => {
-    fixedColumnWidthRecalcCount = 0;
-  }, 1500);
-  recalculateVxe();
-}
-
-/**
- * 只对齐表头行高（列拖拽收尾用）。
- *
- * <p><b>为什么只做表头</b>：列拖拽唯一会重建的是表头行 —— 实测 drop 之后
- * 表体的 DOM 变更批次数为 1，且只有 {@code tr.vxe-header--row} 被换新，
- * {@code vxe-body--row} 一个都没动（行数据没有变化，列宽也没变）。而
- * {@link syncRowHeightsOfPart} 对表体是「先清标记 → 逐行量 → 回写」，50 列 × 60 行
- * 实测 180 次几何读取，每次都白跑。表头只有 3 行（主表体 + 左右固定浮层），
- * 一次对齐只读 3 次。</p>
- *
- * <p>表体确有变化时不会被漏掉：{@link fixedRowMutationObserver} 会把
- * 「表体行被换掉」记进 {@link fixedRowQuietBodyDirty}，收尾时仍然走全量同步。</p>
- */
-function syncFixedHeaderHeights(): void {
-  const root = (vxeTableRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
-  if (!root) return;
-  syncRowHeightsOfPart(root, "header");
-}
-
-/** rAF 合并的行高同步：一次交互里可能连续触发（数据 / 列 / 内容三路） */
-let fixedRowSyncFrame = 0;
-/**
- * 复核帧：同步跑完的下一个动画帧再跑一遍。
- *
- * <p>为什么需要：vxe 一次渲染并不是「画完就不动」——它会在同一轮里先出表体、
- * 再补内联高度 / 重建固定列浮层；我们写的 {@code data-rt-sync-h} 挂在 <b>行元素</b>上，
- * 行一旦被重建标记就没了，而 tbody 总高未必变（ResizeObserver 不会触发）。
- * 实测现象就是用户报的「开表时不齐，横向滚一下才正常」：滚动会触发 vxe 重排 + 我们的
- * scroll 钩子，于是才补上这一次同步。加一次复核帧把「vxe 渲染尾巴」这截兜住。</p>
- */
-let fixedRowVerifyFrame = 0;
-
-/**
- * 行高同步「静默期」：这段时间内不跑同步，只在结束时补一次。
- *
- * <p><b>为什么需要</b>：一次完整同步要遍历主表体 + 左右固定浮层的全部行
- * （{@code collectRowGroups} × {@code getBoundingClientRect}），DBM 的 50 列 × 60 行
- * 实测一次 180~240 次几何读取，且三张表一致时也照样要量 —— 因为「先清再量」必须先读。
- * 平时这没问题：只有载入 / 切表 / 数据变化才会走到这里。</p>
- *
- * <p>但<b>列拖拽</b>是一个例外：vxe 换列会重建表头与表体，而
- * {@link fixedRowObserver}（尺寸）与 {@link fixedRowMutationObserver}（行元素被换掉）
- * 会被同一次重建连续叫醒多次，每次再带一个复核帧，于是同一个逻辑事件里连跑好几轮
- * 全量同步。实测拖拽结束后 0.2s / 0.7s / 0.76s 各有一次 62~124 次 rect 的同步，
- * 与 vxe 的重建尾巴完全同步 —— 用户感知到的「松手后还在卡」就是这一段。</p>
- *
- * <p>列拖拽期间与结束后的一小段窗口里，行高本来就要等 vxe 重建完才有意义，
- * 中间那些轮次量到的都是过渡态。所以推迟到窗口末尾只补一次：成本从 4 轮 × 240 次
- * 降到 1 轮，视觉结果不变。</p>
- */
-const COLUMN_DRAG_SYNC_QUIET_MS = 400;
-let fixedRowSyncQuietUntil = 0;
-let fixedRowSyncQuietTimer = 0;
-/**
- * 静默期内表体是否真的被动过。
- *
- * <p>列拖拽只重建表头，表体行节点不变；但同一次交互里也可能有别的原因换表体
- * （例如切表 / 刷新恰好落在拖拽窗口里）。此时收尾不能只对齐表头，
- * 否则那批新行会沿用旧标记、高度对不齐。</p>
- */
-let fixedRowQuietBodyDirty = false;
-/**
- * 下一次全量同步跳过一次复核帧。
- *
- * <p>复核帧是给「vxe 渲染尾巴」用的：列宽晚到、行被重建时，隔一帧再量能补上差异。
- * 但静默期结束的那一次同步前面已经等了 {@link COLUMN_DRAG_SYNC_QUIET_MS}，
- * 尾巴早已落地，再跑一遍只是把 60 行 × 3 组重新量一次（实测多 62 次 rect）。</p>
- */
-let fixedRowSyncSkipVerify = false;
-/**
- * 列拖拽收尾：连续变更的合并窗口。
- *
- * <p>vxe 换列之后，表头与表体的重建是<b>分几次</b>到达的（实测 drop 后
- * 0.3s 有一次 vxe 自己的 {@code setTimeout(80)} 触发的重排，0.8s 还有一轮），
- * 而每次重建都会叫醒观察器。若第一次重建就立刻同步，等第二轮到达又要再同步一次
- * （实测 798ms / 874ms 各一轮 62 次 rect）。这里在收尾阶段改走 debounce：
- * 变更停下来 {@link FIXED_ROW_SETTLE_DEBOUNCE_MS} 之后才量，并给总时延封顶，
- * 免得持续变更把同步无限推迟。</p>
- */
-const FIXED_ROW_SETTLE_DEBOUNCE_MS = 120;
-const FIXED_ROW_SETTLE_MAX_WAIT_MS = 600;
-/**
- * 收尾窗口总时长：从静默期结束起，这段时间内 ResizeObserver 的尺寸回调
- * 一律按「可能是自激 / 可能是尾巴」处理（debounce + 冷却），窗口结束后恢复正常。
- */
-const FIXED_ROW_AFTER_DRAG_WINDOW_MS = 800;
-let fixedRowSettleDebounceTimer = 0;
-let fixedRowSettleDebounceDeadline = 0;
-let fixedRowAfterDragTimer = 0;
-/** 是否处于「列拖拽收尾」阶段（决定 mutation / resize 走 debounce 还是立即 rAF） */
-let fixedRowAfterDrag = false;
-
-/** 收尾阶段：等变更停下来再同步一次（默认只对表头；表体真被换过才全量） */
-function scheduleFixedRowSyncDebounced(): void {
-  if (isFixedRowSyncQuiet()) return;
-  if (!fixedRowSettleDebounceDeadline) {
-    fixedRowSettleDebounceDeadline = performance.now() + FIXED_ROW_SETTLE_MAX_WAIT_MS;
-  }
-  if (fixedRowSettleDebounceTimer) window.clearTimeout(fixedRowSettleDebounceTimer);
-  const wait = Math.max(0, Math.min(
-    FIXED_ROW_SETTLE_DEBOUNCE_MS,
-    fixedRowSettleDebounceDeadline - performance.now(),
-  ));
-  fixedRowSettleDebounceTimer = window.setTimeout(() => {
-    fixedRowSettleDebounceTimer = 0;
-    fixedRowSettleDebounceDeadline = 0;
-    if (isFixedRowSyncQuiet()) return;
-    if (fixedRowQuietBodyDirty) {
-      // 表体行真的被换过（切表 / 刷新恰好落在拖拽窗口里）：只有这种情况需要全量
-      fixedRowQuietBodyDirty = false;
-      fixedRowSyncSkipVerify = true;
-      scheduleFixedRowSync();
-      return;
-    }
-    // 只重建了表头（列拖拽的正常情况）：3 行对齐即可，60 行一次都不必量
-    scheduleFixedHeaderSync();
-  }, wait);
-}
-
-/**
- * 进入 / 续期「列拖拽收尾」窗口。
- *
- * <p>不在这里立刻退出收尾态：我们自己回写行高会把 ResizeObserver 又叫醒，
- * 那一轮必须仍按收尾处理，否则每写完一次就多跑一轮全量同步（实测收尾后
- * 还有第 2、3 轮 62 次 rect）。窗口到期后自动恢复常态。</p>
- */
-function enterFixedRowAfterDrag(): void {
-  fixedRowAfterDrag = true;
-  if (fixedRowAfterDragTimer) window.clearTimeout(fixedRowAfterDragTimer);
-  fixedRowAfterDragTimer = window.setTimeout(() => {
-    fixedRowAfterDragTimer = 0;
-    fixedRowAfterDrag = false;
-    fixedRowLastFullSyncAt = 0;
-  }, FIXED_ROW_AFTER_DRAG_WINDOW_MS);
-}
-
-/**
- * 我们自己回写行高会不会把观察器又叫醒。
- *
- * <p>会。{@code syncRowHeightsOfPart} 写 {@code --rt-row-h} 会改行高，
- * ResizeObserver 随后异步触发，于是收尾阶段又多跑一轮全量同步（实测收尾后
- * 还有第三次 62 次 rect）。那一次量到的已经是我们自己写好的结果，
- * 纯属自激。用「刚同步过」的时间戳做冷却，把这段自激挡掉。</p>
- */
-const FIXED_ROW_SELF_SYNC_COOLDOWN_MS = 400;
-let fixedRowLastFullSyncAt = 0;
-
-/** 是否落在「自身写入引起的观察回调」冷却期内 */
-function isSelfInducedRowSync(): boolean {
-  return fixedRowLastFullSyncAt > 0
-    && performance.now() - fixedRowLastFullSyncAt < FIXED_ROW_SELF_SYNC_COOLDOWN_MS;
-}
-
-/**
- * 进入行高同步静默期（列拖拽换列 / 表头重建时调用）。
- *
- * <p>多次调用取更晚的截止点，定时器按最新截止点重排，因此拖拽持续几百毫秒、
- * 每次换列都续期也不会在窗口中途提前跑一次。</p>
- *
- * @param ms 静默时长
- */
-function holdFixedRowSync(ms: number): void {
-  fixedRowSyncQuietUntil = Math.max(fixedRowSyncQuietUntil, performance.now() + ms);
-  if (fixedRowSyncQuietTimer) window.clearTimeout(fixedRowSyncQuietTimer);
-  const remain = Math.max(0, Math.round(fixedRowSyncQuietUntil - performance.now()));
-  fixedRowSyncQuietTimer = window.setTimeout(() => {
-    fixedRowSyncQuietTimer = 0;
-    // 期间被续期过：按新截止点重排，别提前解除
-    if (fixedRowSyncQuietUntil > performance.now()) {
-      holdFixedRowSync(0);
-      return;
-    }
-    fixedRowSyncQuietUntil = 0;
-    // 静默期结束：vxe 的重建尾巴可能还没停，进入收尾窗口交给 debounce 收口成一次
-    fixedRowQuietBodyDirty = false;
-    enterFixedRowAfterDrag();
-    scheduleFixedHeaderSync();
-    scheduleFixedRowSyncDebounced();
-  }, remain);
-}
-
-/** 静默期是否仍在生效 */
-function isFixedRowSyncQuiet(): boolean {
-  return fixedRowSyncQuietUntil > 0 && performance.now() < fixedRowSyncQuietUntil;
-}
-
-/** rAF 合并的表头行高同步（列拖拽收尾用，见 syncFixedHeaderHeights） */
-let fixedHeaderSyncFrame = 0;
-function scheduleFixedHeaderSync(): void {
-  if (isFixedRowSyncQuiet() || fixedHeaderSyncFrame) return;
-  fixedHeaderSyncFrame = requestAnimationFrame(() => {
-    fixedHeaderSyncFrame = 0;
-    syncFixedHeaderHeights();
-  });
-}
-
-function scheduleFixedRowSync(): void {
-  // 静默期内只记待办（holdFixedRowSync 已经在跑结束时的补偿同步）
-  if (isFixedRowSyncQuiet()) return;
-  if (fixedRowSyncFrame) return;
-  fixedRowSyncFrame = requestAnimationFrame(() => {
-    fixedRowSyncFrame = 0;
-    // 收尾窗口内刚同步过：这一轮是我们自己写行高把观察器叫醒的，量到的就是刚写的结果
-    if (fixedRowAfterDrag && isSelfInducedRowSync()) return;
-    fixedRowLastFullSyncAt = performance.now();
-    syncFixedRowHeights();
-    // 收尾窗口内不补复核帧：vxe 的重建尾巴已由 debounce 等停过，
-    // 这时再量一遍不会发现新差异，纯属把 60 行 × 3 组重来一次
-    if (fixedRowAfterDrag || fixedRowSyncSkipVerify) {
-      fixedRowSyncSkipVerify = false;
-      return;
-    }
-    if (fixedRowVerifyFrame) return;
-    fixedRowVerifyFrame = requestAnimationFrame(() => {
-      fixedRowVerifyFrame = 0;
-      syncFixedRowHeights();
-    });
-  });
-}
-
-/**
- * 「沉降期」复核：载入后按几张时间点再对齐若干次。
- *
- * <p><b>为什么两帧还不够</b>：用户反馈的正是「不滚动就不齐，横向滚一下才正常」——
- * 而 {@code @scroll} 是唯一一个「延时一定会触发」的钩子，说明真正的问题不是
- * 「没对齐」，而是<b>对齐跑得太早</b>。开表那一瞬间，行高还在被这些慢动作改写：
- * Web 字体异步落地（{@code document.fonts}）、列宽按落盘值重排一轮、图片/图标替换、
- * vxe 固定列浮层重建、页面容器的过渡动画。它们落在我们那两个 rAF 之后，
- * 就把已经对齐的行高又改回「各自按内容长」。</p>
- *
- * <p>本机（快）两帧就稳了，所以本地怎么测都复现不出来；用户机器上字体/列宽晚到，
- * 于是要等一次滚动才被 {@link scheduleFixedRowSync} 兜住。</p>
- *
- * <p>只在「载入 / 重载 / 切表」这条路走，不在每次重排里走，避免拖拽列宽时反复排定时器；
- * 每次同步是 3 张表 × 行数次的 {@code getBoundingClientRect}，且三张表已经一致时
- * 一个字节都不写，开销可以忽略。多次调用会取消上一次未跑完的序列。</p>
- */
-const FIXED_ROW_SETTLE_DELAYS = [0, 80, 240, 600, 1200] as const;
-let fixedRowSettleTimers: number[] = [];
-function scheduleFixedRowSettle(): void {
-  for (const timer of fixedRowSettleTimers) window.clearTimeout(timer);
-  fixedRowSettleTimers = FIXED_ROW_SETTLE_DELAYS.map((delay) =>
-    window.setTimeout(() => {
-      syncFixedRowHeights();
-    }, delay),
-  );
-}
-function clearFixedRowSettle(): void {
-  for (const timer of fixedRowSettleTimers) window.clearTimeout(timer);
-  fixedRowSettleTimers = [];
-}
-
-/**
- * 载入 / 切表 / 用户点刷新：立刻对齐 + 沉降期复核。
- *
- * <p>列拖拽（静默期）内不排沉降序列：那一串 0/80/240/600/1200 的复核是给
- * 「数据刚落地、字体与列宽还在晚到」准备的，而拖拽时表体是被重建的过渡态，
- * 排上去只会让松手后再多跑 5 轮全量对齐。拖拽改由 {@link holdFixedRowSync} 收口成一次。</p>
- */
-function resyncFixedRowHeights(): void {
-  if (isFixedRowSyncQuiet()) {
-    holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
-    return;
-  }
-  scheduleFixedRowSync();
-  scheduleFixedRowSettle();
-}
-
-/** 观察主表体：尺寸变化（内容变高变矮）+ 行被整套换掉（vxe 重渲染） */
-let fixedRowObserver: ResizeObserver | null = null;
-let fixedRowObserverTarget: HTMLElement | null = null;
-/** 卸载标记：document.fonts.ready 是 Promise，可能在组件销毁后才 resolve */
-let tableUnmounted = false;
-/** 行元素增删 / 重建的观察器：ResizeObserver 只看尺寸，行换新但总高不变时它不会响 */
-let fixedRowMutationObserver: MutationObserver | null = null;
-
-/**
- * 给主表体挂上观察器（幂等）。
- *
- * <p>两个观察器分工：{@link fixedRowObserver}（ResizeObserver）盯尺寸 —— 内容变高变矮、
- * 行数增减都会让 tbody 的盒子尺寸变化；{@link fixedRowMutationObserver}（MutationObserver）
- * 盯<b>行元素本身被替换</b> —— vxe 重渲染常常是「同样 8 行、同样的高度，但 tr 是新建的」，
- * 这时尺寸一个像素都没变，ResizeObserver 完全不响，我们上一轮写在旧 tr 上的标记与变量
- * 就随旧节点一起丢了。只盯 childList（不盯 attributes），否则我们自己写
- * {@code --rt-row-h} 会把自己叫醒，变成自激循环。</p>
- *
- * <p>tbody 要等 vxe 首次渲染才有，所以这里带重试：调用方可以是 onMounted，也可以是
- * 切表之后。</p>
- */
-function ensureFixedRowObserver(retry = 0): void {
-  const root = (vxeTableRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
-  const target = root?.querySelector<HTMLElement>(".vxe-table--main-wrapper tbody") ?? null;
-  if (!target) {
-    // vxe 还没渲染出表体：下一帧再来（最多 60 帧 ≈ 1 秒，之后放弃，靠 data/列变化兜底）
-    if (retry < 60) requestAnimationFrame(() => ensureFixedRowObserver(retry + 1));
-    return;
-  }
-  // 观察面比 tbody 大一圈：表头也在同一批被清掉的内联 height 里（见 syncRowHeightsOfPart），
-  // 而列宽/容器尺寸变化会同时改表头与表体的行高，二者都必须能叫醒同步。
-  const scope = root?.querySelector<HTMLElement>(".vxe-table--main-wrapper") ?? target;
-  if (fixedRowObserverTarget === scope && fixedRowObserver) {
-    resyncFixedRowHeights();
-    return;
-  }
-  fixedRowObserver?.disconnect();
-  fixedRowMutationObserver?.disconnect();
-  fixedRowObserverTarget = scope;
-  if (typeof ResizeObserver !== "undefined") {
-    fixedRowObserver = new ResizeObserver(() => {
-      // 我们自己刚写过行高就忽略：那是自激（见 isSelfInducedRowSync）
-      if (fixedRowAfterDrag && isSelfInducedRowSync()) return;
-      // 收尾阶段：尺寸也会跟着重建连续变几次，同样等停下来再量
-      if (!isFixedRowSyncQuiet() && fixedRowAfterDrag) {
-        scheduleFixedRowSyncDebounced();
-        return;
-      }
-      scheduleFixedRowSync();
-    });
-    fixedRowObserver.observe(target);
-    fixedRowObserver.observe(scope);
-  }
-  if (typeof MutationObserver !== "undefined") {
-    fixedRowMutationObserver = new MutationObserver((records) => {
-      // 静默期内只记账「表体是否真的被动过」：列拖拽只会重建表头行，
-      // 表体行节点的增删才是收尾需要全量同步的信号（见 syncFixedHeaderHeights）
-      if (isFixedRowSyncQuiet()) {
-        if (!fixedRowQuietBodyDirty && isBodyRowMutation(records)) fixedRowQuietBodyDirty = true;
-        return;
-      }
-      // 列拖拽收尾：vxe 的重建尾巴分几次到达，等停下来再量一次（见 scheduleFixedRowSyncDebounced）
-      if (fixedRowAfterDrag) {
-        if (isBodyRowMutation(records)) scheduleFixedRowSyncDebounced();
-        else scheduleFixedHeaderSync();
-        return;
-      }
-      scheduleFixedRowSync();
-    });
-    // 只看子节点增删（vxe 重渲染会换掉 tr / tbody 内容）；不观察 attributes，避免自激
-    fixedRowMutationObserver.observe(scope, { childList: true, subtree: true });
-  }
-  resyncFixedRowHeights();
-}
-
-/**
- * 这批变更里是否有表体行的增删（排除纯表头重建）。
- *
- * <p>列拖拽重建的是 {@code tr.vxe-header--row}，表体行 {@code vxe-body--row}
- * 不在其中。被删节点也要看：vxe 换行时是先建新的再删旧的，
- * 两种都算表体变过。</p>
- *
- * @param records MutationObserver 记录
- */
-function isBodyRowMutation(records: MutationRecord[]): boolean {
-  const isBodyRow = (node: Node): boolean =>
-    node.nodeType === 1 && (node as HTMLElement).classList?.contains("vxe-body--row") === true;
-  for (const r of records) {
-    for (const n of Array.from(r.addedNodes)) {
-      if (isBodyRow(n)) return true;
-    }
-    for (const n of Array.from(r.removedNodes)) {
-      if (isBodyRow(n)) return true;
-    }
-  }
-  return false;
 }
 
 /** 写列宽要用的 vxe 实例能力（只声明用到的几个，避免 any） */
@@ -4867,8 +4243,6 @@ watch(dataList, () => {
   if (!paginationCfg.value.enable) {
     pruneSelection((dataList.value ?? []).map((row) => String(row[props.rowKey] ?? "")).filter(Boolean));
   }
-  // 行被整体替换了：固定列浮层的行高要重新按新内容对齐（含沉降期复核：字体/列宽晚到）
-  resyncFixedRowHeights();
 });
 
 /** params 变化 → 重置回第 1 页并重新加载 */
@@ -5990,8 +5364,6 @@ const layoutIndexOffset = computed<number>(() => {
 watch(dataList, () => {
   nextTick(() => {
     try { recalcTable(); } catch { /* noop */ }
-    // 列宽可能变 → 内容换行情况变 → 固定列行高重新对齐；同时把 tbody 观察器装上
-    ensureFixedRowObserver();
   });
 });
 
@@ -6461,9 +5833,6 @@ function onHeaderDragoverCapture(evnt: DragEvent): void {
     // 放行：交给 vxe 原生处理（它自己会 preventDefault 并计算落点）
     dragLastPassAt.value = now;
     dragPending.value = null;
-    // peer drag 放行一次 = vxe 真的换一次列 + 重建表头表体，
-    // 会把行高观察器连续叫醒（见 holdFixedRowSync）
-    holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
     return;
   }
   // 丢弃：必须自己 preventDefault，否则这次 dragover 不「被取消」，drop 不会触发
@@ -6482,15 +5851,12 @@ function onHeaderDragstartCapture(evnt: DragEvent): void {
   }
   columnDragging.value = true;
   dragLastPassAt.value = 0;
-  // 拖拽全程不量行高：期间 vxe 会反复换列重建，量到的都是过渡态
-  holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
 }
 
 /**
  * 列拖拽结束 / 放置：复位节流状态。
  *
- * <p>不在这里立刻做行高同步：vxe 的换列重建尾巴还在跑（实测松手后 0.2~0.8s
- * 仍有 3 轮重建），立刻量同样落在过渡态。让静默期自然到期后补一次即可。</p>
+ * 行高由 vxe 原生重排维护，这里只复位事件节流。
  */
 function onHeaderDragendCapture(): void {
   resetColumnDragoverState();
@@ -6538,9 +5904,6 @@ function applyColumnOrder(newVisibleOrder: string[]): void {
  * 等 vxe 的重排与渲染全部落地再读权威顺序。</p>
  */
 function onVxeColumnDragEnd(): void {
-  // vxe 换列后还有一截重建尾巴（换列 → 表头表体重建 → 观察器连环叫醒），
-  // 期间量行高都是过渡态，统一推迟到重建落地之后（见 holdFixedRowSync）
-  holdFixedRowSync(COLUMN_DRAG_SYNC_QUIET_MS);
   setTimeout(() => {
     void nextTick().then(() => {
       const inst = vxeTableRef.value as unknown as
@@ -7545,7 +6908,6 @@ const iconSelect = Select;
       @column-dragend="onVxeColumnDragEnd"
       @resizable-change="onVxeResizableChange"
       @scroll-boundary="onVxeScrollBoundary"
-      @scroll="scheduleFixedRowSync"
     >
       <!-- 勾选列：常驻选择 / 批量选择 / 任一批量动作配置 共用一列 -->
       <VxeColumn
@@ -7717,8 +7079,9 @@ const iconSelect = Select;
            与 dataLoading（远程 loader）。空内容 = 什么都不画 —— vxe-pc-ui 的样式
            没有 import，.vxe-loading 本身不带背景色，空插槽完全不可见。 -->
       <template #loading>
-        <div v-if="loading || dataLoading" class="re-table__loading">
+        <div v-if="loading || dataLoading" class="re-table__loading" role="status" aria-label="正在加载表格" aria-live="polite">
           <span class="re-table__loading-spinner" aria-hidden="true"></span>
+          <span class="re-table__loading-label">正在加载</span>
         </div>
       </template>
       <!-- 空态：未提供 #empty 插槽时回落到 el-empty（保持既有行为）；加载窗口内不渲染 -->
@@ -7809,7 +7172,7 @@ const iconSelect = Select;
             :aria-label="scrollLoadingMore ? '正在加载更多数据' : hasMoreInScroll ? '加载更多数据' : `已加载全部 ${scrollLoadedCount} 条数据`"
             @click="loadMoreForScroll"
           >
-            <template v-if="scrollLoadingMore || dataLoading">正在加载更多…</template>
+            <template v-if="scrollLoadingMore || dataLoading"><i class="re-table__scroll-spinner" aria-hidden="true" />正在加载更多…</template>
             <template v-else-if="hasMoreInScroll">
               已加载 {{ scrollLoadedCount }} 条<template v-if="totalToShow > 0"> / {{ totalToShow }} 条</template>
               · 滚动到底部或点击加载更多
@@ -8098,13 +7461,12 @@ const iconSelect = Select;
   --vxe-ui-base-border-radius: 4px;
 }
 
-/* 根容器：圆角 + 内边距（组件与容器边缘的边距，可用 --rt-padding 调整）
-   1px 描边是卡片边界的兜底表达：暗色下投影几乎不可见，靠这条线维持边界。
+/* 根容器：圆角 + 单层内边距（可用 --rt-padding 调整），表格边界由引擎 border 配置决定。
    overflow: hidden 收口表格内部的浮层（vxe 固定列、空态）溢出；
    它只裁剪后代、不裁剪自身投影，所以不影响卡片的 box-shadow。
    两卡模式（.re-table--separated）下根容器透明且不收口，见下方该条。 */
 .re-table {
-  border: 1px solid var(--el-border-color-lighter);
+  border: 0;
   border-radius: var(--rt-radius);
   padding: var(--rt-padding, 12px);
   background: var(--rt-bg);
@@ -8187,15 +7549,10 @@ const iconSelect = Select;
      否则折叠动画只压高度，收起完成后间距突然消失，表格会跳一下 */
   transition: margin-bottom var(--rt-duration, 200ms) var(--rt-ease, ease);
 }
-/* ============ 默认表格视觉增强 ============
-   只作用于 .re-table 内的 vxe-table，全部走 koi / element-plus 令牌，亮暗自适应：
-     · 外框圆角 + 细描边 + 柔和投影，把表格从"裸网格"变成一块面板
-     · 表头渐变底 + 600 字重，避免头行与内容糊在一起
-     · 行高 44px（紧凑模式 36px）、斑马纹更淡、hover 混主色
-     · hover / 选中行首列左侧主色条，弱化但可定位
-   ⚠ 表格引擎已由 element-plus 换成 vxe-table，这里改的是 vxe 的
-      --vxe-table-* 变量（vxe 不读 --el-table-*，照抄旧变量名不会生效）。
-   ⚠ 分页条同步这套语言（见文件末尾分页样式），否则表格与分页会像两个组件。 */
+/* ============ vxe 视觉令牌 ============
+   仅调整颜色与圆角。行高、内边距、行内高度、边框线宽及溢出交给 vxe，
+   固定列与主表体依赖同一套测量结果，不能用 !important 清除。
+   密度通过 size 传给引擎，不为匹配 element 外观而改写 vxe 的几何布局。 */
 .re-table .vxe-table {
   /* ⚠ vxe 4.22 的样式表只读 --vxe-ui-* 这一族变量。实测把 style.css 全文
      grep 下来：header-background / header-font-color / row-hover-background /
@@ -8204,19 +7561,12 @@ const iconSelect = Select;
      而 var(--vxe-table-*)（无 ui- 前缀）是 0 —— 一个消费者都没有。
      所以本文件此前所有 --vxe-table-* 声明都是死写：写进去不报错、
      不生效、也没有任何症状提示，最容易让人以为「已经设过了」。
-     下面只保留带 ui- 前缀的（这两条是真的在生效）。 */
+     下面仅保留带 ui- 前缀的边框颜色，尺寸仍由引擎管理。 */
   --vxe-ui-table-border-color: var(--el-border-color-lighter);
-  /* ⚠ vxe 默认线宽是 1.05px，落在非整数像素上被浏览器抗锯齿，
-     渲染成一条发糊的灰线；压成整数 1px 才和 el-table 的实线一样锐利。 */
-  --vxe-ui-table-border-width: 1px;
-  /* 表头 / 行 hover / 圆角 / 行高这四项此前写的是 --vxe-table-*（无 ui- 前缀），
-     已删除：它们是死写（见上方实测计数）。不要靠"补上前缀"来恢复——
-     表头底与行 hover 现在由 data-vxe-ui-theme 提供 vxe 自带的明暗两套值
-     （见 packages/theme/src/useTheme.ts），那才是 vxe 认可的配色来源；
-     圆角由下面那条 border-radius 声明负责（实测 tableRadius=18px）；
-     行高由 vxe 的 JS 内联值负责，CSS 覆盖不动（见下方 .vxe-body--row 注释）。 */
-  font-size: 13.5px;
-  border-radius: calc(var(--rt-radius) + 2px);
+  --vxe-ui-table-header-background-color: var(--rt-bg-header);
+  --vxe-ui-table-row-hover-background-color: var(--el-fill-color-light);
+  --vxe-ui-table-row-current-background-color: var(--el-color-primary-light-9);
+  border-radius: var(--rt-radius-md);
   /* ⚠ 必须裁剪：vxe 的 .vxe-table--header-wrapper / --body-wrapper 自身是
      border-radius:0 的直角容器，本组件给 .vxe-table 加了圆角但 vxe 默认
      overflow:visible，方角会直接戳到圆角外面 —— 视觉上就是「表格没有圆角」。
@@ -8237,125 +7587,14 @@ const iconSelect = Select;
 .re-table .vxe-table .vxe-table--border-line {
   /* 不写 inherit：边框线挂在 --render-default 里面，中间隔了一层 0 圆角的容器，
      inherit 拿到的会是 0。直接给与根容器相同的半径。 */
-  border-radius: calc(var(--rt-radius) + 2px);
+  border-radius: var(--rt-radius-md);
 }
-/* 行高：两套引擎本来就一致（同一页并排实测 element 59 / vxe 59），
-   所以这里不需要"把 vxe 压到 element 的值"——那个"vxe 比 element 高 8px"的说法
-   是跨页面比较造成的假阳性（拿消息管理页的 vxe 行高去比另一个页面的 element 行高），
-   已作废，不要再据此"修"。
-   ⚠ 这条 !important 目前并不生效：vxe 用 JS 在行/单元格上写内联 height，
-     优先级高于样式表，实测 computed 仍是 59px。保留它是给 vxe 行为变化留的
-     正确目标值（51px = 上下 10px 内边距 + 20px line-height + 1px 分隔线）。
-   ⚠ 要压 vxe 的行高只能改 rowConfig.height（Vue 侧属性），而它会写死行高、
-     同时让 --vxe-table-row-height-* 与本组件的 CSS 都覆盖不动 —— 两套引擎下
-     视觉必须一致，所以刻意不设。 */
-.re-table .vxe-body--row,
-.re-table .vxe-body--row > .vxe-body--column {
-  height: 51px !important;
-}
-.re-table--compact .vxe-body--row,
-.re-table--compact .vxe-body--row > .vxe-body--column {
-  height: 36px !important;
-}
-/* 表头：渐变底 + 600 字重 + 底部描边
-   ⚠ 行高由内容决定（ReTag / 按钮等），不用 height 硬压；用 !important 提权，
-     压过应用层可能存在的全局表头内边距。
-   ⚠ background 也要 !important：vxe 自身会在表头单元格上铺两层
-     linear-gradient(#ebeeF5, #ebeeF5)（实测 computed backgroundImage 前两层），
-     把本条的渐变盖成平色，视觉上与 element 引擎的 #fafafa→#fafcff 分叉。
-     只改 --vxe-table-header-background-color 不够——那两层不来自该变量。 */
+/* 表头保留文字色与字重，网格线继续由 vxe 原生背景绘制。 */
 .re-table .vxe-header--column {
-  padding-top: 9px !important;
-  padding-bottom: 9px !important;
-  background: linear-gradient(180deg, var(--el-fill-color-lighter), var(--el-fill-color-extra-light)) !important;
   color: var(--el-text-color-primary);
   font-weight: 600;
-  font-size: 13px;
   /* 应用层常给表头加 uppercase / 大字距（对中文表头是视觉噪声），组件内归一 */
   text-transform: none;
-  letter-spacing: 0.2px;
-  /* 表头边框：列间竖线只在「边框」开关打开时出现，横向分隔线始终保留。
-     · element 的语义就是这样：关掉边框只去掉 .el-table--border 带来的列间竖线，
-       单元格的 border-bottom 缺省一直在（表头/表体、行与行之间的横线不会消失）。
-     · vxe 用 .border--full / .border--default 表示边框开关，**且它是用
-       background-image 渐变画线、不写 border-* 属性**，所以我们加的 border-right
-       不会被它覆盖 —— 必须自己挂条件。实测：关掉边框后表头仍有 1px 竖线，
-       就是因为这条 border-right 原来没有限定（border--default 对表头没有任何 vxe 规则，
-       那条线唯一来源就是我们）。
-     · border-bottom 用 lighter（#ebeeF5）而不是 el-border-color（#dcdfe6）：
-       与下方数据行的分隔线同色，表头与第一行才是"一条线"而不是"两条深浅不同的线"。
-     ⚠ 必须写全 border-right 简写。只写 border-right-color 时，vxe 自带样式的
-       border-right-width 仍是 0，量出来还是 0px —— 这个坑踩过一次。 */
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-/* 列间竖线：只在 border--full（边框开关＝开）时绘制 */
-.re-table .vxe-table--render-default.border--full .vxe-header--column {
-  border-right: 1px solid var(--el-border-color-lighter);
-}
-.re-table--compact .vxe-header--column {
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
-}
-/* 表体：内边距 + 更淡的分割线（行高由内容决定，不硬压 height）
-   !important 原因同表头：应用层 pages.css 存在全局锁死单元格内边距的写法。
-   ⚠ border-bottom 必须写全简写：只给 border-bottom-color 时，vxe 默认的
-     border-bottom-width 是 0，行与行之间没有分隔线（element 引擎是 1px），
-     实测两边差一条线。 */
-.re-table .vxe-body--column {
-  padding-top: 10px !important;
-  padding-bottom: 10px !important;
-  transition: background-color var(--rt-duration, 200ms) var(--rt-ease, ease);
-}
-.re-table--compact .vxe-body--column {
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
-}
-/* mini 档（size="mini"）：比 compact 再压一档 —— 表头 5px、单元格上下 4px、
-   行内 line-height 18px，纯文本行 ≈ 27px（compact ≈ 33px / 默认 51px）。
-   ⚠ 这套规则以前**根本不存在**：size="mini" 只挂了个 .re-table--mini 空 class，
-     而 vxe 原生的 size--mini 行高（--vxe-ui-table-row-height-mini: 36px）又被
-     上面两条「写死 padding + min-height:0 !important」抹平，实测 mini/small/medium
-     三档行高全是 51px —— mini 等于没效果。真正的密度只能由这里给。
-   ⚠ 不硬压 height：含输入控件的表格（列设计网格、行内编辑）要按内容自然撑高，
-     写死 height 会把控件裁掉；所以这里显式 height:auto!important 顶掉上面那条 51px。 */
-.re-table--mini .vxe-body--row,
-.re-table--mini .vxe-body--row > .vxe-body--column {
-  height: auto !important;
-}
-.re-table--mini .vxe-header--column {
-  padding-top: 5px !important;
-  padding-bottom: 5px !important;
-  font-size: 12.5px;
-}
-.re-table--mini .vxe-body--column {
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-}
-.re-table--mini .vxe-body--column .vxe-cell,
-.re-table--mini .vxe-header--column .vxe-cell {
-  padding: 0 8px;
-  line-height: 18px;
-  /* vxe 会给表头/表体单元格写内联 height/min-height 来做行对齐
-     （开了 header-show-overflow-tooltip 的表头是 height:36px），
-     内联样式只有 !important 压得过；不压的话表头还是 47px，压不动。 */
-  height: auto !important;
-  min-height: 0 !important;
-}
-/* 固定列浮层的行高对齐（值由 JS 的 syncFixedRowHeights 按「三张表取最大」写回）。
-   vxe 的固定列是**另外渲染的独立 table**，清掉内联高度之后三张表再没有共同的行高
-   来源：行注释把主表体撑到 54px，固定左（勾选列）纹丝不动停在 28px。
-   表头同理（表头三张表高度不一致时整行往下错，与表体错位是同一种视觉故障），
-   所以表头行也吃这条规则。
-   ⚠ 只能是「标记 + 变量」，不能由 JS 写 style.height：上面各尺寸档的
-     `height: auto !important` 属于样式表 !important，优先级高于内联普通声明，
-     实测写进去 32px、量出来还是 28px。
-   ⚠ 选择器要比各尺寸档更具体（这里 2 类 + 1 属性 [+ 1 类]），否则压不过
-     .re-table--mini .vxe-body--row > .vxe-body--column 的 auto。 */
-.re-table .vxe-body--row[data-rt-sync-h],
-.re-table .vxe-body--row[data-rt-sync-h] > .vxe-body--column,
-.re-table .vxe-header--row[data-rt-sync-h],
-.re-table .vxe-header--row[data-rt-sync-h] > .vxe-header--column {
-  height: var(--rt-row-h) !important;
 }
 /* 斑马纹（仅在 stripe 开启时生效，且比 element 更淡、不喧宾夺主）
    ⚠ vxe 4.6 的 stripe 不打 row--striped 行类（实测产物里无此串），
@@ -8378,23 +7617,11 @@ const iconSelect = Select;
   /* 同上：只改底色，不动 background-image */
   background-color: color-mix(in srgb, var(--el-color-primary) 9%, var(--el-bg-color));
 }
-/* 单元格内容：横向内边距与行高节奏（统一为 20px，与 element 侧的 .cell 同口径） */
-.re-table .vxe-body--column .vxe-cell,
-.re-table .vxe-header--column .vxe-cell {
-  padding: 0 12px;
-  line-height: 20px;
-}
 /* vxe 原生单格编辑（APITable 式整格编辑）：编辑态单元格自身即编辑面。
    ⚠ 锚点是 .col--active（当前激活的编辑格）而不是 .col--edit ——
      后者 vxe 挂在「列带 edit-render」的**所有**单元格上（body.ts 的 isEdit 判定），
      挂 .col--edit 会把整列都改成无内边距。.col--active 才是 actived 命中的那一格。
-   三层「边距」来源：.vxe-cell 的 12px 横向 padding + el-input__wrapper 自身的
-   内边距/边框/固定高度。这里把前两层抹平：cell 无 padding，输入控件透明无边框
-   撑满（文字边距下沉进 wrapper），焦点高亮改由单元格整体描边给出——
-   输入控件自己的框整条不出现，视觉即「整个单元格就是输入框」。 */
-.re-table .vxe-body--column.col--active > .vxe-cell {
-  padding: 0;
-}
+   这里只调整编辑控件表面与焦点，不覆盖单元格的高度或内边距。 */
 .re-table .vxe-body--column.col--active .el-input,
 .re-table .vxe-body--column.col--active .el-select {
   width: 100%;
@@ -8406,8 +7633,6 @@ const iconSelect = Select;
   box-shadow: none;
   background: transparent;
   border-radius: 0;
-  padding: 0 12px;
-  height: 100%;
 }
 .re-table .vxe-body--column.col--active .el-input__inner,
 .re-table .vxe-body--column.col--active .el-select__placeholder {
@@ -8417,34 +7642,9 @@ const iconSelect = Select;
 .re-table .vxe-body--column.col--active:has(.el-input__wrapper.is-focus) {
   box-shadow: inset 0 0 0 2px var(--el-color-primary);
 }
-/* 行高对齐 element（两处覆盖，都在这里集中说明）
-   ⚠ vxe 用 --vxe-ui-table-row-height-medium（medium 档 44px）给单元格内部定高，
-     而且是写成**内联样式**、表头与表体用的属性还不同（实测）：
-       · 表头 .vxe-cell：内联 min-height: 44px → 表头行被撑到 63px（element 39px）
-       · 表体 .vxe-cell：首列内联 height: 44px、其余列内联 min-height: 44px
-                          → 任取一行都被其中最高的那个单元格顶到 64px（element 59px）
-   两侧的 height 与 min-height 都要清掉，高度才回到「内边距 + 行高」的内容驱动口径：
-     表头 9+9+20+1 = 39；表体视内容（发送时间两行）自然撑开。
-   都必须带 !important —— 内联样式只有 !important 压得过。 */
-.re-table .vxe-header--column .vxe-cell {
-  min-height: 0 !important;
-}
-.re-table .vxe-body--column .vxe-cell {
-  height: auto !important;
-  min-height: 0 !important;
-}
-/* 表头文字一律不折行：表头一折行就与 39px 的行高口径打架（折成两行把行撑高），
-   而且列宽不足时「横向被截断」比「换行占两行」更可读——列宽本来就能拖。
-   overflow/ellipsis 是配套的：不写这两条，nowrap 只会让文字盖到右边列的表头上。
-   只管表头；表体单元格仍按各自列的 showOverflow/ellipsis 配置走。 */
-.re-table .vxe-header--column .vxe-cell {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .re-table__main {
-  padding: 16px;
+  padding: 0;
 }
 
 /* ============ element 引擎（兼容回退）的表格视觉 ============
@@ -8482,8 +7682,8 @@ const iconSelect = Select;
 .re-table--separated > .re-table__main {
   background: var(--rt-bg);
   border-radius: var(--rt-radius);
-  padding: 16px;
-  border: 1px solid var(--el-border-color-lighter);
+  padding: var(--rt-padding);
+  border: 0;
   /* 表格浮层（vxe 固定列、空态）在主体卡上收口（根容器已改为 visible） */
   overflow: hidden;
   /* ⚠ 主体卡刻意不写 transition，也不挂 :hover 换投影。
@@ -8700,14 +7900,6 @@ const iconSelect = Select;
 .re-table__search-toggle:hover {
   color: var(--el-color-primary);
 }
-/* vxe 的配色令牌必须带 ui- 前缀（--vxe-ui-table-*），这一点上方已实测。
-   原来这里还叠了一层 --vxe-table-*（无前缀）到「rt 令牌再叠一层」的写法，
-   同样是死写，已删除；不要再按「令牌要挂在 .vxe-table 上」这条旧注释去补前缀。 */
-.re-table .vxe-table {
-  /* 本块目前刻意为空：表头底 / 行 hover / 表体底改由 data-vxe-ui-theme 决定
-     （vxe 自带 light/dark 两套），保留位置是为了让「rt 令牌叠 vxe 令牌」这件事
-     在文件里仍然可见，将来确需覆盖时按 --vxe-ui-table-* 写。 */
-}
 /* 复选框描边（vxe 默认取 --vxe-ui-input-border-color = #dcdfe6，比表格自身的
    --rt-border 深一档，在一张浅色表里显得框很重）。
    ⚠ 这里覆盖的是**变量**，不是 .vxe-checkbox--icon 的 color：
@@ -8722,7 +7914,6 @@ const iconSelect = Select;
 /* 表头字体（vxe 默认色/字重偏浅，按 rt 令牌覆盖） */
 .re-table .vxe-header--column {
   font-weight: var(--rt-header-font-weight);
-  font-size: var(--rt-header-font-size);
   color: var(--rt-text-header);
 }
 /* 斑马纹美化（vxe 4.6 不打 striped 行类，用 nth-child 兜住）
@@ -8752,12 +7943,12 @@ const iconSelect = Select;
   position: relative;
   z-index: 31;
   /* 抵消根容器内边距，让分页行保持在原来的容器边缘位置 */
-  margin-left: calc(var(--rt-padding, 12px) * 1);
-  margin-right: calc(var(--rt-padding, 12px) * 1);
+  margin-left: 0;
+  margin-right: 0;
   /* 下留白减半：根容器自身已有 padding-bottom: 12px，这层再叠 12px 等于分页行下面
      空出 24px，比表格上方的留白还厚。6px 足够把分页行从卡片底边上托起来，
      省下的 6px 在 fill 模式下直接变成表体高度。 */
-  margin-bottom: calc(var(--rt-padding, 12px) / 2);
+  margin-bottom: 0;
 }
 .re-table__toolbar {
   display: flex;
@@ -8915,6 +8106,18 @@ const iconSelect = Select;
     color var(--rt-duration, 200ms) var(--rt-ease, ease),
     background-color var(--rt-duration, 200ms) var(--rt-ease, ease);
 }
+.re-table__scroll-spinner {
+  width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid var(--border-default);
+  border-top-color: var(--brand-500); border-radius: 50%; animation: re-table-scroll-spin .8s linear infinite;
+}
+@keyframes re-table-scroll-spin { to { transform: rotate(360deg); } }
+/* 仅缩小排序字形，保留 vxe 的点击区域和表头/行布局计算。 */
+.re-table .vxe-cell--sort { font-size: 10px; color: var(--text-tertiary); }
+.re-table .vxe-cell--sort .vxe-sort--asc-btn,
+.re-table .vxe-cell--sort .vxe-sort--desc-btn { font-size: 10px; }
+.re-table .el-table .sort-caret.ascending { border-bottom-width: 4px; border-left-width: 4px; border-right-width: 4px; }
+.re-table .el-table .sort-caret.descending { border-top-width: 4px; border-left-width: 4px; border-right-width: 4px; }
+@media (prefers-reduced-motion: reduce) { .re-table__scroll-spinner { animation: none; } }
 .re-table__scroll-status:disabled {
   cursor: default;
 }
@@ -9363,20 +8566,6 @@ const iconSelect = Select;
 .vxe-drag-handle:active {
   cursor: grabbing;
 }
-/* ============ 滚动条：对齐 element 引擎的「悬停才显形」 ============
-   element 引擎的表格走 el-scrollbar（自绘浮层条），鼠标离开表格就把滚动条藏掉、
-   重新移入再淡回来。vxe 4.6 **没有自绘滚动条组件** —— 它的样式表里
-   ::-webkit-scrollbar 规则为 0 条，用的是浏览器原生滚动条，而原生条是常驻的，
-   两个引擎手感不一致。这里把原生条改造成同款：默认 thumb / track 全透明
-   （只占位、不显形），鼠标进入 .re-table 才把 thumb 显出来。
-   尺寸与颜色对齐 element 的 .el-scrollbar__thumb：6px 粗、radius 4px、
-   颜色取 --el-text-color-secondary、常态 30% 透明度、thumb 自身 hover 时 50%。
-   ⚠ 仅 Chromium 生效：::-webkit-scrollbar 是 Blink / WebKit 私有属性；
-     Firefox 只有 scrollbar-width / scrollbar-color，没有「悬停态」可用。
-     本项目跑在 Chromium（Electron / Chrome），可接受。
-   ⚠ 不用 opacity 控制显隐：部分 Chromium 版本对滚动条伪元素上的 opacity
-     不生效（会导致"永远是 0、滚动条彻底看不见"），一律用带 alpha 的
-     background-color，这是各版本都稳的写法。 */
 /* 自研拖拽手柄（vxe 引擎，内嵌在第一列单元格里）。
    与 vxe 内置手柄 .vxe-drag-handle 的区别：这个是普通 DOM，不含 vxe 的手柄壳，
    按下事件由 onVxeDragHandleMousedown 处理。
@@ -9394,21 +8583,6 @@ const iconSelect = Select;
 }
 .re-table__row-drag-handle:active {
   cursor: grabbing;
-}
-.re-table .vxe-table--body-wrapper::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.re-table .vxe-table--body-wrapper::-webkit-scrollbar-track,
-.re-table .vxe-table--body-wrapper::-webkit-scrollbar-corner {
-  background: transparent;
-}
-.re-table .vxe-table--body-wrapper::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  border-radius: 4px;
-}
-.re-table:hover .vxe-table--body-wrapper::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--el-text-color-secondary) 30%, transparent);
 }
 /* vxe 加载态（#loading 插槽内容）。
 
@@ -9491,8 +8665,11 @@ const iconSelect = Select;
   justify-content: center;
   width: 100%;
   height: 100%;
+  flex-direction: column;
+  gap: 10px;
   background-color: color-mix(in srgb, var(--el-bg-color) 72%, transparent);
 }
+.re-table__loading-label { color: var(--el-text-color-secondary); font-size: var(--rt-font-sm); }
 .re-table__loading-spinner {
   width: 22px;
   height: 22px;
@@ -9510,9 +8687,6 @@ const iconSelect = Select;
   .re-table__loading-spinner {
     animation: none;
   }
-}
-.re-table .vxe-table--body-wrapper::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--el-text-color-secondary) 50%, transparent);
 }
 
 /* 列宽拖拽的宽度提示（vxe 的 showDragTip 已关，见 vxeResizableConfig 注释）。

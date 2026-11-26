@@ -9,9 +9,9 @@
             :loading-paths="loadingPaths"
             :on-load="onLoad"
             :show-hidden="showHidden"
-            @select="(n, isPreview) => $emit('select', n, isPreview)"
-            @toggle="(n, e) => $emit('toggle', n, e)"
-            @contextmenu="(e, n) => $emit('contextmenu', e, n)"
+            @select="(n: WorkspaceNode, isPreview?: boolean) => $emit('select', n, isPreview)"
+            @toggle="(n: WorkspaceNode, e: boolean) => $emit('toggle', n, e)"
+            @contextmenu="(e: MouseEvent, n: WorkspaceNode) => $emit('contextmenu', e, n)"
         />
     </div>
 </template>

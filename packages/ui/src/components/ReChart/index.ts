@@ -1,5 +1,5 @@
 /**
- * ReChart —— 聚合图表组件。
+ * ReChart —— 聚合图表组件的唯一实现入口。
  *
  * 封装 ECharts / D3 / G6 三种渲染后端，统一「图类型 + 引擎」语法：
  * ```vue
@@ -25,6 +25,7 @@ const themed = defineThemeComponent("ReChart", {
 export const component = themed.component;
 export { themed as install };
 export default component;
+export { ReRouterTopology, routerTopologyPlugin } from './topology';
 
 /** 上下文窗口画法切换图标（拼贴面积 / 点阵密度 / 水位仪表）：宿主面板可单独引用来做自己的切换条 */
 export { default as ContextModeIcon } from "./ContextModeIcon.vue";

@@ -11,6 +11,8 @@
  * @since 4.0.0.42
  */
 import { computed } from "vue";
+import HostRecordWorkspace from '../HostRecordWorkspace.vue';
+import type { HostRecord } from '../HostRecordWorkspace.types';
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import type { StripItem } from "./types";
 
@@ -55,10 +57,14 @@ const strip = computed<StripItem[]>(() => {
     { label: "作用域", value: "系统级" },
   ];
 });
+const records = computed<HostRecord[]>(() => props.rows.map((r, index) => ({ key: `${r.name}-${index}`, title: String(r.name || '未命名变量'), subtitle: `${String(r.value ?? '').length} 字符`, icon: /[\\/]/.test(String(r.value ?? '')) ? 'FolderOpened' : 'Document', status: '系统级', raw: r,
+  fields: [{ label: '变量名称', value: r.name, mono: true }, { label: '作用域', value: '系统级' }, { label: '完整变量值', value: r.value, mono: true }], note: '修改环境变量后，已运行的进程通常需要重新启动才能读取新值。',
+})));
 </script>
 
 <template>
   <ProfileSectionShell
+    class="pfs--record"
     :strip="strip"
     :keyword="keyword"
     keyword-placeholder="变量名 / 变量值"
@@ -76,71 +82,7 @@ const strip = computed<StripItem[]>(() => {
       <ReButton icon="Plus" layout="square" :show-text="false" title="新增变量" tip="新增变量" @click="emit('add')" />
     </template>
 
-    <div class="env-list">
-      <div v-for="(r, idx) in rows" :key="idx" class="env-row">
-        <b class="env-key pf-mono pf-ellipsis" :title="String(r.name ?? '')">{{ r.name || "—" }}</b>
-        <span class="env-val pf-mono pf-ellipsis" :title="String(r.value ?? '')">{{ r.value ?? "" }}</span>
-        <div class="env-acts">
-          <button class="pf-btn" @click="emit('copy', String(r.value ?? ''), String(r.name ?? ''))">复制</button>
-          <button
-            class="pf-btn is-bad"
-            :disabled="busyKey === `env-del-${r.name}`"
-            @click="emit('remove', r)"
-          >{{ busyKey === `env-del-${r.name}` ? "…" : "删除" }}</button>
-        </div>
-      </div>
-    </div>
+    <HostRecordWorkspace :records="records" label="环境变量"><template #actions="{ row }"><ReButton layout="square" icon="CopyDocument" :show-text="false" tip="复制变量值" aria-label="复制变量值" @click="emit('copy', String(row.value ?? ''), String(row.name ?? ''))" /><ReButton layout="square" type="danger" icon="Delete" :show-text="false" tip="删除变量" aria-label="删除变量" :loading="busyKey === `env-del-${row.name}`" :disabled="!!busyKey" @click="emit('remove', row)" /></template></HostRecordWorkspace>
   </ProfileSectionShell>
 </template>
 
-<style scoped lang="scss">
-@use "./_profile-kit.scss";
-
-.env-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 10px;
-}
-.env-row {
-  display: grid;
-  grid-template-columns: minmax(140px, 230px) minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 7px 11px;
-  background: var(--el-bg-color, #fff);
-  border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  transition: background 0.14s;
-}
-.env-row:last-child {
-  border-bottom: 0;
-}
-.env-row:hover {
-  background: var(--el-color-primary-light-9, #f6f4ff);
-}
-.env-key {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary, #1f2430);
-}
-.env-val {
-  font-size: 11.5px;
-  color: var(--el-text-color-secondary, #5c6270);
-}
-.env-acts {
-  display: flex;
-  gap: 4px;
-  flex: none;
-}
-
-@media (max-width: 640px) {
-  .env-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .env-val {
-    grid-column: 1 / -1;
-  }
-}
-</style>

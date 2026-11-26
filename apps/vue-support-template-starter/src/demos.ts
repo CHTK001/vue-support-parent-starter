@@ -60,6 +60,7 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReButton", slot: "次级按钮" },
       { name: "ReInput", props: { modelValue: "", placeholder: "请输入内容" } },
       { name: "ReInputNumber", props: { modelValue: 42, min: 0, max: 100 } },
+      { name: "ReCostText", props: { cost: 128 }, note: "请求耗时" },
       {
         name: "ReSelect",
         props: {
@@ -117,6 +118,9 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReUpload", note: "文件上传（直传 / 三种录入模式）" },
       { name: "ReUploadChunk", note: "分片上传" },
       { name: "ReFilePicker", note: "文件选择器" },
+      { name: "ReCardTextarea", props: { modelValue: "组件示例", placeholder: "输入说明" }, note: "卡片式多行输入" },
+      { name: "RePlaceholderPicker", props: { groups: [{ label: "示例字段", items: [{ name: "title", description: "标题" }] }] }, note: "占位字段选择" },
+      { name: "ReElementPicker", props: { visible: false }, note: "元素选择器（查看完整示例请进入组件参数与源码）" },
       { name: "ReCropper", props: { src: DEMO_IMG_A }, note: "图片裁剪（Cropperjs）" },
       { name: "ReAvatarCrop", props: { src: DEMO_IMG_A }, note: "头像裁剪" },
     ],
@@ -129,6 +133,8 @@ export const demoGroups: DemoGroup[] = [
       {
         name: "ReTable",
         props: {
+          pagination: false,
+          layoutTable: { fill: false, minHeight: 0 },
           columns: [
             { label: "名称", prop: "name" },
             { label: "状态", prop: "status" },
@@ -273,6 +279,7 @@ export const demoGroups: DemoGroup[] = [
         { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 3 条滚动数据" },
       ] },
       { name: "ReContextMenu", note: "右键菜单（长按/右键触发）" },
+      { name: "ReRailSplit", props: { width: 260 }, note: "可拖动的左右分栏手柄" },
       { name: "ReCommand", note: "命令面板入口（点击唤起）" },
       { name: "ReLazy", slot: "懒加载内容", note: "进入视口才渲染" },
       { name: "ReAsync", note: "异步任务容器（传入 task 后展示加载/结果/错误三态）" },

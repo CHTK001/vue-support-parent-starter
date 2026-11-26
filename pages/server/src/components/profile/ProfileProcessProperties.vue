@@ -1,627 +1,198 @@
 <script setup lang="ts">
-/**
- * 进程属性弹框 —— 对齐 Windows 任务管理器「属性」的形式与信息密度。
- *
- * <p>只保留后端真能采集的六个页签：常规 / 性能 / 子进程 / 网络 / 线程 / 环境。
- * 采不到的 Windows 专属页签（.NET 程序集、GPU、Disk、Token、Modules、Handles、Job）
- * 一律不出现——摆一个永远空着的壳比没有更糟。</p>
- *
- * <p>数据来源：常规与性能取进程行本身；子进程取 {@code /process/{pid}/children}；
- * 网络取 {@code /ms/system/netproc} 按 pid 过滤；线程取 {@code /process/{pid}/threads}；
- * 环境与工作目录取 {@code /process/{pid}/env|cwd}（POSIX 读 {@code /proc/<pid>}，
- * Windows 无调试权限时返回空表，页面如实说明）。</p>
- *
- * @author CH
- * @since 4.0.0.51
- */
-import { computed, reactive, ref, watch } from "vue";
-import ReDialog from "@repo/ui/re-dialog";
+/** 进程检查面板：保留六类真实数据，按目标进程隔离懒加载结果。 */
+import { computed, reactive, ref, useId, watch } from 'vue';
+import ReDialog from '@repo/ui/re-dialog';
 import {
-  fetchNetProcesses,
-  fetchProcessChildren,
-  fetchProcessCwd,
-  fetchProcessEnv,
-  fetchProcessThreads,
-  type NetProcessInfo,
-  type ProcessInfo,
-  type ThreadInfo,
-} from "../../api/hostRuntime";
-import { fmt1, fmtMemory, numOf } from "../../utils/hostProfileUi";
+  fetchNetProcesses, fetchProcessChildren, fetchProcessCwd, fetchProcessEnv, fetchProcessThreads,
+  type NetProcessInfo, type ProcessInfo, type ThreadInfo,
+} from '../../api/hostRuntime';
+import { fmt1, fmtMemory, numOf } from '../../utils/hostProfileUi';
+import { usageColor } from '../../utils/hostMetricUi';
 
-interface Props {
-  /** 是否显示 */
-  modelValue: boolean;
-  /** 目标进程行（ProcessRowVO 归一后的结构） */
-  row: Record<string, any> | null;
-  /** 目标主机 ID，缺省为管控机本机 */
-  hostId?: number;
-  /** 当前页进程行，用于「同类最大占用」对比 */
-  rows?: Record<string, any>[];
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  row: null,
-  hostId: undefined as number | undefined,
-  rows: () => [],
-});
-
-const emit = defineEmits<{
-  (e: "update:modelValue", value: boolean): void;
-}>();
-
-/** 页签标识 */
-type TabKey = "general" | "perf" | "children" | "net" | "thread" | "env";
-
-/** 页签定义：顺序与 Windows 属性框一致的常用项对齐，只列可采集的 */
-const tabs: Array<{ key: TabKey; label: string }> = [
-  { key: "general", label: "常规" },
-  { key: "perf", label: "性能" },
-  { key: "children", label: "子进程" },
-  { key: "net", label: "网络" },
-  { key: "thread", label: "线程" },
-  { key: "env", label: "环境" },
+const props = withDefaults(defineProps<{
+  modelValue: boolean; row: Record<string, any> | null; hostId?: number; rows?: Record<string, any>[];
+}>(), { row: null, rows: () => [] });
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
+const visible = computed({ get: () => props.modelValue, set: (value: boolean) => emit('update:modelValue', value) });
+type TabKey = 'general' | 'perf' | 'children' | 'net' | 'thread' | 'env';
+const tabs: { key: TabKey; label: string; icon: string; description: string }[] = [
+  { key: 'general', label: '常规', icon: 'Document', description: '身份、启动信息与执行命令' },
+  { key: 'perf', label: '性能', icon: 'Odometer', description: '当前资源占用与本页进程对比' },
+  { key: 'children', label: '子进程', icon: 'Share', description: '由当前进程直接派生的进程' },
+  { key: 'net', label: '网络', icon: 'Connection', description: '监听端口与已建立的连接' },
+  { key: 'thread', label: '线程', icon: 'Operation', description: '线程状态与各线程资源用量' },
+  { key: 'env', label: '环境', icon: 'FolderOpened', description: '工作目录与进程环境变量' },
 ];
-
-const visible = computed({
-  get: () => props.modelValue,
-  set: (v: boolean) => emit("update:modelValue", v),
-});
-
-const tab = ref<TabKey>("general");
-
-/** 后端数据 */
+const id = useId();
+const tab = ref<TabKey>('general');
+const active = computed(() => tabs.find(t => t.key === tab.value)!);
+const query = ref('');
 const threads = ref<ThreadInfo[]>([]);
 const netRows = ref<NetProcessInfo[]>([]);
-const envRows = ref<Array<{ name: string; value: string }>>([]);
-const cwd = ref("");
-/** 子进程（后端按 ppid 过滤，跨页也拿得到） */
+const envRows = ref<{ name: string; value: string }[]>([]);
 const childrenRows = ref<ProcessInfo[]>([]);
-
-/** 每个页签的加载/完成状态，切回已加载页签不重复请求 */
-const loading = reactive<Record<TabKey, boolean>>({
-  general: false,
-  perf: false,
-  children: false,
-  net: false,
-  thread: false,
-  env: false,
-});
-const loaded = reactive<Record<TabKey, boolean>>({
-  general: true,
-  perf: true,
-  children: false,
-  net: false,
-  thread: false,
-  env: false,
-});
-const loadError = ref("");
-
-/** 环境页签的「取不到」原因：接口通了但没有数据时用它代替一片空白 */
-const envHint = ref("");
-
-/** 目标进程号 */
+const cwd = ref('');
+const loading = reactive<Record<string, boolean>>({});
+const loaded = reactive<Record<string, boolean>>({});
+const errors = reactive<Record<string, string>>({});
+const updated = reactive<Record<string, string>>({});
+let generation = 0;
 const pid = computed(() => numOf(props.row?.pid));
-
-/** 状态字母（POSIX 的 stat 或 OSHI 枚举名归一后的单字母） */
-const stateText = computed(() => String(props.row?.state ?? "").trim());
-
-/** 是否僵尸：只剩进程表项，重启/结束都不会产生实际效果 */
+const idle = computed(() => props.row?.pid != null && pid.value === 0);
+const stateText = computed(() => String(props.row?.state ?? '').trim());
 const zombie = computed(() => /^z/i.test(stateText.value));
-
-/** 状态展示：有空状态就显示，Windows 通道确实没有这一列 */
 const stateLabel = computed(() => {
-  if (!stateText.value) return "未采集";
-  const map: Record<string, string> = {
-    R: "运行",
-    S: "睡眠",
-    D: "不可中断",
-    T: "已停止",
-    Z: "僵尸",
-    I: "空闲",
-  };
-  const key = stateText.value.charAt(0).toUpperCase();
-  return map[key] ? `${map[key]}（${stateText.value}）` : stateText.value;
+  if (idle.value) return '空闲进程';
+  if (!stateText.value) return '状态未采集';
+  const map: Record<string, string> = { R: '运行', S: '睡眠', D: '不可中断', T: '已停止', Z: '僵尸', I: '空闲' };
+  return map[stateText.value.charAt(0).toUpperCase()] ? `${map[stateText.value.charAt(0).toUpperCase()]} · ${stateText.value}` : stateText.value;
 });
-
-/** 同页最大占用，用于性能页的对比条 */
-const pageMax = computed(() => {
-  let cpu = 0;
-  let mem = 0;
-  for (const r of props.rows) {
-    cpu = Math.max(cpu, numOf(r.cpu));
-    mem = Math.max(mem, numOf(r.memory));
-  }
-  return { cpu, mem };
-});
-
-/** CPU 条：绝对值按 100%，另一条按同页最大，两个口径都给 */
 const cpuPct = computed(() => Math.max(0, Math.min(100, numOf(props.row?.cpu))));
 const memMb = computed(() => Math.max(0, numOf(props.row?.memory)));
-const threadCount = computed(() => numOf(props.row?.threads ?? props.row?.threadCount));
-
-const cpuVsPage = computed(() => (pageMax.value.cpu > 0 ? (cpuPct.value / pageMax.value.cpu) * 100 : 0));
-const memVsPage = computed(() => (pageMax.value.mem > 0 ? (memMb.value / pageMax.value.mem) * 100 : 0));
-
-/** 该进程的端口占用（网络页） */
-const myPorts = computed(() => netRows.value.filter(r => numOf(r.pid) === pid.value));
-
-/** 其中真正在「对外服务」的行：TCP 的 LISTEN 与 UDP 的 UNCONN */
-const listeningPorts = computed(() => myPorts.value.filter(r => {
-  const s = String(r.state ?? "").toUpperCase();
-  return s === "LISTEN" || s === "LISTENING" || s === "UNCONN";
+const threadCount = computed(() => props.row?.threads ?? props.row?.threadCount);
+const pageMax = computed(() => ({
+  cpu: Math.max(0, ...props.rows.map(r => numOf(r.cpu))),
+  mem: Math.max(0, ...props.rows.map(r => numOf(r.memory))),
 }));
-
-/** 线程状态色：与进程分区里的线程列表保持同一口径 */
-function threadTone(state?: string): string {
-  const s = String(state ?? "").toUpperCase();
-  if (s.startsWith("R")) return "t-ok";
-  if (s.startsWith("Z")) return "t-bad";
-  if (s.startsWith("D") || s.startsWith("T")) return "t-warn";
-  return "t-mute";
-}
-
-function close(): void {
-  visible.value = false;
-}
-
-/** 重置并加载首个页签的懒数据 */
-function reset(): void {
-  threads.value = [];
-  netRows.value = [];
-  envRows.value = [];
-  childrenRows.value = [];
-  cwd.value = "";
-  loadError.value = "";
-  envHint.value = "";
-  loaded.children = false;
-  loaded.net = false;
-  loaded.thread = false;
-  loaded.env = false;
-  tab.value = "general";
-}
-
-watch(
-  () => props.modelValue,
-  v => {
-    if (v) {
-      reset();
-    }
-  },
-);
-
-watch(tab, key => {
-  void loadTab(key);
+const cpuVsPage = computed(() => pageMax.value.cpu ? Math.min(100, cpuPct.value / pageMax.value.cpu * 100) : 0);
+const memVsPage = computed(() => pageMax.value.mem ? Math.min(100, memMb.value / pageMax.value.mem * 100) : 0);
+const myPorts = computed(() => netRows.value.filter(r => numOf(r.pid) === pid.value));
+const listening = (r: NetProcessInfo) => /^(LISTEN|LISTENING|UNCONN)$/.test(String(r.state ?? '').toUpperCase());
+const listeningCount = computed(() => myPorts.value.filter(listening).length);
+const includesQuery = (values: unknown[]) => values.some(v => String(v ?? '').toLowerCase().includes(query.value.trim().toLowerCase()));
+const filteredChildren = computed(() => childrenRows.value.filter(r => includesQuery([r.pid, r.name, r.command])));
+const filteredThreads = computed(() => threads.value.filter(r => includesQuery([r.tid, r.name, r.state])));
+const filteredPorts = computed(() => myPorts.value.filter(r => includesQuery([r.protocol, r.type, r.local, r.localAddr, r.localPort, r.remote, r.remoteAddr, r.remotePort, r.state])));
+const filteredEnv = computed(() => envRows.value.filter(r => includesQuery([r.name, r.value])));
+const count = (key: TabKey): number | undefined => !loaded[key] ? undefined : key === 'children' ? childrenRows.value.length : key === 'thread' ? threads.value.length : key === 'net' ? myPorts.value.length : key === 'env' ? envRows.value.length : undefined;
+const countFiltered = computed(() => tab.value === 'children' ? filteredChildren.value.length : tab.value === 'thread' ? filteredThreads.value.length : tab.value === 'net' ? filteredPorts.value.length : filteredEnv.value.length);
+const emptyText = computed(() => {
+  if (query.value.trim()) return '没有匹配的记录，可调整关键字或清空检索。';
+  if (idle.value) return '系统空闲进程是处理器空闲时间的统计项，不提供这类运行明细。';
+  return tab.value === 'children' ? '当前没有直接子进程；父子关系以主机本次返回的记录为准。' : tab.value === 'net' ? '当前没有可读的监听端口或连接记录。' : tab.value === 'thread' ? '未读到线程明细，进程可能已退出，或当前采集通道没有读取权限。' : '未读到环境变量。目标平台可能不提供，或采集账户没有读取权限。';
 });
+function threadTone(state?: string): string {
+  const s = String(state ?? '').toUpperCase();
+  return s.startsWith('R') ? 'is-running' : s.startsWith('Z') ? 'is-danger' : /^[DT]/.test(s) ? 'is-warning' : '';
+}
+function focusTab(event: KeyboardEvent, index: number): void {
+  const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+  if (!step && event.key !== 'Home' && event.key !== 'End') return;
+  event.preventDefault();
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length;
+  tab.value = tabs[next].key;
+  document.getElementById(`${id}-${tab.value}`)?.focus();
+}
+watch([() => props.modelValue, () => props.hostId, () => props.row?.pid], () => {
+  generation++;
+  threads.value = []; netRows.value = []; envRows.value = []; childrenRows.value = []; cwd.value = '';
+  for (const t of tabs) { loaded[t.key] = false; loading[t.key] = false; errors[t.key] = ''; updated[t.key] = ''; }
+  tab.value = 'general'; query.value = '';
+}, { immediate: true });
+watch(tab, key => { query.value = ''; void loadTab(key); });
 
-/**
- * 按页签懒加载：只请求当前页签需要的接口。
- *
- * @param key 页签标识
- */
-async function loadTab(key: TabKey): Promise<void> {
-  if (key === "general" || key === "perf") return;
-  if (loaded[key] || loading[key] || pid.value <= 0) return;
-  loading[key] = true;
-  loadError.value = "";
+/** 切换进程或关闭窗口后，旧请求不得覆盖新进程的属性。 */
+async function loadTab(key: TabKey, force = false): Promise<void> {
+  if (!visible.value || key === 'general' || key === 'perf' || loading[key] || (!force && loaded[key])) return;
+  if (pid.value <= 0) { loaded[key] = true; return; }
+  const request = generation;
+  const targetPid = pid.value;
+  const hostId = props.hostId;
+  loading[key] = true; errors[key] = '';
   try {
-    if (key === "thread") {
-      threads.value = await fetchProcessThreads(pid.value, props.hostId);
-    } else if (key === "children") {
-      childrenRows.value = await fetchProcessChildren(pid.value, props.hostId);
-    } else if (key === "net") {
-      const all = await fetchNetProcesses(props.hostId);
-      netRows.value = all;
-    } else if (key === "env") {
-      // 目录与环境分开取：拿不到工作目录不该连带把环境变量也判成失败。
-      // 两个接口都可能因为「权限不足」返回空值（不是错误），所以这里各自兜住，
-      // 只在确实抛错时把原因写进 hint，让页面说得清「为什么是空的」。
-      const [dir, env] = await Promise.all([
-        fetchProcessCwd(pid.value, props.hostId).catch(() => ""),
-        fetchProcessEnv(pid.value, props.hostId).catch(() => [] as Array<{ name: string; value: string }>),
-      ]);
-      cwd.value = dir || "";
-      envRows.value = env || [];
-      if (!cwd.value && !envRows.value.length) {
-        envHint.value = "目标机拒绝读取该进程的 /proc 信息（同用户或 root 才可读），或该平台不提供。";
-      }
+    if (key === 'thread') {
+      const rows = await fetchProcessThreads(targetPid, hostId);
+      if (request !== generation) return;
+      threads.value = rows;
+    } else if (key === 'children') {
+      const rows = await fetchProcessChildren(targetPid, hostId);
+      if (request !== generation) return;
+      childrenRows.value = rows;
+    } else if (key === 'net') {
+      const rows = await fetchNetProcesses(hostId);
+      if (request !== generation) return;
+      netRows.value = rows;
+    } else {
+      const [dir, env] = await Promise.allSettled([fetchProcessCwd(targetPid, hostId), fetchProcessEnv(targetPid, hostId)]);
+      if (request !== generation) return;
+      cwd.value = dir.status === 'fulfilled' ? dir.value || '' : '';
+      envRows.value = env.status === 'fulfilled' ? env.value || [] : [];
+      if (dir.status === 'rejected' || env.status === 'rejected') errors[key] = '部分环境信息读取失败，可重试。已获取的内容仍可查看。';
     }
     loaded[key] = true;
-  } catch (e) {
-    loadError.value = e instanceof Error ? e.message : String(e);
+    updated[key] = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  } catch (error) {
+    if (request === generation) errors[key] = (error instanceof Error ? error.message : String(error ?? '')) || '读取失败，请检查连接后重试。';
   } finally {
-    loading[key] = false;
+    if (request === generation) loading[key] = false;
   }
 }
 </script>
 
 <template>
-  <ReDialog
-    v-model="visible"
-    :title="`${row?.name || '进程'} 的属性`"
-    width="760px"
-    confirm-text="确定"
-    cancel-text="关闭"
-    :footer-hidden="false"
-    @confirm="close"
-    @cancel="close"
-  >
+  <ReDialog v-model="visible" title="进程属性" width="1040px" top="6vh" :show-footer="false" destroy-on-close class="process-properties-dialog">
     <div class="pp">
-      <div class="pp-head">
-        <span class="pp-head__tile" aria-hidden="true">{{ String(row?.name || "?").slice(0, 1).toUpperCase() }}</span>
-        <div class="pp-head__text">
-          <b class="pf-mono">{{ row?.name || "—" }}</b>
-          <span class="pf-dim pf-mono">PID {{ pid > 0 ? pid : "—" }}</span>
+      <aside class="pp-side">
+        <div class="pp-identity"><span class="pp-avatar" aria-hidden="true"><ReIcon name="Cpu" :size="25" /></span><strong :title="row?.name">{{ row?.name || '未命名进程' }}</strong><span class="pp-mono">PID {{ row?.pid ?? '—' }}</span><span class="pp-state" :class="{ 'is-danger': zombie }"><i></i>{{ stateLabel }}</span></div>
+        <div class="pp-nav" role="tablist" aria-label="进程属性分类" aria-orientation="vertical"><button v-for="(item, index) in tabs" :id="`${id}-${item.key}`" :key="item.key" type="button" role="tab" :aria-selected="tab === item.key" :aria-controls="`${id}-panel`" :tabindex="tab === item.key ? 0 : -1" @click="tab = item.key" @keydown="focusTab($event, index)"><ReIcon :name="item.icon" :size="17" /><span>{{ item.label }}</span><small v-if="count(item.key) != null">{{ count(item.key) }}</small><ReIcon v-else-if="tab === item.key" name="ArrowRight" :size="12" /></button></div>
+        <div class="pp-side__foot"><ReIcon name="Monitor" :size="14" /><span>{{ hostId ? `主机 #${hostId}` : '管控机本机' }}<small>属性与数据随目标进程切换</small></span></div>
+      </aside>
+      <section :id="`${id}-panel`" class="pp-main" role="tabpanel" :aria-labelledby="`${id}-${tab}`" :aria-busy="!!loading[tab]" tabindex="0">
+        <div class="pp-heading"><div><h2>{{ active.label }}</h2><p>{{ active.description }}</p></div><button v-if="!['general', 'perf'].includes(tab) && !idle" type="button" class="pp-button" :disabled="loading[tab]" @click="loadTab(tab, true)"><ReIcon name="Refresh" :size="15" />{{ loading[tab] ? '读取中' : '刷新' }}</button></div>
+        <div v-if="errors[tab]" class="pp-alert is-danger" role="alert"><ReIcon name="Warning" :size="17" /><span>{{ errors[tab] }}</span><button type="button" :disabled="loading[tab]" @click="loadTab(tab, true)">重试</button></div>
+        <div v-if="tab === 'general'" class="pp-general">
+          <div v-if="zombie" class="pp-alert is-warning"><ReIcon name="Warning" :size="18" /><span>该进程已退出，进程表项正等待父进程回收。重启或结束不会产生实际效果，应处理父进程。</span></div>
+          <div class="pp-keyfacts"><div><span>进程标识</span><strong class="pp-mono">{{ row?.pid ?? '—' }}</strong></div><div><span>父进程 PID</span><strong class="pp-mono">{{ row?.ppid ?? row?.parentPid ?? '—' }}</strong></div><div><span>运行账户</span><strong>{{ row?.user || '未采集' }}</strong></div></div>
+          <dl class="pp-details"><div><dt><ReIcon name="Document" :size="15" />进程名称</dt><dd>{{ row?.name || '未采集' }}</dd></div><div><dt><ReIcon name="Clock" :size="15" />启动时间</dt><dd class="pp-mono">{{ row?.startTime || '未采集' }}</dd></div><div><dt><ReIcon name="Odometer" :size="15" />运行状态</dt><dd>{{ stateLabel }}</dd></div></dl>
+          <div class="pp-code-section"><h3><ReIcon name="FolderOpened" :size="16" />可执行路径</h3><pre>{{ row?.path || '当前采集通道未返回可执行路径' }}</pre></div>
+          <div class="pp-code-section"><h3><ReIcon name="Position" :size="16" />启动命令</h3><pre>{{ row?.command || '当前采集通道未返回命令行' }}</pre></div>
         </div>
-        <span v-if="zombie" class="pp-badge pp-badge--bad">僵尸</span>
-      </div>
-
-      <div class="pp-tabs" role="tablist">
-        <button
-          v-for="t in tabs"
-          :key="t.key"
-          role="tab"
-          :aria-selected="tab === t.key"
-          :class="['pp-tab', { on: tab === t.key }]"
-          @click="tab = t.key"
-        >
-          {{ t.label }}
-        </button>
-      </div>
-
-      <div v-if="loadError" class="pp-error">{{ loadError }}</div>
-
-      <!-- 常规 -->
-      <div v-if="tab === 'general'" class="pp-pane">
-        <div v-if="zombie" class="pp-note">
-          该进程已退出，进程表项还在等父进程回收。重启与结束对它都不会产生实际效果，
-          应当处理它的父进程。
+        <div v-else-if="tab === 'perf'" class="pp-performance">
+          <div v-if="idle" class="pp-alert"><ReIcon name="InfoFilled" :size="18" /><span>这是系统空闲进程，CPU 数值表示处理器空闲时间，不代表业务负载。</span></div>
+          <div class="pp-perf-grid"><article class="pp-perf-card"><h3><ReIcon name="Cpu" :size="17" />{{ idle ? '处理器空闲' : 'CPU 占用' }}</h3><strong class="pp-perf-value" :style="{ color: idle ? 'var(--text-secondary)' : usageColor(row?.cpu == null ? null : cpuPct) }">{{ row?.cpu == null ? '—' : fmt1(cpuPct) }}<small v-if="row?.cpu != null">%</small></strong><div class="pp-track"><i :style="{ transform: `scaleX(${cpuPct / 100})`, background: idle ? 'var(--text-tertiary)' : usageColor(row?.cpu == null ? null : cpuPct) }"></i></div><p>{{ idle ? '系统返回的空闲时间比例' : '整机 CPU 使用率口径，满量程 100%' }}</p><div class="pp-comparison"><span>相对本页最高占用</span><b>{{ fmt1(cpuVsPage) }}%</b></div><div class="pp-track pp-track--thin"><i :style="{ transform: `scaleX(${cpuVsPage / 100})` }"></i></div><p>本页最高 {{ fmt1(pageMax.cpu) }}%</p></article><article class="pp-perf-card"><h3><ReIcon name="Coin" :size="17" />内存占用</h3><strong class="pp-perf-value">{{ row?.memory == null ? '—' : fmtMemory(memMb) }}</strong><div class="pp-track"><i class="pp-fill-memory" :style="{ transform: `scaleX(${memVsPage / 100})` }"></i></div><p>用量按当前进程返回的内存值展示</p><div class="pp-comparison"><span>相对本页最高占用</span><b>{{ fmt1(memVsPage) }}%</b></div><div class="pp-track pp-track--thin"><i class="pp-fill-memory" :style="{ transform: `scaleX(${memVsPage / 100})` }"></i></div><p>本页最高 {{ fmtMemory(pageMax.mem) }}</p></article></div>
+          <div class="pp-perf-footer"><div><ReIcon name="Operation" :size="19" /><span>线程数量<strong>{{ threadCount ?? '未采集' }}</strong></span></div><div><ReIcon name="Odometer" :size="19" /><span>运行状态<strong>{{ stateLabel }}</strong></span></div></div>
+          <p class="pp-explanation">性能值来自打开属性时的进程记录。刷新进程清单后重新打开，可查看最新快照；本页比较范围为当前加载的 {{ rows.length }} 个进程。</p>
         </div>
-        <dl class="pp-defs">
-          <div class="pp-def"><dt>进程名</dt><dd class="pf-mono">{{ row?.name || "—" }}</dd></div>
-          <div class="pp-def"><dt>可执行路径</dt><dd class="pf-mono pf-ellipsis" :title="row?.path || ''">{{ row?.path || "—" }}</dd></div>
-          <div class="pp-def"><dt>PID</dt><dd class="pf-mono">{{ pid > 0 ? pid : "—" }}</dd></div>
-          <div class="pp-def"><dt>父进程</dt><dd class="pf-mono">{{ numOf(row?.ppid) > 0 ? numOf(row?.ppid) : "—" }}</dd></div>
-          <div class="pp-def"><dt>属主</dt><dd>{{ row?.user || "—" }}</dd></div>
-          <div class="pp-def"><dt>状态</dt><dd :class="{ 'pp-zombie': zombie }">{{ stateLabel }}</dd></div>
-          <div class="pp-def"><dt>启动时间</dt><dd class="pf-mono">{{ row?.startTime || "—" }}</dd></div>
-        </dl>
-        <div class="pp-label">命令行</div>
-        <div class="pf-code pp-code">{{ row?.command || "—" }}</div>
-      </div>
-
-      <!-- 性能 -->
-      <div v-else-if="tab === 'perf'" class="pp-pane">
-        <div class="pp-bar">
-          <div class="pp-bar__head">
-            <span>CPU</span>
-            <b class="pf-mono">{{ fmt1(cpuPct) }}%</b>
-          </div>
-          <span class="pp-bar__track"><i class="pp-bar__fill" :style="{ width: `${cpuPct}%` }" /></span>
-          <span class="pp-bar__hint pf-dim">本页最高 {{ fmt1(pageMax.cpu) }}%，占其比例 {{ fmt1(cpuVsPage) }}%</span>
-        </div>
-
-        <div class="pp-bar">
-          <div class="pp-bar__head">
-            <span>内存</span>
-            <b class="pf-mono">{{ fmtMemory(memMb) }}</b>
-          </div>
-          <span class="pp-bar__track"><i class="pp-bar__fill pp-bar__fill--mem" :style="{ width: `${Math.min(100, memVsPage)}%` }" /></span>
-          <span class="pp-bar__hint pf-dim">本页最高 {{ fmtMemory(pageMax.mem) }}</span>
-        </div>
-
-        <div class="pp-defs pp-defs--tight">
-          <div class="pp-def"><dt>线程数</dt><dd class="pf-mono">{{ threadCount > 0 ? threadCount : "—" }}</dd></div>
-          <div class="pp-def"><dt>状态</dt><dd>{{ stateLabel }}</dd></div>
-        </div>
-      </div>
-
-      <!-- 子进程：后端按 ppid 过滤，跨页也能列全 -->
-      <div v-else-if="tab === 'children'" class="pp-pane">
-        <div class="pp-label">
-          该进程派生的子进程
-          <template v-if="childrenRows.length">（{{ childrenRows.length }} 个）</template>
-        </div>
-        <div v-if="loading.children" class="pp-empty">正在读取子进程…</div>
-        <div v-else-if="!childrenRows.length" class="pp-empty">
-          没有子进程。多数守护进程会立即 fork 后退出父进程，此时父子关系已经断开，属正常现象。
-        </div>
-        <table v-else class="pp-table">
-          <thead>
-            <tr><th>PID</th><th>进程名</th><th>CPU</th><th>内存</th><th>命令行</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in childrenRows" :key="c.pid">
-              <td class="pf-mono">{{ c.pid }}</td>
-              <td class="pf-mono pf-ellipsis" :title="c.name">{{ c.name || "—" }}</td>
-              <td class="pf-mono">{{ c.cpu != null ? `${fmt1(c.cpu)}%` : "—" }}</td>
-              <td class="pf-mono">{{ c.memory != null ? fmtMemory(c.memory) : "—" }}</td>
-              <td class="pf-mono pp-break" :title="c.command">{{ c.command || "—" }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 网络 -->
-      <div v-else-if="tab === 'net'" class="pp-pane">
-        <div v-if="loading.net" class="pp-empty">正在读取端口占用…</div>
-        <div v-else-if="!myPorts.length" class="pp-empty">该进程当前没有监听或已建立的连接。</div>
         <template v-else>
-          <!-- 监听行单独先说一句：这是「谁在对外提供服务」，与客户端连出去的连接不是一回事 -->
-          <div class="pp-label">
-            监听 {{ listeningPorts.length }} 个 · 连接 {{ myPorts.length - listeningPorts.length }} 条
+          <div v-if="tab === 'env'" class="pp-code-section pp-cwd"><h3><ReIcon name="FolderOpened" :size="16" />工作目录</h3><pre>{{ loading.env ? '正在读取工作目录…' : cwd || '目标平台不提供或当前账户无读取权限' }}</pre></div>
+          <div class="pp-data-toolbar"><span v-if="tab === 'net'" class="pp-data-summary"><b>{{ listeningCount }}</b> 监听<span>·</span><b>{{ myPorts.length - listeningCount }}</b> 连接</span><span v-else class="pp-data-summary">{{ tab === 'env' ? '环境变量' : tab === 'thread' ? '线程明细' : '直接子进程' }}<b v-if="loaded[tab]">{{ count(tab) }} {{ tab === 'env' ? '项' : '个' }}</b></span><label class="pp-search"><ReIcon name="Search" :size="15" /><input v-model="query" :aria-label="`检索${active.label}`" :placeholder="tab === 'env' ? '查找变量名或值' : tab === 'net' ? '查找地址、协议或状态' : '查找名称或编号'" type="search" /></label></div>
+          <div v-if="loading[tab]" class="pp-empty" role="status"><ReIcon name="Loading" :size="30" /><strong>正在读取{{ active.label }}信息</strong><span>从目标主机获取当前记录</span></div>
+          <div v-else-if="!countFiltered" class="pp-empty" role="status"><ReIcon :name="errors[tab] ? 'Warning' : query ? 'Search' : active.icon" :size="32" /><strong>{{ errors[tab] ? '暂时无法完整读取' : query ? '没有匹配结果' : `暂无${active.label}记录` }}</strong><span>{{ emptyText }}</span><button v-if="query" type="button" class="pp-button" @click="query = ''">清空检索</button></div>
+          <div v-else class="pp-table-wrap">
+            <table v-if="tab === 'children'" class="pp-table"><thead><tr><th>进程 / PID</th><th>CPU</th><th>内存</th><th>命令行</th></tr></thead><tbody><tr v-for="child in filteredChildren" :key="child.pid"><td><strong>{{ child.name || '未命名' }}</strong><small class="pp-mono">PID {{ child.pid }}</small></td><td class="pp-mono">{{ child.cpu != null ? `${fmt1(child.cpu)}%` : '—' }}</td><td class="pp-mono">{{ child.memory != null ? fmtMemory(child.memory) : '—' }}</td><td class="pp-long">{{ child.command || '—' }}</td></tr></tbody></table>
+            <table v-else-if="tab === 'thread'" class="pp-table"><thead><tr><th>线程 / TID</th><th>状态</th><th>CPU</th><th>内存</th></tr></thead><tbody><tr v-for="thread in filteredThreads" :key="thread.tid"><td><strong>{{ thread.name || '未命名线程' }}</strong><small class="pp-mono">TID {{ thread.tid }}</small></td><td><span class="pp-state" :class="threadTone(thread.state)">{{ thread.state || '未采集' }}</span></td><td class="pp-mono">{{ thread.cpu != null ? `${fmt1(thread.cpu)}%` : '—' }}</td><td class="pp-mono">{{ thread.memory != null ? fmtMemory(thread.memory) : '—' }}</td></tr></tbody></table>
+            <table v-else-if="tab === 'net'" class="pp-table"><thead><tr><th>协议</th><th>本地地址</th><th>远端地址</th><th>状态</th></tr></thead><tbody><tr v-for="(port, index) in filteredPorts" :key="index"><td class="pp-mono">{{ (port.protocol || port.type || '—').toUpperCase() }}</td><td class="pp-long">{{ port.local || `${port.localAddr || ''}:${port.localPort ?? ''}` }}</td><td class="pp-long">{{ port.remote || (port.remoteAddr ? `${port.remoteAddr}:${port.remotePort ?? ''}` : '—') }}</td><td><span class="pp-state" :class="{ 'is-running': listening(port) }">{{ port.state || '未采集' }}</span></td></tr></tbody></table>
+            <table v-else class="pp-table pp-table--env"><thead><tr><th>变量名</th><th>值</th></tr></thead><tbody><tr v-for="env in filteredEnv" :key="env.name"><td class="pp-mono">{{ env.name }}</td><td class="pp-long">{{ env.value }}</td></tr></tbody></table>
           </div>
-          <table class="pp-table">
-            <thead>
-              <tr><th>协议</th><th>本地地址</th><th>远端地址</th><th>状态</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="(r, i) in myPorts" :key="`${r.local || r.localAddr}-${i}`">
-                <td class="pf-mono">{{ (r.protocol || r.type || "").toUpperCase() }}</td>
-                <td class="pf-mono">{{ r.local || `${r.localAddr || ""}:${r.localPort ?? ""}` }}</td>
-                <td class="pf-mono">{{ r.remote || (r.remoteAddr ? `${r.remoteAddr}:${r.remotePort ?? ""}` : "—") }}</td>
-                <td class="pf-mono">{{ r.state || "—" }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <p v-if="tab === 'env'" class="pp-explanation">环境信息由目标平台与采集账户权限决定。POSIX 读取 /proc/&lt;pid&gt;/environ 通常需要同用户或 root；Windows 读取其他进程环境通常需要调试权限。</p>
+          <div class="pp-data-foot"><span>{{ query ? `匹配 ${countFiltered} 条` : '按主机返回的记录展示' }}</span><span v-if="updated[tab]">读取于 {{ updated[tab] }}</span></div>
         </template>
-      </div>
-
-      <!-- 线程 -->
-      <div v-else-if="tab === 'thread'" class="pp-pane">
-        <div v-if="loading.thread" class="pp-empty">正在读取线程…</div>
-        <div v-else-if="!threads.length" class="pp-empty">该进程没有可读的线程明细（可能已退出或无权限）。</div>
-        <table v-else class="pp-table">
-          <thead>
-            <tr><th>TID</th><th>名称</th><th>状态</th><th>CPU</th><th>内存</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in threads" :key="t.tid">
-              <td class="pf-mono">{{ t.tid }}</td>
-              <td class="pf-mono pf-ellipsis">{{ t.name || "—" }}</td>
-              <td><span class="pf-pill" :class="threadTone(t.state)">{{ t.state || "—" }}</span></td>
-              <td class="pf-mono">{{ t.cpu != null ? `${fmt1(t.cpu)}%` : "—" }}</td>
-              <td class="pf-mono">{{ t.memory != null ? fmtMemory(t.memory) : "—" }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 环境 -->
-      <div v-else-if="tab === 'env'" class="pp-pane">
-        <div class="pp-label">工作目录</div>
-        <div class="pf-code pp-code">{{ cwd || "取不到（该平台不提供或权限不足）" }}</div>
-        <div class="pp-label">环境变量</div>
-        <div v-if="loading.env" class="pp-empty">正在读取环境变量…</div>
-        <div v-else-if="!envRows.length" class="pp-empty">
-          {{ envHint || "没有读到环境变量。" }}
-          POSIX 需要读 /proc/&lt;pid&gt;/environ（同用户或 root 才有权限），
-          Windows 读取其他进程的环境变量需要调试权限，本系统不伪造数据。
-        </div>
-        <table v-else class="pp-table">
-          <thead><tr><th>变量</th><th>值</th></tr></thead>
-          <tbody>
-            <tr v-for="e in envRows" :key="e.name">
-              <td class="pf-mono">{{ e.name }}</td>
-              <td class="pf-mono pp-break">{{ e.value }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      </section>
     </div>
   </ReDialog>
 </template>
 
-<style scoped lang="scss">
-@use "./_profile-kit.scss";
-
-.pp {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 62vh;
-}
-
-.pp-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-}
-
-.pp-head__tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--el-color-primary-light-9, #f0eefe);
-  color: var(--el-color-primary, #6d5dfc);
-  font-weight: 700;
-}
-
-.pp-head__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.pp-badge {
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  line-height: 18px;
-  border: 1px solid transparent;
-
-  &--bad {
-    color: var(--el-color-danger, #e5534b);
-    background: var(--el-color-danger-light-9, #fdeceb);
-    border-color: var(--el-color-danger-light-7, #fabad5);
-  }
-}
-
-.pp-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.pp-tab {
-  padding: 4px 12px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--el-text-color-regular, #606266);
-  cursor: pointer;
-  font-size: 13px;
-
-  &.on {
-    color: var(--el-color-primary, #6d5dfc);
-    background: var(--el-color-primary-light-9, #f0eefe);
-    border-color: var(--el-color-primary-light-7, #d3cbfa);
-  }
-}
-
-.pp-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: auto;
-  min-height: 180px;
-}
-
-.pp-note {
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: var(--el-color-warning-dark-2, #b88230);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  border: 1px solid var(--el-color-warning-light-7, #f5dab1);
-}
-
-.pp-error {
-  color: var(--el-color-danger, #e5534b);
-  font-size: 13px;
-}
-
-.pp-defs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 6px 18px;
-  margin: 0;
-
-  &--tight {
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  }
-}
-
-.pp-def {
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 8px;
-  align-items: baseline;
-  min-width: 0;
-
-  dt {
-    color: var(--el-text-color-placeholder, #a8abb2);
-    font-size: 12px;
-  }
-
-  dd {
-    margin: 0;
-    min-width: 0;
-    word-break: break-all;
-  }
-}
-
-.pp-zombie {
-  color: var(--el-color-danger, #e5534b);
-  font-weight: 600;
-}
-
-.pp-label {
-  color: var(--el-text-color-placeholder, #a8abb2);
-  font-size: 12px;
-}
-
-.pp-code {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  font-size: 12px;
-  word-break: break-all;
-  white-space: pre-wrap;
-  max-height: 120px;
-  overflow: auto;
-}
-
-.pp-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-
-  &__head {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-  }
-
-  &__track {
-    display: block;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--el-fill-color, #f0f2f5);
-    overflow: hidden;
-  }
-
-  &__fill {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--el-color-primary, #6d5dfc);
-
-    &--mem {
-      background: var(--el-color-success, #2fbf71);
-    }
-  }
-
-  &__hint {
-    font-size: 12px;
-  }
-}
-
-.pp-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-
-  th,
-  td {
-    padding: 6px 8px;
-    text-align: left;
-    border-bottom: 1px solid var(--el-border-color-extra-light, #eef0f6);
-    max-width: 240px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  th {
-    color: var(--el-text-color-placeholder, #a8abb2);
-    font-weight: 500;
-  }
-}
-
-.pp-break {
-  word-break: break-all;
-}
-
-.pp-empty {
-  padding: 18px 10px;
-  text-align: center;
-  color: var(--el-text-color-placeholder, #a8abb2);
-  font-size: 13px;
-}
+<style scoped>
+.pp { display: grid; grid-template-columns: 204px minmax(0, 1fr); height: min(650px, 76vh); color: var(--text-primary); background: var(--bg-container); overflow: hidden; }
+.pp-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-elevated); border-right: 1px solid var(--border-default); }
+.pp-identity { display: flex; align-items: flex-start; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border-bottom: 1px solid var(--border-subtle); }
+.pp-avatar { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: var(--space-2); color: var(--brand-600); background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: var(--radius-lg); }
+.pp-identity > strong { max-width: 100%; font-size: var(--font-size-body); overflow-wrap: anywhere; }.pp-identity > .pp-mono { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.pp-state { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-fill); font-size: var(--font-size-caption); line-height: 1.4; overflow-wrap: anywhere; }.pp-state > i { width: 5px; height: 5px; border-radius: var(--el-radius-full); background: currentColor; }.pp-state.is-running { color: var(--sev-p3-text); background: var(--sev-p3-bg); }.pp-state.is-warning { color: var(--sev-p2-text); background: var(--sev-p2-bg); }.pp-state.is-danger { color: var(--status-error-text); background: var(--status-error-bg); }
+.pp-nav { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); overflow: auto; }.pp-nav button { display: flex; align-items: center; gap: var(--space-3); min-height: 42px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; font: inherit; font-size: var(--font-size-small); text-align: left; cursor: pointer; }.pp-nav button > span { flex: 1; }.pp-nav small { font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }.pp-nav button:hover { background: var(--bg-hover); }.pp-nav button[aria-selected=true] { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-100); font-weight: 600; }
+.pp-side__foot { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-5); margin-top: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.6; }.pp-side__foot small { display: block; font-size: inherit; }
+.pp-main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; min-height: 0; padding: var(--space-6); overflow: auto; }.pp-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }.pp-heading h2 { margin: 0; font-size: var(--font-size-heading); font-weight: 600; letter-spacing: -.025em; }.pp-heading p { margin: var(--space-1) 0 0; font-size: var(--font-size-small); color: var(--text-tertiary); line-height: 1.6; }
+.pp-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; min-height: var(--control-height-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); font: inherit; font-size: var(--font-size-caption); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }.pp-button:hover { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-300); }button:disabled { opacity: .55; cursor: wait; }button:focus-visible, input:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; box-shadow: var(--focus-ring); }
+.pp-general, .pp-performance { display: flex; flex-direction: column; gap: var(--space-5); }.pp-keyfacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }.pp-keyfacts > div { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-4); }.pp-keyfacts > div + div { border-left: 1px solid var(--border-default); }.pp-keyfacts span { color: var(--text-tertiary); font-size: var(--font-size-caption); }.pp-keyfacts strong { font-size: var(--font-size-body); font-weight: 600; overflow-wrap: anywhere; }
+.pp-details { margin: 0; display: flex; flex-direction: column; }.pp-details > div { display: grid; grid-template-columns: 125px 1fr; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-small); }.pp-details dt { display: flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); }.pp-details dd { margin: 0; overflow-wrap: anywhere; }
+.pp-code-section h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--font-size-small); font-weight: 500; color: var(--text-secondary); }.pp-code-section pre { margin: 0; padding: var(--space-3) var(--space-4); color: var(--text-secondary); background: var(--bg-fill); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: var(--font-size-caption); line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-family-mono); }
+.pp-mono { font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; }.pp-alert { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); color: var(--text-secondary); background: var(--bg-fill); font-size: var(--font-size-small); line-height: 1.7; }.pp-alert > :first-child { flex: none; margin-top: 3px; }.pp-alert > span { flex: 1; overflow-wrap: anywhere; }.pp-alert.is-warning { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }.pp-alert.is-danger { color: var(--status-error-text); background: var(--status-error-bg); border-color: var(--status-error-border); }.pp-alert button { border: 0; padding: var(--space-1); border-radius: var(--radius-sm); font: inherit; color: inherit; background: transparent; cursor: pointer; text-decoration: underline; }
+.pp-perf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }.pp-perf-card { min-width: 0; padding: var(--space-5); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }.pp-perf-card h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-5); color: var(--text-secondary); font-size: var(--font-size-small); font-weight: 500; }.pp-perf-value { display: block; margin-bottom: var(--space-4); font-size: clamp(var(--font-size-title), 3vw, 32px); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }.pp-perf-value small { margin-left: var(--space-1); font-size: var(--font-size-body); }.pp-perf-card p { font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.7; margin: var(--space-2) 0 0; }.pp-track { height: 8px; background: var(--border-default); border-radius: var(--el-radius-full); overflow: hidden; }.pp-track i { display: block; height: 100%; transform-origin: left; background: var(--metric-cpu); border-radius: inherit; transition: transform var(--duration-metric) var(--ease-out), background var(--duration-metric) var(--ease-out); }.pp-track i.pp-fill-memory { background: var(--metric-mem); }.pp-track--thin { height: 4px; }.pp-comparison { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-5) 0 var(--space-2); color: var(--text-secondary); font-size: var(--font-size-caption); }.pp-comparison b { font-variant-numeric: tabular-nums; font-weight: 500; }
+.pp-perf-footer { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--border-default); }.pp-perf-footer > div { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-4); color: var(--text-tertiary); font-size: var(--font-size-caption); }.pp-perf-footer strong { display: block; margin-top: var(--space-1); color: var(--text-primary); font-size: var(--font-size-body); font-weight: 500; }.pp-explanation { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
+.pp-data-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-3); }.pp-data-summary { display: flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }.pp-data-summary b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }.pp-search { display: flex; align-items: center; gap: var(--space-2); width: 218px; max-width: 100%; min-height: var(--control-height-sm); padding-inline: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); color: var(--text-tertiary); background: var(--bg-container); box-sizing: border-box; }.pp-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--font-size-caption); }.pp-search input::placeholder { color: var(--text-tertiary); }
+.pp-table-wrap { overflow: auto; min-height: 0; flex: 1; border: 1px solid var(--border-default); border-radius: var(--radius-md); }.pp-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: var(--font-size-caption); }.pp-table th { position: sticky; top: 0; z-index: 1; color: var(--text-tertiary); background: var(--bg-elevated); font-weight: 500; white-space: nowrap; }.pp-table td, .pp-table th { padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); vertical-align: top; line-height: 1.6; }.pp-table tr:last-child td { border-bottom: 0; }.pp-table tbody tr:hover { background: var(--bg-hover); }.pp-table td > strong { display: block; max-width: 220px; overflow-wrap: anywhere; font-weight: 500; }.pp-table td > small { display: block; color: var(--text-tertiary); font-size: inherit; }.pp-long { max-width: 260px; min-width: 100px; overflow-wrap: anywhere; font-family: var(--font-family-mono); }.pp-table--env td:first-child { min-width: 110px; max-width: 180px; overflow-wrap: anywhere; }
+.pp-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--space-3); flex: 1; min-height: 180px; text-align: center; color: var(--text-tertiary); padding: var(--space-5); border: 1px dashed var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }.pp-empty strong { font-size: var(--font-size-body); color: var(--text-secondary); font-weight: 500; }.pp-empty > span { max-width: 390px; font-size: var(--font-size-small); line-height: 1.8; }.pp-data-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
+@media (max-width: 768px) { .pp { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 180px); }.pp-side { border-right: 0; border-bottom: 1px solid var(--border-default); }.pp-identity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: var(--space-3) var(--space-4); gap: var(--space-1) var(--space-3); border: 0; }.pp-avatar { grid-row: span 2; width: 36px; height: 36px; margin: 0; }.pp-identity > strong { grid-column: 2; font-size: var(--font-size-small); }.pp-identity > .pp-mono { grid-column: 2; }.pp-identity > .pp-state { grid-column: 3; grid-row: 1 / 3; }.pp-nav { flex-direction: row; padding: var(--space-2); gap: var(--space-1); }.pp-nav button { flex: none; gap: var(--space-1); padding: var(--space-2); min-height: 38px; }.pp-nav button > svg, .pp-nav button > .re-icon { display: none; }.pp-side__foot { display: none; }.pp-main { padding: var(--space-4); }.pp-keyfacts > div { padding: var(--space-3); }.pp-perf-card { padding: var(--space-4); } }
+@media (max-width: 460px) { .pp-perf-grid { grid-template-columns: 1fr; }.pp-search { width: 100%; }.pp-details > div { grid-template-columns: 100px 1fr; }.pp-keyfacts { grid-template-columns: 1fr 1fr; }.pp-keyfacts > div:last-child { grid-column: span 2; border-left: 0; border-top: 1px solid var(--border-default); }.pp-table td, .pp-table th { padding: var(--space-2); } }
+@media (prefers-reduced-motion: reduce) { .pp-track i { transition: none; } }
 </style>

@@ -22,8 +22,7 @@ import RePageHead from '@/components/ui/RePageHead.vue'
 import { adminApi } from '@/framework/context'
 import ProviderLogo from '../models/ProviderLogo.vue'
 import { resolveProviderBrand } from '../models/model.utils'
-import ReCharts from '@repo/ui/re-charts'
-import type { TopologyNode } from '@repo/ui/re-charts'
+import { ReRouterTopology, type TopologyNode } from '@repo/ui/re-chart'
 import { buildRouterTopology } from '../models/routerTopology'
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets 一致） */
@@ -445,11 +444,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <ReCharts type="topology" :topology="topologyData" :height="`${Math.max(300, upstreams.length * 52 + 80)}px`">
-        <template #topology-icon="{ node }">
+      <ReRouterTopology :data="topologyData" :motion="{ enabled: true, duration: 7 }" :height="`${Math.max(300, Math.max(inboundKeys.length, upstreams.length) * 70 + 80)}px`">
+        <template #node-icon="{ node }">
           <ProviderLogo v-if="node.kind !== 'client'" :pid="topologyBrand(node)" :name="node.label" size="sm" />
         </template>
-      </ReCharts>
+      </ReRouterTopology>
 
       <div class="rt-tail">
         <div class="rt-dec">

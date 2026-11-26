@@ -151,6 +151,30 @@ export class IndexedDBStore {
     return tx(db, this.storeName, "readwrite", (store) => store.put(value));
   }
 
+  /** 原子读取并更新一条记录；回调同步执行，跨标签页由 readwrite 事务串行化。 */
+  async update<T extends WithId>(id: IDBValidKey, updater: (current: T | null) => T | null): Promise<T | null> {
+    const db = await this.ready();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(this.storeName, 'readwrite');
+      const store = transaction.objectStore(this.storeName);
+      let result: T | null = null;
+      const request = store.get(id);
+      request.onsuccess = () => {
+        try {
+          result = updater((request.result as T | undefined) ?? null);
+          if (result) store.put(result);
+          else store.delete(id);
+        } catch (error) {
+          transaction.abort();
+          reject(error);
+        }
+      };
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error ?? new Error('[idb] update failed'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('[idb] update aborted'));
+    });
+  }
+
   /** 批量写入 */
   async putAll<T extends WithId>(values: T[]): Promise<void> {
     const db = await this.ready();

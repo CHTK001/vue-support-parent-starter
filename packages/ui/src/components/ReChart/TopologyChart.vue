@@ -2,14 +2,17 @@
   <div
     ref="rootRef"
     class="re-chart-topology"
-    :class="{ 'is-dark': theme === 'dark' }"
+    :class="{ 'is-dark': theme === 'dark', 'is-paused': paused || motion?.enabled === false }"
     :style="{ height }"
   >
+    <slot name="header" :data="data" />
     <div v-if="!data" class="re-chart-topology__empty">
+      <slot name="empty">
       <span class="re-chart-topology__empty-title">暂无可展示的链路数据</span>
       <span class="re-chart-topology__empty-desc">
         数据结构须为 { nodes, edges }；来源形状不同请传入 transform 归一
       </span>
+      </slot>
     </div>
 
     <template v-else>
@@ -17,15 +20,17 @@
         <!-- 节点层：DOM 卡片，连线坐标全部从这里实测，故改字号/换行也不会错位 -->
         <div ref="columnsRef" class="re-chart-topology__columns">
           <section v-for="col in columns" :key="col.key" class="re-chart-topology__col">
-            <div class="re-chart-topology__col-title">{{ col.label }}</div>
+            <div class="re-chart-topology__col-title"><slot name="column-title" :column="col">{{ col.label }}</slot></div>
             <div class="re-chart-topology__col-body">
               <div
                 v-for="node in col.nodes"
                 :key="node.id"
                 :ref="setNodeRef(node.id)"
+                :style="{ '--topology-node-color': nodeColor(node) }"
                 class="re-chart-topology__node"
                 :class="[`is-${node.status || 'idle'}`, { 'has-children': !!node.children?.length }]"
               >
+                <slot name="node" :node="node" :collapsed="isCollapsed(node)" :toggle="() => toggleNode(node)">
                 <button v-if="node.children?.length" type="button" class="re-chart-topology__group-toggle"
                   :aria-expanded="!isCollapsed(node)" :aria-label="`${isCollapsed(node) ? '展开' : '收起'}${node.label}`"
                   @click="toggleNode(node)">
@@ -46,24 +51,29 @@
                     <span v-for="m in node.meta?.slice(0, 2)" :key="m" class="re-chart-topology__chip">{{ m }}</span>
                   </div>
                 </template>
+                </slot>
                 <div v-if="node.statusText" class="re-chart-topology__status">{{ node.statusText }}</div>
                 <div v-if="node.children?.length && !isCollapsed(node)" class="re-chart-topology__children">
                   <div v-for="child in node.children" :key="child.id" class="re-chart-topology__child" :class="`is-${child.status || 'idle'}`" :title="child.meta?.join(' · ')">
+                    <slot name="child" :node="child" :parent="node">
                     <span class="re-chart-topology__node-dot" />
                     <span class="re-chart-topology__icon"><slot name="node-icon" :node="child" /></span>
                     <span class="re-chart-topology__node-label">{{ child.label }}</span>
                     <code v-if="child.detail" :title="child.detail">{{ child.detail }}</code>
                     <span v-if="child.meta?.length" class="re-chart-topology__child-meta">{{ child.meta.slice(0, 2).join(' · ') }}</span>
                     <span class="re-chart-topology__child-state">{{ child.statusText }}</span>
+                    </slot>
                   </div>
                 </div>
+                <slot name="node-footer" :node="node" />
               </div>
             </div>
           </section>
         </div>
 
-        <!-- 连线层：viewBox 与容器 1:1，不做拉伸，所以线宽与小鸟不变形 -->
+        <!-- 连线层与节点坐标 1:1，搬运形象不随容器拉伸。 -->
         <svg
+          ref="svgRef"
           class="re-chart-topology__wires"
           :width="size.w"
           :height="size.h"
@@ -71,14 +81,18 @@
           aria-hidden="true"
         >
           <g v-for="wire in wires" :key="wire.id">
+            <slot name="edge" :wire="wire" :edge="wire.edge" :source="wire.source" :target="wire.target">
             <path
               class="re-chart-topology__wire"
+              :style="{ '--topology-wire-color': nodeColor(wire.source) }"
               :class="[`is-${wire.status}`, { 'is-active': wire.active }]"
               :d="wire.d"
             />
+            </slot>
             <path
               v-if="wire.active"
               class="re-chart-topology__wire-glow"
+              :style="{ '--topology-wire-color': nodeColor(wire.source) }"
               :d="wire.d"
             />
             <text
@@ -88,49 +102,19 @@
               :y="wire.my - 7"
               text-anchor="middle"
             >
-              {{ wire.label }}
+              <slot name="edge-label" :wire="wire" :edge="wire.edge">{{ wire.label }}</slot>
             </text>
 
-            <!-- 在用线路：小鸟叼着数据包沿线搬运 -->
-            <g v-if="wire.active" class="re-chart-topology__bird-wrap">
-              <animateMotion
-                :path="wire.d"
-                :dur="wire.dur"
-                :begin="wire.begin"
-                rotate="auto"
-                repeatCount="indefinite"
-              />
-              <g class="re-chart-topology__bird">
-                <path class="re-chart-topology__bird-tail" d="M -8 0 L -13 -4 L -12 0 L -13 4 Z" />
-                <ellipse class="re-chart-topology__bird-body" cx="-1" cy="0" rx="7" ry="4.2" />
-                <path
-                  class="re-chart-topology__bird-wing"
-                  d="M -3.5 -1.6 Q 1.5 -9.5 7 -3.4 Q 2 -1.2 -3.5 -1.6 Z"
-                />
-                <path class="re-chart-topology__bird-head" d="M 5.6 -2.2 L 11.4 -0.4 L 5.6 2.2 Z" />
-                <circle class="re-chart-topology__bird-eye" cx="4.4" cy="-1.2" r="0.95" />
-                <rect class="re-chart-topology__bird-packet" x="-3" y="3.6" width="6.4" height="4.6" rx="1.2" />
-              </g>
-            </g>
-
-            <!-- 数据包拖尾：证明这条线此刻真的在搬运 -->
-            <circle
-              v-if="wire.active"
-              class="re-chart-topology__packet"
-              r="2"
-            >
-              <animateMotion
-                :path="wire.d"
-                :dur="wire.dur"
-                :begin="wire.begin"
-                repeatCount="indefinite"
-              />
-            </circle>
+            <TopologyCourier v-if="wire.active && motion?.enabled !== false" :path="wire.d" :duration="duration" :begin="wire.begin" :facing="wire.facing" :source="wire.source" :target="wire.target" :edge="wire.edge" :source-color="nodeColor(wire.source)" :target-color="nodeColor(wire.target)">
+              <template v-if="$slots.courier" #courier="scope"><slot name="courier" v-bind="scope" /></template>
+              <template v-if="$slots.packet" #packet="scope"><slot name="packet" v-bind="scope" /></template>
+            </TopologyCourier>
           </g>
         </svg>
       </div>
 
       <div class="re-chart-topology__legend">
+        <slot name="legend" :data="data">
         <span class="re-chart-topology__legend-item">
           <span class="re-chart-topology__legend-line is-active" />在用线路
         </span>
@@ -141,10 +125,12 @@
           <span class="re-chart-topology__legend-line is-limited" />受限
         </span>
         <span class="re-chart-topology__legend-item">
-          <span class="re-chart-topology__legend-bird" />小鸟 = 数据搬运中
+          <span class="re-chart-topology__legend-bird" />松鼠往返 · 数据包跟随来源色
         </span>
+        </slot>
       </div>
     </template>
+    <slot name="footer" :data="data" />
   </div>
 </template>
 
@@ -155,15 +141,15 @@
  * 三件事是本图的存在意义：
  *  1. **连线有动画**：在用线路是流动虚线，另有一条发光描边；
  *  2. **标出当前在用的线路**：`edges[].active` 为真即高亮，其余压暗；
- *  3. **线段上有小鸟搬运**：SMIL `animateMotion` 直接沿 `path` 飞行，翅膀另做
- *     高频摆动，鸟爪下挂一个数据包，另有一颗包点同轨追赶。
+ *  3. **松鼠往返搬运**：沿实测路径往返，来源色去程、目标色回程，端点停靠吐出。
  *
  * 坐标全部取「节点 DOM 实测矩形 − 容器矩形」，所以 SVG 与容器 1:1，
- * 不需要 `preserveAspectRatio="none"` 拉伸（拉伸会把小鸟压扁）。
+ * 不需要 `preserveAspectRatio="none"` 拉伸。
  * 容器尺寸变化、数据变化都会重测：ResizeObserver + 深 watch + nextTick。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import type { ReChartTopologyData, TopologyNode } from "./types";
+import type { ReChartTopologyData, TopologyNode, TopologyEdge } from "./types";
+import TopologyCourier from './topology/TopologyCourier.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -173,15 +159,27 @@ const props = withDefaults(
     height?: string;
     /** 主题 */
     theme?: "light" | "dark";
+    motion?: { enabled?: boolean; duration?: number };
   }>(),
   { height: "100%", theme: "light" },
 );
+const duration = computed(() => Math.min(30, Math.max(4, props.motion?.duration ?? 7)));
+const KIND_COLORS: Record<string, string> = { client: 'var(--chart-context-tool)', app: 'var(--chart-context-tool)', router: 'var(--brand-500)', gateway: 'var(--brand-500)', provider: 'var(--chart-context-file)', model: 'var(--chart-context-skill)' };
+const nodeColor = (node: TopologyNode) => {
+  const palette = ['var(--chart-context-tool)', 'var(--chart-context-memory)', 'var(--chart-context-file)', 'var(--chart-context-skill)'];
+  const kinds = [...new Set(props.data?.nodes.map(item => item.kind || '') ?? [])];
+  const peers = props.data?.nodes.filter(item => item.kind === node.kind) ?? [];
+  const peerIndex = peers.findIndex(item => item.id === node.id);
+  if (!node.color && peerIndex > 0) return palette[(Math.max(0, kinds.indexOf(node.kind || '')) + peerIndex) % palette.length];
+  return node.color || KIND_COLORS[node.kind || ''] || palette[Math.max(0, kinds.indexOf(node.kind || '')) % palette.length];
+};
 
 /** kind → 列标题（未命中时直接用 kind 原文） */
 const COLUMN_TITLE: Record<string, string> = {
   client: "调用方",
   app: "调用方",
   gateway: "网关",
+  router: "路由分组",
   proxy: "网关",
   upstream: "上游",
   provider: "供应商",
@@ -240,9 +238,14 @@ interface Wire {
   status: string;
   dur: string;
   begin: string;
+  source: TopologyNode;
+  target: TopologyNode;
+  edge: TopologyEdge;
+  facing: number;
 }
 
 const rootRef = ref<HTMLElement | null>(null);
+const svgRef = ref<SVGSVGElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const columnsRef = ref<HTMLElement | null>(null);
 /** 非响应式：函数 ref 写入它不会触发重渲染，避免自激 */
@@ -289,6 +292,11 @@ async function measure() {
     };
   };
 
+  const portY = (id: string, direction: 'from' | 'to', edgeIndex: number, box: NodeBox) => {
+    const siblings = data.edges.map((edge, index) => ({ edge, index })).filter(item => item.edge[direction] === id);
+    const position = siblings.findIndex(item => item.index === edgeIndex);
+    return box.cy + (position - (siblings.length - 1) / 2) * Math.min(14, Math.max(0, box.bottom - box.top - 24) / Math.max(1, siblings.length - 1));
+  };
   wires.value = data.edges
     .map((edge, index): Wire | null => {
       const a = posOf(edge.from);
@@ -310,10 +318,15 @@ async function measure() {
         x0 = a.right; y0 = a.cy; x1 = b.right; y1 = b.cy;
         c1x = x0 + dx; c1y = y0; c2x = x1 + dx; c2y = y1;
       }
+      // 多入口/出口各自使用独立端口，汇入网关时不叠成一条线。
+      const startShift = portY(edge.from, 'from', index, a) - a.cy;
+      const endShift = portY(edge.to, 'to', index, b) - b.cy;
+      y0 += startShift; c1y += startShift;
+      y1 += endShift; c2y += endShift;
 
       const active = edge.active === true;
-      // 每 1.6s 一条线一个相位差，避免多条线的小鸟同步起跳
-      const dur = active ? 3.2 : 0;
+      // 分散往返相位，避免多条线路同时发车。
+      const dur = duration.value;
       return {
         id: `${edge.from}->${edge.to}`,
         d: `M ${round(x0)} ${round(y0)} C ${round(c1x)} ${round(c1y)}, ${round(c2x)} ${round(c2y)}, ${round(x1)} ${round(y1)}`,
@@ -322,10 +335,14 @@ async function measure() {
         my: round((y0 + 3 * c1y + 3 * c2y + y1) / 8),
         label: edge.label,
         active,
+        source: data.nodes.find(node => node.id === edge.from)!,
+        target: data.nodes.find(node => node.id === edge.to)!,
+        edge,
+        facing: x1 >= x0 ? 1 : -1,
         status: edge.status ?? (active ? "active" : "idle"),
         dur: `${dur}s`,
-        // 相位差：多条线的小鸟不同步起跳
-        begin: `${-Number(((index * 1.1) % 3.2).toFixed(2))}s`,
+        // 相位差只影响装饰动画，不表达后端请求时序。
+        begin: `${-Number(((index * 1.1) % dur).toFixed(2))}s`,
       } satisfies Wire;
     })
     .filter((w): w is Wire => w !== null);
@@ -338,6 +355,14 @@ function round(v: number): number {
 /* ==================== 重测时机 ==================== */
 
 let observer: ResizeObserver | null = null;
+let intersection: IntersectionObserver | null = null;
+let inView = true;
+const paused = ref(false);
+const syncPlayback = () => {
+  paused.value = document.hidden || !inView;
+  if (document.hidden || !inView) svgRef.value?.pauseAnimations();
+  else svgRef.value?.unpauseAnimations();
+};
 
 onMounted(() => {
   void measure();
@@ -349,6 +374,11 @@ onMounted(() => {
     if (columnsRef.value) observer.observe(columnsRef.value);
   }
   window.addEventListener("resize", onWindowResize);
+  document.addEventListener('visibilitychange', syncPlayback);
+  if (typeof IntersectionObserver !== 'undefined' && rootRef.value) {
+    intersection = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; syncPlayback(); });
+    intersection.observe(rootRef.value);
+  }
 });
 
 onBeforeUnmount(() => {
@@ -356,6 +386,8 @@ onBeforeUnmount(() => {
   observer = null;
   window.removeEventListener("resize", onWindowResize);
   nodeEls.clear();
+  intersection?.disconnect();
+  document.removeEventListener('visibilitychange', syncPlayback);
 });
 
 function onWindowResize() {
@@ -363,7 +395,7 @@ function onWindowResize() {
 }
 
 watch(
-  () => props.data,
+  () => [props.data, props.motion],
   () => {
     void measure();
   },
@@ -379,7 +411,7 @@ watch(
   min-height: 260px;
   min-width: 0;
   font-size: 13px;
-  color: var(--el-text-color-primary, #1f2937);
+  color: var(--text-primary);
 }
 
 /* ---- 舞台 ---- */
@@ -410,12 +442,12 @@ watch(
 }
 .re-chart-topology__col:last-child { flex: 1 1 0; }
 .re-chart-topology__col-title {
-  display: none;
+  display: block;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.4px;
   text-transform: uppercase;
-  color: var(--el-text-color-secondary, #94a3b8);
+  color: var(--text-secondary);
   padding-left: 2px;
 }
 .re-chart-topology__col-body {
@@ -438,11 +470,11 @@ watch(
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .re-chart-topology__node.is-active {
-  border-color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--topology-node-color) 45%, var(--border-default));
   box-shadow: var(--shadow-sm);
 }
 .re-chart-topology__node.is-limited {
-  border-color: var(--el-color-warning, #f59e0b);
+  border-color: var(--status-warning);
 }
 .re-chart-topology__node.is-offline {
   opacity: 0.6;
@@ -458,17 +490,17 @@ watch(
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--el-color-info, #94a3b8);
+  background: var(--text-tertiary);
 }
 .re-chart-topology__node.is-active .re-chart-topology__node-dot {
-  background: var(--el-color-success, #22c55e);
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+  background: var(--topology-node-color);
+  box-shadow: none;
 }
 .re-chart-topology__node.is-limited .re-chart-topology__node-dot {
-  background: var(--el-color-warning, #f59e0b);
+  background: var(--status-warning);
 }
 .re-chart-topology__node.is-offline .re-chart-topology__node-dot {
-  background: var(--el-color-danger, #ef4444);
+  background: var(--status-error);
 }
 .re-chart-topology__node-label {
   font-weight: 600;
@@ -482,7 +514,7 @@ watch(
   margin-top: 2px;
   font-size: 11px;
   line-height: 1.4;
-  color: var(--el-text-color-secondary, #94a3b8);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -498,8 +530,8 @@ watch(
   border-radius: 999px;
   font-size: 10px;
   line-height: 1.6;
-  color: var(--el-text-color-regular, #64748b);
-  background: var(--el-fill-color-light, #f1f5f9);
+  color: var(--text-secondary);
+  background: var(--bg-fill);
 }
 
 /* ---- 连线 ---- */
@@ -521,8 +553,7 @@ watch(
 .re-chart-topology__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .re-chart-topology__status { font-size: 11px; color: var(--text-secondary); text-align: right; }
 .re-chart-topology__children { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; border-left: 1px solid var(--border-default); padding-left: 10px; }
-.re-chart-topology__child { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); min-width: 0; }
-.re-chart-topology__child.is-active { border-color: var(--text-primary); }
+.re-chart-topology__child { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: var(--bg-container); min-width: 0; }
 .re-chart-topology__child.is-active > .re-chart-topology__node-dot { background: var(--chart-context-memory); }
 .re-chart-topology__child.is-idle > .re-chart-topology__node-dot { background: var(--text-tertiary); box-shadow: none; }
 .re-chart-topology__child.is-limited > .re-chart-topology__node-dot { background: var(--status-warning); box-shadow: none; }
@@ -541,20 +572,20 @@ watch(
 }
 .re-chart-topology__wire {
   fill: none;
-  stroke: var(--el-border-color, #cbd5e1);
+  stroke: var(--border-default);
   stroke-width: 1.6;
   stroke-linecap: round;
   opacity: 0.75;
 }
 .re-chart-topology__wire.is-limited {
-  stroke: var(--el-color-warning, #f59e0b);
+  stroke: var(--status-warning);
 }
 .re-chart-topology__wire.is-offline {
-  stroke: var(--el-color-danger, #ef4444);
+  stroke: var(--status-error);
   stroke-dasharray: 2 4;
 }
 .re-chart-topology__wire.is-active {
-  stroke: var(--chart-context-memory);
+  stroke: var(--topology-wire-color, var(--chart-context-memory));
   stroke-width: 1.6;
   opacity: 1;
   stroke-dasharray: 2 6;
@@ -562,7 +593,7 @@ watch(
 }
 .re-chart-topology__wire-glow {
   fill: none;
-  stroke: var(--chart-context-memory);
+  stroke: var(--topology-wire-color, var(--chart-context-memory));
   stroke-width: 7;
   stroke-linecap: round;
   opacity: 0.12;
@@ -574,51 +605,17 @@ watch(
 }
 .re-chart-topology__wire-label {
   font-size: 10px;
-  fill: var(--el-text-color-secondary, #94a3b8);
+  fill: var(--text-secondary);
   paint-order: stroke;
-  stroke: var(--el-fill-color-lighter, #f8fafc);
+  stroke: var(--bg-container);
   stroke-width: 3px;
   stroke-linejoin: round;
 }
 
-/* ---- 小鸟 ---- */
-.re-chart-topology__bird {
-  fill: var(--text-primary);
-  stroke: none;
-}
-.re-chart-topology__bird-body {
-  opacity: 0.95;
-}
-.re-chart-topology__bird-wing {
-  fill: var(--chart-context-tool);
-  transform-box: view-box;
-  transform-origin: -2px -1px;
-  animation: re-chart-topology-flap 0.42s ease-in-out infinite alternate;
-}
-.re-chart-topology__bird-tail,
-.re-chart-topology__bird-head {
-  fill: var(--text-primary);
-}
-.re-chart-topology__bird-eye {
-  fill: var(--text-inverse);
-}
-.re-chart-topology__bird-packet {
-  fill: var(--el-color-warning, #f59e0b);
-  stroke: var(--el-bg-color, #fff);
-  stroke-width: 1;
-}
-@keyframes re-chart-topology-flap {
-  from {
-    transform: rotate(-16deg);
-  }
-  to {
-    transform: rotate(20deg);
-  }
-}
-.re-chart-topology__packet {
-  fill: var(--el-color-primary-light-5, #818cf8);
-  opacity: 0.8;
-}
+.is-paused .re-chart-topology__wire.is-active { animation-play-state: paused; }
+.is-paused :deep(.topology-courier__tail),
+.is-paused :deep(.topology-courier__leg),
+.is-paused :deep(.topology-courier__squirrel) { animation-play-state: paused; }
 
 /* ---- 图例 ---- */
 .re-chart-topology__legend {
@@ -627,7 +624,7 @@ watch(
   flex-wrap: wrap;
   gap: 14px;
   font-size: 11px;
-  color: var(--el-text-color-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 .re-chart-topology__legend-item {
   display: inline-flex;
@@ -637,20 +634,20 @@ watch(
 .re-chart-topology__legend-line {
   width: 22px;
   height: 0;
-  border-top: 2px solid var(--el-border-color, #cbd5e1);
+  border-top: 2px solid var(--border-default);
 }
 .re-chart-topology__legend-line.is-active {
   border-top-style: dashed;
   border-color: var(--chart-context-memory);
 }
 .re-chart-topology__legend-line.is-limited {
-  border-color: var(--el-color-warning, #f59e0b);
+  border-color: var(--status-warning);
 }
 .re-chart-topology__legend-bird {
   width: 10px;
   height: 10px;
   border-radius: 50% 50% 50% 0;
-  background: var(--el-color-primary, #6366f1);
+  background: var(--critter-squirrel-fur);
   transform: rotate(-45deg);
 }
 
@@ -663,28 +660,23 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px dashed var(--el-border-color, #cbd5e1);
-  border-radius: 12px;
-  background: var(--el-fill-color-blank, #fff);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
 }
 .re-chart-topology__empty-title {
   font-size: 13px;
-  color: var(--el-text-color-regular, #64748b);
+  color: var(--text-secondary);
 }
 .re-chart-topology__empty-desc {
   font-size: 11px;
-  color: var(--el-text-color-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 /* 无障碍：系统开启「减少动态效果」时只保留静态高亮 */
 @media (prefers-reduced-motion: reduce) {
-  .re-chart-topology__wire.is-active,
-  .re-chart-topology__bird-wing {
+  .re-chart-topology__wire.is-active {
     animation: none;
-  }
-  .re-chart-topology__bird-wrap,
-  .re-chart-topology__packet {
-    display: none;
   }
 }
 </style>

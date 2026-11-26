@@ -11,15 +11,9 @@
       </span>
     </template>
 
-    <!-- 居中卡片：卡片顶部主色头图 + 表单 -->
+    <!-- 居中卡片：同一块卡片内的品牌展示与表单 -->
     <template v-else-if="type === 'card'">
-      <span class="lsp-bg-dot lsp-bg-dot--1"></span>
-      <span class="lsp-card lsp-card--center lsp-card--hero">
-        <i class="lsp-hero"></i>
-        <i class="lsp-line lsp-line--title"></i>
-        <i class="lsp-line"></i>
-        <i class="lsp-btn"></i>
-      </span>
+      <span class="lsp-centered-split"><i class="lsp-centered-split__brand"></i><span class="lsp-centered-split__form"><i class="lsp-line lsp-line--title"></i><i class="lsp-line"></i><i class="lsp-btn"></i></span></span>
     </template>
 
     <!-- 气泡简约：气泡背景 + 居中悬浮卡片 -->
@@ -113,6 +107,7 @@
       <span class="lsp-cube lsp-cube--main"><i class="lsp-cube-face"></i></span>
       <span class="lsp-cube lsp-cube--front"></span>
       <span class="lsp-platform"></span>
+      <span class="lsp-card lsp-card--voxel"><i class="lsp-line lsp-line--title"></i><i class="lsp-line"></i><i class="lsp-btn"></i></span>
     </template>
   </div>
 </template>
@@ -204,19 +199,6 @@ defineProps<{
     transform: translate(-50%, -50%);
   }
 
-  &--hero {
-    overflow: hidden;
-    padding-top: 0;
-  }
-}
-
-.lsp-hero {
-  display: block;
-  height: 22%;
-  min-height: 14px;
-  margin: 0 -8px 4px;
-  background: linear-gradient(140deg, var(--el-color-primary) 0%, var(--el-color-primary-light-3) 100%);
-  border-radius: 0 0 var(--el-radius-sm, 6px) var(--el-radius-sm, 6px);
 }
 
 /* ── dual ── */
@@ -239,19 +221,10 @@ defineProps<{
 }
 
 /* ── card ── */
-.lsp-bg-dot {
-  position: absolute;
-  background: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
-  border-radius: 50%;
-
-  &--1 {
-    top: 12%;
-    right: 14%;
-    width: 16px;
-    height: 16px;
-  }
-}
-
+.lsp-centered-split { position: absolute; inset: 17% 9%; display: flex; overflow: hidden; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
+.lsp-centered-split__brand { width: 48%; flex: none; background: var(--el-color-primary-light-8); }
+.lsp-centered-split__form { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 4px; padding: 7px; }
+.lsp-card--voxel { position: absolute; inset: 17% 32%; z-index: 2; justify-content: center; padding: 5px; }
 /* ── bubble ── */
 .lsp-bubble {
   position: absolute;

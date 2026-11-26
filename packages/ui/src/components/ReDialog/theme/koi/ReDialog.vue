@@ -8,6 +8,8 @@
  */
 import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component, type CSSProperties } from "vue";
 import { ElDialog, ElButton } from "element-plus";
+import "../../../shared/modern-vars.css";
+import "../../../shared/overlay-shell.css";
 import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell } from "./useKoiWindowShell";
 import KoiShellHeaderActions from "./KoiShellHeaderActions.vue";
@@ -682,6 +684,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
       'koi-dialog-compact': compact,
       'is-resizing': isResizing,
       'koi-dialog-free': !!freeRect,
+      'koi-dialog--busy': loading,
     }"
     :style="shellStyle"
     v-model="localOpen"
@@ -778,7 +781,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
           <el-button class="koi-btn-borderless" type="primary" :loading="confirmLoading" @click="koiConfirm">
             {{ confirmText || "确定" }}
           </el-button>
-          <el-button class="koi-btn-borderless" type="danger" @click="koiCancel">
+          <el-button class="koi-btn-borderless" @click="koiCancel">
             {{ cancelText || "取消" }}
           </el-button>
         </span>
@@ -819,16 +822,16 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 28px;
+    height: 28px;
     flex-shrink: 0;
-    border: 1px solid var(--el-border-color);
-    border-radius: var(--el-radius-md, 6px);
-    background: var(--el-bg-color);
+    border: 0;
+    border-radius: var(--rm-radius-sm);
+    background: var(--rm-bg-subtle);
   }
 
   .koi-dialog-header-icon {
-    font-size: 11px;
+    font-size: 16px;
     color: var(--el-color-primary);
     flex-shrink: 0;
   }
@@ -855,7 +858,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   .el-dialog__title {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
+    font-size: 16px;
     line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -914,26 +917,21 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 <style lang="scss">
 /**
- * 顶部 / 底部留白：koi 主题全局给 .el-dialog 四周 16px 内边距，其中顶部由
- * element.scss 的 --el-dialog-header-padding-top 固定成 16px，是 header 高度的
- * 第一段来源。弹窗壳（且只有弹窗壳）把上下各压到 4px：普通 el-dialog 保持
- * 主题口径不变。选择器 2 类 + !important，高于主题的 .el-dialog，能稳定生效。
+ * 去除壳层 padding，标题、正文、底栏分别负责留白。
+ * 与默认弹窗使用同一正文变量，嵌入已有内边距的内容时可覆盖为 0。
  */
 .el-dialog.koi-dialog-shell {
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-  padding-left: 4px !important;
-  padding-right: 4px !important;
+  --el-dialog-body-padding: 8px 24px 24px;
+  padding: 0 !important;
 }
 
 .koi-dialog-shell .el-dialog__header {
   margin-right: 0;
-  /* header 留白：上下 8px、左右 14px（左右内缩让标题/关闭钮不顶到弹框两端，
-     与正文内容保持同一水平缩进） */
-  padding: 8px 14px !important;
-  /* 去除头部底色，并与下方内容留出一点间距（4px，原 8px） */
+  /* 标题与正文共享水平对齐轴。 */
+  padding: 20px 24px 12px !important;
+  /* 头部保持透明，用字号与留白组织层级。 */
   background: transparent !important;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 /**
@@ -952,16 +950,13 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 .koi-dialog-shell .el-dialog__headerbtn {
   top: 50%;
-  right: 0;
+  right: 20px;
   transform: translateY(-50%);
 }
 
-/* body 内边距：上下 6px（原 8px）。注意 koi 主题把 body 统一置 0
-   （element.scss 的 .el-dialog.koi-dialog-shell .el-dialog__body，
-   权重 3 类 + !important），所以这条只在没有主题 CSS 的宿主里生效；
-   有主题时留白由弹窗内容自己控制，这里保留是为了组件自洽。 */
+/* 主题层与组件层读取同一正文变量。 */
 .koi-dialog-shell .el-dialog__body {
-  padding: 6px 8px !important;
+  padding: var(--el-dialog-body-padding) !important;
 }
 
 /* 全屏时内容区放开最大高度，允许铺满整个屏幕 */
@@ -993,30 +988,29 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   max-height: 100vh;
 }
 
-/* 紧凑 footer：上下 2px / 4px（原 4px / 6px），左右 12px（原 20px）；
-   footer 高度从约 36px 压到约 32px，按钮行本身不再被空白撑高 */
+/* 底栏使用浅底分区，compact 保留独立密度。 */
 .koi-dialog-shell .el-dialog__footer {
-  padding: 2px 12px 4px !important;
+  padding: 16px 24px !important;
+  background: var(--rm-bg-subtle);
+  border: 0;
 }
 
-/* footer 内按钮统一高度与字重（业务侧传入的 ReButton 默认偏大，弹窗内收窄）。
-   min-width/圆角/字重为 Vue 体系弹窗 footer 按钮标准（源自 eduai /edu/students
-   弹窗的既有观感：96px 最小宽、12px 圆角、600 字重），统一在此收敛，
-   各应用不要在页面里各自覆盖。 */
+/* footer 内按钮与标准控件使用相同高度和圆角。 */
 .koi-dialog-shell .el-dialog__footer .el-button {
-  height: 26px;
-  min-height: 26px;
-  min-width: 96px;
+  height: var(--rm-height);
+  min-height: var(--rm-height);
+  min-width: 80px;
   padding: 0 14px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: var(--el-radius-lg, 12px);
+  font-size: var(--rm-font-sm);
+  font-weight: 500;
+  border-radius: var(--rm-radius);
 }
 
 /* compact 模式：进一步缩小 body 内边距 */
-.koi-dialog-shell.koi-dialog-compact .el-dialog__body {
-  padding: var(--rm-compact-body-padding);
-}
+.el-dialog.koi-dialog-shell.koi-dialog-compact { --el-dialog-body-padding: var(--rm-compact-body-padding); }
+.koi-dialog-shell.koi-dialog-compact .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
+.koi-dialog-shell.koi-dialog-compact .el-dialog__footer { padding: var(--rm-compact-footer-padding) !important; }
+.koi-dialog-shell.koi-dialog-compact .el-dialog__footer .el-button { height: var(--rm-compact-btn-height); min-height: var(--rm-compact-btn-height); }
 
 .koi-dialog-shell--headless .el-dialog__header {
   display: none;
@@ -1024,7 +1018,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 /* 弹窗遮罩：纯色扁平遮罩 */
 .koi-dialog-modal {
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--rm-overlay);
 }
 
 /* headless：隐藏标题内容，仅保留一条悬浮于顶部的拖拽热区条（不占内容高度，可拖动），CloseFab 浮于右上角 */
@@ -1039,7 +1033,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   left: 0;
   right: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 !important;
   height: 44px;
   overflow: hidden;
   z-index: 6;
@@ -1062,12 +1056,10 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 /* 弹窗本体：加大圆角（保持不透明白色背景） */
 .koi-dialog-shell {
-  --el-dialog-border-radius: var(--el-radius-xl);
-  border-radius: var(--el-radius-xl);
+  --el-dialog-border-radius: var(--rm-radius-xl);
+  border-radius: var(--rm-radius-xl);
   overflow: hidden;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--rm-shadow-lg);
 }
 
 /**

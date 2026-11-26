@@ -74,6 +74,7 @@ withDefaults(
   <!-- 透传 el-date-picker 全部能力 -->
   <ElDatePicker
     ref="pickerRef"
+    class="re-date-picker"
     v-model="model"
     v-bind="$attrs"
     :type="type"
@@ -91,3 +92,19 @@ withDefaults(
     :shortcuts="shortcuts"
   />
 </template>
+
+<style>
+.re-date-picker { --el-input-border-radius: var(--radius-lg); }
+.re-date-picker .el-input__wrapper,
+.re-date-picker.el-range-editor { border-radius: var(--radius-lg); }
+.re-date-picker .el-input__wrapper.is-focus,
+.re-date-picker.el-range-editor.is-active {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+}
+.re-date-picker input:focus { outline: none; }
+.el-form-item.is-error .re-date-picker .el-input__wrapper,
+.el-form-item.is-error .re-date-picker.el-range-editor {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+</style>

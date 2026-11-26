@@ -235,7 +235,7 @@ if (typeof document !== "undefined") {
           </div>
 
           <!-- Footer：显式 false=不渲染；true=渲染自带按钮；未传=只渲染业务插槽 -->
-          <div v-if="showFooter === true || (showFooter !== false && !!$slots.footer)" class="rm-dialog__footer">
+          <div v-if="showFooter === true || (showFooter !== false && !!$slots.footer)" class="rm-dialog__footer" :class="{ 're-overlay-footer--busy': confirmLoading }" :aria-busy="confirmLoading">
             <slot name="footer" :ok="onOk" :cancel="onCancel">
               <template v-if="showFooter === true">
                 <button v-if="showCancel" class="rm-dialog__btn rm-dialog__btn--cancel" type="button" @click="onCancel">{{ resolvedCancelText }}</button>
@@ -295,14 +295,15 @@ if (typeof document !== "undefined") {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px 0;
+  padding: 20px 24px 12px;
+  gap: 16px;
   user-select: none;
 }
 .rm-dialog--compact .rm-dialog__header {
   padding: var(--rm-compact-header-padding);
 }
 .rm-dialog__title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--rm-text);
 }
@@ -336,7 +337,8 @@ if (typeof document !== "undefined") {
 /* Body */
 .rm-dialog__body {
   flex: 1;
-  padding: 12px 16px;
+  min-height: 0;
+  padding: 8px 24px 24px;
   overflow-y: auto;
   color: var(--rm-text-regular);
   font-size: var(--rm-font-md);
@@ -358,7 +360,9 @@ if (typeof document !== "undefined") {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 0 16px 12px;
+  padding: 16px 24px;
+  flex-shrink: 0;
+  background: var(--rm-bg-subtle);
 }
 .rm-dialog--compact .rm-dialog__footer {
   padding: var(--rm-compact-footer-padding);
@@ -400,7 +404,15 @@ if (typeof document !== "undefined") {
 
 /* Transition */
 .rm-dialog-fade-enter-active,
-.rm-dialog-fade-leave-active { transition: opacity 200ms ease; }
+.rm-dialog-fade-leave-active { transition: opacity var(--rm-transition); }
 .rm-dialog-fade-enter-from,
 .rm-dialog-fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .rm-dialog-fade-enter-active,
+  .rm-dialog-fade-leave-active,
+  .rm-dialog__btn,
+  .rm-dialog__close,
+  .rm-dialog__header-btn { transition: none; }
+  .rm-dialog__spinner { animation: none; }
+}
 </style>

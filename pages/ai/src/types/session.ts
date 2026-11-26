@@ -21,6 +21,7 @@ export interface SessionSettings {
  * 输入消息状态
  */
 export interface InputMessageState {
+    clientSendId?: string
     content: string
     files: any[]
     knowledgeBaseIds?: string[]
@@ -46,8 +47,15 @@ export interface QueuedMessage {
     files: any[]            // 已上传的文件对象列表
     knowledgeBaseIds?: string[]
     skillNames?: string[]   // 显式选中的技能名（随队列消息透传）
+    think?: boolean
+    search?: boolean
+    model?: string | null
+    characterId?: string | null
+    mode?: string | null
+    mcpServerIds?: string
+    error?: string
     createdAt: number       // 创建时间戳
-    status: 'queued' | 'sending'  // 状态
+    status: 'queued' | 'sending' | 'failed'  // 失败保留，等待用户确认后重试
 }
 
 /**

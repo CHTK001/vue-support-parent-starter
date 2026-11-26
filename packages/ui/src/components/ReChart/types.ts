@@ -26,7 +26,7 @@ export type ReChartType =
   | "heatmap" // 数值热力图（echarts）/ 上下文分类点阵（contextWindow）
   | "custom" // 完全由 option 决定，type 只作标注
   | "flow" // 资金流/流线图（G6，独立于 echarts/d3）
-  | "topology" // 链路拓扑（自绘 SVG：连线流动动画 + 在用线路高亮 + 小鸟搬运）
+  | "topology" // 链路拓扑（自绘 SVG：活动线高亮 + 松鼠叼不同来源色的数据往返）
   | "context" // 上下文窗口（同一份数据的两种画法：面积图 / 点阵图）
   | "atlas" // 关系星图（自绘：分组聚簇 + 连线，节点大小 = 权重）
   | "orbit" // 权限轨道（自绘：同心弧量表，弧长 = 覆盖率）
@@ -106,6 +106,8 @@ export interface ReChartProps {
   engineSelector?: boolean;
   /** 拓扑、上下文和内置图形的数据契约 */
   topology?: ReChartTopologyData;
+  /** 拓扑装饰动画，默认开启；duration 为一次往返秒数，限制 4–30 秒。 */
+  topologyMotion?: { enabled?: boolean; duration?: number };
   contextWindow?: ReChartContextData;
   atlas?: ReChartAtlasData;
   orbit?: ReChartOrbitData;
@@ -153,7 +155,7 @@ export interface ReChartEmit {
 /**
  * 一个视图面板：一个图标按钮 + 一份数据 + 一种图类型。
  *
- * **数据格式强约束**：`data` 的**所有视图必须同形状**，由 `type` 决定形状校验器。
+ * **数据格式强约束**：各视图的 `data` 必须符合自身 `type` 的形状契约。
  * 形状不符且**没有** `transform` 时不渲染（告警 + 空态），本组件不做任何隐式猜测；
  * 上游形状不同时，必须给出 {@link ViewPane.transform} 显式归一。
  *
@@ -189,6 +191,8 @@ export type TopologyNodeStatus = "idle" | "active" | "limited" | "offline";
 /** 拓扑节点 */
 export interface TopologyNode {
   id: string;
+  /** 节点与数据包的来源色，使用系统 CSS 颜色令牌；缺省按 kind 分配。 */
+  color?: string;
   /** 主标题 */
   label: string;
   /** 次标题（地址、型号等） */
@@ -215,7 +219,7 @@ export interface TopologyEdge {
   from: string;
   /** 终点节点 id */
   to: string;
-  /** 是否为当前正在使用的线路；true 时流动动画加速 + 小鸟搬运 */
+  /** 是否为当前正在使用的线路；true 时流线高亮 + 松鼠往返搬运 */
   active?: boolean;
   /** 连线状态，默认 idle */
   status?: TopologyNodeStatus;

@@ -87,7 +87,8 @@ const rawEffort = computed<string>(() => {
   if (typeof fromMeta === 'string' && fromMeta.trim()) {
     return fromMeta.trim().toLowerCase();
   }
-  const setting = sessionStore.getSessionSetting(sessionStore.activeSessionId, 'thinkingEffort');
+  const setting = sessionStore.activeSessionId
+    ? sessionStore.getSessionSetting(sessionStore.activeSessionId, 'thinkingEffort') : undefined;
   return typeof setting === 'string' ? setting.trim().toLowerCase() : '';
 });
 

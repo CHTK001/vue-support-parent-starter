@@ -10,34 +10,7 @@
 -->
 <template>
   <div class="home-card">
-    <div class="home-card__welcome">
-      <div class="home-welcome">
-        <div class="home-welcome__avatar-box" :style="{ padding: frameSpill(56) + 'px' }">
-          <img
-            class="home-welcome__avatar"
-            :src="authStore.loginUser?.avatar || defaultAvatarUrl"
-            alt="avatar"
-          />
-          <div
-            v-if="frameVisible"
-            class="home-welcome__frame-layer"
-            :style="frameLayer(56)"
-          ></div>
-          <span
-            v-else
-            class="koi-avatar-default-frame"
-            :style="defaultFrame(56)"
-          ></span>
-          <OrnamentBadge :size="16" />
-        </div>
-        <div class="home-welcome__content">
-          <div class="home-welcome__greeting">{{ greetingText }}</div>
-          <div class="home-welcome__subtitle">
-            一款有「鲤」的后台框架——简约优雅，欢迎回来
-            <span class="home-welcome__name">{{ authStore.loginUser?.loginName || "管理员" }}</span>
-          </div>
-        </div>
-
+    <HomeWelcome>
         <HomeLayoutToolbar
           v-if="customLayoutButton"
           :edit-mode="editMode"
@@ -46,8 +19,7 @@
           @cancel="cancelLayout"
           @reset="resetLayout"
         />
-      </div>
-    </div>
+    </HomeWelcome>
 
     <HomeGridView
       v-if="!editMode"
@@ -91,13 +63,11 @@
 
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { debounce, getDayText } from "@repo/utils";
+import { debounce } from "@repo/utils";
 import { ElMessageBox } from "element-plus";import { getConfig } from "@repo/config";
-import { defaultAvatarUrl } from "@repo/assets";
 import {getUserPermission, message} from "@repo/core";
 import useAuthStore from "@repo/pinia/modules/auth";
-import { useWornAvatarFrame } from "@repo/theme/koi/components/useWornAvatarFrame";
-import OrnamentBadge from "@repo/theme/koi/components/ornaments/OrnamentBadge.vue";
+import HomeWelcome from "./HomeWelcome.vue";
 import HomeLayoutToolbar from "./HomeLayoutToolbar.vue";
 import HomeGridView from "./HomeGridView.vue";
 import WidgetRenderer from "./WidgetRenderer.vue";
@@ -114,20 +84,6 @@ import type { GridPosition, WidgetItem, WidgetType, HomeLayoutState } from "./ty
 const CustomLayoutEditor = defineAsyncComponent(() => import("./CustomLayoutEditor.vue"));
 
 const authStore = useAuthStore();
-
-// 欢迎区头像：佩戴头像框优先，未佩戴时展示默认光环（与顶栏 / 个人中心同一套实现）
-const {
-  visible: frameVisible,
-  layerStyle: frameLayer,
-  spillPx: frameSpill,
-  defaultStyle: defaultFrame,
-} = useWornAvatarFrame();
-
-// 头像挂件：由顶栏（ReUser）统一触发同步，这里只读状态渲染
-
-const greetingText = computed(() => {
-  return getDayText() || "您好，愿您天天开心，事事如意！";
-});
 
 /** 是否显示自定义布局按钮（受 app.yaml other.home.customLayoutButton 控制，默认 true） */
 const customLayoutButton = computed(() => {
@@ -417,7 +373,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   width: 100%;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   gap: 12px;
   /**
    * 撑满整页高度。
@@ -437,76 +393,4 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.home-card__welcome {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.home-welcome {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: 1;
-  min-width: 0;
-  min-height: 76px;
-  padding: 16px 20px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-}
-
-.home-welcome__avatar-box {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-}
-
-.home-welcome__avatar {
-  display: block;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 50%;
-  user-select: none;
-}
-
-.home-welcome__frame-layer {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-}
-
-.home-welcome__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.home-welcome__greeting {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--el-text-color-primary);
-}
-
-.home-welcome__subtitle {
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-}
-
-.home-welcome__name {
-  margin-left: 4px;
-  font-weight: 600;
-  color: var(--el-color-primary);
-}
 </style>

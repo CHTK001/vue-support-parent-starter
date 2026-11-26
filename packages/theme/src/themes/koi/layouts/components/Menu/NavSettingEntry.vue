@@ -15,7 +15,7 @@
       <el-tooltip v-if="iconOnly" :content="single.label" placement="right" :show-after="200">
         <button
           type="button"
-          class="nav-setting-btn is-icon-only"
+          class="nav-setting-btn is-icon-only koi-nav-item"
           :class="{ 'is-active': isActive(single) }"
           :aria-label="single.label"
           @click="activate(single)"
@@ -26,7 +26,7 @@
       <button
         v-else
         type="button"
-        class="nav-setting-btn"
+        class="nav-setting-btn koi-nav-item"
         :class="{ 'is-active': isActive(single) }"
         :aria-label="single.label"
         @click="activate(single)"
@@ -67,7 +67,7 @@
           :key="entry.key"
           type="button"
           role="menuitem"
-          class="nav-setting-menu__item"
+          class="nav-setting-menu__item koi-nav-item"
           :class="{ 'is-active': isActive(entry) }"
           @click="activate(entry)"
         >

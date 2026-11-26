@@ -18,6 +18,7 @@ import type { CryptoModule } from "./crypto/types";
 import { encodeRequestBody, decodeCodecResponse, getAccessToken, clearAllAuthData } from "@repo/utils";
 import type { HttpRequestCodecConfig } from "@repo/config";
 import { getHttpCodecRuntime, isCodecRequestExcluded } from "./httpCodecRuntime";
+import { attachSniffTicket, captureSniffTicket, solveAndReplaySniff } from "./botSniff";
 import { getRouter, hasRouter } from "./router/inject";
 import { startLoading, doneLoading } from "./progress";
 import { upgrade, getStorageKey, getConfig, LOGIN_URL } from "@repo/config";
@@ -601,6 +602,11 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
       config.headers.set(SIGN_FINGERPRINT_HEADER, fingerprint);
     }
 
+    // 嗅探（bot 挑战）：已通过挑战时带上 ticket，后续请求直接放行
+    if (getHttpCodecRuntime().sniffOpen) {
+      attachSniffTicket(config);
+    }
+
     // 重试请求：跳过重新签名/加密，直接复用首次生成的密文与签名头
     const isRetry = ((config as InternalAxiosRequestConfig & { __retryCount?: number }).__retryCount ?? 0) > 0;
 
@@ -641,10 +647,6 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
     // 也要生成临时密钥对，公钥经 x-codec-keylog-pub 头下发，后端据此加密本次响应
     //（每请求新鲜密钥；一次性私钥留存于 config，供响应拦截器解密回包）。
     const isKeylog = codecCandidate && codecType === "keylog";
-    // [codec-diag] 临时诊断：打印每次非 GET 请求的 codec 门控与运行时快照
-    if (config.method !== 'get') {
-      console.log('[codec-diag] req url=' + String(config.url) + ' method=' + String(config.method) + ' reqOpen=' + runtimeCodec.requestOpen + ' respOpen=' + runtimeCodec.responseOpen + ' traceOpen=' + runtimeCodec.traceOpen + ' keyLen=' + String(runtimeCodec.key).length + ' type=' + runtimeType + ' pubLen=' + String(runtimeCodec.serverPublicKey).length + ' auto=' + autoCodec + ' explicit=' + explicitCodec + ' isEnc=' + isEncryptable(config.data) + ' excl=' + isCodecRequestExcluded(config.url));
-    }
 
     if (isKeylog) {
       // 服务端长期公钥来自后端设置（CodecServerPublicKey）；显式 .codec(true) 的
@@ -770,6 +772,9 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
         doneLoading();
       }
 
+      // 嗅探（bot 挑战）：解答通过后后端在响应头回写 ticket，后续请求凭它直接放行
+      captureSniffTicket(response);
+
       const resVersion = response.headers[CONFIG_VERSION_HEADER];
       if (resVersion) {
         upgrade(String(resVersion));
@@ -851,6 +856,13 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
     (error) => {
       if (shouldLoading(error.config)) {
         doneLoading();
+      }
+
+      // ── 嗅探（bot 挑战）：428 + 挑战标记 → 执行挑战 JS、加密指纹后重放同一请求一次 ──
+      // 放在最前面：挑战属于协议层握手，不能走下面的错误提示/重试/跳登录逻辑。
+      const sniffReplay = solveAndReplaySniff(error, instance);
+      if (sniffReplay) {
+        return sniffReplay;
       }
 
       // ── 会话已作废（登出 / 换人登录）导致的取消：静默处理 ──

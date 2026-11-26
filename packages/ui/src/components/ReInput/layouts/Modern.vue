@@ -332,7 +332,10 @@ function togglePassword(): void {
 
 /* Focus */
 .rm-input-wrap--focused {
-  box-shadow: 0 0 0 1px var(--rm-border-focus, var(--rm-primary)) inset, 0 0 0 4px var(--rm-primary-light-9);
+  box-shadow: 0 0 0 1px var(--rm-border) inset;
+}
+.rm-input-wrap:hover:not(.rm-input-wrap--disabled):not(.rm-input-wrap--focused):not(.rm-input-wrap--error):not(.rm-input-wrap--warning):not(.rm-input-wrap--success) {
+  box-shadow: 0 0 0 1px var(--rm-border-hover) inset;
 }
 
 /* Status */
@@ -585,5 +588,10 @@ function togglePassword(): void {
   border-color: var(--rm-primary-hover);
   background: var(--rm-primary-hover);
   color: var(--rm-text-white);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rm-input-wrap,
+  .rm-input__focus,
+  .rm-focus-btn { transition: none; }
 }
 </style>

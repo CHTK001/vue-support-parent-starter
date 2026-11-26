@@ -653,6 +653,9 @@ const currentAgent = ref<any>(null);
 
 const handleConfig = (row: any) => {
   currentAgent.value = row;
+  subAgentList.value = [];
+  orchestrationConfig.value = '';
+  registeredModel.value = null;
   configTab.value = 'sub-agents';
   configDialogVisible.value = true;
   loadSubAgents();
@@ -690,18 +693,21 @@ const normalizeSubAgent = (agent: any) => ({
  */
 const loadSubAgents = async () => {
   if (!currentAgent.value?.id) return;
+  const agentId = currentAgent.value.id;
   loadingSubAgents.value = true;
   try {
-    const res = await agentApi.get(currentAgent.value.id);
+    const res = await agentApi.get(agentId);
+    if (currentAgent.value?.id !== agentId) return;
     const data = res?.data || res || {};
     const subAgents = Array.isArray(data.sub_agents) ? data.sub_agents : [];
     subAgentList.value = subAgents.map(normalizeSubAgent);
     currentAgent.value = { ...currentAgent.value, subAgents: subAgentList.value };
   } catch (e: any) {
+    if (currentAgent.value?.id !== agentId) return;
     subAgentList.value = [];
     toast.error('加载子Agent失败: ' + (e?.message || ''));
   } finally {
-    loadingSubAgents.value = false;
+    if (currentAgent.value?.id === agentId) loadingSubAgents.value = false;
   }
 };
 
@@ -797,21 +803,24 @@ const parseOrchestration = () => {
 
 const loadOrchestration = async () => {
   if (!currentAgent.value?.id) return;
+  const agentId = currentAgent.value.id;
   loadingOrchestration.value = true;
   orchestrationResult.value = null;
   try {
-    const res = await agentApi.getOrchestration(currentAgent.value.id);
+    const res = await agentApi.getOrchestration(agentId);
+    if (currentAgent.value?.id !== agentId) return;
     const data = res?.data || res;
     orchestrationConfig.value = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
   } catch (e: any) {
     toast.error('加载编排失败: ' + (e.message || ''));
   } finally {
-    loadingOrchestration.value = false;
+    if (currentAgent.value?.id === agentId) loadingOrchestration.value = false;
   }
 };
 
 const saveOrchestration = async () => {
   if (!currentAgent.value?.id) return;
+  if (savingOrchestration.value || runningOrchestration.value || loadingOrchestration.value) return;
   savingOrchestration.value = true;
   try {
     const config = parseOrchestration();
@@ -826,6 +835,7 @@ const saveOrchestration = async () => {
 
 const runOrchestration = async () => {
   if (!currentAgent.value?.id) return;
+  if (savingOrchestration.value || runningOrchestration.value || loadingOrchestration.value) return;
   if (!orchestrationInput.value.trim()) {
     toast.warning('请输入测试任务');
     return;
@@ -851,15 +861,17 @@ const unregistering = ref(false);
 
 const loadRegisteredModel = async () => {
   if (!currentAgent.value?.id) return;
+  const agentId = currentAgent.value.id;
   try {
-    const res = await agentApi.getRegisteredModel(currentAgent.value.id);
+    const res = await agentApi.getRegisteredModel(agentId);
+    if (currentAgent.value?.id !== agentId) return;
     // 接口恒返回 { registered, modelName, ... }，未注册时 registered=false。
     // 只按 data 真假赋给 registeredModel 会把「未注册」也当成已注册渲染，
     // 这里必须以 registered 位为准。
     const data = res?.data ?? res ?? null;
     registeredModel.value = data && data.registered === true ? data : null;
   } catch (e) {
-    registeredModel.value = null;
+    if (currentAgent.value?.id === agentId) registeredModel.value = null;
   }
 };
 

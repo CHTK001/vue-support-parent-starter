@@ -1,5 +1,5 @@
 <template>
-  <CustomPopover :show="visible" @update:show="(v) => emit('update:visible', v)"
+  <CustomPopover :show="visible" @update:show="(v: boolean) => emit('update:visible', v)"
     :width="300" :max-height="420" :anchor-el="anchorEl">
     <div class="dm-sel">
       <div class="dm-sel__header">

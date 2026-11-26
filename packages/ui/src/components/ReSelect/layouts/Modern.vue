@@ -23,23 +23,27 @@ const model = defineModel<string | number | (string | number)[] | null>({ defaul
   width: 100%;
 }
 
-.re-select--modern :deep(.el-input__wrapper) {
+.re-select--modern :deep(.el-select__wrapper) {
   border-radius: var(--rm-radius-md);
-  box-shadow: 0 0 0 1px var(--rm-border) inset;
+  box-shadow: none;
   background: var(--rm-bg);
   transition: box-shadow var(--rm-transition), background var(--rm-transition);
 }
 
-.re-select--modern :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--rm-primary) inset, 0 0 0 4px var(--rm-primary-light-9);
+.re-select--modern :deep(.el-select__wrapper.is-focused) {
+  border-color: var(--rm-border);
+  box-shadow: none;
+}
+:global(.el-form-item.is-error) .re-select--modern :deep(.el-select__wrapper) {
+  border-color: var(--el-color-danger);
 }
 
-.re-select--modern :deep(.el-input__inner) {
+.re-select--modern :deep(.el-select__selected-item) {
   color: var(--rm-text);
   font-size: var(--rm-font-md);
 }
 
-.re-select--modern :deep(.el-input__inner::placeholder) {
+.re-select--modern :deep(.el-select__placeholder.is-transparent) {
   color: var(--rm-text-disabled);
 }
 

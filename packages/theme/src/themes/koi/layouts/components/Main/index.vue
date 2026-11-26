@@ -7,7 +7,7 @@
       <component :is="resolveFloatingComponent(widget)" />
     </template>
     <!-- 标签栏：开关（other 设置面板 / 持久化的 isTabsShown）与屏宽双条件 -->
-    <Tabs v-if="globalStore.isTabsShown && showTabs" />
+    <Tabs v-if="tabsVisible && showTabs" />
     <AnnouncementBar position="default" load-mode="single" />
     <el-main class="main-content">
       <router-view v-slot="{ Component, route }">
@@ -82,6 +82,9 @@ import useGlobalStore from "@repo/pinia/modules/global";
 import { visibleFloatingWidgets, resolveFloatingComponent } from "../../floatingWidgets";
 
 const globalStore = useGlobalStore();
+const tabsVisible = computed(() => globalStore.layout === "dock"
+  ? globalStore.dockTabsShown ?? globalStore.isTabsShown
+  : globalStore.isTabsShown);
 const router = useRouter();
 
 /** 模块注册的浮动组件（每次渲染求值 visible；注册表版本号驱动重算） */

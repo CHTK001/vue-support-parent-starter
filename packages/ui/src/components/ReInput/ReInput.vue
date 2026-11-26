@@ -12,6 +12,7 @@
 import { computed, defineAsyncComponent, nextTick, ref, useAttrs } from "vue";
 import { ElInput } from "element-plus";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
+import "../shared/modern-vars.css";
 
 /** Modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
@@ -348,23 +349,36 @@ function onElBlur(e: FocusEvent): void {
    inner 内容高度 = 34 - 8(padding) - 2(border) = 24px，由 flex 垂直居中，box 总高恒为 34。 */
 .re-input .el-input {
   --el-input-height: 34px;
-  /* 圆角放大：Element 默认 --el-input-border-radius 落到 --el-border-radius-base（4px），
-     在 34px 高的输入框上偏方。这里统一到 10px，与卡片/按钮的圆角语言一致。
-     用变量下发而不是直接改 border-radius，方便业务侧单独调（--re-input-radius）。 */
-  --el-input-border-radius: var(--re-input-radius, 10px);
+  /* 与 Modern 输入和 ReSelect 共用圆角，保留 --re-input-radius 显式覆盖。 */
+  --el-input-border-radius: var(--re-input-radius, var(--rm-radius));
 }
 .re-input .el-input.el-input--small {
   --el-input-height: 24px;
-  --el-input-border-radius: var(--re-input-radius, 8px);
+  --el-input-border-radius: var(--re-input-radius, var(--rm-radius-sm));
 }
 .re-input .el-input.el-input--large {
   --el-input-height: 40px;
-  --el-input-border-radius: var(--re-input-radius, 12px);
+  --el-input-border-radius: var(--re-input-radius, var(--rm-radius-md));
 }
 .re-input .el-input .el-input__wrapper {
   box-sizing: border-box;
   min-height: var(--el-input-height);
   height: auto;
+}
+.re-input .el-textarea__inner {
+  border-radius: var(--re-input-radius, var(--rm-radius));
+}
+.re-input .el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+  outline: none;
+}
+.re-input .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
+  outline: none;
+}
+.el-form-item.is-error .re-input .el-input__wrapper,
+.el-form-item.is-error .re-input .el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
 }
 .re-input .el-input .el-input__inner {
   height: auto;

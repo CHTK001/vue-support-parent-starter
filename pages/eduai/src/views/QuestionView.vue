@@ -1772,11 +1772,6 @@ onMounted(() => {
 .question-table :deep(table.vxe-table--body .vxe-body--row:hover .vxe-cell--wrapper > span) {
   background: var(--el-color-primary-light-9) !important;
 }
-/* 单元格内边距与行高：vxe 的单元格的真实 DOM 是 .vxe-table--column 里
-   的 .vxe-cell > .vxe-cell--wrapper ，padding 写在 wrapper 上才托起文字 */
-.question-table :deep(table.vxe-table--body .vxe-table--column .vxe-cell--wrapper) {
-  padding: 12px 0;
-}
 .stem-cell :deep(.katex) {
   font-size: 0.95em;
 }

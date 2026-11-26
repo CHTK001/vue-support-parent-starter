@@ -11,6 +11,7 @@ import type { RouteConfigsTable } from "@repo/core";
 import Overview from "../views/Overview.vue";
 import Gallery from "../views/Gallery.vue";
 import { demoGroups } from "../demos";
+import { componentPreviewRoutes } from "./previews";
 // 可视化大屏（@pages/bigscreen）：单叶子页 /bigscreen，页内目录 + 舞台切换；
 // 自定义大屏在画廊内自注册（懒加载组件工厂，不拖累首屏）。
 import { createBigScreenRoutes } from "@pages/bigscreen/src/routes";
@@ -49,10 +50,11 @@ export const templateRoutes: RouteConfigsTable[] = [
   // 自定义屏的布局保存 / SQL 取数接口不可达时，由页面自身降级为空态或错误占位，
   // 不影响其余演示（与本应用「无服务接入展示占位」的既有口径一致）。
   ...createBigScreenRoutes({ showLink: true, rank: 9 }),
+  ...componentPreviewRoutes,
   {
     path: "/:pathMatch(.*)*",
     name: "TemplateFallback",
-    redirect: "/template/overview",
+    redirect: "/template/docs",
     meta: { showLink: false },
   },
 ];

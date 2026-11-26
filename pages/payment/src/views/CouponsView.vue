@@ -1,0 +1,653 @@
+<!--
+  优惠券管理页。
+
+  <p>真实对接 /api/coupon-template/*（模板分页、详情、新建、编辑、删除）与
+  /api/coupon/*（发放、用户优惠券分页）。配额、状态、判重等业务规则由后端
+  校验，前端只做表单收集与提示；删除属危险操作，确认框取消即返回。</p>
+-->
+<script setup lang="ts">
+import { ElMessage, ElMessageBox } from "element-plus";
+import { onMounted, reactive, ref } from "vue";
+import {
+  COUPON_STATUSES,
+  COUPON_TEMPLATE_STATUSES,
+  COUPON_TYPES,
+  createCouponTemplate,
+  deleteCouponTemplate,
+  fetchCouponPage,
+  fetchCouponTemplatePage,
+  issueCoupon,
+  updateCouponTemplate,
+  type CouponTemplateDTO,
+  type CouponTemplateVO,
+  type CouponVO,
+} from "../api/paymentApi";
+import {
+  COUPON_STATUS_TAG,
+  ENABLED_STATUS_TAG,
+  enumLabel,
+  fmtAmount,
+  fmtTime,
+} from "./payCommon";
+
+const activeTab = ref("templates");
+
+// ---------- 模板列表 ----------
+const templateFilters = reactive({ merchantId: "", name: "", status: "" });
+const templateRows = ref<CouponTemplateVO[]>([]);
+const templateTotal = ref(0);
+const templatePageNo = ref(1);
+const templatePageSize = ref(10);
+const templateLoading = ref(false);
+
+async function loadTemplates(page = templatePageNo.value): Promise<void> {
+  templateLoading.value = true;
+  try {
+    const result = await fetchCouponTemplatePage({
+      pageNum: page,
+      pageSize: templatePageSize.value,
+      merchantId: templateFilters.merchantId ? Number(templateFilters.merchantId) : undefined,
+      name: templateFilters.name.trim() || undefined,
+      status: templateFilters.status || undefined,
+    });
+    templateRows.value = result.data ?? [];
+    templateTotal.value = result.total ?? 0;
+    templatePageNo.value = page;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载优惠券模板失败");
+  } finally {
+    templateLoading.value = false;
+  }
+}
+
+function resetTemplateFilters(): void {
+  templateFilters.merchantId = "";
+  templateFilters.name = "";
+  templateFilters.status = "";
+  void loadTemplates(1);
+}
+
+// ---------- 模板表单 ----------
+const templateDialogVisible = ref(false);
+const templateSubmitting = ref(false);
+const editingTemplateId = ref<number | null>(null);
+const templateForm = reactive({
+  merchantId: "",
+  name: "",
+  type: "CASH",
+  amount: "",
+  minOrderAmount: "",
+  totalCount: "",
+  perUserLimit: "",
+  validDays: "",
+  validStartAt: "",
+  validEndAt: "",
+  status: "ENABLED",
+  remark: "",
+});
+
+function resetTemplateForm(): void {
+  templateForm.merchantId = "";
+  templateForm.name = "";
+  templateForm.type = "CASH";
+  templateForm.amount = "";
+  templateForm.minOrderAmount = "";
+  templateForm.totalCount = "";
+  templateForm.perUserLimit = "";
+  templateForm.validDays = "";
+  templateForm.validStartAt = "";
+  templateForm.validEndAt = "";
+  templateForm.status = "ENABLED";
+  templateForm.remark = "";
+}
+
+function openCreateTemplate(): void {
+  editingTemplateId.value = null;
+  resetTemplateForm();
+  templateDialogVisible.value = true;
+}
+
+function openEditTemplate(row: CouponTemplateVO): void {
+  editingTemplateId.value = row.id;
+  templateForm.merchantId = row.merchantId == null ? "" : String(row.merchantId);
+  templateForm.name = row.name ?? "";
+  templateForm.type = row.type ?? "CASH";
+  templateForm.amount = row.amount ?? "";
+  templateForm.minOrderAmount = row.minOrderAmount ?? "";
+  templateForm.totalCount = row.totalCount == null ? "" : String(row.totalCount);
+  templateForm.perUserLimit = row.perUserLimit == null ? "" : String(row.perUserLimit);
+  templateForm.validDays = row.validDays == null ? "" : String(row.validDays);
+  templateForm.validStartAt = row.validStartAt ? row.validStartAt.slice(0, 19) : "";
+  templateForm.validEndAt = row.validEndAt ? row.validEndAt.slice(0, 19) : "";
+  templateForm.status = row.status ?? "ENABLED";
+  templateForm.remark = row.remark ?? "";
+  templateDialogVisible.value = true;
+}
+
+function buildTemplateDTO(): CouponTemplateDTO {
+  return {
+    merchantId: templateForm.merchantId ? Number(templateForm.merchantId) : undefined,
+    name: templateForm.name.trim(),
+    type: templateForm.type,
+    amount: templateForm.amount.trim(),
+    minOrderAmount: templateForm.minOrderAmount.trim() || undefined,
+    totalCount: templateForm.totalCount ? Number(templateForm.totalCount) : undefined,
+    perUserLimit: templateForm.perUserLimit ? Number(templateForm.perUserLimit) : undefined,
+    validDays: templateForm.validDays ? Number(templateForm.validDays) : undefined,
+    validStartAt: templateForm.validStartAt || undefined,
+    validEndAt: templateForm.validEndAt || undefined,
+    status: templateForm.status,
+    remark: templateForm.remark.trim() || undefined,
+  };
+}
+
+async function submitTemplate(): Promise<void> {
+  if (!templateForm.name.trim()) {
+    ElMessage.warning("请填写模板名称");
+    return;
+  }
+  if (!templateForm.type) {
+    ElMessage.warning("请选择优惠券类型");
+    return;
+  }
+  const amount = Number(templateForm.amount);
+  if (!templateForm.amount.trim() || Number.isNaN(amount) || amount <= 0) {
+    ElMessage.warning("请填写大于 0 的优惠金额");
+    return;
+  }
+  if (!templateForm.validDays && !(templateForm.validStartAt && templateForm.validEndAt)) {
+    ElMessage.warning("请填写「领取后有效天数」或「固定有效期」二选一");
+    return;
+  }
+  templateSubmitting.value = true;
+  try {
+    const body = buildTemplateDTO();
+    if (editingTemplateId.value == null) {
+      await createCouponTemplate(body);
+      ElMessage.success("优惠券模板已创建");
+    } else {
+      await updateCouponTemplate(editingTemplateId.value, body);
+      ElMessage.success("优惠券模板已保存");
+    }
+    templateDialogVisible.value = false;
+    await loadTemplates(editingTemplateId.value == null ? 1 : templatePageNo.value);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "保存优惠券模板失败");
+  } finally {
+    templateSubmitting.value = false;
+  }
+}
+
+async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除优惠券模板「${row.name}」？已发放的优惠券不受影响，但模板删除后不可恢复。`,
+      "删除优惠券模板",
+      { type: "warning" },
+    );
+  } catch {
+    return; // 用户取消
+  }
+  try {
+    await deleteCouponTemplate(row.id);
+    ElMessage.success("优惠券模板已删除");
+    await loadTemplates();
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "删除优惠券模板失败");
+  }
+}
+
+// ---------- 发券 ----------
+const issueVisible = ref(false);
+const issueSubmitting = ref(false);
+const issueTemplate = ref<CouponTemplateVO | null>(null);
+const issueForm = reactive({ userIds: "", operator: "admin", remark: "" });
+
+function openIssue(row: CouponTemplateVO): void {
+  issueTemplate.value = row;
+  issueForm.userIds = "";
+  issueForm.operator = "admin";
+  issueForm.remark = "";
+  issueVisible.value = true;
+}
+
+function parseUserIds(input: string): number[] {
+  return input
+    .split(/[\s,，;；]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .map((item) => Number(item))
+    .filter((value) => Number.isFinite(value) && value > 0);
+}
+
+async function submitIssue(): Promise<void> {
+  const template = issueTemplate.value;
+  if (!template) return;
+  const userIds = parseUserIds(issueForm.userIds);
+  if (userIds.length === 0) {
+    ElMessage.warning("请填写至少一个有效的用户ID（数字，逗号或空格分隔）");
+    return;
+  }
+  issueSubmitting.value = true;
+  try {
+    const issued = await issueCoupon({
+      merchantId: template.merchantId as number,
+      templateId: template.id,
+      userIds,
+      operator: issueForm.operator.trim() || undefined,
+      remark: issueForm.remark.trim() || undefined,
+    });
+    ElMessage.success(`已发放 ${issued.length} 张优惠券`);
+    issueVisible.value = false;
+    if (activeTab.value === "coupons") await loadCoupons(1);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "发放优惠券失败");
+  } finally {
+    issueSubmitting.value = false;
+  }
+}
+
+// ---------- 用户优惠券 ----------
+const couponFilters = reactive({ merchantId: "", userId: "", status: "", couponNo: "" });
+const couponRows = ref<CouponVO[]>([]);
+const couponTotal = ref(0);
+const couponPageNo = ref(1);
+const couponPageSize = ref(10);
+const couponLoading = ref(false);
+
+async function loadCoupons(page = couponPageNo.value): Promise<void> {
+  couponLoading.value = true;
+  try {
+    const result = await fetchCouponPage({
+      pageNum: page,
+      pageSize: couponPageSize.value,
+      merchantId: couponFilters.merchantId ? Number(couponFilters.merchantId) : undefined,
+      userId: couponFilters.userId ? Number(couponFilters.userId) : undefined,
+      status: couponFilters.status || undefined,
+      couponNo: couponFilters.couponNo.trim() || undefined,
+    });
+    couponRows.value = result.data ?? [];
+    couponTotal.value = result.total ?? 0;
+    couponPageNo.value = page;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "加载用户优惠券失败");
+  } finally {
+    couponLoading.value = false;
+  }
+}
+
+function resetCouponFilters(): void {
+  couponFilters.merchantId = "";
+  couponFilters.userId = "";
+  couponFilters.status = "";
+  couponFilters.couponNo = "";
+  void loadCoupons(1);
+}
+
+function onTabChange(name: string | number): void {
+  if (name === "coupons" && couponRows.value.length === 0 && couponTotal.value === 0) {
+    void loadCoupons(1);
+  }
+}
+
+onMounted(() => {
+  void loadTemplates(1);
+});
+</script>
+
+<template>
+  <div class="pay-page">
+    <div class="pay-card">
+      <el-tabs v-model="activeTab" @tab-change="onTabChange">
+        <!-- 优惠券模板 -->
+        <el-tab-pane label="优惠券模板" name="templates">
+          <el-form inline :model="templateFilters" @submit.prevent>
+            <el-form-item label="商户ID">
+              <el-input
+                v-model="templateFilters.merchantId"
+                placeholder="商户ID"
+                clearable
+                style="width: 130px"
+                @keyup.enter="loadTemplates(1)"
+              />
+            </el-form-item>
+            <el-form-item label="名称">
+              <el-input
+                v-model="templateFilters.name"
+                placeholder="模板名称"
+                clearable
+                style="width: 180px"
+                @keyup.enter="loadTemplates(1)"
+              />
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="templateFilters.status" placeholder="全部" clearable style="width: 140px">
+                <el-option
+                  v-for="item in COUPON_TEMPLATE_STATUSES"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
+            <div class="pay-filter-actions">
+              <el-button type="primary" :loading="templateLoading" @click="loadTemplates(1)">查询</el-button>
+              <el-button @click="resetTemplateFilters">重置</el-button>
+              <el-button type="primary" plain @click="openCreateTemplate">新建模板</el-button>
+            </div>
+          </el-form>
+
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">优惠券模板</span>
+            <span class="pay-toolbar-tip">共 {{ templateTotal }} 条</span>
+          </div>
+          <el-table v-loading="templateLoading" :data="templateRows" class="pay-table" border stripe>
+            <el-table-column prop="name" label="模板名称" min-width="160" show-overflow-tooltip />
+            <el-table-column label="类型" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.type === 'CASH' ? 'primary' : 'warning'">
+                  {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="优惠金额" width="110" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="最低订单额" width="120" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount">{{ fmtAmount(row.minOrderAmount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="发放/总量" width="110" align="right">
+              <template #default="{ row }">
+                {{ row.issuedCount ?? 0 }} / {{ row.totalCount ? row.totalCount : "不限" }}
+              </template>
+            </el-table-column>
+            <el-table-column label="每人限领" width="90" align="right">
+              <template #default="{ row }">{{ row.perUserLimit ?? "不限" }}</template>
+            </el-table-column>
+            <el-table-column label="有效期" min-width="210" show-overflow-tooltip>
+              <template #default="{ row }">
+                <template v-if="row.validStartAt && row.validEndAt">
+                  {{ fmtTime(row.validStartAt) }} ~ {{ fmtTime(row.validEndAt) }}
+                </template>
+                <template v-else-if="row.validDays">领取后 {{ row.validDays }} 天有效</template>
+                <template v-else>-</template>
+              </template>
+            </el-table-column>
+            <el-table-column label="商户" width="90">
+              <template #default="{ row }">{{ row.merchantId ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
+                  {{ enumLabel(COUPON_TEMPLATE_STATUSES, row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="创建时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="190" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openEditTemplate(row)">编辑</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  :disabled="row.status !== 'ENABLED' || row.merchantId == null"
+                  @click="openIssue(row)"
+                >
+                  发券
+                </el-button>
+                <el-button link type="danger" @click="onDeleteTemplate(row)">删除</el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="pay-empty">暂无优惠券模板</div>
+            </template>
+          </el-table>
+          <div class="pay-pagination">
+            <el-pagination
+              v-model:current-page="templatePageNo"
+              v-model:page-size="templatePageSize"
+              :total="templateTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next, jumper"
+              background
+              @current-change="(p: number) => loadTemplates(p)"
+              @size-change="(s: number) => { templatePageSize = s; loadTemplates(1); }"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 用户优惠券 -->
+        <el-tab-pane label="用户优惠券" name="coupons">
+          <el-form inline :model="couponFilters" @submit.prevent>
+            <el-form-item label="商户ID">
+              <el-input
+                v-model="couponFilters.merchantId"
+                placeholder="商户ID"
+                clearable
+                style="width: 130px"
+                @keyup.enter="loadCoupons(1)"
+              />
+            </el-form-item>
+            <el-form-item label="用户ID">
+              <el-input
+                v-model="couponFilters.userId"
+                placeholder="用户ID"
+                clearable
+                style="width: 130px"
+                @keyup.enter="loadCoupons(1)"
+              />
+            </el-form-item>
+            <el-form-item label="券号">
+              <el-input
+                v-model="couponFilters.couponNo"
+                placeholder="优惠券号"
+                clearable
+                style="width: 190px"
+                @keyup.enter="loadCoupons(1)"
+              />
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="couponFilters.status" placeholder="全部" clearable style="width: 140px">
+                <el-option
+                  v-for="item in COUPON_STATUSES"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
+            <div class="pay-filter-actions">
+              <el-button type="primary" :loading="couponLoading" @click="loadCoupons(1)">查询</el-button>
+              <el-button @click="resetCouponFilters">重置</el-button>
+            </div>
+          </el-form>
+
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">用户优惠券</span>
+            <span class="pay-toolbar-tip">共 {{ couponTotal }} 条</span>
+          </div>
+          <el-table v-loading="couponLoading" :data="couponRows" class="pay-table" border stripe>
+            <el-table-column label="券号" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="pay-no">{{ row.couponNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="券名称" min-width="150" show-overflow-tooltip />
+            <el-table-column label="类型" width="100">
+              <template #default="{ row }">
+                {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
+              </template>
+            </el-table-column>
+            <el-table-column label="优惠金额" width="110" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="最低订单额" width="120" align="right">
+              <template #default="{ row }">
+                <span class="pay-amount">{{ fmtAmount(row.minOrderAmount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="商户" width="90">
+              <template #default="{ row }">{{ row.merchantId ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="用户" width="90">
+              <template #default="{ row }">{{ row.userId ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }">
+                <el-tag :type="COUPON_STATUS_TAG[row.status] ?? 'info'" size="small">
+                  {{ row.statusDesc ?? enumLabel(COUPON_STATUSES, row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="关联订单" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column label="过期时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.expireAt) }}</template>
+            </el-table-column>
+            <el-table-column label="使用时间" width="170">
+              <template #default="{ row }">{{ fmtTime(row.usedAt) }}</template>
+            </el-table-column>
+            <template #empty>
+              <div class="pay-empty">暂无用户优惠券</div>
+            </template>
+          </el-table>
+          <div class="pay-pagination">
+            <el-pagination
+              v-model:current-page="couponPageNo"
+              v-model:page-size="couponPageSize"
+              :total="couponTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next, jumper"
+              background
+              @current-change="(p: number) => loadCoupons(p)"
+              @size-change="(s: number) => { couponPageSize = s; loadCoupons(1); }"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <!-- 模板新建/编辑 -->
+    <el-dialog
+      v-model="templateDialogVisible"
+      :title="editingTemplateId == null ? '新建优惠券模板' : '编辑优惠券模板'"
+      width="640px"
+      destroy-on-close
+    >
+      <el-form label-width="140px">
+        <el-form-item label="商户ID">
+          <el-input v-model="templateForm.merchantId" placeholder="留空表示平台通用" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="模板名称" required>
+          <el-input v-model="templateForm.name" placeholder="如：双十一满减券" style="width: 320px" />
+        </el-form-item>
+        <el-form-item label="优惠券类型" required>
+          <el-select v-model="templateForm.type" style="width: 220px">
+            <el-option
+              v-for="item in COUPON_TYPES"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="优惠金额" required>
+          <el-input v-model="templateForm.amount" placeholder="如 10.00" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="最低订单金额">
+          <el-input v-model="templateForm.minOrderAmount" placeholder="满减门槛，留空表示无门槛" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="发放总量">
+          <el-input v-model="templateForm.totalCount" placeholder="留空或 0 表示不限" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="每人限领">
+          <el-input v-model="templateForm.perUserLimit" placeholder="留空表示不限" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="领取后有效天数">
+          <el-input v-model="templateForm.validDays" placeholder="与固定有效期二选一" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="固定有效期">
+          <el-date-picker
+            v-model="templateForm.validStartAt"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            placeholder="开始时间"
+            style="width: 180px"
+          />
+          <span style="margin: 0 6px">~</span>
+          <el-date-picker
+            v-model="templateForm.validEndAt"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            placeholder="结束时间"
+            style="width: 180px"
+          />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="templateForm.status" style="width: 220px">
+            <el-option
+              v-for="item in COUPON_TEMPLATE_STATUSES"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="templateForm.remark" type="textarea" :rows="2" style="width: 320px" />
+        </el-form-item>
+      </el-form>
+      <div class="pay-form-tip">
+        发放总量、每人限领、有效期等配额由后端校验；已发放数量受总量约束。
+      </div>
+      <template #footer>
+        <el-button @click="templateDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="templateSubmitting" @click="submitTemplate">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 发券 -->
+    <el-dialog v-model="issueVisible" title="发放优惠券" width="560px" destroy-on-close>
+      <el-descriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
+        <el-descriptions-item label="模板">{{ issueTemplate.name }}</el-descriptions-item>
+        <el-descriptions-item label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</el-descriptions-item>
+        <el-descriptions-item label="商户">{{ issueTemplate.merchantId ?? "-" }}</el-descriptions-item>
+        <el-descriptions-item label="剩余数量">
+          {{ issueTemplate.totalCount ? Math.max(issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0), 0) : "不限" }}
+        </el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="100px" style="margin-top: 12px">
+        <el-form-item label="用户ID" required>
+          <el-input
+            v-model="issueForm.userIds"
+            type="textarea"
+            :rows="2"
+            placeholder="多个用户ID用逗号或空格分隔，如 1,2,3"
+          />
+        </el-form-item>
+        <el-form-item label="操作人">
+          <el-input v-model="issueForm.operator" placeholder="操作人" style="width: 220px" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="issueForm.remark" placeholder="备注" style="width: 320px" />
+        </el-form-item>
+      </el-form>
+      <div class="pay-form-tip">
+        后端按模板状态（仅启用）、每人限领与发放总量校验，超出配额的发放会被拒绝。
+      </div>
+      <template #footer>
+        <el-button @click="issueVisible = false">取消</el-button>
+        <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">确认发放</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>

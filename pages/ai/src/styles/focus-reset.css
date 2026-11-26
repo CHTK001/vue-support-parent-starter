@@ -44,9 +44,17 @@
 .el-input .el-input__wrapper.is-focus,
 .el-select .el-select__wrapper.is-focus,
 .el-select .el-select__wrapper.is-focused,
+.el-range-editor.is-active,
 .el-textarea .el-textarea__inner:focus {
   border-color: var(--rm-input-rest-border, var(--el-input-border-color, var(--el-border-color))) !important;
   box-shadow: var(--rm-input-rest-shadow, 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset) !important;
+}
+.el-form-item.is-error .el-input .el-input__wrapper.is-focus,
+.el-form-item.is-error .el-select .el-select__wrapper.is-focused,
+.el-form-item.is-error .el-range-editor.is-active,
+.el-form-item.is-error .el-textarea .el-textarea__inner:focus {
+  border-color: var(--el-color-danger) !important;
+  box-shadow: var(--rm-input-rest-shadow, 0 0 0 1px var(--el-color-danger) inset) !important;
 }
 
 /* 4. 键盘焦点环（2026-11-24 恢复）：
@@ -56,7 +64,7 @@
      也绕开第 2 条的 box-shadow 清零；现代浏览器 outline 会跟随 border-radius。
    - 本条源顺序在全文件最后，与第 1 条同特异性，按源顺序压过 outline: none。
    - 颜色用运行时派生的品牌色 --brand-500（暗色下自动提亮一档）。 */
-:focus-visible:not(body):not(html) {
+:focus-visible:not(body):not(html):not(input):not(textarea):not(select):not(.el-input__wrapper):not(.el-select__wrapper):not(.el-range-editor):not(.rm-input-wrap):not(.rm-number) {
   outline: 2px solid var(--brand-500, #3b82f6) !important;
   outline-offset: 2px;
 }

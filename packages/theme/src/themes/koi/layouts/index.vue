@@ -9,6 +9,7 @@
     <!-- 站内消息右下角浮窗（app.yaml message.position=right-bottom 时挂载；hidden 时两处都不渲染） -->
     <ReStationMessage v-if="messageFloating" mode="floating" />
     <component :is="ThemeConfig" />
+    <ReSearchMenu />
     <KoiLockScreen />
     <!-- 水印篡改告警横幅：持续可见入口，点击展开最近事件明细（toast 只弹一次/60s） -->
     <div v-if="wmTampers.length" class="wm-alert">
@@ -44,7 +45,8 @@
 
 <script setup lang="ts" name="layout">
 import { useScreenStore } from "@repo/utils";
-import { computed, onMounted, ref, type Component } from "vue";
+import { computed, onMounted, ref, watch, type Component } from "vue";
+import ReSearchMenu from "./components/Header/components/ReSearchMenu.vue";
 // 全局主题配置
 import useGlobalStore from "@repo/pinia/modules/global";
 import { useUserStore } from "@repo/pinia";
@@ -58,6 +60,7 @@ import {
 } from "@repo/core";
 import { getConfig } from "@repo/config";
 import { useUnreadFlash } from "./useUnreadFlash";
+import { useTheme } from "@repo/theme";
 
 // 未读消息标签页闪烁提示
 useUnreadFlash();
@@ -161,6 +164,12 @@ const LayoutComponent: Record<LayoutType, Component> = {
 
 // 全局主题仓库
 const globalStore = useGlobalStore();
+// 登录页/具体 Header 首次建立的主题 watch 会随其卸载；框架常驻层继续同步。
+const { applyTheme } = useTheme();
+watch(() => [globalStore.layout, globalStore.themeMode, globalStore.isDark, globalStore.themeColor, globalStore.asideInverted, globalStore.headerInverted], applyTheme, { immediate: true });
+watch(() => globalStore.menuActiveStyle, (style) => {
+  document.documentElement.dataset.koiMenuActive = style || "bracket";
+}, { immediate: true });
 
 /** 获取布局格式 */
 const layout = computed(() => globalStore.layout);

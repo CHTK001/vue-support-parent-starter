@@ -14,7 +14,7 @@
   CustomPopover 统一处理）。所有行都是 button，Tab 可达，可选态用主色勾。</p>
 -->
 <template>
-  <CustomPopover :show="visible" @update:show="(value) => emit('update:visible', value)" :anchor-el="anchorEl"
+  <CustomPopover :show="visible" @update:show="(value: boolean) => emit('update:visible', value)" :anchor-el="anchorEl"
     match-anchor-width align="start" :offset="10" :max-height="540">
     <div class="im">
       <!-- 搜索：一个面板一个入口，指令 / 附件 / MCP 一起过滤 -->
