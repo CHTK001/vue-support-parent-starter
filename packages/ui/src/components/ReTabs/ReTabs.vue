@@ -182,11 +182,11 @@ function isMounted(tab: ReTabsItem): boolean {
 
 // 激活项变化时记入已挂载集合；新页签直接成为激活项时也能立刻挂载
 watch(
-  [active, () => props.tabs],
-  ([name, tabs]) => {
+  [active, () => props.tabs.map(tab => tab.name), () => props.headerOnly],
+  ([name, names]) => {
     if (name && !props.headerOnly) ensureMounted(name);
     // 页签关闭后剔除，避免 name 被复用（同主机同功能重开）时跳过挂载
-    const alive = new Set(tabs.map(t => t.name));
+    const alive = new Set(names);
     const kept = mountedNames.value.filter(n => alive.has(n));
     if (kept.length !== mountedNames.value.length) mountedNames.value = kept;
   },
@@ -206,6 +206,13 @@ watch(active, (name) => storeActive(name));
 function activate(tab: ReTabsItem): void {
   if (tab.disabled || tab.name === active.value) return;
   emit("update:modelValue", tab.name);
+}
+
+/** roving tabindex：始终保留一个可键盘进入的页签。 */
+function tabTabindex(tab: ReTabsItem): number {
+  if (tab.disabled) return -1;
+  const activeEnabled = props.tabs.some((item: ReTabsItem) => item.name === active.value && !item.disabled);
+  return active.value === tab.name || (!activeEnabled && props.tabs.find((item: ReTabsItem) => !item.disabled)?.name === tab.name) ? 0 : -1;
 }
 
 /**
@@ -257,8 +264,7 @@ function openMenu(event: MouseEvent, tab: ReTabsItem): void {
   if (!contextItems.value.length) return;
   event.preventDefault();
   event.stopPropagation();
-  // 右键先切到该页签：菜单项的可用态（能否「关闭其他 / 关闭右侧」）由父级按当前页签算，
-  // 若不先切，右键一个未激活的页签会拿到另一个页签的菜单状态。
+  // 保留旧数组菜单「右键即激活」的行为；函数菜单直接按触发页签计算可用态。
   if (tab.name !== props.modelValue && !tab.disabled) emit("update:modelValue", tab.name);
   menuRef.value?.open(event.clientX, event.clientY);
 }
@@ -348,6 +354,8 @@ function revealElement(target: HTMLElement | null): void {
 }
 
 function revealActive(): void {
+  // 菜单打开时不要触发自动滚动，否则 scroll 会把刚弹出的菜单收起。
+  if (menuTab.value) return;
   revealElement(navRef.value?.querySelector<HTMLElement>(".re-tabs__tab.is-active") ?? null);
 }
 
@@ -391,7 +399,7 @@ function onTabKeydown(event: KeyboardEvent, tab: ReTabsItem): void {
 }
 
 watch(
-  () => [props.modelValue, props.tabs.map(tab => [tab.name, tab.label, tab.hint, tab.badge, tab.closable, tab.disabled]), props.layout, props.size],
+  () => [props.modelValue, props.tabs.map(tab => [tab.name, tab.label, tab.hint, tab.badge, tab.closable, tab.disabled]), props.layout, props.size, props.minTabWidth, props.headerOnly],
   async () => {
     await nextTick();
     if (menuTab.value && !props.tabs.some(tab => tab.name === menuTab.value?.name)) closeMenu();
@@ -450,7 +458,7 @@ function statusClass(status?: string | null): string {
             class="re-tabs__trigger"
             :disabled="tab.disabled"
             :aria-pressed="active === tab.name"
-            :tabindex="active === tab.name || (!tabs.some(item => item.name === active && !item.disabled) && tabs.find(item => !item.disabled)?.name === tab.name) ? 0 : -1"
+            :tabindex="tabTabindex(tab)"
             @click="activate(tab)"
             @keydown="onTabKeydown($event, tab)"
           >
@@ -472,6 +480,7 @@ function statusClass(status?: string | null): string {
             v-if="poppable"
             type="button"
             class="re-tabs__popout"
+            :disabled="tab.disabled"
             :title="`在新窗口打开 ${tab.label}`"
             :aria-label="`在新窗口打开 ${tab.label}`"
             @click="popoutTab($event, tab)"
@@ -582,6 +591,7 @@ function statusClass(status?: string | null): string {
 
 .re-tabs__list {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
   width: max-content;
@@ -741,6 +751,10 @@ function statusClass(status?: string | null): string {
 .re-tabs.is-bottom .re-tabs__bar {
   border-bottom: none;
   border-top: 1px solid var(--el-border-color-lighter);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }
 
 .re-tabs.is-bottom .re-tabs__tab {
@@ -983,70 +997,4 @@ function statusClass(status?: string | null): string {
   color: var(--el-text-color-placeholder);
 }
 
-/* ===== 右键菜单 ===== */
-.re-tabs__ctx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2999;
-}
-
-.re-tabs__ctx {
-  position: fixed;
-  z-index: 3000;
-  min-width: 160px;
-  padding: 5px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
-  box-shadow: var(--el-box-shadow-light);
-}
-
-.re-tabs__ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: none;
-  border-radius: var(--el-radius-md, 8px);
-  background: transparent;
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.re-tabs__ctx-item:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
-}
-
-.re-tabs__ctx-item.is-danger {
-  color: var(--el-color-danger);
-}
-
-.re-tabs__ctx-item.is-danger:hover {
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-}
-
-.re-tabs__ctx-item.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.re-tabs__ctx-item.is-disabled:hover {
-  background: transparent;
-  color: var(--el-text-color-regular);
-}
-
-/* 分隔线：用上边框，不额外插元素，菜单项本身仍是完整的按钮 */
-.re-tabs__ctx-item.has-divider {
-  margin-top: 5px;
-  padding-top: 9px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  border-radius: 0 0 var(--el-radius-md, 8px) var(--el-radius-md, 8px);
-}
 </style>

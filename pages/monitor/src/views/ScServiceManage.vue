@@ -21,7 +21,7 @@
  * 详情 / 配置的所有动作（启停重启、插件热启停、参数热更新、移除插件、复制地址、
  * 深度查看）仍由 {@link ScServerDetailDrawer} 的 embedded 模式承担，本页面只做
  * 「目录 → 详情」的编排，不重造动作层。保留 `/server/page`、`/server/summary`、
- * 4 张统计卡、全局 POST SSE 状态推送与降级提示、P2P 房间深链、操作日志。</p>
+ * 全局 POST SSE 状态推送与降级提示、P2P 房间深链、操作日志。</p>
  *
  * @author CH
  * @since 4.0.0
@@ -634,7 +634,7 @@ function tabCtx(name: string): ServiceTab | undefined {
             @click="vm.status = item.value"
           >
             <i class="svm-kpi__dot" :class="item.tone" aria-hidden="true" />
-            <span>{{ item.label === '全部' ? '全部服务' : item.label === '运行' ? '运行中' : item.label === '停止' ? '已停止' : item.label }}</span>
+            <span class="svm-facet-option__label">{{ item.label === '全部' ? '全部服务' : item.label === '运行' ? '运行中' : item.label === '停止' ? '已停止' : item.label }}</span>
             <b>{{ item.count }}</b>
           </button>
         </section>
@@ -650,7 +650,7 @@ function tabCtx(name: string): ServiceTab | undefined {
               @click="vm.protocol = ''"
             >
               <span class="svm-protocol-mark" aria-hidden="true">···</span>
-              <span>全部协议</span>
+               <span class="svm-facet-option__label">全部协议</span>
             </button>
             <button
               v-for="item in vm.protocolOptions"
@@ -663,7 +663,7 @@ function tabCtx(name: string): ServiceTab | undefined {
               @click="vm.protocol = item.value"
             >
               <span class="svm-protocol-mark" aria-hidden="true">{{ item.value.slice(0, 1).toUpperCase() }}</span>
-              <span>{{ item.label }}</span>
+               <span class="svm-facet-option__label">{{ item.label }}</span>
             </button>
             <p v-if="!vm.protocolOptions.length" class="svm-protocol-empty">协议目录暂无可选项</p>
           </div>
@@ -843,8 +843,7 @@ function tabCtx(name: string): ServiceTab | undefined {
 </template>
 
 <style scoped lang="scss">
-/* 双栏主体：左栏服务索引 / 右栏 ReTabs 工作区。
-   页边距交给宿主（App 的 .main 已有 20/24），这里不叠 padding；段间 10px 与设备资产同档。 */
+/* 目录工作台：左侧筛选、主区清单；页边距交给宿主，不额外叠加组件内边距。 */
 .svm {
   display: flex;
   flex-direction: column;
@@ -860,166 +859,108 @@ function tabCtx(name: string): ServiceTab | undefined {
   margin: 0;
 }
 
-/* ===== 第一行：四张统计卡 ===== */
-.svm-stats {
-  flex: none;
+.svm-directory {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(208px, 232px) minmax(0, 1fr);
+  gap: 12px;
 }
 
-.svm-stat {
-  position: relative;
+/* ===== 左侧筛选导航 ===== */
+.svm-facets {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 9px 12px;
+  min-height: 0;
+  overflow: hidden;
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  overflow: hidden;
-  transition: box-shadow 0.18s var(--ease-out, ease);
+}
 
-  &:hover { box-shadow: var(--shadow-md); }
+.svm-facets__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
 
-  header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 11.5px;
+.svm-facet-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 10px 10px;
+}
+
+.svm-facet-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 4px 5px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+
+  span {
+    min-width: 18px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
-
-    b {
-      font-size: 20px;
-      font-weight: 600;
-      line-height: 1.05;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-primary);
-    }
   }
+}
 
-  p {
-    margin: 0;
-    font-size: 11px;
-    color: var(--text-tertiary);
+.svm-facet-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out, ease), color 140ms var(--ease-out, ease), border-color 140ms var(--ease-out, ease);
+
+  .svm-facet-option__label {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-}
 
-.svm-stat__accent {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: var(--pulse-offline);
-  &.is-all { background: var(--brand-500); }
-  &.is-run { background: var(--pulse-online); }
-  &.is-err { background: var(--pulse-alarm); }
-}
-
-.svm-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-}
-
-/* ===== 左栏：服务索引 ===== */
-.svm-rail {
-  flex: none;
-  width: 268px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.svm-rail__head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border-subtle);
-
-  .svm-rail__title {
-    flex: 1;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-primary);
-
-    em {
-      font-style: normal;
-      font-size: 11px;
-      font-weight: 400;
-      color: var(--text-tertiary);
-      margin-left: 4px;
-      font-variant-numeric: tabular-nums;
-    }
+  b {
+    flex: none;
+    min-width: 22px;
+    text-align: right;
+    font-size: 11px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-tertiary);
   }
-}
 
-/* 工具条：窄侧栏（268px）单行放不下「搜索+协议+排序」，放不下时换行，
-   搜索框独占一行保住可输入宽度（否则会被压到 0 宽不可用） */
-.svm-tools {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 8px 6px;
-  flex-wrap: wrap;
-}
-
-.svm-search {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-.svm-pick {
-  flex: 0 1 96px;
-  min-width: 82px;
-}
-
-.svm-pick--sort {
-  flex: 0 1 104px;
-  min-width: 94px;
-}
-
-/* 状态胶囊：等宽铺一行 */
-.svm-filters {
-  flex: none;
-  display: flex;
-  gap: 5px;
-  padding: 0 8px 8px;
-}
-
-.svm-filter {
-  flex: 1 1 0;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 4px 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-container);
-  font: inherit;
-  font-size: 11px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-
-  b { font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
-  &:hover { background: var(--bg-fill); }
+  &:hover { background: var(--bg-fill); color: var(--text-primary); }
+  &:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   &.on {
     background: var(--brand-50);
     border-color: var(--brand-100);
@@ -1029,114 +970,239 @@ function tabCtx(name: string): ServiceTab | undefined {
   }
 }
 
-/* 列表吃满剩余高度；ReTable 内部自带滚动 */
-.svm-list {
+.svm-facet-option .svm-kpi__dot {
+  margin-top: 0;
+}
+
+.svm-protocol-group {
   flex: 1;
   min-height: 0;
-  padding: 0 4px;
   border-top: 1px solid var(--border-subtle);
 }
 
-.svm-rail__foot {
+.svm-protocol-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.svm-protocol-mark {
   flex: none;
-  padding: 7px 10px;
-  border-top: 1px solid var(--border-subtle);
-  font-size: 11px;
-  color: var(--text-tertiary);
-
-  b { color: var(--brand-600); }
-  .kbd {
-    display: inline-block;
-    border: 1px solid var(--border-default);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    padding: 0 5px;
-    background: var(--bg-container);
-    font-size: 10px;
-  }
-}
-
-/* 单行服务卡（ReTable 单列自定义插槽） */
-.svc-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  cursor: context-menu;
-
-  &:hover { background: var(--bg-fill); }
-  &.is-sel {
-    background: var(--brand-50);
-    border-color: var(--brand-100);
-  }
-}
-
-.svc-row__main {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.35;
-}
-
-.svc-row__line {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
-.svc-row__name {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.svc-row__fc {
-  flex: none;
-  min-width: 18px;
-  text-align: center;
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
+.svm-facet-option.on .svm-protocol-mark {
+  border-color: var(--brand-100);
+  background: var(--bg-container);
   color: var(--brand-600);
-  background: var(--brand-50);
-  border: 1px solid var(--brand-100);
-  border-radius: 5px;
-  padding: 0 4px;
 }
 
-.svc-row__sub {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 1px;
+.svm-protocol-empty {
+  margin: 8px 4px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.svm-facets__foot {
+  flex: none;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
   font-size: 11px;
   color: var(--text-tertiary);
-  i { font-style: normal; }
 }
 
-.svc-row__ep {
-  margin-top: 1px;
-  font-size: 10.5px;
+/* ===== 主区清单 ===== */
+.svm-listing {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.svm-listing__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 66px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.svm-listing__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+}
+
+.svm-total {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.svm-listing__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.svm-listing__tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.svm-listing__search {
+  width: clamp(180px, 24vw, 290px);
+  min-width: 0;
+}
+
+.svm-sort {
+  width: 130px;
+  flex: none;
+}
+
+.svm-table-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
+}
+
+.directory-service {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 42px;
+
+  > .svm-kpi__dot { margin-top: 0; }
+
+  &.is-selected b { color: var(--brand-600); }
+}
+
+.directory-service__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  b {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.directory-service__error {
+  overflow: hidden;
+  color: var(--el-color-danger);
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 异常节点的错误首行：红字直接挂在卡片上，排障不用先开详情 */
-.svc-row__err {
-  margin-top: 2px;
-  font-size: 10.5px;
-  color: var(--el-color-danger, #f56c6c);
+.directory-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-secondary);
+  .svm-kpi__dot { margin-top: 0; }
+
+  &.is-success { color: var(--status-success); }
+  &.is-danger { color: var(--status-error-text); }
+  &.is-info { color: var(--text-secondary); }
+}
+
+.directory-protocol {
+  display: inline-block;
+  max-width: 100%;
   overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.directory-address {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.directory-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.directory-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
 }
 
 /* 空态：图形 + 一颗行动按钮（无服务 → 新建；有条件没命中 → 清空筛选） */
@@ -1154,7 +1220,7 @@ function tabCtx(name: string): ServiceTab | undefined {
   font-variant-numeric: tabular-nums;
 }
 
-/* 状态点（与统计卡同一套色） */
+/* 状态点使用 Koi 状态令牌。 */
 .svm-kpi__dot {
   flex: none;
   width: 7px;
@@ -1168,27 +1234,45 @@ function tabCtx(name: string): ServiceTab | undefined {
 }
 
 @keyframes svm-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(47, 191, 113, 0.35); }
-  50% { box-shadow: 0 0 0 4px rgba(47, 191, 113, 0.12); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.58; }
 }
 @keyframes svm-blink { 50% { opacity: 0.35; } }
 
-/* ===== 右栏：ReTabs 工作区 ===== */
-.svm-work {
-  flex: 1;
-  min-width: 0;
+.svm-drawer-work {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
 }
 
-/* 每个 Tab 的面板：嵌入抽屉自己带内边距与滚动，这里只给高度参照 */
+/* ReDrawer 自带内容区留白；工作区本身只占满空间，不再增加第二层 padding。 */
+.svm-drawer-work :deep(.re-tabs),
+.svm-drawer-work :deep(.re-tabs__panels),
+.svm-drawer-work :deep(.re-tabs__panel) {
+  min-width: 0;
+  min-height: 0;
+}
+
+.svm-drawer-work :deep(.re-tabs) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.svm-drawer-work :deep(.re-tabs__panels),
+.svm-drawer-work :deep(.re-tabs__panel) {
+  flex: 1;
+  overflow: hidden;
+}
+
+/* 每个 Tab 的面板沿用详情组件自身的留白与滚动。 */
 .svm-panel {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1203,11 +1287,31 @@ function tabCtx(name: string): ServiceTab | undefined {
 }
 
 /* ===== 窄屏 ===== */
-@media (max-width: 900px) {
-  .svm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  .svm-directory { grid-template-columns: minmax(184px, 210px) minmax(0, 1fr); gap: 8px; }
+  .svm-listing__head { align-items: flex-start; flex-direction: column; }
+  .svm-listing__tools { width: 100%; }
+  .svm-listing__search { flex: 1; width: auto; }
 }
-@media (max-width: 720px) {
-  .svm-rail { width: 200px; }
-  .svm-pick--sort { display: none; }
+
+@media (max-width: 760px) {
+  .svm-directory { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .svm-facets { max-height: 220px; }
+  .svm-facet-group { padding: 8px 10px; }
+  .svm-protocol-group { flex: 1; }
+  .svm-protocol-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .svm-facets__foot { display: none; }
+  .svm-listing__head { padding: 10px 12px; }
+  .svm-listing__tools { flex-wrap: wrap; gap: 6px; }
+  .svm-sort { width: 118px; }
+  .svm-listing__meta { display: none; }
+  .svm-table-wrap { overflow: auto; }
+  .svm-table-wrap :deep(.vxe-table) { min-width: 820px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svm-facet-option { transition: none; }
+  .svm-kpi__dot.is-run,
+  .svm-kpi__dot.is-err { animation: none; }
 }
 </style>

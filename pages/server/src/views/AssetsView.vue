@@ -75,10 +75,12 @@ import { privateIpTextOf } from "../utils/hostProfileUi";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
 import HostAssetOverview from "../components/HostAssetOverview.vue";
 import "@repo/theme/styles/host-workspace.css";
-import ReTags from "@repo/ui/re-tags";
+// ReTags shares the ReTabs implementation; use its existing dev alias so a running Vite
+// instance (whose explicit aliases were generated at startup) can pick up this page via HMR.
+import ReTags from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
-import type { ReTagsContextItem as ReTabsContextItem, ReTagsItem as ReTabsItem } from "@repo/ui/re-tags";
+import type { ReTabsContextItem, ReTabsItem } from "@repo/ui/re-tabs";
 
 export interface Host {
   id: number;

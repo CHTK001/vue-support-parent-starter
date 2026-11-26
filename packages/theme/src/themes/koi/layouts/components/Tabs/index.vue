@@ -126,8 +126,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { storeToRefs } from "pinia";
 import ReTabMenu from "@repo/theme/koi/layouts/components/Tabs/components/ReTabMenu.vue";
 import type { ReScrollNavExpose } from "@repo/ui/re-scroll-nav";
-import ReTags from "@repo/ui/re-tags";
-import type { ReTagsExpose, ReTagsItem } from "@repo/ui/re-tags";
+import ReTags from "@repo/ui/re-tabs";
+import type { ReTabsExpose as ReTagsExpose, ReTabsItem as ReTagsItem } from "@repo/ui/re-tabs";
 import { useLayoutTabs } from "@repo/theme/koi/layouts/components/Tabs/useLayoutTabs.ts";
 import { useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings.ts";
 import { useTabsSleep, TABS_SLEEP_KEY } from "@repo/theme/koi/layouts/components/Tabs/useTabsSleep.ts";
@@ -166,7 +166,7 @@ const navigationRef = computed(() => tabsStyle.value === "editor" ? ideaTagsRef.
 const getTrackEl = () =>
   tabsStyle.value === "editor"
     ? ideaTagsRef.value?.getNavElement() ?? null
-    : rootRef.value?.querySelector(".koi-scroll-nav__track") as HTMLElement | null;
+    : rootRef.value?.querySelector<HTMLElement>(".layout-tabs-bar__list") ?? null;
 
 const {
   t,
@@ -185,6 +185,7 @@ const {
 watch(tabsStyle, async () => {
   await nextTick();
   tabsDrop();
+  observeClosePositions();
 });
 
 function onIdeaTabMenu(tab: ReTagsItem, event: MouseEvent): void {
@@ -363,6 +364,10 @@ const closableTabs = ref<{ path: string; closeLeft: number; closeTop: number }[]
 
 /** 重算关闭按钮位置 */
 function refreshClosePositions(): void {
+  if (tabsStyle.value === "editor") {
+    closableTabs.value = [];
+    return;
+  }
   const list = tabList.value ?? [];
   closableTabs.value = list
     .filter((item) => getClosable(item))
@@ -400,7 +405,11 @@ function scheduleRefreshClosePositions(): void {
  */
 let closeRO: ResizeObserver | null = null;
 
-onMounted(() => {
+function observeClosePositions(): void {
+  closeRO?.disconnect();
+  closeRO = null;
+  window.removeEventListener("resize", scheduleRefreshClosePositions);
+  if (tabsStyle.value === "editor") return;
   refreshClosePositions();
   const root = rootRef.value;
   const listEl = root?.querySelector(".layout-tabs-bar__list") ?? null;
@@ -412,7 +421,9 @@ onMounted(() => {
     // 兜底：ResizeObserver 不可用时，至少窗口缩放还能跟上
     window.addEventListener("resize", scheduleRefreshClosePositions);
   }
-});
+}
+
+onMounted(observeClosePositions);
 
 onBeforeUnmount(() => {
   closeRO?.disconnect();

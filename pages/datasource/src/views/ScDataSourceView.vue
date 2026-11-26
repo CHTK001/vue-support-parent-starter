@@ -2486,6 +2486,40 @@ const filteredList = computed<DataSourceInfo[]>(() => {
   return filterDataSources(typed, statusKey.value, keyword.value);
 });
 
+/** 关系画布的数据源节点：应用主库和真实台账连接；Calcite 联邦作为关系汇点单独呈现。 */
+const relationshipSources = computed<DataSourceInfo[]>(() => [
+  SYSTEM_DATASOURCE,
+  ...list.value.filter(item => !isCalciteSource(item)),
+]);
+
+/** 联邦节点只读取台账中保存的成员 ID，不推测或补造任何关系。 */
+const relationshipFederations = computed(() =>
+  list.value.filter(isCalciteSource).map((item, index) => {
+    const memberIds = calciteMemberIds(item);
+    const memberIndexes = memberIds
+      .map(id => relationshipSources.value.findIndex(source => source.id === id))
+      .filter(sourceIndex => sourceIndex >= 0);
+    return { item, index, memberIds, memberIndexes };
+  }),
+);
+
+/** 画布连线：仅为台账 ID 可匹配到的真实成员绘制。 */
+const relationshipLinks = computed(() =>
+  relationshipFederations.value.flatMap(federation =>
+    federation.memberIndexes.map(sourceIndex => ({
+      key: `${federation.item.id ?? federation.index}-${sourceIndex}`,
+      sourceIndex,
+      sourceY: 46 + sourceIndex * 86 + 36,
+      federationIndex: federation.index,
+      federationY: 46 + federation.index * 86 + 36,
+    })),
+  ),
+);
+
+const relationshipCanvasHeight = computed(() =>
+  50 + Math.max(relationshipSources.value.length, relationshipFederations.value.length, 1) * 86 + 12,
+);
+
 /**
  * 左栏滚动分页：全量 filteredList 留在内存，只挂载前 railLimit 条，滚到底或点击
  * 列表末尾的「还有 N 条」再追加一批，避免大台账一次性铺出全部 DOM。

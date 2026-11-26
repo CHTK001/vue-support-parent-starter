@@ -203,30 +203,47 @@ export function fmtAmount(value: string | number | null | undefined): string {
   return String(value);
 }
 
-/** Sum plain decimal values using integer units; never pass money through floating point. */
-export function sumDecimalStrings(values: Iterable<string | null | undefined>): string | null {
+/** Sum decimal values using integer units; never perform the sum through floating point. */
+export function sumDecimalStrings(values: Iterable<string | number | null | undefined>): string | null {
   let sum = BigInt(0);
   let scale = 2;
   for (const value of values) {
     if (value == null || value === "") return null;
-    const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+    const match = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(String(value).trim());
     if (!match) return null;
-    const fraction = match[3] ?? "";
+    const exponent = Number(match[4] ?? "0");
+    if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 1000) return null;
+    let integer = match[2];
+    let fraction = match[3] ?? "";
+    if (exponent !== 0) {
+      const digits = integer + fraction;
+      const decimalIndex = integer.length + exponent;
+      if (decimalIndex <= 0) {
+        integer = "0";
+        fraction = `${"0".repeat(-decimalIndex)}${digits}`;
+      } else if (decimalIndex >= digits.length) {
+        integer = `${digits}${"0".repeat(decimalIndex - digits.length)}`;
+        fraction = "";
+      } else {
+        integer = digits.slice(0, decimalIndex);
+        fraction = digits.slice(decimalIndex);
+      }
+    }
     if (fraction.length > scale) {
       sum *= BigInt(10) ** BigInt(fraction.length - scale);
       scale = fraction.length;
     }
-    const units = BigInt(match[2] + fraction.padEnd(scale, "0"));
+    const units = BigInt(integer + fraction.padEnd(scale, "0"));
     sum += match[1] === "-" ? -units : units;
   }
   const digits = (sum < BigInt(0) ? -sum : sum).toString().padStart(scale + 1, "0");
   return `${sum < BigInt(0) ? "-" : ""}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
 }
 
-/** Difference of two plain decimal values without binary floating point. */
-export function subtractDecimalStrings(left: string | null | undefined, right: string | null | undefined): string | null {
+/** Difference of two decimal values without binary floating point. */
+export function subtractDecimalStrings(left: string | number | null | undefined, right: string | number | null | undefined): string | null {
   if (left == null || right == null) return null;
-  const normalized = right.trim().replace(/^([+-]?)/, (sign) => sign === "-" ? "+" : "-");
+  const normalized = String(right).trim().replace(/^([+-]?)/, (sign) => sign === "-" ? "+" : "-");
   return sumDecimalStrings([left, normalized]);
 }
 

@@ -126,7 +126,6 @@
       "@repo/ui/re-tab": ["packages/ui/src/components/ReTab/index.ts"],
       "@repo/ui/re-table": ["packages/ui/src/components/ReTable/index.ts"],
       "@repo/ui/re-tabs": ["packages/ui/src/components/ReTabs/index.ts"],
-      "@repo/ui/re-tags": ["packages/ui/src/components/ReTags/index.ts"],
       "@repo/ui/re-tag": ["packages/ui/src/components/ReTag/index.ts"],
       "@repo/ui/re-tag-filter": ["packages/ui/src/components/ReTagFilter/index.ts"],
       "@repo/ui/re-text": ["packages/ui/src/components/ReText/index.ts"],

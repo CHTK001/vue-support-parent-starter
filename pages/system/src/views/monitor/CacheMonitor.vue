@@ -1109,7 +1109,7 @@ html.dark .cache-monitor {
   .capsule-row__icon,
   .capsule-row__del,
   .code-copy,
-  .code-mode__btn,
+  .code-mode :deep(.re-button-group__option),
   .del-circle-btn,
   .head-icon-btn {
     transition: none;

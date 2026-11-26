@@ -85,6 +85,35 @@ type TrendTab = "cpu" | "heap" | "sysmem" | "load" | "restful";
 const trendTab = ref<TrendTab>("heap");
 const showAllNet = ref(false);
 const netLayout = ref<"split" | "merged">("split");
+const trendTabOptions: ReButtonGroupOption[] = [
+  { value: "restful", label: "RESTful" },
+  { value: "heap", label: "堆内存" },
+  { value: "cpu", label: "CPU" },
+  { value: "sysmem", label: "系统内存" },
+  { value: "load", label: "负载" },
+];
+const networkScopeOptions = computed<ReButtonGroupOption[]>(() => [
+  { value: "primary", label: "仅主网卡" },
+  { value: "all", label: `全部 (${(info.value.networkInterfaces ?? []).length})` },
+]);
+const networkLayoutOptions: ReButtonGroupOption[] = [
+  { value: "split", label: "分行" },
+  { value: "merged", label: "合并" },
+];
+
+function setTrendTab(mode: string): void {
+  if (mode === "cpu" || mode === "heap" || mode === "sysmem" || mode === "load" || mode === "restful") {
+    trendTab.value = mode;
+  }
+}
+
+function setNetworkScope(scope: string): void {
+  if (scope === "primary" || scope === "all") showAllNet.value = scope === "all";
+}
+
+function setNetworkLayout(layout: string): void {
+  if (layout === "split" || layout === "merged") netLayout.value = layout;
+}
 
 /* ============ 无障碍 ============ */
 const prefersReducedMotion = ref(false);
@@ -931,7 +960,7 @@ function coreRowOpt(index: number): Opt {
           <div class="srv-card__head">
             <h3 class="srv-card__title">RESTful 趋势</h3>
             <ReButtonGroup
-              class="srv-restful-mode"
+              class="srv-mode-group srv-mode-group--pill"
               density="compact"
               aria-label="RESTful 趋势指标"
               :options="restfulModeOptions"
@@ -1143,13 +1172,14 @@ function coreRowOpt(index: number): Opt {
             <h3 class="srv-card__title">
               {{ trendTab === 'heap' ? 'JVM 堆内存趋势' : trendTab === 'cpu' ? 'CPU 使用率趋势' : trendTab === 'sysmem' ? '系统内存趋势' : trendTab === 'restful' ? 'RESTful 请求趋势' : '系统负载趋势' }}
             </h3>
-            <div class="srv-seg">
-              <button class="srv-seg__btn" :class="{ 'is-active': trendTab === 'restful' }" @click="trendTab = 'restful'">RESTful</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': trendTab === 'heap' }" @click="trendTab = 'heap'">堆内存</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': trendTab === 'cpu' }" @click="trendTab = 'cpu'">CPU</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': trendTab === 'sysmem' }" @click="trendTab = 'sysmem'">系统内存</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': trendTab === 'load' }" @click="trendTab = 'load'">负载</button>
-            </div>
+            <ReButtonGroup
+              class="srv-mode-group"
+              density="compact"
+              aria-label="资源趋势类型"
+              :options="trendTabOptions"
+              :model-value="trendTab"
+              @update:model-value="setTrendTab"
+            />
           </div>
           <ReEChart :option="(mainChartOpt as never)" height="calc(100% - 36px)" class="srv-card__chart" />
           <div class="srv-trend-card__foot">
@@ -1298,14 +1328,22 @@ function coreRowOpt(index: number): Opt {
 
         <div v-show="detailTab === 'network'" class="srv-detail__panel">
           <div class="srv-net-toolbar">
-            <div class="srv-seg">
-              <button class="srv-seg__btn" :class="{ 'is-active': !showAllNet }" @click="showAllNet = false">仅主网卡</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': showAllNet }" @click="showAllNet = true">全部 ({{ (info.networkInterfaces ?? []).length }})</button>
-            </div>
-            <div class="srv-seg">
-              <button class="srv-seg__btn" :class="{ 'is-active': netLayout === 'split' }" @click="netLayout = 'split'">分行</button>
-              <button class="srv-seg__btn" :class="{ 'is-active': netLayout === 'merged' }" @click="netLayout = 'merged'">合并</button>
-            </div>
+            <ReButtonGroup
+              class="srv-mode-group"
+              density="compact"
+              aria-label="显示网卡范围"
+              :options="networkScopeOptions"
+              :model-value="showAllNet ? 'all' : 'primary'"
+              @update:model-value="setNetworkScope"
+            />
+            <ReButtonGroup
+              class="srv-mode-group"
+              density="compact"
+              aria-label="网卡图表布局"
+              :options="networkLayoutOptions"
+              :model-value="netLayout"
+              @update:model-value="setNetworkLayout"
+            />
           </div>
           <template v-if="displayNetIfcs.length > 0">
             <div v-if="netLayout === 'merged'" class="srv-net-merged">
@@ -2425,48 +2463,29 @@ function coreRowOpt(index: number): Opt {
 }
 
 /* ===== 分段切换 ===== */
-.srv-seg {
-  display: inline-flex;
+.srv-mode-group.re-button-group {
   background: var(--el-fill-color);
   border-radius: 8px;
   padding: 3px;
   gap: 2px;
 }
-.srv-seg--pill { border-radius: 999px; padding: 3px; }
-.srv-seg__btn {
-  border: none;
+.srv-mode-group--pill.re-button-group { border-radius: 999px; }
+.srv-mode-group :deep(.re-button-group__option) {
+  min-height: auto;
   padding: 4px 12px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
-  cursor: pointer;
-  background: transparent;
-  color: var(--el-text-color-secondary);
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.srv-seg--pill .srv-seg__btn { border-radius: 999px; }
-.srv-seg__btn.is-active {
-  background: var(--el-color-primary);
-  color: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-.srv-restful-mode.re-button-group {
-  border-radius: 999px;
-  padding: 3px;
-  background: var(--el-fill-color);
-}
-.srv-restful-mode :deep(.re-button-group__option) {
-  min-height: auto;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
   color: var(--el-text-color-secondary);
   box-shadow: none;
-  transition: all 0.15s ease;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
-.srv-restful-mode :deep(.re-button-group__option.is-active) {
+.srv-mode-group--pill :deep(.re-button-group__option) { border-radius: 999px; }
+.srv-mode-group :deep(.re-button-group__option.is-active) {
   border-color: transparent;
   background: var(--el-color-primary);
   color: #fff;

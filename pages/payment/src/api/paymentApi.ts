@@ -16,7 +16,7 @@
  * 订单 /order/list 与商户 /merchant/list 用 page/size；
  * 流水、退款、钱包、对账等用 pageNum/pageSize。</p>
  *
- * <p>金额字段一律按字符串处理（BigDecimal 序列化，避免浮点精度丢失）。</p>
+ * <p>金额响应兼容 JSON 数字与字符串（BigDecimal 序列化形态依宿主配置），请求金额仍按字符串提交以避免前端浮点运算。</p>
  */
 import { http, unwrapResult } from "@repo/utils";
 
@@ -133,6 +133,9 @@ export function enumLabel(
 
 // ==================== VO 类型（§22.2 / §22.3） ====================
 
+/** 后端金额字段可能以 JSON 数字或十进制字符串返回。 */
+export type MoneyValue = string | number | null;
+
 /** 支付订单 */
 export interface OrderVO {
   id: number;
@@ -145,10 +148,10 @@ export interface OrderVO {
   userId: number | null;
   channelType: string | null;
   channelSubType: string | null;
-  orderAmount: string | null;
-  paidAmount: string | null;
-  refundAmount: string | null;
-  discountAmount: string | null;
+  orderAmount: MoneyValue;
+  paidAmount: MoneyValue;
+  refundAmount: MoneyValue;
+  discountAmount: MoneyValue;
   currency: string | null;
   status: string;
   statusDesc: string | null;
@@ -192,7 +195,7 @@ export interface RefundOrderVO {
   sourceOrderStatus: string | null;
   sourceOrderStatusDesc: string | null;
   thirdPartyRefundNo: string | null;
-  refundAmount: string | null;
+  refundAmount: MoneyValue;
   status: string;
   statusDesc: string | null;
   reason: string | null;
@@ -214,7 +217,7 @@ export interface TransactionRecord {
   merchantId: number;
   channelId: number | null;
   transactionType: string | null;
-  amount: string | null;
+  amount: MoneyValue;
   channelType: string | null;
   thirdPartyTransactionNo: string | null;
   status: number | null;
@@ -229,8 +232,8 @@ export interface WalletAccountVO {
   id: number;
   merchantId: number;
   userId: number;
-  availableBalance: string | null;
-  frozenBalance: string | null;
+  availableBalance: MoneyValue;
+  frozenBalance: MoneyValue;
   status: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -244,9 +247,9 @@ export interface WalletAccountLog {
   bizType: string | null;
   bizNo: string | null;
   changeType: string | null;
-  changeAmount: string | null;
-  balanceBefore: string | null;
-  balanceAfter: string | null;
+  changeAmount: MoneyValue;
+  balanceBefore: MoneyValue;
+  balanceAfter: MoneyValue;
   operator: string | null;
   remark: string | null;
   createdAt: string | null;
@@ -260,7 +263,7 @@ export interface WalletOrderVO {
   merchantId: number;
   userId: number | null;
   relatedUserId: number | null;
-  amount: string | null;
+  amount: MoneyValue;
   status: string | null;
   thirdPartyOrderNo: string | null;
   bankAccount: string | null;
@@ -281,7 +284,7 @@ export interface WalletWithdrawApproval {
   id: number;
   merchantId: number;
   userId: number;
-  amount: string | null;
+  amount: MoneyValue;
   bankAccount: string | null;
   bankName: string | null;
   accountName: string | null;
@@ -376,13 +379,13 @@ export interface MerchantPaymentConfigVO {
 /** 商户钱包限额 */
 export interface MerchantWalletLimitVO {
   merchantId: number;
-  singleRechargeLimit: string | null;
-  dailyRechargeLimit: string | null;
-  singleWithdrawLimit: string | null;
-  dailyWithdrawLimit: string | null;
-  singleTransferLimit: string | null;
-  dailyTransferLimit: string | null;
-  balanceLimit: string | null;
+  singleRechargeLimit: MoneyValue;
+  dailyRechargeLimit: MoneyValue;
+  singleWithdrawLimit: MoneyValue;
+  dailyWithdrawLimit: MoneyValue;
+  singleTransferLimit: MoneyValue;
+  dailyTransferLimit: MoneyValue;
+  balanceLimit: MoneyValue;
 }
 
 /** 支付全局配置 */
@@ -408,9 +411,9 @@ export interface ReconciliationStatementVO {
   channelType: string | null;
   billDate: string | null;
   channelCount: number | null;
-  channelAmount: string | null;
+  channelAmount: MoneyValue;
   localCount: number | null;
-  localAmount: string | null;
+  localAmount: MoneyValue;
   diffCount: number | null;
   status: string;
   statusDesc: string | null;
@@ -431,9 +434,9 @@ export interface ReconciliationDiffVO {
   diffTypeDesc: string | null;
   orderNo: string | null;
   thirdPartyNo: string | null;
-  channelAmount: string | null;
-  localAmount: string | null;
-  diffAmount: string | null;
+  channelAmount: MoneyValue;
+  localAmount: MoneyValue;
+  diffAmount: MoneyValue;
   remark: string | null;
   createdAt: string | null;
 }
@@ -990,8 +993,8 @@ export interface CouponTemplateVO {
   name: string;
   type: string;
   typeDesc: string | null;
-  amount: string | null;
-  minOrderAmount: string | null;
+  amount: MoneyValue;
+  minOrderAmount: MoneyValue;
   totalCount: number | null;
   issuedCount: number | null;
   perUserLimit: number | null;
@@ -1014,8 +1017,8 @@ export interface CouponVO {
   name: string | null;
   type: string | null;
   typeDesc: string | null;
-  amount: string | null;
-  minOrderAmount: string | null;
+  amount: MoneyValue;
+  minOrderAmount: MoneyValue;
   status: string;
   statusDesc: string | null;
   orderId: number | null;
@@ -1150,8 +1153,8 @@ export interface ProfitSharingOrderVO {
   orderId: number | null;
   orderNo: string | null;
   thirdPartyOrderNo: string | null;
-  totalAmount: string | null;
-  sharingAmount: string | null;
+  totalAmount: MoneyValue;
+  sharingAmount: MoneyValue;
   receivers: string | null;
   status: string;
   statusDesc: string | null;
@@ -1186,7 +1189,7 @@ export interface ProfitSharingReturnVO {
   sharingOrderId: number | null;
   sharingOrderNo: string | null;
   orderNo: string | null;
-  amount: string | null;
+  amount: MoneyValue;
   receiverAccount: string | null;
   reason: string | null;
   status: string;
@@ -1313,7 +1316,7 @@ export interface WechatPayScoreOrderVO {
   serviceId: string | null;
   openId: string | null;
   state: string | null;
-  totalAmount: string | null;
+  totalAmount: MoneyValue;
   notifyUrl: string | null;
   serviceIntroduction: string | null;
   startTime: string | null;
@@ -1603,8 +1606,8 @@ export interface PaymentDashboardSummaryVO {
   successNotifyCount: number | null;
   failedNotifyCount: number | null;
   averageProcessDurationMs: number | null;
-  totalConsumeAmount: string | null;
-  totalRefundAmount: string | null;
+  totalConsumeAmount: MoneyValue;
+  totalRefundAmount: MoneyValue;
 }
 
 /** 回调审计条目 */
