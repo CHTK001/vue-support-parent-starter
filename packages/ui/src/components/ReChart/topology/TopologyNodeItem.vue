@@ -3,6 +3,7 @@ import { useId } from 'vue'
 import type { TopologyNode } from '../types'
 
 defineOptions({ name: 'TopologyNodeItem' })
+defineSlots<Record<string, (scope: Record<string, unknown>) => unknown>>()
 defineProps<{
   node: TopologyNode
   parent?: TopologyNode

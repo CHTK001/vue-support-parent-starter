@@ -109,7 +109,7 @@ withDefaults(
 .re-date-picker.el-range-editor--large { --re-date-height: var(--rm-height-lg); }
 .re-date-picker.el-input { height: var(--re-date-height); }
 .re-date-picker .el-input__wrapper,
-.re-date-picker.el-range-editor {
+.re-date-picker.el-range-editor.el-input__wrapper {
   box-sizing: border-box;
   height: var(--re-date-height) !important;
   min-height: var(--re-date-height) !important;

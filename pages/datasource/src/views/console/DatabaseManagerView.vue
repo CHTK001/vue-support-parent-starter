@@ -2589,9 +2589,6 @@ const { embedded } = props;
 /** 全屏模式（/db-manager/full 等 standalone 路由）：无应用外壳，高度应吃满视口 */
 const isFullscreen = computed(() => route.meta?.standalone === true);
 
-/** 默认主数据源：后端把 datasourceId=0/null 解析为主数据源，这里把它显式作为下拉首项 */
-const DEFAULT_DATASOURCE: DataSourceInfo = { id: 0, name: "默认主数据源", type: "master" };
-
 // 数据源
 const datasources = ref<DataSourceInfo[]>([DEFAULT_DATASOURCE]);
 const currentDatasourceId = ref<number>(DEFAULT_DATASOURCE.id ?? 0);

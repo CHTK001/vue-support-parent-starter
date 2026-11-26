@@ -100,6 +100,32 @@
 .as--assets .tab-loader .op-page :is(.op-pane, .op-facets, .op-detail, .op-kcol) { background: var(--bg-container); border-color: var(--border-default); border-radius: var(--radius-md); }
 .as--assets .tab-loader .op-page :is(.op-pane__head, .op-kcol__head) { min-height: var(--control-height-md); background: var(--bg-elevated); border-color: var(--border-subtle); font-size: var(--font-size-caption); }
 
+/* 深色双栏同层同底：资产壳沿用 koi 中性色，避免 EP 深灰与业务蓝灰拼接。 */
+html.dark .as--assets :is(.as-rail, .as-work, .asset-overview, .as-work__bottom, .hmb) {
+  background: var(--bg-container);
+}
+html.dark .as--assets :is(.as-rail, .as-work, .rail-head, .rail-foot, .as-work__bottom) {
+  border-color: var(--border-default);
+}
+html.dark .as--assets :is(.rail-head, .as-work > .re-tabs > .re-tabs__bar) {
+  background: var(--bg-elevated);
+}
+html.dark .as--assets .host-records :is(.pk-rail, .pk-detail),
+html.dark .as--assets :is(.cfg-sidebar, .cfg-main, .tu-pane, .tu-inspector) {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+}
+html.dark .as--assets .host-records :is(.pk-rail__head, .pk-detail__head),
+html.dark .as--assets :is(.cfg-sidebar__label, .cfg-group-head, .tu-list-caption, .tu-inspector__head) {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+html.dark .as--assets .host-records :is(.pk-rail__foot, .pk-detail__foot),
+html.dark .as--assets :is(.cfg-sidebar__note, .cfg-main__foot, .tu-list-foot, .tu-inspector__foot) {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+}
+
 @media (max-width: 1000px) {
   .as--assets .tab-loader .profile .pfs-bar { flex-wrap: wrap; }
   .as--assets .tab-loader .profile .pfs-tools { flex-wrap: wrap; }

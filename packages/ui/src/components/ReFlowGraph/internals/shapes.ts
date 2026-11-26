@@ -31,10 +31,10 @@ export const FLOW_EDGE_SHAPE = "flow-edge";
  * 官方这个尺寸是给「图标 + 104px 标签 + 状态位」排的；本组件去掉了状态位、给类型标签
  * 让出空间，180 仍能容下约 14 个汉字。
  */
-export const NODE_WIDTH = 180;
+export const NODE_WIDTH = 216;
 
 /** 卡片高度，取自官方 DAG 的 36 */
-export const NODE_HEIGHT = 36;
+export const NODE_HEIGHT = 64;
 
 /**
  * 「整理布局」重排时相邻节点之间的净间距（不含卡片自身尺寸）。
@@ -46,14 +46,14 @@ export const TIDY_GAP_X = 60;
 export const TIDY_GAP_Y = 70;
 
 /** 缺省主色，节点类型未给 color 时兜底 */
-export const DEFAULT_NODE_COLOR = "#4f7cff";
+export const DEFAULT_NODE_COLOR = "var(--brand-500)";
 
 /** 连线语义色 */
 export const FLOW_EDGE_COLORS: Record<FlowEdgeKind, string> = {
-  normal: "#00b96b",
-  exception: "#e5484d",
-  condition: "#4f7cff",
-  else: "#a8b3c0",
+  normal: "var(--status-success)",
+  exception: "var(--status-error)",
+  condition: "var(--brand-500)",
+  else: "var(--text-tertiary)",
 };
 
 /**
@@ -68,9 +68,9 @@ export function flowPortGroups() {
   const circle = {
     r: 4,
     magnet: true,
-    stroke: "#4f7cff",
+    stroke: "var(--brand-500)",
     strokeWidth: 1.5,
-    fill: "#ffffff",
+    fill: "var(--bg-container)",
   };
   return {
     top: { position: "top", attrs: { circle } },
@@ -168,9 +168,9 @@ function flowDiamondPortGroups() {
   const circle = {
     r: 4,
     magnet: true,
-    stroke: "#4f7cff",
+    stroke: "var(--brand-500)",
     strokeWidth: 1.5,
-    fill: "#ffffff",
+    fill: "var(--bg-container)",
   };
   return {
     top: { position: "top", attrs: { circle } },
@@ -203,7 +203,7 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
   return {
     body: {
       d: diamondPath(DIAMOND_SIZE),
-      fill: "#ffffff",
+      fill: "var(--bg-container)",
       stroke: color || DEFAULT_NODE_COLOR,
       strokeWidth: 1.5,
       strokeLinejoin: "round",
@@ -215,7 +215,7 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       textAnchor: "middle",
       textVerticalAnchor: "middle",
       fontSize: 13,
-      fill: "#4e5969",
+      fill: "var(--text-primary)",
     },
     typeLabel: {
       x: half,
@@ -224,7 +224,7 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       textAnchor: "middle",
       textVerticalAnchor: "middle",
       fontSize: 11,
-      fill: "#a4abb5",
+      fill: "var(--text-tertiary)",
     },
   };
 }
@@ -341,7 +341,7 @@ export function ensureFlowRegistered(nodeComponent?: Component | null): string {
           strokeLinecap: "round",
           targetMarker: { name: "block", width: 9, height: 7 },
         },
-        label: { fontSize: 11, fill: "#86909c" },
+        label: { fontSize: 11, fill: "var(--text-secondary)" },
       },
       // 刻意不跟官方一样用自定义贝塞尔连接器（官方 algo-connector）：本组件是
       // 业务流程编排，正交折线才是这类工具的通行观感（对齐 spider-flow / 宜搭 / 云效），

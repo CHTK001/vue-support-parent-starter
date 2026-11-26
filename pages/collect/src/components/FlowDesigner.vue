@@ -14,6 +14,7 @@ import { fetchPreview } from "../api/collectApi";
 import type { PreviewPayload } from "./nodes/paramContext";
 import type { Component } from "vue";
 import { msgError } from "@repo/core";
+import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReInput from "@repo/ui/re-input";
@@ -532,6 +533,7 @@ function toGraphData(dsl: CollectDsl): FlowGraphData {
       data: {
         params: (node.params ?? []).map(item => ({ ...item })),
         fields: (node.fields ?? []).map(item => ({ ...item })),
+        presentation: presentationOf(node.shape, node.params ?? [], node.fields ?? []),
       },
     })),
     edges: (dsl.edges ?? []).map(edge => {
@@ -617,8 +619,22 @@ function pushNode(): void {
   if (!form) return;
   engine.value?.updateNode(form.id, {
     label: form.name,
-    data: { params: cloneParams(form.params), fields: cloneFields(form.fields) },
+    data: { params: cloneParams(form.params), fields: cloneFields(form.fields), presentation: presentationOf(form.shape, form.params, form.fields) },
   });
+}
+
+/** 只展示结构摘要，不把 URL、SQL、凭据等参数暴露在节点卡片。 */
+function presentationOf(shape: string, params: CollectParam[], fields: CollectExtractField[]) {
+  const value = (key: string) => params.find(param => param.name === key)?.value?.trim() ?? "";
+  const meta = metaMap.value[shape];
+  const summary = shape === "extract" ? `${fields.filter(field => field.name).length} 个抽取字段`
+    : shape === "database" ? `${value("table") || "待选择目标表"} · ${value("mode") || "append"}`
+    : shape === "process" ? (props.flowOptions?.find(option => String(option.value) === value("flowId"))?.label || "待选择子流程")
+    : shape === "datalake" ? (value("pipelineId") || "待选择数据管线")
+    : shape === "condition" ? "条件为真 / 条件为假"
+    : meta?.label || shape;
+  const badges = value("loopCount") ? [value("loopParallel") === "1" ? "并行" : "循环"] : [];
+  return { summary, badges };
 }
 
 function renameNode(value: unknown): void {
@@ -1157,7 +1173,7 @@ function seedCanvasNodes(data: FlowGraphData): void {
     if ((node.data as NodeCanvas | undefined)?.params) return;
     const seed = seedOf(node.type);
     eng.updateNode(node.id, {
-      data: { params: cloneParams(seed.params), fields: cloneFields(seed.fields) },
+      data: { params: cloneParams(seed.params), fields: cloneFields(seed.fields), presentation: presentationOf(node.type, seed.params, seed.fields) },
     });
   });
 }
@@ -1518,6 +1534,46 @@ function autoOptimize(): void {
   graphRef.value?.fit?.();
 }
 
+/** 从选中节点添加后续步骤；直接调用图引擎，新增与连线合并为一次可撤销操作。 */
+function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "normal"): void {
+  const eng = engine.value;
+  const source = nodeForm.value;
+  if (!eng || !source || !metaMap.value[shape] || source.shape === "end") return;
+  const sourceNode = eng.getData().nodes.find(node => node.id === source.id);
+  if (!sourceNode) return;
+  const graph = eng.graph;
+  graph.batchUpdate("append-step", () => {
+    const added = eng.addNode(shape, sourceNode.x + 108, sourceNode.y + 190);
+    if (!added) return;
+    const seed = seedOf(shape);
+    eng.updateNode(added.id, { data: { ...seed, presentation: presentationOf(shape, seed.params, seed.fields) } });
+    const data = { condition: "", exceptionFlow: mode === "exception" ? "1" : "2" };
+    graph.addEdge({
+      shape: "flow-edge", source: { cell: source.id, port: "bottom" }, target: { cell: added.id, port: "top" },
+      data: { flowKind: mode === "exception" ? "exception" : "normal", flowTransfer: true, flowData: data },
+    });
+    eng.updateEdge(graph.getEdges().at(-1)!.id, { kind: mode === "exception" ? "exception" : "normal", label: mode === "exception" ? "异常时" : "", data });
+    if (mode === "branch") {
+      // 判断后的两路用独立终点占位，用户可继续在任一路追加，不自动制造等待汇合。
+      for (const [index, condition] of ["${data}", "${!data}"].entries()) {
+        const terminal = eng.addNode("end", sourceNode.x + (index ? 280 : -60), sourceNode.y + 390);
+        if (!terminal) continue;
+        eng.updateNode(terminal.id, { label: index ? "条件为假" : "条件为真" });
+        const edge = graph.addEdge({ shape: "flow-edge", source: { cell: added.id, port: index ? "bottom" : "right" }, target: { cell: terminal.id, port: "top" } });
+        eng.updateEdge(edge.id, { kind: "condition", label: index ? "假" : "真", transfer: true, data: { condition, exceptionFlow: "2" } });
+      }
+    }
+  });
+  readNodeForm(eng.getData().nodes.find(node => node.id === source.id)!);
+  autoOptimize();
+}
+
+const appendOptions = computed(() => props.metas.filter(meta => !meta.hidden && !DEPRECATED_SHAPES.has(meta.shape) && meta.shape !== "start"));
+const incomingCount = computed(() => {
+  graphVersion.value;
+  return nodeForm.value ? (engine.value?.getData().edges.filter(edge => edge.to === nodeForm.value!.id).length ?? 0) : 0;
+});
+
 /** 回放追踪：把某个节点居中显示（engine.focusNode 透传） */
 function focusNode(id: string | null | undefined): void {
   if (!id) return;
@@ -1537,6 +1593,8 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
       :editable="!readonly"
       :readonly="readonly"
       :active-edge-ids="activeEdgeIds"
+      :show-minimap="!compact"
+      trace-on-select
       start-type="start"
       end-type="end"
       @ready="onReady"
@@ -1544,10 +1602,6 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
       @select="onSelect"
       @edge-connected="onEdgeConnected"
     >
-      <template #toolbar>
-        <ReButton icon="Camera" @click="exportPng">导出图片</ReButton>
-      </template>
-
       <template #properties>
         <!--
           执行前校验警报：后端执行器未启用的节点类型在此列出。
@@ -1565,6 +1619,12 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 
         <!-- 节点参数：属性面板唯一常驻内容，选中节点即显示 -->
         <template v-if="nodeForm && selectedMeta">
+          <div v-if="nodeForm.shape !== 'end'" class="step-actions">
+            <ElDropdown trigger="click" @command="(shape: string) => appendStep(shape)"><ReButton icon="Plus">添加下一步</ReButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="meta in appendOptions" :key="meta.shape" :command="meta.shape">{{ meta.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+            <ReButton v-if="metaMap.condition && metaMap.end" @click="appendStep('condition', 'branch')">条件分支</ReButton>
+            <ReButton v-if="metaMap.end" @click="appendStep('end', 'exception')">异常路径</ReButton>
+          </div>
+          <p v-if="incomingCount > 1" class="field-tip">此节点有 {{ incomingCount }} 条入线，每次到达分别执行；如需处理一批数据，请在上游组织集合，再配置循环或子流程。</p>
           <!--
             统一页签外壳：所有 shape 都走这一套（基础信息 / 输入参数 / 输出参数 / 循环 / 高级配置）。
             之前这里是「页签外壳」与「扁平单页表单」两条分支（SIMPLE_TABBED_SHAPES 之外的 shape 走扁平），
@@ -1724,7 +1784,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
             <span class="overview-title">本流程概览</span>
             <span v-if="isSaved" class="overview-saved">
               <i class="overview-check" />
-              已自动保存
+              已有保存版本
             </span>
             <span v-else class="overview-saved is-draft">未保存</span>
           </div>

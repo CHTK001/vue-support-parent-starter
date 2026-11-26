@@ -380,12 +380,8 @@ const activeMap = ref<Record<string, string>>({});
 
 const iconMap = ref<Record<string, string>>({});
 
-function iconOf(row: unknown): string {
-  return iconMap.value[asRow(row).name] || "";
-}
-
-function initialOf(row: unknown): string {
-  const n = asRow(row).name;
+function initialOf(row: AggregatedSoftwareRow): string {
+  const n = row.name;
   return n ? n.charAt(0).toUpperCase() : "?";
 }
 
@@ -465,10 +461,6 @@ const detailColumns = computed<ReTableColumn[]>(() => [
   },
   { prop: "sha256", label: "SHA-256", minWidth: 190, showOverflowTooltip: true },
 ]);
-
-function asRow(row: unknown): AggregatedSoftwareRow {
-  return row as AggregatedSoftwareRow;
-}
 
 function asRecord(row: unknown): SoftwareRecord {
   return row as SoftwareRecord;

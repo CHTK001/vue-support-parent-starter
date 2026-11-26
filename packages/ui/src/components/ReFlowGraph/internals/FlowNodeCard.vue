@@ -43,19 +43,23 @@ interface CardState {
   stateText: string;
   /** 正在循环/当前执行：蓝色虚线动画边框 */
   looping: boolean;
+  summary: string;
+  badges: string[];
 }
 
 const state = ref<CardState>({
   type: "",
   label: "",
   typeLabel: "",
-  color: "#4f7cff",
+  color: "var(--brand-500)",
   icon: "",
   image: "",
   strokeColor: "",
   strokeWidth: 1.5,
   stateText: "",
   looping: false,
+  summary: "",
+  badges: [],
 });
 
 /** 从节点 data 读出卡片状态 */
@@ -71,18 +75,21 @@ function read(): CardState {
     flowStrokeWidth?: number;
     flowStateText?: string;
     flowLooping?: boolean;
+    flowData?: { presentation?: { summary?: string; badges?: string[] } };
   };
   return {
     type: data.flowType ?? "default",
     label: data.flowLabel ?? "",
     typeLabel: data.flowTypeLabel ?? "",
-    color: data.flowColor || "#4f7cff",
+    color: data.flowColor || "var(--brand-500)",
     icon: data.flowIcon || "",
     image: data.flowImage || "",
     strokeColor: data.flowStrokeColor ?? "",
     strokeWidth: data.flowStrokeWidth ?? 1.5,
     stateText: data.flowStateText ?? "",
     looping: Boolean(data.flowLooping),
+    summary: data.flowData?.presentation?.summary ?? "",
+    badges: data.flowData?.presentation?.badges ?? [],
   };
 }
 
@@ -91,7 +98,7 @@ const cardStyle = computed(() => {
   const style: Record<string, string> = {};
   if (state.value.strokeColor) {
     style.border = `${state.value.strokeWidth}px solid ${state.value.strokeColor}`;
-    style.boxShadow = `0 0 0 1px ${state.value.strokeColor} inset, 0 2px 5px 1px rgba(0, 0, 0, 0.06)`;
+    style.boxShadow = `0 0 0 1px ${state.value.strokeColor} inset, var(--shadow-sm)`;
   } else {
     style.borderLeftColor = state.value.color;
   }
@@ -167,7 +174,7 @@ watch(() => props.node, sync);
         width="16"
         height="16"
         fill="none"
-        stroke="#fff"
+        stroke="currentColor"
         stroke-width="1.8"
         stroke-linecap="round"
         stroke-linejoin="round"
@@ -176,8 +183,11 @@ watch(() => props.node, sync);
         <path :d="state.icon" />
       </svg>
     </span>
-    <span class="flow-node-label" :title="state.label">{{ state.label }}</span>
-    <span v-if="kindOf()" class="flow-node-kind" :title="state.type">{{ kindOf() }}</span>
+    <div class="flow-node-content">
+      <span class="flow-node-label" :title="state.label">{{ state.label }}</span>
+      <span class="flow-node-summary" :title="state.summary">{{ state.summary || kindOf() || state.typeLabel }}</span>
+    </div>
+    <span v-if="state.badges.length" class="flow-node-badges"><small v-for="badge in state.badges" :key="badge">{{ badge }}</small></span>
     <span v-if="state.stateText" class="flow-node-state">{{ state.stateText }}</span>
   </div>
 </template>
@@ -195,14 +205,15 @@ watch(() => props.node, sync);
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 0 8px 0 0;
+  padding: var(--space-2);
+  gap: var(--space-2);
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #c2c8d5;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
   /* 左侧 4px 主色竖条：官方用来表达状态，这里用来表达节点类型 */
-  border-left: 4px solid #4f7cff;
-  border-radius: 4px;
-  box-shadow: 0 2px 5px 1px rgba(0, 0, 0, 0.06);
+  border-left: 3px solid var(--brand-500);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   font-family: var(--flow-font, inherit);
   cursor: grab;
   user-select: none;
@@ -215,22 +226,21 @@ watch(() => props.node, sync);
   border-color: transparent;
   border-style: dashed;
   animation: flow-node-looping 1.2s linear infinite;
-  box-shadow: 0 0 0 2px var(--el-color-primary, #4f7cff) inset;
+  box-shadow: 0 0 0 2px var(--brand-500) inset;
 }
 @keyframes flow-node-looping {
-  0% { outline-color: var(--el-color-primary, #4f7cff); }
-  50% { outline-color: rgba(79, 124, 255, 0.25); }
-  100% { outline-color: var(--el-color-primary, #4f7cff); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: .65; }
 }
 .flow-node-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0 8px 0 4px;
+  width: 28px;
+  height: 28px;
+  color: var(--text-inverse);
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 /* 图片铺满图标块并保持比例：非方图直接 width/height 100% 会被拉变形 */
 .flow-node-img {
@@ -240,11 +250,12 @@ watch(() => props.node, sync);
   object-fit: contain;
 }
 .flow-node-label {
-  flex: 1;
+  display: block;
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
-  color: #4e5969;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -262,7 +273,7 @@ watch(() => props.node, sync);
   font-family: var(--rm-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
   font-size: 10px;
   line-height: 1.2;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -276,8 +287,13 @@ watch(() => props.node, sync);
   margin-left: 6px;
   overflow: hidden;
   font-size: 11px;
-  color: #a4abb5;
+  color: var(--text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.flow-node-content { flex: 1; min-width: 0; display: grid; gap: var(--space-1); }
+.flow-node-summary { color: var(--text-tertiary); font-size: var(--font-size-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-node-badges { display: grid; gap: var(--space-1); max-width: 48px; }
+.flow-node-badges small { color: var(--text-secondary); background: var(--bg-fill); border-radius: var(--radius-sm); padding: 2px 4px; font-size: 10px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .flow-node-card--looping { animation: none; } }
 </style>
