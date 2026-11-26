@@ -46,6 +46,7 @@ import type {
   MagpieQuota,
 } from '../channelApi'
 import ReButton from '@repo/ui/re-button'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import ReTabs from '@repo/ui/re-tabs'
 import ChannelAccountDialog from './ChannelAccountDialog.vue'
 import MagpieAccountBindDialog from './MagpieAccountBindDialog.vue'
@@ -3097,6 +3098,14 @@ const HEALTH_WINDOWS = [
   { hours: 6, label: '6小时' },
   { hours: 24, label: '24小时' },
   { hours: 168, label: '7天' },
+]
+const HEALTH_WINDOW_OPTIONS = HEALTH_WINDOWS.map(({ hours, label }) => ({
+  value: String(hours),
+  label,
+}))
+const HEALTH_MODE_OPTIONS = [
+  { value: 'overview', label: '总览' },
+  { value: 'detail', label: '详情' },
 ]
 /** 健康页签可选的账号：只列真实连接——网关托管行没有可查的 connectionId */
 const healthConns = computed(() => displayConnections(detailSummary()).filter((conn) => !conn.hosted))
@@ -6556,12 +6565,14 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                 -->
                 <div class="chm-health__bar">
                   <div class="chm-health__bar-l">
-                    <div class="chm-health__wins" role="group" aria-label="健康视图">
-                      <button type="button" class="chm-health__win" :class="{ 'is-on': healthMode === 'overview' }"
-                              @click="healthMode = 'overview'">总览</button>
-                      <button type="button" class="chm-health__win" :class="{ 'is-on': healthMode === 'detail' }"
-                              @click="healthMode = 'detail'">详情</button>
-                    </div>
+                    <ReButtonGroup
+                      class="chm-health__wins"
+                      :model-value="healthMode"
+                      :options="HEALTH_MODE_OPTIONS"
+                      ariaLabel="健康视图"
+                      density="compact"
+                      @change="healthMode = $event as 'overview' | 'detail'"
+                    />
                     <el-select v-if="healthMode === 'detail'" v-model="healthConnId" size="small" class="chm-health__conn" aria-label="选择账号查看健康历史">
                       <el-option
                         v-for="conn in healthConns"
@@ -6570,16 +6581,14 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                         :value="conn.connectionId"
                       />
                     </el-select>
-                    <div class="chm-health__wins" role="group" aria-label="时间窗">
-                      <button
-                        v-for="w in HEALTH_WINDOWS"
-                        :key="w.hours"
-                        type="button"
-                        class="chm-health__win"
-                        :class="{ 'is-on': healthWindow === w.hours }"
-                        @click="healthWindow = w.hours"
-                      >{{ w.label }}</button>
-                    </div>
+                    <ReButtonGroup
+                      class="chm-health__wins"
+                      :model-value="String(healthWindow)"
+                      :options="HEALTH_WINDOW_OPTIONS"
+                      ariaLabel="时间窗"
+                      density="compact"
+                      @change="healthWindow = Number($event)"
+                    />
                   </div>
                   <div class="chm-health__bar-r">
                     <!--
@@ -8545,6 +8554,33 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
   border: 1px solid var(--el-border-color, #dcdfe6);
   border-radius: 6px;
   overflow: hidden;
+}
+.chm-health__wins.re-button-group {
+  gap: 0;
+  padding: 0;
+  background: transparent;
+}
+.chm-health__wins :deep(.re-button-group__option) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 12px;
+  color: var(--el-text-color-regular, #606266);
+  font-size: 12px;
+  line-height: 18px;
+  box-shadow: none;
+}
+.chm-health__wins :deep(.re-button-group__option + .re-button-group__option) {
+  border-left: 1px solid var(--el-border-color, #dcdfe6);
+}
+.chm-health__wins :deep(.re-button-group__option.is-active) {
+  background: var(--el-color-primary, #409eff);
+  color: #fff;
+  box-shadow: none;
+}
+.chm-health__wins :deep(.re-button-group__option:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .chm-health__win {
   border: 0;

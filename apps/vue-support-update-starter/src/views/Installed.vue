@@ -16,7 +16,7 @@
       </button>
     </div>
 
-    <!-- 工具栏：ReSearch（关键字 / 识别类型）+ 页面级操作放 title-extra；状态过滤由指标卡承接 -->
+    <!-- 工具栏：页面操作与搜索 / 重置并排；状态过滤由指标卡承接。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -24,7 +24,7 @@
       @search="onSearchChanged"
       @reset="onSearchReset"
     >
-      <template #title-extra>
+      <template #actions>
         <el-button :disabled="syncing" @click="loadInstalled">刷新枚举</el-button>
         <el-button :loading="syncing" @click="doSync">同步到清单</el-button>
         <el-button type="primary" :loading="checkSubmitting" @click="doInstalledCheck">检查更新</el-button>

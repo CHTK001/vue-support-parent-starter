@@ -88,30 +88,22 @@
               用分段控件而不是单个反复切换的图标钮：两种形态是一对等价的看法，
               用户要能一眼看到「现在在哪一档、另一档是什么」，而不是靠图标猜下一次点会变成什么。
             -->
-            <div class="wg-mode" role="group" aria-label="作品视图">
-              <button
-                type="button"
-                class="wg-mode-btn"
-                :class="{ 'is-active': viewMode === 'gallery' }"
-                :aria-pressed="viewMode === 'gallery'"
-                title="画廊：多列作品墙"
-                @click="setViewMode('gallery')"
-              >
-                <WgIcon :d="ICONS.grid" />
-                <span>画廊</span>
-              </button>
-              <button
-                type="button"
-                class="wg-mode-btn"
-                :class="{ 'is-active': viewMode === 'stage' }"
-                :aria-pressed="viewMode === 'stage'"
-                title="舞台：单张沉浸查看"
-                @click="setViewMode('stage')"
-              >
-                <WgIcon :d="ICONS.image" />
-                <span>舞台</span>
-              </button>
-            </div>
+            <ReButtonGroup
+              class="wg-mode"
+              :model-value="viewMode"
+              :options="viewModeOptions"
+              ariaLabel="作品视图"
+              density="compact"
+              notifyOnReselect
+              @change="setViewMode($event as ViewMode)"
+            >
+              <template #icon="{ option }">
+                <WgIcon
+                  :d="option.value === 'gallery' ? ICONS.grid : ICONS.image"
+                  class="re-button-group__icon"
+                />
+              </template>
+            </ReButtonGroup>
 
           <!--
             搜索 / 筛选 / 记录管理 / 排序：原来单独占一行（#tools），
@@ -2100,6 +2092,7 @@ const vViewer = viewerDirective({ name: 'viewer' })
 import GenerateComposer from './GenerateComposer.vue'
 import GenerateRefCropper from './GenerateRefCropper.vue'
 import RePageHead from '@/components/ui/RePageHead.vue'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import PickerPopover from '@/components/ui/PickerPopover.vue'
 import { getModelAvatarPath } from '../../utils/modelUtils'
 import { getProviderLogoPath } from '../models/providerIcons'
@@ -2606,6 +2599,10 @@ const readViewMode = (): ViewMode => {
 }
 
 const viewMode = ref<ViewMode>(readViewMode())
+const viewModeOptions = [
+  { value: 'gallery', label: '画廊', title: '画廊：多列作品墙' },
+  { value: 'stage', label: '舞台', title: '舞台：单张沉浸查看' },
+]
 /** 舞台里当前看的是哪条记录、第几张（从画廊点进来时写入） */
 const stageTaskId = ref('')
 const stageItemIndex = ref(0)
@@ -6522,11 +6519,12 @@ onUnmounted(() => {
   background: var(--color-surface);
 }
 
-.wg-mode-btn {
+.wg-mode :deep(.re-button-group__option) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 30px;
+  min-height: 30px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--r-pill);
@@ -6538,20 +6536,26 @@ onUnmounted(() => {
   transition: background 0.18s, color 0.18s;
 }
 
-.wg-mode-btn:hover {
+.wg-mode :deep(.re-button-group__option:hover:not(:disabled):not(.is-active)) {
   color: var(--color-text);
   background: var(--color-surface-hover);
 }
 
-.wg-mode-btn.is-active {
+.wg-mode :deep(.re-button-group__option.is-active) {
   background: var(--color-primary-50);
   color: var(--color-primary);
   font-weight: 600;
 }
 
-.wg-mode-btn .wg-svg {
+.wg-mode :deep(.re-button-group__icon) {
   width: 15px;
   height: 15px;
+}
+
+.wg-mode :deep(.re-button-group__option:focus-visible) {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 /* ---------- 下拉菜单（会话同款） ----------
@@ -7257,7 +7261,7 @@ onUnmounted(() => {
 .wg-media-btn:focus-visible,
 .wg-chip:focus-visible,
 .wg-rail-value:focus-visible,
-.wg-mode-btn:focus-visible,
+.wg-mode :deep(.re-button-group__option:focus-visible),
 .wg-menu-item:focus-visible,
 .wg-seg-item:focus-visible,
 .wg-ratio:focus-visible,
@@ -8807,7 +8811,7 @@ onUnmounted(() => {
   .wg-menu-icon,
   .wg-search,
   .wg-chip,
-  .wg-mode-btn,
+  .wg-mode :deep(.re-button-group__option),
   .wg-menu-item,
   .wg-seg-item,
   .wg-ratio,
@@ -9949,4 +9953,3 @@ onUnmounted(() => {
   }
 }
 </style>
-

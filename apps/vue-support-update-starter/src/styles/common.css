@@ -108,6 +108,10 @@ button.up-stat-btn:hover {
   margin: 0 0 8px;
 }
 
+.up-page .koi-search__topbar:not(:has(.koi-search__expand)) {
+  display: none;
+}
+
 .up-page .koi-search__topbar-left {
   display: none;
 }
@@ -130,7 +134,12 @@ button.up-stat-btn:hover {
 }
 
 .up-page .koi-search__fields {
+  flex-basis: 320px;
   gap: 8px 10px;
+}
+
+.up-page .koi-search__actions > * + * {
+  margin-left: 0;
 }
 
 /* Keep provider filters visible and wrapped instead of collapsing against changing scrollbar width. */
@@ -142,12 +151,8 @@ button.up-stat-btn:hover {
   display: flex;
 }
 
-.up-page .koi-search.up-provider-search .koi-search__expand {
+.up-page .koi-search.up-provider-search .koi-search__topbar {
   display: none;
-}
-
-.up-page .koi-search.up-provider-search .koi-search__topbar-right {
-  flex-wrap: wrap;
 }
 
 .up-page .koi-search__field-label {

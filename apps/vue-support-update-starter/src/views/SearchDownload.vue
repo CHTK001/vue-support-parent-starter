@@ -24,7 +24,7 @@
       </div>
     </div>
 
-    <!-- 工具栏：ReSearch（检索关键字，回车 / 搜索键触发）+ 清空结果放 title-extra -->
+    <!-- 清空结果与搜索 / 重置并排。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -32,7 +32,7 @@
       @search="doSearch"
       @reset="clearResults"
     >
-      <template #title-extra>
+      <template #actions>
         <el-button @click="clearResults">清空结果</el-button>
       </template>
       <template #footer>

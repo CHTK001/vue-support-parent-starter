@@ -576,6 +576,7 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
           @click="resetForm"
         >{{ resetText }}</ReButton>
         <span v-show="!localFilterVisible" class="koi-search__hint">{{ title }}已收起</span>
+        <slot name="actions" />
         <!-- 批量按钮 / footer 插槽走 ReSearchToolbar（无 新增/刷新/隐藏） -->
         <ReSearchToolbar
           v-if="showBatchDeleteBtn || showBatchSelectBtn || !!slots.footer"
@@ -623,6 +624,7 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
   min-height: 26px;
@@ -642,14 +644,17 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
 .koi-search__topbar-right {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   flex: none;
+  max-width: 100%;
   min-width: 0;
 }
 .koi-search__badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
   padding: 3px 10px;
   font-size: 13px;
   font-weight: 600;
@@ -658,12 +663,14 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
   border: 1px solid rgb(156, 195, 255);
   border-radius: 6px;
   user-select: none;
+  white-space: nowrap;
   line-height: 18px;
 }
 .koi-search__badge-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
 }
 
 .koi-search__expand {
@@ -750,7 +757,9 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
 .koi-search__actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
   flex-shrink: 0;
   margin-left: auto;
   align-self: flex-end;

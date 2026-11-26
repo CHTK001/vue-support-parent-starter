@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <!-- 工具栏：ReSearch（名称）+ 页面级操作放 title-extra -->
+    <!-- 页面操作与搜索 / 重置并排。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -36,7 +36,7 @@
       @search="applySearch"
       @reset="applySearch"
     >
-      <template #title-extra>
+      <template #actions>
         <el-button :loading="checkSubmitting" @click="doCheck">联网检查更新</el-button>
         <el-button type="primary" :loading="updateSubmitting" @click="doUpdate">下载全部更新</el-button>
         <el-button :loading="initSubmitting" @click="doInit">init 目录规整</el-button>

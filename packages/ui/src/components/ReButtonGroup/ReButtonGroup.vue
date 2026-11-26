@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, type ComponentPublicInstance } from "vue";
+import { computed, nextTick, ref, type ComponentPublicInstance, type VNode } from "vue";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import type { ReButtonGroupOption } from "./types";
 
@@ -26,6 +26,10 @@ const props = withDefaults(
 const emit = defineEmits<{
   "update:modelValue": [value: string];
   change: [value: string];
+}>();
+
+defineSlots<{
+  icon?: (props: { option: ReButtonGroupOption }) => VNode[];
 }>();
 
 const buttonRefs = ref<Array<HTMLButtonElement | undefined>>([]);
@@ -114,13 +118,15 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       @click="selectOption(option)"
       @keydown="onKeydown($event, index)"
     >
-      <ReIcon
-        v-if="option.icon"
-        class="re-button-group__icon"
-        :name="option.icon"
-        :size="14"
-        aria-hidden="true"
-      />
+      <slot name="icon" :option="option">
+        <ReIcon
+          v-if="option.icon"
+          class="re-button-group__icon"
+          :name="option.icon"
+          :size="14"
+          aria-hidden="true"
+        />
+      </slot>
       <span v-if="!iconOnly" class="re-button-group__label">{{ option.label }}</span>
       <b v-if="!iconOnly && option.count != null" class="re-button-group__count">
         {{ option.count }}

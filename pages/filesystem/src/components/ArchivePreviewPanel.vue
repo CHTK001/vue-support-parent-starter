@@ -19,6 +19,7 @@
  * @since 2026/09/29
  */
 import { message } from "@repo/core";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -29,9 +30,7 @@ import {
   Document,
   Download,
   Folder,
-  Grid,
   Histogram,
-  List,
   Refresh,
   Search,
   TakeawayBox,
@@ -72,6 +71,10 @@ const currentPath = ref("");
 const keyword = ref("");
 /** 视图模式：list=明细表 / grid=图标网格 */
 const viewMode = ref<"list" | "grid">("list");
+const viewModeOptions = [
+  { value: "list", label: "明细视图", title: "明细视图", icon: "List" },
+  { value: "grid", label: "图标视图", title: "图标视图", icon: "Grid" },
+];
 /** 解压中 */
 const extracting = ref(false);
 /**
@@ -642,22 +645,14 @@ async function extractTo(): Promise<void> {
         aria-label="搜索包内条目"
         @click="openSearch"
       />
-      <el-button-group>
-        <el-button
-          :icon="List"
-          :type="viewMode === 'list' ? 'primary' : undefined"
-          title="明细视图"
-          aria-label="明细视图"
-          @click="viewMode = 'list'"
-        />
-        <el-button
-          :icon="Grid"
-          :type="viewMode === 'grid' ? 'primary' : undefined"
-          title="图标视图"
-          aria-label="图标视图"
-          @click="viewMode = 'grid'"
-        />
-      </el-button-group>
+      <ReButtonGroup
+        :model-value="viewMode"
+        :options="viewModeOptions"
+        ariaLabel="压缩包查看方式"
+        iconOnly
+        density="compact"
+        @change="viewMode = $event as 'list' | 'grid'"
+      />
       <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
       <el-button :icon="Download" title="下载压缩包" @click="downloadSelf"></el-button>
 

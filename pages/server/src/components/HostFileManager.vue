@@ -476,32 +476,15 @@
       <span class="we-status-count">
         {{ displayFiles.length }} 个项目<template v-if="selectedSet.size === 1">　已选择 1 项</template><template v-else-if="selectedSet.size > 1">　已选择 {{ selectedSet.size }} 项</template>
       </span>
-      <div class="we-status-views">
-        <button
-          class="we-status-btn"
-          :class="{ on: viewMode === 'icons' }"
-          title="大图标"
-          @click="viewMode = 'icons'"
-        ><el-icon><Grid /></el-icon></button>
-        <button
-          class="we-status-btn"
-          :class="{ on: viewMode === 'list' }"
-          title="列表"
-          @click="viewMode = 'list'"
-        ><el-icon><Menu /></el-icon></button>
-        <button
-          class="we-status-btn"
-          :class="{ on: viewMode === 'details' }"
-          title="详细信息"
-          @click="viewMode = 'details'"
-        ><el-icon><Tickets /></el-icon></button>
-        <button
-          class="we-status-btn"
-          :class="{ on: viewMode === 'columns' }"
-          title="列状（macOS）"
-          @click="viewMode = 'columns'"
-        ><el-icon><Operation /></el-icon></button>
-      </div>
+      <ReButtonGroup
+        class="we-status-views"
+        :model-value="viewMode"
+        :options="viewModeOptions"
+        ariaLabel="查看方式"
+        iconOnly
+        density="compact"
+        @change="viewMode = $event as HostFileViewMode"
+      />
     </div>
 
     <!-- 选择器模式底部操作条：把当前目录 / 选中文件回填到调用方的输入框 -->
@@ -519,11 +502,12 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
   FolderAdd, Upload, Refresh, Top, Search,
-  ArrowLeft, ArrowRight, Grid, Menu, Tickets, Operation,
+  ArrowLeft, ArrowRight,
   CircleCheck, CircleClose, Loading,
   View, Edit, Download, EditPen, Delete,
   Monitor, HomeFilled, CaretBottom, CaretRight,
@@ -583,7 +567,14 @@ const selected = ref("");
 /** 多选集合：普通点击=单选替换，Ctrl+点击=切换，Shift+点击=范围连选，点空白=清空 */
 const selectedSet = ref<Set<string>>(new Set());
 const filterText = ref("");
-const viewMode = ref<"icons" | "list" | "details" | "columns">("icons");
+type HostFileViewMode = "icons" | "list" | "details" | "columns";
+const viewMode = ref<HostFileViewMode>("icons");
+const viewModeOptions = [
+  { value: "icons", label: "大图标", title: "大图标", icon: "Grid" },
+  { value: "list", label: "列表", title: "列表", icon: "Menu" },
+  { value: "details", label: "详细信息", title: "详细信息", icon: "Tickets" },
+  { value: "columns", label: "列状（macOS）", title: "列状（macOS）", icon: "Operation" },
+];
 const navExpanded = ref(true);
 const drives = ref<any[]>([]);
 
@@ -2101,14 +2092,21 @@ loadDrives();
   gap: 6px;
   flex-shrink: 0;
 }
-.we-status-views { display: flex; gap: 2px; }
-.we-status-btn {
-  width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid transparent; border-radius: 5px;
-  background: transparent; color: var(--el-text-color-regular); cursor: pointer;
+.we-status-views { gap: 2px; padding: 0; background: transparent; }
+.we-status-views :deep(.re-button-group__option) {
+  width: 26px; height: 24px; min-width: 26px; min-height: 24px; padding: 0;
+  border: 1px solid transparent; border-radius: 5px; color: var(--el-text-color-regular);
 }
-.we-status-btn:hover { background: var(--el-fill-color); }
-.we-status-btn.on { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.we-status-views :deep(.re-button-group__option:hover:not(:disabled):not(.is-active)) {
+  background: var(--el-fill-color);
+}
+.we-status-views :deep(.re-button-group__option.is-active) {
+  border-color: transparent; background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary); box-shadow: none;
+}
+.we-status-views :deep(.re-button-group__option:focus-visible) {
+  outline: none; box-shadow: var(--focus-ring);
+}
 
 /* 面包屑层级条 */
 .we-crumbs {

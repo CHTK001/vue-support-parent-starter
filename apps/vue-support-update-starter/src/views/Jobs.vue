@@ -24,7 +24,7 @@
       </div>
     </div>
 
-    <!-- 工具栏：ReSearch（关键词 / 状态 / 类型）+ 页面级操作放 title-extra -->
+    <!-- 页面操作与搜索 / 重置并排。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -32,7 +32,7 @@
       @search="applySearch"
       @reset="applySearch"
     >
-      <template #title-extra>
+      <template #actions>
         <el-button :loading="checkSubmitting" @click="createCheck">检查更新</el-button>
       </template>
       <template #footer>

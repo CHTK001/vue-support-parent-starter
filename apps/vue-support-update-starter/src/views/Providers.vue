@@ -20,7 +20,7 @@
       </div>
     </div>
 
-    <!-- 工具栏：ReSearch（关键词 / 来源 + 模板下拉）+ 新增入口放 title-extra -->
+    <!-- 提供商操作与搜索 / 重置并排。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -29,7 +29,7 @@
       @search="applySearch"
       @reset="applySearch"
     >
-      <template #title-extra>
+      <template #actions>
         <el-button @click="sourcesVisible = true">包源能力（SPI）</el-button>
         <el-select
           v-model="templatePick"
