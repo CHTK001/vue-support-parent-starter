@@ -505,6 +505,7 @@ onBeforeUnmount(() => {
         class="hm-views"
         iconOnly
         density="compact"
+        notifyOnReselect
         @change="setViewMode($event as 'gallery' | 'grid')"
       />
     </header>

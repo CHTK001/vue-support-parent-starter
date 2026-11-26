@@ -30,10 +30,6 @@
         <el-button type="primary" :loading="checkSubmitting" @click="doInstalledCheck">检查更新</el-button>
       </template>
       <template #footer>
-        <span class="up-meta">
-          当前视图：<b>{{ activeViewLabel }}</b>
-          · {{ total }} 项 · 第 {{ page }} / {{ pages }} 页
-        </span>
         <span class="up-msg" :class="msgCls">{{ insMsg }}</span>
       </template>
     </ReSearch>
@@ -278,8 +274,6 @@ const activeViewKey = computed(() => {
   if (!s && !m) return "all";
   return "";
 });
-
-const activeViewLabel = computed(() => kpis.value.find((k) => k.key === activeViewKey.value)?.label || "自定义过滤");
 
 // ---------- 数据加载 ----------
 

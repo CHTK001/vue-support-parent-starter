@@ -28,6 +28,7 @@
  */
 import "../styles/upload.css";
 import { message } from "@repo/core";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -53,7 +54,6 @@ import {
   Key,
   Link,
   Lock,
-  List,
   Menu,
   Operation,
   Picture,
@@ -835,6 +835,13 @@ const navLoading = ref(false);
 const loadError = ref("");
 /** 视图模式：见 {@link DEFAULT_VIEW_MODE}（默认详细信息）/ columns 分栏 / 大中小图标 */
 const viewMode = ref<ViewMode>(DEFAULT_VIEW_MODE);
+const viewModes = [
+  { value: "columns", label: "分栏", title: "分栏", icon: "Operation" },
+  { value: "details", label: "详细信息", title: "详细信息", icon: "List" },
+  { value: "largeIcons", label: "大图标", title: "大图标", icon: "Grid" },
+  { value: "mediumIcons", label: "中图标", title: "中图标", icon: "Menu" },
+  { value: "smallIcons", label: "小图标", title: "小图标", icon: "Tickets" },
+];
 /** 排序字段 */
 const sortKey = ref<SortKey>("name");
 /** 排序方向：asc 升序 / desc 降序 */
@@ -6416,48 +6423,15 @@ onUnmounted(() => {
               @click="setInspectorCollapsed(!inspectorCollapsed)"
             ><el-icon :size="15"><InfoFilled /></el-icon></button>
           </div>
-          <div class="fs-statusbar__views" role="group" aria-label="查看方式">
-            <button
-              type="button"
-              class="fs-view-btn"
-              :class="{ 'is-active': viewMode === 'columns' }"
-              title="分栏"
-              aria-label="分栏"
-              @click="setView('columns')"
-            ><el-icon :size="15"><Operation /></el-icon></button>
-            <button
-              type="button"
-              class="fs-view-btn"
-              :class="{ 'is-active': viewMode === 'details' }"
-              title="详细信息"
-              aria-label="详细信息"
-              @click="setView('details')"
-            ><el-icon :size="15"><List /></el-icon></button>
-            <button
-              type="button"
-              class="fs-view-btn"
-              :class="{ 'is-active': viewMode === 'largeIcons' }"
-              title="大图标"
-              aria-label="大图标"
-              @click="setView('largeIcons')"
-            ><el-icon :size="15"><Grid /></el-icon></button>
-            <button
-              type="button"
-              class="fs-view-btn"
-              :class="{ 'is-active': viewMode === 'mediumIcons' }"
-              title="中图标"
-              aria-label="中图标"
-              @click="setView('mediumIcons')"
-            ><el-icon :size="15"><Menu /></el-icon></button>
-            <button
-              type="button"
-              class="fs-view-btn"
-              :class="{ 'is-active': viewMode === 'smallIcons' }"
-              title="小图标"
-              aria-label="小图标"
-              @click="setView('smallIcons')"
-            ><el-icon :size="15"><Tickets /></el-icon></button>
-          </div>
+          <ReButtonGroup
+            :model-value="viewMode"
+            :options="viewModes"
+            ariaLabel="查看方式"
+            class="fs-statusbar__views"
+            iconOnly
+            density="compact"
+            @change="setView($event as ViewMode)"
+          />
         </div>
       </main>
     </div>
@@ -10613,7 +10587,7 @@ onUnmounted(() => {
   border-right: 1px solid var(--el-border-color-extra-light, var(--el-border-color-lighter));
 }
 
-.fs-view-btn {
+.fs-statusbar__insp .fs-view-btn {
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -10627,12 +10601,12 @@ onUnmounted(() => {
   transition: background var(--el-transition-duration, 0.2s), color var(--el-transition-duration, 0.2s);
 }
 
-.fs-view-btn:hover {
+.fs-statusbar__insp .fs-view-btn:hover {
   background: var(--el-fill-color-light);
   color: var(--el-color-primary);
 }
 
-.fs-view-btn.is-active {
+.fs-statusbar__insp .fs-view-btn.is-active {
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }

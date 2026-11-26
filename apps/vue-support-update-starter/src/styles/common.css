@@ -133,6 +133,23 @@ button.up-stat-btn:hover {
   gap: 8px 10px;
 }
 
+/* Keep provider filters visible and wrapped instead of collapsing against changing scrollbar width. */
+.up-page .koi-search.up-provider-search .koi-search__fields {
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+}
+
+.up-page .koi-search.up-provider-search .koi-search__field--hidden {
+  display: flex;
+}
+
+.up-page .koi-search.up-provider-search .koi-search__expand {
+  display: none;
+}
+
+.up-page .koi-search.up-provider-search .koi-search__topbar-right {
+  flex-wrap: wrap;
+}
+
 .up-page .koi-search__field-label {
   color: var(--text-secondary);
   font-size: 11px;

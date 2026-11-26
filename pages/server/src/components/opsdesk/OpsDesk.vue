@@ -420,6 +420,7 @@ const modeOptions = computed(() =>
         ariaLabel="布局档位"
         density="compact"
         class="op-modes"
+        notifyOnReselect
         @change="emit('update:mode', $event as OpsMode)"
       />
       <div v-if="$slots.actions" class="op-head__actions">

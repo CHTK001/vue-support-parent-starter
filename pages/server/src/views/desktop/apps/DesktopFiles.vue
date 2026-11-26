@@ -65,6 +65,7 @@
         ariaLabel="布局"
         iconOnly
         density="compact"
+        notifyOnReselect
         @change="setLayout($event as LayoutKey)"
       />
 

@@ -173,9 +173,6 @@ const selectedEntry = ref<SearchEntry | null>(null);
 const searching = ref(false);
 const searchMsg = ref("");
 const searchCls = computed(() => (searchMsg.value.includes("失败") ? "err" : searchMsg.value ? "ok" : ""));
-/** 上次检索时间（回放时展示，便于判断数据新鲜度） */
-const lastSearchAt = ref("");
-
 // ---------- 包源清单（平台 / 分类下拉的真实可选值） ----------
 
 const sources = ref<SourceInfo[]>([]);
@@ -282,8 +279,7 @@ async function restoreLastSearch() {
     searchModel.value.keyword = last.pattern || "";
     searchModel.value.platform = last.platform || "";
     searchModel.value.category = last.category || "";
-    lastSearchAt.value = last.at ? fmtDate(last.at) : "";
-    searchMsg.value = "已恢复上次检索「" + (last.pattern || "") + "」" + (lastSearchAt.value ? "（" + lastSearchAt.value + "）" : "");
+    searchMsg.value = "";
     if (selectedEntry.value) {
       await showVersions(selectedEntry.value.name, selectedEntry.value.sourceId || selectedEntry.value.source);
     }
@@ -335,7 +331,6 @@ function clearResults() {
   selectedVersion.value = "";
   wantedVersion.value = "";
   searchMsg.value = "";
-  lastSearchAt.value = "";
 }
 
 /**

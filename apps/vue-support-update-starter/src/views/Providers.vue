@@ -24,6 +24,7 @@
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
+      class="up-provider-search"
       title="提供商过滤"
       @search="applySearch"
       @reset="applySearch"
