@@ -747,7 +747,7 @@
         </div>
       </header>
       <div v-loading="board.heatmapLoading" class="usage-heat__body">
-        <ReEcharts :option="board.heatmapOption" height="196px" notMerge @click="onHeatmapClick" />
+        <ReCharts type="heatmap" :option="board.heatmapOption" height="196px" notMerge @click="onHeatmapClick" />
       </div>
     </section>
 
@@ -903,6 +903,7 @@
 import { computed, reactive, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import ReEcharts from '@repo/ui/re-echarts'
+import ReCharts from '@repo/ui/re-charts'
 import ReDialog from '@repo/ui/re-dialog'
 import ReEmpty from '@/components/ui/ReEmpty.vue'
 import { isAdmin, message } from '@repo/core'

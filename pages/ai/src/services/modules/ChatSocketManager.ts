@@ -34,9 +34,15 @@ class ChatSocketManager {
   private connecting: Promise<SocketTemplate> | null = null;
 
   private routes = new Map<string, RouteHandlers>();
+  private identity: string | null = null;
 
   /** 建立（或复用）WS 连接，timeoutMs 内未打开则 reject */
   ensureConnected(timeoutMs = 2500): Promise<SocketTemplate> {
+    const token = getAccessToken() || null;
+    if (this.identity !== token) {
+      this.close();
+      this.identity = token;
+    }
     if (this.socket?.isConnected) {
       return Promise.resolve(this.socket);
     }
@@ -46,7 +52,7 @@ class ChatSocketManager {
 
     const socket = this.build();
     this.socket = socket;
-    this.connecting = new Promise<SocketTemplate>((resolve, reject) => {
+    const connection = new Promise<SocketTemplate>((resolve, reject) => {
       let settled = false;
       const fail = (reason: string) => {
         if (settled) return;
@@ -57,8 +63,7 @@ class ChatSocketManager {
         } catch {
           /* ignore */
         }
-        this.socket = null;
-        this.connecting = null;
+        if (this.socket === socket) this.socket = null;
         reject(new Error(reason));
       };
       const timer = setTimeout(() => fail("websocket connect timeout"), timeoutMs);
@@ -68,10 +73,42 @@ class ChatSocketManager {
         clearTimeout(timer);
         resolve(socket);
       });
-      socket.on("error", () => fail("websocket connect error"));
+      socket.on("error", () => {
+        fail("websocket connect error");
+        this.failRoutes(socket, "聊天连接中断，请重新接入当前执行");
+      });
+      socket.on("disconnect", () => {
+        fail("websocket disconnected");
+        this.failRoutes(socket, "聊天连接中断，请重新接入当前执行");
+      });
       socket.connect();
     });
+    this.connecting = connection;
+    // 成功和失败都释放握手 Promise；断线后必须重新检查实际连接。
+    void connection.then(() => {
+      if (this.connecting === connection) this.connecting = null;
+    }, () => {
+      if (this.connecting === connection) this.connecting = null;
+    });
     return this.connecting;
+  }
+
+  /** 身份切换或退出时关闭旧连接，并结束旧身份的请求路由。 */
+  close(): void {
+    const socket = this.socket;
+    if (socket) this.failRoutes(socket, "聊天身份已变化，请重新连接");
+    this.socket = null;
+    this.connecting = null;
+    socket?.close();
+  }
+
+  private failRoutes(socket: SocketTemplate, message: string): void {
+    if (this.socket !== socket) return;
+    const routes = [...this.routes.entries()];
+    this.routes.clear();
+    for (const [chatRequestId, route] of routes) {
+      route.error({ chatRequestId, message });
+    }
   }
 
   /** 注册某请求的帧路由 */
@@ -86,7 +123,8 @@ class ChatSocketManager {
 
   /** 发送 chat.start */
   emitStart(body: unknown): void {
-    this.socket?.emit("chat.start", body);
+    if (!this.socket?.isConnected) throw new Error("聊天连接已断开");
+    this.socket.emit("chat.start", body);
   }
 
   /** 构建 WS 实例并绑定全局帧路由 */
@@ -97,7 +135,7 @@ class ChatSocketManager {
       protocol: "websocket",
       urls: [origin],
       path: "/ws/chat",
-      reconnection: true,
+      reconnection: false,
       reconnectionAttempts: 3,
       reconnectionDelay: 1000,
       heartbeatInterval: 25000,

@@ -21,6 +21,18 @@
 
 ## 快速上手
 
+上下文默认分类色来自 `--chart-context-*`：提示词紫、工具蓝、技能灰、记忆橙、
+文件绿、工具结果深橙、会话靛蓝、剩余空间中性灰。`contextMode="dots"` 是等尺寸
+分类点阵；也可直接用 `type="heatmap" :context-window="snapshot"`，默认使用该点阵配色。
+`contextMode="area"` 是浅底面积块，剩余空间固定在右侧并带斜纹。
+普通 ECharts 数值热力图仍通过 `type="heatmap" :option="option"` 使用原引擎。
+调用方显式传入 `slices[].color` 时仍优先使用该颜色；类别数字只消费接口快照。
+
+拓扑节点可传 `children: TopologyNode[]` 生成可展开的供应商分组，`collapsed`
+控制初始收起状态，`badge` / `statusText` 展示策略与实时状态。
+`#topology-icon="{ node }"` 插槽可放供应商品牌图标；共享组件不读取供应商接口。
+只有 `edges[].active === true` 的线路才播放小鸟与流动虚线，待命线路保持静止。
+
 ```vue
 <!-- 折线/柱状（echarts 引擎，传简单数据） -->
 <ReChart type="bar" height="320px"

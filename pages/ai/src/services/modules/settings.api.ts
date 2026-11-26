@@ -23,6 +23,15 @@ const MERGED_RETRY_BASE_DELAY_MS = 800;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** 分组设置的 ApiResult 信封；仅处理带明确 success 标识的内层响应。 */
+function groupSettingsData(body: any): any {
+  if (body && typeof body.success === 'boolean' && 'data' in body) {
+    if (!body.success) throw new Error(body.error || body.msg || '设置请求失败');
+    return body.data;
+  }
+  return body;
+}
+
 /**
  * 带超时与退避重试的 merged 读取。
  *
@@ -116,11 +125,11 @@ export const settingsApi: SettingsApi = {
   },
 
   async fetchGroupSettings(this: ApiContext, group: string) {
-    return await this._request(`/settings/${group}`);
+    return groupSettingsData(await this._request(`/settings/${group}`));
   },
 
   async updateGroupSettings(this: ApiContext, group: string, data: any) {
-    return await this._request(`/settings/${group}`, { method: "PUT", data });
+    return groupSettingsData(await this._request(`/settings/${group}`, { method: "PUT", data }));
   },
 
   async fetchMergedGroupSettings(this: ApiContext, group: string) {

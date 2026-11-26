@@ -74,6 +74,7 @@ import { useSocketService, message } from "@repo/core";
 import { privateIpTextOf } from "../utils/hostProfileUi";
 import { hostAssetsSse, type HostSummaryPush } from "../services/realtime";
 import HostAssetOverview from "../components/HostAssetOverview.vue";
+import "@repo/theme/styles/host-workspace.css";
 import ReTabs from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
@@ -175,7 +176,7 @@ const route = useRoute();
  * 左侧主机栏与主机资产完全一致（同一份数据、搜索、分组、排序、状态筛选），
  * 只把功能收窄到「点一下左侧主机，右侧直接远控」，右键菜单也只保留远控相关的少数动作。</p>
  */
-const props = withDefaults(defineProps<{ mode?: "assets" | "control" }>(), { mode: "assets" });
+const props = withDefaults(defineProps<{ mode?: "assets" | "control"; standalone?: boolean }>(), { mode: "assets", standalone: false });
 /** 是否控制管理模式 */
 const isControl = computed(() => props.mode === "control");
 
@@ -2591,7 +2592,7 @@ const railCollapsed = ref(localStorage.getItem("assets-rail-collapsed") === "1")
 
 /** 左栏宽度偏好（拖拽手柄改的就是它，折叠时仍保留，展开后恢复） */
 const RAIL_WIDTH_KEY = "assets.rail.width.v1";
-const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, 268));
+const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, isControl.value ? 268 : 304));
 
 /** 展开/收起左侧主机栏，并记住选择 */
 function toggleRail(): void {
@@ -2726,7 +2727,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="as" :class="{ 'as--assets': !isControl, 'as--overview': !openTabs.length && !isControl }">
+  <div class="as" :class="{ 'as--assets': !isControl, 'as--overview': !openTabs.length && !isControl, 'as--embedded': !standalone }">
     <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="fetchAll" />
 
     <div class="as-body">
@@ -2749,8 +2750,12 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         </div>
 
         <div v-show="!railCollapsed" class="rail-head">
+          <div v-if="!isControl && standalone" class="rail-inventory">
+            <span class="rail-inventory__label">主机资产</span>
+            <div class="rail-inventory__counts"><strong>{{ hosts.length }}<small>台主机</small></strong><span><i></i>{{ onlineCount }} 台在线</span></div>
+          </div>
           <div class="rail-head__row">
-            <span class="rail-head__title">{{ isControl ? '控制管理' : '主机资产' }}</span>
+            <span class="rail-head__title">{{ isControl ? '控制管理' : '资源目录' }}</span>
             <span class="rail-head__count">{{ filtered.length }}<i>/{{ hosts.length }}</i></span>
             <span class="rail-head__gap" />
             <button
@@ -2844,6 +2849,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 tabindex="0"
                 role="button"
                 :aria-label="`选择主机 ${h.serverHostName}`"
+                :aria-pressed="statusHost?.id === h.id"
                 draggable="true"
                 :class="{
                   'is-active': statusHost?.id === h.id,
@@ -2892,6 +2898,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                   </span>
                   <span class="rail-host__delay mono" :class="{ bad: delayBad(liveDelayMs(h)) }">{{ delayText(liveDelayMs(h)) }}</span>
                   <i class="rail-host__dot" :class="liveOnlineState(h) === 1 ? 'is-on' : 'is-off'" />
+                </span>
+                <span v-if="!isControl" class="rail-host__summary">
+                  <span><i :class="{ 'is-on': liveOnlineState(h) === 1 }"></i>{{ liveOnlineState(h) === 1 ? '在线' : '离线' }}</span>
+                  <span v-if="hasUsage(h)">CPU <b>{{ usageOf(h, 'cpu').toFixed(1) }}%</b><span class="rail-host__summary-divider">/</span>内存 <b>{{ usageOf(h, 'mem').toFixed(1) }}%</b></span>
+                  <span v-else>等待资源采集</span>
                 </span>
                 <!-- 行内操作：悬停浮出，不占常态宽度；控制管理只留远控一个 -->
                 <span v-if="isControl" class="rail-host__ops">
@@ -2955,7 +2966,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         v-model:width="railWidth"
         class="as-split"
         storage-key="assets.rail.width.v1"
-        :default-width="268"
+        :default-width="isControl ? 268 : 304"
         label="拖拽调整主机列表宽度"
       />
 
@@ -3326,6 +3337,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         v-if="ctxMenu.visible && ctxMenu.host"
         ref="ctxMenuEl"
         class="host-ctx-menu"
+        :class="{ 'host-ctx-menu--workspace': !isControl }"
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         role="menu"
         @contextmenu.prevent
@@ -3362,6 +3374,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           </div>
         </template>
         <template v-else>
+        <div class="host-ctx-quick">
         <div class="host-ctx-item" :class="{ 'is-blocked': !!remoteBlockReason(ctxMenu.host) }" :title="remoteBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-remote')">
           <ReIcon name="Position" /><span>远程控制</span>
         </div>
@@ -3383,6 +3396,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
         <div class="host-ctx-item" :class="{ 'is-blocked': !!hostBlockReason(ctxMenu.host) }" :title="hostBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-sysconfig')">
           <ReIcon name="Setting" /><span>主机配置</span>
         </div>
+        </div>
+        <div class="host-ctx-label">主机工作区</div>
 
         <!-- 主机工作台：分屏 / K8s / 隧道 / 反向隧道（分屏工具条的 Docker 按钮走 /docker 独立页） -->
         <div
@@ -4079,11 +4094,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 .rail-host__os.is-windows {
-  background: color-mix(in srgb, var(--metric-mem, #8b5cf6) 12%, var(--el-bg-color));
+  background: color-mix(in srgb, var(--metric-mem) 12%, var(--bg-container));
 }
 
 .rail-host__os.is-linux {
-  background: color-mix(in srgb, var(--metric-disk, #f59e0b) 14%, var(--el-bg-color));
+  background: color-mix(in srgb, var(--metric-disk) 14%, var(--bg-container));
 }
 
 .rail-host__os.is-macos {
@@ -4166,11 +4181,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 .rail-mini.is-cpu b {
-  background: var(--metric-cpu, #3b82f6);
+  background: var(--metric-cpu);
 }
 
 .rail-mini.is-mem b {
-  background: var(--metric-mem, #8b5cf6);
+  background: var(--metric-mem);
 }
 
 /* 行内操作：常态不占位，悬停时覆盖在延迟/指标区上 */
@@ -4217,7 +4232,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 /* 主机禁用 / 远控入口停用：行内按钮灰掉。仍可点，点了由 openTab 给出具体原因 */
 .rail-host__ops button.is-blocked,
 .rail-host__ops button.is-blocked:hover {
-  color: var(--el-text-color-disabled, #c0c4cc);
+  color: var(--el-text-color-disabled);
   cursor: not-allowed;
   background: transparent;
 }
@@ -4736,36 +4751,52 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   box-shadow: none;
 }
 .as--assets .rail-head {
-  padding: 20px 16px 17px;
-  gap: 17px;
+  padding: 24px 18px 16px;
+  gap: 16px;
   border-color: var(--border-subtle);
 }
-.as--assets .rail-head__title { font-size: 13px; font-weight: 500; }
+.rail-inventory { padding-bottom: 5px; }
+.rail-inventory__label { color: var(--text-secondary); font-size: 13px; font-weight: 550; }
+.rail-inventory__counts { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.rail-inventory__counts > strong { color: var(--text-primary); font-size: 38px; line-height: 1; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.rail-inventory__counts small { margin-left: 9px; color: var(--text-tertiary); font-size: 11px; font-weight: 400; letter-spacing: 0; }
+.rail-inventory__counts > span { display: inline-flex; align-items: center; gap: 6px; color: var(--sev-p3-text); font-size: 11px; }
+.rail-inventory__counts i { width: 6px; height: 6px; background: var(--pulse-online); border-radius: var(--el-radius-full); }
+.as--assets .rail-head__title { font-size: 12px; font-weight: 550; }
 .as--assets .rail-head__count { font-size: 10px; }
-.as--assets .rail-tool { width: 25px; height: 28px; background: transparent; color: var(--text-secondary); }
+.as--assets .rail-head__row { gap: 5px; }
+.as--assets .rail-tool { width: 27px; height: 29px; background: transparent; color: var(--text-secondary); }
 .as--assets .rail-tool.is-primary { color: var(--text-inverse); background: var(--brand-500); }
 .as--assets .rail-tool:hover:not(:disabled) { color: var(--brand-600); background: var(--brand-50); }
 .as--assets .rail-tool.is-primary:hover { color: var(--text-inverse); background: var(--brand-600); }
-.as--assets .rail-filters { gap: 0; padding: 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--border-default); }
-.as--assets .rail-chip { min-height: 34px; padding: 0 2px 9px; border-radius: 0; font-size: 10px; gap: 5px; }
-.as--assets .rail-chip.is-active { color: var(--brand-600); background: transparent; box-shadow: 0 2px 0 var(--brand-500); }
+.as--assets .rail-filters { gap: 3px; padding: 3px; background: var(--bg-fill); border-radius: var(--radius-md); }
+.as--assets .rail-chip { height: 29px; padding: 0 3px; border-radius: var(--radius-sm); font-size: 11px; gap: 5px; }
+.as--assets .rail-chip.is-active { color: var(--brand-600); background: var(--bg-container); box-shadow: var(--shadow-sm); }
 .as--assets .rail-chip.is-active b { color: var(--brand-600); }
-.as--assets .rail-list { padding: 9px 0; }
+.as--assets .rail-list { padding: 9px 10px; }
 .as--assets .rail-group { margin-bottom: 10px; }
-.as--assets .rail-group__head { height: 33px; padding: 0 18px; font-size: 10px; }
+.as--assets .rail-group__head { height: 35px; padding: 0 9px; font-size: 11px; }
 .as--assets .rail-group__name { font-weight: 400; }
 .as--assets .rail-group__stat { font-size: 9px; }
 .as--assets .rail-group__dot { background: var(--brand-300); }
-.as--assets .rail-host { gap: 10px; padding: 17px 16px; min-height: 76px; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
-.as--assets .rail-host.is-active { background: var(--bg-container); box-shadow: inset 3px 0 0 var(--brand-500); }
+.as--assets .rail-host { display: grid; grid-template-columns: 37px minmax(0, 1fr) auto; gap: 0 11px; padding: 15px 12px 0; margin-bottom: 9px; min-height: 99px; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
+.as--assets .rail-host:hover { border-color: var(--brand-300); }
+.as--assets .rail-host.is-active { background: var(--brand-50); border-color: var(--brand-300); box-shadow: var(--shadow-sm); }
 .as--assets .rail-host.is-checked { background: var(--brand-50); }
+.as--assets .rail-host:has(.rail-host__check) { grid-template-columns: 13px 33px minmax(0, 1fr) auto; column-gap: 8px; }
 .as--assets .rail-host__drag { position: absolute; left: 3px; width: 10px; }
-.as--assets .rail-host__os { width: 31px; height: 34px; border-radius: var(--radius-md); }
-.as--assets .rail-host__name-text { font-size: 12px; font-weight: 500; }
-.as--assets .rail-host__addr { margin-top: 5px; font-size: 10px; color: var(--text-tertiary); }
+.as--assets .rail-host__os { width: 37px; height: 37px; border-radius: var(--radius-md); }
+.as--assets .rail-host__name-text { font-size: 13px; font-weight: 550; }
+.as--assets .rail-host__addr { margin-top: 5px; font-size: 11px; color: var(--text-tertiary); }
 .as--assets .rail-host__right { gap: 7px; }
-.as--assets .rail-host__delay { font-size: 9px; }
-.as--assets .rail-host__mini { width: 24px; }
+.as--assets .rail-host__delay { font-size: 10px; }
+.as--assets .rail-host__mini, .as--assets .rail-host__dot { display: none; }
+.rail-host__summary { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; margin-top: 12px; border-top: 1px solid var(--border-subtle); font-size: 10px; color: var(--text-tertiary); }
+.rail-host__summary > span { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.rail-host__summary b { font-weight: 500; color: var(--text-secondary); }
+.rail-host__summary i { width: 5px; height: 5px; border-radius: var(--el-radius-full); background: var(--pulse-offline); }
+.rail-host__summary i.is-on { background: var(--pulse-online); }
+.rail-host__summary-divider { margin-inline: 2px; color: var(--border-default); }
 .as--assets .rail-host__ops { right: 12px; background: var(--bg-container); padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
 .as--assets .rail-host:focus-within .rail-host__ops { display: inline-flex; }
 .as--assets .rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
@@ -4773,7 +4804,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .as--assets .as-work { border: 0; border-radius: 0; background: var(--bg-container); box-shadow: none; }
 .as--assets .as-work__bottom { background: var(--bg-elevated); border-color: var(--border-subtle); }
 .as--assets .as-dock { border: 0; border-left: 1px solid var(--border-subtle); border-radius: 0; background: var(--bg-elevated); box-shadow: none; }
-.as--assets .rail-foot { padding: 12px 16px; border-color: var(--border-subtle); }
+.as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; padding: 0 var(--space-4); border-color: var(--border-subtle); }
+.as--assets .as-work__bottom { height: var(--control-height-lg); box-sizing: border-box; }
+.as--assets.as--embedded .rail-head { padding-top: var(--space-4); }
 .as--overview .as-work :deep(.re-tabs__bar) { display: none; }
 .as--overview .as-work :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
 .as--overview .as-work :deep(.re-tabs__panels) { overflow: auto; }
@@ -4782,9 +4815,29 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   .as--assets .dock-quick { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
+  .as--assets .as-body { flex-direction: row; }
+  .as--assets .as-split { display: block; }
+  .as--assets .as-rail { width: 224px; height: auto; max-height: none; border-right: 1px solid var(--border-default); border-bottom: 0; }
+  .as--assets .rail-head { padding: 18px 12px 13px; gap: 12px; }
+  .as--assets .rail-head__row { flex-wrap: wrap; }
+  .as--assets .rail-head__gap { min-width: 25px; }
+  .as--assets .rail-inventory__counts > strong { font-size: 31px; }
+  .as--assets .rail-host { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 10px 0; }
+  .as--assets .rail-host__os { width: 28px; height: 32px; }
+  .as--assets .rail-host__right { display: none; }
+  .as--assets .rail-host__summary { flex-wrap: wrap; padding-block: 7px; gap: 6px; }
+  .as--assets .rail-host__ops { right: 7px; top: 10px; }
+  .as--assets .as-dock { display: none; }
+  .as--assets .as-rail.is-collapsed { width: 44px; height: auto; max-height: none; }
+}
+@media (max-width: 600px) {
   .as--assets .as-rail { width: 100%; height: 320px; max-height: 38vh; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--border-default); }
+  .as--assets .as-body { flex-direction: column; }
+  .as--assets .as-split { display: none; }
+  .as--assets .rail-inventory { display: none; }
   .as--assets .rail-head { padding: 13px 16px; gap: 10px; }
-  .as--assets .rail-host { min-height: 65px; padding-block: 13px; }
+  .as--assets .rail-host { grid-template-columns: 31px minmax(0, 1fr) auto; min-height: 99px; }
+  .as--assets .rail-host__right { display: flex; }
   .as--assets .as-dock { width: 100%; max-height: 170px; border-left: 0; border-top: 1px solid var(--border-subtle); }
   .as--assets .dock-quick { grid-template-columns: repeat(4, 1fr); }
   .as--assets .as-dock .dock-sec, .as--assets .dock-act, .as--assets .dock-stat { display: none; }
@@ -4792,7 +4845,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   .as--assets .rail-strip { flex-direction: row; padding: 5px 14px; gap: 15px; }
   .as--assets .rail-strip__count { flex-direction: row; }
   .as--assets .rail-strip__dots { flex-direction: row; }
-  .as--assets .rail-host__ops { display: inline-flex; }
+  .as--assets .rail-host__ops { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .as--assets .rail-host, .as--assets .rail-tool, .as--assets .rail-chip { transition: none; }
@@ -4807,9 +4860,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   gap: 14px;
 }
 .ss-group {
-  background: var(--el-fill-color-lighter, #fafbfc);
-  border: 1px solid var(--el-border-color-lighter, #e6e8eb);
-  border-radius: var(--el-radius-base, 8px);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   padding: 10px 14px 12px;
 }
 .ss-group__title {
@@ -4817,7 +4870,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   margin: 0 0 6px;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
   letter-spacing: 0.4px;
 }
 .ss-row {
@@ -4827,17 +4880,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   padding: 8px 0;
 }
 .ss-row + .ss-row {
-  border-top: 1px dashed var(--el-border-color-extra-light, #f0f2f5);
+  border-top: 1px solid var(--border-subtle);
 }
 .ss-row__label {
   min-width: 128px;
   font-size: 13px;
-  color: var(--el-text-color-regular, #4b5563);
+  color: var(--text-secondary);
   padding-top: 1px;
 }
 .ss-row__hint {
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .host-ctx-backdrop {
   position: fixed;
@@ -4855,10 +4908,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   min-width: 176px;
   max-width: min(260px, calc(100vw - 24px));
   padding: 5px;
-  background: var(--el-bg-color-overlay, #fff);
-  border: 1px solid var(--el-border-color-lighter, #e6e8eb);
-  border-radius: var(--el-border-radius-base, 8px);
-  box-shadow: var(--el-box-shadow-light, 0 8px 24px rgba(15, 23, 42, 0.12));
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 .host-ctx-item {
   display: flex;
@@ -4867,11 +4920,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   height: 32px;
   padding: 0 9px;
   font-size: 13px;
-  color: var(--el-text-color-regular, #4b5563);
-  border-radius: var(--el-border-radius-small, 6px);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 /* 菜单宽度封顶后，文案超出时按省略号收口；图标不参与收缩 */
 .host-ctx-item > span {
@@ -4885,24 +4938,24 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   flex-shrink: 0;
 }
 .host-ctx-item:hover {
-  background: var(--el-fill-color-light, #f3f4f6);
-  color: var(--el-color-primary, #409eff);
+  background: var(--brand-50);
+  color: var(--brand-600);
 }
 .host-ctx-item.is-danger {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--status-error-text);
 }
 .host-ctx-item.is-danger:hover {
-  background: var(--el-color-danger-light-9, #fef0f0);
-  color: var(--el-color-danger, #f56c6c);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
 }
 /* 主机禁用联动：连接类项灰掉；点击由 ctxCommand 统一提示原因，不静默失败 */
 .host-ctx-item.is-blocked,
 .host-ctx-item.is-blocked .re-icon {
-  color: var(--el-text-color-disabled, #c0c4cc);
+  color: var(--el-text-color-disabled);
 }
 .host-ctx-item.is-blocked:hover {
-  background: var(--el-fill-color-light, #f3f4f6);
-  color: var(--el-text-color-disabled, #c0c4cc);
+  background: var(--bg-fill);
+  color: var(--el-text-color-disabled);
 }
 /* 带二级菜单的条目：右侧一个箭头，hover 展开 */
 .host-ctx-item.has-sub {
@@ -4914,16 +4967,16 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .host-ctx-item.has-sub:hover svg,
 .host-ctx-item.has-sub.is-open .re-icon,
 .host-ctx-item.has-sub.is-open svg {
-  color: var(--el-text-color-regular, #4b5563);
+  color: var(--text-secondary);
 }
 .host-ctx-item.has-sub .host-ctx-arrow {
   margin-left: auto;
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 .host-ctx-item.has-sub.is-open {
-  color: var(--el-color-primary, #409eff);
-  background: var(--el-fill-color-light, #f3f4f6);
+  color: var(--brand-600);
+  background: var(--brand-50);
 }
 /* 二级菜单对应的一级菜单箭头：无论 hover / 展开都保持原样。
    箭头只是「有子菜单」的静态记号，旋转与变色都是多余动效。 */
@@ -4937,10 +4990,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   flex-direction: column;
   min-width: 178px;
   padding: 5px;
-  background: var(--el-bg-color-overlay, #fff);
-  border: 1px solid var(--el-border-color-lighter, #e6e8eb);
-  border-radius: var(--el-border-radius-base, 8px);
-  box-shadow: var(--el-box-shadow-light, 0 8px 24px rgba(15, 23, 42, 0.16));
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 .host-ctx-sub .host-ctx-item {
   height: 31px;
@@ -4961,7 +5014,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .host-ctx-sep {
   height: 1px;
   margin: 5px 7px;
-  background: var(--el-border-color-lighter, #eceef1);
+  background: var(--border-default);
 }
 /* 菜单头：被右键的那台主机是谁。菜单项有十几条，没有头部时用户
    很容易在「编辑」和「删除」之间忘了自己在操作哪台机器。
@@ -4972,11 +5025,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   gap: 2px;
   padding: 7px 9px 8px;
   margin-bottom: 2px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #eceef1);
+  border-bottom: 1px solid var(--border-default);
 }
 .host-ctx-head b {
   font-size: 13px;
-  color: var(--el-text-color-primary, #1f2430);
+  color: var(--text-primary);
   /* 不要撑鼓菜单的宽度：限制可用宽度 + 截断 + title 提示（右键菜单里的 tip） */
   display: block;
   min-width: 0;
@@ -4991,7 +5044,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11.5px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
 }
 /* 主机名 + 状态徽标同一行：徽标不参与截断，长主机名先省略 */
 .host-ctx-head .host-ctx-head-row {
@@ -5009,9 +5062,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   font-size: 10.5px;
   font-style: normal;
   line-height: 15px;
-  color: var(--el-color-danger, #f56c6c);
-  background: var(--el-color-danger-light-9, #fef0f0);
-  border-radius: 3px;
+  color: var(--status-error-text);
+  background: var(--status-error-bg);
+  border-radius: var(--radius-sm);
 }
 /* 启停联动提示：主机禁用 / 远控入口停用时在菜单顶部亮一条，省得逐条去试 */
 .host-ctx-notice {
@@ -5022,13 +5075,13 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   padding: 6px 8px;
   font-size: 11.5px;
   line-height: 1.45;
-  color: var(--el-color-warning-dark-2, #b88230);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  border-radius: var(--el-border-radius-small, 6px);
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border-radius: var(--radius-sm);
 }
 .host-ctx-notice.is-soft {
-  color: var(--el-text-color-secondary, #6b7280);
-  background: var(--el-fill-color-light, #f3f4f6);
+  color: var(--text-secondary);
+  background: var(--bg-fill);
 }
 .host-ctx-notice .re-icon {
   flex-shrink: 0;
@@ -5044,7 +5097,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--text-tertiary);
   text-transform: uppercase;
 }
 /* 菜单项数量有限（顶层十几条），右键定位已做视口翻转；
@@ -5055,4 +5108,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   max-width: min(260px, calc(100vw - 24px));
   overflow: visible;
 }
+.host-ctx-menu--workspace { width: 284px; max-width: min(300px, calc(100vw - var(--space-6))); padding: var(--space-2); }
+.host-ctx-menu--workspace .host-ctx-head { gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-2); }
+.host-ctx-menu--workspace .host-ctx-head b { font-size: var(--font-size-body); font-weight: 600; }
+.host-ctx-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); padding-block: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
+.host-ctx-quick .host-ctx-item { flex-direction: column; justify-content: center; gap: var(--space-2); height: 64px; padding: var(--space-2) var(--space-1); font-size: var(--font-size-caption); background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.host-ctx-quick .host-ctx-item:hover { background: var(--brand-50); border-color: var(--brand-100); }
+.host-ctx-quick .host-ctx-item .re-icon { font-size: var(--font-size-title); }
+.host-ctx-menu--workspace > .host-ctx-item { height: var(--control-height-md); padding-inline: var(--space-3); }
+.host-ctx-menu--workspace .host-ctx-label { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--font-size-caption); font-weight: 400; letter-spacing: 0; }
+.host-ctx-menu--workspace .host-ctx-sub { min-width: 220px; padding: var(--space-2); }
+.host-ctx-menu--workspace .host-ctx-sub .host-ctx-item { height: var(--control-height-md); padding-inline: var(--space-3); font-size: var(--font-size-small); }
+@media (max-height: 700px) { .host-ctx-menu--workspace > .host-ctx-item { height: var(--control-height-sm); } .host-ctx-quick .host-ctx-item { height: 52px; } .host-ctx-menu--workspace .host-ctx-head { padding-block: var(--space-2); } }
+@media (prefers-reduced-motion: reduce) { .host-ctx-item { transition: none; } }
 </style>

@@ -131,6 +131,27 @@
   --radius-dialog: var(--radius-md);
   --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.18);
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 工作区尺寸与排版：主机及其嵌入面板共用，不在页面另设主题。 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --font-size-caption: 11px;
+  --font-size-small: 12px;
+  --font-size-body: 13px;
+  --font-size-title: 16px;
+  --font-size-heading: 24px;
+  --font-size-display: 36px;
+  --control-height-sm: 28px;
+  --control-height-md: 36px;
+  --control-height-lg: 44px;
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
 }
 
 /* 告警级别色（P0~P4） — 快捷类使用语义 token，与 --sev-p* 保持一致 */

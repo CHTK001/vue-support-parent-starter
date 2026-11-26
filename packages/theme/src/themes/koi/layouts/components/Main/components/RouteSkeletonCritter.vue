@@ -168,8 +168,8 @@ function squash(el: HTMLElement) {
   ));
 }
 
-/** 落地小尘土：一个点从脚下扩散淡出（260ms），用完即删（只有跳会扬尘） */
-function puff(el: HTMLElement, container: HTMLElement, x: number, y: number) {
+/** 落地小尘土：固定节点从脚下扩散淡出（260ms），不改变骨架结构。 */
+function puff() {
   const dot = dust.value;
   if (!dot) return;
   // 由 Vue 预渲染并 scoped 的绝对定位节点；禁止往 flex 骨架中 append 无样式 span。
@@ -327,7 +327,7 @@ function move() {
 
     if (!climbing) {
       squash(el);
-      puff(el, container, target.x, target.y);
+      puff();
     }
 
     // 节奏：25% 连动；连动一阵（8 次）后歇久一点，别像打点器
@@ -360,7 +360,7 @@ function exitBird(el: HTMLElement, start: { x: number; y: number; base: DOMRect 
   faceTo(dir);
   const dx = dir * (200 + Math.random() * 120);
   const outY = -(start.base.top + el.offsetHeight + 80);
-  const anim = el.animate(
+  const anim = trackEffect(el.animate(
     [
       { transform: `translate(${start.x}px, ${start.y}px) rotate(0deg)`, opacity: 1, offset: 0 },
       { transform: `translate(${start.x}px, ${start.y - 10}px) rotate(0deg)`, opacity: 1, offset: 0.12 },
@@ -376,7 +376,7 @@ function exitBird(el: HTMLElement, start: { x: number; y: number; base: DOMRect 
       },
     ],
     { duration: 620, easing: "cubic-bezier(.3,.08,.6,1)", fill: "forwards" },
-  );
+  ));
   // forwards 之外再落一次内联样式：动画对象被回收/取消时位置也不会弹回去
   anim.onfinish = () => {
     el.style.transform = `translate(${start.x + dx}px, ${outY}px) rotate(${dir * 12}deg)`;
@@ -389,17 +389,17 @@ function exitPanda(el: HTMLElement, start: { x: number; y: number; base: DOMRect
   faceTo(1);
   const ground = Math.max(0, start.base.height - el.offsetHeight);
   const outX = window.innerWidth - start.base.left + 100;
-  const drop = el.animate(
+  const drop = trackEffect(el.animate(
     [
       { transform: `translate(${start.x}px, ${start.y}px)`, opacity: 1 },
       { transform: `translate(${start.x}px, ${ground}px)`, opacity: 1 },
     ],
     { duration: 260, easing: "cubic-bezier(.45,0,.9,1)" },
-  );
+  ));
   drop.onfinish = () => {
     if (!alive) return;
     const span = outX - start.x;
-    const run = el.animate(
+    const run = trackEffect(el.animate(
       [
         { transform: `translate(${start.x}px, ${ground}px) rotate(0deg)`, opacity: 1, offset: 0 },
         {
@@ -415,7 +415,7 @@ function exitPanda(el: HTMLElement, start: { x: number; y: number; base: DOMRect
         { transform: `translate(${outX}px, ${ground}px) rotate(0deg)`, opacity: 0.85, offset: 1 },
       ],
       { duration: 440, easing: "linear", fill: "forwards" },
-    );
+    ));
     run.onfinish = () => {
       el.style.transform = `translate(${outX}px, ${ground}px)`;
       el.style.opacity = "0";
@@ -438,7 +438,7 @@ function startExit() {
   moving.value = true;
 
   if (motionOff) {
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "linear", fill: "forwards" });
+    trackEffect(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "linear", fill: "forwards" }));
     return;
   }
   if (mode.value === "climb") exitPanda(el, start);
@@ -486,6 +486,7 @@ function onMotionPref(e: MediaQueryListEvent) {
     clearTimer();
     flying?.cancel();
     flying = null;
+    moving.value = false;
     settleOnPerch();
   } else {
     movesInARow = 0;

@@ -19,7 +19,7 @@ import AssetsView from "./AssetsView.vue";
 <template>
   <div class="as-standalone">
     <main class="as-standalone__body">
-      <AssetsView />
+      <AssetsView standalone />
     </main>
   </div>
 </template>

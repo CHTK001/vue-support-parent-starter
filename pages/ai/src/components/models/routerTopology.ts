@@ -9,6 +9,12 @@ export interface RouterGraphMember {
   alias?: string | null
   platform?: string
   enabled?: boolean
+  context_window?: number | null
+  free?: boolean
+  effort?: string | null
+  weight?: number
+  hits?: number
+  success_hits?: number
 }
 
 export function buildRouterTopology(options: {
@@ -37,6 +43,12 @@ export function buildRouterTopology(options: {
       id: `${id}:${member.label || member.model}`, label: member.alias || member.model,
       detail: member.model, status: member.enabled === false ? 'offline' : active ? (options.failed ? 'limited' : 'active') : 'idle',
       statusText: member.enabled === false ? '已停用' : active ? (options.activeText || '命中') : '待命',
+      meta: [
+        member.context_window ? `上下文 ${Math.round(member.context_window / 1000)}K` : '',
+        member.free ? '免费' : '', member.effort || '',
+        member.weight ? `权重 ${member.weight}` : '',
+        member.hits ? `命中 ${member.hits} · 成功率 ${Math.round((Number(member.success_hits || 0) / member.hits) * 100)}%` : '',
+      ].filter(Boolean),
     })
     if (active) provider.status = options.failed ? 'limited' : 'active'
   }

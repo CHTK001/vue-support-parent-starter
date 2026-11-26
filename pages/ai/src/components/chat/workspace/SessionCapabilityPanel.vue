@@ -164,18 +164,23 @@ const { t } = useI18n();
 const loadingServer = ref(false);
 const serverInfo = ref<SessionServerInfo | null>(null);
 const serverError = ref('');
+let serverRequest = 0;
 
 async function loadServerInfo(): Promise<void> {
-    if (!props.sessionId || loadingServer.value) return;
+    const sessionId = props.sessionId;
+    const request = ++serverRequest;
+    if (!sessionId) { loadingServer.value = false; return; }
     loadingServer.value = true;
     serverError.value = '';
     try {
-        serverInfo.value = await apiService.getServerInfo(props.sessionId);
+        const result = await apiService.getServerInfo(sessionId);
+        if (request === serverRequest) serverInfo.value = result;
     } catch (error: any) {
+        if (request !== serverRequest) return;
         serverInfo.value = null;
         serverError.value = error?.message || t('chat.workspace.capability.loadFailed');
     } finally {
-        loadingServer.value = false;
+        if (request === serverRequest) loadingServer.value = false;
     }
 }
 
@@ -187,14 +192,17 @@ const permResult = ref<PermissionTestResult | null>(null);
 
 async function runPermissionTest(): Promise<void> {
     if (!props.sessionId || !permAction.value.trim() || permLoading.value) return;
+    const sessionId = props.sessionId;
     permLoading.value = true;
     try {
-        permResult.value = await apiService.testPermission(
-            props.sessionId,
+        const result = await apiService.testPermission(
+            sessionId,
             permAction.value.trim(),
             permResources.value.trim(),
         );
+        if (props.sessionId === sessionId) permResult.value = result;
     } catch (error: any) {
+        if (props.sessionId !== sessionId) return;
         permResult.value = null;
         pushError(error?.message || t('chat.workspace.capability.testFailed'));
     } finally {
@@ -210,6 +218,7 @@ const invoking = ref(false);
 const invokeResult = ref<SubAgentInvokeResult | null>(null);
 const loadingSubAgents = ref(false);
 const subAgentsError = ref('');
+let subAgentsRequest = 0;
 
 const selectedAgent = computed(() =>
     subAgents.value.find((agent) => agent.agentId === selectedAgentId.value) || null,
@@ -219,31 +228,37 @@ async function loadSubAgents(): Promise<void> {
     subAgents.value = [];
     selectedAgentId.value = '';
     invokeResult.value = null;
-    if (!props.sessionId || loadingSubAgents.value) return;
+    const sessionId = props.sessionId;
+    const request = ++subAgentsRequest;
+    if (!sessionId) { loadingSubAgents.value = false; return; }
     loadingSubAgents.value = true;
     subAgentsError.value = '';
     try {
-        const res = await apiService.listSubAgents(props.sessionId);
-        subAgents.value = res?.items || [];
+        const res = await apiService.listSubAgents(sessionId);
+        if (request === subAgentsRequest) subAgents.value = res?.items || [];
     } catch (error: any) {
+        if (request !== subAgentsRequest) return;
         // 失败不再静默：展示错误态并提供重试入口
         subAgentsError.value = error?.message || t('chat.workspace.capability.subAgentLoadFailed');
     } finally {
-        loadingSubAgents.value = false;
+        if (request === subAgentsRequest) loadingSubAgents.value = false;
     }
 }
 
 async function invokeAgent(): Promise<void> {
     if (!props.sessionId || !selectedAgentId.value || !invokeInput.value.trim() || invoking.value) return;
+    const sessionId = props.sessionId;
     invoking.value = true;
     invokeResult.value = null;
     try {
-        invokeResult.value = await apiService.invokeSubAgent(
-            props.sessionId,
+        const result = await apiService.invokeSubAgent(
+            sessionId,
             selectedAgentId.value,
             invokeInput.value.trim(),
         );
+        if (props.sessionId === sessionId) invokeResult.value = result;
     } catch (error: any) {
+        if (props.sessionId !== sessionId) return;
         pushError(error?.message || t('chat.workspace.capability.invokeFailed'));
     } finally {
         invoking.value = false;

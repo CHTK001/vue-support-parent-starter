@@ -12,6 +12,7 @@ export type SessionEventType =
   | "user_message_created"
   | "sub_agent_create"
   | "sub_agent_closed"
+  | "sub_agent_status"
   | "todo_updated"
   | "agent_run_update"
   | "goal_updated"
@@ -107,6 +108,7 @@ export class SessionEventsService {
         this.consecutiveFailures = 0;
         this.tripped = false;
         console.log("[SessionEvents] SSE 连接已建立");
+        this.handleEvent({ type: 'connected', userId: '', sessionId: '', timestamp: new Date().toISOString() });
       },
       onMessage: (event) => {
         const data = event.data as unknown;
@@ -225,6 +227,5 @@ export class SessionEventsService {
   disconnect(): void {
     this.disposed = true;
     this.closeTransport();
-    this.listeners.clear();
   }
 }

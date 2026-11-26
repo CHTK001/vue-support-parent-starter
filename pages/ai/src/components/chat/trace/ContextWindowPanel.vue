@@ -33,8 +33,8 @@
     -->
     <template v-else-if="hasBreakdown || hasWindow">
       <div class="cw-chart">
-        <ReChart
-          type="context"
+        <ReCharts
+          :type="viewMode === 'dots' ? 'heatmap' : 'context'"
           :context-window="chartData"
           :context-mode="viewMode"
           :context-chrome="false"
@@ -248,8 +248,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { apiService } from "@/services/ApiService";
 import { useSessionStore } from "@/stores/session";
 import { useSessionTokenStats } from "@/composables/useSessionTokenStats";
-import ReChart, { ContextModeIcon } from "@repo/ui/re-chart";
-import type { ContextSlice, ContextViewMode, ReChartContextData } from "@repo/ui/re-chart";
+import ReCharts, { ContextModeIcon } from "@repo/ui/re-charts";
+import type { ContextSlice, ContextViewMode, ReChartContextData } from "@repo/ui/re-charts";
 import { CONTEXT_KHAKI, CONTEXT_KHAKI_EXTRA } from "../contextPalette";
 
 /**
@@ -311,10 +311,7 @@ watch(() => props.sessionId, () => { void loadCharacterPrompt(); }, { immediate:
 /**
  * 五个分类与后端 breakdown 的键一一对应。
  *
- * 颜色取 contextPalette 的卡其色系（同一色相由深到浅五档）。
- * 早期这里是 --el-color-primary / danger / info / success / warning 五个语义令牌，
- * 拼贴面积图里等于蓝红灰绿橙并排，色噪压过面积（用户口径 2026-11-16）。
- * 悬停卡的迷你 treemap 读同一份常量，两处不会走色。
+ * 颜色取 contextPalette 的 koi 分类令牌，点阵、面积图与悬停卡共用同源配色。
  */
 const BREAKDOWN_META = [
   { key: "systemPrompt", label: "系统提示词", color: CONTEXT_KHAKI.systemPrompt, short: "系" },
@@ -368,7 +365,7 @@ const catRows = computed(() =>
  * 当前画法：拼贴面积 / 点阵密度 / 水位仪表。
  * 三个视图共用同一份 slices，切视图不改数据、不重新请求。
  */
-const viewMode = ref<ContextViewMode>('dots');
+const viewMode = ref<ContextViewMode>('area');
 
 function setViewMode(mode: ContextViewMode) {
   viewMode.value = mode;

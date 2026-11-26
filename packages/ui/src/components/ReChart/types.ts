@@ -1,4 +1,4 @@
-import type { EChartsOption } from "echarts";
+import type { EChartsOption, ECElementEvent } from "echarts";
 
 /**
  * ReChart 统一图表面板类型（与具体渲染引擎解耦）。
@@ -23,7 +23,7 @@ export type ReChartType =
   | "scatter" // 散点
   | "gauge" // 仪表盘（仅 echarts）
   | "sankey" // 桑基（.antv 流线）
-  | "heatmap" // 热力图（仅 echarts）
+  | "heatmap" // 数值热力图（echarts）/ 上下文分类点阵（contextWindow）
   | "custom" // 完全由 option 决定，type 只作标注
   | "flow" // 资金流/流线图（G6，独立于 echarts/d3）
   | "topology" // 链路拓扑（自绘 SVG：连线流动动画 + 在用线路高亮 + 小鸟搬运）
@@ -79,6 +79,9 @@ export interface ReChartProps {
   engine?: ReChartEngine;
   /** 当 type="flow" 时的流线图数据（G6） */
   data?: ReChartFlowData | ReChartFlowNode;
+  /** flow 缩进像素量 / 初始折叠深度（仅 G6） */
+  indent?: number;
+  collapseDepth?: number;
   /** echarts 引擎直接透传的完整 option（优先于自动生成的简版 option） */
   option?: EChartsOption;
   /** d3 引擎的桑基数据 */
@@ -95,16 +98,35 @@ export interface ReChartProps {
   theme?: "light" | "dark";
   /** 自动 resize */
   autoResize?: boolean;
+  /** ECharts 是否覆盖旧配置，默认 false */
+  notMerge?: boolean;
   /** 骨架最小高度 */
   minHeight?: string;
   /** 显示引擎切换 */
   engineSelector?: boolean;
+  /** 拓扑、上下文和内置图形的数据契约 */
+  topology?: ReChartTopologyData;
+  contextWindow?: ReChartContextData;
+  atlas?: ReChartAtlasData;
+  orbit?: ReChartOrbitData;
+  matrix?: ReChartMatrixData;
+  race?: ReChartRaceData;
+  /** 星图是否显示缩放控件，默认 false */
+  zoomable?: boolean;
+  /** 竞速图是否渲染自带头部 / 进度条，默认 true */
+  raceChrome?: boolean;
+  /** 竞速图挂载后是否自动播放，默认 true */
+  raceAutoplay?: boolean;
+  /** 多视图；每项 data 必须符合各自 type 的契约 */
+  views?: ViewPane[];
+  /** 初始激活视图；外部更新时同步，未指定取第一项 */
+  activeViewKey?: string;
   /**
    * 上下文窗口：点击切片时是否在图下方展开「全部切片」清单（默认 true）。
    * 置 false 则图只读，不响应点击、也不渲染展开区。
    */
   contextClickToExpand?: boolean;
-  /** 上下文窗口：画法（受控时可配合 `mode-change` 事件双向切换） */
+  /** 上下文窗口：画法（受控时配合 `context-mode-change` 写回） */
   contextMode?: ContextViewMode;
   /**
    * 上下文窗口：是否渲染组件自带的头部 / 统计 / 图例（默认 true）。
@@ -116,9 +138,14 @@ export interface ReChartProps {
 /** 事件：echarts 引擎转发点击 / 悬停 */
 export interface ReChartEmit {
   (e: "ready", payload: { engine: ReChartEngine; instance: unknown }): void;
-  (e: "click", params: unknown): void;
-  (e: "mouseover", params: unknown): void;
-  (e: "mouseout", params: unknown): void;
+  (e: "click", params: ECElementEvent): void;
+  (e: "mouseover", params: ECElementEvent): void;
+  (e: "mouseout", params: ECElementEvent): void;
+  (e: "globalout"): void;
+  (e: "view-change", payload: { key: string; type: ReChartType }): void;
+  (e: "context-mode-change", mode: ContextViewMode): void;
+  (e: "context-click", slice: ContextSlice): void;
+  (e: "select", payload: ReChartSelectPayload): void;
 }
 
 /* ==================== 多视图（图标切换） ==================== */

@@ -449,7 +449,8 @@ const groupMap = computed<Record<string, string>>(() => ({
     'model-metrics': t('settings.system.groups.dataManagement'),
     // 时间轮：定时同步调度配置（指标 + 资讯），与模型指标采集同归「数据管理」
     'timewheel': t('settings.system.groups.dataManagement'),
-    // Agent 配置：运行时 Agent 的唯一名称（后端按名解析），平台级配置归「系统」
+    // Agent 配置：会话 Agent 的运行时基线（唯一名称 + MCP/子代理/默认技能/记忆体/
+    // 规划/工具轮数/Token 预算），由后端装配会话 Agent 时真实读取，平台级配置归「系统」
     'agent-config': t('settings.system.groups.system'),
     'skills-source': t('settings.system.groups.dataManagement'),
     usage: t('settings.system.groups.dataManagement'),
@@ -712,9 +713,10 @@ const sidebarItems = computed(() => [
         adminOnly: true,
     },
     {
-        // Agent 配置：运行时 Agent 的唯一名称。后端按该名称经 AgentRegistry
-        // 解析 Agent（/api/agents/runtime/configured），名称须与已注册 Agent 一致。
-        // 全局层平台配置，仅管理员（后端 agent 分组 adminOnly 服务端同步把关）。
+        // Agent 配置：会话底层就是 Agent，这一页配置的是所有会话 Agent 的运行时基线
+        // （唯一名称 + MCP / 子代理 / 默认技能 / 记忆体 / 规划 / 工具轮数 / Token 预算），
+        // 由后端装配会话 Agent 时真实读取。全局层平台配置，仅管理员（agent 分组
+        // 全部字段 adminOnly，服务端读写双双把关）。
         label: 'Agent 配置',
         path: 'agent-config',
         icon: Bot24Regular,

@@ -14,7 +14,7 @@
           {{ riskLabel(item) }}
         </span>
         <span class="flex-1" />
-        <span v-if="expireText(item)" class="agent-approval-card__countdown">
+        <span v-if="item.expireAt != null" class="agent-approval-card__countdown">
           {{ isExpired(item) ? t('chat.agent.approvalExpired') : expireText(item) }}
         </span>
       </div>
@@ -175,7 +175,10 @@ async function decide(item: AgentApprovalItem, approved: boolean): Promise<void>
   if (pendingId.value) return;
   pendingId.value = item.approvalId;
   try {
-    await resolveApproval(item.approvalId, approved);
+    const result = await resolveApproval(item.approvalId, approved);
+    if (result?.approval?.status === 'APPROVED' && !result.resumed) {
+      toast.warning('审批已批准，但执行未恢复。请在会话中检查当前状态后重新接入。');
+    }
   } catch {
     toast.error(t('chat.agent.approvalFailed'));
   } finally {

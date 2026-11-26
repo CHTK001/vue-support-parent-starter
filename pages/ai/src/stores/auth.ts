@@ -16,6 +16,7 @@ import {
     saveAuth,
 } from '@/framework/context'
 import type { User, LoginRequest } from '@/types/api'
+import { chatSocketManager } from '@/services/modules/ChatSocketManager'
 
 /** 后端 /v2/user/me 契约（ReturnResult.data） */
 interface MePayload {
@@ -155,6 +156,7 @@ export const useAuthStore = defineStore('ai-auth', () => {
     }
 
     function logout(): void {
+        chatSocketManager.close()
         // 通知后端登出，失败不阻断本地清理（令牌失效场景由拦截器跳转处理）
         void api.post('/user/logout').catch(() => undefined)
         // 同步清掉框架 user store：框架登录页按 userStore.token 判断是否已登录，

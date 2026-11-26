@@ -30,7 +30,7 @@
     </div>
 
     <!-- 主体内容 -->
-    <div class="h-full flex-1 min-w-0">
+    <div class="relative z-0 h-full flex-1 min-w-0">
       <slot name="content" />
     </div>
   </div>

@@ -198,6 +198,12 @@ export const agentApi = {
     }),
   /** 已注册 Agent 名称清单（`GET /api/agents/runtime/names`，字典序，供配置下拉选择） */
   runtimeNames: () => apiHttp.get('/api/agents/runtime/names'),
+  /**
+   * 当前生效的 Agent 运行时基线（`GET /api/agents/runtime/baseline`）。
+   *
+   * 与后端装配会话 Agent 时走同一个解析入口，因此页面显示的基线与真正生效的值同源。
+   */
+  runtimeBaseline: () => apiHttp.get('/api/agents/runtime/baseline', { noToast: true }),
   // 子Agent管理（主从工作流）
   /**
    * ⚠️ **后端未实现该 GET**：`ApiAgentManageController` 对

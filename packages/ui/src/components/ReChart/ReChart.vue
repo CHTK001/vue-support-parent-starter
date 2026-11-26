@@ -40,12 +40,12 @@
 
     <!-- 内置视图 2：上下文窗口（拼贴面积 / 点阵密度 / 水位仪表，同一份数据的三种画法） -->
     <ContextWindowChart
-      v-else-if="activeType === 'context'"
+      v-else-if="activeType === 'context' || (activeType === 'heatmap' && contextData)"
       class="re-chart__body"
       :data="contextData"
       :height="height"
       :click-to-expand="contextClickToExpand"
-      :mode="contextMode"
+      :mode="activeType === 'heatmap' ? 'dots' : contextMode"
       :chrome="contextChrome"
       @mode-change="(m) => emit('context-mode-change', m)"
       @context-click="(s) => emit('context-click', s)"
@@ -116,9 +116,10 @@
         :option="echartsOption"
         v-bind="echartsPassthrough"
         @ready="onEchartsReady"
-        @click="(p: any) => emit('click', p)"
-        @mouseover="(p: any) => emit('mouseover', p)"
-        @mouseout="(p: any) => emit('mouseout', p)"
+        @click="(p) => emit('click', p)"
+        @mouseover="(p) => emit('mouseover', p)"
+        @mouseout="(p) => emit('mouseout', p)"
+        @globalout="emit('globalout')"
       />
 
       <!-- D3 / G6 引擎：经 ReAsync 异步按需加载，统一 loading / error 骨架 -->
@@ -201,7 +202,7 @@ import AtlasChart from "./AtlasChart.vue";
 import OrbitChart from "./OrbitChart.vue";
 import MatrixChart from "./MatrixChart.vue";
 import RaceChart from "./RaceChart.vue";
-import { buildEchartsOption, type ChartSimpleSeries } from "./engines/echarts";
+import { buildEchartsOption } from "./engines/echarts";
 import {
   isAtlasData,
   isContextWindowData,
@@ -214,8 +215,7 @@ import type {
   ReChartType,
   ReChartEngine,
   ReChartProps,
-  ReChartFlowNode,
-  ReChartSankeyData,
+  ReChartEmit,
   ViewPane,
   ReChartTopologyData,
   ReChartContextData,
@@ -223,66 +223,11 @@ import type {
   ReChartOrbitData,
   ReChartMatrixData,
   ReChartRaceData,
-  ReChartSelectPayload,
   ContextViewMode,
-  ContextSlice,
 } from "./types";
 
-/** 面板自身声明的 props（数据/尺寸/主题统一声明，并向实际引擎透传） */
-interface ReChartShellProps {
-  type?: ReChartType;
-  engine?: ReChartEngine;
-  engineSelector?: boolean;
-  height?: string;
-  width?: string;
-  theme?: "light" | "dark";
-  minHeight?: string;
-  autoResize?: boolean;
-  /** flow 类型流线图数据（G6） */
-  data?: ReChartFlowNode | { root?: ReChartFlowNode };
-  /** flow 缩进像素量 / 折叠深度阈值（仅 G6 引擎生效） */
-  indent?: number;
-  collapseDepth?: number;
-  /** d3 / echarts 桑基数据 */
-  sankey?: ReChartSankeyData;
-  /** echarts 完整 option（最优先，与默认做浅合并） */
-  option?: ReChartProps["option"];
-  /** echarts 简版数据：类目 / 数值 / 名称 / 系列 */
-  categories?: string[];
-  values?: number[] | number[][];
-  name?: string;
-  series?: ChartSimpleSeries;
-  /** 链路拓扑数据（type="topology" 时生效） */
-  topology?: ReChartTopologyData;
-  /** 上下文窗口数据（type="context" 时生效） */
-  contextWindow?: ReChartContextData;
-  /** 上下文窗口点击切片是否展开全部清单（默认 true） */
-  contextClickToExpand?: boolean;
-  /** 上下文窗口画法：拼贴面积 / 点阵密度 / 水位仪表 */
-  contextMode?: ContextViewMode;
-  /** 上下文窗口是否渲染自带头部 / 统计 / 图例（默认 true）；宿主自带抬头时置 false */
-  contextChrome?: boolean;
-  /** 关系星图数据（type="atlas" 时生效） */
-  atlas?: ReChartAtlasData;
-  /** 星图是否显示图内缩放控件（type="atlas" 时生效） */
-  zoomable?: boolean;
-  /** 权限轨道数据（type="orbit" 时生效） */
-  orbit?: ReChartOrbitData;
-  /** 热力矩阵数据（type="matrix" 时生效） */
-  matrix?: ReChartMatrixData;
-  /** 动态竞速条形数据（type="race" 时生效） */
-  race?: ReChartRaceData;
-  /** 竞速是否渲染自带头部 / 进度条（默认 true）；宿主自带抬头时置 false */
-  raceChrome?: boolean;
-  /** 竞速挂载后是否自动播放（默认 true） */
-  raceAutoplay?: boolean;
-  /** 多视图（图标切换）；所有视图的 data 必须同形状，不一致须给 transform */
-  views?: ViewPane[];
-  /** 初始激活的视图 key；不填取 views 第一项 */
-  activeViewKey?: string;
-}
-
-const props = withDefaults(defineProps<ReChartShellProps>(), {
+/** 公共类型同时驱动运行时 props，避免入口文档与实现产生两套契约。 */
+const props = withDefaults(defineProps<ReChartProps>(), {
   type: "line" as ReChartType,
   engine: "echarts" as ReChartEngine,
   engineSelector: false,
@@ -291,6 +236,7 @@ const props = withDefaults(defineProps<ReChartShellProps>(), {
   theme: "light",
   minHeight: "auto",
   autoResize: true,
+  notMerge: false,
   views: () => [],
   activeViewKey: undefined,
   contextClickToExpand: true,
@@ -300,20 +246,7 @@ const props = withDefaults(defineProps<ReChartShellProps>(), {
   raceAutoplay: true,
 });
 
-const emit = defineEmits<{
-  (e: "ready", payload: { engine: ReChartEngine; instance: unknown }): void;
-  (e: "click", params: unknown): void;
-  (e: "mouseover", params: unknown): void;
-  (e: "mouseout", params: unknown): void;
-  /** 视图切换（多视图时触发） */
-  (e: "view-change", payload: { key: string; type: ReChartType }): void;
-  /** 上下文窗口：切换画法（受控时由宿主写回 contextMode） */
-  (e: "context-mode-change", mode: ContextViewMode): void;
-  /** 上下文窗口：点了某个切片 */
-  (e: "context-click", slice: ContextSlice): void;
-  /** 内置图形（星图 / 轨道 / 矩阵）：点了节点、环或单元格 */
-  (e: "select", payload: ReChartSelectPayload): void;
-}>();
+const emit = defineEmits<ReChartEmit>();
 
 /* ==================== 多视图（图标切换） ==================== */
 
@@ -368,7 +301,7 @@ function resolvePaneData(pane: ViewPane, type: ReChartType): unknown {
     warnOnce(pane.key, type, "{ nodes, edges }");
     return null;
   }
-  if (type === "context") {
+  if (type === "context" || type === "heatmap") {
     if (isContextWindowData(raw)) return raw;
     warnOnce(pane.key, type, "{ used, total, slices }");
     return null;
@@ -418,8 +351,8 @@ const topologyData = computed<ReChartTopologyData | null>(() => {
 /** 上下文窗口最终数据 */
 const contextData = computed<ReChartContextData | null>(() => {
   const pane = activePane.value;
-  if (pane && activeType.value === "context") {
-    const resolved = resolvePaneData(pane, "context");
+  if (pane && (activeType.value === "context" || activeType.value === "heatmap")) {
+    const resolved = resolvePaneData(pane, activeType.value);
     return isContextWindowData(resolved) ? resolved : null;
   }
   return isContextWindowData(props.contextWindow) ? props.contextWindow : null;
@@ -479,7 +412,7 @@ const activeView = computed(() => activePane.value?.key ?? "");
 const isFlow = computed(() => activeType.value === "flow");
 
 /** 视图级覆盖（option / categories / series / 引擎等） */
-const paneProps = computed<Partial<ReChartShellProps>>(() => activePane.value?.options ?? {});
+const paneProps = computed<Partial<ReChartProps>>(() => activePane.value?.options ?? {});
 
 /** 引擎切换需要保留一个可变的当前引擎（flow 时不参与，恒为 d3 语义） */
 const activeEngine = ref<ReChartEngine>(props.engine);
@@ -506,6 +439,7 @@ const echartsPassthrough = computed(() => ({
   width: props.width,
   theme: props.theme,
   autoResize: props.autoResize !== false,
+  notMerge: paneProps.value.notMerge ?? props.notMerge,
 }));
 
 /** 透传给 ReAsync（最终到达 ReChartFlow / D3Chart）的载荷 */

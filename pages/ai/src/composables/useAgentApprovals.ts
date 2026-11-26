@@ -18,7 +18,8 @@
  * （sessionUid），与聊天页路由里的会话 id 同体系；{@code dialogId} 才是后端
  * 会话主键。组件过滤时用 {@code sessionId}。</p>
  */
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { apiService } from '@/services/ApiService'
 import { agentApi } from '@/services/javaApi'
 
@@ -55,8 +56,30 @@ const takenReplyIds = ref<Set<string>>(new Set())
 let subscribers = 0
 let offRequired: (() => void) | null = null
 let offResolved: (() => void) | null = null
+let offConnected: (() => void) | null = null
+let stopIdentity: (() => void) | null = null
+let generation = 0
+let revision = 0
+
+/** 首屏和重连均补查待审快照；期间到达的事件优先，避免旧快照覆盖新决议。 */
+async function refreshApprovals(): Promise<void> {
+  const currentGeneration = generation
+  const currentRevision = revision
+  try {
+    const response: any = await agentApi.listApprovals({ status: 'PENDING', pageSize: 200 })
+    const data = response?.data?.data ?? response?.data ?? response
+    if (currentGeneration !== generation || currentRevision !== revision) return
+    approvals.value = []
+    for (const item of data?.items ?? []) {
+      handleRequired({ payload: { ...item, sessionId: item.sessionUid, dialogId: item.sessionId } })
+    }
+  } catch (error) {
+    console.warn('[AgentApproval] 待审列表恢复失败', error)
+  }
+}
 
 function handleRequired(event: any): void {
+  revision += 1
   const payload = event?.payload
   const approvalId = payload?.approvalId
   if (!approvalId) return
@@ -84,6 +107,7 @@ function handleRequired(event: any): void {
 }
 
 function handleResolved(event: any): void {
+  revision += 1
   const payload = event?.payload
   const approvalId = payload?.approvalId
   if (!approvalId) return
@@ -100,6 +124,14 @@ function acquire(): void {
   if (subscribers === 1) {
     offRequired = apiService.onSessionEvent('agent_approval_required', handleRequired)
     offResolved = apiService.onSessionEvent('agent_approval_resolved', handleResolved)
+    offConnected = apiService.onSessionEvent('connected', () => { void refreshApprovals() })
+    const auth = useAuthStore()
+    stopIdentity = watch(() => [auth.user?.id, auth.token], () => {
+      generation += 1
+      approvals.value = []
+      takenReplyIds.value = new Set()
+      if (auth.isAuthenticated) void refreshApprovals()
+    }, { immediate: true })
   }
 }
 
@@ -110,6 +142,13 @@ function release(): void {
     offRequired = null
     offResolved?.()
     offResolved = null
+    offConnected?.()
+    offConnected = null
+    stopIdentity?.()
+    stopIdentity = null
+    generation += 1
+    approvals.value = []
+    takenReplyIds.value = new Set()
   }
 }
 
@@ -127,10 +166,7 @@ export function markConfirmationTaken(replyId: string | undefined | null): void 
     next.add(key)
     takenReplyIds.value = next
   }
-  const idx = approvals.value.findIndex((a) => a.replyId === key)
-  if (idx >= 0) {
-    approvals.value.splice(idx, 1)
-  }
+  approvals.value = approvals.value.filter((item) => item.replyId !== key)
 }
 
 /**
@@ -149,8 +185,10 @@ export async function resolveApproval(
   const res: any = await agentApi.resolveApproval(approvalId, approved, reason)
   // unwrap:false 客户端返回 {code, data, msg}；决议成功后本地即时移除，
   // resolved 事件随后到达时幂等。
-  const data = res?.data ?? res
+  const data = res?.data?.data ?? res?.data ?? res
+  if (!data?.approval) throw new Error('审批响应缺少单据状态')
   const idx = approvals.value.findIndex((a) => a.approvalId === approvalId)
+  revision += 1
   if (idx >= 0) {
     approvals.value.splice(idx, 1)
   }
@@ -167,7 +205,10 @@ export function useAgentApprovals(): {
   dispose: () => void
 } {
   acquire()
+  let disposed = false
   const dispose = (): void => {
+    if (disposed) return
+    disposed = true
     release()
   }
   return { approvals, dispose }

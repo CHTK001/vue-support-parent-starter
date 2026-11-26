@@ -66,6 +66,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReRelationGraph: () => import("./components/ReRelationGraph"),
   ReFlowGraph: () => import("./components/ReFlowGraph"),
   ReChart: () => import("./components/ReChart"),
+  ReCharts: () => import("./components/ReCharts"),
   ReEcharts: () => import("./components/ReEcharts"),
   ReCropper: () => import("./components/ReCropper"),
   ReCode: () => import("./components/ReCode"),
@@ -139,7 +140,7 @@ function isThemedComponent(value: unknown): value is ThemedComponent {
  * <p>注册异步组件外壳即可满足「组件已注册」，chunk 在真正渲染时才加载；
  * 其余主题化组件仍按原样「装好再挂载」，避免首屏出现组件晚到造成的空位。</p>
  */
-const DEFERRED_THEMED_COMPONENTS = new Set(["ReThree", "ReRelationGraph", "ReChart"]);
+const DEFERRED_THEMED_COMPONENTS = new Set(["ReThree", "ReRelationGraph", "ReChart", "ReCharts"]);
 
 /**
  * 连组件模块本身都不预载、只注册「纯异步外壳」的重型组件。

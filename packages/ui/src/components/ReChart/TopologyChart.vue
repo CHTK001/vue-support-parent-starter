@@ -13,9 +13,9 @@
     </div>
 
     <template v-else>
-      <div class="re-chart-topology__stage">
+      <div ref="stageRef" class="re-chart-topology__stage">
         <!-- 节点层：DOM 卡片，连线坐标全部从这里实测，故改字号/换行也不会错位 -->
-        <div class="re-chart-topology__columns">
+        <div ref="columnsRef" class="re-chart-topology__columns">
           <section v-for="col in columns" :key="col.key" class="re-chart-topology__col">
             <div class="re-chart-topology__col-title">{{ col.label }}</div>
             <div class="re-chart-topology__col-body">
@@ -48,11 +48,12 @@
                 </template>
                 <div v-if="node.statusText" class="re-chart-topology__status">{{ node.statusText }}</div>
                 <div v-if="node.children?.length && !isCollapsed(node)" class="re-chart-topology__children">
-                  <div v-for="child in node.children" :key="child.id" class="re-chart-topology__child" :class="`is-${child.status || 'idle'}`">
+                  <div v-for="child in node.children" :key="child.id" class="re-chart-topology__child" :class="`is-${child.status || 'idle'}`" :title="child.meta?.join(' · ')">
                     <span class="re-chart-topology__node-dot" />
                     <span class="re-chart-topology__icon"><slot name="node-icon" :node="child" /></span>
                     <span class="re-chart-topology__node-label">{{ child.label }}</span>
                     <code v-if="child.detail" :title="child.detail">{{ child.detail }}</code>
+                    <span v-if="child.meta?.length" class="re-chart-topology__child-meta">{{ child.meta.slice(0, 2).join(' · ') }}</span>
                     <span class="re-chart-topology__child-state">{{ child.statusText }}</span>
                   </div>
                 </div>
@@ -242,6 +243,8 @@ interface Wire {
 }
 
 const rootRef = ref<HTMLElement | null>(null);
+const stageRef = ref<HTMLElement | null>(null);
+const columnsRef = ref<HTMLElement | null>(null);
 /** 非响应式：函数 ref 写入它不会触发重渲染，避免自激 */
 const nodeEls = new Map<string, HTMLElement>();
 
@@ -257,11 +260,12 @@ const wires = ref<Wire[]>([]);
 
 async function measure() {
   await nextTick();
-  const root = rootRef.value;
+  const root = stageRef.value;
   if (!root) return;
+  if (columnsRef.value) observer?.observe(columnsRef.value);
   const box = root.getBoundingClientRect();
-  size.w = Math.round(box.width);
-  size.h = Math.round(box.height);
+  size.w = Math.max(root.clientWidth, columnsRef.value?.scrollWidth ?? 0);
+  size.h = Math.max(root.clientHeight, (columnsRef.value?.scrollHeight ?? 0) + 18);
 
   const data = props.data;
   if (!data) {
@@ -273,8 +277,8 @@ async function measure() {
     const el = nodeEls.get(id);
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    const left = r.left - box.left;
-    const top = r.top - box.top;
+    const left = r.left - box.left + root.scrollLeft;
+    const top = r.top - box.top + root.scrollTop;
     return {
       left,
       right: left + r.width,
@@ -342,6 +346,7 @@ onMounted(() => {
       void measure();
     });
     observer.observe(rootRef.value);
+    if (columnsRef.value) observer.observe(columnsRef.value);
   }
   window.addEventListener("resize", onWindowResize);
 });
@@ -385,7 +390,7 @@ watch(
   padding: 6px 4px 12px;
   border-radius: var(--radius-lg);
   background: var(--bg-container);
-  overflow: hidden;
+  overflow: auto;
 }
 .re-chart-topology__columns {
   position: relative;
@@ -404,8 +409,8 @@ watch(
   height: auto;
 }
 .re-chart-topology__col:last-child { flex: 1 1 0; }
-.re-chart-topology__col-title { display: none; }
 .re-chart-topology__col-title {
+  display: none;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -519,10 +524,16 @@ watch(
 .re-chart-topology__child { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); min-width: 0; }
 .re-chart-topology__child.is-active { border-color: var(--text-primary); }
 .re-chart-topology__child.is-active > .re-chart-topology__node-dot { background: var(--chart-context-memory); }
+.re-chart-topology__child.is-idle > .re-chart-topology__node-dot { background: var(--text-tertiary); box-shadow: none; }
+.re-chart-topology__child.is-limited > .re-chart-topology__node-dot { background: var(--status-warning); box-shadow: none; }
 .re-chart-topology__child.is-offline { opacity: .6; }
 .re-chart-topology__child code { color: var(--text-secondary); background: var(--bg-fill); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-chart-topology__child-state { margin-left: auto; flex-shrink: 0; font-size: 11px; color: var(--text-secondary); }
+.re-chart-topology__child-meta { color: var(--text-tertiary); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-chart-topology__node.has-children { padding: 4px 10px 7px; background: var(--bg-elevated); }
+.re-chart-topology__col:not(:last-child) .re-chart-topology__node-head { justify-content: center; }
+.re-chart-topology__col:not(:last-child) .re-chart-topology__node-detail { text-align: center; }
+.re-chart-topology__col:not(:last-child) .re-chart-topology__node-meta { justify-content: center; }
 @media (max-width: 700px) {
   .re-chart-topology__columns { gap: 22px; min-width: 600px; }
   .re-chart-topology__col { flex-basis: 110px; }
@@ -551,11 +562,10 @@ watch(
 }
 .re-chart-topology__wire-glow {
   fill: none;
-  stroke: var(--el-color-primary, #6366f1);
+  stroke: var(--chart-context-memory);
   stroke-width: 7;
   stroke-linecap: round;
   opacity: 0.12;
-  filter: blur(2px);
 }
 @keyframes re-chart-topology-flow {
   to {
@@ -573,23 +583,24 @@ watch(
 
 /* ---- 小鸟 ---- */
 .re-chart-topology__bird {
-  fill: var(--el-color-primary, #6366f1);
+  fill: var(--text-primary);
   stroke: none;
 }
 .re-chart-topology__bird-body {
   opacity: 0.95;
 }
 .re-chart-topology__bird-wing {
-  fill: var(--el-color-primary-light-3, #a5b4fc);
+  fill: var(--chart-context-tool);
+  transform-box: view-box;
   transform-origin: -2px -1px;
   animation: re-chart-topology-flap 0.42s ease-in-out infinite alternate;
 }
 .re-chart-topology__bird-tail,
 .re-chart-topology__bird-head {
-  fill: var(--el-color-primary, #6366f1);
+  fill: var(--text-primary);
 }
 .re-chart-topology__bird-eye {
-  fill: #fff;
+  fill: var(--text-inverse);
 }
 .re-chart-topology__bird-packet {
   fill: var(--el-color-warning, #f59e0b);
@@ -630,7 +641,7 @@ watch(
 }
 .re-chart-topology__legend-line.is-active {
   border-top-style: dashed;
-  border-color: var(--el-color-primary, #6366f1);
+  border-color: var(--chart-context-memory);
 }
 .re-chart-topology__legend-line.is-limited {
   border-color: var(--el-color-warning, #f59e0b);

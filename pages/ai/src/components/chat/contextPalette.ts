@@ -1,27 +1,22 @@
 /**
- * 上下文分类配色（卡其色系）。
+ * 上下文分类配色：与 ReChart 共用 koi 分类令牌。
  *
- * <p>五个 breakdown 分类原先各自借用 Element Plus 语义令牌
- * （--el-color-primary / danger / info / success / warning），
- * 落到「上下文窗口」的拼贴面积图与 200 格点阵上，就是一块蓝、一块红、一块灰、
- * 一块绿、一块橙 —— 色彩噪音盖过了面积本身（用户口径 2026-11-16：太难看，改卡其色）。</p>
- *
- * <p>改法：收成同一色相（卡其）由深到浅五档。低饱和暖中性色与任何皮肤都不冲突，
- * 分类之间靠明度差区分；不再逐档写 var(--el-color-*)，换肤时也不会跳回高饱和语义色。</p>
+ * <p>点阵使用分类原色，面积图使用相同色的浅底与描边；明暗主题由 tokens.css
+ * 提供对应值。保留历史导出名，避免各会话面板产生第二套配色。</p>
  *
  * <p>这份常量是唯一出处：执行轨迹 → 上下文窗口（图表 + 分类胶囊 + 明细行内色点）、
  * 侧栏会话悬停卡的迷你 treemap 都读它，避免两处各写一套又走色。</p>
  */
 export const CONTEXT_KHAKI = {
-  /** 系统提示词：最深一档，压在拼贴图左上方最稳 */
+  /** 系统提示词：紫色 */
   systemPrompt: "var(--chart-context-prompt)",
-  /** 工具定义：中深，与系统提示词相邻时靠明度分开 */
+  /** 工具定义：蓝色 */
   tools: "var(--chart-context-tool)",
-  /** 摘要：最浅一档，占比通常小，浅色不会在深块边上抢眼 */
+  /** 摘要 / 记忆：橙色 */
   summary: "var(--chart-context-memory)",
-  /** 用户输入：五档里最深，一眼能认出「这一轮问的是什么」 */
+  /** 用户输入：绿色 */
   userPrompt: "var(--chart-context-file)",
-  /** 对话消息：中间调，面积通常最大，做背景层不刺眼 */
+  /** 对话消息：靛蓝色 */
   history: "var(--chart-context-history)",
 } as const;
 
@@ -29,7 +24,7 @@ export const CONTEXT_KHAKI = {
  * 明细里的两个附加视图：文件 / 工具结果。
  *
  * <p>它们不是 breakdown 的独立分类（是会话内容的子集，不重复计入占比），
- * 所以取比五档更浅的一档卡其，出现在明细列表时不与分类色争位置。</p>
+ * 所以只在明细列表里使用独立的分类色。</p>
  */
 export const CONTEXT_KHAKI_EXTRA = {
   files: "var(--chart-context-file)",

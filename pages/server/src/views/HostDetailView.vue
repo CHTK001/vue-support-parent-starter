@@ -18,6 +18,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {useSocketService, message} from "@repo/core";
+import { getCssVar } from "@repo/utils";
 import * as echarts from "echarts";
 import { Loading } from "@element-plus/icons-vue";
 import {
@@ -866,8 +867,8 @@ const histTitle = computed(() =>
 const histChartRef = ref<HTMLDivElement>();
 let histChart: echarts.ECharts | null = null;
 /** 各指标主题色（与趋势 sparkline 一致） */
-const HIST_COLOR: Record<Exclude<HostMetricKind, "diskio">, string> = {
-  cpu: "#3b82f6", mem: "#8b5cf6", disk: "#f59e0b",
+const HIST_COLOR_TOKEN: Record<Exclude<HostMetricKind, "diskio">, string> = {
+  cpu: "--metric-cpu", mem: "--metric-mem", disk: "--metric-disk",
 };
 
 /** 点击趋势卡片打开历史弹窗（指标即被点击卡片，弹窗内只选时间范围） */
@@ -912,6 +913,8 @@ async function fetchHistSeries(): Promise<void> {
 function renderHistChart(): void {
   if (!histChartRef.value) return;
   if (!histChart) histChart = echarts.init(histChartRef.value);
+  const readColor = getCssVar("--metric-disk").trim();
+  const writeColor = getCssVar("--metric-net").trim();
 
   if (histKind.value === "diskio") {
     // 双序列磁盘IO（KB/s）
@@ -939,18 +942,18 @@ function renderHistChart(): void {
       series: [
         {
           name: "读取", type: "line", data: histIoRead.value, showSymbol: false, smooth: false,
-          lineStyle: { color: "#f59e0b", width: 2 }, itemStyle: { color: "#f59e0b" },
-          areaStyle: { color: "rgba(245,158,11,0.08)" },
+          lineStyle: { color: readColor, width: 2 }, itemStyle: { color: readColor },
+          areaStyle: { color: readColor, opacity: 0.08 },
         },
         {
           name: "写入", type: "line", data: histIoWrite.value, showSymbol: false, smooth: false,
-          lineStyle: { color: "#06b6d4", width: 2 }, itemStyle: { color: "#06b6d4" },
-          areaStyle: { color: "rgba(6,182,212,0.08)" },
+          lineStyle: { color: writeColor, width: 2 }, itemStyle: { color: writeColor },
+          areaStyle: { color: writeColor, opacity: 0.08 },
         },
       ],
     }, true);
   } else {
-    const color = HIST_COLOR[histKind.value as Exclude<HostMetricKind, "diskio">];
+    const color = getCssVar(HIST_COLOR_TOKEN[histKind.value as Exclude<HostMetricKind, "diskio">]).trim();
     histChart.setOption({
       grid: { left: 48, right: 20, top: 20, bottom: 42 },
       tooltip: {
@@ -973,12 +976,7 @@ function renderHistChart(): void {
         type: "line", data: histSeries.value, showSymbol: false, smooth: false,
         lineStyle: { color, width: 2 },
         itemStyle: { color },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: color + "40" },
-            { offset: 1, color: color + "05" },
-          ]),
-        },
+        areaStyle: { color, opacity: 0.12 },
       }],
     }, true);
   }
@@ -1619,7 +1617,7 @@ function onProfileCommit(kw: string): void {
             <span class="t-right"><span class="t-now mono">{{ trendLast(cpuHist) }}%</span><i class="t-zoom"></i></span>
           </div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
-            <defs><linearGradient id="tg-cpu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".30"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="tg-cpu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-cpu)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-cpu)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
             <polygon class="t-area" :points="area(cpuHist)" fill="url(#tg-cpu)" />
             <polyline class="t-line cpu" :points="spark(cpuHist)" />
@@ -1633,7 +1631,7 @@ function onProfileCommit(kw: string): void {
             <span class="t-right"><span class="t-now mono">{{ trendLast(memHist) }}%</span><i class="t-zoom"></i></span>
           </div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
-            <defs><linearGradient id="tg-mem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".30"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="tg-mem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-mem)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-mem)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
             <polygon class="t-area" :points="area(memHist)" fill="url(#tg-mem)" />
             <polyline class="t-line mem" :points="spark(memHist)" />
@@ -1647,7 +1645,7 @@ function onProfileCommit(kw: string): void {
             <span class="t-right"><span class="t-now mono">{{ trendLast(diskHist) }}%</span><i class="t-zoom"></i></span>
           </div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
-            <defs><linearGradient id="tg-disk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59e0b" stop-opacity=".30"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="tg-disk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-disk)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-disk)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
             <polygon class="t-area" :points="area(diskHist)" fill="url(#tg-disk)" />
             <polyline class="t-line disk" :points="spark(diskHist)" />
@@ -1675,7 +1673,7 @@ function onProfileCommit(kw: string): void {
         <div v-if="monitorId" class="trend">
           <div class="t-head"><span class="t-label">JVM · {{ trendRangeLabel }}</span><span class="t-now mono">{{ trendLast(jvmHist) }}%</span></div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
-            <defs><linearGradient id="tg-jvm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14b8a6" stop-opacity=".30"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="tg-jvm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-jvm)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-jvm)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
             <polygon class="t-area" :points="area(jvmHist)" fill="url(#tg-jvm)" />
             <polyline class="t-line jvm" :points="spark(jvmHist)" />
@@ -1686,7 +1684,7 @@ function onProfileCommit(kw: string): void {
         <div class="trend">
           <div class="t-head"><span class="t-label">网络 · {{ trendHours === 0 ? "实时" : trendRangeLabel }}</span><span class="t-now mono">{{ netLast(netHist) }}</span></div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
-            <defs><linearGradient id="tg-net" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06b6d4" stop-opacity=".30"/><stop offset="1" stop-color="#06b6d4" stop-opacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="tg-net" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-net)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-net)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
             <polygon class="t-area" :points="area(netHist)" fill="url(#tg-net)" />
             <polyline class="t-line net" :points="spark(netHist)" />
@@ -1953,19 +1951,7 @@ function onProfileCommit(kw: string): void {
 </template>
 
 <style scoped lang="scss">
-/* ================= 遥测面板（浅色） ================= */
-.hd {
-  --p-bg: #f8fafc;
-  --p-bg-2: #ffffff;
-  --p-card: #ffffff;
-  --p-line: rgba(148, 163, 184, 0.2);
-  --p-line-2: rgba(148, 163, 184, 0.1);
-  --p-text: #1e293b;
-  --p-text-2: #64748b;
-  --p-text-3: #94a3b8;
-  --p-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", monospace;
-  --p-glow: 0 0 12px rgba(59, 130, 246, 0.3);
-}
+/* 遥测面板直接使用 koi 明暗主题令牌，不再维护页面调色板。 */
 /* 覆盖全局 .tel-page 的固定高度 + overflow:hidden，让外层 .main 出滚动条 */
 .hd.tel-page {
   height: auto;
@@ -1989,28 +1975,16 @@ function onProfileCommit(kw: string): void {
 .panel {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(1100px 480px at 12% -12%, var(--el-color-primary-light-8, rgba(109, 93, 252, 0.18)), transparent 62%),
-    radial-gradient(900px 440px at 108% 112%, var(--el-color-info-light-8, rgba(6, 182, 212, 0.12)), transparent 60%),
-    var(--p-bg);
-  border: 1px solid var(--p-line);
-  border-radius: 16px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   padding: 18px 20px 20px;
-  color: var(--p-text);
-  box-shadow: 0 2px 12px rgba(7, 11, 26, 0.08);
-  animation: panelIn 0.45s var(--ease-out, ease) both;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  animation: panelIn var(--duration-normal) var(--ease-out) both;
 }
 /* 背景网格（伪元素叠加，不干扰 radial 光晕） */
-.panel::before {
-  content: "";
-  position: absolute; inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(var(--p-line-2) 1px, transparent 1px),
-    linear-gradient(90deg, var(--p-line-2) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(ellipse 90% 80% at 50% 20%, #000 30%, transparent 78%);
-}
+.panel::before { display: none; }
 @keyframes panelIn {
   from { opacity: 0; transform: translateY(10px) scale(0.995); }
   to { opacity: 1; transform: none; }
@@ -2024,40 +1998,40 @@ function onProfileCommit(kw: string): void {
   padding-bottom: 14px;
 }
 .ph-idx {
-  font-family: var(--p-mono);
+  font-family: var(--el-font-family-mono);
   font-size: 10.5px; letter-spacing: 0.22em;
-  color: var(--p-text-3);
+  color: var(--text-tertiary);
 }
 .ph-title { font-size: 18px; font-weight: 700; margin-top: 3px; letter-spacing: 0.01em; }
 .ph-meta {
   display: flex; align-items: center; gap: 8px;
-  margin-top: 5px; font-size: 12px; color: var(--p-text-2);
+  margin-top: 5px; font-size: var(--font-size-small); color: var(--text-secondary);
 }
-.dot-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--p-text-3); }
+.dot-sep { width: 3px; height: 3px; border-radius: var(--el-radius-full); background: var(--text-tertiary); }
 .ph-monitor {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 9px;
 }
-.pm-k { font-size: 11px; letter-spacing: 0.08em; color: var(--p-text-3); }
+.pm-k { font-size: var(--font-size-caption); letter-spacing: 0.08em; color: var(--text-tertiary); }
 .pm-sel { width: 220px; }
-.pm-hint { font-size: 11px; color: var(--p-text-3); }
+.pm-hint { font-size: var(--font-size-caption); color: var(--text-tertiary); }
 .no-monitor {
   position: relative; z-index: 1;
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   margin-top: 18px; padding: 22px 20px;
-  background: var(--p-card);
-  border: 1px dashed var(--p-line); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px dashed var(--border-default); border-radius: var(--radius-lg);
 }
-.no-monitor b { font-size: 14px; color: var(--p-text); }
-.no-monitor span { font-size: 12.5px; color: var(--p-text-2); line-height: 1.7; }
+.no-monitor b { font-size: var(--font-size-body); color: var(--text-primary); }
+.no-monitor span { font-size: var(--font-size-small); color: var(--text-secondary); line-height: 1.7; }
 /* 无监控项但有内置指标的软提示条 */
 .builtin-hint {
   position: relative; z-index: 1;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin-top: 4px; padding: 9px 14px;
-  font-size: 12px; color: var(--p-text-2);
-  background: var(--el-color-info-light-9, rgba(148, 163, 184, 0.1));
-  border: 1px solid var(--p-line-2); border-radius: 10px;
+  font-size: var(--font-size-small); color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
 }
 .builtin-hint span { line-height: 1.5; }
 .ph-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -2065,45 +2039,45 @@ function onProfileCommit(kw: string): void {
 .live {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 3px 10px;
-  font-family: var(--p-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
-  color: var(--p-text-3);
-  border: 1px solid var(--p-line); border-radius: 999px;
+  font-family: var(--el-font-family-mono); font-size: var(--font-size-caption); font-weight: 600; letter-spacing: 0.14em;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-default); border-radius: var(--radius-sm);
   transition: color 0.25s, border-color 0.25s, box-shadow 0.25s;
 }
 .live.on {
-  color: var(--el-color-success, #4ade80);
-  border-color: var(--el-color-success-light-5, rgba(74, 222, 128, 0.45));
-  box-shadow: 0 0 14px var(--el-color-success-light-7, rgba(74, 222, 128, 0.22));
+  color: var(--sev-p3-text);
+  border-color: var(--sev-p3-border);
+  background: var(--sev-p3-bg);
 }
 .live-dot {
   width: 6px; height: 6px; border-radius: 50%; background: currentColor;
 }
 .live.on .live-dot { animation: livePulse 1.6s ease-in-out infinite; }
 @keyframes livePulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--el-color-success-light-5, rgba(74, 222, 128, 0.55)); }
-  50% { box-shadow: 0 0 0 5px transparent; }
+  0%, 100% { box-shadow: var(--pulse-online-glow-in); }
+  50% { box-shadow: var(--pulse-online-glow-out); }
 }
 
 .ph-stat {
   display: inline-flex; align-items: baseline; gap: 6px;
   padding: 4px 10px;
-  font-size: 11px; color: var(--p-text-3);
-  background: var(--el-color-info-light-9, rgba(148, 163, 184, 0.07));
-  border: 1px solid var(--p-line-2); border-radius: 8px;
+  font-size: var(--font-size-caption); color: var(--text-tertiary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
 }
-.stat-k { font-size: 11px; color: var(--p-text-3); }
-.stat-v { font-size: 12px; color: var(--p-text); font-weight: 600; }
-.stat-sep { width: 1px; height: 10px; background: var(--p-line); margin: 0 3px; }
-.mono { font-family: var(--p-mono); }
+.stat-k { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.stat-v { font-size: var(--font-size-small); color: var(--text-primary); font-weight: 600; }
+.stat-sep { width: 1px; height: 10px; background: var(--border-default); margin: 0 3px; }
+.mono { font-family: var(--el-font-family-mono); }
 
-.sock { font-size: 11.5px; color: var(--p-text-3); }
-.sock.ok { color: var(--el-color-success, #4ade80); }
+.sock { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.sock.ok { color: var(--sev-p3-text); }
 .btn-refresh {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 12px;
-  font-size: 12px; color: var(--p-text);
-  background: var(--el-color-info-light-9, rgba(148, 163, 184, 0.08));
-  border: 1px solid var(--p-line); border-radius: 8px;
+  font-size: var(--font-size-small); color: var(--text-primary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   cursor: pointer;
   transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
@@ -2111,8 +2085,8 @@ function onProfileCommit(kw: string): void {
 .btn-refresh:disabled { opacity: 0.55; cursor: default; }
 .ico {
   width: 10px; height: 10px; border-radius: 50%;
-  border: 2px solid var(--el-color-info-light-5, rgba(148, 163, 184, 0.35));
-  border-top-color: var(--el-color-primary, #a5b4fc);
+  border: 2px solid var(--border-default);
+  border-top-color: var(--brand-500);
 }
 .ico.spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2123,7 +2097,7 @@ function onProfileCommit(kw: string): void {
   z-index: 1;
   height: 1px;
   margin: 0 -20px;
-  background: linear-gradient(90deg, transparent, var(--el-color-primary, rgba(109, 93, 252, 0.6)), var(--el-color-info, rgba(6, 182, 212, 0.6)), transparent);
+  background: linear-gradient(90deg, transparent, var(--brand-500), var(--metric-net), transparent);
   background-size: 240px 100%;
   background-repeat: no-repeat;
   animation: scan 3.2s ease-in-out infinite;
@@ -2144,40 +2118,39 @@ function onProfileCommit(kw: string): void {
 .gauge {
   display: flex; flex-direction: column; align-items: center;
   padding: 16px 8px 14px;
-  background: linear-gradient(180deg, var(--el-color-info-light-9, rgba(148, 163, 184, 0.06)), transparent);
-  border: 1px solid var(--p-line-2); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   animation: cardIn 0.4s var(--ease-out, ease) both;
   transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
 }
 @keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .gauge:hover {
-  border-color: var(--el-color-info-light-5, rgba(148, 163, 184, 0.3));
+  border-color: var(--brand-300);
   transform: translateY(-2px);
 }
-.gauge.hot { border-color: var(--el-color-warning-light-5, rgba(245, 158, 11, 0.4)); }
-.gauge.danger { border-color: var(--el-color-danger-light-5, rgba(239, 68, 68, 0.5)); box-shadow: 0 0 18px var(--el-color-danger-light-8, rgba(239, 68, 68, 0.12)); }
+.gauge.hot { border-color: var(--sev-p2-border); }
+.gauge.danger { border-color: var(--status-error-border); box-shadow: var(--shadow-sm); }
 
 .g-ring { position: relative; width: 108px; height: 108px; }
 .g-svg { width: 108px; height: 108px; display: block; }
-.ticks line { stroke: var(--el-color-info-light-5, rgba(148, 163, 184, 0.22)); stroke-width: 1; }
-.ticks line.major { stroke: var(--el-color-info-light-3, rgba(148, 163, 184, 0.5)); stroke-width: 1.6; }
-.ring-bg { fill: none; stroke: var(--el-color-info-light-8, rgba(148, 163, 184, 0.1)); stroke-width: 7; }
+.ticks line { stroke: var(--border-subtle); stroke-width: 1; }
+.ticks line.major { stroke: var(--border-default); stroke-width: 1.6; }
+.ring-bg { fill: none; stroke: var(--bg-fill); stroke-width: 7; }
 .ring-fg {
-  fill: none; stroke: var(--el-color-primary, #3b82f6); stroke-width: 7; stroke-linecap: round;
-  filter: drop-shadow(0 0 5px var(--el-color-primary-light-5, rgba(59, 130, 246, 0.65)));
+  fill: none; stroke: var(--metric-cpu); stroke-width: 7; stroke-linecap: round;
   transition: stroke-dasharray 0.5s var(--ease-out, ease);
 }
-.ring-fg.mem { stroke: var(--el-color-success, #8b5cf6); filter: drop-shadow(0 0 5px var(--el-color-success-light-5, rgba(139, 92, 246, 0.65))); }
-.ring-fg.disk { stroke: var(--el-color-warning, #f59e0b); filter: drop-shadow(0 0 5px var(--el-color-warning-light-5, rgba(245, 158, 11, 0.6))); }
-.ring-fg.jvm { stroke: var(--el-color-info, #14b8a6); filter: drop-shadow(0 0 5px var(--el-color-info-light-5, rgba(20, 184, 166, 0.6))); }
-.gauge.danger .ring-fg { stroke: var(--el-color-danger, #ef4444); filter: drop-shadow(0 0 7px var(--el-color-danger-light-5, rgba(239, 68, 68, 0.7))); }
+.ring-fg.mem { stroke: var(--metric-mem); }
+.ring-fg.disk { stroke: var(--metric-disk); }
+.ring-fg.jvm { stroke: var(--metric-jvm); }
+.gauge.danger .ring-fg { stroke: var(--status-error); }
 
 .g-center {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center; gap: 2px;
 }
-.g-num { font-size: 24px; font-weight: 700; color: var(--p-text); line-height: 1; }
-.g-unit { font-size: 11px; color: var(--p-text-3); align-self: flex-start; margin-top: 3px; }
+.g-num { font-size: var(--font-size-heading); font-weight: 600; color: var(--text-primary); line-height: 1; }
+.g-unit { font-size: var(--font-size-caption); color: var(--text-tertiary); align-self: flex-start; margin-top: 3px; }
 .g-ring.net .g-center, .g-center.io-c { flex-direction: column; gap: 4px; }
 .io-c { gap: 3px; }
 .io-row { display: inline-flex; align-items: center; gap: 5px; }
@@ -2185,17 +2158,17 @@ function onProfileCommit(kw: string): void {
   display: inline-flex; align-items: center; justify-content: center;
   width: 14px; height: 14px; border-radius: 4px;
   font-style: normal; font-size: 9px;
-  background: var(--el-color-info-light-8); color: var(--el-color-info, #64748b);
+  background: var(--bg-fill); color: var(--text-secondary);
 }
-.io-row b { font-size: 13px; color: var(--p-text); }
+.io-row b { font-size: var(--font-size-body); color: var(--text-primary); }
 .net-dir { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
-.net-dir b { font-size: 15px; color: var(--p-text); }
+.net-dir b { font-size: var(--font-size-title); color: var(--text-primary); }
 .rx-arr, .tx-arr { width: 0; height: 0; }
-.rx-arr { border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--el-color-info, #06b6d4); }
-.tx-arr { border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--el-color-primary, #22d3ee); }
+.rx-arr { border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--metric-net); }
+.tx-arr { border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--metric-cpu); }
 
-.g-label { margin-top: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--p-text-2); }
-.g-sub { margin-top: 3px; font-size: 10.5px; color: var(--p-text-3); }
+.g-label { margin-top: 10px; font-size: var(--font-size-small); font-weight: 600; letter-spacing: 0; color: var(--text-secondary); }
+.g-sub { margin-top: 3px; font-size: var(--font-size-caption); color: var(--text-tertiary); }
 
 /* ---------- 信息卡片（Uptime / 系统信息 / 温度 / 防火墙 / Cron Jobs） ---------- */
 .info-cards {
@@ -2206,13 +2179,13 @@ function onProfileCommit(kw: string): void {
 .info-card {
   display: flex; align-items: flex-start; gap: 12px;
   padding: 14px 16px;
-  background: linear-gradient(180deg, var(--el-color-info-light-9, rgba(148, 163, 184, 0.06)), transparent);
-  border: 1px solid var(--p-line-2); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   animation: cardIn 0.4s var(--ease-out, ease) both;
   transition: border-color 0.25s, transform 0.25s;
 }
 .info-card:hover {
-  border-color: var(--el-color-info-light-5, rgba(148, 163, 184, 0.3));
+  border-color: var(--brand-300);
   transform: translateY(-2px);
 }
 .ic-icon {
@@ -2220,19 +2193,19 @@ function onProfileCommit(kw: string): void {
   width: 34px; height: 34px; flex: none;
   border-radius: 8px;
   font-size: 16px;
-  background: var(--el-color-info-light-8, rgba(148, 163, 184, 0.1));
-  color: var(--el-color-info, #64748b);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
 }
-.ic-icon.uptime { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
-.ic-icon.sys { background: rgba(139, 92, 246, 0.12); color: #8b5cf6; }
-.ic-icon.temp { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
-.ic-icon.firewall { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
-.ic-icon.firewall.on { background: rgba(34, 197, 94, 0.12); color: #22c55e; }
-.ic-icon.cron { background: rgba(20, 184, 166, 0.12); color: #14b8a6; }
+.ic-icon.uptime { background: color-mix(in srgb, var(--metric-cpu) 10%, var(--bg-container)); color: var(--metric-cpu); }
+.ic-icon.sys { background: color-mix(in srgb, var(--metric-mem) 10%, var(--bg-container)); color: var(--metric-mem); }
+.ic-icon.temp { background: var(--sev-p2-bg); color: var(--sev-p2-text); }
+.ic-icon.firewall { background: var(--status-error-bg); color: var(--status-error-text); }
+.ic-icon.firewall.on { background: var(--sev-p3-bg); color: var(--sev-p3-text); }
+.ic-icon.cron { background: color-mix(in srgb, var(--metric-jvm) 10%, var(--bg-container)); color: var(--metric-jvm); }
 .ic-body { flex: 1; min-width: 0; }
-.ic-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; color: var(--p-text-3); }
-.ic-value { margin-top: 3px; font-size: 15px; font-weight: 700; color: var(--p-text); }
-.ic-sub { margin-top: 2px; font-size: 11px; color: var(--p-text-3); }
+.ic-label { font-size: var(--font-size-caption); font-weight: 500; color: var(--text-tertiary); }
+.ic-value { margin-top: 3px; font-size: var(--font-size-title); font-weight: 600; color: var(--text-primary); }
+.ic-sub { margin-top: 2px; font-size: var(--font-size-caption); color: var(--text-tertiary); }
 
 /* ---------- 趋势（响应式自适应） ---------- */
 /* 趋势范围切换：分段按钮，和 Termix 的 LIVE/1H/6H/24H/7D 对齐 */
@@ -2243,7 +2216,7 @@ function onProfileCommit(kw: string): void {
 }
 .tr-label {
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
-  color: var(--p-text-3); text-transform: uppercase;
+  color: var(--text-tertiary); text-transform: uppercase;
 }
 .tr-seg {
   display: inline-flex; gap: 2px; padding: 2px;
@@ -2253,17 +2226,17 @@ function onProfileCommit(kw: string): void {
 .tr-btn {
   min-width: 38px; height: 22px; padding: 0 8px;
   font-family: inherit; font-size: 11px; font-weight: 600;
-  color: var(--p-text-3); cursor: pointer;
+  color: var(--text-tertiary); cursor: pointer;
   background: transparent; border: none; border-radius: 9999px;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.tr-btn:hover { color: var(--p-text-1); }
+.tr-btn:hover { color: var(--text-primary); }
 .tr-btn.on {
   color: var(--el-color-primary);
-  background: var(--p-card);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
 }
-.tr-hint { margin-left: auto; font-size: 10.5px; color: var(--p-text-3); }
+.tr-hint { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
 
 .trend-grid {
   position: relative; z-index: 1;
@@ -2271,52 +2244,52 @@ function onProfileCommit(kw: string): void {
   margin-top: 12px;
 }
 .trend.clickable { cursor: pointer; }
-.trend.clickable:hover { border-color: var(--el-color-primary-light-5, rgba(109, 93, 252, 0.5)); }
+.trend.clickable:hover { border-color: var(--brand-300); }
 .t-right { display: inline-flex; align-items: center; gap: 6px; }
 /* 放大镜提示图标 */
 .t-zoom {
   position: relative;
   width: 12px; height: 12px;
-  border: 1.6px solid var(--p-text-3); border-radius: 50%;
+  border: 1.6px solid var(--text-tertiary); border-radius: var(--el-radius-full);
   opacity: 0; transition: opacity 0.2s, border-color 0.2s;
 }
 .t-zoom::after {
   content: ""; position: absolute; right: -3px; bottom: -3px;
-  width: 5px; height: 1.6px; background: var(--p-text-3);
+  width: 5px; height: 1.6px; background: var(--text-tertiary);
   transform: rotate(45deg); transform-origin: center;
 }
 .trend.clickable:hover .t-zoom { opacity: 1; }
 .trend {
   padding: 12px 12px 8px;
-  background: var(--p-card);
-  border: 1px solid var(--p-line-2); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   animation: cardIn 0.4s var(--ease-out, ease) 0.12s both;
   transition: border-color 0.25s, box-shadow 0.25s;
 }
-.trend:hover { border-color: var(--el-color-info-light-5, rgba(148, 163, 184, 0.3)); box-shadow: 0 2px 8px rgba(7, 11, 26, 0.06); }
+.trend:hover { border-color: var(--brand-300); box-shadow: var(--shadow-sm); }
 .t-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
-.t-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; color: var(--p-text-3); }
-.t-now { font-size: 13px; font-weight: 700; color: var(--p-text); }
+.t-label { font-size: var(--font-size-caption); font-weight: 500; color: var(--text-tertiary); }
+.t-now { font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); }
 .t-svg { width: 100%; height: 56px; display: block; }
-.t-grid line { stroke: var(--el-color-info-light-8, rgba(148, 163, 184, 0.08)); stroke-width: 1; }
+.t-grid line { stroke: var(--border-subtle); stroke-width: 1; }
 .t-area { transition: d 0.4s var(--ease-out, ease); }
 .t-line {
   fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round;
 }
-.t-line.cpu { stroke: var(--el-color-primary, #3b82f6); }
-.t-line.mem { stroke: var(--el-color-success, #8b5cf6); }
-.t-line.jvm { stroke: var(--el-color-info, #14b8a6); }
-.t-line.net { stroke: var(--el-color-info, #06b6d4); }
-.t-line.io-r { stroke: var(--el-color-warning, #f59e0b); }
-.t-line.io-w { stroke: var(--el-color-info, #06b6d4); }
+.t-line.cpu { stroke: var(--metric-cpu); }
+.t-line.mem { stroke: var(--metric-mem); }
+.t-line.jvm { stroke: var(--metric-jvm); }
+.t-line.net { stroke: var(--metric-net); }
+.t-line.io-r { stroke: var(--metric-disk); }
+.t-line.io-w { stroke: var(--metric-net); }
 .t-foot {
   display: flex; justify-content: space-between; gap: 8px; margin-top: 5px;
-  font-size: 10px; color: var(--p-text-3);
+  font-size: var(--font-size-caption); color: var(--text-tertiary);
 }
 .t-foot.io-legend { flex-direction: column; gap: 2px; }
 .lg-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
-.lg-dot.r { background: var(--el-color-warning, #f59e0b); }
-.lg-dot.w { background: var(--el-color-info, #06b6d4); }
+.lg-dot.r { background: var(--metric-disk); }
+.lg-dot.w { background: var(--metric-net); }
 
 /* ---------- 软件实例（版式在 ScSoftwarePanel 内部，这里只留区块间距） ---------- */
 .sw-block {
@@ -2330,21 +2303,21 @@ function onProfileCommit(kw: string): void {
 .profile-panel {
   position: relative; z-index: 1;
   margin-top: 12px;
-  background: var(--p-card);
-  border: 1px solid var(--p-line-2); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   overflow: hidden;
   animation: cardIn 0.4s var(--ease-out, ease) 0.16s both;
 }
 .pp-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 11px 14px;
-  border-bottom: 1px solid var(--p-line-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .pp-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 .pp-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .pp-tab {
-  padding: 4px 12px; font-size: 12px; color: var(--p-text-2);
-  background: transparent; border: 1px solid var(--p-line-2); border-radius: 999px; cursor: pointer;
+  padding: var(--space-1) var(--space-3); font-size: var(--font-size-small); color: var(--text-secondary);
+  background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer;
 }
 .pp-tab.on { color: var(--el-color-primary); border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .sub-label { font-size: 12px; color: var(--el-text-color-secondary); margin: 8px 0 4px; }
@@ -2353,18 +2326,18 @@ function onProfileCommit(kw: string): void {
 .disk-panel {
   position: relative; z-index: 1;
   margin-top: 12px;
-  background: var(--p-card);
-  border: 1px solid var(--p-line-2); border-radius: 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   overflow: hidden;
   animation: cardIn 0.4s var(--ease-out, ease) 0.18s both;
 }
 .dp-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 11px 14px;
-  border-bottom: 1px solid var(--p-line-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .dp-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
-.dp-count { font-size: 10.5px; color: var(--p-text-3); letter-spacing: 0.12em; }
+.dp-count { font-size: var(--font-size-caption); color: var(--text-tertiary); }
 /* 驱动器响应式栅格（Windows「此电脑」磁片，自适应换行） */
 .drive-grid {
   display: grid;
@@ -2375,68 +2348,68 @@ function onProfileCommit(kw: string): void {
 .drive-tile {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 14px;
-  background: var(--p-bg-2);
-  border: 1px solid var(--p-line-2); border-radius: 10px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
   transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
 }
 .drive-tile:hover {
-  border-color: var(--el-color-info-light-5, rgba(148, 163, 184, 0.4));
-  box-shadow: 0 2px 10px rgba(7, 11, 26, 0.06);
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 .drive-ico { width: 40px; height: 40px; flex: none; }
-.di-body { fill: var(--el-color-info-light-7, #cbd5e1); }
-.di-slot { fill: var(--el-color-info-light-9, #f1f5f9); }
-.di-led { fill: var(--el-color-success, #22c55e); }
-.di-base { fill: var(--el-color-info-light-5, #94a3b8); }
+.di-body { fill: var(--border-default); }
+.di-slot { fill: var(--bg-fill); }
+.di-led { fill: var(--pulse-online); }
+.di-base { fill: var(--text-tertiary); }
 .drive-info { flex: 1; min-width: 0; }
 .drive-name {
-  font-size: 13px; font-weight: 600; color: var(--p-text);
+  font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .drive-bar {
   height: 5px; margin: 6px 0 5px;
-  background: var(--el-color-info-light-8, rgba(148, 163, 184, 0.16)); border-radius: 3px; overflow: hidden;
+  background: var(--bg-fill); border-radius: var(--el-radius-xs); overflow: hidden;
 }
 .drive-fill {
-  height: 100%; border-radius: 3px;
-  background: var(--el-color-primary, #3b82f6);
+  height: 100%; border-radius: var(--el-radius-xs);
+  background: var(--metric-disk);
   transition: width 0.5s var(--ease-out, ease);
 }
-.drive-cap { font-size: 10.5px; color: var(--p-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drive-cap { font-size: var(--font-size-caption); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 容量紧张：图标变红、进度条红色 */
-.drive-tile.low .di-led { fill: var(--el-color-danger, #ef4444); }
-.drive-tile.low .drive-fill { background: var(--el-color-danger, #ef4444); }
+.drive-tile.low .di-led { fill: var(--status-error); }
+.drive-tile.low .drive-fill { background: var(--status-error); }
 .drive-empty { grid-column: 1 / -1; text-align: center; padding: 26px 0; }
 
 /* ---------- AI 分析弹窗 ---------- */
 .ai-bar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding-bottom: 12px; margin-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+  border-bottom: 1px solid var(--border-subtle);
 }
-.ai-bar-k { font-size: 12px; color: var(--text-tertiary, #94a3b8); }
+.ai-bar-k { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .ai-bar-sel { width: 190px; }
-.ai-bar-hint { font-size: 11.5px; color: var(--text-tertiary, #94a3b8); }
+.ai-bar-hint { font-size: var(--font-size-caption); color: var(--text-tertiary); }
 .ai-state {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 26px 6px; font-size: 13px; color: var(--text-secondary, #64748b);
+  padding: var(--space-6) var(--space-2); font-size: var(--font-size-body); color: var(--text-secondary);
 }
-.ai-state b { font-size: 14px; color: var(--text-primary, #1e293b); }
-.ai-state.is-error b { color: var(--status-error-text, #ef4444); }
-.ai-spin { font-size: 18px; color: var(--el-color-primary, #6d5dfc); }
+.ai-state b { font-size: var(--font-size-body); color: var(--text-primary); }
+.ai-state.is-error b { color: var(--status-error-text); }
+.ai-spin { font-size: var(--font-size-title); color: var(--brand-500); }
 .ai-result .ai-content {
   margin: 0; padding: 12px 14px; max-height: 460px; overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px; line-height: 1.75;
   white-space: pre-wrap; word-break: break-word;
-  background: var(--bg-fill, rgba(148, 163, 184, 0.07));
-  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
-  border-radius: 8px; color: var(--text-primary, #1e293b);
+  background: var(--bg-fill);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md); color: var(--text-primary);
 }
 .ai-meta {
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  margin-top: 8px; font-size: 11px; color: var(--text-tertiary, #94a3b8);
+  margin-top: var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary);
 }
 
 /* ---------- 历史数据弹窗 ---------- */
@@ -2445,7 +2418,7 @@ function onProfileCommit(kw: string): void {
   margin-bottom: 12px;
 }
 .hist-sel { width: 150px; }
-.hist-hint { font-size: 11.5px; color: var(--p-text-3); }
+.hist-hint { font-size: var(--font-size-caption); color: var(--text-tertiary); }
 .hist-canvas-wrap {
   position: relative;
   width: 100%;
@@ -2459,8 +2432,8 @@ function onProfileCommit(kw: string): void {
   justify-content: center;
   gap: 10px;
   font-size: 13px;
-  color: var(--p-text-2);
-  background: var(--el-bg-color, #fff);
+  color: var(--text-secondary);
+  background: var(--bg-container);
   z-index: 1;
 }
 .hist-canvas { width: 100%; height: 100%; }

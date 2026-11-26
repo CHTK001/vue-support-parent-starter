@@ -223,8 +223,22 @@ export class ChatStreamService {
           notify();
         },
       });
-      chatSocketManager.emitStart(requestBody);
-      cleanup = () => chatSocketManager.unregister(chatRequestId);
+      const streamClient = { close: () => {
+        chatSocketManager.unregister(chatRequestId);
+        ended = true;
+        notify();
+      } };
+      this.clientMap.set(sessionId, streamClient);
+      cleanup = () => {
+        streamClient.close();
+        if (this.clientMap.get(sessionId) === streamClient) this.clientMap.delete(sessionId);
+      };
+      try {
+        chatSocketManager.emitStart(requestBody);
+      } catch (error) {
+        cleanup();
+        throw error;
+      }
     };
 
     if (transport !== "sse") {

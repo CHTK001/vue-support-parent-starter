@@ -14,7 +14,7 @@
  * @author CH
  * @since 4.0.0.58
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh as RefreshIcon } from '@element-plus/icons-vue'
 
@@ -22,8 +22,8 @@ import RePageHead from '@/components/ui/RePageHead.vue'
 import { adminApi } from '@/framework/context'
 import ProviderLogo from '../models/ProviderLogo.vue'
 import { resolveProviderBrand } from '../models/model.utils'
-import ReChart from '@repo/ui/re-chart'
-import type { TopologyNode } from '@repo/ui/re-chart'
+import ReCharts from '@repo/ui/re-charts'
+import type { TopologyNode } from '@repo/ui/re-charts'
 import { buildRouterTopology } from '../models/routerTopology'
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets 一致） */
@@ -148,13 +148,6 @@ interface Topology {
   server_time: number
 }
 
-/** 连线几何（单位：画布内像素） */
-interface Geometry {
-  gateway: { x: number; y: number; w: number; h: number } | null
-  inbound: Array<{ x: number; y: number }>
-  upstream: Array<{ x: number; y: number }>
-}
-
 const loading = ref(false)
 const error = ref('')
 const groups = ref<RouterGroupOption[]>([])
@@ -165,11 +158,6 @@ const nowTick = ref(Date.now())
 const lastFetchAt = ref(0)
 const online = ref(false)
 const refreshing = ref(false)
-
-const geo = ref<Geometry>({ gateway: null, inbound: [], upstream: [] })
-const svgW = ref(0)
-const svgH = ref(0)
-const boardRef = ref<HTMLElement | null>(null)
 
 const group = computed(() => snapshot.value?.group ?? null)
 const upstreams = computed<Upstream[]>(() => {
@@ -216,18 +204,9 @@ const strategyCode = computed(() => String(group.value?.strategy || 'smart'))
 const strategyLabel = computed(() => STRATEGY_LABELS[strategyCode.value] || '智能')
 const strategyHint = computed(() => STRATEGY_HINTS[strategyCode.value] || STRATEGY_HINTS.smart)
 
-const activeUpstreamIndex = computed(() =>
-  activeLabel.value ? upstreams.value.findIndex((m) => memberLabel(m) === activeLabel.value) : -1,
-)
-
 /** 入站节点是否「刚有流量」：该 Key 最近一次请求落在窗口内 */
 const isKeyHot = (key?: InboundKey) =>
   !!key && Number(key.last_at || 0) > 0 && nowTick.value - Number(key.last_at) < ACTIVE_WINDOW
-
-const isUpstreamHot = (_m: Upstream | undefined, i: number) => i === activeUpstreamIndex.value
-const isUpstreamFailed = (m: Upstream | undefined, i: number) => isUpstreamHot(m, i) && activeFailed.value
-
-const memberLabel = (m: Upstream) => m.label || `${m.provider_id}:${m.model}`
 
 /** 路由组自建标识的品牌（解析后得到 router-group，对应群节点 logo） */
 const groupBrand = computed(() => resolveProviderBrand({ platform: ROUTER_GROUP_PLATFORM }))
@@ -247,26 +226,12 @@ function topologyBrand(node: TopologyNode) {
   return resolveProviderBrand({ platform: member?.platform, provider_id: member?.provider_id, name: node.label })
 }
 
-const initial = (name?: string | null) => {
-  const text = String(name || '?').trim()
-  return text.charAt(0).toUpperCase() || '?'
-}
-
 const fmtCompact = (n: number | null | undefined) => {
   const value = Number(n || 0)
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`
   return String(value)
 }
-
-const fmtMoney = (value: number | string | null | undefined) => {
-  const n = Number(value)
-  if (!Number.isFinite(n)) return '—'
-  return `¥${n.toFixed(2)}`
-}
-
-const fmtCtx = (value?: number | null) =>
-  value ? (value >= 1000 ? `${Math.round(value / 1000)}K` : String(value)) : ''
 
 const fmtMs = (ms?: number | null) => (ms == null ? '—' : `${(Number(ms) / 1000).toFixed(2)}s`)
 
@@ -288,25 +253,6 @@ const relative = (ms?: number | null) => {
   return `${Math.floor(diff / 86_400_000)} 天前`
 }
 
-const priceText = (m: Upstream) => {
-  if (m.free) return '免费额度'
-  const metrics = m.metrics || {}
-  const price = Number(
-    metrics.price_input_per_musd ?? metrics.price_input ?? metrics.input_price ?? Number.NaN,
-  )
-  return Number.isFinite(price) ? `$${price}/1M in` : '价格未采集'
-}
-
-/** 命中率：以最近 20 条决策为分母，样本太小就显示 — */
-const hitRateText = (m: Upstream) => (m.hit_rate == null ? '—' : `${m.hit_rate}%`)
-
-const successRateText = (m: Upstream) => {
-  const hits = Number(m.hits || 0)
-  if (hits === 0) return '暂无命中'
-  const ok = Number(m.success_hits || 0)
-  return `成功率 ${Math.round((ok * 1000) / hits) / 10}%`
-}
-
 const distItems = computed(() => {
   const totalHits = upstreams.value.reduce((sum, m) => sum + Number(m.hits || 0), 0)
   const palette = [
@@ -325,61 +271,6 @@ const distItems = computed(() => {
       color: palette[i % palette.length],
     }))
 })
-
-// ==================== 连线几何 ====================
-
-const inPaths = computed(() => {
-  const gateway = geo.value.gateway
-  if (!gateway) return [] as string[]
-  return geo.value.inbound.map((p) => {
-    const gy = gateway.y + gateway.h / 2
-    const bend = Math.max(24, (gateway.x - p.x) * 0.55)
-    return `M ${p.x} ${p.y} C ${p.x + bend} ${p.y}, ${gateway.x - bend} ${gy}, ${gateway.x} ${gy}`
-  })
-})
-
-const upPaths = computed(() => {
-  const gateway = geo.value.gateway
-  if (!gateway) return [] as string[]
-  const gx = gateway.x + gateway.w
-  const gy = gateway.y + gateway.h / 2
-  return geo.value.upstream.map((p) => {
-    const bend = Math.max(24, (p.x - gx) * 0.55)
-    return `M ${gx} ${gy} C ${gx + bend} ${gy}, ${p.x - bend} ${p.y}, ${p.x} ${p.y}`
-  })
-})
-
-let measureRaf = 0
-const measure = () => {
-  const board = boardRef.value
-  if (!board) return
-  const br = board.getBoundingClientRect()
-  svgW.value = Math.round(br.width)
-  svgH.value = Math.round(br.height)
-  const rel = (el: Element) => {
-    const r = el.getBoundingClientRect()
-    return { x: r.left - br.left, y: r.top - br.top, w: r.width, h: r.height }
-  }
-  const gwEl = board.querySelector<HTMLElement>('.rt-gw-node')
-  const gateway = gwEl ? rel(gwEl) : null
-  const inbound = Array.from(board.querySelectorAll<HTMLElement>('.rt-in')).map((el) => {
-    const r = rel(el)
-    return { x: r.x + r.w, y: r.y + r.h / 2 }
-  })
-  const upstream = Array.from(board.querySelectorAll<HTMLElement>('.rt-up')).map((el) => {
-    const r = rel(el)
-    return { x: r.x, y: r.y + r.h / 2 }
-  })
-  geo.value = { gateway, inbound, upstream }
-}
-
-const scheduleMeasure = () => {
-  if (measureRaf) cancelAnimationFrame(measureRaf)
-  measureRaf = requestAnimationFrame(() => {
-    measureRaf = 0
-    measure()
-  })
-}
 
 // ==================== 取数 ====================
 
@@ -423,8 +314,6 @@ const loadTopology = async (manual = false) => {
     online.value = true
     error.value = ''
     lastFetchAt.value = Date.now()
-    await nextTick()
-    scheduleMeasure()
   } catch (e: any) {
     online.value = false
     error.value = e?.message ?? String(e)
@@ -448,20 +337,12 @@ let inFlight = false
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let groupTimer: ReturnType<typeof setInterval> | null = null
 
-const onResize = () => scheduleMeasure()
-
 watch(groupId, () => {
   snapshot.value = null
-  geo.value = { gateway: null, inbound: [], upstream: [] }
   loadTopology()
 })
 
 watch(windowHours, () => loadTopology())
-
-watch([() => snapshot.value, () => upstreams.value.length, () => inboundKeys.value.length], async () => {
-  await nextTick()
-  scheduleMeasure()
-})
 
 onMounted(async () => {
   await load()
@@ -471,7 +352,6 @@ onMounted(async () => {
     loadTopology()
   }, POLL_MS)
   groupTimer = setInterval(loadGroups, GROUP_RELOAD_MS)
-  window.addEventListener('resize', onResize)
 })
 
 onUnmounted(() => {
@@ -479,8 +359,6 @@ onUnmounted(() => {
   if (groupTimer) clearInterval(groupTimer)
   pollTimer = null
   groupTimer = null
-  if (measureRaf) cancelAnimationFrame(measureRaf)
-  window.removeEventListener('resize', onResize)
 })
 </script>
 
@@ -567,11 +445,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <ReChart type="topology" :topology="topologyData" :height="`${Math.max(300, upstreams.length * 52 + 80)}px`">
+      <ReCharts type="topology" :topology="topologyData" :height="`${Math.max(300, upstreams.length * 52 + 80)}px`">
         <template #topology-icon="{ node }">
           <ProviderLogo v-if="node.kind !== 'client'" :pid="topologyBrand(node)" :name="node.label" size="sm" />
         </template>
-      </ReChart>
+      </ReCharts>
 
       <div class="rt-tail">
         <div class="rt-dec">

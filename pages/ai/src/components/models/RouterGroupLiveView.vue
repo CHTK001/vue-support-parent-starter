@@ -5,19 +5,19 @@
       <span class="rglive-status">{{ members.length }} 个成员 · {{ liveOn ? '实时' : '待命' }}</span>
     </header>
     <p v-if="!members.length" class="rglive-empty">还没有成员。先在下方添加模型，这里会显示实时路由。</p>
-    <ReChart v-else type="topology" :topology="topologyData" :height="`${Math.max(240, members.length * 52 + 70)}px`">
+    <ReCharts v-else type="topology" :topology="topologyData" :height="`${Math.max(240, members.length * 52 + 70)}px`">
       <template #topology-icon="{ node }">
         <ProviderLogo :pid="brandFor(node)" :name="node.label" size="sm" />
       </template>
-    </ReChart>
+    </ReCharts>
   </section>
 </template>
 
 <script setup lang="ts">
 /** 路由接口负责决策；页面只把快照交给共享 topology 组件。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import ReChart from '@repo/ui/re-chart'
-import type { TopologyNode } from '@repo/ui/re-chart'
+import ReCharts from '@repo/ui/re-charts'
+import type { TopologyNode } from '@repo/ui/re-charts'
 import { adminApi } from '@/framework/context'
 import { resolveProviderBrand } from './model.utils'
 import ProviderLogo from './ProviderLogo.vue'

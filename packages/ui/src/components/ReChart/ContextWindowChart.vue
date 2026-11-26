@@ -181,7 +181,7 @@
         >
           <span class="re-chart-context__legend-dot" :style="{ background: item.color }" />
           {{ item.label }}
-          <em class="re-chart-context__legend-pct">{{ item.pct }}%</em>
+          <em class="re-chart-context__legend-pct" :title="`${item.pct}%`">{{ formatTokens(item.tokens) }}</em>
         </span>
       </footer>
 
@@ -462,7 +462,7 @@ const cells = computed(() => {
   ];
 });
 
-/** 块只靠圆角与描边分隔（不缩 w/h），保证面积严格等于 token 占比 */
+/** 布局面积按 token 分配，每边内缩 2px 留出参考图中的白色缝隙。 */
 function cellStyle(cell: { x: number; y: number; w: number; h: number; slice: ContextSlice }) {
   void themeTick.value; // 建立响应依赖：换主题色后随重渲染重新取色
   const free = cell.slice.kind === "free";
@@ -472,8 +472,7 @@ function cellStyle(cell: { x: number; y: number; w: number; h: number; slice: Co
     top: `${cell.y + 2}px`,
     width: `${Math.max(0, cell.w - 4)}px`,
     height: `${Math.max(0, cell.h - 4)}px`,
-    // 底色提到 22%：浅色类（橙/青）在 16% 时几乎与白底同色，
-    // 叠加下面按亮度压深的文字色，11px 标签才看得清。
+    // 浅染分类底色与独立描边；字体向系统正文色混合以兼顾明暗主题。
     backgroundColor: free ? "var(--bg-container)" : tint(color, 12),
     borderColor: free
       ? "var(--border-default)"
@@ -498,22 +497,6 @@ function hexToRgb(color: string): [number, number, number] | null {
   if (!m) return null;
   const n = parseInt(m[1], 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/**
- * 文字色：直接用品类色会「浅色底 + 浅色字」糊成一片（橙 #f59e0b 最明显）。
- *
- * hex 按感知亮度压深到 0.42 以内再往墨蓝混一点；宿主给的 CSS 变量取不到 RGB，
- * 统一往墨蓝方向混 72%——中亮度的橙/青被压深、深色不变，浅底上仍有足够对比度。
- */
-function readableTextColor(color: string): string {
-  const rgb = hexToRgb(color);
-  if (!rgb) return `color-mix(in srgb, ${color} 72%, #0f172a)`;
-  const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
-  const factor = lum > 0.42 ? 0.42 / Math.max(lum, 0.01) : 1;
-  // 15 ≈ #0f172a 的通道值，用来抵消压深后偏灰的问题
-  const mix = (v: number) => Math.round(Math.min(255, v * factor * 0.94 + 15 * (1 - factor * 0.94)));
-  return `rgb(${mix(rgb[0])}, ${mix(rgb[1])}, ${mix(rgb[2])})`;
 }
 
 /* ==================== 点阵图 ==================== */
@@ -559,9 +542,7 @@ const legend = computed(() => {
         label: s.kind ? sliceKindLabel(s.kind) : s.label,
       });
   }
-  return [...map.values()]
-    .sort((a, b) => b.tokens - a.tokens)
-    .map((it) => ({
+  return [...map.values()].map((it) => ({
       ...it,
       pct: d.total > 0 ? Math.round((it.tokens / d.total) * 100) : 0,
     }));
@@ -617,20 +598,20 @@ function syncSize() {
   areaSize.h = h;
 }
 
-/**
- * 切回面积图时补一次实测：display 从 none 变回 block 后，
- * ResizeObserver 要到下一帧才回调，中间会闪一帧空格子。
- * 这里在 DOM 更新后立刻量，切换当帧就有格子。
- */
-watch(viewMode, (mode) => {
-  nextTick(() => syncSize());
+/** 异步快照首次到达、切换画法时重新绑定画布，不能只在空态挂载时量一次。 */
+watch([viewMode, vm], () => {
+  nextTick(() => {
+    syncSize();
+    if (areaRef.value) observer?.observe(areaRef.value);
+    if (dotsRef.value) observer?.observe(dotsRef.value);
+  });
 });
 
 onMounted(() => {
   syncSize();
-  if (typeof ResizeObserver !== "undefined" && areaRef.value) {
+  if (typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(() => syncSize());
-    observer.observe(areaRef.value);
+    if (areaRef.value) observer.observe(areaRef.value);
     if (dotsRef.value) observer.observe(dotsRef.value);
   }
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {

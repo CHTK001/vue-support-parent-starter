@@ -62,6 +62,11 @@ export default createVite({
     port: 15689,
     strictPort: true,
     proxy: {
+      "/ws/chat": {
+        target: apiTarget,
+        changeOrigin: true,
+        ws: true,
+      },
       // 业务接口（v2Http）
       "/v2": {
         target: apiTarget,

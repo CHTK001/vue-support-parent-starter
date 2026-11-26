@@ -17,9 +17,12 @@
       :loading="loading"
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"
-      :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+      :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
       empty-text="暂无Agent，点击右上角「新增Agent」创建"
     >
+      <template #col-id="{ row }">
+        <span :title="row.id" class="agent-id">{{ row.id?.slice(0, 8) }}</span>
+      </template>
       <template #col-type="{ row }">
         <el-tag :type="row.type === 'master' ? 'warning' : 'info'" >
           {{ row.type === 'master' ? '主Agent' : '子Agent' }}
@@ -55,7 +58,7 @@
       :loading="loadingPackages"
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"
-      :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+      :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
       empty-text="暂无已安装的智能体包，点击右上角「安装智能体」导入"
     >
       <template #col-source="{ row }">
@@ -95,14 +98,10 @@
           <el-input v-model="editForm.description" type="textarea" :rows="2" />
         </el-form-item>
         <el-form-item label="绑定模型">
-          <el-autocomplete
-            v-model="editForm.model"
-            :fetch-suggestions="queryModelSuggestions"
-            :trigger-on-focus="true"
-            clearable
-            placeholder="输入或选择模型名称"
-            style="width: 100%"
-          />
+          <el-select :model-value="modelKey(editForm)" filterable clearable :loading="loadingModels"
+            placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(editForm, value)">
+            <el-option v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
+          </el-select>
         </el-form-item>
         <el-form-item label="Agent类型">
           <el-select :model-value="editForm.type" disabled style="width: 100%">
@@ -144,7 +143,7 @@
             :loading="loadingSubAgents"
             :layout-table="{ minHeight: 0 }"
             style="width: 100%; margin-top: 10px"
-            :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+            :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="暂无子Agent，点击「添加子Agent」创建"
           >
             <template #col-actions="{ row }">
@@ -159,7 +158,7 @@
         <!-- 编排配置 -->
         <el-tab-pane label="编排配置" name="orchestration">
           <el-alert
-            title="编排配置：定义主Agent与子Agent的工作流执行顺序、条件分支和数据流"
+            title="按依赖顺序串行执行子Agent，上一节点的输出作为下一节点的输入。运行测试会先保存当前编排，并实际调用所选模型。"
             type="info"
             :closable="false"
             style="margin-bottom: 16px"
@@ -170,14 +169,17 @@
             <el-button @click="loadOrchestration" :loading="loadingOrchestration">重新加载</el-button>
           </div>
           <div style="margin-top: 10px">
+            <el-input v-model="orchestrationInput" aria-label="编排测试输入" placeholder="输入本次测试任务" />
             <el-input
               v-model="orchestrationConfig"
               type="textarea"
               :rows="18"
-              placeholder='{"nodes":[{"id":"start","type":"start","label":"开始"},{"id":"sub_agent_1","type":"agent","label":"子Agent1","agentId":"..."},{"id":"end","type":"end","label":"结束"}],"edges":[{"source":"start","target":"sub_agent_1"},{"source":"sub_agent_1","target":"end"}]}'
+              placeholder='{"nodes":[{"id":"Agent标识"}],"edges":[]}'
               style="font-family: monospace; font-size: 12px"
             />
           </div>
+          <el-alert v-if="orchestrationResult" title="本次编排执行结果" type="success" :closable="false" />
+          <pre v-if="orchestrationResult" class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
         </el-tab-pane>
 
         <!-- 注册为模型 -->
@@ -212,14 +214,10 @@
           <el-input v-model="subAgentForm.name" placeholder="请输入子Agent名称" />
         </el-form-item>
         <el-form-item label="绑定模型">
-          <el-autocomplete
-            v-model="subAgentForm.model"
-            :fetch-suggestions="queryModelSuggestions"
-            :trigger-on-focus="true"
-            clearable
-            placeholder="输入或选择模型名称"
-            style="width: 100%"
-          />
+          <el-select :model-value="modelKey(subAgentForm)" filterable clearable :loading="loadingModels"
+            placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(subAgentForm, value)">
+            <el-option v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
+          </el-select>
         </el-form-item>
         <el-form-item label="角色">
           <el-input v-model="subAgentForm.role" placeholder="如：分析、总结、翻译" />
@@ -256,7 +254,7 @@
             :loading="searchingMarket"
             :layout-table="{ minHeight: 0 }"
             style="width: 100%; margin-top: 10px"
-            :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+            :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="未匹配到市场智能体，可调整关键词后重试"
           >
             <template #col-actions="{ row }">
@@ -314,13 +312,13 @@ const { toast } = popup;
 // ==================== 四张表的列配置（原模板里的 el-table-column 收敛为数组） ====================
 /** Agent 列表：类型 / 状态 / 操作原本无 prop 或带默认插槽 → slot。 */
 const agentColumns: ReTableColumn[] = [
-  { prop: 'id', label: 'ID', width: 80 },
+  { prop: 'id', label: 'ID', width: 100, slot: 'id' },
   { prop: 'name', label: 'Agent名称', minWidth: 150 },
   { prop: 'description', label: '描述', minWidth: 200, showOverflowTooltip: true },
   { prop: 'model', label: '绑定模型', minWidth: 120 },
   { prop: 'type', label: '类型', width: 100, slot: 'type' },
   { prop: 'status', label: '状态', width: 80, slot: 'status' },
-  { prop: 'actions', label: '操作', width: 280, fixed: 'right', slot: 'actions' },
+  { prop: 'actions', label: '操作', width: 200, fixed: 'right', slot: 'actions' },
 ];
 
 /** 智能体包列表：来源 / 已落库 / 启用 / 操作 → slot（后三列原为无 prop 的模板列）。 */
@@ -337,7 +335,7 @@ const packageColumns: ReTableColumn[] = [
 
 /** 子 Agent 表（工作流配置弹窗）。 */
 const subAgentColumns: ReTableColumn[] = [
-  { prop: 'id', label: 'ID', width: 80 },
+  { prop: 'id', label: 'ID', width: 120, showOverflowTooltip: true },
   { prop: 'name', label: '子Agent名称', minWidth: 150 },
   { prop: 'model', label: '绑定模型', minWidth: 120 },
   { prop: 'role', label: '角色', width: 120 },
@@ -451,38 +449,40 @@ const handleUninstallPackage = async (row: any) => {
 };
 
 // ==================== 绑定模型候选（新增/编辑、子Agent 弹窗共用） ====================
-/** 全量模型名候选（含停用模型；来源 /api/providers?enabled_only=0 的 models 行）。 */
-const modelOptions = ref<string[]>([]);
+/** 后端供给目录中的渠道和模型联合标识，同名模型保留各自渠道。 */
+const modelOptions = ref<Array<{ key: string; label: string; providerId: string; model: string }>>([]);
+const loadingModels = ref(false);
+const modelKey = (form: { providerId?: string; model: string }) =>
+  form.providerId && form.model ? JSON.stringify([form.providerId, form.model]) : undefined;
+const selectModel = (form: { providerId?: string; model: string }, value: string | undefined) => {
+  const option = modelOptions.value.find((item) => item.key === value);
+  form.providerId = option?.providerId ?? '';
+  form.model = option?.model ?? '';
+};
 
 const loadModelOptions = async () => {
+  loadingModels.value = true;
   try {
-    const body: any = await adminApi.get('/api/providers?enabled_only=0');
+    const body: any = await adminApi.get('/api/providers?enabled_only=1');
     const providers = Array.isArray(body) ? body : body?.data || [];
-    const names: string[] = [];
+    const options: typeof modelOptions.value = [];
     for (const p of providers) {
       if (!Array.isArray(p?.models)) continue;
       for (const m of p.models) {
-        if (m?.model && !names.includes(m.model)) names.push(String(m.model));
+        if (!m?.model || !p.provider_id) continue;
+        const providerId = String(p.provider_id);
+        const model = String(m.model);
+        options.push({ key: JSON.stringify([providerId, model]), providerId, model,
+          label: `${p.name || providerId} / ${model}` });
       }
     }
-    modelOptions.value = names.sort((a, b) => a.localeCompare(b));
+    modelOptions.value = options.sort((a, b) => a.label.localeCompare(b.label));
   } catch {
-    // 候选拉取失败只影响联想，不影响自由输入与保存
     modelOptions.value = [];
+    toast.error('模型目录加载失败，请稍后重试');
+  } finally {
+    loadingModels.value = false;
   }
-};
-
-/** el-autocomplete 联想：本地过滤 + 保留当前输入兜底（自由输入不丢）。 */
-const queryModelSuggestions = (
-  queryString: string,
-  cb: (items: Array<{ value: string }>) => void,
-) => {
-  const q = (queryString || '').trim().toLowerCase();
-  const hit = modelOptions.value.filter((n) => n.toLowerCase().includes(q));
-  const items: Array<{ value: string }> = [];
-  if (q && !hit.some((n) => n.toLowerCase() === q)) items.push({ value: queryString.trim() });
-  for (const n of hit) items.push({ value: n });
-  cb(items);
 };
 
 // ==================== 安装弹窗 ====================
@@ -590,6 +590,7 @@ const editForm = ref({
   name: '',
   description: '',
   model: '',
+  providerId: '',
   type: 'master',
   systemPrompt: '',
   enabled: true,
@@ -597,13 +598,15 @@ const editForm = ref({
 
 const handleAdd = () => {
   editingId.value = null;
-  editForm.value = { name: '', description: '', model: '', type: 'master', systemPrompt: '', enabled: true };
+  editForm.value = { name: '', description: '', model: '', providerId: '', type: 'master', systemPrompt: '', enabled: true };
+  void loadModelOptions();
   editDialogVisible.value = true;
 };
 
 const handleEdit = (row: any) => {
   editingId.value = row.id;
   editForm.value = { ...row };
+  void loadModelOptions();
   editDialogVisible.value = true;
 };
 
@@ -666,6 +669,7 @@ const savingSubAgent = ref(false);
 const subAgentForm = ref({
   name: '',
   model: '',
+  providerId: '',
   role: '',
   order: 1,
   systemPrompt: '',
@@ -706,11 +710,13 @@ const handleAddSubAgent = () => {
   subAgentForm.value = {
     name: '',
     model: '',
+    providerId: '',
     role: '',
     order: subAgentList.value.length + 1,
     systemPrompt: '',
   };
   subAgentDialogVisible.value = true;
+  void loadModelOptions();
 };
 
 const handleEditSubAgent = (row: any) => {
@@ -718,16 +724,19 @@ const handleEditSubAgent = (row: any) => {
   subAgentForm.value = {
     name: row.name || '',
     model: row.model || '',
+    providerId: row.provider_id || row.providerId || '',
     role: row.role || '',
     order: row.order ?? 0,
     systemPrompt: row.systemPrompt || '',
   };
   subAgentDialogVisible.value = true;
+  void loadModelOptions();
 };
 
 const toSubAgentPayload = () => ({
   name: subAgentForm.value.name,
   model: subAgentForm.value.model,
+  provider_id: subAgentForm.value.providerId,
   role: subAgentForm.value.role,
   sort_order: Number(subAgentForm.value.order),
   system_prompt: subAgentForm.value.systemPrompt,
@@ -775,16 +784,27 @@ const orchestrationConfig = ref('');
 const savingOrchestration = ref(false);
 const runningOrchestration = ref(false);
 const loadingOrchestration = ref(false);
+const orchestrationInput = ref('');
+const orchestrationResult = ref<Record<string, unknown> | null>(null);
+
+const parseOrchestration = () => {
+  const config = JSON.parse(orchestrationConfig.value);
+  if (!config || !Array.isArray(config.nodes) || !Array.isArray(config.edges)) {
+    throw new Error('编排必须包含 nodes 和 edges 数组');
+  }
+  return config;
+};
 
 const loadOrchestration = async () => {
   if (!currentAgent.value?.id) return;
   loadingOrchestration.value = true;
+  orchestrationResult.value = null;
   try {
     const res = await agentApi.getOrchestration(currentAgent.value.id);
     const data = res?.data || res;
     orchestrationConfig.value = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
-  } catch (e) {
-    orchestrationConfig.value = '';
+  } catch (e: any) {
+    toast.error('加载编排失败: ' + (e.message || ''));
   } finally {
     loadingOrchestration.value = false;
   }
@@ -794,12 +814,7 @@ const saveOrchestration = async () => {
   if (!currentAgent.value?.id) return;
   savingOrchestration.value = true;
   try {
-    let config: any;
-    try {
-      config = JSON.parse(orchestrationConfig.value);
-    } catch {
-      config = { raw: orchestrationConfig.value };
-    }
+    const config = parseOrchestration();
     await agentApi.saveOrchestration(currentAgent.value.id, config);
     toast.success('编排配置保存成功');
   } catch (e: any) {
@@ -811,10 +826,17 @@ const saveOrchestration = async () => {
 
 const runOrchestration = async () => {
   if (!currentAgent.value?.id) return;
+  if (!orchestrationInput.value.trim()) {
+    toast.warning('请输入测试任务');
+    return;
+  }
   runningOrchestration.value = true;
+  orchestrationResult.value = null;
   try {
-    await agentApi.runOrchestration(currentAgent.value.id, { test: true });
-    toast.success('编排运行测试已触发');
+    await agentApi.saveOrchestration(currentAgent.value.id, parseOrchestration());
+    const result = await agentApi.runOrchestration(currentAgent.value.id, { input: orchestrationInput.value });
+    orchestrationResult.value = result?.data ?? result;
+    toast.success('编排执行完成');
   } catch (e: any) {
     toast.error('运行失败: ' + (e.message || ''));
   } finally {
@@ -931,5 +953,20 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--el-text-color-secondary);
+}
+
+.agent-id {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.orchestration-result {
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  background: var(--bg-fill);
+  border-radius: var(--radius-md);
 }
 </style>

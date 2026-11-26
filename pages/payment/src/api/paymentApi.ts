@@ -922,3 +922,759 @@ export async function fetchStatementDiffs(statementNo: string): Promise<Reconcil
   const res = await http().get(`/api/reconciliation/statements/${statementNo}/diffs`);
   return unwrapResult<ReconciliationDiffVO[]>(res) ?? [];
 }
+
+/** 对账单详情 */
+export async function fetchStatementDetail(statementNo: string): Promise<ReconciliationStatementVO> {
+  const res = await http().get(`/api/reconciliation/statements/${statementNo}`);
+  return unwrapResult<ReconciliationStatementVO>(res);
+}
+
+// ==================== 9. 补充详情端点（既有控制器，前端此前未接） ====================
+
+/** 流水详情 */
+export async function fetchTransactionDetail(id: number): Promise<TransactionRecord> {
+  const res = await http().get(`/api/transaction/${id}`);
+  return unwrapResult<TransactionRecord>(res);
+}
+
+/** 退款单详情 */
+export async function fetchRefundDetail(id: number): Promise<RefundOrderVO> {
+  const res = await http().get(`/api/refund/${id}`);
+  return unwrapResult<RefundOrderVO>(res);
+}
+
+/** 渠道详情 */
+export async function fetchChannelDetail(id: number): Promise<MerchantChannelVO> {
+  const res = await http().get(`/api/channel/${id}`);
+  return unwrapResult<MerchantChannelVO>(res);
+}
+
+/** 订单状态同步 */
+export async function syncOrder(id: number): Promise<OrderVO> {
+  const res = await http().post(`/api/order/${id}/sync`);
+  return unwrapResult<OrderVO>(res);
+}
+
+// ==================== 10. 优惠券 /coupon-template、/coupon ====================
+
+/** 优惠券模板状态 */
+export const COUPON_TEMPLATE_STATUSES = [
+  { value: "ENABLED", label: "已启用" },
+  { value: "DISABLED", label: "已停用" },
+] as const;
+
+/** 优惠券类型 */
+export const COUPON_TYPES = [
+  { value: "CASH", label: "满减券" },
+  { value: "DEDUCT", label: "直减券" },
+] as const;
+
+/** 用户优惠券状态 */
+export const COUPON_STATUSES = [
+  { value: "UNUSED", label: "未使用" },
+  { value: "FROZEN", label: "下单锁定" },
+  { value: "USED", label: "已核销" },
+  { value: "EXPIRED", label: "已过期" },
+] as const;
+
+/** 优惠券模板 */
+export interface CouponTemplateVO {
+  id: number;
+  merchantId: number | null;
+  name: string;
+  type: string;
+  typeDesc: string | null;
+  amount: string | null;
+  minOrderAmount: string | null;
+  totalCount: number | null;
+  issuedCount: number | null;
+  perUserLimit: number | null;
+  validDays: number | null;
+  validStartAt: string | null;
+  validEndAt: string | null;
+  status: string;
+  remark: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** 用户优惠券 */
+export interface CouponVO {
+  id: number;
+  merchantId: number;
+  userId: number | null;
+  templateId: number | null;
+  couponNo: string;
+  name: string | null;
+  type: string | null;
+  typeDesc: string | null;
+  amount: string | null;
+  minOrderAmount: string | null;
+  status: string;
+  statusDesc: string | null;
+  orderId: number | null;
+  orderNo: string | null;
+  usedAt: string | null;
+  expireAt: string | null;
+  createdAt: string | null;
+}
+
+/** 优惠券模板入参 */
+export interface CouponTemplateDTO {
+  merchantId?: number;
+  name: string;
+  type: string;
+  amount: string;
+  minOrderAmount?: string;
+  totalCount?: number;
+  perUserLimit?: number;
+  validDays?: number;
+  validStartAt?: string;
+  validEndAt?: string;
+  status?: string;
+  remark?: string;
+}
+
+/** 优惠券发放入参 */
+export interface CouponIssueDTO {
+  merchantId: number;
+  templateId: number;
+  userIds: number[];
+  operator?: string;
+  remark?: string;
+}
+
+/** 优惠券模板分页 */
+export async function fetchCouponTemplatePage(params: PageQuery & {
+  merchantId?: number;
+  name?: string;
+  status?: string;
+}): Promise<PageResult<CouponTemplateVO>> {
+  const res = await http().get("/api/coupon-template/page").query({ ...params });
+  return unwrapPage<CouponTemplateVO>(res);
+}
+
+/** 优惠券模板详情 */
+export async function fetchCouponTemplateDetail(id: number): Promise<CouponTemplateVO> {
+  const res = await http().get(`/api/coupon-template/${id}`);
+  return unwrapResult<CouponTemplateVO>(res);
+}
+
+/** 新建优惠券模板 */
+export async function createCouponTemplate(body: CouponTemplateDTO): Promise<CouponTemplateVO> {
+  const res = await http().post("/api/coupon-template").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<CouponTemplateVO>(res);
+}
+
+/** 编辑优惠券模板 */
+export async function updateCouponTemplate(id: number, body: CouponTemplateDTO): Promise<CouponTemplateVO> {
+  const res = await http().put(`/api/coupon-template/${id}`).data(body as unknown as Record<string, unknown>);
+  return unwrapResult<CouponTemplateVO>(res);
+}
+
+/** 删除优惠券模板 */
+export async function deleteCouponTemplate(id: number): Promise<boolean> {
+  const res = await http().delete(`/api/coupon-template/${id}`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 用户优惠券分页 */
+export async function fetchCouponPage(params: PageQuery & {
+  merchantId?: number;
+  userId?: number;
+  status?: string;
+  couponNo?: string;
+}): Promise<PageResult<CouponVO>> {
+  const res = await http().get("/api/coupon/page").query({ ...params });
+  return unwrapPage<CouponVO>(res);
+}
+
+/** 按模板发放优惠券 */
+export async function issueCoupon(body: CouponIssueDTO): Promise<CouponVO[]> {
+  const res = await http().post("/api/coupon/issue").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<CouponVO[]>(res) ?? [];
+}
+
+// ==================== 11. 分账 /profit-sharing ====================
+
+/** 分账订单状态 */
+export const PROFIT_SHARING_ORDER_STATUSES = [
+  { value: "PENDING", label: "待分账" },
+  { value: "PROCESSING", label: "分账中" },
+  { value: "SUCCEEDED", label: "分账成功" },
+  { value: "FAILED", label: "分账失败" },
+  { value: "RETURNED", label: "已回退" },
+] as const;
+
+/** 分账回退状态 */
+export const PROFIT_SHARING_RETURN_STATUSES = [
+  { value: "PENDING", label: "处理中" },
+  { value: "SUCCEEDED", label: "回退成功" },
+  { value: "FAILED", label: "回退失败" },
+] as const;
+
+/** 分账接收方状态 */
+export const PROFIT_SHARING_RECEIVER_STATUSES = [
+  { value: "ENABLED", label: "已启用" },
+  { value: "DISABLED", label: "已停用" },
+] as const;
+
+/** 分账接收方账号类型 */
+export const PROFIT_SHARING_ACCOUNT_TYPES = [
+  { value: "MERCHANT_ID", label: "商户号" },
+  { value: "PERSONAL_OPENID", label: "个人 openid" },
+  { value: "LOGIN_NAME", label: "登录账号" },
+] as const;
+
+/** 分账接收方与商户关系 */
+export const PROFIT_SHARING_RELATION_TYPES = [
+  { value: "PARTNER", label: "合作方" },
+  { value: "SERVICE_PROVIDER", label: "服务商" },
+  { value: "STORE", label: "门店" },
+  { value: "STAFF", label: "员工" },
+] as const;
+
+/** 分账订单 */
+export interface ProfitSharingOrderVO {
+  id: number;
+  sharingOrderNo: string;
+  merchantId: number;
+  channelId: number | null;
+  channelType: string | null;
+  orderId: number | null;
+  orderNo: string | null;
+  thirdPartyOrderNo: string | null;
+  totalAmount: string | null;
+  sharingAmount: string | null;
+  receivers: string | null;
+  status: string;
+  statusDesc: string | null;
+  channelOrderNo: string | null;
+  failReason: string | null;
+  finishAt: string | null;
+  remark: string | null;
+  createdAt: string | null;
+}
+
+/** 分账接收方 */
+export interface ProfitSharingReceiverVO {
+  id: number;
+  merchantId: number;
+  channelType: string;
+  name: string;
+  account: string;
+  type: string;
+  relationType: string | null;
+  ratio: string | null;
+  status: string;
+  statusDesc: string | null;
+  remark: string | null;
+  createdAt: string | null;
+}
+
+/** 分账回退单 */
+export interface ProfitSharingReturnVO {
+  id: number;
+  returnNo: string | null;
+  merchantId: number | null;
+  sharingOrderId: number | null;
+  sharingOrderNo: string | null;
+  orderNo: string | null;
+  amount: string | null;
+  receiverAccount: string | null;
+  reason: string | null;
+  status: string;
+  statusDesc: string | null;
+  channelReturnNo: string | null;
+  failReason: string | null;
+  finishAt: string | null;
+  createdAt: string | null;
+}
+
+/** 分账接收方入参 */
+export interface ProfitSharingReceiverDTO {
+  merchantId: number;
+  channelType: string;
+  name: string;
+  account: string;
+  type: string;
+  relationType?: string;
+  ratio?: string;
+  remark?: string;
+}
+
+/** 分账回退入参 */
+export interface ProfitSharingReturnDTO {
+  sharingOrderNo: string;
+  receiverAccount: string;
+  amount: string;
+  reason?: string;
+}
+
+/** 分账订单分页 */
+export async function fetchProfitSharingOrderPage(params: PageQuery & {
+  merchantId?: number;
+  sharingOrderNo?: string;
+  orderNo?: string;
+  status?: string;
+}): Promise<PageResult<ProfitSharingOrderVO>> {
+  const res = await http().get("/api/profit-sharing/orders/page").query({ ...params });
+  return unwrapPage<ProfitSharingOrderVO>(res);
+}
+
+/** 分账订单详情 */
+export async function fetchProfitSharingOrder(sharingOrderNo: string): Promise<ProfitSharingOrderVO> {
+  const res = await http().get(`/api/profit-sharing/orders/${sharingOrderNo}`);
+  return unwrapResult<ProfitSharingOrderVO>(res);
+}
+
+/** 发起分账回退 */
+export async function createProfitSharingReturn(body: ProfitSharingReturnDTO): Promise<ProfitSharingReturnVO> {
+  const res = await http().post("/api/profit-sharing/returns").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProfitSharingReturnVO>(res);
+}
+
+/** 分账订单回退记录 */
+export async function fetchProfitSharingReturns(sharingOrderNo: string): Promise<ProfitSharingReturnVO[]> {
+  const res = await http().get(`/api/profit-sharing/orders/${sharingOrderNo}/returns`);
+  return unwrapResult<ProfitSharingReturnVO[]>(res) ?? [];
+}
+
+/** 分账接收方列表（merchantId 必填，不分页） */
+export async function fetchProfitSharingReceivers(params: {
+  merchantId: number;
+  channelType?: string;
+  status?: string;
+}): Promise<ProfitSharingReceiverVO[]> {
+  const res = await http().get("/api/profit-sharing/receiver/list").query({ ...params });
+  return unwrapResult<ProfitSharingReceiverVO[]>(res) ?? [];
+}
+
+/** 分账接收方详情 */
+export async function fetchProfitSharingReceiver(id: number): Promise<ProfitSharingReceiverVO> {
+  const res = await http().get(`/api/profit-sharing/receiver/${id}`);
+  return unwrapResult<ProfitSharingReceiverVO>(res);
+}
+
+/** 新建分账接收方 */
+export async function createProfitSharingReceiver(body: ProfitSharingReceiverDTO): Promise<ProfitSharingReceiverVO> {
+  const res = await http()
+    .post("/api/profit-sharing/receiver")
+    .data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProfitSharingReceiverVO>(res);
+}
+
+/** 编辑分账接收方 */
+export async function updateProfitSharingReceiver(
+  id: number,
+  body: ProfitSharingReceiverDTO,
+): Promise<ProfitSharingReceiverVO> {
+  const res = await http()
+    .put(`/api/profit-sharing/receiver/${id}`)
+    .data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProfitSharingReceiverVO>(res);
+}
+
+/** 删除分账接收方 */
+export async function deleteProfitSharingReceiver(id: number): Promise<boolean> {
+  const res = await http().delete(`/api/profit-sharing/receiver/${id}`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 启用分账接收方 */
+export async function enableProfitSharingReceiver(id: number): Promise<ProfitSharingReceiverVO> {
+  const res = await http().post(`/api/profit-sharing/receiver/${id}/enable`);
+  return unwrapResult<ProfitSharingReceiverVO>(res);
+}
+
+/** 停用分账接收方 */
+export async function disableProfitSharingReceiver(id: number): Promise<ProfitSharingReceiverVO> {
+  const res = await http().post(`/api/profit-sharing/receiver/${id}/disable`);
+  return unwrapResult<ProfitSharingReceiverVO>(res);
+}
+
+// ==================== 12. 微信支付分 /wechat/payscore/order ====================
+
+/** 支付分订单 */
+export interface WechatPayScoreOrderVO {
+  id: number;
+  merchantId: number;
+  channelId: number | null;
+  userId: number | null;
+  outOrderNo: string;
+  serviceOrderNo: string | null;
+  appId: string | null;
+  serviceId: string | null;
+  openId: string | null;
+  state: string | null;
+  totalAmount: string | null;
+  notifyUrl: string | null;
+  serviceIntroduction: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  finishType: string | null;
+  reason: string | null;
+  finishReason: string | null;
+  packageInfo: string | null;
+  attach: string | null;
+  requestPayload: string | null;
+  responsePayload: string | null;
+  remark: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+}
+
+/** 支付分下单入参 */
+export interface WechatPayScoreCreateDTO {
+  merchantId?: number;
+  channelId: number;
+  userId?: number;
+  outOrderNo?: string;
+  serviceId?: string;
+  openId: string;
+  totalAmount: string;
+  notifyUrl?: string;
+  serviceIntroduction?: string;
+  startTime?: string;
+  endTime?: string;
+  reason?: string;
+  finishType?: string;
+  needUserConfirm?: boolean;
+  attach?: string;
+  postPayments?: Array<Record<string, unknown>>;
+  postDiscounts?: Array<Record<string, unknown>>;
+  extraParams?: Record<string, unknown>;
+  remark?: string;
+}
+
+/** 支付分完结入参 */
+export interface WechatPayScoreCompleteDTO {
+  totalAmount?: string;
+  finishType?: string;
+  reason?: string;
+  endTime?: string;
+  postPayments?: Array<Record<string, unknown>>;
+  postDiscounts?: Array<Record<string, unknown>>;
+  extraParams?: Record<string, unknown>;
+  remark?: string;
+}
+
+/** 支付分取消入参 */
+export interface WechatPayScoreCancelDTO {
+  reason?: string;
+  extraParams?: Record<string, unknown>;
+  remark?: string;
+}
+
+/** 支付分订单分页 */
+export async function fetchPayScoreOrderPage(params: PageQuery & {
+  merchantId?: number;
+  channelId?: number;
+  openId?: string;
+  state?: string;
+}): Promise<PageResult<WechatPayScoreOrderVO>> {
+  const res = await http().get("/api/wechat/payscore/order/page").query({ ...params });
+  return unwrapPage<WechatPayScoreOrderVO>(res);
+}
+
+/** 支付分订单详情 */
+export async function fetchPayScoreOrder(outOrderNo: string): Promise<WechatPayScoreOrderVO> {
+  const res = await http().get(`/api/wechat/payscore/order/${outOrderNo}`);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 创建支付分订单 */
+export async function createPayScoreOrder(body: WechatPayScoreCreateDTO): Promise<WechatPayScoreOrderVO> {
+  const res = await http()
+    .post("/api/wechat/payscore/order")
+    .data(body as unknown as Record<string, unknown>);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 同步支付分订单 */
+export async function syncPayScoreOrder(outOrderNo: string): Promise<WechatPayScoreOrderVO> {
+  const res = await http().post(`/api/wechat/payscore/order/${outOrderNo}/sync`);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 完结支付分订单 */
+export async function completePayScoreOrder(
+  outOrderNo: string,
+  body?: WechatPayScoreCompleteDTO,
+): Promise<WechatPayScoreOrderVO> {
+  const res = await http()
+    .post(`/api/wechat/payscore/order/${outOrderNo}/complete`)
+    .data({ ...(body ?? {}) } as unknown as Record<string, unknown>);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 取消支付分订单 */
+export async function cancelPayScoreOrder(
+  outOrderNo: string,
+  body?: WechatPayScoreCancelDTO,
+): Promise<WechatPayScoreOrderVO> {
+  const res = await http()
+    .post(`/api/wechat/payscore/order/${outOrderNo}/cancel`)
+    .data({ ...(body ?? {}) } as unknown as Record<string, unknown>);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+// ==================== 13. 订单分表配置 /order-config/partitions ====================
+
+/** 分表配置 */
+export interface OrderPartitionConfigVO {
+  businessType: string;
+  sourceTable: string | null;
+  partitionPrefix: string | null;
+  partitionGranularity: string | null;
+  retentionDays: number | null;
+  createAheadDays: number | null;
+  migrateBeforeDays: number | null;
+  autoCreateEnabled: boolean | null;
+  autoMigrateEnabled: boolean | null;
+  keepSourceData: boolean | null;
+  migrationDryRun: boolean | null;
+  tableTimeColumn: string | null;
+  tableIdColumn: string | null;
+  createTaskKey: string | null;
+  migrateTaskKey: string | null;
+  lastPartitionTable: string | null;
+  lastPartitionAt: string | null;
+  lastMigrateAt: string | null;
+  remark: string | null;
+}
+
+/** 分表策略预览 */
+export interface OrderPartitionPreviewVO {
+  businessType: string;
+  sourceTable: string | null;
+  nextPartitionTable: string | null;
+  migrateTargetTable: string | null;
+  migrateBeforeTime: string | null;
+  createTaskKey: string | null;
+  migrateTaskKey: string | null;
+}
+
+/** 分表配置入参 */
+export interface OrderPartitionConfigDTO {
+  businessType?: string;
+  sourceTable?: string;
+  partitionPrefix?: string;
+  partitionGranularity?: string;
+  retentionDays?: number;
+  createAheadDays?: number;
+  migrateBeforeDays?: number;
+  autoCreateEnabled?: boolean;
+  autoMigrateEnabled?: boolean;
+  keepSourceData?: boolean;
+  migrationDryRun?: boolean;
+  tableTimeColumn?: string;
+  tableIdColumn?: string;
+  remark?: string;
+}
+
+/** 分表配置列表 */
+export async function fetchOrderPartitionConfigs(): Promise<OrderPartitionConfigVO[]> {
+  const res = await http().get("/api/order-config/partitions");
+  return unwrapResult<OrderPartitionConfigVO[]>(res) ?? [];
+}
+
+/** 保存分表配置 */
+export async function updateOrderPartitionConfig(
+  businessType: string,
+  body: OrderPartitionConfigDTO,
+): Promise<OrderPartitionConfigVO> {
+  const res = await http()
+    .put(`/api/order-config/partitions/${businessType}`)
+    .data(body as unknown as Record<string, unknown>);
+  return unwrapResult<OrderPartitionConfigVO>(res);
+}
+
+/** 预览分表策略 */
+export async function previewOrderPartition(businessType: string): Promise<OrderPartitionPreviewVO> {
+  const res = await http().get(`/api/order-config/partitions/${businessType}/preview`);
+  return unwrapResult<OrderPartitionPreviewVO>(res);
+}
+
+/** 手动触发建表 */
+export async function triggerPartitionCreate(businessType: string): Promise<void> {
+  const res = await http().post(`/api/order-config/partitions/${businessType}/create`);
+  unwrapResult<void>(res);
+}
+
+/** 手动触发迁移 */
+export async function triggerPartitionMigrate(businessType: string): Promise<void> {
+  const res = await http().post(`/api/order-config/partitions/${businessType}/migrate`);
+  unwrapResult<void>(res);
+}
+
+// ==================== 14. 运维看板与回调日志 /ops ====================
+
+/** 回调日志处理状态 */
+export const NOTIFY_PROCESS_STATUSES = [
+  { value: "PENDING", label: "待处理" },
+  { value: "PROCESSING", label: "处理中" },
+  { value: "SUCCESS", label: "处理成功" },
+] as const;
+
+/** 回调错误处理状态 */
+export const NOTIFY_ERROR_STATUSES = [
+  { value: "PENDING", label: "待处理" },
+  { value: "PROCESSING", label: "处理中" },
+  { value: "RESOLVED", label: "已解决" },
+  { value: "ABANDONED", label: "已放弃" },
+] as const;
+
+/** 回调通知日志（PaymentNotifyLog，无独立 VO） */
+export interface PaymentNotifyLog {
+  id: number;
+  notifyType: string | null;
+  tenantId: number | null;
+  merchantId: number | null;
+  channelId: number | null;
+  channelType: string | null;
+  channelSubType: string | null;
+  orderId: number | null;
+  orderNo: string | null;
+  refundId: number | null;
+  refundNo: string | null;
+  thirdPartyTradeNo: string | null;
+  requestHeaders: string | null;
+  requestBody: string | null;
+  requestParams: string | null;
+  signVerified: number | null;
+  processStatus: string | null;
+  processResult: string | null;
+  errorMessage: string | null;
+  retryCount: number | null;
+  receivedAt: string | null;
+  processedAt: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+  relatedOrderId: number | null;
+  relatedRefundId: number | null;
+  receivedTime: string | null;
+  processedTime: string | null;
+}
+
+/** 回调通知错误（PaymentNotifyError，无独立 VO） */
+export interface PaymentNotifyError {
+  id: number;
+  notifyLogId: number | null;
+  notifyType: string | null;
+  tenantId: number | null;
+  merchantId: number | null;
+  orderNo: string | null;
+  refundNo: string | null;
+  errorType: string | null;
+  errorMessage: string | null;
+  errorStack: string | null;
+  requestData: string | null;
+  retryCount: number | null;
+  maxRetryCount: number | null;
+  nextRetryTime: string | null;
+  status: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  remark: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+}
+
+/** 支付概览汇总（裸对象返回，无包装） */
+export interface PaymentDashboardSummaryVO {
+  startTime: string | null;
+  endTime: string | null;
+  merchantTotal: number | null;
+  activeMerchantCount: number | null;
+  configuredMerchantCount: number | null;
+  paymentOrderCount: number | null;
+  refundCount: number | null;
+  transactionCount: number | null;
+  callbackRequestCount: number | null;
+  successNotifyCount: number | null;
+  failedNotifyCount: number | null;
+  averageProcessDurationMs: number | null;
+  totalConsumeAmount: string | null;
+  totalRefundAmount: string | null;
+}
+
+/** 回调审计条目 */
+export interface PaymentCallbackAuditVO {
+  callbackType: string | null;
+  callbackName: string | null;
+  recommendedPattern: string | null;
+  scopedIdentifier: string | null;
+  strictScoped: boolean | null;
+  effectivePriority: number | null;
+  notes: string | null;
+}
+
+/** 订单号生成策略 */
+export interface PaymentOrderNumberStrategyVO {
+  businessType: string | null;
+  fieldName: string | null;
+  generationRule: string | null;
+  callerOverrideField: string | null;
+  idempotentRule: string | null;
+  notes: string | null;
+}
+
+/** 运营总览 */
+export interface PaymentOpsOverviewVO {
+  callbackAudits: PaymentCallbackAuditVO[] | null;
+  orderNumberStrategies: PaymentOrderNumberStrategyVO[] | null;
+}
+
+/** 支付概览汇总（startDate/endDate 为 yyyy-MM-dd） */
+export async function fetchDashboardSummary(params?: {
+  startDate?: string;
+  endDate?: string;
+}): Promise<PaymentDashboardSummaryVO> {
+  const res = await http().get("/api/ops/dashboard/summary").query({ ...(params ?? {}) });
+  return unwrapResult<PaymentDashboardSummaryVO>(res);
+}
+
+/** 运营总览 */
+export async function fetchOpsOverview(): Promise<PaymentOpsOverviewVO> {
+  const res = await http().get("/api/ops/overview");
+  return unwrapResult<PaymentOpsOverviewVO>(res);
+}
+
+/** 回调日志分页 */
+export async function fetchNotifyLogPage(params: PageQuery & {
+  notifyType?: string;
+  processStatus?: string;
+  orderNo?: string;
+  refundNo?: string;
+}): Promise<PageResult<PaymentNotifyLog>> {
+  const res = await http().get("/api/ops/notify/log/page").query({ ...params });
+  return unwrapPage<PaymentNotifyLog>(res);
+}
+
+/** 回调错误分页 */
+export async function fetchNotifyErrorPage(params: PageQuery & {
+  notifyType?: string;
+  status?: string;
+  orderNo?: string;
+  refundNo?: string;
+}): Promise<PageResult<PaymentNotifyError>> {
+  const res = await http().get("/api/ops/notify/error/page").query({ ...params });
+  return unwrapPage<PaymentNotifyError>(res);
+}
+
+/** 重试失败回调（返回裸 Boolean，需单独解包） */
+export async function retryNotifyError(id: number): Promise<boolean> {
+  const res = await http().post(`/api/ops/notify/error/${id}/retry`);
+  const body = ((res as { data?: unknown })?.data ?? res) as unknown;
+  if (body === true) return true;
+  if (body && typeof body === "object") {
+    const obj = body as { code?: string | number; success?: boolean; ok?: boolean; data?: unknown };
+    if (obj.success === false || obj.ok === false) return false;
+    if (typeof obj.data === "boolean") return obj.data;
+    return true;
+  }
+  return false;
+}
