@@ -282,20 +282,24 @@ const dragOver = ref(false)
 // ---------- 结论卡 ----------
 /** 分数环的百分比（conic-gradient 用） */
 const textScorePct = computed(() => `${Math.max(0, Math.min(100, textResult.value?.report.aiProbability ?? 0))}%`)
-/** 图片没有连续分数，用置信度映射一个展示比例：高=90 中=60 低=30 */
+/** 图片没有连续分数，用置信度映射一个展示比例：高=90 中=60 低=30；无 AI 痕迹=0 */
 const imageScorePct = computed(() => {
+  const verdict = imageResult.value?.report.verdict ?? ''
+  // 「未发现 AI 痕迹」不能画出进度环，否则和「AI 参与/低」的 30% 长得一样
+  if (verdict.includes('未发现')) return '0%'
   const c = imageResult.value?.report.confidence
   if (c === '高') return '90%'
   if (c === '中') return '60%'
   if (c === '低') return '30%'
   return '0%'
 })
-/** 图片结论的环内短文案 */
+/** 图片结论的环内短文案（环内 58px，最多两个字） */
 const imageVerdictShort = computed(() => {
   const v = imageResult.value?.report.verdict ?? ''
   if (v.includes('生成')) return 'AI'
   if (v.includes('参与')) return '疑似'
-  if (v.includes('未发现')) return '人工'
+  // 「未发现 AI 痕迹」= 没有找到证据，不等于人工创作，不能显示成「人工」
+  if (v.includes('未发现')) return '未知'
   return '存疑'
 })
 
@@ -309,7 +313,8 @@ const verdictToneClass = computed(() => {
     const v = imageResult.value.report.verdict
     if (v.includes('AI 生成')) return 'is-risk'
     if (v.includes('AI 参与')) return 'is-warn'
-    if (v.includes('未发现')) return 'is-safe'
+    // 没有证据时保持中性态，不要用「安全/人工」的绿色暗示结论
+    if (v.includes('未发现')) return 'is-idle'
     return 'is-idle'
   }
   return 'is-idle'

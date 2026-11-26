@@ -24,6 +24,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { message } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
+import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
 import ReDialog from "@repo/ui/re-dialog";
 import ReSectionHead from "@repo/ui/re-section-head";
@@ -87,6 +88,13 @@ const sort = ref<ReleaseHostFileSort>("name");
 const order = ref<ReleaseHostFileOrder>("asc");
 const kindFilter = ref<"" | ReleaseHostFileKind>("");
 const view = ref<"list" | "grid">("list");
+const viewOptions: ReButtonGroupOption[] = [
+  { value: "list", label: "列表", icon: "Tickets" },
+  { value: "grid", label: "图标", icon: "Grid" },
+];
+function setView(nextView: string): void {
+  if (nextView === "list" || nextView === "grid") view.value = nextView;
+}
 
 const items = ref<ReleaseHostFileItem[]>([]);
 const total = ref(0);
@@ -1144,26 +1152,15 @@ onBeforeUnmount(() => {
               <ReIcon name="Search" :size="13" />
               <input v-model="keyword" type="search" placeholder="搜索当前目录" spellcheck="false" />
             </label>
-            <div class="hf-view">
-              <button
-                type="button"
-                class="hf-icon-btn"
-                :class="{ on: view === 'list' }"
-                title="列表"
-                @click="view = 'list'"
-              >
-                <ReIcon name="Tickets" :size="14" />
-              </button>
-              <button
-                type="button"
-                class="hf-icon-btn"
-                :class="{ on: view === 'grid' }"
-                title="图标"
-                @click="view = 'grid'"
-              >
-                <ReIcon name="Grid" :size="14" />
-              </button>
-            </div>
+            <ReButtonGroup
+              class="hf-view"
+              density="compact"
+              icon-only
+              aria-label="主机文件视图"
+              :model-value="view"
+              :options="viewOptions"
+              @update:model-value="setView"
+            />
           </div>
         </div>
 
@@ -1536,7 +1533,6 @@ onBeforeUnmount(() => {
 }
 .hf-icon-btn:hover:not(:disabled) { background: var(--bg-fill); color: var(--text-primary); }
 .hf-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.hf-icon-btn.on { background: color-mix(in srgb, var(--brand-500) 12%, transparent); color: var(--brand-500); }
 
 .hf-crumbs {
   flex: 1;
@@ -1588,7 +1584,20 @@ onBeforeUnmount(() => {
   font-size: 12px;
   outline: none;
 }
-.hf-view { display: flex; gap: 2px; }
+.hf-view { gap: 2px; padding: 0; background: transparent; }
+.hf-view :deep(.re-button-group__option) {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+}
+.hf-view :deep(.re-button-group__option.is-active) {
+  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+  color: var(--brand-500);
+  box-shadow: none;
+}
 
 .hf-batch {
   flex: none;

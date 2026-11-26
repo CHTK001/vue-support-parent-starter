@@ -21,6 +21,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { message } from "@repo/core";
+import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
 import {
   cdpCloseProxySession,
   cdpCloseTarget,
@@ -287,6 +288,13 @@ function readStageLayout(): "top" | "left" {
 
 /** 原始网站舞台：布局（上下 / 左右），默认左右：画面在左，DOM 与样式在右 */
 const stageLayout = ref<"top" | "left">(readStageLayout());
+const stageLayoutOptions: ReButtonGroupOption[] = [
+  { value: "left", label: "左右", title: "画面在左，DOM 与样式在右" },
+  { value: "top", label: "上下", title: "画面在上方" },
+];
+function setStageLayout(layout: string): void {
+  if (layout === "left" || layout === "top") stageLayout.value = layout;
+}
 /** 原始网站舞台是否展开 */
 const stageOpen = ref<boolean>(readPref<boolean>("stage.open", true));
 /** 舞台截屏（data url） */
@@ -7042,10 +7050,14 @@ defineExpose({
           >
             {{ livePageOn ? "关闭实时页面" : livePageOpening ? "打开中…" : "实时页面" }}
           </button>
-          <span class="debug-sitebar__seg">
-            <button :class="['debug-sitebar__segb', { 'is-active': stageLayout === 'left' }]" title="画面在左，DOM 与样式在右" @click="stageLayout = 'left'">左右</button>
-            <button :class="['debug-sitebar__segb', { 'is-active': stageLayout === 'top' }]" title="画面在上方" @click="stageLayout = 'top'">上下</button>
-          </span>
+          <ReButtonGroup
+            class="debug-sitebar__seg"
+            density="compact"
+            aria-label="画面与元素布局"
+            :model-value="stageLayout"
+            :options="stageLayoutOptions"
+            @update:model-value="setStageLayout"
+          />
           <span class="debug-tool__divider" />
           <button :class="['debug-btn', 'debug-btn--sm', { 'is-active': sourceOpen }]" :disabled="!selectedTarget" @click="toggleSourcePanel">
             页面 HTML

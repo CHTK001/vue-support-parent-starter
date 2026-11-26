@@ -166,14 +166,19 @@
 
         <section class="il-stage">
           <div class="il-viewbar">
-            <div class="il-seg">
-              <button type="button" :class="{ 'is-on': view === 'table' }" @click="view = 'table'">
-                <List24Regular class="il-ico" />台账
-              </button>
-              <button type="button" :class="{ 'is-on': view === 'canvas' }" @click="view = 'canvas'">
-                <Image24Regular class="il-ico" />画布
-              </button>
-            </div>
+            <ReButtonGroup
+              class="il-seg"
+              density="compact"
+              aria-label="图像库视图"
+              :options="viewOptions"
+              :model-value="view"
+              @update:model-value="setView"
+            >
+              <template #icon="{ option }">
+                <List24Regular v-if="option.value === 'table'" class="il-ico" aria-hidden="true" />
+                <Image24Regular v-else class="il-ico" aria-hidden="true" />
+              </template>
+            </ReButtonGroup>
 
             <label class="il-search" title="按名称与关键词检索（回车生效）">
               <Search24Regular class="il-ico" />
@@ -761,6 +766,8 @@ import { IMAGE_UPLOAD_ACCEPT } from '@/utils/imageAccept'
 import { usePopup } from '@/composables/usePopup'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
 import { useModelConfigStore } from '@/stores/modelConfig'
+import ReButtonGroup from '@repo/ui/re-button-group'
+import type { ReButtonGroupOption } from '@repo/ui/re-button-group'
 
 /**
  * 图像库（台账 / 画布 + 特征空间）。
@@ -803,6 +810,13 @@ const kwApplied = ref('')
 
 /** 视图：台账 / 画布（同一屏两个视图，共用数据源） */
 const view = ref<'table' | 'canvas'>('table')
+const viewOptions: ReButtonGroupOption[] = [
+  { value: 'table', label: '台账' },
+  { value: 'canvas', label: '画布' },
+]
+function setView(nextView: string): void {
+  if (nextView === 'table' || nextView === 'canvas') view.value = nextView
+}
 /** 页签：图像库 / 特征空间 */
 const tab = ref<'library' | 'space'>('library')
 /** 特征状态筛选（前端按当前页过滤，后端 list 没有这个维度） */
@@ -2477,30 +2491,31 @@ defineExpose({ reload: refresh })
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--el-fill-color, #f5f7fa);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color);
 }
-.il-seg button {
+.il-seg :deep(.re-button-group__option) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 24px;
+  min-height: 24px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--el-border-radius-small, 4px);
+  border-radius: var(--el-border-radius-small);
   background: transparent;
-  color: var(--text-secondary, #4e5969);
+  color: var(--text-secondary);
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
-.il-seg button .il-ico { width: 12px; height: 12px; }
-.il-seg button:hover { color: var(--color-primary-ink, #1d4ed8); }
-.il-seg button.is-on {
-  background: var(--bg-container, #fff);
-  color: var(--color-primary-ink, #1d4ed8);
+.il-seg .il-ico { width: 12px; height: 12px; }
+.il-seg :deep(.re-button-group__option:hover) { color: var(--brand-600); }
+.il-seg :deep(.re-button-group__option.is-active) {
+  background: var(--bg-container);
+  color: var(--brand-600);
   font-weight: 600;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+  box-shadow: var(--shadow-sm);
 }
 .il-search {
   display: flex;
@@ -3295,7 +3310,7 @@ defineExpose({ reload: refresh })
 .il-grp:focus-visible,
 .il-grp-new:focus-visible,
 .il-grp-filter:focus-visible,
-.il-seg button:focus-visible,
+.il-seg :deep(.re-button-group__option:focus-visible),
 .il-iconbtn:focus-visible,
 .il-film:focus-visible {
   outline: 2px solid var(--el-color-primary);

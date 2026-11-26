@@ -197,7 +197,7 @@ export {
   enumLabel,
 };
 
-/** 金额展示：后端 BigDecimal 序列化为字符串，直接展示避免精度丢失；空值显示 - */
+/** 金额展示：兼容后端以数字或字符串返回；空值显示 - */
 export function fmtAmount(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "-";
   return String(value);

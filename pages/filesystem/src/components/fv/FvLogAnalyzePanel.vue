@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
 import { authHeaders, objectUrl, rawBytesUrl } from "../../api/filestorageApi";
 import { extensionOf } from "../../utils/officeRenderer";
 import { parseJvmCrashLog, type JvmCrashReport } from "../../utils/jvmCrashLog";
@@ -46,6 +47,13 @@ const failReason = ref("");
 const isLog = ref(false);
 const isHsErr = ref(false);
 const view = ref<"analysis" | "raw">("analysis");
+const viewOptions: ReButtonGroupOption[] = [
+  { value: "analysis", label: "分析结论" },
+  { value: "raw", label: "原始日志" },
+];
+function setView(nextView: string): void {
+  if (nextView === "analysis" || nextView === "raw") view.value = nextView;
+}
 const report = ref<JvmCrashReport | null>(null);
 const rawText = ref("");
 /** 原始日志文件（交给 textRenderer 渲染原文） */
@@ -190,8 +198,14 @@ const fieldItems = (): Array<{ label: string; value: string }> => {
     <!-- hs_err：双模式分析 -->
     <template v-else-if="report">
       <div class="fv-log__bar">
-        <button type="button" class="fv-log__tab" :class="{ 'is-active': view === 'analysis' }" @click="view = 'analysis'">分析结论</button>
-        <button type="button" class="fv-log__tab" :class="{ 'is-active': view === 'raw' }" @click="view = 'raw'">原始日志</button>
+        <ReButtonGroup
+          class="fv-log__views"
+          density="compact"
+          aria-label="日志查看方式"
+          :model-value="view"
+          :options="viewOptions"
+          @update:model-value="setView"
+        />
         <span class="fv-log__spacer" />
         <span v-if="view === 'raw'" class="fv-log__stat">{{ rawText.length }} 字符</span>
         <button type="button" class="fv-log__tab fv-log__tab--download" title="下载原始日志" @click="downloadRaw">下载</button>
@@ -279,25 +293,30 @@ const fieldItems = (): Array<{ label: string; value: string }> => {
   gap: 6px;
   padding: 0 0 8px;
 }
-.fv-log__tab {
+.fv-log__views { gap: 6px; padding: 0; background: transparent; }
+.fv-log__tab,
+.fv-log__views :deep(.re-button-group__option) {
   height: 26px;
+  min-height: 26px;
   padding: 0 12px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  background: var(--el-bg-color, #fff);
-  color: #444c56;
+  background: var(--el-bg-color);
+  color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.fv-log__tab:hover {
-  background: var(--el-fill-color-light, #f5f7fa);
+.fv-log__tab:hover,
+.fv-log__views :deep(.re-button-group__option:hover) {
+  background: var(--el-fill-color-light);
 }
-.fv-log__tab.is-active {
-  border-color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary-light-9, #ecf5ff);
-  color: var(--el-color-primary, #409eff);
+.fv-log__views :deep(.re-button-group__option.is-active) {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  box-shadow: none;
 }
 .fv-log__tab--download {
   border-color: var(--el-color-success, #67c23a);
