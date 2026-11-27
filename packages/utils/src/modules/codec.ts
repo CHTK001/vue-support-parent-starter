@@ -3,13 +3,10 @@
  *
  * 后端 `plugin.api.decode` 开启后，`ApiRequestDecodeBodyAdvice` 对携带
  * `access-control-origin-key` 头的请求体做解密：
- *  - codecType 含 "aes" → `AesCbcCodec`：aesKey = SHA-256(key)（32 字节，AES-256），
+ *  - codecType 为 "aes" → `AesCbcCodec`：aesKey = SHA-256(key)（32 字节，AES-256），
  *    iv = SHA-256(key) 前 16 字节，AES/CBC/PKCS5Padding 解密，线上载荷为 hex 字符串；
- *  - codecType 为 "hex"（或未配置密钥）→ 仅十六进制编码，属兼容路径；
  *  - keylog → k2 一次性会话密钥帧（"k2:" + hex），编排见 core 的 httpCrypto，
- *    本模块负责 aes / sm4 / hex 路径；
- *  - sm4 → SM4/ECB/PKCS7，密钥取 SHA-256(key) 前 16 字节，密文为 hex；
- *  - des 尚不支持，显式抛错。
+ *    本模块只负责 aes 路径；不支持的类型或缺少密钥时拒绝加密。
  *
  * 载荷形态（后端 `extractEncryptedPayload`）：不以 `{` / `[` 开头的原始 body 文本
  * 即视为密文，故前端直接发送 hex 字符串即可，无需 `{"data": "..."}` 包装。
@@ -24,40 +21,9 @@ export function sha256Hex(input: string): string {
   return requireWasmCryptoBridge().sha256Hex(input);
 }
 
-/** UTF-8 文本 → 小写 hex（兼容路径用，纯编码无加密） */
-function utf8ToHex(text: string): string {
-  return bytesToHex(new TextEncoder().encode(text));
-}
-
-/** 字节 → 小写 hex（纯编码）。 */
-function bytesToHex(bytes: Uint8Array): string {
-  let out = "";
-  for (const b of bytes) {
-    out += b.toString(16).padStart(2, "0");
-  }
-  return out;
-}
-
-/** hex → UTF-8 文本（兼容路径用；非法 hex 抛错） */
-function hexToBytes(hex: string): Uint8Array {
-  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
-    throw new Error("非法 hex 载荷");
-  }
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
-
-/** hex → UTF-8 文本（纯编码）。 */
-function hexToUtf8(hex: string): string {
-  return new TextDecoder().decode(hexToBytes(hex));
-}
-
 /** 编解码配置（与后端 plugin.api.decode.codec-type / codec-request-key 对齐） */
 export interface RequestCodecOptions {
-  /** 编解码类型：aes 为 AES-256-CBC；sm4 为 SM4-ECB；hex 为编码；keylog 由 core 编排 */
+  /** 编解码类型：aes 为 AES-256-CBC；keylog 由 core 编排 */
   type: string;
   /** 编解码密钥（后端 codec-request-key） */
   key: string;
@@ -71,23 +37,14 @@ export interface RequestCodecOptions {
  * @returns hex 编码的载荷（后端 decodeHex 的输入）
  */
 export function encodeRequestBody(plaintext: string, options: RequestCodecOptions): string {
-  const type = (options.type ?? "").toLowerCase();
-  if (!type || type === "hex") {
-    // 未配置密钥时的显式兼容路径：只编码，不号称加密
-    return utf8ToHex(plaintext);
-  }
-  const sm4 = type === "sm4" || type === "sm4-ecb";
-  if (!type.includes("aes") && !sm4) {
-    throw new Error(`未支持的请求体加密类型: ${options.type}（后端已改为真实加密，前端需先实现对应算法）`);
+  const type = (options.type || "aes").trim().toLowerCase();
+  if (type !== "aes") {
+    throw new Error(`未支持的请求体加密类型: ${options.type}（keylog 请通过 HTTP 加密拦截器使用）`);
   }
   if (!options.key) {
-    throw new Error(`${sm4 ? "SM4" : "AES"} codec 缺少密钥`);
+    throw new Error("AES codec 缺少密钥");
   }
   const bridge = requireWasmCryptoBridge();
-  if (sm4) {
-    const key = hexToBytes(bridge.sha256Hex(options.key).slice(0, 32));
-    return bytesToHex(bridge.sm4Encrypt(new TextEncoder().encode(plaintext), key));
-  }
   return bridge.codecAesEncryptHex(plaintext, options.key);
 }
 
@@ -117,7 +74,7 @@ export function decryptAesHex(cipherHex: string, key: string): string {
  * 解后端 {@code ApiResponseEncodeResponseBodyAdvice} 的响应包装。
  *
  * <p>后端格式：{@code 02{key}200{data}ffff}。其中 AES 分支的 data 是按
- * {@link encodeRequestBody} 同一套 key/IV 派生的 hex 密文；hex 类型则是明文十六进制。
+ * {@link encodeRequestBody} 同一套 key/IV 派生的 hex 密文。
  * AES 解不开时返回 null，不再回退 hex 把密文当明文交给业务。</p>
  *
  * <p>keylog 类型的响应解密需要请求侧留存的一次性私钥，由 core 的 httpCrypto
@@ -148,29 +105,17 @@ export function decodeCodecResponse(
   if (!dataHex) return null;
 
   let plain = "";
-  const type = (options.type ?? "").toLowerCase();
-  if (type.includes("aes") || type === "sm4" || type === "sm4-ecb") {
+  const type = (options.type || "aes").trim().toLowerCase();
+  if (type === "aes") {
     if (!options.key) return null;
     const bridge = requireWasmCryptoBridge();
     try {
-      if (type === "sm4" || type === "sm4-ecb") {
-        const key = hexToBytes(bridge.sha256Hex(options.key).slice(0, 32));
-        plain = new TextDecoder("utf-8", { fatal: true }).decode(bridge.sm4Decrypt(hexToBytes(dataHex), key));
-      } else {
-        plain = bridge.codecAesDecryptHex(dataHex, options.key);
-      }
+      plain = bridge.codecAesDecryptHex(dataHex, options.key);
     } catch {
       return null;
     }
     // 解密失败不回退 hex，避免把密文当明文
     if (!plain) return null;
-  } else if (!type || type === "hex") {
-    // 后端在未配置密钥时显式走 hex 兼容路径，前端保持一致
-    try {
-      plain = hexToUtf8(dataHex);
-    } catch {
-      return null;
-    }
   } else {
     return null;
   }

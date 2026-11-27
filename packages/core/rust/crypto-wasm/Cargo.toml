@@ -2,7 +2,7 @@
 name = "crypto-wasm"
 version = "0.1.0"
 edition = "2021"
-description = "core 的加密 wasm 模块（aes / sm2 / sm3 / sm4），供 loadCrypto 动态加载"
+description = "core 的加密 wasm 模块（AES / keylog 及 SM2/SM3 工具），供 loadCrypto 动态加载"
 license = "Apache-2.0"
 
 [lib]
@@ -15,9 +15,8 @@ serde-wasm-bindgen = "0.6"
 
 # 国密算法
 sm3 = "0.5"
-sm4 = "=0.5.0"
 sm2 = "0.14.0-rc.15"
-# ECB 模式（SM4）
+# ECB 模式（AES 本地存储）
 ecb = "0.1"
 # 对称加密（AES）
 aes = "0.8"

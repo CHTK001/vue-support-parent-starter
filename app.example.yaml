@@ -388,7 +388,7 @@ systemConfig:
 crypto:
   # wasm 加密模块地址
   wasmUrl: "/wasm/crypto-wasm.js"
-  # 默认加密算法（aes / sm2 / sm3 / sm4）
+  # 默认加密算法（aes / sm2 / sm3）
   algorithm: "aes"
 
 # ===========================================

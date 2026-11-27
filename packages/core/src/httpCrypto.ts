@@ -632,7 +632,7 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
     const runtimeType = (runtimeCodec.type || "").toLowerCase();
     // keylog 不使用共享对称密钥：CodecRequestKey 在设置列表按敏感掩码下发，
     // 前端拿不到明文，若把它当统一门槛会让 keylog 永远不生效。keylog 的门槛是
-    // 已明文下发的服务端长期公钥（CodecServerPublicKey）；aes/sm4 仍要求共享密钥。
+    // 已明文下发的服务端长期公钥（CodecServerPublicKey）；aes 仍要求共享密钥。
     const autoCodec =
       runtimeCodec.requestOpen &&
       !isCodecRequestExcluded(config.url) &&
@@ -663,7 +663,7 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
       (config as KeylogConfig)[KEYLOG_PRIV_FIELD] = frame.privateKey;
       config.headers.set(CODEC_KEYLOG_PUB_HEADER, frame.publicKey);
       if (hasBody) {
-        // 分段传输（CodecTraceOpen）：k2 帧与 aes/sm4 密文一样按 traceId 分片上传。
+        // 分段传输（CodecTraceOpen）：k2 帧与 aes 密文一样按 traceId 分片上传。
         // 后端 CodecTraceChunkFilter 按字节重组，算法无关；非末片只入缓冲，末片随
         // 本请求走正常管线（鉴权/k2 帧解密/响应加密只走一次）。超限退整包传输。
         const frameText = frame.frame;

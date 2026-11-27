@@ -137,8 +137,6 @@ const REQUIRED_CRYPTO_METHODS = [
   "sm2Decrypt",
   "sm3",
   "md5",
-  "sm4Encrypt",
-  "sm4Decrypt",
   // wasm 下沉新增的敏感算法入口（缺失即视为加载到过期/非预期模块）
   "generateNonce",
   "signRequest",

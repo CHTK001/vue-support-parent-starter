@@ -358,27 +358,21 @@ export const demoGroups: DemoGroup[] = [
           height: "320px",
           data: {
             nodes: [
-              { id: "web", kind: "client", label: "Web 客户端", status: "active" },
-              { id: "router", kind: "router", label: "路由分组", status: "active" },
-              {
-                id: "provider",
-                kind: "provider",
-                label: "模型提供商",
-                status: "active",
-                children: [
-                  { id: "model-a", label: "模型 A", status: "active" },
-                  { id: "model-b", label: "模型 B", status: "idle" },
-                ],
-              },
+              { id: "web", kind: "client", label: "Web 客户端", detail: "/chat", status: "active" },
+              { id: "router", kind: "router", label: "路由分组", detail: "default", status: "active" },
+              { id: "provider", kind: "provider", label: "模型提供商", detail: "OpenAI 兼容", status: "active" },
+              { id: "model-a", kind: "model", label: "模型 A", status: "active" },
+              { id: "model-b", kind: "model", label: "模型 B", status: "idle" },
             ],
             edges: [
               { from: "web", to: "router", active: true },
-              { from: "router", to: "model-a", active: true },
-              { from: "router", to: "model-b" },
+              { from: "router", to: "provider", active: true, label: "权重 0.7" },
+              { from: "provider", to: "model-a", active: true },
+              { from: "provider", to: "model-b", label: "备用" },
             ],
           },
         },
-        note: "路由拓扑（节点/连线/流动动画，独立包 @repo/ui/re-chart 导出）",
+        note: "路由拓扑（节点分列 + 连线流动动画，独立包 @repo/ui/re-chart 导出）",
       },
       {
         name: "ReEcharts",

@@ -30,7 +30,6 @@ use sm2::{
 };
 use serde::{Deserialize, Serialize};
 use sm3::Digest as Sm3Digest;
-use sm4::Sm4;
 use wasm_bindgen::prelude::*;
 
 // ── keylog / codec-256 扩展依赖 ──
@@ -62,12 +61,6 @@ type Aes256CbcEnc = CbcEncryptor<Aes256>;
 
 /// AES-256-CBC 解密器别名
 type Aes256CbcDec = CbcDecryptor<Aes256>;
-
-/// SM4-ECB 加密器别名
-type Sm4EcbEnc = EcbEncryptor<Sm4>;
-
-/// SM4-ECB 解密器别名
-type Sm4EcbDec = EcbDecryptor<Sm4>;
 
 /// 默认 IV（16 字节全零），与后端 AES/CBC/PKCS5Padding 对齐
 const DEFAULT_IV: [u8; 16] = [0u8; 16];
@@ -303,23 +296,6 @@ pub fn md5(data: &[u8]) -> String {
     let mut hasher = Md5::new();
     hasher.update(data);
     format!("{:x}", hasher.finalize())
-}
-
-/// SM4 加密（ECB 模式）
-#[wasm_bindgen(js_name = "sm4Encrypt")]
-pub fn sm4_encrypt(data: &[u8], key: &[u8]) -> Vec<u8> {
-    Sm4EcbEnc::new_from_slice(key)
-        .expect("SM4 key 长度不合法")
-        .encrypt_padded_vec_mut::<Pkcs7>(data)
-}
-
-/// SM4 解密（ECB 模式）
-#[wasm_bindgen(js_name = "sm4Decrypt")]
-pub fn sm4_decrypt(data: &[u8], key: &[u8]) -> Vec<u8> {
-    Sm4EcbDec::new_from_slice(key)
-        .expect("SM4 key 长度不合法")
-        .decrypt_padded_vec_mut::<Pkcs7>(data)
-        .expect("SM4 解密失败")
 }
 
 // ──────────────────────────────────────────────
@@ -1170,4 +1146,4 @@ mod tests {
         let result = std::panic::catch_unwind(|| aes_gcm_decrypt(&frame, &key, &nonce, aad));
         assert!(result.is_err(), "密文被篡改时 GCM 认证必须失败");
     }
-}
+}

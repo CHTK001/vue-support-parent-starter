@@ -23,7 +23,7 @@ export interface HttpCodecRuntime {
   sniffOpen: boolean;
   /** 请求/响应共用的 codec 密钥（后端 CodecRequestKey） */
   key: string;
-  /** codec 类型；aes 为 AES-256-CBC，sm4 为 SM4-ECB，keylog 为一次性会话密钥帧 */
+  /** codec 类型：只支持 aes（共享密钥）和 keylog（每请求密钥交换） */
   type: string;
   /**
    * keylog 服务端长期公钥（后端 CodecServerPublicKey，X.509 SPKI hex）。
@@ -51,6 +51,9 @@ export function getHttpCodecRuntime(): Readonly<HttpCodecRuntime> {
 
 /** 覆盖运行时配置；缺省字段保持不变。 */
 export function setHttpCodecRuntime(patch: Partial<HttpCodecRuntime>): void {
+  if (patch.type !== undefined && patch.type !== "aes" && patch.type !== "keylog") {
+    throw new Error("传输加解密类型只支持 keylog 和 aes");
+  }
   runtime = { ...runtime, ...patch };
 }
 
@@ -98,9 +101,9 @@ export function applyHttpCodecSettings(items: readonly SettingItem[] | null | un
       // 后端敏感字段可能返回掩码；掩码不能拿来当密钥
       if (value && !/^\*+$/.test(value)) patch.key = value;
     } else if (name === "CodecType") {
-      // codec 算法类型：只认已知类型，未知值保持当前运行时不变
+      // 不支持的配置交给统一校验拒绝，不能静默沿用旧算法。
       const value = String(item.sysSettingValue ?? "").trim().toLowerCase();
-      if (value === "aes" || value === "sm4" || value === "keylog") patch.type = value;
+      patch.type = value || "aes";
     } else if (name === "CodecServerPublicKey") {
       // keylog 服务端长期公钥（X.509 SPKI hex），公钥非敏感可明文下发
       const value = String(item.sysSettingValue ?? "").trim();
@@ -108,7 +111,7 @@ export function applyHttpCodecSettings(items: readonly SettingItem[] | null | un
     }
   }
   if (Object.keys(patch).length > 0) {
-    runtime = { ...runtime, ...patch };
+    setHttpCodecRuntime(patch);
   }
 }
 

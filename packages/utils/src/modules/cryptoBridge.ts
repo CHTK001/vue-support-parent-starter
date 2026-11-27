@@ -25,10 +25,6 @@ export interface WasmCryptoBridge {
   aesEcbEncrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
   /** AES/ECB/PKCS7 解密 */
   aesEcbDecrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
-  /** SM4/ECB/PKCS7 加密 */
-  sm4Encrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
-  /** SM4/ECB/PKCS7 解密 */
-  sm4Decrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
 }
 
 let bridge: WasmCryptoBridge | null = null;

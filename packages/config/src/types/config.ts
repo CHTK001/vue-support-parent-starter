@@ -72,7 +72,7 @@ export interface HttpRequestCodecConfig {
   enable: boolean;
   /** 编解码密钥（与后端 plugin.api.decode.codec-request-key 一致） */
   key: string;
-  /** 编解码类型（与后端 plugin.api.decode.codec-type 对齐：aes 走 AES-256-CBC，sm4/des 为纯 hex） */
+  /** 传输加解密类型：aes（共享密钥）或 keylog（每请求密钥交换） */
   type: string;
 }
 
@@ -442,7 +442,7 @@ export interface SystemConfig {
 export interface CryptoConfig {
   /** wasm 加密模块地址 */
   wasmUrl: string;
-  /** 默认加密算法（aes / sm2 / sm3 / sm4） */
+  /** 默认加密算法（aes / sm2 / sm3） */
   algorithm: string;
 }
 

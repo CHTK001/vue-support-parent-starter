@@ -2,7 +2,7 @@
  * Rust wasm 加密模块统一接口
  *
  * 由 core 下的 Rust 工程（rust/crypto-wasm）编译为 wasm 后提供实现，
- * 覆盖 aes / sm2 / sm3 / sm4 四类算法。
+ * 提供 AES、keylog 传输协议及 SM2/SM3 工具。
  */
 
 /** 密钥对（SM2） */
@@ -31,10 +31,6 @@ export interface CryptoModule {
   sm3(data: Uint8Array): string;
   /** MD5 摘要（返回 hex 字符串，x-sign 签名用，与后端 NonceUtils 一致） */
   md5(data: Uint8Array): string;
-  /** SM4 加密 */
-  sm4Encrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
-  /** SM4 解密 */
-  sm4Decrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
 
   // ── 以下为 HTTP 加密编排下沉方法，将算法逻辑从 TS 迁移至 wasm ──
 

@@ -19,7 +19,5 @@ export function installWasmCryptoBridge(crypto: CryptoModule): void {
     codecAesDecryptHex: (cipherHex, keyStr) => crypto.codecAesDecryptHex(cipherHex, keyStr),
     aesEcbEncrypt: (data, key) => crypto.aesEcbEncrypt(data, key),
     aesEcbDecrypt: (data, key) => crypto.aesEcbDecrypt(data, key),
-    sm4Encrypt: (data, key) => crypto.sm4Encrypt(data, key),
-    sm4Decrypt: (data, key) => crypto.sm4Decrypt(data, key),
   });
 }
