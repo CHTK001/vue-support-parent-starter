@@ -92,8 +92,6 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
   const isConnected = ref(false);
   let socketInstance: Socket | null = null;
   const eventListeners = new Map<string, Set<(data: unknown) => void>>();
-  /** socket 实例就绪前 on() 登记的监听：openConnection 建好实例后统一补挂 */
-  const pendingListeners = new Map<string, Set<(data: unknown) => void>>();
   /** socket.io-client 动态加载 / 建连在途标记：看门狗与多个订阅方同时触发时只走一次 */
   let connecting = false;
   /** 主动断开后置位：阻止在途的异步加载回调复活连接 */
@@ -158,7 +156,7 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     connecting = true;
 
     // socket.io-client 动态加载：首次真正建连时才拉取（见 loadSocketIOClient 注释）。
-    // 加载窗口内 on() 新登记的监听先进 pendingListeners，实例就绪后统一补挂。
+    // on() 登记的监听由 eventListeners 保存；实例就绪或强制重建后统一补挂。
     void loadSocketIOClient()
       .then((io) => {
         connecting = false;
@@ -190,6 +188,9 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
   function openConnection(io: IoFactory, url: string, token: string): void {
     const socket = io(url, {
       path: config.context || "/socket.io",
+      // 每个服务实例独占 Manager，避免 Socket.IO 的全局 multiplex 缓存复用旧 query/header
+      // （其中可能含上一个登录用户的令牌）发起首次握手。
+      forceNew: true,
       transports,
       autoConnect,
       reconnection: config.reconnection ?? true,
@@ -276,13 +277,12 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
       }
     });
 
-    // 补挂实例就绪前 on() 登记的监听（动态加载窗口内的订阅不丢）
-    for (const [event, callbacks] of pendingListeners) {
+    // 补挂所有 on() 监听；强制重建/重新登录创建新 socket 后业务监听仍有效。
+    for (const [event, callbacks] of eventListeners) {
       for (const callback of callbacks) {
         socket.on(event, callback);
       }
     }
-    pendingListeners.clear();
 
     if (!autoConnect) {
       socket.connect();
@@ -371,8 +371,7 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
       isConnected.value = false;
       downSince = 0;
     }
-    // 加载窗口内登记、尚未挂上实例的监听随连接一并作废（监听随 socket 销毁的既有口径）
-    pendingListeners.clear();
+    // eventListeners 保留至 close()，供后续显式 connect() 或看门狗重建时恢复。
     // 主动拆除时同步清掉会话 cookie，避免后续新建连接复用僵尸会话
     clearSocketSessionCookie();
   };
@@ -401,22 +400,18 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
 
     if (socketInstance) {
       socketInstance.on(event, wrappedCallback);
-    } else {
-      // socket.io-client 尚在动态加载（或暂无 token 未能建连）：
-      // 先登记到 pendingListeners，实例在 openConnection 里就绪后统一补挂。
-      if (!pendingListeners.has(event)) {
-        pendingListeners.set(event, new Set());
-      }
-      pendingListeners.get(event)!.add(wrappedCallback);
     }
   };
 
   const off = (event: string) => {
-    if (socketInstance) {
-      socketInstance.off(event);
+    const callbacks = eventListeners.get(event);
+    if (socketInstance && callbacks) {
+      // 仅移除本服务登记的 on() 回调，保留 message 的内部分发器供 subscribe() 使用。
+      for (const callback of callbacks) {
+        socketInstance.off(event, callback);
+      }
     }
     eventListeners.delete(event);
-    pendingListeners.delete(event);
   };
 
   const emit = (event: string, data?: unknown) => {
