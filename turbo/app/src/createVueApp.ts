@@ -345,6 +345,16 @@ export class VueAppBuilder {
       provideGlobalSocketService(vueApp, globalSocket);
     }
 
+    // 用户资料与主题模块加载并行，仍在挂载前等其完成，确保首屏读取最新身份与权限。
+    const seedMenusAtStartup = mode === "router" && shouldSeedMenuAtStartup({
+      openAuth: context.config.app.openAuth,
+      routeMode: context.config.route.mode,
+      hasToken: Boolean(getAccessToken()),
+    });
+    const startupUserInfo = seedMenusAtStartup
+      ? useAuthStore(appPinia).getLoginUserInfo(false)
+      : Promise.resolve();
+
     // ④ 解析主题安装器
     const installer = install ?? (await resolveThemeInstaller(context.config.other.themeId));
 
@@ -375,14 +385,8 @@ export class VueAppBuilder {
       //   - remote/all：菜单归守卫的 loadRemoteRoutes 所有，这里插手会重复拉取。
       //     无令牌的 static 应用不在这里灌：守卫马上会把用户弹去登录页，
       //     登录成功后由 initAuthRouter 灌入。
-      if (
-        shouldSeedMenuAtStartup({
-          openAuth: context.config.app.openAuth,
-          routeMode: context.config.route.mode,
-          hasToken: Boolean(getAccessToken()),
-        })
-      ) {
-        await initMenusAtStartup(context);
+      if (seedMenusAtStartup) {
+        await initMenusAtStartup(context, useAuthStore(appPinia), startupUserInfo);
       }
       vueApp.use(context.router);
     } else {
@@ -584,18 +588,17 @@ function registerRoutesUnderLayout(
  * /v2/user/menu 与 /me 依然可由后端 Principal 正常鉴权。不能因为本地没有 token
  * 就永久跳过远程菜单，否则该模式只渲染静态工作台。listRouters 会在远程失败时回退静态菜单。</p>
  */
-async function initMenusAtStartup(context: AppContext): Promise<void> {
-  const authStore = useAuthStore();
+async function initMenusAtStartup(
+  context: AppContext,
+  authStore: ReturnType<typeof useAuthStore>,
+  userInfoTask: Promise<unknown>,
+): Promise<void> {
   const skipRemote = false;
   try {
     // 菜单之外还需恢复当前用户信息 / 角色 / 权限，
     // 否则刷新后 pinia roleList、loginUser、buttonList 为空（指令与右上角展示态缺失）。
     // （static 模式下 listRouters 不发请求，只按本地路由树重建侧边栏菜单。）
-    const tasks: Promise<unknown>[] = [
-      authStore.listRouters({ skipRemote }),
-      authStore.getLoginUserInfo(false),
-    ];
-    await Promise.allSettled(tasks);
+    await Promise.allSettled([authStore.listRouters({ skipRemote }), userInfoTask]);
     registerDynamicRoutes(context.router, authStore.menuList, "layout");
   } catch (error) {
     console.error("[app] 启动期菜单 / 用户信息初始化失败", error);

@@ -8,6 +8,7 @@
  * 生成策略：取 UA / 语言 / 平台 / 屏幕 / 时间偏移 组合做 SHA-256，
  * 与后端 fingerprintFromUserAgent 的算法语义一致（稳定 + 高熵）。
  */
+import { sha256Hex } from "./codec";
 
 /** 指纹存储 key（不带前缀，跨应用共享） */
 export const FINGERPRINT_STORAGE_KEY = "sys-fingerprint";
@@ -16,8 +17,7 @@ export const FINGERPRINT_STORAGE_KEY = "sys-fingerprint";
 export async function generateBrowserFingerprint(): Promise<string> {
   const parts = await collectFingerprintParts();
   const text = parts.join("|");
-  const hash = await sha256Hex(text);
-  return hash;
+  return sha256Hex(text).slice(0, 32);
 }
 
 /** 收集用于生成指纹的信息片段 */
@@ -57,14 +57,6 @@ async function collectFingerprintParts(): Promise<string[]> {
   }
 
   return parts;
-}
-
-/** SHA-256 摘要，输出 64 位十六进制（截取前 32 位与后端一致） */
-async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  const bytes = Array.from(new Uint8Array(buf));
-  const full = bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
-  return full.slice(0, 32);
 }
 
 /**

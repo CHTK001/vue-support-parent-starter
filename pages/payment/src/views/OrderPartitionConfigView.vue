@@ -200,14 +200,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">订单分表配置</h1>
-        <p class="pay-hero__description">检查分表规则、预览后端执行计划，并审慎触发建表或数据迁移。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">PT</span><span>存储策略</span></div>
-    </header>
     <PaymentSummary scope="全部业务分表策略 · 以服务端当前配置为准" :loading="loading" :items="[
       { label: '业务策略', value: rows.length, unit: '项' },
       { label: '自动建表', value: rows.filter((row: OrderPartitionConfigVO) => row.autoCreateEnabled === true).length, unit: '项', tone: 'brand' },

@@ -68,13 +68,11 @@
     "@tanstack/vue-query": "catalog:",
     "@vueuse/core": "catalog:",
     "axios": "^1.7.9",
-    "crypto-js": "^4.2.0",
     "dexie": "^4.4.7",
     "mitt": "^3.0.1",
     "vue": "catalog:"
   },
   "devDependencies": {
-    "@types/crypto-js": "^4.2.2",
     "fake-indexeddb": "^6.2.5",
     "rimraf": "catalog:",
     "typescript": "catalog:"

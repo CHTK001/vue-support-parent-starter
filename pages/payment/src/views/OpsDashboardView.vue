@@ -242,14 +242,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">支付运营台</h1>
-        <p class="pay-hero__description">查看服务端统计、回调审计与失败记录；重试提交和最终处理状态分别呈现。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">OP</span><span>运行与回调</span></div>
-    </header>
     <div class="pay-filter">
       <el-form inline @submit.prevent>
         <el-form-item label="统计区间">

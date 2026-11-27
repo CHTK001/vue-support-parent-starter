@@ -54,6 +54,12 @@ export const updateRoutes: RouteConfigsTable[] = [
         meta: { title: "提供商配置", icon: "Connection", showLink: true, rank: 1 },
       },
       {
+        path: "/providers/add",
+        name: "ProviderAdd",
+        component: () => import("./views/ProviderAdd.vue"),
+        meta: { title: "新增提供商", icon: "Plus", showLink: false, rank: 0 },
+      },
+      {
         path: "/jobs",
         name: "Jobs",
         component: () => import("./views/Jobs.vue"),

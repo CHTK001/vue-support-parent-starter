@@ -138,14 +138,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">退款管理</h1>
-        <p class="pay-hero__description">关联原支付订单查看退款进度；登记结果前核对金额、原因与第三方退款单号。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">RF</span><span>退款案卷</span></div>
-    </header>
     <PaymentSummary scope="当前查询 · 退款金额仅汇总本页" :loading="loading" :items="[
       { label: '匹配退款单', value: total, unit: '笔' },
       { label: '本页退款金额', value: sumDecimalStrings(rows.map((row: RefundOrderVO) => row.refundAmount)), unit: '元', tone: 'brand' },

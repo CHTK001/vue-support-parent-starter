@@ -187,14 +187,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">支付订单</h1>
-        <p class="pay-hero__description">从订单状态、资金金额到状态日志，集中追踪每一笔支付的完整流转。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">PO</span><span>订单追踪</span></div>
-    </header>
     <PaymentSummary scope="当前查询 · 金额仅汇总本页订单" :loading="loading" :items="[
       { label: '匹配订单', value: total, unit: '笔' },
       { label: '本页订单金额', value: sumDecimalStrings(rows.map((row: OrderVO) => row.orderAmount)), unit: '元', tone: 'brand' },

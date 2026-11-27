@@ -134,22 +134,18 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   const appName = options.appName ?? "default";
 
   // ①② 并行发起：wasm 加密模块的下载/编译与配置拉取互不依赖；
-  // restoreUserConfig 依赖 loadConfig 的合并结果，与 loadConfig 串在同一支。
+  // 用户配置恢复还依赖 wasm 加密桥，须等两支就绪后再读取加密 storage。
   log.info("createApp", "①② loadCrypto ‖ loadConfig...");
   const cryptoTask = loadCrypto({
     url: options.cryptoUrl,
     loader: options.cryptoLoader,
   });
-  const configTask = (async () => {
-    const config = await loadConfig({
-      appName,
-      baseUrl,
-      configUrl: options.configUrl,
-      defaults: options.defaults,
-    });
-    await restoreUserConfig();
-    return config;
-  })();
+  const configTask = loadConfig({
+    appName,
+    baseUrl,
+    configUrl: options.configUrl,
+    defaults: options.defaults,
+  });
   // ⑥ 的远程路由加载器（动态 import @repo/pinia）同样提前并行预取，
   // 不再等整个装配链走到 ⑥ 步才发起模块请求。
   const remoteLoaderTask = options.loadRemoteRoutes
@@ -164,6 +160,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）
   installWasmCryptoBridge(crypto);
   const config = await configTask;
+  await restoreUserConfig();
 
   log.info("createApp", "③ buildStorage...");
   const storage = buildStorage(crypto, config);

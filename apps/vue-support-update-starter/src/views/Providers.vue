@@ -20,7 +20,7 @@
       </div>
     </div>
 
-    <!-- 提供商操作与搜索 / 重置并排。 -->
+    <!-- 提供商过滤；新增与包源能力入口位于左侧列表底部。 -->
     <ReSearch
       v-model="searchModel"
       :filters="searchFilters"
@@ -29,27 +29,6 @@
       @search="applySearch"
       @reset="applySearch"
     >
-      <template #actions>
-        <el-button @click="sourcesVisible = true">包源能力（SPI）</el-button>
-        <el-select
-          v-model="templatePick"
-          class="up-tpl-pick"
-          placeholder="从模板新增"
-          clearable
-          filterable
-          @change="onTemplatePick"
-        >
-          <el-option-group v-for="g in templateGroups" :key="g.group" :label="g.group">
-            <el-option
-              v-for="t in g.items"
-              :key="t.name"
-              :label="t.name + ' · ' + t.desc"
-              :value="t.name"
-            />
-          </el-option-group>
-        </el-select>
-        <el-button type="primary" :icon="Plus" @click="openCreate">新增提供商</el-button>
-      </template>
       <template #footer>
         <span class="up-msg" :class="msgCls">{{ pMsg }}</span>
       </template>
@@ -82,7 +61,12 @@
             <el-tag size="small" effect="plain" :type="provider.builtin ? 'info' : 'primary'">
               {{ provider.builtin ? "内置" : "用户" }}
             </el-tag>
+            <el-tag v-if="provider.vendor === 'third-party'" size="small" effect="plain" type="warning">三方</el-tag>
           </button>
+        </div>
+        <div class="up-provider-list-actions">
+          <el-button type="primary" @click="openCreate">新增提供商</el-button>
+          <el-button @click="sourcesVisible = true">包源能力（SPI）</el-button>
         </div>
       </section>
 
@@ -144,6 +128,9 @@
               <el-form-item label="备注 note">
                 <el-input v-model="form.note" clearable />
               </el-form-item>
+              <el-form-item label="第三方来源提示 sourceWarning">
+                <el-input v-model="form.sourceWarning" clearable />
+              </el-form-item>
             </div>
             <p class="up-sub">同名字段覆盖：目录级 update-providers.json &gt; 用户 providers.json &gt; 内置。内置项可同名覆盖，不可删除。</p>
           </el-form>
@@ -161,6 +148,13 @@
             <el-tag :type="selectedProvider.builtin ? 'info' : 'primary'" effect="plain">{{ selectedProvider.builtin ? "内置配置" : "用户配置" }}</el-tag>
           </div>
           <p class="up-detail-subtitle">{{ selectedProvider.aliases?.join(" · ") || "未配置别名" }}</p>
+          <el-alert
+            v-if="selectedProvider.vendor === 'third-party'"
+            class="up-third-party-warning"
+            type="warning"
+            :closable="false"
+            :title="selectedProvider.sourceWarning || thirdPartyWarning"
+          />
           <dl class="up-provider-detail">
             <div><dt>平台 / 分类</dt><dd>{{ platformText(selectedProvider.platform) }} · {{ selectedProvider.category === "library" ? "动态库" : "软件" }}</dd></div>
             <div><dt>厂商 / 区域</dt><dd>{{ selectedProvider.vendor === "third-party" ? "三方" : "官方" }} · {{ selectedProvider.region === "cn" ? "国内" : "国外" }}</dd></div>
@@ -217,22 +211,20 @@
 /**
  * 提供商配置页
  *
- * 提供商对象列表旁常驻档案和编辑表单；模板预填、同名覆盖、删除确认与包源能力保留。
+ * 提供商对象列表旁常驻档案和编辑表单；模板预填位于独立新增页。
  * 删除是否允许由后端判定；aliases 按逗号拆分为数组。
  *
  * 指标与筛选全部基于真实 /api/providers 结果做本地聚合，不新增字段。
  */
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus } from "@element-plus/icons-vue";
+import { useRouter } from "vue-router";
 import {
   getProviders,
   saveProvider as saveProviderApi,
   deleteProvider,
   getSources,
-  PROVIDER_TEMPLATES,
   type ProviderConfig,
-  type ProviderTemplate,
   type SourceInfo,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
@@ -241,6 +233,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
 
 const providers = ref<ProviderConfig[]>([]);
+const router = useRouter();
 const loading = ref(false);
 const saving = ref(false);
 const pMsg = ref("");
@@ -322,46 +315,6 @@ const sourceColumns = computed<ReTableColumn[]>(() => [
 
 function asSource(row: unknown): SourceInfo {
   return row as SourceInfo;
-}
-
-// ---------- 模板目录（按 group 分组，保持模板声明顺序） ----------
-
-const templateGroups = computed(() => {
-  const groups: { group: string; items: ProviderTemplate[] }[] = [];
-  for (const t of PROVIDER_TEMPLATES) {
-    let g = groups.find((x) => x.group === t.group);
-    if (!g) {
-      g = { group: t.group, items: [] };
-      groups.push(g);
-    }
-    g.items.push(t);
-  }
-  return groups;
-});
-
-/** 模板下拉当前选中项（只作触发用，选完即复位，避免与「已应用」状态混淆） */
-const templatePick = ref("");
-
-/** 下拉选中某模板：按名称取模板 → 预填常驻编辑区 → 复位下拉 */
-function onTemplatePick(name: string) {
-  const t = PROVIDER_TEMPLATES.find((x) => x.name === name);
-  templatePick.value = "";
-  if (t) applyTemplate(t);
-}
-
-/** 点击模板：预填表单并打开编辑区（新增语义） */
-function applyTemplate(t: ProviderTemplate) {
-  resetForm();
-  form.name = t.name;
-  form.aliases = (t.aliases || []).join(", ");
-  form.officialSite = t.officialSite || "";
-  form.releasePage = t.releasePage || "";
-  form.githubRepo = t.githubRepo || "";
-  form.downloadUrl = t.downloadUrl || "";
-  form.format = t.format || "";
-  form.note = t.note || "";
-  editingName.value = null;
-  editorOpen.value = true;
 }
 
 // ---------- ReSearch 过滤（本地实时过滤，值变化即生效） ----------
@@ -460,7 +413,7 @@ function selectProvider(name: string) {
   editorOpen.value = false;
 }
 
-// ---------- 常驻档案表单（新增 / 同名覆盖共用） ----------
+// ---------- 常驻档案编辑表单 ----------
 
 const editorOpen = ref(false);
 const selectedName = ref("");
@@ -483,6 +436,7 @@ const form = reactive({
   vendor: "official",
   region: "intl",
   note: "",
+  sourceWarning: "",
 });
 
 /** 清空录入表单（仅本地状态） */
@@ -499,14 +453,9 @@ function resetForm() {
   form.vendor = "official";
   form.region = "intl";
   form.note = "";
+  form.sourceWarning = "";
   pMsg.value = "";
   msgCls.value = "";
-}
-
-function openCreate() {
-  resetForm();
-  editingName.value = null;
-  editorOpen.value = true;
 }
 
 function openEdit(p: ProviderConfig) {
@@ -523,6 +472,7 @@ function openEdit(p: ProviderConfig) {
   form.vendor = p.vendor || "official";
   form.region = p.region || "intl";
   form.note = p.note || "";
+  form.sourceWarning = p.sourceWarning || "";
   editingName.value = p.name;
   selectedName.value = p.name;
   editorOpen.value = true;
@@ -545,8 +495,9 @@ async function loadProviders() {
   }
 }
 
-/** 保存（新增或同名覆盖） */
+/** 保存同名覆盖配置。 */
 async function saveProvider() {
+  if (saving.value) return;
   const name = form.name.trim();
   if (!name) {
     pMsg.value = "name 必填";
@@ -556,8 +507,7 @@ async function saveProvider() {
   }
   const body: Record<string, unknown> = { name };
   const put = (v: string, field: string) => {
-    const t = v.trim();
-    if (t) body[field] = t;
+    body[field] = v.trim();
   };
   put(form.officialSite, "officialSite");
   put(form.releasePage, "releasePage");
@@ -569,8 +519,9 @@ async function saveProvider() {
   body.vendor = form.vendor;
   body.region = form.region;
   put(form.note, "note");
+  put(form.sourceWarning, "sourceWarning");
   const aliases = form.aliases.trim();
-  if (aliases) body.aliases = aliases.split(",").map((s) => s.trim()).filter(Boolean);
+  body.aliases = aliases.split(",").map((s) => s.trim()).filter(Boolean);
   saving.value = true;
   try {
     await saveProviderApi(body);
@@ -588,6 +539,12 @@ async function saveProvider() {
   } finally {
     saving.value = false;
   }
+}
+
+const thirdPartyWarning = "该软件来源于第三方网站，请核对下载地址、发布者与文件签名后再下载或安装。";
+
+function openCreate() {
+  void router.push("/providers/add");
 }
 
 /** 删除（确认框可取消；内置项后端会拒绝） */

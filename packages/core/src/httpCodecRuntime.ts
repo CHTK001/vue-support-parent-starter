@@ -19,11 +19,11 @@ export interface HttpCodecRuntime {
   responseOpen: boolean;
   /** 分段传输开关（后端 CodecTraceOpen）：密文按 traceId 分片上传、响应分片拉取 */
   traceOpen: boolean;
-  /** 嗅探（bot 挑战）开关（后端 CodecSniffOpen）：遇到 428 挑战先解答再重放 */
+  /** 浏览器挑战开关（兼容后端 CodecSniffOpen）：遇到 428 挑战先解答再重放 */
   sniffOpen: boolean;
   /** 请求/响应共用的 codec 密钥（后端 CodecRequestKey） */
   key: string;
-  /** codec 类型；含 aes 时走 AES-256-CBC，keylog 走一次性会话密钥帧，其余为兼容 hex */
+  /** codec 类型；aes 为 AES-256-CBC，sm4 为 SM4-ECB，keylog 为一次性会话密钥帧 */
   type: string;
   /**
    * keylog 服务端长期公钥（后端 CodecServerPublicKey，X.509 SPKI hex）。
@@ -57,7 +57,7 @@ export function setHttpCodecRuntime(patch: Partial<HttpCodecRuntime>): void {
 /** 恢复默认全关状态（登出/测试用）。 */
 export function resetHttpCodecRuntime(): void {
   runtime = { ...DEFAULT_RUNTIME };
-  // 嗅探 ticket 与用户会话绑定：登出/换人必须一起清掉，否则下一个人白嫖上一个人的挑战结果
+  // 挑战 ticket 与用户会话绑定，登出或换人时一起清除
   clearSniffTicket();
 }
 

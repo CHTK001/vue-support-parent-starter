@@ -7,32 +7,30 @@
  *    iv = SHA-256(key) 前 16 字节，AES/CBC/PKCS5Padding 解密，线上载荷为 hex 字符串；
  *  - codecType 为 "hex"（或未配置密钥）→ 仅十六进制编码，属兼容路径；
  *  - keylog → k2 一次性会话密钥帧（"k2:" + hex），编排见 core 的 httpCrypto，
- *    本模块只负责 aes / hex 两条路径；
- *  - sm4 / des 后端已是真实加密（SPI 实现），前端尚未实现对应算法，
- *    这里显式抛错而不是悄悄发 hex 明文。
+ *    本模块负责 aes / sm4 / hex 路径；
+ *  - sm4 → SM4/ECB/PKCS7，密钥取 SHA-256(key) 前 16 字节，密文为 hex；
+ *  - des 尚不支持，显式抛错。
  *
  * 载荷形态（后端 `extractEncryptedPayload`）：不以 `{` / `[` 开头的原始 body 文本
  * 即视为密文，故前端直接发送 hex 字符串即可，无需 `{"data": "..."}` 包装。
  *
  * 加密实现经 cryptoBridge 走 wasm（cryptoAesEncryptHex 与 Java AES/CBC/PKCS5Padding
- * 逐字节一致，已用原生单测 + Java 交叉验证）；桥未安装时回退 CryptoJS 兼容路径。
+ * 逐字节一致）；桥未安装时直接报错。
  */
-import CryptoJS from "crypto-js";
-import { getWasmCryptoBridge, warnBridgeMissing } from "./cryptoBridge";
+import { requireWasmCryptoBridge } from "./cryptoBridge";
 
-/** SHA-256 摘要（hex，与 Java MessageDigest SHA-256 一致；不依赖 crypto.subtle，非安全上下文可用） */
+/** SHA-256 摘要（hex，与 Java MessageDigest SHA-256 一致；经 WASM，非安全上下文可用） */
 export function sha256Hex(input: string): string {
-  const bridge = getWasmCryptoBridge();
-  if (bridge) {
-    return bridge.sha256Hex(input);
-  }
-  warnBridgeMissing("sha256Hex");
-  return CryptoJS.SHA256(input).toString();
+  return requireWasmCryptoBridge().sha256Hex(input);
 }
 
 /** UTF-8 文本 → 小写 hex（兼容路径用，纯编码无加密） */
 function utf8ToHex(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return bytesToHex(new TextEncoder().encode(text));
+}
+
+/** 字节 → 小写 hex（纯编码）。 */
+function bytesToHex(bytes: Uint8Array): string {
   let out = "";
   for (const b of bytes) {
     out += b.toString(16).padStart(2, "0");
@@ -41,7 +39,7 @@ function utf8ToHex(text: string): string {
 }
 
 /** hex → UTF-8 文本（兼容路径用；非法 hex 抛错） */
-function hexToUtf8(hex: string): string {
+function hexToBytes(hex: string): Uint8Array {
   if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
     throw new Error("非法 hex 载荷");
   }
@@ -49,12 +47,17 @@ function hexToUtf8(hex: string): string {
   for (let i = 0; i < bytes.length; i++) {
     bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** hex → UTF-8 文本（纯编码）。 */
+function hexToUtf8(hex: string): string {
+  return new TextDecoder().decode(hexToBytes(hex));
 }
 
 /** 编解码配置（与后端 plugin.api.decode.codec-type / codec-request-key 对齐） */
 export interface RequestCodecOptions {
-  /** 编解码类型：含 aes 走 AES-256-CBC；hex 为显式编码；keylog 由 core 编排；sm4/des 前端未实现，会直接报错 */
+  /** 编解码类型：aes 为 AES-256-CBC；sm4 为 SM4-ECB；hex 为编码；keylog 由 core 编排 */
   type: string;
   /** 编解码密钥（后端 codec-request-key） */
   key: string;
@@ -73,26 +76,19 @@ export function encodeRequestBody(plaintext: string, options: RequestCodecOption
     // 未配置密钥时的显式兼容路径：只编码，不号称加密
     return utf8ToHex(plaintext);
   }
-  if (!type.includes("aes")) {
+  const sm4 = type === "sm4" || type === "sm4-ecb";
+  if (!type.includes("aes") && !sm4) {
     throw new Error(`未支持的请求体加密类型: ${options.type}（后端已改为真实加密，前端需先实现对应算法）`);
   }
   if (!options.key) {
-    throw new Error("AES codec 缺少密钥");
+    throw new Error(`${sm4 ? "SM4" : "AES"} codec 缺少密钥`);
   }
-  const bridge = getWasmCryptoBridge();
-  if (bridge) {
-    // aes：与后端 AesCbcCodec 完全一致 —— key/IV 均由 SHA-256(key) 派生（wasm 实现）
-    return bridge.codecAesEncryptHex(plaintext, options.key);
+  const bridge = requireWasmCryptoBridge();
+  if (sm4) {
+    const key = hexToBytes(bridge.sha256Hex(options.key).slice(0, 32));
+    return bytesToHex(bridge.sm4Encrypt(new TextEncoder().encode(plaintext), key));
   }
-  warnBridgeMissing("encodeRequestBody");
-  // CryptoJS 兼容路径：显式 key/IV + PKCS7，输出与 Java AES/CBC/PKCS5Padding 逐字节一致
-  const digest = sha256Hex(options.key);
-  const encrypted = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse(plaintext), CryptoJS.enc.Hex.parse(digest), {
-    mode: CryptoJS.mode.CBC,
-    iv: CryptoJS.enc.Hex.parse(digest.slice(0, 32)),
-    padding: CryptoJS.pad.Pkcs7,
-  });
-  return encrypted.ciphertext.toString();
+  return bridge.codecAesEncryptHex(plaintext, options.key);
 }
 
 /**
@@ -109,26 +105,9 @@ export function encodeRequestBody(plaintext: string, options: RequestCodecOption
 export function decryptAesHex(cipherHex: string, key: string): string {
   const hex = String(cipherHex ?? "").trim();
   if (!hex || !key) return "";
-  const bridge = getWasmCryptoBridge();
-  if (bridge) {
-    try {
-      return bridge.codecAesDecryptHex(hex, key);
-    } catch {
-      return "";
-    }
-  }
-  warnBridgeMissing("decryptAesHex");
+  const bridge = requireWasmCryptoBridge();
   try {
-    const digest = sha256Hex(key);
-    const cipherParams = CryptoJS.lib.CipherParams.create({
-      ciphertext: CryptoJS.enc.Hex.parse(hex),
-    });
-    const decrypted = CryptoJS.AES.decrypt(cipherParams, CryptoJS.enc.Hex.parse(digest), {
-      mode: CryptoJS.mode.CBC,
-      iv: CryptoJS.enc.Hex.parse(digest.slice(0, 32)),
-      padding: CryptoJS.pad.Pkcs7,
-    });
-    return decrypted.toString(CryptoJS.enc.Utf8);
+    return bridge.codecAesDecryptHex(hex, key);
   } catch {
     return "";
   }
@@ -170,33 +149,20 @@ export function decodeCodecResponse(
 
   let plain = "";
   const type = (options.type ?? "").toLowerCase();
-  if (type.includes("aes")) {
+  if (type.includes("aes") || type === "sm4" || type === "sm4-ecb") {
     if (!options.key) return null;
-    const bridge = getWasmCryptoBridge();
-    if (bridge) {
-      try {
+    const bridge = requireWasmCryptoBridge();
+    try {
+      if (type === "sm4" || type === "sm4-ecb") {
+        const key = hexToBytes(bridge.sha256Hex(options.key).slice(0, 32));
+        plain = new TextDecoder("utf-8", { fatal: true }).decode(bridge.sm4Decrypt(hexToBytes(dataHex), key));
+      } else {
         plain = bridge.codecAesDecryptHex(dataHex, options.key);
-      } catch {
-        return null;
       }
-    } else {
-      warnBridgeMissing("decodeCodecResponse");
-      try {
-        const digest = sha256Hex(options.key);
-        const cipherParams = CryptoJS.lib.CipherParams.create({
-          ciphertext: CryptoJS.enc.Hex.parse(dataHex),
-        });
-        const decrypted = CryptoJS.AES.decrypt(cipherParams, CryptoJS.enc.Hex.parse(digest), {
-          mode: CryptoJS.mode.CBC,
-          iv: CryptoJS.enc.Hex.parse(digest.slice(0, 32)),
-          padding: CryptoJS.pad.Pkcs7,
-        });
-        plain = decrypted.toString(CryptoJS.enc.Utf8);
-      } catch {
-        return null;
-      }
+    } catch {
+      return null;
     }
-    // AES 解不开就是密钥/数据不匹配，不再回退 hex 把密文当明文
+    // 解密失败不回退 hex，避免把密文当明文
     if (!plain) return null;
   } else if (!type || type === "hex") {
     // 后端在未配置密钥时显式走 hex 兼容路径，前端保持一致

@@ -1,7 +1,27 @@
 <template>
-  <!-- 管理员专属运行时基线。左页展示草稿能力图，右页复用原有配置接口与表单。 -->
+  <!-- 每个 Agent 独立持久化；能力地图与工作簿编辑当前选中记录。 -->
   <div class="agent-settings-panel">
-    <div class="agent-workbook">
+    <nav class="agent-catalog" aria-label="选择 Agent">
+      <button v-for="item in agents" :key="item.agent_id" type="button" class="agent-catalog-item"
+        :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
+        :disabled="saving" @click="selectAgent(item.agent_id)">
+        <el-icon aria-hidden="true"><Cpu /></el-icon>
+        <span><strong>{{ item.name }}</strong><small>{{ draftChanged(item.agent_id) ? '有未保存的配置' : item.enabled === false ? '已停用' : '独立配置' }}</small></span>
+        <span v-if="draftChanged(item.agent_id)" class="agent-change-dot" aria-label="有未保存的改动" />
+      </button>
+      <button type="button" class="agent-catalog-item agent-catalog-create" :class="{ 'is-active': selectedId === NEW_ID }"
+        :disabled="saving || settingsState === 'loading' || settingsState === 'error'" @click="createAgentDraft">
+        <el-icon aria-hidden="true"><Plus /></el-icon><span>{{ selectedId === NEW_ID || drafts[NEW_ID] ? '新 Agent 草稿' : '创建 Agent' }}</span>
+      </button>
+    </nav>
+    <div v-if="settingsState === 'error'" class="agent-load-state" role="status">Agent 列表读取失败。<el-button @click="loadSettings">重新加载</el-button></div>
+    <div v-else-if="!selectedId" class="agent-empty" role="status">
+      <el-icon aria-hidden="true"><Cpu /></el-icon>
+      <p>{{ settingsState === 'loading' ? '正在读取 Agent…' : '创建第一个 Agent' }}</p>
+      <span>每个 Agent 都有自己的名称、工具、技能和执行边界。</span>
+      <el-button v-if="settingsState === 'ready'" type="primary" @click="createAgentDraft">创建 Agent</el-button>
+    </div>
+    <div v-else class="agent-workbook">
       <nav class="agent-bookmarks" aria-label="Agent 配置分组">
         <button
           v-for="group in editorGroups"
@@ -35,21 +55,21 @@
           </div>
 
           <div class="agent-saved-state">
-            <p class="agent-section-label">已保存配置 · 注册表解析</p>
+            <p class="agent-section-label">{{ selectedId === NEW_ID ? '新 Agent · 尚未保存' : `${saved.agentName} · 已保存配置` }}</p>
             <div class="agent-status" :class="`is-${statusState}`" role="status" aria-live="polite">
               <span class="agent-status__dot" aria-hidden="true" />
               <div class="agent-status__body">
                 <span class="agent-status__label">{{ statusLabel }}</span>
                 <span v-if="statusDetail" class="agent-status__detail">{{ statusDetail }}</span>
               </div>
-              <el-button size="small" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
+              <el-button size="small" :disabled="selectedId === NEW_ID" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
             </div>
             <p v-if="baselineState === 'loading'" class="agent-map-caption" role="status">正在读取运行时基线…</p>
             <div v-else-if="baselineState === 'error'" class="agent-load-state" role="status">
               <span>运行时基线暂不可用。</span>
               <el-button size="small" @click="loadBaseline">重试基线</el-button>
             </div>
-            <dl v-else class="agent-baseline" aria-label="已保存的运行时基线">
+            <dl v-else-if="selectedId !== NEW_ID" class="agent-baseline" aria-label="当前 Agent 已保存的运行时配置">
               <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
                 <dt>{{ item.label }}</dt>
                 <dd>{{ item.value }}</dd>
@@ -60,7 +80,7 @@
 
         <section id="agent-workbook-editor" class="agent-sheet agent-sheet--editor" aria-labelledby="agent-chapter-title">
           <div class="agent-chapter-intro">
-            <span class="agent-section-label">平台基线 · 管理员专属</span>
+            <span class="agent-section-label">{{ selectedId === NEW_ID ? '创建 Agent' : saved.agentName }} · 独立配置</span>
             <div class="agent-chapter-heading">
               <el-icon aria-hidden="true"><component :is="currentGroup.icon" /></el-icon>
               <h2 id="agent-chapter-title">{{ currentGroup.label }}</h2>
@@ -70,23 +90,17 @@
 
           <!-- v-show 只切换编辑分组；全部字段持续绑定同一份草稿。 -->
           <div v-show="settingsState === 'ready' && activeGroup === 'identity'" class="agent-chapter-fields">
-            <SettingsRow stack label="Agent 名称" description="从已注册 Agent 中选择；也可直接输入新名称，用「测试解析」验证后再保存">
+            <SettingsRow stack label="Agent 名称" description="为这个 Agent 设置唯一名称。创建并保存后，可按名称解析该 Agent。">
               <div class="agent-name-controls">
-                <el-select
+                <el-input
                   v-model="form.agentName"
                   class="agent-name-select"
-                  filterable
-                  allow-create
                   clearable
                   aria-label="Agent 名称"
-                  placeholder="选择已注册 Agent"
-                  :loading="namesLoading"
+                  placeholder="输入 Agent 唯一名称"
                   :disabled="saving"
-                >
-                  <template #empty><div class="agent-name-empty">尚无已注册 Agent</div></template>
-                  <el-option v-for="item in agentNames" :key="item" :label="item" :value="item" />
-                </el-select>
-                <el-button :disabled="!form.agentName.trim() || saving" :loading="testing" @click="testResolve">测试解析</el-button>
+                />
+                <el-button :disabled="selectedId === NEW_ID || form.agentName.trim() !== saved.agentName || saving" :loading="testing" @click="testResolve">测试解析</el-button>
               </div>
             </SettingsRow>
             <div v-if="testResult" class="agent-test" :class="testResult.ok ? 'is-ok' : 'is-fail'" role="status" aria-live="polite">
@@ -106,7 +120,7 @@
             <SettingsRow
               stack
               label="MCP 服务器清单"
-              description="留空=连接全部已启用服务器；填写后作为基线白名单，角色/会话的显式选择仍优先"
+              description="仅连接此 Agent 选中的服务器；空清单表示不连接。角色/会话的显式选择仍优先。"
               :disabled="form.mcpMode === 'off'"
             >
               <el-select
@@ -120,7 +134,7 @@
                 aria-label="MCP 服务器清单"
                 :disabled="saving || form.mcpMode === 'off'"
                 :loading="mcpLoading"
-                placeholder="留空 = 全部已启用服务器"
+                placeholder="选择此 Agent 可使用的服务器"
               >
                 <template #empty><div class="agent-name-empty">尚未登记 MCP 服务器</div></template>
                 <el-option
@@ -200,13 +214,13 @@
           </div>
 
           <div class="agent-editor-foot">
-            <p class="agent-editor-foot__context">正在编辑平台基线。左页节点随草稿更新，已保存摘要在保存后刷新。</p>
+            <p class="agent-editor-foot__context">仅保存到当前 Agent。切换 Agent 会保留各自草稿，左页摘要展示当前记录的已保存值。</p>
             <div class="agent-actions" aria-label="保存 Agent 配置">
               <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
                 {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
               </span>
               <el-button :disabled="!dirty || saving" @click="resetForm">撤销改动</el-button>
-              <el-button type="primary" :loading="saving" :disabled="!dirty || settingsState !== 'ready'" @click="save">保存配置</el-button>
+              <el-button type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</el-button>
             </div>
           </div>
         </section>
@@ -219,7 +233,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { message } from '@repo/core'
-import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Share } from '@element-plus/icons-vue'
+import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Plus, Share } from '@element-plus/icons-vue'
 import { agentApi, mcpApi } from '@/services/javaApi'
 import { apiService } from '@/services/ApiService'
 import AgentCapabilityMap from './AgentCapabilityMap.vue'
@@ -299,8 +313,53 @@ const form = reactive<AgentForm>(createForm())
 /** 保存基线：用于 dirty 判定与「撤销改动」 */
 const saved = ref<AgentForm>(createForm())
 
-const agentNames = ref<string[]>([])
-const namesLoading = ref(false)
+interface ManagedAgent {
+  agent_id: string
+  name: string
+  enabled?: boolean
+  mcp_ids?: string[]
+  skill_ids?: string[]
+  strategy?: Record<string, unknown>
+}
+const NEW_ID = '__new__'
+const agents = ref<ManagedAgent[]>([])
+const selectedId = ref('')
+const drafts = reactive<Record<string, AgentForm>>({})
+let selectionRevision = 0
+const unwrap = (response: any): any => response?.data?.data ?? response?.data ?? response
+const currentRecord = computed(() => agents.value.find((item) => item.agent_id === selectedId.value))
+const draftChanged = (id: string): boolean => {
+  const draft = selectedId.value === id ? form : drafts[id]
+  return !!draft && JSON.stringify(draft) !== JSON.stringify(normalizeForm(agents.value.find((item) => item.agent_id === id)))
+}
+
+function rememberDraft(): void {
+  if (selectedId.value) drafts[selectedId.value] = cloneForm(form)
+}
+
+function selectAgent(id: string): void {
+  if (saving.value) return
+  rememberDraft()
+  selectionRevision++
+  selectedId.value = id
+  const record = agents.value.find((item) => item.agent_id === id)
+  saved.value = normalizeForm(record)
+  Object.assign(form, cloneForm(drafts[id] ?? saved.value))
+  testResult.value = null
+  testing.value = false
+  statusLoading.value = false
+  statusState.value = id === NEW_ID ? 'unset' : 'loading'
+  statusLabel.value = id === NEW_ID ? '保存后注册' : '检测中…'
+  statusDetail.value = id === NEW_ID ? '为新 Agent 设置名称与能力，然后创建。' : ''
+  baseline.value = { ...EMPTY_BASELINE }
+  baselineState.value = 'ready'
+  if (id !== NEW_ID) void Promise.all([refreshStatus(), loadBaseline()])
+}
+
+function createAgentDraft(): void {
+  selectAgent(NEW_ID)
+  activeGroup.value = 'identity'
+}
 const mcpServers = ref<SelectOption[]>([])
 const mcpLoading = ref(false)
 const skills = ref<SelectOption[]>([])
@@ -322,11 +381,7 @@ watch(() => form.agentName, () => { testResult.value = null }, { flush: 'sync' }
 const normalizeForm = (source: any): AgentForm => {
   const base = createForm()
   if (!source || typeof source !== 'object') return base
-  /*
-   * 后端 /v2/settings/{group} 回的是**原始字符串**（sys_ai_global_setting.value 列），
-   * 不是类型化 JSON：布尔是 "true"/"false"，清单是 "a,b"。直接 !!value 会把
-   * "false" 判成 true、把 "a,b" 判成非数组而丢空——必须按字符串解析。
-   */
+  const strategy = source.strategy ?? {}
   const asSwitch = (v: unknown): CapabilitySwitch => {
     const s = String(v ?? '').trim().toLowerCase()
     return s === 'on' || s === 'off' ? s : 'inherit'
@@ -350,15 +405,15 @@ const normalizeForm = (source: any): AgentForm => {
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
   }
   return {
-    agentName: typeof source.agent_name === 'string' ? source.agent_name : '',
-    mcpMode: asSwitch(source.agent_mcp_mode),
-    mcpServers: asList(source.agent_mcp_servers),
-    subAgentMode: asSwitch(source.agent_sub_agent_mode),
-    defaultSkills: asList(source.agent_default_skills),
-    memory: asBool(source.agent_memory, true),
-    planning: asBool(source.agent_planning, false),
-    maxToolIterations: asInt(source.agent_max_tool_iterations),
-    maxTotalTokens: asInt(source.agent_max_total_tokens),
+    agentName: typeof source.name === 'string' ? source.name : '',
+    mcpMode: asSwitch(strategy.mcp_mode ?? (strategy.mcp === undefined ? 'inherit' : asBool(strategy.mcp, true) ? 'on' : 'off')),
+    mcpServers: asList(source.mcp_ids),
+    subAgentMode: asSwitch(strategy.sub_agent_mode),
+    defaultSkills: asList(source.skill_ids),
+    memory: asBool(strategy.memory, true),
+    planning: asBool(strategy.planning, false),
+    maxToolIterations: asInt(strategy.max_tool_iterations),
+    maxTotalTokens: asInt(strategy.max_total_tokens ?? strategy.max_tokens),
   }
 }
 
@@ -407,7 +462,7 @@ const capabilityNodes = computed(() => {
   const summaries: Record<string, { value: string; detail: string }> = {
     tools: {
       value: capabilityText(form.mcpMode),
-      detail: form.mcpMode === 'off' ? '服务器选择已暂停' : form.mcpServers.length ? `${form.mcpServers.length} 项基线选择` : '全部已启用服务器',
+      detail: form.mcpMode === 'off' ? '服务器选择已暂停' : form.mcpServers.length ? `${form.mcpServers.length} 项独立选择` : '未选择服务器',
     },
     collaboration: {
       value: capabilityText(form.subAgentMode),
@@ -445,18 +500,23 @@ const shortImpl = (impl: unknown): string => {
   return impl.split('.').pop() || impl
 }
 
-/** 检测当前已保存配置的解析状态（/configured 不带 name → 后端读库） */
+/** 按当前记录的已保存名称检测，异步结果只回写发起检测的 Agent。 */
 async function refreshStatus(): Promise<void> {
+  if (selectedId.value === NEW_ID || !saved.value.agentName) return
+  const revision = selectionRevision
+  const name = saved.value.agentName
   statusLoading.value = true
   try {
-    const res: any = await agentApi.resolveConfigured()
-    const data = res?.data ?? res ?? {}
+    const res: any = await agentApi.resolveConfigured(name)
+    if (revision !== selectionRevision) return
+    const data = unwrap(res) ?? {}
     const agent = data.agent ?? {}
     statusState.value = 'ok'
     const shownName = data.name || saved.value.agentName || '（未命名）'
     statusLabel.value = `解析成功：${shownName}`
     statusDetail.value = `实现 ${shortImpl(agent.impl)} · ${data.runtime ? '运行中' : '未托管运行态'}`
   } catch (e: any) {
+    if (revision !== selectionRevision) return
     const code = e?.response?.data?.code
     const msg = e?.message || String(e)
     if (code === 'INVALID_PARAM') {
@@ -473,16 +533,19 @@ async function refreshStatus(): Promise<void> {
       statusDetail.value = msg
     }
   } finally {
-    statusLoading.value = false
+    if (revision === selectionRevision) statusLoading.value = false
   }
 }
 
 /** 刷新基线摘要（与后端装配会话 Agent 的解析入口同源） */
 async function loadBaseline(): Promise<void> {
+  if (selectedId.value === NEW_ID) return
+  const revision = selectionRevision
   baselineState.value = 'loading'
   try {
-    const res: any = await agentApi.runtimeBaseline()
-    const data = res?.data ?? res ?? {}
+    const res: any = await agentApi.runtimeBaseline(saved.value.agentName)
+    if (revision !== selectionRevision) return
+    const data = unwrap(res) ?? {}
     const asSwitch = (v: unknown): CapabilitySwitch => {
       const s = String(v ?? '').trim().toLowerCase()
       return s === 'on' || s === 'off' ? s : 'inherit'
@@ -502,22 +565,7 @@ async function loadBaseline(): Promise<void> {
     baselineState.value = 'ready'
   } catch {
     // 请求失败时显示不可用，不能把初始化默认值当作已保存的基线。
-    baselineState.value = 'error'
-  }
-}
-
-/** 已注册 Agent 名称清单（下拉选项，字典序） */
-async function loadNames(): Promise<void> {
-  namesLoading.value = true
-  try {
-    const res: any = await agentApi.runtimeNames()
-    const raw = res?.data ?? res ?? []
-    agentNames.value = Array.isArray(raw) ? raw.map(String) : []
-  } catch {
-    // 拉取失败保持空选项（下拉内展示空态），不打断配置流程
-    agentNames.value = []
-  } finally {
-    namesLoading.value = false
+    if (revision === selectionRevision) baselineState.value = 'error'
   }
 }
 
@@ -526,7 +574,7 @@ async function loadMcpServers(): Promise<void> {
   mcpLoading.value = true
   try {
     const res: any = await mcpApi.list()
-    const raw = res?.data ?? res ?? []
+    const raw = unwrap(res) ?? []
     const items = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : []
     mcpServers.value = items
       .map((s: any) => ({
@@ -547,7 +595,7 @@ async function loadSkills(): Promise<void> {
   skillsLoading.value = true
   try {
     const res: any = await apiService.fetchSkills()
-    const raw = res?.data ?? res ?? {}
+    const raw = unwrap(res) ?? {}
     const items = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : []
     skills.value = items
       .map((s: any) => ({
@@ -565,55 +613,67 @@ async function loadSkills(): Promise<void> {
 
 /** 保存前测试解析：直接验证当前输入名称能否命中注册表（不读库） */
 async function testResolve(): Promise<void> {
+  const revision = selectionRevision
   const name = (form.agentName || '').trim()
   if (!name) return
   testing.value = true
   try {
     const res: any = await agentApi.resolveConfigured(name)
-    if (form.agentName.trim() !== name) return
-    const data = res?.data ?? res ?? {}
+    if (revision !== selectionRevision || form.agentName.trim() !== name) return
+    const data = unwrap(res) ?? {}
     const agent = data.agent ?? {}
     testResult.value = {
       ok: true,
       text: `解析成功：${data.name ?? name} → 实现 ${shortImpl(agent.impl)}${data.runtime ? '（运行中）' : ''}`,
     }
   } catch (e: any) {
-    if (form.agentName.trim() === name) testResult.value = { ok: false, text: e?.message || '解析失败' }
+    if (revision === selectionRevision && form.agentName.trim() === name) testResult.value = { ok: false, text: e?.message || '解析失败' }
   } finally {
-    testing.value = false
+    if (revision === selectionRevision) testing.value = false
   }
 }
 
 /** 撤销改动：回到最近一次保存/加载的基线 */
 function resetForm(): void {
   Object.assign(form, cloneForm(saved.value))
+  rememberDraft()
   testResult.value = null
 }
 
-/** 保存到全局层（管理员）；空值传 null = 撤销该字段配置 */
+/** 只更新当前记录，保留该记录不在本工作簿编辑的策略字段。 */
 async function save(): Promise<void> {
-  if (saving.value || settingsState.value !== 'ready' || !dirty.value) return
+  if (saving.value || settingsState.value !== 'ready' || (!dirty.value && selectedId.value !== NEW_ID)) return
+  const id = selectedId.value
   saving.value = true
   try {
     const name = (form.agentName || '').trim()
     const payload: Record<string, unknown> = {
-      agent_name: name || null,
-      agent_mcp_mode: form.mcpMode,
-      agent_mcp_servers: form.mcpServers.length ? form.mcpServers.join(',') : null,
-      agent_sub_agent_mode: form.subAgentMode,
-      agent_default_skills: form.defaultSkills.length ? form.defaultSkills.join(',') : null,
-      agent_memory: form.memory,
-      agent_planning: form.planning,
-      agent_max_tool_iterations: form.maxToolIterations,
-      agent_max_total_tokens: form.maxTotalTokens,
+      name,
+      mcp_ids: [...form.mcpServers],
+      skill_ids: [...form.defaultSkills],
+      strategy: {
+        ...currentRecord.value?.strategy,
+        mcp_mode: form.mcpMode,
+        sub_agent_mode: form.subAgentMode,
+        memory: form.memory,
+        planning: form.planning,
+        max_tool_iterations: form.maxToolIterations,
+        max_total_tokens: form.maxTotalTokens,
+      },
     }
-    await apiService.updateGroupSettings('agent', payload)
+    const response = id === NEW_ID ? await agentApi.create(payload) : await agentApi.update(id, payload)
+    const record = unwrap(response) as ManagedAgent
+    if (!record?.agent_id) throw new Error('保存响应缺少 Agent 标识，请重新加载核对')
+    agents.value = id === NEW_ID ? [...agents.value, record] : agents.value.map((item) => item.agent_id === id ? record : item)
+    delete drafts[id]
+    selectedId.value = record.agent_id
+    selectionRevision++
     // 写入成功后记录本次提交值；数组深拷贝，避免草稿修改污染已保存快照。
-    const next = cloneForm({ ...form, agentName: name })
+    const next = normalizeForm(record)
     saved.value = next
     Object.assign(form, cloneForm(next))
     testResult.value = null
-    message.success('Agent 配置已保存')
+    message.success(id === NEW_ID ? 'Agent 已创建' : '当前 Agent 配置已保存')
     // 保存后重读：以服务端解析结果为准，避免「界面值」与「生效值」两处真相
     await Promise.all([refreshStatus(), loadBaseline()])
   } catch (e: any) {
@@ -624,30 +684,42 @@ async function save(): Promise<void> {
 }
 
 async function loadSettings(): Promise<void> {
+  const previousId = selectedId.value
+  if (settingsState.value === 'ready') rememberDraft()
   settingsState.value = 'loading'
   try {
-    const settings: any = await apiService.fetchGroupSettings('agent')
-    // 后端回的是「两层 data」信封（{success,data:{field->value}}，成功时无 code 键，
-    // 框架 unwrapBody 不拆），与 GeneralSettings / SearchSettings 同口径取内层。
-    const next = normalizeForm(settings?.data ?? settings)
-    Object.assign(form, cloneForm(next))
-    saved.value = cloneForm(next)
+    const raw = unwrap(await agentApi.list())
+    if (!Array.isArray(raw)) throw new Error('Agent 列表响应格式不正确')
+    agents.value = raw
     settingsState.value = 'ready'
+    if (previousId === NEW_ID || agents.value.some((item) => item.agent_id === previousId)) selectAgent(previousId)
+    else if (agents.value.length) selectAgent(agents.value[0]!.agent_id)
+    else selectedId.value = ''
   } catch {
     settingsState.value = 'error'
   }
 }
 
 onMounted(async () => {
-  void loadNames()
   void loadMcpServers()
   void loadSkills()
   await loadSettings()
-  await Promise.all([refreshStatus(), loadBaseline()])
 })
 </script>
 
 <style scoped>
+.agent-catalog { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+.agent-catalog-item { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.agent-catalog-item > span { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; }
+.agent-catalog-item strong { color: var(--text-primary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.agent-catalog-item small { color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.agent-catalog-item.is-active { border-color: var(--brand-400); background: var(--brand-50); color: var(--brand-600); }
+.agent-catalog-create { border-style: dashed; }
+.agent-catalog-item:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.agent-catalog-item:disabled { cursor: default; opacity: .6; }
+.agent-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); min-height: 380px; color: var(--text-secondary); }
+.agent-empty > .el-icon { font-size: 2rem; color: var(--brand-500); }
+.agent-empty p { margin: 0; color: var(--text-primary); }
 .agent-settings-panel {
   container: agent-settings / inline-size;
   min-width: 0;

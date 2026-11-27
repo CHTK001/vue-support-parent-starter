@@ -602,7 +602,7 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
       config.headers.set(SIGN_FINGERPRINT_HEADER, fingerprint);
     }
 
-    // 嗅探（bot 挑战）：已通过挑战时带上 ticket，后续请求直接放行
+    // 浏览器挑战：已通过挑战时带上 ticket，后续请求直接放行
     if (getHttpCodecRuntime().sniffOpen) {
       attachSniffTicket(config);
     }
@@ -772,7 +772,7 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
         doneLoading();
       }
 
-      // 嗅探（bot 挑战）：解答通过后后端在响应头回写 ticket，后续请求凭它直接放行
+      // 浏览器挑战：解答通过后后端在响应头回写 ticket，后续请求凭它直接放行
       captureSniffTicket(response);
 
       const resVersion = response.headers[CONFIG_VERSION_HEADER];
@@ -858,7 +858,7 @@ export function setupHttpCryptoInterceptor(options: HttpCryptoOptions): AxiosIns
         doneLoading();
       }
 
-      // ── 嗅探（bot 挑战）：428 + 挑战标记 → 执行挑战 JS、加密指纹后重放同一请求一次 ──
+      // ── 浏览器挑战：428 + 挑战标记 → 执行挑战 JS、WASM 加密解答后重放同一请求一次 ──
       // 放在最前面：挑战属于协议层握手，不能走下面的错误提示/重试/跳登录逻辑。
       const sniffReplay = solveAndReplaySniff(error, instance);
       if (sniffReplay) {

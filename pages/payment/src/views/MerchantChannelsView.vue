@@ -486,14 +486,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">商户与支付渠道</h1>
-        <p class="pay-hero__description">维护商户资料、支付策略和钱包限额，并在同一工作区管理渠道凭据与启停状态。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">MC</span><span>商户工作区</span></div>
-    </header>
     <PaymentSummary scope="商户目录与渠道查询 · 两个查询区独立生效" :items="[
       { label: '匹配商户', value: mLoading ? null : mTotal, unit: '家' },
       { label: '本页已激活', value: mLoading ? null : merchants.filter((row: MerchantVO) => row.status === 1).length, unit: '家', tone: 'success' },

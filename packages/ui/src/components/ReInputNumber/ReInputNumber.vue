@@ -83,7 +83,7 @@ const props = withDefaults(
 const resolvedLayout = computed<ReInputNumberLayout>(() => {
   const l = props.layout;
   if (l === "card") return "modern";
-  return l ?? "default";
+  return l ?? "modern";
 });
 </script>
 

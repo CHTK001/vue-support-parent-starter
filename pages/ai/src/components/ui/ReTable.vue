@@ -28,6 +28,7 @@
       :loading="loading"
       :empty-text="emptyText"
       :row-key="rowKey as string"
+      :row-height="rowHeight"
       :table-id="tableId"
       :show-selection="selectable"
       :show-index="showIndex"
@@ -86,6 +87,7 @@ const props = defineProps({
     >,
     default: 'id',
   },
+  rowHeight: { type: Number, default: undefined },
   rowStyle: {
     type: [Object, Function] as PropType<
       Record<string, any> | ((row: Record<string, any>) => Record<string, any>)

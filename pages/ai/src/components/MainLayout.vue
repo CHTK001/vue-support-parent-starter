@@ -14,7 +14,7 @@
     </template>
     <template #content>
       <div
-        class="relative h-full flex-1 min-w-0 overflow-hidden content-clear-wallpaper border-l border-gray-200 dark:border-gray-800"
+        class="relative h-full flex-1 min-w-0 overflow-hidden content-clear-wallpaper border-l border-gray-200 dark:border-gray-800 p-1"
         :style="contentMaxWidthVar">
         <RouterView />
       </div>

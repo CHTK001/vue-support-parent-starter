@@ -274,6 +274,8 @@ const props = withDefaults(
     stripe?: boolean;
     /** 行 key 字段 */
     rowKey?: string;
+    /** vxe 表格可选固定行高；不传时保持原有自动测量行为。 */
+    rowHeight?: number;
     /** 空数据文案 */
     emptyText?: string;
     /** 是否显示分页 */
@@ -2446,6 +2448,7 @@ const vxeRowConfig = computed(() => ({
   keyField: props.rowKey,
   isHover: true,
   isCurrent: localSettings.value.highlightCurrentRow ?? false,
+  ...(props.rowHeight !== undefined ? { height: props.rowHeight } : {}),
   // 行拖拽排序：vxe 4.8+ 内置能力，开关就是 rowOpts.drag（源码读的是 drag，不是同名的
   // isDrag —— 那是列宽 resize 的变量）。
   // ⚠ 这里刻意**常开**，不跟随 dragMode：
@@ -8733,4 +8736,3 @@ const iconSelect = Select;
      ⚠ 必须放在主 <style> 之后：引擎规则原本就排在共用规则之后，
        顺序一换会让同权重的共用规则反压引擎规则。 -->
 <style src="./engines/element/element-table.css"></style>
-

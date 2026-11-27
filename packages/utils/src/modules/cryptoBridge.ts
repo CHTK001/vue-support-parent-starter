@@ -2,15 +2,15 @@
  * wasm 加密桥（crypto bridge）
  *
  * <p>职责：把 wasm（CryptoModule）的加密实现注入到 {@code @repo/utils} 内部，
- * 使 codec.ts / aes.ts / queryCrypto.ts 等纯工具模块不再依赖 CryptoJS，
+ * 使 codec.ts / aes.ts / queryCrypto.ts 等纯工具模块不再依赖第三方 JavaScript 加密实现，
  * 满足「前端所有加解密全部归 wasm」的口径。</p>
  *
  * <p>为何需要桥：{@code @repo/utils} 是最底层工具包，不能反向依赖 core 的
  * wasm 加载链路；core 在 createApp 第①步拿到 CryptoModule 实例后立即调用
  * {@link setWasmCryptoBridge} 安装桥，后续所有加解密经桥走 wasm。</p>
  *
- * <p>桥未安装时（单元测试、极端时序）保留 CryptoJS 兼容路径并告警一次，
- * 保证功能可用；生产链路中 createApp 先于任何 storage/请求使用加密，不会走到回退。</p>
+ * <p>桥未安装时立即报错，禁止切换到 JavaScript 加密实现。
+ * createApp 必须在任何加密存储或请求使用之前安装桥。</p>
  */
 
 /** wasm 侧加密能力（与 core 的 CryptoModule 对应方法的子集） */
@@ -25,10 +25,13 @@ export interface WasmCryptoBridge {
   aesEcbEncrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
   /** AES/ECB/PKCS7 解密 */
   aesEcbDecrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
+  /** SM4/ECB/PKCS7 加密 */
+  sm4Encrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
+  /** SM4/ECB/PKCS7 解密 */
+  sm4Decrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
 }
 
 let bridge: WasmCryptoBridge | null = null;
-let warned = false;
 
 /** 安装 wasm 加密桥（createApp 装配链路中调用一次；重复安装以最后一次为准） */
 export function setWasmCryptoBridge(impl: WasmCryptoBridge): void {
@@ -40,12 +43,10 @@ export function getWasmCryptoBridge(): WasmCryptoBridge | null {
   return bridge;
 }
 
-/** 桥未安装时的降级告警（仅告警一次，避免刷屏） */
-export function warnBridgeMissing(where: string): void {
-  if (warned) return;
-  warned = true;
-  console.warn(
-    `[cryptoBridge] wasm 加密桥未安装，${where} 暂走 CryptoJS 兼容实现；`
-    + "请在 createApp 装配时调用 setWasmCryptoBridge(crypto)。",
-  );
+/** 获取必需的 wasm 加密桥；未安装时终止当前操作。 */
+export function requireWasmCryptoBridge(): WasmCryptoBridge {
+  if (!bridge) {
+    throw new Error("WASM 加密桥未安装，请先完成加密模块初始化");
+  }
+  return bridge;
 }

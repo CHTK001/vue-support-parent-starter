@@ -509,7 +509,7 @@
 import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent } from "vue";
 import { UserFilled, User, Iphone, Message, Collection, Lock, Key, Picture, PictureFilled, Document, MagicStick, Star } from "@element-plus/icons-vue";
 import { msgError, msgSuccess, msgBox } from "@repo/core";
-import { getUserInfo, getAccessToken, normalizeUrl, resolveUserDisplayInfo, Http } from "@repo/utils";
+import { getUserInfo, getAccessToken, normalizeUrl, resolveUserDisplayInfo, Http, sha256Hex } from "@repo/utils";
 import { getConfig } from "@repo/config";
 import { defaultAvatarUrl } from "@repo/assets";
 import { useWornAvatarFrame } from "@repo/theme/koi/components/useWornAvatarFrame";
@@ -1258,11 +1258,7 @@ const lockForm = ref({ newPassword: "", confirmPassword: "" });
 const LOCK_KEY = "lock-screen";
 
 async function sha256(text: string): Promise<string> {
-  const enc = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return sha256Hex(text);
 }
 
 function readLockHash(): string | null {

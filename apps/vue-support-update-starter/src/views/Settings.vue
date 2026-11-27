@@ -257,9 +257,11 @@ async function reload() {
     form.autoCheckIntervalMinutes = c.autoCheckIntervalMinutes ?? 360;
     sMsg.value = "已重新加载当前配置";
     msgCls.value = "ok";
+    return true;
   } catch (e) {
     sMsg.value = "配置加载失败: " + errMsg(e);
     msgCls.value = "err";
+    return false;
   } finally {
     loading.value = false;
   }
@@ -267,6 +269,7 @@ async function reload() {
 
 /** 保存设置 */
 async function save() {
+  if (saving.value) return;
   const dir = form.softwareDir.trim();
   if (!dir) {
     sMsg.value = "软件目录不能为空";
@@ -294,12 +297,16 @@ async function save() {
   try {
     const result = await saveSettings(body);
     const rename = result?.rename;
+    if (!await reload()) {
+      ElMessage.warning("设置已保存，但重新读取配置失败");
+      return;
+    }
     sMsg.value = rename
-      ? `设置已保存，${rename.renamed} 个本地包已统一命名`
+      ? `设置已保存：扫描 ${rename.scanned} 个，重命名 ${rename.renamed} 个，跳过 ${rename.skipped} 个，失败 ${rename.failed} 个`
       : "设置已保存并生效";
-    msgCls.value = "ok";
-    ElMessage.success("设置已保存并生效");
-    await reload();
+    msgCls.value = rename?.failed ? "err" : "ok";
+    if (rename?.failed) ElMessage.warning(sMsg.value);
+    else ElMessage.success(sMsg.value);
   } catch (e) {
     sMsg.value = "保存失败: " + errMsg(e);
     msgCls.value = "err";

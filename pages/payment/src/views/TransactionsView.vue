@@ -122,14 +122,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">交易流水</h1>
-        <p class="pay-hero__description">核对支付与退款资金记录。当前关键词和合计仅基于本页返回的数据。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">TX</span><span>资金记录</span></div>
-    </header>
     <PaymentSummary scope="当前页可见流水 · 含所有状态，非结算净额" :loading="loading" :items="[
       { label: '可见流水', value: pageSummary.count, unit: '笔' },
       { label: '支付记录金额', value: pageSummary.pay, unit: '元', tone: 'brand' },

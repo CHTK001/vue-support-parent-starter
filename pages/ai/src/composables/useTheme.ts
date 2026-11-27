@@ -123,6 +123,21 @@ watch(activeThemePreset, (newVal: ThemePreset) => {
 
 // 初始应用 DOM 状态
 document.documentElement.classList.toggle("dark", isDark.value);
+// Vxe 首次懒加载会重置为 light，始终让表格主题跟随根元素的实际明暗状态。
+function syncTableTheme(): void {
+  const root = document.documentElement;
+  const theme = root.classList.contains("dark") ? "dark" : "light";
+  if (root.getAttribute("data-vxe-ui-theme") !== theme) {
+    root.setAttribute("data-vxe-ui-theme", theme);
+  }
+}
+syncTableTheme();
+const tableThemeObserver = new MutationObserver(syncTableTheme);
+tableThemeObserver.observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ["class", "data-vxe-ui-theme"],
+});
+if (import.meta.hot) import.meta.hot.dispose(() => tableThemeObserver.disconnect());
 applyThemePreset(activeThemePreset.value);
 applyAiBrandVars(isDark.value);
 

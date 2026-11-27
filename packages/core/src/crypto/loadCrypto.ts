@@ -180,7 +180,9 @@ function assertCryptoModule(mod: CryptoModule, url: string): void {
 export async function loadCrypto(options: LoadCryptoOptions = {}): Promise<CryptoModule> {
   if (options.loader) {
     try {
-      return await options.loader();
+      const mod = await options.loader();
+      assertCryptoModule(mod, "custom loader");
+      return mod;
     } catch (e) {
       throw new SystemException("自定义加密模块加载失败", e);
     }

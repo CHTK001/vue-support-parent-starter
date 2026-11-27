@@ -314,14 +314,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">优惠券</h1>
-        <p class="pay-hero__description">管理优惠券模板与发放记录。配额、有效期和可见范围按服务端校验结果执行。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">CP</span><span>模板与发放</span></div>
-    </header>
     <div class="pay-card">
       <el-tabs v-model="activeTab" @tab-change="onTabChange">
         <!-- 优惠券模板 -->

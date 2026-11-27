@@ -354,14 +354,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">分账管理</h1>
-        <p class="pay-hero__description">串联分账订单、接收方与回退记录；金额约束和渠道状态以服务端处理为准。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">PS</span><span>分账案卷</span></div>
-    </header>
     <PaymentSummary v-if="activeTab === 'orders'" scope="当前分账查询 · 金额与状态计数仅统计本页" :loading="orderLoading" :items="[
       { label: '匹配分账单', value: orderTotal, unit: '单' },
       { label: '本页分账金额', value: sumDecimalStrings(orderRows.map((row: ProfitSharingOrderVO) => row.sharingAmount)), unit: '元', tone: 'brand' },

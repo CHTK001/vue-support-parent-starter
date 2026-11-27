@@ -29,9 +29,12 @@ import ReForm from "@repo/ui/re-form";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTab from "@repo/ui/re-tab";
+import ReTags from "@repo/ui/re-tabs";
+import type { ReTabsItem } from "@repo/ui/re-tabs";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
@@ -777,10 +780,44 @@ const detectedVersion = ref<string | null>(null);
 const keyword = ref("");
 /** 左栏当前状态过滤键 */
 const statusKey = ref<StatusFilterKey>("all");
-/** 左栏类型过滤：空 = 不限制（配合搜索关键词在同一行收缩） */
-const typeFilter = ref("");
+/** 资源栏沿用主机资产的分栏交互，宽度与折叠偏好独立保存。 */
+const railWidth = ref(readRailWidth("datasource.rail.width.v1", 268));
+const railCollapsed = ref(localStorage.getItem("datasource.rail.collapsed") === "1");
+const toggleRail = () => {
+  railCollapsed.value = !railCollapsed.value;
+  localStorage.setItem("datasource.rail.collapsed", railCollapsed.value ? "1" : "0");
+};
+const collapsedTypes = ref(new Set<string>());
+const toggleTypeGroup = (type: string) => {
+  const next = new Set(collapsedTypes.value);
+  if (next.has(type)) next.delete(type);
+  else next.add(type);
+  collapsedTypes.value = next;
+};
 /** 右栏当前页签 */
 const activeTab = ref("overview");
+/** 工作区主视图：关系画布或所选连接的档案页签。 */
+const activeWorkspaceTab = ref("relationships");
+const workspaceTabs = ref<ReTabsItem[]>([
+  { name: "relationships", label: "数据关系", icon: "Connection", closable: false },
+]);
+const openWorkspaceTab = (name: string) => {
+  if (!workspaceTabs.value.some(tab => tab.name === name)) {
+    workspaceTabs.value = [...workspaceTabs.value, {
+      name: "details",
+      label: "连接档案",
+      icon: "Coin",
+      closable: true,
+    }];
+  }
+  activeWorkspaceTab.value = name;
+};
+const closeWorkspaceTab = (name: string) => {
+  workspaceTabs.value = workspaceTabs.value.filter(tab => tab.name !== name);
+  if (activeWorkspaceTab.value === name) {
+    activeWorkspaceTab.value = workspaceTabs.value[0]?.name ?? "";
+  }
+};
 /** 当前选中的数据源 ID；未选中时详情回落到列表第一条 */
 const currentId = ref<number | null>(null);
 /** 是否选中系统数据源（应用主库）；与「未显式选择」回落第一条台账不同 */
@@ -1123,6 +1160,7 @@ const submitMerge = async () => {
     if (created.id != null) {
       systemSelected.value = false;
       currentId.value = created.id;
+      openWorkspaceTab("details");
     }
   } catch (e) {
     message.error(`创建合并数据源失败: ${String((e as Error)?.message ?? e)}`);
@@ -2485,13 +2523,10 @@ const current = computed<DataSourceInfo | null>(() => {
   return list.value.find(item => item.id === currentId.value) ?? list.value[0];
 });
 
-/** 左栏数据源列表：状态过滤 + 类型过滤 + 关键词过滤（口径见 ../datasourceStatus） */
-const filteredList = computed<DataSourceInfo[]>(() => {
-  const typed = typeFilter.value
-    ? list.value.filter(item => item.type === typeFilter.value)
-    : list.value;
-  return filterDataSources(typed, statusKey.value, keyword.value);
-});
+/** 左栏按状态和关键词过滤；类型通过资源分组呈现。 */
+const filteredList = computed<DataSourceInfo[]>(() =>
+  filterDataSources(list.value, statusKey.value, keyword.value),
+);
 
 /** 关系画布的数据源节点：应用主库和真实台账连接；Calcite 联邦作为关系汇点单独呈现。 */
 const relationshipSources = computed<DataSourceInfo[]>(() => [
@@ -2536,6 +2571,23 @@ const relationshipCanvasHeight = computed(() =>
 const RAIL_PAGE = 30;
 const railLimit = ref(RAIL_PAGE);
 const pagedList = computed<DataSourceInfo[]>(() => filteredList.value.slice(0, railLimit.value));
+const groupedSources = computed(() => {
+  const groups = new Map<string, DataSourceInfo[]>();
+  for (const item of pagedList.value) {
+    const members = groups.get(item.type) ?? [];
+    members.push(item);
+    groups.set(item.type, members);
+  }
+  return [...groups.entries()].map(([type, items]) => ({
+    type,
+    label: typeMeta(type).label,
+    items,
+    online: statusCounts(items).online,
+  }));
+});
+watch(() => current.value?.type, type => {
+  if (type && collapsedTypes.value.has(type)) toggleTypeGroup(type);
+});
 const railHiddenCount = computed(() => Math.max(0, filteredList.value.length - pagedList.value.length));
 const loadMoreRail = () => {
   railLimit.value = Math.min(filteredList.value.length, railLimit.value + RAIL_PAGE);
@@ -2557,23 +2609,6 @@ watch(filteredList, () => {
   if (railListRef.value) railListRef.value.scrollTop = 0;
 });
 
-/** 左栏类型过滤下拉选项：全部 + 每种已登记类型（带中文标签与计数） */
-const typeFilterOptions = computed(() => {
-  const counts = new Map<string, number>();
-  for (const item of list.value) {
-    counts.set(item.type, (counts.get(item.type) ?? 0) + 1);
-  }
-  return [
-    { label: "全部类型", value: "" },
-    ...[...counts.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([type, count]) => ({
-        label: `${typeMeta(type).label}（${count}）`,
-        value: type,
-      })),
-  ];
-});
-
 /** 左栏状态过滤项与计数；三类互斥可加（online + abnormal + offline === all） */
 const sourceCounts = computed(() => statusCounts(list.value));
 const statusFilters = computed<StatusFilterItem[]>(() => {
@@ -2585,22 +2620,6 @@ const statusFilters = computed<StatusFilterItem[]>(() => {
     { key: "offline", label: "离线", color: "var(--status-error, var(--el-color-danger))", count: counts.offline },
   ];
 });
-
-/**
- * el-segmented 选项：字段名对齐组件约定（label 用 label、value 取 key）。
- *
- * <p>左栏状态过滤从「纵向四行列表」改成「一行四段 el-segmented」后，
- * 省下一整行高度（约 110px），数据源列表的显示空间变大；计数/圆点仍走
- * {@code #default} 插槽自绘，视觉与原先一致。</p>
- */
-const statusSegments = computed(() =>
-  statusFilters.value.map((f) => ({
-    label: f.label,
-    value: f.key,
-    color: f.color,
-    count: f.count,
-  })),
-);
 
 /**
  * 「操作日志」页签入口开关。
@@ -2770,6 +2789,7 @@ const connectionRows = computed<DatasourceDetailRow[]>(() => {
 const selectSource = (item: DataSourceInfo) => {
   systemSelected.value = isSystemSource(item);
   currentId.value = item.id ?? null;
+  openWorkspaceTab("details");
   // 系统数据源不走 SPI 能力探测（无台账 id，也不需要进程/慢查询入口）
   if (!isSystemSource(item)) {
     // 顺手预取 SPI 能力清单：右键菜单打开时通常已经拿到结果，不会先闪一下兜底项
@@ -3001,56 +3021,34 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="ds data-workspace">
+  <div class="ds">
     <div class="ds-layout">
-      <!-- 左栏：状态过滤 / 搜索 / 数据源列表 / 添加入口 -->
-      <aside class="ds-side">
-        <div class="ds-side-card">
-          <div class="ds-directory-head">
-            <div class="ds-directory-label"><span class="ds-directory-label__icon"><ReIcon name="Coin" :size="15" /></span><span>数据源</span></div>
-            <span class="ds-directory-count"><strong>{{ list.length }}</strong><small>个连接</small></span>
+      <!-- 左栏与主机资产页同构：固定工具头、分组资源列表、底部折叠。 -->
+      <aside class="ds-side" :class="{ 'is-collapsed': railCollapsed }" :style="{ width: railCollapsed ? undefined : `${railWidth}px` }" aria-label="数据源资源目录">
+        <div v-if="railCollapsed" class="ds-rail-strip">
+          <button type="button" class="ds-rail-strip__count" aria-label="展开数据源列表" @click="toggleRail"><b>{{ filteredList.length }}</b><span>/{{ list.length }}</span></button>
+          <span class="ds-rail-strip__dots"><i class="is-online" :title="`在线 ${sourceCounts.online}`" /><i class="is-abnormal" :title="`异常 ${sourceCounts.abnormal}`" /><i class="is-offline" :title="`离线 ${sourceCounts.offline}`" /></span>
+          <span class="ds-rail-strip__gap" />
+          <button type="button" class="ds-rail-tool" aria-label="展开资源目录" @click="toggleRail"><ReIcon name="ArrowRight" :size="12" /></button>
+        </div>
+        <div v-show="!railCollapsed" class="ds-rail-head">
+          <div class="ds-rail-head__row">
+            <span class="ds-rail-head__title">资源目录</span>
+            <span class="ds-rail-head__count">{{ filteredList.length }}<i>/{{ list.length }}</i></span>
+            <span class="ds-rail-head__gap" />
+            <button type="button" class="ds-rail-tool" :class="{ 'is-on': batchMode }" aria-label="批量选择数据源" :aria-pressed="batchMode" title="批量选择数据源" @click="toggleBatchMode"><ReIcon name="Select" :size="12" /></button>
+            <button type="button" class="ds-rail-tool" aria-label="刷新数据源列表" title="刷新列表" :disabled="loading" @click="load"><ReIcon name="RefreshRight" :size="12" /></button>
+            <button type="button" class="ds-rail-tool is-primary" aria-label="添加数据源" title="添加数据源" @click="openCreate"><ReIcon name="Plus" :size="12" /></button>
           </div>
-          <div class="ds-directory-summary" aria-label="数据源状态摘要">
-            <span><i class="is-online" />{{ sourceCounts.online }} 在线</span>
-            <span><i class="is-abnormal" />{{ sourceCounts.abnormal }} 异常</span>
-            <span><i class="is-offline" />{{ sourceCounts.offline }} 离线</span>
-          </div>
-          <!-- 状态过滤：一行四段 el-segmented（滑动块选中态）。
-              相比原先「纵向四行」的 ul 列表省下一整行高度，数据源列表显示空间更大；
-              圆点/计数仍走 #default 插槽自绘，视觉与原先一致。 -->
-          <el-segmented
-            v-model="statusKey"
-            :options="statusSegments"
-            block
-            size="small"
-            class="ds-status"
-            aria-label="按状态过滤数据源"
-          >
-            <template #default="{ item }">
-              <span class="ds-status__dot" :style="{ background: item.color }" />
-              <span class="ds-status__label">{{ item.label }}</span>
-              <span v-if="item.count !== null" class="ds-status__count">{{ item.count }}</span>
-            </template>
-          </el-segmented>
-
-          <div class="ds-side__divider" />
-
-          <!-- 关键词搜索 + 类型下拉（同一行收缩：搜索框吃弹性宽度，类型下拉固定） -->
-          <div class="ds-side__search-row">
             <ReInput
               v-model="keyword"
               class="ds-side__search"
               prefix-icon="Search"
-              placeholder="搜索数据源"
+              placeholder="搜索名称 / 地址 / 类型"
               clearable
             />
-            <ReSelect
-              v-model="typeFilter"
-              class="ds-side__type"
-              :options="typeFilterOptions"
-              placeholder="全部"
-              clearable
-            />
+          <div class="ds-rail-filters" role="group" aria-label="按状态过滤数据源">
+            <button v-for="filter in statusFilters" :key="filter.key" type="button" class="ds-rail-chip" :class="{ 'is-active': statusKey === filter.key }" :aria-pressed="statusKey === filter.key" @click="statusKey = filter.key"><span>{{ filter.label }}</span><b>{{ filter.count }}</b></button>
           </div>
 
           <!-- 批量操作条：批量模式下固定显示，随勾选数量联动；
@@ -3074,13 +3072,16 @@ onMounted(load);
             </span>
           </div>
 
-          <!-- 系统数据源伪条目：应用主库（app）不是台账行，固定在列表区上方，
-               不参与筛选/计数/批量，点击进只读详情，右键批量/合并为页面级动作。 -->
+        </div>
+        <!-- 系统条目与台账分组共用滚动区，不参与台账筛选和批量操作。 -->
+        <div v-show="!railCollapsed" ref="railListRef" class="ds-side__list" @scroll="onRailScroll">
+          <div class="ds-rail-group__label">系统数据源</div>
           <div class="ds-item-row ds-item-row--system">
             <button
               type="button"
               class="ds-item"
               :class="{ 'is-active': current === SYSTEM_DATASOURCE }"
+              :aria-pressed="current === SYSTEM_DATASOURCE"
               @click="selectSource(SYSTEM_DATASOURCE)"
               @contextmenu.prevent="onItemContextMenu($event, SYSTEM_DATASOURCE)"
             >
@@ -3090,7 +3091,6 @@ onMounted(load);
               <span class="ds-item__body">
                 <span class="ds-item__row">
                   <b class="ds-item__name" :title="SYSTEM_DATASOURCE.name">{{ SYSTEM_DATASOURCE.name }}</b>
-                  <span class="ds-item__chip" :style="{ '--tile': typeMeta('app').color }">{{ sourceTypeChip(SYSTEM_DATASOURCE) }}</span>
                 </span>
                 <span class="ds-item__addr mono">{{ formatAddress(SYSTEM_DATASOURCE) }}</span>
               </span>
@@ -3098,13 +3098,18 @@ onMounted(load);
             </button>
           </div>
 
-          <!-- 数据源卡片列表：滚动分页（全量留内存、只挂载前 railLimit 条，触底追加） -->
-          <div ref="railListRef" class="ds-side__list" @scroll="onRailScroll">
             <el-skeleton v-if="loading && !list.length" class="ds-side__skeleton" :rows="5" animated />
             <ReEmpty v-else-if="!filteredList.length" description="暂无匹配的数据源" :image-size="60" />
             <template v-else>
+              <section v-for="group in groupedSources" :key="group.type" class="ds-rail-group">
+                <button type="button" class="ds-rail-group__head" :aria-expanded="!collapsedTypes.has(group.type)" @click="toggleTypeGroup(group.type)">
+                  <ReIcon :name="collapsedTypes.has(group.type) ? 'ArrowRight' : 'ArrowDown'" :size="11" />
+                  <i class="ds-rail-group__dot" :style="{ background: typeMeta(group.type).color }" />
+                  <span>{{ group.label }}</span><small><b>{{ group.online }}</b>/{{ group.items.length }}</small>
+                </button>
+                <template v-if="!collapsedTypes.has(group.type)">
               <div
-                v-for="item in pagedList"
+                v-for="item in group.items"
                 :key="item.id ?? item.name"
                 class="ds-item-row"
                 :class="{
@@ -3124,6 +3129,7 @@ onMounted(load);
                   type="button"
                   class="ds-item"
                   :class="{ 'is-active': current === item, 'is-batch': batchMode }"
+                  :aria-pressed="current === item"
                   @click="selectSource(item)"
                   @contextmenu.prevent="onItemContextMenu($event, item)"
                 >
@@ -3142,7 +3148,6 @@ onMounted(load);
                       <b class="ds-item__name" :title="item.name">{{ item.name }}</b>
                       <span v-if="item.topFlag === 1" class="ds-item__pin" title="已置顶">顶</span>
                       <span v-if="item.sharedCollect === 1" class="ds-item__pin ds-item__pin--shared" title="已共享给采集平台">采</span>
-                      <span class="ds-item__chip" :style="{ '--tile': typeMeta(item.type).color }">{{ sourceTypeChip(item) }}</span>
                     </span>
                     <span class="ds-item__addr mono">{{ formatAddress(item) }}</span>
                   </span>
@@ -3159,6 +3164,8 @@ onMounted(load);
                   />
                 </button>
               </div>
+                </template>
+              </section>
               <button
                 v-if="railHiddenCount > 0"
                 type="button"
@@ -3170,11 +3177,9 @@ onMounted(load);
             </template>
           </div>
 
-          <!-- 底部新增入口（虚线边框） -->
-          <button type="button" class="ds-side__add" @click="openCreate">
-            <ReIcon name="Plus" :size="14" />
-            <span>添加数据源</span>
-          </button>
+        <div v-show="!railCollapsed" class="ds-rail-foot">
+          <span class="ds-rail-foot__summary" aria-label="数据源状态摘要"><span><i class="is-online" />{{ sourceCounts.online }} 在线</span><span><i class="is-abnormal" />{{ sourceCounts.abnormal }} 异常</span><span><i class="is-offline" />{{ sourceCounts.offline }} 离线</span></span>
+          <button type="button" class="ds-rail-tool" aria-label="收起数据源列表" title="收起数据源列表" @click="toggleRail"><ReIcon name="ArrowLeft" :size="12" /></button>
         </div>
 
         <!-- 左栏数据源右键菜单（打开管理 / 编辑 / 删除）。
@@ -3187,6 +3192,7 @@ onMounted(load);
           @select="onItemMenuSelect"
         />
       </aside>
+      <ReRailSplit v-show="!railCollapsed" v-model:width="railWidth" class="ds-rail-split" storage-key="datasource.rail.width.v1" :min="240" :default-width="268" label="拖拽调整数据源列表宽度" />
 
       <!-- 查看数据库文档（后端 DocumentProvider 生成 HTML → blob URL → iframe 弹窗） -->
       <ReDialog
@@ -3256,11 +3262,21 @@ onMounted(load);
         </template>
       </ReDialog>
 
-      <!-- 右栏：关系画布与当前连接档案共用一个工作面。 -->
+      <!-- 右栏：主机资产页同款工作区骨架，主视图由顶部页签切换。 -->
       <div class="ds-main">
+        <ReTags
+          v-model="activeWorkspaceTab"
+          :tabs="workspaceTabs"
+          layout="idea"
+          header-only
+          @close="closeWorkspaceTab"
+          aria-label="数据中心工作区"
+          class="ds-main__tabs"
+        />
+
         <!-- 关系画布：目录与连接档案之间的联邦上下文。关系只来自台账保存的 Calcite 成员 ID，
              不在前端推断、补造或模拟连线；点击任一节点会复用左栏的选中逻辑。 -->
-        <section class="ds-relations" aria-labelledby="ds-relations-title">
+        <section v-if="activeWorkspaceTab === 'relationships'" class="ds-relations" aria-labelledby="ds-relations-title">
           <div class="ds-relations__head">
             <div>
               <div class="ds-section-kicker">数据关系</div>
@@ -3370,6 +3386,7 @@ onMounted(load);
           </div>
         </section>
 
+        <div v-else class="ds-main__detail">
         <div class="ds-selection" role="group" aria-label="当前连接与操作">
           <div class="ds-selection__subject">
             <strong :title="current?.name">{{ current?.name ?? "连接档案" }}</strong>
@@ -3692,6 +3709,15 @@ onMounted(load);
         </template>
 
         <ReEmpty v-else description="暂无数据源，点击「新增数据源」创建" :image-size="80" class="ds-main__empty" />
+        </div>
+
+        <div class="ds-main__status" aria-label="数据源状态摘要">
+          <span><i class="is-online" />{{ sourceCounts.online }} 在线</span>
+          <span><i class="is-abnormal" />{{ sourceCounts.abnormal }} 异常</span>
+          <span><i class="is-offline" />{{ sourceCounts.offline }} 离线</span>
+          <span class="ds-main__status-current">当前连接：{{ current?.name ?? "未选择" }}</span>
+          <span v-if="current" class="ds-main__status-latency">连接延迟 {{ connectLatencyText }}</span>
+        </div>
       </div>
     </div>
 
@@ -4270,7 +4296,6 @@ onMounted(load);
   </div>
 </template>
 
-<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped lang="scss">
 /* ============================================================
    数据源中心（独立页面包）—— 全部使用 koi / Element 令牌
@@ -4296,16 +4321,15 @@ onMounted(load);
 .ds-layout {
   display: flex;
   align-items: stretch;
-  gap: 12px;
+  /* 栏间距由 ReRailSplit 的 11px 宽度统一提供，与主机资产页一致。 */
+  gap: 0;
   /* 吃掉 .ds 的剩余高度，左栏才有机会落到底 */
   flex: 1 1 auto;
   min-height: 0;
 }
 .ds-side {
-  /* clamp 而非固定 340px：视口 1400px 时给 340，两侧留白均衡；
-     视口收到 1200px 时跟着缩到 260，右栏详情不会被挤成一条缝。
-     260px 是「状态过滤四行 + 数据源名不换行」的实测下限，再窄名字就折行了。 */
-  flex: 0 0 clamp(260px, 24vw, 340px);
+  /* 宽度由资源栏的持久化状态控制；flex-basis:auto 才会采用下方绑定的 width。 */
+  flex: 0 0 auto;
   max-width: clamp(260px, 24vw, 340px);
   min-width: 0;
   /* 与右栏 .ds-main 同理：这一环不断，.ds-side-card 的 min-height:0 就传不下去，
@@ -4327,6 +4351,9 @@ onMounted(load);
   flex-direction: column;
   gap: 0;
   background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl, 16px);
+  box-shadow: var(--shadow-sm);
 }
 .ds-main :deep(.re-tab-underline__nav) {
   padding-inline: 32px;
@@ -4555,16 +4582,16 @@ onMounted(load);
 .ds-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 6px 8px;
   font-family: inherit;
   font-size: 13px;
   text-align: left;
   color: var(--text-primary, #1f2430);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-md, 8px);
   cursor: pointer;
   transition:
     background-color var(--el-transition-duration, 0.2s),
@@ -4574,8 +4601,8 @@ onMounted(load);
   background: var(--bg-hover, #f1f2f8);
 }
 .ds-item.is-active {
-  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
-  border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
 }
 
 /* 批量操作条（仅勾选后显示，浮在列表顶部） */
@@ -4637,8 +4664,8 @@ onMounted(load);
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   --tile: var(--el-color-primary);
   color: var(--tile);
   border-radius: var(--radius-md, 8px);
@@ -4676,7 +4703,7 @@ onMounted(load);
 .ds-item__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -4692,7 +4719,7 @@ onMounted(load);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -4731,19 +4758,20 @@ onMounted(load);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-tertiary, #6b7280);
 }
 /* 右侧在线状态点：名称过长时先压缩名字，状态点永远可见 */
 .ds-item__dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--pulse-offline, #9aa3b2);
 }
 .ds-item__dot.is-online {
   background: var(--pulse-online, #2fbf71);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pulse-online) 18%, transparent);
 }
 .ds-item__dot.is-abnormal {
   background: var(--pulse-alarm, #f04a5d);
@@ -5180,6 +5208,363 @@ onMounted(load);
   }
 }
 
+/* ---------------- 资源栏：与主机资产页同构 ----------------
+   这里不是给旧卡片加装饰，而是把左侧变成独立 rail：宽度由 ReRailSplit
+   控制，列表独立滚动，分组可折叠，底部固定收起入口。右侧工作区不参与
+   左栏内容高度计算。 */
+.ds-side {
+  flex: 0 0 auto;
+  width: 268px;
+  max-width: none;
+  overflow: hidden;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl, 16px);
+  box-shadow: var(--shadow-sm);
+  transition: width var(--ease-out, 180ms) ease;
+}
+.ds-side.is-collapsed {
+  flex: 0 0 44px;
+  width: 44px !important;
+}
+.ds-side.is-collapsed + .ds-rail-split {
+  display: none;
+}
+.ds-rail-head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ds-rail-head__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ds-rail-head__title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ds-rail-head__count {
+  color: var(--brand-500);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-rail-head__count i {
+  color: var(--text-tertiary);
+  font-style: normal;
+  font-weight: 400;
+}
+.ds-rail-head__gap,
+.ds-rail-strip__gap {
+  flex: 1;
+}
+.ds-rail-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  transition: color var(--ease-out, 150ms) ease, background var(--ease-out, 150ms) ease;
+}
+.ds-rail-tool:hover:not(:disabled),
+.ds-rail-tool.is-on {
+  color: var(--brand-500);
+  background: var(--brand-50);
+}
+.ds-rail-tool.is-primary {
+  color: var(--text-inverse);
+  background: var(--brand-500);
+}
+.ds-rail-tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.ds-rail-filters {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--bg-hover);
+  border-radius: var(--radius-full, 9999px);
+}
+.ds-rail-chip {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full, 9999px);
+  cursor: pointer;
+}
+.ds-rail-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-rail-chip b {
+  color: var(--text-tertiary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ds-rail-chip.is-active {
+  color: var(--brand-500);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+}
+.ds-rail-chip.is-active b {
+  color: var(--brand-500);
+}
+.ds-rail-strip {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 0 10px;
+}
+.ds-rail-strip__count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 0;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.ds-rail-strip__count b {
+  color: var(--brand-500);
+  font-size: 13px;
+}
+.ds-rail-strip__dots {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ds-rail-strip__dots i,
+.ds-rail-foot__summary i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ds-rail-strip__dots i.is-online,
+.ds-rail-foot__summary i.is-online { background: var(--pulse-online); }
+.ds-rail-strip__dots i.is-abnormal,
+.ds-rail-foot__summary i.is-abnormal { background: var(--pulse-unknown); }
+.ds-rail-strip__dots i.is-offline,
+.ds-rail-foot__summary i.is-offline { background: var(--pulse-offline); }
+.ds-rail-group__label {
+  flex: none;
+  padding: 10px 10px 3px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ds-rail-group {
+  margin-bottom: 3px;
+}
+.ds-rail-group__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+.ds-rail-group__head:hover {
+  background: var(--bg-hover);
+}
+.ds-rail-group__head > span {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-rail-group__head small {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-rail-group__head small b {
+  color: var(--status-success);
+}
+.ds-rail-group__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ds-side__list {
+  gap: 2px;
+  padding: 6px;
+}
+.ds-item {
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md, 8px);
+}
+.ds-item__icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm, 6px);
+}
+.ds-item__body {
+  gap: 1px;
+}
+.ds-item__name {
+  font-size: 12.5px;
+}
+.ds-item__addr {
+  font-size: 11px;
+}
+.ds-item__chip {
+  display: none;
+}
+.ds-rail-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--border-subtle);
+}
+.ds-rail-foot__summary {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+.ds-rail-foot__summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+/* ---------------- 右栏：主机资产页同款工作区 ---------------- */
+.ds-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl, 16px);
+  box-shadow: var(--shadow-sm);
+}
+.ds-main__tabs {
+  --re-tabs-radius: calc(var(--radius-xl, 16px) - 1px);
+  flex: none;
+}
+.ds-main :deep(.re-tabs__bar) {
+  border-bottom-color: var(--border-subtle);
+}
+.ds-main :deep(.re-tabs__list) {
+  padding-inline: 12px;
+}
+.ds-main__detail {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ds-main__detail > :deep(.re-tab-underline) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ds-main__detail :deep(.re-tab-underline__nav) {
+  padding-inline: 20px;
+}
+.ds-main__detail :deep(.re-tab-underline__panel) {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px;
+}
+.ds-relations {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-bottom: 0;
+}
+.ds-main__status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 38px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-main__status > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ds-main__status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ds-main__status i.is-online { background: var(--pulse-online); }
+.ds-main__status i.is-abnormal { background: var(--pulse-unknown); }
+.ds-main__status i.is-offline { background: var(--pulse-offline); }
+.ds-main__status-current {
+  min-width: 0;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-main__status-latency {
+  margin-left: auto;
+}
+
 @media (max-width: 720px) {
   .ds-relations {
     padding: 16px;
@@ -5267,14 +5652,14 @@ onMounted(load);
 .ds-overview {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   flex: 1 1 auto;
   min-height: 0;
 }
 .ds-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .ds-metric {
   display: flex;
@@ -5359,7 +5744,7 @@ onMounted(load);
 .ds-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
-  gap: 14px;
+  gap: 16px;
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -6102,31 +6487,40 @@ onMounted(load);
   font-size: 13px;
 }
 
-/* ---------------- 响应式 ---------------- */
-/*
- * 断点从 992px 提到 1180px。
- *
- * <p>为什么不能只看视口：左栏固定 340px，且布局外面还压着左侧菜单（约 220px），
- * 两者都要从视口宽度里扣掉。992px 断点下窗口宽 1200px 时内容区只剩 980px，
- * 却仍按「够宽」处理、把两栏并排放 —— 340 + 12 + 628，右侧详情被压得读不下去。
- * 用户看到的「变成上下堆叠」和「应该左右」来回跳，根因就是这个断点定早了。</p>
- *
- * <p>改成 1180px 后：窗口 ≥1180px 一定放得下两栏；<1180px 拆成上下，
- * 此时左栏卡片不再死撑满高（见下），避免上下堆叠时左栏下面拖出一大段空白。</p>
- */
-@media (max-width: 1180px) {
+/* 窄屏才切成上下布局；桌面宽度与主机资产页一致，始终保持左右工作区。 */
+@media (max-width: 600px) {
   .ds-layout {
     flex-direction: column;
+    gap: 12px;
   }
   .ds-side {
-    flex: none;
-    width: 100%;
-    max-width: none;
-  }
-  /* 上下堆叠时两栏各自按内容高度收尾：左栏再 flex:1 就会把
-     「添加数据源」按钮顶到屏幕底部，中间留一大段空白。 */
-  .ds-side-card {
     flex: 0 0 auto;
+    width: 100% !important;
+    max-width: none;
+    height: 260px;
+    max-height: 38vh;
+  }
+  .ds-side.is-collapsed {
+    flex: 0 0 100%;
+    width: 100% !important;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+  }
+  .ds-side.is-collapsed .ds-rail-strip {
+    flex-direction: row;
+    padding: 5px 12px;
+  }
+  .ds-side.is-collapsed .ds-rail-strip__dots {
+    flex-direction: row;
+  }
+  .ds-side.is-collapsed + .ds-rail-split,
+  .ds-rail-split {
+    display: none;
+  }
+  .ds-main {
+    flex: 1 1 auto;
+    min-height: 360px;
   }
   .ds-head__actions {
     flex: 1 1 auto;
@@ -6176,9 +6570,13 @@ onMounted(load);
   }
 }
 
-/* ---------------- 键盘焦点可见性 ----------------
-   状态过滤已改为 el-segmented，选中滑动块自绘焦点环
-   （.el-segmented__item-selected.is-focus-visible::before），这里不再需要自定义规则。 */
+/* ---------------- 键盘焦点可见性 ---------------- */
+.ds button:focus-visible,
+.ds [tabindex="0"]:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: -2px;
+  box-shadow: var(--focus-ring);
+}
 /* ---------------- JDBC 驱动 jar 上传 ---------------- */
 .ds-driver-jar {
   display: flex;

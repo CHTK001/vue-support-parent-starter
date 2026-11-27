@@ -8,9 +8,9 @@
  *   <div v-perm="['system:user:list']">拥有任一权限码可见</div>
  *   <div v-menu="menuItem">菜单权限（读取菜单 meta.roles / meta.perms）</div>
  *
- * 权限不通过时隐藏元素（display:none），角色异步更新后由 updated 钩子恢复显示。
+ * 权限不通过时隐藏元素（display:none），监听角色与权限码变化自动更新可见性。
  */
-import type { App, Directive } from "vue";
+import { watchEffect, type App, type Directive } from "vue";
 import { getConfig } from "@repo/config";
 import { hasRole, hasPerm, isAdmin } from "../permission";
 
@@ -36,6 +36,18 @@ function setVisible(el: HTMLElement, visible: boolean): void {
   }
 }
 
+const permissionWatchers = new WeakMap<HTMLElement, () => void>();
+
+function watchPermission(el: HTMLElement, check: () => boolean): void {
+  permissionWatchers.get(el)?.();
+  permissionWatchers.set(el, watchEffect(() => setVisible(el, check())));
+}
+
+function stopWatchingPermission(el: HTMLElement): void {
+  permissionWatchers.get(el)?.();
+  permissionWatchers.delete(el);
+}
+
 /** 菜单权限判断：meta.roles / meta.perms 任一命中即通过；都未声明则放行 */
 function checkMenu(item: MenuAuthItem | undefined): boolean {
   if (!item?.meta) return true;
@@ -48,10 +60,13 @@ function checkMenu(item: MenuAuthItem | undefined): boolean {
 /** v-admin：当前用户是管理员（含超级管理员）才显示 */
 export const vAdmin: Directive<HTMLElement> = {
   mounted(el) {
-    setVisible(el, isAdmin());
+    watchPermission(el, isAdmin);
   },
   updated(el) {
-    setVisible(el, isAdmin());
+    watchPermission(el, isAdmin);
+  },
+  unmounted(el) {
+    stopWatchingPermission(el);
   },
 };
 
@@ -59,11 +74,14 @@ export const vAdmin: Directive<HTMLElement> = {
 export const vSuperadmin: Directive<HTMLElement> = {
   mounted(el) {
     const { superadmin } = getConfig().permission;
-    setVisible(el, hasRole(superadmin));
+    watchPermission(el, () => hasRole(superadmin));
   },
   updated(el) {
     const { superadmin } = getConfig().permission;
-    setVisible(el, hasRole(superadmin));
+    watchPermission(el, () => hasRole(superadmin));
+  },
+  unmounted(el) {
+    stopWatchingPermission(el);
   },
 };
 
@@ -71,11 +89,14 @@ export const vSuperadmin: Directive<HTMLElement> = {
 export const vRole: Directive<HTMLElement, string | string[]> = {
   mounted(el, binding) {
     const required = binding.value;
-    setVisible(el, !!required && hasRole(required));
+    watchPermission(el, () => !!required && hasRole(required));
   },
   updated(el, binding) {
     const required = binding.value;
-    setVisible(el, !!required && hasRole(required));
+    watchPermission(el, () => !!required && hasRole(required));
+  },
+  unmounted(el) {
+    stopWatchingPermission(el);
   },
 };
 
@@ -83,21 +104,27 @@ export const vRole: Directive<HTMLElement, string | string[]> = {
 export const vPerm: Directive<HTMLElement, string | string[]> = {
   mounted(el, binding) {
     const required = binding.value;
-    setVisible(el, !!required && hasPerm(required));
+    watchPermission(el, () => !!required && hasPerm(required));
   },
   updated(el, binding) {
     const required = binding.value;
-    setVisible(el, !!required && hasPerm(required));
+    watchPermission(el, () => !!required && hasPerm(required));
+  },
+  unmounted(el) {
+    stopWatchingPermission(el);
   },
 };
 
 /** v-menu：按菜单 meta.roles / meta.perms 判断是否显示 */
 export const vMenu: Directive<HTMLElement, MenuAuthItem | undefined> = {
   mounted(el, binding) {
-    setVisible(el, checkMenu(binding.value));
+    watchPermission(el, () => checkMenu(binding.value));
   },
   updated(el, binding) {
-    setVisible(el, checkMenu(binding.value));
+    watchPermission(el, () => checkMenu(binding.value));
+  },
+  unmounted(el) {
+    stopWatchingPermission(el);
   },
 };
 

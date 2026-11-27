@@ -1099,12 +1099,12 @@ const primaryNavItems = computed(() => {
   return items
 })
 
-// 有分组的菜单，按 section 首次出现的顺序聚合，供「更多」弹层渲染
+// 有分组的菜单按 section 聚合到「更多」；模型管理同时保留侧栏快捷入口。
 const groupedNav = computed(() => {
   const order: string[] = []
   const bucket = new Map<string, SidebarMenuItem[]>()
   for (const item of navItems.value) {
-    if (!item.section || item.key === 'models') continue
+    if (!item.section) continue
     let list = bucket.get(item.section)
     if (!list) {
       list = []

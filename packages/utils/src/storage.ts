@@ -76,39 +76,32 @@ export class StorageWrapper {
     return undefined;
   }
 
-  /** 写入前编码（JSON 序列化 + 可选加密）；加密失败降级明文，防止写入异常导致系统崩溃 */
+  /** 写入前编码（JSON 序列化 + 可选加密）；加密失败直接终止本次写入 */
   private encodeValue(value: unknown): string {
     const json = JSON.stringify(value);
-    if (this.encode && this.encodeFn) {
-      try {
-        return this.encodeFn(json);
-      } catch {
-        // 加密失败（密钥/算法异常等）：降级明文存储，保证功能可用
-        return json;
-      }
+    if (!this.encode) {
+      return json;
     }
-    return json;
+    const encodeFn = this.encodeFn;
+    if (!encodeFn) {
+      throw new Error("Storage 加密已开启但 WASM 加密桥或密钥不可用");
+    }
+    return encodeFn(json);
   }
 
   /**
    * 读取后解码（可选解密 + JSON 反序列化）
-   * 解密失败自动降级：先按明文 JSON 尝试，仍失败返回原文串，防止系统崩溃。
+   * 解密失败不把密文当明文；由 get 的默认值语义处理异常。
    */
   private decodeValue(raw: string): unknown {
-    if (this.encode && this.decodeFn) {
-      try {
-        return JSON.parse(this.decodeFn(raw));
-      } catch {
-        // 解密失败（旧明文数据 / 密钥变更 / 密文损坏）：尝试按明文 JSON 解析
-        try {
-          return JSON.parse(raw);
-        } catch {
-          // 两者均失败：返回原始字符串，交由调用方处理（get 外层 catch 返回默认值）
-          return raw;
-        }
-      }
+    if (!this.encode) {
+      return JSON.parse(raw);
     }
-    return JSON.parse(raw);
+    const decodeFn = this.decodeFn;
+    if (!decodeFn) {
+      throw new Error("Storage 加密已开启但 WASM 解密桥或密钥不可用");
+    }
+    return JSON.parse(decodeFn(raw));
   }
 
   /**

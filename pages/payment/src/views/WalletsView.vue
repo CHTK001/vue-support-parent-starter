@@ -294,14 +294,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">钱包管理</h1>
-        <p class="pay-hero__description">按账户查看余额与资金变动，区分账户直接充值和钱包订单业务。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">WL</span><span>账户 · 流水 · 订单</span></div>
-    </header>
     <div class="pay-card">
       <el-tabs v-model="activeTab">
         <!-- 账户 -->

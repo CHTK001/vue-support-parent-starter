@@ -8,82 +8,12 @@
 .pay-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px clamp(14px, 2vw, 28px) 28px;
+  gap: 16px;
+  padding: 0 clamp(14px, 2vw, 28px) 28px;
   min-height: 100%;
   box-sizing: border-box;
   background: var(--bg-page);
   color: var(--text-primary);
-}
-
-/* ---------- 清算工作台页头 ---------- */
-.pay-hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 4px 2px 2px;
-}
-
-.pay-hero__copy { min-width: 0; }
-
-.pay-hero__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0 0 7px;
-  color: var(--brand-500);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-}
-
-.pay-hero__eyebrow::before {
-  width: 20px;
-  height: 2px;
-  content: "";
-  background: var(--brand-500);
-}
-
-.pay-hero__title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: clamp(22px, 2.1vw, 30px);
-  font-weight: 650;
-  letter-spacing: -.035em;
-  line-height: 1.15;
-}
-
-.pay-hero__description {
-  max-width: 760px;
-  margin: 8px 0 0;
-  color: var(--text-tertiary);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.pay-hero__aside {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.pay-hero__mark {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  color: var(--brand-500);
-  background: var(--bg-container);
-  font-family: var(--font-family-mono, ui-monospace, monospace);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 /* ---------- 筛选区 ---------- */
@@ -318,9 +248,7 @@
 }
 
 @media (max-width: 760px) {
-  .pay-page { gap: 14px; padding: 16px 12px 22px; }
-  .pay-hero { align-items: flex-start; }
-  .pay-hero__aside { display: none; }
+  .pay-page { gap: 14px; padding: 0 12px 22px; }
   .pay-filter { padding: 10px 10px 0; }
   .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }
   .pay-toolbar-tip { max-width: 100%; }

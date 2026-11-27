@@ -62,6 +62,7 @@
         row-key="sysAiUsageId"
         :pagination="true"
         :page-size="20"
+        :row-height="72"
         :layout-table="layoutTable"
         :loader="board.loadDetailPage"
         :params="board.detailQueryParams"
@@ -465,10 +466,10 @@ const visibleColumns = computed(() =>
 
 .ud-latency-inline { display: inline-flex; align-items: stretch; gap: 8px; cursor: default; }
 .ud-latency-vbar { width: 4px; min-height: 44px; border-radius: var(--el-radius-full, 9999px); flex-shrink: 0; }
-.ud-latency-lines { display: flex; flex-direction: column; gap: 2px; }
+.ud-latency-lines { display: flex; flex-direction: column; gap: 1px; line-height: 15px; }
 .ud-latency-line { display: flex; align-items: baseline; gap: 6px; }
-.ud-latency-k { font-size: 11px; color: var(--el-text-color-secondary); flex-shrink: 0; width: 48px; }
-.ud-latency-v { font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ud-latency-k { font-size: 11px; line-height: 15px; color: var(--el-text-color-secondary); flex-shrink: 0; width: 48px; }
+.ud-latency-v { font-size: 12px; line-height: 15px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* —— popover 内容（速率/Token/耗时共用外观） —— */
 .speed-pop,

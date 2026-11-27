@@ -1,5 +1,5 @@
 /**
- * 嗅探（bot 挑战）前端适配。
+ * 浏览器挑战前端适配（sniff 协议标识保留兼容）。
  *
  * <p>后端 {@code plugin.security.sniff.enabled=true} 且系统配置 {@code CodecSniffOpen} 打开后，
  * 业务请求第一次会被返回 {@code 428} + 一段挑战 JS（{@code application/javascript}），
@@ -64,7 +64,7 @@ interface SniffPayload {
 /** 请求侧的重放标记 */
 const SNIFF_RETRIED_FIELD = "__sniffRetried";
 
-/** 携带嗅探标记的请求配置 */
+/** 携带挑战重放标记的请求配置 */
 interface SniffConfig extends InternalAxiosRequestConfig {
   /** axios 重试计数（>0 表示重放，拦截器不再重复加密/签名） */
   __retryCount?: number;
@@ -99,11 +99,11 @@ export function captureSniffTicket(response: AxiosResponse | undefined): void {
 }
 
 /**
- * 判断是否是嗅探挑战。
+ * 判断是否是浏览器挑战。
  *
  * <p>口径：状态码 428 且（挑战标记头为 1，或响应体是 JavaScript）。
  * 之所以允许「428 + JS 内容类型」：跨域部署时未暴露的响应头在浏览器里读不到，
- * 只看标记头会把挑战误判成普通错误；而 428 + JS 的组合只有嗅探会产生。</p>
+ * 只看标记头会把挑战误判成普通错误；而 428 + JS 的组合是挑战协议的响应。</p>
  *
  * @param status   HTTP 状态码
  * @param headers  响应头
@@ -189,17 +189,13 @@ export function runChallengeScript(challenge: unknown): SniffPayload | null {
  * @returns 解答头值；加密失败返回空串
  */
 export function encodeSolvedHeader(payload: SniffPayload): string {
-  try {
-    const plain = JSON.stringify({ n: payload.n, t: payload.t, d: payload.d ?? {} });
-    const cipher = encodeRequestBody(plain, { type: "aes", key: payload.n });
-    return cipher ? `${payload.n}.${cipher}` : "";
-  } catch {
-    return "";
-  }
+  const plain = JSON.stringify({ n: payload.n, t: payload.t, d: payload.d ?? {} });
+  const cipher = encodeRequestBody(plain, { type: "aes", key: payload.n });
+  return cipher ? `${payload.n}.${cipher}` : "";
 }
 
 /**
- * 处理嗅探挑战：执行挑战 JS → 加密解答 → 重放同一请求。
+ * 处理浏览器挑战：执行挑战 JS → WASM 加密解答 → 重放同一请求。
  *
  * <p>重放带 {@code __retryCount=1}：请求拦截器据此跳过重复签名/加密，直接复用
  * 首次生成的请求体（它与本次重放必须是同一份）。每个请求只自动解答一次，

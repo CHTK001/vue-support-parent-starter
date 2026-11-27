@@ -203,7 +203,7 @@ export const agentApi = {
    *
    * 与后端装配会话 Agent 时走同一个解析入口，因此页面显示的基线与真正生效的值同源。
    */
-  runtimeBaseline: () => apiHttp.get('/api/agents/runtime/baseline', { noToast: true }),
+   runtimeBaseline: (name?: string) => apiHttp.get('/api/agents/runtime/baseline', { params: name ? { name } : undefined, noToast: true }),
   // 子Agent管理（主从工作流）
   /**
    * ⚠️ **后端未实现该 GET**：`ApiAgentManageController` 对

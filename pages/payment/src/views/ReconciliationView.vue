@@ -237,14 +237,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">渠道对账</h1>
-        <p class="pay-hero__description">按商户、渠道与账期核对渠道账单和本地交易；差异结论由支付后端生成。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">RC</span><span>账单核验</span></div>
-    </header>
     <PaymentSummary v-if="activeTab === 'statements'" scope="匹配对账单为分页总数 · 金额与差异数仅汇总本页" :loading="loading" :items="[
       { label: '匹配对账单', value: total, unit: '张' },
       { label: '本页渠道金额', value: pageSummary.channelAmount, unit: '元', tone: 'brand' },

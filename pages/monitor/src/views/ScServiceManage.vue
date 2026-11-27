@@ -624,10 +624,13 @@ function tabCtx(name: string): ServiceTab | undefined {
 
         <section class="svm-facet-group" aria-label="运行状态">
           <h2 class="svm-facet-title">运行状态</h2>
-          <button
+          <ReButton
             v-for="item in statusFilters"
             :key="item.value || 'all'"
-            type="button"
+            text
+            :type="vm.status === item.value ? 'primary' : 'default'"
+            :bg="vm.status === item.value"
+            native-type="button"
             class="svm-facet-option"
             :class="{ on: vm.status === item.value }"
             :aria-pressed="vm.status === item.value"
@@ -636,14 +639,17 @@ function tabCtx(name: string): ServiceTab | undefined {
             <i class="svm-kpi__dot" :class="item.tone" aria-hidden="true" />
             <span class="svm-facet-option__label">{{ item.label === '全部' ? '全部服务' : item.label === '运行' ? '运行中' : item.label === '停止' ? '已停止' : item.label }}</span>
             <b>{{ item.count }}</b>
-          </button>
+          </ReButton>
         </section>
 
         <section class="svm-facet-group svm-protocol-group" aria-label="协议">
           <h2 class="svm-facet-title">协议 <span>{{ protocolKinds }}</span></h2>
           <div class="svm-protocol-list">
-            <button
-              type="button"
+            <ReButton
+              text
+              :type="!vm.protocol ? 'primary' : 'default'"
+              :bg="!vm.protocol"
+              native-type="button"
               class="svm-facet-option"
               :class="{ on: !vm.protocol }"
               :aria-pressed="!vm.protocol"
@@ -651,11 +657,14 @@ function tabCtx(name: string): ServiceTab | undefined {
             >
               <span class="svm-protocol-mark" aria-hidden="true">···</span>
                <span class="svm-facet-option__label">全部协议</span>
-            </button>
-            <button
+            </ReButton>
+            <ReButton
               v-for="item in vm.protocolOptions"
               :key="item.value"
-              type="button"
+              text
+              :type="vm.protocol === item.value ? 'primary' : 'default'"
+              :bg="vm.protocol === item.value"
+              native-type="button"
               class="svm-facet-option"
               :class="{ on: vm.protocol === item.value }"
               :aria-pressed="vm.protocol === item.value"
@@ -664,7 +673,7 @@ function tabCtx(name: string): ServiceTab | undefined {
             >
               <span class="svm-protocol-mark" aria-hidden="true">{{ item.value.slice(0, 1).toUpperCase() }}</span>
                <span class="svm-facet-option__label">{{ item.label }}</span>
-            </button>
+            </ReButton>
             <p v-if="!vm.protocolOptions.length" class="svm-protocol-empty">协议目录暂无可选项</p>
           </div>
         </section>
@@ -698,7 +707,7 @@ function tabCtx(name: string): ServiceTab | undefined {
             :context-menu="buildContextMenu"
             :settings="{ highlightCurrentRow: true, compact: true }"
             :config="{ toolbar: { enable: false }, search: false, pagination: { pageSize: 20, mode: 'scroll', modePersist: false } }"
-            :layout-table="{ showHeader: true, fill: true, minHeight: 0 }"
+            :layout-table="{ showHeader: true, fill: true }"
             row-key="id"
             empty-text="没有命中条件的服务"
             :border="false"
@@ -930,16 +939,12 @@ function tabCtx(name: string): ServiceTab | undefined {
   gap: 9px;
   width: 100%;
   min-height: 36px;
+  justify-content: flex-start;
   padding: 0 9px;
-  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-secondary);
   font: inherit;
   font-size: 12px;
   text-align: left;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-out, ease), color 140ms var(--ease-out, ease), border-color 140ms var(--ease-out, ease);
 
   .svm-facet-option__label {
     flex: 1;
@@ -956,24 +961,7 @@ function tabCtx(name: string): ServiceTab | undefined {
     font-size: 11px;
     font-weight: 550;
     font-variant-numeric: tabular-nums;
-    color: var(--text-tertiary);
   }
-
-  &:hover { background: var(--bg-fill); color: var(--text-primary); }
-  &:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-  &.on {
-    background: var(--brand-50);
-    border-color: var(--brand-100);
-    color: var(--brand-600);
-    font-weight: 600;
-    b { color: var(--brand-600); }
-  }
-}
-
-html.dark .svm-facet-option.on,
-html.dark .svm-facet-option.on b,
-html.dark .svm-facet-option.on .svm-protocol-mark {
-  color: var(--brand-300);
 }
 
 .svm-facet-option .svm-kpi__dot {
@@ -1014,7 +1002,7 @@ html.dark .svm-facet-option.on .svm-protocol-mark {
 .svm-facet-option.on .svm-protocol-mark {
   border-color: var(--brand-100);
   background: var(--bg-container);
-  color: var(--brand-600);
+  color: var(--el-color-primary);
 }
 
 .svm-protocol-empty {

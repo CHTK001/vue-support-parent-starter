@@ -303,14 +303,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">微信支付分订单</h1>
-        <p class="pay-hero__description">查看并操作支付分服务单。订单同步与状态变更由 payment 后端对接微信执行。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">WX</span><span>服务单管理</span></div>
-    </header>
     <PaymentSummary scope="当前查询 · 状态计数与金额仅包含当前页服务单" :loading="loading" :items="[
       { label: '匹配服务单', value: total, unit: '单' },
       { label: '本页服务中', value: rows.filter((row: WechatPayScoreOrderVO) => row.state === 'DOING').length, unit: '单', tone: 'brand' },

@@ -177,13 +177,16 @@ export function payScoreStateTag(state: string | null | undefined): TagType {
   return "info";
 }
 
-/** 钱包流水业务类型（bizType） */
+/** 钱包流水业务类型，与 WalletAccountServiceImpl 实际入账类型一致。 */
 export const WALLET_BIZ_TYPES = [
   { value: "RECHARGE", label: "充值" },
   { value: "WITHDRAW", label: "提现" },
-  { value: "TRANSFER", label: "转账" },
-  { value: "ORDER_PAY", label: "订单支付" },
-  { value: "ORDER_REFUND", label: "订单退款" },
+  { value: "WITHDRAW_CONFIRM", label: "提现到账" },
+  { value: "WITHDRAW_CANCEL", label: "提现取消" },
+  { value: "TRANSFER_OUT", label: "转账转出" },
+  { value: "TRANSFER_IN", label: "转账转入" },
+  { value: "PAY", label: "订单支付" },
+  { value: "REFUND", label: "订单退款" },
 ] as const;
 
 export {

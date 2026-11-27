@@ -211,10 +211,11 @@ function onKeydown(e: KeyboardEvent): void {
   min-width: 96px;
   padding: 0 6px;
   border-radius: var(--rm-radius-lg);
+  border: 1px solid var(--rm-num-border);
   background: var(--rm-num-bg);
-  box-shadow: 0 0 0 1px var(--rm-num-border) inset;
+  box-shadow: none;
   transition:
-    box-shadow var(--rm-transition),
+    border-color var(--rm-transition),
     background var(--rm-transition);
   box-sizing: border-box;
   position: relative;
@@ -222,7 +223,7 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 .rm-number:hover:not(.rm-number--disabled):not(.rm-number--readonly) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border)) inset;
+  border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border));
 }
 
 .rm-number--small { height: var(--rm-height-sm); border-radius: var(--rm-radius); min-width: 84px; }
@@ -230,7 +231,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 /* ===================== Focus ===================== */
 .rm-number--focused {
-  box-shadow: 0 0 0 1px var(--rm-num-border) inset;
+  border-color: var(--rm-border-focus);
 }
 
 /* ===================== States ===================== */

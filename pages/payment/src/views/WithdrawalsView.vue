@@ -183,14 +183,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page">
-    <header class="pay-hero">
-      <div class="pay-hero__copy">
-        <p class="pay-hero__eyebrow">Payment operations</p>
-        <h1 class="pay-hero__title">提现审核</h1>
-        <p class="pay-hero__description">优先处理待审批申请，随后回看到账结果。关键词匹配和状态统计限定在当前页。</p>
-      </div>
-      <div class="pay-hero__aside"><span class="pay-hero__mark">WD</span><span>审核队列</span></div>
-    </header>
     <PaymentSummary scope="匹配申请为分页总数 · 审批计数基于整页，关键词仅过滤表格" :loading="loading" :items="[
       { label: '匹配申请', value: total, unit: '笔' },
       { label: '本页待审批', value: pendingPageCount, unit: '笔', tone: 'brand' },

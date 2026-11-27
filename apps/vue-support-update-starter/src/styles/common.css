@@ -503,6 +503,67 @@ button.up-stat-btn:hover {
   gap: 6px;
 }
 
+.up-provider-layout .up-object-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.up-provider-layout .up-object-list__items {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.up-provider-layout .up-object-item {
+  flex-shrink: 0;
+}
+
+.up-provider-list-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  background: var(--bg-container);
+}
+
+.up-provider-list-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.up-provider-add-page {
+  overflow: auto;
+}
+
+.up-provider-add-head,
+.up-provider-add-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.up-provider-add-head h1 {
+  margin-bottom: 4px;
+}
+
+.el-card.up-provider-add-card {
+  flex: 1 0 auto;
+}
+
+.up-provider-add-card .el-card__body {
+  gap: 14px;
+}
+
+.up-provider-template-desc {
+  margin-left: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .up-object-item {
   display: flex;
   align-items: center;

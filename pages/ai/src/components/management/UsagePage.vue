@@ -2111,6 +2111,7 @@ function pctStyle(r: any) {
 .usage-detail-wrap { display: flex; height: 480px; min-width: 0; scroll-margin-block-start: 12px; }
 .usage-workspace.is-details .usage-detail-wrap { height: clamp(520px, 72vh, 1000px); }
 .usage-detail-wrap > * { flex: 1 1 auto; min-width: 0; }
+.usage-detail-wrap :deep(.ud-table) { contain: layout size; }
 .usage-detail-wrap :deep(.ud-head) { flex-wrap: wrap; flex-shrink: 0; }
 .usage-detail-wrap :deep(.ud-actions) { flex: 1 1 560px; min-width: 0; justify-content: flex-end; }
 

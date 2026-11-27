@@ -10,6 +10,7 @@
  */
 import { getConfig } from "@repo/config";
 import { getFrameworkStorage } from "@repo/utils";
+import { ref } from "vue";
 
 /** 存储中的用户信息 key */
 export const USER_INFO_KEY = "userInfo";
@@ -35,29 +36,29 @@ export type UserPermission = "user" | "admin" | "superadmin";
 
 const RANK: Record<UserPermission, number> = { user: 1, admin: 2, superadmin: 3 };
 
-let userRoles: string[] = [];
-let userPerms: string[] = [];
+const userRoles = ref<string[]>([]);
+const userPerms = ref<string[]>([]);
 
 /** 角色在 localStorage 的持久化 key（与 v-role 指令 / 面板 isAdmin 读取一致） */
 const ROLES_STORAGE_KEY = "user-roles";
 
 /** 初始化：优先取内存，其次从框架 storage 恢复（跨页面/刷新保持一致） */
 function initUserRoles(): string[] {
-  if (userRoles.length > 0) {
-    return userRoles;
+  if (userRoles.value.length > 0) {
+    return userRoles.value;
   }
   try {
     const parsed = getFrameworkStorage().get<string[]>(ROLES_STORAGE_KEY);
     if (Array.isArray(parsed)) {
-      userRoles = parsed;
+      userRoles.value = parsed;
     }
   } catch { /* 忽略解析失败 */ }
-  return userRoles;
+  return userRoles.value;
 }
 
 /** 设置当前用户角色 */
 export function setUserRoles(roles: string[]): void {
-  userRoles = roles;
+  userRoles.value = roles;
   try {
     getFrameworkStorage().set(ROLES_STORAGE_KEY, roles);
   } catch { /* 忽略存储失败 */ }
@@ -70,12 +71,12 @@ export function getUserRoles(): string[] {
 
 /** 设置当前用户权限码 */
 export function setUserPerms(perms: string[]): void {
-  userPerms = perms;
+  userPerms.value = perms;
 }
 
 /** 获取当前用户权限码列表 */
 export function getUserPerms(): string[] {
-  return userPerms;
+  return userPerms.value;
 }
 
 /** 从用户信息同步角色与权限码（roles 优先，其次 role 单角色；perms 优先，其次 perm 单权限） */
@@ -89,13 +90,13 @@ export function syncUserPerm(user: UserInfo | null | undefined): void {
 /** 是否拥有角色（required 为字符串或字符串数组，命中其一即通过；角色比较忽略大小写） */
 export function hasRole(required: string | string[]): boolean {
   const requiredArr = Array.isArray(required) ? required : [required];
-  return requiredArr.some((r) => userRoles.some((role) => role.toLowerCase() === r.toLowerCase()));
+  return requiredArr.some((r) => userRoles.value.some((role) => role.toLowerCase() === r.toLowerCase()));
 }
 
 /** 是否拥有权限码（required 为字符串或字符串数组，命中其一即通过） */
 export function hasPerm(required: string | string[]): boolean {
   const requiredArr = Array.isArray(required) ? required : [required];
-  return requiredArr.some((p) => userPerms.includes(p));
+  return requiredArr.some((p) => userPerms.value.includes(p));
 }
 
 /* ==================== 角色配置 + 等级工具 ==================== */

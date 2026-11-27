@@ -89,8 +89,8 @@ export interface CryptoModule {
 
   // ── 以下为 codec / keylog 协议下沉方法（2026-11-20，前端加解密全面 wasm 化）──
 
-  /** SHA-256 摘要（返回小写 hex 字符串，codec 密钥派生 / keylog 指纹用） */
-  sha256Hex(input: string): string;
+  /** SHA-256 摘要（输入 UTF-8 字节，返回小写 hex 字符串） */
+  sha256Hex(input: Uint8Array): string;
 
   /**
    * codec AES-256-CBC 加密（对齐后端 AesCbcCodec）：
