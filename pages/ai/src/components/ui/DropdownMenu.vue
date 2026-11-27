@@ -8,7 +8,7 @@
   <!-- 下拉菜单使用 Teleport 避免被父元素裁剪 -->
   <Teleport to="body">
     <Transition name="dropdown-fade">
-      <div v-if="visible" ref="menuRef" class="fixed z-50 bg-(--color-surface) rounded-(--size-dialog-rounded-radius) shadow-lg border border-(--color-surface-border) py-1 overflow-clip" :style="menuStyle" @click.stop>
+      <div v-if="visible" ref="menuRef" role="menu" class="ai-dropdown-menu fixed z-50 bg-(--color-surface) rounded-(--size-dialog-rounded-radius) shadow-lg border border-(--color-surface-border) py-1 overflow-clip" :style="menuStyle" @click.stop>
         <slot name="dropdown"></slot>
       </div>
     </Transition>

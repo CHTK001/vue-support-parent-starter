@@ -15,6 +15,7 @@
  * 两个目标都可用环境变量覆盖：COLLECT_API_TARGET / COLLECT_SCHEDULER_TARGET。
  */
 import { createVite } from "../../turbo/vite/createVite.ts";
+import { createCollectProxy } from "../../turbo/vite/collectProxy.ts";
 
 // 后端统一跑在 194（172.16.9.194）上（collect-scheduler 的 18190 实例在远端监听），
     // 本机不起后端进程，所以缺省指向 194 而不是 127.0.0.1。
@@ -50,7 +51,6 @@ const schedulerTarget = process.env.COLLECT_SCHEDULER_TARGET ?? "http://172.16.9
 const hubTarget = process.env.COLLECT_HUB_TARGET ?? "http://172.16.9.194:8081";
 const hubKeepsPrefix =
   process.env.COLLECT_HUB_KEEP_PREFIX === "1" || hubTarget.includes(":18190");
-const stripCollectApiPrefix = (path: string) => path.replace(/^\/collect\/api/, "");
 
 // /collect/api 前缀是否剥离：验收/联调指向「根 context」后端（如本机 8082 全量
 // 后端，/v2/user/login、/ms/datasource/** 都不带 /collect/api 前缀）时必须剥；
@@ -205,72 +205,7 @@ export default createVite({
       //       -> 采集节点（app=采集库，结构读取与建表、运行期写库同目标）
       //   /collect/api/ms           -> datasource-hub（8081），见下方 hubTarget 注释
       //   /collect/api              -> 采集业务节点 18190（登录 /v2/user/login、采集接口）
-      "/collect/api/v2/scheduler": {
-        target: schedulerTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      // DDL（建表/补列）必须打在采集节点（18190）自己身上：
-      // 「应用主库（app）」解析的是宿主应用的主 DataSource —— 采集侧解析到采集库，
-      // 与运行期写库目标一致；中心（8081）的 app 是中心自己的主库（ngxacc），走中心会
-      // 「执行成功、表却不在采集库里」（2026-10-08 pw-ddl 实测）。
-      // 内嵌 hub 原生提供 ddl 端点（挂在 /collect/api 之下），所以直连且不加 rewrite。
-      // 顺序敏感：必须排在 /collect/api/ms 前面，否则会先被中心条目接管。
-      "/collect/api/ms/datasource/ddl": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      // 表结构读取（清单/列/存在性）与 mapping/resolve 同 DDL 打采集节点（18190）：
-      // 同一个「app」在中心(8081)解析到 ngxacc、在采集(18190)解析到 collect，
-      // 读写不同节点会自相矛盾 —— 2026-10-10 实测「读接口说表不存在（读的是 ngxacc）、
-      // DDL 预览说已存在（查的是 collect 里运行期自动建好的表）」，用户撞到红条
-      // 却无从下手。注册表(list/save/test)与 dbconsole 仍留中心（见上方 hubTarget 注释）。
-      // 顺序敏感：全部必须排在 /collect/api/ms 前面。
-      "/collect/api/ms/datasource/tables": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      "/collect/api/ms/datasource/table-infos": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      "/collect/api/ms/datasource/table-exists": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      "/collect/api/ms/datasource/columns": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      "/collect/api/ms/datasource/mapping/resolve": {
-        target: apiTarget,
-        changeOrigin: true,
-        configure: stripOriginHeaders,
-      },
-      // 数据源中心（列表 + 控制台）-> hub。
-      // 按 hubTarget 是否自带 context-path 决定是否剥掉 /collect/api：
-      //   - 默认独立 hub（8081，无 context-path）：必须剥掉，否则 `/collect/api/ms/**`
-      //     会打到 Hub 容器路由之外，返回 S0503C0000「资源不存在」；
-      //   - 内嵌 hub（context-path=/collect/api，如 18190 / 验收用的 8082）：原样转发，
-     //     /ms/** 与采集接口一样挂在这个前缀之下。
-      // 顺序敏感：必须排在通用 /collect/api 前面，否则会先被通用条目转去 18190。
-      "/collect/api/ms": {
-        target: hubTarget,
-        changeOrigin: true,
-        ...(hubKeepsPrefix ? {} : { rewrite: stripCollectApiPrefix }),
-        configure: stripOriginHeaders,
-      },
-      "/collect/api": {
-        target: apiTarget,
-        changeOrigin: true,
-        ...(apiStripPrefix ? { rewrite: stripCollectApiPrefix } : {}),
-        configure: stripOriginHeaders,
-      },
+      ...createCollectProxy({ apiTarget, schedulerTarget, hubTarget, hubKeepsPrefix, apiStripPrefix }),
       // 渠道 widget（@pages/channel 贡献给 home 仪表板）走 account-starter 的
       // 绝对契约路径 /api/channels，不在本应用 /collect/api 上下文之下，dev 需
       // 单独一条代理。缺省指向本机全量后端 8082（与 monitor 的 /api/channels

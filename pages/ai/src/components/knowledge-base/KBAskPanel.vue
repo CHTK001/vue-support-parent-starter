@@ -453,6 +453,7 @@ watch(() => props.kbId, () => clearTurns())
             <ReButton
               v-for="q in quickQuestions"
               :key="q"
+              type="default"
               size="small"
               round
               class="!max-w-full"
@@ -526,6 +527,7 @@ watch(() => props.kbId, () => clearTurns())
                 <ReButton
                   v-for="c in turn.citations"
                   :key="c.doc_path + String(c.index)"
+                  type="default"
                   size="small"
                   round
                   :icon="Document"

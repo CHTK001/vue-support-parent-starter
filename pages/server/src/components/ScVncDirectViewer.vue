@@ -1,29 +1,33 @@
 <template>
   <div class="sc-vnc">
-    <div v-if="connection" class="sc-vnc__bar">
-      <span class="sc-vnc__status" :class="`is-${state}`">
+    <ScRemoteSessionBar v-if="connection" :host-name="connection.hostName" protocol="vnc" hint="画面自适应窗口，不更改远端分辨率">
+      <template #status><span class="sc-vnc__status" :class="`is-${state}`" role="status">
         <i class="sc-vnc__dot" />
-        {{ statusText || 'VNC 直连' }}
-      </span>
-      <div class="sc-vnc__actions">
-        <button v-if="state === 'error'" class="sc-vnc__btn" type="button" @click="connect">
-          <ReIcon name="el-icon-Refresh" />
-          <span>重连</span>
-        </button>
-        <button v-if="!hideClose" class="sc-vnc__btn" type="button" @click="emit('close')">
-          <ReIcon name="el-icon-SwitchButton" />
-          <span>断开</span>
-        </button>
+        {{ stateLabel }}
+      </span></template>
+      <template #actions>
+        <ReButton v-if="state === 'error'" layout="square" icon="Refresh" size="small" type="primary" tip="重新连接 VNC" title="重新连接 VNC" @click="connect" />
+        <ReButton v-if="!hideClose" layout="square" icon="SwitchButton" size="small" type="danger" tip="断开连接" @click="emit('close')" />
+      </template>
+    </ScRemoteSessionBar>
+    <div class="sc-vnc__stage">
+      <div ref="screenRef" class="sc-vnc__screen" />
+      <div v-if="!connection || state !== 'connected'" class="sc-vnc__placeholder" :class="{ 'is-error': state === 'error' }" role="status">
+        <div class="sc-vnc__empty-icon"><component :is="state === 'error' ? Warning : Monitor" /></div>
+        <strong>{{ !connection ? '选择一台主机开始控制' : state === 'error' ? '远程桌面暂不可用' : '正在建立远程连接' }}</strong>
+        <p>{{ !connection ? '从主机资产发起 VNC 连接，在这里操作远程桌面。' : statusText || '等待 VNC 服务响应…' }}</p>
+        <ReButton v-if="connection && state === 'error'" icon="Refresh" type="primary" @click="connect">重新连接</ReButton>
+        <span v-else-if="connection" class="sc-vnc__connecting">连接建立后自动显示远程画面</span>
       </div>
-    </div>
-    <div ref="screenRef" class="sc-vnc__screen" :class="{ 'is-ready': !!connection }">
-      <span v-if="!connection" class="sc-vnc__placeholder">请选择目标主机后发起 VNC 连接</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Monitor, Warning } from '@element-plus/icons-vue';
+import ReButton from '@repo/ui/re-button';
+import ScRemoteSessionBar from './ScRemoteSessionBar.vue';
 import RFB from '@novnc/novnc';
 import { getVncCredential } from '../api';
 import { getAccessToken } from "@repo/utils";
@@ -46,6 +50,7 @@ const emit = defineEmits<{
 const screenRef = ref<HTMLDivElement>();
 const state = ref<'idle' | 'connecting' | 'connected' | 'error'>('idle');
 const statusText = ref('');
+const stateLabel = computed(() => ({ idle: '未连接', connecting: '连接中', connected: '已连接', error: '连接异常' })[state.value]);
 
 let rfb: any = null;
 let credential = { username: '', password: '' };
@@ -272,101 +277,48 @@ defineExpose({ disconnect: teardown, sendSpecialKey, getMetrics });
   height: 100%;
   min-height: 0;
   flex: 1;
-}
-
-.sc-vnc__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-bg-color);
-  flex-shrink: 0;
+  background: var(--bg-container);
 }
 
 .sc-vnc__status {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--el-text-color-regular);
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
   min-width: 0;
+  white-space: nowrap;
 }
 
 .sc-vnc__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-text-color-disabled);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--pulse-offline);
   flex-shrink: 0;
 }
 
 .sc-vnc__status.is-connecting .sc-vnc__dot {
-  background: var(--el-color-warning);
-  animation: sc-vnc-pulse 1s ease-in-out infinite;
+  background: var(--pulse-unknown);
 }
 
 .sc-vnc__status.is-connected .sc-vnc__dot {
-  background: var(--el-color-success);
+  background: var(--pulse-online);
 }
+.sc-vnc__status.is-connected { color: var(--sev-p3-text); }
+.sc-vnc__status.is-error { color: var(--status-error-text); }
 
 .sc-vnc__status.is-error .sc-vnc__dot {
-  background: var(--el-color-danger);
+  background: var(--pulse-alarm);
 }
-
-.sc-vnc__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.sc-vnc__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 11px;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-radius-xs, 4px);
-  cursor: pointer;
-  /* 原生 button：去掉浏览器默认轮廓，改用全站统一的自绘焦点环 */
-  outline: none;
-  /* 原来写 transition: all 0.15s ease：all 会把布局属性也纳入过渡，
-     0.15s 也不是任何标准档。显式列出三个真正会变的属性并取 0.2s 档 */
-  transition:
-    color var(--el-transition-duration-fast, 0.2s) ease,
-    border-color var(--el-transition-duration-fast, 0.2s) ease,
-    background-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-/* 原生 button：自绘焦点环 */
-.sc-vnc__btn:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-
-.sc-vnc__btn:hover {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
-}
+.sc-vnc__stage { position: relative; display: flex; flex: 1; min-height: 0; }
 
 .sc-vnc__screen {
   position: relative;
   flex: 1;
   min-height: 0;
-  /* 刻意保留纯黑 #000：这是 VNC 远控画面画布，帧缓冲自带任意颜色，
-     垫底色若跟随主题变浅会在画面边缘留一圈亮边 */
-  background: #000;
+  background: var(--terminal-bg);
   overflow: hidden;
-}
-
-.sc-vnc__screen.is-ready {
-  /* 原为 var(--el-border-radius-base)（EP 定义为 4px），统一到 koi 最小圆角档 xs */
-  border-radius: 0 0 var(--el-radius-xs, 4px) var(--el-radius-xs, 4px);
 }
 
 .sc-vnc__screen :deep(canvas) {
@@ -377,27 +329,20 @@ defineExpose({ disconnect: teardown, sendSpecialKey, getMetrics });
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  pointer-events: none;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: var(--font-size-body);
 }
-
-@keyframes sc-vnc-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
-/* 尊重系统「减少动态效果」偏好 */
-@media (prefers-reduced-motion: reduce) {
-  .sc-vnc__btn {
-    transition: none;
-  }
-  /* 连接中点的呼吸闪烁可以停：「连接中」这个状态本来就由点的黄色底色表达，
-     呼吸只是附加动效，不是唯一信息 */
-  .sc-vnc__status.is-connecting .sc-vnc__dot {
-    animation: none;
-  }
-}
+.sc-vnc__empty-icon { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--bg-elevated); color: var(--brand-500); }
+.sc-vnc__empty-icon svg { width: 28px; height: 28px; }
+.sc-vnc__placeholder.is-error .sc-vnc__empty-icon { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
+.sc-vnc__placeholder > strong { font-size: var(--font-size-title); color: var(--text-primary); }
+.sc-vnc__placeholder > p { margin: 0; max-width: 480px; line-height: 1.7; overflow-wrap: anywhere; }
+.sc-vnc__connecting { font-size: var(--font-size-caption); color: var(--text-tertiary); }
 </style>

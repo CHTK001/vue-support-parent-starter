@@ -23,6 +23,9 @@ import { ElDialog, ElDrawer, ElInput, ElOption, ElSelect, ElSwitch, ElTooltip } 
 import {
   Delete,
   Download,
+  Expand,
+  Fold,
+  Guide,
   Refresh,
   Search,
   Upload,
@@ -33,6 +36,8 @@ import {
 import { message, msgError, msgSuccess, useSocketService } from "@repo/core";
 import { downloadCsv, downloadTextFile, fileTimestamp, usePersistentFilters } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
 import { ReOption } from "@repo/ui/re-kit";
@@ -98,6 +103,8 @@ const { filters } = usePersistentFilters({
     traySearch: "",
     logAction: "all",
     logOnlyProblem: false,
+    logOpen: false,
+    svcHeight: 178,
     installStart: true,
     sortKey: "default" as SortKey,
   },
@@ -234,8 +241,13 @@ const endpointDown = ref(false);
 /** 验收拒绝明细面板是否展开 */
 const rejectOpen = ref(false);
 
-/** 实时日志面板是否展开 */
-const logOpen = ref(true);
+/** 实时日志面板是否展开（默认折叠，状态持久化） */
+const logOpen = computed({
+  get: () => filters.logOpen,
+  set: value => {
+    filters.logOpen = value;
+  },
+});
 /** 实时日志条目（最新的在末尾） */
 const logs = ref<OsgiLogEntry[]>([]);
 /** 日志条数上限：面板是「正在发生什么」的窗口，不是审计库 */

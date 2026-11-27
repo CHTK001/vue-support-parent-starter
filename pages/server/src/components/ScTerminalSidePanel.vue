@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 终端右侧小列面板：文件管理 / 命令片段 —— 「索引簿」形制
+ * 终端右侧工具面板：文件管理 / 命令片段。
  *
  * <p>终端显示区右侧的一根小列（默认 300px，可拖宽并记忆），内部滚动：文件管理看
  * 「名称 / 大小 / 是否目录」，片段看「名称 / 首行 / 备注 / 体量」。双击或回车把片段
@@ -11,18 +11,15 @@
  * 日志 / 其他）。右缘一根字母索引条，点字即滚到该节，找东西从「滚动」变成「翻页」。
  * 分组判定全部在 {@link ./terminalPanelGroups} 纯函数层，可单独跑单测。</p>
  *
- * <p>视觉定位：<b>属于终端，而不是属于浏览器</b>。整块用终端的暗面与字符语言 ——
- * 等宽字体、1px 发丝分隔、文本页签 + 下划线指示、裸字形按钮（↑ ⟳ × ↵）、
- * 空态写成注释行（{@code # 暂无片段}）、加载态是一条扫描线 + 闪烁光标。
- * 刻意不用圆角卡片、不用投影、不用 Element 的表单控件：那三样会立刻把面板拉回
- * 「网页浮层」。配色优先取 {@code --term-*}（若外层把终端主题发布到页面根，面板自动跟随）。</p>
+ * <p>面板属于主机工作区：页签和图标操作复用 Re* 控件，配色、圆角与留白取 koi
+ * 系统令牌，随应用明暗主题切换。仅命令预览与路径使用等宽字体；终端画面继续
+ * 使用其独立配色，不把 iframe 内的主题复制到工具面板。</p>
  *
  * <p><b>键盘与触屏</b>：列表容器可获得焦点，↑/↓ 移动、Enter 执行、Esc 取消选中；
- * 每行在 hover 与触屏（{@code hover: none}）时都露出一个 {@code ↵} 动作按钮，
- * 所以不依赖"双击"这一个手势。</p>
+ * 行尾常驻图标动作，不依赖双击或鼠标悬停。</p>
  *
  * 交互约定：
- * - 单击 = 选中；双击 / Enter / 行尾 ↵ = 执行（片段）或进入（目录）。
+ * - 单击 = 选中；双击 / Enter / 行尾动作 = 执行（片段）或进入（目录）。
  * - 页面级快捷键由外层负责，本组件只处理列表内键盘。
  *
  * @author CH
@@ -30,8 +27,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
+import ReButton from '@repo/ui/re-button'
+import ReButtonGroup from '@repo/ui/re-button-group'
 import { getSnippets, sftpList } from '../api'
-import { getTerminalTheme, type TerminalTheme } from '../api/terminalTheme'
 import type { SnippetView } from '../views/snippet/snippetView'
 import { filterSnippets, toSnippetViews } from '../views/snippet/snippetView'
 import {
@@ -78,7 +76,13 @@ const emit = defineEmits<{
 /** 页签：文件管理 / 片段 */
 const tab = ref<'files' | 'snippets'>('snippets')
 
-/* ==================== 宽度与配色 ==================== */
+/** 页签使用工作区已有的分段控件；不提供文件通道时只保留片段。 */
+const tabOptions = computed(() => [
+  { value: 'snippets', label: '片段', icon: 'DocumentCopy', count: snippetLoading.value ? undefined : search.value.length },
+  ...(props.fileEnabled ? [{ value: 'files', label: '文件', icon: 'FolderOpened', count: filesLoaded.value ? entries.value.length : undefined }] : []),
+])
+
+/* ==================== 面板宽度 ==================== */
 
 /** 宽度记忆键（平台级只有一处，按浏览器本地存即可） */
 const WIDTH_KEY = 'sc.term.sidepanel.width'
@@ -112,27 +116,39 @@ function persistWidth(): void {
   }
 }
 
-/**
- * 拖左边缘调宽。
- *
- * @param ev 鼠标按下事件
- */
-function startResize(ev: MouseEvent): void {
+/** 当前拖动会话的清理入口。 */
+let stopResize: (() => void) | undefined
+
+/** 拖左边缘调宽，捕获指针以跨过终端 iframe。 */
+function startResize(ev: PointerEvent): void {
   ev.preventDefault()
+  stopResize?.()
+  const grip = ev.currentTarget as HTMLElement
+  grip.setPointerCapture(ev.pointerId)
   const startX = ev.clientX
   const startWidth = width.value
-  const onMove = (e: MouseEvent): void => {
+  const onMove = (e: PointerEvent): void => {
     // 面板贴在右侧：鼠标往左（x 变小）应变更宽
     const next = startWidth + (startX - e.clientX)
     width.value = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, next))
   }
   const onUp = (): void => {
-    window.removeEventListener('mousemove', onMove)
-    window.removeEventListener('mouseup', onUp)
+    stopResize?.()
     persistWidth()
   }
-  window.addEventListener('mousemove', onMove)
-  window.addEventListener('mouseup', onUp)
+  stopResize = () => {
+    grip.removeEventListener('pointermove', onMove)
+    grip.removeEventListener('pointerup', onUp)
+    grip.removeEventListener('pointercancel', onUp)
+    grip.removeEventListener('lostpointercapture', onUp)
+    stopResize = undefined
+    if (grip.hasPointerCapture(ev.pointerId)) grip.releasePointerCapture(ev.pointerId)
+  }
+  // 捕获指针后跨过终端 iframe 仍能持续调宽。
+  grip.addEventListener('pointermove', onMove)
+  grip.addEventListener('pointerup', onUp)
+  grip.addEventListener('pointercancel', onUp)
+  grip.addEventListener('lostpointercapture', onUp)
 }
 
 /**
@@ -148,51 +164,8 @@ function onGripKey(e: KeyboardEvent): void {
   persistWidth()
 }
 
-/* ==================== 配色：跟随终端主题 ==================== */
-
-/**
- * 终端当前配色。
- *
- * <p>为什么自己拉一次：{@code --term-*} 只设在 **iframe 自己的 documentElement** 上，
- * 父页面拿不到；侧栏又是 iframe 的兄弟节点，CSS 继承不成立。于是终端改成浅色时，
- * 侧栏会仍是深色 —— 看起来像两块不同的界面。这里按平台配置自己取一次，
- * 把三个变量绑到面板根上，终端与侧栏就是同一套颜色。</p>
- *
- * <p>只在面板打开时取（一次小请求），失败就退回默认深色，不影响任何功能。</p>
- */
-const termTheme = ref<TerminalTheme | null>(null)
-
-async function loadTermTheme(): Promise<void> {
-  try {
-    termTheme.value = await getTerminalTheme()
-  } catch {
-    termTheme.value = null
-  }
-}
-
-onMounted(() => {
-  void loadTermTheme()
-})
-
-watch(
-  () => props.visible,
-  v => {
-    // 每次展开都重取：另一台机器改过配色后，重新打开就同步
-    if (v) void loadTermTheme()
-  },
-)
-
-/** 面板根的内联样式：宽度 + 终端配色变量（有才写，没有就走 CSS 里的深色兜底） */
-const rootStyle = computed<Record<string, string>>(() => {
-  const style: Record<string, string> = { width: `${width.value}px` }
-  const t = termTheme.value
-  if (t) {
-    style['--term-bg'] = t.background
-    style['--term-fg'] = t.foreground
-    style['--term-accent'] = t.cursor || t.foreground
-  }
-  return style
-})
+/** 拖宽只改变几何尺寸，所有视觉属性由系统 koi 令牌提供。 */
+const rootStyle = computed(() => ({ width: `${width.value}px` }))
 
 /* ==================== 片段管理 ==================== */
 
@@ -290,8 +263,9 @@ interface FileEntry {
 const fileDir = ref('/')
 const entries = ref<FileEntry[]>([])
 const fileLoading = ref(false)
+const fileError = ref('')
 
-/** 文件页签是否已经加载过一次（决定页签上的计数显示 `—` 还是数字） */
+/** 文件页签是否已经加载过一次（未读取时不显示计数）。 */
 const filesLoaded = ref(false)
 
 /** 文件页签的本地过滤：只过滤已加载的当前目录，不发请求（敲一个字就发一次 SFTP 会卡） */
@@ -328,6 +302,7 @@ const fileGroups = computed<PanelGroup<FileEntry>[]>(() =>
  *              目录内容原地替换，避免敲一个 pwd 就让右侧面板闪一下。
  */
 async function loadFiles(quiet = false): Promise<void> {
+  fileError.value = ''
   if (!props.fileEnabled) {
     entries.value = []
     return
@@ -347,7 +322,8 @@ async function loadFiles(quiet = false): Promise<void> {
     }))
     filesLoaded.value = true
   } catch (e) {
-    message.error((e as Error).message)
+    fileError.value = (e as Error)?.message || '暂时无法读取目录，请检查主机连接后重试。'
+    message.error(fileError.value)
   } finally {
     if (!quiet) fileLoading.value = false
   }
@@ -612,8 +588,9 @@ function scrollToGroup(key: string): void {
 
 /* ==================== 卸载清理 ==================== */
 
-/** 拖动过程中遗留的监听由 startResize 的 mouseup 收尾；组件卸载时再兜一次 */
+/** 收起面板时释放拖宽监听。 */
 onBeforeUnmount(() => {
+  stopResize?.()
   persistWidth()
 })
 </script>
@@ -630,37 +607,23 @@ onBeforeUnmount(() => {
       :aria-valuemax="MAX_WIDTH"
       tabindex="0"
       title="拖动调整宽度（← → 也可）"
-      @mousedown.prevent="startResize"
+      @pointerdown="startResize"
       @keydown="onGripKey"
     />
 
-    <!-- 头：文本页签 + 下划线指示（tmux 状态行的读法），页签带条数 -->
-    <div class="stp-head" role="tablist">
-      <button
-        type="button"
-        class="stp-tab"
-        :class="{ 'is-on': tab === 'snippets' }"
-        role="tab"
-        :aria-selected="tab === 'snippets'"
-        @click="onTab('snippets')"
-      >片段<i class="stp-tab__n">{{ snippetLoading ? '·' : search.length }}</i></button>
-      <button
-        v-if="fileEnabled"
-        type="button"
-        class="stp-tab"
-        :class="{ 'is-on': tab === 'files' }"
-        role="tab"
-        :aria-selected="tab === 'files'"
-        @click="onTab('files')"
-      >文件<i class="stp-tab__n">{{ filesLoaded ? entries.length : '—' }}</i></button>
-      <span class="stp-host" :title="hostName || '未连接'"><i>~</i>{{ hostName || '未连接' }}</span>
-      <button type="button" class="stp-x" title="收起面板" aria-label="收起面板" @click="emit('update:visible', false)">×</button>
+    <!-- 紧凑工具区，不再叠加独立标题栏。 -->
+    <div class="stp-head">
+      <ReButtonGroup :model-value="tab" :options="tabOptions" aria-label="终端工具" density="compact" notify-on-reselect @change="onTab($event as 'files' | 'snippets')" />
+      <div class="stp-head__actions">
+        <ReButton layout="square" size="mini" icon="RefreshRight" :loading="tab === 'snippets' ? snippetLoading : fileLoading" :tip="tab === 'snippets' ? '刷新片段' : '刷新目录'" @click="tab === 'snippets' ? loadSnippets() : refresh()" />
+        <ReButton layout="square" size="mini" icon="Close" tip="收起面板" @click="emit('update:visible', false)" />
+      </div>
     </div>
 
     <!-- 文件：面包屑（可点回上级目录）+ 裸字形按钮 -->
     <div v-if="tab === 'files' && fileEnabled" class="stp-path">
-      <button type="button" class="stp-key" :disabled="fileDir === '/'" title="上一级" @click="up">↑</button>
-      <button type="button" class="stp-key" :disabled="fileLoading" title="刷新" @click="refresh">⟳</button>
+      <ReButton layout="square" size="mini" icon="Top" :disabled="fileDir === '/'" tip="上一级" @click="up" />
+      <ReIcon name="FolderOpened" :size="14" class="stp-path__icon" />
       <span class="stp-crumbs" :title="fileDir">
         <button v-if="crumbsTruncated" type="button" class="stp-crumb is-more" title="上一级" @click="up">…</button>
         <template v-for="(c, i) in shownCrumbs" :key="c.path">
@@ -679,7 +642,7 @@ onBeforeUnmount(() => {
 
     <!-- 文件：本地过滤（只过滤已加载的这一层目录，不发 SFTP 请求） -->
     <div v-if="tab === 'files' && fileEnabled && entries.length" class="stp-find">
-      <span class="stp-find__sig" aria-hidden="true">/</span>
+      <ReIcon name="Search" :size="15" class="stp-find__sig" aria-hidden="true" />
       <input
         v-model="fileKeyword"
         class="stp-input"
@@ -688,12 +651,12 @@ onBeforeUnmount(() => {
         placeholder="过滤当前目录"
         aria-label="过滤当前目录的文件"
       />
-      <button v-if="fileKeyword" type="button" class="stp-key" title="清空" @click="fileKeyword = ''">×</button>
+      <ReButton v-if="fileKeyword" layout="square" size="mini" icon="Close" tip="清空文件筛选" @click="fileKeyword = ''" />
     </div>
 
-    <!-- 片段：搜索（只有一条下划线，没有输入框边框） -->
+    <!-- 搜索只占一层留白，与面板工具区对齐。 -->
     <div v-if="tab === 'snippets'" class="stp-find">
-      <span class="stp-find__sig" aria-hidden="true">/</span>
+      <ReIcon name="Search" :size="15" class="stp-find__sig" aria-hidden="true" />
       <input
         v-model="keyword"
         class="stp-input"
@@ -702,7 +665,7 @@ onBeforeUnmount(() => {
         placeholder="搜索片段名 / 正文 / 备注"
         aria-label="搜索片段"
       />
-      <button v-if="keyword" type="button" class="stp-key" title="清空" @click="keyword = ''">×</button>
+      <ReButton v-if="keyword" layout="square" size="mini" icon="Close" tip="清空片段搜索" @click="keyword = ''" />
     </div>
 
     <!-- 片段列表（索引簿：按名称首字分节，右缘字母索引条） -->
@@ -716,21 +679,18 @@ onBeforeUnmount(() => {
       @keydown="onListKey"
     >
       <div v-if="snippetLoading" class="stp-loading">
-        <i class="stp-scan" aria-hidden="true" />
-        <span class="stp-loading__txt">读取片段</span>
+        <span class="stp-loading__txt">正在读取片段…</span>
         <span class="stp-skel" aria-hidden="true"><i /><i /><i /></span>
       </div>
       <template v-else-if="snippetError">
-        <p class="stp-note is-bad">{{ snippetError }}</p>
-        <button type="button" class="stp-retry" @click="loadSnippets">⟳ 重试</button>
+        <div class="stp-empty"><ReIcon name="Warning" :size="28" /><p class="stp-note is-bad">{{ snippetError }}</p><ReButton icon="RefreshRight" :show-text="true" @click="loadSnippets">重新读取</ReButton></div>
       </template>
       <template v-else-if="!search.length">
-        <p class="stp-note">{{ keyword ? '没有匹配的片段' : '暂无片段' }}</p>
-        <button v-if="keyword" type="button" class="stp-retry" @click="keyword = ''">× 清除搜索</button>
+        <div class="stp-empty"><ReIcon name="DocumentCopy" :size="28" /><strong>{{ keyword ? '没有匹配的片段' : '暂无命令片段' }}</strong><p class="stp-note">{{ keyword ? '试试片段名称、命令内容或备注。' : '在片段管理中保存常用命令后，可在这里快速下发。' }}</p><ReButton v-if="keyword" icon="Close" :show-text="true" @click="keyword = ''">清除搜索</ReButton></div>
       </template>
       <template v-else>
         <div class="stp-scroll">
-          <p class="stp-group-cap" aria-hidden="true">按名称首字分节</p>
+          <p class="stp-group-cap"><span>命令片段</span><span>{{ search.length }} 个 · 按名称分组</span></p>
           <template v-for="g in snippetGroups" :key="g.key">
             <div class="stp-group-head" :data-group="g.key">
               <span class="stp-group-head__key">{{ g.key }}</span>
@@ -749,24 +709,26 @@ onBeforeUnmount(() => {
               @click="select($event, snippetKey(v))"
               @dblclick="onExecute(v)"
             >
-              <i class="stp-row__g" aria-hidden="true">›</i>
+              <span class="stp-row__g" aria-hidden="true"><ReIcon :name="v.lines > 1 ? 'DocumentCopy' : 'Position'" :size="15" /></span>
               <div class="stp-row__main">
                 <span class="stp-row__head">
                   <span class="stp-row__name">{{ v.name }}</span>
-                  <span v-if="v.empty" class="stp-tag is-bad">空</span>
+                  <span v-if="v.empty" class="stp-tag is-bad">空正文</span>
                   <span v-else-if="v.remark" class="stp-tag" :title="v.remark">{{ v.remark }}</span>
-                  <span v-if="recentIds.includes(v.id)" class="stp-tag is-recent" title="最近下发过">↺</span>
+                  <span v-if="recentIds.includes(v.id)" class="stp-tag is-recent" title="最近下发过"><ReIcon name="Clock" :size="11" /></span>
                 </span>
                 <span class="stp-row__sub">{{ v.empty ? '（无正文）' : v.firstLine }}</span>
-                <span class="stp-row__meta">{{ countLabel(v.lines) }} · {{ v.chars }} 字符</span>
+                <span class="stp-row__meta"><span>{{ v.lines > 1 ? '脚本' : '命令' }}</span>{{ countLabel(v.lines) }} · {{ v.chars }} 字符</span>
               </div>
-              <button
-                type="button"
+              <ReButton
+                layout="square"
+                size="mini"
+                icon="Position"
                 class="stp-act"
                 :disabled="v.empty"
-                :title="v.empty ? '该片段没有正文' : '下发到终端（Enter）'"
+                :tip="v.empty ? '该片段没有正文' : '下发到终端（Enter）'"
                 @click.stop="onExecute(v)"
-              >↵</button>
+              />
             </div>
           </template>
         </div>
@@ -795,21 +757,22 @@ onBeforeUnmount(() => {
       @keydown="onListKey"
     >
       <div v-if="fileLoading" class="stp-loading">
-        <i class="stp-scan" aria-hidden="true" />
-        <span class="stp-loading__txt">读取目录</span>
+        <span class="stp-loading__txt">正在读取目录…</span>
         <span class="stp-skel" aria-hidden="true"><i /><i /><i /></span>
       </div>
       <template v-else-if="!props.hostId">
-        <p class="stp-note">未选择主机</p>
+        <div class="stp-empty"><ReIcon name="Monitor" :size="28" /><strong>等待主机会话</strong><p class="stp-note">连接主机后可浏览文件。</p></div>
+      </template>
+      <template v-else-if="fileError">
+        <div class="stp-empty"><ReIcon name="Warning" :size="28" /><strong>目录读取失败</strong><p class="stp-note is-bad">{{ fileError }}</p><ReButton icon="RefreshRight" :show-text="true" @click="refresh">重新读取</ReButton></div>
       </template>
       <template v-else-if="!entries.length">
-        <p class="stp-note">目录为空</p>
-        <button type="button" class="stp-retry" @click="refresh">⟳ 重新读取</button>
+        <div class="stp-empty"><ReIcon name="FolderOpened" :size="28" /><strong>当前目录为空</strong><p class="stp-note">{{ fileDir }}</p><ReButton icon="RefreshRight" :show-text="true" @click="refresh">重新读取</ReButton></div>
       </template>
       <template v-else>
         <div class="stp-scroll">
           <p v-if="!sortedEntries.length && fileKeyword" class="stp-note">没有匹配的文件</p>
-          <p v-else class="stp-group-cap" aria-hidden="true">按类型分节</p>
+          <p v-else class="stp-group-cap"><span>当前目录</span><span>{{ sortedEntries.length }} 项 · 按类型分组</span></p>
           <!-- 上一级：一直可点，比顶部的 ↑ 更符合「在列表里往上走」的直觉 -->
           <div
             v-if="fileDir !== '/'"
@@ -823,10 +786,10 @@ onBeforeUnmount(() => {
             @click="select($event, 'f:..')"
             @dblclick="up()"
           >
-            <span class="stp-row__type is-dir" aria-hidden="true">↑</span>
+            <span class="stp-row__type is-dir" aria-hidden="true"><ReIcon name="Top" :size="16" /></span>
             <span class="stp-row__name stp-row__name--file is-dir">上一级</span>
             <span class="stp-row__meta stp-row__meta--right">..</span>
-            <button type="button" class="stp-act" title="回到上一级（Enter）" @click.stop="up()">↵</button>
+            <ReButton layout="square" size="mini" icon="Top" class="stp-act" tip="回到上一级（Enter）" @click.stop="up()" />
           </div>
           <template v-for="g in fileGroups" :key="g.key">
             <div class="stp-group-head stp-group-head--file" :data-group="g.key">
@@ -846,16 +809,18 @@ onBeforeUnmount(() => {
               @click="select($event, fileKey(e))"
               @dblclick="enter(e)"
             >
-              <i class="stp-dot" :class="`is-${g.type ? FILE_TYPE_TONE[g.type] : 'faint'}`" aria-hidden="true" />
+              <span class="stp-file-icon" :class="`is-${g.type ? FILE_TYPE_TONE[g.type] : 'faint'}`" aria-hidden="true"><ReIcon :name="e.directory ? 'FolderOpened' : g.type === 'script' ? 'Position' : 'Document'" :size="16" /></span>
               <span class="stp-row__name stp-row__name--file" :class="{ 'is-dir': e.directory }">{{ e.name }}</span>
-              <span class="stp-row__meta stp-row__meta--right">{{ e.directory ? 'DIR' : formatSize(e.size) }}</span>
-              <button
+              <span class="stp-row__meta stp-row__meta--right">{{ e.directory ? '目录' : formatSize(e.size) }}</span>
+              <ReButton
                 v-if="e.directory"
-                type="button"
+                layout="square"
+                size="mini"
+                icon="ArrowRight"
                 class="stp-act"
-                title="进入目录（Enter）"
+                tip="进入目录（Enter）"
                 @click.stop="enter(e)"
-              >↵</button>
+              />
             </div>
           </template>
         </div>
@@ -872,30 +837,15 @@ onBeforeUnmount(() => {
         </nav>
       </template>
     </div>
+    <div class="stp-foot">
+      <span class="stp-host" :title="hostName || '未连接主机'"><ReIcon name="Monitor" :size="13" /><span>{{ hostName || '未连接主机' }}</span></span>
+      <span class="stp-foot__hint">{{ tab === 'snippets' ? '双击 / Enter 下发' : '双击 / Enter 进入' }}</span>
+    </div>
   </aside>
 </template>
 
 <style scoped lang="scss">
-/*
- * 配色全部走 --term-*：外层若把终端主题发布到页面根，面板自动跟随；
- * 现在没有发布，就回落到终端默认深色，保证与终端的暗面一致。
- * 类型色点（脚本绿 / 配置蓝灰 / 归档琥珀…）是终端暗面里的数据语义色，
- * 不跟随主题强调色，与 xterm 的 ANSI 色同理。
- */
 .stp {
-  --stp-bg: var(--term-bg, #0b0e14);
-  --stp-fg: var(--term-fg, #d7dbe0);
-  --stp-dim: color-mix(in srgb, var(--stp-fg) 62%, transparent);
-  --stp-faint: color-mix(in srgb, var(--stp-fg) 38%, transparent);
-  --stp-line: color-mix(in srgb, var(--stp-fg) 14%, transparent);
-  --stp-accent: var(--term-accent, #6aa1ff);
-  --stp-bad: #ff7a7a;
-  /* 文件类型色点（ANSI 语义色） */
-  --stp-dot-script: #3ecf8e;
-  --stp-dot-config: #8fa3bf;
-  --stp-dot-archive: #e5a50a;
-  --stp-dot-log: #6b7280;
-
   position: absolute;
   right: 0;
   top: 0;
@@ -903,489 +853,342 @@ onBeforeUnmount(() => {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  background: var(--stp-bg);
-  color: var(--stp-fg);
-  border-left: 1px solid var(--stp-line);
-  /* 内侧一圈极暗的渐变：像终端画面自己压暗了一列，而不是浮在页面上的一张卡片 */
-  box-shadow: inset 12px 0 16px -14px rgba(0, 0, 0, .65);
-  font-family: var(--el-font-family-mono, ui-monospace, Consolas, "Courier New", monospace);
-  font-size: 12px;
-  line-height: 1.45;
-  animation: stp-in .16s ease-out both;
+  min-width: 0;
+  max-width: calc(100% - var(--space-6));
+  box-sizing: border-box;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  border-left: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--el-font-family);
+  font-size: var(--font-size-small);
+  line-height: 1.6;
 }
 
-/* 左边缘把手：只在 6px 内响应，视觉上仍是一条发丝线 */
 .stp-grip {
   position: absolute;
   left: -3px;
   top: 0;
   bottom: 0;
-  width: 6px;
+  width: var(--space-2);
   z-index: 2;
   cursor: col-resize;
+  touch-action: none;
   background: transparent;
 }
 .stp-grip:hover,
 .stp-grip:focus-visible {
   outline: none;
-  background: color-mix(in srgb, var(--stp-accent) 45%, transparent);
+  background: var(--brand-100);
 }
+.stp-grip::after { content: ''; position: absolute; top: 50%; left: 3px; width: 2px; height: var(--space-7); border-radius: var(--el-radius-full); background: var(--border-default); }
+.stp-grip:hover::after, .stp-grip:focus-visible::after { background: var(--brand-500); }
 
-/* ---------- 头：文本页签 ---------- */
 .stp-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-1);
   flex: none;
-  height: 34px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--stp-line);
+  min-height: 52px;
+  padding-inline: var(--space-2);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-elevated);
 }
-.stp-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  height: 34px;
-  padding: 0 1px;
-  border: 0;
-  background: none;
-  color: var(--stp-dim);
-  font: inherit;
-  letter-spacing: .02em;
-  cursor: pointer;
-  transition: color .14s ease;
-}
-.stp-tab:hover:not(.is-on) { color: var(--stp-fg); }
-.stp-tab:focus-visible { outline: 1px solid var(--stp-accent); outline-offset: 2px; }
-.stp-tab.is-on { color: var(--stp-fg); }
-.stp-tab.is-on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--stp-accent);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--stp-accent) 70%, transparent);
-}
-/* 页签计数：比文字再小一号、更淡，读作"角标"而不是第二个词 */
-.stp-tab__n {
-  font-style: normal;
-  font-size: 10px;
-  color: var(--stp-faint);
-  font-variant-numeric: tabular-nums;
-}
+.stp-head__actions { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.stp :deep(.rs-btn) { margin: 0; }
+.stp-head :deep(.re-button-group) { background: var(--bg-fill); }
 .stp-host {
   display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  margin-left: auto;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--stp-faint);
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-secondary);
 }
-.stp-host i { font-style: normal; color: var(--stp-accent); opacity: .8; }
-.stp-x {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--stp-faint);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-  transition: color .14s ease, background .14s ease;
-}
-.stp-x:hover { color: var(--stp-fg); background: color-mix(in srgb, var(--stp-fg) 12%, transparent); }
+.stp-host > :first-child { flex: none; color: var(--brand-600); }
+.stp-host > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- 路径条 ---------- */
 .stp-path {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: none;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--stp-line);
+  min-height: var(--control-height-lg);
+  padding-inline: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
 }
-.stp-key {
-  flex: none;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--stp-dim);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-  transition: color .14s ease, background .14s ease;
-}
-.stp-key:hover:not(:disabled) { color: var(--stp-fg); background: color-mix(in srgb, var(--stp-fg) 10%, transparent); }
-.stp-key:disabled { opacity: .3; cursor: not-allowed; }
-.stp-key:focus-visible { outline: 1px solid var(--stp-accent); outline-offset: 1px; }
+.stp-path__icon { flex: none; color: var(--brand-600); }
 
-/* 面包屑：可点回任意上级；末段不可点 */
 .stp-crumbs {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--space-1);
   overflow: hidden;
   white-space: nowrap;
-  font-size: 11px;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-caption);
 }
 .stp-crumb {
-  padding: 1px 3px;
+  padding: var(--space-1);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: none;
-  color: var(--stp-dim);
+  color: var(--text-secondary);
   font: inherit;
   cursor: pointer;
   max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.stp-crumb:hover:not(:disabled) { color: var(--stp-fg); background: color-mix(in srgb, var(--stp-fg) 10%, transparent); }
-.stp-crumb.is-now { color: var(--stp-fg); cursor: default; }
-.stp-crumb.is-more { color: var(--stp-faint); }
-.stp-crumb__sep { color: var(--stp-faint); }
+.stp-crumb:hover:not(:disabled) { color: var(--brand-600); background: var(--brand-50); }
+.stp-crumb.is-now { color: var(--text-primary); cursor: default; }
+.stp-crumb.is-more, .stp-crumb__sep { color: var(--text-tertiary); }
 
-/* ---------- 搜索：一条下划线 ---------- */
 .stp-find {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex: none;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--stp-line);
+  min-height: var(--control-height-md);
+  margin: var(--space-3) var(--space-3) 0;
+  padding-inline: var(--space-2);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
 }
-.stp-find__sig { color: var(--stp-accent); opacity: .7; }
+.stp-find:focus-within { border-color: var(--brand-300); box-shadow: var(--focus-ring); background: var(--bg-container); }
+.stp-find__sig { color: var(--text-tertiary); flex: none; }
 .stp-input {
   flex: 1;
   min-width: 0;
-  padding: 2px 0;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid transparent;
   background: transparent;
-  color: var(--stp-fg);
+  color: var(--text-primary);
   font: inherit;
   outline: none;
-  transition: border-color .14s ease;
 }
-.stp-input::placeholder { color: var(--stp-faint); }
-.stp-input:focus { border-bottom-color: var(--stp-accent); }
+.stp-input::placeholder { color: var(--text-tertiary); }
 
-/* ---------- 内容区：滚动列 + 右缘索引条 ---------- */
 .stp-body {
   flex: 1;
   min-height: 0;
   display: flex;
+  overflow: hidden;
   outline: none;
 }
-.stp-body:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stp-accent) 45%, transparent); }
+.stp-body:focus-visible { box-shadow: var(--focus-ring); }
 .stp-scroll {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  padding-bottom: 8px;
+  scrollbar-color: var(--scroll-thumb) transparent;
+  padding: 0 var(--space-2) var(--space-3);
 }
-.stp-scroll:hover { scrollbar-color: color-mix(in srgb, var(--stp-fg) 28%, transparent) transparent; }
-.stp-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-.stp-scroll::-webkit-scrollbar-track { background: transparent; }
-.stp-scroll::-webkit-scrollbar-thumb { background-color: transparent; border-radius: 3px; }
-.stp-scroll:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--stp-fg) 28%, transparent); }
-.stp-scroll::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--stp-fg) 46%, transparent); }
 
-/* 右缘索引条：通讯录翻页的字 */
 .stp-index {
   flex: none;
-  width: 17px;
+  width: var(--space-6);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 0;
-  border-left: 1px solid var(--stp-line);
-  background: color-mix(in srgb, var(--stp-fg) 2.5%, transparent);
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  overflow-y: auto;
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
 }
 .stp-index__key {
   flex: none;
-  width: 14px;
-  height: 15px;
+  width: var(--space-5);
+  height: var(--space-5);
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: none;
-  color: var(--stp-faint);
+  color: var(--text-tertiary);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   line-height: 1;
   cursor: pointer;
-  transition: color .12s ease, background .12s ease;
+  transition: color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
 }
-.stp-index__key:hover { color: var(--stp-fg); background: color-mix(in srgb, var(--stp-fg) 9%, transparent); }
-.stp-index__key.is-on { color: var(--stp-accent); background: color-mix(in srgb, var(--stp-accent) 14%, transparent); }
-.stp-index__key:focus-visible { outline: 1px solid var(--stp-accent); outline-offset: 1px; }
+.stp-index__key:hover { color: var(--text-primary); background: var(--bg-hover); }
+.stp-index__key.is-on { color: var(--brand-600); background: var(--brand-100); }
+.stp-index__key:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-/* 分节说明（一行小字，像书页的眉题） */
 .stp-group-cap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
-  padding: 6px 10px 2px;
-  font-size: 10px;
-  letter-spacing: .06em;
-  color: var(--stp-faint);
+  padding: var(--space-3) var(--space-1) var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
 }
 
-/* ---------- 加载态：扫描线 + 闪烁光标 + 三行骨架 ---------- */
 .stp-loading {
-  position: relative;
-  overflow: hidden;
-  padding: 16px 12px 20px;
+  flex: 1;
+  padding: var(--space-4);
 }
-.stp-loading__txt { color: var(--stp-dim); font-size: 11.5px; letter-spacing: .04em; }
-.stp-loading__txt::after {
-  content: '_';
-  color: var(--stp-accent);
-  animation: stp-caret 1s steps(2, end) infinite;
-}
-.stp-scan {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--stp-accent) 75%, transparent), transparent);
-  animation: stp-scan 1.15s ease-in-out infinite;
-}
-/* 骨架给出"马上会有几行"的结构，比一行文字少一次跳动 */
+.stp-loading__txt { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .stp-skel {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 12px;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 .stp-skel i {
-  height: 6px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--stp-fg) 10%, transparent);
-  animation: stp-pulse 1.4s ease-in-out infinite;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  border: 1px solid var(--border-subtle);
 }
-.stp-skel i:nth-child(1) { width: 72%; }
-.stp-skel i:nth-child(2) { width: 90%; animation-delay: .12s; }
-.stp-skel i:nth-child(3) { width: 54%; animation-delay: .24s; }
+.stp-skel i:last-child { width: 72%; }
 
-/* ---------- 注释行：空态 / 错误 ---------- */
 .stp-note {
   margin: 0;
-  padding: 14px 12px 6px;
-  display: flex;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--stp-dim);
-  word-break: break-word;
+  padding: var(--space-3) var(--space-1);
+  font-size: var(--font-size-small);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
 }
-.stp-note::before { content: '#'; flex: none; color: var(--stp-faint); }
-.stp-note.is-bad { color: var(--stp-bad); }
-.stp-retry {
-  margin: 0 12px 12px;
-  padding: 2px 8px;
-  border: 1px solid var(--stp-line);
-  border-radius: 3px;
-  background: none;
-  color: var(--stp-dim);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition: color .14s ease, border-color .14s ease;
-}
-.stp-retry:hover { color: var(--stp-fg); border-color: color-mix(in srgb, var(--stp-accent) 50%, transparent); }
+.stp-note.is-bad { color: var(--status-error-text); }
+.stp-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-width: 0; padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-tertiary); }
+.stp-empty > :first-child { color: var(--brand-400); }
+.stp-empty strong { color: var(--text-primary); font-size: var(--font-size-body); font-weight: 500; }
+.stp-empty .stp-note { padding: 0; line-height: 1.9; }
 
-/* ---------- 分组头 ---------- */
 .stp-group-head {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 5px 10px 2px;
-  font-size: 11px;
-  color: var(--stp-accent);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
 }
-.stp-group-head__key { letter-spacing: .08em; }
+.stp-group-head::after { content: ''; flex: 1; height: 1px; background: var(--border-subtle); }
+.stp-group-head__key { font-weight: 600; }
 .stp-group-head__count {
-  font-size: 9.5px;
-  color: var(--stp-faint);
+  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
-/* 连续两组之间的留白，比行距再松一口气 */
-.stp-group-head + .stp-group-head { padding-top: 9px; }
 
-/* ---------- 行 ---------- */
-.stp-list { display: flex; flex-direction: column; animation: stp-fade .18s ease-out both; }
 .stp-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  padding: 5px 8px 5px 6px;
-  border-left: 2px solid transparent;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background .12s ease, border-color .12s ease;
+  transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.stp-row:hover { background: color-mix(in srgb, var(--stp-fg) 7%, transparent); }
-/* 行是编程聚焦的（单击后收焦点），焦点环交给 .is-sel 的强调边表达，别叠两层 */
+.stp-row:hover { background: var(--bg-hover); }
 .stp-row:focus { outline: none; }
-/* 选中态与 hover 区分开：选中用左侧强调边 + 稍深的底，键盘操作才看得见"在哪一行" */
 .stp-row.is-sel {
-  background: color-mix(in srgb, var(--stp-fg) 10%, transparent);
-  border-left-color: var(--stp-accent);
+  background: var(--brand-50);
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-sm);
 }
 .stp-row__g {
+  display: grid;
+  place-items: center;
   flex: none;
-  width: 8px;
-  color: var(--stp-accent);
-  font-style: normal;
-  opacity: 0;
-  transition: opacity .12s ease;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
-.stp-row:hover .stp-row__g,
-.stp-row.is-sel .stp-row__g { opacity: .95; }
+.stp-row.is-sel .stp-row__g { background: var(--bg-container); border-color: var(--brand-100); color: var(--brand-600); }
 .stp-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.stp-row__head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.stp-row__head { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .stp-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--stp-fg);
+  color: var(--text-primary);
+  font-size: var(--font-size-small);
+  font-weight: 500;
 }
 .stp-row__sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  color: var(--stp-dim);
+  margin-top: var(--space-1);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
 }
 .stp-row__meta {
-  margin-top: 1px;
-  font-size: 10.5px;
-  color: var(--stp-faint);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+.stp-row__meta > span { padding-inline: var(--space-1); border-radius: var(--radius-sm); background: var(--bg-fill); color: var(--text-secondary); }
 
-/* 备注 / 空正文：一个极小的描边标签，不抢名字的注意力 */
 .stp-tag {
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  max-width: 92px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 4px;
-  border: 1px solid var(--stp-line);
-  border-radius: 3px;
-  font-size: 10px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
   line-height: 1.5;
-  color: var(--stp-faint);
+  color: var(--text-tertiary);
 }
-.stp-tag.is-bad { color: var(--stp-bad); border-color: color-mix(in srgb, var(--stp-bad) 45%, transparent); }
-/* 最近下发过：只做标记，不改变排序 —— 排序会让人找不到"刚才那条在哪" */
-.stp-tag.is-recent { color: var(--stp-accent); border-color: color-mix(in srgb, var(--stp-accent) 45%, transparent); }
+.stp-tag.is-bad { color: var(--status-error-text); border-color: var(--status-error-border); background: var(--status-error-bg); }
+.stp-tag.is-recent { color: var(--brand-600); border-color: var(--brand-100); }
 
-/* 上一级行：比普通目录行更淡，避免被当成一个真实目录 */
-.stp-row--up .stp-row__name { color: var(--stp-dim); }
-.stp-row--up .stp-row__type { color: var(--stp-dim); }
+.stp-row--up .stp-row__name, .stp-row--up .stp-row__type { color: var(--text-secondary); }
 
-/* 行尾动作：hover / 选中 / 触屏时露出，作为"双击"的可发现替代 */
 .stp-act {
   flex: none;
-  width: 20px;
-  height: 20px;
+  align-self: center;
+}
+
+.stp-row--file { align-items: center; min-height: var(--control-height-lg); padding-block: var(--space-2); }
+.stp-row__type { display: inline-flex; flex: none; width: var(--space-5); color: var(--text-tertiary); }
+.stp-row__type.is-dir { color: var(--brand-600); }
+.stp-row__name--file { flex: 1; min-width: 0; }
+.stp-row__meta--right { margin-top: 0; flex: none; }
+.stp-file-icon {
   display: grid;
   place-items: center;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: none;
-  color: var(--stp-faint);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity .12s ease, color .12s ease, border-color .12s ease;
-}
-.stp-row:hover .stp-act,
-.stp-row.is-sel .stp-act { opacity: 1; }
-.stp-act:hover:not(:disabled) { color: var(--stp-accent); border-color: color-mix(in srgb, var(--stp-accent) 45%, transparent); }
-.stp-act:disabled { opacity: .25; cursor: not-allowed; }
-
-/* 文件行：类型色点 + 名字 + 右侧大小，单行不折 */
-.stp-row--file { align-items: center; padding-top: 4px; padding-bottom: 4px; }
-.stp-row__type { flex: none; width: 10px; text-align: center; color: var(--stp-faint); }
-.stp-row__type.is-dir { color: var(--stp-accent); }
-.stp-row__name--file { flex: 1; min-width: 0; }
-.stp-row__name.is-dir { color: var(--stp-accent); }
-.stp-row__meta--right { margin-top: 0; flex: none; }
-/* 类型色点：目录用强调色，脚本/配置/归档/日志各有 ANSI 语义色 */
-.stp-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  font-style: normal;
-  background: var(--stp-faint);
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
 }
-.stp-dot.is-accent { background: var(--stp-accent); }
-.stp-dot.is-green { background: var(--stp-dot-script); }
-.stp-dot.is-slate { background: var(--stp-dot-config); }
-.stp-dot.is-amber { background: var(--stp-dot-archive); }
-.stp-dot.is-gray { background: var(--stp-dot-log); }
-.stp-dot.is-faint { background: var(--stp-faint); }
+.stp-file-icon.is-accent { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-100); }
+.stp-file-icon.is-green { color: var(--sev-p3-text); background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }
+.stp-file-icon.is-slate { color: var(--text-secondary); }
+.stp-file-icon.is-amber { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
 
-/* 触屏没有 hover：动作按钮常显，否则只能靠双击 */
-@media (hover: none) {
-  .stp-act { opacity: 1; }
-  .stp-row__g { opacity: .8; }
-}
-
-/* ---------- 动效 ---------- */
-@keyframes stp-in {
-  from { opacity: 0; transform: translateX(10px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes stp-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes stp-caret {
-  50% { opacity: 0; }
-}
-@keyframes stp-scan {
-  0% { transform: translateY(0); opacity: .2; }
-  55% { opacity: .9; }
-  100% { transform: translateY(46px); opacity: .2; }
-}
-@keyframes stp-pulse {
-  0%, 100% { opacity: .5; }
-  50% { opacity: 1; }
-}
+.stp-foot { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: var(--control-height-md); padding-inline: var(--space-3); border-top: 1px solid var(--border-default); background: var(--bg-elevated); font-size: var(--font-size-caption); }
+.stp-foot__hint { margin-left: auto; flex: none; color: var(--text-tertiary); }
 
 @media (prefers-reduced-motion: reduce) {
-  .stp, .stp-list, .stp-loading__txt::after, .stp-scan, .stp-skel i {
-    animation: none;
-  }
-  .stp-loading__txt::after { opacity: 1; }
+  .stp-row, .stp-index__key { transition: none; }
 }
 </style>

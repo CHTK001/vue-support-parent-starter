@@ -1,8 +1,8 @@
 <template>
   <SettingsCard>
     <SettingsRow
-      :title="t('settings.display.askPanelWidth.title')"
-      :desc="t('settings.display.askPanelWidth.desc')"
+      :label="t('settings.display.askPanelWidth.title')"
+      :description="t('settings.display.askPanelWidth.desc')"
     >
       <SegmentedToggle
         :model-value="askWidth"

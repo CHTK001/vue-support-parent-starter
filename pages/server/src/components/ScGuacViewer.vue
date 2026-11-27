@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { SpecialKeyStep } from './specialKeys';
 import { getAccessToken } from "@repo/utils";
+import ScRemoteSessionBar from './ScRemoteSessionBar.vue';
 
 /**
  * guacd 远控渲染组件 —— iframe 嵌入本地 /remote.html 页面
@@ -110,6 +111,7 @@ if (!props.inline) {
         v-if="connection"
         :src="iframeSrc"
         class="guac-iframe"
+        :title="`${connection.hostName} ${connection.protocol.toUpperCase()} 远程控制`"
         frameborder="0"
         allow="clipboard-read; clipboard-write; keyboard"
         @load="onIframeLoad"
@@ -119,16 +121,13 @@ if (!props.inline) {
 
   <!-- inline 模式：直接渲染在父容器内 -->
   <div v-else class="guac-wrap guac-wrap--inline">
-    <div v-if="connection" class="guac-status">
-      <span class="guac-status-tag is-ok">
-        {{ connection.hostName }} · {{ connection.protocol.toUpperCase() }}
-      </span>
-    </div>
+    <ScRemoteSessionBar v-if="connection" :host-name="connection.hostName" :protocol="connection.protocol" channel="中转" hint="点击远程画面后使用键盘鼠标" />
     <iframe
       ref="iframeRef"
       v-if="connection"
       :src="iframeSrc"
       class="guac-iframe"
+      :title="`${connection.hostName} ${connection.protocol.toUpperCase()} 远程控制`"
       frameborder="0"
       allow="clipboard-read; clipboard-write; keyboard"
       @load="onIframeLoad"
@@ -141,35 +140,15 @@ if (!props.inline) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 400px;
+  min-height: 0;
+  background: var(--bg-container);
 }
-.guac-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 4px 0;
-}
-.guac-status-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  /* 原为 999px；胶囊形只需远超半高，改用 EP 的 full 档（9999px），视觉等价 */
-  border-radius: var(--el-radius-full, 9999px);
-  font-size: 12px;
-  font-weight: 600;
-}
-/* 原来是写死的浅绿底 + 深绿字（#e6f4ea / #137333），暗色模式下会变成刺眼亮块；
-   换成 EP 成功色浅底 + 深色档文字，亮暗色自动适配 */
-.guac-status-tag.is-ok { background: var(--el-color-success-light-9); color: var(--el-color-success-dark-2); }
 .guac-iframe {
   flex: 1;
   width: 100%;
   border: none;
-  border-radius: var(--el-radius-md, 8px);
-  /* 刻意保留 #111：iframe 内是 Guacamole 远控画面，固定深底才能保证画面内
-     深色终端 / 浅色 GUI 的对比度，不能跟随主题切成浅底 */
-  background: #111;
-  min-height: 300px;
+  background: var(--terminal-bg);
+  min-height: 0;
+  display: block;
 }
 </style>

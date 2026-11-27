@@ -345,6 +345,7 @@ import RunModePopover from './chat-input/RunModePopover.vue';
 import DecisionModelPopover from './chat-input/DecisionModelPopover.vue';
 import type { PromptForm } from '@/services/modules/character.api';
 import { resolvePromptFormIcon } from '@/utils/promptFormIcons';
+import { isChatCapableModel } from '@repo/utils/modules/modelCapability';
 
 /** 内置兜底形态标识：build 恒存，形态列表取不到时也要有东西可选 */
 const FORM_KEY_BUILD = 'build';
@@ -1694,33 +1695,6 @@ const removeKnowledgeBase = (kbId: string) => {
 };
 
 /**
- * 判断模型是否可用于会话对话（2026-11-13 用户报障：会话模型选择器把 ONNX 的
- * OCR / 版面 / 人脸 / 向量与出图模型也列了出来）。
- *
- * <p>后端 /api/providers 对所有模型硬编码 modelType='text'
- * （ApiProviderController.toProviderModelResponse / routerGroupVirtualModel），
- * 按 modelType 过滤形同虚设。正确口径按能力声明：capabilities[].task === 'chat'
- * —— agnes 对话行是 chat，ONNX 行是 ocr / layout / embedding / face_recognition，
- * 出图行是 image_generation，全部挡掉。</p>
- *
- * <p>能力未声明的旧数据（capabilities 空 / null）保守放行：OPENCODE 等行没有
- * capabilities 列值，但它们就是对话模型，不能把能聊天的挡掉。</p>
- */
-function isChatCapableModel(model: any): boolean {
-  const caps = model?.capabilities;
-  if (Array.isArray(caps) && caps.length > 0) {
-    return caps.some((c: any) => {
-      if (c && typeof c === 'object' && 'task' in c) {
-        return c.task === 'chat';
-      }
-      // 兼容字符串形态的能力声明
-      return c === 'chat';
-    });
-  }
-  return true;
-}
-
-/**
  * 加载模型列表（带退避重试）。
  *
  * <p>为什么必须重试：`GET /api/providers` 在服务端瞬时故障（重启 / DB 抖动 / 迁移窗口）
@@ -1740,7 +1714,7 @@ const loadModels = async () => {
       response.items.forEach(provider => {
         // 只保留可用于会话对话的模型（2026-11-13 口径见 isChatCapableModel）：
         // 后端把 modelType 全硬编码成 'text'，必须按 capabilities[].task === 'chat' 过滤
-        const textModels = provider.models?.filter(isChatCapableModel) ?? [];
+        const textModels = (provider.models?.filter(isChatCapableModel) ?? []).map(model => ({ ...model }));
         // 兜底：后端多数只给 modelName，个别供应商给 model，这里统一兜底。
         // 注意**不能**退回 model.id：id 是复合键 `providerId:modelId`（如
         // `1791352877398:laguna-s-2.1`），当名字显示出来就是「前缀不该显示」的
@@ -1750,10 +1724,11 @@ const loadModels = async () => {
           model.modelName = model.modelName || model.model || model.id;
         });
         models.value.push(...textModels);
-        delete provider.models;
         // 只有当该供应商有符合条件的模型时才加入列表
         if (textModels.length > 0) {
-          providers.value.push(provider);
+          // fetchModels 共享在途请求与缓存；组件只构建自己的视图，不能删掉其他消费方的模型目录。
+          const { models: _catalogModels, ...providerInfo } = provider;
+          providers.value.push(providerInfo);
         }
       });
       modelsLoaded.value = true;

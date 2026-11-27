@@ -16,6 +16,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { marked } from 'marked'
+import { sanitizeHtml } from '@repo/utils/modules/sanitizeHtml'
 import type { KBFile } from '@/stores/knowledgeBase'
 import { apiService } from '@/services/ApiService'
 import ReDialog from '@repo/ui/re-dialog'
@@ -59,8 +60,8 @@ const isJson = computed(() => ['json', 'jsonl'].includes(ext.value))
 const renderedHtml = computed(() => {
   const raw = content.value
   if (isMarkdown.value) {
-    // marked 默认不转义原始 HTML，这里统一关掉，避免知识点内容注入脚本
-    return marked.parse(raw, { async: false, gfm: true, breaks: true }) as string
+    // 文档内容属于不可信输入；保留 Markdown 排版并过滤 HTML 事件及危险链接。
+    return sanitizeHtml(marked.parse(raw, { async: false, gfm: true, breaks: true }) as string)
   }
   if (isJson.value) {
     let text = raw
@@ -140,7 +141,7 @@ watch(() => [props.path, props.file?.relativePath], () => { if (visible.value) l
             <span class="flex-1 min-w-0 truncate" :title="relPath">{{ relPath }}</span>
             <span class="shrink-0">{{ content.length }} 字符</span>
           </div>
-          <!-- eslint-disable-next-line vue/no-v-html —— Markdown 由 marked 渲染，原文 HTML 已关闭 -->
+          <!-- eslint-disable-next-line vue/no-v-html —— marked 输出经共享 DOMPurify 工具过滤 -->
           <div class="kb-md text-sm leading-relaxed text-[var(--rm-text)]" v-html="renderedHtml" />
           <p v-if="!loading && !content" class="kb-read__empty">这个文件没有可显示的正文。</p>
         </div>

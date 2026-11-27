@@ -65,9 +65,10 @@ async function loadBrowserSettings(): Promise<void> {
       linkOpenMode.value = mode
       setLinkOpenMode(mode)
     }
-    if (typeof response.autoShowSidebar === 'boolean') {
-      autoShowSidebar.value = response.autoShowSidebar
-      setAutoShowSidebar(response.autoShowSidebar)
+    const autoExpand = response.autoShowSidebar
+    if (typeof autoExpand === 'boolean' || autoExpand === 'true' || autoExpand === 'false') {
+      autoShowSidebar.value = autoExpand === true || autoExpand === 'true'
+      setAutoShowSidebar(autoShowSidebar.value)
     }
   } catch {
     // 后端不可用时使用默认值

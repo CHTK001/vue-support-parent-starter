@@ -1149,6 +1149,7 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     userMessageId?: string | null,
     lastContentId?: string | null,
     model?: string | null,
+    characterId?: string | null,
   ): Promise<void> {
     const userMessage = userMessageId ? { id: userMessageId } : undefined;
     await processStreamLoop(
@@ -1163,6 +1164,8 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
       // 而默认模型未配置真实凭据时会退化到 MemoryChatClient（“内存模式”模拟回答），
       // 表现为「点重新回答，模型变成 gpt-4o 且返回模拟答案」。
       model,
+      undefined,
+      characterId,
     );
   }
 

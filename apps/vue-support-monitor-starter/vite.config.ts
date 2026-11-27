@@ -8,6 +8,7 @@ import type { PluginOption } from "vite";
 import { fileViewerRenderers } from "@file-viewer/vite-plugin";
 
 import { createVite } from "../../turbo/vite/createVite.ts";
+import { createCollectProxy } from "../../turbo/vite/collectProxy.ts";
 import { servePagePublic } from "../../turbo/vite/servePagePublic.ts";
 
 /**
@@ -517,21 +518,19 @@ export default createVite({
   ],
   // @pages/server、@pages/monitor 未收录在 createVite 共享 REPO_ALIAS，这里按 monorepo 惯例
   // （见 createVite: alias 值相对 WORKSPACE_ROOT 解析）应用本地补全。
-  // 作业 / 采集 / 消息 / 签到 / 任务 / 成就六个页面包已从 monitor 撤出（后端无对应 starter，
-  // 菜单点开即 404），因此也不再声明 alias 与 workspace 依赖；恢复时需连同
-  // src/router/index.ts 的 import 一起加回。
+  // 采集/作业使用独立采集代理，其余业务仍由监控后端承载。
   // 注意：业务代码以 "@pages/server/src/api" 形式引用，alias 目标应指向页面根（pages/server），
   // 使 "/src/..." 后缀落在真实的 pages/server/src/... 上；不可指向 pages/server/src（否则叠加成 src/src）。
   alias: {
     "@pages/server": "pages/server",
     "@pages/system": "pages/system",
     "@pages/monitor": "pages/monitor",
+    "@pages/collect": "pages/collect",
+    "@pages/job": "pages/job",
     // OSGi 插件中心（@pages/osgi）：页面包自带视图/API/路由（分组「插件中心」+
     // 叶子 /collect/osgi），宿主只挂路由；与 collect-scheduler 同款接法。
     "@pages/osgi": "pages/osgi",
-    // 数据中台（@pages/datalake）：页面包自带视图/API/路由（分组「数据中台」+
-    // 叶子 /datalake/console），宿主只挂路由；后端 = monitor 进程内
-    // spring-support-datalake-starter（/v2/datalake/**，datalake.enabled 时装配）。
+    // 数据湖投递配置由采集管理嵌入，走采集模块的独立后端前缀。
     "@pages/datalake": "pages/datalake",
     "@pages/project": "pages/project",
     "@pages/room": "pages/room",
@@ -655,6 +654,7 @@ export default createVite({
       ],
     },
     proxy: {
+      ...createCollectProxy(),
       // 后端 v2 基础接口：默认设置 /v2/setting/default、用户菜单 /v2/user/menu、
       // 布局 /v2/user/layout 等。缺失会导致启动期“远程登录页配置拉取失败 404”。
       "/v2": {

@@ -17,15 +17,19 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTag from "@repo/ui/re-tag";
-import { listCollectSettings, resetCollectSettings, saveCollectSettings } from "../api/collectApi";
+import { fetchRuntime, listCollectSettings, resetCollectSettings, saveCollectSettings } from "../api/collectApi";
 import { confirmAction, errText } from "../composables/useCollectView";
-import type { CollectSettingItem } from "../types/collect";
+import type { CollectRuntime, CollectSettingItem } from "../types/collect";
 import type { ReOption } from "@repo/ui/re-select";
 
 const items = ref<CollectSettingItem[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const resetting = ref(false);
+const loadError = ref("");
+const runtime = ref<CollectRuntime | null>(null);
+const runtimeError = ref("");
+const busy = computed(() => loading.value || saving.value || resetting.value);
 
 /** 各类控件各自的草稿，避免一个 Record<string, 联合类型> 在模板里失去类型 */
 const boolDraft = reactive<Record<string, boolean>>({});
@@ -135,17 +139,36 @@ function optionsOf(item: CollectSettingItem): ReOption[] {
 }
 
 async function reload(): Promise<void> {
+  if (busy.value) return;
   loading.value = true;
+  loadError.value = "";
   try {
-    applyList(await listCollectSettings());
-  } catch (error) {
-    msgError(errText(error));
+    const [settings] = await Promise.allSettled([listCollectSettings(), reloadRuntime()]);
+    if (settings.status === "fulfilled") {
+      // 刷新只更新生效值，保留用户尚未提交的编辑。
+      const unchanged = items.value.filter(item => !isDirty(item)).map(item => item.key);
+      const newKeys = settings.value.filter(item => !items.value.some(old => old.key === item.key)).map(item => item.key);
+      applyList(settings.value, [...unchanged, ...newKeys]);
+    } else {
+      loadError.value = errText(settings.reason);
+    }
   } finally {
     loading.value = false;
   }
 }
 
+async function reloadRuntime(): Promise<void> {
+  runtimeError.value = "";
+  try {
+    runtime.value = await fetchRuntime();
+  } catch (error) {
+    runtime.value = null;
+    runtimeError.value = errText(error);
+  }
+}
+
 async function save(): Promise<void> {
+  if (busy.value) return;
   const payload: Record<string, string> = {};
   for (const item of items.value) {
     if (item.type === "number" && !encode(item)) {
@@ -167,6 +190,7 @@ async function save(): Promise<void> {
   saving.value = true;
   try {
     applyList(await saveCollectSettings(payload), keys);
+    await reloadRuntime();
     if (restart.length) {
       msgWarning(`已保存 ${keys.length} 项；${restart.join("、")} 需重启采集后端后生效`);
     } else {
@@ -180,12 +204,14 @@ async function save(): Promise<void> {
 }
 
 async function resetOne(item: CollectSettingItem): Promise<void> {
-  if (!(await confirmAction(`将「${item.label}」恢复为 yml 缺省值？`, "恢复默认"))) {
+  if (busy.value) return;
+  if (!(await confirmAction(`将「${item.label}」恢复为部署默认值？`, "恢复默认"))) {
     return;
   }
   resetting.value = true;
   try {
     applyList(await resetCollectSettings([item.key]), [item.key]);
+    await reloadRuntime();
     msgSuccess(`「${item.label}」已恢复默认`);
   } catch (error) {
     msgError(errText(error));
@@ -195,12 +221,14 @@ async function resetOne(item: CollectSettingItem): Promise<void> {
 }
 
 async function resetAll(): Promise<void> {
-  if (!(await confirmAction("把所有被覆盖的运行参数恢复为 yml 缺省值？", "全部恢复默认"))) {
+  if (busy.value) return;
+  if (!(await confirmAction("将所有运行参数恢复为部署默认值？未保存的编辑也会清除。", "全部恢复默认"))) {
     return;
   }
   resetting.value = true;
   try {
     applyList(await resetCollectSettings());
+    await reloadRuntime();
     msgSuccess("全部运行参数已恢复默认");
   } catch (error) {
     msgError(errText(error));
@@ -218,24 +246,36 @@ onMounted(reload);
       <div class="collect-settings__intro">
         <h3>运行参数</h3>
         <p>
-          原来只能改 application.yml 的 <code>plugin.collect.*</code> 都在这里。保存后写入
-          <code>collect_setting</code> 并立即应用到运行期；标「重启生效」的开关需重启采集后端。
+          调整任务容量、并行度与抓取限制。保存后立即生效，标注「重启生效」的项目除外。
         </p>
       </div>
       <div class="collect-settings__actions">
-        <ReButton icon="RefreshRight" :loading="loading" @click="reload">刷新</ReButton>
-        <ReButton :disabled="!overriddenCount || resetting" :loading="resetting" @click="resetAll">
+        <ReButton icon="RefreshRight" :disabled="busy" :loading="loading" @click="reload">刷新</ReButton>
+        <ReButton :disabled="!overriddenCount || busy" :loading="resetting" @click="resetAll">
           全部恢复默认{{ overriddenCount ? `（${overriddenCount}）` : "" }}
         </ReButton>
-        <ReButton type="primary" :disabled="!dirtyKeys.length || saving" :loading="saving" @click="save">
+        <ReButton type="primary" :disabled="!dirtyKeys.length || busy" :loading="saving" @click="save">
           保存{{ dirtyKeys.length ? `（${dirtyKeys.length}）` : "" }}
         </ReButton>
       </div>
     </header>
 
+    <div v-if="loadError" class="collect-settings__error" role="alert">
+      <span>运行参数加载失败：{{ loadError }}</span>
+      <ReButton :disabled="busy" @click="reload">重试</ReButton>
+    </div>
+    <div v-if="runtime" class="collect-settings__capacity" aria-label="当前实例执行容量">
+      <span>当前实例 <code>{{ runtime.executorId }}</code></span>
+      <span>执行中 <strong>{{ runtime.runningTasks }}</strong></span>
+      <span>在途 / 上限 <strong>{{ runtime.admittedTasks ?? "—" }} / {{ runtime.maxConcurrentTasks ?? "—" }}</strong></span>
+      <span>容量拒绝 <strong>{{ runtime.rejectedTasks ?? "—" }}</strong> 次</span>
+      <small>在途含准备和收尾；容量满时新任务直接拒绝。计量范围为当前实例，拒绝次数自本次启动累计。</small>
+    </div>
+    <p v-else-if="runtimeError" class="collect-settings__runtime-error" role="status">执行容量暂不可用：{{ runtimeError }}</p>
+
     <div v-if="loading && !items.length" class="collect-settings__empty">正在加载运行参数…</div>
-    <div v-else-if="!items.length" class="collect-settings__empty">
-      没有可配置项：确认采集后端已启动，且 <code>plugin.collect.enable=true</code>。
+    <div v-else-if="!items.length && !loadError" class="collect-settings__empty">
+      当前服务没有可配置的运行参数。
     </div>
 
     <section v-for="group in groups" :key="group.name" class="collect-settings__group">
@@ -256,10 +296,11 @@ onMounted(reload);
           </div>
 
           <div class="collect-settings__control">
-            <ReSwitch v-if="item.type === 'boolean'" v-model="boolDraft[item.key]" :disabled="item.readOnly" />
+            <ReSwitch v-if="item.type === 'boolean'" v-model="boolDraft[item.key]" :disabled="item.readOnly || busy" />
             <ReInputNumber
               v-else-if="item.type === 'number'"
               v-model="numberDraft[item.key]"
+              :disabled="item.readOnly || busy"
               :min="item.min ? Number(item.min) : undefined"
               :max="item.max ? Number(item.max) : undefined"
               controls-position="right"
@@ -268,10 +309,11 @@ onMounted(reload);
             <ReSelect
               v-else-if="item.type === 'select'"
               v-model="textDraft[item.key]"
+              :disabled="item.readOnly || busy"
               :options="optionsOf(item)"
               style="width: 100%"
             />
-            <ReInput v-else v-model="textDraft[item.key]" style="width: 100%" />
+            <ReInput v-else v-model="textDraft[item.key]" :disabled="item.readOnly || busy" style="width: 100%" />
             <span v-if="item.unit" class="collect-settings__unit">{{ item.unit }}</span>
           </div>
 
@@ -286,7 +328,7 @@ onMounted(reload);
               v-if="item.overridden && !item.readOnly"
               type="button"
               class="collect-settings__reset"
-              :disabled="resetting"
+              :disabled="busy"
               @click="resetOne(item)"
             >
               恢复默认
@@ -303,7 +345,7 @@ onMounted(reload);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 4px 2px 20px;
+  min-height: 0;
 }
 
 .collect-settings__head {
@@ -328,17 +370,36 @@ onMounted(reload);
   color: var(--el-text-color-secondary);
 }
 
-.collect-settings__intro code {
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--el-fill-color-light);
-}
-
 .collect-settings__actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
+
+.collect-settings__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--status-error-text);
+}
+
+.collect-settings__capacity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.collect-settings__capacity strong { color: var(--text-primary); }
+.collect-settings__capacity code { overflow-wrap: anywhere; }
+.collect-settings__capacity small { flex-basis: 100%; color: var(--text-tertiary); }
+.collect-settings__runtime-error { margin: 0; color: var(--text-secondary); font-size: 12px; }
 
 .collect-settings__empty {
   padding: 48px 0;
@@ -357,7 +418,7 @@ onMounted(reload);
 
 .collect-settings__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 }
 
@@ -367,7 +428,7 @@ onMounted(reload);
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--el-bg-color);
 }
 

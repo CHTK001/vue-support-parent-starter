@@ -29,7 +29,7 @@
 */
 .koi-dialog-shell {
   border-radius: 16px !important;
-  background: var(--bg-container-card);
+  background: var(--bg-container);
   box-shadow:
     var(--shadow-elevated),
     0 0 0 1px color-mix(in srgb, var(--bg-container) 6%, transparent);
@@ -46,10 +46,10 @@
 }
 
 .koi-dialog-shell .el-dialog__body {
-  background: var(--bg-container-card);
+  background: var(--bg-container);
 }
 .koi-dialog-shell .el-dialog__header {
-  background: var(--bg-container-card);
+  background: var(--bg-container);
   border-bottom: 1px solid var(--border-subtle);
 }
 

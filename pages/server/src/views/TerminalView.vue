@@ -24,6 +24,7 @@ import {
 } from "../components/specialKeys";
 import ReInput from "@repo/ui/re-input";
 import ReScrollbar from "@repo/ui/re-scrollbar";
+import { Monitor, Odometer, Timer } from "@element-plus/icons-vue";
 import { osIconSvg } from "../utils/osIcon";
 
 interface Host {
@@ -304,7 +305,7 @@ function revealToolbar(): void {
 function scheduleHide(): void {
   if (hideTimer) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
-    if (!hoverToolbar.value && !dropdownOpen.value) toolbarHidden.value = true;
+    if (!hoverToolbar.value && !dropdownOpen.value && !termMainRef.value?.querySelector('.term-toolbar')?.contains(document.activeElement)) toolbarHidden.value = true;
   }, 1600);
 }
 /** 终端区域内任意移动 = 用户要操作，先亮出工具条，再从这一刻重新计时 */
@@ -314,7 +315,7 @@ function onTermMouseMove(): void {
 }
 /** 移出终端：立刻收起，不等定时器 */
 function onTermMouseLeave(): void {
-  if (hoverToolbar.value || dropdownOpen.value) return;
+  if (hoverToolbar.value || dropdownOpen.value || termMainRef.value?.querySelector('.term-toolbar')?.contains(document.activeElement)) return;
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
   toolbarHidden.value = true;
 }
@@ -325,6 +326,15 @@ function onToolbarEnter(): void {
 function onToolbarLeave(): void {
   hoverToolbar.value = false;
   scheduleHide();
+}
+/** tooltip 会截获 Enter/Space；工具条在捕获阶段保留原生按钮激活语义。 */
+function onToolbarKeydown(event: KeyboardEvent): void {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+  if (!button || button.disabled) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) button.click();
 }
 watch([immersive, isFullscreen], () => {
   revealToolbar();
@@ -465,7 +475,7 @@ function metricsText(v: number | null, unit = ""): string {
 /** 远端分辨率文案（帧缓冲尺寸） */
 function fbSizeText(): string {
   const m = metrics.value;
-  return m.fbWidth > 0 && m.fbHeight > 0 ? `${m.fbWidth}×${m.fbHeight}` : "—";
+  return m.connected && m.fbWidth > 0 && m.fbHeight > 0 ? `${m.fbWidth}×${m.fbHeight}` : "—";
 }
 
 /** 当前画面显示尺寸文案（CSS 像素） */
@@ -698,26 +708,33 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
 
     <!-- 右侧控制台：SSH/Telnet/VNC/RDP 直连走平台自研桥接（MINA PTY / WS↔TCP / RFB / FreeRDP），其余经 guacd 隧道 -->
     <main ref="termMainRef" class="term-main">
+      <!-- iframe 内的鼠标事件不冒泡：保留一个可聚焦的顶部把手，始终能唤出工具条。 -->
+      <button v-if="selectedHost" type="button" class="term-toolbar-handle" aria-label="显示远控工具条" title="显示远控工具条" @mouseenter="revealToolbar" @focus="revealToolbar" @click="revealToolbar"><span /></button>
       <!-- 远控工具条：断开 / 全屏 / 可视范围全屏 / 弹出独立页面 -->
       <div
         v-if="selectedHost"
         :class="['term-toolbar', { 'is-hidden': toolbarHidden }]"
+        role="toolbar"
+        aria-label="远程终端工具"
         @mouseenter="onToolbarEnter"
         @mouseleave="onToolbarLeave"
+        @focusin="revealToolbar"
+        @focusout="scheduleHide"
+        @keydown.capture="onToolbarKeydown"
       >
-        <ReButton layout="square" icon="SwitchButton" title="断开连接" @click="disconnect" />
+        <ReButton layout="square" icon="SwitchButton" type="danger" title="断开连接" tip="断开连接" @click="disconnect" />
         <!-- 特殊按键：Ctrl+Alt+Del 等会被本机 OS 截获，需显式下发 -->
         <template v-if="supportsSpecialKeys">
           <span class="tt-sep" />
           <ReButton
             layout="square"
-
             icon="Tools"
             title="任务管理器（Ctrl+Alt+Del）"
+            tip="任务管理器（Ctrl+Alt+Del）"
             @click="triggerTaskManager"
           />
           <ElDropdown trigger="click" placement="bottom" @command="onSpecialCommand" @visible-change="dropdownOpen = $event">
-            <ReButton layout="square" icon="MoreFilled" title="其它无法透传的按键" />
+            <ReButton layout="square" icon="MoreFilled" title="其它无法透传的按键" tip="更多特殊按键" />
             <template #dropdown>
               <ElDropdownMenu>
                 <ElDropdownItem v-for="c in specialKeyCombos" :key="c.value" :command="c.value">
@@ -731,21 +748,21 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
         </template>
         <ReButton
           layout="square"
-
           :icon="isFullscreen ? 'Aim' : 'FullScreen'"
           :type="isFullscreen ? 'primary' : 'default'"
           :title="isFullscreen ? '退出全屏' : '全屏（浏览器/OS）'"
+          :tip="isFullscreen ? '退出全屏' : '浏览器全屏'"
           @click="toggleFullscreen"
         />
         <ReButton
           layout="square"
-
           :icon="immersive ? 'Rank' : 'Expand'"
           :type="immersive ? 'primary' : 'default'"
           :title="immersive ? '退出可视范围全屏' : '可视范围全屏（应用内）'"
+          :tip="immersive ? '退出可视范围全屏' : '应用内沉浸'"
           @click="toggleImmersive"
         />
-        <ReButton layout="square" icon="TopRight" title="弹出独立页面（独占可视范围）" @click="popout" />
+        <ReButton layout="square" icon="TopRight" title="弹出独立页面（独占可视范围）" tip="在独立窗口中打开" @click="popout" />
         <!-- 性能指标：开关 + 四角位置（直连 RDP / VNC 才有画面指标） -->
         <template v-if="supportsMetrics">
           <span class="tt-sep" />
@@ -754,6 +771,7 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
             icon="Odometer"
             :type="metricsVisible ? 'primary' : 'default'"
             :title="metricsVisible ? '隐藏性能指标' : '显示性能指标（FPS / 延迟 / 画面尺寸 / 分辨率）'"
+            :tip="metricsVisible ? '隐藏性能指标' : '显示性能指标'"
             @click="toggleMetrics"
           />
           <div v-if="metricsVisible" class="tt-corners" title="指标显示位置：四个角可配置">
@@ -764,6 +782,8 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
               class="tt-corners__cell"
               :class="{ 'is-on': metricsCorner === c.value }"
               :title="c.label"
+              :aria-label="`指标位置：${c.label}`"
+              :aria-pressed="metricsCorner === c.value"
               @click="setMetricsCorner(c.value)"
             />
           </div>
@@ -773,6 +793,7 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
           :icon="sidePanelVisible ? 'Fold' : 'Files'"
           :type="sidePanelVisible ? 'primary' : 'default'"
           title="文件与片段面板（双击片段 | 终端内弹出）"
+          tip="文件与命令片段"
           @click="sidePanelVisible = !sidePanelVisible"
         />
       </div>
@@ -811,16 +832,19 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
         class="term-hud"
         :class="`is-${metricsCorner}`"
       >
+        <div class="term-hud__head"><Odometer /><strong>画面性能</strong><span>{{ metrics.connected ? '实时' : '等待首帧' }}</span></div>
+        <div class="term-hud__metrics">
         <div class="term-hud__row" title="最近 1 秒收到并绘制的画面帧数（画面静止时为 0）">
-          <span>帧率</span><b class="mono">{{ metrics.fps }}<i>fps</i></b>
+          <span><Monitor />帧率</span><b class="mono">{{ metrics.connected ? metrics.fps : '—' }}<i>fps</i></b>
         </div>
         <div class="term-hud__row" title="画面链路往返：RDP 为心跳往返，VNC 为画面更新请求往返">
-          <span>延迟</span><b class="mono">{{ metricsText(metrics.latencyMs, ' ms') }}</b>
+          <span><Timer />延迟</span><b class="mono">{{ metricsText(metrics.latencyMs) }}<i>ms</i></b>
         </div>
-        <div class="term-hud__row" title="画面在窗口内的显示尺寸（CSS 像素）">
+        </div>
+        <div class="term-hud__size" title="画面在窗口内的显示尺寸（CSS 像素）">
           <span>画面</span><b class="mono">{{ displaySizeText() }}</b>
         </div>
-        <div class="term-hud__row" title="远端桌面分辨率（帧缓冲）">
+        <div class="term-hud__size" title="远端桌面分辨率（帧缓冲）">
           <span>分辨率</span><b class="mono">{{ fbSizeText() }}</b>
         </div>
         <div class="term-hud__foot">
@@ -838,7 +862,7 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
         :path="terminalCwd"
         :path-seq="terminalCwdSeq"
         :visible="sidePanelVisible"
-        @update:visible="v => sidePanelVisible = v"
+        @update:visible="(v: boolean) => sidePanelVisible = v"
         :on-command="onSnippetCommand"
       />
     </main>
@@ -1005,7 +1029,10 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
 .tw.immersive .rail { display: none; }
 .tw.immersive .term-main { position: absolute; inset: 0; }
 /* 浏览器/OS 全屏时显示区底色 */
-.term-main:fullscreen { background: #000; }
+.term-main:fullscreen { background: var(--terminal-bg); }
+.term-toolbar-handle { position: absolute; top: 0; left: 50%; z-index: 39; display: grid; place-items: center; width: 56px; height: 10px; padding: 0; transform: translateX(-50%); border: 1px solid var(--border-default); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--bg-container); color: var(--text-tertiary); cursor: pointer; }
+.term-toolbar-handle > span { width: 24px; height: 2px; background: currentColor; border-radius: var(--radius-sm); }
+.term-toolbar-handle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* 远控工具条：悬浮于显示区顶部居中 */
 .term-toolbar {
@@ -1014,15 +1041,17 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
   left: 50%;
   z-index: 40;
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: color-mix(in srgb, var(--bg-container, #fff) 88%, transparent);
-  border: 1px solid var(--border-subtle, rgba(0, 0, 0, .08));
-  border-radius: 10px;
-  box-shadow: var(--shadow-md, 0 6px 20px rgba(0, 0, 0, .18));
+  align-items: center;
+  max-width: calc(100% - var(--space-6));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: color-mix(in srgb, var(--bg-container) 94%, transparent);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   backdrop-filter: blur(8px);
   transform: translateX(-50%);
-  transition: transform 0.28s ease, opacity 0.28s ease;
+  transition: transform var(--duration-normal) var(--ease-out), opacity var(--duration-normal) var(--ease-out);
 }
 /* 自动收起：鼠标静止或移出终端后向上滑出可视范围，再次移动即滑下 */
 .term-toolbar.is-hidden {
@@ -1030,19 +1059,20 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
   opacity: 0;
   pointer-events: none;
 }
+.term-toolbar:focus-within { transform: translateX(-50%); opacity: 1; pointer-events: auto; }
 /* 工具条分组分隔线 */
 .tt-sep {
   width: 1px;
   align-self: stretch;
   margin: 2px 1px;
-  background: var(--border-subtle, rgba(0, 0, 0, .12));
+  background: var(--border-default);
 }
 /* 特殊按键下拉项：组合键提示 */
 .tt-key-hint {
   margin-left: 8px;
   font-family: monospace;
   font-size: 11px;
-  color: var(--text-tertiary, #909399);
+  color: var(--text-tertiary);
 }
 /* 指标位置选择：2×2 小方格，点哪格就贴哪个角 */
 .tt-corners {
@@ -1052,46 +1082,46 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
   gap: 3px;
   align-self: center;
   padding: 4px;
-  background: var(--bg-overlay-light, rgba(0, 0, 0, .04));
-  border: 1px solid var(--border-subtle, rgba(0, 0, 0, .1));
-  border-radius: 6px;
+  background: var(--bg-fill);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
 }
 .tt-corners__cell {
   width: 8px;
   height: 8px;
   padding: 0;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--text-tertiary, #909399) 55%, transparent);
-  border-radius: 2px;
+  border: 1px solid var(--text-tertiary);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   outline: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
 .tt-corners__cell:hover {
-  border-color: var(--brand-500, #409eff);
+  border-color: var(--brand-500);
 }
 .tt-corners__cell.is-on {
-  background: var(--brand-500, #409eff);
-  border-color: var(--brand-500, #409eff);
+  background: var(--brand-500);
+  border-color: var(--brand-500);
 }
 .tt-corners__cell:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-500, #409eff) 30%, transparent);
+  box-shadow: var(--focus-ring);
 }
-/* 性能指标卡：深色半透明，四角可配；刻意不接管鼠标，点穿到远控画面 */
+/* 性能指标卡跟随应用主题，四角可配；鼠标穿透到远控画面。 */
 .term-hud {
   position: absolute;
-  z-index: 35;
+  z-index: 24;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 156px;
-  padding: 9px 11px;
-  color: #e8eaf0;
-  font-size: 12px;
-  background: rgba(14, 17, 22, .76);
-  border: 1px solid rgba(255, 255, 255, .12);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+  gap: var(--space-2);
+  width: 224px;
+  padding: var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--font-size-small);
+  background: color-mix(in srgb, var(--bg-container) 94%, transparent);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   backdrop-filter: blur(6px);
   pointer-events: none;
   user-select: none;
@@ -1100,19 +1130,28 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
 .term-hud.is-tr { top: 12px; right: 12px; }
 .term-hud.is-bl { bottom: 12px; left: 12px; }
 .term-hud.is-br { bottom: 12px; right: 12px; }
+.term-hud__head { display: flex; align-items: center; gap: var(--space-1); }
+.term-hud__head > svg { width: 14px; height: 14px; color: var(--brand-500); }
+.term-hud__head > strong { flex: 1; font-size: var(--font-size-small); }
+.term-hud__head > span { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.term-hud__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-2); gap: var(--space-3); }
 .term-hud__row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: var(--space-1);
   line-height: 1.35;
 }
 .term-hud__row > span {
-  color: #9aa3b2;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
 }
+.term-hud__row svg { width: 12px; height: 12px; }
 .term-hud__row > b {
   font-weight: 600;
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
 .term-hud__row i {
@@ -1120,41 +1159,45 @@ onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
   font-weight: 400;
   font-size: 10px;
   font-style: normal;
-  color: #9aa3b2;
+  color: var(--text-tertiary);
 }
+.term-hud__size { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-caption); }
+.term-hud__size > span { color: var(--text-tertiary); }
+.term-hud__size > b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .term-hud__foot {
   display: flex;
   align-items: center;
   gap: 5px;
   margin-top: 2px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, .1);
-  color: #9aa3b2;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
   font-family: monospace;
   font-size: 10px;
 }
 .term-hud__dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: #6b7280;
+  border-radius: var(--radius-sm);
+  background: var(--pulse-unknown);
 }
-.term-hud__dot.is-on { background: #3ecf8e; }
-.term-hud__dot.is-off { background: #f0a020; }
+.term-hud__dot.is-on { background: var(--pulse-online); }
+.term-hud__dot.is-off { background: var(--pulse-unknown); }
 
 .remote-frame {
   width: 100%;
   height: 100%;
   display: block;
   border: none;
-  background: #000;
+  background: var(--terminal-bg);
 }
 .remote-empty {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--text-secondary);
   font-size: 14px;
 }
+@media (prefers-reduced-motion: reduce) { .term-toolbar, .tt-corners__cell { transition: none; } }
 </style>

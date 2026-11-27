@@ -3616,6 +3616,8 @@ const canEditCurrent = computed(() => isOwnerKb(currentKB.value))
  * 选择知识库并加载文件列表
  */
 async function handleSelectKB(kb: KnowledgeBase) {
+  // 初始化的真实请求可能在用户切页后才返回，失活页面不得夺回导航。
+  if (!knowledgePageActive || route.name !== 'KnowledgeBase') return
   store.setActiveKnowledgeBase(kb.id)
   viewMode.value = 'detail'
 
@@ -3793,7 +3795,7 @@ async function confirmAndDeleteKb(kb: KnowledgeBase): Promise<boolean> {
   try {
     const deleteMessage =
       t('knowledge.page.deleteKbConfirm', { name: kb.name }) +
-      `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--el-fill-color-light);border:1px solid var(--el-border-color-lighter);font-size:12px;line-height:1.6;color:var(--el-text-color-secondary);">${t('knowledge.page.deleteKbNote')}</div>`
+      '\n\n' + t('knowledge.page.deleteKbNote')
     const confirmed = await confirm(
       t('knowledge.page.deleteKbTitle'),
       deleteMessage,
@@ -4802,6 +4804,8 @@ watch(() => store.activeKnowledgeBaseId, () => {
   }
 })
 
+let knowledgePageActive = true
+
 onMounted(async () => {
   // 显示偏好与首屏数据无关，并行拉取即可（内部幂等 + 去重）
   void initKbDisplay()
@@ -4809,7 +4813,9 @@ onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeydown)
   fetchRagStatus()
   await store.fetchKnowledgeBases()
+  if (!knowledgePageActive || route.name !== 'KnowledgeBase') return
   await loadOverview() // 列表页统计卡与卡片计数（须在库列表之后，per_base 才有意义）
+  if (!knowledgePageActive || route.name !== 'KnowledgeBase') return
 
   // 从路由参数读取知识库 ID
   const kbIdFromRoute = route.params.id as string
@@ -4819,6 +4825,7 @@ onMounted(async () => {
     const kb = store.knowledgeBases.find(k => k.id === kbIdFromRoute)
     if (kb) {
       await handleSelectKB(kb)
+      if (!knowledgePageActive || route.name !== 'KnowledgeBase') return
       const tabFromQuery = kbViewKeyFromQuery(route.query.tab)
       if (tabFromQuery) activeTab.value = tabFromQuery
       // refreshFileList 已在 handleSelectKB 中调用,无需重复
@@ -4836,11 +4843,12 @@ onMounted(async () => {
   }
 
   // 关键优化:检查是否有上传任务，按需启动轮询
-  checkAndStartUploadTaskPolling()
+  if (knowledgePageActive && route.name === 'KnowledgeBase') checkAndStartUploadTaskPolling()
 })
 
 // 关键修复:组件销毁时清理定时器,防止内存泄漏
 onUnmounted(() => {
+  knowledgePageActive = false
   console.log('[DEBUG] KnowledgeBasePage 组件销毁,清理定时器')
   // 注意：文件轮询已由 KBFileTree 内部管理，无需在此清理
   stopUploadTaskPolling() // 停止上传任务轮询

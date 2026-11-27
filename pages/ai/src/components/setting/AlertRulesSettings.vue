@@ -84,7 +84,8 @@
     <el-dialog
       v-model="dialogVisible"
       :title="form.id ? '编辑告警规则' : '新建告警规则'"
-      width="560px"
+      width="min(560px, calc(100vw - 32px))"
+      class="alert-rule-dialog"
       append-to-body
       :close-on-click-modal="false"
     >
@@ -96,7 +97,7 @@
         :closable="false"
         title="全局规则对当前所有 AppKey 生效，请确认阈值口径对所有账号都合适。"
       />
-      <el-form label-width="92px" @submit.prevent>
+      <el-form class="alert-rule-form" label-width="92px" @submit.prevent>
         <ReFormItem label="规则名称" required>
           <el-input v-model="form.name" maxlength="60" show-word-limit placeholder="如：OpenAI 日费用告警" />
         </ReFormItem>
@@ -245,10 +246,10 @@ const thresholdText = (threshold: any, cond?: any) => {
   return `${threshold ?? 0}${unit ? ` ${unit}` : ''}`
 }
 
-/** 表格「触发条件」列：预设条件合成「当日费用 > 100 ¥」；自定义表达式原文 + 阈值并列 */
+/** 表格「触发条件」列按后端达到阈值的口径展示；自定义表达式原文与阈值并列。 */
 const conditionSummary = (row: any) => {
   const meta = conditionMeta(row?.condition)
-  if (meta) return `${meta.label} > ${thresholdText(row?.threshold, row?.condition)}`
+  if (meta) return `${meta.label} ≥ ${thresholdText(row?.threshold, row?.condition)}`
   return `${row?.condition || '—'}（阈值 ${row?.threshold ?? 0}）`
 }
 
@@ -515,5 +516,41 @@ onMounted(() => {
 .alert-threshold__unit {
   margin-left: 8px;
   color: var(--el-text-color-secondary);
+}
+
+@media (max-width: 640px) {
+  :global(.alert-rule-dialog.el-dialog) {
+    margin: 16px auto;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  .alert-rules :deep(.set-card-head) {
+    flex-wrap: wrap;
+  }
+  .alert-rules :deep(.set-card-actions) {
+    margin-left: auto;
+  }
+  .alert-filter__keyword,
+  .alert-filter__scope,
+  .alert-filter__state {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .alert-rule-form :deep(.el-form-item) {
+    display: block;
+  }
+  .alert-rule-form :deep(.el-form-item__label) {
+    display: block;
+    width: auto !important;
+    height: auto;
+    text-align: left;
+    line-height: 1.6;
+  }
+  .alert-rule-form :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+  }
+  .alert-form-hint {
+    flex-wrap: wrap;
+  }
 }
 </style>

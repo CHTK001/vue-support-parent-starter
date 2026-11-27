@@ -35,6 +35,7 @@
  * 路由模式：hash（框架默认，应用不再单独配置 routerMode）
  */
 import type { RouteConfigsTable } from "@repo/core";
+import { collectManagementRoutes } from "./collect";
 // 深导入 src/routes 而不是从包根导入 —— 包根 index.ts 有 registerMenuViewModules
 // 顶层副作用，会把整个 api/组件桶拖进主 chunk；本文件只需要路由工厂。
 import { createDatasourceManageRoutes } from "@pages/datasource/src/routes";
@@ -74,8 +75,9 @@ import { actuatorRoutes } from "@pages/actuator/src/routes";
 // 这里只合并它的隐藏子路由（打印机管理 / 调用日志 / 设计器 / 预览），
 // 供模板工作台的 router.push({name}) 命中。
 import { templateChildRoutes } from "@pages/account/src/router";
-// 已并入又移除的包（留档，避免有人再加回来）：
-//   - 2026-11-02 曾并入 achievement / collect / job / message / signin / task 六包；
+// 采集与调度通过独立 /collect/api 代理访问各自后端，统一归采集管理。
+// 已移除的其它包（留档）：
+//   - achievement / message / signin / task；
 //   - 本次再移除 @pages/system（systemRoutes 与下方「日志管理」分组）。
 //
 // 移除 @pages/system 的判据（实测，不是估计）：monitor 后端
@@ -216,6 +218,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
       },
     ],
   },
+
+  // 采集管理：复用 collect/job 页面，不调用 monitor 的 /v2/collect。
+  ...collectManagementRoutes,
 
   // ==================== 主机管理 ====================
   // 完整二级菜单由 @pages/server 的 createServerHostRoutes 产出
@@ -571,16 +576,13 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 六个包一起并入，同样只接了前端、没接后端，且多数包在 monitor 里没有对应 starter：
   //   - achievement / signin：后端只在系统管理应用（18170），monitor 的 /achievement、/signin
   //     在 /actuator/mappings 里计数为 0，菜单标题也因缺 i18n key 直接显示 menu.achievement；
-  //   - collect：采集调度一体化平台（18190）的能力，monitor 无 /v2/collect；其中顶级
-  //     /collect/datasource/list 还和本站「数据中心 → 数据源中心」重复（同一个 ScDataSourceView）；
+  //   - collect/job 现经独立代理重新接入「采集管理」，不使用 monitor 的业务端点；
+  //     数据连接仍复用本站「数据中心 → 数据源中心」，不重复菜单。
   //   - message：monitor 只有 send/log/template/站内信，没有 pages/message 需要的
   //     provider CRUD 与 channel/list；provider 实现所在的 message-starter 与 system-starter
   //     同名 Bean 冲突，不能同进程引入；
   //   - task：唯一实现 taskdistribution-starter 没有任何应用引入，monitor 无 /v2/taskdistribution；
-  //   - job：job-starter 虽在 monitor 的 jar 里，但 plugin.job.manage.enable 默认 false，
-  //     前端也没配 url.jobApi，调度中心整组接口 404。将来要恢复调度页需同时满足两处配置
-  //     （app.yaml 增加 urlConfig.jobApi: /v2/job + 后端 --plugin.job.manage.enable=true），
-  //     再重新 import jobRoutes。
+  //   - job 的调度控制台现走 /collect/api/v2/scheduler，交由独立调度节点提供。
   //
 
   // ==================== 隐藏路由（不进菜单，仍可访问） ====================

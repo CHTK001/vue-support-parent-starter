@@ -19,7 +19,8 @@
  * <p>内置两个形态沿用会话里原本写死的那两个图标（构建=闪电、规划=剪贴板），
  * 保证形态从写死改成可配置后，界面观感不变。</p>
  */
-import type { Component } from 'vue'
+import { defineComponent, h, type Component } from 'vue'
+import ReIcon from '@repo/ui/re-icon'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import {
   Flash20Regular,
@@ -46,6 +47,24 @@ export const PROMPT_FORM_ICONS: Record<string, Component> = {
 
 /** 形态未指定图标时使用的默认图标 */
 export const PROMPT_FORM_DEFAULT_ICON = Flash20Regular
+
+/** 选择器中的本地、Iconify、动画与彩色图标复用系统渲染器。 */
+const sharedIconComponents = new Map<string, Component>()
+
+function resolveSharedIcon(key: string): Component {
+  const cached = sharedIconComponents.get(key)
+  if (cached) return cached
+  const component = defineComponent({
+    name: 'PromptFormSharedIcon',
+    setup: () => () => h(ReIcon, {
+      name: key,
+      size: 16,
+      style: { overflow: 'hidden', flexShrink: 0 },
+    }),
+  })
+  sharedIconComponents.set(key, component)
+  return component
+}
 
 /**
  * 解析 Element Plus 图标名（{@code ep:} 前缀后的短名）。
@@ -79,6 +98,9 @@ export function resolvePromptFormIcon(key?: string | null): Component {
   if (legacy) return legacy
   if (key.startsWith('ep:')) {
     return resolveElementPlusIcon(key.slice(3)) ?? PROMPT_FORM_DEFAULT_ICON
+  }
+  if (key.startsWith('koi-') || /^[a-z]{2,}:/.test(key)) {
+    return resolveSharedIcon(key)
   }
   // ReIconSelect 运行时按 themeId=koi 加载 koi 主题，产出裸 Element 图标名（如 Camera），按 EP 名解析
   return resolveElementPlusIcon(key) ?? PROMPT_FORM_DEFAULT_ICON

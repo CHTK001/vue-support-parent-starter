@@ -6,7 +6,7 @@
         <!-- 头部 -->
         <div class="cwb-head">
           <AvatarPreview :src="characterForm.avatarUrl" type="assistant" class="cwb-head__av"
-            :name="characterForm.title" :disabled="isGenericAssistant" />
+            :name="characterForm.title" :disabled="isGenericAssistant" @avatar-changed="handleAvatarChanged" />
           <div class="cwb-head__text">
             <div class="cwb-head__title">
               {{ characterForm.title || t('characters.wb.untitled') }}
@@ -114,9 +114,9 @@
                       <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('characters.setting.groupHint') }}</span>
                     </div>
                     <div class="w-1/2">
-                      <el-select v-model="characterForm.groupId" :placeholder="t('characters.setting.groupPlaceholder')" clearable class="w-full">
+                      <el-select v-model="characterForm.groupId" :placeholder="t('characters.setting.groupUngrouped')" clearable class="w-full">
                         <ReOption :label="t('characters.setting.groupUngrouped')" value="" />
-                        <ReOption v-for="group in characterGroups" :key="group.id" :label="group.name"
+                        <ReOption v-for="group in (props.groups ?? characterGroups)" :key="group.id" :label="group.name"
                           :value="group.id ?? ''" />
                       </el-select>
                     </div>
@@ -589,9 +589,9 @@
             <component :is="resolvePromptFormIcon(f.formIcon)" />
           </el-icon>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="font-medium truncate">{{ f.formName || f.formKey }}</span>
-              <ReTag size="small" effect="plain" type="info">{{ f.formKey }}</ReTag>
+            <div class="form-manage-heading">
+              <span class="form-manage-name">{{ f.formName || f.formKey }}</span>
+              <ReTag class="form-manage-key" size="small" effect="plain" type="info">{{ f.formKey }}</ReTag>
               <ReTag v-if="f.builtin === 1" size="small" effect="plain" type="success">
                 {{ t('characters.setting.formBuiltin') }}
               </ReTag>
@@ -626,7 +626,7 @@
             </ReFormItem>
           </div>
           <ReFormItem :label="t('characters.setting.formIconLabel')">
-            <!-- 仅注入 ep: 图标集：pages/ai 未注册 iconify 渲染器，ri:/mdi: 会退化成兜底图标 -->
+            <!-- default 主题限定 EP；koi 提供的其余图标由共享 ReIcon 渲染。 -->
             <ReIconSelect v-model="formDraft.formIcon" class="w-full" :tabs="formIconTabs" :icons="formIconSets" />
           </ReFormItem>
           <ReFormItem :label="t('characters.setting.formDescLabel')">
@@ -695,6 +695,7 @@ import { DEFAULT_SUMMARY_MODE } from '@/constants'
 import type { PromptForm } from '@/services/modules/character.api'
 import type { NpmPluginInfo } from '@/services/modules/npm.api'
 import { resolvePromptFormIcon } from '@/utils/promptFormIcons'
+import { isChatCapableModel } from '@repo/utils/modules/modelCapability'
 import { ReFormItem, ReOption, ReAlert, ReDivider } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'
@@ -738,6 +739,10 @@ const props = defineProps({
   saving: {
     type: Boolean,
     default: false
+  },
+  groups: {
+    type: Array,
+    default: null
   }
 })
 
@@ -840,6 +845,8 @@ const rolePromptsAvailable = ref(true)
 const formPromptSaving = ref(false)
 /** 原始正文，用于判断是否变脏 */
 const formPromptOriginal = ref('')
+let promptFormsRevision = 0
+let rolePromptsRevision = 0
 
 /**
  * 拉取形态定义。
@@ -847,8 +854,10 @@ const formPromptOriginal = ref('')
  * <p>失败时保留内置 build 单项：build 恒存，接口挂了也不该让角色提示词整块不可编辑。</p>
  */
 const loadPromptForms = async () => {
+  const revision = ++promptFormsRevision
   try {
     const list = await apiService.fetchPromptForms()
+    if (revision !== promptFormsRevision) return
     const forms = Array.isArray(list) ? list : []
     if (forms.length || isGenericAssistant.value) {
       // 通用助手固定提供 build/plan：后端形态表只回 build 时也不能丢掉 plan。
@@ -866,6 +875,7 @@ const loadPromptForms = async () => {
       }
     }
   } catch (e: any) {
+    if (revision !== promptFormsRevision) return
     // 形态列表拉不到时保留内置 build：build 恒存，接口异常也不该让整块提示词不可编辑
     promptForms.value = [...FALLBACK_FORMS]
   }
@@ -881,6 +891,8 @@ const formDrafts = ref<Record<string, { draft: string; fromTable: boolean; enabl
  * 否则只有最后停留的那个会被写入，其余形态的改动会静默丢失。</p>
  */
 const formOriginals = ref<Record<string, string>>({})
+/** 各形态最近落库的启用状态，开关变化同样必须参与保存与撤销。 */
+const formEnabledOriginals = ref<Record<string, boolean>>({})
 
 /** 把当前形态的编辑态存进草稿表（切换形态、关闭面板、提交前都要做） */
 const stashActiveFormDraft = () => {
@@ -903,32 +915,48 @@ const handleFormChange = (formKey: string) => {
 }
 
 /** 加载角色的分形态提示词配置（一次取全部形态） */
-const loadRolePrompts = async (roleId: string) => {
-  formDrafts.value = {}
-  formOriginals.value = {}
-  formPromptDraft.value = ''
-  formPromptOriginal.value = ''
-  formPromptFromTable.value = false
+const loadRolePrompts = async (roleId: string, reset = false) => {
+  const revision = ++rolePromptsRevision
+  const isCurrent = () => revision === rolePromptsRevision && String(characterForm.id) === String(roleId)
+  if (reset) {
+    formDrafts.value = {}
+    formOriginals.value = {}
+    formEnabledOriginals.value = {}
+    formPromptDraft.value = ''
+    formPromptOriginal.value = ''
+    formPromptFromTable.value = false
+    formPromptEnabled.value = true
+    rolePromptsAvailable.value = true
+  }
   if (!roleId) return
   try {
     const res = await apiService.fetchRolePrompts(String(roleId))
+    if (!isCurrent()) return
     if (res?.error) {
       rolePromptsAvailable.value = false
       return
     }
     const modes = res?.modes || {}
     rolePromptsAvailable.value = true
+    // 请求期间用户仍可能输入；合并目录和配置时保留这些未保存草稿。
+    stashActiveFormDraft()
     // 只有 build 走历史列，其余形态落到分形态表——这里统一按形态回填草稿
     for (const f of promptForms.value) {
       if (f.formKey === FORM_KEY_BUILD) continue
+      const cached = formDrafts.value[f.formKey]
+      const dirty = cached && (
+        cached.draft !== (formOriginals.value[f.formKey] ?? '') ||
+        cached.enabled !== (formEnabledOriginals.value[f.formKey] ?? true)
+      )
       const entry = modes[f.formKey]
       formDrafts.value[f.formKey] = {
-        draft: entry?.content || '',
+        draft: dirty ? cached.draft : entry?.configuredContent ?? entry?.content ?? '',
         fromTable: entry?.fromTable === true,
-        enabled: entry?.enabled !== false,
+        enabled: dirty ? cached.enabled : entry?.enabled !== false,
       }
       // 记下服务端返回的正文，作为该形态「未改动」的基准
-      formOriginals.value[f.formKey] = entry?.content || ''
+      formOriginals.value[f.formKey] = entry?.configuredContent ?? entry?.content ?? ''
+      formEnabledOriginals.value[f.formKey] = entry?.enabled !== false
     }
     // 当前选中形态的草稿立即生效，否则切到该形态时看到的是空
     const cur = formDrafts.value[promptModeValue.value]
@@ -939,6 +967,7 @@ const loadRolePrompts = async (roleId: string) => {
       formPromptEnabled.value = cur.enabled
     }
   } catch (e: any) {
+    if (!isCurrent()) return
     // 后端未部署该接口时静默降级：build 形态不受影响，其余形态退回继承。
     rolePromptsAvailable.value = false
     formPromptFromTable.value = false
@@ -953,13 +982,16 @@ const loadRolePrompts = async (roleId: string) => {
  * @param enabled 是否启用
  */
 const commitFormDraft = (formKey: string, draft: string, enabled: boolean) => {
+  const fromTable = draft.trim().length > 0
+  const savedEnabled = fromTable ? enabled : true
   formOriginals.value[formKey] = draft
-  formDrafts.value[formKey] = { draft, fromTable: true, enabled }
+  formEnabledOriginals.value[formKey] = savedEnabled
+  formDrafts.value[formKey] = { draft, fromTable, enabled: savedEnabled }
   // 只有当前形态的编辑态需要跟着改，否则会把别的形态的输入框内容顶掉
   if (formKey === promptModeValue.value) {
     formPromptOriginal.value = draft
-    formPromptFromTable.value = true
-    formPromptEnabled.value = enabled
+    formPromptFromTable.value = fromTable
+    formPromptEnabled.value = savedEnabled
   }
 }
 
@@ -976,6 +1008,7 @@ const handleResetFormPrompt = async () => {
       formPromptFromTable.value = false
       formPromptEnabled.value = true
       formOriginals.value[key] = ''
+      formEnabledOriginals.value[key] = true
       formDrafts.value[key] = { draft: '', fromTable: false, enabled: true }
       toast.success(`已清除「${activePromptForm.value.formName}」提示词，将回退到继承`)
     } else {
@@ -990,7 +1023,10 @@ const handleResetFormPrompt = async () => {
 
 /** 脏检查：当前形态正文是否被改过且尚未落库 */
 const formPromptDirty = computed(
-  () => !isBuildForm.value && formPromptDraft.value !== formPromptOriginal.value
+  () => !isBuildForm.value && (
+    formPromptDraft.value !== formPromptOriginal.value ||
+    formPromptEnabled.value !== (formEnabledOriginals.value[promptModeValue.value] ?? true)
+  )
 )
 
 /**
@@ -1005,7 +1041,10 @@ const anyFormPromptDirty = computed(() => {
   // 只看草稿表会漏掉「正在编辑、还没切走」的那一个
   if (formPromptDirty.value) return true
   return Object.keys(formDrafts.value).some(
-    key => key !== FORM_KEY_BUILD && formDrafts.value[key].draft !== (formOriginals.value[key] ?? '')
+    key => key !== FORM_KEY_BUILD && (
+      formDrafts.value[key].draft !== (formOriginals.value[key] ?? '') ||
+      formDrafts.value[key].enabled !== (formEnabledOriginals.value[key] ?? true)
+    )
   )
 })
 
@@ -1099,24 +1138,25 @@ const modelOptions = computed(() => {
   })
 
   providers.value?.forEach(provider => {
-    // 获取该供应商下的text类型模型
+    const providerId = provider.provider_id ?? provider.id
+    // 目录契约使用 provider_id；仅展示后端声明可对话的模型。
     const providerModels = models.value.filter(model =>
-      model.providerId === provider.id && model.modelType === 'text'
+      (model.provider_id ?? model.providerId) === providerId && isChatCapableModel(model)
     )
 
     if (providerModels.length > 0) {
       // 添加分组标签
       options.push({
         label: provider.name,
-        value: provider.id,
-        key: provider.id,
+        value: providerId,
+        key: providerId,
         disabled: true,
       })
 
       // 添加该分组下的模型选项
       providerModels.forEach(model => {
         options.push({
-          label: model.modelName,
+          label: model.modelName || model.model || model.id,
           value: model.id,
           key: model.id
         })
@@ -1305,7 +1345,7 @@ const applyCharacterData = (newVal: any, oldVal?: any) => {
   characterForm.assistantIdentity = newVal.settings?.assistantIdentity || '';
   characterForm.systemPrompt = newVal.settings?.systemPrompt || newVal.systemPrompt || '';
   if (isCharacterSwitch) {
-    loadRolePrompts(characterForm.id);
+    loadRolePrompts(characterForm.id, true);
   }
   characterForm.memoryType = newVal.settings?.memoryType || 'sliding_window';
 
@@ -1344,6 +1384,8 @@ const applyCharacterData = (newVal: any, oldVal?: any) => {
   } else {
     // undefined / null / true → 继承全局
     // 继承全局
+    allDisabled.value = false;
+    allowlistMode.value = false;
     characterToolSettings.value = {};
   }
   // 加载 MCP 配置（黑白名单兼容）
@@ -1489,9 +1531,9 @@ async function loadAllData() {
     models.value = []
     providers.value = []
     modelsResp.items.forEach((provider: any) => {
-      models.value.push(...provider.models)
-      delete provider.models
-      providers.value.push(provider)
+      models.value.push(...(provider.models ?? []).map((model: any) => ({ ...model })))
+      const { models: _catalogModels, ...providerInfo } = provider
+      providers.value.push(providerInfo)
     })
 
     // MCP 服务器
@@ -1638,10 +1680,12 @@ const loadModels = async () => {
   try {
     const response = await apiService.fetchModels()
 
+    models.value = []
+    providers.value = []
     response.items.forEach(provider => {
-      models.value.push(...provider.models)
-      delete provider.models
-      providers.value.push(provider)
+      models.value.push(...(provider.models ?? []).map((model: any) => ({ ...model })))
+      const { models: _catalogModels, ...providerInfo } = provider
+      providers.value.push(providerInfo)
     })
 
   } catch (error) {
@@ -1714,6 +1758,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  ++promptFormsRevision
+  ++rolePromptsRevision
   // window.removeEventListener('resize', updateDrawerWidth)
   if (characterForm.avatarUrl && characterForm.avatarUrl.startsWith('blob:')) {
     URL.revokeObjectURL(characterForm.avatarUrl);
@@ -1910,10 +1956,10 @@ const clearAvatarFile = () => {
 
 // 检测表单是否有未保存的变更
 const hasChanges = computed(() => {
+  if (pageLoading.value || !_initialFormData.value) return false
   // 分形态提示词不在角色主体数据里，但改过就必须算作「有变更」，
   // 否则保存按钮一直禁用，用户填的提示词会被静默丢弃
   if (anyFormPromptDirty.value) return true
-  if (!_initialFormData.value) return true
   const current = getFormData()
   return !deepEqual(current, _initialFormData.value)
 })
@@ -1935,13 +1981,18 @@ const resetChanges = () => {
   }
   // 分形态提示词：各形态草稿回到落库基准
   for (const key of Object.keys(formDrafts.value)) {
-    formDrafts.value[key] = { ...formDrafts.value[key], draft: formOriginals.value[key] ?? '' }
+    formDrafts.value[key] = {
+      ...formDrafts.value[key],
+      draft: formOriginals.value[key] ?? '',
+      enabled: formEnabledOriginals.value[key] ?? true,
+    }
   }
   if (!isBuildForm.value) {
     const cur = formDrafts.value[promptModeValue.value]
     formPromptDraft.value = cur?.draft ?? ''
     formPromptOriginal.value = formOriginals.value[promptModeValue.value] ?? ''
     formPromptFromTable.value = cur?.fromTable ?? false
+    formPromptEnabled.value = cur?.enabled ?? true
   }
   _initialFormData.value = getFormData()
 }
@@ -1972,7 +2023,8 @@ const flushFormPrompt = async (roleId?: string | number): Promise<boolean> => {
     if (key === FORM_KEY_BUILD) continue;
     const entry = formDrafts.value[key];
     if (!entry) continue;
-    if (entry.draft === (formOriginals.value[key] ?? '')) continue;
+    if (entry.draft === (formOriginals.value[key] ?? '') &&
+        entry.enabled === (formEnabledOriginals.value[key] ?? true)) continue;
     const ok = await saveFormPrompt(String(id), key, entry.draft, entry.enabled);
     if (!ok) failed = true;
   }
@@ -2147,6 +2199,26 @@ defineExpose({
 }
 .form-manage-item:last-child {
   border-bottom: none;
+}
+.form-manage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.form-manage-name {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.form-manage-key {
+  max-width: 100%;
+  height: auto;
+}
+.form-manage-key :deep(.el-tag__content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .form-manage-editor {
   padding-top: 4px;
@@ -2454,10 +2526,28 @@ defineExpose({
 @media (max-width: 1100px) {
   .cwb-panel {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    height: auto;
+  }
+  .cwb-main {
+    overflow: visible;
+  }
+  .cwb-scroll {
+    flex: none;
+    overflow: visible;
   }
   .cwb-rail {
-    max-height: 42vh;
+    max-height: none;
+  }
+  .cwb-rail__inner {
+    overflow: visible;
+  }
+  .cwb-head,
+  .cwb-savebar {
+    flex-wrap: wrap;
+  }
+  .cwb-head__ops {
+    margin-left: auto;
   }
 }
 

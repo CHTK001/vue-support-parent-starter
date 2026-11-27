@@ -1553,6 +1553,7 @@ async function handleStreamResponse(
       // 重新回答/继续：必须带上会话模型。不传时后端解析不到模型会回落默认值，
       // 而默认模型无真实凭据时会退化为 MemoryChatClient（“内存模式”模拟回答）。
       model ?? currentModelId.value ?? undefined,
+      props.session?.characterId || null,
     )
   } catch (error) {
     // 错误已在 composable 中处理，这里只负责显示通知
@@ -2066,6 +2067,11 @@ function generateResponse(message: any) {
  * 再让流重新生成一条 —— 无论重生成多少次，库里和界面上都只留一条。
  */
 async function regenerateResponse(message: any) {
+  // 历史接口按会话返回消息，单条记录不重复携带 sessionId。
+  const sessionId = message.sessionId || currentSessionId.value;
+  if (!sessionId) {
+    return;
+  }
   const parentId = message.parentId;
   const existingVersions = activeMessages.value.filter(
     (m) => m.parentId === parentId && m.role === "assistant"
@@ -2081,9 +2087,7 @@ async function regenerateResponse(message: any) {
         // 删不掉不能阻断重新生成：本地已移除，界面上仍只会有一条。
       }
     }
-    if (currentSessionId.value) {
-      sessionStore.deleteMessage(currentSessionId.value, old.id);
-    }
+    sessionStore.deleteMessage(sessionId, old.id);
   }
   activeMessages.value = activeMessages.value.filter(
     (m) => !(m.parentId === parentId && m.role === "assistant")
@@ -2096,9 +2100,7 @@ async function regenerateResponse(message: any) {
 
   nextTick(() => {
     immediateScrollToBottom();
-    if (message.sessionId) {
-      handleStreamResponse(message.sessionId, "regenerate", null, parentId || null);
-    }
+    handleStreamResponse(sessionId, "regenerate", null, parentId || null);
   });
 }
 
@@ -2140,6 +2142,8 @@ async function resumeConfirmation(payload: { replyId: string; confirmed: boolean
  * 从断点继续执行（恢复工具调用）
  */
 function continueResponse(message: any) {
+  const sessionId = message.sessionId || currentSessionId.value;
+  if (!sessionId) return;
   const assistantMessage = activeMessages.value.find(m => m.id === message.id);
   if (assistantMessage) {
     assistantMessage.state = { isStreaming: true };
@@ -2147,11 +2151,9 @@ function continueResponse(message: any) {
 
   nextTick(() => {
     immediateScrollToBottom();
-    if (message.sessionId) {
-      // resume 模式需要传递 userMessageId（通过 parentId 获取）
-      const userMessageId = message.parentId || null;
-      handleStreamResponse(message.sessionId, "resume", message.id, userMessageId);
-    }
+    // resume 模式需要传递 userMessageId（通过 parentId 获取）
+    const userMessageId = message.parentId || null;
+    handleStreamResponse(sessionId, "resume", message.id, userMessageId);
   });
 }
 

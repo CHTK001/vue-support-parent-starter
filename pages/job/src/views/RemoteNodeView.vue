@@ -23,6 +23,7 @@ import type { JobExecutor, JobLog, JobNode, JobRuntime, JobSummary } from "../ty
 import { errText } from "../composables/useCollectView";
 import { fmtMs } from "../utils/time";
 import { resolveHostPath } from "../utils/hostPath";
+import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 
 defineOptions({ name: "CollectRemoteNode" });
 
@@ -344,6 +345,7 @@ const processorColumns: ReTableColumn[] = [
 
 <template>
   <div v-loading="loading" class="node-page">
+    <SchedulerNavigation />
     <!--
       概览事实：小卡片。原先是一条蓝底横条，把「远程 0 个」这个事实和
       「断开即消失 / 点标签建作业」这段说明挤在同一行里，事实反而最不显眼。

@@ -35,6 +35,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import { Cropper } from 'vue-advanced-cropper'
 import 'vue-advanced-cropper/dist/style.css'
 import ReButton from '@repo/ui/re-button'
+import { usePopup } from '@/composables/usePopup'
 // @ts-ignore - icons 类型缺失
 import {
 } from '@vicons/material'
@@ -45,6 +46,7 @@ defineOptions({
 })
 
 const showCropModal = ref(false)
+const { toast } = usePopup()
 const cropImageSrc = ref('')
 const cropFile = ref<File | null>(null)
 const cropperAvatar = ref<any>(null)
@@ -113,15 +115,15 @@ const cropAvatar = (): void => {
 const handleAvatarChanged = (event: Event): void => {
     const target = event.target as HTMLInputElement
     const file = target.files?.[0]
+    // 校验拒绝也清空原生输入，允许再次选择同一文件重试。
+    target.value = ''
     if (file) {
         if (!file.type.startsWith('image/')) {
-            // @ts-ignore - toast 未迁移
             toast.error('请选择图片文件')
             return
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            // @ts-ignore - toast 未迁移
             toast.error('图片大小不能超过 5MB')
             return
         }

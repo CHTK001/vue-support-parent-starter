@@ -39,6 +39,7 @@ export default {
     emptyHint: '点击上方按钮创建第一个助手',
     importSuccess: '成功导入 {count} 个助手',
     importPartial: '{count} 个文件导入失败',
+    importSummary: '导入完成：成功 {success} 个助手，失败 {failed} 个助手，{files} 个文件无法解析',
     importFailed: '导入失败',
     genericProtectedHint: '通用助手为系统内置，不允许删除',
   },

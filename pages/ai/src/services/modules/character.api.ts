@@ -21,7 +21,7 @@ export interface CharacterApi {
    * 通用助手头像由产品统一维护，不允许用户替换。
    */
   genericAssistantLogo(): string;
-  importCharacters(files: { content: string; filename: string }[]): Promise<{ filename: string; status: string; characterId?: string; error?: string }[]>;
+  importCharacters(files: { content: string; filename: string }[]): Promise<CharacterImportResult[]>;
   fetchBuiltinCharacterCatalog(): Promise<CharacterCatalogItem[]>;
   fetchBuiltinCharacterDetail(id: string): Promise<CharacterCatalogDetail>;
   addBuiltinCharacterToRoles(id: string): Promise<{ success: boolean; message: string; alreadyAdded?: boolean; roleId?: string }>;
@@ -32,6 +32,17 @@ export interface CharacterApi {
   createPromptForm(data: { formKey: string; formName: string; formIcon?: string; formDescription?: string }): Promise<PromptForm | null>;
   updatePromptForm(formKey: string, data: { formName?: string; formIcon?: string; formDescription?: string; formSort?: number }): Promise<boolean>;
   deletePromptForm(formKey: string): Promise<boolean>;
+}
+
+/** 后端逐文件返回的助手导入结果；一个文件可以包含多个助手。 */
+export interface CharacterImportResult {
+  filename: string;
+  status: string;
+  imported?: number;
+  failed?: number;
+  roleId?: number;
+  roleIds?: number[];
+  message?: string;
 }
 
 /** 角色提示词适用形态。build 恒存，其余由用户在角色配置里自定义 */
@@ -64,6 +75,8 @@ export interface RolePromptEntry {
   fromTable: boolean;
   /** 实际生效的正文 */
   content: string | null;
+  /** 当前角色保存的独立正文；停用时仍供编辑器回显。 */
+  configuredContent?: string | null;
   enabled: boolean;
 }
 
@@ -223,6 +236,7 @@ export const characterApi: CharacterApi = {
       systemPrompt: characterData.systemPrompt || settings?.systemPrompt || "",
       model: characterData.modelId ?? characterData.model ?? null,
       temperature: characterData.temperature ?? null,
+      groupId: characterData.groupId ?? null,
       settings: settings ? JSON.stringify(settings) : null,
     };
     const res = await this._request("/roles", {
@@ -246,8 +260,14 @@ export const characterApi: CharacterApi = {
       name: characterData.title || characterData.name,
       description: characterData.description,
       systemPrompt: characterData.systemPrompt || settings?.systemPrompt,
-      model: characterData.modelId ?? characterData.model ?? null,
+      ...(Object.prototype.hasOwnProperty.call(characterData, "modelId") ||
+        Object.prototype.hasOwnProperty.call(characterData, "model")
+        ? { model: characterData.modelId ?? characterData.model ?? null }
+        : {}),
       temperature: characterData.temperature ?? null,
+      ...(Object.prototype.hasOwnProperty.call(characterData, "groupId")
+        ? { groupId: characterData.groupId ?? null }
+        : {}),
       settings: settings ? JSON.stringify(settings) : null,
     };
     return await this._request(`/roles/${characterId}`, {

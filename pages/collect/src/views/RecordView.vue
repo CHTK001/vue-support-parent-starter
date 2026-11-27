@@ -53,10 +53,11 @@ const strokeChar = ref("");
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void; clearAllSelection: () => void } | null>(null);
 
 const query = ref<RecordQuery>({ page: 1, pageSize: 20 });
+const initialScope = getRouter().currentRoute.value.query;
 /** 内置搜索区的草稿值，点「查询」时由 ReTable 合并进 loader 的 params */
 const searchModel = ref<Record<string, unknown>>({
-  collectRecordFlowId: "",
-  collectRecordTaskId: "",
+  collectRecordFlowId: typeof initialScope.flowId === "string" ? initialScope.flowId : "",
+  collectRecordTaskId: typeof initialScope.taskId === "string" ? initialScope.taskId : "",
   collectRecordNodeId: "",
   collectRecordKey: "",
   collectRecordUrl: "",
@@ -71,31 +72,11 @@ let firstActivation = true;
 onActivated(() => {
   if (firstActivation) {
     firstActivation = false;
-    applyDeepLink();
     return;
   }
   void reloadFlows();
   tableRef.value?.reload();
 });
-
-/**
- * 深链预置：运行记录 / 采集器管理跳过来时带上运行ID 或采集器ID，
- * 直接把内置搜索区填好并重查一次，省得用户自己再去下拉里选。
- */
-function applyDeepLink(): void {
-  const query = getRouter().currentRoute.value.query as Record<string, string>;
-  const taskId = String(query.taskId ?? "");
-  const flowId = String(query.flowId ?? "");
-  if (!taskId && !flowId) {
-    return;
-  }
-  searchModel.value = {
-    ...searchModel.value,
-    collectRecordTaskId: taskId,
-    collectRecordFlowId: flowId,
-  };
-  void tableRef.value?.goto(1);
-}
 
 const flowOptions = computed(() =>
   flows.value.map(item => ({
@@ -165,7 +146,9 @@ const cellColumns = computed<{ name: string; label: string }[]>(() =>
     })),
 );
 
+let recordsRequest = 0;
 async function loadRecords({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
+  const request = ++recordsRequest;
   const flowId = params.collectRecordFlowId ? Number(params.collectRecordFlowId) : 0;
   activeFlowId.value = flowId ? String(flowId) : "";
   lastParams.value = { ...params };
@@ -182,9 +165,12 @@ async function loadRecords({ page, pageSize, params }: ReTableLoadParams): Promi
     }),
     flowId ? fetchFields(flowId) : Promise.resolve([]),
   ]);
-  fields.value = defs ?? [];
-  countAll.value = Number(page1.total ?? 0);
-  emptyHint.value = await explainEmpty(flowId, page1.total);
+  const explanation = await explainEmpty(flowId, page1.total);
+  if (request === recordsRequest) {
+    fields.value = defs ?? [];
+    countAll.value = Number(page1.total ?? 0);
+    emptyHint.value = explanation;
+  }
   return { total: page1.total, data: page1.rows as unknown as Record<string, unknown>[] };
 }
 
@@ -430,7 +416,7 @@ function reloadAfterFieldSave(): void {
 
 <template>
   <div class="collect-page record-page">
-    <ResultNavigation />
+    <ResultNavigation :scope="{ flowId: lastParams.collectRecordFlowId, taskId: lastParams.collectRecordTaskId }" />
     <!--
       页面只有一张表：没有页头，也没有统计卡。
       表格是 ref 受控的 ReTable（动态列 formatter / v-model:search-model / loader），

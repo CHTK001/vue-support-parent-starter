@@ -230,7 +230,7 @@ function typeOf(key: string): string {
       />
     </div>
 
-    <PipelineSelect v-if="param.type === 'pipeline'" :model-value="value" :api-base="getConfig().http?.baseUrl ?? ''" @update:model-value="(value: string) => emit('update', value)" />
+    <PipelineSelect v-if="param.type === 'pipeline'" :model-value="value" :api-base="getConfig().http?.moduleBaseUrl?.collect ?? getConfig().http?.baseUrl ?? ''" @update:model-value="(value: string) => emit('update', value)" />
     <div v-else-if="param.type === 'textarea'" class="textarea-wrap">
       <ReInput
         type="textarea"

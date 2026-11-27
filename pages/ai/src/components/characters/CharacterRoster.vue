@@ -132,13 +132,13 @@ const handleFileSelect = async (event: Event) => {
 
   try {
     const results = await apiService.importCharacters(files)
-    const okCount = results.filter(r => r.status === 'ok').length
-    const failCount = results.filter(r => r.status !== 'ok').length
-    if (okCount > 0) {
+    const okCount = results.reduce((count, row) => count + (row.imported ?? (row.status === 'ok' ? 1 : 0)), 0)
+    const failedRoles = results.reduce((count, row) => count + (row.failed ?? 0), 0)
+    const failedFiles = results.filter(row => row.status !== 'ok' && row.failed == null).length
+    if (failedRoles > 0 || failedFiles > 0) {
+      message.warning(t('characters.list.importSummary', { success: okCount, failed: failedRoles, files: failedFiles }))
+    } else if (okCount > 0) {
       message.success(t('characters.list.importSuccess', { count: okCount }))
-    }
-    if (failCount > 0) {
-      message.warning(t('characters.list.importPartial', { count: failCount }))
     }
     emit('imported')
   } catch (err: any) {

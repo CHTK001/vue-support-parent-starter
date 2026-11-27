@@ -85,7 +85,7 @@
             spellcheck="false"
           />
           <div class="detect-card-foot">
-            <span class="detect-tip">纯统计特征分析，不上传不改写；分数越高越像 AI 生成。</span>
+            <span class="detect-tip">由服务端分析文本统计特征，不调用生成模型；评分仅供参考。</span>
             <ReButton type="primary" :disabled="!textInput.trim() || textOverLimit || busy" :loading="busy && mode === 'text'" @click="runTextDetect">
               开始检测
             </ReButton>
@@ -200,7 +200,7 @@
           </div>
 
           <div class="detect-card-foot">
-            <span class="detect-tip">基于图片元数据（C2PA 凭证 / XMP / EXIF / 生成参数块）判断，无凭证不等于非 AI。</span>
+            <span class="detect-tip">分析图片元数据与像素统计；未发现生成凭证不代表图片一定由人工创作。</span>
             <div class="detect-foot-actions">
               <ReButton v-if="imageUrl" :disabled="busy" @click="clearImage">清除</ReButton>
               <ReButton type="primary" :disabled="!imageFile || busy" :loading="busy && mode === 'image'" @click="runImageDetect">

@@ -369,6 +369,7 @@ watch(filteredTotal, (total) => {
   margin-top: 10px;
   margin-bottom: -4px;
   display: flex;
+  flex-wrap: wrap;
 }
 
 .koi-select-icon-total {
@@ -384,6 +385,8 @@ watch(filteredTotal, (total) => {
   &.el-popper {
     border-radius: 8px;
     box-shadow: var(--el-box-shadow-light);
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
   }
 }
 </style>

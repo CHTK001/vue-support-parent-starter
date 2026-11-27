@@ -15,7 +15,7 @@
           <ReOption v-for="g in sessionGroupStore.sortedGroups" :key="g.id" :label="g.name" :value="g.id" />
           <ReOption :label="t('settings.archived.ungrouped')" :value="UNGROUPED_ID" />
         </el-select>
-        <ReButton :loading="isLoading" circle @click="loadArchivedSessions">
+        <ReButton :loading="isLoading" circle aria-label="刷新归档会话" @click="loadArchivedSessions">
           <el-icon><ArrowClockwise20Regular /></el-icon>
         </ReButton>
       </div>
@@ -342,6 +342,17 @@ onMounted(() => {
 .op-btn-primary:hover { background: var(--el-color-primary-light-9); }
 .op-btn-danger { color: var(--el-color-danger); }
 .op-btn-danger:hover { background: var(--el-color-danger-light-9); }
+
+@media (max-width: 640px) {
+  .filter-bar { flex-wrap: wrap; }
+  .filter-bar > .el-input { flex: 1 1 100%; min-width: 0; }
+  .filter-bar > .el-select { flex: 1 1 auto !important; width: auto !important; }
+  .filter-bar > button { flex-shrink: 0; }
+  .batch-bar { flex-wrap: wrap; }
+  .batch-bar > div { flex-wrap: wrap; }
+  .arch-title { min-width: 0; }
+  .op-btn { flex-shrink: 0; }
+}
 
 /* 动效降级：系统开启「减少动态效果」时，列表行悬停底色与操作按钮底色直接到位。
    逐个列出，不写 `*` / `.arch-list *` 通配，

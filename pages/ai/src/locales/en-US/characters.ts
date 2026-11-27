@@ -39,6 +39,7 @@ export default {
     emptyHint: 'Click the button above to create your first assistant',
     importSuccess: 'Successfully imported {count} assistants',
     importPartial: '{count} files failed to import',
+    importSummary: 'Import complete: {success} assistants imported, {failed} assistants failed, {files} files could not be parsed',
     importFailed: 'Import failed',
     genericProtectedHint: 'The generic assistant is built-in and cannot be deleted',
   },

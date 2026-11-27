@@ -11,6 +11,14 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./modules/modelCapability": {
+      "types": "./src/modules/modelCapability.ts",
+      "default": "./src/modules/modelCapability.ts"
+    },
+    "./modules/sanitizeHtml": {
+      "types": "./src/modules/sanitizeHtml.ts",
+      "default": "./src/modules/sanitizeHtml.ts"
+    },
     "./modules/errorStatus": {
       "types": "./src/modules/errorStatus.ts",
       "default": "./src/modules/errorStatus.ts"
@@ -69,6 +77,7 @@
     "@vueuse/core": "catalog:",
     "axios": "^1.7.9",
     "dexie": "^4.4.7",
+    "dompurify": "^3.4.16",
     "mitt": "^3.0.1",
     "vue": "catalog:"
   },

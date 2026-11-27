@@ -27,7 +27,7 @@
  * @author CH
  * @since 4.0.0.42
  */
-import { del, get, post, put } from "./request";
+import { del, get, post, put, resolveDatasourceApiBase } from "./request";
 
 // 下拉选项映射是纯函数，单独成文件以便 node --test 直接引入（见 schemaOptions.ts 头注）
 export { toTableOptions, toColumnOptions, toTableRows, toColumnRows } from "./schemaOptions";
@@ -267,7 +267,7 @@ let dataSourcesInflight: { key: string; promise: Promise<DataSourceInfo[]> } | n
  */
 export function fetchDataSources(sharedOnly = false): Promise<DataSourceInfo[]> {
   // base 变更（多入口共用同一封装）或过滤口径不同时，不复用别的调用的在途请求
-  const key = `${hubBase}|${sharedOnly ? "shared" : "all"}`;
+  const key = `${resolveDatasourceApiBase()}|${hubBase}|${sharedOnly ? "shared" : "all"}`;
   if (dataSourcesInflight && dataSourcesInflight.key === key) {
     return dataSourcesInflight.promise;
   }

@@ -10,6 +10,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { getAccessToken } from '@repo/utils';
 import { getRdpDisplay, type RdpDisplay } from '../api/terminalDisplay';
+import ReButton from '@repo/ui/re-button';
+import { ElPopover } from 'element-plus';
+import { FullScreen, Monitor } from '@element-plus/icons-vue';
+import ScRemoteSessionBar from './ScRemoteSessionBar.vue';
 
 const props = defineProps<{
   connection: {
@@ -105,14 +109,23 @@ function getMetrics(): ViewerMetrics {
 }
 defineExpose({ getMetrics });
 
+/** 区分连接请求尺寸与远端确认尺寸，不把默认画布当作远端分辨率。 */
+const requestedSize = computed(() => ({
+  width: props.connection?.width && props.connection.width > 0 ? props.connection.width : (display.value?.width ?? 1280),
+  height: props.connection?.height && props.connection.height > 0 ? props.connection.height : (display.value?.height ?? 800),
+}));
+const remoteSize = computed(() => metrics.value.connected && metrics.value.fbWidth > 0 && metrics.value.fbHeight > 0
+  ? `${metrics.value.fbWidth} × ${metrics.value.fbHeight}` : '等待远端画面');
+const viewportSize = computed(() => metrics.value.displayWidth > 0 && metrics.value.displayHeight > 0
+  ? `${metrics.value.displayWidth} × ${metrics.value.displayHeight}` : '—');
+
 /** iframe 地址：只带定位信息与申请分辨率，凭据由后端按主机台账解析 */
 const iframeSrc = computed(() => {
   const c = props.connection;
   if (!c) return '';
   // 优先级：调用方显式给的分辨率 > 平台配置（后端已校验）> 组件内默认值。
   // 直连桥每帧还会收到 width/height 消息自适应，这里只决定"首帧申请多大"。
-  const width = c.width && c.width > 0 ? c.width : (display.value?.width ?? 1280);
-  const height = c.height && c.height > 0 ? c.height : (display.value?.height ?? 800);
+  const { width, height } = requestedSize.value;
   const params = new URLSearchParams({
     hostId: String(c.hostId),
     width: String(width),
@@ -127,18 +140,30 @@ const iframeSrc = computed(() => {
 
 <template>
   <div class="rdp-wrap">
-    <div v-if="connection" class="rdp-status">
-      <span class="rdp-status-tag is-ok">{{ connection.hostName }} · RDP 直连</span>
-      <span class="rdp-status-hint">点击画面后即可使用键盘鼠标</span>
-      <div class="rdp-actions">
-        <button v-if="!hideClose" class="rdp-btn" type="button" @click="emit('close')">断开</button>
-      </div>
-    </div>
+    <ScRemoteSessionBar v-if="connection" :host-name="connection.hostName" protocol="rdp" hint="点击远程画面后使用键盘鼠标">
+      <template #status><span class="rdp-state" :class="{ 'is-connected': metrics.connected }"><i />{{ metrics.connected ? '已收到画面' : '等待画面' }}</span></template>
+      <template #actions>
+        <ElPopover placement="bottom-end" trigger="click" :width="320" popper-class="rdp-display-popover">
+          <template #reference><ReButton layout="square" icon="FullScreen" size="small" title="查看 RDP 显示信息" tip="查看 RDP 显示信息" /></template>
+          <div class="rdp-display">
+            <div class="rdp-display__title"><Monitor /><strong>显示信息</strong><span>RDP</span></div>
+            <div class="rdp-display__hero"><FullScreen /><div><span>远端分辨率</span><strong>{{ remoteSize }}</strong></div></div>
+            <dl class="rdp-display__rows">
+              <div><dt>申请尺寸</dt><dd>{{ displayReady ? `${requestedSize.width} × ${requestedSize.height}` : '读取中…' }}</dd></div>
+              <div><dt>窗口内画面</dt><dd>{{ viewportSize }}</dd></div>
+            </dl>
+            <p class="rdp-display__note">申请尺寸用于建立连接，远端分辨率以收到的画面为准。</p>
+          </div>
+        </ElPopover>
+        <ReButton v-if="!hideClose" layout="square" icon="SwitchButton" type="danger" size="small" tip="断开连接" @click="emit('close')" />
+      </template>
+    </ScRemoteSessionBar>
     <iframe
       v-if="connection && displayReady"
       ref="iframeRef"
       :src="iframeSrc"
       class="rdp-iframe"
+      :title="`${connection.hostName} RDP 远程桌面`"
       frameborder="0"
       allow="clipboard-read; clipboard-write; keyboard; fullscreen"
     />
@@ -150,55 +175,34 @@ const iframeSrc = computed(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 400px;
+  min-height: 0;
+  background: var(--bg-container);
 }
-.rdp-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 4px 0;
-}
-.rdp-status-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: var(--el-radius-full, 9999px);
-  font-size: 12px;
-  font-weight: 600;
-}
-.rdp-status-tag.is-ok { background: var(--el-color-success-light-9); color: var(--el-color-success-dark-2); }
-.rdp-status-hint { font-size: 12px; color: var(--el-text-color-secondary); }
-.rdp-actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.rdp-btn {
-  padding: 3px 14px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  background: transparent;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  cursor: pointer;
-  outline: none;
-  transition:
-    color var(--el-transition-duration-fast, 0.2s) ease,
-    border-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-.rdp-btn:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
-.rdp-btn:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent); }
+.rdp-state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-tertiary); white-space: nowrap; }
+.rdp-state i { width: 6px; height: 6px; background: var(--pulse-unknown); border-radius: var(--radius-sm); }
+.rdp-state.is-connected { color: var(--sev-p3-text); }
+.rdp-state.is-connected i { background: var(--pulse-online); }
+.rdp-display { display: flex; flex-direction: column; gap: var(--space-4); color: var(--text-primary); }
+.rdp-display__title { display: flex; align-items: center; gap: var(--space-2); }
+.rdp-display__title svg { width: 16px; height: 16px; color: var(--brand-500); }
+.rdp-display__title strong { flex: 1; font-size: var(--font-size-body); }
+.rdp-display__title > span { font: var(--font-size-caption)/1 var(--font-family-mono); color: var(--text-tertiary); }
+.rdp-display__hero { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.rdp-display__hero > svg { width: 32px; height: 32px; color: var(--proto-rdp); }
+.rdp-display__hero > div { display: flex; flex-direction: column; gap: var(--space-1); }
+.rdp-display__hero span { color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.rdp-display__hero strong { font-size: var(--font-size-title); font-variant-numeric: tabular-nums; }
+.rdp-display__rows { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; }
+.rdp-display__rows > div { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-small); }
+.rdp-display__rows dt { color: var(--text-tertiary); }
+.rdp-display__rows dd { margin: 0; font-family: var(--font-family-mono); }
+.rdp-display__note { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.7; }
 .rdp-iframe {
   flex: 1;
   width: 100%;
   border: none;
-  border-radius: var(--el-radius-md, 8px);
-  background: #0b0d10;
-  min-height: 300px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rdp-btn { transition: none; }
+  background: var(--terminal-bg);
+  min-height: 0;
+  display: block;
 }
 </style>

@@ -17,6 +17,7 @@
 -->
 <script setup lang="ts">
 import { defineAsyncComponent, ref, watch } from "vue";
+import { getConfig } from "@repo/config";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTab from "@repo/ui/re-tab";
 import CollectActionConfig from "./CollectActionConfig.vue";
@@ -109,7 +110,7 @@ watch(
           <NoticeView />
         </template>
         <template #delivery>
-          <DeliveryConfig v-if="modelValue && tab === 'delivery'" embedded />
+          <DeliveryConfig v-if="modelValue && tab === 'delivery'" :api-base="getConfig().http?.moduleBaseUrl?.collect ?? getConfig().http?.baseUrl ?? ''" embedded />
         </template>
       </ReTab>
     </div>

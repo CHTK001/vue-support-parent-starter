@@ -20,12 +20,10 @@
               : 'text-(--color-text) hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover)'">
             <component :is="item.icon" class="w-4.5 h-4.5 shrink-0" />
             <span class="text-sm font-medium flex-1 truncate">{{ item.label }}</span>
-            <!-- 子项任一未配置 → 父项打「!」徽标（子项内仍有具体说明） -->
             <span v-if="item.children.some((c: any) => c.badge)" class="nav-item-badge" title="部分子功能未配置">!</span>
             <ChevronDown12Regular class="w-3 h-3 shrink-0 transition-transform duration-200"
               :class="expandedImageMgmt ? '' : '-rotate-90'" />
           </div>
-
           <div v-show="expandedImageMgmt" class="space-y-0.5">
             <div v-for="child in item.children" :key="child.key"
               @click="handleNavClick(child.key)" role="button" :aria-label="child.label"
@@ -40,8 +38,6 @@
             </div>
           </div>
         </template>
-
-        <!-- 无 children 的普通菜单项 -->
         <div v-else @click="handleNavClick(item.key)" role="button" :aria-label="item.label" :aria-current="currentActiveTab === item.key ? 'page' : undefined"
           class="nav-item flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-all duration-200 ease-in-out"
           :class="currentActiveTab === item.key
@@ -49,33 +45,19 @@
             : 'text-(--color-text) hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover)'">
           <component :is="item.icon" class="w-4.5 h-4.5 shrink-0" />
           <span class="text-sm font-medium flex-1 truncate">{{ item.label }}</span>
-          <!-- 仅管理员菜单：数据上 adminOnly 已在 navItems 里过滤，这里再用 v-admin 兜一层角色判断 -->
           <span v-if="item.adminOnly" v-admin class="nav-admin-tag">管理员</span>
-          <!-- 模型未配齐徽标：进菜单前就告知「暂时不可用」，以及为什么（hover 看 tip）。
-               仍允许点击进入 —— 页面里会写清差哪几项、去哪儿配，比一个点不动的菜单更有用。 -->
           <span v-if="item.badge" class="nav-item-badge" :title="item.badgeTip">{{ item.badge }}</span>
-          <span v-if="item.shortcut"
-            class="text-[10px] leading-none font-mono text-gray-400 dark:text-gray-500 select-none">
+          <span v-if="item.shortcut" class="text-[10px] leading-none font-mono text-gray-400 dark:text-gray-500 select-none">
             {{ item.shortcut }}
           </span>
         </div>
       </template>
-
-      <!-- 更多：有分组的菜单（图像 / 音频 / AI 配置 / 用量统计 / 集成）收进 hover 弹层 -->
-      <el-popover
-        v-if="groupedNav.length"
-        :visible="moreOpen"
-        placement="right-start"
-        trigger="hover"
-        :width="248"
-        popper-class="nav-more-popper"
-      >
+      <el-popover v-if="groupedNav.length" :visible="moreOpen" placement="right-start" trigger="hover"
+        :width="248" popper-class="nav-more-popper">
         <template #reference>
           <div class="nav-item flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-all duration-200 ease-in-out"
-            role="button" aria-label="更多" :aria-expanded="moreOpen"
-            @mouseenter="openMore"
-            @mouseleave="scheduleMoreClose"
-            @click="moreOpen = !moreOpen"
+            role="button" aria-label="更多" :aria-expanded="moreOpen" @mouseenter="openMore"
+            @mouseleave="scheduleMoreClose" @click="moreOpen = !moreOpen"
             :class="moreHasActive
               ? 'nav-item-active bg-(--color-sidebar-bg-active) text-(--color-sidebar-text-active)'
               : 'text-(--color-text) hover:bg-(--color-sidebar-bg-hover) hover:text-(--color-sidebar-text-hover)'">
@@ -87,8 +69,7 @@
         <div class="nav-more" @mouseenter="cancelMoreClose" @mouseleave="scheduleMoreClose">
           <div v-for="group in groupedNav" :key="group.name" class="nav-more-group">
             <div class="nav-more-title">{{ group.name }}</div>
-            <div v-for="item in group.items" :key="item.key" class="nav-more-item"
-              role="button" :aria-label="item.label"
+            <div v-for="item in group.items" :key="item.key" class="nav-more-item" role="button" :aria-label="item.label"
               :title="item.badge ? item.badgeTip : undefined"
               :class="{ 'is-active': currentActiveTab === item.key, 'is-blocked': !!item.badge }"
               @click="onMoreNavClick(item.key)">
@@ -101,8 +82,6 @@
         </div>
       </el-popover>
     </div>
-
-
     <!-- 会话列表区域 -->
     <div class="flex-1 overflow-hidden py-1">
       <ScrollContainer ref="scrollContainer" class="h-full max-h-full">
@@ -135,10 +114,10 @@
             <div class="flex items-center gap-1">
               <!-- 新建会话 / 新建分组 / 多选 -->
               <DropdownMenu @command="(cmd: string) => handleGroupPlusCommand(cmd, group)">
-                <div
+                <button type="button" :aria-label="`${group.name}：新建会话或分组`"
                   class="session-action-trigger p-0.5 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-700">
                   <Add12Regular class="w-2.5 h-2.5 text-gray-500 dark:text-gray-300" />
-                </div>
+                </button>
                 <template #dropdown>
                   <DropdownMenuItem command="new">
                     <Add12Regular class="w-3.5 h-3.5 mr-2 inline-block" />
@@ -163,7 +142,7 @@
           <div v-show="group.id === UNGROUPED_ID || isGroupExpanded(group.id)" class="mt-0.5 space-y-0.5">
             <!-- 分组内无会话时显示空状态 -->
             <template v-if="getGroupSessions(group.id).length === 0 && !isLoadingGroup(group.id)">
-              <div class="text-center text-gray-500 py-6 text-xs">
+              <div class="text-center text-gray-500 py-6 text-xs" role="status">
                 {{ t('ui.sidebar.noTasks') }}
               </div>
             </template>
@@ -219,6 +198,7 @@
                 <button v-if="!multiSelectMode" type="button" class="session-expand-btn shrink-0"
                   :class="{ 'is-open': isSessionExpanded(session.id) }"
                   :title="isSessionExpanded(session.id) ? '收起' : '展开'"
+                  :aria-label="`${isSessionExpanded(session.id) ? '收起' : '展开'}会话：${session.title}`"
                   :aria-expanded="isSessionExpanded(session.id)"
                   @click.stop="toggleSessionExpand(session)">
                   <el-icon size="12"><ChevronDown12Regular /></el-icon>
@@ -262,16 +242,18 @@
                        不 hover 时这段空隙会把左侧的时间顶离最右边缘
                        （用户要求「时间固定在最右」，占位式隐藏做不到）。 -->
                   <div class="session-hover-actions hidden group-hover:flex items-center gap-0.5">
-                    <el-icon class="session-action-trigger" size="14"
+                    <button type="button" class="session-action-trigger"
                       :title="isPinned(session.id) ? t('ui.sidebar.unpin') : t('ui.sidebar.pin')"
+                      :aria-label="isPinned(session.id) ? t('ui.sidebar.unpin') : t('ui.sidebar.pin')"
                       @click.stop="togglePin(session)">
-                      <PinOff20Regular v-if="isPinned(session.id)" />
-                      <Pin20Regular v-else />
-                    </el-icon>
-                    <el-icon class="session-action-trigger" size="14"
+                      <PinOff20Regular v-if="isPinned(session.id)" class="w-3.5 h-3.5" />
+                      <Pin20Regular v-else class="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" class="session-action-trigger"
+                      :aria-label="t('ui.sidebar.archive')"
                       :title="t('ui.sidebar.archive')" @click.stop="handleArchiveSession(session)">
-                      <Archive20Regular />
-                    </el-icon>
+                      <Archive20Regular class="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <!-- 操作菜单：对所有会话（含当前激活的）都只在 hover 时出现。
                        原先「当前会话常显」是特例，但激活态本身已由高亮背景表达，
@@ -279,11 +261,12 @@
                        用 hidden/group-hover:flex 保证不 hover 时不占位。 -->
                   <div class="hidden group-hover:flex items-center">
                     <DropdownMenu @command="(cmd: string) => handleDropdownSelect(cmd, session)">
-                      <div class="session-action-trigger">
+                      <button type="button" class="session-action-trigger" :aria-label="`会话操作：${session.title}`"
+                        @click="dismissSessionHover">
                         <el-icon class="w-4 h-4">
                           <MoreHorizontal20Filled />
                         </el-icon>
-                      </div>
+                      </button>
                       <template #dropdown>
                         <DropdownMenuItem command="ai-rename">
                           <Sparkle16Regular class="w-4 h-4 mr-2 inline-block" />
@@ -405,7 +388,6 @@
         删除<template v-if="selectedSessionIds.length"> ({{ selectedSessionIds.length }})</template>
       </ReButton>
     </div>
-
     <!-- 底部：头像 + 设置 -->
     <div class="px-3 py-1.5 flex items-center justify-between gap-2">
       <!-- 用户头像+名字 下拉 -->
@@ -451,11 +433,7 @@
         </template>
       </ReDropdown>
 
-      <!-- 设置 -->
       <LTooltip :content="t('ui.sidebar.settings')" placement="bottom">
-        <!-- 只留图标：底部这一条与头像并排，加文字会把头像那一栏挤窄；
-             入口语义由 tooltip + aria-label 表达（悬停即可见，不比常驻文字差）。
-             内边距由 px-2.5 收到 p-2，保持与头像行等高、视觉居中。 -->
         <div role="button" :aria-label="t('ui.sidebar.settings')" @click="handleNavClick('setting')"
           class="flex items-center justify-center p-2 rounded-lg cursor-pointer transition-all duration-200 shrink-0"
           :class="currentActiveTab === 'setting'
@@ -706,6 +684,11 @@ function closeSessionHover(): void {
   hoverHideTimer = setTimeout(() => {
     hoverVisible.value = false
   }, 240)
+}
+function dismissSessionHover(): void {
+  if (hoverShowTimer) clearTimeout(hoverShowTimer)
+  if (hoverHideTimer) clearTimeout(hoverHideTimer)
+  hoverVisible.value = false
 }
 const toggleSelect = (session: any) => {
   const cur = selectedSessionIds.value
@@ -1069,6 +1052,7 @@ const currentActiveTab = computed(() => {
     return 'setting'
   }
   if (routeName === 'KnowledgeBase') return 'knowledge-base'
+  if (routeName === 'AiDetect') return 'ai-detect'
   if (routeName === 'Plugins') return 'plugins'
   // 图像类已扁平化（不再有 image-management 二级父项），高亮直接落在各自菜单项上
   if (routeName === 'ImageGenerate') return 'image-generate'
@@ -1093,7 +1077,7 @@ const currentActiveTab = computed(() => {
   return ''
 })
 
-// 常用入口直接平铺；模型管理虽然属于 AI 配置分组，但作为高频工作台入口单独置顶。
+// 常用入口直接平铺；模型管理作为高频工作台入口单独置顶。
 const primaryNavItems = computed(() => {
   const items = navItems.value.filter((item) => !item.section || item.key === 'models')
   const modelIndex = items.findIndex((item) => item.key === 'models')
@@ -1101,7 +1085,6 @@ const primaryNavItems = computed(() => {
   return items
 })
 
-// 有分组的菜单按 section 聚合到「更多」；模型管理同时保留侧栏快捷入口。
 const groupedNav = computed(() => {
   const order: string[] = []
   const bucket = new Map<string, SidebarMenuItem[]>()
@@ -1118,45 +1101,26 @@ const groupedNav = computed(() => {
   return order.map((name) => ({ name, items: bucket.get(name)! }))
 })
 
-// 当前页面是否落在「更多」弹层里：是则给「更多」本身一个选中态，用户知道自己在哪
 const moreHasActive = computed(() =>
   groupedNav.value.some((group) => group.items.some((item) => item.key === currentActiveTab.value)),
 )
-
-// 「更多」弹层开关：点条目后主动收起，避免鼠标还停在弹层上时它不消失
 const moreOpen = ref(false)
-
-/** 关闭宽限定时器：参考元素与弹层之间有一小段空隙，立刻关会闪 */
 let moreCloseTimer: ReturnType<typeof setTimeout> | null = null
-
-/** 取消待执行的关闭 */
 function cancelMoreClose() {
   if (moreCloseTimer) {
     clearTimeout(moreCloseTimer)
     moreCloseTimer = null
   }
 }
-
-/** 打开「更多」弹层 */
 function openMore() {
   cancelMoreClose()
   moreOpen.value = true
 }
-
-/** 延时关闭「更多」弹层（给鼠标穿过空隙的时间） */
 function scheduleMoreClose() {
   cancelMoreClose()
   moreCloseTimer = setTimeout(() => { moreOpen.value = false }, 180)
 }
-
-// 切页/卸载时清掉定时器，避免组件销毁后再改 ref
 onUnmounted(cancelMoreClose)
-
-/**
- * 点击「更多」里的菜单：先收起弹层，再走统一导航（含模型门禁与跳转）。
- *
- * @param key 菜单 key
- */
 function onMoreNavClick(key: string) {
   cancelMoreClose()
   moreOpen.value = false
@@ -1220,7 +1184,8 @@ const displayGroups = computed(() => {
 // 获取分组内的会话（从 sessionStore 统一数据源获取；置顶会话优先）
 const getGroupSessions = (groupId: string): any[] => {
   const groupIdParam = groupId === UNGROUPED_ID ? null : groupId
-  return sessionStore.getSessionsByGroup(groupIdParam).sort((a, b) => {
+  return sessionStore.getSessionsByGroup(groupIdParam)
+    .sort((a, b) => {
     const aPinned = isPinned(a.id) ? 1 : 0
     const bPinned = isPinned(b.id) ? 1 : 0
     if (aPinned !== bPinned) return bPinned - aPinned

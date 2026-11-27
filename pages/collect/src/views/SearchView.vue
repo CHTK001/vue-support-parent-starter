@@ -25,6 +25,7 @@ const flows = ref<CollectFlow[]>([]);
 /** 最近一次检索的命中总数与关键词（搜索框里的草稿值不算数） */
 const total = ref(0);
 const lastKeyword = ref("");
+const submittedScope = ref<{ flowId?: unknown; taskId?: unknown }>({});
 /** 空表时的解释文案（loadResults 每次取数后刷新） */
 const emptyHint = ref("输入关键词后检索采集结果");
 
@@ -98,7 +99,10 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "action", label: "操作", width: 110, slot: "action", fixed: "right" },
 ]);
 
+let searchRequest = 0;
 async function loadResults({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
+  const request = ++searchRequest;
+  submittedScope.value = { flowId: params.collectRecordFlowId, taskId: params.collectRecordTaskId };
   const keyword = String(params.keyword ?? "").trim();
   if (!keyword) {
     total.value = 0;
@@ -112,9 +116,11 @@ async function loadResults({ page, pageSize, params }: ReTableLoadParams): Promi
     collectRecordFlowId: params.collectRecordFlowId as string | undefined,
     collectRecordTaskId: params.collectRecordTaskId as string | undefined,
   });
-  total.value = result.total;
-  lastKeyword.value = keyword;
-  emptyHint.value = "没有命中的采集结果";
+  if (request === searchRequest) {
+    total.value = result.total;
+    lastKeyword.value = keyword;
+    emptyHint.value = "没有命中的采集结果";
+  }
   return { total: result.total, data: result.rows as unknown as Record<string, unknown>[] };
 }
 
@@ -172,7 +178,7 @@ async function rebuild(): Promise<void> {
 
 <template>
   <div class="collect-page search-page">
-    <ResultNavigation />
+    <ResultNavigation :scope="submittedScope" />
     <!--
       页面只有一张表：没有页头，也没有统计卡。
       表格是 ref 受控的 ReTable（v-model:search-model / loader），筛选走内置 ReSearch，

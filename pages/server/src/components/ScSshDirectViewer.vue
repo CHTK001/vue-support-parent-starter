@@ -16,6 +16,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { getAccessToken } from "@repo/utils";
+import ReButton from "@repo/ui/re-button";
+import { Lock, Share } from "@element-plus/icons-vue";
+import ScRemoteSessionBar from './ScRemoteSessionBar.vue';
 import ScTerminalThemeDialog from "./ScTerminalThemeDialog.vue";
 import {
   DEFAULT_TERMINAL_THEME,
@@ -245,24 +248,25 @@ const readonly = computed(() => !!props.connection?.roomId && props.connection?.
 
 <template>
   <div class="ssh-wrap">
-    <div v-if="connection" class="ssh-status">
-      <span class="ssh-status-tag is-ok">
-        {{ connection.hostName }} · {{ isTelnet ? 'TELNET 直连' : 'SSH 直连' }}
-      </span>
+    <ScRemoteSessionBar v-if="connection" class="ssh-status" :host-name="connection.hostName" :protocol="isTelnet ? 'telnet' : 'ssh'">
+      <template v-if="connection.roomId" #status>
       <span v-if="connection.roomId" class="ssh-status-tag" :class="readonly ? 'is-readonly' : 'is-shared'">
+        <component :is="readonly ? Lock : Share" />
         {{ readonly ? '只读（无协同权限）' : '共享协同中' }}
       </span>
-      <div class="ssh-actions">
+      </template>
+      <template #actions>
         <!-- 配色是平台级设置：任何一条终端都能就地打开调整，改完对已开的终端实时生效 -->
-        <button class="ssh-btn" type="button" title="调整终端配色" @click="themeDialogVisible = true">主题</button>
-        <button v-if="!hideClose" class="ssh-btn" type="button" @click="emit('close')">断开</button>
-      </div>
-    </div>
+        <ReButton layout="square" icon="Brush" title="调整终端配色" tip="调整终端配色" aria-label="调整终端配色" :icon-size="28" @click="themeDialogVisible = true" />
+        <ReButton v-if="!hideClose" layout="square" icon="SwitchButton" type="danger" tip="断开连接" aria-label="断开连接" :icon-size="28" @click="emit('close')" />
+      </template>
+    </ScRemoteSessionBar>
     <iframe
       v-if="connection && themeReady"
       ref="iframeEl"
       :src="iframeSrc"
       class="ssh-iframe"
+      :title="`${connection.hostName} ${isTelnet ? 'Telnet' : 'SSH'} 终端`"
       :style="{ background: theme.background }"
       frameborder="0"
       allow="clipboard-read; clipboard-write; keyboard"
@@ -281,74 +285,30 @@ const readonly = computed(() => !!props.connection?.roomId && props.connection?.
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 400px;
-}
-.ssh-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 4px 0;
+  min-height: 0;
+  background: var(--bg-container);
 }
 .ssh-status-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 10px;
-  /* 原为 999px；胶囊形只需远超半高，改用 EP 的 full 档（9999px），视觉等价 */
-  border-radius: var(--el-radius-full, 9999px);
-  font-size: 12px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
-/* 原来是写死的浅绿底 + 深绿字（#e6f4ea / #137333），暗色模式下会变成刺眼亮块；
-   换成 EP 成功色浅底 + 深色档文字，亮暗色自动适配 */
-.ssh-status-tag.is-ok { background: var(--el-color-success-light-9); color: var(--el-color-success-dark-2); }
+.ssh-status-tag svg { width: 12px; height: 12px; }
 /* 共享协同中：与「已连接」区分开，提示这条终端有他人一起看/一起操作 */
 .ssh-status-tag.is-shared { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
 /* 只读：私有共享未授权，给出显式提示而不是让用户怀疑卡住 */
-.ssh-status-tag.is-readonly { background: var(--el-color-warning-light-9); color: var(--el-color-warning-dark-2); }
-.ssh-actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ssh-btn {
-  padding: 3px 14px;
-  font-size: 12px;
-  /* 原来的 --text-secondary / --border-subtle / --brand-* 全仓无人定义（只有兜底 hex 生效），
-     等于写死颜色；这里统一换成 EP 真实存在的语义令牌 */
-  color: var(--el-text-color-secondary);
-  background: transparent;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  cursor: pointer;
-  /* 原生 button：去掉浏览器默认轮廓，改用全站统一的自绘焦点环 */
-  outline: none;
-  transition:
-    color var(--el-transition-duration-fast, 0.2s) ease,
-    border-color var(--el-transition-duration-fast, 0.2s) ease,
-    background-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-.ssh-btn:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
-/* 原生 button：自绘焦点环 */
-.ssh-btn:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
+.ssh-status-tag.is-readonly { background: var(--sev-p2-bg); color: var(--sev-p2-text); }
 .ssh-iframe {
   flex: 1;
   width: 100%;
   border: none;
-  border-radius: var(--el-radius-md, 8px);
-  /* iframe 加载前看到的底色；真正显示的是 xterm 的 theme.background：
-     跟着用户在设置面板里选的配色走（行内 style 会覆盖这里的 #111） */
-  background: #111;
-  min-height: 300px;
-}
-
-/* 尊重系统「减少动态效果」偏好 */
-@media (prefers-reduced-motion: reduce) {
-  .ssh-btn {
-    transition: none;
-  }
+  background: var(--terminal-bg);
+  min-height: 0;
+  display: block;
 }
 </style>

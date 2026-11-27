@@ -32,6 +32,8 @@ import {
 // ── 本应用壳级布局 / 遥测样式（app 私有，见 src/styles） ─────────────
 import "./styles/pages.css";
 import "./styles/telemetry.css";
+import "../../../pages/collect/src/styles/collect.css";
+import "../../../pages/job/src/styles/scheduler.css";
 
 // ── @pages/* 的全局样式：为什么由壳 main.ts 显式引入？ ─────────────
 // pages 包按约定只放「视图 + API + 路由工厂 + 样式文件」，不持有 App.vue/main.ts 入口；

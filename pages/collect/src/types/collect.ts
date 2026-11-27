@@ -91,6 +91,10 @@ export interface CollectRuntime {
   enable: boolean;
   executorId: string;
   runningTasks: number;
+  /** 新版后端返回实例准入计量；旧部署未提供时保持未知。 */
+  admittedTasks?: number;
+  maxConcurrentTasks?: number;
+  rejectedTasks?: number;
   flowCount: number;
   enabledFlowCount: number;
   taskCount: number;

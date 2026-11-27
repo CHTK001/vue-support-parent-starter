@@ -12,7 +12,6 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
-import PaymentSummary from "../components/PaymentSummary.vue";
 import { ReFormItem, ReOption, ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import {
@@ -52,14 +51,12 @@ import {
 
 // ==================== 商户列表 ====================
 const mFilters = reactive({ merchantName: "", status: "" as string | number | null | undefined });
-const merchants = ref<MerchantVO[]>([]);
-const mTotal = ref(0);
 const mPage = ref(1);
 const mSize = ref(10);
 const mLoading = ref(false);
 const merchantTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<MerchantVO>> {
+async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
   mLoading.value = true;
   try {
     const result = await fetchMerchantPage({
@@ -70,18 +67,16 @@ async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<
         ? undefined
         : Number(mFilters.status),
     });
-    return { data: result.data ?? [], total: result.total ?? 0 };
+    return {
+      data: (result.data ?? []) as unknown as Record<string, unknown>[],
+      total: result.total ?? 0,
+    };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载商户失败");
     return { data: [], total: 0 };
   } finally {
     mLoading.value = false;
   }
-}
-
-function onMerchantsLoaded(result: RePageResult<MerchantVO>): void {
-  merchants.value = result.data ?? result.records ?? [];
-  mTotal.value = result.total ?? 0;
 }
 
 async function loadMerchants(page = mPage.value): Promise<void> {
@@ -567,12 +562,6 @@ onMounted(() => {
 
 <template>
   <div class="pay-page pay-page--merchant">
-    <PaymentSummary scope="商户目录与渠道查询 · 两个查询区独立生效" :items="[
-      { label: '匹配商户', value: mLoading ? null : mTotal, unit: '家' },
-      { label: '本页已激活', value: mLoading ? null : merchants.filter((row: MerchantVO) => row.status === 1).length, unit: '家', tone: 'success' },
-      { label: '渠道查询结果', value: cLoading ? null : channels.length, unit: '条', tone: 'brand' },
-      { label: '结果中已启用', value: cLoading ? null : channels.filter((row: MerchantChannelVO) => row.status === 1).length, unit: '条' },
-    ]" />
     <!-- 商户列表 -->
     <div class="pay-card pay-card--merchant">
       <div class="pay-toolbar">
@@ -606,7 +595,6 @@ onMounted(() => {
         :toolbar="false"
         :layout-table="{ fill: true }"
         :config="{ selection: { enable: false } }"
-        @load="onMerchantsLoaded"
       >
         <el-table-column label="商户ID" width="80" align="center">
           <template #default="{ row }">{{ row.id }}</template>
@@ -641,11 +629,11 @@ onMounted(() => {
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="370" fixed="right">
           <template #default="{ row }">
-            <ReButton layout="square" icon="Edit" tip="编辑商户" @click="openMerchantEdit(row)" />
-            <ReButton layout="square" icon="Setting" tip="商户配置" @click="openMerchantConfig(row)" />
-            <ReButton layout="square" icon="CreditCard" tip="查看渠道" @click="openChannels(row)" />
+            <ReButton icon="Edit" size="small" @click="openMerchantEdit(row)">编辑</ReButton>
+            <ReButton icon="Setting" size="small" @click="openMerchantConfig(row)">设置</ReButton>
+            <ReButton icon="CreditCard" size="small" @click="openChannels(row)">支付方式</ReButton>
             <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
             <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
             <ReButton layout="square" icon="Delete" type="danger" tip="删除商户" @click="onMerchantDelete(row)" />

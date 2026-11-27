@@ -11,7 +11,7 @@
  *   <li>把当前配色存成命名预设（{@code /terminal/theme/presets}），之后一键套用或删除；</li>
  *   <li>导入 / 导出 JSON，兼容 Windows Terminal 的 scheme 与 iTerm2 配色；</li>
  *   <li>边调边把配色 postMessage 给正在跑的终端 —— 预览区只是示意，
- *       真正的观感用下面那块「模拟输出」看。</li>
+ *       预览区展示字体、选区、光标与 ANSI 色板。</li>
  * </ul>
  *
  * <p>配色是平台级配置（server 模块没有「当前登录人」上下文），
@@ -23,6 +23,8 @@
 import { computed, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { message } from "@repo/core";
+import ReButton from "@repo/ui/re-button";
+import ReButtonGroup from "@repo/ui/re-button-group";
 import {
   ANSI_BRIGHT_KEYS,
   ANSI_KEYS,
@@ -76,6 +78,8 @@ const presetBusy = ref(false);
 const importOpen = ref(false);
 /** 导入面板里的 JSON 文本 */
 const importText = ref("");
+/** 每次聚焦一组颜色，完整色板始终保留在预览区。 */
+const activeGroup = ref("界面");
 
 /**
  * 分组定义：界面色 / ANSI 标准色 / ANSI 明亮色。
@@ -127,6 +131,9 @@ const GROUPS: { title: string; hint: string; rows: { key: TerminalThemeKey; labe
 
 /** 预览里那行 16 色小样 */
 const PREVIEW_ANSI: TerminalThemeKey[] = [...ANSI_KEYS, ...ANSI_BRIGHT_KEYS];
+const groupOptions = GROUPS.map(group => ({ label: group.title, value: group.title }));
+const editingGroup = computed(() => GROUPS.find(group => group.title === activeGroup.value) ?? GROUPS[0]);
+const draftName = computed(() => customPresets.value.find(p => sameTheme(p.theme, draft.value))?.name ?? currentName());
 
 /** 当前配色命中的预设（都命中不了就是「自定义」） */
 const activePresetId = computed(() => {
@@ -402,109 +409,100 @@ async function onSave(): Promise<void> {
 </script>
 
 <template>
-  <ReDialog v-model="visible" title="终端配色" width="760px" append-to-body>
-    <div class="tt-body">
+  <ReDialog v-model="visible" title="终端配色" width="940px" top="6vh" append-to-body>
+    <div class="tt-body" :class="{ 'has-import': importOpen }" :aria-busy="loading">
       <!-- 预设与搬家：存一套自己的配色、导进来、导出去 -->
       <div class="tt-tools">
-        <button type="button" class="tt-btn" :disabled="loading || presetBusy" @click="onSavePreset">
-          存为预设
-        </button>
-        <button type="button" class="tt-btn" :disabled="loading" @click="importOpen = !importOpen">
-          {{ importOpen ? "收起导入" : "导入" }}
-        </button>
-        <button type="button" class="tt-btn" :disabled="loading" @click="onExport">导出</button>
-        <span class="tt-tools-hint">预设与配色都存后台，换机器也还在</span>
+        <div class="tt-current"><strong>{{ loading ? '正在读取配色…' : draftName }}</strong><span>实时预览 · 保存后应用至平台终端</span></div>
+        <ReButton layout="square" icon="Upload" :type="importOpen ? 'primary' : 'default'" :disabled="loading" tip="导入配色 JSON" aria-label="导入配色 JSON" @click="importOpen = !importOpen" />
+        <ReButton layout="square" icon="Download" :disabled="loading" tip="导出当前配色 JSON" aria-label="导出当前配色 JSON" @click="onExport" />
       </div>
 
       <!-- 导入：本页导出的 JSON、Windows Terminal 的 scheme 都能贴；iTerm2 的 plist 会被明确拒绝 -->
       <div v-if="importOpen" class="tt-import">
+        <label for="terminal-theme-json">导入配色 JSON</label>
         <textarea
+          id="terminal-theme-json"
           v-model="importText"
           class="tt-import-box"
           spellcheck="false"
-          placeholder="粘贴配色 JSON：background / foreground / black…brightWhite（Windows Terminal 的 cursorColor 也认）；iTerm2 的 .itermcolors 是 XML，需先转 JSON"
+          placeholder="粘贴配色 JSON，支持 Windows Terminal scheme。iTerm2 XML 需先转为 JSON。"
         />
         <div class="tt-import-foot">
           <span class="tt-tools-hint">只覆盖能识别的颜色键，其余保持当前值</span>
           <span class="tt-foot-spacer" />
-          <button type="button" class="tt-btn" @click="importOpen = false; importText = ''">取消</button>
-          <button type="button" class="tt-btn tt-btn--primary" @click="onApplyImport">应用</button>
+          <ReButton size="small" @click="importOpen = false; importText = ''">取消</ReButton>
+          <ReButton size="small" type="primary" :disabled="!importText.trim()" @click="onApplyImport">应用导入</ReButton>
         </div>
       </div>
 
       <!-- 预设：先给一个体面的起点，再逐色微调 -->
-      <div class="tt-presets">
+      <aside class="tt-library" aria-label="配色方案库">
+        <div class="tt-section-head"><strong>方案库</strong><span>{{ TERMINAL_THEME_PRESETS.length + customPresets.length }} 套</span></div>
+        <div class="tt-library-scroll">
+        <div class="tt-section-label">内置方案</div>
         <button
           v-for="p in TERMINAL_THEME_PRESETS"
           :key="p.id"
           type="button"
           class="tt-preset"
           :class="{ 'is-active': activePresetId === p.id }"
-          :style="{ background: p.theme.background, color: p.theme.foreground }"
+          :aria-pressed="activePresetId === p.id"
+          :disabled="loading"
           :title="`套用预设：${p.name}`"
           @click="applyPreset(p.theme)"
         >
-          <span class="tt-preset-name">{{ p.name }}</span>
-          <span class="tt-preset-dots">
+          <span class="tt-preset-sample" :style="{ background: p.theme.background, color: p.theme.foreground }"><b>Aa</b><span class="tt-preset-dots">
             <i :style="{ background: p.theme.red }" />
             <i :style="{ background: p.theme.green }" />
             <i :style="{ background: p.theme.yellow }" />
             <i :style="{ background: p.theme.blue }" />
-          </span>
+          </span></span>
+          <span class="tt-preset-name">{{ p.name }}</span><span class="tt-preset-check" aria-hidden="true">{{ activePresetId === p.id ? '✓' : '' }}</span>
         </button>
-        <!-- 自己存的预设：和内置预设同一排，点即套用，× 删除 -->
+        <!-- 自定义方案的套用、更新与删除使用独立控件。 -->
+        <div class="tt-section-label tt-custom-label">自定义方案 <span>{{ customPresets.length }}</span></div>
+        <div v-for="p in customPresets" :key="p.id" class="tt-custom-preset" :class="{ 'is-active': sameTheme(p.theme, draft) }">
         <button
-          v-for="p in customPresets"
-          :key="p.id"
           type="button"
           class="tt-preset is-custom"
           :class="{ 'is-active': sameTheme(p.theme, draft) }"
-          :style="{ background: p.theme.background, color: p.theme.foreground }"
+          :aria-pressed="sameTheme(p.theme, draft)"
+          :disabled="loading || presetBusy"
           :title="`套用预设：${p.name}`"
           @click="applyPreset(p.theme)"
         >
+          <span class="tt-preset-sample" :style="{ background: p.theme.background, color: p.theme.foreground }"><b>Aa</b></span>
           <span class="tt-preset-name">{{ p.name }}</span>
-          <span class="tt-preset-dots">
-            <i :style="{ background: p.theme.red }" />
-            <i :style="{ background: p.theme.green }" />
-            <i :style="{ background: p.theme.yellow }" />
-          </span>
-          <span class="tt-preset-op" title="改名并用当前配色覆盖" @click.stop="onUpdatePreset(p)">✎</span>
-          <span class="tt-preset-op" title="删除该预设" @click.stop="onDeletePreset(p)">×</span>
         </button>
-        <span v-if="!activePresetId && !customPresets.some(p => sameTheme(p.theme, draft))" class="tt-preset-custom">自定义</span>
-      </div>
+        <div class="tt-preset-actions">
+          <ReButton layout="square" icon="EditPen" :icon-size="24" :disabled="presetBusy" tip="改名并用当前配色覆盖" aria-label="更新预设" @click="onUpdatePreset(p)" />
+          <ReButton layout="square" icon="Delete" :icon-size="24" type="danger" :disabled="presetBusy" :tip="`删除预设：${p.name}`" aria-label="删除预设" @click="onDeletePreset(p)" />
+        </div>
+        </div>
+        <p v-if="!customPresets.length" class="tt-library-empty">调好一套配色后，可存为自己的方案。</p>
+        </div>
+        <ReButton icon="CollectionTag" :disabled="loading || presetBusy" :loading="presetBusy" @click="onSavePreset">存为预设</ReButton>
+      </aside>
 
-      <div v-if="loading" class="tt-loading">正在读取后台配色…</div>
-
-      <!-- 真实观感：用当前配色渲染一段假输出，含 16 色、选区与光标 -->
+      <!-- 颜色样张演示字体、选区、光标与 ANSI 色，不模拟主机输出。 -->
       <div
         class="tt-preview"
         :style="{ background: draft.background, color: draft.foreground, opacity: loading ? 0.5 : 1 }"
         aria-label="配色预览"
       >
-        <div class="tt-line">
-          <span :style="{ color: draft.green }">admin@web-01</span>:<span :style="{ color: draft.blue }">~/app</span>$
-          ls --color=auto
-        </div>
-        <div class="tt-line tt-swatches">
-          <span v-for="k in PREVIEW_ANSI" :key="k" :style="{ color: draft[k] }" :title="k">Aa</span>
-        </div>
-        <div class="tt-line">
-          总计 32K
-          <span :style="{ background: draft.selectionBackground, color: draft.foreground }">drwxr-xr-x</span>
-          <span class="tt-cursor" :style="{ background: draft.cursor, color: draft.cursorAccent }">_</span>
-        </div>
+        <div class="tt-preview-caption"><span>TERMINAL / 配色预览</span><span>16 ANSI</span></div>
+        <div class="tt-preview-type"><span :style="{ color: draft.green }">Aa</span> <span :style="{ color: draft.blue }">终端文字</span><span class="tt-cursor" :style="{ background: draft.cursor, color: draft.cursorAccent }">_</span></div>
+        <div class="tt-preview-selection"><span :style="{ background: draft.selectionBackground, color: draft.foreground }">选中区域 · Selection</span><span>0123456789</span></div>
+        <div class="tt-swatches"><span v-for="k in PREVIEW_ANSI" :key="k" :style="{ background: draft[k] }" :title="k" /></div>
       </div>
 
       <!-- 逐色编辑：界面色 / 标准色 / 明亮色 -->
-      <div v-for="group in GROUPS" :key="group.title" class="tt-group">
-        <div class="tt-group-head">
-          <span class="tt-group-title">{{ group.title }}</span>
-          <span class="tt-group-hint">{{ group.hint }}</span>
-        </div>
+      <section class="tt-group" aria-label="配色编辑器">
+        <div class="tt-editor-head"><ReButtonGroup v-model="activeGroup" :options="groupOptions" density="compact" aria-label="颜色分组" /><span>{{ editingGroup.rows.length }} 项</span></div>
+        <p class="tt-group-hint">{{ editingGroup.hint }}</p>
         <div class="tt-rows">
-          <div v-for="row in group.rows" :key="row.key" class="tt-row">
+          <div v-for="row in editingGroup.rows" :key="row.key" class="tt-row">
             <span class="tt-row-label">
               <span class="tt-row-name">{{ row.label }}</span>
               <code class="tt-row-key">{{ row.key }}</code>
@@ -512,6 +510,8 @@ async function onSave(): Promise<void> {
             <el-color-picker
               :model-value="draft[row.key]"
               size="small"
+              :disabled="loading"
+              :aria-label="`${row.label}取色器`"
               @update:model-value="(v: string | null) => onPick(row.key, v)"
             />
             <input
@@ -520,275 +520,84 @@ async function onSave(): Promise<void> {
               spellcheck="false"
               maxlength="9"
               :value="draft[row.key]"
+              :disabled="loading"
               :aria-label="`${row.label} 十六进制值`"
               @change="onHexInput(row.key, $event)"
             />
           </div>
         </div>
-      </div>
+      </section>
     </div>
 
     <template #footer>
       <div class="tt-foot">
-        <button type="button" class="tt-btn" :disabled="saving || loading"
-                title="把配色重置为默认值，点「保存」后才写回后台"
-                @click="onReset">恢复默认</button>
+        <ReButton icon="RefreshLeft" :disabled="saving || loading" @click="onReset">恢复默认</ReButton>
+        <span class="tt-foot-note">取消可撤销本次配色调整</span>
         <span class="tt-foot-spacer" />
-        <button type="button" class="tt-btn" :disabled="saving" @click="visible = false">取消</button>
-        <button type="button" class="tt-btn tt-btn--primary" :disabled="saving || loading" @click="onSave">
-          {{ saving ? "保存中…" : "保存" }}
-        </button>
+        <ReButton :disabled="saving" @click="visible = false">取消</ReButton>
+        <ReButton type="primary" icon="Check" :loading="saving" :disabled="loading" @click="onSave">保存配色</ReButton>
       </div>
     </template>
   </ReDialog>
 </template>
 
 <style scoped>
-.tt-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.tt-body { display: grid; grid-template-columns: 226px minmax(0, 1fr); gap: var(--space-3) var(--space-6); color: var(--text-primary); }
+.tt-library { grid-column: 1; grid-row: 1 / span 3; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; border-right: 1px solid var(--border-subtle); padding-right: var(--space-5); }
+.has-import .tt-library { grid-row: 1 / span 4; }
+.tt-section-head, .tt-tools, .tt-editor-head, .tt-foot, .tt-import-foot { display: flex; align-items: center; gap: var(--space-2); }
+.tt-section-head { justify-content: space-between; font-size: var(--font-size-body); }
+.tt-section-head > span, .tt-editor-head > span, .tt-section-label, .tt-group-hint, .tt-foot-note { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.tt-library-scroll { flex: 1; min-height: 0; max-height: 470px; overflow-y: auto; }
+.tt-section-label { display: flex; justify-content: space-between; margin-bottom: var(--space-2); font-size: var(--font-size-caption); }
+.tt-custom-label { margin-top: var(--space-5); }
+.tt-preset { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; padding: var(--space-2); margin-bottom: var(--space-1); border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); text-align: left; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out); }
+.tt-preset:hover { background: var(--bg-hover); }
+.tt-preset.is-active, .tt-custom-preset.is-active { background: var(--brand-50); border-color: var(--brand-300); color: var(--brand-600); }
+.tt-preset:focus-visible, .tt-hex:focus-visible, .tt-import-box:focus-visible { outline: none; box-shadow: var(--focus-ring); border-color: var(--brand-500); }
+.tt-preset:disabled { cursor: wait; opacity: .6; }
+.tt-preset-sample { display: flex; align-items: center; justify-content: center; flex-shrink: 0; flex-direction: column; gap: var(--space-1); width: 46px; height: 44px; border-radius: var(--radius-sm); font: 600 18px/1 var(--font-family-mono); }
+.tt-preset-dots { display: flex; gap: 2px; }
+.tt-preset-dots i { width: 6px; height: 3px; }
+.tt-preset-name { flex: 1; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-small); font-weight: 600; }
+.tt-preset-check { width: 12px; font-weight: 700; }
+.tt-custom-preset { border: 1px solid transparent; border-radius: var(--radius-md); margin-bottom: var(--space-1); }
+.tt-custom-preset .tt-preset { margin-bottom: 0; }
+.tt-preset-actions { display: flex; justify-content: flex-end; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2); }
+.tt-library-empty { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); line-height: 1.7; }
+.tt-tools, .tt-import, .tt-preview, .tt-group { grid-column: 2; min-width: 0; }
+.tt-current { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.tt-current > strong { font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.tt-current > span { font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.tt-preview { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--border-default); border-radius: var(--radius-lg); overflow: hidden; font-family: var(--font-family-mono); }
+.tt-preview-caption { display: flex; justify-content: space-between; font-size: var(--font-size-caption); opacity: .72; }
+.tt-preview-type { font-size: 25px; line-height: 1.35; white-space: nowrap; }
+.tt-cursor { margin-left: var(--space-2); }
+.tt-preview-selection { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--font-size-small); }
+.tt-preview-selection > span:first-child { padding: 0 var(--space-1); }
+.tt-swatches { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+.tt-swatches > span { height: 18px; border-radius: var(--radius-sm); }
+.tt-group { display: flex; flex-direction: column; gap: var(--space-3); }
+.tt-editor-head { justify-content: space-between; }
+.tt-group-hint { margin: 0; font-size: var(--font-size-caption); }
+.tt-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.tt-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-2); background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.tt-row-label { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.tt-row-name { font-size: var(--font-size-small); font-weight: 500; }
+.tt-row-key { overflow: hidden; text-overflow: ellipsis; font: 10px/1.4 var(--font-family-mono); color: var(--text-tertiary); }
+.tt-hex { box-sizing: border-box; width: 77px; min-width: 0; height: var(--control-height-sm); padding: 0 var(--space-1); color: var(--text-secondary); background: var(--bg-container); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: var(--font-size-caption)/1 var(--font-family-mono); }
+.tt-import { display: flex; flex-direction: column; gap: var(--space-2); }
+.tt-import > label { font-size: var(--font-size-small); font-weight: 600; }
+.tt-tools-hint { color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.tt-import-box { box-sizing: border-box; width: 100%; min-height: 110px; padding: var(--space-2); resize: vertical; color: var(--text-primary); background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--radius-md); font: var(--font-size-small)/1.6 var(--font-family-mono); }
+.tt-foot-spacer { flex: 1; }
+@media (max-width: 780px) {
+  .tt-body { grid-template-columns: 1fr; gap: var(--space-4); }
+  .tt-library, .has-import .tt-library { grid-column: 1; grid-row: auto; border-right: 0; padding-right: 0; border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-3); }
+  .tt-library-scroll { max-height: 180px; }
+  .tt-tools, .tt-import, .tt-preview, .tt-group { grid-column: 1; }
+  .tt-foot-note { display: none; }
 }
-
-/* ===== 预设 ===== */
-.tt-presets {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.tt-preset {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  font-size: 12px;
-  cursor: pointer;
-  outline: none;
-  transition: border-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-.tt-preset.is-active {
-  border-color: var(--el-color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--el-color-primary) 18%, transparent);
-}
-.tt-preset:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-.tt-preset-dots {
-  display: inline-flex;
-  gap: 3px;
-}
-.tt-preset-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.tt-preset-custom {
-  font-size: 11.5px;
-  color: var(--p-text-3, var(--el-text-color-placeholder));
-}
-.tt-preset.is-custom {
-  padding-right: 6px;
-}
-.tt-preset-op {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-left: 2px;
-  border-radius: 50%;
-  font-size: 12px;
-  line-height: 1;
-  opacity: 0.55;
-  cursor: pointer;
-}
-.tt-preset-op:hover {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 18%, transparent);
-}
-
-/* ===== 工具条（存预设 / 导入 / 导出） ===== */
-.tt-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.tt-tools-hint {
-  font-size: 11px;
-  color: var(--p-text-3, var(--el-text-color-placeholder));
-}
-
-/* ===== 导入面板 ===== */
-.tt-import {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-md, 8px);
-  background: var(--el-fill-color-lighter, transparent);
-}
-.tt-import-box {
-  width: 100%;
-  min-height: 96px;
-  padding: 8px;
-  font: 12px/1.5 Consolas, Menlo, monospace;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-blank, transparent);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  outline: none;
-  resize: vertical;
-}
-.tt-import-box:focus {
-  border-color: var(--el-color-primary);
-}
-.tt-import-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* ===== 预览 ===== */
-.tt-preview {
-  padding: 10px 12px;
-  border-radius: var(--el-radius-md, 8px);
-  border: 1px solid var(--el-border-color-lighter);
-  font: 12.5px/1.7 Consolas, Menlo, "Courier New", monospace;
-  transition: opacity var(--el-transition-duration-fast, 0.2s) ease;
-  overflow: hidden;
-}
-.tt-line {
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.tt-swatches {
-  display: flex;
-  gap: 6px;
-  margin: 2px 0;
-  font-weight: 600;
-}
-.tt-cursor {
-  margin-left: 2px;
-  padding: 0 1px;
-}
-
-/* ===== 分组与逐色行 ===== */
-.tt-group-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.tt-group-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--p-text-1, var(--el-text-color-primary));
-}
-.tt-group-hint {
-  font-size: 11px;
-  color: var(--p-text-3, var(--el-text-color-secondary));
-}
-.tt-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
-  gap: 6px 14px;
-}
-.tt-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.tt-row-label {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-.tt-row-name {
-  font-size: 12px;
-  color: var(--p-text-2, var(--el-text-color-regular));
-}
-.tt-row-key {
-  font: 10.5px/1.3 Consolas, Menlo, monospace;
-  color: var(--p-text-3, var(--el-text-color-placeholder));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-hex {
-  width: 82px;
-  padding: 3px 6px;
-  font: 12px/1.4 Consolas, Menlo, monospace;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-blank, transparent);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  outline: none;
-}
-.tt-hex:focus {
-  border-color: var(--el-color-primary);
-}
-
-.tt-loading {
-  font-size: 12px;
-  color: var(--p-text-3, var(--el-text-color-secondary));
-}
-
-/* ===== 底部按钮 ===== */
-.tt-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tt-foot-spacer {
-  flex: 1;
-}
-.tt-btn {
-  padding: 5px 14px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  background: transparent;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xs, 4px);
-  cursor: pointer;
-  outline: none;
-  transition:
-    color var(--el-transition-duration-fast, 0.2s) ease,
-    border-color var(--el-transition-duration-fast, 0.2s) ease,
-    background-color var(--el-transition-duration-fast, 0.2s) ease;
-}
-.tt-btn:hover:not(:disabled) {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-}
-.tt-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.tt-btn:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-.tt-btn--primary {
-  color: var(--el-color-white);
-  background: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
-.tt-btn--primary:hover:not(:disabled) {
-  color: var(--el-color-white);
-  background: var(--el-color-primary-light-3);
-  border-color: var(--el-color-primary-light-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tt-btn,
-  .tt-preset,
-  .tt-preview {
-    transition: none;
-  }
-}
+@media (max-width: 480px) { .tt-rows { grid-template-columns: 1fr; } .tt-preview-type { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .tt-preset { transition: none; } }
 </style>

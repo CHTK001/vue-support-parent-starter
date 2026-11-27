@@ -2170,7 +2170,7 @@
 /* 选择器特意写到 0,5,0：ReButton 自身那条 `.re-button--primary:not(.is-link)`
    经 Vue scoped 编译后带上 [data-v-xxx]，特异性是 0,4,0，且它的 <style> 可能
    排在 kb-refactor.css 之后。这里多加一层 .kb-ask 作用域，保证不靠顺序取胜。 */
-.kb-ask .kb-ask__quick .re-button.re-button--primary:not(.is-link) {
+.kb-ask .kb-ask__quick .re-button.re-button--default:not(.is-link) {
   justify-content: flex-start;
   /* Element Plus 的 `.el-button + .el-button { margin-left: 12px }` 在竖排里
      会把第二、三条整体右移 12px、宽度少 12px（实测 330 / 318 / 318），
@@ -4708,7 +4708,7 @@
   font-weight: 400;
 }
 
-.kb-ask .kb-ask__quick .re-button.re-button--primary:not(.is-link)::before {
+.kb-ask .kb-ask__quick .re-button.re-button--default:not(.is-link)::before {
   content: "“";
   flex: none;
   width: 14px;
@@ -4720,7 +4720,7 @@
   color: color-mix(in srgb, var(--kb-accent) 55%, transparent);
 }
 
-.kb-ask .kb-ask__quick .re-button.re-button--primary:not(.is-link):hover {
+.kb-ask .kb-ask__quick .re-button.re-button--default:not(.is-link):hover {
   transform: none;
   border-color: transparent;
   border-bottom-color: var(--kb-line);
@@ -4788,7 +4788,7 @@
   counter-reset: kbcite;
 }
 
-.kb-ask .kb-ask__cites .re-button.re-button--primary:not(.is-link) {
+.kb-ask .kb-ask__cites .re-button.re-button--default:not(.is-link) {
   justify-content: flex-start;
   margin: 0;
   padding: 6px 0;
@@ -4801,7 +4801,7 @@
   counter-increment: kbcite;
 }
 
-.kb-ask .kb-ask__cites .re-button.re-button--primary:not(.is-link)::before {
+.kb-ask .kb-ask__cites .re-button.re-button--default:not(.is-link)::before {
   content: counter(kbcite, decimal-leading-zero);
   flex: none;
   margin-right: 8px;
@@ -4811,7 +4811,7 @@
   color: var(--kb-accent);
 }
 
-.kb-ask .kb-ask__cites .re-button.re-button--primary:not(.is-link):hover {
+.kb-ask .kb-ask__cites .re-button.re-button--default:not(.is-link):hover {
   transform: none;
   border-color: transparent;
   border-bottom-color: var(--kb-line);

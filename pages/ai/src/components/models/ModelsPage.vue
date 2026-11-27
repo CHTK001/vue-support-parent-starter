@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full overflow-hidden flex flex-col" data-page="models">
+  <div class="h-full overflow-hidden flex flex-col models-page" data-page="models">
     <!--
       页头：独立路由（/models）渲染完整 PageHeader；嵌入到配置中心时（embedded=true）
       交出标题与窗口控制，只保留供应商批量删除这排操作 —— 外层已经有页头，
@@ -7,6 +7,8 @@
     -->
     <PageHeader v-if="!embedded" :title="t('settings.models.title')">
       <template #actions>
+        <button type="button" class="models-directory-toggle" :aria-expanded="mobileProvidersOpen"
+          aria-controls="models-provider-directory" @click="mobileProvidersOpen = !mobileProvidersOpen">供应商目录</button>
         <!-- 供应商批量删除：勾选左侧供应商行后自动出现（不再有「多选」入口）。
              canWrite=false（非管理员）时整排不渲染：批量删除是 admin-only 接口。 -->
         <ModelsBatchActions
@@ -29,9 +31,14 @@
       />
     </div>
     <div class="flex-1 min-h-0">
-      <div class="models-workspace h-full flex">
+      <div class="models-workspace h-full flex" :class="{ 'is-directory-open': mobileProvidersOpen }">
+        <button v-if="embedded" type="button" class="models-directory-toggle models-directory-toggle--embedded"
+          :aria-expanded="mobileProvidersOpen" aria-controls="models-provider-directory"
+          @click="mobileProvidersOpen = !mobileProvidersOpen">供应商目录</button>
+        <button v-if="mobileProvidersOpen" type="button" class="models-directory-backdrop" aria-label="关闭供应商目录"
+          @click="mobileProvidersOpen = false"></button>
         <!-- 左侧：供应商导航 -->
-        <aside class="mw-aside">
+        <aside id="models-provider-directory" class="mw-aside">
           <div class="mw-aside-head">
             <span class="mw-aside-title">{{ t('settings.models.providers') }}</span>
             <div class="mw-aside-actions">
@@ -366,6 +373,8 @@ const providers = ref<any[]>([])
 const models = ref<any[]>([])
 const modelPresets = ref<any[]>([])
 const currentProviderId = ref<string | null>(null)
+const mobileProvidersOpen = ref(false)
+watch(currentProviderId, () => { mobileProvidersOpen.value = false })
 const formRef = ref<any>(null)
 const catalogRef = ref<any>(null)
 /** 能力 TOP 榜抽屉（固定六维综合分降序） */
@@ -944,6 +953,7 @@ const availableTemplates = computed(() => {
 })
 
 const selectProvider = (p: any) => {
+  mobileProvidersOpen.value = false
   currentProviderId.value = p.id
 }
 const handleCreate = () => formRef.value.openCreate()
@@ -1086,6 +1096,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.models-directory-toggle { display: none; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); border-radius: var(--radius-md); padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.models-directory-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.models-directory-backdrop { display: none; }
+@media (max-width: 767px) {
+  .models-directory-toggle { display: inline-flex; }
+  .models-workspace { position: relative; }
+  .models-workspace > .mw-aside { display: none; position: absolute; inset: 0 auto 0 0; width: min(340px, calc(100% - 36px)); z-index: 3; border-radius: 0; }
+  .models-workspace.is-directory-open > .mw-aside { display: flex; }
+  .models-directory-backdrop { display: block; position: absolute; inset: 0; z-index: 2; border: 0; background: var(--overlay-bg); }
+  .models-workspace > .mw-main { min-width: 0; width: 100%; }
+  .models-workspace > .mw-news { display: none; }
+  .models-directory-toggle--embedded { position: absolute; top: 8px; right: 8px; z-index: 1; }
+}
+
 /* 工作区：页面底色 + 两栏各一张卡片。
    以前两栏直接铺满内容区、底色与页面同值（都是 #fff），整页连成一片白，
    卡片、边框、投影全部看不出来（用户反馈「像没有样式」）。

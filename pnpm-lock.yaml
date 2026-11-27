@@ -1048,6 +1048,9 @@ importers:
       '@pages/channel':
         specifier: workspace:*
         version: link:../../pages/channel
+      '@pages/collect':
+        specifier: workspace:*
+        version: link:../../pages/collect
       '@pages/control':
         specifier: workspace:*
         version: link:../../pages/control
@@ -1075,6 +1078,9 @@ importers:
       '@pages/hotsport':
         specifier: workspace:*
         version: link:../../pages/hotsport
+      '@pages/job':
+        specifier: workspace:*
+        version: link:../../pages/job
       '@pages/logger':
         specifier: workspace:*
         version: link:../../pages/logger
@@ -2219,6 +2225,9 @@ importers:
       dexie:
         specifier: ^4.4.7
         version: 4.4.7
+      dompurify:
+        specifier: ^3.4.16
+        version: 3.4.16
       mitt:
         specifier: ^3.0.1
         version: 3.0.1
@@ -2695,12 +2704,12 @@ importers:
       '@element-plus/icons-vue':
         specifier: 'catalog:'
         version: 2.3.2(vue@3.5.45(typescript@5.9.3))
-      '@pages/datasource':
-        specifier: workspace:*
-        version: link:../datasource
       '@pages/datalake':
         specifier: workspace:*
         version: link:../datalake
+      '@pages/datasource':
+        specifier: workspace:*
+        version: link:../datasource
       '@repo/config':
         specifier: workspace:*
         version: link:../../packages/config

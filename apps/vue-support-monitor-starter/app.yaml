@@ -43,6 +43,8 @@ httpConfig:
   moduleBaseUrl:
     device: /api/device
     template: /api/template
+    collect: /collect/api
+    job: /collect/api
 
 # 登录页配置（本地验收期间关闭滑块：自动化工具无法拖拽滑块；验收完成后还原为 true）
 loginConfig:

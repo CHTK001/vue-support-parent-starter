@@ -11,6 +11,7 @@
  */
 import { clearAllAuthData, getAccessToken } from "@repo/utils";
 import { getConfig } from "@repo/config";
+import { getRouter, hasRouter } from "@repo/core";
 
 /** 后端成功业务码，与宿主 app 保持一致 */
 const SUCCESS_CODES: unknown[] = ["00000", "200", 0, "0"];
@@ -67,13 +68,16 @@ export function setUnauthorizedHandler(handler: () => void): void {
 /**
  * 取 API 基地址。
  *
- * 必须与宿主 app 的 http.ts 用同一口径：采集控制台的后端挂在 /collect/api 前缀下
- * （vite 代理也是按这个前缀 rewrite 的），这里若返回空串，请求会绕过代理直接打到
- * /v2/collect/datasource，dev 下 404、prod 下丢失 context-path。
+ * 优先使用宿主路由声明的模块基址，再取数据源模块配置与宿主基址。
+ * 显式空串表示同源根路径；独立采集平台的 /collect/api 前缀由宿主配置提供。
  */
-function base(): string {
-  const configured = getConfig().http?.baseUrl;
-  return (configured || "/collect/api").replace(/\/+$/, "");
+export function resolveDatasourceApiBase(): string {
+  const http = getConfig().http;
+  // 宿主路由声明数据连接所属服务，防止采集的 app 表结构读成监控应用库。
+  // 同一份组件与客户端仍可在不同页面复用，不修改共享全局基址。
+  const moduleName = hasRouter() ? getRouter().currentRoute.value.meta.datasourceApiModule : undefined;
+  const configured = typeof moduleName === "string" ? http?.moduleBaseUrl?.[moduleName] : undefined;
+  return (configured ?? http?.moduleBaseUrl?.datasource ?? http?.baseUrl ?? "/collect/api").replace(/\/+$/, "");
 }
 
 /**
@@ -90,7 +94,7 @@ function base(): string {
  * @return 最终请求 URL
  */
 function resolve(path: string): string {
-  const root = base();
+  const root = resolveDatasourceApiBase();
   if (!path.startsWith(root + "/") && path !== root) {
     return root + path;
   }

@@ -9,9 +9,9 @@
         @rename-group="handleRenameGroup" @delete-group="handleDeleteGroup" @docs="openDocs"
         @imported="handleImported" @market="openMarket" />
 
-      <section class="cwb-host__editor">
+      <section class="cwb-host__editor" v-loading="loadingDetails" :aria-busy="loadingDetails">
         <CharacterSettingPanel v-if="hasSelection" ref="settingPanelRef" :data="current" :is-new="isNew"
-          :saving="saving" @save="handleSave" @use="startNewChat(current)" @remove="handleRemoveCurrent" />
+          :saving="saving" :groups="groups" @save="handleSave" @use="startNewChat(current)" @remove="handleRemoveCurrent" />
         <div v-else class="cwb-host__empty">
           <el-icon size="40"><InfoCircleOutlined /></el-icon>
           <p class="cwb-host__empty-title">{{ t('characters.wb.editorEmptyTitle') }}</p>
@@ -67,6 +67,7 @@ const characters = ref<any[]>([])
 const groups = ref<CharacterGroup[]>([])
 const currentGroupId = ref<string | null>(null)
 const loading = ref(false)
+let rosterRevision = 0
 
 // ========== 工作台选中态 ==========
 const settingPanelRef = ref<InstanceType<typeof CharacterSettingPanel> | null>(null)
@@ -74,6 +75,9 @@ const current = ref<any>({})
 const selectedId = ref<string | null>(null)
 const isNew = ref(false)
 const saving = ref(false)
+const loadingDetails = ref(false)
+let selectionRevision = 0
+let detailRequestRevision = 0
 
 const hasSelection = computed(() => isNew.value || !!current.value?.id)
 
@@ -93,15 +97,17 @@ const loadGroups = async (): Promise<void> => {
 }
 
 const loadCharacters = async (groupId?: string): Promise<void> => {
+  const revision = ++rosterRevision
   loading.value = true
   try {
     const data = await apiService.fetchCharacters(groupId)
-    characters.value = data.items
+    if (revision === rosterRevision) characters.value = data.items
   } catch (error: any) {
+    if (revision !== rosterRevision) return
     console.error('获取助手列表失败:', error)
     toast.error(t('characters.page.loadFailed'))
   } finally {
-    loading.value = false
+    if (revision === rosterRevision) loading.value = false
   }
 }
 
@@ -114,9 +120,13 @@ const loadCharacters = async (groupId?: string): Promise<void> => {
 const selectCharacter = async (character: any): Promise<void> => {
   if (!character?.id) return
   if (!isNew.value && String(character.id) === selectedId.value) return
+  const revision = ++selectionRevision
   if (!(await confirmDiscardIfDirty())) return
+  if (revision !== selectionRevision) return
 
   isNew.value = false
+  detailRequestRevision = revision
+  loadingDetails.value = true
   const targetId = String(character.id)
   selectedId.value = targetId
   current.value = character
@@ -124,17 +134,23 @@ const selectCharacter = async (character: any): Promise<void> => {
     const fresh = await apiService.fetchCharacter(character.id)
     // 详情回读可能晚于用户的下一次选择（首屏默认选中与手工点选并发时尤其明显），
     // 只有该角色仍是当前选中项时才应用，否则晚到的响应会把用户刚选的角色覆盖回去。
-    if (fresh && selectedId.value === targetId) current.value = fresh
+    if (fresh && revision === selectionRevision && selectedId.value === targetId) current.value = fresh
   } catch (error: any) {
     console.error('获取助手详情失败:', error)
+  } finally {
+    if (revision === detailRequestRevision) loadingDetails.value = false
   }
 }
 
 /** 新建：进入空白编辑态（isNew 驱动面板按新建口径加载） */
 const createCharacter = async (): Promise<void> => {
   if (isNew.value) return
+  const revision = ++selectionRevision
   if (!(await confirmDiscardIfDirty())) return
+  if (revision !== selectionRevision) return
   isNew.value = true
+  detailRequestRevision = revision
+  loadingDetails.value = false
   selectedId.value = null
   current.value = {}
 }
@@ -270,6 +286,11 @@ const handleDeleteGroup = async (group: CharacterGroup): Promise<void> => {
       }
       await loadGroups()
       await loadCharacters(currentGroupId.value || undefined)
+      const selected = selectedId.value
+      if (selected && String(current.value?.groupId) === String(group.id)) {
+        const fresh = await apiService.fetchCharacter(selected)
+        if (selectedId.value === selected) current.value = fresh
+      }
       toast.success(t('characters.page.groupDeleteSuccess'))
     }
   } catch (error: any) {
@@ -311,10 +332,11 @@ const openMarket = (): void => {
 
 // ========== 生命周期 ==========
 onMounted(async (): Promise<void> => {
+  const initialRevision = selectionRevision
   await loadGroups()
   await loadCharacters()
   // 默认选中第一个助手，工作台一进来就有内容（避免空编辑区）
-  if (!selectedId.value && !isNew.value && characters.value.length > 0) {
+  if (selectionRevision === initialRevision && !selectedId.value && !isNew.value && characters.value.length > 0) {
     await selectCharacter(characters.value[0])
   }
 })
@@ -376,14 +398,14 @@ onMounted(async (): Promise<void> => {
   font-size: 12px;
 }
 
-/* 使用说明弹层（ReDialog append-to-body）：脱离 .cwb-scope 令牌域，--ax-* 失效，按兜底字面量取色 */
+/* 使用说明弹层 Teleport 到 body，直接使用全局 koi 令牌。 */
 .cwb-docs {
   display: flex;
   flex-direction: column;
   gap: 10px;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--ax-text-2, #5c6270);
+  color: var(--text-secondary);
 }
 
 .cwb-docs__intro {
@@ -394,7 +416,7 @@ onMounted(async (): Promise<void> => {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--ax-text-3, #6b7280);
+  color: var(--text-tertiary);
 }
 
 .cwb-docs__steps {
@@ -408,17 +430,34 @@ onMounted(async (): Promise<void> => {
 .cwb-docs__tip {
   margin: 0;
   font-size: 12px;
-  color: var(--ax-text-3, #6b7280);
+  color: var(--text-tertiary);
 }
 
-/* 窄屏：名录退到上方横条，编辑区占满剩余高度 */
+@media (max-width: 1100px) {
+  .cwb-host__editor {
+    overflow-y: auto;
+  }
+  .cwb-host__editor > * {
+    flex: none;
+    height: auto;
+  }
+}
+
+/* 窄屏按内容纵向滚动，避免名录和能力清单挤掉编辑表单。 */
 @media (max-width: 900px) {
   .cwb-host {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
   }
   .cwb-host__roster {
-    max-height: 38vh;
+    flex: none;
+    height: 240px;
+    max-height: 30vh;
+  }
+  .cwb-host__editor {
+    flex: none;
+    overflow: visible;
   }
 }
 </style>

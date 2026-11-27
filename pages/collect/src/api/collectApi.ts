@@ -90,7 +90,7 @@ export const resetCollectSettings = (keys?: string[]) =>
   post<CollectSettingItem[]>(`${API}/settings/reset`, keys ?? []);
 
 /** AI 生成流程：把自然语言描述生成流程 DSL（服务端经图校验后返回）。 */
-export const aiGenerateFlow = (input: string) => post<CollectDsl>(`${API}/designer/ai-generate`, { input });
+export const aiGenerateFlow = (input: string) => post<CollectDsl>(`${API}/designer/ai-generate`, { input }, undefined, { timeoutMs: 195_000 });
 
 /** 预览抓取出参，形状与后端 CollectPreviewVO 对齐 */
 export interface CollectPreviewPayload {
@@ -118,7 +118,7 @@ export interface CollectPreviewPayload {
  * @returns 抓取结果
  */
 export const fetchPreview = (url: string, timeoutMs?: number, render?: boolean) =>
-  get<CollectPreviewPayload>(`${API}/designer/fetch-preview`, { url, timeoutMs, render });
+  get<CollectPreviewPayload>(`${API}/designer/fetch-preview`, { url, timeoutMs, render }, { timeoutMs: Math.max(60_000, (timeoutMs ?? 15_000) * (render ? 4 : 1) + 10_000) });
 
 /* ---------------------------------- 流程 ---------------------------------- */
 
@@ -271,7 +271,7 @@ export async function searchRecords(keyword: string, query: CollectRecordQuery):
 }
 
 /** 全量重建结果全文索引（存量数据补索引），返回重建条数 */
-export const rebuildSearchIndex = () => post<number>(`${API}/record/search/rebuild`);
+export const rebuildSearchIndex = () => post<number>(`${API}/record/search/rebuild`, undefined, undefined, { timeoutMs: 300_000 });
 
 /* -------------------------------- 结果字段定义 ------------------------------ */
 
@@ -333,7 +333,7 @@ export const updateNotice = (dto: CollectNotice) => put<boolean>(`${API}/notice/
 export const deleteNotice = (noticeId: number) => del<boolean>(`${API}/notice/delete`, { noticeId });
 
 /** 试发一条通知，结果同时写进该配置的「最近结果」 */
-export const testNotice = (noticeId: number) => post<CollectNotifyResult>(`${API}/notice/test`, undefined, { noticeId });
+export const testNotice = (noticeId: number) => post<CollectNotifyResult>(`${API}/notice/test`, undefined, { noticeId }, { timeoutMs: 60_000 });
 
 /* -------------------------------- 自定义函数 -------------------------------- */
 
