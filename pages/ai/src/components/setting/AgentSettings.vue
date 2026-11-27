@@ -22,12 +22,17 @@
       <div class="agent-spread">
         <section class="agent-sheet agent-sheet--map" aria-label="Agent 能力与已保存基线">
           <AgentCapabilityMap
+            v-if="settingsState === 'ready'"
             v-model="activeGroup"
             :agent-name="form.agentName"
             :identity-changed="groupChanged(['agentName'])"
             :nodes="capabilityNodes"
           />
-          <p class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
+          <p v-if="settingsState === 'ready'" class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
+          <div v-else class="agent-load-state" role="status" aria-live="polite">
+            <span>{{ settingsState === 'loading' ? '正在读取 Agent 配置…' : 'Agent 配置读取失败，重试后可继续编辑。' }}</span>
+            <el-button v-if="settingsState === 'error'" size="small" @click="loadSettings">重新加载配置</el-button>
+          </div>
 
           <div class="agent-saved-state">
             <p class="agent-section-label">已保存配置 · 注册表解析</p>
@@ -39,7 +44,12 @@
               </div>
               <el-button size="small" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
             </div>
-            <dl class="agent-baseline" aria-label="已保存的运行时基线">
+            <p v-if="baselineState === 'loading'" class="agent-map-caption" role="status">正在读取运行时基线…</p>
+            <div v-else-if="baselineState === 'error'" class="agent-load-state" role="status">
+              <span>运行时基线暂不可用。</span>
+              <el-button size="small" @click="loadBaseline">重试基线</el-button>
+            </div>
+            <dl v-else class="agent-baseline" aria-label="已保存的运行时基线">
               <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
                 <dt>{{ item.label }}</dt>
                 <dd>{{ item.value }}</dd>
@@ -59,7 +69,7 @@
           </div>
 
           <!-- v-show 只切换编辑分组；全部字段持续绑定同一份草稿。 -->
-          <div v-show="activeGroup === 'identity'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'identity'" class="agent-chapter-fields">
             <SettingsRow stack label="Agent 名称" description="从已注册 Agent 中选择；也可直接输入新名称，用「测试解析」验证后再保存">
               <div class="agent-name-controls">
                 <el-select
@@ -71,11 +81,12 @@
                   aria-label="Agent 名称"
                   placeholder="选择已注册 Agent"
                   :loading="namesLoading"
+                  :disabled="saving"
                 >
                   <template #empty><div class="agent-name-empty">尚无已注册 Agent</div></template>
                   <el-option v-for="item in agentNames" :key="item" :label="item" :value="item" />
                 </el-select>
-                <el-button :disabled="!form.agentName" :loading="testing" @click="testResolve">测试解析</el-button>
+                <el-button :disabled="!form.agentName.trim() || saving" :loading="testing" @click="testResolve">测试解析</el-button>
               </div>
             </SettingsRow>
             <div v-if="testResult" class="agent-test" :class="testResult.ok ? 'is-ok' : 'is-fail'" role="status" aria-live="polite">
@@ -84,9 +95,9 @@
             </div>
           </div>
 
-          <div v-show="activeGroup === 'tools'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'tools'" class="agent-chapter-fields">
             <SettingsRow stack label="MCP 工具" description="沿用角色/会话配置；默认打开仅在角色未配置时生效；强制关闭时角色无法自行打开">
-              <el-select v-model="form.mcpMode" class="agent-mode-select" aria-label="MCP 工具">
+              <el-select v-model="form.mcpMode" :disabled="saving" class="agent-mode-select" aria-label="MCP 工具">
                 <el-option label="沿用角色配置" value="inherit" />
                 <el-option label="默认打开" value="on" />
                 <el-option label="强制关闭" value="off" />
@@ -107,7 +118,7 @@
                 collapse-tags
                 collapse-tags-tooltip
                 aria-label="MCP 服务器清单"
-                :disabled="form.mcpMode === 'off'"
+                :disabled="saving || form.mcpMode === 'off'"
                 :loading="mcpLoading"
                 placeholder="留空 = 全部已启用服务器"
               >
@@ -123,9 +134,9 @@
             <p v-if="form.mcpMode === 'off'" class="agent-chapter-note">MCP 已强制关闭。服务器清单保留，重新开启后可继续编辑。</p>
           </div>
 
-          <div v-show="activeGroup === 'collaboration'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'collaboration'" class="agent-chapter-fields">
             <SettingsRow stack label="子代理委派" description="沿用角色配置；默认打开仅在角色未配置时生效（AUTO 路由）；强制关闭时角色无法自行打开">
-              <el-select v-model="form.subAgentMode" class="agent-mode-select" aria-label="子代理委派">
+              <el-select v-model="form.subAgentMode" :disabled="saving" class="agent-mode-select" aria-label="子代理委派">
                 <el-option label="沿用角色配置" value="inherit" />
                 <el-option label="默认打开" value="on" />
                 <el-option label="强制关闭" value="off" />
@@ -142,6 +153,7 @@
                 collapse-tags-tooltip
                 aria-label="默认技能"
                 :loading="skillsLoading"
+                :disabled="saving"
                 placeholder="留空 = 不注入默认技能"
               >
                 <template #empty><div class="agent-name-empty">尚未安装技能</div></template>
@@ -155,28 +167,29 @@
             </SettingsRow>
           </div>
 
-          <div v-show="activeGroup === 'thinking'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'thinking'" class="agent-chapter-fields">
             <SettingsRow stack label="记忆体" description="仅 agentscope / langchain4j 运行时生效；opencode 在独立进程内自管会话记忆">
               <div class="agent-switch-control">
-                <el-switch v-model="form.memory" aria-label="记忆体" />
+                <el-switch v-model="form.memory" :disabled="saving" aria-label="记忆体" />
                 <span>{{ form.memory ? '开启' : '关闭' }}</span>
               </div>
             </SettingsRow>
             <SettingsRow stack label="允许规划" description="开启后会话可进入只读规划模式：先调研出计划，用户批准后才执行写入类操作">
               <div class="agent-switch-control">
-                <el-switch v-model="form.planning" aria-label="允许规划" />
+                <el-switch v-model="form.planning" :disabled="saving" aria-label="允许规划" />
                 <span>{{ form.planning ? '允许' : '不允许' }}</span>
               </div>
             </SettingsRow>
           </div>
 
-          <div v-show="activeGroup === 'limits'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'limits'" class="agent-chapter-fields">
             <SettingsRow stack label="工具循环轮数上限" description="0=沿用运行时默认（一般 5 轮）。数值越大，耗时与费用也越高；规划模式固定为 10 轮">
-              <el-input-number v-model="form.maxToolIterations" aria-label="工具循环轮数上限" :min="0" :max="50" :step="1" controls-position="right" />
+              <el-input-number v-model="form.maxToolIterations" :disabled="saving" aria-label="工具循环轮数上限" :min="0" :max="50" :step="1" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="Token 预算上限" description="0=不设预算；超限即熔断收尾。会话目标自带的预算优先于本项">
               <el-input-number
                 v-model="form.maxTotalTokens"
+                :disabled="saving"
                 aria-label="Token 预算上限"
                 :min="0"
                 :max="100000000"
@@ -190,10 +203,10 @@
             <p class="agent-editor-foot__context">正在编辑平台基线。左页节点随草稿更新，已保存摘要在保存后刷新。</p>
             <div class="agent-actions" aria-label="保存 Agent 配置">
               <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
-                {{ dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
+                {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
               </span>
               <el-button :disabled="!dirty || saving" @click="resetForm">撤销改动</el-button>
-              <el-button type="primary" :loading="saving" :disabled="!dirty" @click="save">保存配置</el-button>
+              <el-button type="primary" :loading="saving" :disabled="!dirty || settingsState !== 'ready'" @click="save">保存配置</el-button>
             </div>
           </div>
         </section>
@@ -203,7 +216,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { message } from '@repo/core'
 import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Share } from '@element-plus/icons-vue'
@@ -294,6 +307,8 @@ const skills = ref<SelectOption[]>([])
 const skillsLoading = ref(false)
 
 const baseline = ref<RuntimeBaseline>({ ...EMPTY_BASELINE })
+const baselineState = ref<'loading' | 'ready' | 'error'>('loading')
+const settingsState = ref<'loading' | 'ready' | 'error'>('loading')
 const statusLoading = ref(false)
 const testing = ref(false)
 const saving = ref(false)
@@ -301,6 +316,7 @@ const statusState = ref<StatusState>('loading')
 const statusLabel = ref('检测中…')
 const statusDetail = ref('')
 const testResult = ref<{ ok: boolean; text: string } | null>(null)
+watch(() => form.agentName, () => { testResult.value = null }, { flush: 'sync' })
 
 /** 字段级规范化：把后端可能回的空值/字符串统一成表单类型 */
 const normalizeForm = (source: any): AgentForm => {
@@ -463,6 +479,7 @@ async function refreshStatus(): Promise<void> {
 
 /** 刷新基线摘要（与后端装配会话 Agent 的解析入口同源） */
 async function loadBaseline(): Promise<void> {
+  baselineState.value = 'loading'
   try {
     const res: any = await agentApi.runtimeBaseline()
     const data = res?.data ?? res ?? {}
@@ -482,9 +499,10 @@ async function loadBaseline(): Promise<void> {
       maxTotalTokens: Number(data.maxTotalTokens) || 0,
       requiresAgent: !!data.requiresAgent,
     }
+    baselineState.value = 'ready'
   } catch {
-    // 基线是辅助信息：读不到时保持默认快照，不打断配置流程
-    baseline.value = { ...EMPTY_BASELINE }
+    // 请求失败时显示不可用，不能把初始化默认值当作已保存的基线。
+    baselineState.value = 'error'
   }
 }
 
@@ -552,6 +570,7 @@ async function testResolve(): Promise<void> {
   testing.value = true
   try {
     const res: any = await agentApi.resolveConfigured(name)
+    if (form.agentName.trim() !== name) return
     const data = res?.data ?? res ?? {}
     const agent = data.agent ?? {}
     testResult.value = {
@@ -559,7 +578,7 @@ async function testResolve(): Promise<void> {
       text: `解析成功：${data.name ?? name} → 实现 ${shortImpl(agent.impl)}${data.runtime ? '（运行中）' : ''}`,
     }
   } catch (e: any) {
-    testResult.value = { ok: false, text: e?.message || '解析失败' }
+    if (form.agentName.trim() === name) testResult.value = { ok: false, text: e?.message || '解析失败' }
   } finally {
     testing.value = false
   }
@@ -573,6 +592,7 @@ function resetForm(): void {
 
 /** 保存到全局层（管理员）；空值传 null = 撤销该字段配置 */
 async function save(): Promise<void> {
+  if (saving.value || settingsState.value !== 'ready' || !dirty.value) return
   saving.value = true
   try {
     const name = (form.agentName || '').trim()
@@ -588,7 +608,7 @@ async function save(): Promise<void> {
       agent_max_total_tokens: form.maxTotalTokens,
     }
     await apiService.updateGroupSettings('agent', payload)
-    // 以服务端回读为准重建「已保存」快照：数组字段必须深拷贝，否则撤销会改到快照
+    // 写入成功后记录本次提交值；数组深拷贝，避免草稿修改污染已保存快照。
     const next = cloneForm({ ...form, agentName: name })
     saved.value = next
     Object.assign(form, cloneForm(next))
@@ -603,10 +623,8 @@ async function save(): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  void loadNames()
-  void loadMcpServers()
-  void loadSkills()
+async function loadSettings(): Promise<void> {
+  settingsState.value = 'loading'
   try {
     const settings: any = await apiService.fetchGroupSettings('agent')
     // 后端回的是「两层 data」信封（{success,data:{field->value}}，成功时无 code 键，
@@ -614,9 +632,17 @@ onMounted(async () => {
     const next = normalizeForm(settings?.data ?? settings)
     Object.assign(form, cloneForm(next))
     saved.value = cloneForm(next)
+    settingsState.value = 'ready'
   } catch {
-    // 后端不可用时保持空配置，状态徽标会显示检测失败
+    settingsState.value = 'error'
   }
+}
+
+onMounted(async () => {
+  void loadNames()
+  void loadMcpServers()
+  void loadSkills()
+  await loadSettings()
   await Promise.all([refreshStatus(), loadBaseline()])
 })
 </script>
@@ -694,6 +720,7 @@ onMounted(async () => {
 }
 
 .agent-map-caption { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.7; }
+.agent-load-state { display: flex; align-items: flex-start; flex-direction: column; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-small); line-height: 1.8; }
 .agent-saved-state { display: flex; flex-direction: column; gap: var(--space-3); margin-top: auto; }
 .agent-section-label { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.6; }
 

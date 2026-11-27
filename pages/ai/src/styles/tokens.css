@@ -140,6 +140,34 @@
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* 工作簿使用的系统尺寸与排版，值与 packages/theme/src/styles/tokens.css 同步。
+     结构令牌明暗共用；本应用独立加载，不能依赖共享样式的副作用。 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --font-size-caption: 11px;
+  --font-size-small: 12px;
+  --font-size-body: 13px;
+  --font-size-title: 16px;
+  --font-size-heading: 24px;
+  --duration-fast: 150ms;
+
+  /* 注册表状态、测试结果与未保存提示：系统 koi 告警语义色。 */
+  --sev-p0-bg: #fdecef;
+  --sev-p0-text: #9b1c2e;
+  --sev-p0-border: #fbc0c9;
+  --sev-p2-bg: #fff7e6;
+  --sev-p2-text: #8a5a00;
+  --sev-p2-border: #fde2a4;
+  --sev-p3-bg: #ecfdf3;
+  --sev-p3-text: #0f6e3a;
+  --sev-p3-border: #bbe5c8;
+
   /* 状态 / 交互：告警黄（koi 亮色值）、悬浮反色、压在品牌色 / 深底上的近白文字 */
   --status-warning: #f59e0b;
   --overlay-hover: rgba(127, 127, 127, 0.16);
@@ -324,6 +352,15 @@ html.dark {
   --status-error-text: #fca5a5;
   --status-error-bg: rgba(239, 68, 68, 0.15);
   --status-error-border: rgba(239, 68, 68, 0.3);
+  --sev-p0-bg: rgba(239, 68, 68, 0.15);
+  --sev-p0-text: #fca5a5;
+  --sev-p0-border: rgba(239, 68, 68, 0.3);
+  --sev-p2-bg: rgba(245, 158, 11, 0.15);
+  --sev-p2-text: #fcd34d;
+  --sev-p2-border: rgba(245, 158, 11, 0.3);
+  --sev-p3-bg: rgba(16, 185, 129, 0.15);
+  --sev-p3-text: #6ee7b7;
+  --sev-p3-border: rgba(16, 185, 129, 0.3);
   --status-info: #60a5fa;
   --status-online: #4ade80;
   --status-offline: #64748b;
@@ -522,4 +559,3 @@ body {
 *::-webkit-scrollbar-track {
   background: transparent;
 }
-
