@@ -2,7 +2,7 @@
  * 支付管理控制台路由树（router 模式，hash 路由由框架默认提供）。
  *
  * <p>管理路由菜单由 createContextApp 的 buildMenuFromRoutes 从本表
- * 自动推导（meta.title/icon/showLink/rank）。兜底路由把未知 hash 重定向回
+ * 自动推导（meta.title/icon/showLink），展示顺序与下方数组顺序一致。兜底路由把未知 hash 重定向回
  * /orders，避免直达陌生地址白屏。</p>
  */
 import type { RouteConfigsTable } from "@repo/core";
@@ -28,16 +28,16 @@ export const paymentRoutes: RouteConfigsTable[] = [
     meta: { title: "支付订单", icon: "Tickets", showLink: true, rank: 1 },
   },
   {
-    path: "/transactions",
-    name: "PaymentTransactions",
-    component: TransactionsView,
-    meta: { title: "交易流水", icon: "List", showLink: true, rank: 3 },
-  },
-  {
     path: "/refunds",
     name: "PaymentRefunds",
     component: RefundsView,
     meta: { title: "退款管理", icon: "Coin", showLink: true, rank: 2 },
+  },
+  {
+    path: "/transactions",
+    name: "PaymentTransactions",
+    component: TransactionsView,
+    meta: { title: "交易流水", icon: "List", showLink: true, rank: 3 },
   },
   {
     path: "/withdrawals",
@@ -58,12 +58,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
     meta: { title: "商户渠道配置", icon: "Shop", showLink: true, rank: 6 },
   },
   {
-    path: "/global-config",
-    name: "PaymentGlobalConfig",
-    component: GlobalConfigView,
-    meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 10 },
-  },
-  {
     path: "/reconciliation",
     name: "PaymentReconciliation",
     component: ReconciliationView,
@@ -76,16 +70,16 @@ export const paymentRoutes: RouteConfigsTable[] = [
     meta: { title: "优惠券", icon: "Discount", showLink: true, rank: 8 },
   },
   {
-    path: "/profit-sharing",
-    name: "PaymentProfitSharing",
-    component: ProfitSharingView,
-    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 13 },
-  },
-  {
     path: "/payscore-orders",
     name: "PaymentPayScoreOrders",
     component: PayScoreOrdersView,
     meta: { title: "支付分订单", icon: "Stopwatch", showLink: true, rank: 9 },
+  },
+  {
+    path: "/global-config",
+    name: "PaymentGlobalConfig",
+    component: GlobalConfigView,
+    meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 10 },
   },
   {
     path: "/order-partitions",
@@ -98,6 +92,12 @@ export const paymentRoutes: RouteConfigsTable[] = [
     name: "PaymentOpsDashboard",
     component: OpsDashboardView,
     meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 12 },
+  },
+  {
+    path: "/profit-sharing",
+    name: "PaymentProfitSharing",
+    component: ProfitSharingView,
+    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 13 },
   },
   {
     path: "/:pathMatch(.*)*",

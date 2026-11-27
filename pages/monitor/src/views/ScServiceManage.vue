@@ -63,6 +63,7 @@ const listPage = ref(0);
 const listTotal = ref(0);
 const listLoading = ref(false);
 const listError = ref('');
+const failedReset = ref(true);
 const listExhausted = ref(false);
 const listHasMore = computed(() => !listExhausted.value && serviceRecords.value.length < listTotal.value);
 
@@ -138,6 +139,7 @@ async function loadServicePage(reset = false): Promise<void> {
   const request = ++listRequest;
   refreshPending = false;
   const page = reset ? 1 : listPage.value + 1;
+  failedReset.value = reset;
   listLoading.value = true;
   listError.value = '';
   try {
@@ -186,7 +188,7 @@ watch(tableParams, () => {
 
 function onListScroll(): void {
   const el = listViewport.value;
-  if (!el || listLoading.value || !listHasMore.value) return;
+  if (!el || listLoading.value || listError.value || !listHasMore.value) return;
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 96) void loadServicePage();
 }
 
@@ -467,6 +469,13 @@ function openServiceMenu(event: MouseEvent, node: ServerNodeView): void {
   contextMenuRef.value?.open(event.clientX, event.clientY);
 }
 
+function openServiceMenuAtRow(event: KeyboardEvent, node: ServerNodeView): void {
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+  if (!rect) return;
+  contextNode.value = node;
+  contextMenuRef.value?.open(rect.left + Math.min(rect.width / 2, 180), rect.top + rect.height / 2);
+}
+
 function buildContextMenu(node: ServerNodeView): ReContextMenuItem[] {
   const items: ReContextMenuItem[] = [
     { command: 'act:primary', label: primaryLabelOf(node), icon: primaryActionOf(node) === 'stop' ? 'VideoPause' : 'VideoPlay' },
@@ -621,6 +630,7 @@ async function openDeepLinkRoom(): Promise<void> {
 
 onMounted(() => {
   vm.setRowRefresher(refreshServiceList);
+  void loadServicePage(true);
   void openDeepLinkRoom();
 });
 
@@ -686,7 +696,9 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
               v-for="item in statusFilters"
               :key="item.value || 'all'"
               layout="square"
+              :icon="item.value === 'RUNNING' ? 'VideoPlay' : item.value === 'ERROR' ? 'Warning' : item.value === 'STOPPED' ? 'VideoPause' : 'Grid'"
               :tip="`${item.label}服务：${item.count}`"
+              :aria-label="`${item.label}服务 ${item.count} 个`"
               text
               :type="vm.status === item.value ? 'primary' : 'default'"
               :bg="vm.status === item.value"
@@ -694,10 +706,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
               :class="{ on: vm.status === item.value }"
               :aria-pressed="vm.status === item.value"
               @click="vm.status = item.value"
-            >
-              <i class="svm-kpi__dot" :class="item.tone" aria-hidden="true" />
-              <span>{{ item.label === '全部' ? '全部' : item.label }}</span><b>{{ item.count }}</b>
-            </ReButton>
+            />
           </div>
           <div class="svm-rail__filters">
             <ReSelect v-model="vm.protocol" :data="[{ label: '全部协议', value: '' }, ...vm.protocolOptions]" aria-label="协议筛选" />
@@ -729,7 +738,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
           </ul>
           <div v-if="listError" class="svm-list-feedback" role="alert">
             <span>{{ listError }}</span>
-            <ReButton layout="square" icon="Refresh" tip="重试加载服务" aria-label="重试加载服务" @click="loadServicePage(listPage === 0)" />
+            <ReButton layout="square" icon="Refresh" tip="重试加载服务" aria-label="重试加载服务" @click="loadServicePage(failedReset)" />
           </div>
           <div v-else-if="listLoading" class="svm-list-feedback" role="status">正在加载服务…</div>
           <ReEmpty v-else-if="!serviceRecords.length" layout="modern" :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'">
@@ -1337,10 +1346,8 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 .svm-status-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  :deep(.rs-btn) { min-width: 0; justify-content: center; gap: 4px; padding-inline: 4px; font-size: 10px; }
-  b { font-size: 10px; font-variant-numeric: tabular-nums; }
-  .svm-kpi__dot { width: 6px; height: 6px; margin: 0; }
+  justify-items: center;
+  gap: 6px;
 }
 
 .svm-rail__filters {
@@ -1384,6 +1391,13 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 
 .directory-service {
   gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   min-height: 58px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
@@ -1391,6 +1405,27 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   > .directory-service__text { flex: 1; }
   &.is-selected { background: var(--brand-50); }
   &.is-selected b { color: var(--brand-600); }
+  &:hover { background: var(--bg-fill); }
+  &:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+}
+
+.svm-service-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  ul { margin: 0; padding: 0; list-style: none; }
+  li + li { border-top: 1px solid var(--border-subtle); }
+}
+.svm-list-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .directory-service__meta {
