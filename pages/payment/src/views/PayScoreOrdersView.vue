@@ -7,7 +7,11 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   cancelPayScoreOrder,
@@ -26,26 +30,35 @@ const total = ref(0);
 const pageNo = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+const orderTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function load(page = pageNo.value): Promise<void> {
+async function loadPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<WechatPayScoreOrderVO>> {
   loading.value = true;
   try {
     const result = await fetchPayScoreOrderPage({
       pageNum: page,
-      pageSize: pageSize.value,
+      pageSize: size,
       merchantId: filters.merchantId ? Number(filters.merchantId) : undefined,
       channelId: filters.channelId ? Number(filters.channelId) : undefined,
       openId: filters.openId.trim() || undefined,
       state: filters.state.trim() || undefined,
     });
-    rows.value = result.data ?? [];
-    total.value = result.total ?? 0;
-    pageNo.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载支付分订单失败");
+    return { data: [], total: 0 };
   } finally {
     loading.value = false;
   }
+}
+
+function onRowsLoaded(result: RePageResult<WechatPayScoreOrderVO>): void {
+  rows.value = result.data ?? result.records ?? [];
+  total.value = result.total ?? 0;
+}
+
+async function load(page = pageNo.value): Promise<void> {
+  await orderTable.value?.goto(page, pageSize.value);
 }
 
 function resetFilters(): void {
@@ -296,9 +309,6 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void load(1);
-});
 </script>
 
 <template>
@@ -366,7 +376,20 @@ onMounted(() => {
           共 {{ total }} 条 · 状态为微信支付分上游回填，未知状态按「其他」展示
         </span>
       </div>
-      <el-table v-loading="loading" :data="rows" class="pay-table" border stripe>
+      <ReTable
+        ref="orderTable"
+        :loader="loadPage"
+        :loading="loading"
+        v-model:page="pageNo"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50]"
+        engine="element"
+        class="pay-table"
+        :toolbar="false"
+        :layout-table="{ fill: false, minHeight: 0 }"
+        :config="{ selection: { enable: false } }"
+        @load="onRowsLoaded"
+      >
         <el-table-column label="商户订单号" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="pay-no">{{ row.outOrderNo }}</span>
@@ -403,46 +426,33 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button
-              link
-              type="primary"
+            <ReButton layout="square" icon="View" tip="详情" @click="openDetail(row)" />
+            <ReButton
+              layout="square"
+              icon="Refresh"
               :loading="actionLoading === `${row.outOrderNo}:sync`"
+              tip="同步"
               @click="onSync(row)"
-            >
-              同步
-            </el-button>
-            <el-button link type="primary" @click="openComplete(row)">完结</el-button>
-            <el-button
-              link
+            />
+            <ReButton layout="square" type="primary" icon="CircleCheck" tip="完结" @click="openComplete(row)" />
+            <ReButton
+              layout="square"
               type="danger"
+              icon="Close"
               :loading="actionLoading === `${row.outOrderNo}:cancel`"
+              tip="取消"
               @click="onCancel(row)"
-            >
-              取消
-            </el-button>
+            />
           </template>
         </el-table-column>
         <template #empty>
           <div class="pay-empty">暂无支付分订单</div>
         </template>
-      </el-table>
-      <div class="pay-pagination">
-        <el-pagination
-          v-model:current-page="pageNo"
-          v-model:page-size="pageSize"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          background
-          @current-change="(p: number) => load(p)"
-          @size-change="(s: number) => { pageSize = s; load(1); }"
-        />
-      </div>
+      </ReTable>
     </div>
 
     <!-- 详情 -->
-    <el-drawer v-model="detailVisible" title="支付分订单详情" size="820px" class="pay-drawer" destroy-on-close>
+    <ReDrawer v-model="detailVisible" title="支付分订单详情" size="820px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading">
         <el-descriptions v-if="detail" :column="2" border size="small" class="pay-desc">
           <el-descriptions-item label="商户订单号" :span="2">{{ detail.outOrderNo }}</el-descriptions-item>
@@ -485,10 +495,10 @@ onMounted(() => {
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-drawer>
+    </ReDrawer>
 
     <!-- 创建 -->
-    <el-dialog v-model="createVisible" title="创建支付分订单" width="640px" destroy-on-close>
+    <ReDialog v-model="createVisible" title="创建支付分订单" width="640px" destroy-on-close>
       <el-form label-width="120px">
         <el-form-item label="渠道ID" required>
           <el-input v-model="createForm.channelId" placeholder="微信支付渠道ID" style="width: 220px" />
@@ -579,10 +589,10 @@ onMounted(() => {
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="createSubmitting" @click="submitCreate">确认创建</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 完结 -->
-    <el-dialog v-model="completeVisible" title="完结支付分订单" width="560px" destroy-on-close>
+    <ReDialog v-model="completeVisible" title="完结支付分订单" width="560px" destroy-on-close>
       <el-descriptions v-if="completeTarget" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="商户订单号" :span="2">{{ completeTarget.outOrderNo }}</el-descriptions-item>
         <el-descriptions-item label="当前状态">{{ completeTarget.state ?? "未知" }}</el-descriptions-item>
@@ -643,6 +653,6 @@ onMounted(() => {
         <el-button @click="completeVisible = false">取消</el-button>
         <el-button type="primary" :loading="completeSubmitting" @click="submitComplete">确认完结</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
   </div>
 </template>

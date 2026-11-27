@@ -34,7 +34,7 @@
               </div>
 
               <div class="section-card">
-<ReSwitch layout="card"
+<ReSwitch
                 :title="t('header.timer.enableTitle')"
                 :sub="t('header.timer.enableSub')"
                 :tip="t('header.timer.enableTip')"
@@ -360,7 +360,6 @@
 
             <div v-if="layout === 'columns'" class="config-section columns-layout-config">
               <ReSwitch
-                layout="card"
                 :card-hide-switch="false"
                 :title="t('themeConfig.switchBlocks.columnsHeaderHidden.title')"
                 :sub="t('themeConfig.switchBlocks.columnsHeaderHidden.sub')"
@@ -592,7 +591,7 @@
             <div v-if="layout === 'vertical'" class="config-section">
               <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.navigation') }}</span></div>
               <div class="section-card">
-                <ReSwitch layout="card"
+                <ReSwitch
                   :title="t('themeConfig.switchBlocks.accordion.title')"
                   :sub="t('themeConfig.switchBlocks.accordion.sub')"
                   :tip="t('themeConfig.switchBlocks.accordion.tip')"
@@ -600,7 +599,7 @@
                   v-model="uniqueOpened"
                 />
 
-                <ReSwitch layout="card"
+                <ReSwitch
                   :title="t('themeConfig.switchBlocks.asideInverted.title')"
                   :sub="t('themeConfig.switchBlocks.asideInverted.sub')"
                   :tip="t('themeConfig.switchBlocks.asideInverted.tip')"
@@ -614,7 +613,7 @@
             <div class="config-section">
               <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.headerTabs') }}</span></div>
               <div class="section-card">
-                 <ReSwitch v-if="headerShown" layout="card"
+                 <ReSwitch v-if="headerShown"
                     :title="t('themeConfig.switchBlocks.headerInverted.title')"
                    :sub="t('themeConfig.switchBlocks.headerInverted.sub')"
                    :tip="t('themeConfig.switchBlocks.headerInverted.tip')"
@@ -622,16 +621,16 @@
                    v-model="headerInverted"
                  />
 
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.headerShown.title')"
+                 <ReSwitch
+                    :title="t('themeConfig.switchBlocks.headerShown.title')"
                    :sub="t('themeConfig.switchBlocks.headerShown.sub')"
                    :tip="t('themeConfig.switchBlocks.headerShown.tip')"
                    :description="t('themeConfig.switchBlocks.headerShown.description')"
                    v-model="headerShown"
                  />
 
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.tabsShown.title')"
+                 <ReSwitch
+                    :title="t('themeConfig.switchBlocks.tabsShown.title')"
                    :sub="t('themeConfig.switchBlocks.tabsShown.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsShown.tip')"
                    :description="t('themeConfig.switchBlocks.tabsShown.description')"
@@ -640,8 +639,8 @@
 
                  <template v-if="tabsShown">
                  <!-- 页签栏行为：部署侧 other.tabsBar 是默认值，这里存的是本机用户偏好 -->
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.tabsInactiveDimmed.title')"
+                  <ReSwitch
+                    :title="t('themeConfig.switchBlocks.tabsInactiveDimmed.title')"
                    :sub="t('themeConfig.switchBlocks.tabsInactiveDimmed.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsInactiveDimmed.tip')"
                    :description="t('themeConfig.switchBlocks.tabsInactiveDimmed.description')"
@@ -649,8 +648,8 @@
                    @update:model-value="tabsBar.setPref('tabsInactiveDimmed', $event)"
                  />
 
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.tabsWheelSwitch.title')"
+                  <ReSwitch
+                    :title="t('themeConfig.switchBlocks.tabsWheelSwitch.title')"
                    :sub="t('themeConfig.switchBlocks.tabsWheelSwitch.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsWheelSwitch.tip')"
                    :description="t('themeConfig.switchBlocks.tabsWheelSwitch.description')"
@@ -658,8 +657,8 @@
                    @update:model-value="tabsBar.setPref('tabsWheelSwitch', $event)"
                  />
 
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.tabsSleepEnabled.title')"
+                  <ReSwitch
+                    :title="t('themeConfig.switchBlocks.tabsSleepEnabled.title')"
                    :sub="t('themeConfig.switchBlocks.tabsSleepEnabled.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsSleepEnabled.tip')"
                    :description="t('themeConfig.switchBlocks.tabsSleepEnabled.description')"
@@ -671,8 +670,8 @@
                     <div class="config-label">{{ t('themeConfig.tabsSleepDelay') }}</div>
                     <ReInputNumber :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
                   </div>
-                   <ReSwitch layout="card"
-                    :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
+                   <ReSwitch
+                     :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
                    :sub="t('themeConfig.switchBlocks.tabsMemoryTip.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsMemoryTip.tip')"
                    :description="t('themeConfig.switchBlocks.tabsMemoryTip.description')"
@@ -687,7 +686,7 @@
             <div class="config-section">
               <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.displayAids') }}</span></div>
               <div class="section-card">
-                 <ReSwitch layout="card" v-admin
+                 <ReSwitch v-admin
                    :title="t('themeConfig.switchBlocks.skeletonCritter.title')"
                    :sub="t('themeConfig.switchBlocks.skeletonCritter.sub')"
                    :tip="t('themeConfig.switchBlocks.skeletonCritter.tip')"
@@ -703,8 +702,8 @@
                    </el-select>
                  </div>
 
-                 <ReSwitch layout="card"
-                  :title="t('themeConfig.switchBlocks.grey.title')"
+                 <ReSwitch
+                   :title="t('themeConfig.switchBlocks.grey.title')"
                   :sub="t('themeConfig.switchBlocks.grey.sub')"
                   :tip="t('themeConfig.switchBlocks.grey.tip')"
                   :description="t('themeConfig.switchBlocks.grey.description')"
@@ -712,8 +711,8 @@
                   @change="changeGreyOrWeak('grey', !!$event)"
                 />
 
-                <ReSwitch layout="card"
-                  :title="t('themeConfig.switchBlocks.weak.title')"
+                 <ReSwitch
+                   :title="t('themeConfig.switchBlocks.weak.title')"
                   :sub="t('themeConfig.switchBlocks.weak.sub')"
                   :tip="t('themeConfig.switchBlocks.weak.tip')"
                   :description="t('themeConfig.switchBlocks.weak.description')"
@@ -727,24 +726,24 @@
             <div v-if="layout === 'vertical'" class="config-section">
               <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.collapse') }}</span></div>
               <div class="section-card">
-                <ReSwitch layout="card"
-                  :title="t('themeConfig.switchBlocks.collapse.title')"
+                 <ReSwitch
+                   :title="t('themeConfig.switchBlocks.collapse.title')"
                   :sub="t('themeConfig.switchBlocks.collapse.sub')"
                   :tip="t('themeConfig.switchBlocks.collapse.tip')"
                   :description="t('themeConfig.switchBlocks.collapse.description')"
                   v-model="isCollapse"
                 />
 
-                <ReSwitch v-if="isCollapse" layout="card"
-                  :title="t('themeConfig.switchBlocks.collapseButton.title')"
+                 <ReSwitch v-if="isCollapse"
+                   :title="t('themeConfig.switchBlocks.collapseButton.title')"
                   :sub="t('themeConfig.switchBlocks.collapseButton.sub')"
                   :tip="t('themeConfig.switchBlocks.collapseButton.tip')"
                   :description="t('themeConfig.switchBlocks.collapseButton.description')"
                   v-model="collapseButton"
                 />
 
-                <ReSwitch v-if="isCollapse" layout="card"
-                  :title="t('themeConfig.switchBlocks.collapseBar.title')"
+                 <ReSwitch v-if="isCollapse"
+                   :title="t('themeConfig.switchBlocks.collapseBar.title')"
                   :sub="t('themeConfig.switchBlocks.collapseBar.sub')"
                   :tip="t('themeConfig.switchBlocks.collapseBar.tip')"
                   :description="t('themeConfig.switchBlocks.collapseBar.description')"
@@ -789,7 +788,14 @@
             <div v-if="searchDeployed" class="config-section">
               <div class="section-header"><span class="section-title">{{ t('themeConfig.search.title') }}</span></div>
               <div class="section-card">
-                <ReSwitch :title="t('themeConfig.toolbar.searchMenu.label')" :model-value="isToolbarUserEnabled('searchMenu')" @update:model-value="setToolbarUserPref('searchMenu', $event)" />
+                <ReSwitch
+                  :title="t('themeConfig.toolbar.searchMenu.label')"
+                  :sub="t('themeConfig.toolbar.searchMenu.sub')"
+                  :tip="t('themeConfig.toolbar.searchMenu.tip')"
+                  :description="t('themeConfig.toolbar.searchMenu.description')"
+                  :model-value="isToolbarUserEnabled('searchMenu')"
+                  @update:model-value="setToolbarUserPref('searchMenu', $event)"
+                />
                 <div v-if="isToolbarUserEnabled('searchMenu')" class="config-item">
                   <div class="config-label">{{ t('themeConfig.search.mode') }}</div>
                   <el-segmented v-model="searchMode" :options="[{ label: t('themeConfig.search.icon'), value: 'icon' }, { label: t('themeConfig.search.input'), value: 'input' }]" :aria-label="t('themeConfig.search.mode')" />
@@ -812,7 +818,7 @@
                     <el-option :label="t('themeConfig.message.position.hidden')" value="hidden" />
                   </el-select>
                 </div>
-                <ReSwitch v-if="messagePosition !== 'hidden'" layout="card"
+                <ReSwitch v-if="messagePosition !== 'hidden'"
                   :title="t('themeConfig.message.push.title')"
                   :sub="t('themeConfig.message.push.sub')"
                   :tip="t('themeConfig.message.push.tip')"
@@ -829,7 +835,7 @@
                 <span class="section-title">{{ t("themeConfig.sections.homeConfig") }}</span>
               </div>
               <div class="section-card">
-                <ReSwitch layout="card"
+                <ReSwitch
                   :title="t('themeConfig.home.customLayout.title')"
                   :sub="t('themeConfig.home.customLayout.sub')"
                   :tip="t('themeConfig.home.customLayout.tip')"
@@ -846,7 +852,7 @@
                 <span class="section-title">{{ t("themeConfig.sections.weatherConfig") }}</span>
               </div>
               <div class="config-card">
-                <ReSwitch layout="card"
+                <ReSwitch
                   :title="t('themeConfig.weather.enable.title')"
                   :sub="t('themeConfig.weather.enable.sub')"
                   :tip="t('themeConfig.weather.enable.tip')"
@@ -880,10 +886,18 @@ import MenuActiveStylePicker from "./components/MenuActiveStylePicker.vue";
 import TabsStylePicker from "./components/TabsStylePicker.vue";
 import { useDockPreferences } from "../../LayoutDock/useDockPreferences";
 import {msgSuccess, message, getLayout, saveLayout} from "@repo/core";
+import {
+  normalizeLoaderAnimation,
+  normalizeLoaderPrefs,
+  readLoaderAnimation,
+  setLoaderAnimation,
+  setLoaderPrefs,
+  useLoaderPrefs,
+} from "@repo/ui/re-loader";
 import { useI18n } from "vue-i18n";
 import { getConfig, setConfig, defaultAppConfig } from "@repo/config";
 import { useSearchMode } from "@repo/theme/koi/layouts/components/Header/searchPreferences";
-import { isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref, toolbarPrefs } from "../Header/toolbarPrefs";
+import { getToolbarPrefsSnapshot, isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref, toolbarPrefs } from "../Header/toolbarPrefs";
 import type { MessageConfig, AppConfig } from "@repo/config";
 
 import ReTab, { type ReTabItem } from "@repo/ui/re-tab";
@@ -907,6 +921,7 @@ const { t } = useI18n();
 const globalStore = useGlobalStore();
 const appConfig = getConfig();
 const searchMode = useSearchMode();
+const loaderPrefs = useLoaderPrefs();
 
 /**
  * 模块注册的自定义分区（见 ./registry.ts）。
@@ -1266,7 +1281,6 @@ const setLayout = (value: string) => {
  */
 const toolbarSwitchList = computed(() => {
   const all = [
-  { key: "searchMenu", label: t("themeConfig.toolbar.searchMenu.label"), sub: t("themeConfig.toolbar.searchMenu.sub"), tip: t("themeConfig.toolbar.searchMenu.tip"), description: t("themeConfig.toolbar.searchMenu.description") },
   { key: "refresh", label: t("themeConfig.toolbar.refresh.label"), sub: t("themeConfig.toolbar.refresh.sub"), tip: t("themeConfig.toolbar.refresh.tip"), description: t("themeConfig.toolbar.refresh.description") },
   { key: "dark", label: t("themeConfig.toolbar.dark.label"), sub: t("themeConfig.toolbar.dark.sub"), tip: t("themeConfig.toolbar.dark.tip"), description: t("themeConfig.toolbar.dark.description") },
   { key: "language", label: t("themeConfig.toolbar.language.label"), sub: t("themeConfig.toolbar.language.sub"), tip: t("themeConfig.toolbar.language.tip"), description: t("themeConfig.toolbar.language.description") },
@@ -1475,13 +1489,18 @@ function currentThemePreference(): PlainRecord {
     weatherEnable: isToolbarUserEnabled("weather"),
     message: { position: messagePosition.value, socket: messageSocket.value },
     menuCollapse: { ...collapseConfig.value },
+    loaderAnimation: readLoaderAnimation(),
+    loaderPrefs: {
+      ...loaderPrefs.value,
+      size: { ...loaderPrefs.value.size },
+    },
   };
 }
 
 function currentKoiPreference(): PlainRecord {
   return {
     global: currentGlobalPreference(),
-    toolbar: { ...toolbarPrefs },
+    toolbar: getToolbarPrefsSnapshot(),
     themeConfig: currentThemePreference(),
   };
 }
@@ -1556,6 +1575,10 @@ function applyKoiPreference(value: unknown): void {
     importedOther.timer = { zones: themeConfig.timerZones };
   }
   const other = sanitizeOtherPreference(importedOther);
+  const loaderAnimation = normalizeLoaderAnimation(themeConfig.loaderAnimation);
+  if (loaderAnimation) setLoaderAnimation(loaderAnimation);
+  const importedLoaderPrefs = asPlainRecord(themeConfig.loaderPrefs);
+  if (importedLoaderPrefs) setLoaderPrefs(normalizeLoaderPrefs(importedLoaderPrefs));
   const messagePref = asPlainRecord(themeConfig.message);
   const message: Partial<MessageConfig> = {};
   if (messagePref && ["toolbar", "right-bottom", "hidden"].includes(String(messagePref.position))) {
@@ -1940,9 +1963,6 @@ const applyImportedConfig = (value: unknown) => {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 12px;
 
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
 }
 
 html.dark .section-card {
@@ -3199,7 +3219,7 @@ html.dark .koi-layout-double.koi-layout-item {
   width: 208px;
 }
 
-/** 扩展：工具栏开关 / 消息通知 / 首页 / 天气（ReSwitch 卡片式） */
+/** 扩展：工具栏开关 / 消息通知 / 首页 / 天气（统一分段开关） */
 .extension-switches {
   display: flex;
   flex-direction: column;

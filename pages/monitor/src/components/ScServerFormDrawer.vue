@@ -57,18 +57,13 @@ const isCreating = computed(() => !props.node || props.node.id === 0);
 /** 是否克隆模式 */
 const isClone = computed(() => !props.node && !!props.cloneSource);
 
-/** 抽屉标题（编辑/克隆/插件配置三态） */
+/** 抽屉标题（编辑 / 克隆 / 新增） */
 const drawerTitle = computed(() => {
-  if (view.value !== 'edit') {
-    return `插件配置 - ${form.value.filters[activeIndex.value]?.name || ''}`;
-  }
   if (isClone.value) return `克隆服务 - ${props.cloneSource?.name || ''}`;
   if (!isCreating.value) return `编辑服务 - ${props.node?.name || ''}`;
   return '新增服务';
 });
 
-/** 视图：编辑 / 单个插件配置页 */
-const view = ref<'edit' | 'filter'>('edit');
 /** 新增/编辑工作台右侧的当前工作区 */
 const workspaceTab = ref<'protocol' | 'filter'>('protocol');
 /** 是否打开 ServerFilter 选择库 */
@@ -263,7 +258,6 @@ const enabledCount = computed(() => form.value.filters.filter(f => f.enabled !==
 // ===== 打开抽屉时同步表单 =====
 watch(visible, open => {
   if (!open) return;
-  view.value = 'edit';
   workspaceTab.value = 'protocol';
   pickerOpen.value = false;
   pickerKeyword.value = '';
@@ -520,12 +514,12 @@ async function applyFilterParams() {
 /**
  * 打开插件深度查看页（不同实现不同页面）。
  *
- * node 型（如 file-storage）的深度页面由插件自身 HTTP 服务托管，但表单态尚未保存/启动、
- * 拿不到节点地址，因此只给出提示；保存启动后可从服务详情页打开。
+ * node 型（如 file-storage）的深度页面由插件自身 HTTP 服务托管；编辑已保存节点时沿用其
+ * 真实地址，新增或克隆表单没有可用运行地址时会由解析器给出明确提示。
  * route 型（如 service-discovery）由宿主应用托管，校验路由存在后跳转。
  */
 function openFilterDetailPage() {
-  const target = resolveFilterDetail(activeMeta.value, form.value.filters[activeIndex.value], null);
+  const target = resolveFilterDetail(activeMeta.value, form.value.filters[activeIndex.value], props.node);
   if (!target) {
     message.info('该插件未提供深度查看页');
     return;
@@ -680,14 +674,14 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   <ReDrawer
     v-model="visible"
     :title="drawerTitle"
-    :size="view === 'edit' ? 1000 : 760"
+    :size="1000"
     direction="rtl"
     close-only
     :footer-hidden="true"
   >
     <template #content>
       <!-- ============ 服务装配台 ============ -->
-      <div v-if="view === 'edit'" class="server-form server-workbench">
+      <div class="server-form server-workbench">
         <header class="server-form-head">
           <div>
             <div class="server-form-kicker">SERVICE BUILDER / {{ isCreating ? 'NEW NODE' : 'EDIT NODE' }}</div>
@@ -836,23 +830,6 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
           <ReButton show-text icon="Check" :loading="submitting" @click="submit">保存</ReButton>
           <ReButton show-text icon="Lightning" type="primary" :loading="submitting" @click="submitHot">{{ isCreating ? '创建并启动' : '保存并热更新' }}</ReButton>
         </div>
-      </div>
-
-      <!-- ============ 单个插件配置页 ============ -->
-      <div v-else class="filter-page">
-        <div class="filter-page-bar">
-          <ReButton show-text icon="ArrowLeft" @click="backToEdit()">返回编排</ReButton>
-          <span class="dim">第 {{ activeIndex + 1 }} 个插件 · {{ form.filters[activeIndex]?.name }}</span>
-        </div>
-        <ScFilterConfigPanel
-          v-model="filterParams"
-          :meta="activeMeta"
-          :filter-type="activeFilterType"
-          :live="isLive"
-          :applying="applying"
-          @apply="applyFilterParams"
-          @open-detail-page="openFilterDetailPage"
-        />
       </div>
     </template>
   </ReDrawer>

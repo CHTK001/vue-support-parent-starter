@@ -79,7 +79,7 @@ function figureLabel(key: string) {
     <p class="section-desc">{{ t("emptyState.desc") }}</p>
 
     <div class="section-card">
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('emptyState.enable.title')"
         :sub="t('emptyState.enable.sub')"
         :tip="t('emptyState.enable.tip')"
@@ -157,11 +157,7 @@ function figureLabel(key: string) {
   color: var(--el-text-color-secondary);
 }
 
-.section-card {
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
-}
+.section-card { display: grid; gap: 8px; }
 
 .layout-picker {
   margin-top: 12px;

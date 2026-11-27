@@ -96,21 +96,21 @@ onBeforeUnmount(() => detachVoiceRead());
     </div>
 
     <div class="section-card">
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('accessibility.screenReader.title')"
         :sub="t('accessibility.screenReader.sub')"
         :tip="t('accessibility.screenReader.tip')"
         v-model="accessibility.screenReaderMode"
       />
 
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('accessibility.highContrast.title')"
         :sub="t('accessibility.highContrast.sub')"
         :tip="t('accessibility.highContrast.tip')"
         v-model="accessibility.highContrastMode"
       />
 
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('accessibility.voiceRead.title')"
         :sub="t('accessibility.voiceRead.sub')"
         :tip="speechSupported ? t('accessibility.voiceRead.tip') : t('accessibility.voiceRead.unsupportedTip')"
@@ -122,11 +122,7 @@ onBeforeUnmount(() => detachVoiceRead());
 </template>
 
 <style lang="scss" scoped>
-.section-card {
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
-}
+ .section-card { display: grid; gap: 8px; }
 </style>
 
 <style lang="scss">

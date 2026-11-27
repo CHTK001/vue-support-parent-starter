@@ -7,7 +7,11 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   type ReconciliationDiffVO,
@@ -30,27 +34,36 @@ const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+const statementTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function load(page = pageNum.value): Promise<void> {
+async function loadStatementPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ReconciliationStatementVO>> {
   loading.value = true;
   try {
     const result = await fetchStatementPage({
       pageNum: page,
-      pageSize: pageSize.value,
+      pageSize: size,
       merchantId: filters.merchantId ? Number(filters.merchantId) : undefined,
       channelType: filters.channelType || undefined,
       billDateFrom: filters.billDateFrom || undefined,
       billDateTo: filters.billDateTo || undefined,
       status: filters.status || undefined,
     });
-    rows.value = result.data ?? [];
-    total.value = result.total ?? 0;
-    pageNum.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载对账单失败");
+    return { data: [], total: 0 };
   } finally {
     loading.value = false;
   }
+}
+
+function onStatementsLoaded(result: RePageResult<ReconciliationStatementVO>): void {
+  rows.value = result.data ?? result.records ?? [];
+  total.value = result.total ?? 0;
+}
+
+async function load(page = pageNum.value): Promise<void> {
+  await statementTable.value?.goto(page, pageSize.value);
 }
 
 function resetFilters(): void {
@@ -199,26 +212,35 @@ const dTotal = ref(0);
 const dPageNum = ref(1);
 const dPageSize = ref(10);
 const dLoading = ref(false);
+const diffTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadDiffs(page = dPageNum.value): Promise<void> {
+async function loadDiffPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ReconciliationDiffVO>> {
   dLoading.value = true;
   try {
     const result = await fetchDiffPage({
       pageNum: page,
-      pageSize: dPageSize.value,
+      pageSize: size,
       statementNo: dFilters.statementNo.trim() || undefined,
       merchantId: dFilters.merchantId ? Number(dFilters.merchantId) : undefined,
       channelType: dFilters.channelType || undefined,
       diffType: dFilters.diffType || undefined,
     });
-    dRows.value = result.data ?? [];
-    dTotal.value = result.total ?? 0;
-    dPageNum.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载对账差异失败");
+    return { data: [], total: 0 };
   } finally {
     dLoading.value = false;
   }
+}
+
+function onDiffsLoaded(result: RePageResult<ReconciliationDiffVO>): void {
+  dRows.value = result.data ?? result.records ?? [];
+  dTotal.value = result.total ?? 0;
+}
+
+async function loadDiffs(page = dPageNum.value): Promise<void> {
+  await diffTable.value?.goto(page, dPageSize.value);
 }
 
 function resetDiffFilters(): void {
@@ -229,10 +251,6 @@ function resetDiffFilters(): void {
   void loadDiffs(1);
 }
 
-onMounted(() => {
-  void load(1);
-  void loadDiffs(1);
-});
 </script>
 
 <template>
@@ -302,7 +320,7 @@ onMounted(() => {
             </el-form-item>
           </el-form>
 
-          <el-table v-loading="loading" :data="rows" class="pay-table" border stripe>
+          <ReTable ref="statementTable" :loader="loadStatementPage" :loading="loading" v-model:page="pageNum" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" engine="element" class="pay-table" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" @load="onStatementsLoaded">
             <el-table-column label="对账单号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><span class="pay-no">{{ row.statementNo }}</span></template>
             </el-table-column>
@@ -347,34 +365,21 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="250" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openStatementDetail(row)">详情</el-button>
-                <el-button link type="primary" @click="openDetail(row)">差异明细</el-button>
-                <el-button
-                  link
-                  type="primary"
+                <ReButton layout="square" icon="View" tip="详情" @click="openStatementDetail(row)" />
+                <ReButton layout="square" type="primary" icon="Document" tip="差异明细" @click="openDetail(row)" />
+                <ReButton
+                  layout="square"
+                  icon="Position"
+                  tip="去差异列表"
                   :disabled="(row.diffCount ?? 0) === 0"
                   @click="jumpToDiffs(row)"
-                >
-                  去差异列表
-                </el-button>
+                />
               </template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无对账单</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="pageNum"
-              v-model:page-size="pageSize"
-              :total="total"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
-              background
-              @current-change="(p: number) => load(p)"
-              @size-change="(s: number) => { pageSize = s; load(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
 
         <!-- 差异列表 -->
@@ -405,7 +410,7 @@ onMounted(() => {
               <el-button @click="resetDiffFilters">重置</el-button>
             </el-form-item>
           </el-form>
-          <el-table v-loading="dLoading" :data="dRows" class="pay-table" border stripe>
+          <ReTable ref="diffTable" :loader="loadDiffPage" :loading="dLoading" v-model:page="dPageNum" v-model:page-size="dPageSize" :page-sizes="[10, 20, 50]" engine="element" class="pay-table" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" @load="onDiffsLoaded">
             <el-table-column label="对账单号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><span class="pay-no">{{ row.statementNo ?? "-" }}</span></template>
             </el-table-column>
@@ -445,25 +450,13 @@ onMounted(() => {
             <template #empty>
               <div class="pay-empty">暂无对账差异</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="dPageNum"
-              v-model:page-size="dPageSize"
-              :total="dTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
-              background
-              @current-change="(p: number) => loadDiffs(p)"
-              @size-change="(s: number) => { dPageSize = s; loadDiffs(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
       </el-tabs>
     </div>
 
     <!-- 触发对账对话框 -->
-    <el-dialog v-model="runVisible" title="触发对账" width="480px" destroy-on-close>
+    <ReDialog v-model="runVisible" title="触发对账" width="480px" destroy-on-close>
       <el-form label-width="120px">
         <el-form-item label="商户ID">
           <el-input v-model="runForm.merchantId" placeholder="留空为全部商户" style="width: 240px" />
@@ -487,15 +480,16 @@ onMounted(() => {
         <el-button @click="runVisible = false">取消</el-button>
         <el-button type="primary" :loading="runSubmitting" @click="submitRun">执行对账</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 差异明细对话框 -->
-    <el-drawer
+    <ReDrawer
       v-model="detailVisible"
       :title="`差异明细${detailStatement ? '：' + detailStatement.statementNo : ''}`"
       size="920px"
       class="pay-drawer"
       destroy-on-close
+      close-only
     >
       <p class="pay-form-tip">账单摘要为当前列表快照，以下差异明细在打开时重新查询。</p>
       <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
@@ -513,7 +507,7 @@ onMounted(() => {
           {{ detailStatement.statusDesc ?? detailStatement.status }}
         </el-descriptions-item>
       </el-descriptions>
-      <el-table v-loading="detailLoading" :data="detailRows" class="pay-table" border size="small" style="margin-top: 12px">
+      <ReTable :data="detailRows" :loading="detailLoading" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" style="margin-top: 4px">
         <el-table-column label="差异类型" width="140">
           <template #default="{ row }">
             <el-tag :type="diffTag(row.diffType)" size="small">
@@ -539,19 +533,20 @@ onMounted(() => {
         <template #empty>
           <div class="pay-empty">{{ detailLoading ? '正在查询差异' : detailError ? '差异加载失败' : '该对账单无差异' }}</div>
         </template>
-      </el-table>
+      </ReTable>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
-    </el-drawer>
+    </ReDrawer>
 
     <!-- 对账单详情对话框 -->
-    <el-drawer
+    <ReDrawer
       v-model="statementDetailVisible"
       :title="`对账单详情${statementDetail ? '：' + statementDetail.statementNo : ''}`"
       size="920px"
       class="pay-drawer"
       destroy-on-close
+      close-only
     >
       <el-alert v-if="statementDetailError" :title="statementDetailError" type="error" show-icon :closable="false" />
       <div v-loading="statementDiffsLoading" class="pay-detail">
@@ -596,18 +591,17 @@ onMounted(() => {
 
         <div class="pay-toolbar" style="margin-top: 12px">
           <span class="pay-toolbar-title">差异明细</span>
-          <el-button
+          <ReButton
             v-if="statementDiffs.length"
-            link
-            type="primary"
+            layout="square"
+            icon="Position"
+            tip="去差异列表处理"
             @click="jumpToDiffs(statementDetail)"
-          >
-            去差异列表处理
-          </el-button>
+          />
         </div>
       </div>
       <el-alert v-if="statementDiffsError" :title="statementDiffsError" type="error" show-icon :closable="false" />
-        <el-table :data="statementDiffs" class="pay-table" border size="small">
+        <ReTable :data="statementDiffs" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
           <el-table-column label="差异类型" width="140">
             <template #default="{ row }">
               <el-tag :type="diffTag(row.diffType)" size="small">
@@ -633,11 +627,11 @@ onMounted(() => {
           <template #empty>
             <div class="pay-empty">{{ statementDiffsLoading ? '正在查询差异' : statementDiffsError ? '差异加载失败' : '该对账单无差异' }}</div>
           </template>
-        </el-table>
+        </ReTable>
       </div>
       <template #footer>
         <el-button @click="statementDetailVisible = false">关闭</el-button>
       </template>
-    </el-drawer>
+    </ReDrawer>
   </div>
 </template>

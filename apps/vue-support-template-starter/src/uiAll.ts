@@ -9,10 +9,16 @@
  * 服务于按需加载；本应用是组件模板 / 总览，目标恰是「全部组件可见可点」，
  * 因此显式声明全量清单。常规业务 app 请优先用
  * {@code .ui({ preset: "core" })}，不要抄这份全量清单。</p>
+ *
+ * <p>不列入本清单的目录：{@code ReOption}（只做独立入口，实现在 ReKit）、
+ * {@code RePageKit}（页面方向工具包，导出 hook 与 Dock，不是可全局注册的组件）；
+ * {@code ReCharts} / {@code ReRouterTopology} 的安装入口指向 ReChart 子路径，
+ * 没有独立目录，但仍是 {@code componentLoaders} 的键，故照常登记。</p>
  */
 export const UI_ALL_COMPONENTS: string[] = [
   "ReText",
   "ReButton",
+  "ReButtonGroup",
   "ReInput",
   "ReInputNumber",
   "ReSelect",
@@ -81,6 +87,7 @@ export const UI_ALL_COMPONENTS: string[] = [
   "ReStationMessage",
   "ReTab",
   "ReTabs",
+  "ReTags",
   "ReSwitch",
   "ReCron",
   "ReEmpty",

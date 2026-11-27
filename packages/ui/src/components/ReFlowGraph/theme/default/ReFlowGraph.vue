@@ -420,6 +420,9 @@ onMounted(async () => {
     nodeComponent: props.nodeComponent,
     traceOnSelect: props.traceOnSelect,
     handlers: {
+      onScale: (scale) => {
+        ui.scale = scale;
+      },
       onReady: (eng) => {
         eng.setData(props.data ?? { nodes: [], edges: [] });
         applied = sigOf(props.data ?? { nodes: [], edges: [] });

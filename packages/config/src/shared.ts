@@ -261,6 +261,7 @@ export const defaultAppConfig: AppConfig = {
       "weather-location",
       "weather-cache",
       "map-toolbar-collapsed",
+      "koi:toolbar:prefs:v1",
       "ai-character-messages",
       "ai-character-pos",
       "re-progress-history",

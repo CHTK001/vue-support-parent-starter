@@ -295,12 +295,15 @@ function indexText(index: number): string {
   flex: 1;
   min-height: 320px;
 }
-/* 空态图铺满 view 容器：100% 宽 + 100% 高，比例关（--re-empty-aspect-ratio: auto），
-   不再回 336px 封顶 / 5/4 卡高。 */
+/* 空态图按 ReEmpty 自己的设计尺寸渲染：宽 100%（窄容器自适应）、上限 336px，
+   高度由 hairline 的 aspect-ratio: 5/4 锁死，flex 居中。
+   ⚠ 这里**不要**再写 `--re-empty-figure-width: 100%` + `height: 100%`：
+   --re-empty-aspect-ratio 在 ReEmpty / hairline 里没有任何消费方（hairline 固定
+   aspect-ratio: 5/4），只把宽度放开到容器宽的效果是「高度 = 宽度 × 4/5」——
+   1100px 宽的空块会把图画成 1100×880，整页被撑高、图溢出可视区
+   （2026-11-27 logger 检索页实测：空态图被放大到约一千像素高）。 */
 .re-table__view-empty > .re-empty__figure {
-  --re-empty-figure-width: 100%;
-  --re-empty-aspect-ratio: auto;
-  height: 100%;
+  max-height: 100%;
 }
 .re-table__view-list {
   display: flex;

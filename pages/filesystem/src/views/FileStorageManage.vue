@@ -117,6 +117,7 @@ import {
   apiOrigin,
   clearConnectionOverride,
   getApiBase,
+  getPageQueryParameter,
   getServerOverride,
   probeConnection,
   setApiBase,
@@ -635,8 +636,7 @@ const DEFAULT_VIEW_MODE: ViewMode = "details";
  */
 function resolveBucket(): string {
   try {
-    const qs = new URLSearchParams(window.location.search);
-    const qb = (qs.get("bucket") || "").trim();
+    const qb = getPageQueryParameter("bucket");
     if (qb) return qb;
     const serverBase = getServerBase();
     if (!serverBase) return "";
@@ -2075,7 +2075,8 @@ async function loadObjects(): Promise<void> {
       rootTruncated.value = listTotal.value > ROOT_LIMIT;
       rootObjects.value = objects.value.slice(0, ROOT_LIMIT);
     }
-    setDefaultBucket(bucket.value);
+    // 服务管理通过 /#/files?bucket=... 传入的是页面级临时值，不污染用户默认桶名。
+    if (!getPageQueryParameter("bucket")) setDefaultBucket(bucket.value);
     loadError.value = "";
   } catch (e) {
     // ---- 桶名自愈：服务端没有这个桶，且桶名来自 localStorage 覆盖 ----

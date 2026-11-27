@@ -5,7 +5,7 @@
  * 可直接渲染的示例，由 {@code Gallery.vue} 经 {@code <component :is>} 动态渲染。
  * 选择数据驱动而非逐个手写模板的原因：</p>
  * <ul>
- *   <li>组件已由 installUi 全局注册，模板里写死 89 个标签只会重复登记信息；</li>
+ *   <li>组件已由 installUi 全局注册，模板里写死全部标签只会重复登记信息；</li>
  *   <li>动态组件 + 宽类型 props 绕开逐组件的类型耦合，新增组件只加一条数据；</li>
  *   <li>单个组件渲染异常由 Gallery 的 onErrorCaptured 捕获展示，不拖垮整页。</li>
  * </ul>
@@ -29,7 +29,12 @@ const DEMO_IMG_B = svgImage("#67c23a", "示例图 B");
 
 /** 单个示例节点：组件名 + props + 默认插槽文本 + 子节点（用于 Tabs/Form 等组合） */
 export interface DemoNode {
-  /** 全局注册的组件名（须在 install.ts componentLoaders 中存在） */
+  /**
+   * 全局注册的组件名（顶层条目须在 install.ts componentLoaders 中存在）。
+   *
+   * <p>只有 {@code children} 里才允许出现 ReKit 组合件（ReFormItem、ReRadio、
+   * ReRadioGroup 等）——它们由 {@code app.use(ReKit)} 注册，不是独立的 install 键。</p>
+   */
   name: string;
   /** 传给组件的 props（宽类型，形状以组件实际定义为准） */
   props?: Record<string, unknown>;
@@ -37,7 +42,7 @@ export interface DemoNode {
   slot?: string;
   /** 一句话说明（渲染在示例卡标题下方） */
   note?: string;
-  /** 子节点（ReTabs > ReTab、ReForm > ReFormItem 等组合场景） */
+  /** 子节点（ReTabs > ReTab、ReForm > ReFormItem 等组合场景；组合件不要求是 install 键） */
   children?: DemoNode[];
 }
 
@@ -58,6 +63,20 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReText", slot: "ReText：统一文本组件", note: "文本展示（支持省略/复制等能力）" },
       { name: "ReButton", props: { type: "primary" }, slot: "主要按钮" },
       { name: "ReButton", slot: "次级按钮" },
+      {
+        name: "ReButtonGroup",
+        props: {
+          modelValue: "day",
+          ariaLabel: "时间粒度切换",
+          options: [
+            { value: "day", label: "日" },
+            { value: "week", label: "周" },
+            { value: "month", label: "月" },
+            { value: "year", label: "年", disabled: true },
+          ],
+        },
+        note: "分段按钮组（v-model 单选，支持禁用项）",
+      },
       { name: "ReInput", props: { modelValue: "", placeholder: "请输入内容" } },
       { name: "ReInputNumber", props: { modelValue: 42, min: 0, max: 100 } },
       { name: "ReCostText", props: { cost: 128 }, note: "请求耗时" },
@@ -266,6 +285,17 @@ export const demoGroups: DemoGroup[] = [
         ],
       },
       {
+        name: "ReTags",
+        props: {
+          modelValue: "overview",
+          tabs: [
+            { name: "overview", label: "概览" },
+            { name: "settings", label: "设置" },
+          ],
+        },
+        note: "工作区页签入口（与 ReTabs 同一实现，旧入口名保持兼容）",
+      },
+      {
         name: "ReSplitLayout",
         note: "分栏布局（左右两栏）",
         children: [
@@ -312,6 +342,43 @@ export const demoGroups: DemoGroup[] = [
           series: [{ name: "示例系列", data: [120, 200, 150, 180] }],
         },
         note: "聚合图表（type + engine 语法）",
+      },
+      {
+        name: "ReCharts",
+        props: {
+          type: "line",
+          categories: ["周一", "周二", "周三", "周四"],
+          series: [{ name: "请求量", data: [32, 78, 56, 91] }],
+        },
+        note: "图表集合入口（与 ReChart 同一实现，独立包 @repo/ui/re-chart 导出）",
+      },
+      {
+        name: "ReRouterTopology",
+        props: {
+          height: "320px",
+          data: {
+            nodes: [
+              { id: "web", kind: "client", label: "Web 客户端", status: "active" },
+              { id: "router", kind: "router", label: "路由分组", status: "active" },
+              {
+                id: "provider",
+                kind: "provider",
+                label: "模型提供商",
+                status: "active",
+                children: [
+                  { id: "model-a", label: "模型 A", status: "active" },
+                  { id: "model-b", label: "模型 B", status: "idle" },
+                ],
+              },
+            ],
+            edges: [
+              { from: "web", to: "router", active: true },
+              { from: "router", to: "model-a", active: true },
+              { from: "router", to: "model-b" },
+            ],
+          },
+        },
+        note: "路由拓扑（节点/连线/流动动画，独立包 @repo/ui/re-chart 导出）",
       },
       {
         name: "ReEcharts",

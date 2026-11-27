@@ -42,10 +42,13 @@ function currentOrigin(): string {
  * 该覆盖只属于当前 /files 页面，不写入 localStorage；服务目录从插件详情进入
  * 文件管理器时可以因此复用完整页面，同时不改变用户自己的默认文件服务连接。
  */
-function getQueryOverride(name: string): string {
+export function getPageQueryParameter(name: string): string {
   if (typeof window === "undefined") return "";
   try {
-    return (new URLSearchParams(window.location.search).get(name) || "").trim();
+    const searchValue = new URLSearchParams(window.location.search).get(name);
+    if (searchValue) return searchValue.trim();
+    const hashQuery = window.location.hash.split("?", 2)[1] || "";
+    return (new URLSearchParams(hashQuery).get(name) || "").trim();
   } catch {
     return "";
   }
@@ -133,7 +136,7 @@ export function apiUrl(path: string): string {
  * @returns 地址；未配置时为空串（表示跟随后端下发）
  */
 export function getServerOverride(): string {
-  const query = getQueryOverride("server");
+  const query = getPageQueryParameter("server");
   if (query) return trimSlash(query);
   try {
     return trimSlash((localStorage.getItem(SERVER_KEY) || "").trim());

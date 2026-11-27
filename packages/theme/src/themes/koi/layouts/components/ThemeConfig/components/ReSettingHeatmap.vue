@@ -157,7 +157,7 @@ onBeforeUnmount(() => removeCanvas());
     </div>
 
     <div class="section-card">
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('heatmap.cover.title')"
         :sub="t('heatmap.cover.sub')"
         :tip="t('heatmap.cover.tip')"
@@ -198,9 +198,5 @@ onBeforeUnmount(() => removeCanvas());
   color: var(--el-text-color-secondary);
 }
 
-.section-card {
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
-}
+.section-card { display: grid; gap: 8px; }
 </style>

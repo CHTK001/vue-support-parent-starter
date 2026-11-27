@@ -6,8 +6,7 @@
  *
  * http 实例由 createApp 构建后通过 setApiHttp 注入（含加密/签名/401 拦截器）。
  */
-import type { Http } from "@repo/utils";
-import { createHttp } from "@repo/utils";
+import { Http, createHttp } from "@repo/utils";
 import { getMenuCache, setMenuCache, getLayoutCache, setLayoutCache } from "@repo/utils";
 import { getConfig } from "@repo/config";
 import { log } from "@repo/utils";
@@ -432,7 +431,7 @@ export async function getLayout(options?: { fresh?: boolean }) {
   const res = await getApiHttp()
     .get(getConfig().url.layout)
     .then<ApiResult<UserLayoutData>>((r) => r.data);
-  if (res?.data) {
+  if (Http.isSuccessful(res) && res?.data) {
     const shape = toLayoutCacheShape(res.data);
     if (shape) {
       setLayoutCache(shape as never);
@@ -448,7 +447,7 @@ export function saveLayout(data: UserLayoutData) {
     .data(data)
     .then<ApiResult<UserLayoutData>>((response) => {
       const result = response.data;
-      if (result?.data) {
+      if (Http.isSuccessful(result) && result?.data) {
         const shape = toLayoutCacheShape(result.data);
         if (shape) {
           setLayoutCache(shape as never);

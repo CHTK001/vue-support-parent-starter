@@ -122,9 +122,11 @@ watch(
 </script>
 
 <style scoped>
-/* plot 布局：图占满空块，宽度由宿主（如 .re-table__view-empty）通过
-   --re-empty-figure-width 下达（336px），不加注时填充满零块，上限 336px。
-   高由 hairline 的 aspect-ratio: 5/4 控制。
+/* plot 布局：图宽 100%（窄容器自适应），默认上限 336px，高由 hairline 的
+   aspect-ratio: 5/4 反推（336 × 4/5 ≈ 269px）。
+   宿主可经 --re-empty-figure-width 改这个上限——**只该收不放**：把它放开到
+   容器宽（如 100%）会让高度按 5/4 比例跟着涨，空块越宽图越大（2026-11-27
+   logger 检索页曾因此被放大到约一千像素高）。
 
    ⚠ margin-inline: auto 不是可有可无的。宿主是「width:100% + max-width:336px」的块级元素，
    父级一旦不是「flex 居中」，它就会贴左 —— 实测（test/vue/re-empty-plot/probe.mjs）：

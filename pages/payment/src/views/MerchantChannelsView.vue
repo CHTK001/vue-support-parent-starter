@@ -7,7 +7,7 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { nextTick, onMounted, reactive, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -315,39 +315,26 @@ const channels = ref<MerchantChannelVO[]>([]);
 const cLoading = ref(false);
 const catalog = ref<PaymentMethodGuideVO[]>([]);
 const channelsVisible = ref(false);
-const channelTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
 function openChannels(row?: MerchantVO): void {
   if (row) cFilters.merchantId = String(row.id);
   channelsVisible.value = true;
+  void loadChannels();
 }
 
-async function loadChannelPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<MerchantChannelVO>> {
+async function loadChannels(): Promise<void> {
   cLoading.value = true;
   try {
-    const result = await fetchChannelList({
-      pageNum: page,
-      pageSize,
+    channels.value = await fetchChannelList({
       merchantId: cFilters.merchantId ? Number(cFilters.merchantId) : undefined,
       channelType: cFilters.channelType || undefined,
       status: cFilters.status === "" ? undefined : Number(cFilters.status),
     });
-    return { data: result.data ?? [], total: result.total ?? result.data?.length ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载渠道失败");
-    return { data: [], total: 0 };
   } finally {
     cLoading.value = false;
   }
-}
-
-function onChannelsLoaded(result: RePageResult<MerchantChannelVO>): void {
-  channels.value = result.data ?? result.records ?? [];
-}
-
-async function loadChannels(page = 1): Promise<void> {
-  await nextTick();
-  await channelTable.value?.goto(page);
 }
 
 async function loadCatalog(): Promise<void> {
@@ -635,7 +622,7 @@ onMounted(() => {
         </el-form-item>
       </el-form>
 
-      <el-table v-loading="cLoading" :data="channels" class="pay-table" border stripe>
+      <ReTable :data="channels" :loading="cLoading" class="pay-table" :toolbar="false" :page-sizes="[10, 20, 50]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="渠道ID" width="80" align="center">
           <template #default="{ row }">{{ row.id }}</template>
         </el-table-column>
@@ -683,13 +670,13 @@ onMounted(() => {
         <template #empty>
           <div class="pay-empty">暂无渠道</div>
         </template>
-      </el-table>
+      </ReTable>
 
       <!-- 渠道开通指南（来自 /channel/catalog） -->
       <div v-if="catalog.length" class="pay-toolbar" style="margin-top: 16px">
         <span class="pay-toolbar-title">渠道开通指南</span>
       </div>
-      <el-table v-if="catalog.length" :data="catalog" class="pay-table" border size="small">
+      <ReTable v-if="catalog.length" :data="catalog" class="pay-table" :toolbar="false" size="small" :page-sizes="[5, 10, 20]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="渠道" width="110">
           <template #default="{ row }">{{ enumLabel(CHANNEL_TYPES, row.channelType) }}</template>
         </el-table-column>
@@ -702,7 +689,7 @@ onMounted(() => {
         <el-table-column label="申请入口" min-width="180" show-overflow-tooltip>
           <template #default="{ row }"><span class="pay-no">{{ row.applyUrl ?? row.officialUrl ?? "-" }}</span></template>
         </el-table-column>
-      </el-table>
+      </ReTable>
     </div>
     </ReDrawer>
 

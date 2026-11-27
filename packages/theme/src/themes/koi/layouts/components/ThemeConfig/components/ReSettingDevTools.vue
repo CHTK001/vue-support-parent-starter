@@ -172,7 +172,7 @@ watch(
     </div>
 
     <div class="section-card">
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('devTools.liteTools.title')"
         :sub="t('devTools.liteTools.sub')"
         :tip="t('devTools.liteTools.tip')"
@@ -180,21 +180,21 @@ watch(
       />
 
       <template v-if="devTools.devLiteTools">
-        <ReSwitch layout="card"
+        <ReSwitch
           :title="t('devTools.ruler.title')"
           :sub="t('devTools.ruler.sub')"
           :tip="t('devTools.ruler.tip')"
           v-model="devTools.devRuler"
         />
 
-        <ReSwitch layout="card"
+        <ReSwitch
           :title="t('devTools.grid.title')"
           :sub="t('devTools.grid.sub')"
           :tip="t('devTools.grid.tip')"
           v-model="devTools.devGrid"
         />
 
-        <ReSwitch layout="card"
+        <ReSwitch
           :title="t('devTools.hoverInspector.title')"
           :sub="t('devTools.hoverInspector.sub')"
           :tip="t('devTools.hoverInspector.tip')"
@@ -217,9 +217,5 @@ watch(
   border-radius: 4px;
 }
 
-.section-card {
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
-}
+.section-card { display: grid; gap: 8px; }
 </style>

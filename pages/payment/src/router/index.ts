@@ -1,7 +1,7 @@
 /**
  * 支付管理控制台路由树（router 模式，hash 路由由框架默认提供）。
  *
- * <p>13 条管理路由，菜单由 createContextApp 的 buildMenuFromRoutes 从本表
+ * <p>管理路由菜单由 createContextApp 的 buildMenuFromRoutes 从本表
  * 自动推导（meta.title/icon/showLink/rank）。兜底路由把未知 hash 重定向回
  * /orders，避免直达陌生地址白屏。</p>
  */
@@ -31,13 +31,13 @@ export const paymentRoutes: RouteConfigsTable[] = [
     path: "/transactions",
     name: "PaymentTransactions",
     component: TransactionsView,
-    meta: { title: "交易流水", icon: "List", showLink: true, rank: 2 },
+    meta: { title: "交易流水", icon: "List", showLink: true, rank: 3 },
   },
   {
     path: "/refunds",
     name: "PaymentRefunds",
     component: RefundsView,
-    meta: { title: "退款管理", icon: "Coin", showLink: true, rank: 3 },
+    meta: { title: "退款管理", icon: "Coin", showLink: true, rank: 2 },
   },
   {
     path: "/withdrawals",
@@ -61,43 +61,43 @@ export const paymentRoutes: RouteConfigsTable[] = [
     path: "/global-config",
     name: "PaymentGlobalConfig",
     component: GlobalConfigView,
-    meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 7 },
+    meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 10 },
   },
   {
     path: "/reconciliation",
     name: "PaymentReconciliation",
     component: ReconciliationView,
-    meta: { title: "渠道对账", icon: "DocumentChecked", showLink: true, rank: 8 },
+    meta: { title: "渠道对账", icon: "DocumentChecked", showLink: true, rank: 7 },
   },
   {
     path: "/coupons",
     name: "PaymentCoupons",
     component: CouponsView,
-    meta: { title: "优惠券", icon: "Discount", showLink: true, rank: 9 },
+    meta: { title: "优惠券", icon: "Discount", showLink: true, rank: 8 },
   },
   {
     path: "/profit-sharing",
     name: "PaymentProfitSharing",
     component: ProfitSharingView,
-    meta: { title: "分账管理", icon: "Share", showLink: true, rank: 10 },
+    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 13 },
   },
   {
     path: "/payscore-orders",
     name: "PaymentPayScoreOrders",
     component: PayScoreOrdersView,
-    meta: { title: "支付分订单", icon: "Stopwatch", showLink: true, rank: 11 },
+    meta: { title: "支付分订单", icon: "Stopwatch", showLink: true, rank: 9 },
   },
   {
     path: "/order-partitions",
     name: "PaymentOrderPartitions",
     component: OrderPartitionConfigView,
-    meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 12 },
+    meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 11 },
   },
   {
     path: "/ops-dashboard",
     name: "PaymentOpsDashboard",
     component: OpsDashboardView,
-    meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
+    meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 12 },
   },
   {
     path: "/:pathMatch(.*)*",

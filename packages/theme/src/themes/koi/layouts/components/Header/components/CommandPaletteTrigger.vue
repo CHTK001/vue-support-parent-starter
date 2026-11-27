@@ -13,8 +13,10 @@
       :aria-label="$t('header.commandPalette.tip')"
       aria-haspopup="dialog"
       :aria-expanded="commandPaletteOpen"
-      @focus="commandPaletteOpen = true"
+      @click="commandPaletteOpen = true"
       @input="commandPaletteOpen = true"
+      @keydown.enter.prevent="commandPaletteOpen = true"
+      @keydown.down.prevent="commandPaletteOpen = true"
     />
   </label>
 </template>

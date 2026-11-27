@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="section-card">
-      <ReSwitch layout="card"
+      <ReSwitch
         :title="t('systemDebug.eruda.title')"
         :sub="t('systemDebug.eruda.sub')"
         :tip="t('systemDebug.eruda.tip')"
@@ -197,9 +197,5 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 
-.section-card {
-  :deep(.re-switch-card) {
-    margin-top: 10px;
-  }
-}
+.section-card { display: grid; gap: 8px; }
 </style>

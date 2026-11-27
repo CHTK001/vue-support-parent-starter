@@ -163,6 +163,8 @@ export interface FlowEngineOptions {
 export interface FlowEngineHandlers {
   /** 画布建成、准备就绪 */
   onReady?: (engine: FlowGraphEngine) => void;
+  /** 任意来源的画布缩放，参数为实际倍率。 */
+  onScale?: (scale: number) => void;
   /** 选中对象变化 */
   onSelect?: (selection: FlowSelection) => void;
   /** 图数据变化（`getData()` 的结果） */

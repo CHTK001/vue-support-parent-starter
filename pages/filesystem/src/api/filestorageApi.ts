@@ -21,7 +21,7 @@ import type { Http } from "@repo/utils";
 import { getConfig } from "@repo/config";
 import { createObjectTicketResolver } from "./objectTicket";
 import type { ResolveOptions } from "./objectTicket";
-import { apiHttpBase, apiOrigin, getServerOverride, setServerOverride } from "./connection";
+import { apiHttpBase, apiOrigin, getPageQueryParameter, getServerOverride, setServerOverride } from "./connection";
 
 /**
  * 当前协同用户标识（协同接口的统一身份来源）。
@@ -400,9 +400,7 @@ export function setServerBase(value: string): void {
  * @return 存储桶名称
  */
 export function getDefaultBucket(): string {
-  const queryBucket = typeof window !== "undefined"
-    ? (new URLSearchParams(window.location.search).get("bucket") || "").trim()
-    : "";
+  const queryBucket = getPageQueryParameter("bucket");
   return queryBucket
     || runtimeFileServer?.bucket?.trim()
     || localStorage.getItem(BUCKET_KEY)

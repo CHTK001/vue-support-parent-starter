@@ -351,12 +351,11 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
   min-height: 200px;
   padding: 40px 0;
 }
-/* 空态图铺满 card 容器：100% 宽 + 100% 高，比例关（--re-empty-aspect-ratio: auto），
-   不再回 336px 封顶 / 5/4 卡高。 */
+/* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例）；
+   与 .re-table__view-empty 同一口径，不要再把宽度放开到容器宽 —— 那会让高度
+   随容器宽度暴涨（≈宽度 × 4/5），把卡片区撑成上千像素。 */
 .re-table__card-empty > .re-empty__figure {
-  --re-empty-figure-width: 100%;
-  --re-empty-aspect-ratio: auto;
-  height: 100%;
+  max-height: 100%;
 }
 .re-table__card-select-all {
   padding: 8px 4px;

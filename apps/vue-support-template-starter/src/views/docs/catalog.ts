@@ -10,6 +10,7 @@ for (const group of demoGroups) for (const item of group.items) {
 }
 const set = (name: string, props: Record<string, unknown>, slot?: string) => examples.set(name, { name, props, slot })
 set('ReButton', { type: 'primary', layout: 'modern', disabled: false, loading: false }, '保存设置')
+set('ReButtonGroup', { modelValue: 'day', ariaLabel: '时间粒度', options: [{ value: 'day', label: '日' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }, { value: 'year', label: '年', disabled: true }] })
 set('ReInput', { modelValue: '', placeholder: '试着输入一些内容', clearable: true, disabled: false })
 set('ReSelect', { modelValue: 'vue', options: [{ label: 'Vue', value: 'vue' }, { label: 'TypeScript', value: 'ts' }, { label: 'Vite', value: 'vite' }], clearable: true, disabled: false })
 set('ReTable', {
@@ -27,6 +28,7 @@ set('ReTimeline', { items: [{ id: 1, title: '安装组件', description: '通过
 set('ReCountup', { value: 2026, duration: 1200 })
 set('ReTab', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] })
 set('ReTabs', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] })
+set('ReTags', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] }, '页签面板内容，切换后保持挂载。')
 set('ReSkeleton', { rows: 4, animated: true, loading: true })
 set('ReStateIcon', { active: true, preset: 'check' })
 set('RePanelError', { state: 'error', title: '加载失败', message: '检查配置后可以重新尝试。' })

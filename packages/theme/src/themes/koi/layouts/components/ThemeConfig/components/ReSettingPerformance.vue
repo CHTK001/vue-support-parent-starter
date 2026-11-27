@@ -32,15 +32,15 @@ const positionOptions = computed(() => [
     </div>
 
     <div class="section-card">
-      <ReSwitch layout="card" :title="t('performance.fps.title')" :sub="t('performance.fps.sub')" :tip="t('performance.fps.tip')" v-model="perf.fpsMonitorEnabled" />
+      <ReSwitch :title="t('performance.fps.title')" :sub="t('performance.fps.sub')" :tip="t('performance.fps.tip')" v-model="perf.fpsMonitorEnabled" />
 
       <template v-if="perf.fpsMonitorEnabled">
         <div class="perf-sub-grid">
-          <ReSwitch layout="card" :title="t('performance.memory.title')" :sub="t('performance.memory.sub')" :tip="t('performance.memory.tip')" v-model="perf.memoryMonitorEnabled" />
-          <ReSwitch layout="card" :title="t('performance.cpu.title')" :sub="t('performance.cpu.sub')" :tip="t('performance.cpu.tip')" v-model="perf.cpuMonitorEnabled" />
-          <ReSwitch layout="card" :title="t('performance.battery.title')" :sub="t('performance.battery.sub')" v-model="perf.batteryMonitorEnabled" />
-          <ReSwitch layout="card" :title="t('performance.bluetooth.title')" :sub="t('performance.bluetooth.sub')" v-model="perf.bluetoothMonitorEnabled" />
-          <ReSwitch layout="card" :title="t('performance.screen.title')" :sub="t('performance.screen.sub')" v-model="perf.screenMonitorEnabled" />
+          <ReSwitch :title="t('performance.memory.title')" :sub="t('performance.memory.sub')" :tip="t('performance.memory.tip')" v-model="perf.memoryMonitorEnabled" />
+          <ReSwitch :title="t('performance.cpu.title')" :sub="t('performance.cpu.sub')" :tip="t('performance.cpu.tip')" v-model="perf.cpuMonitorEnabled" />
+          <ReSwitch :title="t('performance.battery.title')" :sub="t('performance.battery.sub')" v-model="perf.batteryMonitorEnabled" />
+          <ReSwitch :title="t('performance.bluetooth.title')" :sub="t('performance.bluetooth.sub')" v-model="perf.bluetoothMonitorEnabled" />
+          <ReSwitch :title="t('performance.screen.title')" :sub="t('performance.screen.sub')" v-model="perf.screenMonitorEnabled" />
         </div>
 
         <div class="perf-config">
@@ -80,9 +80,7 @@ const positionOptions = computed(() => [
 </template>
 
 <style lang="scss" scoped>
-.section-card {
-  :deep(.re-switch-card) { margin-top: 10px; }
-}
+.section-card { display: grid; gap: 8px; }
 
 .perf-sub-grid {
   display: grid;

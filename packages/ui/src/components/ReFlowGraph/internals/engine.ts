@@ -136,6 +136,8 @@ function readFlowEdge(cell: X6Edge): FlowEdge {
 
 export interface FlowEngineHandlers {
   onReady?: (engine: FlowGraphEngine) => void;
+  /** 任意来源的画布缩放（滚轮、工具栏、适配、外部引擎调用）。 */
+  onScale?: (scale: number) => void;
   onSelect?: (selection: FlowSelection) => void;
   onChange?: (data: FlowGraphData) => void;
   onNodeClick?: (node: FlowNode, e: MouseEvent) => void;
@@ -732,6 +734,7 @@ export class FlowGraphEngine {
    */
   private bindEvents() {
     const h = this.opts.handlers ?? {};
+    this.graph.on("scale", ({ sx }) => h.onScale?.(sx));
     this.graph.on("node:click", ({ node, e }) => {
       h.onNodeClick?.(readFlowNode(node), nativeEvent(e));
     });
@@ -1896,7 +1899,7 @@ export class FlowGraphEngine {
     // fit()/zoomToFit 依赖 X6 已提交的 bbox，重排当帧量到的还是旧范围（一字长条），
     // 会算出一个按旧宽度缩小的倍率，竖向新图反而装不满。这里用确定的步长直接算。
     const totalW = (Math.max(...layers.map((l) => l.length)) - 1) * stepX + NODE_WIDTH;
-    const totalH = (layers.length - 1) * stepY + Math.max(...layers.at(-1)!.map(id => cellOf.get(id)?.getSize().height ?? NODE_HEIGHT));
+    const totalH = (layers.length - 1) * stepY + Math.max(...layers[layers.length - 1].map(id => cellOf.get(id)?.getSize().height ?? NODE_HEIGHT));
     // getGraphArea() 返回的是**图形坐标**下的可视范围（内部做过 graphToLocal，即 px/缩放），
     // 而 totalW / totalH 是纯图形尺寸。要拿像素视口去比，得把面积乘回当前缩放，
     // 否则第二次整理量到的视口会随上一次倍率一起放大，倍率越点越高。

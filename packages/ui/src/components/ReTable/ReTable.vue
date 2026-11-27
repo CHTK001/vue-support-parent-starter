@@ -8230,11 +8230,12 @@ const iconSelect = Select;
   height: 100%;
 }
 .re-table .vxe-table--body-wrapper .vxe-table--empty-block > .vxe-table--empty-content > .re-empty__figure {
-  /* 空态图铺满空块：100% 宽 + 100% 高，--re-empty-aspect-ratio: auto 关掉比例
-     取高（由上联空块高度链给死），不再回 336px 封顶 / 5/4 卡高。 */
-  --re-empty-figure-width: 100%;
-  --re-empty-aspect-ratio: auto;
-  height: 100%;
+  /* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例），
+     与 element 引擎同一口径。不要写 `--re-empty-figure-width: 100%` + `height: 100%`：
+     --re-empty-aspect-ratio 在 ReEmpty / hairline 里没有消费方（hairline 固定
+     aspect-ratio: 5/4），把宽高都放开到容器尺寸只会让图跟着空块一起暴涨
+     （宽 ≈ 容器宽、高 ≈ 容器高），在宽表格里被放大到上千像素。 */
+  max-height: 100%;
 }
 /* 空态下右侧固定列浮层要"让位"。
    vxe 的 .vxe-table--fixed-right-wrapper 是 position:absolute + z-index:5 +

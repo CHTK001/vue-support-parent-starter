@@ -81,7 +81,6 @@
       </div>
 
       <ReSwitch
-        layout="card"
         :title="t('themeConfig.loaderStyle.adaptColor')"
         :sub="t('themeConfig.loaderStyle.adaptColorSub')"
         :tip="t('themeConfig.loaderStyle.adaptColorTip')"
