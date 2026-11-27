@@ -99,7 +99,7 @@ const loadErrors = ref<string[]>([]);
 const unknownHostIds = ref<number[]>([]);
 const bindingPending = ref(new Set<string>());
 let loadSequence = 0;
-onBeforeUnmount(() => { loadSequence += 1; });
+onBeforeUnmount(() => { loadSequence += 1; mailboxSequence += 1; mailBodySequence += 1; });
 
 /** 嵌入页提供当前主机入口，仍可查看全部凭据。 */
 const contextHost = computed(() => hosts.value.find((h) => h.id === props.hostId) ?? null);
@@ -157,7 +157,6 @@ function setMode(key: ModeKey): void {
   }
 }
 
-/** 当前版式的一句话说明 */
 /** 主机过滤命中时显示的主机（用于页头的条件胶囊） */
 const hostFilterHost = computed<HaHost | null>(() =>
   hostFilterId.value != null ? hostById.value[hostFilterId.value] ?? null : null,
@@ -714,6 +713,10 @@ interface MailItem {
 const mailVisible = ref(false);
 const mailTarget = ref<HaAccount | null>(null);
 const mailLoading = ref(false);
+const mailError = ref("");
+const mailBodyLoading = ref(false);
+let mailboxSequence = 0;
+let mailBodySequence = 0;
 const mails = ref<MailItem[]>([]);
 const activeMailIndex = ref(-1);
 const activeMail = computed(() => (activeMailIndex.value >= 0 ? mails.value[activeMailIndex.value] ?? null : null));
@@ -736,17 +739,22 @@ function mailDate(d: string | undefined): string {
  * @param a 邮箱账号
  */
 async function openMail(a: HaAccount): Promise<void> {
+  const sequence = ++mailboxSequence;
+  mailBodySequence += 1;
   mailTarget.value = a;
   mailVisible.value = true;
   activeMailIndex.value = -1;
   mailLoading.value = true;
+  mailError.value = "";
+  mails.value = [];
+  mailBodyLoading.value = false;
   try {
-    mails.value = ((await listMailbox(a.id, "INBOX", 20)) ?? []) as MailItem[];
+    const result = ((await listMailbox(a.id, "INBOX", 20)) ?? []) as MailItem[];
+    if (sequence === mailboxSequence) mails.value = result;
   } catch (e) {
-    mails.value = [];
-    message.error(`加载邮件失败: ${String((e as Error)?.message ?? e)}`);
+    if (sequence === mailboxSequence) mailError.value = `加载邮件失败：${String((e as Error)?.message ?? e)}`;
   } finally {
-    mailLoading.value = false;
+    if (sequence === mailboxSequence) mailLoading.value = false;
   }
 }
 
@@ -759,16 +767,23 @@ async function openMail(a: HaAccount): Promise<void> {
 async function selectMail(m: MailItem, idx: number): Promise<void> {
   activeMailIndex.value = idx;
   if (!mailTarget.value) return;
+  const sequence = ++mailBodySequence;
+  const targetId = mailTarget.value.id;
+  mailBodyLoading.value = true;
   try {
-    const d = await getMailboxMessage(mailTarget.value.id, "INBOX", m.subject);
+    const d = await getMailboxMessage(targetId, "INBOX", m.subject);
+    if (sequence !== mailBodySequence || targetId !== mailTarget.value?.id) return;
     mails.value[idx] = {
       ...mails.value[idx],
       content: typeof d === "string" ? d : JSON.stringify(d ?? "", null, 2),
     };
     mails.value = [...mails.value];
   } catch (e) {
+    if (sequence !== mailBodySequence || targetId !== mailTarget.value?.id) return;
     mails.value[idx] = { ...mails.value[idx], content: `读取正文失败: ${String((e as Error)?.message ?? e)}` };
     mails.value = [...mails.value];
+  } finally {
+    if (sequence === mailBodySequence) mailBodyLoading.value = false;
   }
 }
 
@@ -1106,7 +1121,7 @@ function isMailbox(a: HaAccount): boolean {
         <span class="ha-stat__k">{{ unknownHostIds.length ? '绑定待确认' : '未绑定' }}</span>
       </div>
     </div>
-    <div v-else class="ha-stats">
+    <div v-else class="ha-stats ha-stats--keys">
       <div class="ha-stat a-brand">
         <span class="ha-stat__v">{{ stats.keys }}</span>
         <span class="ha-stat__k">密钥总数</span>
@@ -1187,7 +1202,7 @@ function isMailbox(a: HaAccount): boolean {
                   <div class="ha-cred__name">{{ picked.name }}</div>
                   <div class="ha-cred__meta">
                     <span class="ha-pill">{{ picked.authLabel }}</span>
-                    <span class="ha-pill ha-pill--plain">{{ picked.hostIds.length }} 台主机</span>
+                    <span class="ha-pill ha-pill--plain">{{ unknownHostIds.length ? '已知 ' : '' }}{{ picked.hostIds.length }} 台主机</span>
                     <span v-if="!picked.hostIds.length" class="ha-pill ha-pill--plain">{{ unknownHostIds.length ? '绑定待确认' : '未绑定' }}</span>
                   </div>
                 </div>
@@ -1684,8 +1699,9 @@ function isMailbox(a: HaAccount): boolean {
     </ReDialog>
 
     <!-- ==================== 收件箱 ==================== -->
-    <ReDialog v-model="mailVisible" :title="`收件箱：${mailTarget?.name ?? ''}`" width="820px" :close-on-click-modal="false">
+    <ReDialog v-model="mailVisible" :title="`收件箱：${mailTarget?.name ?? ''}`" width="820px" :close-on-click-modal="false" @close="mailboxSequence += 1; mailBodySequence += 1">
       <div v-if="mailLoading" class="ha-loading">正在读取邮件…</div>
+      <div v-else-if="mailError" class="ha-empty" role="alert"><ReIcon name="Warning" :size="28" /><b>收件箱读取失败</b><span>{{ mailError }}</span><ReButton icon="RefreshRight" :show-text="true" @click="mailTarget && openMail(mailTarget)">重新读取</ReButton></div>
       <div v-else-if="!mails.length" class="ha-empty">
         <b>收件箱为空</b>
         <span>这个邮箱账号的 INBOX 里还没有邮件。</span>
@@ -1724,7 +1740,8 @@ function isMailbox(a: HaAccount): boolean {
               </div>
             </div>
             <div class="ha-mail__body">
-              <pre v-if="activeMail.content">{{ activeMail.content }}</pre>
+              <div v-if="mailBodyLoading" class="ha-loading" role="status">正在读取正文…</div>
+              <pre v-else-if="activeMail.content">{{ activeMail.content }}</pre>
               <div v-else class="ha-dim">（暂无正文预览）</div>
             </div>
           </template>

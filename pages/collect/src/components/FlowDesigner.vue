@@ -617,7 +617,7 @@ function presentationOf(shape: string, params: CollectParam[], fields: CollectEx
   const summary = shape === "extract" ? `${fields.filter(field => field.name).length} 个抽取字段`
     : shape === "database" ? `${value("table") || "待选择目标表"} · ${value("mode") || "append"}`
     : shape === "process" ? (props.flowOptions?.find(option => String(option.value) === value("flowId"))?.label || "待选择子流程")
-    : shape === "datalake" ? (value("pipelineId") || "待选择数据管线")
+    : shape === "datalake" ? (value("pipelineId") || "待选择投递配置")
     : shape === "condition" ? "条件为真 / 条件为假"
     : meta?.label || shape;
   const badges = value("loopCount") ? [value("loopParallel") === "1" ? "并行" : "循环"] : [];

@@ -20,12 +20,12 @@ onMounted(load);
 </script>
 <template>
   <div class="pipeline-select">
-    <ElSelect :model-value="modelValue" :loading="loading" filterable placeholder="选择已保存的数据管线" @update:model-value="(value: string) => emit('update:modelValue', value)">
+    <ElSelect :model-value="modelValue" :loading="loading" filterable placeholder="选择已保存的投递配置" @update:model-value="(value: string) => emit('update:modelValue', value)">
       <ElOption v-for="row in rows" :key="row.id" :label="row.id" :value="row.id" />
     </ElSelect>
     <ElButton text :loading="loading" @click="load">刷新</ElButton>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="!loading && !rows.length">尚无管线，请在工作台的「数据中台」中创建。</p>
+    <p v-else-if="!loading && !rows.length">尚无投递配置，请在采集器「资源与设置 → 投递与订阅」中创建。</p>
   </div>
 </template>
 <style scoped>

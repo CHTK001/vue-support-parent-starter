@@ -9,7 +9,7 @@
  * 菜单结构：采集侧只贡献「一个分组 + 一个顶级项」。
  *
  *   平台总览                （宿主层 @repo/app 入口）
- *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果 / 结果检索 / 数据中台
+ *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果 / 结果检索
  *   数据源                    ← 顶级，不进「数据采集」组
  *   调度中心  ▸ 调度作业 / 远程节点 / 作业日志   （@pages/job）
  *
@@ -63,7 +63,6 @@ export const collectRoutes: RouteConfigsTable[] = [
         component: () => import("../views/SearchView.vue"),
         meta: { title: "结果检索", icon: "Search", showLink: true, keepAlive: true, rank: 4, isVisible: "1" },
       },
-      ...datalakeRoutes,
     ],
   },
 
@@ -90,6 +89,8 @@ export const collectRoutes: RouteConfigsTable[] = [
   },
 
   /* -------------------------------- 旧路径别名 -------------------------------- */
+  // 数据湖投递配置归采集管理的资源配置，保留旧深链但不独立占菜单。
+  ...datalakeRoutes,
   // 必须挂在顶级、不能放进上面的菜单分组：
   //   侧边栏过滤（@repo/utils 的 getShowStaticAndDynamicMenuList）只对顶级数组做 filter，
   //   不递归子级；放进分组 children 的隐藏项会原样出现在菜单里（实测）。

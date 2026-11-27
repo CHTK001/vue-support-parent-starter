@@ -79,7 +79,7 @@ const emptyAgent = computed(() => agentCount.value === 0);
     <div v-if="!section || section === 'input'" class="agent-form__summary">
       <div class="agent-form__summary-main">
         <span class="agent-form__badge">{{ agentCount }}</span>
-        <span>个已注册 Agent 可用于本节点</span>
+        <span>个已注册 AI Agent 可用于本节点</span>
       </div>
       <button
         type="button"
@@ -91,7 +91,7 @@ const emptyAgent = computed(() => agentCount.value === 0);
       </button>
     </div>
     <p v-if="emptyAgent && (!section || section === 'input')" class="agent-form__empty">
-      运行期还没有可用 Agent。请先在 AI Agent 管理中创建并确认已注册，再刷新本目录。
+      运行期还没有可用 AI Agent。请先在 AI Agent 管理中创建并确认已注册，再刷新本目录。这里调用 AI 处理能力；采集端与远程执行节点在执行资源中管理。
     </p>
 
     <NodeParamForm

@@ -1,4 +1,5 @@
 import { http, unwrapResult } from '@repo/utils';
+import { readCredentialRows, writeCredentialBody } from './credentialContract';
 
 const B = '/ms/server';
 
@@ -77,19 +78,19 @@ export const saveGroup = (id: number | null, d: any) => id != null
 export const delGroup = (id: number) => http().delete(`${B}/group/${id}`).then(r => unwrapResult<boolean>(r));
 
 // ===== 密钥 MsServerKey（脱敏返回）=====
-export const getKeys = () => http().get(`${B}/key`).then(r => unwrapResult<any[]>(r));
+export const getKeys = () => http().get(`${B}/key`).then(r => readCredentialRows(unwrapResult<any[]>(r), 'key'));
 export const saveKey = (id: number | null, d: any) => id != null
-  ? http().put(`${B}/key/${id}`).data(d).then(r => unwrapResult<any>(r))
-  : http().post(`${B}/key`).data(d).then(r => unwrapResult<any>(r));
+  ? http().put(`${B}/key/${id}`).data(writeCredentialBody(d, 'key')).then(r => unwrapResult<any>(r))
+  : http().post(`${B}/key`).data(writeCredentialBody(d, 'key')).then(r => unwrapResult<any>(r));
 export const delKey = (id: number) => http().delete(`${B}/key/${id}`).then(r => unwrapResult<boolean>(r));
 export const generateKeyPair = (name: string, type: string, password?: string, remark?: string) =>
   http().post(`${B}/key/generate?name=${encodeURIComponent(name)}&type=${type}${password ? `&password=${encodeURIComponent(password)}` : ''}${remark ? `&remark=${encodeURIComponent(remark)}` : ''}`).timeout(60000).then(r => unwrapResult<{ publicKey: string; privateKey: string }>(r));
 
 // ===== 身份 MsServerIdentity（脱敏返回）=====
-export const getIdentities = () => http().get(`${B}/identity`).then(r => unwrapResult<any[]>(r));
+export const getIdentities = () => http().get(`${B}/identity`).then(r => readCredentialRows(unwrapResult<any[]>(r), 'identity'));
 export const saveIdentity = (id: number | null, d: any) => id != null
-  ? http().put(`${B}/identity/${id}`).data(d).then(r => unwrapResult<any>(r))
-  : http().post(`${B}/identity`).data(d).then(r => unwrapResult<any>(r));
+  ? http().put(`${B}/identity/${id}`).data(writeCredentialBody(d, 'identity')).then(r => unwrapResult<any>(r))
+  : http().post(`${B}/identity`).data(writeCredentialBody(d, 'identity')).then(r => unwrapResult<any>(r));
 export const delIdentity = (id: number) => http().delete(`${B}/identity/${id}`).then(r => unwrapResult<boolean>(r));
 
 // ===== 邮箱账号信箱 (MAILBOX 身份, IMAP / 临时邮箱 API) =====

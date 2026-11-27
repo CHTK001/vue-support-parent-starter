@@ -4,7 +4,7 @@
  *
  * <p>版式：<b>服务工作台</b>。左侧服务清单与新增入口，右侧常驻显示所选服务详情或过滤器配置。</p>
  * <ul>
- *   <li><b>左栏</b>：新增入口、搜索、状态/协议筛选和 ReTable 后端滚动分页服务清单。</li>
+ *   <li><b>左栏</b>：新增入口、搜索、状态/协议筛选和独立滚动分页服务清单。</li>
  *   <li><b>右侧</b>：点击服务后默认显示详情；右键仍弹出原动作菜单。</li>
  *   <li><b>右键「配置 ▸」二级菜单</b>：列出<b>该服务实际挂载</b>的 ServerFilter
  *       （来自行数据 {@code filters[]}），点一个就在右侧开一个该过滤器的配置 Tab。</li>
@@ -26,7 +26,7 @@
  * @author CH
  * @since 4.0.0
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import { useRoute } from 'vue-router';
 import ReButton from '@repo/ui/re-button';
@@ -48,7 +48,7 @@ import { normalizeFilterType, hasDedicatedFilterPanel } from '../components/filt
 import { copyText } from '../utils/clipboard';
 import { deriveStatusMeta } from '../utils/nodeList';
 import { listServerNodes, type ServerNodeView, type ServerFilterDescriptor } from '../api';
-import { useServiceNodes } from './service/useServiceNodes';
+import { reasonText, useServiceNodes } from './service/useServiceNodes';
 import { ReAlert } from '@repo/ui/re-kit';
 import ReTag from '@repo/ui/re-tag';
 
@@ -63,10 +63,11 @@ const listPage = ref(0);
 const listTotal = ref(0);
 const listLoading = ref(false);
 const listError = ref('');
-const listHasMore = computed(() => serviceRecords.value.length < listTotal.value);
+const listExhausted = ref(false);
+const listHasMore = computed(() => !listExhausted.value && serviceRecords.value.length < listTotal.value);
 
 /** 搜索框生效值：输入 320ms 后才进查询条件，避免每敲一个字打一次请求 */
-const appliedKeyword = ref('');
+const appliedKeyword = ref(vm.keyword.trim());
 /** 搜索防抖计时器 */
 let keywordTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -128,8 +129,14 @@ function isFrpNode(node: ServerNodeView): boolean {
   return String(node.protocol || '').trim().toLowerCase() === 'frp';
 }
 
+let listRequest = 0;
+let refreshPending = false;
+let disposed = false;
+
 async function loadServicePage(reset = false): Promise<void> {
-  if (listLoading.value || (!reset && !listHasMore.value)) return;
+  if (disposed || (!reset && (listLoading.value || !listHasMore.value))) return;
+  const request = ++listRequest;
+  refreshPending = false;
   const page = reset ? 1 : listPage.value + 1;
   listLoading.value = true;
   listError.value = '';
@@ -139,21 +146,43 @@ async function loadServicePage(reset = false): Promise<void> {
       page,
       size: 20,
     });
-    serviceRecords.value = reset ? result.records : [...serviceRecords.value, ...result.records];
+    if (disposed || request !== listRequest) return;
+    // 列表变动与触底可能交错；同一服务只保留最新一行。
+    serviceRecords.value = [...new Map(
+      (reset ? result.records : [...serviceRecords.value, ...result.records]).map(node => [node.id, node]),
+    ).values()];
     listPage.value = page;
     listTotal.value = result.total;
-    if (page === 1 && result.records.length && !result.records.some(node => node.id === selectedId.value)) {
-      selectedId.value = result.records[0].id;
+    listExhausted.value = result.records.length < 20;
+    if (reset && listViewport.value) listViewport.value.scrollTop = 0;
+    if (selectedId.value == null && result.records.length) {
       openOverview(result.records[0]);
     }
   } catch (e) {
-    listError.value = e instanceof Error ? e.message : '服务列表加载失败';
-    if (reset) serviceRecords.value = [];
-    message.error(listError.value);
+    if (disposed || request !== listRequest) return;
+    listError.value = reasonText(e);
   } finally {
-    listLoading.value = false;
+    if (!disposed && request === listRequest) {
+      listLoading.value = false;
+      if (refreshPending) void loadServicePage(true);
+      else if (!listError.value) void nextTick(onListScroll);
+    }
   }
 }
+
+/** 推送刷新合并到在途请求之后，筛选变化则直接用新序号隔离旧响应。 */
+function refreshServiceList(): void {
+  if (listLoading.value) refreshPending = true;
+  else void loadServicePage(true);
+}
+
+watch(tableParams, () => {
+  selectedId.value = null;
+  serviceRecords.value = [];
+  listPage.value = 0;
+  listTotal.value = 0;
+  void loadServicePage(true);
+});
 
 function onListScroll(): void {
   const el = listViewport.value;
@@ -169,29 +198,16 @@ const SERVICE_RAIL_WIDTH_KEY = 'service-manage.rail.width.v1';
 const serviceRailWidth = ref(readRailWidth(SERVICE_RAIL_WIDTH_KEY, 320));
 
 /** 点服务行：切到 / 打开该服务的详情 Tab */
-function onRowClick(row: Record<string, unknown>): void {
-  const node = rowOf(row);
+function onRowClick(node: ServerNodeView): void {
   selectedId.value = node.id;
   openOverview(node);
-}
-
-/** 首屏或删除后默认选择当前结果的第一项，在右侧展示详情。 */
-async function loadServicePage(params: Parameters<typeof vm.loadPage>[0]) {
-  const result = await vm.loadPage(params);
-  const records = result.records ?? [];
-  if (params.page <= 1 && records.length && !records.some(row => rowOf(row).id === selectedId.value)) {
-    const first = rowOf(records[0]);
-    selectedId.value = first.id;
-    openOverview(first);
-  }
-  return result;
 }
 
 /* ==================== 右侧 ReTabs 工作区 ==================== */
 
 /** 页签业务类型（比 ReTabsItem 多带服务 / 过滤器上下文） */
-type TabKind = 'overview' | 'filter';
-interface ServiceTab extends ReTabsItem {
+type TabKind = 'overview' | 'orchestration' | 'plugins' | 'log' | 'filter';
+interface ServiceTab extends ReTagsItem {
   kind: TabKind;
   nodeId: number;
   nodeName: string;
@@ -199,6 +215,7 @@ interface ServiceTab extends ReTabsItem {
   filterIndex?: number;
   /** kind=filter 时：过滤器展示名 / 类型 */
   filterName?: string;
+  filterIdentityName?: string;
   filterType?: string;
 }
 
@@ -206,23 +223,12 @@ interface ServiceTab extends ReTabsItem {
 function overviewTabName(nodeId: number): string {
   return `svc:${nodeId}:overview`;
 }
-function filterTabName(nodeId: number, index: number): string {
-  return `svc:${nodeId}:filter:${index}`;
+function filterTabName(nodeId: number, filter: ServerFilterDescriptor): string {
+  return `svc:${nodeId}:filter:${encodeURIComponent(JSON.stringify([filter.name, filter.type || filter.name]))}`;
 }
 
 const openTabs = ref<ServiceTab[]>([]);
 const activeTab = ref('');
-
-/**
- * 配置页签体重挂载计数（页签体 :key 的 epoch）。
- *
- * <p>页签体 {@link ScServerDetailDrawer} 的视图只按 {@code initial-view} 在挂载时种入：
- * 同一个配置页签在「配置 ↔ 详情」间切过（如点过「返回详情」）后，再点右键「配置 ▸」
- * 若只切换 activeTab，页签体会停在详情视图，配置界面不再出现（表象是「点了没反应」）。
- * 每次打开配置页签都递增 epoch 并拼进 :key，强制重挂载、重新按 filter 视图落位，
- * 与 Drawer 注释「页签刷新会用新的 key 重建组件，天然触发重新加载」的既有设计一致。</p>
- */
-const tabEpoch = ref<Record<string, number>>({});
 
 /** 插件类型的中文短名 / 图标（菜单与页签共用，来源仍是后端 type） */
 const FILTER_META: Record<string, { label: string; icon: string }> = {
@@ -256,6 +262,7 @@ function filterHint(f: ServerFilterDescriptor): string {
  * @param node 目标服务
  */
 function openOverview(node: ServerNodeView): void {
+  selectedId.value = node.id;
   const name = overviewTabName(node.id);
   const exist = openTabs.value.find(t => t.name === name);
   if (exist) {
@@ -272,9 +279,24 @@ function openOverview(node: ServerNodeView): void {
       label: node.name,
       hint: '概览',
       icon: 'Monitor',
-      closable: false, // 概览是工作区常驻底页，不关
+      closable: true,
     } as ServiceTab,
   ];
+  activeTab.value = name;
+}
+
+function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void {
+  const meta = {
+    orchestration: { label: '请求编排', icon: 'Connection' },
+    plugins: { label: '插件管理', icon: 'Grid' },
+    log: { label: '操作日志', icon: 'Document' },
+  }[kind];
+  const name = `svc:${node.id}:${kind}`;
+  if (!openTabs.value.some(tab => tab.name === name)) {
+    openTabs.value.push({ name, kind, nodeId: node.id, nodeName: node.name,
+      label: node.name, hint: meta.label, icon: meta.icon, closable: true });
+  }
+  selectedId.value = node.id;
   activeTab.value = name;
 }
 
@@ -290,10 +312,7 @@ function openOverview(node: ServerNodeView): void {
  */
 function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilterDescriptor): void {
   selectedId.value = node.id;
-  const name = filterTabName(node.id, index);
-  // 每次点「配置 ▸」都换一次页签体 key：已开的页签可能已停在详情视图（如刚点过「返回详情」），
-  // 重挂载让页签体重新按 initial-view='filter' 落到配置视图，并顺带刷新一次节点数据。
-  tabEpoch.value = { ...tabEpoch.value, [name]: (tabEpoch.value[name] ?? 0) + 1 };
+  const name = filterTabName(node.id, filter);
   const exist = openTabs.value.find(t => t.name === name);
   if (exist) {
     activeTab.value = name;
@@ -309,6 +328,7 @@ function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilter
       nodeName: node.name,
       filterIndex: index,
       filterName: filterLabel(filter, index),
+      filterIdentityName: filter.name,
       filterType: filter.type || filter.name || '',
       label: node.name,
       hint: `配置 · ${filterLabel(filter, index)}`,
@@ -338,22 +358,22 @@ watch(activeTab, name => {
 
 /** 关闭全部：保留每个服务的概览底页？——按「清空」处理，回到空态引导 */
 function closeAllTabs(): void {
-  openTabs.value = openTabs.value.filter(t => t.kind === 'overview');
-  activeTab.value = openTabs.value[0]?.name ?? '';
+  openTabs.value = [];
+  activeTab.value = '';
 }
 
 /** 页签右键菜单 */
-const tabContextMenu = computed<ReTabsContextItem[]>(() => [
+const tabContextMenu = computed<ReTagsContextItem[]>(() => [
   { key: 'close', label: '关闭当前页签', icon: 'Close' },
-  { key: 'close-others', label: '关闭其它配置', icon: 'CircleClose', disabled: openTabs.value.filter(t => t.kind === 'filter').length <= 1 },
-  { key: 'close-all', label: '关闭全部配置', icon: 'Delete', divided: true, danger: true },
+  { key: 'close-others', label: '关闭其它页签', icon: 'CircleClose', disabled: openTabs.value.length <= 1 },
+  { key: 'close-all', label: '关闭全部页签', icon: 'Delete', divided: true, danger: true },
 ]);
 
-function onTabCommand(payload: { key: string; tab: ReTabsItem }): void {
+function onTabCommand(payload: { key: string; tab: ReTagsItem }): void {
   const name = payload.tab.name;
   if (payload.key === 'close') closeTab(name);
   else if (payload.key === 'close-others') {
-    openTabs.value = openTabs.value.filter(t => t.kind === 'overview' || t.name === name);
+    openTabs.value = openTabs.value.filter(t => t.name === name);
     activeTab.value = name;
   } else if (payload.key === 'close-all') closeAllTabs();
 }
@@ -386,10 +406,6 @@ function runPrimary(node: ServerNodeView): void {
   else void vm.start(node);
 }
 
-/** 操作日志弹框状态 */
-const operLogVisible = ref(false);
-const operLogNode = ref<{ id: number; name: string } | null>(null);
-
 async function copyCardText(text: string, ok: string): Promise<void> {
   const copied = await copyText(text);
   if (copied) message.success(ok);
@@ -401,8 +417,7 @@ function openOperLog(node: ServerNodeView): void {
     message.warning('该服务还未保存，暂无可查询的操作日志');
     return;
   }
-  operLogNode.value = { id: node.id, name: node.name };
-  operLogVisible.value = true;
+  openServiceTab(node, 'log');
 }
 
 /** P2P 房间抽屉 */
@@ -443,52 +458,61 @@ function openFrpRules(node: ServerNodeView): void {
  *   - 配置子项：{@code cfg:<index>}
  * 动态生成函数拿到当次右键的行，所以「配置 ▸」里永远是<b>这台服务</b>挂的过滤器。
  */
-function buildContextMenu(ctx: ReTableContextMenuContext): ReTableContextMenuItem[] {
-  const node = rowOf(ctx.row);
-  const items: ReTableContextMenuItem[] = [
-    { key: 'act:primary', label: primaryLabelOf(node), icon: primaryActionOf(node) === 'stop' ? 'VideoPause' : 'VideoPlay' },
-    { key: 'act:restart', label: '重启服务', icon: 'RefreshRight' },
-    { key: 'act:edit', label: '编辑节点', icon: 'EditPen' },
-    { key: 'act:oper-log', label: '操作日志', icon: 'Document' },
-    { key: 'act:clone', label: '克隆服务', icon: 'CopyDocument' },
+const contextMenuRef = ref<InstanceType<typeof ReContextMenu> | null>(null);
+const contextNode = ref<ServerNodeView | null>(null);
+const contextItems = computed(() => contextNode.value ? buildContextMenu(contextNode.value) : []);
+
+function openServiceMenu(event: MouseEvent, node: ServerNodeView): void {
+  contextNode.value = node;
+  contextMenuRef.value?.open(event.clientX, event.clientY);
+}
+
+function buildContextMenu(node: ServerNodeView): ReContextMenuItem[] {
+  const items: ReContextMenuItem[] = [
+    { command: 'act:primary', label: primaryLabelOf(node), icon: primaryActionOf(node) === 'stop' ? 'VideoPause' : 'VideoPlay' },
+    { command: 'act:restart', label: '重启服务', icon: 'RefreshRight' },
+    { command: 'act:edit', label: '编辑节点', icon: 'EditPen' },
+    { command: 'act:orchestration', label: '请求编排', icon: 'Connection' },
+    { command: 'act:plugins', label: '插件管理', icon: 'Grid' },
+    { command: 'act:oper-log', label: '操作日志', icon: 'Document' },
+    { command: 'act:clone', label: '克隆服务', icon: 'CopyDocument' },
   ];
   if (isRoomNode(node)) {
-    items.push({ key: 'act:room', label: 'P2P 房间', icon: 'Share' });
+    items.push({ command: 'act:room', label: 'P2P 房间', icon: 'Share' });
   }
   if (isFrpNode(node)) {
-    items.push({ key: 'act:frp', label: 'FRP 映射', icon: 'Share' });
+    items.push({ command: 'act:frp', label: 'FRP 映射', icon: 'Share' });
   }
   items.push(
-    { key: 'act:copy-name', label: '复制名称', icon: 'DocumentCopy', divided: true },
-    { key: 'act:copy-listen', label: '复制监听地址', icon: 'DocumentCopy' },
-    { key: 'act:copy-url', label: '复制访问地址', icon: 'DocumentCopy', disabled: !node.serverUrl },
+    { separator: true },
+    { command: 'act:copy-name', label: '复制名称', icon: 'DocumentCopy' },
+    { command: 'act:copy-listen', label: '复制监听地址', icon: 'DocumentCopy' },
+    { command: 'act:copy-url', label: '复制访问地址', icon: 'DocumentCopy', disabled: !node.serverUrl },
   );
 
   // 「配置 ▸」二级菜单：逐条列出该服务实际挂载的 ServerFilter
   const filters = node.filters ?? [];
-  const configChildren: ReTableContextMenuItem[] = filters.length
+  const configChildren: ReContextMenuItem[] = filters.length
     ? filters.map((f, i) => ({
-        key: `cfg:${i}`,
+        command: `cfg:${i}`,
         label: `${filterLabel(f, i)}  ·  ${filterHint(f)}`,
         icon: FILTER_META[normalizeFilterType(f.type || f.name)]?.icon || 'Setting',
       }))
-    : [{ key: 'cfg:none', label: '该服务未挂载过滤器', disabled: true }];
+    : [{ label: '该服务未挂载过滤器', disabled: true }];
 
   items.push({
-    key: 'config',
     label: '配置',
     icon: 'Setting',
-    divided: true,
     children: configChildren,
   });
-  items.push({ key: 'act:delete', label: '删除服务', icon: 'Delete', danger: true, divided: true });
+  items.push({ separator: true }, { command: 'act:delete', label: '删除服务', icon: 'Delete', danger: true });
   return items;
 }
 
 /** 右键命令分发 */
-function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMenuContext): void {
-  const node = rowOf(ctx.row);
-  const key = item.key;
+function onContextMenuSelect(key: string): void {
+  const node = contextNode.value;
+  if (!node) return;
 
   if (key.startsWith('cfg:')) {
     const index = Number(key.slice(4));
@@ -511,6 +535,10 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
       break;
     case 'oper-log':
       openOperLog(node);
+      break;
+    case 'plugins':
+    case 'orchestration':
+      openServiceTab(node, cmd);
       break;
     case 'clone':
       vm.openClone(node);
@@ -539,7 +567,7 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
           dropTabsOf(node.id);
           if (selectedId.value === node.id) {
             selectedId.value = null;
-            void tableRef.value?.reload?.();
+            refreshServiceList();
           }
         }
       });
@@ -553,13 +581,6 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
 /* ==================== 展示口径 ==================== */
 
 const protocolKinds = computed(() => vm.protocolOptions.length);
-const detailDrawerTitle = computed(() => {
-  const tab = openTabs.value.find(item => item.name === activeTab.value);
-  if (!tab) return '服务详情';
-  return tab.kind === 'filter'
-    ? `${tab.nodeName} · ${tab.filterName || '过滤器配置'}`
-    : `${tab.nodeName} · 服务详情`;
-});
 
 /** 状态筛选（全量口径来自 /server/summary） */
 const statusFilters = computed(() => [
@@ -599,13 +620,13 @@ async function openDeepLinkRoom(): Promise<void> {
 /* ==================== 生命周期 ==================== */
 
 onMounted(() => {
-  vm.setRowRefresher(() => {
-    void tableRef.value?.reload?.();
-  });
+  vm.setRowRefresher(refreshServiceList);
   void openDeepLinkRoom();
 });
 
 onUnmounted(() => {
+  disposed = true;
+  listRequest += 1;
   vm.setRowRefresher(null);
   if (keywordTimer) clearTimeout(keywordTimer);
 });
@@ -622,6 +643,16 @@ function onChanged(): void {
 /** 按页签名回查业务字段（ReTabsItem 回传的对象不带 nodeId / filterIndex） */
 function tabCtx(name: string): ServiceTab | undefined {
   return openTabs.value.find(t => t.name === name);
+}
+
+function openConfigTab(node: ServerNodeView, index: number): void {
+  const filter = node.filters?.[index];
+  if (filter) openFilterTab(node, index, filter);
+}
+
+function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter' {
+  const kind = tabCtx(name)?.kind;
+  return kind === 'filter' || kind === 'plugins' || kind === 'orchestration' ? kind : 'detail';
 }
 </script>
 
@@ -644,8 +675,8 @@ function tabCtx(name: string): ServiceTab | undefined {
           <div class="svm-rail__title">
             <div><h1>服务清单</h1><span>{{ protocolKinds }} 种协议 · {{ vm.summary.plugins }} 个过滤器</span></div>
             <b>{{ vm.summary.total }}</b>
+            <ReButton layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
           </div>
-          <ReButton class="svm-rail__create" show-text type="primary" icon="Plus" @click="vm.openCreate()">新增服务</ReButton>
           <div class="svm-rail__search">
             <ReInput v-model="vm.keyword" placeholder="搜索服务名称、端口或地址" clearable />
             <ReButton layout="square" icon="Refresh" tip="刷新服务" :loading="vm.loading" @click="reloadAll" />
@@ -654,6 +685,8 @@ function tabCtx(name: string): ServiceTab | undefined {
             <ReButton
               v-for="item in statusFilters"
               :key="item.value || 'all'"
+              layout="square"
+              :tip="`${item.label}服务：${item.count}`"
               text
               :type="vm.status === item.value ? 'primary' : 'default'"
               :bg="vm.status === item.value"
@@ -672,67 +705,55 @@ function tabCtx(name: string): ServiceTab | undefined {
           </div>
         </header>
 
-        <div class="svm-table-wrap">
-          <ReTable
-            ref="tableRef"
-            :loader="loadServicePage"
-            :params="tableParams"
-            :columns="columns"
-            :context-menu="buildContextMenu"
-            :settings="{ highlightCurrentRow: true, compact: true }"
-            :config="{ toolbar: { enable: false }, search: false, selection: { enable: false }, pagination: { pageSize: 20, mode: 'scroll', modePersist: false } }"
-            :layout-table="{ showHeader: false, fill: true }"
-            row-key="id"
-            empty-text="没有命中条件的服务"
-            :border="false"
-            table-id="service-manage-directory"
-            @row-click="onRowClick"
-            @context-menu-select="onContextMenuSelect"
-          >
-            <template #col-service="{ row }">
-              <div class="directory-service" :class="{ 'is-selected': selectedId === rowOf(row).id }">
-                <i class="svm-kpi__dot" :class="statusDotClass(rowOf(row))" aria-hidden="true" />
-                <div class="directory-service__text">
-                  <b :title="rowOf(row).name">{{ rowOf(row).name }}</b>
-                  <span class="directory-service__meta"><span>{{ rowOf(row).protocolDesc || rowOf(row).protocol || '—' }}</span><span class="svm-mono">{{ listenText(rowOf(row)) }}</span></span>
-                  <span v-if="errorBrief(rowOf(row))" class="directory-service__error" :title="rowOf(row).error || errorBrief(rowOf(row))">{{ errorBrief(rowOf(row)) }}</span>
-                </div>
-                <ReTag :type="deriveStatusMeta(rowOf(row)).tone === 'success' ? 'success' : deriveStatusMeta(rowOf(row)).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(rowOf(row)).text }}</ReTag>
-              </div>
-            </template>
-            <template #empty>
-              <div class="svm-empty">
-                <ReEmpty
-                  layout="modern"
-                  :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'"
-                >
-                  <ReButton
-                    v-if="vm.summary.total === 0"
-                    show-text
-                    type="primary"
-                    icon="Plus"
-                    @click="vm.openCreate()"
-                  >
-                    新建第一个服务
-                  </ReButton>
-                  <ReButton v-else show-text icon="RefreshLeft" @click="vm.resetFilters()">清空筛选</ReButton>
-                </ReEmpty>
-              </div>
-            </template>
-          </ReTable>
+        <div ref="listViewport" class="svm-service-list" :aria-busy="listLoading" @scroll.passive="onListScroll">
+          <ul aria-label="服务节点">
+            <li v-for="node in serviceRecords" :key="node.id">
+              <button
+                type="button"
+                class="directory-service"
+                :class="{ 'is-selected': selectedId === node.id }"
+                :aria-current="selectedId === node.id ? 'true' : undefined"
+                @click="onRowClick(node)"
+                @contextmenu.prevent="openServiceMenu($event, node)"
+                @keydown.shift.f10.prevent="openServiceMenuAtRow($event, node)"
+              >
+                <i class="svm-kpi__dot" :class="statusDotClass(node)" aria-hidden="true" />
+                <span class="directory-service__text">
+                  <b :title="node.name">{{ node.name }}</b>
+                  <span class="directory-service__meta"><span>{{ node.protocolDesc || node.protocol || '—' }}</span><span class="svm-mono">{{ listenText(node) }}</span></span>
+                  <span v-if="errorBrief(node)" class="directory-service__error" :title="node.error">{{ errorBrief(node) }}</span>
+                </span>
+                <ReTag :type="deriveStatusMeta(node).tone === 'success' ? 'success' : deriveStatusMeta(node).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(node).text }}</ReTag>
+              </button>
+            </li>
+          </ul>
+          <div v-if="listError" class="svm-list-feedback" role="alert">
+            <span>{{ listError }}</span>
+            <ReButton layout="square" icon="Refresh" tip="重试加载服务" aria-label="重试加载服务" @click="loadServicePage(listPage === 0)" />
+          </div>
+          <div v-else-if="listLoading" class="svm-list-feedback" role="status">正在加载服务…</div>
+          <ReEmpty v-else-if="!serviceRecords.length" layout="modern" :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'">
+            <ReButton v-if="vm.summary.total === 0" layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
+            <ReButton v-else layout="square" icon="RefreshLeft" tip="清空筛选" aria-label="清空筛选" @click="vm.resetFilters()" />
+          </ReEmpty>
+          <div v-else-if="listHasMore" class="svm-list-feedback">
+            <span>已加载 {{ serviceRecords.length }} / {{ listTotal }}</span>
+            <ReButton layout="square" icon="ArrowDown" tip="加载更多服务" aria-label="加载更多服务" @click="loadServicePage()" />
+          </div>
+          <div v-else class="svm-list-feedback">共 {{ listTotal }} 个服务</div>
         </div>
       </aside>
 
       <ReRailSplit v-model:width="serviceRailWidth" class="svm-split" :min="260" :max="460" :default-width="320" :right-min="420" :storage-key="SERVICE_RAIL_WIDTH_KEY" label="拖拽调整服务清单宽度" />
 
       <section class="svm-work" aria-label="服务详情工作区">
-        <header class="svm-work__head"><div><span>服务工作区</span><strong>{{ detailDrawerTitle }}</strong></div><small>右键服务可打开配置与管理操作</small></header>
-        <ReTabs
+        <ReTags
           v-model="activeTab"
           :tabs="openTabs"
           closable
           show-close-all
           size="small"
+          layout="idea"
           :context-menu="tabContextMenu"
           empty-text="点击左侧服务，在此查看详情；也可右键服务打开过滤器配置"
           @close="closeTab"
@@ -742,24 +763,31 @@ function tabCtx(name: string): ServiceTab | undefined {
           <template #default="{ tab }">
             <div class="svm-panel">
               <ScServerDetailDrawer
-                v-if="tab.name"
-                :key="tab.name + ':' + (tabEpoch[tab.name] ?? 0)"
+                v-if="tabCtx(tab.name)?.kind !== 'log'"
+                :key="tab.name"
                 embedded
                 :node-id="tabCtx(tab.name)?.nodeId ?? null"
                 :filter-types="vm.filterTypes"
-                :initial-view="tabCtx(tab.name)?.kind === 'filter' ? 'filter' : 'detail'"
+                :initial-view="tabView(tab.name)"
                 :initial-index="tabCtx(tab.name)?.filterIndex ?? 0"
+                :filter-name="tabCtx(tab.name)?.filterIdentityName"
+                :filter-type="tabCtx(tab.name)?.filterType"
+                :revision="vm.revision"
                 @changed="onChanged"
                 @open-detail-page="vm.openDetailPage"
+                @open-config="openConfigTab"
+                @open-overview="openOverview"
+                @open-workspace="openServiceTab"
               />
+              <ScServerOperLogPanel v-else :node-id="tabCtx(tab.name)?.nodeId ?? null" :node-name="tabCtx(tab.name)?.nodeName" />
             </div>
           </template>
           <template #empty>
             <ReEmpty layout="modern" description="选择服务后，详情和过滤器配置会显示在这里">
-              <ReButton v-if="vm.summary.total === 0" show-text type="primary" icon="Plus" @click="vm.openCreate()">新增服务</ReButton>
+              <ReButton v-if="vm.summary.total === 0" layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
             </ReEmpty>
           </template>
-        </ReTabs>
+        </ReTags>
       </section>
     </div>
 
@@ -784,18 +812,7 @@ function tabCtx(name: string): ServiceTab | undefined {
       <ScFrpPanel :node-id="frpNode?.id ?? null" :node-name="frpNode?.name" />
     </ReDrawer>
 
-    <!-- 节点操作日志 -->
-    <ReDialog
-      v-model="operLogVisible"
-      width="960px"
-      :title="operLogNode ? `操作日志 · ${operLogNode.name}` : '操作日志'"
-      :footer-hidden="true"
-      destroy-on-close
-    >
-      <div class="svm-operlog">
-        <ScServerOperLogPanel :node-id="operLogNode?.id ?? null" :node-name="operLogNode?.name" />
-      </div>
-    </ReDialog>
+    <ReContextMenu ref="contextMenuRef" :items="contextItems" :title="contextNode?.name" @select="onContextMenuSelect" />
   </div>
 </template>
 

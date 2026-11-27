@@ -144,7 +144,7 @@ async function reloadAfterWrite(): Promise<void> { if (inFlight) await inFlight;
 async function savePipeline(id: string, dsl: string, overwrite: boolean): Promise<void> {
   if (saving.value) return;
   if (overwrite) {
-    try { await message.confirm(`管道「${id}」已存在，是否覆盖其配置？`, "覆盖管道", "覆盖保存"); } catch { return; }
+    try { await message.confirm(`投递配置「${id}」已存在，是否覆盖？`, "覆盖投递配置", "覆盖保存"); } catch { return; }
   }
   saving.value = true;
   try {
@@ -155,13 +155,13 @@ async function savePipeline(id: string, dsl: string, overwrite: boolean): Promis
     await reloadAfterWrite();
     const row = pipelines.value.find(item => item.id === id);
     if (row) void selectPipeline(row, false);
-    msgSuccess(`管道「${id}」已保存`);
+    msgSuccess(`投递配置「${id}」已保存`);
   } catch (error) { msgError(errorText(error)); }
   finally { saving.value = false; }
 }
 async function deletePipelines(rows: DatalakePipeline[]): Promise<void> {
   if (!rows.length || mutating.value) return;
-  try { await message.confirm(`删除${rows.length === 1 ? `管道「${rows[0].id}」` : `选中的 ${rows.length} 条管道`}？配置与运行缓存会同步清除。`, "删除管道", "删除"); } catch { return; }
+  try { await message.confirm(`删除${rows.length === 1 ? `投递配置「${rows[0].id}」` : `选中的 ${rows.length} 条投递配置`}？配置与运行缓存会同步清除。`, "删除投递配置", "删除"); } catch { return; }
   mutating.value = true;
   const failures: string[] = [];
   let success = 0;
@@ -172,18 +172,18 @@ async function deletePipelines(rows: DatalakePipeline[]): Promise<void> {
     table.value?.clearSelection();
     await reloadAfterWrite();
     if (failures.length) msgError(`成功删除 ${success} 条，失败 ${failures.length} 条：${failures.slice(0, 2).join("；")}`);
-    else msgSuccess(`已删除 ${success} 条管道`);
+    else msgSuccess(`已删除 ${success} 条投递配置`);
   } finally { mutating.value = false; }
 }
 function exportPipelines(): void {
   const rows = selectedRows.value.length ? selectedRows.value : pipelines.value;
-  if (!rows.length) { msgError("暂无可导出的管道"); return; }
+  if (!rows.length) { msgError("暂无可导出的投递配置"); return; }
   const payload = { exportedAt: new Date().toISOString(), source: "/v2/datalake/pipelines", scope: selectedRows.value.length ? "selected" : "all", count: rows.length, pipelines: rows };
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
   const anchor = document.createElement("a");
   anchor.href = url; anchor.download = `datalake-pipelines-${new Date().toISOString().slice(0, 10)}.json`; anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  msgSuccess(`已导出 ${rows.length} 条管道`);
+  msgSuccess(`已导出 ${rows.length} 条投递配置`);
 }
 function importEntry(value: unknown): value is { id: string; dsl: string } {
   if (!value || typeof value !== "object") return false;
@@ -198,11 +198,11 @@ async function importFile(event: Event): Promise<void> {
   try {
     const parsed: unknown = JSON.parse(await file.text());
     const list: unknown = Array.isArray(parsed) ? parsed : (parsed as { pipelines?: unknown } | null)?.pipelines;
-    if (!Array.isArray(list) || !list.length || !list.every(importEntry)) throw new Error("文件需包含管道数组，每条必须有非空 id、dsl；请使用导出文件的结构。");
+    if (!Array.isArray(list) || !list.length || !list.every(importEntry)) throw new Error("文件需包含投递配置数组，每条必须有非空 id、dsl；请使用导出文件的结构。");
     entries = list;
   } catch (error) { msgError(errorText(error)); return; }
   const overlap = entries.filter(entry => pipelines.value.some(row => row.id === entry.id.trim())).length;
-  try { await message.confirm(`将导入 ${entries.length} 条管道${overlap ? `，其中 ${overlap} 条同名配置会被覆盖` : ""}。是否继续？`, "导入管道", "导入"); } catch { return; }
+  try { await message.confirm(`将导入 ${entries.length} 条投递配置${overlap ? `，其中 ${overlap} 条同名配置会被覆盖` : ""}。是否继续？`, "导入投递配置", "导入"); } catch { return; }
   importing.value = true;
   let success = 0;
   const failures: string[] = [];
@@ -212,7 +212,7 @@ async function importFile(event: Event): Promise<void> {
     }
     await reloadAfterWrite();
     if (failures.length) msgError(`导入成功 ${success} 条，失败 ${failures.length} 条：${failures.slice(0, 2).join("；")}`);
-    else msgSuccess(`已导入 ${success} 条管道`);
+    else msgSuccess(`已导入 ${success} 条投递配置`);
   } finally { importing.value = false; }
 }
 function showConnections(type: string): void { sinkFilter.value = type; keyword.value = ""; tab.value = "pipelines"; mobileDetail.value = false; }
@@ -223,75 +223,75 @@ function rowClass({ row }: { row: DatalakePipeline }): string { return row.id ==
 <template>
   <div class="datalake-workspace" :class="{ 'is-embedded': embedded, 'show-mobile-detail': mobileDetail }" :aria-busy="loading">
     <div class="dl-toolbar">
-      <nav class="dl-tabs" aria-label="数据中台功能">
-        <button type="button" :class="{ active: tab === 'pipelines' }" :aria-pressed="tab === 'pipelines'" @click="tab = 'pipelines'">数据管道 <span>{{ stats?.pipelines ?? '—' }}</span></button>
+      <nav class="dl-tabs" aria-label="投递与订阅配置">
+        <button type="button" :class="{ active: tab === 'pipelines' }" :aria-pressed="tab === 'pipelines'" @click="tab = 'pipelines'">投递配置 <span>{{ stats?.pipelines ?? '—' }}</span></button>
         <button type="button" :class="{ active: tab === 'sinks' }" :aria-pressed="tab === 'sinks'" @click="tab = 'sinks'">投递目标 <span>{{ stats?.sinks ?? '—' }}</span></button>
         <button type="button" :class="{ active: tab === 'subscribers' }" :aria-pressed="tab === 'subscribers'" @click="tab = 'subscribers'">订阅器 <span>{{ stats?.subscribers ?? '—' }}</span></button>
       </nav>
       <div class="dl-toolbar-actions">
         <ElSelect v-model="refreshInterval" class="dl-refresh-select" aria-label="自动刷新频率"><ElOption label="手动刷新" :value="0" /><ElOption label="每 10 秒" :value="10" /><ElOption label="每 30 秒" :value="30" /><ElOption label="每 1 分钟" :value="60" /></ElSelect>
-        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新数据中台" @click="loadAll" />
-        <ElDropdown trigger="click" :disabled="notEnabled || importing" aria-label="管道更多操作"><ElButton :icon="MoreFilled" :loading="importing" aria-label="管道更多操作" /><template #dropdown><ElDropdownMenu><ElDropdownItem :icon="Upload" @click="importInput?.click()">导入管道</ElDropdownItem><ElDropdownItem :icon="Download" :disabled="!pipelines.length" @click="exportPipelines">{{ selectedRows.length ? `导出选中 ${selectedRows.length} 条` : '导出全部管道' }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
-        <ElButton type="primary" :icon="Plus" :disabled="notEnabled" @click="editor?.open()">新建管道</ElButton>
+        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新投递配置" @click="loadAll" />
+        <ElDropdown trigger="click" :disabled="notEnabled || importing" aria-label="投递配置更多操作"><ElButton :icon="MoreFilled" :loading="importing" aria-label="投递配置更多操作" /><template #dropdown><ElDropdownMenu><ElDropdownItem :icon="Upload" @click="importInput?.click()">导入配置</ElDropdownItem><ElDropdownItem :icon="Download" :disabled="!pipelines.length" @click="exportPipelines">{{ selectedRows.length ? `导出选中 ${selectedRows.length} 条` : '导出全部配置' }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
+        <ElButton type="primary" :icon="Plus" :disabled="notEnabled" @click="editor?.open()">新建投递配置</ElButton>
       </div>
-      <input ref="importInput" class="dl-file-input" type="file" accept=".json,application/json" aria-label="选择管道导入文件" @change="importFile" />
+      <input ref="importInput" class="dl-file-input" type="file" accept=".json,application/json" aria-label="选择投递配置导入文件" @change="importFile" />
     </div>
 
     <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次成功的快照，可点击刷新重试。" type="error" :closable="false" show-icon />
-    <div v-if="notEnabled" class="dl-unavailable"><ElEmpty description="采集服务尚未启用数据中台" :image-size="100"><p>启用后可在这里管理数据管道、投递目标和订阅器。</p><ElButton :icon="Refresh" :loading="loading" @click="loadAll">重新检查</ElButton></ElEmpty></div>
+    <div v-if="notEnabled" class="dl-unavailable"><ElEmpty description="采集服务尚未启用数据湖投递" :image-size="100"><p>这里管理共享投递配置、目标和订阅器；采集处理流程在采集器内配置。</p><ElButton :icon="Refresh" :loading="loading" @click="loadAll">重新检查</ElButton></ElEmpty></div>
     <template v-else>
       <div class="dl-summary">
         <span>累计投递 <strong>{{ stats ? count(stats.total) : '—' }}</strong></span>
-        <span>已绑定数据源 <strong>{{ stats ? boundSinks : '—' }}</strong></span>
+        <span>提供查询数据源 <strong>{{ stats ? boundSinks : '—' }}</strong></span>
         <span class="dl-stat-note">计数来自统计目标，未配置统计目标时不计数</span>
         <span class="dl-updated">{{ loading ? '正在更新…' : lastRefreshedAt ? `更新于 ${lastRefreshedAt}` : '等待数据' }}</span>
       </div>
 
       <div v-if="tab === 'pipelines'" class="dl-pipeline-layout">
-        <section class="dl-list-pane" aria-label="数据管道清单">
+        <section class="dl-list-pane" aria-label="投递配置清单">
           <div class="dl-filters">
-            <ElInput v-model="keyword" clearable :prefix-icon="Search" placeholder="搜索管道标识" aria-label="搜索管道" />
+            <ElInput v-model="keyword" clearable :prefix-icon="Search" placeholder="搜索配置标识" aria-label="搜索投递配置" />
             <ElSelect v-model="sinkFilter" clearable placeholder="全部目标" aria-label="按投递目标筛选"><ElOption v-for="type in availableTypes" :key="type" :label="type" :value="type" /></ElSelect>
-            <ElSelect v-model="sort" aria-label="管道排序"><ElOption label="最近修改" value="modified" /><ElOption label="投递量优先" value="count" /><ElOption label="标识排序" value="id" /></ElSelect>
+            <ElSelect v-model="sort" aria-label="配置排序"><ElOption label="最近修改" value="modified" /><ElOption label="投递量优先" value="count" /><ElOption label="标识排序" value="id" /></ElSelect>
           </div>
           <div v-if="selectedRows.length" class="dl-batch"><span>已选 {{ selectedRows.length }} 条</span><ElButton link :icon="Download" @click="exportPipelines">导出</ElButton><ElButton link type="danger" :icon="Delete" :loading="mutating" @click="deletePipelines([...selectedRows])">删除</ElButton><ElButton link @click="table?.clearSelection()">取消选择</ElButton></div>
           <ElTable ref="table" :data="paged" row-key="id" height="100%" class="dl-pipeline-table" :row-class-name="rowClass" @row-click="(row: DatalakePipeline) => selectPipeline(row)" @selection-change="(rows: DatalakePipeline[]) => selectedRows = rows">
             <ElTableColumn type="selection" width="42" reserve-selection />
-            <ElTableColumn label="管道 / 投递目标" min-width="200"><template #default="{ row }"><button type="button" class="dl-pipeline-link" :title="row.id" @click.stop="selectPipeline(row)">{{ row.id }}</button><div class="dl-target-caption" :title="sinkTypes(row.dsl).join(' · ')">{{ sinkTypes(row.dsl).join(' · ') || '尚未配置投递目标' }}</div></template></ElTableColumn>
+            <ElTableColumn label="配置 / 投递目标" min-width="200"><template #default="{ row }"><button type="button" class="dl-pipeline-link" :title="row.id" @click.stop="selectPipeline(row)">{{ row.id }}</button><div class="dl-target-caption" :title="sinkTypes(row.dsl).join(' · ')">{{ sinkTypes(row.dsl).join(' · ') || '尚未配置投递目标' }}</div></template></ElTableColumn>
             <ElTableColumn label="累计投递" width="112" align="right"><template #default="{ row }"><span class="dl-number">{{ count(row.count) }}</span></template></ElTableColumn>
             <ElTableColumn label="修改时间" width="132"><template #default="{ row }"><ReTime :value="row.gmtModified" relative /></template></ElTableColumn>
-            <template #empty><ElEmpty :description="loading ? '正在读取管道…' : pipelines.length ? '没有匹配的管道' : loadError ? '管道读取失败' : '还没有数据管道'" :image-size="64"><ElButton v-if="!pipelines.length && !loadError && !loading" type="primary" :icon="Plus" @click="editor?.open()">创建第一条管道</ElButton><ElButton v-else-if="pipelines.length" @click="keyword = ''; sinkFilter = ''">清除筛选</ElButton><ElButton v-else-if="loadError" @click="loadAll">重新加载</ElButton></ElEmpty></template>
+            <template #empty><ElEmpty :description="loading ? '正在读取配置…' : pipelines.length ? '没有匹配的配置' : loadError ? '配置读取失败' : '还没有投递配置'" :image-size="64"><ElButton v-if="!pipelines.length && !loadError && !loading" type="primary" :icon="Plus" @click="editor?.open()">创建投递配置</ElButton><ElButton v-else-if="pipelines.length" @click="keyword = ''; sinkFilter = ''">清除筛选</ElButton><ElButton v-else-if="loadError" @click="loadAll">重新加载</ElButton></ElEmpty></template>
           </ElTable>
           <div class="dl-pagination"><ElPagination v-model:current-page="page" v-model:page-size="pageSize" :total="filtered.length" :page-sizes="[10, 20, 50]" layout="total, prev, pager, next, sizes" :pager-count="5" small /></div>
         </section>
 
-        <section class="dl-detail-pane" aria-label="管道详情">
+        <section class="dl-detail-pane" aria-label="投递配置详情">
           <template v-if="selected">
-            <div class="dl-detail-heading"><div class="dl-detail-title"><ElButton class="dl-mobile-back" link @click="mobileDetail = false">返回列表</ElButton><span class="dl-overline">当前管道</span><h2 :title="selected.id">{{ selected.id }}</h2></div><ElDropdown trigger="click"><ElButton :icon="MoreFilled" aria-label="当前管道更多操作" /><template #dropdown><ElDropdownMenu><ElDropdownItem :icon="CopyDocument" @click="editor?.open(selected, true)">克隆管道</ElDropdownItem><ElDropdownItem :icon="Delete" divided :disabled="mutating" @click="deletePipelines([selected])">删除管道</ElDropdownItem></ElDropdownMenu></template></ElDropdown><ElButton :icon="Edit" type="primary" plain @click="editor?.open(selected)">编辑</ElButton></div>
+            <div class="dl-detail-heading"><div class="dl-detail-title"><ElButton class="dl-mobile-back" link @click="mobileDetail = false">返回列表</ElButton><span class="dl-overline">当前配置</span><h2 :title="selected.id">{{ selected.id }}</h2></div><ElDropdown trigger="click"><ElButton :icon="MoreFilled" aria-label="当前配置更多操作" /><template #dropdown><ElDropdownMenu><ElDropdownItem :icon="CopyDocument" @click="editor?.open(selected, true)">克隆配置</ElDropdownItem><ElDropdownItem :icon="Delete" divided :disabled="mutating" @click="deletePipelines([selected])">删除配置</ElDropdownItem></ElDropdownMenu></template></ElDropdown><ElButton :icon="Edit" type="primary" plain @click="editor?.open(selected)">编辑</ElButton></div>
             <div class="dl-detail-tabs"><button type="button" :class="{ active: detailTab === 'overview' }" :aria-pressed="detailTab === 'overview'" @click="detailTab = 'overview'">投递关系</button><button type="button" :class="{ active: detailTab === 'json' }" :aria-pressed="detailTab === 'json'" @click="detailTab = 'json'">JSON 配置</button><span v-if="detailLoading">读取详情…</span></div>
             <ElAlert v-if="detailError" :title="detailError" type="warning" :closable="false" />
             <div v-if="detailTab === 'overview'" class="dl-detail-scroll">
               <div class="dl-detail-metrics"><div><span>累计投递</span><strong>{{ count(selected.count) }}</strong></div><div><span>投递目标</span><strong>{{ selectedTargets.length }}</strong></div></div>
-              <div class="dl-flow" aria-label="当前管道的投递关系">
-                <div class="dl-source-node"><span class="dl-node-icon"><Coin /></span><div><strong>管道输入</strong><span>{{ selected.id }}</span></div><ElTag size="small" type="info">source</ElTag></div>
+              <div class="dl-flow" aria-label="当前配置的投递关系">
+                <div class="dl-source-node"><span class="dl-node-icon"><Coin /></span><div><strong>上游处理结果</strong><span>{{ selected.id }}</span></div><ElTag size="small" type="info">source</ElTag></div>
                 <div class="dl-targets">
-                  <div v-for="(target, index) in selectedTargets" :key="index" class="dl-target-node"><span class="dl-node-index">{{ index + 1 }}</span><div class="dl-node-text"><strong>{{ target.type || '未选择类型' }}</strong><span v-if="typeof target.config.table === 'string'">{{ target.config.table }}</span><span v-else>{{ bound(target.type) ? '已绑定数据源' : '未绑定数据源' }}</span></div><ElTag :type="registered(target.type) ? 'success' : 'warning'" size="small">{{ registered(target.type) ? '已注册' : '未注册' }}</ElTag></div>
+                  <div v-for="(target, index) in selectedTargets" :key="index" class="dl-target-node"><span class="dl-node-index">{{ index + 1 }}</span><div class="dl-node-text"><strong>{{ target.type || '未选择类型' }}</strong><span v-if="typeof target.config.table === 'string'">{{ target.config.table }}</span><span v-else>{{ bound(target.type) ? '提供查询数据源' : '未提供查询数据源' }}</span></div><ElTag :type="registered(target.type) ? 'success' : 'warning'" size="small">{{ registered(target.type) ? '已注册' : '未注册' }}</ElTag></div>
                   <div v-if="!selectedTargets.length" class="dl-target-empty">尚未配置投递目标<ElButton link type="primary" @click="editor?.open(selected)">添加目标</ElButton></div>
                 </div>
               </div>
-              <p class="dl-flow-note">目标编号表示配置中的投递顺序；每个目标接收管道数据。</p>
+              <p class="dl-flow-note">目标编号表示投递顺序，每个目标接收上游数据。类型已注册不代表存储连接已配置可用。</p>
               <dl class="dl-audit"><div><dt>创建时间</dt><dd><ReTime :value="selectedRow?.gmtCreate" /></dd></div><div><dt>最近修改</dt><dd><ReTime :value="selectedRow?.gmtModified" /></dd></div></dl>
-              <details class="dl-engine-note"><summary>执行能力与计数说明</summary><p>当前引擎执行 source 读取和 sink 投递；filter、parser、cleaner、standardizer 等中间阶段暂不执行。累计投递来自 StatisticSink，未配置统计目标时为 0，不代表管道没有数据。</p></details>
+              <details class="dl-engine-note"><summary>执行能力与计数说明</summary><p>采集器内的流程负责抓取和处理，这里配置底层 Sink 投递。投递引擎暂不执行 filter、parser、cleaner、standardizer 等中间阶段。累计投递来自 StatisticSink，未配置统计目标时为 0，不代表没有数据。</p></details>
             </div>
-            <div v-else class="dl-json-pane"><div class="dl-json-tools"><span>完整管道配置</span><ElButton :icon="CopyDocument" link type="primary" @click="copyDsl">复制 JSON</ElButton></div><pre tabindex="0" aria-label="完整管道 JSON">{{ prettyDsl || '（空配置）' }}</pre></div>
+            <div v-else class="dl-json-pane"><div class="dl-json-tools"><span>完整投递配置</span><ElButton :icon="CopyDocument" link type="primary" @click="copyDsl">复制 JSON</ElButton></div><pre tabindex="0" aria-label="完整投递 JSON">{{ prettyDsl || '（空配置）' }}</pre></div>
           </template>
-          <ElEmpty v-else class="dl-detail-empty" description="选择管道，查看投递关系与配置" :image-size="80" />
+          <ElEmpty v-else class="dl-detail-empty" description="选择配置，查看投递关系" :image-size="80" />
         </section>
       </div>
 
       <section v-else class="dl-registry-pane" :aria-label="tab === 'sinks' ? '已注册投递目标' : '已登记订阅器'">
-        <div class="dl-registry-toolbar"><div><strong>{{ tab === 'sinks' ? '已注册投递目标' : '已登记订阅器' }}</strong><span>{{ tab === 'sinks' ? '查看目标能力，反查关联的数据管道' : '查看订阅器及其接收的主题范围' }}</span></div><ElInput v-model="registryKeyword" :prefix-icon="Search" clearable :placeholder="tab === 'sinks' ? '搜索目标类型' : '搜索订阅器或主题'" aria-label="搜索注册信息" /></div>
-        <ElTable v-if="tab === 'sinks'" :data="filteredSinks" height="100%" class="dl-registry-table"><ElTableColumn prop="type" label="目标类型" min-width="200"><template #default="{ row }"><div class="dl-sink-name"><span class="dl-node-icon"><Coin /></span><strong>{{ row.type }}</strong></div></template></ElTableColumn><ElTableColumn label="数据源绑定" min-width="160"><template #default="{ row }"><ElTag :type="row.hasDataSource ? 'success' : 'info'" size="small">{{ row.hasDataSource ? '已绑定数据源' : '未绑定数据源' }}</ElTag></template></ElTableColumn><ElTableColumn label="关联管道" width="150"><template #default="{ row }">{{ connectionCounts.get(row.type) ?? 0 }} 条</template></ElTableColumn><ElTableColumn label="操作" width="150"><template #default="{ row }"><ElButton link type="primary" :icon="ArrowRight" @click="showConnections(row.type)">查看管道</ElButton></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的投递目标" :image-size="64" /></template></ElTable>
+        <div class="dl-registry-toolbar"><div><strong>{{ tab === 'sinks' ? '已注册目标类型' : '已登记订阅器' }}</strong><span>{{ tab === 'sinks' ? '类型注册信息；存储连接与写入规则在采集器的存储节点配置' : '查看订阅器及其接收的主题范围' }}</span></div><ElInput v-model="registryKeyword" :prefix-icon="Search" clearable :placeholder="tab === 'sinks' ? '搜索目标类型' : '搜索订阅器或主题'" aria-label="搜索注册信息" /></div>
+        <ElTable v-if="tab === 'sinks'" :data="filteredSinks" height="100%" class="dl-registry-table"><ElTableColumn prop="type" label="目标类型" min-width="200"><template #default="{ row }"><div class="dl-sink-name"><span class="dl-node-icon"><Coin /></span><strong>{{ row.type }}</strong></div></template></ElTableColumn><ElTableColumn label="查询数据源" min-width="160"><template #default="{ row }"><ElTag :type="row.hasDataSource ? 'success' : 'info'" size="small">{{ row.hasDataSource ? '已提供' : '未提供' }}</ElTag></template></ElTableColumn><ElTableColumn label="关联投递配置" width="150"><template #default="{ row }">{{ connectionCounts.get(row.type) ?? 0 }} 条</template></ElTableColumn><ElTableColumn label="操作" width="150"><template #default="{ row }"><ElButton link type="primary" :icon="ArrowRight" @click="showConnections(row.type)">查看关联配置</ElButton></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的投递目标" :image-size="64" /></template></ElTable>
         <ElTable v-else :data="filteredSubscribers" height="100%" class="dl-registry-table"><ElTableColumn prop="subscriberId" label="订阅器标识" min-width="240" show-overflow-tooltip /><ElTableColumn label="接收主题" min-width="300"><template #default="{ row }"><div class="dl-topic-list"><ElTag v-if="!row.topics?.length" type="info" size="small">全部主题</ElTag><ElTag v-for="topic in row.topics" :key="topic" size="small">{{ topic }}</ElTag></div></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的订阅器" :image-size="64" /></template></ElTable>
         <div class="dl-registry-footer">{{ tab === 'sinks' ? `共 ${filteredSinks.length} 个目标 · 由服务端注册` : `共 ${filteredSubscribers.length} 个订阅器 · 未指定主题表示接收全部主题` }}</div>
       </section>

@@ -34,6 +34,7 @@
 .ha-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 27px; padding: 0 8px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-container); color: var(--text-secondary); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .ha-chip.is-active { background: var(--brand-50); border-color: var(--brand-300); color: var(--brand-600); }
 .ha-stats { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); flex: none; background: var(--bg-container); border-block: 1px solid var(--border-default); }
+.ha-stats--keys { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .ha-stat { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 10px; border-right: 1px solid var(--border-default); }
 .ha-stat:last-child { border: 0; }
 .ha-stat__v { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.6px; }

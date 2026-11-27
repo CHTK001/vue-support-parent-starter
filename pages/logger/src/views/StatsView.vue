@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 统计概览：GET /v2/logger/stats（方案 A · 指标前置）。
+ * 统计概览：GET /v2/logger/stats/stream 完整快照（指标前置）。
  * - KPI 仪表带：日志总量 / 峰值吞吐 / 错误占比 / 上榜 Logger；
  * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线 + Y 轴刻度 + 悬浮取值，不引图表库）；
  * - 级别分布：水平条形（按 --log-level-* 着色），点击下钻检索页；
@@ -25,6 +25,8 @@ const statsStreamConnected = ref(false);
 const statsStreamError = ref("");
 let stopStatsStream: (() => void) | null = null;
 let statsReqSeq = 0;
+let statsStreamSeq = 0;
+let disposed = false;
 
 /** 级别分布条形：按 LOG_LEVELS 顺序排列，未知级别排尾部 */
 const levelBars = computed(() => {
@@ -192,7 +194,7 @@ const instanceOptions = computed<string[]>(() => {
   return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
 });
 
-/** 服务端过滤条件变化：重新拉取统计并重建快照订阅；应用变化收窄实例选项，失效实例过滤复位 */
+/** 过滤变化后重建完整快照订阅；应用变化时复位不再适用的实例条件。 */
 watch([appFilter, instanceFilter], () => {
   if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
     instanceFilter.value = "";
@@ -202,6 +204,7 @@ watch([appFilter, instanceFilter], () => {
 });
 
 function stopStream(): void {
+  statsStreamSeq++;
   stopStatsStream?.();
   stopStatsStream = null;
   statsStreamConnected.value = false;
@@ -209,6 +212,11 @@ function stopStream(): void {
 
 function restartStatsStream(): void {
   stopStream();
+  const streamSeq = statsStreamSeq;
+  const requestedApp = appFilter.value;
+  const requestedInstance = instanceFilter.value;
+  const isCurrent = () => !disposed && streamSeq === statsStreamSeq
+    && appFilter.value === requestedApp && instanceFilter.value === requestedInstance;
   statsReqSeq++;
   stats.value = null;
   loading.value = true;
@@ -217,6 +225,7 @@ function restartStatsStream(): void {
     app: appFilter.value || undefined,
     instance: instanceFilter.value || undefined,
     onSnapshot: (next) => {
+      if (!isCurrent()) return;
       // Invalidate an older in-flight /stats response so it cannot replace this newer snapshot.
       statsReqSeq++;
       stats.value = next;
@@ -224,15 +233,22 @@ function restartStatsStream(): void {
       statsStreamError.value = "";
     },
     onStatsError: (message) => {
+      if (!isCurrent()) return;
       statsStreamError.value = message || "统计快照暂不可用";
+      loading.value = false;
     },
-    onOpen: () => { statsStreamConnected.value = true; },
-    onHeartbeat: () => { statsStreamConnected.value = true; },
-    onError: () => { statsStreamConnected.value = false; },
+    onOpen: () => { if (isCurrent()) statsStreamConnected.value = true; },
+    onHeartbeat: () => { if (isCurrent()) statsStreamConnected.value = true; },
+    onError: () => {
+      if (!isCurrent()) return;
+      statsStreamConnected.value = false;
+      loading.value = false;
+    },
   });
 }
 
 onBeforeUnmount(() => {
+  disposed = true;
   statsReqSeq++;
   stopStream();
 });
@@ -253,7 +269,8 @@ async function load(): Promise<void> {
 onMounted(async () => {
   restartStatsStream();
   try {
-    appInfos.value = (await fetchApps()) ?? [];
+    const next = (await fetchApps()) ?? [];
+    if (!disposed) appInfos.value = next;
   } catch {
     // 错误提示由 http 层统一弹出
   }

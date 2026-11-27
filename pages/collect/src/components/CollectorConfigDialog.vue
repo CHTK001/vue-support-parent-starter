@@ -16,7 +16,7 @@
   不该藏在某个业务页签里。
 -->
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { defineAsyncComponent, ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTab from "@repo/ui/re-tab";
 import CollectActionConfig from "./CollectActionConfig.vue";
@@ -24,10 +24,11 @@ import CollectSettingsPanel from "./CollectSettingsPanel.vue";
 import FunctionView from "../views/FunctionView.vue";
 import NoticeView from "../views/NoticeView.vue";
 import VariableView from "../views/VariableView.vue";
+const DeliveryConfig = defineAsyncComponent(() => import("@pages/datalake/src/views/DatalakeView.vue"));
 
 const props = defineProps<{
   modelValue: boolean;
-  /** 初始页签：global | settings | variable | function | notice */
+  /** 初始页签：global | settings | variable | function | notice | delivery */
   panel?: string;
 }>();
 
@@ -39,6 +40,7 @@ const TABS = [
   { name: "variable", label: "变量管理" },
   { name: "function", label: "函数库" },
   { name: "notice", label: "执行通知" },
+  { name: "delivery", label: "投递与订阅" },
 ];
 
 /** 外部只传合法页签名，脏值（老书签 / 手改 URL）一律回落到全局配置页 */
@@ -105,6 +107,9 @@ watch(
         </template>
         <template #notice>
           <NoticeView />
+        </template>
+        <template #delivery>
+          <DeliveryConfig v-if="modelValue && tab === 'delivery'" embedded />
         </template>
       </ReTab>
     </div>

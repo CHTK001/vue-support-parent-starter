@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 链路追踪（ReTree 树状富信息展示）：GET /v2/logger/traces 按 traceId 聚合摘要 + 树形逐条下钻。
+ * 链路追踪：GET /v2/logger/traces 聚合摘要，右侧三种视图共用真实链路事件。
  *
  * - 树第一层 = trace 根行（traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
- * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
+ * - 点链路根加载事件（GET /events?traceId=...），右侧事件树展示级别 / 时间 / 应用实例 / Logger · 消息；
  * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
  * - 左侧只保留链路根列表；事件树与时间轴 / 流程图同级放在右侧，点击事件展开详情；窄容器改用详情抽屉；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
@@ -54,15 +54,19 @@ const workspaceLayout = computed<SplitNode>(() => workspaceLayouts.get(layoutMod
     tabs: [{ id, label: ({ tree: "链路列表", analysis: "链路分析", inspector: "事件详情" } as Record<string, string>)[id] ?? id, closable: false }],
   })),
 });
+let displayedLayoutMode = layoutMode.value;
 
 function rememberLayout(layout: SplitNode): void {
-  workspaceLayouts.set(layoutMode.value, JSON.parse(JSON.stringify(layout)) as SplitNode);
+  workspaceLayouts.set(displayedLayoutMode, JSON.parse(JSON.stringify(layout)) as SplitNode);
 }
 
 /** 详情开合只替换当前布局树，不重建 ReSplitLayout，保留左侧根列表与拖拽宽度。 */
 watch(layoutMode, () => {
   void nextTick().then(() => {
-    if (!disposed) splitRef.value?.setLayout(workspaceLayout.value);
+    if (!disposed) {
+      displayedLayoutMode = layoutMode.value;
+      splitRef.value?.setLayout(workspaceLayout.value);
+    }
   });
 });
 
@@ -110,9 +114,9 @@ const selected = ref<LoggerTraceSummary | null>(null);
 const traceEvents = ref<LoggerEvent[]>([]);
 const detailLoading = ref(false);
 
-/* ==================== 详情区视图：瀑布时间轴（默认）/ 流程图 ==================== */
+/* ==================== 详情区视图：事件树 / 时间轴（默认）/ 流程图 ==================== */
 
-/** 详情区视图形态：timeline = 瀑布时间轴（默认）；flow = 流程图（事件时序） */
+/** 三种视图共用事件筛选与详情选择。 */
 const viewMode = ref<"tree" | "timeline" | "flow">("timeline");
 
 /** el-segmented 视图切换选项 */
@@ -209,6 +213,7 @@ function eventKey(event: LoggerEvent): string {
     event.logger ?? "",
     event.message ?? "",
     event.stacktrace ?? "",
+    event.mdc ?? null,
   ]);
 }
 
@@ -237,7 +242,7 @@ function startFollowing(): void {
         for (const item of next) followedKeys.add(eventKey(item));
       }
       traceEvents.value = next;
-       cacheTraceEvents(traceId, next, eventsTruncated.value);
+      cacheTraceEvents(traceId, next, eventsTruncated.value);
     },
     onOpen: () => {
       liveConnected.value = true;
@@ -435,7 +440,7 @@ function toTraceNode(summary: LoggerTraceSummary, index: number): TraceNode {
 }
 
 /** 事件 → 树子节点（拍平展示字段，保留原始 event；挂一个内联详情子节点） */
-function toEventNode(traceId: string, event: LoggerEvent, index: number): TraceNode {
+function toEventNode(traceId: string, event: LoggerEvent): TraceNode {
   const key = `e:${traceId}:${eventKey(event)}`;
   return {
     id: key,
@@ -465,7 +470,7 @@ const filteredTraces = computed<LoggerTraceSummary[]>(() =>
   errorOnly.value ? traces.value.filter((item) => Number(item.errorCount ?? 0) > 0) : traces.value,
 );
 
-/** ReTree 数据：trace 根 → （已加载的）事件子节点 →（每个事件节点的）详情子节点 */
+/** 左侧仅列出链路摘要，不挂事件或详情子节点。 */
 const treeData = computed<TraceNode[]>(() =>
   filteredTraces.value.map((summary, index) => {
     return toTraceNode(summary, index);
@@ -475,11 +480,19 @@ const treeData = computed<TraceNode[]>(() =>
 /** 右侧事件树：与时间轴 / 流程图同级，事件详情仍由统一 inspector 展示。 */
 const eventTreeData = computed<TraceNode[]>(() => {
   const traceId = summary.value?.traceId ?? "";
-  return visibleEvents.value.map((event, index) => toEventNode(traceId, event, index));
+  return visibleEvents.value.map((event) => toEventNode(traceId, event));
 });
+const currentEventNodeKey = computed(() => drawerEvent.value
+  ? `e:${selected.value?.traceId ?? ""}:${eventKey(drawerEvent.value)}`
+  : undefined);
 
-/** Keep expanded event details open when a live event rebuilds the local tree data. */
+/** 展开记录随当前链路事件身份保存，实时追加或切换视图后仍可恢复。 */
 const expandedEventKeys = ref<string[]>([]);
+watch(() => selected.value?.traceId, () => { expandedEventKeys.value = []; });
+watch(traceEvents, (events) => {
+  const keys = new Set(events.map((event) => `e:${selected.value?.traceId ?? ""}:${eventKey(event)}`));
+  expandedEventKeys.value = expandedEventKeys.value.filter((key) => keys.has(key));
+});
 
 function onEventTreeNodeExpand(data: ReTreeItem): void {
   const node = data as TraceNode;
@@ -786,6 +799,7 @@ onMounted(async () => {
           :props="{ children: 'children', label: 'label' }"
           :indent="20"
           :expand-on-click-node="false"
+          :current-node-key="selected?.traceId ? `t:${selected.traceId}` : undefined"
           highlight-current
           :empty-text="loading ? '链路加载中…' : '暂无链路'"
           @node-click="onTreeNodeClick"
@@ -887,7 +901,9 @@ onMounted(async () => {
             :props="{ children: 'children', label: 'label' }"
             :indent="18"
             :default-expanded-keys="expandedEventKeys"
+            :current-node-key="currentEventNodeKey"
             :expand-on-click-node="true"
+            highlight-current
             @node-click="onTreeNodeClick"
             @node-expand="onEventTreeNodeExpand"
             @node-collapse="onEventTreeNodeCollapse"

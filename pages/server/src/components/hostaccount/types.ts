@@ -28,7 +28,7 @@ export interface HaAccount {
   keyName: string;
   /** 引用密钥类型 */
   keyType: string;
-  /** 引用密钥公钥指纹 */
+  /** 引用密钥公钥内容摘要（不是密码学校验指纹） */
   keyFp: string;
   /** 备注 */
   remark: string;
@@ -130,7 +130,7 @@ export function hostInitial(name: string | undefined): string {
   return /[a-zA-Z]/.test(ch) ? ch.toUpperCase() : "#";
 }
 
-/** 公钥指纹：取前 16 字节的十六进制，便于人眼比对（与旧页口径一致） */
+/** 公钥内容摘要：前 16 个字符的十六进制，仅供扫读，不是 SSH 校验指纹。 */
 export function keyFingerprint(pub: string | undefined): string {
   if (!pub) return "";
   try {

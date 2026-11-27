@@ -18,7 +18,7 @@ const base = ref<Record<string, unknown> | null>({});
 const targets = ref<PipelineSinkForm[]>([]);
 const template = ref("");
 const templates = [
-  { key: "blank", label: "空白管道", types: [] },
+  { key: "blank", label: "空白配置", types: [] },
   { key: "jdbc", label: "写入数据库", types: ["jdbc"] },
   { key: "realtime", label: "实时与统计", types: ["realtime", "statistic"] },
   { key: "log", label: "日志投递", types: ["log"] },
@@ -34,7 +34,7 @@ const incomplete = computed(() => mode.value === "form" && targets.value.some(ta
 const warning = computed(() => {
   if (error.value) return "";
   const list = readPipelineSinks(JSON.parse(dsl.value));
-  if (!list.length) return "尚未配置投递目标，管道将没有 Sink 投递目标。";
+  if (!list.length) return "尚未配置投递目标，当前配置不会投递数据。";
   const unknown = list.filter(target => !props.sinks.some(sink => sink.type === target.type));
   return unknown.length ? `以下目标未注册：${[...new Set(unknown.map(target => target.type))].join("、")}` : "";
 });
@@ -97,12 +97,12 @@ defineExpose({ open, close: () => { visible.value = false; } });
 </script>
 
 <template>
-  <ElDialog v-model="visible" :title="editing ? '编辑管道' : '新建管道'" width="760px" class="pipeline-editor" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" append-to-body>
+  <ElDialog v-model="visible" :title="editing ? '编辑投递配置' : '新建投递配置'" width="760px" class="pipeline-editor" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" append-to-body>
     <div class="pe-content">
       <div class="pe-field">
-        <label for="pipeline-id">管道标识</label>
+        <label for="pipeline-id">配置标识</label>
         <ElInput id="pipeline-id" v-model="id" :disabled="editing || saving" maxlength="128" placeholder="例如 orders-to-warehouse" />
-        <span v-if="conflict" class="pe-warning">同名管道已存在，保存前会再次确认覆盖。</span>
+        <span v-if="conflict" class="pe-warning">同名配置已存在，保存前会再次确认覆盖。</span>
       </div>
       <div v-if="!editing" class="pe-field">
         <span class="pe-label">从模板开始</span>
@@ -138,13 +138,13 @@ defineExpose({ open, close: () => { visible.value = false; } });
         </template>
       </template>
       <template v-else>
-        <ElInput v-model="dsl" type="textarea" :rows="14" spellcheck="false" aria-label="管道 JSON 配置" class="pe-json" :disabled="saving" />
+        <ElInput v-model="dsl" type="textarea" :rows="14" spellcheck="false" aria-label="投递 JSON 配置" class="pe-json" :disabled="saving" />
         <div class="pe-mode"><span :class="error ? 'pe-warning' : 'pe-help'">{{ error || 'JSON 格式正确' }}</span><ElButton link type="primary" :disabled="!!error || saving" @click="format">格式化 JSON</ElButton></div>
       </template>
       <ElAlert v-if="warning" :title="warning" type="warning" :closable="false" show-icon />
-      <p class="pe-help">当前引擎支持 source 读取与 sink 投递；中间处理阶段的配置暂不参与执行。</p>
+      <p class="pe-help">这里配置数据投递目标。抓取、清洗、分支与 AI 处理在采集器的处理流程中配置；底层投递引擎暂不执行中间处理阶段。</p>
     </div>
-    <template #footer><ElButton :disabled="saving" @click="visible = false">取消</ElButton><ElButton type="primary" :loading="saving" :disabled="!id.trim() || !!error || incomplete" @click="save">保存管道</ElButton></template>
+    <template #footer><ElButton :disabled="saving" @click="visible = false">取消</ElButton><ElButton type="primary" :loading="saving" :disabled="!id.trim() || !!error || incomplete" @click="save">保存配置</ElButton></template>
   </ElDialog>
 </template>
 

@@ -7,7 +7,7 @@
  *   GET    /traces   链路追踪摘要（按 traceId 聚合：条数/错误数/起止/耗时/涉及应用实例）
  *   GET    /stats    统计（byLevel 级别分布、eps 吞吐趋势、topLoggers 榜单）
  *   GET    /stream   原生 EventSource 实时流（event: "log" / "heartbeat"，可带 app/level 等服务端过滤）
- *   GET    /stats/stream 统计完整快照 SSE（event: "stats" / "heartbeat"，按筛选条件共享服务端快照）
+ *   GET    /stats/stream 统计完整快照 SSE（event: "stats" / "stats-error" / "heartbeat"，按筛选条件共享服务端快照）
  *   DELETE /events   清除日志事件（可带 app / level 过滤）
  *   POST   /ingest   浏览器/JS 日志推送入口（配合 GET /sdk.js 的零依赖 SDK）
  *

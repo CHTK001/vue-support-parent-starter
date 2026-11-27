@@ -1,6 +1,6 @@
 <!-- 采集工作台：服务端分页清单与当前对象详情，复用已有流程、调度和排查能力。 -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onActivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { getRouter, msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -18,8 +18,6 @@ import FlowPreviewDialog from "../components/FlowPreviewDialog.vue";
 import CollectorConfigDialog from "../components/CollectorConfigDialog.vue";
 import FlowVersionDrawer from "../components/FlowVersionDrawer.vue";
 import TaskStatsDrawer from "../components/TaskStatsDrawer.vue";
-import { getConfig } from "@repo/config";
-const DatalakeConsole = defineAsyncComponent(() => import("@pages/datalake/src/views/DatalakeView.vue"));
 import { copyFlow, deleteFlow, fetchCategoryOptions, getFlow, pageFlows, pageTasks, pageWorkbench, runFlow, setFlowStatus, workbenchUnavailable } from "../api/collectApi";
 import { costMs, statusTagType, statusText, triggerText } from "../constants/taskStatus";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
@@ -56,7 +54,6 @@ const configVisible = ref(false);
 const configPanel = ref("variable");
 const statsVisible = ref(false);
 const versionsVisible = ref(false);
-const datalakeVisible = ref(false);
 const compactActions = ref(window.matchMedia("(max-width: 600px)").matches);
 const actionMedia = window.matchMedia("(max-width: 600px)");
 function updateActionMedia(): void { compactActions.value = actionMedia.matches; }
@@ -220,10 +217,10 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
         <template #toolbar>
           <span class="list-caption">共 {{ total }} 个采集器</span>
           <ReButton icon="Refresh" @click="reload">刷新</ReButton>
-          <ReButton icon="Connection" @click="datalakeVisible = true">数据中台</ReButton>
           <ElDropdown trigger="click" @command="(command: string) => openConfig(command)"><ReButton icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
             <ElDropdownItem command="global">全局配置总览</ElDropdownItem><ElDropdownItem command="settings">运行参数</ElDropdownItem>
             <ElDropdownItem command="variable" divided>全局变量</ElDropdownItem><ElDropdownItem command="function">函数库</ElDropdownItem><ElDropdownItem command="notice">执行通知</ElDropdownItem>
+            <ElDropdownItem command="delivery" divided>投递与订阅</ElDropdownItem>
           </ElDropdownMenu></template></ElDropdown>
           <ReButton type="primary" icon="Plus" @click="openDesign(null)">新建采集器</ReButton>
         </template>
@@ -264,9 +261,6 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
     <CollectorConfigDialog v-model="configVisible" :panel="configPanel" />
     <FlowVersionDrawer v-model="versionsVisible" :flow-id="selectedId" @rolledback="reload" />
     <TaskStatsDrawer v-model="statsVisible" :flow-id="selectedId" />
-    <ReDrawer v-model="datalakeVisible" title="数据中台 · 管线与投递" size="90%" footer-hidden close-only>
-      <DatalakeConsole v-if="datalakeVisible" embedded :api-base="getConfig().http?.baseUrl ?? ''" />
-    </ReDrawer>
   </div>
 </template>
 

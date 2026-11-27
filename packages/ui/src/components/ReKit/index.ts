@@ -566,7 +566,15 @@ const ReTreeSelect = defineComponent({
   name: "ReTreeSelect",
   inheritAttrs: true,
   props: {
-    modelValue: { default: null },
+    // 与 ReRadioGroup 同款坑：不声明 type 会让 TS 把该 prop 推成 `null | undefined`，
+    // 页面 v-model 绑数字/数组时整条报 TS2322「number is not assignable to null」。
+    // 与 el-tree-select 对齐：多选绑数组、单选绑字符串/数字，清空为 null/undefined。
+    modelValue: {
+      type: [String, Number, Boolean, Object, Array] as PropType<
+        string | number | boolean | object | null | undefined
+      >,
+      default: undefined,
+    },
     data: { type: Array, default: () => [] },
     props: { type: Object, default: () => ({ children: "children", label: "label", value: "value" }) },
     nodeKey: { type: String, default: "" },
