@@ -334,10 +334,10 @@ const edgeColumns: ReTableColumn[] = [
   { prop: "source", label: "源端", minWidth: 180, slot: "source" },
   { prop: "target", label: "目标", minWidth: 180, slot: "target" },
   { prop: "protocol", label: "协议", width: 100, slot: "protocol" },
-  { prop: "callCount", label: "调用次数", width: 110, align: "right", sortable: true, slot: "callCount" },
-  { prop: "p95Ms", label: "P95 耗时", width: 110, align: "right", sortable: true, slot: "p95Ms" },
+  { prop: "callCount", label: "调用次数", width: 110, sortable: true, slot: "callCount" },
+  { prop: "p95Ms", label: "P95 耗时", width: 110, sortable: true, slot: "p95Ms" },
   { prop: "errorCount", label: "错误", width: 80, align: "center", sortable: true, slot: "errorCount" },
-  { prop: "errorRate", label: "错误率", width: 100, align: "right", sortable: true, slot: "errorRate" },
+  { prop: "errorRate", label: "错误率", width: 100, sortable: true, slot: "errorRate" },
   { prop: "actions", label: "", width: 110, align: "center", slot: "actions" },
 ];
 
@@ -350,7 +350,7 @@ const drillColumns: ReTableColumn[] = [
   { prop: "traceId", label: "Trace ID", minWidth: 180, slot: "traceId" },
   { prop: "operation", label: "Operation", minWidth: 200, slot: "operation" },
   { prop: "status", label: "状态", width: 90, align: "center", slot: "status" },
-  { prop: "durationMs", label: "耗时", width: 100, align: "right", slot: "durationMs" },
+  { prop: "durationMs", label: "耗时", width: 100, slot: "durationMs" },
   { prop: "startTime", label: "开始时间", width: 170, slot: "startedAt" },
 ];
 

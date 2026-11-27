@@ -8,6 +8,9 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReTable from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   fetchOrderPartitionConfigs,
@@ -213,7 +216,7 @@ onMounted(() => {
           共 {{ rows.length }} 个业务 · 建表/迁移由后端定时任务与手动触发共同驱动
         </span>
       </div>
-      <el-table v-loading="loading" :data="rows" class="pay-table" border stripe>
+      <ReTable :data="rows" :loading="loading" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="业务类型" width="150" fixed="left">
           <template #default="{ row }">
             <el-tag size="small" type="info">{{ row.businessType }}</el-tag>
@@ -273,34 +276,34 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="250" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="openPreview(row)">预览</el-button>
-            <el-button
-              link
+            <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEdit(row)" />
+            <ReButton layout="square" type="primary" icon="View" tip="预览" @click="openPreview(row)" />
+            <ReButton
+              layout="square"
               type="primary"
+              icon="Plus"
+              tip="建表"
               :loading="triggering === `${row.businessType}:create`"
               @click="onCreateNow(row)"
-            >
-              建表
-            </el-button>
-            <el-button
-              link
+            />
+            <ReButton
+              layout="square"
               type="warning"
+              icon="Refresh"
+              tip="迁移"
               :loading="triggering === `${row.businessType}:migrate`"
               @click="onMigrateNow(row)"
-            >
-              迁移
-            </el-button>
+            />
           </template>
         </el-table-column>
         <template #empty>
           <div class="pay-empty">暂无分表配置（后端按业务类型内置默认，只在保存后出现在本表）</div>
         </template>
-      </el-table>
+      </ReTable>
     </div>
 
     <!-- 编辑 -->
-    <el-dialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
+    <ReDialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
       <el-form label-width="130px">
         <el-form-item label="源表">
           <el-input v-model="editForm.sourceTable" placeholder="源表名" style="width: 280px" />
@@ -360,10 +363,10 @@ onMounted(() => {
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 预览 -->
-    <el-dialog v-model="previewVisible" :title="`分表策略预览：${previewBusinessType}`" width="640px" destroy-on-close>
+    <ReDialog v-model="previewVisible" :title="`分表策略预览：${previewBusinessType}`" width="640px" destroy-on-close>
       <div v-loading="previewLoading">
         <el-descriptions v-if="preview" :column="1" border size="small" class="pay-desc">
           <el-descriptions-item label="业务类型">{{ preview.businessType }}</el-descriptions-item>
@@ -379,6 +382,6 @@ onMounted(() => {
       <template #footer>
         <el-button @click="previewVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
   </div>
 </template>

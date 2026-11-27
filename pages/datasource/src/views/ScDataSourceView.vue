@@ -398,7 +398,7 @@ const driverLibColumns: ReTableColumn[] = [
     formatter: row => (row.kind === "middleware" ? `中间件 · ${row.providerName ?? ""}` : "JDBC 驱动"),
   },
   { prop: "driverClassName", label: "入口类", minWidth: 200, showOverflowTooltip: true },
-  { prop: "jarSize", label: "大小", width: 90, align: "right", formatter: row => formatJarSize(row.jarSize) },
+  { prop: "jarSize", label: "大小", width: 90, formatter: row => formatJarSize(row.jarSize) },
   {
     prop: "jarSha256",
     label: "SHA-256",
@@ -1852,7 +1852,7 @@ const processColumns: ReTableColumn[] = [
   { prop: "host", label: "客户端", minWidth: 150 },
   { prop: "db", label: "库", minWidth: 90 },
   { prop: "command", label: "命令/状态", minWidth: 100 },
-  { prop: "time", label: "时长(s)", width: 72, align: "right" },
+  { prop: "time", label: "时长(s)", width: 72 },
   { prop: "info", label: "正在执行", minWidth: 170 },
   { prop: "_op", label: "操作", width: 72, slot: "col-op", align: "center" },
 ];
@@ -1974,9 +1974,9 @@ const openSlowQueries = async (item: DataSourceInfo) => {
 const slowQueryColumns: ReTableColumn[] = [
   { prop: "digest", label: "语句（摘要）", minWidth: 320, slot: "col-digest" },
   { prop: "host", label: "客户端 IP", width: 140, slot: "col-host", align: "center" },
-  { prop: "avgMs", label: "平均耗时(ms)", width: 120, align: "right" },
-  { prop: "maxMs", label: "最大耗时(ms)", width: 120, align: "right" },
-  { prop: "calls", label: "次数", width: 90, align: "right" },
+  { prop: "avgMs", label: "平均耗时(ms)", width: 120 },
+  { prop: "maxMs", label: "最大耗时(ms)", width: 120 },
+  { prop: "calls", label: "次数", width: 90 },
   { prop: "lastAt", label: "最近执行", width: 170, slot: "col-last", align: "center" },
 ];
 

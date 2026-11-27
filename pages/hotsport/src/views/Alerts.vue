@@ -351,8 +351,8 @@ const windowLabel = items.value.length ? "100 条内" : "0";
 const tableColumns: ReTableColumn[] = [
   { prop: "ts", label: "时间", width: 110, slot: "ts" },
   { prop: "metric", label: "指标", minWidth: 160, slot: "metric" },
-  { prop: "current", label: "当前值", width: 90, align: "right", slot: "current" },
-  { prop: "threshold", label: "阈值", width: 80, align: "right", slot: "threshold" },
+  { prop: "current", label: "当前值", width: 90, slot: "current" },
+  { prop: "threshold", label: "阈值", width: 80, slot: "threshold" },
   { prop: "severity", label: "级别", width: 90, align: "center", slot: "severity" },
   { prop: "status", label: "状态", width: 100, align: "center", slot: "status" },
   { prop: "message", label: "描述", minWidth: 200, slot: "message" },

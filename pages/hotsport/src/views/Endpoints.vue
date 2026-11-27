@@ -284,13 +284,13 @@ function errorRateClass(rate: number): string {
 const tableColumns: ReTableColumn[] = [
   { prop: "endpoint", label: "端点", minWidth: 220, slot: "endpoint" },
   { prop: "clientCount", label: "客户端", width: 110, align: "center", slot: "clients" },
-  { prop: "callCount", label: "调用量", width: 100, align: "right", slot: "callCount" },
+  { prop: "callCount", label: "调用量", width: 100, slot: "callCount" },
   { prop: "errorCount", label: "错误数", width: 90, align: "center", slot: "errorCount" },
   { prop: "errorRate", label: "错误率 %", width: 90, align: "center", slot: "errorRate" },
-  { prop: "avgMs", label: "平均 ms", width: 90, align: "right", slot: "avgMs" },
-  { prop: "p95Ms", label: "P95 ms", width: 90, align: "right", slot: "p95Ms" },
-  { prop: "p99Ms", label: "P99 ms", width: 90, align: "right", slot: "p99Ms" },
-  { prop: "maxMs", label: "最大 ms", width: 90, align: "right", slot: "maxMs" },
+  { prop: "avgMs", label: "平均 ms", width: 90, slot: "avgMs" },
+  { prop: "p95Ms", label: "P95 ms", width: 90, slot: "p95Ms" },
+  { prop: "p99Ms", label: "P99 ms", width: 90, slot: "p99Ms" },
+  { prop: "maxMs", label: "最大 ms", width: 90, slot: "maxMs" },
 ];
 
 async function load() {

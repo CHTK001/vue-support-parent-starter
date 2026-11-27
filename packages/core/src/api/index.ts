@@ -446,7 +446,7 @@ export function saveLayout(data: UserLayoutData) {
     .put(getConfig().url.layout)
     .data(data)
     .then<ApiResult<UserLayoutData>>((response) => {
-      const result = response.data;
+      const result = response.data as ApiResult<UserLayoutData>;
       if (Http.isSuccessful(result) && result?.data) {
         const shape = toLayoutCacheShape(result.data);
         if (shape) {

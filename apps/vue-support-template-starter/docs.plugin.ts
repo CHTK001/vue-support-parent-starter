@@ -48,7 +48,7 @@ function typeMembers(node: ts.TypeNode | undefined, file: string, seen = new Set
   return []
 }
 
-const sourceOverrides: Record<string, string> = { ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue', ReDrawer: 'ReDrawer/theme/default/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue', ReRelationGraph: 'ReRelationGraph/internals/G6Graph.vue' }
+const sourceOverrides: Record<string, string> = { ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue', ReTags: 'ReTabs/ReTabs.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue', ReDrawer: 'ReDrawer/theme/default/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue', ReRelationGraph: 'ReRelationGraph/internals/G6Graph.vue' }
 function sourceFile(name: string) {
   if (sourceOverrides[name]) return path.join(componentRoot, sourceOverrides[name])
   // 以公开安装入口实际导入的实现为准；同目录旧同名 .vue 不代表当前公共组件。

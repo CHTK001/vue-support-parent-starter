@@ -15,12 +15,12 @@
           </div>
 
           <!-- 文本判定阈值 -->
-          <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800">
+          <div class="px-4 py-3.5 grid grid-cols-1 gap-3 border-b border-gray-100 dark:border-gray-800 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center sm:gap-4">
             <div class="flex flex-col gap-1 min-w-0">
               <span class="text-base text-gray-900 dark:text-gray-100">文本判定阈值</span>
               <span class="text-xs text-gray-500 dark:text-gray-400">评分达到该值（0~100）判定为「很可能 AI 生成」，默认 60</span>
             </div>
-            <ReNumberInput v-model="settingsForm.textThreshold" :min="0" :max="100" placeholder="60" class="shrink-0" />
+            <ReNumberInput v-model="settingsForm.textThreshold" :min="0" :max="100" placeholder="60" class="shrink-0" style="width: 7rem" />
           </div>
 
           <!-- 图片检测开关 -->
@@ -33,12 +33,12 @@
           </div>
 
           <!-- 图片大小上限 -->
-          <div class="px-4 py-3.5 flex items-center justify-between gap-4">
+          <div class="px-4 py-3.5 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center sm:gap-4">
             <div class="flex flex-col gap-1 min-w-0">
               <span class="text-base text-gray-900 dark:text-gray-100">图片大小上限（MB）</span>
               <span class="text-xs text-gray-500 dark:text-gray-400">单张图片超过该大小拒绝检测；0 表示不限制，默认 20</span>
             </div>
-            <ReNumberInput v-model="settingsForm.imageMaxSizeMb" :min="0" :max="500" placeholder="20" class="shrink-0" />
+            <ReNumberInput v-model="settingsForm.imageMaxSizeMb" :min="0" :max="500" placeholder="20" class="shrink-0" style="width: 7rem" />
           </div>
 
           <!-- 提示信息 -->

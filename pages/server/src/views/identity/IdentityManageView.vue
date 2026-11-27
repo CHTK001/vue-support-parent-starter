@@ -91,7 +91,7 @@ const columns = [
   { prop: "key", label: "密钥", width: 130, slot: "key" },
   { prop: "hosts", label: "绑定主机", width: 120, slot: "hosts" },
   { prop: "serverIdentityRemark", label: "备注", minWidth: 140 },
-  { prop: "id", label: "操作", width: 220, slot: "actions", align: "right", fixed: "right" },
+  { prop: "id", label: "操作", width: 220, slot: "actions", fixed: "right" },
 ];
 
 const keyColumns = [
@@ -99,7 +99,7 @@ const keyColumns = [
   { prop: "type", label: "类型", width: 90, slot: "type" },
   { prop: "fp", label: "公钥指纹", minWidth: 180, slot: "fp" },
   { prop: "serverKeyRemark", label: "备注", minWidth: 140 },
-  { prop: "id", label: "操作", width: 120, slot: "actions", align: "right", fixed: "right" },
+  { prop: "id", label: "操作", width: 120, slot: "actions", fixed: "right" },
 ];
 
 const list = ref<Identity[]>([]);

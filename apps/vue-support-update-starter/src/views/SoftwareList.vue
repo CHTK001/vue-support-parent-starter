@@ -336,7 +336,7 @@ const versionColumns = computed<ReTableColumn[]>(() => [
   { prop: "localVersion", label: "版本", width: 140 },
   { prop: "status", label: "状态", width: 120 },
   { prop: "file", label: "本地文件", minWidth: 260, showOverflowTooltip: true },
-  { prop: "ops", label: "操作", width: 120, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 120, fixed: "right" },
 ]);
 
 /** 该记录的文件路径（下载过取 downloadedFile，扫描登记的老包取 packageFile） */

@@ -221,7 +221,7 @@ const leakColumns: ReTableColumn[] = [
   { prop: "resourceType", label: "类型", width: 120, slot: "resourceType" },
   { prop: "resourceName", label: "资源", minWidth: 200, slot: "resourceName" },
   { prop: "thread", label: "线程", minWidth: 140, slot: "thread" },
-  { prop: "ageMs", label: "存活", width: 150, align: "right", slot: "ageMs", sortable: true },
+  { prop: "ageMs", label: "存活", width: 150, slot: "ageMs", sortable: true },
   { prop: "active", label: "状态", width: 80, align: "center", slot: "active" },
   { prop: "detectedAt", label: "检测时间", width: 160, slot: "detectedAt" },
   { prop: "stackTrace", label: "调用栈", width: 90, align: "center", slot: "stackTrace" },

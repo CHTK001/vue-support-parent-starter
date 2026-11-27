@@ -227,10 +227,10 @@ const instanceColumns: ReTableColumn[] = [
 
 const endpointColumns: ReTableColumn[] = [
   { prop: "name", label: "端点", minWidth: 300, slot: "name" },
-  { prop: "calls", label: "调用量", width: 110, align: "right", slot: "calls", sortable: true },
-  { prop: "avgMs", label: "平均耗时", width: 110, align: "right", slot: "avgMs", sortable: true },
-  { prop: "p99Ms", label: "P99", width: 100, align: "right", slot: "p99Ms", sortable: true },
-  { prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate", sortable: true },
+  { prop: "calls", label: "调用量", width: 110, slot: "calls", sortable: true },
+  { prop: "avgMs", label: "平均耗时", width: 110, slot: "avgMs", sortable: true },
+  { prop: "p99Ms", label: "P99", width: 100, slot: "p99Ms", sortable: true },
+  { prop: "errorRate", label: "错误率", width: 100, slot: "errorRate", sortable: true },
 ];
 
 /** 属性预览：只显示前 3 对，完整内容在 instance 详情里（当前直接给 JSON） */

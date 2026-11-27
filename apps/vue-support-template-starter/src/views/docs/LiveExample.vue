@@ -31,6 +31,8 @@ const ActualExample = defineComponent({
       if (props.name === 'ReContextMenu') return h('div', { style: { width: '100%' } }, [h('button', { class: 'docs-button', onClick: (event: MouseEvent) => contextMenu.value?.open(event.clientX, event.clientY) }, '打开右键菜单'), h(p.target, { ...props.values, ...events, ref: contextMenu })])
       if (props.name === 'ReRailSplit') return h('div', { style: { display: 'flex', width: '100%', height: '160px' } }, [h('div', { style: { width: `${props.values.width}px`, background: 'var(--bg-fill)' } }, '左侧内容'), h(p.target, { ...props.values, ...events }), h('div', { style: { flex: 1 } }, '拖动分隔条调整宽度')])
       if (props.name === 'ReProcessTask') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events })])
+      // ReCarousel 根节点是 height:100%，必须有确定高度的容器才能看到画面
+      if (props.name === 'ReCarousel') return h('div', { style: { width: '100%', height: '220px' } }, [h(p.target, { ...props.values, ...events }, slots)])
       return h(p.target, { ...props.values, ...events }, slots)
     }
   },

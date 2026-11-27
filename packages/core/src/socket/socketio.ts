@@ -191,20 +191,17 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
       reconnectionDelay: config.reconnectionDelay ?? 1000,
       reconnectionDelayMax: 5000,
       timeout: 8000,
-      // token 走消息头，不再拼进 URL query：accessToken 是长 JWT，放进 query 会让
-      // 握手 URL 变得很长，还会泄进访问日志 / 浏览器历史 / 代理访问记录。
-      //
-      // 传输限制（务必知情）：extraHeaders 只在 **polling** 传输的 HTTP 握手里以
-      // x-oauth-token 头发送；纯 websocket 传输下浏览器 WebSocket 握手不允许自定义头，
-      // 该头不发送。服务端现已启用 SocketAuthFactory 握手鉴权，因此优先保留 polling
-      // 作为初始传输（代码默认 ["polling","websocket"] 正是为此）；若部署强制
-      // websocket-only，可依赖同源 Cookie（withCredentials）鉴权，查询参数仅作兜底。
+      // extraHeaders 只在 polling 传输的 HTTP 握手里发送；浏览器的纯 WebSocket
+      // 握手不能自定义头，因此同时把令牌放进握手 query。服务端在握手阶段同时
+      // 接受 x-oauth-token / token / access_token，保证 transports=["websocket"]
+      // 时也能完成鉴权。
       extraHeaders: {
         "x-oauth-token": token,
       },
       withCredentials: config.withCredentials ?? true,
       query: {
         ...config.query,
+        "x-oauth-token": token,
       },
     });
     socketInstance = socket;
@@ -224,6 +221,27 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     // 重连次数耗尽（理论上 Infinity 不触发，兜底）：强制整体重建
     socket.io.on("reconnect_failed", () => {
       forceRebuild("reconnect_failed");
+    });
+
+    // 令牌可能在首次连接后刷新；socket.io 的重连默认复用旧 options，
+    // 这里在每次重连尝试前同步 header/query，避免旧令牌导致握手持续失败。
+    socket.io.on("reconnect_attempt", () => {
+      const latestToken = getSocketToken();
+      if (!latestToken) {
+        return;
+      }
+      const options = socket.io.opts as {
+        extraHeaders?: Record<string, string>;
+        query?: Record<string, string>;
+      };
+      options.extraHeaders = {
+        ...(options.extraHeaders || {}),
+        "x-oauth-token": latestToken,
+      };
+      options.query = {
+        ...config.query,
+        "x-oauth-token": latestToken,
+      };
     });
 
     socket.on("connect_error", (error) => {

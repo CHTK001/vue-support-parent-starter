@@ -412,7 +412,10 @@ onMounted(async () => {
         <article class="log-view-row">
           <div class="log-view-row__head">
             <LevelTag :level="String(row.level || '')" />
-            <time class="log-view-row__time">{{ formatTs(row.ts as string | number | undefined, true) }}</time>
+            <time class="log-view-row__time" :title="formatTs(row.ts as string | number | undefined, true)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></svg>
+              <span>{{ formatTs(row.ts as string | number | undefined, true) }}</span>
+            </time>
             <span class="log-view-row__app" :title="String(row.app || '')">{{ row.app || "-" }}</span>
             <span v-if="row.instance" class="log-view-row__instance" :title="String(row.instance)">{{ row.instance }}</span>
             <span class="log-view-row__logger" :title="String(row.logger || '')">
@@ -423,9 +426,12 @@ onMounted(async () => {
               type="primary"
               size="small"
               class="log-view-row__toggle"
+              :aria-label="isExpanded(row) ? '收起详情' : '查看详情'"
+              :title="isExpanded(row) ? '收起详情' : '查看详情'"
               @click.stop="toggleExpanded(row)"
             >
-              {{ isExpanded(row) ? "收起详情" : "查看详情" }}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
+              <span class="sr-only">{{ isExpanded(row) ? "收起详情" : "查看详情" }}</span>
             </el-button>
           </div>
           <div class="log-view-row__message">
@@ -440,11 +446,14 @@ onMounted(async () => {
                 <el-link
                   v-if="row.traceId"
                   type="primary"
-                  underline="never"
-                  class="trace-link"
-                  @click.stop="goTrace(String(row.traceId))"
+                   underline="never"
+                   class="trace-link"
+                   aria-label="查看链路"
+                   title="查看链路"
+                   @click.stop="goTrace(String(row.traceId))"
                 >
-                  查看链路
+                   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.5" /><circle cx="17" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /><path d="m9.3 11 5.3-3M9.3 13l5.3 3" /></svg>
+                   <span class="sr-only">查看链路</span>
                 </el-link>
               </div>
             </div>

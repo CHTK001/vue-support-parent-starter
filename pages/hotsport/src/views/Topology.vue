@@ -166,9 +166,9 @@ const depColumns: ReTableColumn[] = [
   { prop: "source", label: "调用方", minWidth: 160, slot: "source" },
   { prop: "target", label: "目标", minWidth: 160, slot: "target" },
   { prop: "protocol", label: "协议", width: 90 },
-  { prop: "callCount", label: "调用次数", width: 100, align: "right", slot: "callCount" },
-  { prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate" },
-  { prop: "avgDurationMs", label: "平均耗时", width: 110, align: "right", slot: "avgDurationMs" },
+  { prop: "callCount", label: "调用次数", width: 100, slot: "callCount" },
+  { prop: "errorRate", label: "错误率", width: 100, slot: "errorRate" },
+  { prop: "avgDurationMs", label: "平均耗时", width: 110, slot: "avgDurationMs" },
 ];
 
 /** 外部调用方汇总行（按调用量降序，全部真实聚合值） */

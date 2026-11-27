@@ -80,7 +80,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectFlowName", label: "采集器", minWidth: 200, slot: "name" },
   { prop: "lastRun", label: "最近运行", minWidth: 160, slot: "lastRun" },
   { prop: "collectFlowCron", label: "自动调度", width: 155, slot: "schedule" },
-  { prop: "collectFlowRecordCount", label: "累计产出", width: 110, align: "right", slot: "counts" },
+  { prop: "collectFlowRecordCount", label: "累计产出", width: 110, slot: "counts" },
   { prop: "action", label: "操作", width: compactActions.value ? 56 : 200, fixed: "right", slot: "action" },
 ]);
 const toolbarConfig: ReTableToolbarConfig = {

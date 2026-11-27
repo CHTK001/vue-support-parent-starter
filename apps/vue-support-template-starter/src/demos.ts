@@ -27,6 +27,9 @@ function svgImage(fill: string, label: string): string {
 const DEMO_IMG_A = svgImage("#409eff", "示例图 A");
 const DEMO_IMG_B = svgImage("#67c23a", "示例图 B");
 
+/** 文档页可复用的示例图片（catalog 覆盖预览参数时按同一组图生成数据） */
+export const DEMO_IMAGES = [DEMO_IMG_A, DEMO_IMG_B]
+
 /** 单个示例节点：组件名 + props + 默认插槽文本 + 子节点（用于 Tabs/Form 等组合） */
 export interface DemoNode {
   /**
@@ -94,7 +97,7 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReSwitch", props: { modelValue: true } },
       { name: "ReTag", slot: "标签" },
       { name: "ReBadge", props: { value: 5 }, slot: "消息" },
-      { name: "ReIcon", props: { icon: "mdi:home" }, note: "图标（Iconify / sprite）" },
+      { name: "ReIcon", props: { name: "ep:edit", size: 20 }, note: "图标（Element Plus / Iconify / sprite）" },
       { name: "ReIconSelect", props: { modelValue: "ep:edit" }, note: "图标选择器" },
       { name: "ReStateIcon", note: "状态图标（成功/失败/运行中等）" },
       { name: "ReRibbon", slot: "带角标的卡片内容", note: "角标缎带" },
@@ -129,9 +132,33 @@ export const demoGroups: DemoGroup[] = [
           },
         ],
       },
-      { name: "ReSearch", props: { placeholder: "搜索组件…" } },
+      {
+        name: "ReSearch",
+        props: {
+          title: "组件搜索",
+          modelValue: {},
+          filters: [{ key: "keyword", label: "关键词", type: "input", placeholder: "输入组件名" }],
+        },
+      },
       { name: "ReFilter", note: "筛选栏（按字段配置渲染查询条件）" },
-      { name: "ReTagFilter", props: { options: ["前端", "后端", "算法"] }, note: "标签式筛选" },
+      {
+        name: "ReTagFilter",
+        props: {
+          data: [
+            {
+              title: "方向",
+              key: "direction",
+              multiple: true,
+              options: [
+                { label: "前端", value: "frontend" },
+                { label: "后端", value: "backend" },
+                { label: "算法", value: "algorithm" },
+              ],
+            },
+          ],
+        },
+        note: "标签式筛选（分组多选/单选）",
+      },
       { name: "ReCron", note: "Cron 表达式生成器" },
       { name: "ReRemoteSelect", props: { placeholder: "远程搜索选择" }, note: "远程数据源下拉" },
       { name: "ReUpload", note: "文件上传（直传 / 三种录入模式）" },
@@ -141,7 +168,7 @@ export const demoGroups: DemoGroup[] = [
       { name: "RePlaceholderPicker", props: { groups: [{ label: "示例字段", items: [{ name: "title", description: "标题" }] }] }, note: "占位字段选择" },
       { name: "ReElementPicker", props: { visible: false }, note: "元素选择器（查看完整示例请进入组件参数与源码）" },
       { name: "ReCropper", props: { src: DEMO_IMG_A }, note: "图片裁剪（Cropperjs）" },
-      { name: "ReAvatarCrop", props: { src: DEMO_IMG_A }, note: "头像裁剪" },
+      { name: "ReAvatarCrop", props: { modelValue: DEMO_IMG_A, action: "/api/upload" }, note: "头像裁剪（v-model 头像地址 + 必填 action 上传地址）" },
     ],
   },
   {
@@ -199,7 +226,17 @@ export const demoGroups: DemoGroup[] = [
           { name: "div", props: { class: "tpl-carousel-pane", style: "background:#e6a23c" }, slot: "3" },
         ],
       },
-      { name: "ReAlbum", props: { images: [DEMO_IMG_A, DEMO_IMG_B] }, note: "相册" },
+      {
+        name: "ReAlbum",
+        props: {
+          items: [
+            { id: 1, src: DEMO_IMG_A, label: "图片 1" },
+            { id: 2, src: DEMO_IMG_B, label: "图片 2" },
+          ],
+          columns: 2,
+        },
+        note: "相册（items 为 { id, src, label } 列表）",
+      },
       { name: "ReImage", props: { src: DEMO_IMG_A }, note: "图片（预览 / 懒加载）" },
       {
         name: "ReImageGroup",
@@ -209,29 +246,29 @@ export const demoGroups: DemoGroup[] = [
           { name: "ReImage", props: { src: DEMO_IMG_B } },
         ],
       },
-      { name: "ReImageCompare", props: { before: DEMO_IMG_A, after: DEMO_IMG_B }, note: "图片对比" },
-      { name: "ReCode", props: { code: "const answer = 42;" }, note: "代码块（高亮）" },
+      { name: "ReImageCompare", props: { leftImage: DEMO_IMG_A, rightImage: DEMO_IMG_B }, note: "图片对比" },
+      { name: "ReCode", props: { disabled: false }, note: "验证码输入（分段 OTP，可用 disabled 禁用）" },
       { name: "ReRichText", note: "富文本编辑器（TipTap）" },
       { name: "ReTypeIt", slot: "打字机效果文本", note: "打字机动画" },
-      { name: "ReStat", props: { label: "在线用户", value: 128 }, note: "单项统计" },
-      { name: "ReStatCard", props: { label: "CPU 使用率", value: "36%" }, note: "统计卡片" },
+      { name: "ReStat", props: { title: "在线用户", value: 128 }, note: "单项统计" },
+      { name: "ReStatCard", props: { title: "CPU 使用率", value: "36%" }, note: "统计卡片" },
       {
         name: "ReStatsCard",
         props: {
-          items: [
-            { label: "节点数", value: 12 },
-            { label: "任务数", value: 34 },
+          list: [
+            { title: "节点数", value: 12 },
+            { title: "任务数", value: 34 },
           ],
         },
         note: "多指标统计卡",
       },
       { name: "ReCountup", props: { value: 2026 }, note: "数字滚动" },
-      { name: "ReCountdown", props: { value: Date.now() + 3600_000 }, note: "倒计时" },
+      { name: "ReCountdown", props: { duration: 60, total: 60000 }, note: "倒计时" },
       { name: "ReTrend", props: { value: 12.6 }, note: "趋势（涨跌）" },
       { name: "ReTime", props: { value: Date.now() }, note: "时间格式化展示" },
       { name: "ReIp", props: { modelValue: "192.168.1.10" }, note: "IP 输入" },
-      { name: "ReIpText", props: { value: "10.20.30.40" }, note: "IP 展示" },
-      { name: "ReProgress", props: { percentage: 66 }, note: "进度条" },
+      { name: "ReIpText", props: { ip: "10.20.30.40", address: "内网地址" }, note: "IP 展示" },
+      { name: "ReProgress", props: { progress: 0.66 }, note: "进度条（0~1）" },
     ],
   },
   {
@@ -268,13 +305,13 @@ export const demoGroups: DemoGroup[] = [
       },
       {
         name: "ReScrollNav",
-        props: {
-          items: [
-            { label: "段落一", id: "s1" },
-            { label: "段落二", id: "s2" },
-          ],
-        },
-        note: "滚动锚点导航",
+        props: { height: "44px", gap: 8 },
+        note: "滚动导航（横向滚动容器 + 前后按钮）",
+        children: [
+          { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 1 段" },
+          { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 2 段" },
+          { name: "div", props: { class: "tpl-scroll-line" }, slot: "第 3 段" },
+        ],
       },
       {
         name: "ReTabs",
@@ -395,7 +432,7 @@ export const demoGroups: DemoGroup[] = [
             { id: "2", label: "节点 B" },
             { id: "3", label: "节点 C" },
           ],
-          links: [
+          edges: [
             { source: "1", target: "2" },
             { source: "2", target: "3" },
           ],

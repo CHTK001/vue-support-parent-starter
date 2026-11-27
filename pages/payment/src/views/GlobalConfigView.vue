@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
 import {
   type PaymentGlobalConfigDTO,
   type PaymentGlobalConfigVO,
@@ -207,15 +208,11 @@ onMounted(() => {
 
         <el-form-item v-if="samplePayNotifyUrl" label="支付回调示例地址">
           <span class="pay-no">{{ samplePayNotifyUrl }}</span>
-          <el-button link type="primary" @click="copyText(samplePayNotifyUrl, '支付回调示例地址')">
-            复制
-          </el-button>
+          <ReButton layout="square" icon="CopyDocument" tip="复制支付回调地址" @click="copyText(samplePayNotifyUrl, '支付回调地址')" />
         </el-form-item>
         <el-form-item v-if="sampleRefundNotifyUrl" label="退款回调示例地址">
           <span class="pay-no">{{ sampleRefundNotifyUrl }}</span>
-          <el-button link type="primary" @click="copyText(sampleRefundNotifyUrl, '退款回调示例地址')">
-            复制
-          </el-button>
+          <ReButton layout="square" icon="CopyDocument" tip="复制退款回调地址" @click="copyText(sampleRefundNotifyUrl, '退款回调地址')" />
         </el-form-item>
       </el-form>
 

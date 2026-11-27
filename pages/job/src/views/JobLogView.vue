@@ -138,7 +138,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "jobKey", label: "任务", minWidth: 190, slot: "job", showOverflowTooltip: true },
   { prop: "triggerType", label: "触发方式", width: 88, slot: "trigger", align: "center" },
   { prop: "executeCode", label: "结果", width: 88, slot: "code", align: "center" },
-  { prop: "costMs", label: "耗时", width: 110, slot: "cost", align: "right" },
+  { prop: "costMs", label: "耗时", width: 110, slot: "cost" },
   { prop: "message", label: "消息", minWidth: 220, slot: "msg", showOverflowTooltip: true },
   { prop: "nodeId", label: "节点", width: 120, slot: "node", showOverflowTooltip: true },
   { prop: "address", label: "运行客户端", width: 132, slot: "client", showOverflowTooltip: true },

@@ -34,7 +34,7 @@ const {
  */
 const hitIpColumns = computed<ReTableColumn[]>(() => [
   { prop: "ip", label: t("policy.hit.colIp"), minWidth: 200 },
-  { prop: "count", label: t("policy.hit.colCount"), width: 120, align: "right", sortable: true },
+  { prop: "count", label: t("policy.hit.colCount"), width: 120, sortable: true },
 ]);
 </script>
 

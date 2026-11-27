@@ -633,7 +633,7 @@ const dispatchColumns: ReTableColumn[] = [
   { prop: "triggerTime", label: "触发时刻", width: 148, slot: "time" },
   { prop: "jobKey", label: "任务", minWidth: 130, slot: "job", showOverflowTooltip: true },
   { prop: "nodeId", label: "执行器", minWidth: 120, slot: "executor", showOverflowTooltip: true },
-  { prop: "costMs", label: "耗时", width: 92, slot: "cost", align: "right" },
+  { prop: "costMs", label: "耗时", width: 92, slot: "cost" },
   { prop: "executeCode", label: "状态", width: 82, slot: "status" },
 ];
 

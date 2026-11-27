@@ -167,7 +167,7 @@ const stateOptions = [
 const columns: ReTableColumn[] = [
   { prop: "traceId", label: "Trace ID", minWidth: 200, slot: "traceId" },
   { prop: "endpointName", label: "入口端点", minWidth: 220, slot: "endpointName" },
-  { prop: "durationMs", label: "耗时", width: 100, align: "right", slot: "durationMs", sortable: true },
+  { prop: "durationMs", label: "耗时", width: 100, slot: "durationMs", sortable: true },
   { prop: "startTime", label: "开始时间", width: 190, slot: "startTime", sortable: true },
   { prop: "error", label: "状态", width: 90, align: "center", slot: "error" },
 ];

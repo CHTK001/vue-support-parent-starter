@@ -5,7 +5,7 @@
  * - 树第一层 = trace 根行（traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
  * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
  * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
- * - 左侧链路树联动中间时间轴 / 流程图，点击事件展开右侧详情；窄容器改用详情抽屉；
+ * - 左侧只保留链路根列表；事件树与时间轴 / 流程图同级放在右侧，点击事件展开详情；窄容器改用详情抽屉；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
  * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）由页面自持搜索工具条承接
  *   （列表从 ReTable 换为 ReTree 后，不再有 ReTable 内置搜索区）；「仅看含错误链路」
@@ -41,6 +41,8 @@ const inspectorExpanded = ref(false);
 const layoutMode = computed(() => workspaceWidth.value < 720 ? "stacked" : !compactInspector.value && inspectorExpanded.value ? "three" : "two");
 // 各形态保留自己的拖拽结果，收起详情或调整窗口后仍可恢复分栏比例。
 const workspaceLayouts = new Map<string, SplitNode>();
+const splitRef = ref<InstanceType<typeof ReSplitLayout> | null>(null);
+let disposed = false;
 const workspaceLayout = computed<SplitNode>(() => workspaceLayouts.get(layoutMode.value) ?? {
   type: "split",
   direction: layoutMode.value === "stacked" ? "vertical" : "horizontal",
@@ -57,13 +59,19 @@ function rememberLayout(layout: SplitNode): void {
   workspaceLayouts.set(layoutMode.value, JSON.parse(JSON.stringify(layout)) as SplitNode);
 }
 
+/** 详情开合只替换当前布局树，不重建 ReSplitLayout，保留左侧根列表与拖拽宽度。 */
+watch(layoutMode, () => {
+  void nextTick().then(() => {
+    if (!disposed) splitRef.value?.setLayout(workspaceLayout.value);
+  });
+});
+
 function showEventDetail(): void {
   if (compactInspector.value) drawerVisible.value = true;
   else inspectorExpanded.value = true;
 }
 
 let layoutObserver: ResizeObserver | null = null;
-let disposed = false;
 
 function measureWorkspace(): void {
   workspaceWidth.value = viewRoot.value?.clientWidth ?? 0;
@@ -105,10 +113,11 @@ const detailLoading = ref(false);
 /* ==================== 详情区视图：瀑布时间轴（默认）/ 流程图 ==================== */
 
 /** 详情区视图形态：timeline = 瀑布时间轴（默认）；flow = 流程图（事件时序） */
-const viewMode = ref<"timeline" | "flow">("timeline");
+const viewMode = ref<"tree" | "timeline" | "flow">("timeline");
 
 /** el-segmented 视图切换选项 */
 const VIEW_MODES = [
+  { label: "事件树", value: "tree" },
   { label: "时间轴", value: "timeline" },
   { label: "流程图", value: "flow" },
 ];
@@ -461,12 +470,15 @@ const filteredTraces = computed<LoggerTraceSummary[]>(() =>
 /** ReTree 数据：trace 根 → （已加载的）事件子节点 →（每个事件节点的）详情子节点 */
 const treeData = computed<TraceNode[]>(() =>
   filteredTraces.value.map((summary, index) => {
-    const node = toTraceNode(summary, index);
-    const events = eventsByTrace.value[node.traceId];
-    node.children = events ? events.map((event, i) => toEventNode(node.traceId, event, i)) : [toPlaceholderNode(node)];
-    return node;
+    return toTraceNode(summary, index);
   }),
 );
+
+/** 右侧事件树：与时间轴 / 流程图同级，事件详情仍由统一 inspector 展示。 */
+const eventTreeData = computed<TraceNode[]>(() => {
+  const traceId = summary.value?.traceId ?? "";
+  return visibleEvents.value.map((event, index) => toEventNode(traceId, event, index));
+});
 
 const treeRef = ref<InstanceType<typeof ReTree> | null>(null);
 
@@ -731,7 +743,8 @@ onMounted(async () => {
   // 宿主壳按 fullPath 重挂载页面组件时 route.query 仍是旧值（replaceState 不触发 router
   // 解析）；壳层还可能把 hash 值加密成 enc1~（键名明文，解密在壳层）——密文不能当
   // traceId 查询。因此优先取壳层已解密的 route.query，否则回退解析真实 URL 的 hash 参数。
-  if (route.query.view === "flow" || hashQueryParam("view") === "flow") viewMode.value = "flow";
+  const routeView = route.query.view === "tree" || route.query.view === "flow" ? route.query.view : hashQueryParam("view");
+  if (routeView === "tree" || routeView === "flow") viewMode.value = routeView;
   // 检索页「查看链路」等入口：?traceId=xxx 直达（预填进搜索区草稿）
   const routeTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
   const queryTraceId = [routeTraceId, hashQueryParam("traceId")].find((v) => v && !v.startsWith("enc1~")) ?? "";
@@ -790,9 +803,9 @@ onMounted(async () => {
       </div>
     </div>
 
-    <ReSplitLayout :key="layoutMode" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
+    <ReSplitLayout ref="splitRef" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
     <template #panel="{ activeTab }">
-    <!-- 左侧保留三级下钻：链路摘要 → 事件 → 完整字段 -->
+    <!-- 左侧只保留链路根，事件树移到右侧与时间轴 / 流程图同级 -->
     <section v-if="activeTab.id === 'tree'" class="trace-tree-card" aria-label="链路列表">
       <div class="trace-tree-head">
         <span class="trace-tree-title">链路列表</span>
@@ -807,15 +820,12 @@ onMounted(async () => {
           :indent="20"
           :expand-on-click-node="true"
           highlight-current
-          :default-expanded-keys="expandedKeys"
-          :current-node-key="currentNodeKey"
+           :current-node-key="currentNodeKey"
           :empty-text="loading ? '链路加载中…' : '暂无链路'"
           @node-click="onTreeNodeClick"
-          @node-expand="onTreeNodeExpand"
-          @node-collapse="onTreeNodeCollapse"
         >
           <template #label="{ node }">
-            <!-- trace 根行：traceId + 事件/错误/耗时 + 起止时间 + 应用/实例标签 -->
+             <!-- trace 根行：单行展示 traceId、事件口径与应用 / 实例标签 -->
             <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
               <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
               <el-icon v-if="traceLoading[tn(node).key]" class="caret-spin"><Loading /></el-icon>
@@ -833,7 +843,7 @@ onMounted(async () => {
                 <span v-for="inst in (tn(node).instances ?? []).slice(0, 2)" :key="`i-${inst}`" class="node-chip node-chip--muted">{{ inst }}</span>
               </span>
             </span>
-            <!-- 事件子行：级别 + 时间 + 应用/实例 + Logger · 消息；点击展开下方详情子节点 -->
+             <!-- 事件节点（右侧事件树使用） -->
             <span v-else-if="tn(node).kind === 'event'" class="event-row-line">
               <LevelTag :level="tn(node).level" />
               <span class="event-ts">{{ formatTs(tn(node).ts, true) }}</span>
@@ -854,7 +864,7 @@ onMounted(async () => {
           </template>
         </ReTree>
       </div>
-      <p class="trace-panel-foot">展开链路查看事件，再展开事件查看完整字段</p>
+       <p class="trace-panel-foot">选择链路后，在右侧事件树、时间轴或流程图中查看事件</p>
     </section>
 
     <!-- 中间分析区：摘要 / 时间轴 / 事件时序图 -->
@@ -885,7 +895,7 @@ onMounted(async () => {
           :options="VIEW_MODES"
           size="small"
           aria-label="链路事件视图"
-          @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'flow' ? 'flow' : 'timeline')"
+           @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'tree' ? 'tree' : v === 'flow' ? 'flow' : 'timeline')"
         />
         <span class="follow-switch" title="开启后通过 SSE 订阅该链路（服务端按 traceId 过滤），新事件实时追加">
           <el-switch :model-value="following" :disabled="detailLoading" size="small" aria-label="实时跟随当前链路" @update:model-value="onFollowChange" />
@@ -894,7 +904,19 @@ onMounted(async () => {
             {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
           </span>
         </span>
-        <el-button size="small" :disabled="!drawerEvent || detailLoading" :aria-expanded="compactInspector ? drawerVisible : inspectorExpanded" @click="showEventDetail">事件详情</el-button>
+         <el-button
+           size="small"
+           text
+           circle
+           class="trace-icon-action"
+           :disabled="!drawerEvent || detailLoading"
+           :aria-expanded="compactInspector ? drawerVisible : inspectorExpanded"
+           aria-label="打开事件详情"
+           title="打开事件详情"
+           @click="showEventDetail"
+         >
+           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
+         </el-button>
         <span class="event-filters">
           <el-select v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
             <el-option label="全部级别" value="all" />
@@ -906,8 +928,42 @@ onMounted(async () => {
       </div>
 
       <div class="trace-analysis-body">
+      <!-- 事件树视图：事件节点与详情节点位于右侧分析区，不再挤占左侧链路根列表 -->
+      <template v-if="viewMode === 'tree'">
+        <div v-loading="detailLoading" class="trace-event-tree">
+          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <el-empty v-else-if="eventTreeData.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <ReTree
+            v-else
+            node-key="id"
+            :data="eventTreeData"
+            :props="{ children: 'children', label: 'label' }"
+            :indent="18"
+            :expand-on-click-node="true"
+            :default-expanded-keys="expandedKeys"
+            @node-click="onTreeNodeClick"
+            @node-expand="onTreeNodeExpand"
+            @node-collapse="onTreeNodeCollapse"
+          >
+            <template #label="{ node }">
+              <span v-if="tn(node).kind === 'event'" class="event-row-line">
+                <LevelTag :level="tn(node).level" />
+                <span class="event-ts">{{ formatTs(tn(node).ts, true) }}</span>
+                <span class="event-app" :title="`${tn(node).app || '-'} / ${tn(node).instance || '-'}`">
+                  {{ tn(node).app || "-" }}<template v-if="tn(node).instance"> / {{ tn(node).instance }}</template>
+                </span>
+                <span class="event-msg" :title="tn(node).message">{{ tn(node).logger || "-" }} · {{ tn(node).message || "-" }}</span>
+              </span>
+              <span v-else class="event-detail">
+                <TraceEventDetail :event="tn(node).event" :trace-id="tn(node).traceId" />
+              </span>
+            </template>
+          </ReTree>
+        </div>
+      </template>
+
       <!-- 流程图视图：事件按时间顺序连边（时序近似，非服务调用拓扑），点节点看详情 -->
-      <template v-if="viewMode === 'flow'">
+      <template v-else-if="viewMode === 'flow'">
         <p class="flow-hint">
           流程图为该链路事件的<b>时间时序视图</b>（日志事件无 span 父子关系，按发生顺序连边，非服务调用拓扑）；
           节点颜色对应日志级别，点击节点查看该事件完整详情。
@@ -969,7 +1025,7 @@ onMounted(async () => {
         </div>
       </template>
       </div>
-      <p class="trace-panel-foot">{{ viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
+       <p class="trace-panel-foot">{{ viewMode === "tree" ? "展开事件查看字段，点击事件可打开详情" : viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
     </section>
     <section v-else-if="activeTab.id === 'analysis'" class="trace-detail trace-detail-empty" aria-label="链路分析">
       <el-empty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
@@ -980,7 +1036,17 @@ onMounted(async () => {
       <div class="trace-inspector-head">
         <h2 class="trace-detail-title">事件详情</h2>
         <span v-if="drawerEvent" class="event-count-hint">第 {{ drawerIndex + 1 }} / {{ traceEvents.length }} 条</span>
-        <el-button size="small" text aria-label="收起事件详情" @click="inspectorExpanded = false">收起</el-button>
+         <el-button
+           size="small"
+           text
+           circle
+           class="trace-icon-action"
+           aria-label="收起事件详情"
+           title="收起事件详情"
+           @click="inspectorExpanded = false"
+         >
+           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7M8 12h12" /></svg>
+         </el-button>
       </div>
       <div v-loading="detailLoading" class="trace-inspector-body">
         <TraceEventDetail

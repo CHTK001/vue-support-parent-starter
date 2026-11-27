@@ -841,8 +841,7 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
 /* 本文件原先整套用 pages/server/src/styles/tokens.css 的私有令牌（--text-* / --bg-*
    / --border-subtle / --brand-* / --shadow-card / --transition-base），而那份 tokens.css
    只有 :root、没有暗色变体，暗色模式下这些值全部停留在亮色。已统一改走 EP 语义令牌。 */
-.server-form,
-.server-workbench {
+.server-form {
   display: flex;
   flex-direction: column;
   gap: 14px;

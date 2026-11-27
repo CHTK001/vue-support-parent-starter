@@ -52,9 +52,9 @@ const rows = ref<DbSlowQueryRow[]>([]);
 const columns: ReTableColumn[] = [
   { prop: "digest", label: "语句（摘要）", minWidth: 320, slot: "col-digest" },
   { prop: "host", label: "客户端 IP", width: 140, slot: "col-host", align: "center" },
-  { prop: "avgMs", label: "平均耗时(ms)", width: 120, align: "right" },
-  { prop: "maxMs", label: "最大耗时(ms)", width: 120, align: "right" },
-  { prop: "calls", label: "次数", width: 90, align: "right" },
+  { prop: "avgMs", label: "平均耗时(ms)", width: 120 },
+  { prop: "maxMs", label: "最大耗时(ms)", width: 120 },
+  { prop: "calls", label: "次数", width: 90 },
   { prop: "lastAt", label: "最近执行", width: 190, slot: "col-last", align: "center" },
 ];
 

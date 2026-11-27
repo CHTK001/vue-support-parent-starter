@@ -252,7 +252,7 @@ export interface HttpCryptoOptions {
   retryCount?: number;
   /** 重试间隔基数（毫秒），指数退避：base * 2^attempt（attempt 从 0 开始） */
   retryDelay?: number;
-  /** 后端 codec 协议请求体加密配置（access-control-origin-key + AES/hex，对齐后端 plugin.api.decode） */
+  /** 后端 codec 协议请求体加密配置（access-control-origin-key + AES/keylog，对齐后端 plugin.api.decode） */
   requestCodec?: HttpRequestCodecConfig;
 }
 

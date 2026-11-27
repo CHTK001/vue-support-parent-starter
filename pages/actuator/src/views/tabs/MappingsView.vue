@@ -322,8 +322,8 @@ const tableRows = computed(() => pagedRows.value as unknown as Record<string, un
 const columns: ReTableColumn[] = [
   { prop: "predicate", label: "映射条件", minWidth: 320, fixed: "left", showOverflowTooltip: true, slot: "predicate" },
   { prop: "handler", label: "处理器", minWidth: 220, showOverflowTooltip: true },
-  { prop: "count", label: "请求次数", width: 110, align: "right", sortable: "custom", slot: "count" },
-  { prop: "avgMs", label: "平均延迟", width: 110, align: "right", sortable: "custom", slot: "avgMs" },
+  { prop: "count", label: "请求次数", width: 110, sortable: "custom", slot: "count" },
+  { prop: "avgMs", label: "平均延迟", width: 110, sortable: "custom", slot: "avgMs" },
   { prop: "ips", label: "访问 IP", minWidth: 150, showOverflowTooltip: true, sortable: "custom", slot: "ips" },
   { prop: "ctx", label: "上下文", width: 110, align: "center", sortable: "custom" },
 ];
@@ -340,7 +340,7 @@ const exchangeColumns: ReTableColumn[] = [
   { prop: "method", label: "方法", width: 84, align: "center", slot: "method" },
   { prop: "uri", label: "请求路径", minWidth: 300, showOverflowTooltip: true, slot: "uri" },
   { prop: "status", label: "状态码", width: 90, align: "center", slot: "status" },
-  { prop: "timeMs", label: "耗时", width: 100, align: "right", slot: "timeMs" },
+  { prop: "timeMs", label: "耗时", width: 100, slot: "timeMs" },
 ];
 
 /** 打开抽屉；样本为空时才首取，之后点「刷新样本」手动更新（样本不是常驻数据） */

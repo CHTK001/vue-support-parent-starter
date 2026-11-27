@@ -5,19 +5,6 @@
  */
 export function aesEncrypt(data: Uint8Array, key: Uint8Array, iv?: Uint8Array | null): Uint8Array;
 /**
- * codec AES-256-CBC 加密（与后端 AesCbcCodec / 前端 encodeRequestBody 协议一致）
- *
- * key = SHA-256(keyStr) 32 字节，iv = 摘要前 16 字节，PKCS7 填充，输出 hex 密文。
- */
-export function codecAesEncryptHex(plaintext: string, key_str: string): string;
-/**
- * codec AES-256-CBC 解密（与 codecAesEncryptHex 互逆）
- *
- * 解不开（密钥错误 / 数据被篡改 / 非法 hex）时返回空串，
- * 与前端 decryptAesHex 的「失败返回空串」契约一致，不跨 wasm 抛异常。
- */
-export function codecAesDecryptHex(cipher_hex: string, key_str: string): string;
-/**
  * 生成 X25519 密钥对（publicKey=X.509 SPKI hex，privateKey=PKCS#8 hex）
  */
 export function x25519KeyPair(): any;
@@ -67,10 +54,6 @@ export function aesEcbEncrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
  */
 export function aesEcbDecrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
 /**
- * SM4 解密（ECB 模式）
- */
-export function sm4Decrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
-/**
  * 生成 anti-replay nonce（128 字符，混合时间戳+随机熵）
  */
 export function generateNonce(): string;
@@ -105,6 +88,19 @@ export function hexEncode(text: string): string;
  */
 export function hexDecode(hex: string): string;
 /**
+ * codec AES-256-CBC 加密（与后端 AesCbcCodec / 前端 encodeRequestBody 协议一致）
+ *
+ * key = SHA-256(keyStr) 32 字节，iv = 摘要前 16 字节，PKCS7 填充，输出 hex 密文。
+ */
+export function codecAesEncryptHex(plaintext: string, key_str: string): string;
+/**
+ * codec AES-256-CBC 解密（与 codecAesEncryptHex 互逆）
+ *
+ * 解不开（密钥错误 / 数据被篡改 / 非法 hex）时返回空串，
+ * 与前端 decryptAesHex 的「失败返回空串」契约一致，不跨 wasm 抛异常。
+ */
+export function codecAesDecryptHex(cipher_hex: string, key_str: string): string;
+/**
  * AES 变种加密（自定义流程，仅用于内部 storage 防破解，非标准 AES 协议）
  *
  * 输出格式：[magic 4B][iv 16B][cipher]
@@ -136,10 +132,6 @@ export function sm3(data: Uint8Array): string;
  * MD5 摘要（返回 hex 字符串，与后端 NonceUtils 签名算法一致）
  */
 export function md5(data: Uint8Array): string;
-/**
- * SM4 加密（ECB 模式）
- */
-export function sm4Encrypt(data: Uint8Array, key: Uint8Array): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -170,8 +162,6 @@ export interface InitOutput {
   readonly sm2Encrypt: (a: number, b: number, c: number, d: number) => [number, number];
   readonly sm2GenerateKeyPair: () => any;
   readonly sm3: (a: number, b: number) => [number, number];
-  readonly sm4Decrypt: (a: number, b: number, c: number, d: number) => [number, number];
-  readonly sm4Encrypt: (a: number, b: number, c: number, d: number) => [number, number];
   readonly x25519KeyPair: () => any;
   readonly x25519SharedSecret: (a: number, b: number, c: number, d: number) => [number, number];
   readonly __wbindgen_exn_store: (a: number) => void;

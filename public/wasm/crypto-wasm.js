@@ -199,57 +199,6 @@ export function aesEncrypt(data, key, iv) {
 }
 
 /**
- * codec AES-256-CBC 加密（与后端 AesCbcCodec / 前端 encodeRequestBody 协议一致）
- *
- * key = SHA-256(keyStr) 32 字节，iv = 摘要前 16 字节，PKCS7 填充，输出 hex 密文。
- * @param {string} plaintext
- * @param {string} key_str
- * @returns {string}
- */
-export function codecAesEncryptHex(plaintext, key_str) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(plaintext, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(key_str, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.codecAesEncryptHex(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * codec AES-256-CBC 解密（与 codecAesEncryptHex 互逆）
- *
- * 解不开（密钥错误 / 数据被篡改 / 非法 hex）时返回空串，
- * 与前端 decryptAesHex 的「失败返回空串」契约一致，不跨 wasm 抛异常。
- * @param {string} cipher_hex
- * @param {string} key_str
- * @returns {string}
- */
-export function codecAesDecryptHex(cipher_hex, key_str) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(cipher_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(key_str, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.codecAesDecryptHex(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
  * 生成 X25519 密钥对（publicKey=X.509 SPKI hex，privateKey=PKCS#8 hex）
  * @returns {any}
  */
@@ -441,23 +390,6 @@ export function aesEcbDecrypt(data, key) {
 }
 
 /**
- * SM4 解密（ECB 模式）
- * @param {Uint8Array} data
- * @param {Uint8Array} key
- * @returns {Uint8Array}
- */
-export function sm4Decrypt(data, key) {
-    const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(key, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.sm4Decrypt(ptr0, len0, ptr1, len1);
-    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v3;
-}
-
-/**
  * 生成 anti-replay nonce（128 字符，混合时间戳+随机熵）
  * @returns {string}
  */
@@ -601,6 +533,57 @@ export function hexDecode(hex) {
 }
 
 /**
+ * codec AES-256-CBC 加密（与后端 AesCbcCodec / 前端 encodeRequestBody 协议一致）
+ *
+ * key = SHA-256(keyStr) 32 字节，iv = 摘要前 16 字节，PKCS7 填充，输出 hex 密文。
+ * @param {string} plaintext
+ * @param {string} key_str
+ * @returns {string}
+ */
+export function codecAesEncryptHex(plaintext, key_str) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(plaintext, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(key_str, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.codecAesEncryptHex(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * codec AES-256-CBC 解密（与 codecAesEncryptHex 互逆）
+ *
+ * 解不开（密钥错误 / 数据被篡改 / 非法 hex）时返回空串，
+ * 与前端 decryptAesHex 的「失败返回空串」契约一致，不跨 wasm 抛异常。
+ * @param {string} cipher_hex
+ * @param {string} key_str
+ * @returns {string}
+ */
+export function codecAesDecryptHex(cipher_hex, key_str) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(cipher_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(key_str, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.codecAesDecryptHex(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * AES 变种加密（自定义流程，仅用于内部 storage 防破解，非标准 AES 协议）
  *
  * 输出格式：[magic 4B][iv 16B][cipher]
@@ -719,23 +702,6 @@ export function md5(data) {
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
-}
-
-/**
- * SM4 加密（ECB 模式）
- * @param {Uint8Array} data
- * @param {Uint8Array} key
- * @returns {Uint8Array}
- */
-export function sm4Encrypt(data, key) {
-    const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(key, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.sm4Encrypt(ptr0, len0, ptr1, len1);
-    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v3;
 }
 
 async function __wbg_load(module, imports) {

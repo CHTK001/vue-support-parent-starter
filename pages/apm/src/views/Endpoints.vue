@@ -165,11 +165,11 @@ const worst = computed<ApmEndpoint | null>(() => {
 const columns: ReTableColumn[] = [
   { prop: "serviceName", label: "服务", width: 180, slot: "serviceName" },
   { prop: "name", label: "端点", minWidth: 320, slot: "name" },
-  { prop: "calls", label: "调用量", width: 110, align: "right", slot: "calls", sortable: true },
-  { prop: "avgMs", label: "平均耗时", width: 110, align: "right", slot: "avgMs", sortable: true },
-  { prop: "p95Ms", label: "P95", width: 100, align: "right", slot: "p95Ms", sortable: true },
-  { prop: "p99Ms", label: "P99", width: 100, align: "right", slot: "p99Ms", sortable: true },
-  { prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate", sortable: true },
+  { prop: "calls", label: "调用量", width: 110, slot: "calls", sortable: true },
+  { prop: "avgMs", label: "平均耗时", width: 110, slot: "avgMs", sortable: true },
+  { prop: "p95Ms", label: "P95", width: 100, slot: "p95Ms", sortable: true },
+  { prop: "p99Ms", label: "P99", width: 100, slot: "p99Ms", sortable: true },
+  { prop: "errorRate", label: "错误率", width: 100, slot: "errorRate", sortable: true },
 ];
 
 /**

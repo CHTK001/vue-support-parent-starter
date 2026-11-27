@@ -438,18 +438,18 @@ function openTrace(r: SlowCall) {
 /* ---------------- 表格列 ---------------- */
 const serviceColumns: ReTableColumn[] = [
   { prop: "service", label: "服务", minWidth: 130, slot: "service" },
-  { prop: "callCount", label: "调用", width: 68, align: "right", sortable: true },
-  { prop: "errorRate", label: "错误率", width: 76, align: "right", slot: "errorRate" },
+  { prop: "callCount", label: "调用", width: 68, sortable: true },
+  { prop: "errorRate", label: "错误率", width: 76, slot: "errorRate" },
 ];
 
 const slowCallColumns: ReTableColumn[] = [
   { prop: "operation", label: "操作", minWidth: 110, slot: "operation" },
-  { prop: "durationMs", label: "耗时", width: 70, align: "right", slot: "durationMs" },
+  { prop: "durationMs", label: "耗时", width: 70, slot: "durationMs" },
 ];
 
 const errorRankingColumns: ReTableColumn[] = [
   { prop: "errorType", label: "错误类型", width: 100, slot: "errorType" },
-  { prop: "callCount", label: "次数", width: 60, align: "right", sortable: true },
+  { prop: "callCount", label: "次数", width: 60, sortable: true },
   { prop: "errorMessage", label: "消息", minWidth: 120, slot: "errorMessage" },
 ];
 

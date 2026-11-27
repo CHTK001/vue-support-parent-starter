@@ -207,12 +207,12 @@ async function load() {
 const tableColumns: ReTableColumn[] = [
   { prop: "service", label: "服务名", minWidth: 220, slot: "service" },
   { prop: "endpointCount", label: "端点数", width: 100, align: "center", slot: "endpointCount", sortable: true },
-  { prop: "callCount", label: "调用次数", width: 110, align: "right", slot: "callCount", sortable: true },
-  { prop: "avgMs", label: "平均 ms", width: 100, align: "right", slot: "avgMs", sortable: true },
-  { prop: "p95Ms", label: "P95 ms", width: 100, align: "right", slot: "p95Ms", sortable: true },
-  { prop: "p99Ms", label: "P99 ms", width: 100, align: "right", slot: "p99Ms", sortable: true },
+  { prop: "callCount", label: "调用次数", width: 110, slot: "callCount", sortable: true },
+  { prop: "avgMs", label: "平均 ms", width: 100, slot: "avgMs", sortable: true },
+  { prop: "p95Ms", label: "P95 ms", width: 100, slot: "p95Ms", sortable: true },
+  { prop: "p99Ms", label: "P99 ms", width: 100, slot: "p99Ms", sortable: true },
   { prop: "errorCount", label: "错误数", width: 90, align: "center", slot: "errorCount", sortable: true },
-  { prop: "errorRate", label: "错误率", width: 150, align: "right", slot: "errorRate", sortable: true },
+  { prop: "errorRate", label: "错误率", width: 150, slot: "errorRate", sortable: true },
 ];
 
 /** 毫秒格式化：>=1000 显示秒，否则整数毫秒 */

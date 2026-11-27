@@ -896,7 +896,7 @@ import {
 } from "@repo/ui/re-loader";
 import { useI18n } from "vue-i18n";
 import { getConfig, setConfig, defaultAppConfig } from "@repo/config";
-import { useSearchMode } from "@repo/theme/koi/layouts/components/Header/searchPreferences";
+import { useSearchMode } from "../Header/searchPreferences";
 import { getToolbarPrefsSnapshot, isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref } from "../Header/toolbarPrefs";
 import type { MessageConfig, AppConfig } from "@repo/config";
 
@@ -913,8 +913,8 @@ import ReSettingSystemDebug from "./components/ReSettingSystemDebug.vue";
 import ReSettingEmptyState from "./components/ReSettingEmptyState.vue";
 import ReSettingHeatmap from "./components/ReSettingHeatmap.vue";
 import ReSettingPerformance from "./components/ReSettingPerformance.vue";
-import { isHeaderFlagKey } from "@repo/theme/koi/layouts/components/Header/components/headerKeys";
-import { TAB_MIN_WIDTH_RANGE, useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings";
+import { isHeaderFlagKey } from "../Header/components/headerKeys";
+import { TAB_MIN_WIDTH_RANGE, useTabsBarSettings } from "../Tabs/tabsSettings";
 import { sectionsForTab, resolveSectionComponent } from "./registry";
  import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight } from "@element-plus/icons-vue";
 const { t } = useI18n();
@@ -1599,7 +1599,7 @@ function applyKoiPreference(value: unknown): void {
     : undefined;
 
   setConfig({
-    ...(Object.keys(other).length ? { other: other as AppConfig["other"] } : {}),
+    ...(Object.keys(other).length ? { other: other as unknown as AppConfig["other"] } : {}),
     ...(Object.keys(message).length ? { message: message as AppConfig["message"] } : {}),
     ...(menu ? { menu } : {}),
   });
@@ -1760,7 +1760,10 @@ const homeConfig = computed(() => appConfig.other.home);
  *   collapseBar    — 折叠后是否保留迷你图标菜单条（"yes"=保留，"no"=隐藏）
  */
 const collapseConfig = computed(() => {
-  appConfig.menu ??= {};
+  appConfig.menu ??= {
+    ...defaultAppConfig.menu,
+    collapse: { ...defaultAppConfig.menu.collapse },
+  };
   appConfig.menu.collapse ??= { showButton: false, showBar: "yes" };
   return appConfig.menu.collapse;
 });

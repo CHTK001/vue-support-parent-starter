@@ -7,7 +7,10 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   COUPON_STATUSES,
@@ -50,28 +53,41 @@ const templateTotal = ref(0);
 const templatePageNo = ref(1);
 const templatePageSize = ref(10);
 const templateLoading = ref(false);
+const templateTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadTemplates(page = templatePageNo.value): Promise<void> {
+async function loadTemplatePage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<CouponTemplateVO>> {
   templateLoading.value = true;
   try {
     const result = await fetchCouponTemplatePage({
       pageNum: page,
-      pageSize: templatePageSize.value,
+      pageSize,
       merchantId: templateFilters.merchantId ? Number(templateFilters.merchantId) : undefined,
       name: templateFilters.name.trim() || undefined,
       status: templateFilters.status || undefined,
     });
-    templateRows.value = result.data ?? [];
     templateAccessMessage.value = "";
-    templateTotal.value = result.total ?? 0;
-    templatePageNo.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     const denied = permissionMessage(error);
     if (denied) templateAccessMessage.value = denied;
     else ElMessage.error(error instanceof Error ? error.message : "加载优惠券模板失败");
+    return { data: [], total: 0 };
   } finally {
     templateLoading.value = false;
   }
+}
+
+function onTemplatesLoaded(result: RePageResult<CouponTemplateVO>): void {
+  templateRows.value = result.data ?? result.records ?? [];
+  templateTotal.value = result.total ?? 0;
+}
+
+async function loadTemplates(page = templatePageNo.value): Promise<void> {
+  await templateTable.value?.goto(page, templatePageSize.value);
+}
+
+function retryTemplates(): void {
+  templateAccessMessage.value = "";
 }
 
 function resetTemplateFilters(): void {
@@ -268,29 +284,42 @@ const couponTotal = ref(0);
 const couponPageNo = ref(1);
 const couponPageSize = ref(10);
 const couponLoading = ref(false);
+const couponTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadCoupons(page = couponPageNo.value): Promise<void> {
+async function loadCouponPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<CouponVO>> {
   couponLoading.value = true;
   try {
     const result = await fetchCouponPage({
       pageNum: page,
-      pageSize: couponPageSize.value,
+      pageSize,
       merchantId: couponFilters.merchantId ? Number(couponFilters.merchantId) : undefined,
       userId: couponFilters.userId ? Number(couponFilters.userId) : undefined,
       status: couponFilters.status || undefined,
       couponNo: couponFilters.couponNo.trim() || undefined,
     });
-    couponRows.value = result.data ?? [];
     couponAccessMessage.value = "";
-    couponTotal.value = result.total ?? 0;
-    couponPageNo.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     const denied = permissionMessage(error);
     if (denied) couponAccessMessage.value = denied;
     else ElMessage.error(error instanceof Error ? error.message : "加载用户优惠券失败");
+    return { data: [], total: 0 };
   } finally {
     couponLoading.value = false;
   }
+}
+
+function onCouponsLoaded(result: RePageResult<CouponVO>): void {
+  couponRows.value = result.data ?? result.records ?? [];
+  couponTotal.value = result.total ?? 0;
+}
+
+async function loadCoupons(page = couponPageNo.value): Promise<void> {
+  await couponTable.value?.goto(page, couponPageSize.value);
+}
+
+function retryCoupons(): void {
+  couponAccessMessage.value = "";
 }
 
 function resetCouponFilters(): void {
@@ -301,25 +330,16 @@ function resetCouponFilters(): void {
   void loadCoupons(1);
 }
 
-function onTabChange(name: string | number): void {
-  if (name === "coupons" && couponRows.value.length === 0 && couponTotal.value === 0) {
-    void loadCoupons(1);
-  }
-}
-
-onMounted(() => {
-  void loadTemplates(1);
-});
 </script>
 
 <template>
   <div class="pay-page">
     <div class="pay-card">
-      <el-tabs v-model="activeTab" @tab-change="onTabChange">
+      <el-tabs v-model="activeTab">
         <!-- 优惠券模板 -->
         <el-tab-pane label="优惠券模板" name="templates">
           <el-alert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
-            <template #default><el-button link type="primary" @click="loadTemplates(1)">重新检查</el-button></template>
+            <template #default><ReButton type="primary" @click="retryTemplates">重新检查</ReButton></template>
           </el-alert>
           <template v-else>
           <PaymentSummary scope="模板总数为当前查询结果 · 启用数量仅统计本页" :loading="templateLoading" :items="[
@@ -371,7 +391,20 @@ onMounted(() => {
             <span class="pay-toolbar-title">优惠券模板</span>
             <span class="pay-toolbar-tip">共 {{ templateTotal }} 条</span>
           </div>
-          <el-table v-loading="templateLoading" :data="templateRows" class="pay-table" border stripe>
+          <ReTable
+            ref="templateTable"
+            :loader="loadTemplatePage"
+            :loading="templateLoading"
+            v-model:page="templatePageNo"
+            v-model:page-size="templatePageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onTemplatesLoaded"
+          >
             <el-table-column prop="name" label="模板名称" min-width="160" show-overflow-tooltip />
             <el-table-column label="类型" width="100">
               <template #default="{ row }">
@@ -422,41 +455,29 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="190" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openEditTemplate(row)">编辑</el-button>
-                <el-button
-                  link
+                <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEditTemplate(row)" />
+                <ReButton
+                  layout="square"
                   type="primary"
+                  icon="Present"
+                  tip="发券"
                   :disabled="row.status !== 'ENABLED' || row.merchantId == null"
                   @click="openIssue(row)"
-                >
-                  发券
-                </el-button>
-                <el-button link type="danger" @click="onDeleteTemplate(row)">删除</el-button>
+                />
+                <ReButton layout="square" type="danger" icon="Delete" tip="删除" @click="onDeleteTemplate(row)" />
               </template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无优惠券模板</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="templatePageNo"
-              v-model:page-size="templatePageSize"
-              :total="templateTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next, jumper"
-              background
-              @current-change="(p: number) => loadTemplates(p)"
-              @size-change="(s: number) => { templatePageSize = s; loadTemplates(1); }"
-            />
-          </div>
+          </ReTable>
           </template>
         </el-tab-pane>
 
         <!-- 用户优惠券 -->
-        <el-tab-pane label="用户优惠券" name="coupons">
+        <el-tab-pane label="用户优惠券" name="coupons" lazy>
           <el-alert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
-            <template #default><el-button link type="primary" @click="loadCoupons(1)">重新检查</el-button></template>
+            <template #default><ReButton type="primary" @click="retryCoupons">重新检查</ReButton></template>
           </el-alert>
           <template v-else>
           <PaymentSummary scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading" :items="[
@@ -517,7 +538,20 @@ onMounted(() => {
             <span class="pay-toolbar-title">用户优惠券</span>
             <span class="pay-toolbar-tip">共 {{ couponTotal }} 条</span>
           </div>
-          <el-table v-loading="couponLoading" :data="couponRows" class="pay-table" border stripe>
+          <ReTable
+            ref="couponTable"
+            :loader="loadCouponPage"
+            :loading="couponLoading"
+            v-model:page="couponPageNo"
+            v-model:page-size="couponPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onCouponsLoaded"
+          >
             <el-table-column label="券号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="pay-no">{{ row.couponNo }}</span>
@@ -564,26 +598,14 @@ onMounted(() => {
             <template #empty>
               <div class="pay-empty">暂无用户优惠券</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="couponPageNo"
-              v-model:page-size="couponPageSize"
-              :total="couponTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next, jumper"
-              background
-              @current-change="(p: number) => loadCoupons(p)"
-              @size-change="(s: number) => { couponPageSize = s; loadCoupons(1); }"
-            />
-          </div>
+          </ReTable>
           </template>
         </el-tab-pane>
       </el-tabs>
     </div>
 
     <!-- 模板新建/编辑 -->
-    <el-dialog
+    <ReDialog
       v-model="templateDialogVisible"
       :title="editingTemplateId == null ? '新建优惠券模板' : '编辑优惠券模板'"
       width="640px"
@@ -659,10 +681,10 @@ onMounted(() => {
         <el-button @click="templateDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="templateSubmitting" @click="submitTemplate">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 发券 -->
-    <el-dialog v-model="issueVisible" title="发放优惠券" width="560px" destroy-on-close>
+    <ReDialog v-model="issueVisible" title="发放优惠券" width="560px" destroy-on-close>
       <el-descriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="模板">{{ issueTemplate.name }}</el-descriptions-item>
         <el-descriptions-item label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</el-descriptions-item>
@@ -694,6 +716,6 @@ onMounted(() => {
         <el-button @click="issueVisible = false">取消</el-button>
         <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">确认发放</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
   </div>
 </template>

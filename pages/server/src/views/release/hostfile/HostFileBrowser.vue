@@ -73,10 +73,10 @@ const maxSize = computed(() => {
 const columns = computed<ReTableColumn[]>(() => [
   { prop: "name", label: "名称", minWidth: 280, sortable: "custom", slot: "name" },
   { prop: "kind", label: "类型", width: 86, slot: "kind" },
-  { prop: "size", label: "大小", width: 108, sortable: "custom", align: "right", formatter: (_r, _c, v) => formatSize(v as number) },
-  { prop: "lastModified", label: "修改时间", width: 152, sortable: "custom", align: "right", formatter: (_r, _c, v) => relativeTime(v as number) },
-  { prop: "md5", label: "MD5", width: 150, slot: "md5" },
-  { prop: "actions", label: "操作", width: 132, align: "right", slot: "actions", fixed: "right" as const },
+  { prop: "size", label: "大小", width: 108, sortable: "custom", formatter: (_r, _c, v) => formatSize(v as number) },
+  { prop: "lastModified", label: "修改时间",  sortable: "custom", formatter: (_r, _c, v) => relativeTime(v as number) },
+  { prop: "md5", label: "MD5",  slot: "md5" },
+  { prop: "actions", label: "操作", slot: "actions", fixed: "right" as const },
 ]);
 
 /** 类型中文名（行内用） */

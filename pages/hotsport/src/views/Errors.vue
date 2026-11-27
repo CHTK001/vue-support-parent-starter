@@ -268,9 +268,9 @@ function truncateTraceId(id: string): string {
 const tableColumns: ReTableColumn[] = [
   { prop: "errorType", label: "错误类型", width: 140, slot: "errorType" },
   { prop: "errorMessage", label: "错误消息", minWidth: 280, slot: "errorMessage" },
-  { prop: "share", label: "占比", width: 130, align: "right", slot: "share" },
-  { prop: "callCount", label: "次数", width: 90, align: "right", slot: "callCount", sortable: true },
-  { prop: "avgDurationMs", label: "平均耗时", width: 110, align: "right", slot: "avgDurationMs" },
+  { prop: "share", label: "占比", width: 130, slot: "share" },
+  { prop: "callCount", label: "次数", width: 90, slot: "callCount", sortable: true },
+  { prop: "avgDurationMs", label: "平均耗时", width: 110, slot: "avgDurationMs" },
   { prop: "lastOccurrence", label: "最后出现", width: 180, slot: "lastOccurrence" },
 ];
 
@@ -278,7 +278,7 @@ const slowColumns: ReTableColumn[] = [
   { prop: "traceId", label: "Trace ID", width: 160, slot: "traceId" },
   { prop: "route", label: "Source → Target", minWidth: 200, slot: "route" },
   { prop: "operation", label: "Operation", minWidth: 160, slot: "operation" },
-  { prop: "durationMs", label: "耗时", width: 100, align: "right", slot: "durationMs" },
+  { prop: "durationMs", label: "耗时", width: 100, slot: "durationMs" },
   { prop: "actions", label: "", width: 100, align: "center", slot: "actions" },
 ];
 
@@ -294,7 +294,7 @@ const sqlColumns: ReTableColumn[] = [
   { prop: "traceId", label: "Trace ID", width: 160, slot: "traceId" },
   { prop: "db", label: "数据库", width: 170, slot: "db" },
   { prop: "sql", label: "SQL", minWidth: 300, slot: "sql" },
-  { prop: "durationMs", label: "耗时", width: 100, align: "right", slot: "durationMs" },
+  { prop: "durationMs", label: "耗时", width: 100, slot: "durationMs" },
   { prop: "actions", label: "", width: 100, align: "center", slot: "actions" },
 ];
 

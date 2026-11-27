@@ -241,7 +241,7 @@ export const FILE_PICKER_COLUMNS: FilePickerColumn[] = [
   { key: "name", label: "名称" },
   { key: "updatedAt", label: "修改时间", className: "rfp-details__time" },
   { key: "type", label: "类型" },
-  { key: "size", label: "大小", className: "rfp-details__size", align: "right" },
+  { key: "size", label: "大小", className: "rfp-details__size" },
 ];
 
 /**

@@ -199,10 +199,10 @@ const summaryRows = computed<SummaryRow[]>(() => {
 
 const summaryColumns: ReTableColumn[] = [
   { prop: "service", label: "服务", minWidth: 200, slot: "service" },
-  { prop: "latest", label: "最新值", width: 130, align: "right", slot: "latest", sortable: true },
-  { prop: "avg", label: "均值", width: 130, align: "right", slot: "avg", sortable: true },
-  { prop: "max", label: "峰值", width: 130, align: "right", slot: "max", sortable: true },
-  { prop: "sum", label: "合计", width: 140, align: "right", slot: "sum", sortable: true },
+  { prop: "latest", label: "最新值", width: 130, slot: "latest", sortable: true },
+  { prop: "avg", label: "均值", width: 130, slot: "avg", sortable: true },
+  { prop: "max", label: "峰值", width: 130, slot: "max", sortable: true },
+  { prop: "sum", label: "合计", width: 140, slot: "sum", sortable: true },
 ];
 
 const mergedNodes = computed(() => topology.value?.nodes ?? []);

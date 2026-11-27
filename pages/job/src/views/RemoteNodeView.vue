@@ -337,7 +337,7 @@ const processorColumns: ReTableColumn[] = [
   { prop: "name", label: "处理器名称", minWidth: 190, slot: "name", showOverflowTooltip: true },
   { prop: "nodeLabel", label: "所在节点", minWidth: 180, slot: "node", showOverflowTooltip: true },
   { prop: "typeLabel", label: "类型", width: 100 },
-  { prop: "jobCount", label: "关联作业", width: 100, align: "right" },
+  { prop: "jobCount", label: "关联作业", width: 100 },
   { prop: "status", label: "状态", width: 90, slot: "status" },
 ];
 </script>

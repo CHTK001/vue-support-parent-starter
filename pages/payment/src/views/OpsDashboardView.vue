@@ -9,6 +9,9 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import {
   NOTIFY_ERROR_STATUSES,
   NOTIFY_PROCESS_STATUSES,
@@ -118,26 +121,35 @@ const logTotal = ref(0);
 const logPageNo = ref(1);
 const logPageSize = ref(10);
 const logLoading = ref(false);
+const logTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadLogs(page = logPageNo.value): Promise<void> {
+async function loadLogPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<PaymentNotifyLog>> {
   logLoading.value = true;
   try {
     const result = await fetchNotifyLogPage({
       pageNum: page,
-      pageSize: logPageSize.value,
+      pageSize,
       notifyType: logFilters.notifyType.trim() || undefined,
       processStatus: logFilters.processStatus || undefined,
       orderNo: logFilters.orderNo.trim() || undefined,
       refundNo: logFilters.refundNo.trim() || undefined,
     });
-    logRows.value = result.data ?? [];
-    logTotal.value = result.total ?? 0;
-    logPageNo.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载回调日志失败");
+    return { data: [], total: 0 };
   } finally {
     logLoading.value = false;
   }
+}
+
+function onLogsLoaded(result: RePageResult<PaymentNotifyLog>): void {
+  logRows.value = result.data ?? result.records ?? [];
+  logTotal.value = result.total ?? 0;
+}
+
+async function loadLogs(page = logPageNo.value): Promise<void> {
+  await logTable.value?.goto(page, logPageSize.value);
 }
 
 function resetLogFilters(): void {
@@ -164,26 +176,35 @@ const errorPageNo = ref(1);
 const errorPageSize = ref(10);
 const errorLoading = ref(false);
 const retryingId = ref<number | null>(null);
+const errorTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadErrors(page = errorPageNo.value): Promise<void> {
+async function loadErrorPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<PaymentNotifyError>> {
   errorLoading.value = true;
   try {
     const result = await fetchNotifyErrorPage({
       pageNum: page,
-      pageSize: errorPageSize.value,
+      pageSize,
       notifyType: errorFilters.notifyType.trim() || undefined,
       status: errorFilters.status || undefined,
       orderNo: errorFilters.orderNo.trim() || undefined,
       refundNo: errorFilters.refundNo.trim() || undefined,
     });
-    errorRows.value = result.data ?? [];
-    errorTotal.value = result.total ?? 0;
-    errorPageNo.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载失败回调失败");
+    return { data: [], total: 0 };
   } finally {
     errorLoading.value = false;
   }
+}
+
+function onErrorsLoaded(result: RePageResult<PaymentNotifyError>): void {
+  errorRows.value = result.data ?? result.records ?? [];
+  errorTotal.value = result.total ?? 0;
+}
+
+async function loadErrors(page = errorPageNo.value): Promise<void> {
+  await errorTable.value?.goto(page, errorPageSize.value);
 }
 
 function resetErrorFilters(): void {
@@ -228,15 +249,9 @@ function openErrorDetail(row: PaymentNotifyError): void {
   errorDetailVisible.value = true;
 }
 
-function onTabChange(name: string | number): void {
-  if (name === "logs" && logRows.value.length === 0) void loadLogs(1);
-  if (name === "errors" && errorRows.value.length === 0) void loadErrors(1);
-}
-
 onMounted(() => {
   void loadSummary();
   void loadOverview();
-  void loadErrors(1);
 });
 </script>
 
@@ -270,7 +285,7 @@ onMounted(() => {
     </div>
 
     <div class="pay-card">
-      <el-tabs v-model="activeTab" @tab-change="onTabChange">
+      <el-tabs v-model="activeTab">
         <!-- 回调审计 + 订单号策略 -->
         <el-tab-pane label="回调审计" name="overview">
           <div v-loading="overviewLoading">
@@ -278,7 +293,7 @@ onMounted(() => {
               <span class="pay-toolbar-title">回调入口审计</span>
               <span class="pay-toolbar-tip">共 {{ callbackAudits.length }} 项</span>
             </div>
-            <el-table :data="callbackAudits" class="pay-table" border stripe>
+            <ReTable :data="callbackAudits" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="callbackType" label="回调类型" min-width="130" show-overflow-tooltip />
               <el-table-column prop="callbackName" label="名称" min-width="150" show-overflow-tooltip />
               <el-table-column prop="recommendedPattern" label="推荐匹配" min-width="200" show-overflow-tooltip />
@@ -295,13 +310,13 @@ onMounted(() => {
               <template #empty>
                 <div class="pay-empty">暂无回调审计数据</div>
               </template>
-            </el-table>
+            </ReTable>
 
             <div class="pay-toolbar" style="margin-top: 16px">
               <span class="pay-toolbar-title">订单号生成策略</span>
               <span class="pay-toolbar-tip">共 {{ orderNumberStrategies.length }} 项</span>
             </div>
-            <el-table :data="orderNumberStrategies" class="pay-table" border stripe>
+            <ReTable :data="orderNumberStrategies" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="businessType" label="业务类型" min-width="140" show-overflow-tooltip />
               <el-table-column prop="fieldName" label="字段" min-width="120" show-overflow-tooltip />
               <el-table-column prop="generationRule" label="生成规则" min-width="220" show-overflow-tooltip />
@@ -311,12 +326,12 @@ onMounted(() => {
               <template #empty>
                 <div class="pay-empty">暂无订单号策略数据</div>
               </template>
-            </el-table>
+            </ReTable>
           </div>
         </el-tab-pane>
 
         <!-- 回调日志 -->
-        <el-tab-pane label="回调日志" name="logs">
+        <el-tab-pane label="回调日志" name="logs" lazy>
           <el-form inline :model="logFilters" @submit.prevent>
             <el-form-item label="回调类型">
               <el-input
@@ -370,7 +385,20 @@ onMounted(() => {
             <span class="pay-toolbar-title">回调日志</span>
             <span class="pay-toolbar-tip">共 {{ logTotal }} 条</span>
           </div>
-          <el-table v-loading="logLoading" :data="logRows" class="pay-table" border stripe>
+          <ReTable
+            ref="logTable"
+            :loader="loadLogPage"
+            :loading="logLoading"
+            v-model:page="logPageNo"
+            v-model:page-size="logPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onLogsLoaded"
+          >
             <el-table-column label="回调类型" width="110">
               <template #default="{ row }">{{ row.notifyType ?? "-" }}</template>
             </el-table-column>
@@ -417,25 +445,13 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="80" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openLogDetail(row)">详情</el-button>
+                <ReButton layout="square" icon="View" tip="详情" @click="openLogDetail(row)" />
               </template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无回调日志</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="logPageNo"
-              v-model:page-size="logPageSize"
-              :total="logTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next, jumper"
-              background
-              @current-change="(p: number) => loadLogs(p)"
-              @size-change="(s: number) => { logPageSize = s; loadLogs(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
 
         <!-- 失败回调 -->
@@ -488,7 +504,20 @@ onMounted(() => {
             <span class="pay-toolbar-title">失败回调</span>
             <span class="pay-toolbar-tip">共 {{ errorTotal }} 条</span>
           </div>
-          <el-table v-loading="errorLoading" :data="errorRows" class="pay-table" border stripe>
+          <ReTable
+            ref="errorTable"
+            :loader="loadErrorPage"
+            :loading="errorLoading"
+            v-model:page="errorPageNo"
+            v-model:page-size="errorPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onErrorsLoaded"
+          >
             <el-table-column label="回调类型" width="110">
               <template #default="{ row }">{{ row.notifyType ?? "-" }}</template>
             </el-table-column>
@@ -519,39 +548,27 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="150" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openErrorDetail(row)">详情</el-button>
-                <el-button
-                  link
+                <ReButton layout="square" icon="View" tip="详情" @click="openErrorDetail(row)" />
+                <ReButton
+                  layout="square"
                   type="primary"
+                  icon="Refresh"
+                  tip="重试"
                   :loading="retryingId === row.id"
                   @click="onRetry(row)"
-                >
-                  重试
-                </el-button>
+                />
               </template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无失败回调</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="errorPageNo"
-              v-model:page-size="errorPageSize"
-              :total="errorTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next, jumper"
-              background
-              @current-change="(p: number) => loadErrors(p)"
-              @size-change="(s: number) => { errorPageSize = s; loadErrors(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
       </el-tabs>
     </div>
 
     <!-- 回调日志详情 -->
-    <el-drawer v-model="logDetailVisible" title="回调日志详情" size="800px" class="pay-drawer" destroy-on-close>
+    <ReDrawer v-model="logDetailVisible" title="回调日志详情" size="800px" class="pay-drawer" destroy-on-close close-only>
       <el-descriptions v-if="logDetail" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="日志ID">{{ logDetail.id }}</el-descriptions-item>
         <el-descriptions-item label="回调类型">{{ logDetail.notifyType ?? "-" }}</el-descriptions-item>
@@ -591,10 +608,10 @@ onMounted(() => {
       <pre class="pay-payload">{{ logDetail?.requestHeaders || "（无请求头）" }}</pre>
       <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestBody || "（无请求体）" }}</pre>
       <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestParams || "（无请求参数）" }}</pre>
-    </el-drawer>
+    </ReDrawer>
 
     <!-- 失败回调详情 -->
-    <el-drawer v-model="errorDetailVisible" title="失败回调详情" size="800px" class="pay-drawer" destroy-on-close>
+    <ReDrawer v-model="errorDetailVisible" title="失败回调详情" size="800px" class="pay-drawer" destroy-on-close close-only>
       <el-descriptions v-if="errorDetail" :column="2" border size="small" class="pay-desc">
         <el-descriptions-item label="记录ID">{{ errorDetail.id }}</el-descriptions-item>
         <el-descriptions-item label="回调日志ID">{{ errorDetail.notifyLogId ?? "-" }}</el-descriptions-item>
@@ -629,6 +646,6 @@ onMounted(() => {
         <span class="pay-toolbar-title">错误堆栈</span>
       </div>
       <pre class="pay-payload">{{ errorDetail?.errorStack || "（无堆栈）" }}</pre>
-    </el-drawer>
+    </ReDrawer>
   </div>
 </template>

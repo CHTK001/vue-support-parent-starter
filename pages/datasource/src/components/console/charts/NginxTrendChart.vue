@@ -135,7 +135,7 @@ const build = (): EChartsOption => {
           valueAxis(),
           // 单位放到轴的右上角外侧（nameGap），不占网格内的顶部空间，
           // 否则会和分区标题在同一行上叠字
-          valueAxis({ gridIndex: 1, name: "次", nameLocation: "end" as const, nameGap: 8, nameTextStyle: { color: axisColor, fontSize: 10, align: "right" as const } }),
+          valueAxis({ gridIndex: 1, name: "次", nameLocation: "end" as const, nameGap: 8, nameTextStyle: { color: axisColor, fontSize: 10 as const } }),
         ]
       : [valueAxis()],
     tooltip: {

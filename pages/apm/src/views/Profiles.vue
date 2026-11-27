@@ -211,8 +211,8 @@ const segmentColumns: ReTableColumn[] = [
   { prop: "traceId", label: "链路", minWidth: 150, slot: "traceId" },
   { prop: "instanceName", label: "实例", minWidth: 160 },
   { prop: "endpointNames", label: "端点", minWidth: 180, slot: "endpointNames" },
-  { prop: "durationMs", label: "耗时", width: 100, align: "right", slot: "durationMs", sortable: true },
-  { prop: "spanCount", label: "Span", width: 80, align: "right" },
+  { prop: "durationMs", label: "耗时", width: 100, slot: "durationMs", sortable: true },
+  { prop: "spanCount", label: "Span", width: 80 },
   { prop: "startTime", label: "开始时间", width: 170, slot: "startTime" },
 ];
 

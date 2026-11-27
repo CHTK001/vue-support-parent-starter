@@ -209,19 +209,19 @@ const columns = computed<ReTableColumn[]>(() => {
     { prop: "layers", label: "层", width: 160, slot: "layers" },
   ];
   if (hasInstances.value) {
-    list.push({ prop: "instances", label: "实例", width: 80, align: "right", sortable: true });
+    list.push({ prop: "instances", label: "实例", width: 80, sortable: true });
   }
   list.push(
     { prop: "calls", label: "调用量", minWidth: 200, slot: "calls", sortable: true },
-    { prop: "avgMs", label: "平均耗时", width: 110, align: "right", slot: "avgMs", sortable: true },
+    { prop: "avgMs", label: "平均耗时", width: 110, slot: "avgMs", sortable: true },
   );
   if (hasPercentile.value) {
     list.push(
-      { prop: "p95Ms", label: "P95", width: 100, align: "right", slot: "p95Ms", sortable: true },
-      { prop: "p99Ms", label: "P99", width: 100, align: "right", slot: "p99Ms", sortable: true },
+      { prop: "p95Ms", label: "P95", width: 100, slot: "p95Ms", sortable: true },
+      { prop: "p99Ms", label: "P99", width: 100, slot: "p99Ms", sortable: true },
     );
   }
-  list.push({ prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate", sortable: true });
+  list.push({ prop: "errorRate", label: "错误率", width: 100, slot: "errorRate", sortable: true });
   return list;
 });
 

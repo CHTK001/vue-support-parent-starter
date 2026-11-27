@@ -272,7 +272,7 @@ function resetDiffFilters(): void {
         <span class="pay-toolbar-tip">
           {{ activeTab === 'statements' ? '对账单与差异联动查询' : `当前差异查询共 ${dTotal} 条` }}
         </span>
-        <el-button type="primary" @click="openRun">触发对账</el-button>
+         <ReButton type="primary" icon="RefreshRight" @click="openRun">触发对账</ReButton>
       </div>
 
       <el-tabs v-model="activeTab">

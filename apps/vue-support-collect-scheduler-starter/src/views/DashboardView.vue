@@ -264,7 +264,7 @@ const taskColumns = computed<ReTableColumn[]>(() => [
   { prop: "collectTaskStatus", label: "状态", width: 78, slot: "status" },
   { prop: "collectTaskFlowName", label: "流程", minWidth: 130, showOverflowTooltip: true },
   { prop: "collectTaskTriggerType", label: "触发", width: 68, slot: "trigger" },
-  { prop: "collectTaskCost", label: "耗时", width: 78, slot: "cost", align: "right" },
+  { prop: "collectTaskCost", label: "耗时", width: 78, slot: "cost" },
   { prop: "collectTaskBeginTime", label: "开始", width: 132, slot: "begin" },
 ]);
 
@@ -272,7 +272,7 @@ const flowColumns = computed<ReTableColumn[]>(() => [
   { prop: "collectFlowName", label: "流程", minWidth: 140, showOverflowTooltip: true },
   { prop: "collectFlowCron", label: "调度", width: 118, slot: "cron" },
   { prop: "collectFlowLastExecTime", label: "最近执行", width: 132, slot: "last" },
-  { prop: "collectFlowExecCount", label: "次数", width: 66, align: "right" },
+  { prop: "collectFlowExecCount", label: "次数", width: 66 },
 ]);
 
 const jobColumns = computed<ReTableColumn[]>(() => [

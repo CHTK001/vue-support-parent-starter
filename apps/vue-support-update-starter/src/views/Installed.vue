@@ -212,7 +212,7 @@ const columns = computed<ReTableColumn[]>(() => [
     showOverflowTooltip: true,
     formatter: (row) => asApp(row).publisher || "-",
   },
-  { prop: "ops", label: "操作", width: 130, align: "right", fixed: "right" },
+  { prop: "ops", label: "操作", width: 130, fixed: "right" },
 ]);
 
 function asApp(row: unknown): InstalledApp {

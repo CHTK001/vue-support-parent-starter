@@ -222,12 +222,12 @@ const callColumns = computed<ReTableColumn[]>(() => {
   ];
   if (hasCallMetrics.value) {
     list.push(
-      { prop: "calls", label: "调用量", width: 110, align: "right", slot: "calls", sortable: true },
-      { prop: "avgMs", label: "平均耗时", width: 110, align: "right", slot: "avgMs", sortable: true },
-      { prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate", sortable: true },
+      { prop: "calls", label: "调用量", width: 110, slot: "calls", sortable: true },
+      { prop: "avgMs", label: "平均耗时", width: 110, slot: "avgMs", sortable: true },
+      { prop: "errorRate", label: "错误率", width: 100, slot: "errorRate", sortable: true },
     );
   } else {
-    list.push({ prop: "detectPoint", label: "检测点", width: 120, align: "right" });
+    list.push({ prop: "detectPoint", label: "检测点", width: 120 });
   }
   return list;
 });

@@ -7,6 +7,7 @@
  *   GET    /traces   链路追踪摘要（按 traceId 聚合：条数/错误数/起止/耗时/涉及应用实例）
  *   GET    /stats    统计（byLevel 级别分布、eps 吞吐趋势、topLoggers 榜单）
  *   GET    /stream   原生 EventSource 实时流（event: "log" / "heartbeat"，可带 app/level 等服务端过滤）
+ *   GET    /stats/stream 统计完整快照 SSE（event: "stats" / "heartbeat"，按筛选条件共享服务端快照）
  *   DELETE /events   清除日志事件（可带 app / level 过滤）
  *   POST   /ingest   浏览器/JS 日志推送入口（配合 GET /sdk.js 的零依赖 SDK）
  *
@@ -54,6 +55,15 @@ export interface LoggerStats {
   /** 吞吐趋势：兼容 [{ts,count}] 与纯数字数组两种形态 */
   eps?: Array<{ ts?: string | number; count: number } | number>;
   topLoggers?: Array<{ logger?: string; count: number }>;
+}
+
+export interface StatsStreamHandlers {
+  app?: string;
+  instance?: string;
+  onSnapshot: (stats: LoggerStats) => void;
+  onOpen?: () => void;
+  onHeartbeat?: () => void;
+  onError?: () => void;
 }
 
 /** 链路追踪摘要行（GET /traces，按 traceId 聚合） */
@@ -120,6 +130,27 @@ export function fetchEvents(params: FetchEventsParams): Promise<LoggerEventsPage
  */
 export function fetchStats(app?: string, instance?: string): Promise<LoggerStats> {
   return loggerHttp.get<LoggerStats>("/stats", { app: app || undefined, instance: instance || undefined });
+}
+
+/**
+ * 打开统计完整快照流；快照由服务端按 app/instance 共享计算，不以日志条数在前端累加。
+ */
+export function openStatsStream(handlers: StatsStreamHandlers): () => void {
+  const search = new URLSearchParams();
+  if (handlers.app) search.set("app", handlers.app);
+  if (handlers.instance) search.set("instance", handlers.instance);
+  const source = new EventSource(withLoggerToken(`/v2/logger/stats/stream?${search.toString()}`));
+  source.addEventListener("open", () => handlers.onOpen?.());
+  source.addEventListener("heartbeat", () => handlers.onHeartbeat?.());
+  source.addEventListener("stats", (event) => {
+    try {
+      handlers.onSnapshot(JSON.parse((event as MessageEvent<string>).data) as LoggerStats);
+    } catch {
+      // 单帧坏数据直接忽略，不打断自动重连
+    }
+  });
+  source.addEventListener("error", () => handlers.onError?.());
+  return () => source.close();
 }
 
 /**

@@ -17,7 +17,7 @@
  *   app.use(ReKit);
  */
 import type { App, InjectionKey, Plugin, PropType, Slots } from "vue";
-import { Fragment, computed, defineComponent, h, inject, provide, type VNode } from "vue";
+import { Fragment, computed, defineComponent, h, inject, normalizeClass, provide, type VNode } from "vue";
 import {
   ElAlert,
   ElAvatar,
@@ -40,8 +40,6 @@ import {
   ElTreeSelect,
 } from "element-plus";
 import StateIcon from "../ReStateIcon/StateIcon.vue";
-import "../shared/re-inputs.css";
-import "./re-kit.css";
 
 /**
  * ReRadioGroup 向下提供当前选中值（computed ref），供 ReRadio / ReRadioButton 判断激活态。
@@ -76,7 +74,12 @@ const ReFormItem = defineComponent({
   props: {
     prop: { type: String, default: "" },
     label: { type: String, default: "" },
-    required: { type: Boolean, default: false },
+    /**
+     * 缺省必须是 undefined 而不是 false：ElFormItem 的 `required` 一旦被显式传 false，
+     * 就会关掉「按 form rules 自动推导必填」的能力（`:rules` 里的 required 不再出星号）。
+     * 不传时保持 undefined，才能与直接写 `el-form-item` 完全等价。
+     */
+    required: { type: Boolean, default: undefined },
     labelWidth: { type: [String, Number] },
     error: { type: String, default: "" },
     showMessage: { type: Boolean, default: true },
@@ -95,7 +98,7 @@ const ReFormItem = defineComponent({
           error: props.error,
           showMessage: props.showMessage,
           size: props.size,
-          class: "re-form-item",
+          class: ["re-form-item", (attrs as any).class],
         } as any,
         {
           default: () => slots.default?.(),
@@ -343,7 +346,7 @@ const ReRadioGroup = defineComponent({
             modelValue: props.modelValue,
             size: props.size,
             disabled: props.disabled,
-            class: groupClass,
+            class: [...groupClass, (attrs as any).class],
             // 渲染函数里绑定带冒号的事件必须写成 "onXxx:yyy"，见下方旧注释。
             "onUpdate:modelValue": (v: unknown) => emit("update:modelValue", v),
             onChange: (v: unknown) => emit("change", v),
@@ -366,7 +369,7 @@ const ReRadioGroup = defineComponent({
           block: props.block,
           direction: props.direction,
           options,
-          class: "re-radio",
+          class: ["re-radio", (attrs as any).class],
           "onUpdate:modelValue": (v: unknown) => emit("update:modelValue", v),
           onChange: (v: unknown) => emit("change", v),
         } as any,
@@ -600,7 +603,7 @@ const ReTreeSelect = defineComponent({
           defaultExpandAll: props.defaultExpandAll,
           size: props.size,
           disabled: props.disabled,
-          class: "re-tree-select",
+          class: ["re-tree-select", (attrs as any).class],
           modelValue: props.modelValue,
           // 同 ReRadioGroup：带冒号的事件必须写成 "onXxx:yyy"
           "onUpdate:modelValue": (v: unknown) => emit("update:modelValue", v),
@@ -677,7 +680,9 @@ const ReDropdown = defineComponent({
           size: props.size,
           disabled: props.disabled,
           hideOnClick: props.hideOnClick,
-          popperClass: "re-dropdown",
+          // 不能直接写死 "re-dropdown"：那样会覆盖调用方传入的 popper-class。
+          // popperClass 在 ElTooltip 里是字符串 prop，用 normalizeClass 合并成字符串。
+          popperClass: normalizeClass(["re-dropdown", (attrs as any).popperClass]),
         } as any,
         {
           default: slots.default,
@@ -705,7 +710,7 @@ const ReDropdownItem = defineComponent({
   },
   setup(props, { attrs, slots }) {
     return () =>
-      h(ElDropdownItem, { ...attrs, disabled: props.disabled, divided: props.divided, command: props.command, class: "re-dropdown-item" } as any, slots.default);
+      h(ElDropdownItem, { ...attrs, disabled: props.disabled, divided: props.divided, command: props.command, class: ["re-dropdown-item", (attrs as any).class] } as any, slots.default);
   },
 });
 
@@ -741,7 +746,7 @@ const ReDescriptions = defineComponent({
           direction: props.direction,
           labelStyle: props.labelStyle,
           contentStyle: props.contentStyle,
-          class: "re-descriptions",
+          class: ["re-descriptions", (attrs as any).class],
         } as any,
         slots.default,
       );
@@ -775,7 +780,7 @@ const ReAlert = defineComponent({
           closeText: props.closeText,
           showIcon: props.showIcon,
           center: props.center,
-          class: "re-alert",
+          class: ["re-alert", (attrs as any).class],
           onClose: () => emit("close"),
         } as any,
         {
@@ -800,7 +805,7 @@ const ReDivider = defineComponent({
     return () =>
       h(
         ElDivider,
-        { ...attrs, direction: props.direction, contentPosition: props.contentPosition, borderStyle: props.borderStyle, plain: props.plain, class: "re-divider" } as any,
+        { ...attrs, direction: props.direction, contentPosition: props.contentPosition, borderStyle: props.borderStyle, plain: props.plain, class: ["re-divider", (attrs as any).class] } as any,
         slots.default,
       );
   },
@@ -819,7 +824,7 @@ const ReLink = defineComponent({
   },
   setup(props, { attrs, slots }) {
     return () =>
-      h(ElLink, { ...attrs, type: props.type, underline: props.underline, disabled: props.disabled, href: props.href, target: props.target, class: "re-link" } as any, slots.default);
+      h(ElLink, { ...attrs, type: props.type, underline: props.underline, disabled: props.disabled, href: props.href, target: props.target, class: ["re-link", (attrs as any).class] } as any, slots.default);
   },
 });
 
@@ -836,7 +841,7 @@ const ReAvatar = defineComponent({
   },
   setup(props, { attrs, slots }) {
     return () =>
-      h(ElAvatar, { ...attrs, size: props.size, shape: props.shape, src: props.src, fit: props.fit, alt: props.alt, class: "re-avatar" } as any, slots.default);
+      h(ElAvatar, { ...attrs, size: props.size, shape: props.shape, src: props.src, fit: props.fit, alt: props.alt, class: ["re-avatar", (attrs as any).class] } as any, slots.default);
   },
 });
 

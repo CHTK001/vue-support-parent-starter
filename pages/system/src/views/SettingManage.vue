@@ -952,7 +952,7 @@ const detailColumns: ReTableColumn[] = [
   // 这一列只读：值就地不可改（敏感项只给解密查看），改值走行尾编辑按钮与右栏检查器。
   // 之前叫「预览 / 编辑」会让人以为单元格可点进去改，与真实交互不符。
   { prop: "value", label: "当前值", minWidth: 320, slot: "value" },
-  { prop: "action", label: "操作", width: 150, slot: "action", fixed: "right", align: "right" },
+  { prop: "action", label: "操作", width: 150, slot: "action", fixed: "right" },
 ];
 
 /**
@@ -962,13 +962,13 @@ const detailColumns: ReTableColumn[] = [
  * （只有带 t() 的列标题才需要 computed，否则切语言表头不刷新）。</p>
  */
 const historyColumns: ReTableColumn[] = [
-  { prop: "sysSettingOperation", label: "操作", width: 80, align: "right", slot: "sysSettingOperation" },
+  { prop: "sysSettingOperation", label: "操作", width: 80, slot: "sysSettingOperation" },
   { prop: "sysSettingOldValue", label: "变更前", minWidth: 140, showOverflowTooltip: true, slot: "sysSettingOldValue" },
   { prop: "sysSettingNewValue", label: "变更后", minWidth: 140, showOverflowTooltip: true, slot: "sysSettingNewValue" },
   { prop: "sysSettingOperatorName", label: "操作人", width: 100 },
   { prop: "sysSettingBatchNo", label: "批次号", width: 140, showOverflowTooltip: true, slot: "sysSettingBatchNo" },
   { prop: "createTime", label: "时间", width: 170 },
-  { prop: "action", label: "操作", width: 90, fixed: "right", align: "right", slot: "action" },
+  { prop: "action", label: "操作", width: 90, fixed: "right", slot: "action" },
 ];
 
 /* ================== SocketUrl 来源标注 / 多地址 chip ================== */

@@ -117,10 +117,10 @@ async function load(id: number, span: number): Promise<void> {
 const nodeColumns = computed<ReTableColumn[]>(() => [
   { prop: "nodeName", label: "节点", minWidth: 150, showOverflowTooltip: true },
   { prop: "nodeShape", label: "类型", width: 96, align: "center" },
-  { prop: "execCount", label: "执行次数", width: 96, align: "right" },
-  { prop: "avgCostMs", label: "平均耗时", width: 108, slot: "avg", align: "right" },
-  { prop: "totalCostMs", label: "总耗时", width: 108, slot: "total", align: "right" },
-  { prop: "successRate", label: "成功率", width: 96, slot: "rate", align: "right" },
+  { prop: "execCount", label: "执行次数", width: 96 },
+  { prop: "avgCostMs", label: "平均耗时", width: 108, slot: "avg" },
+  { prop: "totalCostMs", label: "总耗时", width: 108, slot: "total" },
+  { prop: "successRate", label: "成功率", width: 96, slot: "rate" },
 ]);
 
 /** 趋势柱高度/宽度按最大执行次数归一，全 0 时避免除零 */

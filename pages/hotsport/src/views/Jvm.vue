@@ -301,8 +301,8 @@ function stateText(states: ThreadStateSample[] | undefined): string {
  */
 const threadPoolColumns: ReTableColumn[] = [
   { prop: "name", label: "线程组", minWidth: 140, slot: "name" },
-  { prop: "count", label: "总数", width: 70, align: "right" },
-  { prop: "daemonCount", label: "守护线程", width: 80, align: "right" },
+  { prop: "count", label: "总数", width: 70 },
+  { prop: "daemonCount", label: "守护线程", width: 80 },
   { prop: "states", label: "状态分布", minWidth: 180, slot: "states" },
 ];
 
@@ -314,9 +314,9 @@ const threadPoolColumns: ReTableColumn[] = [
  */
 const connectionPoolColumns: ReTableColumn[] = [
   { prop: "endpoint", label: "端点", minWidth: 160, slot: "endpoint" },
-  { prop: "callCount", label: "调用量", width: 80, align: "right" },
-  { prop: "avgMs", label: "平均耗时", width: 90, align: "right", slot: "avgMs" },
-  { prop: "activeLeakCount", label: "活跃泄漏", width: 80, align: "right" },
+  { prop: "callCount", label: "调用量", width: 80 },
+  { prop: "avgMs", label: "平均耗时", width: 90, slot: "avgMs" },
+  { prop: "activeLeakCount", label: "活跃泄漏", width: 80 },
   { prop: "lastCall", label: "最后调用", minWidth: 140, slot: "lastCall" },
 ];
 

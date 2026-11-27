@@ -24,7 +24,7 @@ export function sha256Hex(input: string): string {
 /** 编解码配置（与后端 plugin.api.decode.codec-type / codec-request-key 对齐） */
 export interface RequestCodecOptions {
   /** 编解码类型：aes 为 AES-256-CBC；keylog 由 core 编排 */
-  type: string;
+  type: "aes" | "keylog";
   /** 编解码密钥（后端 codec-request-key） */
   key: string;
 }

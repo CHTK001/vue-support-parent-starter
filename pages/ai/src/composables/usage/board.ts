@@ -171,9 +171,9 @@ export function useBoardState(rows: () => DistRow[], ctx: BoardContext, nameLabe
   /** 看板明细表的列定义（比原分布表更紧凑；占比列由插槽画进度条） */
   const columns = computed<ReTableColumn[]>(() => [
     { prop: "name", label: nameLabel, minWidth: 120, showOverflowTooltip: true, slot: "name" },
-    { prop: "requests", label: "请求", width: 76, align: "right", slot: "requests", sortable: true },
-    { prop: "totalTokens", label: "Token", width: 92, align: "right", slot: "totalTokens", sortable: true },
-    { prop: "cost", label: `费用(${ctx.fmt.currencySymbol.value})`, width: 92, align: "right", slot: "cost", sortable: true },
+    { prop: "requests", label: "请求", width: 76, slot: "requests", sortable: true },
+    { prop: "totalTokens", label: "Token", width: 92, slot: "totalTokens", sortable: true },
+    { prop: "cost", label: `费用(${ctx.fmt.currencySymbol.value})`, width: 92, slot: "cost", sortable: true },
     { prop: "percent", label: "占比", width: 132, slot: "percent" },
   ]);
 

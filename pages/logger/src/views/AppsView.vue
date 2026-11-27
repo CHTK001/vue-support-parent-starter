@@ -28,8 +28,8 @@ const columns: ReTableColumn[] = [
   { prop: "app", label: "应用", minWidth: 200 },
   { prop: "instance", label: "实例", minWidth: 220, showOverflowTooltip: true },
   { prop: "lastSeen", label: "最近上报", width: 150 },
-  { prop: "eventCount", label: "日志数", width: 120, align: "right" },
-  { prop: "errorCount", label: "错误数", width: 120, align: "right" },
+  { prop: "eventCount", label: "日志数", width: 120 },
+  { prop: "errorCount", label: "错误数", width: 120 },
 ];
 
 const filteredRows = computed<LoggerAppInfo[]>(() => {
@@ -51,7 +51,6 @@ const recentlyReportedCount = computed(() => instanceRows.value.filter((row) => 
 
 /** 排序：默认保持后端顺序；支持按错误数 / 日志数 / 最近上报降序（本地数据模式，无需后端参数） */
 type SortKey = "default" | "errorCount" | "eventCount" | "lastSeen";
-const sortKey = ref<SortKey>("default");
 const sortOptions: Array<{ value: SortKey; label: string }> = [
   { value: "default", label: "默认排序" },
   { value: "errorCount", label: "错误数最多" },
@@ -67,7 +66,8 @@ function lastSeenMs(raw: unknown): number {
 }
 
 const sortedRows = computed<LoggerAppInfo[]>(() => {
-  if (sortKey.value === "default") return filteredRows.value;
+  const sortKey = String(searchModel.value.sort ?? "default") as SortKey;
+  if (sortKey === "default") return filteredRows.value;
   const list = [...filteredRows.value];
   if (sortKey.value === "lastSeen") {
     list.sort((a, b) => lastSeenMs(b.lastSeen) - lastSeenMs(a.lastSeen));
@@ -140,7 +140,10 @@ onBeforeUnmount(() => {
       :data="sortedRows"
       :loading="loading"
       :layout-table="{ minHeight: 0 }"
-      :search="{ filters: [{ key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' }] }"
+       :search="{ filters: [
+         { key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' },
+         { key: 'sort', type: 'select', label: '排序', options: sortOptions },
+       ] }"
       :config="{ pagination: { hideOnSinglePage: true, hideWhenEmpty: true } }"
     >
       <template #toolbar>
@@ -148,9 +151,6 @@ onBeforeUnmount(() => {
           <span>实例 {{ instanceRows.length }}</span>
           <span :title="`最近 ${RECENT_REPORT_MS / 60000} 分钟有日志上报；不代表服务发现在线`">近期上报 {{ recentlyReportedCount }}</span>
           <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
-          <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
-            <el-option v-for="opt in sortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-          </el-select>
           <span class="apps-refresh">
             <el-switch v-model="autoRefresh" size="small" aria-label="30 秒自动刷新" />
             <span class="refresh-label">30s 自动刷新</span>

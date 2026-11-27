@@ -85,9 +85,9 @@ const nodeColumns = computed<ReTableColumn[]>(() => [
   { prop: "nodeName", label: "节点", minWidth: 150, showOverflowTooltip: true },
   { prop: "nodeShape", label: "类型", width: 96, align: "center" },
   { prop: "runs", label: "执行/成功/失败/跳过", width: 176, slot: "runs", align: "center" },
-  { prop: "avgCostMs", label: "平均耗时", width: 108, slot: "avg", align: "right" },
-  { prop: "recordCount", label: "产出", width: 84, align: "right" },
-  { prop: "successRate", label: "成功率", width: 96, slot: "rate", align: "right" },
+  { prop: "avgCostMs", label: "平均耗时", width: 108, slot: "avg" },
+  { prop: "recordCount", label: "产出", width: 84 },
+  { prop: "successRate", label: "成功率", width: 96, slot: "rate" },
 ]);
 
 /** 等级 → ReTag 语义色；未知等级按 info 兜底，不吞掉后端新增值 */

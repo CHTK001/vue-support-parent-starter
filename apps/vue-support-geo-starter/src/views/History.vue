@@ -78,10 +78,10 @@ const historyColumns: ReTableColumn[] = [
   { prop: "sourceName", label: "图源", width: 120, showOverflowTooltip: true, slot: "sourceName" },
   { prop: "zoom", label: "级别", width: 60, align: "center", slot: "zoom" },
   { prop: "format", label: "格式", width: 90, slot: "format" },
-  { prop: "tileCount", label: "瓦片数", width: 80, align: "right", slot: "tileCount" },
-  { prop: "fileSize", label: "文件大小", width: 100, align: "right", slot: "fileSize" },
+  { prop: "tileCount", label: "瓦片数", width: 80, slot: "tileCount" },
+  { prop: "fileSize", label: "文件大小", width: 100, slot: "fileSize" },
   { prop: "status", label: "状态", width: 100, align: "center", slot: "status" },
-  { prop: "durationSecs", label: "耗时", width: 90, align: "right", slot: "durationSecs" },
+  { prop: "durationSecs", label: "耗时", width: 90, slot: "durationSecs" },
   { prop: "createdAt", label: "创建时间", width: 170, slot: "createdAt" },
   { prop: "actions", label: "操作", width: 140, fixed: "right", slot: "actions" },
 ];

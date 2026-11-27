@@ -5,11 +5,11 @@
  * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线 + Y 轴刻度 + 悬浮取值，不引图表库）；
  * - 级别分布：水平条形（按 --log-level-* 着色），点击下钻检索页；
  * - Top Logger：全宽榜单（比例条 + 占比），点击下钻检索页；
- * - 支持按应用 / 实例过滤；30s 自动刷新可开关。
+ * - 支持按应用 / 实例过滤；统计变化由服务端完整快照 SSE 推送，手动刷新只用于立即校准。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { LOG_LEVELS, fetchApps, fetchStats, normLevel, type LoggerAppInfo, type LoggerStats } from "../api/logger";
+import { LOG_LEVELS, fetchApps, fetchStats, normLevel, openStatsStream, type LoggerAppInfo, type LoggerStats } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goSearch } from "../utils/navigation";
 
@@ -18,7 +18,9 @@ const loading = ref(false);
 const appInfos = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const instanceFilter = ref("");
-const autoRefresh = ref(false);
+const statsStreamConnected = ref(false);
+let stopStatsStream: (() => void) | null = null;
+let statsReqSeq = 0;
 
 /** 级别分布条形：按 LOG_LEVELS 顺序排列，未知级别排尾部 */
 const levelBars = computed(() => {
@@ -186,44 +188,55 @@ const instanceOptions = computed<string[]>(() => {
   return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
 });
 
-/** 服务端过滤条件变化：重新拉取统计；应用变化收窄实例选项，失效实例过滤复位 */
+/** 服务端过滤条件变化：重新拉取统计并重建快照订阅；应用变化收窄实例选项，失效实例过滤复位 */
 watch([appFilter, instanceFilter], () => {
   if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
     instanceFilter.value = "";
     return; // 复位会再次触发本 watch，由下一次触发完成重查
   }
   load();
+  restartStatsStream();
 });
 
-/** 自动刷新：30s 轮询，开关切换即重建定时器；统计为轻查询，无需节流 */
-let refreshTimer: ReturnType<typeof setInterval> | null = null;
-function stopRefresh(): void {
-  if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = null;
+function stopStream(): void {
+  stopStatsStream?.();
+  stopStatsStream = null;
+  statsStreamConnected.value = false;
 }
-watch(autoRefresh, (on) => {
-  stopRefresh();
-  if (on) {
-    refreshTimer = setInterval(() => {
-      if (!loading.value) load();
-    }, 30_000);
-  }
-});
-onBeforeUnmount(stopRefresh);
+
+function restartStatsStream(): void {
+  stopStream();
+  stopStatsStream = openStatsStream({
+    app: appFilter.value || undefined,
+    instance: instanceFilter.value || undefined,
+    onSnapshot: (next) => {
+      stats.value = next;
+      loading.value = false;
+    },
+    onOpen: () => { statsStreamConnected.value = true; },
+    onHeartbeat: () => { statsStreamConnected.value = true; },
+    onError: () => { statsStreamConnected.value = false; },
+  });
+}
+
+onBeforeUnmount(stopStream);
 
 async function load(): Promise<void> {
+  const seq = ++statsReqSeq;
   loading.value = true;
   try {
-    stats.value = await fetchStats(appFilter.value || undefined, instanceFilter.value || undefined);
+    const next = await fetchStats(appFilter.value || undefined, instanceFilter.value || undefined);
+    if (seq === statsReqSeq) stats.value = next;
   } catch {
     // 错误提示由 http 层统一弹出
   } finally {
-    loading.value = false;
+    if (seq === statsReqSeq) loading.value = false;
   }
 }
 
 onMounted(async () => {
-  load();
+  void load();
+  restartStatsStream();
   try {
     appInfos.value = (await fetchApps()) ?? [];
   } catch {
@@ -242,7 +255,10 @@ onMounted(async () => {
         <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
           <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
         </el-select>
-        <el-switch v-model="autoRefresh" active-text="30s 自动刷新" />
+        <span class="stats-stream-state" :class="{ 'is-live': statsStreamConnected }" title="统计概要来自日志中心服务端快照 SSE">
+          <span class="stats-stream-dot"></span>
+          {{ statsStreamConnected ? "实时统计" : "统计连接中…" }}
+        </span>
       </div>
       <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
     </div>

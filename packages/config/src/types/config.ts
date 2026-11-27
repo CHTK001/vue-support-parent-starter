@@ -62,7 +62,7 @@ export interface HttpConfig {
   authFailAction: "confirm" | "redirect";
   /** 响应错误提示配置（yaml 可覆盖） */
   toast: HttpToastConfig;
-  /** 后端 codec 协议请求体加密配置（对齐后端 plugin.api.decode：access-control-origin-key + AES/hex） */
+  /** 后端 codec 协议请求体加密配置（对齐后端 plugin.api.decode：access-control-origin-key + AES/keylog） */
   requestCodec?: HttpRequestCodecConfig;
 }
 
@@ -73,7 +73,7 @@ export interface HttpRequestCodecConfig {
   /** 编解码密钥（与后端 plugin.api.decode.codec-request-key 一致） */
   key: string;
   /** 传输加解密类型：aes（共享密钥）或 keylog（每请求密钥交换） */
-  type: string;
+  type: "aes" | "keylog";
 }
 
 /** 响应错误提示配置 */

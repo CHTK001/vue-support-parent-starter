@@ -53,7 +53,7 @@ const taskColumns: ReTableColumn[] = [
   { prop: "format", label: "格式", width: 100, slot: "format" },
   { prop: "progress", label: "进度", width: 220, slot: "progress" },
   { prop: "status", label: "状态", width: 120, align: "center", slot: "status" },
-  { prop: "fileSize", label: "大小", width: 100, align: "right", slot: "fileSize" },
+  { prop: "fileSize", label: "大小", width: 100, slot: "fileSize" },
   { prop: "actions", label: "操作", width: 220, fixed: "right", slot: "actions" },
 ];
 

@@ -505,7 +505,7 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
       else message.info('该服务没有访问地址');
       break;
     case 'delete': {
-      // 只有真正删成功才摘页签：vm.remove 内含确认框，取消时不会刷新、total 不变。
+      // 只有真正删成功才摘页签：vm.remove 在取消、请求失败时返回 false。
       // 若像早年那样在点击处无条件 dropTabsOf，用户点「取消」也会丢掉正在调的配置页。
       void vm.remove(node).then(removed => {
         if (removed) {

@@ -411,13 +411,13 @@ const latencyIconColor = computed(() => {
 // ---- 端点表 ----
 const tableColumns: ReTableColumn[] = [
   { prop: "endpoint", label: "端点", minWidth: 180, slot: "endpoint" },
-  { prop: "callCount", label: "调用量", width: 100, align: "right", slot: "callCount", sortable: true },
+  { prop: "callCount", label: "调用量", width: 100, slot: "callCount", sortable: true },
   { prop: "errorCount", label: "错误数", width: 90, align: "center", slot: "errorCount", sortable: true },
-  { prop: "errorRate", label: "错误率 %", width: 100, align: "right", slot: "errorRate", sortable: true },
-  { prop: "avgMs", label: "avg ms", width: 90, align: "right", slot: "avgMs", sortable: true },
-  { prop: "p95Ms", label: "P95 ms", width: 90, align: "right", slot: "p95Ms", sortable: true },
-  { prop: "p99Ms", label: "P99 ms", width: 90, align: "right", slot: "p99Ms", sortable: true },
-  { prop: "maxMs", label: "Max ms", width: 90, align: "right", slot: "maxMs", sortable: true },
+  { prop: "errorRate", label: "错误率 %", width: 100, slot: "errorRate", sortable: true },
+  { prop: "avgMs", label: "avg ms", width: 90, slot: "avgMs", sortable: true },
+  { prop: "p95Ms", label: "P95 ms", width: 90, slot: "p95Ms", sortable: true },
+  { prop: "p99Ms", label: "P99 ms", width: 90, slot: "p99Ms", sortable: true },
+  { prop: "maxMs", label: "Max ms", width: 90, slot: "maxMs", sortable: true },
 ];
 
 /** 错误页签：同一批端点里只取有错误的，按错误次数降序 */
@@ -430,9 +430,9 @@ const errorEndpoints = computed(() =>
 const errorColumns: ReTableColumn[] = [
   { prop: "endpoint", label: "端点", minWidth: 220, slot: "endpoint" },
   { prop: "errorCount", label: "错误数", width: 100, align: "center", slot: "errorCount", sortable: true },
-  { prop: "errorRate", label: "错误率 %", width: 100, align: "right", slot: "errorRate", sortable: true },
-  { prop: "callCount", label: "调用量", width: 100, align: "right", slot: "callCount", sortable: true },
-  { prop: "maxMs", label: "Max ms", width: 100, align: "right", slot: "maxMs", sortable: true },
+  { prop: "errorRate", label: "错误率 %", width: 100, slot: "errorRate", sortable: true },
+  { prop: "callCount", label: "调用量", width: 100, slot: "callCount", sortable: true },
+  { prop: "maxMs", label: "Max ms", width: 100, slot: "maxMs", sortable: true },
 ];
 
 // ---- 依赖页签 ----
@@ -511,10 +511,10 @@ const depColumns: ReTableColumn[] = [
   { prop: "direction", label: "方向", width: 80, align: "center", slot: "direction" },
   { prop: "peer", label: "对端", minWidth: 200, slot: "peer" },
   { prop: "protocol", label: "协议", width: 100, slot: "protocol" },
-  { prop: "callCount", label: "调用次数", width: 110, align: "right", slot: "callCount", sortable: true },
+  { prop: "callCount", label: "调用次数", width: 110, slot: "callCount", sortable: true },
   { prop: "errorCount", label: "错误", width: 80, align: "center", slot: "errorCount", sortable: true },
-  { prop: "errorRate", label: "错误率", width: 100, align: "right", slot: "errorRate", sortable: true },
-  { prop: "p95Ms", label: "P95 ms", width: 100, align: "right", slot: "p95Ms", sortable: true },
+  { prop: "errorRate", label: "错误率", width: 100, slot: "errorRate", sortable: true },
+  { prop: "p95Ms", label: "P95 ms", width: 100, slot: "p95Ms", sortable: true },
 ];
 
 async function loadDeps() {

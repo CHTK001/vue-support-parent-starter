@@ -1,4 +1,4 @@
-import { demoGroups, type DemoNode } from '../../demos'
+import { demoGroups, DEMO_IMAGES, type DemoNode } from '../../demos'
 import { h } from 'vue'
 import type { ReThreeContext } from '@repo/ui/re-three'
 /** 示例在本地运行；不设置业务 URL 或调用外部服务。 */
@@ -8,7 +8,8 @@ for (const group of demoGroups) for (const item of group.items) {
   if (!examples.has(item.name)) examples.set(item.name, item)
   categories.set(item.name, group.title)
 }
-const set = (name: string, props: Record<string, unknown>, slot?: string) => examples.set(name, { name, props, slot })
+/** 覆盖预览参数时保留分组里的说明文字，避免文档描述退化成通用文案；组合件的 children 一律不带入。 */
+const set = (name: string, props: Record<string, unknown>, slot?: string) => examples.set(name, { name, props, slot, note: examples.get(name)?.note })
 set('ReButton', { type: 'primary', layout: 'modern', disabled: false, loading: false }, '保存设置')
 set('ReButtonGroup', { modelValue: 'day', ariaLabel: '时间粒度', options: [{ value: 'day', label: '日' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }, { value: 'year', label: '年', disabled: true }] })
 set('ReInput', { modelValue: '', placeholder: '试着输入一些内容', clearable: true, disabled: false })
@@ -63,7 +64,7 @@ set('ReIconSelect', { modelValue: 'HomeFilled' })
 examples.set('ReScrollNav', { name: 'ReScrollNav', props: { height: '44px', alwaysShowButtons: true }, children: ['概览', '组件', '参数', '事件', '插槽', '代码', '接入'].map(label => ({ name: 'button', slot: label })) })
 set('ReFlowGraph', { height: '320px', data: { nodes: [{ id: 'start', type: 'start', x: 60, y: 80, label: '开始' }, { id: 'finish', type: 'end', x: 360, y: 80, label: '完成' }], edges: [{ id: 'demo-edge', from: 'start', to: 'finish' }] } })
 set('ReChart', { type: 'bar', height: '300px', categories: ['一月', '二月', '三月', '四月'], series: [{ name: '访问量', data: [120, 200, 150, 180] }] })
-examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts' })
+examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts', note: examples.get('ReCharts')?.note })
 set('ReRouterTopology', {
   height: '440px', motion: { enabled: true, duration: 7 },
   data: {
@@ -87,11 +88,11 @@ set('ReRouterTopology', {
   },
 })
 categories.set('ReRouterTopology', '图表与三维'); categories.set('ReCharts', '图表与三维')
-const images = examples.get('ReAlbum')!.props?.images as string[]
+const images = DEMO_IMAGES
 set('ReAlbum', { items: images.map((src, i) => ({ id: i + 1, src, label: `图片 ${i + 1}` })), columns: 2 })
 set('ReImageCompare', { leftImage: images[0], rightImage: images[1], leftLabel: '之前', rightLabel: '之后' })
 set('ReImageGroup', { srcList: images, columns: 2, lazy: false })
-set('ReCarousel', { items: images, height: '220px', interval: 3000 })
+set('ReCarousel', { items: images, interval: 3000 })
 for (const name of ['ReForm', 'ReTabs', 'ReCarousel']) { const item = examples.get(name)!; delete item.children }
 export const requirements: Record<string, string> = {
   ReKit: '这是安装插件，提供 ReFormItem、ReRow、ReCol、ReRadio、ReAvatar 等组件。使用 app.use(ReKit) 安装，再在页面中组合使用。',

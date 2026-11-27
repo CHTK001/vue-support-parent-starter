@@ -197,7 +197,7 @@ const pointRows = computed(() => (primarySeries.value?.points ?? []) as unknown 
 
 const pointColumns: ReTableColumn[] = [
   { prop: "time", label: "时间", minWidth: 180, slot: "time", sortable: true },
-  { prop: "value", label: "数值", width: 160, align: "right", slot: "value", sortable: true },
+  { prop: "value", label: "数值", width: 160, slot: "value", sortable: true },
 ];
 
 /**
