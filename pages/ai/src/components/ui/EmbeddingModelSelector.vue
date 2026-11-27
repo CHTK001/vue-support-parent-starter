@@ -2,7 +2,7 @@
 <template>
     <div class="embedding-model-selector">
         <!-- 触发按钮 -->
-        <el-button @click="openDialog" plain type="primary" class="w-full flex items-center justify-between">
+        <ReButton @click="openDialog" plain type="primary" class="w-full flex items-center justify-between">
             <div class="flex items-center gap-2">
                 <el-icon class="text-(--color-primary)">
                     <ScienceOutlined />
@@ -12,7 +12,7 @@
             <el-icon class="text-xs opacity-60">
                 <ArrowDropDownTwotone />
             </el-icon>
-        </el-button>
+        </ReButton>
 
         <!-- 模型选择对话框 -->
         <ReDialog :close-on-click-modal="true" v-model="dialogVisible" :title="t('ui.embeddingModel.dialogTitle')" :width="isMobile ? '90%' : '600px'" :append-to-body="true"
@@ -73,8 +73,8 @@
 
             <template #footer>
                 <div class="flex justify-end gap-3">
-                    <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-                    <el-button type="primary" @click="confirmSelection">{{ t('common.ok') }}</el-button>
+                    <ReButton @click="dialogVisible = false">{{ t('common.cancel') }}</ReButton>
+                    <ReButton type="primary" @click="confirmSelection">{{ t('common.ok') }}</ReButton>
                 </div>
             </template>
         </ReDialog>
@@ -90,6 +90,7 @@ import { ScienceOutlined, SearchFilled, CheckCircleFilled, ArrowDropDownTwotone 
 import { useBreakpoints, breakpointsTailwind } from '@vueuse/core'
 import { apiService } from '@/services/ApiService'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 
 
 interface Model {

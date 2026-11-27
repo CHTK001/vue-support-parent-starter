@@ -42,7 +42,7 @@
       <!-- 已选知识库 + 附加连接标签显示区域（同一排） -->
       <div class="kb-list flex flex-wrap gap-2 mb-1.5 mx-1.5"
         v-if="selectedKnowledgeBases.length > 0 || selectedAttachmentTags.length > 0">
-        <el-tag v-for="kb in selectedKnowledgeBases" :key="`kb-${kb.id}`" closable type="info"
+        <ReTag v-for="kb in selectedKnowledgeBases" :key="`kb-${kb.id}`" closable type="info"
           @close="removeKnowledgeBase(kb.id)" class="text-xs">
           <span class="flex items-center gap-1">
             <el-icon size="14">
@@ -50,8 +50,8 @@
             </el-icon>
             {{ kb.name }}
           </span>
-        </el-tag>
-        <el-tag v-for="tag in selectedAttachmentTags" :key="`att-${tag.typeId}-${tag.id}`" closable type="info"
+        </ReTag>
+        <ReTag v-for="tag in selectedAttachmentTags" :key="`att-${tag.typeId}-${tag.id}`" closable type="info"
           @close="removeAttachmentTag(tag.typeId, tag.id)" class="text-xs">
           <span class="flex items-center gap-1">
             <el-icon size="14">
@@ -59,7 +59,7 @@
             </el-icon>
             {{ tag.name }}
           </span>
-        </el-tag>
+        </ReTag>
       </div>
 
       <!-- 恢复提示角标（2026-11-20）：草稿（文本/附件）回填后告诉用户内容从哪来，
@@ -386,6 +386,7 @@ import { mcpApi } from '@/services/javaApi';
 import { randomUuid } from '@/utils/clientId';
 import {isAdmin, message} from '@repo/core';
 import ReDialog from '@repo/ui/re-dialog';
+import ReTag from '@repo/ui/re-tag';
 
 /** File object managed by ChatInput (created via createFileObject) */
 interface ChatFile {

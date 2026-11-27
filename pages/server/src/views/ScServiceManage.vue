@@ -39,6 +39,9 @@ import { resolveFilterDetail } from '../utils/filterDetail';
 import { confirmThen } from '../utils/confirmThen';
 import { createAutoRefresh, DEFAULT_AUTO_REFRESH } from '../utils/autoRefresh';
 import { describeMetaLoad, type MetaLoadNotice } from '../utils/metaLoad';
+import { ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 import {
   buildProtocolOptions,
   deriveStatusMeta,
@@ -376,7 +379,7 @@ function openDetailPage(row: ServerNodeView, index: number) {
   <div class="service-manage sc-page">
     <!-- 首屏/刷新降级提示：协议或插件元数据失败时必须出声，
          否则用户只会看到「协议下拉是空的」，无从判断是故障还是无权限 -->
-    <el-alert
+    <ReAlert
       v-if="loadNotice.show"
       :type="loadNotice.tone"
       :title="loadNotice.text"

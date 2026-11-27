@@ -68,10 +68,10 @@
 
     <template #footer>
       <div class="detail-footer">
-        <el-button v-if="detail?.added" type="success" disabled>{{ t('plugins.characters.statusSummoned') }}</el-button>
-        <el-button v-else type="primary" :loading="adding" @click="detail && emit('summon', detail)">
+        <ReButton v-if="detail?.added" type="success" disabled>{{ t('plugins.characters.statusSummoned') }}</ReButton>
+        <ReButton v-else type="primary" :loading="adding" @click="detail && emit('summon', detail)">
           {{ t('plugins.characters.summon') }}
-        </el-button>
+        </ReButton>
       </div>
     </template>
   </ReDialog>
@@ -85,6 +85,7 @@ import { ArrowRight24Regular, Apps20Regular } from '@vicons/fluent'
 import ReDialog from '@repo/ui/re-dialog'
 import { apiService } from '@/services/ApiService'
 import type { CharacterCatalogDetail } from '@/services/modules/character.api'
+import ReButton from '@repo/ui/re-button'
 
 interface DetailTarget {
   id: string

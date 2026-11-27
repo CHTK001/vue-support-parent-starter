@@ -25,6 +25,8 @@ import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
 import type { StripItem } from "./types";
 import ReButtonGroup from "@repo/ui/components/ReButtonGroup/index";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 interface Props {
   rows: Record<string, any>[];
@@ -414,7 +416,7 @@ function selectSort(value: unknown): void {
           :model-value="sortKey || 'port'"
           @change="selectSort"
         >
-          <el-option v-for="option in [{value:'port',label:'端口'},{value:'protocol',label:'协议'},{value:'local',label:'本地地址'},{value:'remote',label:'远程地址'},{value:'remotePort',label:'远程端口'},{value:'state',label:'状态'},{value:'process',label:'进程'},{value:'pid',label:'PID'},{value:'scope',label:'监听范围'}]" :key="option.value" :value="option.value" :label="option.label" />
+          <ReOption v-for="option in [{value:'port',label:'端口'},{value:'protocol',label:'协议'},{value:'local',label:'本地地址'},{value:'remote',label:'远程地址'},{value:'remotePort',label:'远程端口'},{value:'state',label:'状态'},{value:'process',label:'进程'},{value:'pid',label:'PID'},{value:'scope',label:'监听范围'}]" :key="option.value" :value="option.value" :label="option.label" />
         </el-select>
         <ReButton layout="square" :icon="sortDir === 'asc' ? 'SortUp' : 'SortDown'" :tip="sortDir === 'asc' ? '当前升序，切换降序' : '当前降序，切换升序'" aria-label="切换排序方向" @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'" />
       </template>

@@ -20,10 +20,10 @@
       </span>
 
       <div class="view-bar__actions">
-        <el-button round :loading="loading" @click="load">
+        <ReButton round :loading="loading" @click="load">
           <el-icon class="refresh-icon"><Refresh /></el-icon>
           刷新
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -64,9 +64,9 @@
             <ReRadioButton :value="360">6h</ReRadioButton>
             <ReRadioButton :value="1440">24h</ReRadioButton>
           </ReRadioGroup>
-          <el-button text size="small" class="chart-export-btn" title="导出 PNG" @click="exportChart('trend')">
+          <ReButton text size="small" class="chart-export-btn" title="导出 PNG" @click="exportChart('trend')">
             <el-icon :size="14"><Download /></el-icon>导出
-          </el-button>
+          </ReButton>
         </div>
       </div>
       <ReEcharts
@@ -86,9 +86,9 @@
             <span>错误率 & 平均耗时</span>
             <span class="panel-sub">双轴 · 每分钟分桶</span>
           </div>
-          <el-button text size="small" class="chart-export-btn" title="导出 PNG" @click="exportChart('error')">
+          <ReButton text size="small" class="chart-export-btn" title="导出 PNG" @click="exportChart('error')">
             <el-icon :size="14"><Download /></el-icon>导出
-          </el-button>
+          </ReButton>
         </div>
         <ReEcharts
           ref="errorTrendChartRef"
@@ -279,6 +279,7 @@ import {
 } from "../styles/chartTheme";
 import type { EChartsOption } from "echarts";
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const router = useRouter();
 

@@ -41,6 +41,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ArrowLeft, ArrowRight, Download, Refresh } from "@element-plus/icons-vue";
 import { resolveObjectUrl } from "../api/filestorageApi";
 import type { Diagnostic, OFDDocument } from "@ofdjs/viewer";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -634,25 +637,25 @@ const statusText = computed(() => {
     <!-- ===== 工具条 ===== -->
     <div class="ofd__toolbar">
       <el-button-group>
-        <el-button
+        <ReButton
           :type="zoomMode === 'fit' ? 'primary' : undefined"
           :disabled="!pageCount"
           title="渲染宽度取容器宽"
           @click="setZoom('fit')"
         >
           适宽
-        </el-button>
-        <el-button
+        </ReButton>
+        <ReButton
           :type="zoomMode === 'actual' ? 'primary' : undefined"
           :disabled="!pageCount"
           title="按页面物理宽度（96 DPI）渲染"
           @click="setZoom('actual')"
         >
           100%
-        </el-button>
+        </ReButton>
       </el-button-group>
       <el-button-group>
-        <el-button
+        <ReButton
           :icon="ArrowLeft"
           :disabled="!pageCount || currentPage <= 1"
           title="上一页"
@@ -662,7 +665,7 @@ const statusText = computed(() => {
         <span class="ofd__page-readout" title="当前页 / 总页数">
           {{ pageCount ? `${currentPage} / ${pageCount}` : "- / -" }}
         </span>
-        <el-button
+        <ReButton
           :icon="ArrowRight"
           :disabled="!pageCount || currentPage >= pageCount"
           title="下一页"
@@ -674,10 +677,10 @@ const statusText = computed(() => {
         {{ singlePageMode ? "页数较多 · 单页渲染" : "连续滚动阅读" }}
       </span>
       <div class="ofd__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 解析边界提示（签名/印章、字体替换等）===== -->
@@ -691,13 +694,13 @@ const statusText = computed(() => {
         <div ref="pagesEl" class="ofd__pages" />
       </div>
       <div v-if="errorText" class="ofd__overlay">
-        <el-empty :description="errorText">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-        </el-empty>
+        <ReEmpty :description="errorText">
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+        </ReEmpty>
       </div>
       <div v-else-if="loading" class="ofd__overlay ofd__overlay--soft">
-        <el-skeleton :rows="4" animated />
+        <ReSkeleton :rows="4" animated />
         <p class="ofd__loading-text">正在解析 OFD 文档…</p>
       </div>
       <!-- 缩放 / 翻页重排角标：不遮内容，避免整块区域闪一下 -->

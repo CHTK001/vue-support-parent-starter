@@ -16,6 +16,7 @@ import {
   saveGlobalConfig,
 } from "../api/paymentApi";
 import { fmtTime } from "./payCommon";
+import { ReDivider, ReFormItem } from "@repo/ui/re-kit";
 
 const loading = ref(false);
 const saving = ref(false);
@@ -164,62 +165,62 @@ onMounted(() => {
       </div>
 
       <el-form label-width="220px" class="pay-form" @submit.prevent>
-        <el-divider content-position="left">回调地址</el-divider>
-        <el-form-item label="配置键">
+        <ReDivider content-position="left">回调地址</ReDivider>
+        <ReFormItem label="配置键">
           <span class="pay-no">{{ configKey ?? "-" }}</span>
-        </el-form-item>
-        <el-form-item label="支付回调地址基址" required>
+        </ReFormItem>
+        <ReFormItem label="支付回调地址基址" required>
           <el-input
             v-model="form.paymentNotifyBaseUrl"
             placeholder="例如 https://pay.example.com"
             style="width: 420px"
           />
           <div class="pay-form-tip">异步回调通知的基址，后端按其拼接各渠道回调地址</div>
-        </el-form-item>
-        <el-form-item label="支付回跳地址">
+        </ReFormItem>
+        <ReFormItem label="支付回跳地址">
           <el-input
             v-model="form.paymentReturnUrl"
             placeholder="支付完成后浏览器回跳地址"
             style="width: 420px"
           />
-        </el-form-item>
-        <el-form-item label="回调路径模板">
+        </ReFormItem>
+        <ReFormItem label="回调路径模板">
           <el-input
             v-model="form.paymentCallbackPathTemplate"
             placeholder="例如 /api/payment/notify/{channel}"
             style="width: 420px"
           />
           <div class="pay-form-tip">{channel} 等占位符由后端渲染</div>
-        </el-form-item>
-        <el-divider content-position="left">支付体验与提现规则</el-divider>
-        <el-form-item label="支付页自动刷新间隔（秒）">
+        </ReFormItem>
+        <ReDivider content-position="left">支付体验与提现规则</ReDivider>
+        <ReFormItem label="支付页自动刷新间隔（秒）">
           <el-input-number v-model="form.paymentAutoRefreshSeconds" :min="1" :max="600" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="优惠券抵扣金额可提现">
+        </ReFormItem>
+        <ReFormItem label="优惠券抵扣金额可提现">
           <el-switch v-model="form.couponDeductWithdrawable" />
           <span class="pay-form-tip" style="margin-left: 4px">
             开启后，订单中由优惠券抵扣的部分也计入可提现余额
           </span>
-        </el-form-item>
-        <el-divider content-position="left">维护信息</el-divider>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReDivider content-position="left">维护信息</ReDivider>
+        <ReFormItem label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="备注" style="width: 420px" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item v-if="samplePayNotifyUrl" label="支付回调示例地址">
+        <ReFormItem v-if="samplePayNotifyUrl" label="支付回调示例地址">
           <span class="pay-no">{{ samplePayNotifyUrl }}</span>
           <ReButton layout="square" icon="CopyDocument" tip="复制支付回调地址" @click="copyText(samplePayNotifyUrl, '支付回调地址')" />
-        </el-form-item>
-        <el-form-item v-if="sampleRefundNotifyUrl" label="退款回调示例地址">
+        </ReFormItem>
+        <ReFormItem v-if="sampleRefundNotifyUrl" label="退款回调示例地址">
           <span class="pay-no">{{ sampleRefundNotifyUrl }}</span>
           <ReButton layout="square" icon="CopyDocument" tip="复制退款回调地址" @click="copyText(sampleRefundNotifyUrl, '退款回调地址')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
 
       <div class="pay-toolbar" style="margin-top: 4px">
-        <el-button type="primary" :loading="saving" @click="submit">保存配置</el-button>
-        <el-button :disabled="loading || !dirty" @click="revertToBackend">撤销改动</el-button>
-        <el-button :disabled="loading" @click="reloadWithConfirm">重新读取</el-button>
+        <ReButton type="primary" :loading="saving" @click="submit">保存配置</ReButton>
+        <ReButton :disabled="loading || !dirty" @click="revertToBackend">撤销改动</ReButton>
+        <ReButton :disabled="loading" @click="reloadWithConfirm">重新读取</ReButton>
         <span v-if="dirty" class="pay-form-tip">有未保存的改动</span>
       </div>
     </div>

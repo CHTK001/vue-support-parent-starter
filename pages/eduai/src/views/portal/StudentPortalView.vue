@@ -37,27 +37,27 @@
         </p>
 
         <el-form :model="form" label-width="76" class="portal-bind__form" @submit.prevent>
-          <el-form-item label="学号">
+          <ReFormItem label="学号">
             <el-input v-model="form.studentNo" placeholder="如 20240101（没有可留空）" />
-          </el-form-item>
-          <el-form-item label="姓名" required>
+          </ReFormItem>
+          <ReFormItem label="姓名" required>
             <el-input v-model="form.studentName" placeholder="如 小明" />
-          </el-form-item>
-          <el-form-item label="学段" required>
+          </ReFormItem>
+          <ReFormItem label="学段" required>
             <ReRadioGroup v-model="form.gradeLevel">
               <ReRadioButton value="PRIMARY">小学</ReRadioButton>
               <ReRadioButton value="JUNIOR">初中</ReRadioButton>
               <ReRadioButton value="SENIOR">高中</ReRadioButton>
             </ReRadioGroup>
-          </el-form-item>
-          <el-form-item label="年级">
+          </ReFormItem>
+          <ReFormItem label="年级">
             <el-select v-model="form.grade" clearable placeholder="选择年级" style="width: 100%">
-              <el-option v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
             </el-select>
-          </el-form-item>
-          <el-form-item label="班级">
+          </ReFormItem>
+          <ReFormItem label="班级">
             <el-input v-model="form.className" placeholder="如 三年二班（可留空）" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <button type="button" class="portal-bind__btn" :disabled="binding" @click="doBind">
@@ -187,7 +187,7 @@
         你的账号当前用的是管理员设置的初始密码，为保护自己的学习记录，请先改成只有你知道的密码。
       </p>
       <el-form :model="pwdForm" label-width="76" @submit.prevent>
-        <el-form-item label="原密码">
+        <ReFormItem label="原密码">
           <el-input
             v-model="pwdForm.oldPassword"
             type="password"
@@ -195,8 +195,8 @@
             maxlength="32"
             placeholder="首次设密可留空"
           />
-        </el-form-item>
-        <el-form-item label="新密码" required>
+        </ReFormItem>
+        <ReFormItem label="新密码" required>
           <el-input
             v-model="pwdForm.newPassword"
             type="password"
@@ -204,17 +204,17 @@
             maxlength="32"
             placeholder="6-32 位，建议字母与数字组合"
           />
-        </el-form-item>
-        <el-form-item v-if="pwdError" label=" ">
+        </ReFormItem>
+        <ReFormItem v-if="pwdError" label=" ">
           <span class="portal-bind__err">{{ pwdError }}</span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <!-- 首次引导不给「取消」：初始口令往往是全班同一个，学生必须先改成自己的 -->
-        <el-button v-if="!pwdFirstTime" @click="pwdVisible = false">取消</el-button>
-        <el-button type="primary" :loading="pwdSaving" @click="submitChangePassword">
+        <ReButton v-if="!pwdFirstTime" @click="pwdVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="pwdSaving" @click="submitChangePassword">
           {{ pwdFirstTime ? "设置我的密码" : "确认修改" }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
   </div>
@@ -259,7 +259,8 @@ import PrimaryHome from "./PrimaryHome.vue";
 import JuniorHome from "./JuniorHome.vue";
 import SeniorHome from "./SeniorHome.vue";
 import ReDialog from "@repo/ui/re-dialog";
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const router = useRouter();
 const route = useRoute();

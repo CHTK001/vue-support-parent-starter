@@ -24,7 +24,7 @@
               :disabled="busy"
               @change="onGroupChange"
             >
-              <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
             </el-select>
             <span class="fs-group-hint">不同分组各有一套人脸库，互不可见</span>
           </div>
@@ -34,9 +34,9 @@
             <el-icon :size="46" class="fs-drop-icon"><Picture /></el-icon>
             <p class="fs-drop-title">上传一张照片，开始识别人脸</p>
             <p class="fs-drop-desc">点击选择图片，或把照片拖到这里</p>
-            <el-button type="primary" class="fs-drop-btn" :disabled="!faceUsable" @click.stop="pickImage">
+            <ReButton type="primary" class="fs-drop-btn" :disabled="!faceUsable" @click.stop="pickImage">
               <el-icon><FolderOpened /></el-icon>选择图片
-            </el-button>
+            </ReButton>
           </div>
 
           <!-- 图片 + 检测叠加层 -->
@@ -139,10 +139,10 @@
 
           <!-- 操作条 -->
           <div v-if="previewUrl" class="fs-actions">
-            <el-button class="fs-btn fs-btn-ghost" :disabled="busy" @click="pickImage">
+            <ReButton class="fs-btn fs-btn-ghost" :disabled="busy" @click="pickImage">
               <el-icon><FolderOpened /></el-icon>更换图片
-            </el-button>
-            <el-button
+            </ReButton>
+            <ReButton
               class="fs-btn fs-btn-brand"
               :disabled="busy || !hits.length"
               :loading="identifying"
@@ -150,7 +150,7 @@
             >
               <el-icon v-if="!identifying"><component :is="identifyDone ? Refresh : Search" /></el-icon
               >{{ identifyDone ? '重新识别' : '识别' }}
-            </el-button>
+            </ReButton>
           </div>
 
           <!--
@@ -300,9 +300,9 @@
         </div>
 
         <!-- 主行动 -->
-        <el-button class="fs-cta" :disabled="busy || !faceUsable" @click="openEnroll">
+        <ReButton class="fs-cta" :disabled="busy || !faceUsable" @click="openEnroll">
           <el-icon><Star /></el-icon>人脸登记入库
-        </el-button>
+        </ReButton>
         <p class="fs-gallery-hint">
           已选分组 <b>{{ groupTags.join('、') }}</b>（检索范围） · 已登记 <b>{{ serverFaceCount }}</b> 张
           <span v-if="serverFaceCount && !cards.length && !identifying">· 向量库可能已随服务重启清空，需重新登记</span>
@@ -367,6 +367,8 @@ import { useModelConfigStore } from '@/stores/modelConfig'
 import { configuredValue } from '@/utils/modelConfigStatus'
 import ReLoader from '@repo/ui/re-loader'
 import FaceEnrollDialog from './FaceEnrollDialog.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 /** 相似度环周长：r=54 → 2πr */
 const RING_C = 2 * Math.PI * 54

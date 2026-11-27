@@ -7,7 +7,7 @@
         <div class="pm-banner-title">{{ featuredItem.title }}</div>
         <div class="pm-banner-desc">{{ featuredItem.description }}</div>
       </div>
-      <el-button class="pm-banner-cta" type="primary" plain @click="openDetail(featuredItem)">{{ t('plugins.market.featuredCta') }}</el-button>
+      <ReButton class="pm-banner-cta" type="primary" plain @click="openDetail(featuredItem)">{{ t('plugins.market.featuredCta') }}</ReButton>
     </div>
 
     <!-- 计数 + 排序工具条 -->
@@ -59,7 +59,7 @@
         <div class="market-card-desc"><template v-for="(seg, i) in splitHighlight(item.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
         <div class="market-card-foot" @click.stop>
           <!-- 内置角色：召唤 -->
-          <el-button
+          <ReButton
             v-if="!item.custom"
             size="small"
             :type="item.added ? 'success' : 'primary'"
@@ -67,11 +67,11 @@
             @click="quickSummon(item)"
           >
             {{ item.added ? t('plugins.characters.summoned') : t('plugins.characters.summon') }}
-          </el-button>
+          </ReButton>
           <!-- 自建角色：删除 -->
-          <el-button v-else size="small" circle class="market-del" @click="handleDelete(item)">
+          <ReButton v-else size="small" circle class="market-del" @click="handleDelete(item)">
             <el-icon><Delete /></el-icon>
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </div>
@@ -107,6 +107,7 @@ import { useSelectedCharacter } from '@/composables/useSelectedCharacter'
 import { usePrefillInput } from '@/composables/usePrefillInput'
 import { pluginsMarket, syncMarketSlice, splitHighlight, sortMarketList } from './plugins-market'
 import MarketFavButton from './MarketFavButton.vue'
+import ReButton from '@repo/ui/re-button'
 import type {
   CharacterCatalogItem,
   CharacterCatalogDetail,

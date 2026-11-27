@@ -600,7 +600,7 @@
                     >
                       <WgIcon :d="ICONS.star" />
                     </button>
-                    <el-dropdown
+                    <ReDropdown
                       v-if="stageRow.task.type === 'image'"
                       trigger="click"
                       @command="(cmd) => stageItem && onMoreCommand(cmd, stageItem, stageRow!)"
@@ -615,12 +615,12 @@
                         <WgIcon :d="ICONS.dots" />
                       </button>
                       <template #dropdown>
-                        <el-dropdown-menu>
-                          <el-dropdown-item command="face" :disabled="moreBusy">添加到人脸库</el-dropdown-item>
-                          <el-dropdown-item command="image" :disabled="moreBusy">添加到图像库</el-dropdown-item>
-                        </el-dropdown-menu>
+                        <ReDropdownMenu>
+                          <ReDropdownItem command="face" :disabled="moreBusy">添加到人脸库</ReDropdownItem>
+                          <ReDropdownItem command="image" :disabled="moreBusy">添加到图像库</ReDropdownItem>
+                        </ReDropdownMenu>
                       </template>
-                    </el-dropdown>
+                    </ReDropdown>
                     <button
                       type="button"
                       class="wg-stage-act"
@@ -1225,7 +1225,7 @@
                             添加到人脸库、图像库）。只对图片开放——视频没有提特征的意义；
                             复用与 ImageSearchPage「加入图像底库」同一套 index 接口口径。
                           -->
-                          <el-dropdown
+                          <ReDropdown
                             v-if="row.task.type === 'image'"
                             trigger="click"
                             @command="(cmd) => onMoreCommand(cmd, entry, row)"
@@ -1241,16 +1241,16 @@
                               <WgIcon :d="ICONS.dots" />
                             </button>
                             <template #dropdown>
-                              <el-dropdown-menu>
-                                <el-dropdown-item command="face" :disabled="moreBusy"
-                                  >添加到人脸库</el-dropdown-item
+                              <ReDropdownMenu>
+                                <ReDropdownItem command="face" :disabled="moreBusy"
+                                  >添加到人脸库</ReDropdownItem
                                 >
-                                <el-dropdown-item command="image" :disabled="moreBusy"
-                                  >添加到图像库</el-dropdown-item
+                                <ReDropdownItem command="image" :disabled="moreBusy"
+                                  >添加到图像库</ReDropdownItem
                                 >
-                              </el-dropdown-menu>
+                              </ReDropdownMenu>
                             </template>
-                          </el-dropdown>
+                          </ReDropdown>
                         </figcaption>
                       </figure>
 
@@ -2097,6 +2097,7 @@ import PickerPopover from '@/components/ui/PickerPopover.vue'
 import { getModelAvatarPath } from '../../utils/modelUtils'
 import { getProviderLogoPath } from '../models/providerIcons'
 import { ElMessageBox } from 'element-plus';
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from '@repo/ui/re-kit'
 
 /**
  * 内联 SVG 图标（Heroicons 24 outline 风格）。

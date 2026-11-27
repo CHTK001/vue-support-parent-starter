@@ -17,12 +17,12 @@
       </button>
     </nav>
     <div class="agent-detail">
-    <div v-if="settingsState === 'error'" class="agent-load-state" role="status">Agent 列表读取失败。<el-button @click="loadSettings">重新加载</el-button></div>
+    <div v-if="settingsState === 'error'" class="agent-load-state" role="status">Agent 列表读取失败。<ReButton @click="loadSettings">重新加载</ReButton></div>
     <div v-else-if="!selectedId" class="agent-empty" role="status">
       <el-icon aria-hidden="true"><Cpu /></el-icon>
       <p>{{ settingsState === 'loading' ? '正在读取 Agent…' : '创建第一个 Agent' }}</p>
       <span>每个 Agent 都有自己的名称、工具、技能和执行边界。</span>
-      <el-button v-if="settingsState === 'ready'" type="primary" @click="createAgentDraft">创建 Agent</el-button>
+      <ReButton v-if="settingsState === 'ready'" type="primary" @click="createAgentDraft">创建 Agent</ReButton>
     </div>
     <div v-else class="agent-workbook">
       <nav class="agent-bookmarks" aria-label="Agent 配置分组">
@@ -54,7 +54,7 @@
           <p v-if="settingsState === 'ready'" class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
           <div v-else class="agent-load-state" role="status" aria-live="polite">
             <span>{{ settingsState === 'loading' ? '正在读取 Agent 配置…' : 'Agent 配置读取失败，重试后可继续编辑。' }}</span>
-            <el-button v-if="settingsState === 'error'" size="small" @click="loadSettings">重新加载配置</el-button>
+            <ReButton v-if="settingsState === 'error'" size="small" @click="loadSettings">重新加载配置</ReButton>
           </div>
 
           <div class="agent-saved-state">
@@ -65,12 +65,12 @@
                 <span class="agent-status__label">{{ statusLabel }}</span>
                 <span v-if="statusDetail" class="agent-status__detail">{{ statusDetail }}</span>
               </div>
-              <el-button size="small" :disabled="selectedId === NEW_ID" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
+              <ReButton size="small" :disabled="selectedId === NEW_ID" :loading="statusLoading" @click="refreshStatus">重新检测</ReButton>
             </div>
             <p v-if="baselineState === 'loading'" class="agent-map-caption" role="status">正在读取运行时基线…</p>
             <div v-else-if="baselineState === 'error'" class="agent-load-state" role="status">
               <span>运行时基线暂不可用。</span>
-              <el-button size="small" @click="loadBaseline">重试基线</el-button>
+              <ReButton size="small" @click="loadBaseline">重试基线</ReButton>
             </div>
             <dl v-else-if="selectedId !== NEW_ID" class="agent-baseline" aria-label="当前 Agent 已保存的运行时配置">
               <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
@@ -103,16 +103,16 @@
                   placeholder="输入 Agent 唯一名称"
                   :disabled="saving"
                 />
-                <el-button :disabled="selectedId === NEW_ID || form.agentName.trim() !== saved.agentName || saving" :loading="testing" @click="testResolve">测试解析</el-button>
+                <ReButton :disabled="selectedId === NEW_ID || form.agentName.trim() !== saved.agentName || saving" :loading="testing" @click="testResolve">测试解析</ReButton>
               </div>
             </SettingsRow>
             <SettingsRow stack label="绑定模型" description="选择渠道和模型。同名模型按渠道分别列出；启用前必须完成绑定。">
               <el-select v-model="selectedModelKey" filterable clearable class="agent-wide-select" aria-label="绑定模型"
                 :disabled="saving" :loading="modelsLoading" placeholder="选择渠道 / 模型">
-                <el-option v-if="unlistedModel" :value="unlistedModel.key" :label="unlistedModel.label" disabled />
-                <el-option v-for="item in modelOptions" :key="item.key" :value="item.key" :label="item.label" />
+                <ReOption v-if="unlistedModel" :value="unlistedModel.key" :label="unlistedModel.label" disabled />
+                <ReOption v-for="item in modelOptions" :key="item.key" :value="item.key" :label="item.label" />
               </el-select>
-              <p v-if="modelsError" class="agent-field-error" role="status">{{ modelsError }} <el-button size="small" @click="loadModels">重试</el-button></p>
+              <p v-if="modelsError" class="agent-field-error" role="status">{{ modelsError }} <ReButton size="small" @click="loadModels">重试</ReButton></p>
             </SettingsRow>
             <SettingsRow stack label="启用 Agent" description="启用后注册独立实例；停用后保留配置并释放该实例的私有连接。">
               <div class="agent-switch-control"><el-switch v-model="form.enabled" :disabled="saving" aria-label="启用 Agent" /><span>{{ form.enabled ? '启用' : '停用' }}</span></div>
@@ -126,9 +126,9 @@
           <div v-show="settingsState === 'ready' && activeGroup === 'tools'" class="agent-chapter-fields">
             <SettingsRow stack label="MCP 工具" description="独立控制这个 Agent 的 MCP 能力；继承运行时默认当前为关闭。">
               <el-select v-model="form.mcpMode" :disabled="saving" class="agent-mode-select" aria-label="MCP 工具">
-                <el-option label="继承运行时默认（关闭）" value="inherit" />
-                <el-option label="打开" value="on" />
-                <el-option label="强制关闭" value="off" />
+                <ReOption label="继承运行时默认（关闭）" value="inherit" />
+                <ReOption label="打开" value="on" />
+                <ReOption label="强制关闭" value="off" />
               </el-select>
             </SettingsRow>
             <SettingsRow
@@ -138,7 +138,7 @@
               :disabled="form.mcpMode === 'off'"
             >
               <el-select v-model="form.mcpInherit" class="agent-mode-select" aria-label="MCP 清单来源" :disabled="saving || form.mcpMode === 'off'">
-                <el-option label="继承已启用目录" :value="true" /><el-option label="仅用所选项（可为空）" :value="false" />
+                <ReOption label="继承已启用目录" :value="true" /><ReOption label="仅用所选项（可为空）" :value="false" />
               </el-select>
               <el-select
                 v-if="!form.mcpInherit"
@@ -155,14 +155,14 @@
                 placeholder="选择此 Agent 可使用的服务器"
               >
                 <template #empty><div class="agent-name-empty">尚未登记 MCP 服务器</div></template>
-                <el-option
+                <ReOption
                   v-for="item in mcpServers"
                   :key="item.id"
                   :label="item.enabled ? item.name : `${item.name}（已停用）`"
                   :value="item.id"
                 />
               </el-select>
-              <p v-if="mcpError" class="agent-field-error" role="status">{{ mcpError }} <el-button size="small" @click="loadMcpServers">重试</el-button></p>
+              <p v-if="mcpError" class="agent-field-error" role="status">{{ mcpError }} <ReButton size="small" @click="loadMcpServers">重试</ReButton></p>
             </SettingsRow>
             <p v-if="form.mcpMode === 'off'" class="agent-chapter-note">MCP 已强制关闭。服务器清单保留，重新开启后可继续编辑。</p>
           </div>
@@ -170,14 +170,14 @@
           <div v-show="settingsState === 'ready' && activeGroup === 'collaboration'" class="agent-chapter-fields">
             <SettingsRow stack label="子代理委派" description="打开后装配此 Agent 下已启用的子代理；关闭时仅执行主 Agent。继承默认当前为关闭。">
               <el-select v-model="form.subAgentMode" :disabled="saving" class="agent-mode-select" aria-label="子代理委派">
-                <el-option label="继承运行时默认（关闭）" value="inherit" />
-                <el-option label="打开" value="on" />
-                <el-option label="强制关闭" value="off" />
+                <ReOption label="继承运行时默认（关闭）" value="inherit" />
+                <ReOption label="打开" value="on" />
+                <ReOption label="强制关闭" value="off" />
               </el-select>
             </SettingsRow>
             <SettingsRow stack label="默认技能" description="继承目录使用已启用技能；仅用所选项时，空清单表示不注入技能。">
               <el-select v-model="form.skillsInherit" class="agent-mode-select" aria-label="技能清单来源" :disabled="saving">
-                <el-option label="继承已启用目录" :value="true" /><el-option label="仅用所选项（可为空）" :value="false" />
+                <ReOption label="继承已启用目录" :value="true" /><ReOption label="仅用所选项（可为空）" :value="false" />
               </el-select>
               <el-select
                 v-if="!form.skillsInherit"
@@ -194,14 +194,14 @@
                 placeholder="未选择 = 不注入技能"
               >
                 <template #empty><div class="agent-name-empty">尚未安装技能</div></template>
-                <el-option
+                <ReOption
                   v-for="item in skills"
                   :key="item.id"
                   :label="item.enabled ? item.name : `${item.name}（已停用）`"
                   :value="item.id"
                 />
               </el-select>
-              <p v-if="skillsError" class="agent-field-error" role="status">{{ skillsError }} <el-button size="small" @click="loadSkills">重试</el-button></p>
+              <p v-if="skillsError" class="agent-field-error" role="status">{{ skillsError }} <ReButton size="small" @click="loadSkills">重试</ReButton></p>
             </SettingsRow>
           </div>
 
@@ -244,8 +244,8 @@
               <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
                 {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
               </span>
-              <el-button :disabled="!dirty || saving" @click="resetForm">撤销改动</el-button>
-              <el-button type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</el-button>
+              <ReButton :disabled="!dirty || saving" @click="resetForm">撤销改动</ReButton>
+              <ReButton type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</ReButton>
             </div>
           </div>
         </section>
@@ -266,6 +266,8 @@ import { agentApi, mcpApi } from '@/services/javaApi'
 import { apiService } from '@/services/ApiService'
 import AgentCapabilityMap from './AgentCapabilityMap.vue'
 import SettingsRow from './SettingsRow.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 /**
  * 状态徽标四态：

@@ -10,6 +10,10 @@
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import { ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import RePagination from "@repo/ui/re-pagination";
 import {
   PROFIT_SHARING_ACCOUNT_TYPES,
   PROFIT_SHARING_ORDER_STATUSES,
@@ -369,7 +373,7 @@ onMounted(() => {
             <button v-for="state in PROFIT_SHARING_ORDER_STATUSES" :key="state.value" type="button" :aria-pressed="orderFilters.status === state.value" @click="orderFilters.status = state.value; loadOrders(1)">{{ state.label }}</button>
           </nav>
           <el-form inline :model="orderFilters" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input
                 v-model="orderFilters.merchantId"
                 placeholder="商户ID"
@@ -377,8 +381,8 @@ onMounted(() => {
                 style="width: 130px"
                 @keyup.enter="loadOrders(1)"
               />
-            </el-form-item>
-            <el-form-item label="分账单号">
+            </ReFormItem>
+            <ReFormItem label="分账单号">
               <el-input
                 v-model="orderFilters.sharingOrderNo"
                 placeholder="分账单号"
@@ -386,8 +390,8 @@ onMounted(() => {
                 style="width: 190px"
                 @keyup.enter="loadOrders(1)"
               />
-            </el-form-item>
-            <el-form-item label="订单号">
+            </ReFormItem>
+            <ReFormItem label="订单号">
               <el-input
                 v-model="orderFilters.orderNo"
                 placeholder="订单号"
@@ -395,20 +399,20 @@ onMounted(() => {
                 style="width: 190px"
                 @keyup.enter="loadOrders(1)"
               />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-select v-model="orderFilters.status" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in PROFIT_SHARING_ORDER_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="orderLoading" @click="loadOrders(1)">查询</el-button>
-              <el-button @click="resetOrderFilters">重置</el-button>
+              <ReButton type="primary" :loading="orderLoading" @click="loadOrders(1)">查询</ReButton>
+              <ReButton @click="resetOrderFilters">重置</ReButton>
             </div>
           </el-form>
 
@@ -445,9 +449,9 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="状态" width="110">
               <template #default="{ row }">
-                <el-tag :type="PROFIT_SHARING_ORDER_STATUS_TAG[row.status] ?? 'info'" size="small">
+                <ReTag :type="PROFIT_SHARING_ORDER_STATUS_TAG[row.status] ?? 'info'" size="small">
                   {{ row.statusDesc ?? enumLabel(PROFIT_SHARING_ORDER_STATUSES, row.status) }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="失败原因" min-width="180" show-overflow-tooltip>
@@ -461,8 +465,8 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="150" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-                <el-button link type="primary" @click="openReturn(row)">回退</el-button>
+                <ReButton link type="primary" @click="openDetail(row)">详情</ReButton>
+                <ReButton link type="primary" @click="openReturn(row)">回退</ReButton>
               </template>
             </el-table-column>
             <template #empty>
@@ -470,7 +474,7 @@ onMounted(() => {
             </template>
           </el-table>
           <div class="pay-pagination">
-            <el-pagination
+            <RePagination
               v-model:current-page="orderPageNo"
               v-model:page-size="orderPageSize"
               :total="orderTotal"
@@ -486,7 +490,7 @@ onMounted(() => {
         <!-- 分账接收方 -->
         <el-tab-pane label="分账接收方" name="receivers">
           <el-form inline @submit.prevent>
-            <el-form-item label="商户ID" required>
+            <ReFormItem label="商户ID" required>
               <el-input
                 v-model="receiverMerchantId"
                 placeholder="商户ID（必填）"
@@ -494,31 +498,31 @@ onMounted(() => {
                 style="width: 150px"
                 @keyup.enter="loadReceivers"
               />
-            </el-form-item>
-            <el-form-item label="渠道">
+            </ReFormItem>
+            <ReFormItem label="渠道">
               <el-select v-model="receiverFilters.channelType" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in CHANNEL_TYPES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-select v-model="receiverFilters.status" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in PROFIT_SHARING_RECEIVER_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="receiverLoading" @click="loadReceivers">查询</el-button>
-              <el-button @click="resetReceiverFilters">重置</el-button>
-              <el-button type="primary" plain @click="openCreateReceiver">新增接收方</el-button>
+              <ReButton type="primary" :loading="receiverLoading" @click="loadReceivers">查询</ReButton>
+              <ReButton @click="resetReceiverFilters">重置</ReButton>
+              <ReButton type="primary" plain @click="openCreateReceiver">新增接收方</ReButton>
             </div>
           </el-form>
 
@@ -553,9 +557,9 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
+                <ReTag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
                   {{ row.statusDesc ?? enumLabel(PROFIT_SHARING_RECEIVER_STATUSES, row.status) }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="备注" min-width="160" show-overflow-tooltip>
@@ -566,11 +570,11 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openEditReceiver(row)">编辑</el-button>
-                <el-button link type="primary" @click="onToggleReceiver(row)">
+                <ReButton link type="primary" @click="openEditReceiver(row)">编辑</ReButton>
+                <ReButton link type="primary" @click="onToggleReceiver(row)">
                   {{ row.status === "ENABLED" ? "停用" : "启用" }}
-                </el-button>
-                <el-button link type="danger" @click="onDeleteReceiver(row)">删除</el-button>
+                </ReButton>
+                <ReButton link type="danger" @click="onDeleteReceiver(row)">删除</ReButton>
               </template>
             </el-table-column>
             <template #empty>
@@ -586,30 +590,30 @@ onMounted(() => {
     <!-- 分账订单详情 -->
     <el-drawer v-model="detailVisible" title="分账订单详情" size="820px" class="pay-drawer" destroy-on-close>
       <div v-loading="detailLoading">
-        <el-descriptions v-if="detail" :column="2" border size="small" class="pay-desc">
-          <el-descriptions-item label="分账单号" :span="2">
+        <ReDescriptions v-if="detail" :column="2" border size="small" class="pay-desc">
+          <ReDescriptionsItem label="分账单号" :span="2">
             {{ detail.sharingOrderNo }}
-          </el-descriptions-item>
-          <el-descriptions-item label="订单号">{{ detail.orderNo ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="第三方单号">{{ detail.thirdPartyOrderNo ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="商户ID">{{ detail.merchantId }}</el-descriptions-item>
-          <el-descriptions-item label="渠道">{{ detail.channelType ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="订单金额">{{ fmtAmount(detail.totalAmount) }}</el-descriptions-item>
-          <el-descriptions-item label="分账金额">{{ fmtAmount(detail.sharingAmount) }}</el-descriptions-item>
-          <el-descriptions-item label="状态">
-            <el-tag :type="PROFIT_SHARING_ORDER_STATUS_TAG[detail.status] ?? 'info'" size="small">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="订单号">{{ detail.orderNo ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="第三方单号">{{ detail.thirdPartyOrderNo ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="商户ID">{{ detail.merchantId }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="渠道">{{ detail.channelType ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="订单金额">{{ fmtAmount(detail.totalAmount) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="分账金额">{{ fmtAmount(detail.sharingAmount) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="状态">
+            <ReTag :type="PROFIT_SHARING_ORDER_STATUS_TAG[detail.status] ?? 'info'" size="small">
               {{ detail.statusDesc ?? enumLabel(PROFIT_SHARING_ORDER_STATUSES, detail.status) }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="渠道分账单号">{{ detail.channelOrderNo ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="失败原因" :span="2">{{ detail.failReason ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="接收方明细" :span="2">
+            </ReTag>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="渠道分账单号">{{ detail.channelOrderNo ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="失败原因" :span="2">{{ detail.failReason ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="接收方明细" :span="2">
             <pre class="pay-payload">{{ detail.receivers || "（无接收方明细）" }}</pre>
-          </el-descriptions-item>
-          <el-descriptions-item label="完成时间">{{ fmtTime(detail.finishAt) }}</el-descriptions-item>
-          <el-descriptions-item label="创建时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
-          <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
-        </el-descriptions>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="完成时间">{{ fmtTime(detail.finishAt) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="创建时间">{{ fmtTime(detail.createdAt) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="备注" :span="2">{{ detail.remark ?? "-" }}</ReDescriptionsItem>
+        </ReDescriptions>
 
         <div class="pay-toolbar" style="margin-top: 16px">
           <span class="pay-toolbar-title">回退记录</span>
@@ -629,9 +633,9 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
-              <el-tag :type="PROFIT_SHARING_RETURN_STATUS_TAG[row.status] ?? 'info'" size="small">
+              <ReTag :type="PROFIT_SHARING_RETURN_STATUS_TAG[row.status] ?? 'info'" size="small">
                 {{ row.statusDesc ?? enumLabel(PROFIT_SHARING_ORDER_STATUSES, row.status) }}
-              </el-tag>
+              </ReTag>
             </template>
           </el-table-column>
           <el-table-column label="失败原因" min-width="160" show-overflow-tooltip>
@@ -646,38 +650,38 @@ onMounted(() => {
         </el-table>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <ReButton @click="detailVisible = false">关闭</ReButton>
       </template>
     </el-drawer>
 
     <!-- 发起回退 -->
     <el-dialog v-model="returnVisible" title="发起分账回退" width="560px" destroy-on-close>
-      <el-descriptions v-if="returnTarget" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="分账单号" :span="2">
+      <ReDescriptions v-if="returnTarget" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="分账单号" :span="2">
           {{ returnTarget.sharingOrderNo }}
-        </el-descriptions-item>
-        <el-descriptions-item label="分账金额">{{ fmtAmount(returnTarget.sharingAmount) }}</el-descriptions-item>
-        <el-descriptions-item label="状态">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="分账金额">{{ fmtAmount(returnTarget.sharingAmount) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="状态">
           {{ returnTarget.statusDesc ?? enumLabel(PROFIT_SHARING_ORDER_STATUSES, returnTarget.status) }}
-        </el-descriptions-item>
-      </el-descriptions>
+        </ReDescriptionsItem>
+      </ReDescriptions>
       <el-form label-width="110px" style="margin-top: 12px">
-        <el-form-item label="接收方账号" required>
+        <ReFormItem label="接收方账号" required>
           <el-input v-model="returnForm.receiverAccount" placeholder="回退目标接收方账号" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="回退金额" required>
+        </ReFormItem>
+        <ReFormItem label="回退金额" required>
           <el-input v-model="returnForm.amount" placeholder="如 1.00" style="width: 200px" />
-        </el-form-item>
-        <el-form-item label="回退原因">
+        </ReFormItem>
+        <ReFormItem label="回退原因">
           <el-input v-model="returnForm.reason" type="textarea" :rows="2" placeholder="回退原因" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         回退由后端向渠道发起，结果以回退记录状态为准；金额不得超过已分账金额。
       </div>
       <template #footer>
-        <el-button @click="returnVisible = false">取消</el-button>
-        <el-button type="primary" :loading="returnSubmitting" @click="submitReturn">确认回退</el-button>
+        <ReButton @click="returnVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="returnSubmitting" @click="submitReturn">确认回退</ReButton>
       </template>
     </el-dialog>
 
@@ -689,58 +693,58 @@ onMounted(() => {
       destroy-on-close
     >
       <el-form label-width="110px">
-        <el-form-item label="商户ID" required>
+        <ReFormItem label="商户ID" required>
           <el-input v-model="receiverForm.merchantId" placeholder="商户ID" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="渠道类型" required>
+        </ReFormItem>
+        <ReFormItem label="渠道类型" required>
           <el-select v-model="receiverForm.channelType" style="width: 220px">
-            <el-option
+            <ReOption
               v-for="item in CHANNEL_TYPES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="接收方名称" required>
+        </ReFormItem>
+        <ReFormItem label="接收方名称" required>
           <el-input v-model="receiverForm.name" placeholder="接收方名称" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="接收方账号" required>
+        </ReFormItem>
+        <ReFormItem label="接收方账号" required>
           <el-input v-model="receiverForm.account" placeholder="账号（商户号 / openid / 登录账号）" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="账号类型" required>
+        </ReFormItem>
+        <ReFormItem label="账号类型" required>
           <el-select v-model="receiverForm.type" style="width: 220px">
-            <el-option
+            <ReOption
               v-for="item in PROFIT_SHARING_ACCOUNT_TYPES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="与商户关系">
+        </ReFormItem>
+        <ReFormItem label="与商户关系">
           <el-select v-model="receiverForm.relationType" placeholder="请选择" clearable style="width: 220px">
-            <el-option
+            <ReOption
               v-for="item in PROFIT_SHARING_RELATION_TYPES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="分账比例">
+        </ReFormItem>
+        <ReFormItem label="分账比例">
           <el-input v-model="receiverForm.ratio" placeholder="0~100，留空表示不限" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="receiverForm.remark" type="textarea" :rows="2" style="width: 300px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         同商户同渠道同账号会被后端判重拒绝；比例需在 0~100 之间。
       </div>
       <template #footer>
-        <el-button @click="receiverDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="receiverSubmitting" @click="submitReceiver">保存</el-button>
+        <ReButton @click="receiverDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="receiverSubmitting" @click="submitReceiver">保存</ReButton>
       </template>
     </el-dialog>
   </div>

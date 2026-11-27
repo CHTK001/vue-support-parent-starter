@@ -9,11 +9,11 @@
         placeholder="过滤分组名 / 描述 / 模型 / 成员 Key"
         clearable
       />
-      <el-button class="svc-btn" :loading="loading" @click="reload">刷新</el-button>
-      <el-button type="primary" :disabled="readonly" @click="openCreate">
+      <ReButton class="svc-btn" :loading="loading" @click="reload">刷新</ReButton>
+      <ReButton type="primary" :disabled="readonly" @click="openCreate">
         <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
         新建分组
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 口径说明：分组到底管什么、成员关系存在哪一侧，一句话交代清楚 -->
@@ -151,7 +151,7 @@
             <span class="svc-empty__mark" aria-hidden="true"></span>
             <b>{{ emptyText }}</b>
             <i>{{ emptyHint }}</i>
-            <el-button
+            <ReButton
               v-if="!rows.length && !readonly"
               type="primary"
               class="svc-btn"
@@ -160,7 +160,7 @@
             >
               <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
               新建第一个分组
-            </el-button>
+            </ReButton>
           </div>
         </template>
       </ReTable>
@@ -183,21 +183,21 @@
           </p>
 
           <el-form :model="form" label-width="92px" class="svc-form">
-            <el-form-item label="名称" required>
+            <ReFormItem label="名称" required>
               <el-input v-model="form.name" placeholder="如：生产环境 / 博客机器人" maxlength="40" show-word-limit />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-form-item label="描述">
+            <ReFormItem label="描述">
               <el-input
                 v-model="form.description"
                 placeholder="这个分组给谁用、为什么这么切（可选）"
                 maxlength="120"
                 show-word-limit
               />
-            </el-form-item>
+            </ReFormItem>
 
             <!-- 模型清单：候选来自「模型管理」，留空 = 该组不限制模型 -->
-            <el-form-item label="模型清单">
+            <ReFormItem label="模型清单">
               <el-select
                 v-model="form.models"
                 class="svc-form__wide"
@@ -209,17 +209,17 @@
                 placeholder="从模型管理选择该组允许的模型"
               >
                 <el-option-group v-for="g in modelGroups" :key="g.key" :label="g.label">
-                  <el-option v-for="code in g.models" :key="code" :label="code" :value="code" />
+                  <ReOption v-for="code in g.models" :key="code" :label="code" :value="code" />
                 </el-option-group>
               </el-select>
               <span class="svc-form__hint">
                 留空表示该组<b>不限制模型</b>（沿用历史行为，不把老分组一键清空）；
                 填了则只有清单内的模型能被组内 Key 调用，越权请求一律 403。
               </span>
-            </el-form-item>
+            </ReFormItem>
 
             <!-- 成员 Key：选中的 Key 会被写入本组；已在别的组的会迁移过来 -->
-            <el-form-item label="成员 Key">
+            <ReFormItem label="成员 Key">
               <el-select
                 v-model="form.appKeyIds"
                 class="svc-form__wide"
@@ -231,7 +231,7 @@
                 :disabled="readonly"
                 placeholder="选择归入本分组的 AppKey"
               >
-                <el-option
+                <ReOption
                   v-for="k in keyOptions"
                   :key="k.id"
                   :label="k.label"
@@ -242,9 +242,9 @@
                 一把 Key 只能属于一个分组：勾选即「迁入本组」，从名单里去掉即「放回不分组」。
                 成员的归属写在 Key 侧，保存后 Key 台账会同步刷新。
               </span>
-            </el-form-item>
+            </ReFormItem>
             <!-- 默认角色：分组级提示词来源；不设 = 沿用全局默认 -->
-            <el-form-item label="默认角色">
+            <ReFormItem label="默认角色">
               <el-select
                 v-model="form.defaultRoleId"
                 class="svc-form__wide"
@@ -253,7 +253,7 @@
                 :loading="rolesLoading"
                 placeholder="不设分组级角色（沿用全局默认）"
               >
-                <el-option
+                <ReOption
                   v-for="r in roleSelectOptions"
                   :key="r.id"
                   :label="r.name"
@@ -265,16 +265,16 @@
                 （该形态没配就回退角色自身的提示词）；不设则沿用「设置中心 → 系统提示词」。
                 调用方自己带了 system 提示词时以调用方为准，分组默认值不覆盖。
               </span>
-            </el-form-item>
+            </ReFormItem>
           </el-form>
         </div>
       </div>
 
       <template #footer>
-        <el-button @click="showForm = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">
+        <ReButton @click="showForm = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submit">
           {{ editing ? '保存' : '创建' }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
   </div>
@@ -309,6 +309,8 @@ import { appKeyApi, groupApi, roleApi } from '@/services/javaApi'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const props = withDefaults(
   defineProps<{

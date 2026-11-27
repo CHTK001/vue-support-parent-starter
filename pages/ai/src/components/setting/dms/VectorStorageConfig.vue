@@ -12,13 +12,13 @@
       <SettingsRow label="向量库实现" :description="selectedDescriptor?.description">
         <el-select :model-value="selectedVectorStorage" class="w-full"
           @update:model-value="$emit('update:selected', $event)">
-          <el-option v-for="desc in vectorStorageOptions" :key="desc.name"
+          <ReOption v-for="desc in vectorStorageOptions" :key="desc.name"
             :label="desc.displayName || desc.name" :value="desc.name">
             <div class="vs-opt-row">
               <span>{{ desc.displayName || desc.name }}</span>
               <span class="vs-opt-sub">{{ desc.name }}</span>
             </div>
-          </el-option>
+          </ReOption>
         </el-select>
       </SettingsRow>
 
@@ -40,7 +40,7 @@
         <el-select v-else-if="field.type === 'SELECT'" :model-value="fieldValues[field.key]"
           class="w-full" clearable
           @update:model-value="updateField(field.key, $event)">
-          <el-option v-for="opt in (field.options || [])" :key="opt" :label="opt" :value="opt" />
+          <ReOption v-for="opt in (field.options || [])" :key="opt" :label="opt" :value="opt" />
         </el-select>
         <el-input v-else :model-value="fieldValues[field.key]"
           :placeholder="field.placeholder || ''" clearable
@@ -64,6 +64,7 @@ import { ArrowDown } from "@element-plus/icons-vue"
 import ReButton from '@/components/ui/ReButton.vue'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
 import SettingsRow from '../SettingsRow.vue'
+import { ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   vectorStorageOptions: any[]

@@ -13,24 +13,24 @@
       class="device-form"
     >
       <div class="form-section">基本信息</div>
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="设备名称" prop="deviceInfoName">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="设备名称" prop="deviceInfoName">
             <el-input v-model="form.deviceInfoName" placeholder="如 1 号楼门口枪机" maxlength="100" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="设备编码">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="设备编码">
             <el-input v-model="form.deviceInfoCode" placeholder="资产编码/设备编号，可留空" maxlength="64" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="所属组织">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="所属组织">
             <ReOrgTreeSelect v-model="form.deviceInfoOrgId" :data="orgTree" placeholder="选择组织" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="设备状态">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="设备状态">
             <ReRadioGroup v-model="form.deviceInfoStatus">
               <ReRadio
                 v-for="opt in DEVICE_STATUS_OPTIONS"
@@ -40,60 +40,60 @@
                 {{ opt.label }}
               </ReRadio>
             </ReRadioGroup>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="分类">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="分类">
             <el-select v-model="form.deviceInfoCategory" class="w-full" @change="onCategoryChange">
-              <el-option
+              <ReOption
                 v-for="opt in CATEGORY_OPTIONS"
                 :key="opt.value"
                 :label="opt.label"
                 :value="opt.value"
               />
             </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="小类">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="小类">
             <el-select v-model="form.deviceInfoSubCategory" class="w-full" clearable>
-              <el-option
+              <ReOption
                 v-for="opt in getSubCategoryOptions(form.deviceInfoCategory)"
                 :key="opt.value"
                 :label="opt.label"
                 :value="opt.value"
               />
             </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="设备型号">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="设备型号">
             <el-input v-model="form.deviceInfoModel" placeholder="如 DS-2CD3T46" maxlength="100" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="通道数">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="通道数">
             <el-input-number v-model="form.deviceInfoChannelCount" :min="0" :max="1024" class="w-full" />
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
       <div class="form-section">接入信息</div>
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="厂商" prop="deviceInfoVendor">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="厂商" prop="deviceInfoVendor">
             <el-select v-model="form.deviceInfoVendor" class="w-full" @change="onVendorChange">
-              <el-option
+              <ReOption
                 v-for="vendor in vendors"
                 :key="vendor.vendor"
                 :label="vendor.name"
                 :value="vendor.vendor"
               />
             </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="接入方式" prop="authType">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="接入方式" prop="authType">
             <ReRadioGroup v-model="form.authType" @change="onAuthTypeChange">
               <ReRadioButton
                 v-for="auth in authTypes"
@@ -103,38 +103,38 @@
                 {{ auth.name }}
               </ReRadioButton>
             </ReRadioGroup>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
       <template v-if="form.authType === 'PLATFORM'">
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="平台">
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="平台">
               <el-select v-model="form.platformType" class="w-full" @change="onPlatformChange">
-                <el-option
+                <ReOption
                   v-for="platform in platforms"
                   :key="platform.code"
                   :label="platform.name"
                   :value="platform.code"
                 />
               </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="设备序列号" prop="deviceSerial">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="设备序列号" prop="deviceSerial">
               <el-input v-model="form.deviceSerial" placeholder="输入平台设备序列号" maxlength="128" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="平台凭证">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="24">
+            <ReFormItem label="平台凭证">
               <el-select
                 v-model="form.deviceInfoCredentialId"
                 class="w-full"
                 clearable
                 placeholder="可选，使用该厂商默认凭证"
               >
-                <el-option
+                <ReOption
                   v-for="item in credentialOptions"
                   :key="item.deviceCredentialId"
                   :label="credentialLabel(item)"
@@ -145,30 +145,30 @@
                 同一厂商可登记多个 AK/SK，
                 <router-link to="/device/provider" class="text-el-primary">去厂商接入页管理</router-link>
               </div>
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
       </template>
 
       <template v-else>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="IP 地址" prop="deviceInfoIp">
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="IP 地址" prop="deviceInfoIp">
               <el-input v-model="form.deviceInfoIp" placeholder="192.168.1.64" maxlength="64" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="端口">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="端口">
               <el-input-number v-model="form.deviceInfoPort" :min="1" :max="65535" class="w-full" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="用户名">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="用户名">
               <el-input v-model="form.deviceInfoUsername" placeholder="admin" maxlength="64" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="密码">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="密码">
               <el-input
                 v-model="form.deviceInfoPassword"
                 type="password"
@@ -176,62 +176,62 @@
                 :placeholder="isEdit ? '留空则不修改' : '设备密码'"
                 maxlength="128"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="序列号">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="序列号">
               <el-input v-model="form.deviceInfoSerial" placeholder="设备序列号" maxlength="128" />
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
       </template>
 
       <div class="form-section">资产与位置</div>
-      <el-row :gutter="16">
-        <el-col :span="8">
-          <el-form-item label="责任人">
+      <ReRow :gutter="16">
+        <ReCol :span="8">
+          <ReFormItem label="责任人">
             <el-input v-model="form.deviceInfoOwnerName" placeholder="姓名" maxlength="64" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="部门">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="部门">
             <el-input v-model="form.deviceInfoOwnerDept" placeholder="部门" maxlength="128" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="电话">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="电话">
             <el-input v-model="form.deviceInfoOwnerPhone" placeholder="联系电话" maxlength="32" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="区域/楼层">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="区域/楼层">
             <el-input v-model="form.deviceInfoArea" placeholder="如 A 栋 1 层" maxlength="128" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="安装日期">
-            <el-date-picker
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="安装日期">
+            <ReDatePicker
               v-model="form.deviceInfoInstallAt"
               type="date"
               value-format="YYYY-MM-DD"
               placeholder="选择日期"
               class="w-full"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="维保到期">
-            <el-date-picker
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="维保到期">
+            <ReDatePicker
               v-model="form.deviceInfoWarrantyEnd"
               type="date"
               value-format="YYYY-MM-DD"
               placeholder="选择日期"
               class="w-full"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="纬度">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="纬度">
             <el-input-number
               v-model="form.deviceInfoLatitude"
               :min="-90"
@@ -242,10 +242,10 @@
               class="w-full"
               placeholder="WGS84"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="经度">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="经度">
             <el-input-number
               v-model="form.deviceInfoLongitude"
               :min="-180"
@@ -256,20 +256,20 @@
               class="w-full"
               placeholder="WGS84"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="24">
-          <el-form-item label="详细地址">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="24">
+          <ReFormItem label="详细地址">
             <el-input v-model="form.deviceInfoAddress" placeholder="安装位置描述" maxlength="255" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="标签">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="标签">
             <el-input v-model="form.deviceInfoTags" placeholder="逗号分隔，如 重点、室外" maxlength="255" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="离线阈值">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="离线阈值">
             <el-input-number
               v-model="form.deviceInfoOfflineThreshold"
               :min="5"
@@ -278,10 +278,10 @@
               class="w-full"
             />
             <span class="text-xs text-el-text-secondary ml-2">秒</span>
-          </el-form-item>
-        </el-col>
-        <el-col :span="24">
-          <el-form-item label="备注">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="24">
+          <ReFormItem label="备注">
             <el-input
               v-model="form.deviceInfoRemark"
               type="textarea"
@@ -289,16 +289,16 @@
               maxlength="500"
               show-word-limit
             />
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">
         {{ isEdit ? '保存' : '保存并连接' }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -308,11 +308,13 @@ import { computed, reactive, ref, watch } from 'vue'
 import { message } from '@repo/core'
 import type { FormInstance, FormRules } from 'element-plus'
 import ReDialog from '@repo/ui/re-dialog'
-import { ReRadio, ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit';
+import { ReRadio, ReRadioGroup, ReRadioButton, ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit';
 import { deviceApi } from '../api/deviceApi'
 import ReOrgTreeSelect from '../components/ReOrgTreeSelect.vue'
 import { CATEGORY_OPTIONS, getSubCategoryOptions } from '../utils/deviceCategory'
 import { DEVICE_STATUS_OPTIONS } from '../utils/deviceFormat'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 import type {
   DeviceCategory,
   DeviceInfo,

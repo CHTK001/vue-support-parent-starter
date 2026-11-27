@@ -11,6 +11,8 @@
 import LevelTag from "./LevelTag.vue";
 import { formatTs } from "../utils/format";
 import type { LoggerEvent } from "../api/logger";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 defineProps<{
   /** 事件本体；空时渲染占位 */
@@ -90,13 +92,13 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
     <div v-if="mdcEntries(event).length > 0" class="detail-block">
       <span class="detail-label">MDC</span>
       <div class="mdc-chips">
-        <el-tag v-for="pair in mdcEntries(event)" :key="pair[0]" size="small" effect="plain" class="mdc-chip">
+        <ReTag v-for="pair in mdcEntries(event)" :key="pair[0]" size="small" effect="plain" class="mdc-chip">
           {{ pair[0] }}={{ pair[1] }}
-        </el-tag>
+        </ReTag>
       </div>
     </div>
   </div>
-  <el-empty v-else description="点击流程图节点查看事件详情" :image-size="60" />
+  <ReEmpty v-else description="点击流程图节点查看事件详情" :image-size="60" />
 </template>
 
 <style scoped>

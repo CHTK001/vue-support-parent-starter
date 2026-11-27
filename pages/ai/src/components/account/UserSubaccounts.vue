@@ -10,23 +10,23 @@
         <p class="text-sm text-gray-500 truncate w-full mt-1">{{ account.username }}</p>
       </div>
       <div class="absolute bottom-2 right-2">
-        <el-dropdown @command="(command) => handleDropdownSelect(command, account)">
-          <el-button link>
+        <ReDropdown @command="(command) => handleDropdownSelect(command, account)">
+          <ReButton link>
             <MoreVertOutlined class="h-5 w-5 text-gray-500" />
-          </el-button>
+          </ReButton>
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="edit">
+            <ReDropdownMenu>
+              <ReDropdownItem command="edit">
                 <EditOutlined class="w-4 h-4 mr-2 inline-block" />
                 {{ t('ui.account.edit') }}
-              </el-dropdown-item>
-              <el-dropdown-item command="delete">
+              </ReDropdownItem>
+              <ReDropdownItem command="delete">
                 <DeleteOutlineOutlined class="w-4 h-4 mr-2 inline-block" />
                 {{ t('ui.account.delete') }}
-              </el-dropdown-item>
-            </el-dropdown-menu>
+              </ReDropdownItem>
+            </ReDropdownMenu>
           </template>
-        </el-dropdown>
+        </ReDropdown>
       </div>
     </div>
     <div
@@ -47,24 +47,24 @@
   <!-- 子账户编辑/新增模态框 -->
   <ReDialog :close-on-click-modal="true" v-model="showAccountModal" :title="modalTitle" width="500px">
     <el-form ref="accountFormRef" :model="accountForm" :rules="accountFormRules" label-position="top">
-      <el-form-item :label="t('ui.account.nickname')" prop="nickname">
+      <ReFormItem :label="t('ui.account.nickname')" prop="nickname">
         <el-input v-model="accountForm.nickname" :placeholder="t('ui.account.inputNickname')" />
-      </el-form-item>
-      <el-form-item :label="t('ui.account.username')" prop="username">
+      </ReFormItem>
+      <ReFormItem :label="t('ui.account.username')" prop="username">
         <el-input v-model="accountForm.username" :placeholder="t('ui.account.inputUsername')" />
-      </el-form-item>
-      <el-form-item :label="t('ui.account.password')" prop="password">
+      </ReFormItem>
+      <ReFormItem :label="t('ui.account.password')" prop="password">
         <el-input v-model="accountForm.password" type="password" show-password :placeholder="t('ui.account.inputPassword')" />
-      </el-form-item>
-      <el-form-item v-if="isAddingAccount" :label="t('ui.account.confirmPassword')" prop="confirmPassword">
+      </ReFormItem>
+      <ReFormItem v-if="isAddingAccount" :label="t('ui.account.confirmPassword')" prop="confirmPassword">
         <el-input v-model="accountForm.confirmPassword" type="password" show-password
           :placeholder="t('ui.account.inputPasswordAgain')" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <el-button @click="showAccountModal = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveAccount">{{ t('common.save') }}</el-button>
+        <ReButton @click="showAccountModal = false">{{ t('common.cancel') }}</ReButton>
+        <ReButton type="primary" @click="saveAccount">{{ t('common.save') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -78,6 +78,8 @@ import { usePopup } from '../../composables/usePopup'
 import { apiService } from '../../services/ApiService'
 import { Avatar } from '../ui/'
 import ReDialog from '@repo/ui/re-dialog'
+import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 // Element Plus 组件导入
 import {

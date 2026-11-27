@@ -121,7 +121,7 @@
     </div>
 
     <!-- 服务端有条目、但两边都没图：说清原因，别让人以为底库丢了 -->
-    <el-alert
+    <ReAlert
       v-if="stats.total - stats.withImage > 0"
       class="fl-alert"
       type="info"
@@ -174,10 +174,10 @@
       <!-- 检索范围 + 相似度阈值 + 命中导出：范围变化会自动按新范围重查 -->
       <div class="fl-search-opts">
         <span class="fl-opt-label">检索范围</span>
-        <el-radio-group v-model="searchScope" size="small" :disabled="searching">
-          <el-radio-button value="current">当前分组</el-radio-button>
-          <el-radio-button value="all">全部分组</el-radio-button>
-        </el-radio-group>
+        <ReRadioGroup v-model="searchScope" size="small" :disabled="searching" layout="el">
+          <ReRadioButton value="current">当前分组</ReRadioButton>
+          <ReRadioButton value="all">全部分组</ReRadioButton>
+        </ReRadioGroup>
         <span class="fl-opt-label">相似度阈值</span>
         <el-slider v-model="searchMinScorePct" :min="0" :max="100" :step="1" class="fl-threshold-slider"
           title="低于该相似度的命中将被隐藏（不影响后端检索）" />
@@ -188,11 +188,11 @@
       </div>
 
       <template v-if="searchResult">
-        <el-alert v-if="!searchResult.hits.length" class="fl-search-empty" type="info" :closable="false" show-icon
+        <ReAlert v-if="!searchResult.hits.length" class="fl-search-empty" type="info" :closable="false" show-icon
           title="没有命中任何人脸"
           description="换一张更清晰的正面照再试，或确认该人已登记在当前分组。" />
         <template v-else>
-          <el-alert v-if="!searchHitsView.length" class="fl-search-empty" type="warning" :closable="false" show-icon
+          <ReAlert v-if="!searchHitsView.length" class="fl-search-empty" type="warning" :closable="false" show-icon
             :title="`有 ${searchHits.length} 条命中，但都低于当前阈值 ${searchMinScorePct}%`"
             description="调低相似度阈值即可看到这些较弱命中。" />
           <div v-else class="fl-search-head">
@@ -239,10 +239,10 @@
       />
       <div class="fl-search-opts">
         <span class="fl-opt-label">比对范围</span>
-        <el-radio-group v-model="dupScope" size="small" :disabled="dupChecking">
-          <el-radio-button value="current">当前分组</el-radio-button>
-          <el-radio-button value="all">全部分组</el-radio-button>
-        </el-radio-group>
+        <ReRadioGroup v-model="dupScope" size="small" :disabled="dupChecking" layout="el">
+          <ReRadioButton value="current">当前分组</ReRadioButton>
+          <ReRadioButton value="all">全部分组</ReRadioButton>
+        </ReRadioGroup>
         <!-- 查重阈值可调（默认 85%）：只影响「疑似重复」的提示口径，出结果后拖动会实时重筛 -->
         <span class="fl-opt-label">查重阈值</span>
         <el-slider v-model="dupThresholdPct" :min="60" :max="99" :step="1" class="fl-threshold-slider"
@@ -257,7 +257,7 @@
       </div>
       <template v-if="dupResult">
         <template v-if="!dupHits.length">
-          <el-alert class="fl-search-empty" type="success" :closable="false" show-icon
+          <ReAlert class="fl-search-empty" type="success" :closable="false" show-icon
             title="未发现疑似重复" description="比对范围内没有相似度达到阈值的人脸，可以直接登记。" />
           <!-- 查重 → 登记闭环：照片已在手，填个姓名即一键入库，不必再开登记弹窗重选图 -->
           <div class="fl-dup-quick">
@@ -270,7 +270,7 @@
           </div>
         </template>
         <template v-else>
-          <el-alert class="fl-search-empty" type="warning" :closable="false" show-icon
+          <ReAlert class="fl-search-empty" type="warning" :closable="false" show-icon
             :title="`发现 ${dupHits.length} 条疑似重复（相似度 ≥ ${dupThresholdPct}%）`"
             description="请先确认是否为同一人；点击命中可打开档案核对。" />
           <div class="fl-search-list">
@@ -322,7 +322,7 @@
         </button>
         <span class="fl-search-hint">两张照片各检测一张人脸后做 1:1 特征比对</span>
       </div>
-      <el-alert v-if="cmpError" class="fl-search-empty" type="error" :closable="false" show-icon :title="cmpError" />
+      <ReAlert v-if="cmpError" class="fl-search-empty" type="error" :closable="false" show-icon :title="cmpError" />
       <div v-if="cmpResult" class="fl-cmp-result" :class="cmpResult.matched ? 'is-match' : 'is-mismatch'">
         <span class="fl-cmp-score">{{ formatScore(cmpResult.similarity) }}</span>
         <span class="fl-cmp-verdict">
@@ -389,7 +389,7 @@
       </p>
       <el-select v-model="moveTarget" filterable allow-create default-first-option placeholder="选择或输入目标分组"
         class="fl-move-select">
-        <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" :disabled="g === group" />
+        <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" :disabled="g === group" />
       </el-select>
       <el-progress v-if="moving" class="fl-batch-progress" :percentage="movePercent" :stroke-width="8" />
       <template #footer>
@@ -436,7 +436,7 @@
         placeholder="＋ 分组"
         title="输入新分组名立即创建（登记落进去即存在）"
       >
-        <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" />
+        <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
       </el-select>
     </div>
 
@@ -454,9 +454,9 @@
         </el-input>
 
         <el-select v-model="statusFilter" class="lib-filter" @change="load(1)">
-          <el-option label="全部状态" value="all" />
-          <el-option label="有图片" value="thumb" />
-          <el-option label="无图片" value="noThumb" />
+          <ReOption label="全部状态" value="all" />
+          <ReOption label="有图片" value="thumb" />
+          <ReOption label="无图片" value="noThumb" />
         </el-select>
 
         <ReButtonGroup
@@ -554,7 +554,7 @@
           <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
           <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
         </div>
-        <el-empty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸"
+        <ReEmpty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸"
           class="lib-empty" />
       </div>
 
@@ -623,7 +623,7 @@
           <span>网络或服务暂时不可用，请重试。</span>
           <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
         </div>
-        <el-empty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸" />
+        <ReEmpty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸" />
       </div>
 
       <!--
@@ -929,6 +929,8 @@ import FaceLandmarkDialog from '../management/FaceLandmarkDialog.vue'
 import LibraryUploadSlot from './LibraryUploadSlot.vue'
 import ReProcessTask from '@repo/ui/re-process-task'
 import PageHeader from '../PageHeader.vue'
+import { ReAlert, ReRadioGroup, ReRadioButton, ReOption } from '@repo/ui/re-kit'
+import ReEmpty from '@repo/ui/re-empty'
 
 /**
  * 组件入参：embedded = 由宿主（设置页）提供标题栏，本组件只交内容区。

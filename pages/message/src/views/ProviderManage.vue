@@ -21,6 +21,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReSectionHead from "@repo/ui/re-section-head";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
+import RePagination from "@repo/ui/re-pagination";
 
 const router = useRouter();
 
@@ -394,7 +395,7 @@ onMounted(() => {
         </template>
       </ReTable>
       <div class="table-card__pager">
-        <el-pagination
+        <RePagination
           :total="pagination.total"
           :current-page="pagination.page"
           :page-size="pagination.pageSize"

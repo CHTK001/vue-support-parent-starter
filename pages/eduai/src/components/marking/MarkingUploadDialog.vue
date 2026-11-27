@@ -15,7 +15,8 @@ import { computed, ref, watch } from 'vue';
 import { Picture, UploadFilled } from '@element-plus/icons-vue';
 import ReDialog from '@repo/ui/re-dialog';
 import type { EduStudent, Paper } from '../../api/types';
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button';
 
 const props = withDefaults(
   defineProps<{
@@ -141,28 +142,28 @@ function start(): void {
     @update:model-value="(v: boolean) => !v && close()"
   >
     <el-form label-width="88px">
-      <el-form-item label="试卷类型">
+      <ReFormItem label="试卷类型">
         <ReRadioGroup v-model="form.mode">
           <ReRadioButton value="SELF">自有卷（题库有记录）</ReRadioButton>
           <ReRadioButton value="ANY">任意卷（外来试卷）</ReRadioButton>
         </ReRadioGroup>
-      </el-form-item>
-      <el-form-item v-if="form.mode === 'SELF'" label="试卷" required>
+      </ReFormItem>
+      <ReFormItem v-if="form.mode === 'SELF'" label="试卷" required>
         <el-select
           v-model="form.paperId"
           placeholder="选择试卷（按题号取准确分值）"
           filterable
           style="width: 100%"
         >
-          <el-option
+          <ReOption
             v-for="p in paperOptions"
             :key="p.value"
             :label="p.label"
             :value="p.value"
           />
         </el-select>
-      </el-form-item>
-      <el-form-item v-else label="每题满分" required>
+      </ReFormItem>
+      <ReFormItem v-else label="每题满分" required>
         <el-input-number
           v-model="form.maxScore"
           :min="1"
@@ -170,8 +171,8 @@ function start(): void {
           controls-position="right"
         />
         <span class="mu-hint">任意卷无题号记录，按<b>每题</b>满分判分（整卷总分 = 题数 × 每题满分）</span>
-      </el-form-item>
-      <el-form-item label="学生">
+      </ReFormItem>
+      <ReFormItem label="学生">
         <el-select
           v-model="form.studentId"
           placeholder="可留空，匿名阅卷；也可直接输入学生 ID"
@@ -181,15 +182,15 @@ function start(): void {
           default-first-option
           style="width: 100%"
         >
-          <el-option
+          <ReOption
             v-for="s in studentOptions"
             :key="s.value"
             :label="s.label"
             :value="s.value"
           />
         </el-select>
-      </el-form-item>
-      <el-form-item label="答卷图片" required>
+      </ReFormItem>
+      <ReFormItem label="答卷图片" required>
         <!-- 投放区：拖拽或点击 -->
         <div
           class="mu-drop"
@@ -221,21 +222,21 @@ function start(): void {
             <el-icon><Picture /></el-icon>
             <span class="mu-list__name" :title="f.name">{{ f.name }}</span>
             <span class="mu-list__size">{{ (f.size / 1024).toFixed(0) }}KB</span>
-            <el-button link type="danger" @click.stop="removeAt(i)">移除</el-button>
+            <ReButton link type="danger" @click.stop="removeAt(i)">移除</ReButton>
           </li>
         </ul>
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
-      <el-button @click="close">取消</el-button>
-      <el-button
+      <ReButton @click="close">取消</ReButton>
+      <ReButton
         type="primary"
         :loading="submitting"
         :disabled="!canStart"
         @click="start"
       >
         开始阅卷
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>

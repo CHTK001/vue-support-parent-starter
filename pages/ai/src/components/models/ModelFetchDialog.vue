@@ -25,7 +25,7 @@
           但 Element Plus 的 disabled 是 opacity .55 的白底按钮，压在白色弹窗上
           等于「透明文字」，还被吸顶行滚过的列表内容透上来，看起来像坏了。
         -->
-        <el-button
+        <ReButton
           v-if="freeRows.length > 0"
           :disabled="fetching"
           @click="toggleSelectFree"
@@ -33,13 +33,13 @@
           {{ allFreeSelected
             ? t('settings.providerDetail.clearFreeSelection')
             : t('settings.providerDetail.selectAllFree', { n: freeRows.length }) }}
-        </el-button>
+        </ReButton>
         <!--
           全选当前筛选结果：网关渠道路径下动辄上百个模型，逐条勾不现实。
           只勾「筛选后且还没入库」的行，按钮上把条数写出来，
           避免用户以为这是「全选全部 186 条」。
         -->
-        <el-button
+        <ReButton
           v-if="filteredImportable.length > 0"
           :disabled="fetching"
           @click="toggleSelectFiltered"
@@ -47,7 +47,7 @@
           {{ allFilteredSelected
             ? t('settings.providerDetail.clearFilteredSelection')
             : t('settings.providerDetail.selectAllFiltered', { n: filteredImportable.length }) }}
-        </el-button>
+        </ReButton>
         <!--
           只看未加入：一次拉取常带回上百条，其中大半库里已经有了。
           勾上后列表只留「还没入库」的行，和「全部录入」提交的集合完全一致。
@@ -72,7 +72,7 @@
           </template>
           · {{ t('settings.providerDetail.fetchSelectedCount', { n: selected.length }) }}
         </span>
-        <el-button
+        <ReButton
           type="primary"
           :loading="importing"
           :disabled="selected.length === 0 || fetching"
@@ -82,13 +82,13 @@
           {{ importing
             ? t('settings.providerDetail.importing')
             : t('settings.providerDetail.importSelected', { n: selected.length }) }}
-        </el-button>
+        </ReButton>
         <!--
           一键批量录入：只提交本次拉取里还没入库的行，整批走后端
           POST /providers/{id}/models/import-all，后端负责落库（已存在的跳过）。
           条数写进按钮，用户点之前就知道会新增多少。
         -->
-        <el-button
+        <ReButton
           :loading="importingAll"
           :disabled="importableRows.length === 0 || fetching"
           @click="handleImportAll"
@@ -97,7 +97,7 @@
           {{ importingAll
             ? t('settings.providerDetail.importing')
             : t('settings.providerDetail.importAll', { n: importableRows.length }) }}
-        </el-button>
+        </ReButton>
       </div>
 
       <div v-if="fetching" class="fetch-loading">
@@ -203,9 +203,9 @@
                 <!-- 已加入的行给出明确的静止状态，不再给「选择」按钮：
                      点了只会预填一个已经存在的模型，用户会以为没生效。 -->
                 <span v-if="isKnown(model)" class="fetch-known-badge">{{ t('settings.providerDetail.alreadyImported') }}</span>
-                <el-button v-else link type="primary" @click.stop="handleSelect(model)">
+                <ReButton v-else link type="primary" @click.stop="handleSelect(model)">
                   {{ t('settings.providerDetail.select') }}
-                </el-button>
+                </ReButton>
               </li>
             </ul>
             <!-- 渐进渲染：大组先只渲染前 N 条，其余收进「展开全部」按钮 -->
@@ -230,11 +230,11 @@
         />
         <!-- 无模型不是「操作成功」：统一 ReEmpty，保留明确的重新拉取动作 -->
         <ReEmpty v-else-if="hasFetched && routeHint" :text="routeHint">
-          <el-button type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</el-button>
+          <ReButton type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</ReButton>
         </ReEmpty>
         <!-- 只有真正拉取过且无数据时才显示空状态；初始未拉取时不显示任何列表内容 -->
         <ReEmpty v-else-if="hasFetched && fetched.length === 0" :text="t('settings.providerDetail.noModelsReturned')">
-          <el-button type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</el-button>
+          <ReButton type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</ReButton>
         </ReEmpty>
         <!-- 有数据但当前搜索词筛不出结果 -->
         <ReEmpty v-else-if="hasFetched" :text="t('settings.providerDetail.noMatchFound')" />
@@ -242,9 +242,9 @@
 
       <!-- 逐条挑完就走；只想手工建一个（或供应商还没配好地址/Key）时走这里 -->
       <div class="fetch-foot">
-        <el-button link type="primary" @click="handleManual">
+        <ReButton link type="primary" @click="handleManual">
           {{ t('settings.providerDetail.manualAdd') }}
-        </el-button>
+        </ReButton>
       </div>
     </div>
   </ReDialog>
@@ -278,6 +278,7 @@ import { apiService } from '../../services/ApiService'
 import { message } from '@repo/core'
 import ModelTagStrip from './ModelTagStrip.vue'
 import ModelRowLogo from './ModelRowLogo.vue'
+import ReButton from '@repo/ui/re-button'
 
 const emit = defineEmits<{
   /** 逐条挑一个模型 → 预填表单 */

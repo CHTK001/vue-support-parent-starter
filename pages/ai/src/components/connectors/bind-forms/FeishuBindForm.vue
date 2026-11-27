@@ -1,16 +1,17 @@
 <template>
   <el-form label-position="top">
-    <el-form-item label="App ID" required>
+    <ReFormItem label="App ID" required>
       <el-input v-model="formData.appId" placeholder="请输入飞书 App ID" />
-    </el-form-item>
-    <el-form-item label="App Secret" required>
+    </ReFormItem>
+    <ReFormItem label="App Secret" required>
       <el-input v-model="formData.appSecret" type="password" placeholder="请输入飞书 App Secret" show-password />
-    </el-form-item>
+    </ReFormItem>
   </el-form>
 </template>
 
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
+import { ReFormItem } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   modelValue: Record<string, any>

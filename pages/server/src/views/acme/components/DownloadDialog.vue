@@ -5,6 +5,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import { Document, Download, Key, Link, FolderOpened } from "@element-plus/icons-vue";
 import { downloadCertFile, type AcmeCertificate } from "../../../api/acmeApi";
 import { createZip } from "../../../utils/zip";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -120,9 +121,9 @@ async function handleDownloadAll(): Promise<void> {
       </div>
     </div>
     <template #footer>
-      <el-button type="primary" :loading="downloading" @click="handleDownloadAll">
+      <ReButton type="primary" :loading="downloading" @click="handleDownloadAll">
         <el-icon style="margin-right:4px"><FolderOpened /></el-icon>打包下载全部（zip）
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>

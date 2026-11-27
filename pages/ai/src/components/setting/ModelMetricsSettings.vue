@@ -3,26 +3,26 @@
     <!-- 推送配置 -->
     <SettingsCard title="推送配置">
       <template #actions>
-        <el-button type="primary" :loading="saving" @click="save">保存配置</el-button>
+        <ReButton type="primary" :loading="saving" @click="save">保存配置</ReButton>
       </template>
       <SettingsRow label="模型指标推送" description="开启后定时全量采集模型价格、速度、延迟等指标">
         <el-switch v-model="form.enabled" />
       </SettingsRow>
       <SettingsRow label="采集间隔" description="每次采集全量同步指标库（最小 30 秒）">
         <el-select v-model="form.intervalSec">
-          <el-option label="30 秒" :value="30" />
-          <el-option label="1 分钟" :value="60" />
-          <el-option label="5 分钟" :value="300" />
-          <el-option label="10 分钟" :value="600" />
-          <el-option label="30 分钟" :value="1800" />
-          <el-option label="1 小时" :value="3600" />
-          <el-option label="6 小时" :value="21600" />
+          <ReOption label="30 秒" :value="30" />
+          <ReOption label="1 分钟" :value="60" />
+          <ReOption label="5 分钟" :value="300" />
+          <ReOption label="10 分钟" :value="600" />
+          <ReOption label="30 分钟" :value="1800" />
+          <ReOption label="1 小时" :value="3600" />
+          <ReOption label="6 小时" :value="21600" />
         </el-select>
       </SettingsRow>
       <SettingsRow label="手动操作" description="立即拉取全量指标，或仅同步官方定价">
         <div class="flex gap-2">
-          <el-button type="primary" :loading="refreshing" @click="manualRefresh">全量同步指标</el-button>
-          <el-button :loading="syncing" @click="manualSyncPricing">同步官方定价</el-button>
+          <ReButton type="primary" :loading="refreshing" @click="manualRefresh">全量同步指标</ReButton>
+          <ReButton :loading="syncing" @click="manualSyncPricing">同步官方定价</ReButton>
         </div>
       </SettingsRow>
     </SettingsCard>
@@ -39,15 +39,15 @@
         <div class="chart-actions">
           <el-select v-model="chartMetric" class="chart-metric" filterable placeholder="选择指标">
             <el-option-group v-for="g in chartMetricGroups" :key="g.label" :label="g.label">
-              <el-option v-for="m in g.items" :key="m.snake" :label="m.label" :value="m.snake" />
+              <ReOption v-for="m in g.items" :key="m.snake" :label="m.label" :value="m.snake" />
             </el-option-group>
           </el-select>
           <el-select v-model="chartTopN" class="chart-num">
-            <el-option v-for="n in chartTopNOptions" :key="n" :label="'Top ' + n" :value="n" />
+            <ReOption v-for="n in chartTopNOptions" :key="n" :label="'Top ' + n" :value="n" />
           </el-select>
           <el-select v-model="chartOrder" class="chart-order">
-            <el-option label="高 → 低" value="desc" />
-            <el-option label="低 → 高" value="asc" />
+            <ReOption label="高 → 低" value="desc" />
+            <ReOption label="低 → 高" value="asc" />
           </el-select>
         </div>
       </template>
@@ -170,7 +170,7 @@
 
       <template #footer>
         <div class="metrics-foot">
-          <el-pagination background small :current-page="page" :page-size="size"
+          <RePagination background small :current-page="page" :page-size="size"
             :page-sizes="[10, 20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next"
             @current-change="onPageChange" @size-change="onSizeChange" />
         </div>
@@ -195,6 +195,8 @@ import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 import PricingOverrideSettings from './PricingOverrideSettings.vue'
 import ReButton from '@repo/ui/re-button'
+import { ReOption } from '@repo/ui/re-kit'
+import RePagination from '@repo/ui/re-pagination'
 
 /** tooltip 里要拼 HTML，模型名/厂商来自指标源，先转义避免破坏标签结构 */
 const esc = (s: string): string =>

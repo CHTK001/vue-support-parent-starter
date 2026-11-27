@@ -12,6 +12,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import { ReFormItem, ReDescriptions, ReDescriptionsItem, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 import {
   WALLET_ORDER_TYPES,
   type WalletAccountLog,
@@ -317,15 +319,15 @@ function orderStatusTag(status: string | null): TagType {
         <!-- 账户 -->
         <el-tab-pane label="钱包账户" name="account">
           <el-form inline :model="accountQuery" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input v-model="accountQuery.merchantId" placeholder="商户ID" clearable style="width: 140px" @keyup.enter="loadAccount" />
-            </el-form-item>
-            <el-form-item label="用户ID">
+            </ReFormItem>
+            <ReFormItem label="用户ID">
               <el-input v-model="accountQuery.userId" placeholder="用户ID" clearable style="width: 140px" @keyup.enter="loadAccount" />
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :loading="accountLoading" @click="loadAccount">查询账户</el-button>
-            </el-form-item>
+            </ReFormItem>
+            <ReFormItem>
+              <ReButton type="primary" :loading="accountLoading" @click="loadAccount">查询账户</ReButton>
+            </ReFormItem>
           </el-form>
 
           <PaymentSummary v-if="account" :scope="`商户 ${account.merchantId} · 用户 ${account.userId} 的当前账户`" :loading="accountLoading" :items="[
@@ -333,25 +335,25 @@ function orderStatusTag(status: string | null): TagType {
             { label: '冻结余额', value: account.frozenBalance, unit: '元' },
             { label: '账户状态', value: account.status },
           ]" />
-          <el-descriptions v-if="account" :column="3" border size="small" class="pay-desc">
-            <el-descriptions-item label="账户ID">{{ account.id }}</el-descriptions-item>
-            <el-descriptions-item label="商户ID">{{ account.merchantId }}</el-descriptions-item>
-            <el-descriptions-item label="用户ID">{{ account.userId }}</el-descriptions-item>
-            <el-descriptions-item label="可用余额">
+          <ReDescriptions v-if="account" :column="3" border size="small" class="pay-desc">
+            <ReDescriptionsItem label="账户ID">{{ account.id }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="商户ID">{{ account.merchantId }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="用户ID">{{ account.userId }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="可用余额">
               <span class="pay-amount pay-amount--in pay-stat__value" style="font-size: 16px">
                 {{ fmtAmount(account.availableBalance) }}
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="冻结余额">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="冻结余额">
               <span class="pay-amount">{{ fmtAmount(account.frozenBalance) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="状态">{{ account.status ?? "-" }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间">{{ fmtTime(account.createdAt) }}</el-descriptions-item>
-            <el-descriptions-item label="更新时间">{{ fmtTime(account.updatedAt) }}</el-descriptions-item>
-            <el-descriptions-item label="操作">
-              <el-button type="primary" size="small" @click="openRecharge">账户充值</el-button>
-            </el-descriptions-item>
-          </el-descriptions>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">{{ account.status ?? "-" }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="创建时间">{{ fmtTime(account.createdAt) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="更新时间">{{ fmtTime(account.updatedAt) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="操作">
+              <ReButton type="primary" size="small" @click="openRecharge">账户充值</ReButton>
+            </ReDescriptionsItem>
+          </ReDescriptions>
           <div v-else class="pay-empty">输入商户ID与用户ID查询钱包账户</div>
         </el-tab-pane>
 
@@ -364,24 +366,24 @@ function orderStatusTag(status: string | null): TagType {
             { label: '本页贷记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'IN').length, unit: '条', tone: 'success' },
           ]" />
           <el-form inline :model="logFilters" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input v-model="logFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadLogs(1)" />
-            </el-form-item>
-            <el-form-item label="用户ID">
+            </ReFormItem>
+            <ReFormItem label="用户ID">
               <el-input v-model="logFilters.userId" placeholder="用户ID" clearable style="width: 130px" @keyup.enter="loadLogs(1)" />
-            </el-form-item>
-            <el-form-item label="业务类型">
+            </ReFormItem>
+            <ReFormItem label="业务类型">
               <el-select v-model="logFilters.bizType" placeholder="全部" clearable style="width: 140px">
-                <el-option v-for="t in WALLET_BIZ_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+                <ReOption v-for="t in WALLET_BIZ_TYPES" :key="t.value" :label="t.label" :value="t.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="业务单号">
+            </ReFormItem>
+            <ReFormItem label="业务单号">
               <el-input v-model="logFilters.bizNo" placeholder="业务单号" clearable style="width: 200px" @keyup.enter="loadLogs(1)" />
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :loading="logLoading" @click="loadLogs(1)">查询</el-button>
-              <el-button @click="resetLogFilters">重置</el-button>
-            </el-form-item>
+            </ReFormItem>
+            <ReFormItem>
+              <ReButton type="primary" :loading="logLoading" @click="loadLogs(1)">查询</ReButton>
+              <ReButton @click="resetLogFilters">重置</ReButton>
+            </ReFormItem>
           </el-form>
 
           <ReTable
@@ -445,29 +447,29 @@ function orderStatusTag(status: string | null): TagType {
             <button v-for="state in WALLET_ORDER_STATUSES" :key="state.value" type="button" :aria-pressed="orderFilters.status === state.value" @click="orderFilters.status = state.value; loadOrders(1)">{{ state.label }}</button>
           </nav>
           <el-form inline :model="orderFilters" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input v-model="orderFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadOrders(1)" />
-            </el-form-item>
-            <el-form-item label="用户ID">
+            </ReFormItem>
+            <ReFormItem label="用户ID">
               <el-input v-model="orderFilters.userId" placeholder="用户ID" clearable style="width: 130px" @keyup.enter="loadOrders(1)" />
-            </el-form-item>
-            <el-form-item label="订单类型">
+            </ReFormItem>
+            <ReFormItem label="订单类型">
               <el-select v-model="orderFilters.orderType" placeholder="全部" clearable style="width: 130px">
-                <el-option v-for="t in WALLET_ORDER_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+                <ReOption v-for="t in WALLET_ORDER_TYPES" :key="t.value" :label="t.label" :value="t.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-select v-model="orderFilters.status" placeholder="全部" clearable style="width: 130px">
-                <el-option v-for="s in WALLET_ORDER_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
+                <ReOption v-for="s in WALLET_ORDER_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" :loading="orderLoading" @click="loadOrders(1)">查询</el-button>
-              <el-button @click="resetOrderFilters">重置</el-button>
-              <el-button type="success" @click="openCreate('recharge')">充值</el-button>
-              <el-button @click="openCreate('transfer')">转账</el-button>
-              <el-button @click="openCreate('withdraw')">提现</el-button>
-            </el-form-item>
+            </ReFormItem>
+            <ReFormItem>
+              <ReButton type="primary" :loading="orderLoading" @click="loadOrders(1)">查询</ReButton>
+              <ReButton @click="resetOrderFilters">重置</ReButton>
+              <ReButton type="success" @click="openCreate('recharge')">充值</ReButton>
+              <ReButton @click="openCreate('transfer')">转账</ReButton>
+              <ReButton @click="openCreate('withdraw')">提现</ReButton>
+            </ReFormItem>
           </el-form>
 
           <ReTable
@@ -499,7 +501,7 @@ function orderStatusTag(status: string | null): TagType {
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="orderStatusTag(row.status)" size="small">{{ row.status ?? "-" }}</el-tag>
+                <ReTag :type="orderStatusTag(row.status)" size="small">{{ row.status ?? "-" }}</ReTag>
               </template>
             </el-table-column>
             <el-table-column label="商户ID" width="90" align="center">
@@ -530,43 +532,43 @@ function orderStatusTag(status: string | null): TagType {
     <!-- 账户充值对话框 -->
     <ReDialog v-model="rechargeVisible" title="钱包账户充值（直接入账）" width="480px" destroy-on-close>
       <el-form label-width="110px">
-        <el-form-item label="充值金额">
+        <ReFormItem label="充值金额">
           <el-input v-model="rechargeForm.amount" placeholder="充值金额（元）" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="操作人">
+        </ReFormItem>
+        <ReFormItem label="操作人">
           <el-input v-model="rechargeForm.operator" placeholder="操作人" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="rechargeForm.remark" placeholder="备注" style="width: 240px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="rechargeVisible = false">取消</el-button>
-        <el-button type="primary" :loading="rechargeSubmitting" @click="submitRecharge">确认充值</el-button>
+        <ReButton @click="rechargeVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="rechargeSubmitting" @click="submitRecharge">确认充值</ReButton>
       </template>
     </ReDialog>
 
     <!-- 钱包订单详情 -->
     <ReDrawer v-model="detailVisible" title="钱包订单详情" size="720px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading" class="pay-detail">
-      <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
-      <el-descriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="订单号">{{ detailRow.orderNo }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ enumLabel(WALLET_ORDER_TYPES, detailRow.orderType) }}</el-descriptions-item>
-        <el-descriptions-item label="金额">{{ fmtAmount(detailRow.amount) }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detailRow.status ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="商户ID">{{ detailRow.merchantId }}</el-descriptions-item>
-        <el-descriptions-item label="用户ID">{{ detailRow.userId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="关联用户ID">{{ detailRow.relatedUserId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="第三方单号">{{ detailRow.thirdPartyOrderNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="收款银行">{{ detailRow.bankName ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="银行账户">{{ detailRow.bankAccount ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="账户名">{{ detailRow.accountName ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="操作人">{{ detailRow.operator ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ fmtTime(detailRow.createTime) }}</el-descriptions-item>
-        <el-descriptions-item label="完成时间">{{ fmtTime(detailRow.completedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="备注" :span="2">{{ detailRow.remark ?? "-" }}</el-descriptions-item>
-      </el-descriptions>
+      <ReAlert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
+      <ReDescriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="订单号">{{ detailRow.orderNo }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="类型">{{ enumLabel(WALLET_ORDER_TYPES, detailRow.orderType) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="金额">{{ fmtAmount(detailRow.amount) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="状态">{{ detailRow.status ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户ID">{{ detailRow.merchantId }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="用户ID">{{ detailRow.userId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="关联用户ID">{{ detailRow.relatedUserId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="第三方单号">{{ detailRow.thirdPartyOrderNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="收款银行">{{ detailRow.bankName ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="银行账户">{{ detailRow.bankAccount ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="账户名">{{ detailRow.accountName ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="操作人">{{ detailRow.operator ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="创建时间">{{ fmtTime(detailRow.createTime) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="完成时间">{{ fmtTime(detailRow.completedAt) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="备注" :span="2">{{ detailRow.remark ?? "-" }}</ReDescriptionsItem>
+      </ReDescriptions>
       <div v-if="detailRow?.responsePayload" class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">渠道响应</span>
       </div>
@@ -577,39 +579,39 @@ function orderStatusTag(status: string | null): TagType {
     <!-- 新建钱包订单 -->
     <ReDialog v-model="createVisible" :title="CREATE_TITLES[createKind]" width="520px" destroy-on-close>
       <el-form label-width="130px">
-        <el-form-item label="商户ID">
+        <ReFormItem label="商户ID">
           <el-input v-model="createForm.merchantId" placeholder="商户ID" style="width: 240px" />
-        </el-form-item>
-        <el-form-item :label="createKind === 'transfer' ? '付款用户ID' : '用户ID'">
+        </ReFormItem>
+        <ReFormItem :label="createKind === 'transfer' ? '付款用户ID' : '用户ID'">
           <el-input v-model="createForm.userId" placeholder="用户ID" style="width: 240px" />
-        </el-form-item>
-        <el-form-item v-if="createKind === 'transfer'" label="收款用户ID">
+        </ReFormItem>
+        <ReFormItem v-if="createKind === 'transfer'" label="收款用户ID">
           <el-input v-model="createForm.toUserId" placeholder="收款用户ID" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="金额">
+        </ReFormItem>
+        <ReFormItem label="金额">
           <el-input v-model="createForm.amount" placeholder="金额（元）" style="width: 240px" />
-        </el-form-item>
+        </ReFormItem>
         <template v-if="createKind === 'withdraw'">
-          <el-form-item label="收款银行">
+          <ReFormItem label="收款银行">
             <el-input v-model="createForm.bankName" placeholder="银行名称" style="width: 240px" />
-          </el-form-item>
-          <el-form-item label="银行账户">
+          </ReFormItem>
+          <ReFormItem label="银行账户">
             <el-input v-model="createForm.bankAccount" placeholder="银行账号" style="width: 240px" />
-          </el-form-item>
-          <el-form-item label="账户名">
+          </ReFormItem>
+          <ReFormItem label="账户名">
             <el-input v-model="createForm.accountName" placeholder="账户名" style="width: 240px" />
-          </el-form-item>
+          </ReFormItem>
         </template>
-        <el-form-item label="操作人">
+        <ReFormItem label="操作人">
           <el-input v-model="createForm.operator" placeholder="操作人" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="createForm.remark" placeholder="备注" style="width: 240px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="createSubmitting" @click="submitCreate">确认</el-button>
+        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="createSubmitting" @click="submitCreate">确认</ReButton>
       </template>
     </ReDialog>
   </div>

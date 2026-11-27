@@ -21,6 +21,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { Download, Refresh, RefreshRight } from "@element-plus/icons-vue";
 import { resolveObjectUrl } from "../api/filestorageApi";
 import { decodeTga, type TgaInfo } from "../utils/tga";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -339,17 +340,17 @@ onBeforeUnmount(() => {
     <div class="tga__toolbar">
       <span class="tga__hint">TGA · 内置解码器</span>
       <div class="tga__spacer" />
-      <el-button size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</el-button>
-      <el-button
+      <ReButton size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</ReButton>
+      <ReButton
         :icon="RefreshRight"
         size="small"
         :disabled="!info"
         title="顺时针旋转 90°"
         aria-label="顺时针旋转 90°"
         @click="rotateCW"
-      >旋转</el-button>
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="load" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      >旋转</ReButton>
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="load" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -373,8 +374,8 @@ onBeforeUnmount(() => {
         <h4 class="tga__error-title">无法预览该 TGA 文件</h4>
         <p class="tga__error-text">{{ errorMsg }}</p>
         <div class="tga__error-actions">
-          <el-button type="primary" :icon="Refresh" @click="load">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+          <ReButton type="primary" :icon="Refresh" @click="load">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
         </div>
       </div>
     </div>

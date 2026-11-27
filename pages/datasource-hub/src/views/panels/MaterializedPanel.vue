@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-alert type="info" :closable="false" show-icon class="pane-note"
+    <ReAlert type="info" :closable="false" show-icon class="pane-note"
       title="只读盘点：查询按注解阈值命中内存副本，未命中回落源库；当前实现写后刷新为 no-op，不具备主动重建副本能力。" />
     <template v-if="matConfig?.enabled">
       <div class="ov-grid">
@@ -22,8 +22,8 @@
         </div>
       </div>
       <div class="ov-actions">
-        <el-button :loading="matRefreshing" @click="doMaterializedRefresh">尝试触发刷新</el-button>
-        <el-button :loading="matLoading" @click="loadMaterialized">重新加载</el-button>
+        <ReButton :loading="matRefreshing" @click="doMaterializedRefresh">尝试触发刷新</ReButton>
+        <ReButton :loading="matLoading" @click="loadMaterialized">重新加载</ReButton>
       </div>
       <div class="member-head">注解声明点（@MaterializedRoute / @MaterializedRefresh）</div>
       <el-table :data="matRoutes" border size="small">
@@ -33,7 +33,7 @@
         </el-table-column>
         <el-table-column label="注解" min-width="200">
           <template #default="{ row }">
-            <el-tag v-for="a in row.annotations" :key="a" size="small" class="detail-tag">{{ a }}</el-tag>
+            <ReTag v-for="a in row.annotations" :key="a" size="small" class="detail-tag">{{ a }}</ReTag>
           </template>
         </el-table-column>
         <el-table-column label="阈值" width="90">
@@ -52,7 +52,7 @@
         <el-table-column label="实现类" prop="dataSourceClass" min-width="260" show-overflow-tooltip />
       </el-table>
     </template>
-    <el-empty v-else-if="!matLoading"
+    <ReEmpty v-else-if="!matLoading"
       :description="matConfig === null ? '未取到物理化配置（后端未启用或接口异常）' : '后端未启用 SQL 物理化（plugin.datasource.materialized.enabled=false）'" />
   </div>
 </template>
@@ -81,6 +81,10 @@ import {
 } from "../../api/dsHubApi";
 import { useDsHubCore } from "../../composables/useDsHubCore";
 import { errMsg } from "../../dsHubUtils";
+import { ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const { activeTab } = useDsHubCore();
 

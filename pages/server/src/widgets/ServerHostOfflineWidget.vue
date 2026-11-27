@@ -21,7 +21,7 @@
       <div v-else class="shw__list">
         <div v-for="row in hosts" :key="row.id" class="shw__host">
           <div class="shw__host-head">
-            <el-tag type="danger" effect="plain" size="small">离线</el-tag>
+            <ReTag type="danger" effect="plain" size="small">离线</ReTag>
             <span class="shw__host-name">{{ row.serverHostName }}</span>
             <span class="shw__host-addr">{{ row.serverHostAddress }}:{{ row.serverHostPort }}</span>
           </div>
@@ -55,6 +55,7 @@ import { Check, CircleCloseFilled, InfoFilled, Warning } from "@element-plus/ico
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import type { WidgetItem } from "@repo/theme/koi/views/home/types.ts";
 import { queryHosts } from "../api";
+import ReTag from "@repo/ui/re-tag";
 
 defineProps<{ widget: WidgetItem }>();
 

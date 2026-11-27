@@ -28,6 +28,7 @@ import {
 } from "../../../../api/systemApi";
 import type { PolicyConfig } from "../../../../api/types";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
+import { ReFormItem } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 /** 首次 loader 返回前不展示空态，避免切进页签时闪一下「暂无灰度配置」 */
@@ -255,24 +256,24 @@ defineExpose({ reload: () => tableRef.value?.reload() });
       compact
     >
       <el-form label-width="110px" label-position="right">
-        <el-form-item :label="t('policy.gray.form.bizKey')" required>
+        <ReFormItem :label="t('policy.gray.form.bizKey')" required>
           <ReInput v-model="form.bizKey" layout="modern" maxlength="255" :disabled="isEdit" :placeholder="t('policy.gray.form.bizKeyPh')" :aria-label="t('policy.gray.form.bizKey')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.gray.form.weight')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.gray.form.weight')">
           <ReInputNumber v-model="form.weight" :min="0" :max="100" :precision="0" controls-position="right" :aria-label="t('policy.gray.form.weight')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.gray.form.sort')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.gray.form.sort')">
           <ReInputNumber v-model="form.sort" :min="0" :precision="0" controls-position="right" :aria-label="t('policy.gray.form.sort')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.gray.form.hitStrategy')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.gray.form.hitStrategy')">
           <ReInput v-model="form.config" layout="modern" type="textarea" :rows="4" :placeholder="t('policy.gray.form.hitStrategyPh')" :aria-label="t('policy.gray.form.hitStrategy')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.enable')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.enable')">
           <ReSwitch v-model="form.status" layout="square" :active-value="1" :inactive-value="0" :aria-label="t('policy.common.enable')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="form.remark" layout="modern" type="textarea" :rows="2" maxlength="500" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <ReButton @click="dialogVisible = false">{{ t("policy.common.cancel") }}</ReButton>

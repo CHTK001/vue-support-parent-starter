@@ -14,7 +14,9 @@ import {
   type AcmeCertificate,
 } from "../../../api/acmeApi";
 import { queryHosts } from "../../../api";
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReAlert, ReFormItem, ReOption, ReDivider } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 export interface AcmeHostPrefill {
   hostId?: number;
@@ -244,49 +246,49 @@ const showEabTip = computed(() => {
 <template>
   <ReDialog v-model="dialogVisible" title="申请 SSL/TLS 证书" width="680px" append-to-body :close-on-click-modal="false">
     <el-form label-width="120px">
-      <el-alert v-if="hostLabel" type="info" :closable="false" class="mb12">
+      <ReAlert v-if="hostLabel" type="info" :closable="false" class="mb12">
         <template #title>为「{{ hostLabel }}」申请证书，已带入主机 SSH/部署信息</template>
-      </el-alert>
+      </ReAlert>
 
-      <el-form-item label="ACME 账户" required>
+      <ReFormItem label="ACME 账户" required>
         <el-select v-model="form.acmeAccountId" filterable placeholder="请选择 ACME 账户" style="width:100%" :loading="accountLoading">
-          <el-option v-for="a in accounts" :key="a.acmeAccountId" :value="a.acmeAccountId" :label="`${a.acmeAccountEmail} · ${serverLabel(a.acmeAccountServer)}`" />
+          <ReOption v-for="a in accounts" :key="a.acmeAccountId" :value="a.acmeAccountId" :label="`${a.acmeAccountEmail} · ${serverLabel(a.acmeAccountServer)}`" />
         </el-select>
         <div v-if="showEabTip" class="field-hint">该 ACME 服务商需要 EAB 凭证，请在账户设置中补齐。</div>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="主域名" required>
+      <ReFormItem label="主域名" required>
         <el-input v-model="form.primaryDomain" placeholder="example.com 或 *.example.com" />
         <div class="field-hint">通配符域名仅支持 DNS-01 验证。</div>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="备用域名">
+      <ReFormItem label="备用域名">
         <el-select v-model="form.sanDomains" multiple filterable allow-create default-first-option placeholder="输入域名后回车，可添加多个 SAN" style="width:100%" />
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="验证类型" required>
+      <ReFormItem label="验证类型" required>
         <ReRadioGroup v-model="form.challengeType">
           <ReRadioButton v-for="c in CHALLENGE_TYPES" :key="c.value" :value="c.value">{{ c.label }}</ReRadioButton>
         </ReRadioGroup>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item v-if="form.challengeType === 'HTTP-01'" label="部署模式" required>
+      <ReFormItem v-if="form.challengeType === 'HTTP-01'" label="部署模式" required>
         <ReRadioGroup v-model="form.deployMode">
           <ReRadioButton v-for="m in DEPLOY_MODES" :key="m.value" :value="m.value">{{ m.label }}</ReRadioButton>
         </ReRadioGroup>
-      </el-form-item>
+      </ReFormItem>
 
       <template v-if="form.challengeType === 'HTTP-01' && form.deployMode !== 'manual'">
-        <el-divider content-position="left">Webroot 验证文件目录</el-divider>
-        <el-form-item label="Webroot 路径">
+        <ReDivider content-position="left">Webroot 验证文件目录</ReDivider>
+        <ReFormItem label="Webroot 路径">
           <el-input v-model="form.webrootPath" placeholder="/var/www/html" />
           <div class="field-hint">系统会在该目录下创建 <code>/.well-known/acme-challenge/</code> 验证文件。</div>
-        </el-form-item>
+        </ReFormItem>
       </template>
 
       <template v-if="form.challengeType === 'HTTP-01' && form.deployMode === 'ssh'">
-        <el-divider content-position="left">SSH 远程部署</el-divider>
-        <el-form-item label="部署主机" required>
+        <ReDivider content-position="left">SSH 远程部署</ReDivider>
+        <ReFormItem label="部署主机" required>
           <el-select
             v-model="hostSelectValue"
             filterable
@@ -296,7 +298,7 @@ const showEabTip = computed(() => {
             :loading="hostLoading"
             :disabled="!!props.host?.hostId"
           >
-            <el-option
+            <ReOption
               v-for="h in hostOptions"
               :key="hostKey(h)!"
               :value="hostKey(h)!"
@@ -306,12 +308,12 @@ const showEabTip = computed(() => {
           <div class="field-hint">
             选择主机后，SSH 地址、端口与登录凭据由系统按该主机的登录身份自动使用，无需重复填写。
           </div>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 已选主机：只读摘要，确认将要连接哪台机器，不给编辑入口 -->
-        <el-form-item v-if="selectedHost" label="连接信息">
+        <ReFormItem v-if="selectedHost" label="连接信息">
           <div class="ssh-summary">
-            <el-tag type="success" effect="plain" size="small">已自动带入</el-tag>
+            <ReTag type="success" effect="plain" size="small">已自动带入</ReTag>
             <span class="ssh-summary__item">
               <code>{{ form.sshHost || "—" }}{{ form.sshPort ? ":" + form.sshPort : "" }}</code>
             </span>
@@ -320,33 +322,33 @@ const showEabTip = computed(() => {
             </span>
             <span class="ssh-summary__item ssh-summary__muted">口令/密钥取自主机凭据，不在页面回显</span>
           </div>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 未选主机：允许手工指定一台未纳管的机器 -->
         <template v-if="!selectedHost">
-          <el-form-item label="服务器地址">
+          <ReFormItem label="服务器地址">
             <el-input v-model="form.sshHost" placeholder="IP 或域名" />
-          </el-form-item>
-          <el-form-item label="SSH 端口">
+          </ReFormItem>
+          <ReFormItem label="SSH 端口">
             <el-input-number v-model="form.sshPort" :min="1" :max="65535" style="width:180px" />
-          </el-form-item>
-          <el-form-item label="用户名">
+          </ReFormItem>
+          <ReFormItem label="用户名">
             <el-input v-model="form.sshUsername" placeholder="SSH 用户名" />
-          </el-form-item>
-          <el-form-item label="密码">
+          </ReFormItem>
+          <ReFormItem label="密码">
             <el-input v-model="form.sshPassword" type="password" show-password placeholder="SSH 密码" />
-          </el-form-item>
+          </ReFormItem>
         </template>
       </template>
 
-      <el-form-item label="备注">
+      <ReFormItem label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="可选" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
-      <el-button @click="dialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">提交申请</el-button>
+      <ReButton @click="dialogVisible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">提交申请</ReButton>
     </template>
   </ReDialog>
 </template>

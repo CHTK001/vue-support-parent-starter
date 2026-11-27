@@ -6,9 +6,9 @@
       <div class="flex gap-2">
         <el-input v-model="newGroupName" :placeholder="t('session.group.newPlaceholder')" maxlength="20" show-word-limit
           @keyup.enter="handleCreateGroup" />
-        <el-button type="primary" @click="handleCreateGroup" :disabled="!newGroupName.trim()">
+        <ReButton type="primary" @click="handleCreateGroup" :disabled="!newGroupName.trim()">
           {{ t('session.group.create') }}
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 分组列表（可拖拽排序） -->
@@ -34,8 +34,8 @@
                 <template v-if="editingId === element.id">
                   <el-input v-model="editingName" maxlength="20" class="flex-1"
                     @keyup.enter="saveEdit" @keyup.esc="cancelEdit" />
-                  <el-button type="primary" @click="saveEdit">{{ t('session.group.save') }}</el-button>
-                  <el-button @click="cancelEdit">{{ t('session.group.cancel') }}</el-button>
+                  <ReButton type="primary" @click="saveEdit">{{ t('session.group.save') }}</ReButton>
+                  <ReButton @click="cancelEdit">{{ t('session.group.cancel') }}</ReButton>
                 </template>
 
                 <!-- 分组名称（展示模式） -->
@@ -85,6 +85,7 @@ import { usePopup } from '@/composables/usePopup'
 import { ReOrderDotsHorizontal20Regular, Edit16Regular, Delete20Regular } from '@vicons/fluent'
 import type { SessionGroup } from '@/types/session'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   modelValue: boolean

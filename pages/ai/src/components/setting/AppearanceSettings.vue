@@ -18,7 +18,7 @@
           @change="handleThemePresetChange"
           placeholder="选择主题"
         >
-          <el-option
+          <ReOption
             v-for="theme in themePresetList"
             :key="theme.id"
             :label="themeName(theme)"
@@ -31,7 +31,7 @@
                 :style="{ backgroundColor: theme.secondaryColor }" />
               <span>{{ themeName(theme) }}</span>
             </div>
-          </el-option>
+          </ReOption>
           <template #prefix>
             <span v-if="currentThemeInfo" class="inline-block w-3 h-3 rounded-full shrink-0"
               :style="{ backgroundColor: currentThemeInfo.primaryColor }" />
@@ -47,10 +47,10 @@
         <div v-if="previewUrl" class="wall-preview">
           <img :src="previewUrl" class="wall-img" />
           <div class="wall-overlay">
-            <el-button type="danger" @click="handleRemoveWallpaper">
+            <ReButton type="danger" @click="handleRemoveWallpaper">
               <el-icon class="mr-1"><Delete /></el-icon>
               删除
-            </el-button>
+            </ReButton>
           </div>
         </div>
         <!-- 上传区 -->
@@ -119,7 +119,7 @@
 
     <!-- 重置 -->
     <div class="flex justify-end mt-5">
-      <el-button @click="handleReset">恢复默认设置</el-button>
+      <ReButton @click="handleReset">恢复默认设置</ReButton>
     </div>
   </div>
 </template>
@@ -139,6 +139,8 @@ import { useI18n } from 'vue-i18n'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 import SegmentedToggle from '../ui/SegmentedToggle.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

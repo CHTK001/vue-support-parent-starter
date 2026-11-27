@@ -6,7 +6,7 @@
     </header>
 
     <div class="mr-toolbar">
-      <el-button size="small" @click="load">刷新</el-button>
+      <ReButton size="small" @click="load">刷新</ReButton>
       <div class="mr-space" />
       <span class="mr-count">共 {{ tasks.length }} 份</span>
     </div>
@@ -34,10 +34,10 @@
     >
       <template #col-markingTaskMode="{ row }">{{ row.markingTaskMode === "ANY" ? "任意卷" : "自有卷" }}</template>
       <template #col-markingTaskStatus="{ row }">
-        <el-tag size="small" :type="statusType(row.markingTaskStatus)">{{ statusLabel(row.markingTaskStatus) }}</el-tag>
+        <ReTag size="small" :type="statusType(row.markingTaskStatus)">{{ statusLabel(row.markingTaskStatus) }}</ReTag>
       </template>
       <template #col-actions="{ row }">
-        <el-button link type="primary" @click.stop="viewResult(row)">查看</el-button>
+        <ReButton link type="primary" @click.stop="viewResult(row)">查看</ReButton>
       </template>
     </ReTable>
 
@@ -45,7 +45,7 @@
       <li v-for="row in tasks" :key="row.markingTaskTaskId" class="mr-card">
         <div class="mr-card__top">
           <span class="mr-card__id">#{{ row.markingTaskTaskId }}</span>
-          <el-tag size="small" :type="statusType(row.markingTaskStatus)">{{ statusLabel(row.markingTaskStatus) }}</el-tag>
+          <ReTag size="small" :type="statusType(row.markingTaskStatus)">{{ statusLabel(row.markingTaskStatus) }}</ReTag>
         </div>
         <dl class="mr-card__meta">
           <dt>类型</dt>
@@ -81,7 +81,7 @@
           <template #col-comment="{ row }">{{ row.teacherComment || row.comment || "—" }}</template>
         </ReTable>
       </div>
-      <el-empty v-else description="加载中…" />
+      <ReEmpty v-else description="加载中…" />
     </ReDialog>
   </div>
 </template>
@@ -101,6 +101,9 @@ import type { MarkingResultVO, TeacherMarkingTask } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const loading = ref(false);
 const tasks = ref<TeacherMarkingTask[]>([]);

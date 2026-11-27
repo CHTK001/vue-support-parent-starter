@@ -5,7 +5,7 @@
         <h2 class="conn-title">{{ t('settings.connection.title') }}</h2>
         <p class="conn-sub">{{ t('settings.connection.desc') }}</p>
       </div>
-      <el-button type="primary" @click="startNew">{{ t('settings.connection.newConnection') }}</el-button>
+      <ReButton type="primary" @click="startNew">{{ t('settings.connection.newConnection') }}</ReButton>
     </div>
 
     <!-- 连接列表 -->
@@ -20,8 +20,8 @@
             </div>
           </div>
           <div class="conn-card-ops">
-            <el-button text @click="editConn(conn)">{{ t('common.edit') }}</el-button>
-            <el-button text type="danger" @click="deleteConn(conn.id)">{{ t('common.delete') }}</el-button>
+            <ReButton text @click="editConn(conn)">{{ t('common.edit') }}</ReButton>
+            <ReButton text type="danger" @click="deleteConn(conn.id)">{{ t('common.delete') }}</ReButton>
           </div>
         </div>
         <div class="conn-card-line">{{ conn.config.username }}@{{ conn.config.host }}:{{ conn.config.port || 22 }}</div>
@@ -84,8 +84,8 @@
               <div style="width: 130px;">
                 <label class="f-label">Auth</label>
                 <el-select v-model="editConfig.authMethod" style="width: 130px;">
-                  <el-option :label="t('settings.connection.connectionName') === '连接名称' ? '密码' : 'Password'" value="password" />
-                  <el-option :label="t('settings.connection.connectionName') === '连接名称' ? '私钥' : 'Private Key'" value="privateKey" />
+                  <ReOption :label="t('settings.connection.connectionName') === '连接名称' ? '密码' : 'Password'" value="password" />
+                  <ReOption :label="t('settings.connection.connectionName') === '连接名称' ? '私钥' : 'Private Key'" value="privateKey" />
                 </el-select>
               </div>
             </div>
@@ -159,7 +159,7 @@
             </div>
             <div class="flex gap-2 shrink-0">
               <el-input v-model="browserPath" placeholder="/" @keyup.enter="navigateBrowser" />
-              <el-button :loading="browserLoading" @click="navigateBrowser">{{ t('settings.connection.goTo') }}</el-button>
+              <ReButton :loading="browserLoading" @click="navigateBrowser">{{ t('settings.connection.goTo') }}</ReButton>
             </div>
             <div class="fb">
               <div class="fb-up" :class="browserPath === '/' ? 'is-disabled' : ''" @click="goUp">
@@ -181,28 +181,28 @@
 
           <!-- 底部按钮 -->
           <div class="wiz-footer">
-            <el-button v-if="currentStep > 0" text @click="currentStep--">{{ t('settings.connection.prev') }}</el-button>
+            <ReButton v-if="currentStep > 0" text @click="currentStep--">{{ t('settings.connection.prev') }}</ReButton>
             <span v-else></span>
             <div class="flex gap-2">
-              <el-button v-if="currentStep === 0" type="primary"
+              <ReButton v-if="currentStep === 0" type="primary"
                 :disabled="!editConfig.host || !editConfig.username || !editName.trim()" @click="goToTest">
                 {{ t('settings.connection.next') }}
-              </el-button>
-              <el-button v-if="currentStep === 1 && !testing" :disabled="!editConfig.host" @click="testConn">
+              </ReButton>
+              <ReButton v-if="currentStep === 1 && !testing" :disabled="!editConfig.host" @click="testConn">
                 {{ t('settings.connection.retest') }}
-              </el-button>
-              <el-button v-if="currentStep === 1 && testResult?.success" type="primary" @click="goToDeploy">
+              </ReButton>
+              <ReButton v-if="currentStep === 1 && testResult?.success" type="primary" @click="goToDeploy">
                 {{ t('settings.connection.next') }}
-              </el-button>
-              <el-button v-if="currentStep === 2 && !deploying" :disabled="!testResult?.success" @click="deployConn">
+              </ReButton>
+              <ReButton v-if="currentStep === 2 && !deploying" :disabled="!testResult?.success" @click="deployConn">
                 {{ t('settings.connection.deployRetry') }}
-              </el-button>
-              <el-button v-if="currentStep === 2 && deployResult?.success" type="primary" @click="goToBrowse">
+              </ReButton>
+              <ReButton v-if="currentStep === 2 && deployResult?.success" type="primary" @click="goToBrowse">
                 {{ t('settings.connection.next') }}
-              </el-button>
-              <el-button v-if="currentStep === 3" type="primary" :loading="saving" @click="saveConn">
+              </ReButton>
+              <ReButton v-if="currentStep === 3" type="primary" :loading="saving" @click="saveConn">
                 {{ t('settings.connection.save') }}
-              </el-button>
+              </ReButton>
             </div>
           </div>
         </div>
@@ -222,6 +222,8 @@ import SegmentedToggle from '../ui/SegmentedToggle.vue'
 import SettingsCard from './SettingsCard.vue'
 import { apiService } from '@/services/ApiService'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

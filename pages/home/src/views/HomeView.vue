@@ -43,6 +43,7 @@ import {
   type StyleOption,
 } from "../config/styleCatalog";
 import HmImage from "../components/HmImage.vue";
+import { ReOption } from "@repo/ui/re-kit";
 
 /* ==================== 常量 ==================== */
 
@@ -464,7 +465,7 @@ onBeforeUnmount(() => {
         clearable
         :loading="modelsLoading"
       >
-        <el-option
+        <ReOption
           v-for="m in models"
           :key="m.model"
           :label="m.alias || m.model"
@@ -477,7 +478,7 @@ onBeforeUnmount(() => {
         placeholder="全部状态"
         clearable
       >
-        <el-option
+        <ReOption
           v-for="s in STATUS_OPTIONS"
           :key="s.value"
           :label="s.label"
@@ -494,8 +495,8 @@ onBeforeUnmount(() => {
         仅收藏
       </button>
       <el-select v-model="sortBy" class="hm-toolbar__select" placeholder="排序">
-        <el-option label="最新优先" value="newest" />
-        <el-option label="最早优先" value="oldest" />
+        <ReOption label="最新优先" value="newest" />
+        <ReOption label="最早优先" value="oldest" />
       </el-select>
       <span class="hm-toolbar__spacer" />
       <ReButtonGroup
@@ -647,7 +648,7 @@ onBeforeUnmount(() => {
           :loading="modelsLoading"
           @change="onModelChange"
         >
-          <el-option
+          <ReOption
             v-for="m in models"
             :key="m.model"
             :label="m.alias || m.model"
@@ -660,13 +661,13 @@ onBeforeUnmount(() => {
           class="hm-chip--narrow"
           placeholder="尺寸"
         >
-          <el-option v-for="s in currentModel.config.sizes" :key="s" :label="s" :value="s" />
+          <ReOption v-for="s in currentModel.config.sizes" :key="s" :label="s" :value="s" />
         </el-select>
         <el-select v-if="currentModel" v-model="selectedCount" class="hm-chip--narrow" placeholder="张数">
-          <el-option v-for="n in countOptions" :key="n" :label="`${n} 张`" :value="n" />
+          <ReOption v-for="n in countOptions" :key="n" :label="`${n} 张`" :value="n" />
         </el-select>
         <el-select v-if="styleOptions.length" v-model="selectedStyle" placeholder="风格">
-          <el-option v-for="st in styleOptions" :key="st.key" :label="st.name" :value="st.key" />
+          <ReOption v-for="st in styleOptions" :key="st.key" :label="st.name" :value="st.key" />
         </el-select>
         <span class="hm-composer__spacer" />
         <span class="hm-composer__hint">

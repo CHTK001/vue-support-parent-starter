@@ -8,13 +8,13 @@
       <!-- 运行环境状态条：Node / 宿主进程 / 安装目录（真实数据，来自 /plugins/npm/status） -->
       <div v-if="status" class="np-status" data-test="npm-status">
         <span class="np-status__title">{{ t('plugins.npm.statusTitle') }}</span>
-        <el-tag :type="status.nodeAvailable ? 'success' : 'danger'" effect="plain" size="small">
+        <ReTag :type="status.nodeAvailable ? 'success' : 'danger'" effect="plain" size="small">
           {{ status.nodeAvailable ? t('plugins.npm.nodeReady') : t('plugins.npm.nodeMissing') }}
-        </el-tag>
+        </ReTag>
         <span v-if="status.nodeAvailable && status.nodeVersion" class="np-status__meta ax-mono">{{ status.nodeVersion }}</span>
-        <el-tag :type="status.running ? 'success' : 'info'" effect="plain" size="small">
+        <ReTag :type="status.running ? 'success' : 'info'" effect="plain" size="small">
           {{ status.running ? t('plugins.npm.hostRunning') : t('plugins.npm.hostIdle') }}
-        </el-tag>
+        </ReTag>
         <span v-if="status.installDir" class="np-status__meta">
           {{ t('plugins.npm.installDir') }}：<code class="np-status__dir">{{ status.installDir }}</code>
         </span>
@@ -22,10 +22,10 @@
 
       <!-- 次要操作：安装插件（搜索在市场壳页头；页头「安装插件」经 defineExpose 打开弹窗） -->
       <div class="pm-toolbar">
-        <el-button v-if="loading" :loading="true">{{ t('common.loading') }}</el-button>
-        <el-button v-else type="primary" size="default" @click="openInstall">
+        <ReButton v-if="loading" :loading="true">{{ t('common.loading') }}</ReButton>
+        <ReButton v-else type="primary" size="default" @click="openInstall">
           <el-icon class="np-add-ico"><PlusOutlined /></el-icon>{{ t('plugins.market.cta.npm') }}
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 计数 + 排序工具条 -->
@@ -64,9 +64,9 @@
             <!-- 底部：卸载 + 安装时间（右对齐紧凑操作行） -->
             <div class="pm-card-foot" @click.stop>
               <span v-if="formatInstalledAt(plugin.installedAt)" class="np-installed-at">{{ formatInstalledAt(plugin.installedAt) }}</span>
-              <el-button link size="small" type="danger" @click.stop="handleUninstall(plugin.name)">
+              <ReButton link size="small" type="danger" @click.stop="handleUninstall(plugin.name)">
                 {{ t('plugins.npm.uninstall') }}
-              </el-button>
+              </ReButton>
             </div>
           </div>
         </div>
@@ -80,19 +80,19 @@
       <ReDialog v-model="installVisible" :title="t('plugins.npm.installTitle')" width="520px" align-center
         append-to-body :close-on-click-modal="!installing" class="np-install-dialog">
         <el-form label-position="top" class="np-install-form" @submit.prevent>
-          <el-form-item :label="t('plugins.npm.nameLabel')" required>
+          <ReFormItem :label="t('plugins.npm.nameLabel')" required>
             <el-input v-model="installForm.name" :placeholder="t('plugins.npm.namePlaceholder')" clearable
               :disabled="installing" spellcheck="false" @keyup.enter="handleInstall" />
-          </el-form-item>
-          <el-form-item :label="t('plugins.npm.versionLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('plugins.npm.versionLabel')">
             <el-input v-model="installForm.version" :placeholder="t('plugins.npm.versionPlaceholder')" clearable
               :disabled="installing" spellcheck="false" @keyup.enter="handleInstall" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
         <template #footer>
           <div class="np-install-footer">
-            <el-button :disabled="installing" @click="installVisible = false">{{ t('plugins.localTools.form.cancel') }}</el-button>
-            <el-button type="primary" :loading="installing" @click="handleInstall">{{ t('plugins.npm.installBtn') }}</el-button>
+            <ReButton :disabled="installing" @click="installVisible = false">{{ t('plugins.localTools.form.cancel') }}</ReButton>
+            <ReButton type="primary" :loading="installing" @click="handleInstall">{{ t('plugins.npm.installBtn') }}</ReButton>
           </div>
         </template>
       </ReDialog>
@@ -114,6 +114,9 @@ import { pluginsMarket, syncMarketSlice, splitHighlight, sortMarketList } from '
 import MarketFavButton from './MarketFavButton.vue'
 import MarketEmpty from './MarketEmpty.vue'
 import MarketToolbar from './MarketToolbar.vue'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const { t } = useI18n()
 const admin = ref(isAdmin())

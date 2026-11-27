@@ -25,6 +25,9 @@ import RePageHead from '@/components/ui/RePageHead.vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import { channelHealthApi, type ChannelHealthSummary } from '@/services/javaApi';
+import { ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReEmpty from '@repo/ui/re-empty';
 
 /**
  * 通道列表列配置。
@@ -189,13 +192,13 @@ onUnmounted(stopPoll);
   <div class="ch-page">
     <RePageHead title="渠道健康" sub="AI 供应商通道探针状态、上下线雕刻与执行">
       <template #actions>
-        <el-button class="ch-btn" :loading="loading" @click="load">
+        <ReButton class="ch-btn" :loading="loading" @click="load">
           <el-icon v-if="!loading" class="ch-btn__icon" aria-hidden="true"><RefreshIcon /></el-icon>
           刷新
-        </el-button>
-        <el-button type="primary" :loading="probing || probingId !== null" @click="probeAll">
+        </ReButton>
+        <ReButton type="primary" :loading="probing || probingId !== null" @click="probeAll">
           全部探针
-        </el-button>
+        </ReButton>
       </template>
     </RePageHead>
 
@@ -206,7 +209,7 @@ onUnmounted(stopPoll);
     </div>
 
     <!-- 空态 -->
-    <el-empty v-if="!loading && !states.length" description="暂无通道探针数据" />
+    <ReEmpty v-if="!loading && !states.length" description="暂无通道探针数据" />
 
     <!-- 概览 KPI -->
     <div v-else class="ch-stats">
@@ -250,14 +253,14 @@ onUnmounted(stopPoll);
           {{ formatLatency(row.averageLatency) }}
         </template>
         <template #col-actions="{ row }">
-          <el-button class="ch-op" :loading="probingId === row.connectionId" @click="probe(row.connectionId)">
+          <ReButton class="ch-op" :loading="probingId === row.connectionId" @click="probe(row.connectionId)">
             探针
-          </el-button>
+          </ReButton>
           <el-select class="ch-op" v-model="row.intervalSeconds" placeholder="全局"
             @change="updateInterval(row, $event)">
-            <el-option v-for="o in INTERVAL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in INTERVAL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
-          <el-button class="ch-op ch-op--danger" @click="resetState(row)">重置</el-button>
+          <ReButton class="ch-op ch-op--danger" @click="resetState(row)">重置</ReButton>
         </template>
       </ReTable>
     </div>

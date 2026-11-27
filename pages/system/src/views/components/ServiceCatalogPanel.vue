@@ -20,6 +20,9 @@ import {
 } from "../../api/systemApi";
 import type { SysService } from "../../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import { ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const tableRef = ref();
 
@@ -247,26 +250,26 @@ onMounted(() => {
     @ok="handleSubmit"
   >
     <el-form label-width="100px" :model="form">
-      <el-form-item label="服务名称" required>
+      <ReFormItem label="服务名称" required>
         <ReInput layout="modern" v-model="form.sysServiceName" placeholder="请输入服务名称" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item label="服务编码" required>
+      </ReFormItem>
+      <ReFormItem label="服务编码" required>
         <ReInput layout="modern" v-model="form.sysServiceCode" placeholder="请输入服务编码（唯一）" maxlength="100" show-word-limit />
-      </el-form-item>
-      <el-form-item label="描述">
+      </ReFormItem>
+      <ReFormItem label="描述">
         <ReInput layout="modern" v-model="form.sysServiceDesc" placeholder="请输入服务描述" maxlength="500" show-word-limit />
-      </el-form-item>
-      <el-form-item label="排序">
+      </ReFormItem>
+      <ReFormItem label="排序">
         <el-input-number v-model="form.sysServiceSort" :min="0" :max="9999" />
-      </el-form-item>
-      <el-form-item label="状态">
+      </ReFormItem>
+      <ReFormItem label="状态">
         <el-switch
           :model-value="form.sysServiceStatus === 0"
           active-text="启用"
           inactive-text="禁用"
           @update:model-value="(v: string | number | boolean) => (form.sysServiceStatus = v ? 0 : 1)"
         />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
   </ReDialog>
 </template>

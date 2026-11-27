@@ -19,8 +19,8 @@
         </div>
         <template #footer>
             <div class="flex justify-end gap-2">
-                <el-button @click="closeCropModal">取消</el-button>
-                <el-button type="primary" @click="cropAvatar">确认裁剪</el-button>
+                <ReButton @click="closeCropModal">取消</ReButton>
+                <ReButton type="primary" @click="cropAvatar">确认裁剪</ReButton>
             </div>
         </template>
     </ReDialog>
@@ -34,6 +34,7 @@ import { ElButton } from 'element-plus'
 import ReDialog from '@repo/ui/re-dialog'
 import { Cropper } from 'vue-advanced-cropper'
 import 'vue-advanced-cropper/dist/style.css'
+import ReButton from '@repo/ui/re-button'
 // @ts-ignore - icons 类型缺失
 import {
 } from '@vicons/material'

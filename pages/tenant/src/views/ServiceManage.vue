@@ -30,6 +30,9 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReStatCard from "@repo/ui/re-stat-card";
 import { Goods, CircleCheck, CircleClose } from "@element-plus/icons-vue";
 import { serviceStats } from "@pages/system/api/systemApi";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const tableRef = ref();
 
@@ -486,26 +489,26 @@ onMounted(() => {
       <el-tabs v-model="activeTab" class="service-tabs" @tab-change="handleTabChange">
         <el-tab-pane label="基本信息" name="basic">
           <el-form label-width="100px" :model="form">
-            <el-form-item label="服务名称" required>
+            <ReFormItem label="服务名称" required>
               <ReInput layout="modern" v-model="form.sysServiceName" placeholder="请输入服务名称" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="服务编码" required>
+            </ReFormItem>
+            <ReFormItem label="服务编码" required>
               <ReInput layout="modern" v-model="form.sysServiceCode" placeholder="请输入服务编码（唯一）" maxlength="100" show-word-limit />
-            </el-form-item>
-            <el-form-item label="描述">
+            </ReFormItem>
+            <ReFormItem label="描述">
               <ReInput layout="modern" v-model="form.sysServiceDesc" placeholder="请输入服务描述" maxlength="500" show-word-limit />
-            </el-form-item>
-            <el-form-item label="排序">
+            </ReFormItem>
+            <ReFormItem label="排序">
               <el-input-number v-model="form.sysServiceSort" :min="0" :max="9999" />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-switch
                 :model-value="form.sysServiceStatus === 0"
                 active-text="启用"
                 inactive-text="禁用"
                 @update:model-value="(v: string | number | boolean) => (form.sysServiceStatus = v ? 0 : 1)"
               />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
         </el-tab-pane>
 
@@ -518,14 +521,14 @@ onMounted(() => {
               <el-input v-model="plan.sysServicePlanName" placeholder="规格名 如 月付" class="plan-name" />
               <el-input-number v-model="plan.sysServicePlanQuantity" :min="1" :max="999" :controls="false" class="plan-qty" />
               <el-select v-model="plan.sysServicePlanUnit" class="plan-unit">
-                <el-option label="天" value="DAY" />
-                <el-option label="月" value="MONTH" />
-                <el-option label="年" value="YEAR" />
+                <ReOption label="天" value="DAY" />
+                <ReOption label="月" value="MONTH" />
+                <ReOption label="年" value="YEAR" />
               </el-select>
               <el-input-number v-model="plan.sysServicePlanPrice" :min="0" :precision="2" :controls="false" placeholder="售价" class="plan-price" />
               <el-input-number v-model="plan.sysServicePlanOriginPrice" :min="0" :precision="2" :controls="false" placeholder="划线价" class="plan-price" />
               <el-input-number v-model="plan.sysServicePlanSort" :min="0" :controls="false" placeholder="排序" class="plan-sort" />
-              <el-button
+              <ReButton
                 size="small"
                 :type="plan.sysServicePlanStatus === 0 ? 'warning' : 'success'"
                 plain
@@ -533,8 +536,8 @@ onMounted(() => {
                 @click="handlePlanStatus(plan)"
               >
                 {{ plan.sysServicePlanStatus === 0 ? "停售" : "启用" }}
-              </el-button>
-              <el-button size="small" type="danger" plain @click="removePlan(index)">删除</el-button>
+              </ReButton>
+              <ReButton size="small" type="danger" plain @click="removePlan(index)">删除</ReButton>
             </div>
             <div v-if="!plans.length && !plansLoading" class="plan-empty">
               还没有价格规格。没有规格时无法按周期推算到期日，订阅只能手填到期时间。

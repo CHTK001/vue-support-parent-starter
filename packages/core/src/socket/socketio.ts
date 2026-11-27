@@ -123,7 +123,9 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     }
 
     if (socketInstance) {
-      socketInstance.connect();
+      if (refreshCredentials(socketInstance)) {
+        socketInstance.connect();
+      }
       return;
     }
 
@@ -164,7 +166,11 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
         if (closed || socketInstance) {
           return;
         }
-        openConnection(io, url, token);
+        const latestToken = getSocketToken();
+        if (!latestToken) {
+          return;
+        }
+        openConnection(io, url, latestToken);
       })
       .catch((error: unknown) => {
         connecting = false;
@@ -179,7 +185,7 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
    *
    * @param io socket.io-client 的 io 工厂（动态加载产物）
    * @param url 本次连接的目标地址
-   * @param token 握手鉴权令牌（走 x-oauth-token 消息头）
+   * @param token 握手鉴权令牌（通过消息头与查询参数传递）
    */
   function openConnection(io: IoFactory, url: string, token: string): void {
     const socket = io(url, {
@@ -226,22 +232,9 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     // 令牌可能在首次连接后刷新；socket.io 的重连默认复用旧 options，
     // 这里在每次重连尝试前同步 header/query，避免旧令牌导致握手持续失败。
     socket.io.on("reconnect_attempt", () => {
-      const latestToken = getSocketToken();
-      if (!latestToken) {
-        return;
+      if (!refreshCredentials(socket)) {
+        socket.disconnect();
       }
-      const options = socket.io.opts as {
-        extraHeaders?: Record<string, string>;
-        query?: Record<string, string>;
-      };
-      options.extraHeaders = {
-        ...(options.extraHeaders || {}),
-        "x-oauth-token": latestToken,
-      };
-      options.query = {
-        ...config.query,
-        "x-oauth-token": latestToken,
-      };
     });
 
     socket.on("connect_error", (error) => {
@@ -295,6 +288,27 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
       socket.connect();
     }
     startWatchdog();
+  }
+
+  /** 手动与自动重连共用当前登录凭据；令牌已清除时不再发送旧凭据。 */
+  function refreshCredentials(socket: Socket): boolean {
+    const token = getSocketToken();
+    if (!token) {
+      return false;
+    }
+    const options = socket.io.opts as {
+      extraHeaders?: Record<string, string>;
+      query?: Record<string, string>;
+    };
+    options.extraHeaders = {
+      ...options.extraHeaders,
+      "x-oauth-token": token,
+    };
+    options.query = {
+      ...config.query,
+      "x-oauth-token": token,
+    };
+    return true;
   }
 
   /**

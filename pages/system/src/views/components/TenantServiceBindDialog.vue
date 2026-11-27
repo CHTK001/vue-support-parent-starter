@@ -16,6 +16,9 @@ import { bindTenantService, getTenant, listForService, listForServicePlan } from
 import type { ReTableColumn } from "@repo/ui/re-table";
 import type { SysService, SysServicePlan, SysTenant } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReDatePicker from "@repo/ui/re-date-picker";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -179,7 +182,7 @@ const columns: ReTableColumn[] = [
           :disabled="!row._checked"
           @update:model-value="(v: number) => handlePlanChange(row, v)"
         >
-          <el-option
+          <ReOption
             v-for="plan in row._plans"
             :key="plan.sysServicePlanId"
             :label="planLabel(plan)"
@@ -188,7 +191,7 @@ const columns: ReTableColumn[] = [
         </el-select>
       </template>
       <template #validTime="{ row }">
-        <el-date-picker
+        <ReDatePicker
           v-model="row._validTime"
           type="date"
           value-format="YYYY-MM-DD"
@@ -210,9 +213,9 @@ const columns: ReTableColumn[] = [
       </template>
       <template #payChannel="{ row }">
         <el-select v-model="row._payChannel" size="small" class="!w-24" :disabled="!row._checked">
-          <el-option label="线下收款" value="OFFLINE" />
-          <el-option label="线上支付" value="ONLINE" />
-          <el-option label="赠送" value="FREE" />
+          <ReOption label="线下收款" value="OFFLINE" />
+          <ReOption label="线上支付" value="ONLINE" />
+          <ReOption label="赠送" value="FREE" />
         </el-select>
       </template>
       <template #payRemark="{ row }">
@@ -220,8 +223,8 @@ const columns: ReTableColumn[] = [
       </template>
     </ReTable>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="handleSubmit">保存并推送</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="handleSubmit">保存并推送</ReButton>
     </template>
   </ReDialog>
 </template>

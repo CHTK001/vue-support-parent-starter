@@ -11,10 +11,10 @@
       <div class="dsr-top__ops">
         <span v-if="lastQueryAt" class="dsr-top__at">查询于 {{ lastQueryAt }}</span>
         <el-select v-model="autoRefreshSeconds" class="dsr-auto" size="small" title="自动刷新间隔" @change="onAutoRefreshChange">
-          <el-option label="手动刷新" :value="0" />
-          <el-option label="每 10 秒" :value="10" />
-          <el-option label="每 30 秒" :value="30" />
-          <el-option label="每 60 秒" :value="60" />
+          <ReOption label="手动刷新" :value="0" />
+          <ReOption label="每 10 秒" :value="10" />
+          <ReOption label="每 30 秒" :value="30" />
+          <ReOption label="每 60 秒" :value="60" />
         </el-select>
         <ReButton icon="RefreshRight" layout="square" size="small" tip="重新拉取" :loading="loading" @click="query" />
       </div>
@@ -43,7 +43,7 @@
         <span class="dsr-cb__title">生命周期回调</span>
         <span class="dsr-cb__meta">已注册 {{ callbacks.length }} 个 · {{ cbOpen ? '点击收起' : '点击展开清单与重放' }}</span>
         <span class="dsr-grow" />
-        <el-button link type="primary" size="small" @click="cbOpen = !cbOpen">{{ cbOpen ? '收起' : '展开' }}</el-button>
+        <ReButton link type="primary" size="small" @click="cbOpen = !cbOpen">{{ cbOpen ? '收起' : '展开' }}</ReButton>
         <ReButton icon="RefreshRight" layout="square" size="small" tip="刷新回调清单" :loading="cbLoading"
           @click="loadCallbacks" />
       </header>
@@ -51,52 +51,52 @@
         <div class="dsr-cb__list">
           <span class="dsr-cb__label">已注册回调</span>
           <template v-if="callbacks.length">
-            <el-tag v-for="c in callbacks" :key="c" size="small" effect="plain">{{ c }}</el-tag>
+            <ReTag v-for="c in callbacks" :key="c" size="small" effect="plain">{{ c }}</ReTag>
           </template>
           <span v-else class="dsr-cb__muted">暂无（点右侧刷新按钮拉取）</span>
         </div>
         <el-form class="dsr-cb__form" label-width="84px" size="small">
           <div class="dsr-cb__grid">
-            <el-form-item label="事件类型">
+            <ReFormItem label="事件类型">
               <el-select v-model="cbForm.eventType" filterable allow-create default-first-option
                 placeholder="如 ALARM_RECEIVED">
-                <el-option v-for="t in EVENT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
+                <ReOption v-for="t in EVENT_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="阶段">
+            </ReFormItem>
+            <ReFormItem label="阶段">
               <el-select v-model="cbForm.phase">
-                <el-option label="SUCCESS" value="SUCCESS" />
-                <el-option label="FAILED" value="FAILED" />
+                <ReOption label="SUCCESS" value="SUCCESS" />
+                <ReOption label="FAILED" value="FAILED" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="设备 ID">
+            </ReFormItem>
+            <ReFormItem label="设备 ID">
               <el-input v-model="cbForm.deviceId" placeholder="可空" clearable />
-            </el-form-item>
-            <el-form-item label="厂商">
+            </ReFormItem>
+            <ReFormItem label="厂商">
               <el-select v-model="cbForm.vendor" clearable filterable placeholder="可空">
-                <el-option v-for="v in vendorOptions" :key="v.value" :label="v.label" :value="v.value" />
+                <ReOption v-for="v in vendorOptions" :key="v.value" :label="v.label" :value="v.value" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="负载 JSON">
+          <ReFormItem label="负载 JSON">
             <el-input v-model="cbForm.payload" type="textarea" :rows="3" placeholder='如 {"channelId":1}，可空' />
-          </el-form-item>
-          <el-form-item v-if="cbForm.phase === 'FAILED'" label="失败原因">
+          </ReFormItem>
+          <ReFormItem v-if="cbForm.phase === 'FAILED'" label="失败原因">
             <el-input v-model="cbForm.error" placeholder="phase=FAILED 时下发给回调的 error，可空" clearable />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
         <div class="dsr-cb__ops">
           <span class="dsr-cb__muted">向全部已注册回调重放这条事件（联调 / 失败补发），逐回调返回执行结果。</span>
           <span class="dsr-grow" />
-          <el-button size="small" type="primary" :loading="cbDispatching" @click="dispatchCallback">重放事件</el-button>
+          <ReButton size="small" type="primary" :loading="cbDispatching" @click="dispatchCallback">重放事件</ReButton>
         </div>
         <el-table v-if="cbResults.length" :data="cbResults" size="small" border max-height="220">
           <el-table-column prop="callback" label="回调" min-width="200" show-overflow-tooltip />
           <el-table-column label="结果" width="90" align="center">
             <template #default="{ row }">
-              <el-tag :type="row.ok ? 'success' : 'danger'" size="small" effect="plain">
+              <ReTag :type="row.ok ? 'success' : 'danger'" size="small" effect="plain">
                 {{ row.ok ? '成功' : '失败' }}
-              </el-tag>
+              </ReTag>
             </template>
           </el-table-column>
           <el-table-column prop="message" label="说明" min-width="180" show-overflow-tooltip />
@@ -110,42 +110,42 @@
     <!-- ==================== 视图切换 + 筛选 ==================== -->
     <section class="dsr-bar">
       <div class="dsr-bar__row">
-        <el-radio-group v-model="mode" size="small" @change="onModeChange">
-          <el-radio-button value="records">执行记录</el-radio-button>
-          <el-radio-button value="outbox">重试队列</el-radio-button>
-        </el-radio-group>
+        <ReRadioGroup v-model="mode" size="small" @change="onModeChange" layout="el">
+          <ReRadioButton value="records">执行记录</ReRadioButton>
+          <ReRadioButton value="outbox">重试队列</ReRadioButton>
+        </ReRadioGroup>
         <el-select v-model="filters.vendor" class="dsr-f dsr-f--vendor" size="small" clearable filterable
           placeholder="全部厂商" @change="onFilterChange">
-          <el-option v-for="v in vendorOptions" :key="v.value" :label="v.label" :value="v.value" />
+          <ReOption v-for="v in vendorOptions" :key="v.value" :label="v.label" :value="v.value" />
         </el-select>
         <template v-if="mode === 'records'">
           <el-select v-model="filters.mode" class="dsr-f dsr-f--mode" size="small" clearable placeholder="全部方向"
             @change="onFilterChange">
-            <el-option v-for="o in MODE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in MODE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <el-select v-model="filters.phase" class="dsr-f dsr-f--phase" size="small" clearable placeholder="全部阶段"
             @change="onFilterChange">
-            <el-option v-for="o in PHASE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in PHASE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <el-select v-model="filters.credentialId" class="dsr-f dsr-f--cred" size="small" clearable filterable
             placeholder="全部凭据" @change="onFilterChange">
-            <el-option v-for="c in credentialOptions" :key="c.value" :label="c.label" :value="c.value" />
+            <ReOption v-for="c in credentialOptions" :key="c.value" :label="c.label" :value="c.value" />
           </el-select>
         </template>
         <template v-else>
           <el-select v-model="filters.action" class="dsr-f dsr-f--mode" size="small" clearable placeholder="全部动作"
             @change="onFilterChange">
-            <el-option v-for="o in ACTION_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in ACTION_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <ReInput v-model="filters.deviceId" class="dsr-f dsr-f--device" placeholder="设备 ID" size="small" clearable
             @clear="query" @keyup.enter="query" />
         </template>
         <el-select v-model="filters.status" class="dsr-f dsr-f--status" size="small" clearable placeholder="全部状态"
           @change="onFilterChange">
-          <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
+          <ReOption v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
         <div v-if="mode === 'records'" class="dsr-f dsr-f--range">
-          <el-date-picker v-model="filters.range" size="small" style="width: 100%" type="datetimerange"
+          <ReDatePicker v-model="filters.range" size="small" style="width: 100%" type="datetimerange"
             range-separator="至" start-placeholder="开始时间" end-placeholder="结束时间" value-format="YYYY-MM-DD HH:mm:ss"
             :shortcuts="TIME_SHORTCUTS" @change="onFilterChange" />
         </div>
@@ -212,7 +212,7 @@
         <span class="dsr-mono">{{ fmtDuration(row) }}</span>
       </template>
       <template #col-recordActions="{ row }">
-        <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+        <ReButton link type="primary" size="small" @click="openDetail(row)">详情</ReButton>
       </template>
       <!-- 重试队列列 -->
       <template #col-device="{ row }">
@@ -236,7 +236,7 @@
         <span class="dsr-mono">{{ fmtTime(row.deviceSyncOutboxCreatedAt) }}</span>
       </template>
       <template #col-outboxActions="{ row }">
-        <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+        <ReButton link type="primary" size="small" @click="openDetail(row)">详情</ReButton>
         <ReButton size="small" :show-text="true"
           :disabled="row.deviceSyncOutboxStatus === 'sent' || retryingIds.has(row.deviceSyncOutboxId)"
           :loading="retryingIds.has(row.deviceSyncOutboxId)" @click="onRetry(asOutbox(row))">
@@ -263,7 +263,7 @@
         </template>
       </div>
       <template #footer>
-        <el-button size="small" type="primary" @click="batchResultVisible = false">知道了</el-button>
+        <ReButton size="small" type="primary" @click="batchResultVisible = false">知道了</ReButton>
       </template>
     </el-dialog>
 
@@ -275,8 +275,8 @@
             <dt>{{ item.label }}</dt>
             <dd :class="{ 'dsr-mono': item.mono }">
               <span class="dsr-detail__value">{{ item.value }}</span>
-              <el-button v-if="item.copy" class="dsr-detail__copy" link type="primary" size="small"
-                @click="copyText(item.copy)">复制</el-button>
+              <ReButton v-if="item.copy" class="dsr-detail__copy" link type="primary" size="small"
+                @click="copyText(item.copy)">复制</ReButton>
             </dd>
           </div>
         </dl>
@@ -311,6 +311,8 @@ import ReTag from '@repo/ui/re-tag'
 
 import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
+import { ReOption, ReFormItem, ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit'
+import ReDatePicker from '@repo/ui/re-date-picker'
 import type {
   DeviceCallbackResult,
   DeviceSyncOutbox,

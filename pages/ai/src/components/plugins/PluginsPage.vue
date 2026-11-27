@@ -40,9 +40,9 @@
                                 </ul>
                                 <div v-else class="pm-tray-empty">
                                     <p>{{ t('plugins.market.trayEmpty') }}</p>
-                                    <el-button link type="primary" size="small" @click="goTrayBrowse">
+                                    <ReButton link type="primary" size="small" @click="goTrayBrowse">
                                         {{ t('plugins.market.trayGo') }}
-                                    </el-button>
+                                    </ReButton>
                                 </div>
                             </div>
 
@@ -127,10 +127,10 @@
                                             <el-icon><Search /></el-icon>
                                         </template>
                                     </el-input>
-                                    <el-button v-if="activeCta" type="primary" size="default"
+                                    <ReButton v-if="activeCta" type="primary" size="default"
                                         @click="handlePrimaryAction">
                                         {{ activeCta }}
-                                    </el-button>
+                                    </ReButton>
                                 </div>
                             </div>
 
@@ -187,6 +187,7 @@ import {
 } from '@vicons/fluent'
 
 import { useRouter, useRoute } from 'vue-router'
+import ReButton from '@repo/ui/re-button'
 
 const router = useRouter()
 const route = useRoute()

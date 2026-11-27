@@ -84,15 +84,15 @@
           <b>还没有安装网关？</b>
           <p class="mgs__hint">下载后启动它，再把上面打印的地址填回来。</p>
         </div>
-        <el-button @click="openDownloadPage">下载网关</el-button>
+        <ReButton @click="openDownloadPage">下载网关</ReButton>
       </div>
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">关闭</el-button>
-      <el-button type="primary" :loading="saving" :disabled="!canSave" @click="save">
+      <ReButton @click="visible = false">关闭</ReButton>
+      <ReButton type="primary" :loading="saving" :disabled="!canSave" @click="save">
         保存并检测
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -115,6 +115,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ReDialog from '@repo/ui/re-dialog'
 import { channelApi } from '../channelApi'
+import ReButton from '@repo/ui/re-button'
 
 const props = withDefaults(
   defineProps<{

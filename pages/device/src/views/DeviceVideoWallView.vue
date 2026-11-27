@@ -2,7 +2,7 @@
   <div class="video-wall">
     <header class="wall-head">
       <div class="flex items-center gap-3">
-        <el-button size="small" @click="back">返回台账</el-button>
+        <ReButton size="small" @click="back">返回台账</ReButton>
         <h2 class="text-lg font-semibold">视频墙</h2>
         <span v-if="protocol === 'rtsp' && !hasRtspGateway()" class="text-xs text-el-color-warning">RTSP 需转流</span>
         <span class="text-xs text-el-text-secondary">{{ devices.length }} 台设备 · 第 {{ page + 1 }} / {{ pageCount }} 页</span>
@@ -10,8 +10,8 @@
       <div class="flex items-center gap-3">
         <el-segmented v-model="layout" :options="layoutSegments" size="small" />
         <el-segmented v-model="protocol" :options="protocolSegments" size="small" />
-        <el-button size="small" :disabled="page <= 0" @click="page--">上一页</el-button>
-        <el-button size="small" :disabled="page >= pageCount - 1" @click="page++">下一页</el-button>
+        <ReButton size="small" :disabled="page <= 0" @click="page--">上一页</ReButton>
+        <ReButton size="small" :disabled="page >= pageCount - 1" @click="page++">下一页</ReButton>
         <ReButton size="small" :plain="rotate" type="primary" :disabled="!devices.length" @click="toggleRotate">
           {{ rotate ? '停止轮巡' : '开始轮巡' }}
         </ReButton>
@@ -20,7 +20,7 @@
 
     <div v-if="remindVisible && remind" class="remind-bar">
       <span>已按所选设备打开预览：{{ devices.map((item) => item.deviceInfoName).join('、') }}</span>
-      <el-button link type="primary" @click="remindVisible = false">知道了</el-button>
+      <ReButton link type="primary" @click="remindVisible = false">知道了</ReButton>
     </div>
 
     <div v-if="pageDevices.length" v-loading="loading" class="wall-grid" :style="gridStyle">
@@ -85,7 +85,7 @@
       <div class="fullscreen-panel">
         <div class="tile-head">
           <span class="tile-name">{{ fullscreenDevice.deviceInfoName }} · {{ streamFor(fullscreenDevice) === 'main' ? '主码流' : '副码流' }}</span>
-          <el-button link type="danger" @click="closeFullscreen">退出全屏</el-button>
+          <ReButton link type="danger" @click="closeFullscreen">退出全屏</ReButton>
         </div>
         <div class="fullscreen-body">
           <ReVideo :url="fullscreenUrl" :protocol="protocol" :gateway="RTSP_GATEWAY" controls autoplay />

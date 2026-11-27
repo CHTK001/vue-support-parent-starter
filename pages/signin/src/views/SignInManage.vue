@@ -6,6 +6,7 @@ import ReCard from "@repo/ui/re-card";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import { pageUserSummary } from "../api/signinApi";
+import ReTag from "@repo/ui/re-tag";
 
 const columns: ReTableColumn[] = [
   { prop: "userId", label: "User ID", minWidth: 120 },
@@ -37,10 +38,10 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
         row-key="userId"
       >
         <template #signInDays="{ row }">
-          <el-tag type="primary" effect="plain" class="metric-tag metric-tag--days">{{ row.signInDays }}</el-tag>
+          <ReTag type="primary" effect="plain" class="metric-tag metric-tag--days">{{ row.signInDays }}</ReTag>
         </template>
         <template #totalPoints="{ row }">
-          <el-tag type="warning" effect="plain" class="metric-tag metric-tag--points">{{ row.totalPoints }}</el-tag>
+          <ReTag type="warning" effect="plain" class="metric-tag metric-tag--points">{{ row.totalPoints }}</ReTag>
         </template>
       </ReTable>
     </ReCard>

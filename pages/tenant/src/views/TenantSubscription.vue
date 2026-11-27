@@ -19,6 +19,9 @@ import {
 import type { SysService, SysTenant, SysTenantService } from "@pages/system/api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import TenantServiceBindDialog from "@pages/system/views/components/TenantServiceBindDialog.vue";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const tableRef = ref();
 const tenants = ref<SysTenant[]>([]);
@@ -219,7 +222,7 @@ onMounted(async () => {
     >
       <template #toolbar>
         <el-select v-model="selectedTenantId" placeholder="选择租户" clearable filterable class="!w-52">
-          <el-option
+          <ReOption
             v-for="tenant in tenants"
             :key="tenant.sysTenantId"
             :label="tenant.sysTenantName || tenant.sysTenantCode || tenant.sysTenantId"

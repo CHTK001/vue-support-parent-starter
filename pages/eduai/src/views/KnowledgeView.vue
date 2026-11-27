@@ -48,7 +48,7 @@
             style="width: 100%"
             @change="reload"
           >
-            <el-option v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </div>
         <div class="filter-field">
@@ -60,7 +60,7 @@
             style="width: 100%"
             @change="onFilterGradeLevelChange"
           >
-            <el-option v-for="lv in gradeLevelOptions" :key="lv.value" :label="lv.label" :value="lv.value" />
+            <ReOption v-for="lv in gradeLevelOptions" :key="lv.value" :label="lv.label" :value="lv.value" />
           </el-select>
         </div>
         <div class="filter-field">
@@ -73,12 +73,12 @@
             style="width: 100%"
             @change="reload"
           >
-            <el-option v-for="g in gradeOptions" :key="g.value" :label="g.label" :value="g.value" />
+            <ReOption v-for="g in gradeOptions" :key="g.value" :label="g.label" :value="g.value" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Plus" :loading="loading" @click="reload">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+          <ReButton type="primary" :icon="Plus" :loading="loading" @click="reload">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
           <ReButtonGroup
             v-model="viewMode"
             :options="viewModes"
@@ -108,10 +108,10 @@
           <div class="kp-card__top">
             <div class="kp-card__title" :title="card.knowledgePointName">{{ card.knowledgePointName }}</div>
             <div class="kp-card__actions" @click.stop>
-              <el-button link type="primary" @click.stop="openEdit(card)">编辑</el-button>
+              <ReButton link type="primary" @click.stop="openEdit(card)">编辑</ReButton>
               <el-popconfirm :title="`确认删除 ${card.knowledgePointName}?`" @confirm="removeCard(card)">
                 <template #reference>
-                  <el-button link type="danger" >删除</el-button>
+                  <ReButton link type="danger" >删除</ReButton>
                 </template>
               </el-popconfirm>
             </div>
@@ -158,7 +158,7 @@
       <!-- 网格视图页脚：原来卡片全量铺开，既没有总条数也没有分页 -->
       <div v-if="sortedCards.length" class="grid-footer">
         <span class="grid-footer__total">共 {{ sortedCards.length }} 条</span>
-        <el-pagination
+        <RePagination
           v-model:current-page="gridPageNo"
           :page-size="GRID_PAGE_SIZE"
           :total="sortedCards.length"
@@ -203,19 +203,19 @@
         <template #col-fileCount="{ row }">{{ row.fileCount ?? 0 }}</template>
         <template #col-createTime="{ row }">{{ relativeTime(row as unknown as KnowledgeCard) }}</template>
         <template #col-actions="{ row }">
-          <el-button link type="primary" @click.stop="openEdit(row as unknown as KnowledgeCard)">编辑</el-button>
+          <ReButton link type="primary" @click.stop="openEdit(row as unknown as KnowledgeCard)">编辑</ReButton>
           <el-popconfirm
             :title="`确认删除 ${row.knowledgePointName}?`"
             @confirm="removeCard(row as unknown as KnowledgeCard)"
           >
             <template #reference>
-              <el-button link type="danger" >删除</el-button>
+              <ReButton link type="danger" >删除</ReButton>
             </template>
           </el-popconfirm>
         </template>
       </ReTable>
 
-      <el-empty
+      <ReEmpty
         v-if="viewMode === 'list' && !loading && !sortedCards.length"
         description="暂无知识卡片"
       />
@@ -251,25 +251,25 @@
           <el-form :model="cardForm" label-width="72px" label-position="left" class="card-form">
             <div class="form-group">
               <div class="form-group__label"><span class="req">★</span> 基本信息</div>
-              <el-form-item label="名称" required>
+              <ReFormItem label="名称" required>
                 <el-input v-model="cardForm.knowledgePointName" placeholder="名称" />
-              </el-form-item>
-              <el-form-item label="描述">
+              </ReFormItem>
+              <ReFormItem label="描述">
                 <el-input
                   v-model="cardForm.knowledgePointDescription"
                   type="textarea"
                   :rows="3"
                   placeholder="选填，知识点说明"
                 />
-              </el-form-item>
+              </ReFormItem>
             </div>
 
             <div class="form-group">
               <div class="form-group__label"><span class="req">★</span> 分类设置</div>
-              <el-form-item label="编码">
+              <ReFormItem label="编码">
                 <el-input v-model="cardForm.knowledgePointCode" placeholder="卡片名称，如 一元二次方程" />
-              </el-form-item>
-              <el-form-item label="学科">
+              </ReFormItem>
+              <ReFormItem label="学科">
                 <el-select
                   v-model="cardForm.knowledgePointSubject"
                   filterable
@@ -279,10 +279,10 @@
                   placeholder="选择或输入学科"
                   style="width: 100%"
                 >
-                  <el-option v-for="s in formSubjectOptions" :key="'f-' + s.value" :label="s.label" :value="s.value" />
+                  <ReOption v-for="s in formSubjectOptions" :key="'f-' + s.value" :label="s.label" :value="s.value" />
                 </el-select>
-              </el-form-item>
-              <el-form-item label="学段">
+              </ReFormItem>
+              <ReFormItem label="学段">
                 <el-select
                   v-model="cardForm.knowledgePointGradeLevel"
                   style="width: 100%"
@@ -290,15 +290,15 @@
                   placeholder="选择学段"
                   @change="onFormGradeLevelChange"
                 >
-                  <el-option
+                  <ReOption
                     v-for="lv in gradeLevelOptions"
                     :key="'f-' + lv.value"
                     :label="lv.label"
                     :value="lv.value"
                   />
                 </el-select>
-              </el-form-item>
-              <el-form-item label="年级">
+              </ReFormItem>
+              <ReFormItem label="年级">
                 <el-select
                   v-model="cardForm.knowledgePointGrade"
                   filterable
@@ -308,25 +308,25 @@
                   placeholder="选择或输入年级"
                   style="width: 100%"
                 >
-                  <el-option
+                  <ReOption
                     v-for="g in formGradeOptions"
                     :key="'f-' + g.value"
                     :label="g.label"
                     :value="g.value"
                   />
                 </el-select>
-              </el-form-item>
+              </ReFormItem>
             </div>
 
             <div class="form-group">
               <div class="form-group__label">其他设置</div>
-              <el-form-item label="父节点">
+              <ReFormItem label="父节点">
                 <ReInputNumber v-model="cardForm.knowledgePointParentId" :min="0" :controls="true" />
-              </el-form-item>
-              <el-form-item label="排序">
+              </ReFormItem>
+              <ReFormItem label="排序">
                 <ReInputNumber v-model="cardForm.knowledgePointSortOrder" :min="0" :controls="true" />
-              </el-form-item>
-              <el-form-item label="状态">
+              </ReFormItem>
+              <ReFormItem label="状态">
                 <div class="status-toggle">
                   <span class="status-toggle__text" :class="{ 'is-active': cardForm.knowledgePointStatus !== 1 }">停用</span>
                   <el-switch
@@ -337,7 +337,7 @@
                   />
                   <span class="status-toggle__text" :class="{ 'is-active': cardForm.knowledgePointStatus === 1 }">启用</span>
                 </div>
-              </el-form-item>
+              </ReFormItem>
             </div>
           </el-form>
         </div>
@@ -387,8 +387,8 @@
       </div>
 
       <template #footer>
-        <el-button class="dialog-footer__btn" @click="cardDialogVisible = false">取消</el-button>
-        <el-button class="dialog-footer__btn dialog-footer__btn--primary" type="primary" :loading="cardSaving" @click="saveCard">保存</el-button>
+        <ReButton class="dialog-footer__btn" @click="cardDialogVisible = false">取消</ReButton>
+        <ReButton class="dialog-footer__btn dialog-footer__btn--primary" type="primary" :loading="cardSaving" @click="saveCard">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -427,7 +427,7 @@
           <section class="detail__section">
             <div class="section-head">
               <span class="section-head__title">正文</span>
-              <el-button type="primary" :loading="contentSaving" :icon="CircleCheck" @click="saveContent">保存正文</el-button>
+              <ReButton type="primary" :loading="contentSaving" :icon="CircleCheck" @click="saveContent">保存正文</ReButton>
             </div>
             <ReRichText
               ref="richRef"
@@ -448,7 +448,7 @@
                   class="hidden-file"
                   @change="onUploadFile"
                 />
-                <el-button type="primary" :loading="uploading" :icon="Upload" @click="fileInputRef?.click()">上传附件</el-button>
+                <ReButton type="primary" :loading="uploading" :icon="Upload" @click="fileInputRef?.click()">上传附件</ReButton>
               </div>
             </div>
             <div class="section-tip">支持 png/jpg/gif/webp/bmp、pdf、docx，单文件 ≤ 20MB；图片可插入正文，其它类型以链接引用</div>
@@ -464,11 +464,11 @@
                   </div>
                 </div>
                 <div class="file-item__ops">
-                  <el-button link type="primary" @click="insertIntoBody(item)">插入正文</el-button>
-                  <el-button link type="primary" @click="openFilePreview(item)">预览</el-button>
+                  <ReButton link type="primary" @click="insertIntoBody(item)">插入正文</ReButton>
+                  <ReButton link type="primary" @click="openFilePreview(item)">预览</ReButton>
                   <el-popconfirm :title="`确认删除「${item.knowledgeFileName}」?`" @confirm="removeFile(item)">
                     <template #reference>
-                      <el-button link type="danger">删除</el-button>
+                      <ReButton link type="danger">删除</ReButton>
                     </template>
                   </el-popconfirm>
                 </div>
@@ -538,6 +538,10 @@ import { GRADE_LEVEL_OPTIONS } from "../utils/dict";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButtonGroup from "@repo/ui/re-button-group";
 import ReInputNumber from "@repo/ui/re-input-number";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 /** 已提交的过滤条件（openCreate 预填用） */
 const filter = reactive({ keyword: "", subject: "", gradeLevel: "", grade: "" });

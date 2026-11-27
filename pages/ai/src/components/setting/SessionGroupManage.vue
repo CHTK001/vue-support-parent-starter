@@ -6,9 +6,9 @@
         <div class="flex gap-2 w-full">
           <el-input v-model="newGroupName" placeholder="输入新分组名称" maxlength="20" show-word-limit
             @keyup.enter="handleCreateGroup" />
-          <el-button type="primary" :disabled="!newGroupName.trim()" @click="handleCreateGroup">
+          <ReButton type="primary" :disabled="!newGroupName.trim()" @click="handleCreateGroup">
             新建
-          </el-button>
+          </ReButton>
         </div>
       </SettingsRow>
     </SettingsCard>
@@ -20,9 +20,9 @@
         <el-checkbox :model-value="allSelected" :indeterminate="indeterminate" @change="toggleSelectAll">
           全选
         </el-checkbox>
-        <el-button v-if="selectedIds.length > 0" type="danger" plain @click="handleBatchDelete">
+        <ReButton v-if="selectedIds.length > 0" type="danger" plain @click="handleBatchDelete">
           批量删除（{{ selectedIds.length }}）
-        </el-button>
+        </ReButton>
       </div>
 
       <div class="group-list">
@@ -45,8 +45,8 @@
               <template v-if="editingId === element.id">
                 <el-input v-model="editingName" maxlength="20" class="flex-1"
                   @keyup.enter="saveEdit" @keyup.esc="cancelEdit" />
-                <el-button type="primary" @click="saveEdit">保存</el-button>
-                <el-button @click="cancelEdit">取消</el-button>
+                <ReButton type="primary" @click="saveEdit">保存</ReButton>
+                <ReButton @click="cancelEdit">取消</ReButton>
               </template>
 
               <!-- 展示模式 -->
@@ -87,6 +87,7 @@ import { ReOrderDotsHorizontal20Regular, Edit16Regular, Delete20Regular } from '
 import type { SessionGroup } from '@/types/session'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import ReButton from '@repo/ui/re-button'
 
 const sessionGroupStore = useSessionGroupStore()
 const { toast, confirm } = usePopup()

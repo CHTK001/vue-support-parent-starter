@@ -16,18 +16,18 @@
             <div class="pm-banner-title">{{ featuredCard.name }}</div>
             <div class="pm-banner-desc">{{ featuredCard.description }}</div>
           </div>
-          <el-button class="pm-banner-cta" type="primary" plain @click="openDetail(featuredCard)">{{ t('plugins.market.featuredCta') }}</el-button>
+          <ReButton class="pm-banner-cta" type="primary" plain @click="openDetail(featuredCard)">{{ t('plugins.market.featuredCta') }}</ReButton>
         </div>
 
         <!-- 次要操作：来源设置 / 管理 / 添加（搜索在市场壳页头；页头「添加」经 defineExpose 打开表单） -->
         <div class="pm-toolbar">
-          <el-button size="default" @click="openSourceConfig">
+          <ReButton size="default" @click="openSourceConfig">
             <el-icon class="mr-1"><SettingsOutlined /></el-icon>{{ t('plugins.mcp.sourceSettings') }}
-          </el-button>
-          <el-button size="default" @click="switchManage">{{ t('plugins.mcp.manage') }}</el-button>
-          <el-button size="default" type="primary" @click="openAddForm">
+          </ReButton>
+          <ReButton size="default" @click="switchManage">{{ t('plugins.mcp.manage') }}</ReButton>
+          <ReButton size="default" type="primary" @click="openAddForm">
             <el-icon class="mr-1"><PlusOutlined /></el-icon>{{ t('plugins.mcp.add') }}
-          </el-button>
+          </ReButton>
         </div>
 
         <!-- 计数 + 排序工具条 -->
@@ -79,12 +79,12 @@
                   </div>
                   <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                   <div class="pm-card-foot" @click.stop>
-                    <el-button size="small" plain
+                    <ReButton size="small" plain
                       :type="isInstalled(card) ? 'success' : ''"
                       :disabled="isInstalled(card)" :loading="installingId === card.id"
                       @click.stop="handleInstall(card)">
                       {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
-                    </el-button>
+                    </ReButton>
                   </div>
                 </div>
               </div>
@@ -129,11 +129,11 @@
                     </div>
                     <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                     <div class="pm-card-foot" @click.stop>
-                      <el-button size="small" plain
+                      <ReButton size="small" plain
                         :type="isInstalled(card) ? 'success' : ''" :disabled="isInstalled(card)"
                         :loading="installingId === card.id" @click.stop="handleInstall(card)">
                         {{ isInstalled(card) ? t('plugins.mcp.installed') : t('plugins.mcp.install') }}
-                      </el-button>
+                      </ReButton>
                     </div>
                   </div>
                 </div>
@@ -158,8 +158,8 @@
                     </div>
                     <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(card.description || '', keyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                     <div class="pm-card-foot" @click.stop>
-                      <el-button size="small" plain type="primary"
-                        @click.stop="handleConfigure(card)">{{ t('plugins.mcp.manualConfig') }}</el-button>
+                      <ReButton size="small" plain type="primary"
+                        @click.stop="handleConfigure(card)">{{ t('plugins.mcp.manualConfig') }}</ReButton>
                     </div>
                   </div>
                 </div>
@@ -176,9 +176,9 @@
       <!-- ============ 管理视图 ============ -->
       <template v-else>
         <div class="market-topbar">
-          <el-button size="default" @click="view = 'market'">
+          <ReButton size="default" @click="view = 'market'">
             <el-icon class="mr-1"><ArrowBackOutlined /></el-icon>{{ t('plugins.mcp.backToMarket') }}
-          </el-button>
+          </ReButton>
           <span class="manage-title">{{ t('plugins.mcp.manageTitle', { count: boundList.length }) }}</span>
         </div>
 
@@ -192,26 +192,26 @@
                 <div class="manage-card__meta">{{ transportLabel(s.transport) }}</div>
                 <div class="manage-card__status"
                   v-if="s.last_test_status && s.last_test_status !== 'disconnected'">
-                  <el-tag
+                  <ReTag
                     :type="s.last_test_status === 'connected' ? 'success' : 'danger'" effect="light">
                     {{ s.last_test_status === 'connected' ? t('plugins.mcp.connected') : t('plugins.mcp.connectFailed') }}
-                  </el-tag>
+                  </ReTag>
                 </div>
               </div>
             </div>
             <div class="manage-card__actions">
               <el-switch :model-value="s.enabled" @update:model-value="(v: string | number | boolean) => handleToggle(s, !!v)" />
               <LTooltip :content="t('plugins.mcp.testConnection')" placement="top">
-                <el-button link :loading="testingId === s.mcp_server_id"
-                  @click="handleTest(s)"><el-icon><WifiTetheringOutlined /></el-icon></el-button>
+                <ReButton link :loading="testingId === s.mcp_server_id"
+                  @click="handleTest(s)"><el-icon><WifiTetheringOutlined /></el-icon></ReButton>
               </LTooltip>
               <LTooltip :content="t('plugins.mcp.edit')" placement="top">
-                <el-button link @click="openEditForm(s)"><el-icon><EditOutlined /></el-icon></el-button>
+                <ReButton link @click="openEditForm(s)"><el-icon><EditOutlined /></el-icon></ReButton>
               </LTooltip>
               <LTooltip :content="t('plugins.mcp.delete')" placement="top">
-                <el-button link type="danger" @click="handleDelete(s)">
+                <ReButton link type="danger" @click="handleDelete(s)">
                   <el-icon><DeleteOutlined /></el-icon>
-                </el-button>
+                </ReButton>
               </LTooltip>
             </div>
           </div>
@@ -250,8 +250,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="sourceVisible = false">{{ t('plugins.mcp.cancel') }}</el-button>
-        <el-button type="primary" :loading="sourceSaving" @click="saveSourceConfig">{{ t('plugins.mcp.save') }}</el-button>
+        <ReButton @click="sourceVisible = false">{{ t('plugins.mcp.cancel') }}</ReButton>
+        <ReButton type="primary" :loading="sourceSaving" @click="saveSourceConfig">{{ t('plugins.mcp.save') }}</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -275,6 +275,8 @@ import { pluginsMarket, syncMarketSlice, splitHighlight, loadStoredSet, saveStor
 import MarketEmpty from './MarketEmpty.vue'
 import MarketToolbar from './MarketToolbar.vue'
 import MarketFavButton from './MarketFavButton.vue'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const { t } = useI18n()
 const admin = ref(isAdmin())

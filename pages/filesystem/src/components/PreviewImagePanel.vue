@@ -43,6 +43,7 @@ import {
 } from "../utils/imageSource";
 import ReDialog from "@repo/ui/re-dialog";
 import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -1621,10 +1622,10 @@ watch(
       </div>
 
       <template #footer>
-        <el-button :disabled="saving" @click="cancelSave">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="confirmSave">
+        <ReButton :disabled="saving" @click="cancelSave">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="confirmSave">
           {{ saveMode === "overwrite" ? "覆盖保存" : "另存为" }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 

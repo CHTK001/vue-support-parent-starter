@@ -12,6 +12,9 @@ import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
+import { ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
 import {
   NOTIFY_ERROR_STATUSES,
   NOTIFY_PROCESS_STATUSES,
@@ -259,8 +262,8 @@ onMounted(() => {
   <div class="pay-page">
     <div class="pay-filter">
       <el-form inline @submit.prevent>
-        <el-form-item label="统计区间">
-          <el-date-picker
+        <ReFormItem label="统计区间">
+          <ReDatePicker
             v-model="dateRange"
             type="daterange"
             value-format="YYYY-MM-DD"
@@ -269,10 +272,10 @@ onMounted(() => {
             end-placeholder="结束日期"
             style="width: 260px"
           />
-        </el-form-item>
+        </ReFormItem>
         <div class="pay-filter-actions">
-          <el-button type="primary" :loading="summaryLoading" @click="loadSummary">统计</el-button>
-          <el-button @click="resetSummary">重置</el-button>
+          <ReButton type="primary" :loading="summaryLoading" @click="loadSummary">统计</ReButton>
+          <ReButton @click="resetSummary">重置</ReButton>
         </div>
       </el-form>
     </div>
@@ -300,9 +303,9 @@ onMounted(() => {
               <el-table-column prop="scopedIdentifier" label="作用域标识" min-width="160" show-overflow-tooltip />
               <el-table-column label="严格作用域" width="110" align="center">
                 <template #default="{ row }">
-                  <el-tag :type="row.strictScoped ? 'success' : 'info'" size="small">
+                  <ReTag :type="row.strictScoped ? 'success' : 'info'" size="small">
                     {{ row.strictScoped ? "是" : "否" }}
-                  </el-tag>
+                  </ReTag>
                 </template>
               </el-table-column>
               <el-table-column prop="effectivePriority" label="优先级" width="90" align="right" />
@@ -333,7 +336,7 @@ onMounted(() => {
         <!-- 回调日志 -->
         <el-tab-pane label="回调日志" name="logs" lazy>
           <el-form inline :model="logFilters" @submit.prevent>
-            <el-form-item label="回调类型">
+            <ReFormItem label="回调类型">
               <el-input
                 v-model="logFilters.notifyType"
                 placeholder="如 PAY / REFUND"
@@ -341,23 +344,23 @@ onMounted(() => {
                 style="width: 150px"
                 @keyup.enter="loadLogs(1)"
               />
-            </el-form-item>
-            <el-form-item label="处理状态">
+            </ReFormItem>
+            <ReFormItem label="处理状态">
               <el-select
                 v-model="logFilters.processStatus"
                 placeholder="全部"
                 clearable
                 style="width: 140px"
               >
-                <el-option
+                <ReOption
                   v-for="item in NOTIFY_PROCESS_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="订单号">
+            </ReFormItem>
+            <ReFormItem label="订单号">
               <el-input
                 v-model="logFilters.orderNo"
                 placeholder="订单号"
@@ -365,8 +368,8 @@ onMounted(() => {
                 style="width: 180px"
                 @keyup.enter="loadLogs(1)"
               />
-            </el-form-item>
-            <el-form-item label="退款单号">
+            </ReFormItem>
+            <ReFormItem label="退款单号">
               <el-input
                 v-model="logFilters.refundNo"
                 placeholder="退款单号"
@@ -374,10 +377,10 @@ onMounted(() => {
                 style="width: 180px"
                 @keyup.enter="loadLogs(1)"
               />
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="logLoading" @click="loadLogs(1)">查询</el-button>
-              <el-button @click="resetLogFilters">重置</el-button>
+              <ReButton type="primary" :loading="logLoading" @click="loadLogs(1)">查询</ReButton>
+              <ReButton @click="resetLogFilters">重置</ReButton>
             </div>
           </el-form>
 
@@ -417,20 +420,20 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="验签" width="80" align="center">
               <template #default="{ row }">
-                <el-tag :type="row.signVerified === 1 ? 'success' : 'danger'" size="small">
+                <ReTag :type="row.signVerified === 1 ? 'success' : 'danger'" size="small">
                   {{ row.signVerified === 1 ? "通过" : "失败" }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="处理状态" width="110">
               <template #default="{ row }">
-                <el-tag
+                <ReTag
                   v-if="row.processStatus"
                   :type="NOTIFY_PROCESS_STATUS_TAG[row.processStatus] ?? 'info'"
                   size="small"
                 >
                   {{ row.processStatus }}
-                </el-tag>
+                </ReTag>
                 <span v-else>-</span>
               </template>
             </el-table-column>
@@ -457,7 +460,7 @@ onMounted(() => {
         <!-- 失败回调 -->
         <el-tab-pane label="失败重试" name="errors">
           <el-form inline :model="errorFilters" @submit.prevent>
-            <el-form-item label="回调类型">
+            <ReFormItem label="回调类型">
               <el-input
                 v-model="errorFilters.notifyType"
                 placeholder="如 PAY / REFUND"
@@ -465,18 +468,18 @@ onMounted(() => {
                 style="width: 150px"
                 @keyup.enter="loadErrors(1)"
               />
-            </el-form-item>
-            <el-form-item label="处理状态">
+            </ReFormItem>
+            <ReFormItem label="处理状态">
               <el-select v-model="errorFilters.status" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in NOTIFY_ERROR_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="订单号">
+            </ReFormItem>
+            <ReFormItem label="订单号">
               <el-input
                 v-model="errorFilters.orderNo"
                 placeholder="订单号"
@@ -484,8 +487,8 @@ onMounted(() => {
                 style="width: 180px"
                 @keyup.enter="loadErrors(1)"
               />
-            </el-form-item>
-            <el-form-item label="退款单号">
+            </ReFormItem>
+            <ReFormItem label="退款单号">
               <el-input
                 v-model="errorFilters.refundNo"
                 placeholder="退款单号"
@@ -493,10 +496,10 @@ onMounted(() => {
                 style="width: 180px"
                 @keyup.enter="loadErrors(1)"
               />
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="errorLoading" @click="loadErrors(1)">查询</el-button>
-              <el-button @click="resetErrorFilters">重置</el-button>
+              <ReButton type="primary" :loading="errorLoading" @click="loadErrors(1)">查询</ReButton>
+              <ReButton @click="resetErrorFilters">重置</ReButton>
             </div>
           </el-form>
 
@@ -540,9 +543,9 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag v-if="row.status" :type="NOTIFY_ERROR_STATUS_TAG[row.status] ?? 'info'" size="small">
+                <ReTag v-if="row.status" :type="NOTIFY_ERROR_STATUS_TAG[row.status] ?? 'info'" size="small">
                   {{ row.status }}
-                </el-tag>
+                </ReTag>
                 <span v-else>-</span>
               </template>
             </el-table-column>
@@ -569,38 +572,38 @@ onMounted(() => {
 
     <!-- 回调日志详情 -->
     <ReDrawer v-model="logDetailVisible" title="回调日志详情" size="800px" class="pay-drawer" destroy-on-close close-only>
-      <el-descriptions v-if="logDetail" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="日志ID">{{ logDetail.id }}</el-descriptions-item>
-        <el-descriptions-item label="回调类型">{{ logDetail.notifyType ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="商户ID">{{ logDetail.merchantId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="渠道">{{ logDetail.channelType ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="订单号">{{ logDetail.orderNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="退款单号">{{ logDetail.refundNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="第三方单号" :span="2">
+      <ReDescriptions v-if="logDetail" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="日志ID">{{ logDetail.id }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="回调类型">{{ logDetail.notifyType ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户ID">{{ logDetail.merchantId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="渠道">{{ logDetail.channelType ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="订单号">{{ logDetail.orderNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="退款单号">{{ logDetail.refundNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="第三方单号" :span="2">
           {{ logDetail.thirdPartyTradeNo ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="验签">
-          <el-tag :type="logDetail.signVerified === 1 ? 'success' : 'danger'" size="small">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="验签">
+          <ReTag :type="logDetail.signVerified === 1 ? 'success' : 'danger'" size="small">
             {{ logDetail.signVerified === 1 ? "通过" : "失败" }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="处理状态">
+          </ReTag>
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="处理状态">
           {{ logDetail.processStatus ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="处理结果" :span="2">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="处理结果" :span="2">
           {{ logDetail.processResult ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="错误信息" :span="2">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="错误信息" :span="2">
           {{ logDetail.errorMessage ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="重试次数">{{ logDetail.retryCount ?? 0 }}</el-descriptions-item>
-        <el-descriptions-item label="接收时间">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="重试次数">{{ logDetail.retryCount ?? 0 }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="接收时间">
           {{ fmtTime(logDetail.receivedTime ?? logDetail.receivedAt) }}
-        </el-descriptions-item>
-        <el-descriptions-item label="处理时间" :span="2">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="处理时间" :span="2">
           {{ fmtTime(logDetail.processedTime ?? logDetail.processedAt) }}
-        </el-descriptions-item>
-      </el-descriptions>
+        </ReDescriptionsItem>
+      </ReDescriptions>
 
       <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">请求报文</span>
@@ -612,31 +615,31 @@ onMounted(() => {
 
     <!-- 失败回调详情 -->
     <ReDrawer v-model="errorDetailVisible" title="失败回调详情" size="800px" class="pay-drawer" destroy-on-close close-only>
-      <el-descriptions v-if="errorDetail" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="记录ID">{{ errorDetail.id }}</el-descriptions-item>
-        <el-descriptions-item label="回调日志ID">{{ errorDetail.notifyLogId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="回调类型">{{ errorDetail.notifyType ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="商户ID">{{ errorDetail.merchantId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="订单号">{{ errorDetail.orderNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="退款单号">{{ errorDetail.refundNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="错误类型">{{ errorDetail.errorType ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="状态">
-          <el-tag v-if="errorDetail.status" :type="NOTIFY_ERROR_STATUS_TAG[errorDetail.status] ?? 'info'" size="small">
+      <ReDescriptions v-if="errorDetail" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="记录ID">{{ errorDetail.id }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="回调日志ID">{{ errorDetail.notifyLogId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="回调类型">{{ errorDetail.notifyType ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户ID">{{ errorDetail.merchantId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="订单号">{{ errorDetail.orderNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="退款单号">{{ errorDetail.refundNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="错误类型">{{ errorDetail.errorType ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="状态">
+          <ReTag v-if="errorDetail.status" :type="NOTIFY_ERROR_STATUS_TAG[errorDetail.status] ?? 'info'" size="small">
             {{ errorDetail.status }}
-          </el-tag>
+          </ReTag>
           <span v-else>-</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="重试次数">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="重试次数">
           {{ errorDetail.retryCount ?? 0 }} / {{ errorDetail.maxRetryCount ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="下次重试">{{ fmtTime(errorDetail.nextRetryTime) }}</el-descriptions-item>
-        <el-descriptions-item label="解决时间">{{ fmtTime(errorDetail.resolvedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="解决人">{{ errorDetail.resolvedBy ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="错误信息" :span="2">
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="下次重试">{{ fmtTime(errorDetail.nextRetryTime) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="解决时间">{{ fmtTime(errorDetail.resolvedAt) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="解决人">{{ errorDetail.resolvedBy ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="错误信息" :span="2">
           {{ errorDetail.errorMessage ?? "-" }}
-        </el-descriptions-item>
-        <el-descriptions-item label="备注" :span="2">{{ errorDetail.remark ?? "-" }}</el-descriptions-item>
-      </el-descriptions>
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="备注" :span="2">{{ errorDetail.remark ?? "-" }}</ReDescriptionsItem>
+      </ReDescriptions>
 
       <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">请求数据</span>

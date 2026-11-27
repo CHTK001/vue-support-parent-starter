@@ -36,6 +36,8 @@ import ReEcharts from '@repo/ui/re-echarts';
 import MarkingTaskTable from './MarkingTaskTable.vue';
 import MarkingUploadDialog from './MarkingUploadDialog.vue';
 import PaperPreview from '../paper/PaperPreview.vue';
+import { ReAlert, ReOption, ReFormItem } from '@repo/ui/re-kit';
+import ReEmpty from '@repo/ui/re-empty';
 
 const props = withDefaults(
   defineProps<{
@@ -910,7 +912,7 @@ onUnmounted(() => {
         :status="progress.taskStatus === 3 ? 'exception' : progress.finished ? 'success' : ''"
         :stroke-width="10"
       />
-      <el-alert v-if="progress.error" class="mt-2" type="error" :closable="false" show-icon :title="progress.error" />
+      <ReAlert v-if="progress.error" class="mt-2" type="error" :closable="false" show-icon :title="progress.error" />
       <div v-if="progress.finished" class="mw-row mw-row--end mt-2">
         <ReButton size="small" @click="progress = null">收起</ReButton>
       </div>
@@ -935,27 +937,27 @@ onUnmounted(() => {
             @keyup.enter="onKeywordSearch"
             @clear="onKeywordClear"
           />
-          <el-button size="small" @click="onKeywordSearch">搜索</el-button>
+          <ReButton size="small" @click="onKeywordSearch">搜索</ReButton>
           <el-select
             v-model="finishFilter"
             size="small"
             style="width: 120px"
             @change="onFinishFilterChange"
           >
-            <el-option :value="undefined" label="全部" />
-            <el-option :value="0" label="待完成" />
-            <el-option :value="1" label="已完成" />
+            <ReOption :value="undefined" label="全部" />
+            <ReOption :value="0" label="待完成" />
+            <ReOption :value="1" label="已完成" />
           </el-select>
         </div>
       </template>
       <div class="mw-batch-bar">
         <span v-if="selectedTasks.length" class="mw-batch-count">已选 {{ selectedTasks.length }} 个任务</span>
-        <el-button size="small" type="success" :disabled="batchFinishing" :loading="batchFinishing" @click="batchFinish">
+        <ReButton size="small" type="success" :disabled="batchFinishing" :loading="batchFinishing" @click="batchFinish">
           批量完成
-        </el-button>
-        <el-button size="small" type="warning" :disabled="batchUndoing" :loading="batchUndoing" @click="batchUnfinish">
+        </ReButton>
+        <ReButton size="small" type="warning" :disabled="batchUndoing" :loading="batchUndoing" @click="batchUnfinish">
           批量撤销
-        </el-button>
+        </ReButton>
         <span class="mw-spacer" />
         <ReButton size="small" icon="Download" :loading="exportingScore" @click="exportScoreCsv">导出成绩单</ReButton>
       </div>
@@ -992,7 +994,7 @@ onUnmounted(() => {
     <!-- 提交答题卡对话框（管理端） -->
     <ReDialog v-if="isAdmin" v-model="submitDialogVisible" title="提交答题卡" width="640">
       <el-form :model="submitForm" label-width="100">
-        <el-form-item label="考试 ID" required>
+        <ReFormItem label="考试 ID" required>
           <el-select
             v-model="submitForm.examId"
             filterable
@@ -1001,23 +1003,23 @@ onUnmounted(() => {
             style="width: 100%"
             @change="onSubmitExamChange"
           >
-            <el-option v-for="e in examOptions" :key="e.examId" :label="examLabel(e)" :value="e.examId" />
+            <ReOption v-for="e in examOptions" :key="e.examId" :label="examLabel(e)" :value="e.examId" />
           </el-select>
           <div v-if="examOptions.length === 0" class="mw-tip">未查到考试，请先在「考试管理」创建考试</div>
-        </el-form-item>
-        <el-form-item label="学生 ID" required>
+        </ReFormItem>
+        <ReFormItem label="学生 ID" required>
           <el-input v-model="submitForm.studentId" />
-        </el-form-item>
-        <el-form-item label="答题内容">
+        </ReFormItem>
+        <ReFormItem label="答题内容">
           <el-input
             v-model="submitForm.content"
             type="textarea"
             :rows="2"
             placeholder='可选，须为合法 JSON，如 {"1":"北京"}'
           />
-        </el-form-item>
-        <el-form-item label="作答列表">
-          <el-button @click="addAnswer">新增一条</el-button>
+        </ReFormItem>
+        <ReFormItem label="作答列表">
+          <ReButton @click="addAnswer">新增一条</ReButton>
           <div v-for="(a, idx) in submitForm.answers" :key="idx" class="mw-answer-row mt-2">
             <el-select
               v-model="a.questionId"
@@ -1026,16 +1028,16 @@ onUnmounted(() => {
               style="width: 160px"
               :disabled="questionOptions.length === 0"
             >
-              <el-option v-for="q in questionOptions" :key="q.id" :label="questionLabel(q)" :value="q.id" />
+              <ReOption v-for="q in questionOptions" :key="q.id" :label="questionLabel(q)" :value="q.id" />
             </el-select>
             <el-input v-model="a.answer" placeholder="学生答案" class="ml-2" style="width: 300px" />
-            <el-button type="danger" link class="ml-2" @click="submitForm.answers.splice(idx, 1)">删除</el-button>
+            <ReButton type="danger" link class="ml-2" @click="submitForm.answers.splice(idx, 1)">删除</ReButton>
           </div>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="submitDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="doSubmit">提交</el-button>
+        <ReButton @click="submitDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="submitting" @click="doSubmit">提交</ReButton>
       </template>
     </ReDialog>
 
@@ -1057,7 +1059,7 @@ onUnmounted(() => {
         <div class="mw-dist__block">
           <div class="mw-dist__title">得分率分布（老师分为准，满分取卷面题分合计）</div>
           <ReEcharts v-if="distRateOption" :option="distRateOption" style="height: 260px" />
-          <el-empty v-else-if="!distLoading" description="暂无已完成任务" :image-size="60" />
+          <ReEmpty v-else-if="!distLoading" description="暂无已完成任务" :image-size="60" />
         </div>
         <div v-if="distScoreOption" class="mw-dist__block">
           <div class="mw-dist__title">各卷总分对比（老师总分）</div>
@@ -1070,7 +1072,7 @@ onUnmounted(() => {
     <ReDialog v-model="batchResultDialog.visible" :title="`${batchResultDialog.title}结果`" width="560">
       <div class="mw-batch-result">
         <div v-for="r in batchResultDialog.results" :key="r.taskId" class="mw-batch-result__row">
-          <el-tag size="small" :type="r.success ? 'success' : 'danger'">{{ r.success ? '成功' : '失败' }}</el-tag>
+          <ReTag size="small" :type="r.success ? 'success' : 'danger'">{{ r.success ? '成功' : '失败' }}</ReTag>
           <span class="mw-batch-result__id" :title="r.taskId">{{ r.taskId }}</span>
           <span class="mw-batch-result__msg" :class="{ 'is-ok': r.success }">
             {{ r.message || (r.success ? '操作成功' : '操作失败') }}
@@ -1078,7 +1080,7 @@ onUnmounted(() => {
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" @click="batchResultDialog.visible = false">知道了</el-button>
+        <ReButton type="primary" @click="batchResultDialog.visible = false">知道了</ReButton>
       </template>
     </ReDialog>
   </div>

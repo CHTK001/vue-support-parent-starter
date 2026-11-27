@@ -44,6 +44,9 @@ import {
 } from "../api/filestorageApi";
 import type { ArchiveEntry, ArchiveScanResponse } from "../api/filestorageApi";
 import { fileSvg, fileTypeText } from "../utils/fileKind";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -617,13 +620,13 @@ async function extractTo(): Promise<void> {
     <!-- ===== 工具条：返回 / 面包屑 / 搜索 / 视图 / 刷新 / 下载 / 解压 ===== -->
     <div class="arc__toolbar">
   
-      <el-button
+      <ReButton
         v-if="canGoBack"
         :icon="ArrowLeft"
         title="返回上一级"
         aria-label="返回上一级"
         @click="goBack"
-      >返回</el-button>
+      >返回</ReButton>
 
       <div class="arc__toolbar-spacer" />
 
@@ -638,7 +641,7 @@ async function extractTo(): Promise<void> {
         aria-label="搜索包内条目"
         @blur="onSearchBlur"
       />
-      <el-button
+      <ReButton
         v-else
         :icon="Search"
         title="搜索"
@@ -653,8 +656,8 @@ async function extractTo(): Promise<void> {
         density="compact"
         @change="viewMode = $event as 'list' | 'grid'"
       />
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
-      <el-button :icon="Download" title="下载压缩包" @click="downloadSelf"></el-button>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
+      <ReButton :icon="Download" title="下载压缩包" @click="downloadSelf"></ReButton>
 
     </div>
 
@@ -681,12 +684,12 @@ async function extractTo(): Promise<void> {
 
     <!-- ===== 主体：左树 + 右表 ===== -->
     <div v-if="loading && !scan" class="arc__placeholder">
-      <el-skeleton :rows="6" animated />
+      <ReSkeleton :rows="6" animated />
     </div>
-    <el-empty v-else-if="errorMessage" class="arc__placeholder" :description="errorMessage">
-      <el-button type="primary" :icon="Refresh" @click="load">重试</el-button>
-      <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-    </el-empty>
+    <ReEmpty v-else-if="errorMessage" class="arc__placeholder" :description="errorMessage">
+      <ReButton type="primary" :icon="Refresh" @click="load">重试</ReButton>
+      <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+    </ReEmpty>
     <div v-else class="arc__body">
       <aside class="arc__tree" aria-label="压缩包目录树">
         <ul class="arc__tree-list">
@@ -775,7 +778,7 @@ async function extractTo(): Promise<void> {
               {{ entry.directory ? "文件夹" : formatSize(entry.size) }}
             </span>
           </button>
-          <el-empty v-if="!listRows.length" description="当前目录没有条目" :image-size="72" />
+          <ReEmpty v-if="!listRows.length" description="当前目录没有条目" :image-size="72" />
         </div>
       </div>
     </div>

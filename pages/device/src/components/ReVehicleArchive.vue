@@ -13,6 +13,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import { deviceApi } from '../api/deviceApi'
 import type { VehicleInfo } from '../types/device'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps<{ plate: string }>()
 
@@ -58,7 +59,7 @@ onMounted(async () => {
       <span class="rva__item">车型：{{ info.vehicleType || '—' }}</span>
       <span class="rva__item">名单：{{ info.listType || '—' }}</span>
       <span class="rva__item">有效期：{{ fmtDay(info.validFrom) }} ~ {{ fmtDay(info.validTo) }}</span>
-      <el-tag v-if="expired" size="small" type="danger" effect="dark">有效期已过</el-tag>
+      <ReTag v-if="expired" size="small" type="danger" effect="dark">有效期已过</ReTag>
     </template>
     <span v-else-if="failed" class="rva__muted">车辆档案查询失败</span>
     <span v-else class="rva__muted">没有「{{ plate }}」的车辆档案</span>

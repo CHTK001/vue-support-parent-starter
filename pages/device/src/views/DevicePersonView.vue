@@ -5,7 +5,7 @@
         <h2 class="dps-title">人员管理</h2>
         <p class="dps-sub">人员台账与人脸录入；人员属于跨设备管理数据，不放在单台设备详情里。</p>
       </div>
-      <el-button :loading="loading" @click="refresh">刷新</el-button>
+      <ReButton :loading="loading" @click="refresh">刷新</ReButton>
     </header>
 
     <div class="dps-bar">
@@ -16,8 +16,8 @@
         style="width: 240px"
         @keyup.enter="query"
       />
-      <el-button type="primary" @click="query">查询</el-button>
-      <el-button @click="openPerson()">新增人员</el-button>
+      <ReButton type="primary" @click="query">查询</ReButton>
+      <ReButton @click="openPerson()">新增人员</ReButton>
     </div>
 
     <!-- 服务端分页：loader 供数，不再一次性拉 500 条硬截断 -->
@@ -34,40 +34,40 @@
       :toolbar="false"
     >
       <template #col-actions="{ row }">
-        <el-button link type="primary" @click="openPerson(row)">编辑</el-button>
-        <el-button link type="success" @click="pickFace(row)">人脸</el-button>
-        <el-button link type="warning" @click="removeFace(row)">删人脸</el-button>
-        <el-button link type="danger" @click="removePerson(row)">删除</el-button>
+        <ReButton link type="primary" @click="openPerson(row)">编辑</ReButton>
+        <ReButton link type="success" @click="pickFace(row)">人脸</ReButton>
+        <ReButton link type="warning" @click="removeFace(row)">删人脸</ReButton>
+        <ReButton link type="danger" @click="removePerson(row)">删除</ReButton>
       </template>
     </ReTable>
 
     <el-dialog v-model="personDialog.visible" :title="personDialog.id ? '编辑人员' : '新增人员'" width="520px">
       <el-form :model="personDialog.form" label-width="90px">
-        <el-form-item label="姓名" required>
+        <ReFormItem label="姓名" required>
           <el-input v-model="personDialog.form.devicePersonName" />
-        </el-form-item>
-        <el-form-item label="外部 ID">
+        </ReFormItem>
+        <ReFormItem label="外部 ID">
           <el-input v-model="personDialog.form.devicePersonExternalId" />
-        </el-form-item>
-        <el-form-item label="手机">
+        </ReFormItem>
+        <ReFormItem label="手机">
           <el-input v-model="personDialog.form.devicePersonPhone" />
-        </el-form-item>
-        <el-form-item label="职称">
+        </ReFormItem>
+        <ReFormItem label="职称">
           <el-input v-model="personDialog.form.devicePersonTitle" />
-        </el-form-item>
-        <el-form-item label="邮箱">
+        </ReFormItem>
+        <ReFormItem label="邮箱">
           <el-input v-model="personDialog.form.devicePersonEmail" />
-        </el-form-item>
-        <el-form-item label="厂商">
+        </ReFormItem>
+        <ReFormItem label="厂商">
           <el-input v-model="personDialog.form.devicePersonVendor" />
-        </el-form-item>
-        <el-form-item label="组织 ID">
+        </ReFormItem>
+        <ReFormItem label="组织 ID">
           <el-input v-model="personDialog.form.devicePersonOrgId" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="personDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="savePerson">保存</el-button>
+        <ReButton @click="personDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="savePerson">保存</ReButton>
       </template>
     </el-dialog>
 
@@ -88,6 +88,8 @@ import { ElMessage } from 'element-plus'
 import ReTable from '@repo/ui/re-table'
 import type { RePageResult, ReTableColumn, ReTableLoadParams } from '@repo/ui/re-table'
 import { deviceApi } from '../api/deviceApi'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const loading = ref(false)
 const saving = ref(false)

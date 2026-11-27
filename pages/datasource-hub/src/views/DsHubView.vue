@@ -2,7 +2,7 @@
 <template>
   <div class="ds-hub data-workspace">
     <div class="hub-back-row">
-      <el-button size="small" link :icon="ArrowLeft" @click="goBackToCenter">返回数据源中心</el-button>
+      <ReButton size="small" link :icon="ArrowLeft" @click="goBackToCenter">返回数据源中心</ReButton>
     </div>
     <el-tabs v-model="activeTab">
       <el-tab-pane label="概览" name="overview">
@@ -50,6 +50,7 @@ import ShardingPanel from "./panels/ShardingPanel.vue";
 import TablesPanel from "./panels/TablesPanel.vue";
 import MaterializedPanel from "./panels/MaterializedPanel.vue";
 import PartitionPanel from "./panels/PartitionPanel.vue";
+import ReButton from "@repo/ui/re-button";
 
 defineOptions({ name: "DsHubView" });
 

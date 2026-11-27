@@ -10,9 +10,10 @@ import ReButton from "@repo/ui/re-button";
 import ReIcon from "@repo/ui/re-icon";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
-import { ReOption } from "@repo/ui/re-kit";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
 import WizardStepHead from "../wizard/WizardStepHead.vue";
 import type { ImportWizardCtx } from "./useImportWizard";
+import ReTag from "@repo/ui/re-tag";
 
 const props = defineProps<{
   /** 向导控制器 */
@@ -41,7 +42,7 @@ function onSheetToggle(sheet: string, event: Event): void {
 
     <div class="wz-file-grid">
       <div class="wz-file-form">
-        <el-form-item label="导入从" label-width="68px">
+        <ReFormItem label="导入从" label-width="68px">
           <div class="wz-file-box">
             <div v-if="ctx.fileName" class="wz-file-row">
               <ReIcon name="Document" :size="14" />
@@ -64,9 +65,9 @@ function onSheetToggle(sheet: string, event: Event): void {
               @change="ctx.onFilePicked"
             />
           </div>
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item label="编码" label-width="68px">
+        <ReFormItem label="编码" label-width="68px">
           <ReSelect v-model="ctx.encoding" style="width: 100%">
             <ReOption label="自动探测（推荐）" value="AUTO" />
             <ReOption label="65001 (UTF-8)" value="UTF-8" />
@@ -75,10 +76,10 @@ function onSheetToggle(sheet: string, event: Event): void {
             <ReOption label="28591 (ISO-8859-1)" value="ISO-8859-1" />
             <ReOption label="1200 (UTF-16LE)" value="UTF-16LE" />
           </ReSelect>
-        </el-form-item>
+        </ReFormItem>
 
         <template v-if="ctx.type === 'excel' && ctx.sheets.length">
-          <el-form-item label="工作表" label-width="68px">
+          <ReFormItem label="工作表" label-width="68px">
             <div class="wz-sheet-box">
               <div class="wz-sheet-actions">
                 <ReButton size="small" @click="ctx.selectAllSheets(true)">全选</ReButton>
@@ -93,7 +94,7 @@ function onSheetToggle(sheet: string, event: Event): void {
                 <span>{{ s }}</span>
               </label>
             </div>
-          </el-form-item>
+          </ReFormItem>
           <p class="wz-hint">
             勾选的工作表会逐张导入（第 4 步为每张表各生成一行目标表）；这里选中的第一张决定
             第 3 步的列预览与字段映射。
@@ -105,14 +106,14 @@ function onSheetToggle(sheet: string, event: Event): void {
         <div class="wz-preview-head">
           <span class="wz-preview-title">数据预览</span>
           <template v-if="ctx.preview">
-            <el-tag size="small" effect="plain" type="success">
+            <ReTag size="small" effect="plain" type="success">
               已解析 {{ ctx.preview.rowCount }} 行 · {{ ctx.preview.columns.length }} 列
-            </el-tag>
-            <el-tag v-if="ctx.activeSheet" size="small" effect="plain">{{ ctx.activeSheet }}</el-tag>
-            <el-tag v-if="ctx.preview.delimiter" size="small" effect="plain">
+            </ReTag>
+            <ReTag v-if="ctx.activeSheet" size="small" effect="plain">{{ ctx.activeSheet }}</ReTag>
+            <ReTag v-if="ctx.preview.delimiter" size="small" effect="plain">
               分隔符 {{ ctx.preview.delimiter }}
-            </el-tag>
-            <el-tag size="small" effect="plain" type="info">{{ ctx.preview.encoding }}</el-tag>
+            </ReTag>
+            <ReTag size="small" effect="plain" type="info">{{ ctx.preview.encoding }}</ReTag>
           </template>
         </div>
 

@@ -42,24 +42,24 @@
         <div class="filter-field">
           <label class="filter-field__label">学段</label>
           <el-select v-model="searchDraft.gradeLevel" clearable placeholder="全部学段" style="width: 100%" @change="commitSearch">
-            <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+            <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">年级</label>
           <el-select v-model="searchDraft.grade" clearable placeholder="全部年级" style="width: 100%" @change="commitSearch">
-            <el-option v-for="g in searchGradeOptions" :key="g" :label="g" :value="g" />
+            <ReOption v-for="g in searchGradeOptions" :key="g" :label="g" :value="g" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">难度</label>
           <el-select v-model="searchDraft.difficulty" clearable placeholder="全部难度" style="width: 100%" @change="commitSearch">
-            <el-option v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
+            <ReOption v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+          <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
         </div>
       </div>
     </el-card>
@@ -87,10 +87,10 @@
             @row-click="(row: Record<string, unknown>) => openEdit(row as unknown as Idiom)"
           >
           <template #toolbar>
-            <el-button type="primary" :icon="Plus" @click="openCreate">新增成语</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openCreate">新增成语</ReButton>
           </template>
           <template #empty>
-            <el-empty :image-size="88" description="暂无成语，点击「新增成语」创建" />
+            <ReEmpty :image-size="88" description="暂无成语，点击「新增成语」创建" />
           </template>
           <template #col-idiomContent="{ row }">
             <span
@@ -150,59 +150,59 @@
             <div class="form-section__title"><span class="form-section__bar" />基本信息</div>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="成语" required>
+            <ReFormItem label="成语" required>
               <el-input v-model="form.idiomContent" maxlength="20" placeholder="如：守株待兔" />
-            </el-form-item>
-            <el-form-item label="拼音" required>
+            </ReFormItem>
+            <ReFormItem label="拼音" required>
               <el-input v-model="form.idiomPinyin" placeholder="如：shǒu zhū dài tù" />
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="难度">
+            <ReFormItem label="难度">
               <el-rate v-model="form.idiomDifficulty" :max="5" />
-            </el-form-item>
-            <el-form-item label="标签">
+            </ReFormItem>
+            <ReFormItem label="标签">
               <el-input v-model="form.idiomTags" placeholder="逗号分隔，如：寓言,动物" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />释义与出处</div>
           </div>
-          <el-form-item label="释义" required>
+          <ReFormItem label="释义" required>
             <el-input v-model="form.idiomMeaning" type="textarea" :rows="2" placeholder="成语释义" />
-          </el-form-item>
+          </ReFormItem>
           <div class="form-grid form-grid--2">
-            <el-form-item label="出处">
+            <ReFormItem label="出处">
               <el-input v-model="form.idiomSource" placeholder="如：《韩非子·五蠹》" />
-            </el-form-item>
-            <el-form-item label="例句">
+            </ReFormItem>
+            <ReFormItem label="例句">
               <el-input v-model="form.idiomExample" placeholder="例句" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />适用学段年级</div>
           </div>
-          <el-form-item label="学段">
+          <ReFormItem label="学段">
             <el-select v-model="formLevels" multiple placeholder="选择适用学段" style="width: 100%">
-              <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+              <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
             </el-select>
-          </el-form-item>
-          <el-form-item label="年级">
+          </ReFormItem>
+          <ReFormItem label="年级">
             <el-select v-model="formGrades" multiple placeholder="不选表示该学段通用" style="width: 100%">
-              <el-option v-for="g in formGradeOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in formGradeOptions" :key="g" :label="g" :value="g" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="save">
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="save">
             保存成语
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -309,6 +309,9 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import ReDialog from "@repo/ui/re-dialog";
 import IdiomHoverPreview from "../components/IdiomHoverPreview.vue";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

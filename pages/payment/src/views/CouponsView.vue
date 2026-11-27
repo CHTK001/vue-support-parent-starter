@@ -12,6 +12,9 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import { ReAlert, ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
 import {
   COUPON_STATUSES,
   COUPON_TEMPLATE_STATUSES,
@@ -338,9 +341,9 @@ function resetCouponFilters(): void {
       <el-tabs v-model="activeTab">
         <!-- 优惠券模板 -->
         <el-tab-pane label="优惠券模板" name="templates">
-          <el-alert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
+          <ReAlert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
             <template #default><ReButton type="primary" @click="retryTemplates">重新检查</ReButton></template>
-          </el-alert>
+          </ReAlert>
           <template v-else>
           <PaymentSummary scope="模板总数为当前查询结果 · 启用数量仅统计本页" :loading="templateLoading" :items="[
             { label: '匹配模板', value: templateTotal, unit: '个' },
@@ -352,7 +355,7 @@ function resetCouponFilters(): void {
             <button v-for="state in COUPON_TEMPLATE_STATUSES" :key="state.value" type="button" :aria-pressed="templateFilters.status === state.value" @click="templateFilters.status = state.value; loadTemplates(1)">{{ state.label }}</button>
           </nav>
           <el-form inline :model="templateFilters" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input
                 v-model="templateFilters.merchantId"
                 placeholder="商户ID"
@@ -360,8 +363,8 @@ function resetCouponFilters(): void {
                 style="width: 130px"
                 @keyup.enter="loadTemplates(1)"
               />
-            </el-form-item>
-            <el-form-item label="名称">
+            </ReFormItem>
+            <ReFormItem label="名称">
               <el-input
                 v-model="templateFilters.name"
                 placeholder="模板名称"
@@ -369,21 +372,21 @@ function resetCouponFilters(): void {
                 style="width: 180px"
                 @keyup.enter="loadTemplates(1)"
               />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-select v-model="templateFilters.status" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in COUPON_TEMPLATE_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="templateLoading" @click="loadTemplates(1)">查询</el-button>
-              <el-button @click="resetTemplateFilters">重置</el-button>
-              <el-button type="primary" plain @click="openCreateTemplate">新建模板</el-button>
+              <ReButton type="primary" :loading="templateLoading" @click="loadTemplates(1)">查询</ReButton>
+              <ReButton @click="resetTemplateFilters">重置</ReButton>
+              <ReButton type="primary" plain @click="openCreateTemplate">新建模板</ReButton>
             </div>
           </el-form>
 
@@ -408,9 +411,9 @@ function resetCouponFilters(): void {
             <el-table-column prop="name" label="模板名称" min-width="160" show-overflow-tooltip />
             <el-table-column label="类型" width="100">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.type === 'CASH' ? 'primary' : 'warning'">
+                <ReTag size="small" :type="row.type === 'CASH' ? 'primary' : 'warning'">
                   {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="优惠金额" width="110" align="right">
@@ -445,9 +448,9 @@ function resetCouponFilters(): void {
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
+                <ReTag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
                   {{ enumLabel(COUPON_TEMPLATE_STATUSES, row.status) }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="创建时间" width="170">
@@ -476,9 +479,9 @@ function resetCouponFilters(): void {
 
         <!-- 用户优惠券 -->
         <el-tab-pane label="用户优惠券" name="coupons" lazy>
-          <el-alert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
+          <ReAlert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
             <template #default><ReButton type="primary" @click="retryCoupons">重新检查</ReButton></template>
-          </el-alert>
+          </ReAlert>
           <template v-else>
           <PaymentSummary scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading" :items="[
             { label: '匹配优惠券', value: couponTotal, unit: '张' },
@@ -491,7 +494,7 @@ function resetCouponFilters(): void {
             <button v-for="state in COUPON_STATUSES" :key="state.value" type="button" :aria-pressed="couponFilters.status === state.value" @click="couponFilters.status = state.value; loadCoupons(1)">{{ state.label }}</button>
           </nav>
           <el-form inline :model="couponFilters" @submit.prevent>
-            <el-form-item label="商户ID">
+            <ReFormItem label="商户ID">
               <el-input
                 v-model="couponFilters.merchantId"
                 placeholder="商户ID"
@@ -499,8 +502,8 @@ function resetCouponFilters(): void {
                 style="width: 130px"
                 @keyup.enter="loadCoupons(1)"
               />
-            </el-form-item>
-            <el-form-item label="用户ID">
+            </ReFormItem>
+            <ReFormItem label="用户ID">
               <el-input
                 v-model="couponFilters.userId"
                 placeholder="用户ID"
@@ -508,8 +511,8 @@ function resetCouponFilters(): void {
                 style="width: 130px"
                 @keyup.enter="loadCoupons(1)"
               />
-            </el-form-item>
-            <el-form-item label="券号">
+            </ReFormItem>
+            <ReFormItem label="券号">
               <el-input
                 v-model="couponFilters.couponNo"
                 placeholder="优惠券号"
@@ -517,20 +520,20 @@ function resetCouponFilters(): void {
                 style="width: 190px"
                 @keyup.enter="loadCoupons(1)"
               />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-select v-model="couponFilters.status" placeholder="全部" clearable style="width: 140px">
-                <el-option
+                <ReOption
                   v-for="item in COUPON_STATUSES"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
             <div class="pay-filter-actions">
-              <el-button type="primary" :loading="couponLoading" @click="loadCoupons(1)">查询</el-button>
-              <el-button @click="resetCouponFilters">重置</el-button>
+              <ReButton type="primary" :loading="couponLoading" @click="loadCoupons(1)">查询</ReButton>
+              <ReButton @click="resetCouponFilters">重置</ReButton>
             </div>
           </el-form>
 
@@ -581,9 +584,9 @@ function resetCouponFilters(): void {
             </el-table-column>
             <el-table-column label="状态" width="110">
               <template #default="{ row }">
-                <el-tag :type="COUPON_STATUS_TAG[row.status] ?? 'info'" size="small">
+                <ReTag :type="COUPON_STATUS_TAG[row.status] ?? 'info'" size="small">
                   {{ row.statusDesc ?? enumLabel(COUPON_STATUSES, row.status) }}
-                </el-tag>
+                </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="关联订单" min-width="180" show-overflow-tooltip>
@@ -612,39 +615,39 @@ function resetCouponFilters(): void {
       destroy-on-close
     >
       <el-form label-width="140px">
-        <el-form-item label="商户ID">
+        <ReFormItem label="商户ID">
           <el-input v-model="templateForm.merchantId" placeholder="留空表示平台通用" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="模板名称" required>
+        </ReFormItem>
+        <ReFormItem label="模板名称" required>
           <el-input v-model="templateForm.name" placeholder="如：双十一满减券" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="优惠券类型" required>
+        </ReFormItem>
+        <ReFormItem label="优惠券类型" required>
           <el-select v-model="templateForm.type" style="width: 220px">
-            <el-option
+            <ReOption
               v-for="item in COUPON_TYPES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="优惠金额" required>
+        </ReFormItem>
+        <ReFormItem label="优惠金额" required>
           <el-input v-model="templateForm.amount" placeholder="如 10.00" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="最低订单金额">
+        </ReFormItem>
+        <ReFormItem label="最低订单金额">
           <el-input v-model="templateForm.minOrderAmount" placeholder="满减门槛，留空表示无门槛" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="发放总量">
+        </ReFormItem>
+        <ReFormItem label="发放总量">
           <el-input v-model="templateForm.totalCount" placeholder="留空或 0 表示不限" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="每人限领">
+        </ReFormItem>
+        <ReFormItem label="每人限领">
           <el-input v-model="templateForm.perUserLimit" placeholder="留空表示不限" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="领取后有效天数">
+        </ReFormItem>
+        <ReFormItem label="领取后有效天数">
           <el-input v-model="templateForm.validDays" placeholder="与固定有效期二选一" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="固定有效期">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="固定有效期">
+          <ReDatePicker
             v-model="templateForm.validStartAt"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
@@ -652,69 +655,69 @@ function resetCouponFilters(): void {
             style="width: 180px"
           />
           <span style="margin: 0 4px">~</span>
-          <el-date-picker
+          <ReDatePicker
             v-model="templateForm.validEndAt"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="结束时间"
             style="width: 180px"
           />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-select v-model="templateForm.status" style="width: 220px">
-            <el-option
+            <ReOption
               v-for="item in COUPON_TEMPLATE_STATUSES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="templateForm.remark" type="textarea" :rows="2" style="width: 320px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         发放总量、每人限领、有效期等配额由后端校验；已发放数量受总量约束。
       </div>
       <template #footer>
-        <el-button @click="templateDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="templateSubmitting" @click="submitTemplate">保存</el-button>
+        <ReButton @click="templateDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="templateSubmitting" @click="submitTemplate">保存</ReButton>
       </template>
     </ReDialog>
 
     <!-- 发券 -->
     <ReDialog v-model="issueVisible" title="发放优惠券" width="560px" destroy-on-close>
-      <el-descriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="模板">{{ issueTemplate.name }}</el-descriptions-item>
-        <el-descriptions-item label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</el-descriptions-item>
-        <el-descriptions-item label="商户">{{ issueTemplate.merchantId ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="剩余数量">
+      <ReDescriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="模板">{{ issueTemplate.name }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户">{{ issueTemplate.merchantId ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="剩余数量">
           {{ issueTemplate.totalCount ? Math.max(issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0), 0) : "不限" }}
-        </el-descriptions-item>
-      </el-descriptions>
+        </ReDescriptionsItem>
+      </ReDescriptions>
       <el-form label-width="100px" style="margin-top: 4px">
-        <el-form-item label="用户ID" required>
+        <ReFormItem label="用户ID" required>
           <el-input
             v-model="issueForm.userIds"
             type="textarea"
             :rows="2"
             placeholder="多个用户ID用逗号或空格分隔，如 1,2,3"
           />
-        </el-form-item>
-        <el-form-item label="操作人">
+        </ReFormItem>
+        <ReFormItem label="操作人">
           <el-input v-model="issueForm.operator" placeholder="操作人" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="issueForm.remark" placeholder="备注" style="width: 320px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         后端按模板状态（仅启用）、每人限领与发放总量校验，超出配额的发放会被拒绝。
       </div>
       <template #footer>
-        <el-button @click="issueVisible = false">取消</el-button>
-        <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">确认发放</el-button>
+        <ReButton @click="issueVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="issueSubmitting" @click="submitIssue">确认发放</ReButton>
       </template>
     </ReDialog>
   </div>

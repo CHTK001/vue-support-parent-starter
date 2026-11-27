@@ -182,7 +182,7 @@
       :close-on-click-modal="false"
     >
       <el-form label-width="90px" class="mg-pl__form">
-        <el-form-item label="npm 规格" required>
+        <ReFormItem label="npm 规格" required>
           <el-input
             v-model="specInput"
             placeholder="如 @magpie-community/opencode-workbuddy-auth"
@@ -192,7 +192,7 @@
           <span class="mg-pl__formhint">
             可带版本号（@0.2.24）；magpie 会自己下载依赖。首次安装会先下载 Bun，耗时可能几分钟。
           </span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <ReButton @click="dialogVisible = false">取消</ReButton>
@@ -218,6 +218,7 @@ import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
+import { ReFormItem } from '@repo/ui/re-kit'
 import {
   channelApi,
   type ChannelConnectionSummary,

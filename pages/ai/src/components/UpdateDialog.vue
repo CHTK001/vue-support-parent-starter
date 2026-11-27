@@ -59,12 +59,12 @@
           {{ t('ui.update.dontRemind') }}
         </el-checkbox>
         <div class="flex items-center gap-3">
-          <el-button @click="handleViewChangelog">
+          <ReButton @click="handleViewChangelog">
             {{ t('ui.update.viewChangelog') }}
-          </el-button>
-          <el-button type="primary" @click="handleDownload">
+          </ReButton>
+          <ReButton type="primary" @click="handleDownload">
             {{ t('ui.update.download') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </template>
@@ -76,6 +76,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElCheckbox } from 'element-plus'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   visible: boolean

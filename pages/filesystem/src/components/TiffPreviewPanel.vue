@@ -22,6 +22,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ArrowLeft, ArrowRight, Download, Refresh } from "@element-plus/icons-vue";
 import { authHeaders, objectUrl, resolveObjectUrl } from "../api/filestorageApi";
 import type { UtifApi, UtifIfd } from "../types/client-preview-libs";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -297,18 +298,18 @@ onBeforeUnmount(() => {
     <!-- ===== 操作条 ===== -->
     <div class="tiff__toolbar">
       <div v-if="multiPage" class="tiff__pager">
-        <el-button :icon="ArrowLeft" :disabled="pageIndex === 0" title="上一页" @click="prevPage" />
+        <ReButton :icon="ArrowLeft" :disabled="pageIndex === 0" title="上一页" @click="prevPage" />
         <span class="tiff__page-label">{{ pageLabel }}</span>
-        <el-button :icon="ArrowRight" :disabled="pageIndex >= pageCount - 1" title="下一页" @click="nextPage" />
+        <ReButton :icon="ArrowRight" :disabled="pageIndex >= pageCount - 1" title="下一页" @click="nextPage" />
       </div>
       <span v-else class="tiff__hint">单页 TIFF · UTIF.js 前端解码</span>
       <span v-if="rawPageCount > pageCount && pageCount" class="tiff__hint">
         共 {{ rawPageCount }} 页，仅前 {{ pageCount }} 页可预览
       </span>
       <div class="tiff__spacer" />
-      <el-button size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</el-button>
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      <ReButton size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</ReButton>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -332,8 +333,8 @@ onBeforeUnmount(() => {
         <h4 class="tiff__error-title">无法预览该 TIFF 文件</h4>
         <p class="tiff__error-text">{{ errorMsg }}</p>
         <div class="tiff__error-actions">
-          <el-button type="primary" :icon="Refresh" @click="() => load(false)">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+          <ReButton type="primary" :icon="Refresh" @click="() => load(false)">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
         </div>
       </div>
     </div>

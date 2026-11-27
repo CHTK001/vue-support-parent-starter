@@ -14,6 +14,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 import {
   type WalletWithdrawApproval,
   approveWithdraw,
@@ -205,27 +207,27 @@ async function submitOperate(): Promise<void> {
         <button v-for="s in WITHDRAW_APPROVAL_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
       </nav>
       <el-form inline :model="filters" @submit.prevent>
-        <el-form-item label="审批状态">
+        <ReFormItem label="审批状态">
           <el-select v-model="filters.status" placeholder="全部" clearable style="width: 160px">
-            <el-option
+            <ReOption
               v-for="s in WITHDRAW_APPROVAL_STATUSES"
               :key="s.value"
               :label="s.label"
               :value="s.value"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="关键词">
+        </ReFormItem>
+        <ReFormItem label="关键词">
           <el-input
             v-model="filters.keyword"
             placeholder="单号 / 商户ID / 用户ID / 收款人"
             clearable
             style="width: 240px"
           />
-        </el-form-item>
+        </ReFormItem>
         <div class="pay-filter-actions">
-          <el-button type="primary" :loading="loading" @click="load(1)">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
+          <ReButton type="primary" :loading="loading" @click="load(1)">查询</ReButton>
+          <ReButton @click="resetFilters">重置</ReButton>
         </div>
         <div class="pay-form-tip" style="width: 100%">
           关键词在本页内过滤（后端分页仅支持审批状态筛选）；待审批 {{ pendingPageCount }} 条、已通过
@@ -277,9 +279,9 @@ async function submitOperate(): Promise<void> {
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status)" size="small">
+            <ReTag :type="statusTag(row.status)" size="small">
               {{ row.status ?? "-" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column prop="operator" label="审批人" width="100">
@@ -319,46 +321,46 @@ async function submitOperate(): Promise<void> {
       destroy-on-close
     >
       <el-form label-width="130px">
-        <el-form-item v-if="opAction === 'reject' || opAction === 'fail'" label="原因">
+        <ReFormItem v-if="opAction === 'reject' || opAction === 'fail'" label="原因">
           <el-input
             v-model="opForm.reason"
             :placeholder="opAction === 'reject' ? '拒绝原因（必填）' : '失败原因'"
             style="width: 260px"
           />
-        </el-form-item>
-        <el-form-item v-if="opAction === 'success'" label="第三方单号">
+        </ReFormItem>
+        <ReFormItem v-if="opAction === 'success'" label="第三方单号">
           <el-input v-model="opForm.thirdPartyOrderNo" placeholder="第三方打款单号" style="width: 260px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="opVisible = false">取消</el-button>
-        <el-button type="primary" :loading="opSubmitting" @click="submitOperate">确认</el-button>
+        <ReButton @click="opVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="opSubmitting" @click="submitOperate">确认</ReButton>
       </template>
     </ReDialog>
 
     <!-- 提现单详情对话框 -->
     <ReDrawer v-model="detailVisible" title="提现申请详情" size="720px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading" class="pay-detail">
-      <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
-      <el-descriptions v-if="detail" :column="2" border size="small">
-        <el-descriptions-item label="提现单号">{{ detail.withdrawNo ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="状态">
-          <el-tag :type="statusTag(detail.status)" size="small">{{ detail.status ?? "-" }}</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="商户ID">{{ detail.merchantId }}</el-descriptions-item>
-        <el-descriptions-item label="用户ID">{{ detail.userId }}</el-descriptions-item>
-        <el-descriptions-item label="提现金额">
+      <ReAlert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
+      <ReDescriptions v-if="detail" :column="2" border size="small">
+        <ReDescriptionsItem label="提现单号">{{ detail.withdrawNo ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="状态">
+          <ReTag :type="statusTag(detail.status)" size="small">{{ detail.status ?? "-" }}</ReTag>
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="商户ID">{{ detail.merchantId }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="用户ID">{{ detail.userId }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="提现金额">
           <span class="pay-amount pay-amount--out">{{ fmtAmount(detail.amount) }}</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="收款人">{{ detail.accountName ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="开户银行">{{ detail.bankName ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="银行账号">{{ detail.bankAccount ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="审批人">{{ detail.operator ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="审批时间">{{ fmtTime(detail.approveTime) }}</el-descriptions-item>
-        <el-descriptions-item label="申请时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
-        <el-descriptions-item label="更新时间">{{ fmtTime(detail.updatedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
-      </el-descriptions>
+        </ReDescriptionsItem>
+        <ReDescriptionsItem label="收款人">{{ detail.accountName ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="开户银行">{{ detail.bankName ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="银行账号">{{ detail.bankAccount ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="审批人">{{ detail.operator ?? "-" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="审批时间">{{ fmtTime(detail.approveTime) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="申请时间">{{ fmtTime(detail.createdAt) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="更新时间">{{ fmtTime(detail.updatedAt) }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="备注" :span="2">{{ detail.remark ?? "-" }}</ReDescriptionsItem>
+      </ReDescriptions>
       <div v-else-if="!detailLoading && !detailError" class="pay-empty">暂无详情</div>
       </div>
     </ReDrawer>

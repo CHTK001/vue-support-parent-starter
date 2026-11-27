@@ -7,21 +7,21 @@
                 <div class="pm-banner-title">{{ featuredSkill.name }}</div>
                 <div class="pm-banner-desc">{{ featuredSkill.description || t('plugins.skills.noDescription') }}</div>
             </div>
-            <el-button class="pm-banner-cta" type="primary" plain @click="openSkillDetail(featuredSkill)">
+            <ReButton class="pm-banner-cta" type="primary" plain @click="openSkillDetail(featuredSkill)">
                 {{ t('plugins.market.featuredCta') }}
-            </el-button>
+            </ReButton>
         </div>
 
         <!-- 次要操作：管理 + 添加（搜索在市场壳页头；页头「添加」经 defineExpose 打开浮层） -->
         <div class="pm-toolbar">
-            <el-button size="default" @click="openManage">{{ t('plugins.skills.manage') }}</el-button>
+            <ReButton size="default" @click="openManage">{{ t('plugins.skills.manage') }}</ReButton>
             <el-popover :width="208" placement="bottom-end" trigger="click"
                 popper-class="skill-add-popover" v-model:visible="addPopoverVisible">
                 <template #reference>
-                    <el-button size="default" type="primary">
+                    <ReButton size="default" type="primary">
                         <el-icon class="mr-1"><PlusOutlined /></el-icon>
                         {{ t('plugins.skills.add') }}
-                    </el-button>
+                    </ReButton>
                 </template>
                 <div class="add-menu">
                     <button type="button" class="add-menu__item" @click="triggerUploadZip">
@@ -108,14 +108,14 @@
                                 </div>
                                 <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                                 <div class="pm-card-foot" @click.stop>
-                                    <el-button size="small" plain
+                                    <ReButton size="small" plain
                                         :type="skill.localStatus === 'installed' ? 'success'
                                             : skill.localStatus === 'updatable' ? 'warning' : ''"
                                         :disabled="skill.localStatus === 'installed'"
                                         :loading="installingFromMarket.has(skill.id)"
                                         @click.stop="handleInstallFromMarketUrl(skill)">
                                         {{ getMarketButtonLabel(skill) }}
-                                    </el-button>
+                                    </ReButton>
                                 </div>
                             </div>
                         </div>
@@ -165,7 +165,7 @@
                                     </div>
                                     <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                                     <div class="pm-card-foot" @click.stop>
-                                        <el-button size="small" plain
+                                        <ReButton size="small" plain
                                             :type="skill.localStatus === 'installed' ? 'success'
                                                 : skill.localStatus === 'updatable' ? 'warning' : ''"
                                             :disabled="skill.localStatus === 'installed'"
@@ -174,7 +174,7 @@
                                                 : installingFromMarket.has(skill.id)"
                                             @click.stop="handleSearchResultInstall(skill)">
                                             {{ getMarketButtonLabel(skill) }}
-                                        </el-button>
+                                        </ReButton>
                                     </div>
                                 </div>
                             </div>
@@ -227,11 +227,11 @@
                                 </el-icon>
                                 <span class="text-sm">{{ selectedFile.name }}</span>
                             </div>
-                            <el-button link type="danger" @click="clearSelectedFile">
+                            <ReButton link type="danger" @click="clearSelectedFile">
                                 <el-icon>
                                     <Close />
                                 </el-icon>
-                            </el-button>
+                            </ReButton>
                         </div>
                         <div class="text-xs text-gray-500 mt-1">
                             {{ t('plugins.skills.fileSize', { size: formatFileSize(selectedFile.size) }) }}
@@ -245,9 +245,9 @@
                         :placeholder="t('plugins.skills.searchPlaceholder')" @keyup.enter="handleSearch"
                         @clear="handleSearch">
                         <template #append>
-                            <el-button @click="handleSearch">
+                            <ReButton @click="handleSearch">
                                 <el-icon><SearchOutlined /></el-icon>
-                            </el-button>
+                            </ReButton>
                         </template>
                     </el-input>
 
@@ -275,22 +275,22 @@
                                         <div class="min-w-0 flex-1">
                                             <div class="flex items-center gap-2">
                                                 <span class="text-sm font-medium truncate">{{ item.name }}</span>
-                                                <el-tag v-if="item.installed" type="success" effect="plain">
+                                                <ReTag v-if="item.installed" type="success" effect="plain">
                                                     {{ t('plugins.skills.marketInstalled') }}
-                                                </el-tag>
+                                                </ReTag>
                                             </div>
                                             <p class="text-xs text-gray-500 line-clamp-1 mt-0.5">
                                                 {{ item.description || t('plugins.skills.noDescription') }}
                                             </p>
                                             <div class="flex flex-wrap gap-1 mt-1">
-                                                <el-tag v-for="src in item.sources" :key="src" effect="light">{{ src }}</el-tag>
+                                                <ReTag v-for="src in item.sources" :key="src" effect="light">{{ src }}</ReTag>
                                             </div>
                                         </div>
-                                        <el-button type="primary" plain
+                                        <ReButton type="primary" plain
                                             :loading="installingCatalog === item.name"
                                             @click="handleInstallLocal(item)">
                                             {{ t('plugins.skills.install') }}
-                                        </el-button>
+                                        </ReButton>
                                     </div>
                                 </div>
                             </div>
@@ -315,14 +315,14 @@
                                         </div>
                                         <div class="pm-card-desc"><template v-for="(seg, i) in splitHighlight(skill.description || '', marketKeyword)" :key="i"><mark v-if="seg.hit" class="pm-hl">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div>
                                         <div class="pm-card-foot" @click.stop>
-                                            <el-button size="small" plain
+                                            <ReButton size="small" plain
                                                 :type="skill.localStatus === 'installed' ? 'success'
                                                     : skill.localStatus === 'updatable' ? 'warning' : 'primary'"
                                                 :disabled="skill.localStatus === 'installed'"
                                                 :loading="installingFromMarket.has(skill.id)"
                                                 @click.stop="handleInstallFromMarketUrl(skill)">
                                                 {{ getMarketButtonLabel(skill) }}
-                                            </el-button>
+                                            </ReButton>
                                         </div>
                                     </div>
                                 </div>
@@ -353,11 +353,11 @@
             </div>
 
             <template #footer>
-                <el-button @click="showInstallDialog = false">{{ t('common.cancel') }}</el-button>
-                <el-button v-if="installMode === 'upload'" type="primary" @click="handleInstallSkill"
+                <ReButton @click="showInstallDialog = false">{{ t('common.cancel') }}</ReButton>
+                <ReButton v-if="installMode === 'upload'" type="primary" @click="handleInstallSkill"
                     :loading="installing" :disabled="!selectedFile">
                     {{ t('plugins.skills.installBtn') }}
-                </el-button>
+                </ReButton>
             </template>
         </ReDialog>
 
@@ -371,34 +371,34 @@
                     {{ selectedMarketSkill.description || t('plugins.skills.noDescription') }}
                 </p>
                 <div v-if="selectedMarketSkill.labels && selectedMarketSkill.labels.length > 0" class="flex flex-wrap gap-1.5 mb-4">
-                    <el-tag v-for="label in selectedMarketSkill.labels" :key="label" effect="light">
+                    <ReTag v-for="label in selectedMarketSkill.labels" :key="label" effect="light">
                         {{ label }}
-                    </el-tag>
+                    </ReTag>
                 </div>
                 <div class="flex flex-col gap-3 market-install-actions">
                     <!-- 直接安装（ZIP） -->
-                    <el-button v-if="getInstallUrl(selectedMarketSkill, 'zip')" type="primary" size="large"
+                    <ReButton v-if="getInstallUrl(selectedMarketSkill, 'zip')" type="primary" size="large"
                         :loading="installingFromMarket.has(selectedMarketSkill.id)"
                         @click="handleInstallFromMarketUrl(selectedMarketSkill)">
                         <template #icon>
                             <ArrowDownload16Regular />
                         </template>
                         {{ getMarketButtonLabel(selectedMarketSkill) }}
-                    </el-button>
+                    </ReButton>
                     <!-- 访问仓库（Git） -->
-                    <el-button v-if="getInstallUrl(selectedMarketSkill, 'git')" size="large"
+                    <ReButton v-if="getInstallUrl(selectedMarketSkill, 'git')" size="large"
                         @click="handleViewSourceCode(selectedMarketSkill)">
                         {{ t('plugins.skills.marketViewSource') }}
-                    </el-button>
+                    </ReButton>
                     <!-- 查看详情 -->
-                    <el-button v-if="selectedMarketSkill.detailUrl" size="large"
+                    <ReButton v-if="selectedMarketSkill.detailUrl" size="large"
                         @click="handleOpenDetailUrl(selectedMarketSkill)">
                         {{ t('plugins.skills.marketViewDetail') }}
-                    </el-button>
+                    </ReButton>
                 </div>
             </div>
             <template #footer>
-                <el-button @click="showMarketInstallDialog = false">{{ t('common.cancel') }}</el-button>
+                <ReButton @click="showMarketInstallDialog = false">{{ t('common.cancel') }}</ReButton>
             </template>
         </ReDialog>
 
@@ -434,6 +434,8 @@ import MarketToolbar from './MarketToolbar.vue'
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 import { pluginsMarket, syncMarketSlice, splitHighlight, loadStoredSet, saveStoredSet, sortMarketList } from './plugins-market'
 import MarketFavButton from './MarketFavButton.vue'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
 const popup = usePopup()

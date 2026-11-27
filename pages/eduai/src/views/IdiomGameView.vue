@@ -90,7 +90,7 @@
               </div>
             </article>
           </div>
-          <el-empty v-else :image-size="70" description="暂无推荐（成语库为空）" />
+          <ReEmpty v-else :image-size="70" description="暂无推荐（成语库为空）" />
         </section>
 
         <!-- 我的战绩 -->
@@ -271,6 +271,7 @@ import IdiomLearnCards, { type LearnCard } from "../components/IdiomLearnCards.v
 import { usePortalModuleHost } from "./portal/portalHost";
 import { routeUrl } from "../utils/routeUrl";
 import { STUDY_PROGRESS_PER_ROUND, useStudyReport } from "../composables/useStudyReport";
+import ReEmpty from "@repo/ui/re-empty";
 
 const router = useRouter();
 

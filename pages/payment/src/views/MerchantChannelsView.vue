@@ -13,6 +13,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import { ReFormItem, ReOption, ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 import {
   CHANNEL_TYPES,
   MERCHANT_STATUSES,
@@ -514,21 +516,21 @@ onMounted(() => {
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">商户管理</span>
-        <el-button type="primary" @click="openMerchantCreate">新建商户</el-button>
+        <ReButton type="primary" @click="openMerchantCreate">新建商户</ReButton>
       </div>
       <el-form inline :model="mFilters" @submit.prevent>
-        <el-form-item label="商户名称">
+        <ReFormItem label="商户名称">
           <el-input v-model="mFilters.merchantName" placeholder="商户名称" clearable style="width: 200px" @keyup.enter="loadMerchants(1)" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-select v-model="mFilters.status" placeholder="全部" clearable style="width: 140px">
-            <el-option v-for="s in MERCHANT_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in MERCHANT_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="mLoading" @click="loadMerchants(1)">查询</el-button>
-          <el-button @click="mFilters.merchantName = ''; mFilters.status = ''; loadMerchants(1)">重置</el-button>
-        </el-form-item>
+        </ReFormItem>
+        <ReFormItem>
+          <ReButton type="primary" :loading="mLoading" @click="loadMerchants(1)">查询</ReButton>
+          <ReButton @click="mFilters.merchantName = ''; mFilters.status = ''; loadMerchants(1)">重置</ReButton>
+        </ReFormItem>
       </el-form>
 
       <ReTable
@@ -563,16 +565,16 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="钱包" width="80" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.paymentWalletEnabled ? 'success' : 'info'" size="small">
+            <ReTag :type="row.paymentWalletEnabled ? 'success' : 'info'" size="small">
               {{ row.paymentWalletEnabled ? "开启" : "关闭" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="merchantStatusTag(row.status)" size="small">
+            <ReTag :type="merchantStatusTag(row.status)" size="small">
               {{ row.statusDesc ?? enumLabel(MERCHANT_STATUSES, row.status) }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="170">
@@ -600,26 +602,26 @@ onMounted(() => {
     <div class="pay-card pay-card--drawer">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付渠道</span>
-        <el-button type="primary" @click="openChannelCreate">新建渠道</el-button>
+        <ReButton type="primary" @click="openChannelCreate">新建渠道</ReButton>
       </div>
       <el-form inline :model="cFilters" @submit.prevent>
-        <el-form-item label="商户ID">
+        <ReFormItem label="商户ID">
           <el-input v-model="cFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadChannels" />
-        </el-form-item>
-        <el-form-item label="渠道类型">
+        </ReFormItem>
+        <ReFormItem label="渠道类型">
           <el-select v-model="cFilters.channelType" placeholder="全部" clearable style="width: 150px">
-            <el-option v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+            <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-select v-model="cFilters.status" placeholder="全部" clearable style="width: 130px">
-            <el-option v-for="s in CHANNEL_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in CHANNEL_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="cLoading" @click="loadChannels">查询</el-button>
-          <el-button @click="cFilters.merchantId = ''; cFilters.channelType = ''; cFilters.status = ''; loadChannels()">重置</el-button>
-        </el-form-item>
+        </ReFormItem>
+        <ReFormItem>
+          <ReButton type="primary" :loading="cLoading" @click="loadChannels">查询</ReButton>
+          <ReButton @click="cFilters.merchantId = ''; cFilters.channelType = ''; cFilters.status = ''; loadChannels()">重置</ReButton>
+        </ReFormItem>
       </el-form>
 
       <ReTable :data="channels" :loading="cLoading" engine="element" class="pay-table" :toolbar="false" :page-sizes="[10, 20, 50]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
@@ -631,9 +633,9 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="渠道类型" width="110">
           <template #default="{ row }">
-            <el-tag :type="CHANNEL_TYPE_TAG[row.channelType] ?? 'info'" size="small">
+            <ReTag :type="CHANNEL_TYPE_TAG[row.channelType] ?? 'info'" size="small">
               {{ enumLabel(CHANNEL_TYPES, row.channelType) }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column prop="channelName" label="渠道名称" min-width="140" show-overflow-tooltip>
@@ -644,7 +646,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="沙箱" width="70" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.sandboxMode ? 'warning' : 'info'" size="small">{{ row.sandboxMode ? "是" : "否" }}</el-tag>
+            <ReTag :type="row.sandboxMode ? 'warning' : 'info'" size="small">{{ row.sandboxMode ? "是" : "否" }}</ReTag>
           </template>
         </el-table-column>
         <el-table-column label="凭据" min-width="170">
@@ -656,7 +658,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="channelStatusTag(row.status)" size="small">{{ row.status === 1 ? "启用" : "禁用" }}</el-tag>
+            <ReTag :type="channelStatusTag(row.status)" size="small">{{ row.status === 1 ? "启用" : "禁用" }}</ReTag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="230" fixed="right">
@@ -701,28 +703,28 @@ onMounted(() => {
       destroy-on-close
     >
       <el-form label-width="150px">
-        <el-form-item label="商户名称" required>
+        <ReFormItem label="商户名称" required>
           <el-input v-model="merchantForm.merchantName" placeholder="商户名称" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="联系人">
+        </ReFormItem>
+        <ReFormItem label="联系人">
           <el-input v-model="merchantForm.contactName" placeholder="联系人" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="联系电话">
+        </ReFormItem>
+        <ReFormItem label="联系电话">
           <el-input v-model="merchantForm.contactPhone" placeholder="联系电话" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="联系邮箱">
+        </ReFormItem>
+        <ReFormItem label="联系邮箱">
           <el-input v-model="merchantForm.contactEmail" placeholder="联系邮箱" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="默认回调地址">
+        </ReFormItem>
+        <ReFormItem label="默认回调地址">
           <el-input v-model="merchantForm.defaultNotifyUrl" placeholder="https://" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="默认回跳地址">
+        </ReFormItem>
+        <ReFormItem label="默认回跳地址">
           <el-input v-model="merchantForm.defaultReturnUrl" placeholder="https://" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="开启钱包支付">
+        </ReFormItem>
+        <ReFormItem label="开启钱包支付">
           <el-switch v-model="merchantForm.paymentWalletEnabled" />
-        </el-form-item>
-        <el-form-item label="订单自动关闭">
+        </ReFormItem>
+        <ReFormItem label="订单自动关闭">
           <el-switch v-model="merchantForm.paymentAutoCloseEnabled" />
           <el-input-number
             v-model="merchantForm.paymentAutoCloseMinutes"
@@ -732,14 +734,14 @@ onMounted(() => {
             style="margin-left: 4px; width: 120px"
           />
           <span class="pay-form-tip" style="margin-left: 4px">分钟</span>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="merchantForm.remark" placeholder="备注" style="width: 320px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="merchantVisible = false">取消</el-button>
-        <el-button type="primary" :loading="merchantSubmitting" @click="submitMerchant">保存</el-button>
+        <ReButton @click="merchantVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="merchantSubmitting" @click="submitMerchant">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -751,22 +753,22 @@ onMounted(() => {
       destroy-on-close
     >
       <el-form label-width="170px">
-        <el-form-item label="订单可重复支付">
+        <ReFormItem label="订单可重复支付">
           <el-switch v-model="payCfgForm.orderReusable" />
-        </el-form-item>
-        <el-form-item label="订单超时时间（分钟）">
+        </ReFormItem>
+        <ReFormItem label="订单超时时间（分钟）">
           <el-input-number v-model="payCfgForm.orderTimeoutMinutes" :min="1" :max="1440" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="待支付订单上限">
+        </ReFormItem>
+        <ReFormItem label="待支付订单上限">
           <el-input-number v-model="payCfgForm.pendingOrderLimit" :min="0" :max="9999" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="超时订单自动取消">
+        </ReFormItem>
+        <ReFormItem label="超时订单自动取消">
           <el-switch v-model="payCfgForm.autoCancelTimeoutOrder" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="payCfgVisible = false">取消</el-button>
-        <el-button type="primary" :loading="payCfgSubmitting" @click="submitPayConfig">保存</el-button>
+        <ReButton @click="payCfgVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="payCfgSubmitting" @click="submitPayConfig">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -778,13 +780,13 @@ onMounted(() => {
       destroy-on-close
     >
       <el-form label-width="150px">
-        <el-form-item v-for="f in LIMIT_FIELDS" :key="f.key" :label="f.label">
+        <ReFormItem v-for="f in LIMIT_FIELDS" :key="f.key" :label="f.label">
           <el-input v-model="limitForm[f.key]" placeholder="金额（元），留空为不限" style="width: 240px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="limitVisible = false">取消</el-button>
-        <el-button type="primary" :loading="limitSubmitting" @click="submitWalletLimit">保存</el-button>
+        <ReButton @click="limitVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="limitSubmitting" @click="submitWalletLimit">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -796,57 +798,57 @@ onMounted(() => {
       destroy-on-close
     >
       <el-form label-width="150px">
-        <el-form-item label="商户ID" required>
+        <ReFormItem label="商户ID" required>
           <el-input v-model="channelForm.merchantId" placeholder="商户ID" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="渠道类型" required>
+        </ReFormItem>
+        <ReFormItem label="渠道类型" required>
           <el-select v-model="channelForm.channelType" style="width: 240px">
-            <el-option v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+            <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="渠道名称">
+        </ReFormItem>
+        <ReFormItem label="渠道名称">
           <el-input v-model="channelForm.channelName" placeholder="渠道名称" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="AppID">
+        </ReFormItem>
+        <ReFormItem label="AppID">
           <el-input v-model="channelForm.appId" placeholder="应用 AppID" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="商户号">
+        </ReFormItem>
+        <ReFormItem label="商户号">
           <el-input v-model="channelForm.merchantNo" placeholder="渠道商户号" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="API Key">
+        </ReFormItem>
+        <ReFormItem label="API Key">
           <el-input v-model="channelForm.apiKey" placeholder="留空保持原凭据不变" style="width: 240px" show-password />
-        </el-form-item>
-        <el-form-item label="私钥">
+        </ReFormItem>
+        <ReFormItem label="私钥">
           <el-input v-model="channelForm.privateKey" type="textarea" :rows="2" placeholder="留空保持原凭据不变" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="公钥">
+        </ReFormItem>
+        <ReFormItem label="公钥">
           <el-input v-model="channelForm.publicKey" type="textarea" :rows="2" placeholder="留空保持原凭据不变" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="证书路径">
+        </ReFormItem>
+        <ReFormItem label="证书路径">
           <el-input v-model="channelForm.certPath" placeholder="证书路径" style="width: 240px" />
-        </el-form-item>
-        <el-form-item label="沙箱模式">
+        </ReFormItem>
+        <ReFormItem label="沙箱模式">
           <el-switch v-model="channelForm.sandboxMode" />
-        </el-form-item>
-        <el-form-item label="回调地址">
+        </ReFormItem>
+        <ReFormItem label="回调地址">
           <el-input v-model="channelForm.notifyUrl" placeholder="https://" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="回跳地址">
+        </ReFormItem>
+        <ReFormItem label="回跳地址">
           <el-input v-model="channelForm.returnUrl" placeholder="https://" style="width: 320px" />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-radio-group v-model="channelForm.status">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">禁用</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="扩展配置(JSON)">
+        </ReFormItem>
+        <ReFormItem label="状态">
+          <ReRadioGroup v-model="channelForm.status" layout="el">
+            <ReRadio :value="1">启用</ReRadio>
+            <ReRadio :value="0">禁用</ReRadio>
+          </ReRadioGroup>
+        </ReFormItem>
+        <ReFormItem label="扩展配置(JSON)">
           <el-input v-model="channelForm.extConfig" type="textarea" :rows="2" placeholder='{"key":"value"}' style="width: 320px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="channelVisible = false">取消</el-button>
-        <el-button type="primary" :loading="channelSubmitting" @click="submitChannel">保存</el-button>
+        <ReButton @click="channelVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="channelSubmitting" @click="submitChannel">保存</ReButton>
       </template>
     </ReDialog>
   </div>

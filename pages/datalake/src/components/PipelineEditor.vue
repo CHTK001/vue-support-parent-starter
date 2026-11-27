@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElAlert, ElButton, ElDialog, ElInput, ElOption, ElRadioButton, ElRadioGroup, ElSelect } from "element-plus";
+import { ElAlert, ElButton, ElDialog, ElInput, ElOption, ElSelect } from "element-plus";
 import { Delete, Plus } from "@element-plus/icons-vue";
 import { readPipelineSinks, writePipelineSinks } from "../utils/pipelineForm";
 import type { PipelineSinkForm } from "../utils/pipelineForm";
 import type { DatalakePipeline, DatalakeSink } from "../types/datalake";
+import "../styles/controls.css";
 
 const props = defineProps<{ sinks: DatalakeSink[]; pipelines: DatalakePipeline[]; saving: boolean }>();
 const emit = defineEmits<{ save: [id: string, dsl: string, overwrite: boolean] }>();
@@ -49,9 +50,11 @@ function syncForm(): void {
 function updateDsl(): void {
   if (base.value) dsl.value = writePipelineSinks(base.value, targets.value);
 }
-function changeMode(value: string | number | boolean | undefined): void {
+function changeMode(value: "form" | "json"): void {
+  if (value === mode.value) return;
+  if (mode.value === "form") updateDsl();
+  mode.value = value;
   if (value === "form") syncForm();
-  else updateDsl();
 }
 function applyTemplate(key: string): void {
   const selected = templates.find(item => item.key === key);
@@ -109,10 +112,10 @@ defineExpose({ open, close: () => { visible.value = false; } });
       </div>
       <div class="pe-mode">
         <strong>投递配置</strong>
-        <ElRadioGroup v-model="mode" size="small" :disabled="saving" @change="changeMode">
-          <ElRadioButton value="form">可视配置</ElRadioButton>
-          <ElRadioButton value="json">JSON</ElRadioButton>
-        </ElRadioGroup>
+        <div class="pe-mode-buttons" role="group" aria-label="配置编辑方式">
+          <ElButton size="small" :type="mode === 'form' ? 'primary' : 'default'" :plain="mode === 'form'" :aria-pressed="mode === 'form'" :disabled="saving" @click="changeMode('form')">可视配置</ElButton>
+          <ElButton size="small" :type="mode === 'json' ? 'primary' : 'default'" :plain="mode === 'json'" :aria-pressed="mode === 'json'" :disabled="saving" @click="changeMode('json')">JSON</ElButton>
+        </div>
       </div>
       <template v-if="mode === 'form'">
         <ElAlert v-if="base === null" title="请切换 JSON 修复配置后再使用可视配置" type="warning" :closable="false" />
@@ -151,6 +154,8 @@ defineExpose({ open, close: () => { visible.value = false; } });
 .pe-field > label, .pe-label { font-size: var(--font-size-body); color: var(--text-secondary); font-weight: 600; }
 .pe-mode, .pe-target-head, .pe-target-actions, .pe-templates { display: flex; align-items: center; gap: var(--space-2); }
 .pe-mode { justify-content: space-between; }
+.pe-mode-buttons { display: flex; gap: var(--space-1); }
+.pe-mode-buttons :deep(.el-button + .el-button) { margin-left: 0; }
 .pe-templates { flex-wrap: wrap; }
 .pe-templates button { padding: var(--space-2) var(--space-3); background: var(--bg-container); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-md); cursor: pointer; font: inherit; }
 .pe-templates button.active { color: var(--brand-600); border-color: var(--brand-500); background: var(--brand-50); }

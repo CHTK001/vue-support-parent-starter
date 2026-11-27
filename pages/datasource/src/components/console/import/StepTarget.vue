@@ -7,7 +7,7 @@
  */
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
-import { ReOption } from "@repo/ui/re-kit";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
 import WizardStepHead from "../wizard/WizardStepHead.vue";
 import { TARGET_COLUMNS, type ImportWizardCtx } from "./useImportWizard";
 
@@ -33,12 +33,12 @@ defineProps<{
       </template>
     </WizardStepHead>
 
-    <el-form-item label="目标库" label-width="68px">
+    <ReFormItem label="目标库" label-width="68px">
       <ReSelect v-model="ctx.database" style="width: 240px" @change="ctx.onDatabaseChange()">
         <ReOption v-for="d in ctx.databases" :key="d" :label="d" :value="d" />
       </ReSelect>
       <span class="wz-hint wz-hint--inline">换库会重新加载表清单与列结构</span>
-    </el-form-item>
+    </ReFormItem>
 
     <ReTable
       :data="ctx.targetRows"

@@ -52,12 +52,12 @@
                             </button>
                         </template>
                         <template v-else>
-                            <el-button size="small" type="primary" :loading="saving" :disabled="!editDirty" @click="saveEdit">
+                            <ReButton size="small" type="primary" :loading="saving" :disabled="!editDirty" @click="saveEdit">
                                 {{ t('chat.workspace.saveFile') }}
-                            </el-button>
-                            <el-button size="small" text @click="cancelEdit">
+                            </ReButton>
+                            <ReButton size="small" text @click="cancelEdit">
                                 {{ t('common.cancel') }}
-                            </el-button>
+                            </ReButton>
                         </template>
                     </template>
                 </div>
@@ -80,9 +80,9 @@
                 class="w-full h-full flex items-center justify-center">
                 <div class="text-center">
                     <p class="text-gray-400 dark:text-gray-500 text-sm">{{ t('chat.workspace.unsupportedPreview') }}</p>
-                    <el-button v-if="isElectron" @click="handleOpenInExplorerForCurrent" class="mt-3">
+                    <ReButton v-if="isElectron" @click="handleOpenInExplorerForCurrent" class="mt-3">
                         {{ t('chat.workspace.openInExplorer') }}
-                    </el-button>
+                    </ReButton>
                 </div>
             </div>
 
@@ -92,19 +92,19 @@
                 <div v-if="fileNotFound" class="w-full h-full flex items-center justify-center p-4">
                     <div class="text-center">
                         <p class="text-gray-400 dark:text-gray-500 text-sm">{{ t('chat.workspace.fileNotFound') }}</p>
-                        <el-button @click="emit('close')" class="mt-3">
+                        <ReButton @click="emit('close')" class="mt-3">
                             {{ t('chat.workspace.closeTab') }}
-                        </el-button>
+                        </ReButton>
                     </div>
                 </div>
                 <!-- 其他错误 -->
                 <div v-else-if="previewError" class="w-full h-full flex items-center justify-center p-4">
                     <div class="text-center">
                         <p class="text-gray-400 dark:text-gray-500 text-sm">{{ previewError }}</p>
-                        <el-button v-if="isElectron && previewType === 'unsupported'"
+                        <ReButton v-if="isElectron && previewType === 'unsupported'"
                             @click="handleOpenInExplorerForCurrent" class="mt-3">
                             {{ t('chat.workspace.openInExplorer') }}
-                        </el-button>
+                        </ReButton>
                     </div>
                 </div>
                 <template v-else-if="previewType === 'text'">
@@ -171,6 +171,7 @@ import ReButtonGroup from '@repo/ui/re-button-group'
 import type { ReButtonGroupOption } from '@repo/ui/re-button-group'
 import ContextMenu, { type ContextMenuItem } from '@/components/ui/ContextMenu.vue'
 import type { UnifiedTab } from '@/composables/usePreviewTabCache'
+import ReButton from '@repo/ui/re-button'
 
 interface SelectedFile {
     name: string

@@ -6,6 +6,7 @@
  */
 import { ref } from "vue";
 import { ElMessage } from "element-plus";
+import { ReLink } from "@repo/ui/re-kit";
 
 const props = defineProps<{ text: string; label?: string }>();
 const copying = ref(false);
@@ -37,9 +38,9 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <el-link type="primary" :underline="false" class="copy-btn" @click.stop="copy">
+  <ReLink type="primary" :underline="false" class="copy-btn" @click.stop="copy">
     {{ copying ? "复制中…" : "复制" }}
-  </el-link>
+  </ReLink>
 </template>
 
 <style scoped>

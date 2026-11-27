@@ -103,7 +103,7 @@
               :model-value="getFieldValue(group.group, item.field) ? getFieldValue(group.group, item.field).split(',') : []"
               @update:model-value="(val) => updateFieldValue(group.group, item.field, val.join(','))"
               multiple clearable placeholder="留空=全部启用" class="w-full">
-              <el-option v-for="parser in usageParsers" :key="parser.name" :label="parser.name" :value="parser.name" />
+              <ReOption v-for="parser in usageParsers" :key="parser.name" :label="parser.name" :value="parser.name" />
             </el-select>
             <FieldControl
               v-else
@@ -165,6 +165,7 @@ import { deriveModelTraits } from '@/components/models/model.utils'
 import { TYPE_LABELS, findPickedModel, mapProviderModel, resolveModelMeta } from '@/components/models/modelMeta'
 import { requiredFieldsOf, requiredGroupOf, isRequiredField, resolveGroupRequirement } from '@/config/modelRequiredFields'
 import { enumLabel, isEnumDefinition, parseEnumOptions } from './dms/enumLabels'
+import { ReOption } from '@repo/ui/re-kit'
 
 // Element Plus 组件导入
 import {

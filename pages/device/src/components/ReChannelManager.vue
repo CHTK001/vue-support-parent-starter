@@ -2,9 +2,9 @@
   <div class="channel-manager space-y-4">
     <div class="flex items-center justify-between">
       <span class="text-sm font-medium text-el-text">通道列表（{{ channels.length }}）</span>
-      <el-button type="primary" @click="openAdd">
+      <ReButton type="primary" @click="openAdd">
         <el-icon class="mr-1"><Plus /></el-icon>添加通道
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM；
@@ -23,7 +23,7 @@
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
     >
       <template #col-deviceChannelType="{ row }">
-        <el-tag effect="plain">{{ channelTypeLabel(channelOf(row).deviceChannelType) }}</el-tag>
+        <ReTag effect="plain">{{ channelTypeLabel(channelOf(row).deviceChannelType) }}</ReTag>
       </template>
       <template #col-status="{ row }">
         <el-switch
@@ -35,37 +35,37 @@
         />
       </template>
       <template #col-actions="{ row }">
-        <el-button link type="primary" @click="openEdit(channelOf(row))">编辑</el-button>
-        <el-button link type="danger" @click="removeChannel(channelOf(row))">删除</el-button>
+        <ReButton link type="primary" @click="openEdit(channelOf(row))">编辑</ReButton>
+        <ReButton link type="danger" @click="removeChannel(channelOf(row))">删除</ReButton>
       </template>
       <template #empty>
-        <el-empty description="暂无通道" :image-size="50" />
+        <ReEmpty description="暂无通道" :image-size="50" />
       </template>
     </ReTable>
 
     <ReDialog v-model="dialogVisible" :title="isEdit ? '编辑通道' : '添加通道'" width="460" append-to-body>
       <el-form :model="form" label-width="90">
-        <el-form-item label="通道号">
+        <ReFormItem label="通道号">
           <el-input-number v-model="form.deviceChannelNo" :min="1" :max="999" />
-        </el-form-item>
-        <el-form-item label="通道名称">
+        </ReFormItem>
+        <ReFormItem label="通道名称">
           <el-input v-model="form.deviceChannelName" placeholder="例如 大厅球机" />
-        </el-form-item>
-        <el-form-item label="通道类型">
+        </ReFormItem>
+        <ReFormItem label="通道类型">
           <el-select v-model="form.deviceChannelType" class="w-full">
-            <el-option label="视频" value="video" />
-            <el-option label="门禁" value="door" />
-            <el-option label="报警" value="alarm" />
-            <el-option label="对讲" value="intercom" />
+            <ReOption label="视频" value="video" />
+            <ReOption label="门禁" value="door" />
+            <ReOption label="报警" value="alarm" />
+            <ReOption label="对讲" value="intercom" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <el-input-number v-model="form.deviceChannelSort" :min="0" :max="999" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submit">确定</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="submit">确定</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -82,6 +82,10 @@ import type { DeviceChannel } from '../types/device'
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
+import ReEmpty from '@repo/ui/re-empty'
 
 /**
  * 列配置：原模板 6 个 el-table-column 收敛到数组。

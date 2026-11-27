@@ -37,7 +37,7 @@
     :model-value="value"
     @update:model-value="$emit('change', $event)"
     class="w-full">
-    <el-option v-for="opt in options" :key="opt" :label="enumLabel(opt)" :value="opt" />
+    <ReOption v-for="opt in options" :key="opt" :label="enumLabel(opt)" :value="opt" />
   </el-select>
 
   <!-- STRING：多行提示词 -->
@@ -77,6 +77,7 @@ import ReNumberInput from '@/components/ui/ReNumberInput.vue'
 import ModelRowLogo from '@/components/models/ModelRowLogo.vue'
 
 import { enumLabel } from './enumLabels'
+import { ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   item: any

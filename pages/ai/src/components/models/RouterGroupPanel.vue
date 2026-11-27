@@ -9,18 +9,18 @@
         </div>
         <!-- 策略本体收进弹框后，这里只留一行摘要，保证不进弹框也能看清当前口径 -->
         <div class="rg-head-summary">
-          <el-tag v-for="part in strategySummaryParts" :key="part.key" size="small" effect="plain" class="rg-sum-tag">
+          <ReTag v-for="part in strategySummaryParts" :key="part.key" size="small" effect="plain" class="rg-sum-tag">
             {{ part.key }}：{{ part.value }}
-          </el-tag>
+          </ReTag>
         </div>
       </div>
       <div class="rg-head-actions">
         <el-tooltip content="路由配置" placement="bottom" :show-after="300">
-          <el-button class="rg-cfg-btn" circle :disabled="!canWrite" @click="openConfig">
+          <ReButton class="rg-cfg-btn" circle :disabled="!canWrite" @click="openConfig">
             <el-icon :size="16"><SettingsOutlined /></el-icon>
-          </el-button>
+          </ReButton>
         </el-tooltip>
-        <el-button :loading="loading" round @click="load">刷新</el-button>
+        <ReButton :loading="loading" round @click="load">刷新</ReButton>
       </div>
     </div>
 
@@ -30,7 +30,7 @@
         <span class="rg-members-title">成员模型</span>
         <span class="rg-members-count">{{ members.length }}</span>
         <span class="rg-members-desc">来自已添加的模型库；拖动左侧手柄改优先级，顺序即「按顺序」策略的优先顺序。</span>
-        <el-button
+        <ReButton
           v-if="canWrite"
           class="rg-add-btn"
           type="primary"
@@ -41,7 +41,7 @@
         >
           <el-icon :size="14"><AddOutlined /></el-icon>
           <span>添加成员</span>
-        </el-button>
+        </ReButton>
       </div>
 
       <div v-if="members.length === 0" class="rg-empty">
@@ -99,20 +99,20 @@
                 class="rg-effort-select"
                 @update:model-value="(v: string) => { m.effort = v || null; void save(true) }"
               >
-                <el-option label="跟随上游" value="" />
-                <el-option v-for="e in EFFORT_OPTIONS" :key="e" :label="e" :value="e" />
+                <ReOption label="跟随上游" value="" />
+                <ReOption v-for="e in EFFORT_OPTIONS" :key="e" :label="e" :value="e" />
               </el-select>
             </div>
             <div class="rg-member-ops">
-              <el-button size="small" text :disabled="!canWrite || idx === 0" title="上移" @click="move(idx, -1)">
+              <ReButton size="small" text :disabled="!canWrite || idx === 0" title="上移" @click="move(idx, -1)">
                 <el-icon :size="14"><ArrowUpwardOutlined /></el-icon>
-              </el-button>
-              <el-button size="small" text :disabled="!canWrite || idx === members.length - 1" title="下移" @click="move(idx, 1)">
+              </ReButton>
+              <ReButton size="small" text :disabled="!canWrite || idx === members.length - 1" title="下移" @click="move(idx, 1)">
                 <el-icon :size="14"><ArrowDownwardOutlined /></el-icon>
-              </el-button>
-              <el-button size="small" text type="danger" :disabled="!canWrite" title="移除成员" @click="removeMember(idx)">
+              </ReButton>
+              <ReButton size="small" text type="danger" :disabled="!canWrite" title="移除成员" @click="removeMember(idx)">
                 <el-icon :size="14"><DeleteOutlined /></el-icon>
-              </el-button>
+              </ReButton>
             </div>
           </li>
         </template>
@@ -170,8 +170,8 @@
       <!-- 配置弹框自带保存：不依赖 ReDialog 自带 footer，避免按钮整块不渲染 -->
       <template #footer>
         <div class="rg-cfg-foot">
-          <el-button @click="configVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" :disabled="!canWrite" @click="confirmConfig">保存</el-button>
+          <ReButton @click="configVisible = false">取消</ReButton>
+          <ReButton type="primary" :loading="saving" :disabled="!canWrite" @click="confirmConfig">保存</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -194,7 +194,7 @@
         >
           <template #prefix><el-icon :size="14"><SearchOutlined /></el-icon></template>
         </el-input>
-        <el-button round :loading="pickerLoading" @click="loadPicker">搜索</el-button>
+        <ReButton round :loading="pickerLoading" @click="loadPicker">搜索</ReButton>
       </div>
 
       <div v-if="pickerLoading" class="rg-pick-empty">正在读取模型库…</div>
@@ -236,10 +236,10 @@
         <div class="rg-pick-foot">
           <span class="rg-pick-count">已选 {{ pickerCount }} 个</span>
           <div class="rg-pick-foot-btns">
-            <el-button @click="pickerVisible = false">取消</el-button>
-            <el-button type="primary" @click="confirmPicker">
+            <ReButton @click="pickerVisible = false">取消</ReButton>
+            <ReButton type="primary" @click="confirmPicker">
               {{ pickerCount ? `添加 ${pickerCount} 个` : '添加' }}
-            </el-button>
+            </ReButton>
           </div>
         </div>
       </template>
@@ -274,6 +274,9 @@ import ReDialog from '@repo/ui/re-dialog'
 import { adminApi } from '@/framework/context'
 import { describeFetchRow, modelPriceOf, resolveProviderBrand } from './model.utils'
 import ProviderLogo from './ProviderLogo.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 interface GroupMember {
   provider_id: string

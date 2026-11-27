@@ -1,6 +1,6 @@
 <template>
   <div class="flex items-center gap-1 whitespace-nowrap">
-    <el-tag
+    <ReTag
       size="small"
       effect="plain"
       type="primary"
@@ -9,8 +9,8 @@
       @click.stop="emit('preview', 'main')"
     >
       主
-    </el-tag>
-    <el-tag
+    </ReTag>
+    <ReTag
       size="small"
       effect="plain"
       type="success"
@@ -19,7 +19,7 @@
       @click.stop="emit('preview', 'sub')"
     >
       子
-    </el-tag>
+    </ReTag>
     <span class="text-xs text-el-text-secondary ml-1">
       {{ device.deviceInfoChannelCount ?? 0 }} 路
     </span>
@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import type { DeviceInfo } from '../types/device'
+import ReTag from '@repo/ui/re-tag'
 
 defineProps<{
   device: DeviceInfo

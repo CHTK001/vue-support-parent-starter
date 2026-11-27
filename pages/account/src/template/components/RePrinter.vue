@@ -68,7 +68,7 @@
 
       <!-- 默认 -->
       <template #isDefault="{ row }: { row: PrinterConfig }">
-        <el-tag v-if="row.isDefault" type="success" size="small" effect="light">默认</el-tag>
+        <ReTag v-if="row.isDefault" type="success" size="small" effect="light">默认</ReTag>
       </template>
 
       <!-- 操作 -->
@@ -106,8 +106,8 @@
           <div class="re-printer-item__body">
             <div class="re-printer-item__name">
               <span class="re-printer-item__name-text">{{ printer.name }}</span>
-              <el-tag v-if="printer.isDefault" type="success" size="small" effect="light">默认</el-tag>
-              <el-tag v-if="printer.address" type="info" size="small" effect="plain">{{ host(printer) }}</el-tag>
+              <ReTag v-if="printer.isDefault" type="success" size="small" effect="light">默认</ReTag>
+              <ReTag v-if="printer.address" type="info" size="small" effect="plain">{{ host(printer) }}</ReTag>
             </div>
             <div class="re-printer-item__meta">
               {{ printer.type || '未分类' }} · {{ printer.remark || '无备注' }}
@@ -128,27 +128,27 @@
     <!-- ==================== 新增/编辑弹窗 ==================== -->
     <ReDialog v-model="formVisible" :title="formTitle" width="520px">
       <el-form :model="form" label-width="110px">
-        <el-form-item label="打印机设备名" required>
+        <ReFormItem label="打印机设备名" required>
           <el-input v-model="form.name" placeholder="设备名称，如 HP LaserJet Pro" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="打印机类型">
+        </ReFormItem>
+        <ReFormItem label="打印机类型">
           <el-input v-model="form.type" placeholder="如 HP LaserJet Pro / 第三方云" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="连接地址">
+        </ReFormItem>
+        <ReFormItem label="连接地址">
           <el-input v-model="form.address" placeholder="IP/域名，如 192.168.1.100" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="端口">
+        </ReFormItem>
+        <ReFormItem label="端口">
           <el-input-number v-model="form.port" :min="0" :max="65535" class="w-full" />
-        </el-form-item>
-        <el-form-item label="认证名">
+        </ReFormItem>
+        <ReFormItem label="认证名">
           <el-input v-model="form.username" placeholder="认证用户名（可选）" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="认证 Token">
+        </ReFormItem>
+        <ReFormItem label="认证 Token">
           <el-input v-model="form.token" placeholder="认证 Token（可选）" maxlength="128" type="password" show-password />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="200" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <ReButton @click="formVisible = false">取消</ReButton>
@@ -183,6 +183,8 @@ import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
 import { errorText } from '../../shared/errorText'
 import { confirmThen } from '../../shared/confirmThen'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReTag from '@repo/ui/re-tag'
 
 // --------------------------- 主上的 (& 由调用的脚决定页面样式) ---------------------------
 const props = defineProps<{

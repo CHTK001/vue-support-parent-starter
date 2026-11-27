@@ -39,7 +39,7 @@
     </template>
 
     <div class="tfd-body" v-loading="loading">
-      <el-alert v-if="error" type="error" :closable="false" show-icon
+      <ReAlert v-if="error" type="error" :closable="false" show-icon
         :title="'读取执行轨迹失败：' + error" />
       <template v-else>
         <!--
@@ -61,7 +61,7 @@
     </div>
 
     <template #footer>
-      <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+      <ReButton size="small" :loading="loading" @click="load">刷新</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -79,6 +79,8 @@ import {
   type TraceRun,
 } from './traceTypes'
 import { buildTraceFlowTree } from './traceFlowTree'
+import { ReAlert } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   modelValue: boolean

@@ -5,7 +5,7 @@
         <h2 class="dvv-title">车辆管理</h2>
         <p class="dvv-sub">车闸车辆档案：增删改、绑定设备、车牌所属与有效期续期。</p>
       </div>
-      <el-button :loading="loading" @click="loadVehicles">刷新</el-button>
+      <ReButton :loading="loading" @click="loadVehicles">刷新</ReButton>
     </header>
 
     <div class="dvv-bar">
@@ -17,10 +17,10 @@
         @keyup.enter="loadVehicles"
       />
       <el-select v-model="deviceFilter" placeholder="全部设备" clearable filterable style="width: 240px">
-        <el-option v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
+        <ReOption v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
       </el-select>
-      <el-button type="primary" @click="loadVehicles">查询</el-button>
-      <el-button @click="openVehicle()">新增车辆</el-button>
+      <ReButton type="primary" @click="loadVehicles">查询</ReButton>
+      <ReButton @click="openVehicle()">新增车辆</ReButton>
     </div>
 
     <el-table v-loading="loading" :data="vehicles" border>
@@ -43,31 +43,31 @@
       </el-table-column>
       <el-table-column label="操作" width="190" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openVehicle(row)">编辑</el-button>
-          <el-button link type="success" @click="openRenew(row)">续期</el-button>
-          <el-button link type="danger" @click="removeVehicle(row)">删除</el-button>
+          <ReButton link type="primary" @click="openVehicle(row)">编辑</ReButton>
+          <ReButton link type="success" @click="openRenew(row)">续期</ReButton>
+          <ReButton link type="danger" @click="removeVehicle(row)">删除</ReButton>
         </template>
       </el-table-column>
     </el-table>
 
     <el-dialog v-model="vehicleDialog.visible" :title="vehicleDialog.id ? '编辑车辆' : '新增车辆'" width="560px">
       <el-form :model="vehicleDialog.form" label-width="90px">
-        <el-form-item label="车牌号" required>
+        <ReFormItem label="车牌号" required>
           <el-input v-model="vehicleDialog.form.deviceVehiclePlateNo" />
-        </el-form-item>
-        <el-form-item label="车牌颜色">
+        </ReFormItem>
+        <ReFormItem label="车牌颜色">
           <el-select v-model="vehicleDialog.form.deviceVehiclePlateColor" style="width: 100%">
-            <el-option label="蓝" value="蓝" />
-            <el-option label="黄" value="黄" />
-            <el-option label="绿" value="绿" />
-            <el-option label="白" value="白" />
-            <el-option label="黑" value="黑" />
+            <ReOption label="蓝" value="蓝" />
+            <ReOption label="黄" value="黄" />
+            <ReOption label="绿" value="绿" />
+            <ReOption label="白" value="白" />
+            <ReOption label="黑" value="黑" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="车辆类型">
+        </ReFormItem>
+        <ReFormItem label="车辆类型">
           <el-input v-model="vehicleDialog.form.deviceVehicleType" placeholder="小型车 / 大型车 / 新能源" />
-        </el-form-item>
-        <el-form-item label="对应设备">
+        </ReFormItem>
+        <ReFormItem label="对应设备">
           <el-select
             v-model="vehicleDialog.form.deviceVehicleDeviceId"
             placeholder="选择车闸所在设备"
@@ -75,27 +75,27 @@
             filterable
             style="width: 100%"
           >
-            <el-option v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
+            <ReOption v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="车牌所属">
+        </ReFormItem>
+        <ReFormItem label="车牌所属">
           <el-input v-model="vehicleDialog.form.deviceVehicleBelonging" placeholder="单位 / 车场" />
-        </el-form-item>
-        <el-form-item label="车主">
+        </ReFormItem>
+        <ReFormItem label="车主">
           <el-input v-model="vehicleDialog.form.deviceVehicleOwnerName" />
-        </el-form-item>
-        <el-form-item label="电话">
+        </ReFormItem>
+        <ReFormItem label="电话">
           <el-input v-model="vehicleDialog.form.deviceVehicleOwnerPhone" />
-        </el-form-item>
-        <el-form-item label="名单类型">
+        </ReFormItem>
+        <ReFormItem label="名单类型">
           <el-select v-model="vehicleDialog.form.deviceVehicleListType" style="width: 100%">
-            <el-option label="普通" value="normal" />
-            <el-option label="白名单" value="white" />
-            <el-option label="黑名单" value="black" />
+            <ReOption label="普通" value="normal" />
+            <ReOption label="白名单" value="white" />
+            <ReOption label="黑名单" value="black" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="有效期">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="有效期">
+          <ReDatePicker
             v-model="vehicleDialog.range"
             type="datetimerange"
             start-placeholder="开始"
@@ -103,32 +103,32 @@
             value-format="YYYY-MM-DD HH:mm:ss"
             style="width: 100%"
           />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="vehicleDialog.form.deviceVehicleRemark" type="textarea" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="vehicleDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveVehicle">保存</el-button>
+        <ReButton @click="vehicleDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="saveVehicle">保存</ReButton>
       </template>
     </el-dialog>
 
     <el-dialog v-model="renewDialog.visible" title="车辆续期" width="460px">
       <el-form label-width="90px">
-        <el-form-item label="车牌号">{{ renewDialog.plateNo }}</el-form-item>
-        <el-form-item label="当前到期">{{ renewDialog.currentValidTo || '—' }}</el-form-item>
-        <el-form-item label="续期月数">
+        <ReFormItem label="车牌号">{{ renewDialog.plateNo }}</ReFormItem>
+        <ReFormItem label="当前到期">{{ renewDialog.currentValidTo || '—' }}</ReFormItem>
+        <ReFormItem label="续期月数">
           <el-select v-model="renewDialog.months" style="width: 100%" :disabled="!!renewDialog.validTo">
-            <el-option label="1 个月" :value="1" />
-            <el-option label="3 个月" :value="3" />
-            <el-option label="6 个月" :value="6" />
-            <el-option label="12 个月" :value="12" />
-            <el-option label="24 个月" :value="24" />
+            <ReOption label="1 个月" :value="1" />
+            <ReOption label="3 个月" :value="3" />
+            <ReOption label="6 个月" :value="6" />
+            <ReOption label="12 个月" :value="12" />
+            <ReOption label="24 个月" :value="24" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="指定到期">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="指定到期">
+          <ReDatePicker
             v-model="renewDialog.validTo"
             type="datetime"
             placeholder="不填则按月顺延"
@@ -136,11 +136,11 @@
             style="width: 100%"
             clearable
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="renewDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitRenew">确认续期</el-button>
+        <ReButton @click="renewDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submitRenew">确认续期</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -157,6 +157,9 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
 import { deviceApi } from '../api/deviceApi'
+import { ReOption, ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const loading = ref(false)
 const saving = ref(false)

@@ -42,6 +42,7 @@ import ScRdpDirectViewer from "../ScRdpDirectViewer.vue";
 import ScGuacViewer from "../ScGuacViewer.vue";
 import ScSftpPanel from "../ScSftpPanel.vue";
 import ScTerminalSidePanel from "../ScTerminalSidePanel.vue";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 主机（与 TerminalView 相同的字段口径） */
 interface Host {
@@ -818,7 +819,7 @@ const currentHostLabel = computed(() => {
     </div>
 
     <div v-else-if="loading && !hosts.length" class="scr-loading-state">
-      <el-empty description="正在读取主机列表…" />
+      <ReEmpty description="正在读取主机列表…" />
     </div>
 
     <template v-else>

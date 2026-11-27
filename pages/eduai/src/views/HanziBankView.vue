@@ -42,7 +42,7 @@
           class="scroll-bank__grade"
           @change="commitSearch"
         >
-          <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+          <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
         <el-select
           v-model="radicalFilter"
@@ -50,12 +50,12 @@
           placeholder="本卷部首快筛"
           class="scroll-bank__radical"
         >
-          <el-option v-for="g in radicalOptions" :key="g" :label="g === '—' ? '无部首' : `「${g}」部`" :value="g" />
+          <ReOption v-for="g in radicalOptions" :key="g" :label="g === '—' ? '无部首' : `「${g}」部`" :value="g" />
         </el-select>
-        <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-        <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+        <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+        <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
         <span class="scroll-bank__spacer" />
-        <el-button type="primary" :icon="Plus" @click="openCreate">＋ 新增汉字</el-button>
+        <ReButton type="primary" :icon="Plus" @click="openCreate">＋ 新增汉字</ReButton>
       </div>
     </div>
 
@@ -98,9 +98,9 @@
             </div>
           </div>
         </template>
-        <el-empty v-else-if="!loading" :image-size="88" :description="emptyText">
-          <el-button v-if="hasFilter" type="primary" plain size="small" @click="handleReset">清空筛选，看全部</el-button>
-        </el-empty>
+        <ReEmpty v-else-if="!loading" :image-size="88" :description="emptyText">
+          <ReButton v-if="hasFilter" type="primary" plain size="small" @click="handleReset">清空筛选，看全部</ReButton>
+        </ReEmpty>
       </div>
     </div>
 
@@ -124,7 +124,7 @@
       <span class="scroll-nav__size">
         每卷
         <el-select v-model="pageSize" size="small" style="width: 84px" @change="onScrollSizeChange">
-          <el-option v-for="s in [10, 20, 50]" :key="s" :label="`${s} 字`" :value="s" />
+          <ReOption v-for="s in [10, 20, 50]" :key="s" :label="`${s} 字`" :value="s" />
         </el-select>
       </span>
     </div>
@@ -183,7 +183,7 @@
           tip="删除"
           @click="remove(selectedHanzi)"
         />
-        <el-button class="scroll-detail__close" :icon="Close" circle @click="selectedHanzi = null" />
+        <ReButton class="scroll-detail__close" :icon="Close" circle @click="selectedHanzi = null" />
       </div>
     </section>
 
@@ -210,18 +210,18 @@
             <div class="form-section__title">读音与字形</div>
           </div>
           <div class="form-grid form-grid--4">
-            <el-form-item label="汉字" required>
+            <ReFormItem label="汉字" required>
               <el-input v-model="form.hanziChar" placeholder="只能一个字，如：人" class="char-input" />
             <div v-if="charCount > 1" class="char-input__err">一个字一条，当前 {{ charCount }} 个字，请删到只剩一个</div>
-            </el-form-item>
-            <el-form-item label="读音">
+            </ReFormItem>
+            <ReFormItem label="读音">
               <el-input v-model="form.hanziPinyin" placeholder="如：rén" />
               <div class="field-tip">主读音（按它就能搜到）；一字多音时，其余读音填下方「多音字读音」</div>
-            </el-form-item>
-            <el-form-item label="部首">
+            </ReFormItem>
+            <ReFormItem label="部首">
               <el-input v-model="form.hanziRadical" maxlength="2" placeholder="如：人" />
-            </el-form-item>
-            <el-form-item label="笔画数">
+            </ReFormItem>
+            <ReFormItem label="笔画数">
               <ReInputNumber
                 :model-value="form.hanziStrokes ?? undefined"
                 :min="1"
@@ -230,60 +230,60 @@
                 style="width: 100%"
                 @update:model-value="(v: number | null | undefined) => (form.hanziStrokes = v)"
               />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <div class="form-grid form-grid--2">
-            <el-form-item label="多音字读音">
+            <ReFormItem label="多音字读音">
               <el-input v-model="pinyinExtra" placeholder="逗号分隔，如：xíng,háng" />
               <div class="field-tip">多音字把全部读音都写上（逗号分隔），按任意一个读音都能搜到这个字；敲无声调也能搜到。</div>
-            </el-form-item>
-            <el-form-item label="通假字">
+            </ReFormItem>
+            <ReFormItem label="通假字">
               <el-input v-model="form.hanziTongjia" placeholder="逗号分隔，如：悦（本字「说」通「悦」）" />
               <div class="field-tip">填借用的字；搜借字也能找到这条记录。</div>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <div class="form-section">
             <div class="form-section__title">笔顺与结构</div>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="结构">
+            <ReFormItem label="结构">
               <el-select v-model="form.hanziStructure" clearable placeholder="选择结构" style="width: 100%">
-                <el-option v-for="s in STRUCTURES" :key="s" :label="s" :value="s" />
+                <ReOption v-for="s in STRUCTURES" :key="s" :label="s" :value="s" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="适用学段">
+            </ReFormItem>
+            <ReFormItem label="适用学段">
               <el-select v-model="form.hanziGradeLevel" clearable placeholder="不选表示不限" style="width: 100%">
-                <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+                <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="笔顺">
+          <ReFormItem label="笔顺">
             <el-input v-model="form.hanziStrokeOrder" placeholder="按书写顺序排列的笔画名，如：丿㇏" />
             <div class="field-tip">示例：大 → 一丿㇏；小 → 亅丿丶</div>
-          </el-form-item>
+          </ReFormItem>
 
           <div class="form-section">
             <div class="form-section__title">释义与字画</div>
           </div>
-          <el-form-item label="释义 / 组词">
+          <ReFormItem label="释义 / 组词">
             <el-input v-model="form.hanziMeaning" type="textarea" :rows="2" placeholder="如：人类；组词：大人、人们" />
-          </el-form-item>
-          <el-form-item label="字画">
+          </ReFormItem>
+          <ReFormItem label="字画">
             <el-input v-model="form.hanziImage" placeholder="图片地址，如 https://…/ren.png" clearable />
             <div class="field-tip">可填图片 URL；列表会以缩略图展示，点击可放大。</div>
-          </el-form-item>
-          <el-form-item label="状态">
+          </ReFormItem>
+          <ReFormItem label="状态">
             <el-switch v-model="formStatus" active-text="启用" inactive-text="停用" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="save">保存汉字</el-button>
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="save">保存汉字</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -320,6 +320,9 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
 import HanziHoverWrite from "../components/HanziHoverWrite.vue";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

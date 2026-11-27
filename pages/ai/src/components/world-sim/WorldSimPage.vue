@@ -20,10 +20,10 @@
 
       <div class="ws-filter-row">
         <el-select v-model="worldEraFilter" clearable placeholder="时代" class="ws-filter-select" data-role="filter-era" style="width: 100%">
-          <el-option v-for="e in eraOptions" :key="e" :label="e" :value="e" />
+          <ReOption v-for="e in eraOptions" :key="e" :label="e" :value="e" />
         </el-select>
         <el-select v-model="worldWeatherFilter" clearable placeholder="天气" class="ws-filter-select" data-role="filter-weather" style="width: 100%">
-          <el-option v-for="w in weatherOptions" :key="w" :label="w" :value="w" />
+          <ReOption v-for="w in weatherOptions" :key="w" :label="w" :value="w" />
         </el-select>
       </div>
 
@@ -46,15 +46,15 @@
             <div class="ws-conv-row2">
               <span class="ws-conv-preview">{{ w.era || '现代' }} · {{ w.sceneCount || 0 }} 场景 · {{ w.npcCount || 0 }} 角色</span>
               <span class="ws-conv-more" title="更多操作" @click.stop>
-                <el-dropdown trigger="click" placement="bottom-end" @command="(c) => onWorldCmd(c, w)">
+                <ReDropdown trigger="click" placement="bottom-end" @command="(c) => onWorldCmd(c, w)">
                   <el-icon><MoreFilled /></el-icon>
                   <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="rename">编辑世界</el-dropdown-item>
-                      <el-dropdown-item command="delete" divided>删除世界</el-dropdown-item>
-                    </el-dropdown-menu>
+                    <ReDropdownMenu>
+                      <ReDropdownItem command="rename">编辑世界</ReDropdownItem>
+                      <ReDropdownItem command="delete" divided>删除世界</ReDropdownItem>
+                    </ReDropdownMenu>
                   </template>
-                </el-dropdown>
+                </ReDropdown>
               </span>
             </div>
             <div class="ws-conv-row2">
@@ -91,7 +91,7 @@
           <div class="ws-head-top">
             <div class="ws-chat-title-wrap">
               <span class="ws-chat-name">{{ currentWorld.name }}</span>
-              <el-tag size="small" effect="plain">{{ currentWorld.era || '现代' }}</el-tag>
+              <ReTag size="small" effect="plain">{{ currentWorld.era || '现代' }}</ReTag>
               <span class="ws-chat-time">{{ currentWorld.timeLabel || '第 1 天 上午' }}</span>
               <span v-if="currentWorld.weather" class="ws-chat-weather">{{ currentWorld.weather }}</span>
               <span v-if="readingOnly" class="ws-ro-badge" data-role="readonly-badge" title="只读账号：可以观看，不能修改世界">只读访客</span>
@@ -583,7 +583,7 @@
         <div class="ws-field">
           <label class="ws-label">导演模型</label>
           <el-select v-model="worldForm.directorModel" placeholder="留空使用全局默认模型" clearable filterable style="width: 100%">
-            <el-option v-for="m in directorModels" :key="m" :label="m" :value="m" />
+            <ReOption v-for="m in directorModels" :key="m" :label="m" :value="m" />
           </el-select>
           <span class="ws-hint">世界的剧本导演用哪个模型写剧本；留空则沿用默认</span>
         </div>
@@ -591,15 +591,15 @@
           <label class="ws-label">演员</label>
           <el-select v-model="actorRoleList" multiple filterable allow-create default-first-option
             placeholder="选择已有角色，或直接输入新名字；留空由 AI 安排" style="width: 100%">
-            <el-option v-for="n in npcNameOptions" :key="n" :label="n" :value="n" />
+            <ReOption v-for="n in npcNameOptions" :key="n" :label="n" :value="n" />
           </el-select>
           <span class="ws-hint">编剧会优先在这些角色里排戏；留空则由 AI 按世界观安排</span>
         </div>
       </div>
       <template #footer>
-        <el-button @click="randomCreate">随机生成</el-button>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="confirmCreate">创建世界</el-button>
+        <ReButton @click="randomCreate">随机生成</ReButton>
+        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="creating" @click="confirmCreate">创建世界</ReButton>
       </template>
     </ReDialog>
 
@@ -615,13 +615,13 @@
         <div class="ws-field">
           <label class="ws-label">时代背景</label>
           <el-select v-model="worldForm.era" style="width: 100%">
-            <el-option v-for="e in ERA_OPTIONS" :key="e" :label="e" :value="e" />
+            <ReOption v-for="e in ERA_OPTIONS" :key="e" :label="e" :value="e" />
           </el-select>
         </div>
         <div class="ws-field">
           <label class="ws-label">当前天气</label>
           <el-select v-model="worldForm.weather" style="width: 100%">
-            <el-option v-for="w in WEATHER_OPTIONS" :key="w" :label="w" :value="w" />
+            <ReOption v-for="w in WEATHER_OPTIONS" :key="w" :label="w" :value="w" />
           </el-select>
         </div>
         <div class="ws-field">
@@ -642,7 +642,7 @@
           <label class="ws-label">视频模型</label>
           <el-select v-model="mediaForm.videoModel" clearable filterable allow-create
             style="width: 100%" placeholder="留空则由 AI 自动挑一个可用的视频模型">
-            <el-option v-for="m in mediaForm.videoModels" :key="m" :label="m" :value="m" />
+            <ReOption v-for="m in mediaForm.videoModels" :key="m" :label="m" :value="m" />
           </el-select>
           <span class="ws-hint">选哪个模型，决定了是文生视频还是图生视频；未配置时按场景图自动走图生视频。</span>
         </div>
@@ -650,7 +650,7 @@
           <label class="ws-label">生图模型</label>
           <el-select v-model="mediaForm.imageModel" clearable filterable allow-create
             style="width: 100%" placeholder="留空则由 AI 自动挑一个可用的生图模型">
-            <el-option v-for="m in mediaForm.imageModels" :key="m" :label="m" :value="m" />
+            <ReOption v-for="m in mediaForm.imageModels" :key="m" :label="m" :value="m" />
           </el-select>
           <span class="ws-hint">场景图由这个模型画；与导演模型的文本生成分开配置，留空自动挑一个可用的生图模型。</span>
         </div>
@@ -658,7 +658,7 @@
         <div class="ws-field">
           <label class="ws-label">导演模型</label>
           <el-select v-model="worldForm.directorModel" placeholder="留空使用全局默认模型" clearable filterable style="width: 100%">
-            <el-option v-for="m in directorModels" :key="m" :label="m" :value="m" />
+            <ReOption v-for="m in directorModels" :key="m" :label="m" :value="m" />
           </el-select>
           <span class="ws-hint">世界的剧本导演用哪个模型写剧本；留空则沿用默认</span>
         </div>
@@ -666,14 +666,14 @@
           <label class="ws-label">演员</label>
           <el-select v-model="actorRoleList" multiple filterable allow-create default-first-option
             placeholder="选择已有角色，或直接输入新名字；留空由 AI 安排" style="width: 100%">
-            <el-option v-for="n in npcNameOptions" :key="n" :label="n" :value="n" />
+            <ReOption v-for="n in npcNameOptions" :key="n" :label="n" :value="n" />
           </el-select>
           <span class="ws-hint">编剧会优先在这些角色里排戏；留空则由 AI 按世界观安排</span>
         </div>
       </div>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingWorld" @click="confirmEdit">保存</el-button>
+        <ReButton @click="editVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="savingWorld" @click="confirmEdit">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -692,8 +692,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="sceneCreateVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmCreateScene">创建场景</el-button>
+        <ReButton @click="sceneCreateVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmCreateScene">创建场景</ReButton>
       </template>
     </ReDialog>
 
@@ -717,8 +717,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="npcCreateVisible = false">取消</el-button>
-        <el-button type="primary" :loading="npcCreating" @click="confirmCreateNpc">让 AI 造</el-button>
+        <ReButton @click="npcCreateVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="npcCreating" @click="confirmCreateNpc">让 AI 造</ReButton>
       </template>
     </ReDialog>
 
@@ -736,7 +736,7 @@
           <div class="ws-field">
             <label class="ws-label">所在场景</label>
             <el-select v-model="npcEditForm.sceneId" placeholder="未布置" clearable style="width: 100%">
-              <el-option v-for="s in scenes" :key="s.id" :label="s.name" :value="s.id" />
+              <ReOption v-for="s in scenes" :key="s.id" :label="s.name" :value="s.id" />
             </el-select>
           </div>
           <div class="ws-field">
@@ -747,7 +747,7 @@
           <div class="ws-field">
             <label class="ws-label">演员模型</label>
             <el-select v-model="npcEditForm.modelOverride" placeholder="留空沿用世界默认模型" clearable filterable style="width: 100%">
-              <el-option v-for="m in directorModels" :key="m" :label="m" :value="m" />
+              <ReOption v-for="m in directorModels" :key="m" :label="m" :value="m" />
             </el-select>
             <span class="ws-hint">这个角色用什么模型开口；不选则沿用世界当前导演模型</span>
           </div>
@@ -772,8 +772,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="npcEditVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="npcSaving" @click="confirmEditNpc">保存</el-button>
+        <ReButton @click="npcEditVisible = false">关闭</ReButton>
+        <ReButton type="primary" :loading="npcSaving" @click="confirmEditNpc">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -788,7 +788,7 @@
         <div class="ws-field">
           <label class="ws-label">关系标签</label>
           <el-select v-model="relEditForm.relationTag" placeholder="选择或输入" filterable allow-create clearable style="width: 100%">
-            <el-option v-for="tag in REL_TAGS" :key="tag" :label="tag" :value="tag" />
+            <ReOption v-for="tag in REL_TAGS" :key="tag" :label="tag" :value="tag" />
           </el-select>
         </div>
         <div class="ws-field">
@@ -797,8 +797,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="relEditVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmEditRel">保存</el-button>
+        <ReButton @click="relEditVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmEditRel">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -849,11 +849,11 @@
       <div v-else class="ws-script-empty" data-role="script-empty">
         <p>这一幕还没有剧本。</p>
         <p class="sub">让 AI 按当前世界写这一幕，写完会自动进素材与演出。</p>
-        <el-button type="primary" :loading="actProcessing" @click="generateScript">让 AI 写这一幕</el-button>
+        <ReButton type="primary" :loading="actProcessing" @click="generateScript">让 AI 写这一幕</ReButton>
       </div>
 
       <template #footer>
-        <el-button @click="showScript = false">关闭</el-button>
+        <ReButton @click="showScript = false">关闭</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -884,7 +884,9 @@ import type {
   WorldMessage,
   WorldStory,
 } from '@/services/modules/world-sim.api'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption, ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
 const popup = usePopup()

@@ -9,16 +9,16 @@
           <span class="mf-section-ico"><el-icon :size="14"><Info24Regular /></el-icon></span>
           <span class="mf-section-title">{{ t('plugins.mcp.form.sectionBasic') }}</span>
         </div>
-        <el-form-item :label="t('plugins.mcp.form.nameLabel')" required>
+        <ReFormItem :label="t('plugins.mcp.form.nameLabel')" required>
           <el-input v-model="form.name" :placeholder="t('plugins.mcp.form.namePlaceholder')" clearable maxlength="40" />
-        </el-form-item>
-        <el-form-item :label="t('plugins.mcp.form.descLabel')">
+        </ReFormItem>
+        <ReFormItem :label="t('plugins.mcp.form.descLabel')">
           <el-input v-model="form.description" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }"
             :placeholder="t('plugins.mcp.form.descPlaceholder')" />
-        </el-form-item>
-        <el-form-item :label="t('plugins.mcp.form.iconLabel')">
+        </ReFormItem>
+        <ReFormItem :label="t('plugins.mcp.form.iconLabel')">
           <el-input v-model="form.icon" :placeholder="t('plugins.mcp.form.iconPlaceholder')" clearable />
-        </el-form-item>
+        </ReFormItem>
       </section>
 
       <!-- 连接方式 -->
@@ -51,40 +51,40 @@
 
         <!-- HTTP / SSE -->
         <template v-if="form.transportType !== 'stdio'">
-          <el-form-item :label="t('plugins.mcp.urlLabel')" required class="mf-mt">
+          <ReFormItem :label="t('plugins.mcp.urlLabel')" required class="mf-mt">
             <el-input v-model="form.url" placeholder="https://example.com/mcp" clearable>
               <template #prefix><el-icon><Globe24Regular /></el-icon></template>
             </el-input>
-          </el-form-item>
-          <el-form-item :label="t('plugins.mcp.form.headersLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('plugins.mcp.form.headersLabel')">
             <el-input v-model="form.headersText" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"
               :placeholder='headersPlaceholder' class="mf-mono" />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
         <!-- stdio -->
         <template v-else>
-          <el-form-item :label="t('plugins.mcp.form.commandLabel')" required class="mf-mt">
+          <ReFormItem :label="t('plugins.mcp.form.commandLabel')" required class="mf-mt">
             <el-input v-model="form.command" :placeholder="isWindows ? 'npx.cmd' : 'npx'" clearable>
               <template #prefix><el-icon><WindowConsole20Regular /></el-icon></template>
             </el-input>
-          </el-form-item>
-          <el-form-item :label="t('plugins.mcp.form.argsLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('plugins.mcp.form.argsLabel')">
             <el-input v-model="form.argsText" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }"
               :placeholder="argsPlaceholder" class="mf-mono" />
-          </el-form-item>
-          <el-form-item :label="t('plugins.mcp.form.envLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('plugins.mcp.form.envLabel')">
             <el-input v-model="form.envText" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"
               :placeholder='envPlaceholder' class="mf-mono" />
-          </el-form-item>
+          </ReFormItem>
         </template>
       </section>
     </el-form>
 
     <template #footer>
       <div class="mf-footer">
-        <el-button class="mf-btn" @click="emit('update:visible', false)">{{ t('plugins.mcp.cancel') }}</el-button>
-        <el-button class="mf-btn" type="primary" :loading="saving" @click="handleSave">{{ t('plugins.mcp.form.confirm') }}</el-button>
+        <ReButton class="mf-btn" @click="emit('update:visible', false)">{{ t('plugins.mcp.cancel') }}</ReButton>
+        <ReButton class="mf-btn" type="primary" :loading="saving" @click="handleSave">{{ t('plugins.mcp.form.confirm') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -101,6 +101,8 @@ import {
   Globe24Regular, WindowConsole20Regular,
 } from '@vicons/fluent'
 import { Desktop24Regular } from '@vicons/fluent'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   visible: boolean

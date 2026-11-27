@@ -21,6 +21,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import { listHotReload, reloadHotReload, saveHotReload, deleteHotReload } from "../../../../api/systemApi";
 import type { HotReloadConfig } from "../../../../api/types";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 /** 首次加载返回前不展示空态，避免切进页签时闪一下「暂无热更新配置」 */
@@ -276,26 +277,26 @@ defineExpose({ reload: load });
       <el-form label-width="100px" :model="form">
         <!-- 每个控件都补 aria-label：el-form-item 的 label 只是「视觉标签」，
              它不生成 for/id 关联，读屏拿不到控件名。 -->
-        <el-form-item :label="t('policy.hotreload.col.name')" required>
+        <ReFormItem :label="t('policy.hotreload.col.name')" required>
           <ReInput v-model="form.sysSettingName" layout="modern" maxlength="100" :placeholder="t('policy.hotreload.phName')" :aria-label="t('policy.hotreload.col.name')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.hotreload.col.code')" required>
+        </ReFormItem>
+        <ReFormItem :label="t('policy.hotreload.col.code')" required>
           <ReInput v-model="form.sysSettingCode" layout="modern" maxlength="100" placeholder="feature.flag" :aria-label="t('policy.hotreload.col.code')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.hotreload.col.value')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.hotreload.col.value')">
           <ReInput v-model="form.sysSettingValue" layout="modern" type="textarea" :rows="3" :placeholder="t('policy.hotreload.phValue')" :aria-label="t('policy.hotreload.col.value')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.hotreload.formValueType')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.hotreload.formValueType')">
           <el-select v-model="form.sysSettingValueType" style="width: 100%" :aria-label="t('policy.hotreload.formValueType')">
-            <el-option :label="t('policy.hotreload.typeString')" value="string" />
-            <el-option :label="t('policy.hotreload.typeNumber')" value="number" />
-            <el-option :label="t('policy.hotreload.typeBoolean')" value="boolean" />
-            <el-option label="JSON" value="json" />
+            <ReOption :label="t('policy.hotreload.typeString')" value="string" />
+            <ReOption :label="t('policy.hotreload.typeNumber')" value="number" />
+            <ReOption :label="t('policy.hotreload.typeBoolean')" value="boolean" />
+            <ReOption label="JSON" value="json" />
           </el-select>
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="form.sysSettingRemark" layout="modern" type="textarea" :rows="2" maxlength="255" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
   </section>

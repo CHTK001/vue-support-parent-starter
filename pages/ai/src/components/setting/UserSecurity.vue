@@ -34,10 +34,10 @@
     </SettingsCard>
 
     <div class="security-actions">
-      <el-button @click="resetForm">清空</el-button>
-      <el-button type="primary" :loading="changing" @click="handleChangePassword">
+      <ReButton @click="resetForm">清空</ReButton>
+      <ReButton type="primary" :loading="changing" @click="handleChangePassword">
         确认修改
-      </el-button>
+      </ReButton>
     </div>
   </div>
 </template>
@@ -48,6 +48,7 @@ import { usePopup } from '../../composables/usePopup'
 import { apiService } from '../../services/ApiService'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import ReButton from '@repo/ui/re-button'
 
 const { toast } = usePopup()
 

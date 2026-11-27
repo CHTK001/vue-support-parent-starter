@@ -26,7 +26,7 @@
         </div>
       </article>
     </div>
-    <el-empty v-else :image-size="88" description="没有可展示的成语卡片" />
+    <ReEmpty v-else :image-size="88" description="没有可展示的成语卡片" />
 
     <footer class="ilc-foot">
       <button type="button" class="ilc-btn" @click="emit('close')">知道了</button>
@@ -35,6 +35,8 @@
 </template>
 
 <script setup lang="ts">
+
+import ReEmpty from "@repo/ui/re-empty";
 /**
  * IdiomLearnCards —— 成语学习卡片（纯展示）
  *

@@ -8,7 +8,8 @@ import { ref } from "vue";
 import { saveTier, updateTier } from "../api/achievementApi";
 import type { AchievementTier } from "../api/types";
 import ReDialog from "@repo/ui/re-dialog";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   visible: boolean;
@@ -59,44 +60,44 @@ async function handleSubmit() {
     @update:model-value="emit('update:visible', $event)"
   >
     <el-form label-width="100px" :model="form">
-      <el-form-item label="Type" required>
+      <ReFormItem label="Type" required>
         <el-input v-model="form.type" placeholder="e.g. login, sign, message" :disabled="isEdit" class="!rounded-xl" />
-      </el-form-item>
-      <el-form-item label="Level" required>
+      </ReFormItem>
+      <ReFormItem label="Level" required>
         <el-input-number v-model="form.level" :min="1" :max="999" class="!w-full" />
-      </el-form-item>
-      <el-form-item label="Name" required>
+      </ReFormItem>
+      <ReFormItem label="Name" required>
         <el-input v-model="form.name" placeholder="e.g. Bronze Logger" class="!rounded-xl" />
-      </el-form-item>
-      <el-form-item label="Badge">
+      </ReFormItem>
+      <ReFormItem label="Badge">
         <el-input v-model="form.badge" placeholder="Badge icon URL or emoji" class="!rounded-xl" />
-      </el-form-item>
-      <el-form-item label="Description">
+      </ReFormItem>
+      <ReFormItem label="Description">
         <el-input v-model="form.description" type="textarea" :rows="2" placeholder="Tier description" class="!rounded-xl" />
-      </el-form-item>
-      <el-form-item label="Rule">
+      </ReFormItem>
+      <ReFormItem label="Rule">
         <el-input v-model="form.rule" placeholder="e.g. loginCount >= 7" class="!rounded-xl" />
-      </el-form-item>
-      <el-form-item label="Sort">
+      </ReFormItem>
+      <ReFormItem label="Sort">
         <el-input-number v-model="form.sort" :min="0" class="!w-full" />
-      </el-form-item>
-      <el-form-item label="Status">
+      </ReFormItem>
+      <ReFormItem label="Status">
         <ReRadioGroup v-model="form.status">
           <ReRadio :value="1" class="!text-emerald-500">Active</ReRadio>
           <ReRadio :value="0" class="!text-slate-400">Inactive</ReRadio>
         </ReRadioGroup>
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
-      <el-button class="!rounded-xl !border-slate-200 dark:!border-slate-600" @click="emit('update:visible', false)">Cancel</el-button>
-      <el-button
+      <ReButton class="!rounded-xl !border-slate-200 dark:!border-slate-600" @click="emit('update:visible', false)">Cancel</ReButton>
+      <ReButton
         type="primary"
         :loading="saving"
         class="!rounded-xl !bg-gradient-to-r !from-violet-500 !to-indigo-600 !border-0"
         @click="handleSubmit"
       >
         Confirm
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>

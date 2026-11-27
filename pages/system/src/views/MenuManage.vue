@@ -35,6 +35,10 @@ import { listMenuTree, saveMenu, updateMenu, deleteMenu, batchSaveMenuButtons, b
 import type { SysMenu } from "../api/types";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import { ReDescriptions, ReDescriptionsItem, ReRow, ReCol, ReFormItem, ReTreeSelect, ReRadioGroup, ReRadio, ReRadioButton, ReAlert, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 /**
  * 异步加载 ReIcon（与工程其他页面一致）。
@@ -1273,16 +1277,16 @@ onMounted(() => {
             </div>
             <div class="menu-action-group">
               <el-tooltip content="新增" placement="top">
-                <el-button v-admin type="primary" icon="Plus" circle plain @click="handleAdd()" />
+                <ReButton v-admin type="primary" icon="Plus" circle plain @click="handleAdd()" />
               </el-tooltip>
               <el-tooltip content="删除" placement="top">
-                <el-button v-admin type="danger" icon="Delete" circle plain @click="handleDelete()" />
+                <ReButton v-admin type="danger" icon="Delete" circle plain @click="handleDelete()" />
               </el-tooltip>
               <el-tooltip content="刷新" placement="top">
-                <el-button type="info" icon="Refresh" circle plain @click="refresh" />
+                <ReButton type="info" icon="Refresh" circle plain @click="refresh" />
               </el-tooltip>
               <el-tooltip content="刷新菜单缓存" placement="top">
-                <el-button v-admin class="menu-cache-refresh" type="warning" icon="RefreshRight" circle plain :loading="cacheRefreshing" @click="handleRefreshCache" />
+                <ReButton v-admin class="menu-cache-refresh" type="warning" icon="RefreshRight" circle plain :loading="cacheRefreshing" @click="handleRefreshCache" />
               </el-tooltip>
             </div>
           </div>
@@ -1296,9 +1300,9 @@ onMounted(() => {
               <div class="menu-tree-stat"><strong>{{ stats.page }}</strong><span>菜单</span></div>
               <div v-if="keyword.trim()" class="menu-tree-stat"><strong>{{ searchHitCount }}</strong><span>命中</span></div>
             </div>
-            <el-button class="menu-expand-toggle" link type="primary" :icon="expandAll ? Fold : Expand" @click="toggleExpandAll">
+            <ReButton class="menu-expand-toggle" link type="primary" :icon="expandAll ? Fold : Expand" @click="toggleExpandAll">
               {{ expandAll ? '收起全部' : '展开全部' }}
-            </el-button>
+            </ReButton>
           </div>
         </div>
 
@@ -1341,7 +1345,7 @@ onMounted(() => {
                   <span class="menu-tree-node__path">{{ data.path || '未配置路由' }}</span>
                 </div>
                 <div class="menu-tree-node__badges">
-                  <el-tag
+                  <ReTag
                     v-if="data.showType && data.showType !== 'ALWAYS'"
                     class="menu-tree-node__cond"
                     type="info"
@@ -1349,9 +1353,9 @@ onMounted(() => {
                     :title="`动态显示条件：${showTypeOptions.find(o => o.value === data.showType)?.label ?? data.showType}${data.showValue ? '：' + data.showValue : ''}`"
                   >
                     {{ conditionBadgeLabel(data.showType) }}
-                  </el-tag>
+                  </ReTag>
                   <template v-if="data.isTag === 1">
-                    <el-tag
+                    <ReTag
                       v-if="data.tagName"
                       
                       :type="(data.tagType as any) || 'primary'"
@@ -1361,16 +1365,16 @@ onMounted(() => {
                       class="menu-tree-node__menu-badge"
                     >
                       {{ data.tagName }}
-                    </el-tag>
+                    </ReTag>
                     <span
                       v-else
                       class="menu-tree-node__badge-dot"
                       :style="{ background: tagTypeColor[data.tagType ?? 'primary'] ?? tagTypeColor.primary }"
                     />
                   </template>
-                  <el-tag v-if="data.menuType === 3"  type="warning" effect="light">按钮</el-tag>
-                  <el-tag v-else-if="isLink(data)"  type="primary" effect="light">外链</el-tag>
-                  <el-tag v-else-if="isIframe(data)"  type="success" effect="light">iframe</el-tag>
+                  <ReTag v-if="data.menuType === 3"  type="warning" effect="light">按钮</ReTag>
+                  <ReTag v-else-if="isLink(data)"  type="primary" effect="light">外链</ReTag>
+                  <ReTag v-else-if="isIframe(data)"  type="success" effect="light">iframe</ReTag>
                 </div>
               </div>
             </template>
@@ -1493,19 +1497,19 @@ onMounted(() => {
                 <span><em>按钮</em><strong>{{ buttonPerms.length }} 个</strong></span>
               </div>
               <div class="menu-action-group">
-                <el-tooltip content="上移" placement="top"><el-button v-admin type="primary" icon="ArrowUp" circle plain @click="handleMove('up')" /></el-tooltip>
-                <el-tooltip content="下移" placement="top"><el-button v-admin type="primary" icon="ArrowDown" circle plain @click="handleMove('down')" /></el-tooltip>
+                <el-tooltip content="上移" placement="top"><ReButton v-admin type="primary" icon="ArrowUp" circle plain @click="handleMove('up')" /></el-tooltip>
+                <el-tooltip content="下移" placement="top"><ReButton v-admin type="primary" icon="ArrowDown" circle plain @click="handleMove('down')" /></el-tooltip>
                 <el-tooltip content="新增子菜单" placement="top">
-                  <el-button v-admin type="primary" icon="Plus" circle plain @click="handleAdd(current)" />
+                  <ReButton v-admin type="primary" icon="Plus" circle plain @click="handleAdd(current)" />
                 </el-tooltip>
                 <el-tooltip content="编辑" placement="top">
-                  <el-button v-admin type="success" icon="Edit" circle plain @click="handleEdit()" />
+                  <ReButton v-admin type="success" icon="Edit" circle plain @click="handleEdit()" />
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
-                  <el-button v-admin type="danger" icon="Delete" circle plain @click="handleDelete()" />
+                  <ReButton v-admin type="danger" icon="Delete" circle plain @click="handleDelete()" />
                 </el-tooltip>
                 <el-tooltip content="刷新" placement="top">
-                  <el-button type="info" icon="Refresh" circle plain @click="refresh" />
+                  <ReButton type="info" icon="Refresh" circle plain @click="refresh" />
                 </el-tooltip>
               </div>
             </div>
@@ -1513,11 +1517,11 @@ onMounted(() => {
 
           <div v-loading="loading" class="menu-detail-body">
             <!-- 未选中时占位 -->
-            <el-empty v-if="!current" description="请选择菜单查看配置" :image-size="120" />
+            <ReEmpty v-if="!current" description="请选择菜单查看配置" :image-size="120" />
             <template v-else>
               <!-- 描述列表 -->
-              <el-descriptions class="menu-descriptions" :column="2" border>
-                <el-descriptions-item v-for="item in detailItems" :key="item.label" :label="item.label">
+              <ReDescriptions class="menu-descriptions" :column="2" border>
+                <ReDescriptionsItem v-for="item in detailItems" :key="item.label" :label="item.label">
                   <template v-if="item.label === '菜单徽标' && current?.isTag === 1">
                     <span v-if="current.tagName" class="menu-badge-preview" :style="{ background: tagTypeColor[current.tagType ?? 'danger'] ?? tagTypeColor.danger }">
                       {{ current.tagName }}
@@ -1535,8 +1539,8 @@ onMounted(() => {
                       ><CopyDocument /></el-icon>
                     </span>
                   </template>
-                </el-descriptions-item>
-              </el-descriptions>
+                </ReDescriptionsItem>
+              </ReDescriptions>
             </template>
           </div>
         </div>
@@ -1556,18 +1560,18 @@ onMounted(() => {
               </div>
             </div>
             <div class="menu-action-group menu-button-toolbar">
-              <el-tag  effect="plain">{{ buttonPerms.length }} 项</el-tag>
+              <ReTag  effect="plain">{{ buttonPerms.length }} 项</ReTag>
               <el-tooltip content="新增按钮" placement="top">
-                <el-button v-admin type="primary" icon="Plus" circle plain :disabled="!isMenuTypeNode" @click="handleAddButton" />
+                <ReButton v-admin type="primary" icon="Plus" circle plain :disabled="!isMenuTypeNode" @click="handleAddButton" />
               </el-tooltip>
               <el-tooltip content="批量新增" placement="top">
-                <el-button v-admin type="primary" icon="Files" circle plain :disabled="!isMenuTypeNode" @click="handleOpenBatchAdd" />
+                <ReButton v-admin type="primary" icon="Files" circle plain :disabled="!isMenuTypeNode" @click="handleOpenBatchAdd" />
               </el-tooltip>
               <el-tooltip :content="selectedButtons.length ? `批量删除(${selectedButtons.length})` : '批量删除'" placement="top">
-                <el-button v-admin type="danger" icon="Delete" circle plain :disabled="!selectedButtons.length" @click="handleBatchDeleteButtons" />
+                <ReButton v-admin type="danger" icon="Delete" circle plain :disabled="!selectedButtons.length" @click="handleBatchDeleteButtons" />
               </el-tooltip>
               <el-tooltip content="刷新" placement="top">
-                <el-button type="info" icon="Refresh" circle plain :disabled="!isMenuTypeNode" @click="refresh" />
+                <ReButton type="info" icon="Refresh" circle plain :disabled="!isMenuTypeNode" @click="refresh" />
               </el-tooltip>
             </div>
           </div>
@@ -1635,15 +1639,15 @@ onMounted(() => {
                 </div>
               </template>
               <template #col-auth="{ row }">
-                <el-tag effect="plain" type="info">{{ row.auth }}</el-tag>
+                <ReTag effect="plain" type="info">{{ row.auth }}</ReTag>
               </template>
               <template #col-action="{ row }">
                 <div class="menu-table-actions">
                   <el-tooltip content="编辑" placement="top">
-                    <el-button v-admin type="primary" icon="Edit" circle plain @click="handleEditButton(row)" />
+                    <ReButton v-admin type="primary" icon="Edit" circle plain @click="handleEditButton(row)" />
                   </el-tooltip>
                   <el-tooltip content="删除" placement="top">
-                    <el-button v-admin type="danger" icon="Delete" circle plain @click="handleDelete(row)" />
+                    <ReButton v-admin type="danger" icon="Delete" circle plain @click="handleDelete(row)" />
                   </el-tooltip>
                 </div>
               </template>
@@ -1677,10 +1681,10 @@ onMounted(() => {
           <!-- 基础信息 -->
           <section class="menu-form-section">
             <div class="menu-form-section__title">基础信息</div>
-            <el-row :gutter="16">
-              <el-col :sm="24" :xs="24">
-                <el-form-item label="菜单上级" prop="parentId" required>
-                  <el-tree-select
+            <ReRow :gutter="16">
+              <ReCol :sm="24" :xs="24">
+                <ReFormItem label="菜单上级" prop="parentId" required>
+                  <ReTreeSelect
                     v-model="form.parentId"
                     :data="list"
                     :props="{ value: 'menuId', label: 'menuName', children: 'children' }"
@@ -1690,91 +1694,91 @@ onMounted(() => {
                     placeholder="请选择菜单上级"
                     class="w-full"
                   />
-                </el-form-item>
-              </el-col>
-              <el-col :sm="24" :xs="24">
-                <el-form-item label="菜单类型" prop="menuType" required>
-                  <el-radio-group v-model="form.menuType" class="menu-type-group">
-                    <el-radio v-for="o in typeOptions" :key="o.value" :value="o.value" border>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="24" :xs="24">
+                <ReFormItem label="菜单类型" prop="menuType" required>
+                  <ReRadioGroup v-model="form.menuType" class="menu-type-group" layout="el">
+                    <ReRadio v-for="o in typeOptions" :key="o.value" :value="o.value" border>
                       {{ o.label }}
-                    </el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="showIconField" :sm="12" :xs="24">
-                <el-form-item label="菜单图标" prop="icon" required>
+                    </ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="showIconField" :sm="12" :xs="24">
+                <ReFormItem label="菜单图标" prop="icon" required>
                   <ReIconSelect v-model="form.icon" width="100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :sm="showIconField ? 12 : 16" :xs="24">
-                <el-form-item label="菜单名称" prop="menuName" required>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="showIconField ? 12 : 16" :xs="24">
+                <ReFormItem label="菜单名称" prop="menuName" required>
                   <el-input v-model="form.menuName" placeholder="请输入菜单名称" maxlength="128" show-word-limit clearable />
-                </el-form-item>
-              </el-col>
-              <el-col :sm="8" :xs="24">
-                <el-form-item label="显示排序" prop="sort" required>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="8" :xs="24">
+                <ReFormItem label="显示排序" prop="sort" required>
                   <el-input-number v-model="form.sort" class="w-full" :min="1" clearable />
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </ReFormItem>
+              </ReCol>
+            </ReRow>
           </section>
 
           <!-- 路由配置 -->
           <section class="menu-form-section">
             <div class="menu-form-section__title">路由配置</div>
-            <el-row :gutter="16">
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="路由名称" prop="name" required>
+            <ReRow :gutter="16">
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="路由名称" prop="name" required>
                   <div class="menu-form-help-field">
                     <el-tooltip content="路由名称必须全局唯一，对应 Vue Router 的 name 及页面缓存[例如：userPage]" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
                     <el-input v-model="form.name" placeholder="例如: userPage[唯一]" maxlength="32" show-word-limit clearable />
                   </div>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="路由Path" prop="path" required>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="路由Path" prop="path" required>
                   <div class="menu-form-help-field">
                     <el-tooltip content="菜单 path 必须以斜杠开头" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
                     <el-input v-model="form.path" placeholder="例如：/system/user[唯一]" maxlength="32" show-word-limit clearable />
                   </div>
-                </el-form-item>
-              </el-col>
+                </ReFormItem>
+              </ReCol>
               <!-- 承载方式（仅菜单类型） -->
-              <el-col v-if="form.menuType === 2" :span="24">
-                <el-form-item label="承载方式">
-                  <el-radio-group v-model="form.linkMode">
-                    <el-radio-button value="component">普通页面</el-radio-button>
-                    <el-radio-button value="iframe">iframe 内嵌</el-radio-button>
-                    <el-radio-button value="link">外链跳转</el-radio-button>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="showComponentField" :sm="12" :xs="24">
-                <el-form-item label="页面路径" prop="component" required>
+              <ReCol v-if="form.menuType === 2" :span="24">
+                <ReFormItem label="承载方式">
+                  <ReRadioGroup v-model="form.linkMode" layout="el">
+                    <ReRadioButton value="component">普通页面</ReRadioButton>
+                    <ReRadioButton value="iframe">iframe 内嵌</ReRadioButton>
+                    <ReRadioButton value="link">外链跳转</ReRadioButton>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="showComponentField" :sm="12" :xs="24">
+                <ReFormItem label="页面路径" prop="component" required>
                   <div class="menu-form-help-field">
                     <el-tooltip content="对应 views 目录下的页面文件路径，无需斜杠开头[例如：system/user/index]" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
                     <el-input v-model="form.component" placeholder="system/user/index" maxlength="64" show-word-limit clearable />
                   </div>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="showComponentField" :sm="12" :xs="24">
-                <el-form-item label="选中路由" prop="activeMenu">
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="showComponentField" :sm="12" :xs="24">
+                <ReFormItem label="选中路由" prop="activeMenu">
                   <div class="menu-form-help-field">
                     <el-tooltip content="隐藏页或详情页访问时，指定侧栏高亮的路由" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
                     <el-input v-model="form.activeMenu" placeholder="留空则高亮当前路由" clearable />
                   </div>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="showLinkField" :span="24">
-                <el-form-item :label="isIframeLinkMode ? 'iframe 地址' : '外链地址'" prop="linkUrl" required>
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="showLinkField" :span="24">
+                <ReFormItem :label="isIframeLinkMode ? 'iframe 地址' : '外链地址'" prop="linkUrl" required>
                   <div class="menu-form-help-field">
                     <el-tooltip
                       :content="isIframeLinkMode
@@ -1794,60 +1798,60 @@ onMounted(() => {
                       clearable
                     />
                   </div>
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </ReFormItem>
+              </ReCol>
+            </ReRow>
           </section>
 
           <!-- 权限与状态 -->
           <section class="menu-form-section">
             <div class="menu-form-section__title">权限与状态</div>
-            <el-row :gutter="16">
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="权限字符" prop="auth" :required="form.menuType === 3">
+            <ReRow :gutter="16">
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="权限字符" prop="auth" :required="form.menuType === 3">
                   <el-input v-model="form.auth" placeholder="如 system:user:add，留空自动生成" maxlength="128" show-word-limit clearable />
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="是否显示" prop="isVisible">
-                  <el-radio-group v-model="form.isVisible">
-                    <el-radio :value="1">显示</el-radio>
-                    <el-radio :value="0">隐藏</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="菜单位置" prop="position">
-                  <el-radio-group v-model="form.position">
-                    <el-radio value="standard">标准</el-radio>
-                    <el-radio value="top">顶部</el-radio>
-                    <el-radio value="footer">侧边栏底部</el-radio>
-                  </el-radio-group>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="是否显示" prop="isVisible">
+                  <ReRadioGroup v-model="form.isVisible" layout="el">
+                    <ReRadio :value="1">显示</ReRadio>
+                    <ReRadio :value="0">隐藏</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="菜单位置" prop="position">
+                  <ReRadioGroup v-model="form.position" layout="el">
+                    <ReRadio value="standard">标准</ReRadio>
+                    <ReRadio value="top">顶部</ReRadio>
+                    <ReRadio value="footer">侧边栏底部</ReRadio>
+                  </ReRadioGroup>
                   <span v-if="form.position === 'footer'" class="menu-position-tip">
                     底部入口：有子菜单则点击弹出弹框，无子菜单则直接跳转
                   </span>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="菜单控制" prop="isRemind">
-                  <el-radio-group v-model="form.isRemind" :disabled="form.position === 'top' || form.position === 'footer'">
-                    <el-radio :value="0">作为菜单</el-radio>
-                    <el-radio :value="1">脱离菜单</el-radio>
-                  </el-radio-group>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="菜单控制" prop="isRemind">
+                  <ReRadioGroup v-model="form.isRemind" :disabled="form.position === 'top' || form.position === 'footer'" layout="el">
+                    <ReRadio :value="0">作为菜单</ReRadio>
+                    <ReRadio :value="1">脱离菜单</ReRadio>
+                  </ReRadioGroup>
                   <span v-if="form.position === 'top'" class="menu-position-tip">顶部菜单默认脱离(remind=true)，不可修改</span>
                   <span v-else-if="form.position === 'footer'" class="menu-position-tip">底部入口默认脱离(remind=true)，不可修改</span>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="是否缓存" prop="isKeepAlive">
-                  <el-radio-group v-model="form.isKeepAlive">
-                    <el-radio :value="1">缓存</el-radio>
-                    <el-radio :value="0">不缓存</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="form.menuType !== 3" :sm="12" :xs="24">
-                <el-form-item label="是否首页" prop="home">
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="是否缓存" prop="isKeepAlive">
+                  <ReRadioGroup v-model="form.isKeepAlive" layout="el">
+                    <ReRadio :value="1">缓存</ReRadio>
+                    <ReRadio :value="0">不缓存</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="form.menuType !== 3" :sm="12" :xs="24">
+                <ReFormItem label="是否首页" prop="home">
                   <ReSwitch
                     layout="square"
                     v-model="form.home"
@@ -1858,75 +1862,75 @@ onMounted(() => {
                     inline-prompt
                   />
                   <span class="menu-position-tip">设为首页后登录默认落在此菜单；整站只保留一个首页</span>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="form.menuType !== 3" :sm="12" :xs="24">
-                <el-form-item label="路由重定向" prop="redirect">
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="form.menuType !== 3" :sm="12" :xs="24">
+                <ReFormItem label="路由重定向" prop="redirect">
                   <el-input v-model="form.redirect" placeholder="如 /system/user，留空不重定向" maxlength="128" clearable />
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="标签隐藏" prop="isHideTab">
-                  <el-radio-group v-model="form.isHideTab">
-                    <el-radio :value="1">隐藏</el-radio>
-                    <el-radio :value="0">显示</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="单子菜单时父级" prop="isExpanded">
-                  <el-radio-group v-model="form.isExpanded">
-                    <el-radio :value="0">显示父级</el-radio>
-                    <el-radio :value="1">隐藏父级(子菜单直接显示)</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="是否固钉" prop="isFixed">
-                  <el-radio-group v-model="form.isFixed">
-                    <el-radio :value="1">是</el-radio>
-                    <el-radio :value="0">否</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="标签隐藏" prop="isHideTab">
+                  <ReRadioGroup v-model="form.isHideTab" layout="el">
+                    <ReRadio :value="1">隐藏</ReRadio>
+                    <ReRadio :value="0">显示</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="单子菜单时父级" prop="isExpanded">
+                  <ReRadioGroup v-model="form.isExpanded" layout="el">
+                    <ReRadio :value="0">显示父级</ReRadio>
+                    <ReRadio :value="1">隐藏父级(子菜单直接显示)</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="是否固钉" prop="isFixed">
+                  <ReRadioGroup v-model="form.isFixed" layout="el">
+                    <ReRadio :value="1">是</ReRadio>
+                    <ReRadio :value="0">否</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+              </ReCol>
+            </ReRow>
           </section>
 
           <!-- 动态显示条件：决定这条菜单在什么情况下才出现在用户菜单树里 -->
           <section class="menu-form-section">
             <div class="menu-form-section__title">动态显示条件</div>
-            <el-alert
+            <ReAlert
               type="info"
               :closable="false"
               show-icon
               class="menu-form-hint"
               title="条件只在该菜单未配置时生效；条件求值出错时按放行处理，不会让菜单整片消失。"
             />
-            <el-row :gutter="16">
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="条件类型" prop="showType">
+            <ReRow :gutter="16">
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="条件类型" prop="showType">
                   <el-select v-model="form.showType" class="w-full" placeholder="请选择条件类型">
-                    <el-option
+                    <ReOption
                       v-for="o in showTypeOptions"
                       :key="o.value"
                       :label="o.label"
                       :value="o.value"
                     />
                   </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :sm="12" :xs="24">
-                <el-form-item
+                </ReFormItem>
+              </ReCol>
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem
                   v-if="form.showType === 'SWITCH'"
                   label="放行开关"
                   prop="showSwitch"
                 >
-                  <el-radio-group v-model="form.showSwitch">
-                    <el-radio :value="1">放行</el-radio>
-                    <el-radio :value="0">隐藏</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-                <el-form-item
+                  <ReRadioGroup v-model="form.showSwitch" layout="el">
+                    <ReRadio :value="1">放行</ReRadio>
+                    <ReRadio :value="0">隐藏</ReRadio>
+                  </ReRadioGroup>
+                </ReFormItem>
+                <ReFormItem
                   v-else-if="showValuePlaceholder"
                   label="条件值"
                   prop="showValue"
@@ -1936,25 +1940,25 @@ onMounted(() => {
                     :placeholder="showValuePlaceholder"
                     clearable
                   />
-                </el-form-item>
-                <el-form-item v-else label="条件值" prop="showValue">
+                </ReFormItem>
+                <ReFormItem v-else label="条件值" prop="showValue">
                   <span class="menu-form-tip">当前类型无需条件值</span>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="form.showType === 'SWITCH'" :sm="12" :xs="24">
-                <el-form-item label="联动功能键" prop="showKey">
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="form.showType === 'SWITCH'" :sm="12" :xs="24">
+                <ReFormItem label="联动功能键" prop="showKey">
                   <ReInput
                     v-model="form.showKey"
                     placeholder="统一策略配置中 type=FEATURE 的业务键，留空则用上方放行开关"
                     clearable
                   />
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </ReFormItem>
+              </ReCol>
+            </ReRow>
             <div v-if="form.showType && form.showType !== 'ALWAYS'" class="menu-evaluate">
-              <el-button size="small" type="primary" plain :loading="evaluating" @click="handleEvaluateCondition">
+              <ReButton size="small" type="primary" plain :loading="evaluating" @click="handleEvaluateCondition">
                 测试条件
-              </el-button>
+              </ReButton>
               <span v-if="evaluateResult" class="menu-evaluate__result" :class="evaluateResult.visible ? 'is-visible' : 'is-hidden'">
                 {{ evaluateResult.visible ? '当前环境下该菜单可见' : '当前环境下该菜单隐藏' }}
               </span>
@@ -1965,9 +1969,9 @@ onMounted(() => {
           <!-- 菜单徽标（独立区块，不与「权限与状态」混放） -->
           <section class="menu-form-section">
             <div class="menu-form-section__title">菜单徽标</div>
-            <el-row :gutter="16">
-              <el-col :sm="12" :xs="24">
-                <el-form-item label="开启徽标" prop="isTag">
+            <ReRow :gutter="16">
+              <ReCol :sm="12" :xs="24">
+                <ReFormItem label="开启徽标" prop="isTag">
                   <ReSwitch
                     layout="square"
                     v-model="form.isTag"
@@ -1977,17 +1981,17 @@ onMounted(() => {
                     inactive-text="关闭"
                     inline-prompt
                   />
-                </el-form-item>
-              </el-col>
-              <el-col v-if="form.isTag === 1" :sm="12" :xs="24">
-                <el-form-item label="徽标类型" prop="tagType">
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="form.isTag === 1" :sm="12" :xs="24">
+                <ReFormItem label="徽标类型" prop="tagType">
                   <el-select v-model="form.tagType" placeholder="请选择徽标类型" class="w-full">
-                    <el-option v-for="o in tagTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
+                    <ReOption v-for="o in tagTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
                   </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="form.isTag === 1" :sm="24" :xs="24">
-                <el-form-item label="徽标名称">
+                </ReFormItem>
+              </ReCol>
+              <ReCol v-if="form.isTag === 1" :sm="24" :xs="24">
+                <ReFormItem label="徽标名称">
                   <el-input
                     v-model="form.tagName"
                     placeholder="留空则显示圆点徽标；填写后显示文字徽标，如 New"
@@ -1995,9 +1999,9 @@ onMounted(() => {
                     show-word-limit
                     clearable
                   />
-                </el-form-item>
-              </el-col>
-            </el-row>
+                </ReFormItem>
+              </ReCol>
+            </ReRow>
           </section>
         </el-form>
       </div>
@@ -2015,9 +2019,9 @@ onMounted(() => {
       :footer-hidden="false" @confirm="handleBatchSubmit"
       @cancel="batchDialogVisible = false"
     >
-      <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px">
+      <ReAlert type="info" :closable="false" show-icon style="margin-bottom: 12px">
         将为当前选中菜单批量创建按钮权限（菜单类型为按钮），权限标识建议填写如 system:user:add。
-      </el-alert>
+      </ReAlert>
       <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
            边框样式；pagination=false / toolbar=false —— 无分页、不新增工具栏按钮；
            原 el-table 的 border 走 ReTable 默认（border: true）；
@@ -2031,7 +2035,7 @@ onMounted(() => {
         :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
       >
         <template #col-remove="{ row }">
-          <el-button type="danger" link :icon="Delete" @click="removeBatchRowByRef(row)" />
+          <ReButton type="danger" link :icon="Delete" @click="removeBatchRowByRef(row)" />
         </template>
         <template #col-menuName="{ row }">
           <el-input v-model="row.menuName" placeholder="如：新增" />
@@ -2043,7 +2047,7 @@ onMounted(() => {
           <el-input-number v-model="row.sort" :min="0" controls-position="right" style="width: 100%" />
         </template>
       </ReTable>
-      <el-button type="primary" plain icon="Plus" style="margin-top: 10px" @click="addBatchRow">添加一行</el-button>
+      <ReButton type="primary" plain icon="Plus" style="margin-top: 10px" @click="addBatchRow">添加一行</ReButton>
     </ReDialog>
   </div>
 </template>

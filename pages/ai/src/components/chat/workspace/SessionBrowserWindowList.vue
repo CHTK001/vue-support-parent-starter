@@ -5,11 +5,11 @@
       <h3 class="text-sm font-normal text-gray-500 dark:text-gray-400 whitespace-nowrap mx-2">
         {{ t('chat.workspace.browserWindow') }}
       </h3>
-      <el-button text class="window-add-btn" @click.stop="emit('create')" :disabled="!sessionId">
+      <ReButton text class="window-add-btn" @click.stop="emit('create')" :disabled="!sessionId">
         <el-icon size="16">
           <Plus />
         </el-icon>
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 窗口列表 -->
@@ -54,6 +54,7 @@ import { Close, Plus } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import { useBrowserWebviewStore } from '@/stores/browserWebview'
 import { useTabStore } from '@/stores/tab'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

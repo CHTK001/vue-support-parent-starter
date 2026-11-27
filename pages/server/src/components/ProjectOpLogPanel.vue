@@ -12,12 +12,12 @@
         @clear="reload"
       />
       <el-select v-model="operation" placeholder="全部操作" clearable class="oplog-sel" @change="reload">
-        <el-option v-for="o in OPERATIONS" :key="o.value" :label="o.label" :value="o.value" />
+        <ReOption v-for="o in OPERATIONS" :key="o.value" :label="o.label" :value="o.value" />
       </el-select>
       <el-select v-model="status" placeholder="全部状态" clearable class="oplog-sel" @change="reload">
-        <el-option label="进行中" value="RUNNING" />
-        <el-option label="成功" value="SUCCESS" />
-        <el-option label="失败" value="FAILED" />
+        <ReOption label="进行中" value="RUNNING" />
+        <ReOption label="成功" value="SUCCESS" />
+        <ReOption label="失败" value="FAILED" />
       </el-select>
       <ReButton icon="Refresh" :show-text="true" :loading="loading" @click="reload">刷新</ReButton>
       <span class="oplog-live" :class="{ 'is-on': online }">
@@ -62,7 +62,7 @@
 
     <!-- 分页 -->
     <div v-if="total > pageSize" class="oplog-page">
-      <el-pagination
+      <RePagination
         :current-page="page"
         :page-size="pageSize"
         :total="total"
@@ -89,6 +89,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { http, unwrapResult } from '@repo/utils';
 import { errorText, toastError } from '../utils/errors';
 import { releaseSse } from '../services/releaseRealtime';
+import { ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import RePagination from '@repo/ui/re-pagination';
 
 const props = defineProps<{
   /** 只看某个发布（可空：全部发布） */

@@ -14,8 +14,8 @@
           {{ t('chat.panel.backendBusy') }}
           <span class="backend-banner__desc">{{ t('chat.panel.backendBusyDesc') }}</span>
         </span>
-        <el-button size="small" text :loading="backendRetrying" @click="retryBackendBanner">{{ t('chat.panel.backendBusyRetry') }}</el-button>
-        <el-button size="small" text @click="dismissBackendBanner">{{ t('chat.panel.backendBusyDismiss') }}</el-button>
+        <ReButton size="small" text :loading="backendRetrying" @click="retryBackendBanner">{{ t('chat.panel.backendBusyRetry') }}</ReButton>
+        <ReButton size="small" text @click="dismissBackendBanner">{{ t('chat.panel.backendBusyDismiss') }}</ReButton>
       </div>
     </Transition>
     <template v-if="sessionStore.activeSessionId !== 'new-session'">
@@ -228,6 +228,7 @@ import { sessionHash, isSessionHash } from "@/utils/sessionHash";
 import WorkspaceHoverCard from "./workspace/WorkspaceHoverCard.vue";
 // 后端繁忙窗口降级状态（全局响应式单例）：模型目录等读接口超时/失败时置位
 import { backendDegraded, backendRetrying, retryBackendRequest, markBackendHealthy } from '@/services/backendStatus';
+import ReButton from "@repo/ui/re-button";
 
 /** 提示条「重试」：重新拉取触发降级的数据（当前为模型目录） */
 async function retryBackendBanner() {

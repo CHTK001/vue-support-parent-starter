@@ -51,10 +51,10 @@
         <div class="bi-form-item">
           <label>定界符</label>
           <el-select v-model="form.delimiter" class="st-full">
-            <el-option label="逗号 ," value="," />
-            <el-option label="分号 ;" value=";" />
-            <el-option label="Tab" value="\t" />
-            <el-option label="竖线 |" value="|" />
+            <ReOption label="逗号 ," value="," />
+            <ReOption label="分号 ;" value=";" />
+            <ReOption label="Tab" value="\t" />
+            <ReOption label="竖线 |" value="|" />
           </el-select>
         </div>
         <div class="bi-form-item">
@@ -64,10 +64,10 @@
         <div class="bi-form-item">
           <label>编码</label>
           <el-select v-model="form.encoding" class="st-full" filterable allow-create default-first-option>
-            <el-option label="UTF-8" value="UTF-8" />
-            <el-option label="GBK" value="GBK" />
-            <el-option label="GB2312" value="GB2312" />
-            <el-option label="ISO-8859-1" value="ISO-8859-1" />
+            <ReOption label="UTF-8" value="UTF-8" />
+            <ReOption label="GBK" value="GBK" />
+            <ReOption label="GB2312" value="GB2312" />
+            <ReOption label="ISO-8859-1" value="ISO-8859-1" />
           </el-select>
         </div>
       </div>
@@ -100,7 +100,7 @@
               class="st-full"
               @change="onOutputTargetChange(out)"
             >
-              <el-option v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" :disabled="!ds.fastLoadEnabled" />
+              <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" :disabled="!ds.fastLoadEnabled" />
             </el-select>
           </div>
           <div
@@ -121,7 +121,7 @@
               class="st-full"
               @change="onOutputTargetTableChange(out)"
             >
-              <el-option v-for="t in out.tables" :key="t" :label="t" :value="t" />
+              <ReOption v-for="t in out.tables" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
 
@@ -140,7 +140,7 @@
                 <span class="bi-map-source">{{ row.source }}</span>
                 <ReIcon name="Right" :size="12" class="bi-map-arrow" />
                 <el-select v-model="row.target" placeholder="目标列" filterable allow-create default-first-option class="bi-map-target">
-                  <el-option v-for="c in out.columns" :key="c.name" :label="c.name + ' (' + c.type + ')'" :value="c.name" />
+                  <ReOption v-for="c in out.columns" :key="c.name" :label="c.name + ' (' + c.type + ')'" :value="c.name" />
                 </el-select>
                 <ReButton type="danger" circle size="small" title="删除" @click="removeMapRow(out, i)">
                   <template #icon><ReIcon name="Delete" /></template>
@@ -155,11 +155,11 @@
     <!-- 第二步：预览 CSV 内容（前端解析前几行展示结构） -->
     <div v-if="step === 1" class="bi-form">
       <div class="bi-preview-info">
-        <el-tag type="info">文件：{{ form.filePath }}</el-tag>
-        <el-tag v-for="(o, oi) in form.outputs" :key="o.key" type="info" class="bi-preview-target">
+        <ReTag type="info">文件：{{ form.filePath }}</ReTag>
+        <ReTag v-for="(o, oi) in form.outputs" :key="o.key" type="info" class="bi-preview-target">
           输出 {{ oi + 1 }}：{{ dsLabel(o.targetDatasourceId) }}.{{ o.targetTable }} · 配对 {{ outputMappedCount(o) }}/{{ o.mapping.length }}
-        </el-tag>
-        <el-tag type="info">已配对 {{ mappedCount }} 列</el-tag>
+        </ReTag>
+        <ReTag type="info">已配对 {{ mappedCount }} 列</ReTag>
       </div>
       <div class="bi-form-hint">
         以下为 CSV 前 5 行预览（仅供参考，以文件实际内容为准）。确认无误后点击「开始导入」。
@@ -222,9 +222,9 @@
             :class="r.status === 'SUCCESS' ? 'is-ok' : 'is-bad'"
           >
             <span class="bi-result-output-name">{{ dsLabel(r.targetDatasourceId) }}.{{ r.targetTable }}</span>
-            <el-tag :type="r.status === 'SUCCESS' ? 'success' : 'danger'" size="small" effect="dark" round>
+            <ReTag :type="r.status === 'SUCCESS' ? 'success' : 'danger'" size="small" effect="dark" round>
               {{ r.status === 'SUCCESS' ? '成功' : '失败' }}
-            </el-tag>
+            </ReTag>
             <span class="bi-result-output-meta">
               读 {{ r.readCount }} / 写 {{ r.writeCount }} 行 · {{ formatCost(r.costMs) }}
             </span>
@@ -294,6 +294,9 @@ import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/components/ReFilePicker/types";
 import ReDialog from "@repo/ui/re-dialog";
 import { fetchLocalFiles, bulkImportCsv, bulkPreviewCsv, type BulkImportPayload, type BulkImportResult } from "../../api/syncTaskApi";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 defineOptions({ name: "BulkImportDialog" });
 

@@ -61,7 +61,7 @@
         :drag-hint="uploadHint"
       />
       <div v-if="uploadFiles.length" class="ci-pick-actions">
-        <el-button type="primary" round :loading="reading" @click="parsePicked">解析配置</el-button>
+        <ReButton type="primary" round :loading="reading" @click="parsePicked">解析配置</ReButton>
       </div>
       <p v-if="needMoreFiles" class="ci-pick-hint warn">{{ needMoreFiles }}</p>
       <p class="ci-pick-hint">文件上传到后端解析，确认预览后才会创建供应商。</p>
@@ -79,9 +79,9 @@
         <span v-if="skippedCount">跳过 <b>{{ skippedCount }}</b> 项</span>
         <span v-if="dupCount" class="ci-sep">·</span>
         <span v-if="dupCount"><b>{{ dupCount }}</b> 项与现有供应商同地址</span>
-        <el-button size="small" text round class="ci-repick" :disabled="importing" @click="resetFile">
+        <ReButton size="small" text round class="ci-repick" :disabled="importing" @click="resetFile">
           重新选择
-        </el-button>
+        </ReButton>
       </div>
 
       <div class="ci-toolbar">
@@ -95,11 +95,11 @@
         </el-checkbox>
         <template v-if="dupCount > 0">
           <span class="ci-toolbar-label">同地址处理：</span>
-          <el-radio-group v-model="dupStrategy" size="small" :disabled="importing">
-            <el-radio-button value="skip">跳过</el-radio-button>
-            <el-radio-button value="overwrite">覆盖更新</el-radio-button>
-            <el-radio-button value="create">仍新建</el-radio-button>
-          </el-radio-group>
+          <ReRadioGroup v-model="dupStrategy" size="small" :disabled="importing" layout="el">
+            <ReRadioButton value="skip">跳过</ReRadioButton>
+            <ReRadioButton value="overwrite">覆盖更新</ReRadioButton>
+            <ReRadioButton value="create">仍新建</ReRadioButton>
+          </ReRadioGroup>
         </template>
       </div>
 
@@ -128,14 +128,14 @@
                 :disabled="importing || !!e.skip"
                 title="平台 / 协议（可修改）"
               >
-                <el-option label="custom · OpenAI 兼容" value="custom" />
-                <el-option label="anthropic · Claude" value="anthropic" />
+                <ReOption label="custom · OpenAI 兼容" value="custom" />
+                <ReOption label="anthropic · Claude" value="anthropic" />
               </el-select>
               <span class="ci-row-tag" :class="e.hasKey ? 'key-ok' : 'key-none'">
                 {{ e.hasKey ? `密钥 ${maskSecret(e.apiKey)}` : '无密钥' }}
               </span>
               <span v-if="isDup(e)" class="ci-row-tag dup">已存在同地址</span>
-              <el-button
+              <ReButton
                 v-if="e.models.length"
                 text
                 size="small"
@@ -145,7 +145,7 @@
               >
                 {{ expanded[e.key] ? '收起模型' : `${e.models.length} 个模型` }}
                 <span class="ci-expand-icon" :class="{ open: !!expanded[e.key] }">▾</span>
-              </el-button>
+              </ReButton>
             </div>
             <div class="ci-row-line2">
               <span class="ci-row-url" :title="e.baseUrl">{{ e.baseUrl || '（无地址）' }}</span>
@@ -213,16 +213,16 @@
         </span>
         <span v-else class="ci-footer-tip"></span>
         <span class="ci-footer-btns">
-          <el-button v-if="importing" round type="warning" plain @click="cancelRequested = true">
+          <ReButton v-if="importing" round type="warning" plain @click="cancelRequested = true">
             停止导入
-          </el-button>
-          <el-button v-if="canRetry" round type="warning" @click="retryFailed">
+          </ReButton>
+          <ReButton v-if="canRetry" round type="warning" @click="retryFailed">
             重试失败项（{{ retryEntries.length }}）
-          </el-button>
-          <el-button v-if="entries.length && !importing" round @click="visible = false">
+          </ReButton>
+          <ReButton v-if="entries.length && !importing" round @click="visible = false">
             取消
-          </el-button>
-          <el-button
+          </ReButton>
+          <ReButton
             v-if="entries.length && !importing"
             type="primary"
             round
@@ -230,10 +230,10 @@
             @click="startImport"
           >
             开始导入
-          </el-button>
-          <el-button v-if="!entries.length" round :loading="reading" @click="visible = false">
+          </ReButton>
+          <ReButton v-if="!entries.length" round :loading="reading" @click="visible = false">
             关闭
-          </el-button>
+          </ReButton>
         </span>
       </div>
     </template>
@@ -274,6 +274,8 @@ import { adminApi } from '@/framework/context'
 import { apiService } from '../../services/ApiService'
 import ProviderLogo from './ProviderLogo.vue'
 import { resolveProviderBrand } from './providerIcons'
+import { ReRadioGroup, ReRadioButton, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 import {
   IMPORT_SOURCES,
   maskSecret,

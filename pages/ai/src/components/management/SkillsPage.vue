@@ -1,24 +1,24 @@
 <template>
   <RePage data-page="skills" fill>
     <template #title>
-      <el-button link @click="goBack" class="skills-back">
+      <ReButton link @click="goBack" class="skills-back">
         <el-icon :size="16"><ArrowBackIosFilled /></el-icon>
         <span>返回</span>
-      </el-button>
+      </ReButton>
       <span>Skills管理</span>
     </template>
     <template #meta>
       <span class="re-page__subtitle-block">管理本地已安装技能，并从在线技能市场搜索安装</span>
     </template>
     <template #actions>
-      <el-button type="primary" @click="openSearch">
+      <ReButton type="primary" @click="openSearch">
         <el-icon><Search /></el-icon>
         搜索技能
-      </el-button>
-      <el-button @click="loadInstalled">
+      </ReButton>
+      <ReButton @click="loadInstalled">
         <el-icon><Refresh /></el-icon>
         刷新
-      </el-button>
+      </ReButton>
     </template>
 
     <!-- 内容区已由 RePage(fill) 提供滚动与留白，这里只保留加载态 -->
@@ -69,11 +69,11 @@
           </template>
         </el-input>
         <el-select v-model="sortBy" style="width: 130px" @change="handleMarketSearch">
-          <el-option label="按 Star" value="stars" />
-          <el-option label="按 Fork" value="forks" />
-          <el-option label="按更新" value="updated" />
+          <ReOption label="按 Star" value="stars" />
+          <ReOption label="按 Fork" value="forks" />
+          <ReOption label="按更新" value="updated" />
         </el-select>
-        <el-button type="primary" :loading="marketLoading" @click="handleMarketSearch">搜索</el-button>
+        <ReButton type="primary" :loading="marketLoading" @click="handleMarketSearch">搜索</ReButton>
       </div>
 
       <div v-loading="marketLoading" class="max-h-[62vh] overflow-auto pr-1 flex flex-col">
@@ -90,10 +90,10 @@
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-medium">{{ row.name }}</span>
-                  <el-tag :type="row.source === 'custom' ? 'success' : 'info'">
+                  <ReTag :type="row.source === 'custom' ? 'success' : 'info'">
                     {{ row.source === 'custom' ? '已安装' : '内置' }}
-                  </el-tag>
-                  <el-tag v-if="!row.enabled" type="warning">已停用</el-tag>
+                  </ReTag>
+                  <ReTag v-if="!row.enabled" type="warning">已停用</ReTag>
                 </div>
                 <p class="text-xs text-gray-500 mt-1 truncate">{{ row.description || '（无描述）' }}</p>
               </div>
@@ -113,7 +113,7 @@
             </h3>
             <span class="text-xs text-gray-400">{{ sourceSummary }}</span>
           </div>
-          <el-alert
+          <ReAlert
             v-if="marketEnabled === false"
             type="warning"
             :closable="false"
@@ -133,13 +133,13 @@
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2">
                     <h3 class="font-bold truncate hover:text-(--color-primary)">{{ item.name }}</h3>
-                    <el-tag v-if="item.installed" type="success">已安装</el-tag>
+                    <ReTag v-if="item.installed" type="success">已安装</ReTag>
                   </div>
                   <p class="text-xs text-gray-500 mt-1 line-clamp-2">
                     {{ item.description || '（该源未提供描述）' }}
                   </p>
                   <div class="flex items-center gap-2 mt-2 text-xs text-gray-400">
-                    <el-tag type="info">{{ item.source }}</el-tag>
+                    <ReTag type="info">{{ item.source }}</ReTag>
                     <span v-if="item.author">{{ item.author }}</span>
                     <span v-if="item.stars">★ {{ item.stars }}</span>
                     <span v-if="item.forks">Fork {{ item.forks }}</span>
@@ -147,7 +147,7 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <el-button
+                  <ReButton
                     type="primary"
 
                     :disabled="!item.url"
@@ -155,7 +155,7 @@
                     @click.stop="handleInstall(item)"
                   >
                     安装
-                  </el-button>
+                  </ReButton>
                 </div>
               </div>
             </el-card>
@@ -181,6 +181,9 @@ import RePage from '@/components/ui/RePage.vue';
 import ReEmpty from '@/components/ui/ReEmpty.vue';
 import SkillDetailDialog from '@/components/plugins/SkillDetailDialog.vue';
 import ReDialog from '@repo/ui/re-dialog';
+import { ReOption, ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 const router = useRouter();
 

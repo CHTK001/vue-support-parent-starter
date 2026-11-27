@@ -43,7 +43,7 @@
           </button>
         </div>
 
-        <el-date-picker
+        <ReDatePicker
           v-model="board.customRange"
           class="usage-date"
           type="daterange"
@@ -55,7 +55,7 @@
           @change="board.onCustomRange"
         />
 
-        <el-button
+        <ReButton
           class="usage-icon"
           text
           circle
@@ -69,9 +69,9 @@
               <path d="M12 3.5v11M7.6 10.2 12 14.6l4.4-4.4M4.5 19.5h15" />
             </svg>
           </el-icon>
-        </el-button>
+        </ReButton>
 
-        <el-button
+        <ReButton
           class="usage-icon"
           text
           circle
@@ -85,7 +85,7 @@
               <path d="M12 15.5v-11M7.6 8.8 12 4.4l4.4 4.4M4.5 19.5h15" />
             </svg>
           </el-icon>
-        </el-button>
+        </ReButton>
         <input
           ref="importInputRef"
           type="file"
@@ -94,7 +94,7 @@
           @change="onImportFileChange"
         />
 
-        <el-button
+        <ReButton
           class="usage-icon"
           text
           circle
@@ -108,7 +108,7 @@
               <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
             </svg>
           </el-icon>
-        </el-button>
+        </ReButton>
       </div>
 
       <span v-if="board.refreshing" class="usage-head__scan" aria-hidden="true" />
@@ -210,8 +210,8 @@
         </h2>
         <p class="usage-page__empty-desc">{{ board.refreshing ? '正在汇总 Token、费用与延迟。' : '可切换时间范围或重新加载；今日预算、自然月预测与近 53 周热力图仍可查看。' }}</p>
         <div v-if="!board.refreshing" class="usage-page__empty-actions">
-          <el-button size="small" @click="board.refreshAll({ detail: true })">重新加载</el-button>
-          <el-button v-if="board.activeFilter !== 'all'" size="small" type="primary" plain @click="board.setQuickFilter('all')">查看全部区间</el-button>
+          <ReButton size="small" @click="board.refreshAll({ detail: true })">重新加载</ReButton>
+          <ReButton v-if="board.activeFilter !== 'all'" size="small" type="primary" plain @click="board.setQuickFilter('all')">查看全部区间</ReButton>
         </div>
       </div>
     </section>
@@ -818,12 +818,12 @@
         </div>
       </div>
       <template #footer>
-        <el-button
+        <ReButton
           v-if="board.treemapSelected && !board.treemapSelected.name.startsWith('其他 ')"
           type="primary"
           @click="jumpToDetail(board.treemapSelected.name)"
-        >查看该模型明细</el-button>
-        <el-button @click="board.closeTreemapDialog()">关</el-button>
+        >查看该模型明细</ReButton>
+        <ReButton @click="board.closeTreemapDialog()">关</ReButton>
       </template>
     </ReDialog>
 
@@ -868,7 +868,7 @@
       </div>
       <div v-else class="usage-treemap-all--empty"><ReEmpty text="暂无模型数据" :image-size="56" /></div>
       <template #footer>
-        <el-button @click="board.treemapMoreVisible = false">关</el-button>
+        <ReButton @click="board.treemapMoreVisible = false">关</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -898,6 +898,8 @@ import ReEmpty from '@/components/ui/ReEmpty.vue'
 import { isAdmin, message } from '@repo/core'
 import { useUsageBoard } from '@/composables/useUsageBoard'
 import UsageDetailTable from './UsageDetailTable.vue'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 /** 用量只对管理员开放：页面级硬门，非管理员渲染无权限空态 */
 const isAdminUser = isAdmin()

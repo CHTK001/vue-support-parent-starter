@@ -38,9 +38,9 @@
           aria-label="按归属筛选"
           placeholder="全部归属"
         >
-          <el-option label="全部归属" value="all" />
-          <el-option label="部署级共享" value="shared" />
-          <el-option v-for="owner in ownerOptions" :key="owner" :label="owner" :value="owner" />
+          <ReOption label="全部归属" value="all" />
+          <ReOption label="部署级共享" value="shared" />
+          <ReOption v-for="owner in ownerOptions" :key="owner" :label="owner" :value="owner" />
         </el-select>
         <select v-model="sortKey" class="bar-select" title="排序方式" aria-label="排序方式">
           <option value="updated">按更新时间</option>
@@ -1012,6 +1012,7 @@ import { copyText } from '../../shared/clipboard';
 import { errorText } from '../../shared/errorText';
 import { useAccountEvents } from '../composables/useAccountEvents';
 import { usePersistentFilters } from '@repo/utils';
+import { ReOption } from '@repo/ui/re-kit';
 
 /**
  * 账号资产 —— monitor 的统一账号工作台（设计方向 B）。

@@ -24,6 +24,9 @@ import ProviderLogo from '../models/ProviderLogo.vue'
 import { resolveProviderBrand } from '../models/model.utils'
 import { ReRouterTopology, type TopologyNode } from '@repo/ui/re-chart'
 import { buildRouterTopology } from '../models/routerTopology'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets 一致） */
 const ROUTER_GROUP_PLATFORM = 'router-group'
@@ -378,15 +381,15 @@ onUnmounted(() => {
           placeholder="选择路由组"
           size="default"
         >
-          <el-option v-for="g in groups" :key="g.provider_id" :label="g.name" :value="g.provider_id" />
+          <ReOption v-for="g in groups" :key="g.provider_id" :label="g.name" :value="g.provider_id" />
         </el-select>
         <el-select v-model="windowHours" class="rt-select rt-select--sm" size="default">
-          <el-option v-for="w in WINDOW_OPTIONS" :key="w.value" :label="w.label" :value="w.value" />
+          <ReOption v-for="w in WINDOW_OPTIONS" :key="w.value" :label="w.label" :value="w.value" />
         </el-select>
-        <el-button :loading="refreshing" @click="loadTopology(true)">
+        <ReButton :loading="refreshing" @click="loadTopology(true)">
           <el-icon v-if="!refreshing" class="rt-btn-icon" aria-hidden="true"><RefreshIcon /></el-icon>
           刷新
-        </el-button>
+        </ReButton>
       </template>
     </RePageHead>
 
@@ -395,7 +398,7 @@ onUnmounted(() => {
       <button @click="load">重试</button>
     </div>
 
-    <el-empty
+    <ReEmpty
       v-if="!loading && groups.length === 0"
       description="还没有路由组。到「模型管理 → 供应商」把平台设为 router-group 后回来。"
     />

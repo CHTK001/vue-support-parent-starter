@@ -5,9 +5,9 @@
         <el-icon><InfoFilled /></el-icon>
         会话上下文
       </span>
-      <el-button link @click="visible = false">
+      <ReButton link @click="visible = false">
         <el-icon><Close /></el-icon>
-      </el-button>
+      </ReButton>
     </div>
 
     <div class="panel-content">
@@ -63,16 +63,16 @@
         <div class="section-head">
           <span class="section-title">{{ t('chat.context.memory') }}</span>
           <span class="section-actions">
-            <el-button
+            <ReButton
               v-if="conversationMemories.length"
 
               link
               type="danger"
               @click="handleClearConversation"
-            >{{ t('chat.context.memoryClearConversation') }}</el-button>
-            <el-button link :loading="memoryLoading" @click="loadMemories">
+            >{{ t('chat.context.memoryClearConversation') }}</ReButton>
+            <ReButton link :loading="memoryLoading" @click="loadMemories">
               <el-icon><Refresh /></el-icon>
-            </el-button>
+            </ReButton>
           </span>
         </div>
         <div class="memory-stats" v-if="memoryStats">
@@ -95,10 +95,10 @@
             </div>
             <div class="memory-row">
               <span class="memory-content" :title="item.content">{{ item.title || item.content }}</span>
-              <el-button link type="danger" :title="t('chat.context.memoryDelete')"
+              <ReButton link type="danger" :title="t('chat.context.memoryDelete')"
                 @click="handleDeleteMemory(item)">
                 <el-icon><Delete /></el-icon>
-              </el-button>
+              </ReButton>
             </div>
           </div>
           <div v-if="!memoryLoading && memories.length === 0" class="empty-text">
@@ -139,6 +139,7 @@ import { useI18n } from 'vue-i18n';
 import { InfoFilled, Close, Refresh, Delete } from '@element-plus/icons-vue';
 import { memoryApi, type AiMemoryItem } from '@/services/javaApi';
 import { usePopup } from '@/composables/usePopup';
+import ReButton from '@repo/ui/re-button';
 
 const { t } = useI18n();
 const { confirm, toast } = usePopup();

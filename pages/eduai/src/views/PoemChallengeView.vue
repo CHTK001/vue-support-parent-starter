@@ -9,12 +9,12 @@
 
       <div class="pc-home__filter">
         <el-select v-model="level" style="width: 140px">
-          <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+          <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
         <el-select v-model="count" style="width: 120px">
-          <el-option :value="6" label="6 题" />
-          <el-option :value="10" label="10 题" />
-          <el-option :value="15" label="15 题" />
+          <ReOption :value="6" label="6 题" />
+          <ReOption :value="10" label="10 题" />
+          <ReOption :value="15" label="15 题" />
         </el-select>
       </div>
 
@@ -169,6 +169,7 @@ import { computed, ref } from "vue";
 import { eduaiApi } from "../api/eduaiApi";
 import type { PoemChallengeItem, PoemChallengeMode } from "../api/types";
 import { STUDY_PROGRESS_PER_ROUND, useStudyReport } from "../composables/useStudyReport";
+import { ReOption } from "@repo/ui/re-kit";
 
 /** 学段；「全部」不限学段，避免某个学段暂无数据时直接开不出题 */
 const ALL_LEVEL = "全部";

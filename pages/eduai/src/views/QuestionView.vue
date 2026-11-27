@@ -48,34 +48,34 @@
             style="width: 100%"
             @change="commitSearch"
           >
-            <el-option v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </div>
         <div class="filter-field filter-field--inline">
           <label class="filter-field__label">题型</label>
           <el-select v-model="searchDraft.type" clearable placeholder="全部题型" style="width: 100%" @change="commitSearch">
-            <el-option v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+            <ReOption v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </div>
         <div class="filter-field filter-field--inline">
           <label class="filter-field__label">难度</label>
           <el-select v-model="searchDraft.difficulty" clearable placeholder="全部难度" style="width: 100%" @change="commitSearch">
-            <el-option v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
+            <ReOption v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
           </el-select>
         </div>
         <div class="filter-field">
           <el-select v-model="searchDraft.status" clearable placeholder="全部状态" style="width: 100%" @change="commitSearch">
-            <el-option v-for="s in STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </div>
         <div class="filter-field">
           <el-select v-model="searchDraft.auditStatus" clearable placeholder="全部审核" style="width: 100%" @change="commitSearch">
-            <el-option v-for="s in AUDIT_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in AUDIT_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+          <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
         </div>
       </div>
     </el-card>
@@ -84,27 +84,27 @@
     <el-card shadow="never" class="table-card">
       <div class="table-toolbar">
         <div class="table-toolbar__left">
-          <el-button type="primary" :icon="Plus" @click="openCreate" text>新增题目</el-button>
-          <el-button :icon="Upload" @click="openImport" text>批量导入</el-button>
-          <el-button type="warning" :icon="MagicStick" @click="openAiGenerate" text>AI 出题</el-button>
+          <ReButton type="primary" :icon="Plus" @click="openCreate" text>新增题目</ReButton>
+          <ReButton :icon="Upload" @click="openImport" text>批量导入</ReButton>
+          <ReButton type="warning" :icon="MagicStick" @click="openAiGenerate" text>AI 出题</ReButton>
           <template v-if="isAdmin()">
-            <el-button
+            <ReButton
               type="success"
               text
               :disabled="!selectedIds.length"
               @click="() => batchAudit(true)"
             >
               批量通过{{ selectedIds.length ? `(${selectedIds.length})` : "" }}
-            </el-button>
-            <el-button
+            </ReButton>
+            <ReButton
               type="danger"
               text
               :disabled="!selectedIds.length"
               @click="() => batchAudit(false)"
             >
               批量驳回{{ selectedIds.length ? `(${selectedIds.length})` : "" }}
-            </el-button>
-            <el-button :icon="Setting" @click="openConfig" text>老师上传配置</el-button>
+            </ReButton>
+            <ReButton :icon="Setting" @click="openConfig" text>老师上传配置</ReButton>
           </template>
         </div>
         <ReTab
@@ -231,7 +231,7 @@
             <!-- 空态门控：本页 loading 是自己 div 上的 v-loading，没传给 ReTable，
                  所以这里显式跟随 —— 加载窗口内不画空态，杜绝「暂无数据」闪现 -->
             <template #empty>
-              <el-empty
+              <ReEmpty
                 v-if="!loading"
                 description="暂无题目，点击「新增题目」创建"
                 :image-size="96"
@@ -295,7 +295,7 @@
               </div>
             </div>
           </div>
-          <el-empty
+          <ReEmpty
             v-else-if="!loading"
             description="暂无题目，点击「新增题目」创建"
           />
@@ -304,7 +304,7 @@
 
       <div class="table-footer">
         <span class="table-footer__total">共 {{ total }} 条</span>
-        <el-pagination
+        <RePagination
           v-model:current-page="pageNo"
           v-model:page-size="pageSize"
           :total="total"
@@ -352,17 +352,17 @@
             <div class="form-section__title"><span class="form-section__bar" />基本信息</div>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="题型" required>
+            <ReFormItem label="题型" required>
               <el-select v-model="form.questionType" placeholder="选择题型" style="width: 100%">
-                <el-option
+                <ReOption
                   v-for="t in QUESTION_TYPES"
                   :key="t.value"
                   :label="t.label"
                   :value="t.value"
                 />
               </el-select>
-            </el-form-item>
-            <el-form-item label="学科" required>
+            </ReFormItem>
+            <ReFormItem label="学科" required>
               <el-select
                 v-model="form.questionSubject"
                 filterable
@@ -371,17 +371,17 @@
                 placeholder="选择学科"
                 style="width: 100%"
               >
-                <el-option
+                <ReOption
                   v-for="s in subjectMeta"
                   :key="s.subjectCode || s.subjectName"
                   :label="s.subjectName"
                   :value="s.subjectName"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="总分" required>
+            <ReFormItem label="总分" required>
               <ReInputNumber
                 v-model="form.questionScore"
                 :min="1"
@@ -390,49 +390,49 @@
                 controls-position="right"
                 style="width: 100%"
               />
-            </el-form-item>
-            <el-form-item label="难度">
+            </ReFormItem>
+            <ReFormItem label="难度">
               <div class="difficulty-row">
                 <el-rate v-model="form.questionDifficulty" :max="5" />
                 <span class="difficulty-row__text">{{ difficultyText }}</span>
               </div>
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="学段">
+            <ReFormItem label="学段">
               <el-select
                 v-model="form.questionGradeLevel"
                 placeholder="选择学段"
                 style="width: 100%"
                 @change="onGradeLevelChange"
               >
-                <el-option v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
+                <ReOption v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="年级" required>
+            </ReFormItem>
+            <ReFormItem label="年级" required>
               <!-- 纯选择：学段+年级都有完整词表（4 学段 / 16 年级），不允许自由输入 -->
               <el-select v-model="form.questionGrade" placeholder="选择年级" style="width: 100%">
-                <el-option
+                <ReOption
                   v-for="g in gradeMetaOptions"
                   :key="g.gradeName"
                   :label="g.gradeName"
                   :value="g.gradeName"
                 />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 分节：题干 -->
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />题干</div>
           </div>
-          <el-form-item required>
+          <ReFormItem required>
             <ReRichText
               v-model="form.questionStem"
               placeholder="请输入题目题干内容，支持加粗/列表/图片等富文本…"
               class="w-full"
             />
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 分节：选项设置 -->
           <template v-if="isChoice">
@@ -511,31 +511,31 @@
                 >错</button>
               </div>
             </template>
-            <el-form-item v-else-if="form.questionType === 'FILL'" required>
+            <ReFormItem v-else-if="form.questionType === 'FILL'" required>
               <el-input
                 v-model="form.questionAnswer"
                 type="textarea"
                 :rows="2"
                 placeholder="多个空用 / 或 | 分隔，如：1、"
               />
-            </el-form-item>
-            <el-form-item v-else required>
+            </ReFormItem>
+            <ReFormItem v-else required>
               <ReRichText
                 v-model="answerRich"
                 :placeholder="form.questionType === 'ESSAY' ? '评分标准 / 范文要点（富文本）' : '参考答案（富文本，可列表、加粗）'"
                 class="w-full"
               />
-            </el-form-item>
+            </ReFormItem>
           </template>
 
           <!-- 分节：解析与知识点 -->
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />解析与知识点</div>
           </div>
-          <el-form-item label="解析">
+          <ReFormItem label="解析">
             <ReRichText v-model="analysisRich" placeholder="题目解析（富文本，支持列表、加粗、下划线）" class="w-full" />
-          </el-form-item>
-          <el-form-item label="知识点">
+          </ReFormItem>
+          <ReFormItem label="知识点">
             <el-select
               v-model="knowledgeIds"
               multiple
@@ -549,7 +549,7 @@
               style="width: 100%"
               @change="syncKnowledgeIds"
             >
-              <el-option
+              <ReOption
                 v-for="kp in kpOptions"
                 :key="kp.knowledgePointId"
                 :label="kp.knowledgePointName"
@@ -557,17 +557,17 @@
               >
                 <span>{{ kp.knowledgePointName }}</span>
                 <span v-if="kp.knowledgePointCode" class="kp-code">{{ kp.knowledgePointCode }}</span>
-              </el-option>
+              </ReOption>
             </el-select>
-          </el-form-item>
-          <el-form-item label="来源">
+          </ReFormItem>
+          <ReFormItem label="来源">
             <el-input
               v-model="form.questionSource"
               maxlength="200"
               show-word-limit
               placeholder="题目来源；题库手动新增默认“手动录入”，采集入库自动填任务名"
             />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
           </div>
 
@@ -637,18 +637,18 @@
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton
             v-if="isAdmin() && !form.questionId"
             type="success"
             :loading="saving"
             @click="() => save(true)"
           >
             保存并审核
-          </el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="() => save(false)">
+          </ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="() => save(false)">
             保存题目
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -658,24 +658,24 @@
       <el-input v-model="importJson" type="textarea" :rows="12" placeholder='[{"questionType":"JUDGE","questionSubject":"数学","questionGradeLevel":"小学","questionGrade":"三年级","questionStem":"...","questionAnswer":"T"}]' />
       <p class="import-hint">必填：题型 questionType、学科 questionSubject、学段 questionGradeLevel、年级 questionGrade、题干 questionStem、答案 questionAnswer；选择题选项需为 JSON 字符串。</p>
       <template #footer>
-        <el-button @click="importDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="importing" @click="doImport">导入</el-button>
+        <ReButton @click="importDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="importing" @click="doImport">导入</ReButton>
       </template>
     </ReDialog>
 
     <!-- 老师上传配置对话框（管理员）：老师上传题目是否自动通过 -->
     <ReDialog v-model="configVisible" title="老师上传配置" width="460">
       <el-form label-width="130px">
-        <el-form-item label="老师上传自动通过">
+        <ReFormItem label="老师上传自动通过">
           <el-switch v-model="autoApprove" />
           <span class="config-hint">
             开启后老师上传的题目直接入库为「已通过」；关闭则进入待审核队列，需管理员在题库审批
           </span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="configVisible = false">取消</el-button>
-        <el-button type="primary" :loading="configSaving" @click="saveConfig">保存</el-button>
+        <ReButton @click="configVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="configSaving" @click="saveConfig">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -727,6 +727,9 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
 import RePromptDialog from "../components/shared/RePromptDialog.vue";
 import AiGenerateDialog from "../components/question/AiGenerateDialog.vue";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 /** 统一确认/输入弹窗（ReDialog 实现，替代 ElMessageBox.confirm / prompt） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

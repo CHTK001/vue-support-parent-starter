@@ -8,6 +8,8 @@ import type { MessageLog } from "../api/types";
 import ReTime from "@repo/ui/re-time";
 import { costMs } from "@repo/utils";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -16,41 +18,41 @@ const model = defineModel<MessageLog | null>("model", { required: true });
 
 <template>
   <ReDialog v-model="visible" title="推送日志详情" width="560px">
-    <el-descriptions v-if="model" :column="1" border>
-      <el-descriptions-item label="接收人">{{ model.sysMessageLogTarget }}</el-descriptions-item>
-      <el-descriptions-item label="渠道">{{ model.sysMessageLogChannel }}</el-descriptions-item>
-      <el-descriptions-item label="主题">{{ model.sysMessageLogSubject ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="批次号">{{ model.sysMessageBatchId ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="消息ID">{{ model.sysMessageLogMessageId ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="返回码">
-        <el-tag
+    <ReDescriptions v-if="model" :column="1" border>
+      <ReDescriptionsItem label="接收人">{{ model.sysMessageLogTarget }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="渠道">{{ model.sysMessageLogChannel }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="主题">{{ model.sysMessageLogSubject ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="批次号">{{ model.sysMessageBatchId ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="消息ID">{{ model.sysMessageLogMessageId ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="返回码">
+        <ReTag
           
           :type="model.sysMessageCode === 'SUCCESS' ? 'success' : 'danger'"
           effect="plain"
         >
           {{ model.sysMessageCode }}
-        </el-tag>
-      </el-descriptions-item>
-      <el-descriptions-item label="耗时"><ReTime :value="costMs(model.sysMessageCost)" format="duration" placeholder="—" /></el-descriptions-item>
-      <el-descriptions-item label="返回消息">{{ model.sysMessageMessage ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="阅读状态">
+        </ReTag>
+      </ReDescriptionsItem>
+      <ReDescriptionsItem label="耗时"><ReTime :value="costMs(model.sysMessageCost)" format="duration" placeholder="—" /></ReDescriptionsItem>
+      <ReDescriptionsItem label="返回消息">{{ model.sysMessageMessage ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="阅读状态">
         <template v-if="model.sysMessageTrackToken">
-          <el-tag
+          <ReTag
             
             :type="model.sysMessageReadStatus === 1 ? 'success' : 'info'"
             effect="plain"
           >
             {{ model.sysMessageReadStatus === 1 ? "已读" : "未读" }}
-          </el-tag>
+          </ReTag>
           <span v-if="model.sysMessageReadTime" class="ml-2 text-xs text-[--el-text-color-secondary]">
             {{ model.sysMessageReadTime }}
           </span>
         </template>
         <span v-else>-</span>
-      </el-descriptions-item>
-      <el-descriptions-item label="参数">{{ model.sysMessageLogParam ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="发送内容">{{ model.sysMessageLogContent ?? "-" }}</el-descriptions-item>
-      <el-descriptions-item label="发送时间">{{ model.createTime }}</el-descriptions-item>
-    </el-descriptions>
+      </ReDescriptionsItem>
+      <ReDescriptionsItem label="参数">{{ model.sysMessageLogParam ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="发送内容">{{ model.sysMessageLogContent ?? "-" }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="发送时间">{{ model.createTime }}</ReDescriptionsItem>
+    </ReDescriptions>
   </ReDialog>
 </template>

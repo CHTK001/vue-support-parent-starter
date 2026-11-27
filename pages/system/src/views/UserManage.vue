@@ -35,7 +35,9 @@ import useAuthStore from "@repo/pinia/modules/auth";
 import ReDialog from "@repo/ui/re-dialog";
 import ReSectionHead from "@repo/ui/re-section-head";
 import ReEmpty from "@repo/ui/re-empty";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReAvatar, ReDropdown, ReDropdownMenu, ReDropdownItem, ReFormItem, ReTreeSelect, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const userStore = useUserStore();
 const authStore = useAuthStore();
@@ -1227,9 +1229,9 @@ onUnmounted(() => {
         <template #username="{ row }">
           <div class="flex items-center gap-2 user-cell" :data-uid="row.sysUserId">
             <div class="user-cell__avatar">
-              <el-avatar :size="30" :src="row.sysUserAvatar" class="cursor-pointer" @click="triggerAvatarUploadForRow(row)">
+              <ReAvatar :size="30" :src="row.sysUserAvatar" class="cursor-pointer" @click="triggerAvatarUploadForRow(row)">
                 <el-icon><User /></el-icon>
-              </el-avatar>
+              </ReAvatar>
               <span
                 class="user-cell__dot"
                 :class="row.online ? 'is-online' : 'is-offline'"
@@ -1315,19 +1317,19 @@ onUnmounted(() => {
           <div class="row-actions">
             <ReButton layout="square" type="primary" icon="View" tip="画像" @click="handleProfile(row)" />
             <ReButton layout="square" type="primary" icon="Edit" tip="编辑" v-admin @click="handleEdit(row)" />
-            <el-dropdown trigger="click" @command="(cmd: string) => handleActionCommand(cmd, currentActionRow as Record<string, unknown>)">
+            <ReDropdown trigger="click" @command="(cmd: string) => handleActionCommand(cmd, currentActionRow as Record<string, unknown>)">
               <ReButton layout="square" type="info" icon="More" tip="更多" @click="onMoreTrigger" />
               <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="detail" icon="View">详情</el-dropdown-item>
-                  <el-dropdown-item command="edit" icon="Edit" v-admin>编辑</el-dropdown-item>
-                  <el-dropdown-item command="resetPwd" icon="Key" v-admin>重置密码</el-dropdown-item>
-                  <el-dropdown-item v-if="hasTotp(row)" command="unbindTotp" icon="Delete" v-admin>解绑2FA</el-dropdown-item>
-                  <el-dropdown-item v-if="hasThirdBinding(row)" command="unbindThird" icon="Delete" v-admin>解绑三方</el-dropdown-item>
-                  <el-dropdown-item v-if="!isInSystem(row)" command="delete" icon="Delete" :disabled="isSelf(row)" v-admin>删除</el-dropdown-item>
-                </el-dropdown-menu>
+                <ReDropdownMenu>
+                  <ReDropdownItem command="detail" icon="View">详情</ReDropdownItem>
+                  <ReDropdownItem command="edit" icon="Edit" v-admin>编辑</ReDropdownItem>
+                  <ReDropdownItem command="resetPwd" icon="Key" v-admin>重置密码</ReDropdownItem>
+                  <ReDropdownItem v-if="hasTotp(row)" command="unbindTotp" icon="Delete" v-admin>解绑2FA</ReDropdownItem>
+                  <ReDropdownItem v-if="hasThirdBinding(row)" command="unbindThird" icon="Delete" v-admin>解绑三方</ReDropdownItem>
+                  <ReDropdownItem v-if="!isInSystem(row)" command="delete" icon="Delete" :disabled="isSelf(row)" v-admin>删除</ReDropdownItem>
+                </ReDropdownMenu>
               </template>
-            </el-dropdown>
+            </ReDropdown>
           </div>
         </template>
       </ReTable>
@@ -1350,35 +1352,35 @@ onUnmounted(() => {
       <div class="user-dialog__body">
         <el-form label-width="92px" :model="form" label-position="right">
           <div class="user-dialog__grid">
-            <el-form-item label="账号" required>
+            <ReFormItem label="账号" required>
               <ReInput layout="modern" v-model="form.sysUserUsername" placeholder="登录账号" :disabled="isEdit" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="密码" v-if="!isEdit" required>
+            </ReFormItem>
+            <ReFormItem label="密码" v-if="!isEdit" required>
               <ReInput layout="modern" v-model="form.sysUserPassword" type="password" show-password placeholder="登录密码" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="确认密码" v-if="!isEdit" required>
+            </ReFormItem>
+            <ReFormItem label="确认密码" v-if="!isEdit" required>
               <ReInput layout="modern" v-model="form.sysUserPasswordConfirm" type="password" show-password placeholder="再次输入密码" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="昵称" required>
+            </ReFormItem>
+            <ReFormItem label="昵称" required>
               <ReInput layout="modern" v-model="form.sysUserNickname" placeholder="显示名称" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="手机号">
+            </ReFormItem>
+            <ReFormItem label="手机号">
               <ReInput layout="modern" v-model="form.sysUserPhone" placeholder="11 位手机号" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="邮箱">
+            </ReFormItem>
+            <ReFormItem label="邮箱">
               <ReInput layout="modern" v-model="form.sysUserEmail" placeholder="电子邮箱" maxlength="255" show-word-limit />
-            </el-form-item>
-            <el-form-item label="性别">
+            </ReFormItem>
+            <ReFormItem label="性别">
               <el-segmented v-model="form.sysUserSex" :options="userSexOptions" />
-            </el-form-item>
-            <el-form-item label="身份证">
+            </ReFormItem>
+            <ReFormItem label="身份证">
               <ReInput layout="modern" v-model="form.sysUserIdCard" placeholder="身份证号" maxlength="18" show-word-limit @change="onIdCardChange" />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <el-segmented v-model="form.sysUserStatus" :options="userStatusOptions" />
-            </el-form-item>
-            <el-form-item label="部门">
-              <el-tree-select
+            </ReFormItem>
+            <ReFormItem label="部门">
+              <ReTreeSelect
                 v-model="form.sysDeptId"
                 :data="depts"
                 :props="{ value: 'sysDeptId', label: 'sysDeptName', children: 'children' }"
@@ -1387,8 +1389,8 @@ onUnmounted(() => {
                 placeholder="选择部门"
                 class="w-full"
               />
-            </el-form-item>
-            <el-form-item label="角色" class="user-dialog__full">
+            </ReFormItem>
+            <ReFormItem label="角色" class="user-dialog__full">
               <ReSelect
                 v-model="form.roleIds"
                 multiple
@@ -1400,8 +1402,8 @@ onUnmounted(() => {
               <div v-if="isProtectedAdminAccount" class="user-dialog__tip">
                 内置管理员账号默认拥有全部权限与菜单，角色固定；后端同样拒绝任何角色变更
               </div>
-            </el-form-item>
-            <el-form-item label="岗位" class="user-dialog__full">
+            </ReFormItem>
+            <ReFormItem label="岗位" class="user-dialog__full">
               <ReSelect
                 v-model="form.postIds"
                 multiple
@@ -1409,16 +1411,16 @@ onUnmounted(() => {
                 class="w-full"
                 :data="posts.map((p) => ({ label: p.sysPostName, value: p.sysPostId }))"
               />
-            </el-form-item>
-            <el-form-item label="备注" class="user-dialog__full">
+            </ReFormItem>
+            <ReFormItem label="备注" class="user-dialog__full">
               <ReInput layout="modern" v-model="form.sysUserRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-            </el-form-item>
+            </ReFormItem>
           </div>
         </el-form>
       </div>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSubmit">确定</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="handleSubmit">确定</ReButton>
       </template>
     </ReDialog>
 
@@ -1431,29 +1433,29 @@ onUnmounted(() => {
     >
       <div class="reset-pwd-body">
         <el-form label-width="80px">
-          <el-form-item label="重置对象">
+          <ReFormItem label="重置对象">
             <span>{{ resetPwdUser?.sysUserNickname ?? resetPwdUser?.sysUserUsername }}</span>
-          </el-form-item>
-          <el-form-item label="重置模式">
+          </ReFormItem>
+          <ReFormItem label="重置模式">
             <ReRadioGroup v-model="resetPwdMode">
               <ReRadio value="auto">自动生成密码</ReRadio>
               <ReRadio value="manual">手动输入密码</ReRadio>
             </ReRadioGroup>
-          </el-form-item>
-          <el-form-item v-if="resetPwdMode === 'manual'" label="新密码" required>
+          </ReFormItem>
+          <ReFormItem v-if="resetPwdMode === 'manual'" label="新密码" required>
             <ReInput layout="modern" v-model="resetPwdNew" type="password" placeholder="请输入新密码" show-password />
-          </el-form-item>
-          <el-form-item v-if="resetPwdMode === 'manual'" label="确认密码" required>
+          </ReFormItem>
+          <ReFormItem v-if="resetPwdMode === 'manual'" label="确认密码" required>
             <ReInput layout="modern" v-model="resetPwdConfirm" type="password" placeholder="请再次输入新密码" show-password />
-          </el-form-item>
-          <el-form-item v-if="resetPwdMode === 'auto'">
+          </ReFormItem>
+          <ReFormItem v-if="resetPwdMode === 'auto'">
             <span class="reset-pwd-tip">系统将自动生成新密码，重置成功后显示</span>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
-        <el-button type="default" @click="resetPwdDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="resetPwdSaving" @click="handleResetPwdSubmit">确定重置</el-button>
+        <ReButton type="default" @click="resetPwdDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="resetPwdSaving" @click="handleResetPwdSubmit">确定重置</ReButton>
       </template>
     </ReDialog>
 
@@ -1467,15 +1469,15 @@ onUnmounted(() => {
     >
       <div class="profile-body" v-if="profileUser">
         <div class="profile-left">
-          <el-avatar :size="80" :src="profileUser.sysUserAvatar">
+          <ReAvatar :size="80" :src="profileUser.sysUserAvatar">
             {{ (profileUser.sysUserUsername || '?').charAt(0).toUpperCase() }}
-          </el-avatar>
+          </ReAvatar>
           <div class="profile-name">{{ profileUser.sysUserNickname || profileUser.sysUserUsername }}</div>
           <div class="profile-account">@{{ profileUser.sysUserUsername }}</div>
           <div class="profile-tags">
-            <el-tag  :type="profileUser.sysUserStatus === 1 ? 'success' : 'danger'">
+            <ReTag  :type="profileUser.sysUserStatus === 1 ? 'success' : 'danger'">
               {{ profileUser.sysUserStatus === 1 ? '启用' : '禁用' }}
-            </el-tag>
+            </ReTag>
           </div>
           <div class="profile-info-grid profile-info-grid--compact">
             <div class="profile-info-item"><span class="label">账号</span><span>{{ profileUser.sysUserUsername }}</span></div>
@@ -1499,9 +1501,9 @@ onUnmounted(() => {
                 <div v-if="loginLogs.length" class="log-list">
                   <div v-for="log in loginLogs" :key="log.sysLogId" class="log-item">
                     <div class="log-item__main">
-                      <el-tag  :type="log.sysLogStatus === 1 ? 'success' : 'danger'">
+                      <ReTag  :type="log.sysLogStatus === 1 ? 'success' : 'danger'">
                         {{ log.sysLogStatus === 1 ? '成功' : '失败' }}
-                      </el-tag>
+                      </ReTag>
                       <span class="log-item__ip">{{ log.sysLogIp || '-' }}</span>
                       <span v-if="log.sysLogAddress" class="log-item__addr">{{ log.sysLogAddress }}</span>
                     </div>
@@ -1520,9 +1522,9 @@ onUnmounted(() => {
                 <div v-if="operLogs.length" class="log-list">
                   <div v-for="log in operLogs" :key="log.sysLogId" class="log-item">
                     <div class="log-item__main">
-                      <el-tag  :type="log.sysLogStatus === 1 ? 'success' : 'danger'">
+                      <ReTag  :type="log.sysLogStatus === 1 ? 'success' : 'danger'">
                         {{ log.sysLogStatus === 1 ? '成功' : '失败' }}
-                      </el-tag>
+                      </ReTag>
                       <span class="log-item__url">{{ log.sysLogUrl || '-' }}</span>
                     </div>
                     <div class="log-item__meta">
@@ -1553,7 +1555,7 @@ onUnmounted(() => {
         <!-- 档案剧场：主角卡 + 关键指标 + 同部门胶片条 -->
         <div class="profile-hero">
           <div class="profile-hero__avatar">
-            <el-avatar :size="72" :src="detailUser.sysUserAvatar">{{ userInitial(detailUser) }}</el-avatar>
+            <ReAvatar :size="72" :src="detailUser.sysUserAvatar">{{ userInitial(detailUser) }}</ReAvatar>
             <span class="user-cell__dot" :class="detailOnline ? 'is-online' : 'is-offline'"></span>
           </div>
           <div class="profile-hero__main">
@@ -1614,67 +1616,67 @@ onUnmounted(() => {
               :class="{ 'is-active': peer.sysUserId === detailUser.sysUserId }"
               @click="openDetail(peer as unknown as Record<string, unknown>)"
             >
-              <el-avatar :size="26" :src="peer.sysUserAvatar">{{ userInitial(peer) }}</el-avatar>
+              <ReAvatar :size="26" :src="peer.sysUserAvatar">{{ userInitial(peer) }}</ReAvatar>
               <span class="profile-peer__name">{{ peer.sysUserNickname || peer.sysUserUsername }}</span>
             </button>
           </div>
         </div>
 
         <div class="detail-section-title">基本信息</div>
-        <el-descriptions :column="1" border :label-style="{ width: '110px', fontWeight: 600 }">
-          <el-descriptions-item label="账号">{{ detailUser.sysUserUsername }}</el-descriptions-item>
-          <el-descriptions-item label="昵称">{{ detailUser.sysUserNickname || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="手机号">{{ detailUser.sysUserPhone || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="邮箱">{{ detailUser.sysUserEmail || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="性别">
+        <ReDescriptions :column="1" border :label-style="{ width: '110px', fontWeight: 600 }">
+          <ReDescriptionsItem label="账号">{{ detailUser.sysUserUsername }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="昵称">{{ detailUser.sysUserNickname || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="手机号">{{ detailUser.sysUserPhone || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="邮箱">{{ detailUser.sysUserEmail || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="性别">
             {{ detailUser.sysUserSex === 1 ? '女' : detailUser.sysUserSex === 2 ? '保密' : '男' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="部门">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="部门">
             {{ deptNameOf(detailUser.sysDeptId) }}
-          </el-descriptions-item>
-          <el-descriptions-item label="状态">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="状态">
             <ReTag :type="detailUser.sysUserStatus === 1 ? 'success' : 'danger'" effect="plain" >
               {{ detailUser.sysUserStatus === 1 ? '启用' : '禁用' }}
             </ReTag>
-          </el-descriptions-item>
-          <el-descriptions-item label="角色">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="角色">
             <div v-if="detailUser.userRoles?.length" class="flex flex-wrap gap-1">
               <ReTag v-for="r in uniqueUserRoles(detailUser)" :key="r.sysRoleId" type="primary" effect="plain" >
                 {{ r.sysRoleName }}
               </ReTag>
             </div>
             <span v-else class="text-xs text-[--el-text-color-secondary]">-</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="岗位">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="岗位">
             <div v-if="detailUser.userPosts?.length" class="flex flex-wrap gap-1">
               <ReTag v-for="p in [...new Map((detailUser.userPosts ?? []).map(p => [p.sysPostId, p])).values()]" :key="p.sysPostId" type="success" effect="plain" >
                 {{ p.sysPostName }}
               </ReTag>
             </div>
             <span v-else class="text-xs text-[--el-text-color-secondary]">-</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="最后登录IP">{{ detailUser.sysUserLastIp || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="最后登录地点">{{ detailUser.sysUserLastAddress || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="创建时间">{{ detailUser.createTime || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="备注">{{ detailUser.sysUserRemark || '-' }}</el-descriptions-item>
-        </el-descriptions>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="最后登录IP">{{ detailUser.sysUserLastIp || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="最后登录地点">{{ detailUser.sysUserLastAddress || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="创建时间">{{ detailUser.createTime || '-' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="备注">{{ detailUser.sysUserRemark || '-' }}</ReDescriptionsItem>
+        </ReDescriptions>
 
         <div class="detail-section-title">安全信息</div>
-        <el-descriptions :column="1" border :label-style="{ width: '110px', fontWeight: 600 }">
-          <el-descriptions-item label="2FA 状态">
+        <ReDescriptions :column="1" border :label-style="{ width: '110px', fontWeight: 600 }">
+          <ReDescriptionsItem label="2FA 状态">
             <ReTag v-if="hasTotp(detailUser)" type="success" effect="plain" >已启用</ReTag>
             <ReTag v-else type="info" effect="plain" >未启用</ReTag>
-          </el-descriptions-item>
-          <el-descriptions-item label="登录次数">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="登录次数">
             {{ detailLoginCount }}
-          </el-descriptions-item>
-          <el-descriptions-item label="最后登录时间">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="最后登录时间">
             {{ detailUser.sysUserLastLoginTime || '-' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="密码最后修改">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="密码最后修改">
             {{ (detailUser as unknown as Record<string, unknown>).sysUserPwdUpdateTime ?? '-' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="强制改密">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="强制改密">
             <ReTag
               v-if="Number((detailUser as unknown as Record<string, unknown>).sysUserForcePwd) === 1"
               type="warning"
@@ -1684,8 +1686,8 @@ onUnmounted(() => {
               是
             </ReTag>
             <span v-else class="text-xs text-[--el-text-color-secondary]">否</span>
-          </el-descriptions-item>
-        </el-descriptions>
+          </ReDescriptionsItem>
+        </ReDescriptions>
       </template>
     </ReDrawer>
 

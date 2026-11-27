@@ -61,6 +61,7 @@ import {
 } from "../../utils/hostFileUi";
 import HostFileBrowser from "./hostfile/HostFileBrowser.vue";
 import HostFileDetail from "./hostfile/HostFileDetail.vue";
+import { ReOption } from "@repo/ui/re-kit";
 
 /** 浏览区实例（用于外部清空 ReTable 勾选） */
 const browserRef = ref<InstanceType<typeof HostFileBrowser> | null>(null);
@@ -1229,10 +1230,10 @@ onBeforeUnmount(() => {
         当前位置：<span class="mono">{{ path ? "/" + path : "/（存储根）" }}</span>
       </p>
       <template #footer>
-        <el-button @click="nameDialog.open = false">取消</el-button>
-        <el-button type="primary" :loading="nameDialog.saving" :disabled="!nameDialog.value.trim()" @click="submitName">
+        <ReButton @click="nameDialog.open = false">取消</ReButton>
+        <ReButton type="primary" :loading="nameDialog.saving" :disabled="!nameDialog.value.trim()" @click="submitName">
           {{ nameDialog.mode === "mkdir" ? "创建" : "保存" }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -1260,7 +1261,7 @@ onBeforeUnmount(() => {
             :loading="pushDialog.loading"
             @change="onPushReleaseChange"
           >
-            <el-option
+            <ReOption
               v-for="r in pushDialog.releases"
               :key="r.id"
               :label="r.releaseName"
@@ -1276,7 +1277,7 @@ onBeforeUnmount(() => {
             style="width: 100%"
             :disabled="!pushDialog.releaseId"
           >
-            <el-option
+            <ReOption
               v-for="p in pushDialog.projects"
               :key="p.id"
               :label="p.projectName"
@@ -1289,10 +1290,10 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <template #footer>
-        <el-button @click="pushDialog.open = false">取消</el-button>
-        <el-button type="primary" :loading="pushDialog.pushing" :disabled="!pushDialog.projectId" @click="submitPush">
+        <ReButton @click="pushDialog.open = false">取消</ReButton>
+        <ReButton type="primary" :loading="pushDialog.pushing" :disabled="!pushDialog.projectId" @click="submitPush">
           投放
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
   </div>

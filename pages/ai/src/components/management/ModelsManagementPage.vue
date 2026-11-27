@@ -12,16 +12,16 @@
           <el-icon><Search /></el-icon>
         </template>
       </el-input>
-      <el-button type="primary" @click="openCreateDialog">
+      <ReButton type="primary" @click="openCreateDialog">
         <el-icon><Plus /></el-icon> 新增模型
-      </el-button>
-      <el-button @click="loadModels">
+      </ReButton>
+      <ReButton @click="loadModels">
         <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button v-if="selectedModels.length > 0" type="danger" plain :loading="batchDeleting"
+      </ReButton>
+      <ReButton v-if="selectedModels.length > 0" type="danger" plain :loading="batchDeleting"
         @click="batchDeleteModels">
         <el-icon><Delete /></el-icon> 批量删除({{ selectedModels.length }})
-      </el-button>
+      </ReButton>
     </template>
 
     <!-- 模型列表表格：裸 el-table → ReTable（默认引擎已是 vxe；原表带 border 走
@@ -42,13 +42,13 @@
       <template #col-modelName="{ row }">
         <div class="model-name-cell">
           <span class="model-name">{{ row.modelName }}</span>
-          <el-tag v-if="row.modelEnabled" type="success" style="margin-left: 8px">启用</el-tag>
-          <el-tag v-else type="info" style="margin-left: 8px">禁用</el-tag>
+          <ReTag v-if="row.modelEnabled" type="success" style="margin-left: 8px">启用</ReTag>
+          <ReTag v-else type="info" style="margin-left: 8px">禁用</ReTag>
         </div>
       </template>
       <template #col-modelAliases="{ row }">
         <div class="aliases-cell">
-          <el-tag
+          <ReTag
             v-for="(alias, idx) in parseAliases(row.modelAliases)"
             :key="idx"
 
@@ -56,19 +56,19 @@
             style="margin: 2px"
           >
             {{ alias }}
-          </el-tag>
+          </ReTag>
           <span v-if="!parseAliases(row.modelAliases)?.length" class="text-muted">-</span>
         </div>
       </template>
       <template #col-modelCapabilities="{ row }">
-        <el-tag
+        <ReTag
           v-for="(cap, idx) in parseCapabilities(row.modelCapabilities)"
           :key="idx"
 
           style="margin: 2px"
         >
           {{ cap }}
-        </el-tag>
+        </ReTag>
       </template>
       <template #col-latency="{ row }">
         <div v-if="row.modelLastLatency" class="latency-cell">
@@ -92,7 +92,7 @@
 
     <!-- 分页 -->
     <div class="pagination-wrapper">
-      <el-pagination
+      <RePagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
@@ -111,28 +111,28 @@
       :close-on-click-modal="false"
     >
       <el-form :model="form" :rules="rules" ref="formRef" label-width="120px">
-        <el-form-item label="模型名称" prop="modelName">
+        <ReFormItem label="模型名称" prop="modelName">
           <el-input v-model="form.modelName" placeholder="请输入模型名称" />
-        </el-form-item>
-        <el-form-item label="模型编码" prop="modelCode">
+        </ReFormItem>
+        <ReFormItem label="模型编码" prop="modelCode">
           <el-input v-model="form.modelCode" placeholder="请输入模型编码（如 gpt-4）" />
-        </el-form-item>
-        <el-form-item label="提供商" prop="modelProviderId">
+        </ReFormItem>
+        <ReFormItem label="提供商" prop="modelProviderId">
           <el-select v-model="form.modelProviderId" placeholder="请选择提供商" style="width: 100%">
-            <el-option label="OpenAI" value="openai" />
-            <el-option label="Anthropic" value="anthropic" />
-            <el-option label="Ollama" value="ollama" />
-            <el-option label="ONNX" value="onnx" />
-            <el-option label="Python" value="python" />
-            <el-option label="PyTorch" value="pytorch" />
-            <el-option label="DeepSeek" value="deepseek" />
-            <el-option label="Qwen" value="qwen" />
-            <el-option label="自定义" value="custom" />
+            <ReOption label="OpenAI" value="openai" />
+            <ReOption label="Anthropic" value="anthropic" />
+            <ReOption label="Ollama" value="ollama" />
+            <ReOption label="ONNX" value="onnx" />
+            <ReOption label="Python" value="python" />
+            <ReOption label="PyTorch" value="pytorch" />
+            <ReOption label="DeepSeek" value="deepseek" />
+            <ReOption label="Qwen" value="qwen" />
+            <ReOption label="自定义" value="custom" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="模型别名">
+        </ReFormItem>
+        <ReFormItem label="模型别名">
           <div class="aliases-input">
-            <el-tag
+            <ReTag
               v-for="(alias, idx) in form.aliasesList"
               :key="idx"
               closable
@@ -140,7 +140,7 @@
               @close="removeAlias(idx)"
             >
               {{ alias }}
-            </el-tag>
+            </ReTag>
             <el-input
               v-model="newAlias"
               placeholder="输入别名后按回车添加"
@@ -150,79 +150,79 @@
             />
           </div>
           <div class="form-tip">别名用于通过多个名称调用同一模型，多个别名用逗号分隔</div>
-        </el-form-item>
-        <el-form-item label="模型能力">
+        </ReFormItem>
+        <ReFormItem label="模型能力">
           <el-select v-model="form.capabilitiesList" multiple placeholder="选择模型能力" style="width: 100%">
-            <el-option label="聊天(chat)" value="chat" />
-            <el-option label="视觉语言(vlm)" value="vlm" />
-            <el-option label="补全(completion)" value="completion" />
-            <el-option label="文生图(text-to-image)" value="text-to-image" />
-            <el-option label="文生视频(text-to-video)" value="text-to-video" />
-            <el-option label="OCR" value="ocr" />
-            <el-option label="布局分析(layout)" value="layout" />
-            <el-option label="人脸检测(face-detect)" value="face-detect" />
-            <el-option label="人脸识别(face)" value="face" />
-            <el-option label="图像识别(image)" value="image" />
-            <el-option label="检测(detection)" value="detection" />
-            <el-option label="超分辨率(super-resolution)" value="super-resolution" />
-            <el-option label="动漫化(anime)" value="anime" />
-            <el-option label="嵌入(embedding)" value="embedding" />
-            <el-option label="语音识别(asr)" value="asr" />
-            <el-option label="语音合成(tts)" value="tts" />
-            <el-option label="深度思考(thinking)" value="thinking" />
-            <el-option label="网页搜索(web-search)" value="web-search" />
+            <ReOption label="聊天(chat)" value="chat" />
+            <ReOption label="视觉语言(vlm)" value="vlm" />
+            <ReOption label="补全(completion)" value="completion" />
+            <ReOption label="文生图(text-to-image)" value="text-to-image" />
+            <ReOption label="文生视频(text-to-video)" value="text-to-video" />
+            <ReOption label="OCR" value="ocr" />
+            <ReOption label="布局分析(layout)" value="layout" />
+            <ReOption label="人脸检测(face-detect)" value="face-detect" />
+            <ReOption label="人脸识别(face)" value="face" />
+            <ReOption label="图像识别(image)" value="image" />
+            <ReOption label="检测(detection)" value="detection" />
+            <ReOption label="超分辨率(super-resolution)" value="super-resolution" />
+            <ReOption label="动漫化(anime)" value="anime" />
+            <ReOption label="嵌入(embedding)" value="embedding" />
+            <ReOption label="语音识别(asr)" value="asr" />
+            <ReOption label="语音合成(tts)" value="tts" />
+            <ReOption label="深度思考(thinking)" value="thinking" />
+            <ReOption label="网页搜索(web-search)" value="web-search" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="必填管线">
-        <el-form-item label="上下文窗口">
+        </ReFormItem>
+        <ReFormItem label="必填管线">
+        <ReFormItem label="上下文窗口">
           <ReNumberInput v-model="form.contextWindow" :min="0" :step="1024" placeholder="如 128000" />
-        </el-form-item>
-        <el-form-item label="最大输出长度">
+        </ReFormItem>
+        <ReFormItem label="最大输出长度">
           <ReNumberInput v-model="form.maxTokens" :min="1" :step="128" placeholder="如 4096" />
-        </el-form-item>
-        <el-form-item label="温度">
+        </ReFormItem>
+        <ReFormItem label="温度">
           <ReNumberInput v-model="form.temperature" :min="0" :max="2" :step="0.1" :precision="1" placeholder="如 0.7" />
-        </el-form-item>
-        <el-form-item label="Top P">
+        </ReFormItem>
+        <ReFormItem label="Top P">
           <ReNumberInput v-model="form.topP" :min="0" :max="1" :step="0.1" :precision="1" placeholder="如 0.9" />
-        </el-form-item>
-        <el-form-item label="频率惩罚">
+        </ReFormItem>
+        <ReFormItem label="频率惩罚">
           <ReNumberInput v-model="form.frequencyPenalty" :min="-2" :max="2" :step="0.1" :precision="1" placeholder="如 0.0" />
-        </el-form-item>
+        </ReFormItem>
           <el-select v-model="form.requiredPipelinesList" multiple placeholder="选择必填管线" style="width: 100%">
-            <el-option label="文生图" value="text-to-image" />
-            <el-option label="文生视频" value="text-to-video" />
-            <el-option label="OCR" value="ocr" />
-            <el-option label="布局分析" value="layout" />
-            <el-option label="人脸识别" value="face" />
-            <el-option label="图片识别" value="image-recognition" />
-            <el-option label="检测" value="detection" />
+            <ReOption label="文生图" value="text-to-image" />
+            <ReOption label="文生视频" value="text-to-video" />
+            <ReOption label="OCR" value="ocr" />
+            <ReOption label="布局分析" value="layout" />
+            <ReOption label="人脸识别" value="face" />
+            <ReOption label="图片识别" value="image-recognition" />
+            <ReOption label="检测" value="detection" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="非必填管线">
+        </ReFormItem>
+        <ReFormItem label="非必填管线">
           <el-select v-model="form.optionalPipelinesList" multiple placeholder="选择非必填管线" style="width: 100%">
-            <el-option label="文生图" value="text-to-image" />
-            <el-option label="文生视频" value="text-to-video" />
-            <el-option label="OCR" value="ocr" />
-            <el-option label="布局分析" value="layout" />
-            <el-option label="人脸识别" value="face" />
-            <el-option label="图片识别" value="image-recognition" />
-            <el-option label="检测" value="detection" />
+            <ReOption label="文生图" value="text-to-image" />
+            <ReOption label="文生视频" value="text-to-video" />
+            <ReOption label="OCR" value="ocr" />
+            <ReOption label="布局分析" value="layout" />
+            <ReOption label="人脸识别" value="face" />
+            <ReOption label="图片识别" value="image-recognition" />
+            <ReOption label="检测" value="detection" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="模型描述">
+        </ReFormItem>
+        <ReFormItem label="模型描述">
           <el-input v-model="form.modelDescription" type="textarea" :rows="2" placeholder="请输入模型描述" />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReNumberInput v-model="form.modelSort" :min="0" :max="9999" />
-        </el-form-item>
-        <el-form-item label="启用">
+        </ReFormItem>
+        <ReFormItem label="启用">
           <el-switch v-model="form.modelEnabled" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitForm" :loading="submitting">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="submitForm" :loading="submitting">保存</ReButton>
       </template>
     </ReDialog>
   </RePage>
@@ -239,6 +239,9 @@ import { modelApi } from '@/services/javaApi';
 import ReDialog from '@repo/ui/re-dialog';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
+import RePagination from '@repo/ui/re-pagination';
 
 /**
  * 列配置：原模板里的 7 个 el-table-column 收敛为数组。

@@ -10,6 +10,8 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { fetchDatasourceOptions } from "./api";
 import type { DataSourceOption } from "@pages/datasource/src/api";
 import type { BigscreenBlock, BigscreenBlockOptions, BigscreenBlockSource } from "./types";
+import { ReFormItem, ReRadioGroup, ReRadioButton, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 当前编辑的区块；null = 关闭 */
@@ -136,33 +138,33 @@ function save(): void {
     @update:model-value="(value: boolean | string | number) => { if (!value) emit('close'); }"
   >
     <el-form label-width="92px" label-position="right">
-      <el-form-item label="标题">
+      <ReFormItem label="标题">
         <el-input v-model="form.title" placeholder="区块标题（舞台左上角角标）" maxlength="30" />
-      </el-form-item>
+      </ReFormItem>
 
       <template v-if="needsSource">
-        <el-form-item label="数据来源">
-          <el-radio-group v-if="!urlOnly" v-model="form.kind">
-            <el-radio-button value="sql">SQL 查询</el-radio-button>
-            <el-radio-button value="url">URL 接口</el-radio-button>
-          </el-radio-group>
+        <ReFormItem label="数据来源">
+          <ReRadioGroup v-if="!urlOnly" v-model="form.kind" layout="el">
+            <ReRadioButton value="sql">SQL 查询</ReRadioButton>
+            <ReRadioButton value="url">URL 接口</ReRadioButton>
+          </ReRadioGroup>
           <span v-else class="bs-settings__note">地址走「URL 接口」配置</span>
-        </el-form-item>
+        </ReFormItem>
 
         <template v-if="urlOnly || form.kind === 'url'">
-          <el-form-item label="请求地址">
+          <ReFormItem label="请求地址">
             <el-input v-model="form.url" placeholder="https://…（需对方允许跨域或同源）" />
-          </el-form-item>
-          <el-form-item label="请求方法">
-            <el-radio-group v-model="form.method">
-              <el-radio-button value="GET">GET</el-radio-button>
-              <el-radio-button value="POST">POST</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
+          </ReFormItem>
+          <ReFormItem label="请求方法">
+            <ReRadioGroup v-model="form.method" layout="el">
+              <ReRadioButton value="GET">GET</ReRadioButton>
+              <ReRadioButton value="POST">POST</ReRadioButton>
+            </ReRadioGroup>
+          </ReFormItem>
         </template>
 
         <template v-else>
-          <el-form-item label="数据源">
+          <ReFormItem label="数据源">
             <el-select
               v-model="form.datasourceId"
               placeholder="选择已启用的数据源"
@@ -170,107 +172,107 @@ function save(): void {
               filterable
               style="width: 100%"
             >
-              <el-option
+              <ReOption
                 v-for="option in datasourceOptions"
                 :key="option.value"
                 :label="option.label"
                 :value="option.value"
               />
             </el-select>
-          </el-form-item>
-          <el-form-item label="查询语句">
+          </ReFormItem>
+          <ReFormItem label="查询语句">
             <el-input
               v-model="form.sql"
               type="textarea"
               :rows="4"
               placeholder="只读 SELECT / WITH 语句；DML/DDL 会被后端拒绝"
             />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
-        <el-form-item label="刷新间隔">
+        <ReFormItem label="刷新间隔">
           <el-input-number v-model="form.intervalSec" :min="0" :max="86400" :step="5" controls-position="right" />
           <span class="bs-settings__note">秒；0 表示不自动刷新</span>
-        </el-form-item>
+        </ReFormItem>
       </template>
 
-      <el-form-item v-if="block?.type === 'chart'" label="图表形态">
-        <el-radio-group v-model="form.options.chartType">
-          <el-radio-button v-for="option in chartTypeOptions" :key="option.value" :value="option.value">
+      <ReFormItem v-if="block?.type === 'chart'" label="图表形态">
+        <ReRadioGroup v-model="form.options.chartType" layout="el">
+          <ReRadioButton v-for="option in chartTypeOptions" :key="option.value" :value="option.value">
             {{ option.label }}
-          </el-radio-button>
-        </el-radio-group>
-      </el-form-item>
+          </ReRadioButton>
+        </ReRadioGroup>
+      </ReFormItem>
 
-      <el-form-item v-if="block?.type === 'map'" label="地图区域">
-        <el-radio-group v-model="form.options.mapRegion">
-          <el-radio-button value="china">中国</el-radio-button>
-          <el-radio-button value="world">世界</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
+      <ReFormItem v-if="block?.type === 'map'" label="地图区域">
+        <ReRadioGroup v-model="form.options.mapRegion" layout="el">
+          <ReRadioButton value="china">中国</ReRadioButton>
+          <ReRadioButton value="world">世界</ReRadioButton>
+        </ReRadioGroup>
+      </ReFormItem>
 
-      <el-form-item v-if="block?.type === 'text'" label="正文">
+      <ReFormItem v-if="block?.type === 'text'" label="正文">
         <el-input v-model="form.options.content" type="textarea" :rows="5" placeholder="每行一条" />
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item v-if="block?.type === 'image'" label="缩放方式">
-        <el-radio-group v-model="form.options.fit">
-          <el-radio-button value="contain">等比包含</el-radio-button>
-          <el-radio-button value="cover">等比铺满</el-radio-button>
-          <el-radio-button value="fill">拉伸填充</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
+      <ReFormItem v-if="block?.type === 'image'" label="缩放方式">
+        <ReRadioGroup v-model="form.options.fit" layout="el">
+          <ReRadioButton value="contain">等比包含</ReRadioButton>
+          <ReRadioButton value="cover">等比铺满</ReRadioButton>
+          <ReRadioButton value="fill">拉伸填充</ReRadioButton>
+        </ReRadioGroup>
+      </ReFormItem>
 
       <template v-if="block?.type === 'video'">
-        <el-form-item label="静音">
+        <ReFormItem label="静音">
           <el-switch v-model="form.options.muted" />
-        </el-form-item>
-        <el-form-item label="自动播放">
+        </ReFormItem>
+        <ReFormItem label="自动播放">
           <el-switch v-model="form.options.autoplay" />
           <span class="bs-settings__note">浏览器策略下需静音才可自动播放</span>
-        </el-form-item>
-        <el-form-item label="循环">
+        </ReFormItem>
+        <ReFormItem label="循环">
           <el-switch v-model="form.options.loop" />
-        </el-form-item>
+        </ReFormItem>
       </template>
 
       <template v-if="['kpi', 'gauge', 'chart', 'rank', 'map'].includes(block?.type ?? '')">
-        <el-form-item label="数值字段">
+        <ReFormItem label="数值字段">
           <el-input v-model="form.options.valueKey" placeholder="记录里的数值字段名" />
-        </el-form-item>
-        <el-form-item label="数值路径">
+        </ReFormItem>
+        <ReFormItem label="数值路径">
           <el-input v-model="form.options.valuePath" placeholder="如 data.value（接口单值场景）" />
-        </el-form-item>
+        </ReFormItem>
       </template>
 
       <template v-if="['chart', 'rank', 'scroll-list', 'map'].includes(block?.type ?? '')">
-        <el-form-item label="标签字段">
+        <ReFormItem label="标签字段">
           <el-input v-model="form.options.labelKey" placeholder="记录里的类别 / 名称字段名" />
-        </el-form-item>
+        </ReFormItem>
       </template>
 
-      <el-form-item v-if="['kpi', 'gauge'].includes(block?.type ?? '')" label="单位">
+      <ReFormItem v-if="['kpi', 'gauge'].includes(block?.type ?? '')" label="单位">
         <el-input v-model="form.options.unit" placeholder="如：台、%、GB" />
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item v-if="['chart', 'rank', 'scroll-list', 'table'].includes(block?.type ?? '')" label="最大条数">
+      <ReFormItem v-if="['chart', 'rank', 'scroll-list', 'table'].includes(block?.type ?? '')" label="最大条数">
         <el-input-number v-model="form.options.limit" :min="0" :max="1000" controls-position="right" />
         <span class="bs-settings__note">0 表示不限</span>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item v-if="block?.type === 'table'" label="列头映射">
+      <ReFormItem v-if="block?.type === 'table'" label="列头映射">
         <el-input
           v-model="columnsText"
           type="textarea"
           :rows="4"
           placeholder="每行一条：字段名=列头&#10;留空则直接用字段名"
         />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
-      <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" @click="save">保存</el-button>
+      <ReButton @click="emit('close')">取消</ReButton>
+      <ReButton type="primary" @click="save">保存</ReButton>
     </template>
   </el-dialog>
 </template>

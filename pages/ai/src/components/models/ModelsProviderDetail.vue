@@ -71,7 +71,7 @@
             本机 ONNX / 路由组 / 自建供应商没有对外站点，后端回空，这里不渲染。
             target=_blank + rel=noopener：外部站点拿不到本页的 window.opener。
           -->
-          <el-button
+          <ReButton
             v-if="website"
             tag="a"
             round
@@ -82,32 +82,32 @@
           >
             <template #icon><LinkOutlined /></template>
             官网
-          </el-button>
+          </ReButton>
           <!--
             路由组：没有上游地址、没有自己的模型行，只做「成员来自模型库 + 组内策略」，
             因此隐藏「编辑供应商 / 添加模型 / 同步」，成员在下方配置面板里维护。
           -->
-          <el-button v-if="canWrite && !isRouterGroup" @click="emit('edit-provider')" round>
+          <ReButton v-if="canWrite && !isRouterGroup" @click="emit('edit-provider')" round>
             <template #icon><EditOutlined /></template>
             编辑供应商
-          </el-button>
-          <el-button v-if="canDelete" round class="d-del-btn" @click="emit('delete-provider')">
+          </ReButton>
+          <ReButton v-if="canDelete" round class="d-del-btn" @click="emit('delete-provider')">
             <template #icon><DeleteOutlined /></template>
             删除
-          </el-button>
-          <el-button v-if="canWrite && !isRouterGroup" type="primary" round @click="handleAdd">
+          </ReButton>
+          <ReButton v-if="canWrite && !isRouterGroup" type="primary" round @click="handleAdd">
             <template #icon><PlusOutlined /></template>
             {{ t('settings.providerDetail.addModel') }}
-          </el-button>
-          <el-button v-if="!isOnnx && !isRouterGroup && canWrite" round :loading="syncLoading" @click="handleSyncProvider">
+          </ReButton>
+          <ReButton v-if="!isOnnx && !isRouterGroup && canWrite" round :loading="syncLoading" @click="handleSyncProvider">
             <template #icon><Timer /></template>
             同步
-          </el-button>
+          </ReButton>
           <!-- 批量验钥：把渠道配置的全部 Key 逐个真连上游测一遍（只读，不改数据） -->
-          <el-button v-if="!isOnnx && !isRouterGroup && canWrite" round :loading="keyTestLoading" @click="handleTestKeys">
+          <ReButton v-if="!isOnnx && !isRouterGroup && canWrite" round :loading="keyTestLoading" @click="handleTestKeys">
             <template #icon><Key /></template>
             {{ t('settings.providerDetail.testKeys') }}
-          </el-button>
+          </ReButton>
         </div>
       </section>
 
@@ -138,14 +138,14 @@
           非管理员没有写权限，空状态不再挂点了必 403 的按钮。
         -->
         <div v-if="canWrite" class="d-empty-actions">
-          <el-button type="primary" round @click="handleFetchFromEmpty">
+          <ReButton type="primary" round @click="handleFetchFromEmpty">
             <template #icon><Download /></template>
             从上游获取模型
-          </el-button>
-          <el-button round @click="handleAdd">
+          </ReButton>
+          <ReButton round @click="handleAdd">
             <template #icon><PlusOutlined /></template>
             {{ t('settings.providerDetail.addModel') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -178,13 +178,13 @@
               title="排序方式"
               aria-label="排序方式"
             >
-              <el-option label="默认排序" value="default" />
-              <el-option label="价格从低到高" value="price-asc" />
-              <el-option label="价格从高到低" value="price-desc" />
-              <el-option label="速度从快到慢" value="speed-desc" />
-              <el-option label="速度从慢到快" value="speed-asc" />
-              <el-option label="RPM 从高到低" value="rpm-desc" />
-              <el-option label="名称 A→Z" value="modelName-asc" />
+              <ReOption label="默认排序" value="default" />
+              <ReOption label="价格从低到高" value="price-asc" />
+              <ReOption label="价格从高到低" value="price-desc" />
+              <ReOption label="速度从快到慢" value="speed-desc" />
+              <ReOption label="速度从慢到快" value="speed-asc" />
+              <ReOption label="RPM 从高到低" value="rpm-desc" />
+              <ReOption label="名称 A→Z" value="modelName-asc" />
             </el-select>
             <!-- 搜索框：支持模型名 / 类型 / 子类型 / 能力关键词 -->
             <el-input
@@ -203,7 +203,7 @@
               模型目录导出 CSV：勾选了就只导勾选的，否则导当前筛选+排序结果。
               只读动作，不限 canWrite——看得到目录就能导出去盘点。
             -->
-            <el-button
+            <ReButton
               size="small"
               class="csv-export-btn"
               title="导出模型目录为 CSV"
@@ -211,7 +211,7 @@
             >
               <template #icon><Download /></template>
               CSV
-            </el-button>
+            </ReButton>
 
             <!-- 批量操作工具栏：**保持原逻辑——勾中卡片才出现**（空态/未选不渲染、不占位）。
                  全选 / 反选放在「批量删除」旁边，与其它批量动作同一条工具栏里。
@@ -222,43 +222,43 @@
                 模型对比：勾中 2~4 个后可并排比较指标 / 能力 / 价格。
                 纯前端只读、不调接口；入口挂在批量工具栏，复用同一套勾选状态。
               -->
-              <el-button
+              <ReButton
                 size="small"
                 type="primary"
                 plain
                 :disabled="compareDisabled"
                 :title="compareTip"
                 @click="openCompare"
-              >对比</el-button>
+              >对比</ReButton>
               <!--
                 批量测延迟：勾中的模型分小批并发探测（每批 4 个，避免打爆探活端点），
                 结果回填到卡片延迟展示与「+N」明细；静默跑，结束一次性汇总。
               -->
-              <el-button
+              <ReButton
                 size="small"
                 type="info"
                 plain
                 :loading="batchTesting"
                 :disabled="batchTesting"
                 @click="batchTestLatency"
-              >测延迟</el-button>
-              <el-button size="small" type="success" @click="batchEnable">启用</el-button>
-              <el-button size="small" type="warning" @click="batchDisable">停用</el-button>
-              <el-button
+              >测延迟</ReButton>
+              <ReButton size="small" type="success" @click="batchEnable">启用</ReButton>
+              <ReButton size="small" type="warning" @click="batchDisable">停用</ReButton>
+              <ReButton
                 size="small"
                 :type="allFilteredSelected ? 'primary' : 'default'"
                 plain
                 @click="toggleSelectAllFiltered"
-              >{{ allFilteredSelected ? '取消全选' : '全选' }}</el-button>
-              <el-button size="small" plain @click="invertSelection">反选</el-button>
-              <el-button
+              >{{ allFilteredSelected ? '取消全选' : '全选' }}</ReButton>
+              <ReButton size="small" plain @click="invertSelection">反选</ReButton>
+              <ReButton
                 size="small"
                 type="danger"
                 plain
                 :loading="batchDeleting"
                 @click="batchDelete"
-              >批量删除</el-button>
-              <el-button size="small" @click="clearSelection">取消</el-button>
+              >批量删除</ReButton>
+              <ReButton size="small" @click="clearSelection">取消</ReButton>
             </div>
           </div>
 
@@ -280,7 +280,7 @@
                 加类型时也只改 model.constants 一处。
               -->
               <el-select v-model="typeFilter" placeholder="按类型" clearable size="small" class="type-select">
-                <el-option
+                <ReOption
                   v-for="opt in MODEL_TYPE_OPTIONS"
                   :key="opt.value"
                   :value="opt.value"
@@ -312,7 +312,7 @@
         <div v-if="filteredModels.length === 0" class="ctx-no-match">
           <p>{{ t('common.contextSize.noMatch') }}</p>
           <!-- 空态可操作：一键清空搜索词与全部筛选档位，不留死胡同 -->
-          <el-button size="small" link type="primary" @click="clearModelFilters">清除筛选条件</el-button>
+          <ReButton size="small" link type="primary" @click="clearModelFilters">清除筛选条件</ReButton>
         </div>
         <!--
           列表视图：与卡片同一份 filteredModels / 筛选 / 批量选择，换成密排行。
@@ -720,7 +720,7 @@
          （打开供应商表单，在余额密钥段补 credit_key）。 -->
     <div v-else-if="creditHintVisible && provider?.providerId" class="credit-missing-hint">
       <span>未配置余额密钥，暂不能查询余额</span>
-      <el-button size="small" type="primary" link @click="emit('edit-provider', { focusSection: 'balance' })">去配置</el-button>
+      <ReButton size="small" type="primary" link @click="emit('edit-provider', { focusSection: 'balance' })">去配置</ReButton>
     </div>
 
     <!-- 同步结果：限制 / 计费标准 / 模型描述三段分开显示，失败原因与已尝试链路一并给出 -->
@@ -734,7 +734,7 @@
         <div v-if="!syncSections.length" class="sync-muted">本次没有可展示的同步结果</div>
       </div>
       <template #footer>
-        <el-button type="primary" round @click="syncReportVisible = false">关闭</el-button>
+        <ReButton type="primary" round @click="syncReportVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
 
@@ -749,15 +749,15 @@
         <div v-for="r in (keyTestReport.results ?? [])" :key="r.index" class="sync-section">
           <div class="sync-line kt-row">
             <span class="kt-mask">{{ r.key_mask }}</span>
-            <el-tag v-if="r.ok" type="success" size="small">OK</el-tag>
-            <el-tag v-else type="danger" size="small">FAIL</el-tag>
+            <ReTag v-if="r.ok" type="success" size="small">OK</ReTag>
+            <ReTag v-else type="danger" size="small">FAIL</ReTag>
             <span v-if="r.latency_ms != null" class="sync-muted">{{ r.latency_ms }} ms</span>
           </div>
           <div v-if="r.error" class="sync-muted">{{ r.error }}</div>
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" round @click="keyTestVisible = false">关闭</el-button>
+        <ReButton type="primary" round @click="keyTestVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
 
@@ -808,8 +808,8 @@
         </table>
       </div>
       <template #footer>
-        <el-button round @click="copyCompareText">复制结果</el-button>
-        <el-button type="primary" round @click="compareVisible = false">关闭</el-button>
+        <ReButton round @click="copyCompareText">复制结果</ReButton>
+        <ReButton type="primary" round @click="compareVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
 
@@ -881,7 +881,8 @@ import {
   LOCAL_PROVIDER_IDS, MODEL_SUBTYPE_LABELS, MODEL_SUBTYPE_OPTIONS,
   MODEL_TYPE_ICON, MODEL_TYPE_KIND, MODEL_TYPE_OPTIONS,
 } from './model.constants'
-import { ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit';
+import { ReRadioGroup, ReRadioButton, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   provider: any

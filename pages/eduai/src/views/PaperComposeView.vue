@@ -60,9 +60,9 @@
               <!-- 均分改为打开「分值配置」弹框：题多时在弹框里逐题核对，比行内更好操作 -->
               <ReButton layout="square" icon="Sort" tip="分值配置 / 按题数均分" @click="openScoreDialog" />
               <!-- 设置图标带徽章：提示还有多少题没分配分值 -->
-              <el-badge :value="unscoredCount" :hidden="unscoredCount === 0" type="danger" class="panel-head__badge">
+              <ReBadge :value="unscoredCount" :hidden="unscoredCount === 0" type="danger" class="panel-head__badge">
                 <ReButton layout="square" icon="Setting" tip="设置" @click="openSettings" />
-              </el-badge>
+              </ReBadge>
               <!-- 导出 A4 图片：试卷 / 答题卡 / 参考答案 / 已作答四选一 -->
               <ReButton
                 layout="square"
@@ -83,7 +83,7 @@
         </template>
 
         <!-- 只读提示：非草稿（已发布/已归档）不可改内容 -->
-        <el-alert
+        <ReAlert
           v-if="readOnly"
           class="compose-readonly"
           type="warning"
@@ -116,7 +116,7 @@
           @drop="onComposeDrop"
         >
           <div v-if="!composeQuestions.length" class="compose-empty">
-            <el-empty :image-size="72" description="点击「题库」挑题进购物车，再把右侧购物车的题拖到这里开始组卷" />
+            <ReEmpty :image-size="72" description="点击「题库」挑题进购物车，再把右侧购物车的题拖到这里开始组卷" />
           </div>
 
           <div v-else class="compose-list">
@@ -138,7 +138,7 @@
                 <span class="compose-row__no">{{ idx + 1 }}</span>
                 <div class="compose-row__content">
                   <div class="compose-row__head">
-                    <el-tag type="info">{{ typeLabel(q.type) }}</el-tag>
+                    <ReTag type="info">{{ typeLabel(q.type) }}</ReTag>
                     <span v-if="q.difficulty" class="compose-row__diff">难度 {{ q.difficulty }}</span>
                     <span v-if="q.source" class="compose-row__diff">来源 {{ sourceLabel(q.source) }}</span>
                     <span class="compose-row__srcno">{{ q.paperQuestionNo }}</span>
@@ -179,8 +179,8 @@
                   <span v-else class="qr-slot__text">{{ q.paperQuestionNo }}</span>
                 </div>
                 <div class="compose-row__actions">
-                  <el-button type="primary" link :icon="EditPen" title="编辑此题" @click="openEditQuestion(idx)" />
-                  <el-button type="danger" link :icon="Delete" title="移出试卷" @click="removeComposeQuestion(idx)" />
+                  <ReButton type="primary" link :icon="EditPen" title="编辑此题" @click="openEditQuestion(idx)" />
+                  <ReButton type="danger" link :icon="Delete" title="移出试卷" @click="removeComposeQuestion(idx)" />
                 </div>
               </div>
               <!-- 右下角独立行：分值 + 主观题答题区行数 -->
@@ -205,9 +205,9 @@
                     @update:model-value="(v: number | null | undefined) => onAnswerLinesChange(q, v ?? undefined)"
                   />
                   <span class="compose-row__preset">
-                    <el-button size="small" :type="q.answerLines === 3 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 3)">少</el-button>
-                    <el-button size="small" :type="q.answerLines === 6 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 6)">中</el-button>
-                    <el-button size="small" :type="q.answerLines === 10 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 10)">多</el-button>
+                    <ReButton size="small" :type="q.answerLines === 3 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 3)">少</ReButton>
+                    <ReButton size="small" :type="q.answerLines === 6 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 6)">中</ReButton>
+                    <ReButton size="small" :type="q.answerLines === 10 ? 'primary' : 'default'" @click="onAnswerLinesChange(q, 10)">多</ReButton>
                   </span>
                 </template>
                 <span class="compose-row__footer-hint" v-if="isSubjective(q.type)">每行 28px，可在预览中查看留白高度</span>
@@ -293,7 +293,7 @@
 
           <div class="cart-list">
             <div v-if="!cartItems.length" class="cart-empty">
-              <el-empty :image-size="64" description="购物车是空的，点击「题库」挑题加入" />
+              <ReEmpty :image-size="64" description="购物车是空的，点击「题库」挑题加入" />
             </div>
 
             <div
@@ -307,7 +307,7 @@
             >
               <div class="cart-row__head">
                 <el-icon class="cart-row__handle" title="拖拽到左侧题目清单加入试卷"><Rank /></el-icon>
-                <el-tag type="info">{{ typeLabel(item.type) }}</el-tag>
+                <ReTag type="info">{{ typeLabel(item.type) }}</ReTag>
                 <span v-if="item.difficulty != null" class="diff-pill" :class="diffClass(item.difficulty)">{{ diffLabel(item.difficulty) }}</span>
                 <span v-if="item.subject" class="cart-row__subject">{{ item.subject }}</span>
               </div>
@@ -322,7 +322,7 @@
                   @update:model-value="onCartScoreChange(item, $event)"
                 />
                 <ReButton type="primary" icon="Plus" @click="addCartItemToPaper(item)">加入</ReButton>
-                <el-button type="danger" link :icon="Delete" title="从购物车移除" @click="removeFromCart(item.questionId)" />
+                <ReButton type="danger" link :icon="Delete" title="从购物车移除" @click="removeFromCart(item.questionId)" />
               </div>
             </div>
           </div>
@@ -347,7 +347,7 @@
           <div class="settings-field">
             <label class="settings-field__label">大标题风格</label>
             <el-select v-model="settingsDraft.titleStyle" style="width: 100%">
-              <el-option v-for="s in TITLE_STYLE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
+              <ReOption v-for="s in TITLE_STYLE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
             </el-select>
           </div>
           <div class="settings-field">
@@ -362,14 +362,14 @@
             <div class="settings-field">
               <label class="settings-field__label">纸张规格</label>
               <el-select v-model="settingsDraft.pageSize" style="width: 100%">
-                <el-option v-for="p in PAPER_SIZE_OPTIONS" :key="p.value" :label="p.label" :value="p.value" />
+                <ReOption v-for="p in PAPER_SIZE_OPTIONS" :key="p.value" :label="p.label" :value="p.value" />
               </el-select>
             </div>
             <div class="settings-field">
               <label class="settings-field__label">方向</label>
               <el-select v-model="settingsDraft.pageOrientation" style="width: 100%">
-                <el-option value="PORTRAIT" label="纵向" />
-                <el-option value="LANDSCAPE" label="横向" />
+                <ReOption value="PORTRAIT" label="纵向" />
+                <ReOption value="LANDSCAPE" label="横向" />
               </el-select>
             </div>
           </div>
@@ -389,7 +389,7 @@
                 style="width: 100%"
                 @change="onTemplateChange"
               >
-                <el-option v-for="t in templateRows" :key="templateIdOf(t) ?? templateNameOf(t)" :label="templateNameOf(t)" :value="templateIdOf(t)" />
+                <ReOption v-for="t in templateRows" :key="templateIdOf(t) ?? templateNameOf(t)" :label="templateNameOf(t)" :value="templateIdOf(t)" />
               </el-select>
             </div>
           </div>
@@ -405,14 +405,14 @@
       </div>
 
       <template #footer>
-        <el-button @click="settingsVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmSettings">确定</el-button>
+        <ReButton @click="settingsVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmSettings">确定</ReButton>
       </template>
     </ReDialog>
 
     <!-- ==================== 导出 A4 图片弹框 ==================== -->
     <ReDialog v-model="exportVisible" title="导出 A4 图片" width="620px" top="8vh" append-to-body destroy-on-close class="paper-export-dialog">
-      <el-alert
+      <ReAlert
         v-if="exportMode === 'answered'"
         type="info"
         :closable="false"
@@ -420,22 +420,22 @@
         title="已作答卷会按题目自带答案模拟书写/勾选痕迹，适合直接当外来卷/任意卷验收。"
       />
       <el-form label-width="100" class="export-form">
-        <el-form-item label="导出内容">
+        <ReFormItem label="导出内容">
           <ReRadioGroup v-model="exportMode">
             <ReRadioButton value="paper">试卷版</ReRadioButton>
             <ReRadioButton value="answer-sheet">答题卡</ReRadioButton>
             <ReRadioButton value="answer-key">参考答案</ReRadioButton>
             <ReRadioButton value="answered">已作答卷</ReRadioButton>
           </ReRadioGroup>
-        </el-form-item>
-        <el-form-item label="导出说明">
+        </ReFormItem>
+        <ReFormItem label="导出说明">
           <span class="export-tip">逐页生成 A4 PNG，共 {{ pageCount }} 页</span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
 
       <template #footer>
-        <el-button @click="exportVisible = false">取消</el-button>
-        <el-button type="primary" :loading="exporting" @click="runExport">导出 {{ pageCount }} 页图片</el-button>
+        <ReButton @click="exportVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="exporting" @click="runExport">导出 {{ pageCount }} 页图片</ReButton>
       </template>
     </ReDialog>
 
@@ -457,7 +457,7 @@
       <div class="score-dlg__list">
         <div v-for="(row, i) in scoreDraft" :key="row.paperQuestionNo" class="score-dlg__row">
           <span class="score-dlg__no">{{ i + 1 }}</span>
-          <el-tag type="info">{{ typeLabel(row.type) }}</el-tag>
+          <ReTag type="info">{{ typeLabel(row.type) }}</ReTag>
           <span class="score-dlg__stem" v-html="renderMathSummary(row.stem, 48) || '（题干为空）'" />
           <ReInputNumber
             v-model="row.score"
@@ -466,12 +466,12 @@
             class="score-dlg__input"
           />
         </div>
-        <el-empty v-if="!scoreDraft.length" :image-size="60" description="试卷还没有题目" />
+        <ReEmpty v-if="!scoreDraft.length" :image-size="60" description="试卷还没有题目" />
       </div>
 
       <template #footer>
-        <el-button @click="scoreDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="applyScoreDraft">确定</el-button>
+        <ReButton @click="scoreDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="applyScoreDraft">确定</ReButton>
       </template>
     </ReDialog>
 
@@ -487,14 +487,14 @@
       destroy-on-close
       class="ai-compose-dialog"
     >
-      <el-alert
+      <ReAlert
         v-if="aiCapability?.available"
         type="info"
         :closable="false"
         show-icon
         title="AI 会按下面的条件挑选题目，加进右侧购物车后你可以再调整。"
       />
-      <el-alert
+      <ReAlert
         v-else
         type="warning"
         :closable="false"
@@ -503,34 +503,34 @@
       />
 
       <el-form label-width="82px" class="ai-dlg__form">
-        <el-form-item label="学科">
+        <ReFormItem label="学科">
           <el-select v-model="aiForm.subject" clearable filterable placeholder="选择学科" style="width: 100%">
-            <el-option v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
+            <ReOption v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="学段">
+        </ReFormItem>
+        <ReFormItem label="学段">
           <el-select v-model="aiForm.gradeLevel" placeholder="选择学段" style="width: 100%" @change="aiForm.grade = ''">
-            <el-option v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
+            <ReOption v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="年级">
+        </ReFormItem>
+        <ReFormItem label="年级">
           <el-select v-model="aiForm.grade" placeholder="选择年级" style="width: 100%">
-            <el-option v-for="g in aiGradeOptions" :key="g" :label="g" :value="g" />
+            <ReOption v-for="g in aiGradeOptions" :key="g" :label="g" :value="g" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="题目数量">
+        </ReFormItem>
+        <ReFormItem label="题目数量">
           <ReInputNumber v-model="aiForm.count" :min="1" :max="50" />
-        </el-form-item>
-        <el-form-item label="每题分值">
+        </ReFormItem>
+        <ReFormItem label="每题分值">
           <ReInputNumber v-model="aiForm.score" :min="1" :max="100" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
 
       <template #footer>
-        <el-button @click="aiDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="aiLoading" :disabled="!canRunAi" @click="runAiSelect">
+        <ReButton @click="aiDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="aiLoading" :disabled="!canRunAi" @click="runAiSelect">
           AI 选题并加入购物车
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -538,31 +538,31 @@
          只改「本卷内」这份题的展示内容，不回写题库。 -->
     <ReDialog v-model="editDialogVisible" title="编辑题目" width="760px" top="6vh" append-to-body class="edit-q-dialog">
       <el-form v-if="editDraft" label-width="72" @submit.prevent>
-        <el-form-item label="题型">
+        <ReFormItem label="题型">
           <el-input v-model="editDraft.type" disabled />
-        </el-form-item>
-        <el-form-item label="题干">
+        </ReFormItem>
+        <ReFormItem label="题干">
           <el-input v-model="editDraft.stem" type="textarea" :rows="3" placeholder="题干" />
-        </el-form-item>
-        <el-form-item v-if="editOptionRows.length" label="选项">
+        </ReFormItem>
+        <ReFormItem v-if="editOptionRows.length" label="选项">
           <div class="edit-q__opts">
             <div v-for="(opt, oi) in editOptionRows" :key="oi" class="edit-q__opt">
               <span class="edit-q__opt-letter">{{ optionLetter(oi) }}</span>
               <el-input v-model="editOptionRows[oi]" placeholder="选项内容" />
             </div>
-            <el-button link type="primary" :icon="Plus" @click="editOptionRows.push('')">添加选项</el-button>
+            <ReButton link type="primary" :icon="Plus" @click="editOptionRows.push('')">添加选项</ReButton>
           </div>
-        </el-form-item>
-        <el-form-item label="答案">
+        </ReFormItem>
+        <ReFormItem label="答案">
           <el-input v-model="editDraft.answer" type="textarea" :rows="2" placeholder="参考答案" />
-        </el-form-item>
-        <el-form-item label="解析">
+        </ReFormItem>
+        <ReFormItem label="解析">
           <el-input v-model="editDraft.analysis" type="textarea" :rows="2" placeholder="题目解析" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="editDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="applyEditQuestion">保存到试卷</el-button>
+        <ReButton @click="editDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="applyEditQuestion">保存到试卷</ReButton>
       </template>
     </ReDialog>
 
@@ -612,7 +612,10 @@ import PaperPreview, { type PaperExportMode } from "../components/paper/PaperPre
 import QuestionMarketDialog from "../components/paper/QuestionMarketDialog.vue";
 import { htmlToMathText, renderMathSummary, renderMixedText, renderRichWithMath } from "../utils/mathText";
 import ReDialog from "@repo/ui/re-dialog";
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReAlert, ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReBadge from "@repo/ui/re-badge";
+import ReEmpty from "@repo/ui/re-empty";
 
 defineOptions({ name: "PaperComposeView" });
 

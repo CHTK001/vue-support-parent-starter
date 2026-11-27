@@ -25,9 +25,9 @@
         <ReEmpty description="还没有调用记录：模板被预览 / 设计 / 打印时会产生记录，包含调用参数、时间和来源 IP。" />
       </template>
       <template #actionType="{ row }">
-        <el-tag :type="actionTypeMeta(row.action).type" size="small" effect="plain" round>
+        <ReTag :type="actionTypeMeta(row.action).type" size="small" effect="plain" round>
           {{ actionTypeMeta(row.action).label }}
-        </el-tag>
+        </ReTag>
       </template>
       <template #parameters="{ row }">
         <span class="mono">{{ JSON.stringify(row.parameters ?? {}) }}</span>
@@ -54,6 +54,7 @@ import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re
 import { templateApi } from '../api/templateApi'
 import { errorText } from '../../shared/errorText'
 import { actionLabel, tplActionLabels } from '../utils/i18n'
+import ReTag from '@repo/ui/re-tag'
 
 const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
 

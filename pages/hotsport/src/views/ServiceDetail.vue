@@ -199,12 +199,12 @@
               :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
             >
               <template #col-direction="{ row }">
-                <el-tag
+                <ReTag
                   size="small"
                   effect="plain"
                   round
                   :type="row.direction === '出' ? 'warning' : 'info'"
-                >{{ row.direction }}</el-tag>
+                >{{ row.direction }}</ReTag>
               </template>
               <template #col-peer="{ row }">
                 <span class="mono endpoint-text">{{ row.peer }}</span>

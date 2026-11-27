@@ -9,7 +9,7 @@
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
-import { ReRadioButton, ReRadioGroup } from "@repo/ui/re-kit";
+import { ReRadioButton, ReRadioGroup, ReFormItem } from "@repo/ui/re-kit";
 import { DB_IMPORT_MODES, type ImportWizardCtx } from "./useImportWizard";
 import WizardStepHead from "../wizard/WizardStepHead.vue";
 
@@ -44,9 +44,9 @@ defineProps<{
     </p>
 
     <div class="wz-batch">
-      <el-form-item label="每批行数" label-width="76px">
+      <ReFormItem label="每批行数" label-width="76px">
         <ReInputNumber v-model="ctx.batchSize" :min="1" :max="100000" controls-position="right" style="width: 150px" />
-      </el-form-item>
+      </ReFormItem>
       <ReButton size="small" icon="Setting" @click="ctx.advancedVisible = true">高级</ReButton>
       <span class="wz-hint">
         {{ ctx.advanced.extendedInsert ? "扩展插入已开启（批量提交）" : "逐行提交（错误定位更细）" }}

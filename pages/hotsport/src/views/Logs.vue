@@ -13,12 +13,12 @@
           active-text="跟随实时推送"
           :disabled="liveStream"
         />
-        <el-button round @click="exportCsvFull">
+        <ReButton round @click="exportCsvFull">
           <el-icon class="btn-icon"><Download /></el-icon>导出 CSV（全量）
-        </el-button>
-        <el-button round :loading="loading" @click="doServerSearch">
+        </ReButton>
+        <ReButton round :loading="loading" @click="doServerSearch">
           <el-icon class="btn-icon"><Refresh /></el-icon>刷新
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -27,10 +27,10 @@
       <div class="filter-field level-field">
         <label class="filter-label" for="log-level">级别</label>
         <el-select id="log-level" v-model="filterLevel" placeholder="全部级别" clearable>
-          <el-option label="ERROR" value="ERROR" />
-          <el-option label="WARN" value="WARN" />
-          <el-option label="INFO" value="INFO" />
-          <el-option label="DEBUG" value="DEBUG" />
+          <ReOption label="ERROR" value="ERROR" />
+          <ReOption label="WARN" value="WARN" />
+          <ReOption label="INFO" value="INFO" />
+          <ReOption label="DEBUG" value="DEBUG" />
         </el-select>
       </div>
 
@@ -59,7 +59,7 @@
 
       <div class="filter-field time-field">
         <label class="filter-label">时间范围</label>
-        <el-date-picker
+        <ReDatePicker
           v-model="filters.range"
           type="datetimerange"
           range-separator="~"
@@ -72,10 +72,10 @@
         <span class="match-hint">
           {{ keyword || traceIdSearch || filterLevel ? `服务端命中 ${total} 条` : `共 ${total} 条` }}
         </span>
-        <el-button text @click="resetFilters">重置</el-button>
-        <el-button type="primary" round :loading="loading" @click="doServerSearch">
+        <ReButton text @click="resetFilters">重置</ReButton>
+        <ReButton type="primary" round :loading="loading" @click="doServerSearch">
           <el-icon class="btn-icon"><Search /></el-icon>查询
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -175,7 +175,7 @@
       </ReTable>
 
       <div class="pager">
-        <el-pagination
+        <RePagination
           v-model:current-page="page"
           v-model:page-size="size"
           :total="total"
@@ -202,6 +202,10 @@ import { pageLogs, exportLogsCsv, getLogStats, getTraceDetail } from "../api/apm
 import type { LogRecord, LogLevelStat } from "../api/apmApi";
 import { useRealtimeLog, useStatsChanged } from "../composables/useRealtime";
 import { realtimeService } from "../services/realtimeService";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import RePagination from "@repo/ui/re-pagination";
 
 const router = useRouter();
 const route = useRoute();

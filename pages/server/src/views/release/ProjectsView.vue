@@ -712,8 +712,8 @@
                   <div class="sys-card-title">系统服务</div>
                   <div class="sys-card-sub">将项目挂载为系统服务，统一管理生命周期</div>
                 </div>
-                <el-tag v-if="form.serviceName" type="success" effect="light" round >已挂载</el-tag>
-                <el-tag v-else type="info" effect="plain" round >未挂载</el-tag>
+                <ReTag v-if="form.serviceName" type="success" effect="light" round >已挂载</ReTag>
+                <ReTag v-else type="info" effect="plain" round >未挂载</ReTag>
               </div>
 
               <ReForm label-position="top" class="sys-form">
@@ -888,7 +888,7 @@
               </div>
               <div v-if="form.scheduleEnabled" class="sched-body">
                 <ReFormItem label="发布时间" required>
-                  <el-date-picker
+                  <ReDatePicker
                     v-model="form.scheduleTime"
                     type="datetime"
                     value-format="YYYY-MM-DDTHH:mm:ss"
@@ -976,10 +976,10 @@
             class="vd-key"
             :placeholder="keyPlaceholder"
           >
-            <el-option v-for="o in currentCatalog" :key="o.flag" :label="o.flag" :value="o.flag">
+            <ReOption v-for="o in currentCatalog" :key="o.flag" :label="o.flag" :value="o.flag">
               <span class="vd-opt-flag">{{ o.flag }}</span>
               <span class="vd-opt-desc">{{ o.desc }}</span>
-            </el-option>
+            </ReOption>
           </el-select>
           <el-input
             v-if="!isBooleanRow(row)"
@@ -1278,7 +1278,7 @@
         </div>
         <ReFormItem label="目标服务器（可多选）" required>
           <el-select v-model="copyTargets" multiple filterable placeholder="选择目标服务器" style="width:100%">
-            <el-option
+            <ReOption
               v-for="r in copyReleases"
               :key="r.id"
               :label="`${r.releaseName}${r.hostIp ? ' · ' + r.hostIp : ''}`"
@@ -1301,9 +1301,9 @@
           <div class="ep-head">
             <ReIcon name="Link" class="ep-ic" />
             <span class="ep-name">Swagger 接口文档</span>
-            <el-tag size="small" :type="endpointData?.swagger ? 'success' : 'info'" effect="light">
+            <ReTag size="small" :type="endpointData?.swagger ? 'success' : 'info'" effect="light">
               {{ endpointData?.swagger ? '可用' : '未探测到' }}
-            </el-tag>
+            </ReTag>
             <span v-if="endpointData?.port" class="ep-port">端口 {{ endpointData.port }}</span>
           </div>
           <div class="ep-body">
@@ -1327,17 +1327,17 @@
           <div class="ep-head">
             <ReIcon name="DataAnalysis" class="ep-ic" />
             <span class="ep-name">Actuator 运行指标</span>
-            <el-tag size="small" :type="endpointData?.actuator ? 'success' : 'info'" effect="light">
+            <ReTag size="small" :type="endpointData?.actuator ? 'success' : 'info'" effect="light">
               {{ endpointData?.actuator ? '可用' : '未探测到' }}
-            </el-tag>
+            </ReTag>
           </div>
           <div class="ep-body">
             <template v-if="endpointData?.actuator">
               <div class="ep-health">
                 <span class="ep-health-k">健康状态</span>
-                <el-tag size="small" :type="endpointData.health === 'UP' ? 'success' : 'warning'" effect="dark">
+                <ReTag size="small" :type="endpointData.health === 'UP' ? 'success' : 'warning'" effect="dark">
                   {{ endpointData.health || 'UNKNOWN' }}
-                </el-tag>
+                </ReTag>
                 <span v-if="endpointData.metricCount != null" class="ep-health-k">指标 {{ endpointData.metricCount }} 项</span>
               </div>
               <a class="ep-link" :href="endpointData.actuatorUrl" target="_blank" rel="noreferrer">{{ endpointData.actuatorUrl }}</a>
@@ -1375,9 +1375,9 @@
         </div>
         <div v-if="healthResult" class="hc-result" :class="healthResult.ok ? 'is-ok' : 'is-bad'">
           <div class="hc-result-head">
-            <el-tag size="small" :type="healthResult.ok ? (healthResult.warmup ? 'warning' : 'success') : 'danger'" effect="dark">
+            <ReTag size="small" :type="healthResult.ok ? (healthResult.warmup ? 'warning' : 'success') : 'danger'" effect="dark">
               {{ healthResult.ok ? (healthResult.warmup ? '预热中' : '健康') : '异常' }}
-            </el-tag>
+            </ReTag>
             <span class="hc-code">HTTP {{ healthResult.statusCode || '—' }}</span>
             <span class="hc-cost">{{ healthResult.elapsedMs }} ms</span>
           </div>
@@ -1544,6 +1544,11 @@ import ProjectObservePanel from '../../components/ProjectObservePanel.vue';
 import ProjectOpLogPanel from '../../components/ProjectOpLogPanel.vue';
 import GitRepositoryDialog from '../../components/GitRepositoryDialog.vue';
 import AgentArtifactDialog from '../../components/AgentArtifactDialog.vue';
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
+import ReScrollbar from '@repo/ui/re-scrollbar';
+import ReDatePicker from '@repo/ui/re-date-picker';
 
 const BASE = '/ms/server/release';
 

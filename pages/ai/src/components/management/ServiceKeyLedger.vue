@@ -19,11 +19,11 @@
           @click="quotaFilter = q.v"
         >{{ q.t }}</button>
       </div>
-      <el-button class="svc-btn" :loading="loading" @click="load">刷新</el-button>
-      <el-button type="primary" @click="openCreate">
+      <ReButton class="svc-btn" :loading="loading" @click="load">刷新</ReButton>
+      <ReButton type="primary" @click="openCreate">
         <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
         新建 AppKey
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 口径说明：这是整页唯一需要「读一句就懂」的地方，故放在账页前缀 -->
@@ -166,10 +166,10 @@
             <span class="svc-empty__mark" aria-hidden="true"></span>
             <b>{{ emptyText }}</b>
             <i>{{ emptyHint }}</i>
-            <el-button v-if="!rows.length" type="primary" class="svc-btn" style="margin-top: 6px" @click="openCreate">
+            <ReButton v-if="!rows.length" type="primary" class="svc-btn" style="margin-top: 6px" @click="openCreate">
               <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
               新建第一把 AppKey
-            </el-button>
+            </ReButton>
           </div>
         </template>
       </ReTable>
@@ -186,13 +186,13 @@
            而 el-dialog 是 Teleport 到 body 的，不包这一层会拿到未定义的 var() -->
       <div class="svc">
         <el-form :model="form" label-width="96px" class="svc-form">
-          <el-form-item label="名称" required>
+          <ReFormItem label="名称" required>
             <el-input v-model="form.name" placeholder="如：博客机器人 / 前端生产" maxlength="40" show-word-limit />
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 分组：必填。绑定分组后可用模型自动收窄到分组清单，分组改了 Key 跟着变；
                只有读不到分组清单的账号（分组接口仅管理员可读）才降级为「先放着」 -->
-          <el-form-item label="所属分组" required>
+          <ReFormItem label="所属分组" required>
             <el-select
               v-if="groupOptions.length"
               v-model="form.groupId"
@@ -200,24 +200,24 @@
               :loading="groupsLoading"
               placeholder="选择分组（可用模型与额度归属）"
             >
-              <el-option v-for="g in groupOptions" :key="g.id" :label="g.name" :value="g.id" />
+              <ReOption v-for="g in groupOptions" :key="g.id" :label="g.name" :value="g.id" />
             </el-select>
             <template v-else>
               <span class="svc-form__hint">
                 {{ groupsLoading ? '正在读取分组清单…'
                   : '还没有分组：Key 的模型范围与额度都归属分组，请先建一个分组再回来签发' }}
               </span>
-              <el-button v-if="!groupsLoading" class="svc-form__act" size="small" @click="goGroups">
+              <ReButton v-if="!groupsLoading" class="svc-form__act" size="small" @click="goGroups">
                 去创建分组
-              </el-button>
+              </ReButton>
             </template>
             <span class="svc-form__hint" v-if="groupOptions.length">
               没有合适的分组？<button type="button" class="svc-linkbtn is-inline" @click="goGroups">去创建分组 →</button>
             </span>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 限定模型：候选来自「模型管理」，留空表示随分组 -->
-          <el-form-item label="限定模型">
+          <ReFormItem label="限定模型">
             <el-select
               v-model="form.models"
               class="svc-form__wide"
@@ -229,16 +229,16 @@
               placeholder="从模型管理选择允许调用的模型"
             >
               <el-option-group v-for="g in modelGroups" :key="g.key" :label="g.label">
-                <el-option v-for="code in g.models" :key="code" :label="code" :value="code" />
+                <ReOption v-for="code in g.models" :key="code" :label="code" :value="code" />
               </el-option-group>
             </el-select>
             <span class="svc-form__hint">
               {{ modelHint }}
             </span>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 配额方式：三选一，决定下面填哪一项额度 -->
-          <el-form-item label="配额方式" required>
+          <ReFormItem label="配额方式" required>
             <div class="svc-seg" role="group" aria-label="配额方式">
               <button
                 v-for="q in QUOTA_MODES"
@@ -250,11 +250,11 @@
                 @click="pickQuota(q.v)"
               >{{ q.t }}</button>
             </div>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 按时间 -->
-          <el-form-item v-if="form.quotaType === 'time'" label="到期时间" required>
-            <el-date-picker
+          <ReFormItem v-if="form.quotaType === 'time'" label="到期时间" required>
+            <ReDatePicker
               v-model="form.expireTime"
               type="datetime"
               value-format="YYYY-MM-DDTHH:mm:ss"
@@ -271,32 +271,32 @@
               >{{ p.text }}</button>
             </div>
             <span class="svc-form__hint">到期即失效，续期请回到这里改时间</span>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 按次数 -->
-          <el-form-item v-if="form.quotaType === 'count'" label="可用次数" required>
+          <ReFormItem v-if="form.quotaType === 'count'" label="可用次数" required>
             <ReNumberInput v-model="form.maxUse" :min="1" :step="100" />
             <span class="svc-form__hint">累计调用次数用尽即失效；每次请求（含失败）计 1 次</span>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 按余额 -->
-          <el-form-item v-if="form.quotaType === 'balance'" label="Token 总量" required>
+          <ReFormItem v-if="form.quotaType === 'balance'" label="Token 总量" required>
             <ReNumberInput v-model="form.maxTokens" :min="1" :step="100000" />
             <span class="svc-form__hint">余额 = 总量 − 已耗 Token，用尽即失效；可随时续量</span>
-          </el-form-item>
+          </ReFormItem>
 
-          <el-form-item v-if="!editing" label="初始余额">
+          <ReFormItem v-if="!editing" label="初始余额">
             <ReNumberInput v-model="form.balance" :min="0" :step="10" />
             <span class="svc-form__hint">元；余额用于按分钟计费，为负且不允许透支时请求会被 402 拦下</span>
-          </el-form-item>
+          </ReFormItem>
 
-          <el-form-item label="启用" v-if="editing">
+          <ReFormItem label="启用" v-if="editing">
             <el-switch v-model="form.enabled" />
             <span class="svc-form__hint">停用后使用该 Key 的请求一律被拒绝</span>
-          </el-form-item>
+          </ReFormItem>
 
           <!-- IP 白名单：唯一按「来源」而不是按「用量」拦的类型 -->
-          <el-form-item label="IP 白名单">
+          <ReFormItem label="IP 白名单">
             <el-input
               v-model="form.ipWhitelist"
               class="svc-form__wide"
@@ -306,22 +306,22 @@
             <span class="svc-form__hint">
               只拦「Known IP」：取不到客户端 IP 时不做判定，避免把代理后的正常请求挡在门外
             </span>
-          </el-form-item>
+          </ReFormItem>
 
-          <el-form-item label="允许透支">
+          <ReFormItem label="允许透支">
             <el-switch v-model="form.overdraftEnabled" />
             <span class="svc-form__hint">
               关闭时余额为负会被 402 拦下；开启后余额可继续走负（账单照记）
             </span>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
-        <el-button @click="showForm = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">
+        <ReButton @click="showForm = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submit">
           {{ editing ? '保存' : '创建' }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -334,13 +334,13 @@
             <i>{{ quotaTarget?.quotaLabel }} · 余量 {{ quotaTarget?.remainText }}</i>
           </p>
           <el-form label-width="84px">
-            <el-form-item :label="quotaTarget?.numMode === 'count' ? '可用次数' : 'Token 总量'">
+            <ReFormItem :label="quotaTarget?.numMode === 'count' ? '可用次数' : 'Token 总量'">
               <ReNumberInput
                 v-model="quotaNewTotal"
                 :min="1"
                 :step="quotaTarget?.numMode === 'count' ? 100 : 100000"
               />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
           <p class="svc-quotaform__hint">
             上限改成上面的值（已用量不动）；勾选「同时清零已用」则从零重新起算 —— 换周期、
@@ -350,8 +350,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="showQuota = false">取消</el-button>
-        <el-button type="primary" :loading="!!adjusting" @click="adjust">保存</el-button>
+        <ReButton @click="showQuota = false">取消</ReButton>
+        <ReButton type="primary" :loading="!!adjusting" @click="adjust">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -364,18 +364,18 @@
             <i>当前余额 ¥{{ rechargeTarget?.balanceText }}</i>
           </p>
           <el-form label-width="84px">
-            <el-form-item label="充值金额">
+            <ReFormItem label="充值金额">
               <ReNumberInput v-model="rechargeAmount" :min="1" :step="50" />
-            </el-form-item>
-            <el-form-item label="备注">
+            </ReFormItem>
+            <ReFormItem label="备注">
               <el-input v-model="rechargeRemark" placeholder="可选" maxlength="60" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
         </div>
       </div>
       <template #footer>
-        <el-button @click="showRecharge = false">取消</el-button>
-        <el-button type="primary" :loading="!!recharging" @click="doRecharge">充值</el-button>
+        <ReButton @click="showRecharge = false">取消</ReButton>
+        <ReButton type="primary" :loading="!!recharging" @click="doRecharge">充值</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -415,6 +415,9 @@ import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const props = withDefaults(
   defineProps<{

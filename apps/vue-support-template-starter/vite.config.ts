@@ -46,7 +46,7 @@ config.optimizeDeps = {
   exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui'],
   include: [
     'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue',
-    '@repo/core > nprogress', '@repo/core > secure-render-text', '@repo/core > socket.io-client',
+    '@repo/core > nprogress', '@repo/core > devtools-detector', '@repo/core > secure-render-text', '@repo/core > socket.io-client',
     '@repo/utils > dexie', '@repo/utils > mitt', '@repo/pinia > pinia-plugin-persistedstate', '@repo/theme > qrcode',
     '@repo/ui > cropperjs', '@repo/ui > viewerjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard',
   ],

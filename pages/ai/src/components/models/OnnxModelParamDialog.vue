@@ -4,9 +4,9 @@
     <div v-loading="loading" class="omp">
       <div class="omp-head">
         <span class="omp-model" :title="modelId">{{ modelId }}</span>
-        <el-tag v-if="recommended" type="warning">推荐模型</el-tag>
-        <el-tag v-if="gpuUsable" type="success">本机 GPU 可用</el-tag>
-        <el-tag v-else type="info">本机无 GPU / 缺 CUDA 组件</el-tag>
+        <ReTag v-if="recommended" type="warning">推荐模型</ReTag>
+        <ReTag v-if="gpuUsable" type="success">本机 GPU 可用</ReTag>
+        <ReTag v-else type="info">本机无 GPU / 缺 CUDA 组件</ReTag>
       </div>
 
       <!-- 推理设备 -->
@@ -27,15 +27,15 @@
       <div class="omp-field">
         <div class="omp-label">通用参数</div>
         <el-form label-width="150px" label-position="left">
-          <el-form-item label="置信度阈值">
+          <ReFormItem label="置信度阈值">
             <el-input v-model="threshold" placeholder="留空使用模型默认值" clearable />
-          </el-form-item>
-          <el-form-item label="NMS IOU 阈值">
+          </ReFormItem>
+          <ReFormItem label="NMS IOU 阈值">
             <el-input v-model="iouThreshold" placeholder="留空使用模型默认值" clearable />
-          </el-form-item>
-          <el-form-item label="推理线程数">
+          </ReFormItem>
+          <ReFormItem label="推理线程数">
             <el-input v-model="threads" placeholder="留空使用运行时默认" clearable />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
@@ -43,7 +43,7 @@
       <div class="omp-field">
         <div class="omp-label">
           模型额外参数
-          <el-button link type="primary" @click="addExtra">+ 添加</el-button>
+          <ReButton link type="primary" @click="addExtra">+ 添加</ReButton>
         </div>
         <p class="omp-hint">
           不同模型支持的额外参数不同，由各自推理实现声明读取，例如 inputSize、candidates、
@@ -52,9 +52,9 @@
         <div v-for="(row, i) in extras" :key="i" class="omp-extra">
           <el-input v-model="row.key" placeholder="参数键，如 inputSize" style="width: 200px" />
           <el-input v-model="row.value" placeholder="参数值" style="flex: 1" />
-          <el-button link type="danger" @click="extras.splice(i, 1)">
+          <ReButton link type="danger" @click="extras.splice(i, 1)">
             <el-icon><Delete /></el-icon>
-          </el-button>
+          </ReButton>
         </div>
         <div v-if="extras.length === 0" class="omp-empty">暂无额外参数</div>
       </div>
@@ -63,9 +63,9 @@
     </div>
 
     <template #footer>
-      <el-button @click="resetAll" :disabled="saving">恢复默认</el-button>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+      <ReButton @click="resetAll" :disabled="saving">恢复默认</ReButton>
+      <ReButton @click="emit('update:modelValue', false)">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="submit">保存</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -76,7 +76,9 @@ import { Delete } from '@element-plus/icons-vue'
 import { adminApi } from '@/framework/context'
 import { useI18n } from 'vue-i18n'
 import ReDialog from '@repo/ui/re-dialog'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

@@ -21,6 +21,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { Download, Refresh } from "@element-plus/icons-vue";
 import { authHeaders, objectUrl, resolveObjectUrl } from "../api/filestorageApi";
 import type { Layer, Psd } from "ag-psd";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -279,9 +280,9 @@ onBeforeUnmount(() => {
     <div class="psd__toolbar">
       <span class="psd__hint">设计稿 · ag-psd 前端解析合成图（图层仅列结构）</span>
       <div class="psd__spacer" />
-      <el-button size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</el-button>
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      <ReButton size="small" @click="fit = !fit">{{ fit ? "1:1" : "适应" }}</ReButton>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -306,8 +307,8 @@ onBeforeUnmount(() => {
           <h4 class="psd__error-title">无法预览该设计稿</h4>
           <p class="psd__error-text">{{ errorMsg }}</p>
           <div class="psd__error-actions">
-            <el-button type="primary" :icon="Refresh" @click="() => load(false)">重试</el-button>
-            <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+            <ReButton type="primary" :icon="Refresh" @click="() => load(false)">重试</ReButton>
+            <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
           </div>
         </div>
       </div>

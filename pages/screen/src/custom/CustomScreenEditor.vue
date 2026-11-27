@@ -11,6 +11,7 @@ import BlockLibrary from "./BlockLibrary.vue";
 import BlockSettingsDialog from "./BlockSettingsDialog.vue";
 import type { BigscreenBlock } from "./types";
 import type { CustomScreenStore } from "./useCustomScreen";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   store: CustomScreenStore;
@@ -64,9 +65,9 @@ function onSaveSettings(patch: Partial<BigscreenBlock>): void {
         <span v-if="store.saveError" class="bs-editor__error">{{ store.saveError }}</span>
         <span v-else-if="store.saving" class="bs-editor__state">保存中…</span>
         <span v-else-if="store.dirty" class="bs-editor__state">有未保存改动</span>
-        <el-button :disabled="store.saving" @click="store.save()">保存</el-button>
-        <el-button type="warning" plain :disabled="store.saving" @click="onReset">恢复默认</el-button>
-        <el-button type="primary" @click="onPreview">预览</el-button>
+        <ReButton :disabled="store.saving" @click="store.save()">保存</ReButton>
+        <ReButton type="warning" plain :disabled="store.saving" @click="onReset">恢复默认</ReButton>
+        <ReButton type="primary" @click="onPreview">预览</ReButton>
       </div>
     </div>
 

@@ -10,15 +10,15 @@
         <template v-else>加载中…</template>
       </span>
       <div class="view-bar__actions">
-        <el-button round @click="toggleExpandAll">
+        <ReButton round @click="toggleExpandAll">
           {{ expandAll ? "收起全部" : "展开全部" }}
-        </el-button>
-        <el-button round @click="exportCsvFull">
+        </ReButton>
+        <ReButton round @click="exportCsvFull">
           <el-icon class="btn-icon"><Download /></el-icon>导出 CSV
-        </el-button>
-        <el-button round :loading="loading" @click="load">
+        </ReButton>
+        <ReButton round :loading="loading" @click="load">
           <el-icon class="btn-icon"><Refresh /></el-icon>刷新
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -83,7 +83,7 @@
 
         <div class="filter-field time-field">
           <label class="filter-label">时间范围</label>
-          <el-date-picker
+          <ReDatePicker
             v-model="filters.range"
             type="datetimerange"
             range-separator="~"
@@ -99,7 +99,7 @@
       </div>
 
       <div class="filter-actions">
-        <el-button
+        <ReButton
           text
           size="small"
           :class="{ 'has-active-filter': activeFilterCount > 0 }"
@@ -108,24 +108,24 @@
           {{ advancedOpen ? "收起筛选" : "高级筛选" }}
           <span v-if="activeFilterCount > 0" class="filter-count-badge">{{ activeFilterCount }}</span>
           <el-icon class="filter-toggle-icon" :class="{ open: advancedOpen }"><ArrowDown /></el-icon>
-        </el-button>
-        <el-dropdown v-if="savedFilterNames.length" trigger="click" @command="applySavedFilter">
-          <el-button text size="small" type="primary">
+        </ReButton>
+        <ReDropdown v-if="savedFilterNames.length" trigger="click" @command="applySavedFilter">
+          <ReButton text size="small" type="primary">
             收藏筛选 <el-icon><ArrowDown /></el-icon>
-          </el-button>
+          </ReButton>
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-for="f in savedFilterNames" :key="f" :command="f">
+            <ReDropdownMenu>
+              <ReDropdownItem v-for="f in savedFilterNames" :key="f" :command="f">
                 {{ f }}
-              </el-dropdown-item>
-            </el-dropdown-menu>
+              </ReDropdownItem>
+            </ReDropdownMenu>
           </template>
-        </el-dropdown>
-        <el-button text size="small" @click="saveCurrentFilter">保存当前筛选</el-button>
-        <el-button text @click="resetFilters">重置</el-button>
-        <el-button type="primary" round :loading="loading" @click="applyTraceSearch">
+        </ReDropdown>
+        <ReButton text size="small" @click="saveCurrentFilter">保存当前筛选</ReButton>
+        <ReButton text @click="resetFilters">重置</ReButton>
+        <ReButton type="primary" round :loading="loading" @click="applyTraceSearch">
           <el-icon class="btn-icon"><Search /></el-icon>查询
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -174,13 +174,13 @@
         </template>
 
         <template #col-protocol="{ row }">
-          <el-tag effect="plain" round size="small">{{ row.protocol || "—" }}</el-tag>
+          <ReTag effect="plain" round size="small">{{ row.protocol || "—" }}</ReTag>
         </template>
 
         <template #col-status="{ row }">
-          <el-tag :type="row.status === 'OK' ? 'success' : 'danger'" round size="small">
+          <ReTag :type="row.status === 'OK' ? 'success' : 'danger'" round size="small">
             {{ row.status || "OK" }}
-          </el-tag>
+          </ReTag>
         </template>
 
         <template #col-startTime="{ row }">
@@ -203,17 +203,17 @@
 
         <template #col-actions="{ row }">
           <div v-if="row.kind === 'http' && row.traceId" class="row-actions">
-            <el-button link type="primary" @click.stop="openWaterfall(String(row.traceId))">
+            <ReButton link type="primary" @click.stop="openWaterfall(String(row.traceId))">
               瀑布
-            </el-button>
-            <el-button link type="primary" @click.stop="openDetail(row)">详情</el-button>
+            </ReButton>
+            <ReButton link type="primary" @click.stop="openDetail(row)">详情</ReButton>
           </div>
           <span v-else class="muted">—</span>
         </template>
       </ReTable>
 
       <div class="pager">
-        <el-pagination
+        <RePagination
           v-model:current-page="page"
           v-model:page-size="size"
           :total="total"
@@ -228,23 +228,23 @@
     <!-- Trace 详情抽屉：展示该链路全部真实传输记录 -->
     <el-drawer v-model="detailVisible" :title="`链路详情 · ${detailTraceId || ''}`" size="640px">
       <div v-if="detailTraceId" class="drawer-actions">
-        <el-button round type="primary" @click="openWaterfall(detailTraceId)">
+        <ReButton round type="primary" @click="openWaterfall(detailTraceId)">
           <el-icon class="btn-icon"><Right /></el-icon>查看瀑布图
-        </el-button>
-        <el-button round @click="copyId(detailTraceId)">
+        </ReButton>
+        <ReButton round @click="copyId(detailTraceId)">
           <el-icon class="btn-icon"><CopyDocument /></el-icon>复制 traceId
-        </el-button>
+        </ReButton>
         <span class="drawer-count mono">{{ detailSpans.length }} 个 span</span>
       </div>
 
       <div v-loading="detailLoading" class="detail-body">
-        <el-empty v-if="!detailLoading && detailSpans.length === 0" description="该链路无 span 数据" />
+        <ReEmpty v-if="!detailLoading && detailSpans.length === 0" description="该链路无 span 数据" />
         <div v-for="(span, i) in detailSpans" :key="span.spanId || i" class="span-card">
           <div class="span-head">
             <span class="span-idx">#{{ i + 1 }}</span>
-            <el-tag :type="span.status === 'OK' ? 'success' : 'danger'" round size="small">
+            <ReTag :type="span.status === 'OK' ? 'success' : 'danger'" round size="small">
               {{ span.status || "OK" }}
-            </el-tag>
+            </ReTag>
             <code class="span-op">{{ span.operation || span.target || "—" }}</code>
             <span class="span-duration mono">{{ span.durationMs }} ms</span>
           </div>
@@ -285,6 +285,12 @@ import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { getTracesTree, getTraceWaterfall, exportTransmissionsCsv } from "../api/apmApi";
 import type { TraceTreeItem, TransmissionQuery, WaterfallSpan } from "../api/apmApi";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 const router = useRouter();
 const route = useRoute();

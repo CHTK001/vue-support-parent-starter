@@ -24,7 +24,7 @@
               :disabled="busy"
               @change="onGroupChange"
             >
-              <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
             </el-select>
             <span class="reid-group-hint">不同分组各有一套记录库，互不可见</span>
           </div>
@@ -38,9 +38,9 @@
                 ? '每次观测生成一条记录，按分组与摄像头存入底库'
                 : '在已观测的记录中找出最相似的人' }}
             </p>
-            <el-button type="primary" class="reid-drop-btn" :disabled="!available" @click.stop="pickImage">
+            <ReButton type="primary" class="reid-drop-btn" :disabled="!available" @click.stop="pickImage">
               <el-icon><FolderOpened /></el-icon>选择图片
-            </el-button>
+            </ReButton>
           </div>
 
           <!-- 图片 + 检测框叠加层 -->
@@ -121,10 +121,10 @@
 
           <!-- 操作条 -->
           <div v-if="previewUrl" class="reid-actions">
-            <el-button class="reid-btn reid-btn-ghost" :disabled="busy" @click="pickImage">
+            <ReButton class="reid-btn reid-btn-ghost" :disabled="busy" @click="pickImage">
               <el-icon><FolderOpened /></el-icon>更换图片
-            </el-button>
-            <el-button
+            </ReButton>
+            <ReButton
               v-if="mode === 'observe'"
               class="reid-btn reid-btn-brand"
               :disabled="busy || !available"
@@ -132,8 +132,8 @@
               @click="runObserve"
             >
               <el-icon v-if="!busy"><Aim /></el-icon>观测并入库
-            </el-button>
-            <el-button
+            </ReButton>
+            <ReButton
               v-else
               class="reid-btn reid-btn-brand"
               :disabled="busy || !available"
@@ -141,7 +141,7 @@
               @click="runSearchFromButton"
             >
               <el-icon v-if="!busy"><Search /></el-icon>检索记录
-            </el-button>
+            </ReButton>
           </div>
         </div>
       </section>
@@ -189,17 +189,17 @@
               <span v-if="c.faceIndex" class="reid-card-face">第 {{ c.faceIndex }} 张脸</span>
               <span class="reid-card-id">{{ c.id }}</span>
               <!-- 分流类型标注：清晰脸走人脸识别（给出姓名），模糊脸走重识别（给出轨迹） -->
-              <el-tag
+              <ReTag
                 v-if="c.matchType"
                 :type="c.matchType === 'FACE' ? 'success' : c.matchType === 'INVALID' ? 'warning' : 'info'"
                 size="small"
                 class="reid-card-type"
               >
                 {{ c.matchType === "FACE" ? "人脸识别" : c.matchType === "INVALID" ? "不合规" : "重识别" }}
-              </el-tag>
-              <el-tag v-if="c.crossCamera" type="warning" size="small">跨镜</el-tag>
+              </ReTag>
+              <ReTag v-if="c.crossCamera" type="warning" size="small">跨镜</ReTag>
               <!-- 分组标注：卡片列表是按分组拉回来的，标出来用户才知道「这条属于哪一组」 -->
-              <el-tag v-if="c.group" size="small" effect="plain" class="reid-card-group">{{ c.group }}</el-tag>
+              <ReTag v-if="c.group" size="small" effect="plain" class="reid-card-group">{{ c.group }}</ReTag>
             </div>
             <!-- 不合规 / 未命中：明确交代这张脸为什么没有结果，而不是让它凭空消失 -->
             <p v-if="c.reason" class="reid-card-reason">{{ c.reason }}</p>
@@ -227,17 +227,17 @@
         </div>
 
         <!-- 主行动 -->
-        <el-button class="reid-cta" :disabled="busy || !available" @click="switchMode">
+        <ReButton class="reid-cta" :disabled="busy || !available" @click="switchMode">
           <el-icon><component :is="mode === 'observe' ? Search : Aim" /></el-icon>
           {{ mode === 'observe' ? '切换到以图搜人' : '切换到观测画面' }}
-        </el-button>
+        </ReButton>
         <p class="reid-panel-hint">
           已选分组 <b>{{ groupTags }}</b>（检索范围） · 共 <b>{{ observations.length }}</b> 条记录
         </p>
 
-        <el-button v-if="observations.length" link type="danger" class="reid-clear" :disabled="busy" @click="clearObservations">
+        <ReButton v-if="observations.length" link type="danger" class="reid-clear" :disabled="busy" @click="clearObservations">
           清空全部记录
-        </el-button>
+        </ReButton>
 
         <!-- 当前模型（只读，取自系统设置） -->
         <p class="reid-model">
@@ -258,7 +258,7 @@
             <p class="reid-gate-desc" v-else>
               还需配置人脸检测模型与人脸特征模型。请到「系统设置 → 人脸重识别配置」中选择模型，保存后立即生效。
             </p>
-            <el-button link type="primary" @click="gotoSettings">前往配置</el-button>
+            <ReButton link type="primary" @click="gotoSettings">前往配置</ReButton>
           </div>
         </div>
       </aside>
@@ -279,6 +279,9 @@ import ReLoader from "@repo/ui/re-loader";
 import { apiService } from "@/services/ApiService";
 import { DEFAULT_GROUP, useLibraryGroups } from "@/composables/useLibraryGroups";
 import type { ReidFaceBox, ReidFaceResult, ReidHit, ReidLibraryItem, ReidObserveResult } from "@/services/modules/reid.api";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 /**
  * 人脸重识别页面。

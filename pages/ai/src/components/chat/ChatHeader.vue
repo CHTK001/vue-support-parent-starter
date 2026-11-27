@@ -34,35 +34,35 @@
                 </el-icon>
             </div>
 
-            <el-dropdown v-if="hasMoreOptions" trigger="hover" @command="handleSelect"
+            <ReDropdown v-if="hasMoreOptions" trigger="hover" @command="handleSelect"
                 popper-class="chat-header-dropdown">
                 <div class="cursor-pointer p-1 rounded-lg text-gray-600 dark:text-gray-400 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-[#2a2c30] hover:text-gray-900 dark:hover:text-[#e8e9ed] active:rotate-0 flex items-center justify-center"
                     text :title="t('chat.header.moreActions')">
                     <MoreVertOutlined class="w-5 h-5" />
                 </div>
                 <template #dropdown>
-                    <el-dropdown-menu>
-                        <el-dropdown-item command="clear">
+                    <ReDropdownMenu>
+                        <ReDropdownItem command="clear">
                             <span class="flex items-center gap-2">
                                 <DeleteTwotone class="w-4 h-4" />
                                 <span>{{ t('chat.header.clearRecords') }}</span>
                             </span>
-                        </el-dropdown-item>
-                        <el-dropdown-item command="export">
+                        </ReDropdownItem>
+                        <ReDropdownItem command="export">
                             <span class="flex items-center gap-2">
                                 <FileDownloadOutlined class="w-4 h-4" />
                                 <span>{{ t('chat.header.exportRecords') }}</span>
                             </span>
-                        </el-dropdown-item>
-                        <el-dropdown-item command="import">
+                        </ReDropdownItem>
+                        <ReDropdownItem command="import">
                             <span class="flex items-center gap-2">
                                 <FileUploadOutlined class="w-4 h-4" />
                                 <span>{{ t('chat.header.importRecords') }}</span>
                             </span>
-                        </el-dropdown-item>
-                    </el-dropdown-menu>
+                        </ReDropdownItem>
+                    </ReDropdownMenu>
                 </template>
-            </el-dropdown>
+            </ReDropdown>
         </div>
     </div>
 </template>
@@ -90,6 +90,7 @@ import {
 import { Reading, FolderOpened } from '@element-plus/icons-vue';
 
 import LeftBarIcon from '../icons/LeftBarIcon.vue';
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from '@repo/ui/re-kit'
 
 // Props - 类型化
 const props = defineProps<{

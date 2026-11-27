@@ -32,6 +32,7 @@ import type { AccountBlackwhite, SysIpBlackwhite } from "../../../../api/types";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
+import { ReFormItem } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 const { ipHitType, accHitType, loadHitCounts } = usePolicyHitContext();
@@ -568,10 +569,10 @@ defineExpose({ reload });
       :footer-hidden="false" @ok="handleIpSubmit"
     >
       <el-form label-width="100px" :model="ipForm">
-        <el-form-item label="IP / CIDR" required>
+        <ReFormItem label="IP / CIDR" required>
           <ReInput v-model="ipForm.sysIpIp" layout="modern" maxlength="64" placeholder="192.168.1.0/24" aria-label="IP / CIDR" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.listType')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.listType')">
           <el-segmented
             v-model="ipForm.sysIpType"
             :options="[
@@ -579,8 +580,8 @@ defineExpose({ reload });
               { label: t('policy.common.blacklist'), value: 1 },
             ]"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.status')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.status')">
           <el-segmented
             v-model="ipForm.sysIpStatus"
             :options="[
@@ -588,10 +589,10 @@ defineExpose({ reload });
               { label: t('policy.common.disabled'), value: 1 },
             ]"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="ipForm.sysIpRemark" layout="modern" type="textarea" :rows="2" maxlength="255" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -608,10 +609,10 @@ defineExpose({ reload });
       :footer-hidden="false" @ok="handleAccSubmit"
     >
       <el-form label-width="100px" :model="accForm">
-        <el-form-item :label="t('policy.common.account')" required>
+        <ReFormItem :label="t('policy.common.account')" required>
           <ReInput v-model="accForm.account" layout="modern" maxlength="100" :placeholder="t('policy.rate.meta.account.target')" :aria-label="t('policy.common.account')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.listType')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.listType')">
           <el-segmented
             v-model="accForm.type"
             :options="[
@@ -619,8 +620,8 @@ defineExpose({ reload });
               { label: t('policy.common.whitelist'), value: 2 },
             ]"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.status')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.status')">
           <el-segmented
             v-model="accForm.status"
             :options="[
@@ -628,10 +629,10 @@ defineExpose({ reload });
               { label: t('policy.common.disabled'), value: 0 },
             ]"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="accForm.remark" layout="modern" type="textarea" :rows="2" maxlength="255" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
   </section>

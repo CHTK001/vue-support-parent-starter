@@ -13,12 +13,12 @@
 
       <div class="ic-bar">
         <span class="ic-bar__step">已接 <b>{{ chain.length - 1 }}</b> / {{ target }}</span>
-        <el-button size="small" @click="start">换一题</el-button>
-        <el-button size="small" :disabled="!current || finished" @click="hint">提示</el-button>
+        <ReButton size="small" @click="start">换一题</ReButton>
+        <ReButton size="small" :disabled="!current || finished" @click="hint">提示</ReButton>
       </div>
 
       <div v-if="!current" class="ic-empty">
-        <el-empty description="正在出题…" />
+        <ReEmpty description="正在出题…" />
       </div>
 
       <template v-else>
@@ -45,7 +45,7 @@
             maxlength="8"
             @keyup.enter="submit"
           />
-          <el-button type="primary" size="large" :disabled="finished" @click="submit">接龙</el-button>
+          <ReButton type="primary" size="large" :disabled="finished" @click="submit">接龙</ReButton>
         </div>
         <p v-if="message" class="ic-msg" :class="{ 'is-ok': lastOk }">{{ message }}</p>
 
@@ -58,7 +58,7 @@
           </div>
         </div>
 
-        <el-alert v-if="finished" type="success" :closable="false" class="ic-done" title="太棒了，接龙完成！" />
+        <ReAlert v-if="finished" type="success" :closable="false" class="ic-done" title="太棒了，接龙完成！" />
       </template>
     </div>
   </div>
@@ -76,6 +76,9 @@ import { ElMessage } from "element-plus";
 import { eduaiApi } from "../api/eduaiApi";
 import { errText } from "../api/errorText";
 import { STUDY_PROGRESS_PER_ROUND, useStudyReport } from "../composables/useStudyReport";
+import { ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /**
  * 可选学段：父组件（学生端）会传当前学段。

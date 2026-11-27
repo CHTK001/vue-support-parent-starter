@@ -399,17 +399,17 @@
       </el-checkbox>
       <span class="ms-count">已选 {{ selectedSessionIds.length }} 项</span>
       <div class="ms-spacer"></div>
-      <el-button size="small" round @click="exitMultiSelect">取消</el-button>
-      <el-button size="small" type="danger" round :disabled="selectedSessionIds.length === 0"
+      <ReButton size="small" round @click="exitMultiSelect">取消</ReButton>
+      <ReButton size="small" type="danger" round :disabled="selectedSessionIds.length === 0"
         @click="handleBatchDelete">
         删除<template v-if="selectedSessionIds.length"> ({{ selectedSessionIds.length }})</template>
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 底部：头像 + 设置 -->
     <div class="px-3 py-1.5 flex items-center justify-between gap-2">
       <!-- 用户头像+名字 下拉 -->
-      <el-dropdown trigger="hover" placement="top-start" @command="handleUserMenuCommand"
+      <ReDropdown trigger="hover" placement="top-start" @command="handleUserMenuCommand"
         popper-class="user-menu-dropdown" style="flex: 1 1 0%; min-width: 0;">
         <div
           class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer min-w-0 w-full hover:bg-(--color-sidebar-bg-hover) transition-all duration-200">
@@ -420,11 +420,11 @@
           </span>
         </div>
         <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="profile">
+          <ReDropdownMenu>
+            <ReDropdownItem command="profile">
               <PersonOutlined class="w-4 h-4 mr-2" />
               {{ t('ui.sidebar.profile') }}
-            </el-dropdown-item>
+            </ReDropdownItem>
             <!-- 颜色主题：内联三态切换 -->
             <div class="px-5 py-2 flex items-center gap-2">
               <span class="text-sm text-gray-500 dark:text-gray-400 mr-1">{{ t('ui.sidebar.colorTheme') }}</span>
@@ -439,17 +439,17 @@
                 </button>
               </div>
             </div>
-            <el-dropdown-item command="settings">
+            <ReDropdownItem command="settings">
               <Settings16Filled class="w-4 h-4 mr-2" />
               {{ t('ui.sidebar.settingsCenter') }}
-            </el-dropdown-item>
-            <el-dropdown-item command="logout" divided>
+            </ReDropdownItem>
+            <ReDropdownItem command="logout" divided>
               <LogOutOutlined class="w-4 h-4 mr-2" />
               {{ t('ui.sidebar.logout') }}
-            </el-dropdown-item>
-          </el-dropdown-menu>
+            </ReDropdownItem>
+          </ReDropdownMenu>
         </template>
-      </el-dropdown>
+      </ReDropdown>
 
       <!-- 设置 -->
       <LTooltip :content="t('ui.sidebar.settings')" placement="bottom">
@@ -489,8 +489,8 @@
     </div>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <el-button @click="deleteDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="danger" @click="confirmDeleteSession">{{ t('ui.sidebar.confirmDelete') }}</el-button>
+        <ReButton @click="deleteDialogVisible = false">{{ t('common.cancel') }}</ReButton>
+        <ReButton type="danger" @click="confirmDeleteSession">{{ t('ui.sidebar.confirmDelete') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -510,8 +510,8 @@
     </div>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <el-button @click="moveGroupDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="confirmMoveSession">{{ t('common.ok') }}</el-button>
+        <ReButton @click="moveGroupDialogVisible = false">{{ t('common.cancel') }}</ReButton>
+        <ReButton type="primary" @click="confirmMoveSession">{{ t('common.ok') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -601,6 +601,8 @@ import {
 } from '@vicons/fluent'
 import { MoreHorizontal20Filled, Settings20Regular, Grid16Regular } from '@vicons/fluent'
 import { Loading } from '@element-plus/icons-vue'
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined

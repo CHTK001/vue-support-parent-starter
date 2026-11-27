@@ -60,7 +60,7 @@
           <strong class="flm-stat-value">{{ signed == null ? '—' : signed ? '[-1,1]' : '[0,1]' }}</strong>
         </div>
 
-        <el-alert
+        <ReAlert
           v-if="hint"
           class="flm-alert"
           :type="fellBackToCrop && points.length ? 'warning' : points.length ? 'success' : 'warning'"
@@ -93,6 +93,7 @@ import { ElMessage } from 'element-plus'
 import { Warning } from '@element-plus/icons-vue'
 import ReDialog from '@repo/ui/re-dialog'
 import { apiService } from '@/services/ApiService'
+import { ReAlert } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   modelValue: boolean

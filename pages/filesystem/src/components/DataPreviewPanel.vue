@@ -21,6 +21,9 @@ import initSqlJs from "sql.js";
 import sqlWasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 import { authHeaders, objectUrl, resolveObjectUrl } from "../api/filestorageApi";
 import { extensionOf } from "../utils/officeRenderer";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -259,18 +262,18 @@ watch(() => [props.bucket, props.objectKey, props.inner, props.fileName], () => 
     <div class="data__toolbar">
       <span class="data__hint">{{ isSqlite ? "SQLite · 前端直读" : "Parquet · 前端直读" }} · 最多展示前 {{ MAX_ROWS }} 行</span>
       <div class="data__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="() => load(false)" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <div v-if="loading" class="data__placeholder">
-      <el-skeleton :rows="6" animated />
+      <ReSkeleton :rows="6" animated />
       <div class="data__phase">{{ phase }}</div>
     </div>
-    <el-empty v-else-if="errorMsg" class="data__placeholder" :description="errorMsg">
-      <el-button type="primary" :icon="Refresh" @click="() => load(false)">重试</el-button>
-      <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-    </el-empty>
+    <ReEmpty v-else-if="errorMsg" class="data__placeholder" :description="errorMsg">
+      <ReButton type="primary" :icon="Refresh" @click="() => load(false)">重试</ReButton>
+      <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+    </ReEmpty>
     <div v-else class="data__body">
       <aside v-if="isSqlite && tables.length > 1" class="data__tables" aria-label="数据表清单">
         <div class="data__tables-title">数据表（{{ tables.length }}）</div>
@@ -299,7 +302,7 @@ watch(() => [props.bucket, props.objectKey, props.inner, props.fileName], () => 
             </tr>
           </tbody>
         </table>
-        <el-empty v-else description="未读取到表结构" :image-size="72" />
+        <ReEmpty v-else description="未读取到表结构" :image-size="72" />
         <div v-if="totalRows > rows.length" class="data__more">共 {{ totalRows.toLocaleString("zh-CN") }} 行，仅展示前 {{ rows.length }} 行</div>
       </div>
     </div>

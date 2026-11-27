@@ -14,13 +14,13 @@
       </span>
       <div class="view-bar__actions">
         <el-select v-model="filterLevel" size="small" class="lvl-select" placeholder="全部级别" clearable>
-          <el-option v-for="lv in LEVELS" :key="lv" :label="lv" :value="lv" />
+          <ReOption v-for="lv in LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
         <el-switch v-model="follow" size="small" active-text="自动滚动" />
-        <el-button size="small" round :type="active ? 'warning' : 'primary'" @click="toggle">
+        <ReButton size="small" round :type="active ? 'warning' : 'primary'" @click="toggle">
           {{ active ? "暂停" : "继续" }}
-        </el-button>
-        <el-button size="small" round @click="clear">清空</el-button>
+        </ReButton>
+        <ReButton size="small" round @click="clear">清空</ReButton>
       </div>
     </div>
 
@@ -78,6 +78,8 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ROUTE_PREFIX } from "../config";
 import { useRealtimeLog } from "../composables/useRealtime";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"];
 const MAX_ITEMS = 500;

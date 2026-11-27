@@ -19,12 +19,12 @@
             <div class="cwb-head__desc">{{ characterForm.description || t('characters.list.noDescription') }}</div>
           </div>
           <div class="cwb-head__ops">
-            <el-button v-if="!isGenericAssistant" type="primary" plain @click="emit('use')">
+            <ReButton v-if="!isGenericAssistant" type="primary" plain @click="emit('use')">
               {{ t('characters.setting.useThis') }}
-            </el-button>
-            <el-button v-if="!isGenericAssistant" type="danger" plain @click="emit('remove')">
+            </ReButton>
+            <ReButton v-if="!isGenericAssistant" type="danger" plain @click="emit('remove')">
               {{ t('characters.setting.delete') }}
-            </el-button>
+            </ReButton>
           </div>
         </div>
         <!-- 能力度量头（07 舱 · Console 融合）：四组能力启用率一目了然 -->
@@ -71,7 +71,7 @@
             <el-form ref="basicFormRef" :model="characterForm" :rules="basicRules" label-position="top">
               <div class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 overflow-hidden">
                 <!-- 头像设置 -->
-                <el-form-item prop="avatarUrl" class="mb-0!">
+                <ReFormItem prop="avatarUrl" class="mb-0!">
                   <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 w-full">
                     <div class="flex flex-col gap-1 w-1/2">
                       <span class="text-base text-gray-900 dark:text-gray-100">{{ t('characters.setting.avatarTitle') }} <span class="text-xs text-gray-400">{{ t('characters.setting.avatarOptional') }}</span></span>
@@ -80,9 +80,9 @@
                     <AvatarPreview :src="characterForm.avatarUrl" type="assistant" class="w-10"
                       :name="characterForm.title" :disabled="isGenericAssistant" @avatar-changed="handleAvatarChanged" />
                   </div>
-                </el-form-item>
+                </ReFormItem>
                 <!-- 角色标题 -->
-                <el-form-item prop="title" class="mb-0!">
+                <ReFormItem prop="title" class="mb-0!">
                   <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 w-full">
                     <div class="flex flex-col gap-1 w-1/2">
                       <span class="text-base text-gray-900 dark:text-gray-100">{{ t('characters.setting.titleLabel') }}</span>
@@ -92,9 +92,9 @@
                       <el-input v-model="characterForm.title" :placeholder="t('characters.setting.titlePlaceholder')" class="w-full" />
                     </div>
                   </div>
-                </el-form-item>
+                </ReFormItem>
                 <!-- 角色描述 -->
-                <el-form-item prop="description" class="mb-0!">
+                <ReFormItem prop="description" class="mb-0!">
                   <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 w-full">
                     <div class="flex flex-col gap-1 w-1/2">
                       <span class="text-base text-gray-900 dark:text-gray-100">{{ t('characters.setting.descLabel') }} <span class="text-xs text-gray-400">{{ t('characters.setting.descOptional') }}</span></span>
@@ -105,9 +105,9 @@
                         :autosize="{ minRows: 3, maxRows: 5 }" class="w-full" />
                     </div>
                   </div>
-                </el-form-item>
+                </ReFormItem>
                 <!-- 分组设置 -->
-                <el-form-item prop="groupId" class="mb-0!">
+                <ReFormItem prop="groupId" class="mb-0!">
                   <div class="px-4 py-3.5 flex items-center justify-between gap-4 w-full">
                     <div class="flex flex-col gap-1 w-1/2">
                       <span class="text-base text-gray-900 dark:text-gray-100">{{ t('characters.setting.groupLabel') }} <span class="text-xs text-gray-400">{{ t('characters.setting.groupOptional') }}</span></span>
@@ -115,18 +115,18 @@
                     </div>
                     <div class="w-1/2">
                       <el-select v-model="characterForm.groupId" :placeholder="t('characters.setting.groupPlaceholder')" clearable class="w-full">
-                        <el-option :label="t('characters.setting.groupUngrouped')" value="" />
-                        <el-option v-for="group in characterGroups" :key="group.id" :label="group.name"
+                        <ReOption :label="t('characters.setting.groupUngrouped')" value="" />
+                        <ReOption v-for="group in characterGroups" :key="group.id" :label="group.name"
                           :value="group.id ?? ''" />
                       </el-select>
                     </div>
                   </div>
-                </el-form-item>
+                </ReFormItem>
               </div>
 
               <!-- 模型选择 -->
               <div class="mt-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 overflow-hidden">
-                <el-form-item prop="modelId" class="mb-0!">
+                <ReFormItem prop="modelId" class="mb-0!">
                   <div class="px-4 py-3.5 flex items-center justify-between gap-4 w-full">
                     <div class="flex flex-col gap-1 w-1/2">
                       <span class="text-base text-gray-900 dark:text-gray-100">{{ t('characters.setting.modelLabel') }} <span class="text-xs text-gray-400">{{ t('characters.setting.modelOptional') }}</span></span>
@@ -137,13 +137,13 @@
                         class="w-full" />
                     </div>
                   </div>
-                </el-form-item>
+                </ReFormItem>
               </div>
 
               <!-- 默认能力（深度思考 / 在线检索） -->
               <div class="mt-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 overflow-hidden">
                 <!-- 深度思考 -->
-                <el-form-item class="mb-0!">
+                <ReFormItem class="mb-0!">
                   <div class="px-4 py-3 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 w-full">
                     <div class="flex items-center gap-2.5">
                       <el-icon size="18" class="text-gray-500 dark:text-gray-400">
@@ -156,9 +156,9 @@
                     </div>
                     <el-switch v-model="characterForm.defaultThink" />
                   </div>
-                </el-form-item>
+                </ReFormItem>
                 <!-- 在线检索 -->
-                <el-form-item class="mb-0!">
+                <ReFormItem class="mb-0!">
                   <div class="px-4 py-3 flex items-center justify-between gap-4 w-full">
                     <div class="flex items-center gap-2.5">
                       <el-icon size="18" class="text-gray-500 dark:text-gray-400">
@@ -171,7 +171,7 @@
                     </div>
                     <el-switch v-model="characterForm.defaultSearch" />
                   </div>
-                </el-form-item>
+                </ReFormItem>
               </div>
 
       </el-form>
@@ -184,7 +184,7 @@
       <div class="cwb-sec__body">
               <el-form ref="promptFormRef" :model="characterForm" :rules="promptRules" label-position="top"
                 label-width="80px" size="large" class="flex-1 flex flex-col min-h-0">
-                <el-form-item :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
+                <ReFormItem :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
                   <div class="flex items-center w-full justify-between gap-2">
                     <span>{{ t('characters.setting.systemPromptLabel') }}</span>
                     <div class="flex items-center gap-1.5">
@@ -193,58 +193,58 @@
                         :options="formOptions" @update:model-value="handleFormChange" size="small" />
                       <el-select v-else :model-value="promptModeValue" size="small" class="form-select"
                         @update:model-value="handleFormChange">
-                        <el-option v-for="o in formOptions" :key="o.value" :label="o.label" :value="o.value" />
+                        <ReOption v-for="o in formOptions" :key="o.value" :label="o.label" :value="o.value" />
                       </el-select>
                       <el-tooltip :content="t('characters.setting.formManageHint')" placement="top">
-                        <el-button link size="small" aria-label="管理提示词形态" @click="formDialogVisible = true">
+                        <ReButton link size="small" aria-label="管理提示词形态" @click="formDialogVisible = true">
                           <el-icon><Settings20Regular /></el-icon>
-                        </el-button>
+                        </ReButton>
                       </el-tooltip>
                     </div>
                   </div>
-                </el-form-item>
+                </ReFormItem>
 
                 <!-- 形态说明：把「这次生效的是哪一套」讲清楚，避免配了 A 却跑 B -->
-                <el-form-item :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
+                <ReFormItem :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
                   <div class="prompt-mode-hint">
                     <el-icon size="13" class="prompt-mode-hint-icon shrink-0">
                       <component :is="activeFormIcon" />
                     </el-icon>
-                    <el-tag size="small" :type="formPromptFromTable && !isBuildForm ? 'success' : 'info'" effect="plain">
+                    <ReTag size="small" :type="formPromptFromTable && !isBuildForm ? 'success' : 'info'" effect="plain">
                       {{ activePromptForm.formKey }}{{ formPromptFromTable && !isBuildForm ? '' : ' · 继承' }}
-                    </el-tag>
+                    </ReTag>
                     <span>{{ activePromptForm.formDescription || t('characters.setting.formNoDesc') }}</span>
                   </div>
-                </el-form-item>
+                </ReFormItem>
 
                 <!-- build：编辑角色主提示词（历史列，无需迁移） -->
-                <el-form-item v-if="isBuildForm" prop="systemPrompt" :show-label="false"
+                <ReFormItem v-if="isBuildForm" prop="systemPrompt" :show-label="false"
                   class="flex-1 min-h-40 prompt-form-item no-border-item">
                   <el-input v-model="characterForm.systemPrompt" type="textarea" :placeholder="t('characters.setting.systemPromptPlaceholder')" resize="none" />
-                </el-form-item>
+                </ReFormItem>
 
                 <!-- 其余形态：编辑分形态提示词表中该形态的行 -->
                 <template v-else>
                   <!-- 接口不可用时不要给出可编辑输入框：否则用户填了内容却在保存时被
                        静默丢弃（后端未部署 / V1.3 未迁移），这是最难排查的一类假成功 -->
-                  <el-alert v-if="!rolePromptsAvailable" type="warning" :closable="false" show-icon
+                  <ReAlert v-if="!rolePromptsAvailable" type="warning" :closable="false" show-icon
                     :title="t('characters.setting.formUnavailableTitle')" class="form-prompt-unavailable mb-3">
                     {{ t('characters.setting.formUnavailableDesc') }}
-                  </el-alert>
+                  </ReAlert>
                   <template v-else>
-                    <el-form-item :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
+                    <ReFormItem :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
                       <el-switch v-model="formPromptEnabled" active-text="启用" />
-                    </el-form-item>
-                    <el-form-item :show-label="false" :show-feedback="false"
+                    </ReFormItem>
+                    <ReFormItem :show-label="false" :show-feedback="false"
                       class="flex-1 min-h-40 prompt-form-item no-border-item">
                       <el-input v-model="formPromptDraft" type="textarea"
                         :placeholder="t('characters.setting.formPromptPlaceholder')" resize="none" />
-                    </el-form-item>
-                    <el-form-item v-if="formPromptFromTable" :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
-                      <el-button link type="warning" :loading="formPromptSaving" @click="handleResetFormPrompt">
+                    </ReFormItem>
+                    <ReFormItem v-if="formPromptFromTable" :show-label="false" :show-feedback="false" style="flex-shrink: 0;" class="no-border-item">
+                      <ReButton link type="warning" :loading="formPromptSaving" @click="handleResetFormPrompt">
                         {{ t('characters.setting.formClear') }}
-                      </el-button>
-                    </el-form-item>
+                      </ReButton>
+                    </ReFormItem>
                   </template>
                 </template>
 
@@ -258,7 +258,7 @@
       <div class="cwb-sec__body">
         <el-form label-position="top">
           <!-- 触发阈值 -->
-          <el-form-item prop="compressionTriggerRatio" class="cwb-mem-item">
+          <ReFormItem prop="compressionTriggerRatio" class="cwb-mem-item">
             <div class="cwb-mem-row">
               <div class="cwb-mem-label">
                 <span>{{ t('characters.setting.triggerThreshold') }}</span>
@@ -267,9 +267,9 @@
               <el-slider v-model="characterForm.compressionTriggerRatio" :min="0.5" :max="0.95" :step="0.05"
                 show-input :format-tooltip="formatSliderTooltip" class="w-full" />
             </div>
-          </el-form-item>
+          </ReFormItem>
           <!-- 保留目标 -->
-          <el-form-item prop="compressionTargetRatio" class="cwb-mem-item">
+          <ReFormItem prop="compressionTargetRatio" class="cwb-mem-item">
             <div class="cwb-mem-row">
               <div class="cwb-mem-label">
                 <span>{{ t('characters.setting.targetRatio') }}</span>
@@ -278,42 +278,42 @@
               <el-slider v-model="characterForm.compressionTargetRatio" :min="0.2" :max="0.8" :step="0.05"
                 show-input :format-tooltip="(val) => `${Math.round(val * 100)}%`" class="w-full" />
             </div>
-          </el-form-item>
+          </ReFormItem>
           <!-- 摘要模式 -->
-          <el-form-item prop="summaryMode" class="cwb-mem-item">
+          <ReFormItem prop="summaryMode" class="cwb-mem-item">
             <div class="cwb-mem-row">
               <div class="cwb-mem-label">
                 <span>{{ t('characters.setting.summaryMode') }}</span>
                 <span class="ax-muted">{{ t('characters.setting.summaryHint') }}</span>
               </div>
               <el-select v-model="characterForm.summaryMode" :placeholder="t('characters.setting.summaryPlaceholder')" class="w-full">
-                <el-option :label="t('characters.setting.summaryDisabled')" value="disabled">
+                <ReOption :label="t('characters.setting.summaryDisabled')" value="disabled">
                   <span class="flex items-center gap-2">
                     <el-icon><CloseOutlined /></el-icon>
                     <span>{{ t('characters.setting.summaryDisabledDesc') }}</span>
                   </span>
-                </el-option>
-                <el-option :label="t('characters.setting.summaryFast')" value="fast">
+                </ReOption>
+                <ReOption :label="t('characters.setting.summaryFast')" value="fast">
                   <span class="flex items-center gap-2">
                     <el-icon><ThunderboltOutlined /></el-icon>
                     <span>{{ t('characters.setting.summaryFastDesc') }}</span>
                   </span>
-                </el-option>
-                <el-option :label="t('characters.setting.summaryMemorySync')" value="memory_sync">
+                </ReOption>
+                <ReOption :label="t('characters.setting.summaryMemorySync')" value="memory_sync">
                   <span class="flex items-center gap-2">
                     <el-icon><FolderOutlined /></el-icon>
                     <span>{{ t('characters.setting.summaryMemorySyncDesc') }}</span>
                   </span>
-                </el-option>
+                </ReOption>
               </el-select>
             </div>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
-        <el-alert :title="t('characters.setting.tipTitle')" type="info" :closable="false" show-icon class="cwb-mem-tip">
+        <ReAlert :title="t('characters.setting.tipTitle')" type="info" :closable="false" show-icon class="cwb-mem-tip">
           <p class="text-sm">{{ t('characters.setting.tip1') }}</p>
           <p class="text-sm">{{ t('characters.setting.tip2') }}</p>
           <p class="text-sm">{{ t('characters.setting.tip3') }}</p>
-        </el-alert>
+        </ReAlert>
       </div>
     </section>
       </div>
@@ -325,10 +325,10 @@
         {{ isDirty ? t('characters.wb.dirty') : t('characters.wb.clean') }}
       </span>
       <div class="ax-savebar__ops">
-        <el-button :disabled="!isDirty" @click="resetChanges">{{ t('characters.wb.undo') }}</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!isDirty" @click="emit('save')">
+        <ReButton :disabled="!isDirty" @click="resetChanges">{{ t('characters.wb.undo') }}</ReButton>
+        <ReButton type="primary" :loading="saving" :disabled="!isDirty" @click="emit('save')">
           {{ t('characters.modal.applyAll') }}
-        </el-button>
+        </ReButton>
       </div>
     </div>
     </div>
@@ -419,8 +419,8 @@
                 <div class="cwb-cap-item__main">
                   <div class="cwb-cap-item__name">
                     {{ server.name }}
-                    <el-tag v-if="server.enabled" type="success" size="small" effect="plain">{{ t('characters.setting.mcpRunning') }}</el-tag>
-                    <el-tag v-else type="info" size="small" effect="plain">{{ t('characters.setting.mcpNotRunning') }}</el-tag>
+                    <ReTag v-if="server.enabled" type="success" size="small" effect="plain">{{ t('characters.setting.mcpRunning') }}</ReTag>
+                    <ReTag v-else type="info" size="small" effect="plain">{{ t('characters.setting.mcpNotRunning') }}</ReTag>
                   </div>
                   <p v-if="server.description" class="cwb-cap-item__desc">{{ server.description }}</p>
                   <p v-if="server.tools && Object.keys(server.tools).length > 0" class="ax-muted cwb-cap-item__tools">
@@ -476,8 +476,8 @@
                 <div class="cwb-cap-item__main">
                   <div class="cwb-cap-item__name">
                     {{ skill.manifest?.name || skill.id }}
-                    <el-tag v-if="skill.source === 'system'" type="success" size="small" effect="light">{{ t('characters.setting.sourceBuiltin') }}</el-tag>
-                    <el-tag v-if="skill.manifest?.version" type="info" size="small" effect="plain">v{{ skill.manifest.version }}</el-tag>
+                    <ReTag v-if="skill.source === 'system'" type="success" size="small" effect="light">{{ t('characters.setting.sourceBuiltin') }}</ReTag>
+                    <ReTag v-if="skill.manifest?.version" type="info" size="small" effect="plain">v{{ skill.manifest.version }}</ReTag>
                   </div>
                   <p class="cwb-cap-item__desc">{{ skill.manifest?.description || t('characters.setting.noDescription') }}</p>
                 </div>
@@ -591,54 +591,54 @@
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1.5">
               <span class="font-medium truncate">{{ f.formName || f.formKey }}</span>
-              <el-tag size="small" effect="plain" type="info">{{ f.formKey }}</el-tag>
-              <el-tag v-if="f.builtin === 1" size="small" effect="plain" type="success">
+              <ReTag size="small" effect="plain" type="info">{{ f.formKey }}</ReTag>
+              <ReTag v-if="f.builtin === 1" size="small" effect="plain" type="success">
                 {{ t('characters.setting.formBuiltin') }}
-              </el-tag>
+              </ReTag>
             </div>
             <p class="text-xs text-gray-500 truncate">{{ f.formDescription || t('characters.setting.formNoDesc') }}</p>
           </div>
-          <el-button link size="small" @click="startEditForm(f)">
+          <ReButton link size="small" @click="startEditForm(f)">
             {{ t('common.edit') }}
-          </el-button>
-          <el-button v-if="f.builtin !== 1" link size="small" type="danger" @click="removePromptForm(f)">
+          </ReButton>
+          <ReButton v-if="f.builtin !== 1" link size="small" type="danger" @click="removePromptForm(f)">
             {{ t('common.delete') }}
-          </el-button>
+          </ReButton>
         </li>
       </ul>
 
-      <el-divider />
+      <ReDivider />
 
       <div class="form-manage-editor">
         <div class="flex items-center gap-2 mb-2">
           <span class="text-sm font-medium">{{ formDraft.editingKey ? t('characters.setting.formEditMode') : t('characters.setting.formAddMode') }}</span>
-          <el-button v-if="formDraft.editingKey" link size="small" @click="resetFormDraft">
+          <ReButton v-if="formDraft.editingKey" link size="small" @click="resetFormDraft">
             {{ t('characters.setting.formAddMode') }}
-          </el-button>
+          </ReButton>
         </div>
         <el-form label-position="top" size="small">
           <div class="grid grid-cols-2 gap-x-3">
-            <el-form-item :label="t('characters.setting.formKeyLabel')">
+            <ReFormItem :label="t('characters.setting.formKeyLabel')">
               <el-input v-model="formDraft.formKey" :disabled="!!formDraft.editingKey" placeholder="review" />
-            </el-form-item>
-            <el-form-item :label="t('characters.setting.formNameLabel')">
+            </ReFormItem>
+            <ReFormItem :label="t('characters.setting.formNameLabel')">
               <el-input v-model="formDraft.formName" :placeholder="t('characters.setting.formNamePlaceholder')" />
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item :label="t('characters.setting.formIconLabel')">
+          <ReFormItem :label="t('characters.setting.formIconLabel')">
             <!-- 仅注入 ep: 图标集：pages/ai 未注册 iconify 渲染器，ri:/mdi: 会退化成兜底图标 -->
             <ReIconSelect v-model="formDraft.formIcon" class="w-full" :tabs="formIconTabs" :icons="formIconSets" />
-          </el-form-item>
-          <el-form-item :label="t('characters.setting.formDescLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('characters.setting.formDescLabel')">
             <el-input v-model="formDraft.formDescription" :placeholder="t('characters.setting.formDescPlaceholder')" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
-        <el-button type="primary" :loading="formSaving" :aria-label="formDraft.editingKey ? t('characters.setting.formSaveLabel') : t('characters.setting.formAddLabel')" @click="submitFormDraft">
+        <ReButton type="primary" :loading="formSaving" :aria-label="formDraft.editingKey ? t('characters.setting.formSaveLabel') : t('characters.setting.formAddLabel')" @click="submitFormDraft">
           {{ formDraft.editingKey ? t('common.save') : t('common.add') }}
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
   </div>
@@ -695,6 +695,9 @@ import { DEFAULT_SUMMARY_MODE } from '@/constants'
 import type { PromptForm } from '@/services/modules/character.api'
 import type { NpmPluginInfo } from '@/services/modules/npm.api'
 import { resolvePromptFormIcon } from '@/utils/promptFormIcons'
+import { ReFormItem, ReOption, ReAlert, ReDivider } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const { toast, notify } = usePopup()
 const { t } = useI18n()

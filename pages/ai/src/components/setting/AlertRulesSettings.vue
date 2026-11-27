@@ -5,8 +5,8 @@
       subtitle="针对 AppKey 用量 / 费用 / 异常的阈值告警。规则声明「触发条件 + 阈值 + 通知渠道」，由后端按规则判定与投递；此处只做规则的增删改查与启停。"
     >
       <template #actions>
-        <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" @click="openCreate">新建规则</el-button>
+        <ReButton :loading="loading" @click="load">刷新</ReButton>
+        <ReButton type="primary" @click="openCreate">新建规则</ReButton>
       </template>
 
       <!-- 卡片内容内边距：SettingsCard 的 .set-card 不带 padding（与 UsageConfigSettings/
@@ -22,12 +22,12 @@
             :prefix-icon="Search"
           />
           <el-select v-model="alertFilter.scope" class="alert-filter__scope" placeholder="作用范围" clearable>
-            <el-option label="全局" :value="0" />
-            <el-option v-for="k in appKeys" :key="k.id" :label="appKeyLabel(k)" :value="k.id" />
+            <ReOption label="全局" :value="0" />
+            <ReOption v-for="k in appKeys" :key="k.id" :label="appKeyLabel(k)" :value="k.id" />
           </el-select>
           <el-select v-model="alertFilter.enabled" class="alert-filter__state" placeholder="状态" clearable>
-            <el-option label="启用" :value="true" />
-            <el-option label="停用" :value="false" />
+            <ReOption label="启用" :value="true" />
+            <ReOption label="停用" :value="false" />
           </el-select>
           <span class="alert-filter__count">{{ filteredRules.length }} / {{ rules.length }} 条</span>
         </div>
@@ -38,7 +38,7 @@
           class="flex items-center justify-between gap-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-2.5 mb-3 text-sm text-red-600 dark:text-red-300"
         >
           <span>告警规则加载失败，可能是网络或服务暂时不可用。</span>
-          <el-button link type="primary" :loading="loading" @click="load">重试</el-button>
+          <ReButton link type="primary" :loading="loading" @click="load">重试</ReButton>
         </div>
 
         <el-table
@@ -65,15 +65,15 @@
           <el-table-column prop="createdAt" label="创建时间" width="165" />
           <el-table-column label="操作" width="130" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button>
+              <ReButton link type="primary" @click="openEdit(row)">编辑</ReButton>
+              <ReButton link type="danger" @click="remove(row)">删除</ReButton>
             </template>
           </el-table-column>
           <template #empty>
             <div class="alert-empty">
               <p class="alert-empty__text">{{ hasFilter ? '没有匹配的告警规则' : '暂无告警规则' }}</p>
-              <el-button v-if="hasFilter" link type="primary" @click="clearFilters">清除筛选条件</el-button>
-              <el-button v-else type="primary" @click="openCreate">新建规则</el-button>
+              <ReButton v-if="hasFilter" link type="primary" @click="clearFilters">清除筛选条件</ReButton>
+              <ReButton v-else type="primary" @click="openCreate">新建规则</ReButton>
             </div>
           </template>
         </el-table>
@@ -88,7 +88,7 @@
       append-to-body
       :close-on-click-modal="false"
     >
-      <el-alert
+      <ReAlert
         v-if="form.appKeyId === 0"
         class="alert-scope-tip"
         type="warning"
@@ -97,16 +97,16 @@
         title="全局规则对当前所有 AppKey 生效，请确认阈值口径对所有账号都合适。"
       />
       <el-form label-width="92px" @submit.prevent>
-        <el-form-item label="规则名称" required>
+        <ReFormItem label="规则名称" required>
           <el-input v-model="form.name" maxlength="60" show-word-limit placeholder="如：OpenAI 日费用告警" />
-        </el-form-item>
-        <el-form-item label="作用范围">
+        </ReFormItem>
+        <ReFormItem label="作用范围">
           <el-select v-model="form.appKeyId" style="width: 100%" filterable>
-            <el-option label="全局（所有 AppKey）" :value="0" />
-            <el-option v-for="k in appKeys" :key="k.id" :label="appKeyLabel(k)" :value="k.id" />
+            <ReOption label="全局（所有 AppKey）" :value="0" />
+            <ReOption v-for="k in appKeys" :key="k.id" :label="appKeyLabel(k)" :value="k.id" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="触发条件" required>
+        </ReFormItem>
+        <ReFormItem label="触发条件" required>
           <el-select
             v-model="form.condition"
             style="width: 100%"
@@ -115,7 +115,7 @@
             default-first-option
             placeholder="选择常用条件，或直接输入条件表达式"
           >
-            <el-option
+            <ReOption
               v-for="c in CONDITION_PRESETS"
               :key="c.value"
               :label="`${c.label}（${c.value}）`"
@@ -126,14 +126,14 @@
             <span>表达式长度 {{ form.condition.length }}/128（后端上限）</span>
             <span v-if="form.condition.length > 128" class="alert-form-hint--error">超出上限，请缩短表达式</span>
           </div>
-        </el-form-item>
-        <el-form-item label="阈值" required>
+        </ReFormItem>
+        <ReFormItem label="阈值" required>
           <div class="alert-threshold">
             <el-input-number v-model="form.threshold" :min="0" :step="1" step-strictly />
             <span v-if="activeUnit" class="alert-threshold__unit">{{ activeUnit }}</span>
           </div>
-        </el-form-item>
-        <el-form-item label="通知渠道">
+        </ReFormItem>
+        <ReFormItem label="通知渠道">
           <el-select
             v-model="form.channelList"
             style="width: 100%"
@@ -143,20 +143,20 @@
             default-first-option
             placeholder="选择或输入渠道，保存为 JSON 数组"
           >
-            <el-option v-for="c in CHANNEL_PRESETS" :key="c" :label="c" :value="c" />
+            <ReOption v-for="c in CHANNEL_PRESETS" :key="c" :label="c" :value="c" />
           </el-select>
           <div class="alert-form-hint">
             <span>序列化后长度 {{ channelsJson.length }}/512（后端上限）</span>
             <span v-if="channelsJson.length > 512" class="alert-form-hint--error">超出上限，请减少渠道</span>
           </div>
-        </el-form-item>
-        <el-form-item label="启用">
+        </ReFormItem>
+        <ReFormItem label="启用">
           <el-switch v-model="form.enabled" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -182,6 +182,8 @@ import { apiService } from '@/services/ApiService'
 import { appKeyApi } from '@/services/javaApi'
 import { usePersistentFilters } from '@repo/utils'
 import SettingsCard from './SettingsCard.vue'
+import { ReOption, ReAlert, ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 defineOptions({ name: 'AlertRulesSettings' })
 

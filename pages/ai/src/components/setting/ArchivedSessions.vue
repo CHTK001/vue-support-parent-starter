@@ -11,13 +11,13 @@
         </el-input>
         <el-select v-model="filterGroupId" :placeholder="t('settings.archived.allGroups')" clearable
           style="width: 128px; flex-shrink: 0" @change="handleSearch">
-          <el-option :label="t('settings.archived.allGroups')" :value="''" />
-          <el-option v-for="g in sessionGroupStore.sortedGroups" :key="g.id" :label="g.name" :value="g.id" />
-          <el-option :label="t('settings.archived.ungrouped')" :value="UNGROUPED_ID" />
+          <ReOption :label="t('settings.archived.allGroups')" :value="''" />
+          <ReOption v-for="g in sessionGroupStore.sortedGroups" :key="g.id" :label="g.name" :value="g.id" />
+          <ReOption :label="t('settings.archived.ungrouped')" :value="UNGROUPED_ID" />
         </el-select>
-        <el-button :loading="isLoading" circle @click="loadArchivedSessions">
+        <ReButton :loading="isLoading" circle @click="loadArchivedSessions">
           <el-icon><ArrowClockwise20Regular /></el-icon>
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 批量操作 -->
@@ -29,14 +29,14 @@
           </span>
         </div>
         <div class="flex items-center gap-2">
-          <el-button type="primary" :disabled="selectedIds.size === 0" :loading="batchLoading"
+          <ReButton type="primary" :disabled="selectedIds.size === 0" :loading="batchLoading"
             @click="handleBatchUnarchive">
             {{ t('settings.archived.batchUnarchive') }}
-          </el-button>
-          <el-button type="danger" :disabled="selectedIds.size === 0" :loading="batchDeleting"
+          </ReButton>
+          <ReButton type="danger" :disabled="selectedIds.size === 0" :loading="batchDeleting"
             @click="handleBatchDelete">
             批量删除
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
 
     <!-- 分页 -->
     <div v-if="total > pageSize" class="flex justify-center pt-1">
-      <el-pagination v-model:current-page="currentPage" :page-size="pageSize" :total="total"
+      <RePagination v-model:current-page="currentPage" :page-size="pageSize" :total="total"
         layout="prev, pager, next" @current-change="handlePageChange" />
     </div>
   </div>
@@ -90,6 +90,9 @@ import { useSessionStore, UNGROUPED_ID } from '@/stores/session'
 import { usePopup } from '@/composables/usePopup'
 import type { Session } from '@/types/session'
 import SettingsCard from './SettingsCard.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import RePagination from '@repo/ui/re-pagination'
 
 const { t } = useI18n()
 

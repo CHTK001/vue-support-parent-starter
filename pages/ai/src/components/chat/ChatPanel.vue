@@ -103,8 +103,8 @@
                 <circle cx="8" cy="11.1" r="0.85" fill="currentColor" />
               </svg>
               <span class="resume-banner__text flex-1 min-w-0">{{ t('chat.panel.resumeInterrupted') }}</span>
-              <el-button size="small" text @click="handleResumeDismiss">{{ t('chat.panel.resumeDismiss') }}</el-button>
-              <el-button size="small" type="primary" plain @click="handleResumeContinue">{{ t('chat.panel.resumeContinue') }}</el-button>
+              <ReButton size="small" text @click="handleResumeDismiss">{{ t('chat.panel.resumeDismiss') }}</ReButton>
+              <ReButton size="small" type="primary" plain @click="handleResumeContinue">{{ t('chat.panel.resumeContinue') }}</ReButton>
             </div>
           </Transition>
 
@@ -120,8 +120,8 @@
                 <circle cx="8" cy="8" r="0.85" fill="currentColor" />
               </svg>
               <span class="resume-banner__text flex-1 min-w-0">{{ t('chat.panel.streamInterrupted') }}</span>
-              <el-button size="small" text @click="dismissStreamRecovery">{{ t('chat.panel.streamDismiss') }}</el-button>
-              <el-button size="small" type="primary" plain @click="retryStreamRecovery">{{ t('chat.panel.streamReconnect') }}</el-button>
+              <ReButton size="small" text @click="dismissStreamRecovery">{{ t('chat.panel.streamDismiss') }}</ReButton>
+              <ReButton size="small" type="primary" plain @click="retryStreamRecovery">{{ t('chat.panel.streamReconnect') }}</ReButton>
             </div>
           </Transition>
 
@@ -141,7 +141,7 @@
               <span class="flex-1 text-sm text-gray-600 dark:text-gray-200">{{ t('chat.panel.editingMessage')
                 }}</span>
               <!-- 只留图标：文字去掉后语义只能靠可访问名承担，否则读屏用户听到的是一个无名按钮 -->
-              <el-button @click="exitEditMode" class="cancel-edit-btn" plain size="small" :icon="Close"
+              <ReButton @click="exitEditMode" class="cancel-edit-btn" plain size="small" :icon="Close"
                 :aria-label="t('common.cancel')" :title="t('common.cancel')" />
             </div>
           </div>
@@ -265,6 +265,7 @@ import LTooltip from '../ui/LTooltip.vue';
 import ModelActionBar, { type ModelActionCard, type ModelActionPending } from './ModelActionBar.vue';
 import SessionWorkspaceButton from './chat-input/SessionWorkspaceButton.vue';
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from "@repo/ui/re-button";
 
 
 // 消息列 / 输入区宽度：跟随「设置 → 显示」的窄屏/满屏（MainLayout 仅在满屏时

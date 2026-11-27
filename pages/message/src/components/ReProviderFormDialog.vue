@@ -14,6 +14,8 @@ import type { FormInstance, FormRules } from "element-plus";
 import { listChannels, saveProvider, updateProvider } from "../api/messageApi";
 import type { MessageProvider } from "../api/types";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -163,13 +165,13 @@ onMounted(loadChannels);
     destroy-on-close
   >
     <el-form ref="formRef" :model="model" :rules="rules" label-width="110px">
-      <el-form-item label="提供商编码" prop="sysMessageProviderCode">
+      <ReFormItem label="提供商编码" prop="sysMessageProviderCode">
         <el-input v-model="model.sysMessageProviderCode" placeholder="如 aliyun-sms / smtp" />
-      </el-form-item>
-      <el-form-item label="提供商名称" prop="sysMessageProviderName">
+      </ReFormItem>
+      <ReFormItem label="提供商名称" prop="sysMessageProviderName">
         <el-input v-model="model.sysMessageProviderName" placeholder="提供商显示名称" />
-      </el-form-item>
-      <el-form-item label="消息渠道" prop="sysMessageProviderVender">
+      </ReFormItem>
+      <ReFormItem label="消息渠道" prop="sysMessageProviderVender">
         <el-select
           v-model="model.sysMessageProviderVender"
           placeholder="请选择消息渠道"
@@ -177,7 +179,7 @@ onMounted(loadChannels);
           class="!w-full"
           @change="handleChannelChange"
         >
-          <el-option
+          <ReOption
             v-for="c in channelOptions"
             :key="c.value"
             :label="c.label"
@@ -187,48 +189,48 @@ onMounted(loadChannels);
         <div class="mt-1 text-xs text-[--el-text-color-secondary]">
           渠道标识为后端已注册的推送渠道（SPI），一个厂家多模式可分别登记多条
         </div>
-      </el-form-item>
-      <el-form-item label="提供商类型" prop="sysMessageProviderType">
+      </ReFormItem>
+      <ReFormItem label="提供商类型" prop="sysMessageProviderType">
         <el-input v-model="model.sysMessageProviderType" placeholder="选择渠道后自动推导" />
-      </el-form-item>
-      <el-form-item label="应用ID">
+      </ReFormItem>
+      <ReFormItem label="应用ID">
         <el-input v-model="model.sysMessageProviderAppId" placeholder="用于 API 认证" />
-      </el-form-item>
-      <el-form-item label="应用密钥">
+      </ReFormItem>
+      <ReFormItem label="应用密钥">
         <el-input
           v-model="model.sysMessageProviderAppSecret"
           type="password"
           show-password
           placeholder="用于 API 认证"
         />
-      </el-form-item>
-      <el-form-item label="签名">
+      </ReFormItem>
+      <ReFormItem label="签名">
         <el-input v-model="model.sysMessageProviderSign" placeholder="短信/接口签名" />
-      </el-form-item>
-      <el-form-item label="端点地址">
+      </ReFormItem>
+      <ReFormItem label="端点地址">
         <el-input v-model="model.sysMessageProviderEndpoint" placeholder="API 服务端点 URL" />
-      </el-form-item>
-      <el-form-item label="SMTP 主机">
+      </ReFormItem>
+      <ReFormItem label="SMTP 主机">
         <el-input v-model="model.sysMessageProviderSmtpHost" placeholder="邮件服务器主机" />
-      </el-form-item>
-      <el-form-item label="SMTP 端口">
+      </ReFormItem>
+      <ReFormItem label="SMTP 端口">
         <el-input-number v-model="model.sysMessageProviderSmtpPort" :min="1" :max="65535" />
-      </el-form-item>
-      <el-form-item label="SMTP 授权码">
+      </ReFormItem>
+      <ReFormItem label="SMTP 授权码">
         <el-input
           v-model="model.sysMessageProviderSmtpPassword"
           type="password"
           show-password
           placeholder="邮箱三方客户端授权码，非登录密码"
         />
-      </el-form-item>
-      <el-form-item label="SMTP 发件人">
+      </ReFormItem>
+      <ReFormItem label="SMTP 发件人">
         <el-input v-model="model.sysMessageProviderSmtpFrom" placeholder="发件人邮箱地址" />
-      </el-form-item>
-      <el-form-item label="Webhook 地址">
+      </ReFormItem>
+      <ReFormItem label="Webhook 地址">
         <el-input v-model="model.sysMessageProviderWebhookUrl" placeholder="钉钉/飞书机器人地址" />
-      </el-form-item>
-      <el-form-item label="防抖间隔">
+      </ReFormItem>
+      <ReFormItem label="防抖间隔">
         <el-input-number
           v-model="model.sysMessageProviderInterval"
           :min="0"
@@ -239,22 +241,22 @@ onMounted(loadChannels);
         <div class="ml-2 text-xs text-[--el-text-color-secondary]">
           分钟，默认 1 分钟，0 表示不限制；间隔内同一接收人相同模板/内容不重复发送
         </div>
-      </el-form-item>
-      <el-form-item label="排序号">
+      </ReFormItem>
+      <ReFormItem label="排序号">
         <el-input-number v-model="model.sysMessageProviderSort" :min="0" />
-      </el-form-item>
-      <el-form-item label="描述">
+      </ReFormItem>
+      <ReFormItem label="描述">
         <el-input
           v-model="model.sysMessageProviderRemark"
           type="textarea"
           :rows="2"
           placeholder="提供商用途说明"
         />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="handleSave">保存</ReButton>
     </template>
   </ReDialog>
 </template>

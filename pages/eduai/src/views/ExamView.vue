@@ -29,7 +29,7 @@
       <ReTableColumn prop="examDuration" label="时长(分)" width="100" />
       <ReTableColumn label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="examStatusType(row.examStatus)">{{ examStatusLabel(row.examStatus) }}</el-tag>
+          <ReTag :type="examStatusType(row.examStatus)">{{ examStatusLabel(row.examStatus) }}</ReTag>
         </template>
       </ReTableColumn>
       <ReTableColumn label="操作" width="180" fixed="right" align="right">
@@ -42,54 +42,54 @@
 
     <ReDialog v-model="dialogVisible" :title="form.examId ? '编辑考试' : '新建考试'" width="560">
       <el-form :model="form" label-width="100">
-        <el-form-item label="考试名" required>
+        <ReFormItem label="考试名" required>
           <el-input v-model="form.examName" placeholder="请输入考试名称" />
-        </el-form-item>
-        <el-form-item label="试卷" required>
+        </ReFormItem>
+        <ReFormItem label="试卷" required>
           <el-select v-model="form.examPaperId" filterable placeholder="请选择试卷" style="width: 100%">
-            <el-option
+            <ReOption
               v-for="p in paperOptions"
               :key="p.paperId"
               :label="p.paperName"
               :value="p.paperId"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="班级">
+        </ReFormItem>
+        <ReFormItem label="班级">
           <el-select v-model="form.examClassId" clearable filterable placeholder="请选择班级" style="width: 100%">
-            <el-option
+            <ReOption
               v-for="c in classOptions"
               :key="c.classId"
               :label="classLabel(c)"
               :value="String(c.classId)"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="开始时间">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="开始时间">
+          <ReDatePicker
             v-model="form.examStartTime"
             type="datetime"
             value-format="YYYY-MM-DD HH:mm:ss"
             placeholder="请选择开始时间"
             style="width: 100%"
           />
-        </el-form-item>
-        <el-form-item label="结束时间">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="结束时间">
+          <ReDatePicker
             v-model="form.examEndTime"
             type="datetime"
             value-format="YYYY-MM-DD HH:mm:ss"
             placeholder="请选择结束时间"
             style="width: 100%"
           />
-        </el-form-item>
-        <el-form-item label="时长(分)">
+        </ReFormItem>
+        <ReFormItem label="时长(分)">
           <ReInputNumber v-model="form.examDuration" :min="10" :max="600" placeholder="请输入考试时长" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -105,6 +105,10 @@ import type { ReTableSearchConfig } from '@repo/ui/re-table';
 import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
+import ReDatePicker from '@repo/ui/re-date-picker';
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

@@ -19,7 +19,8 @@ import { adminApi } from '@/framework/context'
 import { KEY_STRATEGIES, AUTH_SCHEMES, DEFAULT_AUTH_SCHEME, deriveAuthMode, isChannelProvider, isKeylessChannelProvider, isWebProviderId, CHANNEL_PROVIDER_IDS, WEB_CHAT_SCRIPT_CATALOG, PROVIDER_TEMPLATES } from './model.constants'
 import { parseHeaders, validateHeadersText, resolveProviderBrand, headersToText } from './model.utils'
 import { channelApi, modelApi, type ChannelSummary } from '@/services/javaApi'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 
@@ -1721,7 +1722,7 @@ const protocolOptions = [
             >
               <template #prefix><el-icon :size="14"><Folder24Regular /></el-icon></template>
             </el-input>
-            <el-button @click="externalVisible = true">绑定目录</el-button>
+            <ReButton @click="externalVisible = true">绑定目录</ReButton>
           </div>
           <p class="pf-note">模型文件实际存放位置；通过目录选择器绑定，不能手工填写。</p>
         </div>
@@ -1809,9 +1810,9 @@ const protocolOptions = [
           <el-input v-model="form.apiUrl" placeholder="https://api.example.com/v1" clearable>
     <template #suffix>
       <el-tooltip content="检测协议" placement="top" :show-after="200">
-        <el-button class="pf-detect-btn" text size="small" :loading="detecting" @click="openDetectProtocol">
+        <ReButton class="pf-detect-btn" text size="small" :loading="detecting" @click="openDetectProtocol">
           <el-icon :size="14"><Search24Regular /></el-icon>
-        </el-button>
+        </ReButton>
       </el-tooltip>
     </template>
   </el-input>
@@ -1864,13 +1865,13 @@ const protocolOptions = [
             -->
             <p class="pf-note">
               该路径将作为本地推理的「apikey」保存：<code>{{ previewLocalPath }}</code>
-              <el-button
+              <ReButton
                 v-if="previewLocalPath && previewLocalPath !== '（留空）'"
                 link
                 type="primary"
                 class="pf-copy-btn"
                 @click="copyPreviewPath"
-              >复制</el-button>
+              >复制</ReButton>
             </p>
             <p class="pf-note">
               未填时的默认模型根（把模型放进这个目录即可被加载）：<code>{{ providerModelRoot || '解析中…' }}</code>
@@ -1900,7 +1901,7 @@ const protocolOptions = [
             认证方式：{{ authHint }}。凭据由「渠道管理」页统一绑定、刷新与签到，本表单不采集 API Key。
           </p>
           <div class="pf-inline">
-            <el-button @click="emit('goToChannelManagement')">前往渠道管理页绑定账号</el-button>
+            <ReButton @click="emit('goToChannelManagement')">前往渠道管理页绑定账号</ReButton>
           </div>
 
           <!-- 已绑定账号回显（编辑态） -->
@@ -1958,12 +1959,12 @@ const protocolOptions = [
               class="w-full auth-select"
               placeholder="选择认证方式"
             >
-              <el-option v-for="s in AUTH_SCHEMES" :key="s.value" :label="s.label" :value="s.value">
+              <ReOption v-for="s in AUTH_SCHEMES" :key="s.value" :label="s.label" :value="s.value">
                 <span class="opt-two-line">
                   <span class="opt-main">{{ s.label }}</span>
                   <span class="opt-sub">{{ s.description }}</span>
                 </span>
-              </el-option>
+              </ReOption>
             </ReSelect>
 
             <div v-if="form.authMode === 'custom'" class="pf-pair">
@@ -2143,7 +2144,7 @@ const protocolOptions = [
             <span class="pf-line-label">查询类型</span>
             <div class="pf-line-ctrl">
               <ReSelect v-model="form.creditType" class="w-full" layout="default" placeholder="自定义">
-                <el-option v-for="k in creditKindOptions" :key="k.value" :label="k.label" :value="k.value" />
+                <ReOption v-for="k in creditKindOptions" :key="k.value" :label="k.label" :value="k.value" />
               </ReSelect>
               <p class="pf-note">
                 决定「提供商详情 → 余额与用量」怎么查：每个 Key 单独查一次，前一段算剩余、后一段算已用，总量是两者之和。
@@ -2166,8 +2167,8 @@ const protocolOptions = [
             <span class="pf-line-label">门户登录</span>
             <div class="pf-line-ctrl">
               <div class="pf-inline">
-                <el-button type="primary" size="small" :loading="creditLoggingIn" :disabled="!providerId"
-                  @click="handleProviderCreditLogin">登录</el-button>
+                <ReButton type="primary" size="small" :loading="creditLoggingIn" :disabled="!providerId"
+                  @click="handleProviderCreditLogin">登录</ReButton>
                 <span v-if="!providerId" class="pf-note">保存供应商后可登录</span>
               </div>
               <div v-if="creditLoginResult" class="pf-credit-test"
@@ -2229,7 +2230,7 @@ const protocolOptions = [
                 <button class="pf-add" type="button" @click="addCreditKey">
                   <el-icon :size="13"><Add24Regular /></el-icon>添加密钥
                 </button>
-                <el-button size="small" plain :loading="creditTesting" @click="handleTestCreditKeys">测试查询</el-button>
+                <ReButton size="small" plain :loading="creditTesting" @click="handleTestCreditKeys">测试查询</ReButton>
               </div>
               <!-- 试查结果：逐 Key 一行，成功带读数、失败带原因（只读探测，不落库不影响详情页缓存） -->
               <div v-if="creditTestResult" class="pf-credit-test" :class="creditTestResult.ok ? 'is-success' : 'is-error'">
@@ -2285,7 +2286,7 @@ const protocolOptions = [
                 @visible-change="(v: boolean) => { if (v && !receiverCandidates.length) void searchReceiverCandidates('') }"
                 @change="form.creditWarnReceivers = normalizeReceivers($event)"
               >
-                <el-option
+                <ReOption
                   v-for="item in receiverOptionItems"
                   :key="item.value"
                   :label="item.label"
@@ -2293,7 +2294,7 @@ const protocolOptions = [
                 >
                   <span class="pf-receiver-id">{{ item.label }}</span>
                   <span v-if="item.hint" class="pf-receiver-hint">{{ item.hint }}</span>
-                </el-option>
+                </ReOption>
               </el-select>
               <p class="pf-note">填消息中心可投递的用户 ID（正整数，不是登录账号）；下拉搜索最近用过 AI 的用户，也可手输 ID、回车逐个添加或粘贴「1,2」批量录入。留空则只在余额面板提示、不推送。</p>
             </div>
@@ -2335,13 +2336,13 @@ const protocolOptions = [
               <div class="pf-line-ctrl">
                 <div v-for="(row, i) in creditMappingRows" :key="i" class="pf-mapping-row">
                   <ReSelect v-model="row.field" class="pf-mapping-field" layout="default">
-                    <el-option v-for="f in CREDIT_FIELDS" :key="f.value" :label="f.label" :value="f.value" />
+                    <ReOption v-for="f in CREDIT_FIELDS" :key="f.value" :label="f.label" :value="f.value" />
                   </ReSelect>
                   <el-input v-model="row.expression" class="pf-mapping-expr"
                     placeholder="$.data.available 或 //balance/text()" />
-                  <el-button class="pf-mapping-del" text type="danger" @click="removeCreditMappingRow(i)">删除</el-button>
+                  <ReButton class="pf-mapping-del" text type="danger" @click="removeCreditMappingRow(i)">删除</ReButton>
                 </div>
-                <el-button text type="primary" @click="addCreditMappingRow">+ 添加映射</el-button>
+                <ReButton text type="primary" @click="addCreditMappingRow">+ 添加映射</ReButton>
                 <p class="pf-note">
                   左侧是后端组装读数要用的字段（剩余排第一段、已用排第二段、币种只定单位）；
                   右侧表达式以 / 开头按 XPath 解析，否则按 JSONPath 解析。
@@ -2361,12 +2362,12 @@ const protocolOptions = [
             <span class="pf-line-label">Key 策略</span>
             <div class="pf-line-ctrl">
               <ReSelect v-model="form.loadStrategy" class="w-full" layout="default" placeholder="选择 Key 轮询策略">
-                <el-option v-for="s in KEY_STRATEGIES" :key="s.name" :label="s.display_name" :value="s.name">
+                <ReOption v-for="s in KEY_STRATEGIES" :key="s.name" :label="s.display_name" :value="s.name">
                   <span class="opt-two-line">
                     <span class="opt-main">{{ s.display_name }}</span>
                     <span class="opt-sub">{{ s.description }}</span>
                   </span>
-                </el-option>
+                </ReOption>
               </ReSelect>
             </div>
           </div>
@@ -2444,14 +2445,14 @@ const protocolOptions = [
           <span v-for="line in previewResult.lines" :key="line" class="pf-preview-line">{{ line }}</span>
         </div>
         <div class="pf-footer-btns">
-          <el-button @click="dialogVisible = false">取消</el-button>
+          <ReButton @click="dialogVisible = false">取消</ReButton>
           <!-- 免登录渠道没有上游地址与 Key：连接测试必然报「请先填写地址」，直接不给入口；
                验证方式是用「从提供商获取模型列表」，它能列出内置客户端返回的模型 -->
-          <el-button v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="testing" @click="handleTestConnection">测试连接</el-button>
-          <el-button v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="previewLoading" @click="handleFetchPreview">
+          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="testing" @click="handleTestConnection">测试连接</ReButton>
+          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="previewLoading" @click="handleFetchPreview">
             {{ t('settings.providerDetail.fetchPreview') }}
-          </el-button>
-          <el-button type="primary" @click="handleSave">保存</el-button>
+          </ReButton>
+          <ReButton type="primary" @click="handleSave">保存</ReButton>
         </div>
       </div>
     </template>

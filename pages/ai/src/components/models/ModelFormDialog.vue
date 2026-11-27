@@ -37,7 +37,7 @@
               <span class="me-section-ico"><el-icon :size="16"><Info24Regular /></el-icon></span>
               <span class="me-section-title">基本信息</span>
             </div>
-            <el-form-item :label="t('settings.providerDetail.modelName')" prop="modelName">
+            <ReFormItem :label="t('settings.providerDetail.modelName')" prop="modelName">
               <div class="api-key-input-wrapper">
                 <el-input
                   v-model="form.modelName"
@@ -47,7 +47,7 @@
                 />
                 
                 <el-tooltip content="从提供商获取模型列表" placement="top">
-                  <el-button
+                  <ReButton
                     v-if="!isEditMode"
                     type="primary"
                     :loading="fetching"
@@ -57,7 +57,7 @@
                   />
                 </el-tooltip>
                 <el-tooltip content="按模型名自动获取指标参数（上下文/能力/思考档位等）" placement="top">
-                  <el-button
+                  <ReButton
                     type="success"
                     :loading="autoFetching"
                     :icon="AutoFixHighOutlined"
@@ -71,13 +71,13 @@
                 <el-icon class="mr-1"><AutoFixHighOutlined /></el-icon>
                 {{ t('settings.providerDetail.presetDetected', { label: matchedPreset.label || matchedPreset.name || matchedPreset.model }) }}
               </div>
-            </el-form-item>
-            <el-form-item label="模型别名" prop="alias">
+            </ReFormItem>
+            <ReFormItem label="模型别名" prop="alias">
               <el-input v-model="form.alias" placeholder="可选，业务展示用名称（如：我的模型）" clearable />
-            </el-form-item>
+            </ReFormItem>
             <!-- Web 浏览器推理专属：模型 = 前端动态加载的 ES Module 脚本。
                  路径存进 capabilities[0].js_path（复用 JSON 列，不新增数据库字段）。 -->
-            <el-form-item v-if="isWebProvider" label="脚本路径 (js_path)" prop="jsPath">
+            <ReFormItem v-if="isWebProvider" label="脚本路径 (js_path)" prop="jsPath">
               <el-select
                 v-model="form.jsPath"
                 class="w-full"
@@ -88,7 +88,7 @@
                 placeholder="选择内置脚本，或输入自定义路径（如 /web-chat/echo-demo.js）"
               >
                 <el-option-group v-for="g in webScriptOptionGroups" :key="g.label" :label="g.label">
-                  <el-option v-for="opt in g.options" :key="opt.value" :label="opt.label" :value="opt.value">
+                  <ReOption v-for="opt in g.options" :key="opt.value" :label="opt.label" :value="opt.value">
                     <div class="js-opt" :title="opt.description">
                       <span class="js-opt-label">
                         {{ opt.label }}
@@ -96,20 +96,20 @@
                       </span>
                       <span class="js-opt-meta">{{ opt.value }} · {{ opt.created }} 入库</span>
                     </div>
-                  </el-option>
+                  </ReOption>
                 </el-option-group>
               </el-select>
               <div class="field-hint mt-1">
                 浏览器端推理脚本的加载路径（ES Module，默认导出 createClient(modelInfo)）。
                 相对路径相对应用站点根；内置目录按当前模型类型过滤，也允许手填任意脚本地址。
               </div>
-            </el-form-item>
+            </ReFormItem>
             <!--
               模型描述：卡片与列表里显示在模型名下方的一行说明。
               从提供商获取时会带上游 description（Google / OpenRouter / ONNX 本地行等），
               没有上游描述也可以手填；留空则不显示副标题。
             -->
-            <el-form-item label="模型描述" prop="description">
+            <ReFormItem label="模型描述" prop="description">
               <el-input
                 v-model="form.description"
                 type="textarea"
@@ -118,15 +118,15 @@
                 show-word-limit
                 placeholder="可选，显示在模型名下方的一句话说明（如：本地 OCR 文字识别，支持中英文）"
               />
-            </el-form-item>
-            <el-form-item v-if="subTypeOptions.length" label="细分类型" prop="subType">
+            </ReFormItem>
+            <ReFormItem v-if="subTypeOptions.length" label="细分类型" prop="subType">
               <el-select v-model="form.subType" class="w-full" clearable placeholder="选择该模型在管线里的具体用途">
-                <el-option v-for="opt in subTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                <ReOption v-for="opt in subTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
               </el-select>
               <div class="field-hint mt-1">
                 OCR 可区分文字检测/识别/校正；人脸可区分检测/特征/修复/动漫等人脸组合模型。
               </div>
-            </el-form-item>
+            </ReFormItem>
           </section>
 
           <!-- 类型配置 -->
@@ -141,7 +141,7 @@
           <!-- 对话模型 -->
           <div v-if="form.modelType === 'text'" class="me-group">
             <div class="me-group-title">能力</div>
-            <el-form-item :label="t('settings.providerDetail.inputCapabilities')" prop="config.inputCapabilities" class="mb-2">
+            <ReFormItem :label="t('settings.providerDetail.inputCapabilities')" prop="config.inputCapabilities" class="mb-2">
               <el-checkbox-group v-model="form.config.inputCapabilities">
                 <el-checkbox-button value="text" disabled>
                   <span class="cap-label"><el-icon class="mr-1"><TextT24Regular /></el-icon>{{ t('settings.providerDetail.text') }}</span>
@@ -167,8 +167,8 @@
                   <el-switch v-model="form.config.imageReference" />
                 </span>
               </div>
-            </el-form-item>
-            <el-form-item :label="t('settings.providerDetail.outputCapabilities')" prop="config.outputCapabilities" class="mb-2">
+            </ReFormItem>
+            <ReFormItem :label="t('settings.providerDetail.outputCapabilities')" prop="config.outputCapabilities" class="mb-2">
               <el-checkbox-group v-model="form.config.outputCapabilities">
                 <el-checkbox-button value="text" disabled>
                   <span class="cap-label"><el-icon class="mr-1"><TextT24Regular /></el-icon>{{ t('settings.providerDetail.text') }}</span>
@@ -188,8 +188,8 @@
               </el-checkbox-group>
               <!-- 勾了「图片」即可，不再问输出张数：能否一次出多张由下面的
                    「图像生成参数 · 输出张数」决定，理解类模型没有这个概念 -->
-            </el-form-item>
-            <el-form-item :label="t('settings.providerDetail.advancedFeatures')" prop="config.features" class="mb-2">
+            </ReFormItem>
+            <ReFormItem :label="t('settings.providerDetail.advancedFeatures')" prop="config.features" class="mb-2">
               <el-checkbox-group v-model="form.config.features">
                 <el-checkbox-button value="tools">
                   <span class="cap-label"><el-icon class="mr-1"><WrenchScrewdriver24Regular /></el-icon>{{ t('settings.providerDetail.toolCalling') }}</span>
@@ -201,10 +201,10 @@
                   <span class="cap-label"><el-icon class="mr-1" :size="16"><GlobeShield20Regular /></el-icon>在线检索</span>
                 </el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
+            </ReFormItem>
 
             <!-- 能力开关：attachment / reasoning / tool_call / temperature（随模型走 config） -->
-            <el-form-item :label="t('settings.providerDetail.capabilitySwitches')" class="mb-2">
+            <ReFormItem :label="t('settings.providerDetail.capabilitySwitches')" class="mb-2">
               <el-checkbox-group v-model="form.config.capabilities">
                 <el-checkbox-button value="attachment">
                   <span class="cap-label">{{ t('settings.providerDetail.attachment') }}</span>
@@ -222,155 +222,155 @@
                   <span class="cap-label">{{ t('settings.providerDetail.openWeights') }}</span>
                 </el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
+            </ReFormItem>
 
             <!-- 模型信息回填：family / knowledge / release_date / last_updated / modalities（仅编辑态展示） -->
-            <el-form-item v-if="isEditMode && modelBackfill" :label="t('settings.providerDetail.backfill')" class="mb-2">
+            <ReFormItem v-if="isEditMode && modelBackfill" :label="t('settings.providerDetail.backfill')" class="mb-2">
               <div class="me-backfill">
                 <template v-for="(label, idx) in backfillRows" :key="idx">
                   <span v-if="label.value" class="me-backfill-item">
-                    <el-tag size="small" type="info" effect="plain">{{ label.label }}</el-tag>
+                    <ReTag size="small" type="info" effect="plain">{{ label.label }}</ReTag>
                     <span class="me-backfill-val">{{ label.value }}</span>
                   </span>
                 </template>
               </div>
-            </el-form-item>
+            </ReFormItem>
 
             <!-- 思考强度档位：在模型管理里配置该模型可选的档位（默认 none/minimal/low/medium/high/max）。
                  会话侧选「默认」= 不传档位，交由各厂商默认。 -->
-            <el-form-item :label="t('common.thinkingEffort.levels')" prop="config.thinkingEfforts" class="mb-2">
+            <ReFormItem :label="t('common.thinkingEffort.levels')" prop="config.thinkingEfforts" class="mb-2">
               <el-checkbox-group v-model="form.config.thinkingEfforts">
                 <el-checkbox-button v-for="effort in THINKING_EFFORT_LEVELS" :key="effort" :value="effort">
                   {{ t(`common.thinkingEffort.${effort}`) }}
                 </el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
+            </ReFormItem>
 
             <div class="me-group-title mt-2">参数</div>
             <div class="me-grid">
-              <el-form-item :label="t('settings.providerDetail.contextWindow')" prop="config.contextWindow">
+              <ReFormItem :label="t('settings.providerDetail.contextWindow')" prop="config.contextWindow">
                 <ReNumberInput v-model="form.config.contextWindow" placeholder="128000" controls-position="right" class="num-input" />
-              </el-form-item>
-              <el-form-item :label="t('settings.providerDetail.maxOutputTokens')" prop="config.maxOutputTokens">
+              </ReFormItem>
+              <ReFormItem :label="t('settings.providerDetail.maxOutputTokens')" prop="config.maxOutputTokens">
                 <ReNumberInput v-model="form.config.maxOutputTokens" placeholder="4096" controls-position="right" class="num-input" />
-              </el-form-item>
-              <el-form-item :label="t('settings.providerDetail.temperature')" prop="config.temperature">
+              </ReFormItem>
+              <ReFormItem :label="t('settings.providerDetail.temperature')" prop="config.temperature">
                 <ReNumberInput v-model="form.config.temperature" :min="0" :max="2" :step="0.1"
                   :placeholder="t('settings.providerDetail.modelDefault')" controls-position="right" class="num-input" />
-              </el-form-item>
-              <el-form-item label="Top P" prop="config.topP">
+              </ReFormItem>
+              <ReFormItem label="Top P" prop="config.topP">
                 <ReNumberInput v-model="form.config.topP" :min="0" :max="1" :step="0.05"
                   :placeholder="t('settings.providerDetail.modelDefault')" controls-position="right" class="num-input" />
-              </el-form-item>
-              <el-form-item :label="t('settings.providerDetail.frequencyPenalty')" prop="config.frequencyPenalty">
+              </ReFormItem>
+              <ReFormItem :label="t('settings.providerDetail.frequencyPenalty')" prop="config.frequencyPenalty">
                 <ReNumberInput v-model="form.config.frequencyPenalty" :min="-2" :max="2" :step="0.1"
                   :placeholder="t('settings.providerDetail.modelDefault')" controls-position="right" class="num-input" />
-              </el-form-item>
+              </ReFormItem>
             </div>
-            <el-form-item :label="t('settings.providerDetail.customParameters')" prop="config.customParameters">
+            <ReFormItem :label="t('settings.providerDetail.customParameters')" prop="config.customParameters">
               <el-input v-model="customParamsStr" type="textarea" :rows="3"
                 placeholder='{ "temperature": 0.7, "top_p": 1 }' class="font-mono text-xs" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 嵌入 -->
           <div v-else-if="form.modelType === 'embedding'" class="me-group">
-            <el-form-item :label="t('settings.providerDetail.vectorDimensions')" prop="config.vectorDimensions">
+            <ReFormItem :label="t('settings.providerDetail.vectorDimensions')" prop="config.vectorDimensions">
               <ReNumberInput v-model="form.config.vectorDimensions" :placeholder="t('settings.providerDetail.vectorDimensionsPlaceholder')"
                 class="num-input" controls-position="right" />
               <div class="field-hint mt-1">{{ t('settings.providerDetail.vectorDimensionsDesc') }}</div>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 重排序 -->
           <div v-else-if="form.modelType === 'rerank'" class="me-group">
             <div class="me-grid">
-              <el-form-item label="返回条数 (top_n)">
+              <ReFormItem label="返回条数 (top_n)">
                 <ReNumberInput v-model="form.config.rerankTopN" :min="1" placeholder="如 3"
                   controls-position="right" class="num-input" />
-              </el-form-item>
-              <el-form-item label="最大输入长度">
+              </ReFormItem>
+              <ReFormItem label="最大输入长度">
                 <ReNumberInput v-model="form.config.rerankMaxLength" :min="1" placeholder="如 512"
                   controls-position="right" class="num-input" />
-              </el-form-item>
+              </ReFormItem>
             </div>
             <div class="field-hint">重排序模型对检索结果按相关度重新打分排序，常用于知识库检索。</div>
           </div>
 
           <!-- 图片识别 -->
           <div v-else-if="form.modelType === 'image_cv'" class="me-group">
-            <el-form-item label="识别模式">
+            <ReFormItem label="识别模式">
               <ReRadioGroup v-model="form.config.cvMode">
                 <ReRadioButton value="classify">图像分类</ReRadioButton>
                 <ReRadioButton value="detect">目标检测</ReRadioButton>
               </ReRadioGroup>
-            </el-form-item>
-            <el-form-item label="置信度阈值">
+            </ReFormItem>
+            <ReFormItem label="置信度阈值">
               <ReNumberInput v-model="form.config.cvConfidence" :min="0" :max="1" :step="0.05"
                 placeholder="如 0.5" controls-position="right" class="num-input" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 检测 -->
           <div v-else-if="form.modelType === 'detection'" class="me-group">
-            <el-form-item label="检测类型">
+            <ReFormItem label="检测类型">
               <ReRadioGroup v-model="form.config.cvMode">
                 <ReRadioButton value="object">目标检测</ReRadioButton>
                 <ReRadioButton value="classify">图像分类</ReRadioButton>
                 <ReRadioButton value="defect">缺陷检测</ReRadioButton>
               </ReRadioGroup>
-            </el-form-item>
-            <el-form-item label="置信度阈值">
+            </ReFormItem>
+            <ReFormItem label="置信度阈值">
               <ReNumberInput v-model="form.config.cvConfidence" :min="0" :max="1" :step="0.05"
                 placeholder="如 0.5" controls-position="right" class="num-input" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 语音合成 -->
           <div v-else-if="form.modelType === 'tts'" class="me-group">
             <div class="me-grid">
-              <el-form-item label="发音人 (voice)">
+              <ReFormItem label="发音人 (voice)">
                 <el-input v-model="form.config.ttsVoice" placeholder="如 alloy / 默认发音人" />
-              </el-form-item>
-              <el-form-item label="语速">
+              </ReFormItem>
+              <ReFormItem label="语速">
                 <ReNumberInput v-model="form.config.ttsSpeed" :min="0.5" :max="2" :step="0.1"
                   placeholder="1.0" controls-position="right" class="num-input" />
-              </el-form-item>
+              </ReFormItem>
             </div>
-            <el-form-item label="音频格式">
+            <ReFormItem label="音频格式">
               <el-select v-model="form.config.ttsFormat" class="num-input">
-                <el-option label="MP3" value="mp3" />
-                <el-option label="WAV" value="wav" />
-                <el-option label="OPUS" value="opus" />
-                <el-option label="AAC" value="aac" />
-                <el-option label="FLAC" value="flac" />
-                <el-option label="PCM" value="pcm" />
+                <ReOption label="MP3" value="mp3" />
+                <ReOption label="WAV" value="wav" />
+                <ReOption label="OPUS" value="opus" />
+                <ReOption label="AAC" value="aac" />
+                <ReOption label="FLAC" value="flac" />
+                <ReOption label="PCM" value="pcm" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- OCR -->
           <div v-else-if="form.modelType === 'ocr'" class="me-group">
-            <el-form-item label="识别语言" prop="config.ocrLanguages">
+            <ReFormItem label="识别语言" prop="config.ocrLanguages">
               <el-checkbox-group v-model="form.config.ocrLanguages">
                 <el-checkbox-button value="zh">中文</el-checkbox-button>
                 <el-checkbox-button value="en">英文</el-checkbox-button>
                 <el-checkbox-button value="ja">日文</el-checkbox-button>
                 <el-checkbox-button value="ko">韩文</el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
-            <el-form-item label="检测方向" prop="config.ocrDetectDirection">
+            </ReFormItem>
+            <ReFormItem label="检测方向" prop="config.ocrDetectDirection">
               <ReRadioGroup v-model="form.config.ocrDetectDirection">
                 <ReRadioButton value="horizontal">横向</ReRadioButton>
                 <ReRadioButton value="vertical">竖向</ReRadioButton>
                 <ReRadioButton value="auto">自动</ReRadioButton>
               </ReRadioGroup>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 人脸 -->
           <div v-else-if="form.modelType === 'face'" class="me-group">
-            <el-form-item label="检测功能" prop="config.faceFeatures">
+            <ReFormItem label="检测功能" prop="config.faceFeatures">
               <el-checkbox-group v-model="form.config.faceFeatures">
                 <el-checkbox-button value="detection">人脸检测</el-checkbox-button>
                 <el-checkbox-button value="landmark">关键点定位</el-checkbox-button>
@@ -378,16 +378,16 @@
                 <el-checkbox-button value="compare">人脸比对</el-checkbox-button>
                 <el-checkbox-button value="search">人脸搜索</el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
-            <el-form-item label="最小人脸尺寸" prop="config.faceMinSize">
+            </ReFormItem>
+            <ReFormItem label="最小人脸尺寸" prop="config.faceMinSize">
               <ReNumberInput v-model="form.config.faceMinSize" placeholder="建议48~200"
                 class="num-input" controls-position="right" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 布局 -->
           <div v-else-if="form.modelType === 'layout'" class="me-group">
-            <el-form-item label="检测元素" prop="config.layoutElements">
+            <ReFormItem label="检测元素" prop="config.layoutElements">
               <el-checkbox-group v-model="form.config.layoutElements">
                 <el-checkbox-button value="text">文本区域</el-checkbox-button>
                 <el-checkbox-button value="table">表格</el-checkbox-button>
@@ -395,48 +395,48 @@
                 <el-checkbox-button value="title">标题</el-checkbox-button>
                 <el-checkbox-button value="list">列表</el-checkbox-button>
               </el-checkbox-group>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 文生图 -->
           <div v-else-if="form.modelType === 'image'" class="me-group">
             <div class="me-group-title">生成参数</div>
-            <el-form-item label="支持参考图" prop="config.generate.referenceImage">
+            <ReFormItem label="支持参考图" prop="config.generate.referenceImage">
               <el-switch v-model="form.config.generate.referenceImage" />
               <span class="me-hint">开启后「图像生成」页可上传参考图做图生图</span>
-            </el-form-item>
+            </ReFormItem>
             <!-- 输入张数：支持输入多少张参考图。参考图关着时没有输入可配，这项也不出现 -->
-            <el-form-item v-if="form.config.generate.referenceImage" label="输入张数" prop="config.generate.referenceImageCount">
+            <ReFormItem v-if="form.config.generate.referenceImage" label="输入张数" prop="config.generate.referenceImageCount">
               <ReNumberInput v-model="form.config.generate.referenceImageCount" :min="1" :max="8"
                 class="num-input" controls-position="right" />
               <span class="me-hint">支持输入多少张参考图</span>
-            </el-form-item>
-            <el-form-item label="支持负面词" prop="config.generate.negativePrompt">
+            </ReFormItem>
+            <ReFormItem label="支持负面词" prop="config.generate.negativePrompt">
               <el-switch v-model="form.config.generate.negativePrompt" />
-            </el-form-item>
-            <el-form-item label="支持随机种子" prop="config.generate.seed">
+            </ReFormItem>
+            <ReFormItem label="支持随机种子" prop="config.generate.seed">
               <el-switch v-model="form.config.generate.seed" />
-            </el-form-item>
-            <el-form-item label="输出张数" prop="config.generate.maxCount">
+            </ReFormItem>
+            <ReFormItem label="输出张数" prop="config.generate.maxCount">
               <ReNumberInput v-model="form.config.generate.maxCount" :min="1" :max="8"
                 class="num-input" controls-position="right" />
               <span class="me-hint">单次生成最多几张（输出）</span>
-            </el-form-item>
-            <el-form-item label="可用分辨率" prop="config.generate.sizes">
+            </ReFormItem>
+            <ReFormItem label="可用分辨率" prop="config.generate.sizes">
               <el-select v-model="form.config.generate.sizes" multiple filterable allow-create
                 default-first-option class="num-input" placeholder="回车添加，如 1024x1024" />
               <span class="me-hint">「图像生成」页的分辨率下拉取自这里</span>
-            </el-form-item>
-            <el-form-item label="支持风格" prop="config.generate.style">
+            </ReFormItem>
+            <ReFormItem label="支持风格" prop="config.generate.style">
               <el-switch v-model="form.config.generate.style" />
               <span class="me-hint">关闭时不展示风格入口、也不下发 style 参数（部分上游不认该参数会直接报错）</span>
-            </el-form-item>
-            <el-form-item v-if="form.config.generate.style" label="可用风格" prop="config.generate.styles">
+            </ReFormItem>
+            <ReFormItem v-if="form.config.generate.style" label="可用风格" prop="config.generate.styles">
               <el-select v-model="form.config.generate.styles" multiple filterable allow-create
                 default-first-option class="num-input" placeholder="回车添加风格 key，如 photo / anime" />
               <span class="me-hint">留空则沿用内置默认风格表（无风格 / 胶片写实 / 动漫二次元 / 国风水墨 …）</span>
-            </el-form-item>
-            <el-form-item label="步数区间" prop="config.generate.stepsDefault">
+            </ReFormItem>
+            <ReFormItem label="步数区间" prop="config.generate.stepsDefault">
               <div class="me-inline">
                 <ReNumberInput v-model="form.config.generate.stepsMin" :min="1" :max="200"
                   placeholder="最小" controls-position="right" />
@@ -445,53 +445,53 @@
                 <ReNumberInput v-model="form.config.generate.stepsDefault" :min="1" :max="200"
                   placeholder="默认" controls-position="right" />
               </div>
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 文生视频 -->
           <div v-else-if="form.modelType === 'video'" class="me-group">
             <div class="me-group-title">生成参数</div>
-            <el-form-item label="支持参考图" prop="config.generate.referenceImage">
+            <ReFormItem label="支持参考图" prop="config.generate.referenceImage">
               <el-switch v-model="form.config.generate.referenceImage" />
               <span class="me-hint">开启后可上传首帧做图生视频</span>
-            </el-form-item>
-            <el-form-item label="张数上限" prop="config.generate.maxCount">
+            </ReFormItem>
+            <ReFormItem label="张数上限" prop="config.generate.maxCount">
               <ReNumberInput v-model="form.config.generate.maxCount" :min="1" :max="4"
                 class="num-input" controls-position="right" />
-            </el-form-item>
-            <el-form-item label="可用分辨率" prop="config.generate.sizes">
+            </ReFormItem>
+            <ReFormItem label="可用分辨率" prop="config.generate.sizes">
               <el-select v-model="form.config.generate.sizes" multiple filterable allow-create
                 default-first-option class="num-input" placeholder="回车添加，如 1920x1080" />
-            </el-form-item>
-            <el-form-item label="可用时长" prop="config.generate.durations">
+            </ReFormItem>
+            <ReFormItem label="可用时长" prop="config.generate.durations">
               <el-select v-model="form.config.generate.durations" multiple filterable allow-create
                 default-first-option class="num-input" placeholder="回车添加秒数，如 5">
-                <el-option v-for="d in [5, 10, 15, 30]" :key="d" :label="`${d} 秒`" :value="d" />
+                <ReOption v-for="d in [5, 10, 15, 30]" :key="d" :label="`${d} 秒`" :value="d" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="支持负面词" prop="config.generate.negativePrompt">
+            </ReFormItem>
+            <ReFormItem label="支持负面词" prop="config.generate.negativePrompt">
               <el-switch v-model="form.config.generate.negativePrompt" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <!-- 语音识别 -->
           <div v-else-if="form.modelType === 'asr'" class="me-group">
-            <el-form-item label="识别语言" prop="config.asrLanguage">
+            <ReFormItem label="识别语言" prop="config.asrLanguage">
               <el-select v-model="form.config.asrLanguage" class="num-input">
-                <el-option label="自动检测" value="auto" />
-                <el-option label="中文" value="zh" />
-                <el-option label="英文" value="en" />
-                <el-option label="日文" value="ja" />
-                <el-option label="韩文" value="ko" />
+                <ReOption label="自动检测" value="auto" />
+                <ReOption label="中文" value="zh" />
+                <ReOption label="英文" value="en" />
+                <ReOption label="日文" value="ja" />
+                <ReOption label="韩文" value="ko" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="采样率" prop="config.asrSampleRate">
+            </ReFormItem>
+            <ReFormItem label="采样率" prop="config.asrSampleRate">
               <el-select v-model="form.config.asrSampleRate" class="num-input">
-                <el-option label="16000 Hz" value="16000" />
-                <el-option label="8000 Hz" value="8000" />
-                <el-option label="44100 Hz" value="44100" />
+                <ReOption label="16000 Hz" value="16000" />
+                <ReOption label="8000 Hz" value="8000" />
+                <ReOption label="44100 Hz" value="44100" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
           </section>
         </el-form>
@@ -500,8 +500,8 @@
 
     <template #footer>
       <div class="me-footer">
-        <el-button class="me-foot-btn" @click="visible = false">{{ t('common.cancel') }}</el-button>
-        <el-button class="me-foot-btn" type="primary" @click="handleSave" :loading="saving">{{ t('settings.providerDetail.saveChanges') }}</el-button>
+        <ReButton class="me-foot-btn" @click="visible = false">{{ t('common.cancel') }}</ReButton>
+        <ReButton class="me-foot-btn" type="primary" @click="handleSave" :loading="saving">{{ t('settings.providerDetail.saveChanges') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -529,7 +529,9 @@ import {
   deriveFetchedModelConfig,
 } from './model.utils'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps<{
   provider: any

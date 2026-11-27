@@ -11,86 +11,86 @@
         </div>
       </div>
       <div class="ddp__actions">
-        <el-button size="small" @click="editDevice">编辑</el-button>
-        <el-button size="small" @click="refreshStatus">刷新状态</el-button>
-        <el-button size="small" type="primary" @click="reconnect">重连</el-button>
-        <el-button size="small" type="danger" plain @click="removeRemote">从厂商平台删除</el-button>
+        <ReButton size="small" @click="editDevice">编辑</ReButton>
+        <ReButton size="small" @click="refreshStatus">刷新状态</ReButton>
+        <ReButton size="small" type="primary" @click="reconnect">重连</ReButton>
+        <ReButton size="small" type="danger" plain @click="removeRemote">从厂商平台删除</ReButton>
       </div>
     </header>
 
     <div v-if="device" class="ddp__body">
       <el-tabs v-model="activeTab" class="device-tabs">
         <el-tab-pane v-if="tabKeys.includes('overview')" label="概览" name="overview">
-          <el-descriptions :column="3" border size="small">
-            <el-descriptions-item label="设备编码">
+          <ReDescriptions :column="3" border size="small">
+            <ReDescriptionsItem label="设备编码">
               <span class="inline-flex items-center gap-1">
                 {{ device.deviceInfoCode || '无' }}
-                <el-button
+                <ReButton
                   v-if="device.deviceInfoCode"
                   link
                   size="small"
                   @click="copy(device.deviceInfoCode)"
                 >
                   复制
-                </el-button>
+                </ReButton>
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="厂商 / 型号">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="厂商 / 型号">
               {{ vendorName(device.deviceInfoVendor) }} / {{ device.deviceInfoModel || '无' }}
-            </el-descriptions-item>
-            <el-descriptions-item label="状态">
-              <el-tag :type="statusMeta(device.deviceInfoStatus).type" size="small" effect="plain">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">
+              <ReTag :type="statusMeta(device.deviceInfoStatus).type" size="small" effect="plain">
                 {{ statusMeta(device.deviceInfoStatus).label }}
-              </el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="分类 / 小类">
+              </ReTag>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="分类 / 小类">
               {{ getCategoryLabel(device.deviceInfoCategory) }} / {{ device.deviceInfoSubCategory || '无' }}
-            </el-descriptions-item>
-            <el-descriptions-item label="IP / 端口">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="IP / 端口">
               {{ device.deviceInfoIp ? `${device.deviceInfoIp}:${device.deviceInfoPort}` : '平台接入' }}
-            </el-descriptions-item>
-            <el-descriptions-item label="序列号 / 固件">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="序列号 / 固件">
               {{ device.deviceInfoSerial || '无' }} / {{ device.deviceInfoFirmware || '无' }}
-            </el-descriptions-item>
-            <el-descriptions-item label="通道数">{{ device.deviceInfoChannelCount ?? 0 }}</el-descriptions-item>
-            <el-descriptions-item label="责任人">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="通道数">{{ device.deviceInfoChannelCount ?? 0 }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="责任人">
               {{ device.deviceInfoOwnerName || '未填写' }}
               <span v-if="ownerSubText(device)" class="text-el-text-secondary">
                 （{{ ownerSubText(device) }}）
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="来源">{{ sourceLabel(device.deviceInfoSource) }}</el-descriptions-item>
-            <el-descriptions-item label="位置">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="来源">{{ sourceLabel(device.deviceInfoSource) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="位置">
               <button v-if="hasLocation(device)" class="text-el-primary text-left" @click="openMap">
                 {{ formatCoord(device.deviceInfoLatitude, device.deviceInfoLongitude) }}
                 <div class="text-xs text-el-text-secondary">{{ device.deviceInfoAddress || '打开地图' }}</div>
               </button>
               <span v-else class="text-el-text-secondary">未定位</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="区域/楼层">{{ device.deviceInfoArea || '无' }}</el-descriptions-item>
-            <el-descriptions-item label="标签">{{ device.deviceInfoTags || '无' }}</el-descriptions-item>
-            <el-descriptions-item label="最后在线">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="区域/楼层">{{ device.deviceInfoArea || '无' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="标签">{{ device.deviceInfoTags || '无' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="最后在线">
               <span :title="formatDateTimeFull(device.deviceInfoLastOnlineAt)">
                 {{ formatRelative(device.deviceInfoLastOnlineAt) }}
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="最后离线">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="最后离线">
               <span :title="formatDateTimeFull(device.deviceInfoLastOfflineAt)">
                 {{ formatRelative(device.deviceInfoLastOfflineAt) }}
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="离线阈值">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="离线阈值">
               <span class="inline-flex items-center gap-1">
                 {{ device.deviceInfoOfflineThreshold ?? '使用默认' }} 秒
-                <el-button link size="small" @click="openThresholdDialog">修改</el-button>
+                <ReButton link size="small" @click="openThresholdDialog">修改</ReButton>
               </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="安装 / 维保">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="安装 / 维保">
               {{ device.deviceInfoInstallAt || '无' }} / {{ device.deviceInfoWarrantyEnd || '无' }}
-            </el-descriptions-item>
-            <el-descriptions-item label="创建时间">{{ formatDateTime(device.createTime) }}</el-descriptions-item>
-            <el-descriptions-item label="更新时间">{{ formatDateTime(device.updateTime) }}</el-descriptions-item>
-          </el-descriptions>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="创建时间">{{ formatDateTime(device.createTime) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="更新时间">{{ formatDateTime(device.updateTime) }}</ReDescriptionsItem>
+          </ReDescriptions>
           <div class="mt-4">
             <ReTimeline title="设备时间线" :items="timeline" />
           </div>
@@ -124,7 +124,7 @@
               />
               <div class="flex flex-wrap items-center gap-2 mt-3">
                 <el-select v-model="currentChannel" placeholder="通道" style="width: 130px" @change="reloadStream">
-                  <el-option
+                  <ReOption
                     v-for="ch in channelOptions"
                     :key="ch.no"
                     :label="ch.name"
@@ -136,25 +136,25 @@
                   <ReRadioButton label="sub">子码流</ReRadioButton>
                 </ReRadioGroup>
                 <el-select v-model="videoProtocol" placeholder="协议" style="width: 105px" @change="reloadStream">
-                  <el-option label="HLS" value="hls" />
-                  <el-option label="FLV" value="flv" />
-                  <el-option label="RTSP" value="rtsp" />
+                  <ReOption label="HLS" value="hls" />
+                  <ReOption label="FLV" value="flv" />
+                  <ReOption label="RTSP" value="rtsp" />
                 </el-select>
-                <el-button type="primary" plain :disabled="!playable" @click="reloadStream">
+                <ReButton type="primary" plain :disabled="!playable" @click="reloadStream">
                   <el-icon class="mr-1"><Refresh /></el-icon>刷新
-                </el-button>
-                <el-button type="primary" plain :disabled="!playable" @click="openMultiView">
+                </ReButton>
+                <ReButton type="primary" plain :disabled="!playable" @click="openMultiView">
                   <el-icon class="mr-1"><Grid /></el-icon>多路
-                </el-button>
+                </ReButton>
               </div>
 
               <!-- 录像回放：按通道 + 时间窗查录像文件，取 HLS 回放地址复用上方播放器 -->
-              <el-divider content-position="left">录像回放</el-divider>
+              <ReDivider content-position="left">录像回放</ReDivider>
               <div class="flex flex-wrap items-center gap-2">
                 <el-select v-model="playbackChannel" placeholder="通道" style="width: 130px">
-                  <el-option v-for="ch in channelOptions" :key="ch.no" :label="ch.name" :value="ch.no" />
+                  <ReOption v-for="ch in channelOptions" :key="ch.no" :label="ch.name" :value="ch.no" />
                 </el-select>
-                <el-date-picker
+                <ReDatePicker
                   v-model="playbackRange"
                   type="datetimerange"
                   style="width: 340px"
@@ -163,9 +163,9 @@
                   end-placeholder="结束时间"
                   value-format="YYYY-MM-DD HH:mm:ss"
                 />
-                <el-button type="primary" plain :loading="recordsLoading" @click="loadRecordFiles">
+                <ReButton type="primary" plain :loading="recordsLoading" @click="loadRecordFiles">
                   <el-icon class="mr-1"><Search /></el-icon>查询录像
-                </el-button>
+                </ReButton>
               </div>
               <el-table :data="recordFiles" size="small" max-height="220" class="mt-2" empty-text="没有录像文件，请先按时间窗查询">
                 <el-table-column prop="startTime" label="开始时间" min-width="160" />
@@ -175,7 +175,7 @@
                 </el-table-column>
                 <el-table-column label="操作" width="80" fixed="right">
                   <template #default="{ row }">
-                    <el-button link type="primary" :disabled="!playable" @click="playRecord(row)">回放</el-button>
+                    <ReButton link type="primary" :disabled="!playable" @click="playRecord(row)">回放</ReButton>
                   </template>
                 </el-table-column>
               </el-table>
@@ -211,8 +211,8 @@
           <div class="ddp-barrier-head">
             <span class="ddp-barrier-title">车闸点位</span>
             <div class="ddp-barrier-actions">
-              <el-button size="small" @click="loadBarriers">刷新</el-button>
-              <el-button size="small" type="primary" @click="openGateDialog()">新增车闸</el-button>
+              <ReButton size="small" @click="loadBarriers">刷新</ReButton>
+              <ReButton size="small" type="primary" @click="openGateDialog()">新增车闸</ReButton>
             </div>
           </div>
           <el-table v-loading="barrierLoading" :data="barriers" size="small" border>
@@ -226,13 +226,13 @@
             </el-table-column>
             <el-table-column label="操作" width="120" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openGateDialog(row)">编辑</el-button>
-                <el-button link type="danger" @click="removeGate(row)">删除</el-button>
+                <ReButton link type="primary" @click="openGateDialog(row)">编辑</ReButton>
+                <ReButton link type="danger" @click="removeGate(row)">删除</ReButton>
               </template>
             </el-table-column>
           </el-table>
           <div v-if="!barrierLoading && !barriers.length" class="ddp-barrier-empty">该设备暂无车闸点位</div>
-          <el-divider content-position="left">该设备过车记录</el-divider>
+          <ReDivider content-position="left">该设备过车记录</ReDivider>
           <el-table v-loading="barrierLoading" :data="barrierPasses" size="small" border>
             <el-table-column prop="deviceVehiclePassPlateNo" label="车牌号" min-width="120" />
             <el-table-column label="方向" width="80">
@@ -262,17 +262,17 @@
       append-to-body
     >
       <el-form label-width="80px">
-        <el-form-item label="车闸名称" required>
+        <ReFormItem label="车闸名称" required>
           <el-input v-model="gateForm.name" maxlength="64" placeholder="如：东门入口道闸" />
-        </el-form-item>
-        <el-form-item label="方向">
+        </ReFormItem>
+        <ReFormItem label="方向">
           <el-select v-model="gateForm.direction" style="width: 100%">
-            <el-option label="入口" value="in" />
-            <el-option label="出口" value="out" />
-            <el-option label="双向" value="both" />
+            <ReOption label="入口" value="in" />
+            <ReOption label="出口" value="out" />
+            <ReOption label="双向" value="both" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="通道号">
+        </ReFormItem>
+        <ReFormItem label="通道号">
           <el-input-number
             v-model="gateForm.channelNo"
             :min="1"
@@ -280,19 +280,19 @@
             controls-position="right"
             style="width: 100%"
           />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-select v-model="gateForm.status" style="width: 100%">
-            <el-option label="开启" value="open" />
-            <el-option label="关闭" value="closed" />
-            <el-option label="离线" value="offline" />
-            <el-option label="未知" value="unknown" />
+            <ReOption label="开启" value="open" />
+            <ReOption label="关闭" value="closed" />
+            <ReOption label="离线" value="offline" />
+            <ReOption label="未知" value="unknown" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="gateDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="gateSaving" @click="saveGate">保存</el-button>
+        <ReButton @click="gateDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="gateSaving" @click="saveGate">保存</ReButton>
       </template>
     </el-dialog>
 
@@ -315,8 +315,8 @@
         <p class="ddp-threshold__hint">设备超过该秒数无心跳即按离线处理；0 = 跟随厂商默认。后端实际生效区间为 30 ~ 3600 秒。</p>
       </div>
       <template #footer>
-        <el-button @click="thresholdVisible = false">取消</el-button>
-        <el-button type="primary" :loading="thresholdSaving" @click="saveThreshold">保存</el-button>
+        <ReButton @click="thresholdVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="thresholdSaving" @click="saveThreshold">保存</ReButton>
       </template>
     </el-dialog>
 
@@ -331,7 +331,7 @@
           style="width: 100%"
           :loading="grantLoadingPersons"
         >
-          <el-option
+          <ReOption
             v-for="p in grantPersons"
             :key="p.devicePersonId || p.devicePersonExternalId"
             :label="`${p.devicePersonName}${p.devicePersonExternalId ? '（' + p.devicePersonExternalId + '）' : ''}`"
@@ -345,8 +345,8 @@
         </p>
       </div>
       <template #footer>
-        <el-button @click="grantVisible = false">取消</el-button>
-        <el-button type="primary" :loading="grantSaving" @click="submitGrant">下发授权</el-button>
+        <ReButton @click="grantVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="grantSaving" @click="submitGrant">下发授权</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -402,7 +402,10 @@ import type {
   Preset,
   TimelineItem
 } from '../types/device'
-import { ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit';
+import { ReRadioGroup, ReRadioButton, ReDescriptions, ReDescriptionsItem, ReOption, ReDivider, ReFormItem } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const props = defineProps<{
   device: DeviceInfo | null

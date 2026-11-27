@@ -29,6 +29,9 @@ import { formatTs } from "../utils/format";
 import { goTrace } from "../utils/navigation";
 import CopyButton from "../components/CopyButton.vue";
 import LevelTag from "../components/LevelTag.vue";
+import { ReOption, ReLink } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 缓冲上限：超出丢弃最旧 */
 const MAX_BUFFER = 1000;
@@ -351,19 +354,19 @@ onBeforeUnmount(() => {
           placeholder="全部级别"
           class="field-wide"
         >
-          <el-option v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
+          <ReOption v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
       </div>
       <div class="toolbar-field">
         <span class="field-label">应用</span>
         <el-select v-model="appFilter" clearable filterable placeholder="全部应用" class="field-mid">
-          <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
+          <ReOption v-for="app in appOptions" :key="app" :label="app" :value="app" />
         </el-select>
       </div>
       <div class="toolbar-field">
         <span class="field-label">实例</span>
         <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" class="field-mid">
-          <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
+          <ReOption v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
         </el-select>
       </div>
       <div class="toolbar-field">
@@ -394,7 +397,7 @@ onBeforeUnmount(() => {
         <span v-if="errorAlert && newErrorCount > 0" class="err-alert-chip" title="暂停/上次查看以来新到达的 ERROR 条数，点任意日志行后清零">
           新错误 {{ newErrorCount > 99 ? "99+" : newErrorCount }}
         </span>
-        <el-button
+        <ReButton
           v-if="hasGap"
           size="small"
           type="primary"
@@ -404,21 +407,21 @@ onBeforeUnmount(() => {
           @click="backfillGap"
         >
           补拉空窗
-        </el-button>
-        <el-button size="small" :type="paused ? 'primary' : 'warning'" plain @click="togglePause">
+        </ReButton>
+        <ReButton size="small" :type="paused ? 'primary' : 'warning'" plain @click="togglePause">
           {{ paused ? "恢复接收" : "暂停接收" }}
-        </el-button>
-        <el-button size="small" plain @click="clearBuffer">清空缓冲</el-button>
-        <el-button size="small" type="danger" plain :loading="clearing" @click="confirmClearServer">
+        </ReButton>
+        <ReButton size="small" plain @click="clearBuffer">清空缓冲</ReButton>
+        <ReButton size="small" type="danger" plain :loading="clearing" @click="confirmClearServer">
           清空服务端
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
     <!-- 日志流列表 -->
     <div class="logger-card console-panel">
       <div ref="listBody" class="log-list">
-        <el-empty v-if="filteredItems.length === 0" description="暂无日志，等待推送…" :image-size="72" class="log-empty" />
+        <ReEmpty v-if="filteredItems.length === 0" description="暂无日志，等待推送…" :image-size="72" class="log-empty" />
         <div
           v-for="item in filteredItems"
           :key="item.seq"
@@ -445,7 +448,7 @@ onBeforeUnmount(() => {
               <div class="detail-cell detail-cell--trace">
                 <label>链路 traceId</label>
                 <span class="trace-id">{{ item.event.traceId || "-" }}</span>
-                <el-link
+                <ReLink
                   v-if="item.event.traceId"
                   type="primary"
                   :underline="false"
@@ -453,7 +456,7 @@ onBeforeUnmount(() => {
                   @click="openTrace(item.event.traceId)"
                 >
                   查看链路
-                </el-link>
+                </ReLink>
               </div>
             </div>
             <div class="detail-block">

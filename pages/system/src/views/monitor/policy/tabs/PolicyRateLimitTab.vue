@@ -34,6 +34,7 @@ import type { RateLimitGlobal, RateLimitRule } from "../../../../api/types";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 const { rateHitKey, loadHitCounts } = usePolicyHitContext();
@@ -454,23 +455,23 @@ defineExpose({ reload: load });
       :footer-hidden="false" @ok="handleSubmit"
     >
       <el-form label-width="100px" :model="form">
-        <el-form-item :label="t('policy.rate.dimLabel')">
+        <ReFormItem :label="t('policy.rate.dimLabel')">
           <el-select v-model="form.dimension" style="width: 100%" :disabled="isEdit" :aria-label="t('policy.rate.dimLabel')">
-            <el-option :label="t('policy.rate.dimInterface')" value="interface" />
-            <el-option label="IP" value="ip" />
-            <el-option :label="t('policy.rate.dimAccount')" value="account" />
+            <ReOption :label="t('policy.rate.dimInterface')" value="interface" />
+            <ReOption label="IP" value="ip" />
+            <ReOption :label="t('policy.rate.dimAccount')" value="account" />
           </el-select>
-        </el-form-item>
-        <el-form-item :label="t('policy.common.matchTarget')" required>
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.matchTarget')" required>
           <ReInput v-model="form.target" layout="modern" maxlength="500" :placeholder="meta.target" :aria-label="t('policy.common.matchTarget')" />
-        </el-form-item>
-        <el-form-item label="QPS">
+        </ReFormItem>
+        <ReFormItem label="QPS">
           <ReInputNumber v-model="form.qps" :min="1" :precision="0" controls-position="right" style="width: 100%" :aria-label="t('policy.rate.ruleQps')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.burst')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.burst')">
           <ReInputNumber v-model="form.burstSize" :min="0" :precision="0" controls-position="right" style="width: 100%" :aria-label="t('policy.rate.ruleBurst')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.rate.enableRule')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.rate.enableRule')">
           <div class="policy-switch-field">
             <ReSwitch
               layout="square"
@@ -480,10 +481,10 @@ defineExpose({ reload: load });
             />
             <span>{{ form.enabled === 1 ? t("policy.rate.keepEnabled") : t("policy.rate.keepDisabled") }}</span>
           </div>
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="form.remark" layout="modern" type="textarea" :rows="2" maxlength="255" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
   </section>

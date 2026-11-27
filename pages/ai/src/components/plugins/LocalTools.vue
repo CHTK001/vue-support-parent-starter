@@ -12,25 +12,25 @@
         <div class="pm-banner-title">{{ featuredTool.displayName }}</div>
         <div class="pm-banner-desc">{{ featuredTool.description }}</div>
       </div>
-      <el-button class="pm-banner-cta" type="primary" plain @click="showDetail(featuredTool)">{{ t('plugins.market.featuredCta') }}</el-button>
+      <ReButton class="pm-banner-cta" type="primary" plain @click="showDetail(featuredTool)">{{ t('plugins.market.featuredCta') }}</ReButton>
     </div>
 
     <!-- 次要操作：添加工具（搜索 / 筛选在市场壳页头与左栏；页头「添加」经 defineExpose 打开弹窗） -->
     <div class="pm-toolbar">
-      <el-button
+      <ReButton
         v-if="loading"
         :loading="true"
       >
         {{ t('common.loading') }}
-      </el-button>
-      <el-button
+      </ReButton>
+      <ReButton
         v-else
         type="primary"
         size="default"
         @click="addDialog?.open()"
       >
         <el-icon class="lt-add-ico"><PlusOutlined /></el-icon>{{ t('plugins.localTools.addTool') }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 计数 + 排序工具条 -->
@@ -83,7 +83,7 @@
 
           <!-- 底部：卸载 + 启用开关（右对齐紧凑操作行） -->
           <div class="pm-card-foot" @click.stop>
-            <el-button
+            <ReButton
               v-if="tool.source === 'dev' || tool.source === 'user'"
               link
               size="small"
@@ -91,7 +91,7 @@
               @click.stop="handleUninstall(tool.pluginId)"
             >
               {{ t('plugins.localTools.uninstall') }}
-            </el-button>
+            </ReButton>
             <el-switch
               :model-value="tool.enabled"
               :loading="updatingTools.has(tool.pluginId)"
@@ -114,8 +114,8 @@
           <CardAvatar :src="currentTool?.icon ? `/api/v1/plugins/${currentTool?.pluginId}/icon` : null" :name="currentTool?.displayName" size="md" />
           <div class="flex items-center gap-2">
             <span class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ currentTool?.displayName }}</span>
-            <el-tag v-if="currentTool?.source === 'dev'" type="warning" effect="dark">{{ t('plugins.localTools.sourceDev') }}</el-tag>
-            <el-tag v-else-if="currentTool?.source === 'user'" type="success" effect="plain">{{ t('plugins.localTools.sourceUser') }}</el-tag>
+            <ReTag v-if="currentTool?.source === 'dev'" type="warning" effect="dark">{{ t('plugins.localTools.sourceDev') }}</ReTag>
+            <ReTag v-else-if="currentTool?.source === 'user'" type="success" effect="plain">{{ t('plugins.localTools.sourceUser') }}</ReTag>
           </div>
         </div>
       </template>
@@ -164,6 +164,8 @@ import { pluginsMarket, syncMarketSlice, splitHighlight, sortMarketList } from '
 import MarketFavButton from './MarketFavButton.vue'
 import MarketEmpty from './MarketEmpty.vue'
 import MarketToolbar from './MarketToolbar.vue'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const { t } = useI18n()
 const admin = ref(isAdmin())

@@ -29,6 +29,7 @@ import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
 import ReInput from "@repo/ui/components/ReInput/ReInput.vue";
 import ReTime from "@repo/ui/components/ReTime/ReTime.vue";
 import ReEChart from "./components/ReEChart.vue";
+import ReBadge from "@repo/ui/re-badge";
 
 defineOptions({ name: "FeedbackManage" });
 
@@ -519,13 +520,13 @@ onMounted(() => {
       </template>
 
       <template #content="{ row }">
-        <el-button link type="primary" class="content-btn" @click="showDetail(row)">
+        <ReButton link type="primary" class="content-btn" @click="showDetail(row)">
           {{ row.sysFeedbackContent }}
-        </el-button>
+        </ReButton>
       </template>
 
       <template #images="{ row }">
-        <el-badge
+        <ReBadge
           :value="parseImages(row.sysFeedbackImages).length"
           :hidden="parseImages(row.sysFeedbackImages).length === 0"
           :max="99"
@@ -538,7 +539,7 @@ onMounted(() => {
             :disabled="parseImages(row.sysFeedbackImages).length === 0"
             @click="previewImages(row.sysFeedbackImages)"
           />
-        </el-badge>
+        </ReBadge>
       </template>
 
       <template #priority="{ row }">

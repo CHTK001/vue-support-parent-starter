@@ -7,11 +7,11 @@
         <div class="mcp-detail__headinfo">
           <div class="mcp-detail__name">{{ target.name }}</div>
           <div class="mcp-detail__badges">
-            <el-tag v-if="target.official" type="primary" effect="light">{{ t('plugins.mcp.detail.official') }}</el-tag>
-            <el-tag v-if="target.requiresKey" type="warning" effect="light">{{ t('plugins.mcp.detail.requiresKey') }}</el-tag>
-            <el-tag v-if="target.requiresConfig" type="warning" effect="light">{{ t('plugins.mcp.detail.requiresConfig') }}</el-tag>
-            <el-tag v-if="!target.installable" type="info" effect="light">{{ t('plugins.mcp.detail.thirdParty') }}</el-tag>
-            <el-tag v-if="installed" type="success" effect="light">{{ t('plugins.mcp.installed') }}</el-tag>
+            <ReTag v-if="target.official" type="primary" effect="light">{{ t('plugins.mcp.detail.official') }}</ReTag>
+            <ReTag v-if="target.requiresKey" type="warning" effect="light">{{ t('plugins.mcp.detail.requiresKey') }}</ReTag>
+            <ReTag v-if="target.requiresConfig" type="warning" effect="light">{{ t('plugins.mcp.detail.requiresConfig') }}</ReTag>
+            <ReTag v-if="!target.installable" type="info" effect="light">{{ t('plugins.mcp.detail.thirdParty') }}</ReTag>
+            <ReTag v-if="installed" type="success" effect="light">{{ t('plugins.mcp.installed') }}</ReTag>
           </div>
         </div>
       </div>
@@ -40,18 +40,18 @@
       </div>
 
       <div class="mcp-detail__docs" v-if="docsUrl">
-        <el-button link type="primary" @click="openDocs">
+        <ReButton link type="primary" @click="openDocs">
           <el-icon class="mr-1"><LinkOutlined /></el-icon>{{ t('plugins.mcp.detail.viewDocs') }}
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
     <template #footer>
-      <el-button v-if="target && !target.installable && !installed" type="primary"
-        @click="emit('configure', target)">{{ t('plugins.mcp.manualConfig') }}</el-button>
-      <el-button v-if="target && target.installable && !installed" type="primary"
-        :loading="installing" @click="emit('install', target)">{{ t('plugins.mcp.install') }}</el-button>
-      <el-button v-if="installed" type="success" disabled>{{ t('plugins.mcp.installed') }}</el-button>
+      <ReButton v-if="target && !target.installable && !installed" type="primary"
+        @click="emit('configure', target)">{{ t('plugins.mcp.manualConfig') }}</ReButton>
+      <ReButton v-if="target && target.installable && !installed" type="primary"
+        :loading="installing" @click="emit('install', target)">{{ t('plugins.mcp.install') }}</ReButton>
+      <ReButton v-if="installed" type="success" disabled>{{ t('plugins.mcp.installed') }}</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -63,6 +63,8 @@ import PluginIcon from '@/components/ui/PluginIcon.vue'
 import ReDialog from '@repo/ui/re-dialog'
 import { LinkOutlined } from '@vicons/material'
 import { openInExternalBrowser } from '@/utils/browserUtils'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps<{
   visible: boolean

@@ -11,6 +11,7 @@ import { ref, watch } from "vue";
 import { resetTenantPassword } from "../../api/systemApi";
 import type { SysTenant } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -59,8 +60,8 @@ async function handleSubmit() {
       @keyup.enter="handleSubmit"
     />
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" @click="handleSubmit">确认重置</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" @click="handleSubmit">确认重置</ReButton>
     </template>
   </ReDialog>
 </template>

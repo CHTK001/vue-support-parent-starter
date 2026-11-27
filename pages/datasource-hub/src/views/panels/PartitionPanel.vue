@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="pane-toolbar">
-      <el-button type="primary" :loading="partLoading" @click="loadPartition">加载分区盘点</el-button>
+      <ReButton type="primary" :loading="partLoading" @click="loadPartition">加载分区盘点</ReButton>
       <span v-if="partInventory" class="pane-note-text">
         配置来源：{{ partInventory.configSource === "pay_partition_config"
           ? "pay_partition_config 配置表"
@@ -21,40 +21,40 @@
         <el-table-column label="分区表明细" min-width="300">
           <template #default="{ row }">
             <template v-if="row.partitionTables?.length">
-              <el-tag v-for="t in row.partitionTables" :key="t" size="small" class="detail-tag">{{ t }}</el-tag>
+              <ReTag v-for="t in row.partitionTables" :key="t" size="small" class="detail-tag">{{ t }}</ReTag>
             </template>
             <span v-else class="detail-empty">未发现</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="fillPartitionPreview(row as PartitionTableInfo)">预览区间</el-button>
+            <ReButton link type="primary" size="small" @click="fillPartitionPreview(row as PartitionTableInfo)">预览区间</ReButton>
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-if="!partInventory.tables.length" description="未发现分区配置或分区表" />
+      <ReEmpty v-if="!partInventory.tables.length" description="未发现分区配置或分区表" />
     </template>
     <div class="pane-preview">
       <div class="member-head">日期范围预览（按前缀+粒度推算分区表名并核对存在性，不执行 DDL）</div>
       <el-form inline>
-        <el-form-item label="分区前缀">
+        <ReFormItem label="分区前缀">
           <el-input v-model="partPreviewForm.prefix" placeholder="如 t_order_part" style="width: 180px" />
-        </el-form-item>
-        <el-form-item label="粒度">
+        </ReFormItem>
+        <ReFormItem label="粒度">
           <el-select v-model="partPreviewForm.granularity" style="width: 110px">
-            <el-option label="MONTH" value="MONTH" />
-            <el-option label="DAY" value="DAY" />
+            <ReOption label="MONTH" value="MONTH" />
+            <ReOption label="DAY" value="DAY" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="开始日期">
-          <el-date-picker v-model="partPreviewForm.start" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
-        </el-form-item>
-        <el-form-item label="结束日期">
-          <el-date-picker v-model="partPreviewForm.end" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="partPreviewing" @click="doPartitionPreview">预览</el-button>
-        </el-form-item>
+        </ReFormItem>
+        <ReFormItem label="开始日期">
+          <ReDatePicker v-model="partPreviewForm.start" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
+        </ReFormItem>
+        <ReFormItem label="结束日期">
+          <ReDatePicker v-model="partPreviewForm.end" type="date" value-format="YYYY-MM-DD" placeholder="yyyy-MM-dd" />
+        </ReFormItem>
+        <ReFormItem>
+          <ReButton type="primary" :loading="partPreviewing" @click="doPartitionPreview">预览</ReButton>
+        </ReFormItem>
       </el-form>
       <template v-if="partPreviewResult">
         <div class="route-preview-result">
@@ -65,7 +65,7 @@
           <el-table-column label="表名" prop="name" min-width="220" />
           <el-table-column label="存在性" width="100">
             <template #default="{ row }">
-              <el-tag :type="row.exists ? 'success' : 'info'" size="small">{{ row.exists ? "已存在" : "不存在" }}</el-tag>
+              <ReTag :type="row.exists ? 'success' : 'info'" size="small">{{ row.exists ? "已存在" : "不存在" }}</ReTag>
             </template>
           </el-table-column>
         </el-table>
@@ -96,6 +96,11 @@ import {
 } from "../../api/dsHubApi";
 import { useDsHubCore } from "../../composables/useDsHubCore";
 import { errMsg } from "../../dsHubUtils";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import ReEmpty from "@repo/ui/re-empty";
 
 const { activeTab } = useDsHubCore();
 

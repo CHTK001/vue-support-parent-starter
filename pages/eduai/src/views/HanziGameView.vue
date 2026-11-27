@@ -49,11 +49,11 @@
         <div class="hg-bar">
           <span class="hg-bar__step">第 <b>{{ questions.length ? index + 1 : 0 }}</b> / {{ questions.length }} 题</span>
           <span class="hg-bar__score">答对 <b>{{ score }}</b></span>
-          <el-button size="small" @click="load">换一批</el-button>
-          <el-button size="small" @click="openWrongBook">错题本{{ wrongCount ? `（${wrongCount}）` : "" }}</el-button>
-          <el-button size="small" :title="soundOff ? '开启答题音效' : '关闭答题音效'" @click="toggleSound">
+          <ReButton size="small" @click="load">换一批</ReButton>
+          <ReButton size="small" @click="openWrongBook">错题本{{ wrongCount ? `（${wrongCount}）` : "" }}</ReButton>
+          <ReButton size="small" :title="soundOff ? '开启答题音效' : '关闭答题音效'" @click="toggleSound">
             {{ soundOff ? "🔇 静音" : "🔊 音效" }}
-          </el-button>
+          </ReButton>
         </div>
 
         <!-- 每题对错进度点条：一眼看到这一批的走势 -->
@@ -62,7 +62,7 @@
         </div>
 
         <div v-if="!current" class="hg-empty">
-          <el-empty description="正在出题…" />
+          <ReEmpty description="正在出题…" />
         </div>
 
         <template v-else>
@@ -171,7 +171,7 @@
                 @done="playCorrect"
               />
             </div>
-            <el-button type="primary" @click="next">{{ isLast ? "看成绩" : "下一题" }}</el-button>
+            <ReButton type="primary" @click="next">{{ isLast ? "看成绩" : "下一题" }}</ReButton>
           </div>
         </template>
       </template>
@@ -225,8 +225,8 @@
           />
         </div>
         <p v-else class="hg-done__perfect">本批全对，没有错字 🎉</p>
-        <el-button type="primary" size="large" @click="load">再练一批</el-button>
-        <el-button size="large" @click="openWrongBook">看错题本</el-button>
+        <ReButton type="primary" size="large" @click="load">再练一批</ReButton>
+        <ReButton size="large" @click="openWrongBook">看错题本</ReButton>
       </div>
     </div>
 
@@ -307,8 +307,8 @@
       </ul>
       <div v-else class="hg-wrong__empty">{{ wrongList.length ? "没有符合筛选的错题。" : "错题本是空的，继续保持！" }}</div>
       <template #footer>
-        <el-button @click="wrongOpen = false">关闭</el-button>
-        <el-button type="danger" plain :disabled="!wrongList.length" @click="clearWrong">清空错题本</el-button>
+        <ReButton @click="wrongOpen = false">关闭</ReButton>
+        <ReButton type="danger" plain :disabled="!wrongList.length" @click="clearWrong">清空错题本</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -338,6 +338,8 @@ import { playCorrect, playFinish, playWrong, readSoundOff, writeSoundOff } from 
 import HanziHoverWrite from "../components/HanziHoverWrite.vue";
 import HanziTracePad from "../components/HanziTracePad.vue";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

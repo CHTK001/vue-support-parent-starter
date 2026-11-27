@@ -3,73 +3,73 @@
     <el-form :model="form" label-width="88px" class="device-asset-form">
       <!-- ============ 资产信息 ============ -->
       <template v-if="section === 'asset'">
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="设备名称">
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="设备名称">
               <el-input v-model="form.deviceInfoName" placeholder="设备名称" maxlength="100" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="设备编码">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="设备编码">
               <el-input v-model="form.deviceInfoCode" placeholder="资产编码/设备编号" maxlength="64" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="设备状态">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="设备状态">
               <el-select v-model="form.deviceInfoStatus" class="w-full">
-                <el-option
+                <ReOption
                   v-for="opt in DEVICE_STATUS_OPTIONS"
                   :key="opt.value"
                   :label="opt.label"
                   :value="opt.value"
                 />
               </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="标签">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="标签">
               <el-input v-model="form.deviceInfoTags" placeholder="逗号分隔，如 重点、室外" maxlength="255" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="责任人">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="责任人">
               <el-input v-model="form.deviceInfoOwnerName" placeholder="姓名" maxlength="64" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="部门">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="部门">
               <el-input v-model="form.deviceInfoOwnerDept" placeholder="部门" maxlength="128" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="电话">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="电话">
               <el-input v-model="form.deviceInfoOwnerPhone" placeholder="联系电话" maxlength="32" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="安装日期">
-              <el-date-picker
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="安装日期">
+              <ReDatePicker
                 v-model="form.deviceInfoInstallAt"
                 type="date"
                 value-format="YYYY-MM-DD"
                 placeholder="选择日期"
                 class="w-full"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="维保到期">
-              <el-date-picker
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="维保到期">
+              <ReDatePicker
                 v-model="form.deviceInfoWarrantyEnd"
                 type="date"
                 value-format="YYYY-MM-DD"
                 placeholder="选择日期"
                 class="w-full"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="备注">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="24">
+            <ReFormItem label="备注">
               <el-input
                 v-model="form.deviceInfoRemark"
                 type="textarea"
@@ -77,21 +77,21 @@
                 maxlength="500"
                 show-word-limit
               />
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
       </template>
 
       <!-- ============ 位置信息 ============ -->
       <template v-else>
-        <el-row :gutter="16">
-          <el-col :span="24">
-            <el-form-item label="区域/楼层">
+        <ReRow :gutter="16">
+          <ReCol :span="24">
+            <ReFormItem label="区域/楼层">
               <el-input v-model="form.deviceInfoArea" placeholder="如 A 栋 1 层 / 机房A" maxlength="128" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="纬度">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="纬度">
               <el-input-number
                 v-model="form.deviceInfoLatitude"
                 :min="-90"
@@ -102,10 +102,10 @@
                 class="w-full"
                 placeholder="WGS84"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="经度">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="经度">
               <el-input-number
                 v-model="form.deviceInfoLongitude"
                 :min="-180"
@@ -116,26 +116,26 @@
                 class="w-full"
                 placeholder="WGS84"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
-            <el-form-item label="详细地址">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="24">
+            <ReFormItem label="详细地址">
               <el-input v-model="form.deviceInfoAddress" placeholder="安装位置描述" maxlength="255" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="24">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="24">
             <div class="device-asset-form__tip">
               <span>经纬度使用 WGS84；填上坐标后列表「位置」列才能打开地图。</span>
-              <el-button v-if="hasCoord" link type="primary" @click="clearLocation">清除坐标</el-button>
+              <ReButton v-if="hasCoord" link type="primary" @click="clearLocation">清除坐标</ReButton>
             </div>
-          </el-col>
-        </el-row>
+          </ReCol>
+        </ReRow>
       </template>
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">保存</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -158,6 +158,9 @@ import { deviceApi } from '../api/deviceApi'
 import { DEVICE_STATUS_OPTIONS } from '../utils/deviceFormat'
 import { hasLocation } from '../utils/deviceFormat'
 import type { DeviceInfo, DeviceStatus } from '../types/device'
+import { ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const props = defineProps<{
   modelValue: boolean

@@ -1,22 +1,22 @@
 <template>
   <div v-if="hasLocation(device)" class="leading-tight">
-    <el-dropdown trigger="click" @command="openMap">
+    <ReDropdown trigger="click" @command="openMap">
       <span class="inline-flex items-center gap-1 text-xs text-el-primary cursor-pointer">
         {{ formatCoord(device.deviceInfoLatitude, device.deviceInfoLongitude) }}
         <el-icon><ArrowDown /></el-icon>
       </span>
       <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item
+        <ReDropdownMenu>
+          <ReDropdownItem
             v-for="link in links"
             :key="link.label"
             :command="link.url"
           >
             {{ link.label }}
-          </el-dropdown-item>
-        </el-dropdown-menu>
+          </ReDropdownItem>
+        </ReDropdownMenu>
       </template>
-    </el-dropdown>
+    </ReDropdown>
     <div v-if="device.deviceInfoAddress" class="text-xs text-el-text-secondary mt-0.5">
       {{ device.deviceInfoAddress }}
     </div>
@@ -29,6 +29,7 @@ import { computed } from 'vue'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { formatCoord, hasLocation, mapLinks } from '../utils/deviceFormat'
 import type { DeviceInfo } from '../types/device'
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   device: DeviceInfo

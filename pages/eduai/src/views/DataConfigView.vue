@@ -80,8 +80,8 @@
               placeholder="搜索学科 / 编码"
               :prefix-icon="Search"
             />
-            <el-button :icon="Upload" @click="onImport">批量导入</el-button>
-            <el-button type="primary" :icon="Plus" @click="openSubjectCreate">新增学科</el-button>
+            <ReButton :icon="Upload" @click="onImport">批量导入</ReButton>
+            <ReButton type="primary" :icon="Plus" @click="openSubjectCreate">新增学科</ReButton>
           </div>
 
           <div v-else-if="activeBlock === 'classes'" class="block__ops">
@@ -92,14 +92,14 @@
               style="width: 150px"
               @change="loadClasses"
             >
-              <el-option
+              <ReOption
                 v-for="opt in gradeLevelOptions"
                 :key="opt.value"
                 :label="opt.label"
                 :value="opt.value"
               />
             </el-select>
-            <el-button type="primary" :icon="Plus" @click="openClassCreate">新增班级</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openClassCreate">新增班级</ReButton>
           </div>
 
           <div v-else class="block__ops">
@@ -110,7 +110,7 @@
               placeholder="搜索模板名称"
               :prefix-icon="Search"
             />
-            <el-button type="primary" :icon="Plus" @click="openTemplateCreate">新增模板</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openTemplateCreate">新增模板</ReButton>
           </div>
         </template>
 
@@ -202,7 +202,7 @@
               :config="{ toolbar: { enable: false } }"
             >
               <template #empty>
-                <el-empty :image-size="80" description="暂无班级，点击「新增班级」创建" />
+                <ReEmpty :image-size="80" description="暂无班级，点击「新增班级」创建" />
               </template>
               <template #col-classGradeLevel="{ row }">{{ levelLabel(row.classGradeLevel) }}</template>
               <template #col-studentCount="{ row }">{{ classStudentCount(row.classId) }} 人</template>
@@ -265,10 +265,10 @@
                   </div>
                   <!-- 操作用 .stop：view 行本身绑了 row-click，不阻止会连点两下 -->
                   <div class="tpl-view__ops">
-                    <el-button link type="primary" @click.stop="openTemplateEdit(asTpl(row))">编辑</el-button>
+                    <ReButton link type="primary" @click.stop="openTemplateEdit(asTpl(row))">编辑</ReButton>
                     <el-popconfirm :title="`确认删除模板「${asTpl(row).templateName}」?`" @confirm="removeTemplate(asTpl(row))">
                       <template #reference>
-                        <el-button link type="danger" @click.stop>删除</el-button>
+                        <ReButton link type="danger" @click.stop>删除</ReButton>
                       </template>
                     </el-popconfirm>
                   </div>
@@ -296,8 +296,8 @@
         placeholder="每行一条：学科名称|学科编码"
       />
       <template #footer>
-        <el-button :disabled="importRunning" @click="importDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="importRunning" @click="confirmImport">开始导入</el-button>
+        <ReButton :disabled="importRunning" @click="importDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="importRunning" @click="confirmImport">开始导入</ReButton>
       </template>
     </ReDialog>
 
@@ -369,12 +369,12 @@
         <!-- 基本信息 -->
         <div class="block-title">基本信息</div>
         <el-form :model="subjectForm" label-width="96px" label-position="left" class="card-form subject-form">
-          <el-form-item label="学科名称" required>
+          <ReFormItem label="学科名称" required>
             <el-input v-model="subjectForm.subjectName" placeholder="输入学科名称，如 语文" />
-          </el-form-item>
-          <el-form-item label="学科编码" required>
+          </ReFormItem>
+          <ReFormItem label="学科编码" required>
             <el-input v-model="subjectForm.subjectCode" placeholder="自动生成，如 chinese" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <!-- 适用学段 -->
@@ -397,7 +397,7 @@
         <!-- 其他设置 -->
         <div class="block-title">其他设置</div>
         <el-form :model="subjectForm" label-width="96px" label-position="left" class="card-form subject-form">
-          <el-form-item label="排序">
+          <ReFormItem label="排序">
             <ReInputNumber
               v-model="subjectForm.subjectSortOrder"
               :min="0"
@@ -405,8 +405,8 @@
               :controls="false"
               class="num-input is-center"
             />
-          </el-form-item>
-          <el-form-item label="状态" class="status-item">
+          </ReFormItem>
+          <ReFormItem label="状态" class="status-item">
             <ReSwitch
               layout="square"
               :model-value="(subjectForm.subjectStatus ?? 1) === 1"
@@ -414,16 +414,16 @@
               inactive-icon="ep:circle-close"
               @update:model-value="(v: boolean) => (subjectForm.subjectStatus = v ? 1 : 0)"
             />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button class="dialog-btn" @click="subjectDialogVisible = false">取消</el-button>
-          <el-button class="dialog-btn is-primary" type="primary" :loading="subjectSaving" @click="saveSubject">
+          <ReButton class="dialog-btn" @click="subjectDialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-btn is-primary" type="primary" :loading="subjectSaving" @click="saveSubject">
             保存学科
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -473,10 +473,10 @@
         <!-- 基本信息 -->
         <div class="block-title">基本信息</div>
         <el-form :model="gradeForm" label-position="top" class="card-form grade-form">
-          <el-form-item label="年级名称" required>
+          <ReFormItem label="年级名称" required>
             <el-input v-model="gradeForm.gradeName" placeholder="输入年级名称，如 一年级 / 大一" />
             <div class="field-hint">学段选择后可快速选择常用年级</div>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <!-- 快捷选择 -->
@@ -499,7 +499,7 @@
         <!-- 顺序设置 -->
         <div class="block-title">顺序设置</div>
         <el-form :model="gradeForm" label-width="72px" label-position="left" class="card-form grade-form">
-          <el-form-item label="排序">
+          <ReFormItem label="排序">
             <ReInputNumber
               v-model="gradeForm.gradeOrder"
               :min="0"
@@ -507,7 +507,7 @@
               :controls="false"
               class="num-input is-center"
             />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
@@ -516,20 +516,20 @@
           <!-- 二次确认时整条底栏换成「提示 + 取消 + 确认删除」，避免出现两个「取消」 -->
           <template v-if="gradeConfirmDelete">
             <span class="del-confirm__text">删除「{{ gradeForm.gradeName }}」后不可恢复</span>
-            <el-button class="dialog-btn" @click="cancelDeleteGrade">取消</el-button>
-            <el-button class="dialog-btn is-danger-solid" :loading="gradeSaving" @click="confirmDeleteGrade">
+            <ReButton class="dialog-btn" @click="cancelDeleteGrade">取消</ReButton>
+            <ReButton class="dialog-btn is-danger-solid" :loading="gradeSaving" @click="confirmDeleteGrade">
               确认删除
-            </el-button>
+            </ReButton>
           </template>
           <template v-else>
             <!-- 年级在脊柱上只是挂片，没有表格行可放删除按钮，删除入口收进编辑弹框 -->
             <span v-if="gradeForm.gradeId" class="dialog-footer__left">
-              <el-button class="dialog-btn is-danger" @click="askDeleteGrade">删除年级</el-button>
+              <ReButton class="dialog-btn is-danger" @click="askDeleteGrade">删除年级</ReButton>
             </span>
-            <el-button class="dialog-btn" @click="gradeDialogVisible = false">取消</el-button>
-            <el-button class="dialog-btn is-primary" type="primary" :loading="gradeSaving" @click="saveGrade">
+            <ReButton class="dialog-btn" @click="gradeDialogVisible = false">取消</ReButton>
+            <ReButton class="dialog-btn is-primary" type="primary" :loading="gradeSaving" @click="saveGrade">
               保存年级
-            </el-button>
+            </ReButton>
           </template>
         </div>
       </template>
@@ -578,18 +578,18 @@
 
         <div class="block-title">基本信息</div>
         <el-form :model="classForm" label-position="top" class="card-form grade-form">
-          <el-form-item label="班级名称" required>
+          <ReFormItem label="班级名称" required>
             <el-input v-model="classForm.className" placeholder="如 三年二班" />
-          </el-form-item>
-          <el-form-item label="班级编码">
+          </ReFormItem>
+          <ReFormItem label="班级编码">
             <el-input v-model="classForm.classCode" placeholder="留空自动生成" />
             <div class="field-hint">唯一标识，留空由后端生成；已有学生挂靠时不要随意改</div>
-          </el-form-item>
-          <el-form-item label="年级">
+          </ReFormItem>
+          <ReFormItem label="年级">
             <el-select v-model="classForm.classGrade" clearable placeholder="选择年级" style="width: 100%">
-              <el-option v-for="g in classGradeOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in classGradeOptions" :key="g" :label="g" :value="g" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <div class="block-title">状态</div>
@@ -604,10 +604,10 @@
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button class="dialog-btn" @click="classDialogVisible = false">取消</el-button>
-          <el-button class="dialog-btn is-primary" type="primary" :loading="classSaving" @click="saveClass">
+          <ReButton class="dialog-btn" @click="classDialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-btn is-primary" type="primary" :loading="classSaving" @click="saveClass">
             保存班级
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -640,36 +640,36 @@
         <!-- 基本信息 -->
         <div class="block-title">基本信息</div>
         <el-form :model="templateForm" label-width="96px" label-position="left" class="card-form subject-form">
-          <el-form-item label="模板名称" required>
+          <ReFormItem label="模板名称" required>
             <el-input v-model="templateForm.templateName" placeholder="输入模板名称，如 期末考试卷" />
-          </el-form-item>
-          <el-form-item label="大标题风格">
+          </ReFormItem>
+          <ReFormItem label="大标题风格">
             <el-select v-model="templateForm.templateStyle" style="width: 100%">
-              <el-option
+              <ReOption
                 v-for="opt in TEMPLATE_STYLE_OPTIONS"
                 :key="opt.value"
                 :label="opt.label"
                 :value="opt.value"
               />
             </el-select>
-          </el-form-item>
-          <el-form-item label="纸张规格">
+          </ReFormItem>
+          <ReFormItem label="纸张规格">
             <el-select v-model="templateForm.templatePageSize" style="width: 100%">
-              <el-option
+              <ReOption
                 v-for="opt in TEMPLATE_PAGE_SIZE_OPTIONS"
                 :key="opt.value"
                 :label="opt.label"
                 :value="opt.value"
               />
             </el-select>
-          </el-form-item>
-          <el-form-item label="纸张方向">
+          </ReFormItem>
+          <ReFormItem label="纸张方向">
             <el-select v-model="templateForm.templateOrientation" style="width: 100%">
-              <el-option label="纵向" value="PORTRAIT" />
-              <el-option label="横向" value="LANDSCAPE" />
+              <ReOption label="纵向" value="PORTRAIT" />
+              <ReOption label="横向" value="LANDSCAPE" />
             </el-select>
-          </el-form-item>
-          <el-form-item label="状态" class="status-item">
+          </ReFormItem>
+          <ReFormItem label="状态" class="status-item">
             <ReSwitch
               layout="square"
               :model-value="(templateForm.templateStatus ?? 1) === 1"
@@ -677,7 +677,7 @@
               inactive-icon="ep:circle-close"
               @update:model-value="(v: boolean) => (templateForm.templateStatus = v ? 1 : 0)"
             />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <div class="dlg-divider" />
@@ -692,10 +692,10 @@
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button class="dialog-btn" @click="templateDialogVisible = false">取消</el-button>
-          <el-button class="dialog-btn is-primary" type="primary" :loading="templateSaving" @click="saveTemplate">
+          <ReButton class="dialog-btn" @click="templateDialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-btn is-primary" type="primary" :loading="templateSaving" @click="saveTemplate">
             保存模板
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -746,6 +746,9 @@ import type { ReTabsItem } from "@repo/ui/re-tabs";
 import ReInputNumber from "@repo/ui/re-input-number";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

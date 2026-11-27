@@ -50,11 +50,11 @@
             <el-select v-model="branchSelection" size="small" class="git-branch-select" :disabled="branchesLoading"
                 @change="onBranchChange">
                 <el-option-group v-if="branches.branches.length" :label="t('chat.workspace.git.localBranches')">
-                    <el-option v-for="item in branches.branches" :key="item.name" :label="item.name"
+                    <ReOption v-for="item in branches.branches" :key="item.name" :label="item.name"
                         :value="item.name" />
                 </el-option-group>
                 <el-option-group v-if="branches.remotes.length" :label="t('chat.workspace.git.remoteBranches')">
-                    <el-option v-for="item in branches.remotes" :key="item.name" :label="item.name"
+                    <ReOption v-for="item in branches.remotes" :key="item.name" :label="item.name"
                         :value="item.name" />
                 </el-option-group>
             </el-select>
@@ -241,6 +241,7 @@ import { Refresh, Plus, Minus, Delete, Select, Share, Download, Bottom, Top } fr
 import { apiService } from '@/services/ApiService';
 import type { GitDiff, GitFileStatus, GitLogEntry, GitStatus } from '@/services/modules/git.api';
 import LTooltip from '@/components/ui/LTooltip.vue';
+import { ReOption } from '@repo/ui/re-kit';
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
 const popup = usePopup();

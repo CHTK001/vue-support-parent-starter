@@ -23,14 +23,14 @@
     </div>
 
     <el-form v-else ref="formRef" :model="form" :rules="rules" label-width="96px" class="ak-form">
-      <el-form-item label="名称" prop="name">
+      <ReFormItem label="名称" prop="name">
         <el-input v-model="form.name" placeholder="如 采集调度器 / 运维脚本" maxlength="128" />
-      </el-form-item>
-      <el-form-item label="归属">
+      </ReFormItem>
+      <ReFormItem label="归属">
         <span class="form-static">{{ isEdit ? ownerText : '仅本人（创建后按登录用户归属）' }}</span>
-      </el-form-item>
-      <el-form-item label="过期时间">
-        <el-date-picker
+      </ReFormItem>
+      <ReFormItem label="过期时间">
+        <ReDatePicker
           v-model="expireAt"
           type="datetime"
           value-format="x"
@@ -38,19 +38,19 @@
           clearable
           class="w-full"
         />
-      </el-form-item>
-      <el-form-item label="IP 白名单">
+      </ReFormItem>
+      <ReFormItem label="IP 白名单">
         <el-input v-model="form.ipWhitelist" placeholder="逗号分隔，如 10.0.0.1,10.0.0.0/24" maxlength="512" />
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="用途说明" maxlength="255" />
-      </el-form-item>
-      <el-form-item v-if="isEdit" label="状态">
-        <el-radio-group v-model="form.status">
-          <el-radio :value="1">启用</el-radio>
-          <el-radio :value="0">停用</el-radio>
-        </el-radio-group>
-      </el-form-item>
+      </ReFormItem>
+      <ReFormItem v-if="isEdit" label="状态">
+        <ReRadioGroup v-model="form.status" layout="el">
+          <ReRadio :value="1">启用</ReRadio>
+          <ReRadio :value="0">停用</ReRadio>
+        </ReRadioGroup>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
@@ -81,6 +81,8 @@ import {
   type SysAccountAppKey,
 } from '../../api/account';
 import { copyText } from '../../../shared/clipboard';
+import { ReFormItem, ReRadioGroup, ReRadio } from '@repo/ui/re-kit';
+import ReDatePicker from '@repo/ui/re-date-picker';
 
 const props = defineProps<{
   modelValue: boolean;

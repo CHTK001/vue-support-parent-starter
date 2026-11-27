@@ -85,6 +85,8 @@ import qoderIcon from '../assets/channel-icons/qoder.svg'
 import workbuddyIcon from '../assets/channel-icons/workbuddy.svg'
 import magpieIcon from '../assets/channel-icons/magpie.svg'
 import kiloIcon from '../assets/channel-icons/kilo.svg'
+import { ReOption } from '@repo/ui/re-kit'
+import ReEmpty from '@repo/ui/re-empty'
 
 /** 渠道品牌外观：官方图标（可选）+ 品牌色 + 徽标字形 */
 interface ChannelBrand {
@@ -5299,14 +5301,14 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
       具体原因写在 description 下面（服务端没登记渠道 ≠ 用户操作错了）。
     -->
     <el-card v-if="!loading && !channels.length" shadow="never" class="chm-empty">
-      <el-empty description="暂无数据" :image-size="96">
+      <ReEmpty description="暂无数据" :image-size="96">
         <p class="chm-empty__hint">
           <b>尚未注册任何渠道</b>：AI 账号渠道与免登录对话 / 文生图渠道都会出现在这里。
         </p>
         <p class="chm-empty__hint chm-empty__hint--muted">
           清单为空说明服务端还没有登记任何渠道，请联系管理员确认。
         </p>
-      </el-empty>
+      </ReEmpty>
     </el-card>
 
     <!-- 方案 A · 运维甲板：左渠道索引 + 右选中详情 -->
@@ -6128,11 +6130,11 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                   <label class="chm-img__field is-inline">
                     <span class="chm-img__label">比例</span>
                     <el-select v-model="imageRatio" class="chm-img__select">
-                      <el-option label="1:1" value="1:1" />
-                      <el-option label="4:3" value="4:3" />
-                      <el-option label="3:4" value="3:4" />
-                      <el-option label="16:9" value="16:9" />
-                      <el-option label="9:16" value="9:16" />
+                      <ReOption label="1:1" value="1:1" />
+                      <ReOption label="4:3" value="4:3" />
+                      <ReOption label="3:4" value="3:4" />
+                      <ReOption label="16:9" value="16:9" />
+                      <ReOption label="9:16" value="9:16" />
                     </el-select>
                   </label>
                   <label v-if="imageModelOptions.length" class="chm-img__field is-inline">
@@ -6143,7 +6145,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                       placeholder="默认"
                       clearable
                     >
-                      <el-option
+                      <ReOption
                         v-for="m in imageModelOptions"
                         :key="m.model"
                         :label="m.alias || m.model"
@@ -6160,7 +6162,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                       placeholder="可留空"
                     />
                   </label>
-                  <el-button
+                  <ReButton
                     type="primary"
                     class="chm-img__run"
                     :loading="imageBusy"
@@ -6168,7 +6170,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     @click="runImageTest"
                   >
                     {{ imageBusy ? '生成中…' : '生成' }}
-                  </el-button>
+                  </ReButton>
                 </div>
                 <p v-if="imageError" class="chm-img__error">{{ imageError }}</p>
                 <div v-if="imageResults.length" class="chm-img__grid">
@@ -6250,7 +6252,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                   <label v-if="chatProbeModelOptions.length" class="chm-img__field is-inline">
                     <span class="chm-img__label">模型</span>
                     <el-select v-model="chatProbeModel" class="chm-img__select" placeholder="默认" clearable>
-                      <el-option
+                      <ReOption
                         v-for="m in chatProbeModelOptions"
                         :key="m.model"
                         :label="m.alias || m.model"
@@ -6272,7 +6274,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     <span class="chm-img__label">{{ chatProbeTokenLabel }}</span>
                     <el-input v-model="chatProbeToken" type="password" show-password placeholder="可留空" />
                   </label>
-                  <el-button
+                  <ReButton
                     type="primary"
                     class="chm-img__run"
                     :loading="chatProbeBusy"
@@ -6280,11 +6282,11 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                     @click="runChatProbe()"
                   >
                     {{ chatProbeBusy ? `发送中 ${chatProbeElapsed}s` : '发送' }}
-                  </el-button>
+                  </ReButton>
                   <!-- 发送中才出现的取消：中止在途请求，慢渠道不必干等 -->
-                  <el-button v-if="chatProbeBusy" class="chm-img__run" @click="cancelChatProbe()">
+                  <ReButton v-if="chatProbeBusy" class="chm-img__run" @click="cancelChatProbe()">
                     取消
-                  </el-button>
+                  </ReButton>
                 </div>
                 <p v-if="chatProbeError" class="chm-img__error">{{ chatProbeError }}</p>
                 <div v-if="chatProbeAnswer" class="chm-chatprobe__answer">
@@ -6366,8 +6368,8 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                   </div>
                   <el-select v-if="modelTaskOptions.length > 1" v-model="modelTaskFilter"
                              class="chm-models__task" size="small" aria-label="按任务类型筛选">
-                    <el-option label="全部类型" value="all" />
-                    <el-option v-for="opt in modelTaskOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                    <ReOption label="全部类型" value="all" />
+                    <ReOption v-for="opt in modelTaskOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
                   </el-select>
                 </div>
                 <!--
@@ -6574,7 +6576,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
                       @change="healthMode = $event as 'overview' | 'detail'"
                     />
                     <el-select v-if="healthMode === 'detail'" v-model="healthConnId" size="small" class="chm-health__conn" aria-label="选择账号查看健康历史">
-                      <el-option
+                      <ReOption
                         v-for="conn in healthConns"
                         :key="conn.connectionId"
                         :label="conn.label || '未命名'"
@@ -6829,7 +6831,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
           <p class="chm-bind__card-title">把授权码填到授权页</p>
           <div class="chm-bind__code-row">
             <b class="chm-bind__code-value">{{ bindUserCode() }}</b>
-            <el-button size="small" @click="copyBindCode()">复制</el-button>
+            <ReButton size="small" @click="copyBindCode()">复制</ReButton>
           </div>
           <p class="chm-bind__help">在授权页粘贴这串码并确认，完成后这里会自动关闭。</p>
         </section>
@@ -6843,10 +6845,10 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
         <!-- 授权页入口（设备码 / 浏览器授权） -->
         <section v-if="handleVerifyUrl(bindState[bindChannel]?.handle ?? {}) && !isQrBind() && !isApiKeyBind()"
                  class="chm-bind__cta">
-          <el-button type="primary" class="chm-bind__wide"
+          <ReButton type="primary" class="chm-bind__wide"
                      @click="openAuthWindow(handleVerifyUrl(bindState[bindChannel]?.handle ?? {}))">
             打开授权页
-          </el-button>
+          </ReButton>
           <a class="chm-bind__link"
              :href="handleVerifyUrl(bindState[bindChannel]?.handle ?? {})"
              target="_blank" rel="noopener noreferrer">没有自动打开？点此进入</a>
@@ -6900,7 +6902,7 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
           <p v-if="bindChannel === 'magpie' && magpieFormMode === 'remote'" class="chm-bind__help">
             远程只走 HTTP，需要这两把 Key：网关 Key 用于数据面，页面 Key 用于管理面。
           </p>
-          <el-button type="primary" class="chm-bind__wide" @click="submitBindInput()">完成绑定</el-button>
+          <ReButton type="primary" class="chm-bind__wide" @click="submitBindInput()">完成绑定</ReButton>
         </section>
 
         <!-- 回调没自动收到时的兜底 -->
@@ -6911,14 +6913,14 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
             <el-input :model-value="bindState[bindChannel]?.handle?.callbackUrl ?? ''"
                       @input="onCallbackUrlInput"
                       placeholder="http://127.0.0.1:…/authorize?…" />
-            <el-button @click="submitBindInput()">提交</el-button>
+            <ReButton @click="submitBindInput()">提交</ReButton>
           </div>
         </section>
       </div>
 
       <template #footer>
-        <el-button text @click="closeBindDialog()">取消</el-button>
-        <el-button :disabled="bindPhase === 'starting'" @click="restartBind()">重新发起</el-button>
+        <ReButton text @click="closeBindDialog()">取消</ReButton>
+        <ReButton :disabled="bindPhase === 'starting'" @click="restartBind()">重新发起</ReButton>
       </template>
     </ReDialog>
 

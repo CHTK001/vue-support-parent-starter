@@ -3,14 +3,15 @@
     <el-icon class="spe-icon"><WarningFilled /></el-icon>
     <p class="spe-title">{{ title }}</p>
     <p v-if="description" class="spe-desc">{{ description }}</p>
-    <el-button size="small" type="primary" plain :loading="loading" :disabled="loading" @click="$emit('retry')">
+    <ReButton size="small" type="primary" plain :loading="loading" :disabled="loading" @click="$emit('retry')">
       {{ retryText }}
-    </el-button>
+    </ReButton>
   </div>
 </template>
 
 <script setup lang="ts">
 import { WarningFilled } from '@element-plus/icons-vue'
+import ReButton from '@repo/ui/re-button'
 
 /**
  * 设置面板统一「加载失败 → 重试」态。

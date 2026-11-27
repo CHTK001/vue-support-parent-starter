@@ -204,7 +204,7 @@
                 class="dpv-tile__chsel"
                 @change="(v: number | string) => setTileChannel(tile, Number(v))"
               >
-                <el-option v-for="n in channelChoices(tile)" :key="n" :label="`CH${n}`" :value="n" />
+                <ReOption v-for="n in channelChoices(tile)" :key="n" :label="`CH${n}`" :value="n" />
               </el-select>
             </footer>
           </article>
@@ -321,7 +321,7 @@ import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
 import ReInput from '@repo/ui/re-input'
 import ReInputNumber from '@repo/ui/re-input-number'
-import { ReFormItem } from '@repo/ui/re-kit'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
 import ReStatCard from '@repo/ui/re-stat-card'
 import ReTag from '@repo/ui/re-tag'
 

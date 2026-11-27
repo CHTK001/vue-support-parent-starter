@@ -44,33 +44,33 @@
         <div class="filter-field">
           <label class="filter-field__label">目</label>
           <el-select v-model="searchDraft.order" clearable placeholder="全部目" style="width: 100%" @change="commitSearch">
-            <el-option v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">变态类型</label>
           <el-select v-model="searchDraft.metamorphosis" clearable placeholder="全部" style="width: 100%" @change="commitSearch">
-            <el-option label="完全变态" value="complete" />
-            <el-option label="不完全变态" value="incomplete" />
+            <ReOption label="完全变态" value="complete" />
+            <ReOption label="不完全变态" value="incomplete" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">建模状态</label>
           <el-select v-model="searchDraft.modelState" clearable placeholder="全部" style="width: 100%" @change="commitSearch">
-            <el-option label="已建模" value="built" />
-            <el-option label="未建模" value="missing" />
+            <ReOption label="已建模" value="built" />
+            <ReOption label="未建模" value="missing" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">讲解状态</label>
           <el-select v-model="searchDraft.guideState" clearable placeholder="全部" style="width: 100%" @change="commitSearch">
-            <el-option label="已配讲解" value="guided" />
-            <el-option label="未配讲解" value="missing" />
+            <ReOption label="已配讲解" value="guided" />
+            <ReOption label="未配讲解" value="missing" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+          <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
         </div>
       </div>
     </el-card>
@@ -92,14 +92,14 @@
           :config="{ toolbar: { enable: false } }"
         >
           <template #toolbar>
-            <el-button type="primary" :icon="Plus" @click="openCreate">新增昆虫</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openCreate">新增昆虫</ReButton>
             <span class="model-hint">
               建模文件放在 <code>pages/eduai/src/insect/three/builders/&lt;slug&gt;.ts</code>；
               未建模的物种只在此处可见，不会出现在「昆虫识图」名录里
             </span>
           </template>
           <template #empty>
-            <el-empty :image-size="88" description="暂无昆虫，点击「新增昆虫」创建" />
+            <ReEmpty :image-size="88" description="暂无昆虫，点击「新增昆虫」创建" />
           </template>
           <template #col-insectName="{ row }">
             <span class="cell-name">
@@ -179,62 +179,62 @@
             <div class="form-section__title"><span class="form-section__bar" />基本信息</div>
           </div>
           <div class="form-grid form-grid--3">
-            <el-form-item label="中文名" required>
+            <ReFormItem label="中文名" required>
               <el-input v-model="form.insectName" maxlength="30" placeholder="如：双叉犀金龟" />
-            </el-form-item>
-            <el-form-item label="学名">
+            </ReFormItem>
+            <ReFormItem label="学名">
               <el-input v-model="form.insectLatin" maxlength="60" placeholder="如：Trypoxylus dichotomus" />
-            </el-form-item>
-            <el-form-item label="标识 slug" required>
+            </ReFormItem>
+            <ReFormItem label="标识 slug" required>
               <el-input v-model="form.insectCode" placeholder="如：rhinoceros-beetle" :disabled="!!form.insectId" />
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="雅称">
+            <ReFormItem label="雅称">
               <el-input v-model="form.insectEpithet" maxlength="60" placeholder="如：腐叶堆里长大的角斗士" />
-            </el-form-item>
-            <el-form-item label="主题色">
+            </ReFormItem>
+            <ReFormItem label="主题色">
               <el-color-picker v-model="form.insectAccent" />
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="简介">
+          <ReFormItem label="简介">
             <el-input v-model="form.insectSummary" type="textarea" :rows="2" placeholder="2~3 句总述" />
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 分类与状态 -->
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />分类与状态</div>
           </div>
           <div class="form-grid form-grid--3">
-            <el-form-item label="目" required>
+            <ReFormItem label="目" required>
               <el-select v-model="form.insectOrder" placeholder="选择目" style="width: 100%">
-                <el-option v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value" />
+                <ReOption v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="变态类型">
+            </ReFormItem>
+            <ReFormItem label="变态类型">
               <el-select v-model="form.insectMetamorphosis" placeholder="选择类型" style="width: 100%">
-                <el-option label="完全变态" value="complete" />
-                <el-option label="不完全变态" value="incomplete" />
+                <ReOption label="完全变态" value="complete" />
+                <ReOption label="不完全变态" value="incomplete" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="难度">
+            </ReFormItem>
+            <ReFormItem label="难度">
               <el-rate v-model="form.insectDifficulty" :max="5" />
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="分布">
+            <ReFormItem label="分布">
               <el-input v-model="form.insectRange" placeholder="如：中国、朝鲜半岛、日本" />
-            </el-form-item>
-            <el-form-item label="保护状态">
+            </ReFormItem>
+            <ReFormItem label="保护状态">
               <el-input v-model="form.insectStatus" placeholder="如：常见 / 濒危" />
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="生态角色">
+          <ReFormItem label="生态角色">
             <el-input v-model="form.insectEcology" type="textarea" :rows="2" placeholder="它在生态系统里做什么" />
-          </el-form-item>
-          <el-form-item label="你知道吗">
+          </ReFormItem>
+          <ReFormItem label="你知道吗">
             <el-input v-model="form.insectTrivia" type="textarea" :rows="2" placeholder="一条反直觉的冷知识" />
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 形态特征 -->
           <div class="form-section">
@@ -247,15 +247,15 @@
             <el-input v-model="f.key" class="repeat-row__key" placeholder="字段名，如 体长" />
             <el-input v-model="f.value" class="repeat-row__value" placeholder="字段值" />
             <el-select v-model="f.icon" class="repeat-row__sel" placeholder="图标">
-              <el-option v-for="ic in FACT_ICONS" :key="ic" :label="ic" :value="ic" />
+              <ReOption v-for="ic in FACT_ICONS" :key="ic" :label="ic" :value="ic" />
             </el-select>
             <button type="button" class="repeat-row__del" title="删除" @click="formFacts.splice(i, 1)">
               <el-icon><Delete /></el-icon>
             </button>
           </div>
-          <el-button class="repeat-add" :icon="Plus" @click="formFacts.push({ key: '', value: '', icon: 'size' })">
+          <ReButton class="repeat-add" :icon="Plus" @click="formFacts.push({ key: '', value: '', icon: 'size' })">
             添加特征
-          </el-button>
+          </ReButton>
 
           <!-- 3D 标注点 -->
           <div class="form-section">
@@ -270,31 +270,31 @@
             <el-input v-model="h.label" class="repeat-row__key" placeholder="部位名，如 头角" />
             <el-input v-model="h.anchor" class="repeat-row__key" placeholder="锚点，如 horn" />
             <el-select v-model="h.tone" class="repeat-row__sel" placeholder="配色">
-              <el-option v-for="t in HOTSPOT_TONES" :key="t" :label="t" :value="t" />
+              <ReOption v-for="t in HOTSPOT_TONES" :key="t" :label="t" :value="t" />
             </el-select>
             <el-input v-model="h.note" class="repeat-row__value" placeholder="一句话说明" />
             <button type="button" class="repeat-row__del" title="删除" @click="formHotspots.splice(i, 1)">
               <el-icon><Delete /></el-icon>
             </button>
           </div>
-          <el-button
+          <ReButton
             class="repeat-add"
             :icon="Plus"
             @click="formHotspots.push({ id: '', label: '', note: '', anchor: '', tone: 'coral' })"
           >
             添加标注点
-          </el-button>
+          </ReButton>
 
           <!-- 生活史与近缘 -->
           <div class="form-section">
             <div class="form-section__title"><span class="form-section__bar" />生活史与近缘种</div>
           </div>
-          <el-form-item label="生活史">
+          <ReFormItem label="生活史">
             <el-input v-model="formLifecycle" placeholder="逗号分隔，如：卵,幼虫,蛹,成虫" />
-          </el-form-item>
-          <el-form-item label="近缘种">
+          </ReFormItem>
+          <ReFormItem label="近缘种">
             <el-input v-model="formRelatives" placeholder="逗号分隔，如：长戟大兜虫,日本锹甲" />
-          </el-form-item>
+          </ReFormItem>
 
           <!-- 建模 -->
           <div class="form-section">
@@ -303,7 +303,7 @@
               <span class="form-section__hint">留空则用自身 slug 的建模文件；也可借用形态相近物种的模型</span>
             </div>
           </div>
-          <el-form-item label="复用模型">
+          <ReFormItem label="复用模型">
             <el-select
               v-model="form.insectModelCode"
               clearable
@@ -311,14 +311,14 @@
               placeholder="留空 = 用自身 slug 的建模"
               style="width: 100%"
             >
-              <el-option
+              <ReOption
                 v-for="s in builtSpecies"
                 :key="s.value"
                 :label="`${s.label}（${s.value}）`"
                 :value="s.value"
               />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
           </el-tab-pane>
 
@@ -331,7 +331,7 @@
               </span>
             </template>
 
-            <el-alert
+            <ReAlert
               v-if="!form.insectId"
               class="guide-tip"
               type="info"
@@ -346,25 +346,25 @@
             </div>
             <el-form label-width="112" @submit.prevent>
               <div class="form-grid form-grid--2">
-                <el-form-item label="标题">
+                <ReFormItem label="标题">
                   <el-input v-model="guideMotion.title" placeholder="如：角斗的一击" />
-                </el-form-item>
+                </ReFormItem>
               </div>
-              <el-form-item label="正文">
+              <ReFormItem label="正文">
                 <el-input v-model="guideMotion.body" type="textarea" :rows="2" placeholder="这段演示讲的是什么动作" />
-              </el-form-item>
+              </ReFormItem>
 
               <div class="form-section">
                 <div class="form-section__title"><span class="form-section__bar" />栖境（它在哪里）</div>
               </div>
               <div class="form-grid form-grid--2">
-                <el-form-item label="标题">
+                <ReFormItem label="标题">
                   <el-input v-model="guideHabitat.title" placeholder="如：腐殖土与树液" />
-                </el-form-item>
+                </ReFormItem>
               </div>
-              <el-form-item label="正文">
+              <ReFormItem label="正文">
                 <el-input v-model="guideHabitat.body" type="textarea" :rows="3" placeholder="栖境与在生态系统中的位置" />
-              </el-form-item>
+              </ReFormItem>
 
               <div class="form-section">
                 <div class="form-section__title">
@@ -385,9 +385,9 @@
                 <el-input v-model="s.title" placeholder="步骤标题" />
                 <el-input v-model="s.body" type="textarea" :rows="3" placeholder="步骤正文" />
               </div>
-              <el-button class="repeat-add" :icon="Plus" @click="guideLesson.push({ title: '', body: '', anchor: '' })">
+              <ReButton class="repeat-add" :icon="Plus" @click="guideLesson.push({ title: '', body: '', anchor: '' })">
                 添加讲解步骤
-              </el-button>
+              </ReButton>
 
               <div class="form-section">
                 <div class="form-section__title">
@@ -421,9 +421,9 @@
                 </div>
                 <el-input v-model="q.explain" type="textarea" :rows="2" placeholder="作答后的解释" />
               </div>
-              <el-button class="repeat-add" :icon="Plus" @click="addQuiz">
+              <ReButton class="repeat-add" :icon="Plus" @click="addQuiz">
                 添加单选题
-              </el-button>
+              </ReButton>
             </el-form>
           </el-tab-pane>
         </el-tabs>
@@ -431,10 +431,10 @@
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="save">
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="save">
             保存昆虫
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -473,8 +473,10 @@ import { knownSpecies } from "../insect/three/registry";
 import ReTable from "@repo/ui/components/ReTable/ReTable.vue";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReDialog from "@repo/ui/re-dialog";
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption, ReFormItem, ReAlert } from "@repo/ui/re-kit";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

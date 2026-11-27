@@ -10,12 +10,12 @@
         <div class="sp-card__main">
           <div class="sp-card__name">
             {{ p.paperName || "未命名试卷" }}
-            <el-tag
+            <ReTag
               v-if="taskOf(p)"
               size="small"
               class="sp-card__tag"
               :type="statusType(taskOf(p)!.markingTaskStatus)"
-            >{{ statusLabel(taskOf(p)!.markingTaskStatus) }}</el-tag>
+            >{{ statusLabel(taskOf(p)!.markingTaskStatus) }}</ReTag>
           </div>
           <div class="sp-card__meta">
             <span class="sp-chip">{{ p.paperSubject || "未设学科" }}</span>
@@ -30,10 +30,10 @@
           </div>
         </div>
         <div class="sp-card__ops">
-          <el-button @click="openPaper(p)">查看试卷</el-button>
-          <el-button type="primary" @click="openAnswer(p)">
+          <ReButton @click="openPaper(p)">查看试卷</ReButton>
+          <ReButton type="primary" @click="openAnswer(p)">
             {{ taskOf(p) ? "查看结果" : "开始作答" }}
-          </el-button>
+          </ReButton>
         </div>
       </article>
 
@@ -94,6 +94,8 @@ import type { Paper, PaperAssignVO, TeacherMarkingTask } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
 import StudentPaperAnswerView from "./StudentPaperAnswerView.vue";
 import { optionLetter, parseOptions } from "./paperOption";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const loading = ref(false);
 const papers = ref<PaperAssignVO[]>([]);

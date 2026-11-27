@@ -20,7 +20,7 @@ set('ReTable', {
   config: { selection: { enable: false }, pagination: { remember: false } }, layoutTable: { fill: false, minHeight: 0 }, page: 1, pageSize: 5, showIndex: true,
 })
 set('ReDialog', { modelValue: false, title: '编辑组件信息', layout: 'modern', width: 'min(560px, 92vw)', showFooter: true }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态。')
-set('ReDrawer', { modelValue: false, title: '组件配置', size: 'min(480px, 92vw)', showFooter: true, showClose: true, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
+  set('ReDrawer', { modelValue: false, title: '组件配置', size: 'min(480px, 92vw)', appendToBody: true, showFooter: true, showClose: true, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
 set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，查看组件交互。')
 set('ReProgressDialog', { modelValue: false, title: '处理进度', snapshot: { percentage: 64, currentTitle: '处理本地演示数据', currentDescription: '这是本地文档快照，可点击取消关闭。', status: 'RUNNING', cancellable: true }, cancellable: true, cancelText: '取消演示' })
 set('ReLoading', { loading: false, text: '正在加载组件…' }, '点击「展示加载」查看实际动画，2 秒后自动结束。')

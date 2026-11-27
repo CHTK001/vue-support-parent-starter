@@ -70,18 +70,18 @@
           clearable
           size="small"
         >
-          <el-option v-for="b in buckets" :key="b" :label="b" :value="b" />
+          <ReOption v-for="b in buckets" :key="b" :label="b" :value="b" />
         </el-select>
         <el-select v-model="chunkSizeMb" class="ut-chunk-select" size="small">
-          <el-option v-for="n in [1, 5, 10, 20]" :key="n" :label="`分片 ${n} MB`" :value="n" />
+          <ReOption v-for="n in [1, 5, 10, 20]" :key="n" :label="`分片 ${n} MB`" :value="n" />
         </el-select>
-        <el-button type="primary" size="small" :loading="uploading" @click="pickFiles">
+        <ReButton type="primary" size="small" :loading="uploading" @click="pickFiles">
           <el-icon><Upload /></el-icon><span>{{ dragOver ? "松开即可上传" : "选择文件上传" }}</span>
-        </el-button>
-        <el-button size="small" :disabled="uploading" @click="taskInputRef?.click()">批量文件</el-button>
-        <el-button size="small" text :icon="Refresh" :loading="listLoading" class="ut-refresh-btn" @click="refreshTasks">
+        </ReButton>
+        <ReButton size="small" :disabled="uploading" @click="taskInputRef?.click()">批量文件</ReButton>
+        <ReButton size="small" text :icon="Refresh" :loading="listLoading" class="ut-refresh-btn" @click="refreshTasks">
           刷新
-        </el-button>
+        </ReButton>
         <span class="ut-drop-hint" aria-hidden="true">或拖拽文件到此处</span>
         <input
           ref="singleInputRef"
@@ -98,7 +98,7 @@
         />
         <span v-if="uploading" class="ut-upload-hint">上传中…（后台分片合并，可关闭本页）</span>
       </div>
-      <el-alert
+      <ReAlert
         v-if="bucketError"
         :title="bucketError"
         type="warning"
@@ -113,10 +113,10 @@
       <div class="dh-bucket koi-card">
         <div class="md-card-hd">
           <span class="md-card-title">存储桶</span>
-          <el-button size="small" text :icon="Refresh" :loading="listLoading" @click="refreshTasks" />
+          <ReButton size="small" text :icon="Refresh" :loading="listLoading" @click="refreshTasks" />
         </div>
         <div class="bucket-list">
-          <el-dropdown
+          <ReDropdown
             trigger="contextmenu"
             @command="(cmd: string) => onBucketCmd(cmd, '')"
           >
@@ -129,13 +129,13 @@
               <el-icon><Folder /></el-icon><span>全部</span>
             </button>
             <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="info" :icon="InfoFilled">信息</el-dropdown-item>
-                <el-dropdown-item command="upload" :icon="Upload">上传</el-dropdown-item>
-              </el-dropdown-menu>
+              <ReDropdownMenu>
+                <ReDropdownItem command="info" :icon="InfoFilled">信息</ReDropdownItem>
+                <ReDropdownItem command="upload" :icon="Upload">上传</ReDropdownItem>
+              </ReDropdownMenu>
             </template>
-          </el-dropdown>
-          <el-dropdown
+          </ReDropdown>
+          <ReDropdown
             v-for="b in buckets"
             :key="b"
             trigger="contextmenu"
@@ -150,12 +150,12 @@
               <el-icon><FolderOpened /></el-icon><span>{{ b }}</span>
             </button>
             <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="info" :icon="InfoFilled">信息</el-dropdown-item>
-                <el-dropdown-item command="upload" :icon="Upload">上传</el-dropdown-item>
-              </el-dropdown-menu>
+              <ReDropdownMenu>
+                <ReDropdownItem command="info" :icon="InfoFilled">信息</ReDropdownItem>
+                <ReDropdownItem command="upload" :icon="Upload">上传</ReDropdownItem>
+              </ReDropdownMenu>
             </template>
-          </el-dropdown>
+          </ReDropdown>
           <div v-if="!buckets.length && !bucketsLoading" class="bucket-empty">后台未开启任何 bucket</div>
         </div>
       </div>
@@ -175,19 +175,19 @@
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
             <el-select v-model="stateFilter" size="small" class="md-filter" aria-label="状态筛选">
-              <el-option label="全部状态" value="all" />
-              <el-option label="进行中" value="active" />
-              <el-option label="已完成" value="completed" />
-              <el-option label="失败" value="failed" />
-              <el-option label="已取消" value="cancelled" />
+              <ReOption label="全部状态" value="all" />
+              <ReOption label="进行中" value="active" />
+              <ReOption label="已完成" value="completed" />
+              <ReOption label="失败" value="failed" />
+              <ReOption label="已取消" value="cancelled" />
             </el-select>
-            <el-button size="small" text :icon="Refresh" :loading="listLoading" @click="refreshTasks" />
+            <ReButton size="small" text :icon="Refresh" :loading="listLoading" @click="refreshTasks" />
           </div>
         </div>
         <div v-if="tasks.length === 0" class="files-empty">
-          <el-empty v-if="!listLoading" description="暂无上传文件" :image-size="110">
-            <el-button size="small" type="primary" @click="pickFiles">上传文件</el-button>
-          </el-empty>
+          <ReEmpty v-if="!listLoading" description="暂无上传文件" :image-size="110">
+            <ReButton size="small" type="primary" @click="pickFiles">上传文件</ReButton>
+          </ReEmpty>
         </div>
         <ReTable
           v-else
@@ -216,9 +216,9 @@
               <div class="fv-main">
                 <span class="fv-name" :title="toTask(row).fileName">{{ toTask(row).fileName }}</span>
                 <span class="fv-sub">
-                  <el-tag size="small" :type="tagType(toTask(row).state)" effect="light">
+                  <ReTag size="small" :type="tagType(toTask(row).state)" effect="light">
                     {{ stateLabel(toTask(row).state) }}
-                  </el-tag>
+                  </ReTag>
                   <span class="fv-size">{{ formatSize(toTask(row).totalSize) }}</span>
                 </span>
                 <div class="fv-prog">
@@ -265,15 +265,15 @@
         </ReTable>
         <div v-if="selectedRows.length" class="md-bulk">
           <span class="md-bulk-info">已选 {{ selectedRows.length }} 个任务</span>
-          <el-button size="small" text @click="clearSelection">清空</el-button>
+          <ReButton size="small" text @click="clearSelection">清空</ReButton>
           <el-popconfirm title="确定批量取消选中的可取消任务？" @confirm="batchCancel">
             <template #reference>
-              <el-button size="small" text type="danger">批量取消</el-button>
+              <ReButton size="small" text type="danger">批量取消</ReButton>
             </template>
           </el-popconfirm>
           <el-popconfirm title="确定删除选中的已完成文件？将同时移除存储对象。" @confirm="batchDelete">
             <template #reference>
-              <el-button size="small" text type="danger">批量删除</el-button>
+              <ReButton size="small" text type="danger">批量删除</ReButton>
             </template>
           </el-popconfirm>
         </div>
@@ -359,7 +359,7 @@
 
           <!-- 操作区 -->
           <div class="dh-acts">
-            <el-button
+            <ReButton
               v-if="selectedTask.state === 'COMPLETED' && selectedTask.objectKey"
               type="success"
               plain
@@ -367,7 +367,7 @@
               @click="downloadObject(selectedTask)"
             >
               <el-icon><Download /></el-icon>下载文件
-            </el-button>
+            </ReButton>
             <el-tooltip
               v-if="selectedTask.state === 'FAILED'"
               :disabled="canRetry(selectedTask)"
@@ -375,7 +375,7 @@
               placement="top"
             >
               <span>
-                <el-button
+                <ReButton
                   type="primary"
                   plain
                   size="small"
@@ -384,7 +384,7 @@
                   @click="retryTask(selectedTask)"
                 >
                   <el-icon><RefreshRight /></el-icon>重新上传
-                </el-button>
+                </ReButton>
               </span>
             </el-tooltip>
             <el-popconfirm
@@ -393,9 +393,9 @@
               @confirm="onCancel(selectedTask)"
             >
               <template #reference>
-                <el-button type="danger" plain size="small" :disabled="!isActive(selectedTask.state) && selectedTask.state !== 'FAILED'">
+                <ReButton type="danger" plain size="small" :disabled="!isActive(selectedTask.state) && selectedTask.state !== 'FAILED'">
                   取消任务
-                </el-button>
+                </ReButton>
               </template>
             </el-popconfirm>
             <el-popconfirm
@@ -405,7 +405,7 @@
               @confirm="onDelete(selectedTask)"
             >
               <template #reference>
-                <el-button type="danger" plain size="small" :disabled="!!deletingId">删除文件</el-button>
+                <ReButton type="danger" plain size="small" :disabled="!!deletingId">删除文件</ReButton>
               </template>
             </el-popconfirm>
           </div>
@@ -453,7 +453,7 @@
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" @click="bucketInfoVisible = false">知道了</el-button>
+        <ReButton type="primary" @click="bucketInfoVisible = false">知道了</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -467,6 +467,9 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import { ReOption, ReAlert, ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 import {
   SIMPLE_SYNC_MAX_MB,
   cancelUploadTask,

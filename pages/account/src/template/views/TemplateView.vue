@@ -60,16 +60,16 @@
           :disabled="refreshing"
           @click="refreshAll"
         />
-        <el-dropdown trigger="click" @command="onCreateCommand">
+        <ReDropdown trigger="click" @command="onCreateCommand">
           <ReButton type="primary" icon="Plus" :show-text="true" size="small">新建模板</ReButton>
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="sms">短信模板</el-dropdown-item>
-              <el-dropdown-item command="email">邮件模板</el-dropdown-item>
-              <el-dropdown-item command="document" divided>文档模板</el-dropdown-item>
-            </el-dropdown-menu>
+            <ReDropdownMenu>
+              <ReDropdownItem command="sms">短信模板</ReDropdownItem>
+              <ReDropdownItem command="email">邮件模板</ReDropdownItem>
+              <ReDropdownItem command="document" divided>文档模板</ReDropdownItem>
+            </ReDropdownMenu>
           </template>
-        </el-dropdown>
+        </ReDropdown>
       </div>
     </header>
 
@@ -280,7 +280,7 @@
               <span v-if="selected.source === 'message'" class="chip">
                 {{ selected.enabled === false ? '已停用' : '已启用' }}
               </span>
-              <el-tag
+              <ReTag
                 v-else-if="selected.status"
                 :type="statusMeta(selected.status).type"
                 size="small"
@@ -288,7 +288,7 @@
                 round
               >
                 {{ statusMeta(selected.status).label }}
-              </el-tag>
+              </ReTag>
             </div>
             <div v-if="selected.source === 'hiprint'" class="detail__head-acts">
               <ReButton
@@ -357,28 +357,28 @@
     <!-- 文档模板新建 / 编辑弹窗 -->
     <ReDialog v-model="docFormVisible" :title="docFormTitle" width="520px" @confirm="onDocFormConfirm">
       <el-form :model="docForm" label-width="80px">
-        <el-form-item label="模板名称" required>
+        <ReFormItem label="模板名称" required>
           <el-input v-model="docForm.name" placeholder="例如 出库单" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="模板副标题">
+        </ReFormItem>
+        <ReFormItem label="模板副标题">
           <el-input v-model="docForm.subtitle" placeholder="例如 仓库出库单据" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="模板语言" required>
+        </ReFormItem>
+        <ReFormItem label="模板语言" required>
           <el-select v-model="docForm.language" class="w-full">
-            <el-option v-for="item in languageOptions" :key="item.value" :label="item.label" :value="item.value" />
+            <ReOption v-for="item in languageOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="模板类型" required>
+        </ReFormItem>
+        <ReFormItem label="模板类型" required>
           <el-select v-model="docForm.type" class="w-full">
-            <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
+            <ReOption v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="归属提供商">
+        </ReFormItem>
+        <ReFormItem label="归属提供商">
           <ReSelect v-model="docForm.providerId" :options="providerOptions" placeholder="选择提供商（文档模板归属）" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="docForm.remark" type="textarea" :rows="2" maxlength="200" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <ReButton @click="docFormVisible = false">取消</ReButton>
@@ -441,6 +441,8 @@ import type { ProviderInfo, TemplateInfo } from '../types/template'
 import TemplatePreviewView from '../views/TemplatePreviewView.vue'
 import TemplateDesigner from '../views/TemplateDesigner.vue'
 import { statusMeta, tplLanguageLabels, tplTypeLabels, typeLabel } from '../utils/i18n'
+import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReTag from '@repo/ui/re-tag'
 
 const router = useRouter()
 

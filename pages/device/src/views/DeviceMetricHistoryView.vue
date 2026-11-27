@@ -24,6 +24,9 @@ import type { ReTableColumn, ReTableSearchConfig } from '@repo/ui/re-table'
 import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
 import type { DeviceIndexItem, DeviceSeriesEngineInfo, DeviceSeriesPoint } from '../types/device'
+import { ReAlert, ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 /** 一次取多少历史点：够画近一天的分钟级曲线，又不至于把浏览器拖慢 */
 const FETCH_LIMIT = 2000
@@ -400,7 +403,7 @@ onMounted(async () => {
 
 <template>
   <div class="dmh">
-    <el-alert
+    <ReAlert
       v-if="engineInfo && !engineInfo.available"
       class="dmh-alert"
       type="warning"
@@ -418,8 +421,8 @@ onMounted(async () => {
         · 过车 <b>{{ fmtCount(seriesCounts.vehicle) }}</b>
       </span>
       <span class="dmh-ops__grow" />
-      <el-button size="small" @click="exportCsv">导出 CSV</el-button>
-      <el-button size="small" type="danger" plain @click="openPurge">清理时序数据…</el-button>
+      <ReButton size="small" @click="exportCsv">导出 CSV</ReButton>
+      <ReButton size="small" type="danger" plain @click="openPurge">清理时序数据…</ReButton>
     </section>
 
     <section class="dmh-kpis">
@@ -509,13 +512,13 @@ onMounted(async () => {
     <!-- 清理时序数据：可选类别与截止时间；before 留空 = 按后端保留期清理 -->
     <el-dialog v-model="purgeVisible" title="清理时序数据" width="460px" append-to-body>
       <el-form label-width="96px">
-        <el-form-item label="数据类别">
+        <ReFormItem label="数据类别">
           <el-select v-model="purgeForm.category" placeholder="全部类别" clearable style="width: 100%">
-            <el-option v-for="c in PURGE_CATEGORIES" :key="c.value" :label="c.label" :value="c.value" />
+            <ReOption v-for="c in PURGE_CATEGORIES" :key="c.value" :label="c.label" :value="c.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="截止时间">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="截止时间">
+          <ReDatePicker
             v-model="purgeForm.before"
             type="datetime"
             placeholder="留空 = 按保留期清理"
@@ -523,12 +526,12 @@ onMounted(async () => {
             value-format="YYYY-MM-DD HH:mm:ss"
             style="width: 100%"
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <p class="dmh-purge__hint">删除该时间之前的时序点位，删除后不可恢复；提交时还会再做一次强确认。</p>
       <template #footer>
-        <el-button @click="purgeVisible = false">取消</el-button>
-        <el-button type="danger" :loading="purging" @click="submitPurge">清理</el-button>
+        <ReButton @click="purgeVisible = false">取消</ReButton>
+        <ReButton type="danger" :loading="purging" @click="submitPurge">清理</ReButton>
       </template>
     </el-dialog>
   </div>

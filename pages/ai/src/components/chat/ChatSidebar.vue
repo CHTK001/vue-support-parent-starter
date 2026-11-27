@@ -5,9 +5,9 @@
       <!-- 会话头部 -->
       <div class="sessions-header px-4 h-13 flex justify-between items-center">
         <span class="font-semibold text-base text-(--color-text)">{{ t('chat.sidebar.chatSessions') }}</span>
-        <el-button type="primary" @click="handleButtonClick('create')" :icon="ChatNew" class="new-chat-btn">
+        <ReButton type="primary" @click="handleButtonClick('create')" :icon="ChatNew" class="new-chat-btn">
           {{ t('chat.sidebar.newSession') }}
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 搜索框 -->
@@ -114,6 +114,7 @@ import {
 import { MoreFilled, Loading } from '@element-plus/icons-vue'
 import DropdownMenu from '../ui/DropdownMenu.vue'
 import DropdownMenuItem from '../ui/DropdownMenuItem.vue'
+import ReButton from '@repo/ui/re-button'
 
 // @ts-ignore - icons 组件类型缺失
 import {

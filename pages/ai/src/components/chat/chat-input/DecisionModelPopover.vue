@@ -4,9 +4,9 @@
     <div class="dm-sel">
       <div class="dm-sel__header">
         <span class="dm-sel__title">{{ t('chat.input.decisionModelTitle') }}</span>
-        <el-button link :disabled="!currentValue" @click="select('')">
+        <ReButton link :disabled="!currentValue" @click="select('')">
           {{ t('chat.input.decisionModelClear') }}
-        </el-button>
+        </ReButton>
       </div>
       <div class="dm-sel__hint">{{ t('chat.input.decisionModelHint') }}</div>
 
@@ -53,6 +53,7 @@ import CustomPopover from '@/components/ui/CustomPopover.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
 import { apiService } from '@/services/ApiService'
 import type { DecisionProvider } from '@/services/modules/decision.api'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

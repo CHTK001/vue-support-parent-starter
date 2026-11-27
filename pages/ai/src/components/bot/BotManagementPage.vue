@@ -8,18 +8,18 @@
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ t('bot.management.subtitle') }}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <el-button type="primary" @click="showCreateDialog">
+          <ReButton type="primary" @click="showCreateDialog">
             <template #icon>
               <Plus />
             </template>
             {{ t('bot.management.create') }}
-          </el-button>
-          <el-button @click="handleOpenDocs">
+          </ReButton>
+          <ReButton @click="handleOpenDocs">
             <template #icon>
               <Document />
             </template>
             {{ t('bot.management.docs') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -66,6 +66,7 @@ import { openInExternalBrowser } from '@/utils/browserUtils'
 import BotCard from './BotCard.vue'
 import BotModal from './BotModal.vue'
 import type { BotInstance } from '@/types/bot'
+import ReButton from '@repo/ui/re-button'
 
 const botStore = useBotStore()
 const { t } = useI18n()

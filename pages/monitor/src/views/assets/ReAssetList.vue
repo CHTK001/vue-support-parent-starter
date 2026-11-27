@@ -11,7 +11,7 @@
               clearable
               style="width: 220px"
             />
-            <el-button type="primary" @click="handleAdd">新增资产</el-button>
+            <ReButton type="primary" @click="handleAdd">新增资产</ReButton>
           </div>
         </div>
       </template>
@@ -37,65 +37,65 @@
           {{ serviceTypeLabel(assetOf(row).serviceType) }}
         </template>
         <template #col-monitorEnabled="{ row }">
-          <el-tag :type="assetOf(row).monitorEnabled === 1 ? 'success' : 'danger'">
+          <ReTag :type="assetOf(row).monitorEnabled === 1 ? 'success' : 'danger'">
             {{ assetOf(row).monitorEnabled === 1 ? '运行中' : '已停用' }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-actions="{ row }">
-          <el-button text type="primary" @click="handleEdit(assetOf(row))">编辑</el-button>
-          <el-button text type="danger" @click="handleDelete(assetOf(row).id)">删除</el-button>
+          <ReButton text type="primary" @click="handleEdit(assetOf(row))">编辑</ReButton>
+          <ReButton text type="danger" @click="handleDelete(assetOf(row).id)">删除</ReButton>
         </template>
       </ReTable>
     </el-card>
 
     <ReDialog v-model="showDialog" :title="editId ? '编辑资产' : '新增资产'" width="520px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="资产名称" prop="monitorName">
+        <ReRow :gutter="20">
+          <ReCol :span="12">
+            <ReFormItem label="资产名称" prop="monitorName">
               <el-input v-model="form.monitorName" placeholder="例如：prod-web-01" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="主机地址" prop="monitorHost">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="主机地址" prop="monitorHost">
               <el-input v-model="form.monitorHost" placeholder="192.168.1.100" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="端口">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="20">
+          <ReCol :span="12">
+            <ReFormItem label="端口">
               <el-input-number v-model="form.monitorPort" :min="1" :max="65535" style="width:100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="服务类型">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="服务类型">
               <el-select v-model="form.serviceType" style="width:100%">
-                <el-option label="服务器" value="SERVER" />
-                <el-option label="Redis" value="REDIS" />
-                <el-option label="MySQL" value="MYSQL" />
+                <ReOption label="服务器" value="SERVER" />
+                <ReOption label="Redis" value="REDIS" />
+                <ReOption label="MySQL" value="MYSQL" />
               </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20" v-if="form.serviceType === 'SERVER'">
-          <el-col :span="12">
-            <el-form-item label="系统类型">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="20" v-if="form.serviceType === 'SERVER'">
+          <ReCol :span="12">
+            <ReFormItem label="系统类型">
               <el-select v-model="form.serverType" style="width:100%" @change="onServerTypeChange">
-                <el-option label="Linux" value="LINUX" />
-                <el-option label="Windows" value="WINDOWS" />
-                <el-option label="macOS" value="MACOS" />
+                <ReOption label="Linux" value="LINUX" />
+                <ReOption label="Windows" value="WINDOWS" />
+                <ReOption label="macOS" value="MACOS" />
               </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="启用状态">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReFormItem label="启用状态">
           <el-switch v-model="form.monitorEnabled" :active-value="1" :inactive-value="0" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="showDialog = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">保存</el-button>
+        <ReButton @click="showDialog = false">取消</ReButton>
+        <ReButton type="primary" @click="handleSubmit">保存</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -111,6 +111,9 @@ import { getMonitors, saveMonitor, delMonitor } from '../../api'
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
+import { ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 interface Asset {
   id: number

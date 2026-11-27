@@ -28,10 +28,10 @@
               {{ tokenStats.usedTokens.toLocaleString() }} / {{ tokenStats.totalTokens.toLocaleString() }} · {{
                 t('chat.memo.messages', { count: tokenStats.messageCount }) }}
             </span>
-            <el-button v-if="tokenStats.breakdown" text @click="showBreakdown = !showBreakdown"
+            <ReButton v-if="tokenStats.breakdown" text @click="showBreakdown = !showBreakdown"
               class="text-blue-500 dark:text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 !px-1 !py-0 !h-auto !text-xs">
               {{ t('chat.memo.details') }}
-            </el-button>
+            </ReButton>
           </div>
         </div>
 
@@ -55,18 +55,18 @@
 
         <!-- 操作按钮 -->
         <div class="flex gap-2 pt-3">
-          <el-button @click="loadTokenStats" :loading="loadingStats" class="flex-1">
+          <ReButton @click="loadTokenStats" :loading="loadingStats" class="flex-1">
             <el-icon class="mr-1">
               <Refresh />
             </el-icon>
             {{ t('common.refresh') }}
-          </el-button>
-          <el-button @click="handleCompress" :loading="isCompressing" class="flex-1">
+          </ReButton>
+          <ReButton @click="handleCompress" :loading="isCompressing" class="flex-1">
             <el-icon class="mr-1">
               <MagicStick />
             </el-icon>
             {{ isCompressing ? t('chat.memo.compressing') : t('chat.memo.compress') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </template>
@@ -120,10 +120,10 @@
               </span>
             </div>
             <div class="flex items-center gap-1.5 text-xs pt-1">
-              <el-tag v-if="summaries[0].pruningMetadata" type="warning">{{ t('chat.memo.prunedOnly')
-                }}</el-tag>
-              <el-tag v-else-if="summaries[0].summaryContent" type="success">{{
-                t('chat.memo.summaryCompress') }}</el-tag>
+              <ReTag v-if="summaries[0].pruningMetadata" type="warning">{{ t('chat.memo.prunedOnly')
+                }}</ReTag>
+              <ReTag v-else-if="summaries[0].summaryContent" type="success">{{
+                t('chat.memo.summaryCompress') }}</ReTag>
               <span v-if="summaries[0].pruningMetadata" class="text-gray-500 dark:text-gray-400">
                 {{ Object.keys(summaries[0].pruningMetadata).length }} {{ t('chat.memo.items') }}
               </span>
@@ -141,27 +141,27 @@
               {{ formatTime(summaries[0].createdAt) }}
             </span>
             <div class="flex gap-1">
-              <el-button text @click="handleViewHistory"
+              <ReButton text @click="handleViewHistory"
                 class="text-blue-500 dark:text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20">
                 <el-icon>
                   <List />
                 </el-icon>
                 <span class="ml-1">{{ t('chat.memo.history') }}</span>
-              </el-button>
-              <el-button text @click="handleEdit(summaries[0])"
+              </ReButton>
+              <ReButton text @click="handleEdit(summaries[0])"
                 class="text-blue-500 dark:text-blue-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20">
                 <el-icon>
                   <Edit />
                 </el-icon>
                 <span class="ml-1">{{ t('chat.memo.edit') }}</span>
-              </el-button>
-              <el-button text @click="handleDelete(summaries[0])"
+              </ReButton>
+              <ReButton text @click="handleDelete(summaries[0])"
                 class="text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20">
                 <el-icon>
                   <Delete />
                 </el-icon>
                 <span class="ml-1">{{ t('chat.memo.delete') }}</span>
-              </el-button>
+              </ReButton>
             </div>
           </div>
         </div>
@@ -177,8 +177,8 @@
         :placeholder="t('chat.memo.summaryPlaceholder')" />
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="editDialogVisible = false">{{ t('chat.memo.cancel') }}</el-button>
-          <el-button type="primary" @click="saveEdit">{{ t('chat.memo.save') }}</el-button>
+          <ReButton @click="editDialogVisible = false">{{ t('chat.memo.cancel') }}</ReButton>
+          <ReButton type="primary" @click="saveEdit">{{ t('chat.memo.save') }}</ReButton>
         </span>
       </template>
     </ReDialog>
@@ -194,9 +194,9 @@
               <div class="flex items-center gap-2">
                 <span class="text-sm font-semibold text-gray-700 dark:text-gray-100">{{ t('chat.memo.compressTime', {
                   n: summaryTotal - index }) }}</span>
-                <el-tag :type="getStrategyTagType(summary.cleaningStrategy || 'unknown')">
+                <ReTag :type="getStrategyTagType(summary.cleaningStrategy || 'unknown')">
                   {{ getStrategyLabel(summary.cleaningStrategy || 'unknown') }}
-                </el-tag>
+                </ReTag>
               </div>
               <span class="text-xs text-gray-400 dark:text-gray-400">{{ formatTime(summary.createdAt) }}</span>
             </div>
@@ -258,20 +258,20 @@
             <!-- 操作按钮 -->
             <div v-if="summary.summaryContent"
               class="flex justify-end gap-2 mt-3 pt-2 border-t border-gray-100 dark:border-gray-800">
-              <el-button text @click="handleEditFromHistory(summary)"
+              <ReButton text @click="handleEditFromHistory(summary)"
                 class="text-blue-500 dark:text-blue-400 hover:text-blue-600 dark:hover:text-blue-300">
                 <el-icon>
                   <Edit />
                 </el-icon>
                 <span class="ml-1">{{ t('chat.memo.edit') }}</span>
-              </el-button>
-              <el-button text @click="handleDeleteFromHistory(summary)"
+              </ReButton>
+              <ReButton text @click="handleDeleteFromHistory(summary)"
                 class="text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300">
                 <el-icon>
                   <Delete />
                 </el-icon>
                 <span class="ml-1">{{ t('chat.memo.delete') }}</span>
-              </el-button>
+              </ReButton>
             </div>
           </div>
         </div>
@@ -281,7 +281,7 @@
       </template>
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="historyDialogVisible = false">{{ t('chat.memo.close') }}</el-button>
+          <ReButton @click="historyDialogVisible = false">{{ t('chat.memo.close') }}</ReButton>
         </span>
       </template>
     </ReDialog>
@@ -301,6 +301,8 @@ import { Close, Edit, Delete, Refresh, MagicStick, QuestionFilled, List } from '
 import dayjs from 'dayjs';
 import LTooltip from '@/components/ui/LTooltip.vue';
 import ReEmpty from '@/components/ui/ReEmpty.vue';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 const { confirm, toast } = usePopup();
 const { t } = useI18n();

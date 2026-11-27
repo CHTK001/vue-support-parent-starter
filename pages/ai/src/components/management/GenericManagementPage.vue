@@ -20,14 +20,14 @@
               <el-icon><Search /></el-icon>
             </template>
           </el-input>
-          <el-button type="primary" @click="handleCreate">
+          <ReButton type="primary" @click="handleCreate">
             <el-icon><Plus /></el-icon>
             新增{{ title }}
-          </el-button>
-          <el-button @click="loadData">
+          </ReButton>
+          <ReButton @click="loadData">
             <el-icon><Refresh /></el-icon>
             刷新
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </div>
@@ -73,7 +73,7 @@
 
       <!-- 分页 -->
       <div class="flex justify-end mt-4">
-        <el-pagination
+        <RePagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
           :page-sizes="[10, 20, 50, 100]"
@@ -100,7 +100,7 @@
         label-width="100px"
         label-position="right"
       >
-        <el-form-item
+        <ReFormItem
           v-for="field in formFields"
           :key="field.prop"
           :label="field.label"
@@ -128,7 +128,7 @@
             style="width: 100%"
             clearable
           >
-            <el-option
+            <ReOption
               v-for="opt in field.options"
               :key="opt.value"
               :label="opt.label"
@@ -148,12 +148,12 @@
             :rows="field.rows || 3"
             :placeholder="field.placeholder || `请输入${field.label}`"
           />
-        </el-form-item>
+        </ReFormItem>
         <slot name="form-extra"></slot>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSubmit">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="handleSubmit">保存</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -169,6 +169,8 @@ import type { ReTableColumn } from '@repo/ui/re-table';
 import ReDialog from '@repo/ui/re-dialog';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
 import ReButton from '@repo/ui/re-button'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import RePagination from '@repo/ui/re-pagination';
 
 interface Column {
   prop: string;

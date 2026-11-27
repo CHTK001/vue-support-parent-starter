@@ -21,6 +21,8 @@ import {
   operateRefund,
 } from "../api/paymentApi";
 import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, sumDecimalStrings } from "./payCommon";
+import { ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 
 const filters = reactive({
   merchantId: "",
@@ -160,7 +162,7 @@ function statusTag(status: string): TagType {
         <button v-for="s in REFUND_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
       </nav>
       <el-form inline :model="filters" @submit.prevent>
-        <el-form-item label="退款单号">
+        <ReFormItem label="退款单号">
           <el-input
             v-model="filters.refundNo"
             placeholder="退款单号"
@@ -168,8 +170,8 @@ function statusTag(status: string): TagType {
             style="width: 220px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="订单号">
+        </ReFormItem>
+        <ReFormItem label="订单号">
           <el-input
             v-model="filters.orderNo"
             placeholder="订单号"
@@ -177,8 +179,8 @@ function statusTag(status: string): TagType {
             style="width: 220px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="商户ID">
+        </ReFormItem>
+        <ReFormItem label="商户ID">
           <el-input
             v-model="filters.merchantId"
             placeholder="商户ID"
@@ -186,20 +188,20 @@ function statusTag(status: string): TagType {
             style="width: 140px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-select v-model="filters.status" placeholder="全部" clearable style="width: 150px">
-            <el-option
+            <ReOption
               v-for="s in REFUND_STATUSES"
               :key="s.value"
               :label="s.label"
               :value="s.value"
             />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
         <div class="pay-filter-actions">
-          <el-button type="primary" :loading="loading" @click="load(1)">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
+          <ReButton type="primary" :loading="loading" @click="load(1)">查询</ReButton>
+          <ReButton @click="resetFilters">重置</ReButton>
         </div>
       </el-form>
     </div>
@@ -243,9 +245,9 @@ function statusTag(status: string): TagType {
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status)" size="small">
+            <ReTag :type="statusTag(row.status)" size="small">
               {{ row.statusDesc ?? row.status }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column prop="reason" label="退款原因" min-width="140" show-overflow-tooltip>
@@ -278,16 +280,16 @@ function statusTag(status: string): TagType {
       destroy-on-close
     >
       <el-form label-width="130px">
-        <el-form-item label="操作人">
+        <ReFormItem label="操作人">
           <el-input v-model="opForm.operator" placeholder="操作人" style="width: 260px" />
-        </el-form-item>
-        <el-form-item label="退款金额">
+        </ReFormItem>
+        <ReFormItem label="退款金额">
           <el-input v-model="opForm.refundAmount" readonly placeholder="退款金额（元）" style="width: 260px" />
-        </el-form-item>
-        <el-form-item label="第三方退款单号">
+        </ReFormItem>
+        <ReFormItem label="第三方退款单号">
           <el-input v-model="opForm.thirdPartyRefundNo" placeholder="第三方退款单号" style="width: 260px" />
-        </el-form-item>
-        <el-form-item :label="opAction === 'fail' ? '失败原因' : '备注'" :required="opAction === 'fail'">
+        </ReFormItem>
+        <ReFormItem :label="opAction === 'fail' ? '失败原因' : '备注'" :required="opAction === 'fail'">
           <el-input
             v-model="opForm.remark"
             type="textarea"
@@ -295,11 +297,11 @@ function statusTag(status: string): TagType {
             :placeholder="opAction === 'fail' ? '请填写退款失败原因（必填）' : '备注（可选）'"
             style="width: 300px"
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="opVisible = false">取消</el-button>
-        <el-button type="primary" :loading="opSubmitting" @click="submitOperate">确认</el-button>
+        <ReButton @click="opVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="opSubmitting" @click="submitOperate">确认</ReButton>
       </template>
     </ReDialog>
 
@@ -307,44 +309,44 @@ function statusTag(status: string): TagType {
     <ReDrawer v-model="detailVisible" title="退款单详情" size="760px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading" class="pay-detail">
         <template v-if="detail">
-          <el-descriptions :column="2" border size="small">
-            <el-descriptions-item label="退款单号">{{ detail.refundNo }}</el-descriptions-item>
-            <el-descriptions-item label="订单号">{{ detail.orderNo }}</el-descriptions-item>
-            <el-descriptions-item label="商户">
+          <ReDescriptions :column="2" border size="small">
+            <ReDescriptionsItem label="退款单号">{{ detail.refundNo }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="订单号">{{ detail.orderNo }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="商户">
               {{ detail.merchantName ?? detail.merchantId }}
-            </el-descriptions-item>
-            <el-descriptions-item label="状态">
-              <el-tag :type="statusTag(detail.status)" size="small">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">
+              <ReTag :type="statusTag(detail.status)" size="small">
                 {{ detail.statusDesc ?? detail.status }}
-              </el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="退款金额">
+              </ReTag>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="退款金额">
               <span class="pay-amount pay-amount--out">{{ fmtAmount(detail.refundAmount) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="第三方退款单号">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="第三方退款单号">
               {{ detail.thirdPartyRefundNo ?? "-" }}
-            </el-descriptions-item>
-            <el-descriptions-item label="退款原因">{{ detail.reason ?? "-" }}</el-descriptions-item>
-            <el-descriptions-item label="操作人">{{ detail.operator ?? "-" }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间">{{ fmtTime(detail.createdAt) }}</el-descriptions-item>
-            <el-descriptions-item label="更新时间">{{ fmtTime(detail.updatedAt) }}</el-descriptions-item>
-            <el-descriptions-item label="回调状态">{{ detail.notifyStatus ?? "-" }}</el-descriptions-item>
-            <el-descriptions-item label="源订单状态">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="退款原因">{{ detail.reason ?? "-" }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="操作人">{{ detail.operator ?? "-" }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="创建时间">{{ fmtTime(detail.createdAt) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="更新时间">{{ fmtTime(detail.updatedAt) }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="回调状态">{{ detail.notifyStatus ?? "-" }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="源订单状态">
               {{ detail.sourceOrderStatusDesc ?? detail.sourceOrderStatus ?? "-" }}
-            </el-descriptions-item>
-            <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
-            <el-descriptions-item label="请求报文" :span="2">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="备注" :span="2">{{ detail.remark ?? "-" }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="请求报文" :span="2">
               <pre class="pay-payload">{{ detail.requestPayload ?? "-" }}</pre>
-            </el-descriptions-item>
-            <el-descriptions-item label="响应报文" :span="2">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="响应报文" :span="2">
               <pre class="pay-payload">{{ detail.responsePayload ?? "-" }}</pre>
-            </el-descriptions-item>
-          </el-descriptions>
+            </ReDescriptionsItem>
+          </ReDescriptions>
         </template>
         <div v-else class="pay-empty">暂无详情</div>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <ReButton @click="detailVisible = false">关闭</ReButton>
       </template>
     </ReDrawer>
   </div>

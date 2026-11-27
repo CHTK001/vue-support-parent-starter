@@ -50,12 +50,12 @@
         <div class="filter-field">
           <label class="filter-field__label">学段</label>
           <el-select v-model="search.gradeLevel" clearable placeholder="全部学段" style="width: 100%" @change="commitSearch">
-            <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+            <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="resetSearch">重置</el-button>
+          <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="resetSearch">重置</ReButton>
         </div>
       </div>
     </el-card>
@@ -93,7 +93,7 @@
           @row-click="(row: Record<string, unknown>) => openPoem(row as unknown as Poem, 'view')"
         >
           <template #toolbar>
-            <el-button type="primary" :icon="Plus" @click="openCreate">新增古诗</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openCreate">新增古诗</ReButton>
           </template>
           <template #col-poemContent="{ row }">
             <!-- 鼠标经过直接显示 Popover：完整正文（归一化后避免 JSON 壳），
@@ -229,17 +229,17 @@
       >
         <div v-if="dialogMode !== 'view'" class="poem-layout__form">
       <el-form :model="form" label-width="90px">
-        <el-form-item label="标题" required>
+        <ReFormItem label="标题" required>
           <el-input v-model="form.poemTitle" placeholder="如：静夜思" />
-        </el-form-item>
-        <el-row :gutter="16">
-          <el-col :span="14">
-            <el-form-item label="作者">
+        </ReFormItem>
+        <ReRow :gutter="16">
+          <ReCol :span="14">
+            <ReFormItem label="作者">
               <el-input v-model="form.poemAuthor" placeholder="如：李白" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="10">
-            <el-form-item label="朝代">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="10">
+            <ReFormItem label="朝代">
               <el-select
                 v-model="form.poemDynasty"
                 filterable
@@ -249,30 +249,30 @@
                 placeholder="选择或输入朝代"
                 style="width: 100%"
               >
-                <el-option v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
+                <ReOption v-for="d in DYNASTY_OPTIONS" :key="d" :label="d" :value="d" />
               </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
 
-        <el-form-item label="正文" required>
+        <ReFormItem label="正文" required>
           <el-input
             v-model="form.poemContent"
             type="textarea"
             :rows="5"
             placeholder="整首正文，句间可用换行或标点分隔，如：床前明月光，疑是地上霜。举头望明月，低头思故乡。"
           />
-        </el-form-item>
-        <el-form-item label="译文">
+        </ReFormItem>
+        <ReFormItem label="译文">
           <el-input v-model="form.poemTranslation" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item label="赏析">
+        </ReFormItem>
+        <ReFormItem label="赏析">
           <el-input v-model="form.poemAppreciation" type="textarea" :rows="3" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="标签">
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="标签">
               <el-select
                 v-model="formTags"
                 multiple
@@ -283,31 +283,31 @@
                 placeholder="选择或输入标签"
                 style="width: 100%"
               >
-                <el-option v-for="t in POEM_TAG_OPTIONS" :key="t" :label="t" :value="t" />
+                <ReOption v-for="t in POEM_TAG_OPTIONS" :key="t" :label="t" :value="t" />
               </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="难度">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="难度">
               <el-select v-model="form.poemDifficulty" style="width: 100%">
-                <el-option :value="1" label="简单" />
-                <el-option :value="2" label="中等" />
-                <el-option :value="3" label="较难" />
+                <ReOption :value="1" label="简单" />
+                <ReOption :value="2" label="中等" />
+                <ReOption :value="3" label="较难" />
               </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
 
-        <el-form-item label="适用学段">
+        <ReFormItem label="适用学段">
           <el-select v-model="formLevels" multiple placeholder="选择适用学段" style="width: 100%">
-            <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+            <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="适用年级">
+        </ReFormItem>
+        <ReFormItem label="适用年级">
           <el-select v-model="formGrades" multiple placeholder="不选表示该学段通用" style="width: 100%">
-            <el-option v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
+            <ReOption v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
         </div>
 
@@ -341,10 +341,10 @@
 
       <template v-if="dialogMode !== 'view'" #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="save">
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="save">
             保存古诗
-          </el-button>
+          </ReButton>
         </div>
       </template>
     </ReDialog>
@@ -371,6 +371,8 @@ import { DYNASTY_OPTIONS, POEM_TAG_OPTIONS } from "../constants/dimensions";
 import { flattenPreview, normalizePoemContent, parseTags } from "../utils/poemText";
 import ReDialog from "@repo/ui/re-dialog";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption, ReFormItem, ReRow, ReCol } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

@@ -22,13 +22,13 @@
           <!-- 360 放最前并作为默认：它无需 API Key 即可用，是唯一「不配任何东西就能联网」
                的路径；后端 WebSearchService 的兜底也正是 360。此前页面没有这个选项，
                后端却默认走它，导致「页面显示的选中项」和「实际生效的搜索源」不是同一个。 -->
-          <el-option label="360（免费，无需 API Key）" value="360" />
-          <el-option :label="t('settings.search.bocha')" value="bocha" />
-          <el-option label="Tavily" value="tavily" />
-          <el-option :label="t('settings.search.metaso')" value="metaso" />
-          <el-option label="LangSearch" value="langsearch" />
-          <el-option label="Gubo Search" value="gubo" />
-          <el-option label="TinyFish" value="tinyfish" />
+          <ReOption label="360（免费，无需 API Key）" value="360" />
+          <ReOption :label="t('settings.search.bocha')" value="bocha" />
+          <ReOption label="Tavily" value="tavily" />
+          <ReOption :label="t('settings.search.metaso')" value="metaso" />
+          <ReOption label="LangSearch" value="langsearch" />
+          <ReOption label="Gubo Search" value="gubo" />
+          <ReOption label="TinyFish" value="tinyfish" />
         </el-select>
       </SettingsRow>
 
@@ -142,6 +142,7 @@ import { openInExternalBrowser } from '@/utils/browserUtils'
 
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import { ReOption } from '@repo/ui/re-kit'
 
 const { notify } = usePopup()
 const { t } = useI18n()

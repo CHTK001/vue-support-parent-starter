@@ -81,6 +81,9 @@ import ReTags from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 import type { ReTabsContextItem, ReTabsItem } from "@repo/ui/re-tabs";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReScrollbar from "@repo/ui/re-scrollbar";
 
 export interface Host {
   id: number;
@@ -2797,21 +2800,21 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               <ReIcon name="RefreshRight" :size="12" />
             </button>
             <!-- 低频动作收进「更多」：顶部一行放不下第 6 个图标按钮 -->
-            <el-dropdown v-if="!isControl" class="rail-tool-dd" trigger="click" placement="bottom-end" @command="onRailMore">
+            <ReDropdown v-if="!isControl" class="rail-tool-dd" trigger="click" placement="bottom-end" @command="onRailMore">
               <button type="button" class="rail-tool" title="更多：导入 / 导出主机、独立窗口">
                 <ReIcon name="MoreFilled" :size="12" />
               </button>
               <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="import-export">
+                <ReDropdownMenu>
+                  <ReDropdownItem command="import-export">
                     <ReIcon name="Upload" :size="14" :style="{ marginRight: '6px' }" />导入 / 导出主机
-                  </el-dropdown-item>
-                  <el-dropdown-item command="standalone">
+                  </ReDropdownItem>
+                  <ReDropdownItem command="standalone">
                     <ReIcon name="TopRight" :size="14" :style="{ marginRight: '6px' }" />独立窗口打开
-                  </el-dropdown-item>
-                </el-dropdown-menu>
+                  </ReDropdownItem>
+                </ReDropdownMenu>
               </template>
-            </el-dropdown>
+            </ReDropdown>
             <button v-if="!isControl" type="button" class="rail-tool is-primary" title="新增主机" @click="openAdd">
               <ReIcon name="Plus" :size="12" />
             </button>

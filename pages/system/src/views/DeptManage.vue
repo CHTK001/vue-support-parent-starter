@@ -72,6 +72,9 @@ function filterNode(value: string, data: SysDept) {
   return data.sysDeptName?.includes(value) ?? false;
 }
 import { watch } from "vue";
+import { ReFormItem, ReTreeSelect, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 watch(filterText, (val) => {
   treeRef.value?.filter(val);
 });
@@ -576,8 +579,8 @@ onMounted(loadList);
       :footer-hidden="false" @ok="handleSubmit"
     >
       <el-form label-width="100px" :model="form">
-        <el-form-item label="上级机构">
-          <el-tree-select
+        <ReFormItem label="上级机构">
+          <ReTreeSelect
             v-model="form.sysDeptPid"
             :data="list"
             :props="{ value: 'sysDeptId', label: 'sysDeptName', children: 'children' }"
@@ -586,17 +589,17 @@ onMounted(loadList);
             placeholder="不选则为顶级"
             class="w-full"
           />
-        </el-form-item>
-        <el-form-item label="机构名称" required>
+        </ReFormItem>
+        <ReFormItem label="机构名称" required>
           <ReInput layout="modern" v-model="form.sysDeptName" placeholder="请输入机构名称" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="自定义图标">
+        </ReFormItem>
+        <ReFormItem label="自定义图标">
           <ReIconSelect v-model="form.sysDeptIcon" placeholder="选择机构图标" class="w-full" />
-        </el-form-item>
-        <el-form-item label="机构编码">
+        </ReFormItem>
+        <ReFormItem label="机构编码">
           <ReInput layout="modern" v-model="form.sysDeptCode" placeholder="请输入机构编码" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="负责人">
+        </ReFormItem>
+        <ReFormItem label="负责人">
           <el-select
             v-model="form.sysDeptPrincipal"
             filterable
@@ -608,28 +611,28 @@ onMounted(loadList);
             :loading="principalLoading"
             class="w-full"
           >
-            <el-option v-for="opt in principalOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+            <ReOption v-for="opt in principalOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="联系方式">
+        </ReFormItem>
+        <ReFormItem label="联系方式">
           <ReInput layout="modern" v-model="form.sysDeptContact" placeholder="请输入联系方式" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="form.sysDeptSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-segmented v-model="form.sysDeptStatus" :options="deptStatusOptions" />
-        </el-form-item>
-        <el-form-item label="数据权限">
+        </ReFormItem>
+        <ReFormItem label="数据权限">
           <ReSelect
             v-model="form.sysDeptDataPermission"
             placeholder="数据权限类型"
             class="w-full"
             :data="deptDataPermissionOptions"
           />
-        </el-form-item>
-        <el-form-item v-if="form.sysDeptDataPermission === 5" label="可见机构">
-          <el-tree-select
+        </ReFormItem>
+        <ReFormItem v-if="form.sysDeptDataPermission === 5" label="可见机构">
+          <ReTreeSelect
             v-model="selectedScopeDeptIds"
             :data="list"
             :props="{ value: 'sysDeptId', label: 'sysDeptName', children: 'children' }"
@@ -643,10 +646,10 @@ onMounted(loadList);
             placeholder="选择该机构可见的其它机构"
             class="w-full"
           />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.sysDeptRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 

@@ -2,7 +2,7 @@
   <div>
     <div class="pt-rule">
       <el-select v-model="ptRuleId" placeholder="选择分片规则" style="width: 320px" @change="loadPhysicalTables">
-        <el-option v-for="rule in rules" :key="rule.id" :value="rule.id!"
+        <ReOption v-for="rule in rules" :key="rule.id" :value="rule.id!"
           :label="`${rule.logicTable}（${rule.algorithm}）`" />
       </el-select>
       <span class="pt-hint">仅开放受限 DDL：按规则幂等补建分片表（CREATE TABLE IF NOT EXISTS）与追加列（已存在即跳过）</span>
@@ -19,7 +19,7 @@
           <el-table-column label="物理表" min-width="400">
             <template #default="{ row }">
               <template v-if="row.tables.length">
-                <el-tag v-for="t in row.tables" :key="t" size="small" class="pt-tag">{{ t }}</el-tag>
+                <ReTag v-for="t in row.tables" :key="t" size="small" class="pt-tag">{{ t }}</ReTag>
               </template>
               <span v-else class="pt-none">（无）</span>
             </template>
@@ -32,9 +32,9 @@
         <el-input v-model="createDdl" type="textarea" :rows="5"
           :placeholder="`CREATE TABLE ${ptRule.logicTable} (\n  id BIGINT PRIMARY KEY,\n  ...\n)`" />
         <div class="pt-actions">
-          <el-button @click="doPreviewCreate">预览 DDL</el-button>
-          <el-button type="primary" @click="doApplyCreate">执行补建</el-button>
-          <el-button :loading="templateGenerating" @click="doGenerateTemplate">生成模板</el-button>
+          <ReButton @click="doPreviewCreate">预览 DDL</ReButton>
+          <ReButton type="primary" @click="doApplyCreate">执行补建</ReButton>
+          <ReButton :loading="templateGenerating" @click="doGenerateTemplate">生成模板</ReButton>
           <span class="pt-hint">补建成功后自动刷新分片数据源，使新表纳入路由；「生成模板」按首个分库现有表结构生成样板 DDL</span>
         </div>
         <DdlResultTable :rows="createResults" :mode="createMode" />
@@ -45,8 +45,8 @@
         <el-input v-model="addColumnDdl" type="textarea" :rows="3"
           :placeholder="`ALTER TABLE ${ptRule.logicTable} ADD COLUMN remark VARCHAR(255)`" />
         <div class="pt-actions">
-          <el-button @click="doPreviewAddColumn">预览 DDL</el-button>
-          <el-button type="primary" @click="doApplyAddColumn">执行追加</el-button>
+          <ReButton @click="doPreviewAddColumn">预览 DDL</ReButton>
+          <ReButton type="primary" @click="doApplyAddColumn">执行追加</ReButton>
         </div>
         <DdlResultTable :rows="addColumnResults" :mode="addColumnMode" />
       </div>
@@ -81,6 +81,9 @@ import {
 import { useDsHubCore } from "../../composables/useDsHubCore";
 import { errMsg } from "../../dsHubUtils";
 import DdlResultTable from "../../components/DdlResultTable";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const { rules, ptRuleId, loadAll } = useDsHubCore();
 

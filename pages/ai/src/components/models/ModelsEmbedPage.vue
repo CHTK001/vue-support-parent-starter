@@ -16,7 +16,7 @@
         placeholder="选择供应商"
         @change="onProviderChange"
       >
-        <el-option
+        <ReOption
           v-for="p in providers"
           :key="p.id"
           :label="p.name"
@@ -24,8 +24,8 @@
         />
       </el-select>
       <div class="em-actions">
-        <el-button size="small" @click="openCatalog">模板库</el-button>
-        <el-button size="small" type="primary" @click="handleCreate">新增供应商</el-button>
+        <ReButton size="small" @click="openCatalog">模板库</ReButton>
+        <ReButton size="small" type="primary" @click="handleCreate">新增供应商</ReButton>
       </div>
     </div>
 
@@ -44,8 +44,8 @@
       <div v-else class="em-empty">
         <p class="em-empty-title">选择或添加一个供应商开始</p>
         <div class="em-empty-actions">
-          <el-button type="primary" round @click="openCatalog">打开模板库</el-button>
-          <el-button round @click="handleCreate">自定义添加</el-button>
+          <ReButton type="primary" round @click="openCatalog">打开模板库</ReButton>
+          <ReButton round @click="handleCreate">自定义添加</ReButton>
         </div>
       </div>
     </div>
@@ -69,6 +69,8 @@ import { message } from '@repo/core'
 import { usePopup } from '../../composables/usePopup'
 import { PROVIDER_TEMPLATES, sortTemplatesByHot } from './model.constants'
 import { mapProvider, mapModel } from './model.utils'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 const { confirm } = usePopup()

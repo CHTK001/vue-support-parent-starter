@@ -23,6 +23,9 @@ import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { resolveObjectUrl } from "../api/filestorageApi";
 import { kindOf } from "../utils/fileKind";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -439,10 +442,10 @@ const statusText = computed(() => {
       </el-switch>
       <span class="geo__bbox" :title="bboxText">边界 {{ bboxText || "-" }}</span>
       <div class="geo__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -451,17 +454,17 @@ const statusText = computed(() => {
     <div class="geo__map-wrap">
       <div ref="mapEl" class="geo__map" />
       <div v-if="errorText" class="geo__overlay">
-        <el-empty :description="errorText">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-        </el-empty>
+        <ReEmpty :description="errorText">
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+        </ReEmpty>
       </div>
       <div v-else-if="loading" class="geo__overlay geo__overlay--soft">
-        <el-skeleton :rows="4" animated />
+        <ReSkeleton :rows="4" animated />
         <p class="geo__loading-text">正在解析地理数据…</p>
       </div>
       <div v-else-if="geomCount === 0" class="geo__overlay geo__overlay--soft">
-        <el-empty description="该文件不含任何要素" />
+        <ReEmpty description="该文件不含任何要素" />
       </div>
     </div>
 

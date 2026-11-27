@@ -11,7 +11,7 @@
   >
     <!-- 影子选项：只负责把当前值翻成上面显示的文案，不在下拉里露脸
          （早期用 el-tree-select，选中值偶尔只剩裸 id，这里用 el-select + el-tree 自己接管文案） -->
-    <el-option
+    <ReOption
       v-if="modelValue"
       class="org-select__ghost"
       :value="modelValue"
@@ -61,6 +61,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ElSelect, ElTree } from 'element-plus'
 import type { OrgNode } from '../types/device'
+import { ReOption } from '@repo/ui/re-kit'
 
 const props = withDefaults(
   defineProps<{

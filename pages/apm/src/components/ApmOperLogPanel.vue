@@ -24,6 +24,7 @@ import ReTable from '@repo/ui/re-table';
 import { costMs } from '@repo/utils';
 import { listApmOperLogs, type ApmOperLog, type ApmOperLogQuery } from '../api/apmApi';
 import type { ReTableColumn } from '@repo/ui/re-table';
+import RePagination from '@repo/ui/re-pagination';
 
 const props = defineProps<{
   /**
@@ -187,7 +188,7 @@ defineExpose({ reload });
 
     <div v-if="total > 0" class="apm-oplog__pager">
       <span class="apm-oplog__total">共 {{ total }} 条</span>
-      <el-pagination
+      <RePagination
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"

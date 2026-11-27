@@ -19,6 +19,11 @@ import ReTime from "@repo/ui/re-time";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { costMs } from "@repo/utils";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 const route = useRoute();
 const router = useRouter();
@@ -239,8 +244,8 @@ onMounted(() => {
           @keyup.enter="handleSearch"
         />
         <el-select v-model="query.sysMessageCode" placeholder="返回码" clearable class="filter-field filter-field--sm">
-          <el-option label="成功" value="SUCCESS" />
-          <el-option label="失败" value="FAILURE" />
+          <ReOption label="成功" value="SUCCESS" />
+          <ReOption label="失败" value="FAILURE" />
         </el-select>
         <el-select
           v-model="query.sysMessageReadStatus"
@@ -248,8 +253,8 @@ onMounted(() => {
           clearable
           class="filter-field filter-field--sm"
         >
-          <el-option label="已读" :value="1" />
-          <el-option label="未读" :value="0" />
+          <ReOption label="已读" :value="1" />
+          <ReOption label="未读" :value="0" />
         </el-select>
         <div class="filter-spacer" />
         <ReButton type="primary" size="small" :icon="Search" @click="handleSearch">查询</ReButton>
@@ -268,24 +273,24 @@ onMounted(() => {
         :settings="{ border: false }"
       >
         <template #col-sysMessageLogChannel="{ row }">
-          <el-tag effect="plain">{{ row.sysMessageLogChannel }}</el-tag>
+          <ReTag effect="plain">{{ row.sysMessageLogChannel }}</ReTag>
         </template>
         <template #col-status="{ row }">
-          <el-tag
+          <ReTag
             :type="row.sysMessageCode === 'SUCCESS' ? 'success' : 'danger'"
             effect="plain"
           >
             {{ row.sysMessageCode === "SUCCESS" ? "成功" : "失败" }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-readStatus="{ row }">
           <template v-if="row.sysMessageTrackToken">
-            <el-tag
+            <ReTag
               :type="row.sysMessageReadStatus === 1 ? 'success' : 'info'"
               effect="plain"
             >
               {{ row.sysMessageReadStatus === 1 ? "已读" : "未读" }}
-            </el-tag>
+            </ReTag>
           </template>
           <span v-else class="log-dim">-</span>
         </template>
@@ -296,7 +301,7 @@ onMounted(() => {
           <span class="log-dim"><ReTime :value="costMs(row.sysMessageCost)" format="duration" placeholder="—" /></span>
         </template>
         <template #col-actions="{ row }">
-          <el-button link type="primary" @click="showDetail(row)">详情</el-button>
+          <ReButton link type="primary" @click="showDetail(row)">详情</ReButton>
         </template>
       </ReTable>
       <!-- 表格空态：ReEmpty 扁平呈现 -->
@@ -304,7 +309,7 @@ onMounted(() => {
         <ReEmpty description="暂无可展示的推送日志，调整筛选条件后再试" />
       </div>
       <div class="pager">
-        <el-pagination
+        <RePagination
           :total="pagination.total"
           :current-page="pagination.page"
           :page-size="pagination.pageSize"

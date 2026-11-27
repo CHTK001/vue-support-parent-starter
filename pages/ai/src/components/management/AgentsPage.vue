@@ -1,12 +1,12 @@
 <template>
   <RePage data-page="agents" title="Agent管理" subtitle="智能体清单、工具绑定与系统提示词">
     <template #actions>
-      <el-button @click="installDialogVisible = true">
+      <ReButton @click="installDialogVisible = true">
         <el-icon><Download /></el-icon> 安装智能体
-      </el-button>
-      <el-button type="primary" @click="handleAdd">
+      </ReButton>
+      <ReButton type="primary" @click="handleAdd">
         <el-icon><Plus /></el-icon> 新增Agent
-      </el-button>
+      </ReButton>
     </template>
 
     <!-- Agent列表：裸 el-table → ReTable（默认引擎已是 vxe；原表带 border 走
@@ -24,14 +24,14 @@
         <span :title="row.id" class="agent-id">{{ row.id?.slice(0, 8) }}</span>
       </template>
       <template #col-type="{ row }">
-        <el-tag :type="row.type === 'master' ? 'warning' : 'info'" >
+        <ReTag :type="row.type === 'master' ? 'warning' : 'info'" >
           {{ row.type === 'master' ? '主Agent' : '子Agent' }}
-        </el-tag>
+        </ReTag>
       </template>
       <template #col-status="{ row }">
-        <el-tag :type="row.enabled ? 'success' : 'danger'" >
+        <ReTag :type="row.enabled ? 'success' : 'danger'" >
           {{ row.enabled ? '启用' : '禁用' }}
-        </el-tag>
+        </ReTag>
       </template>
       <!-- 操作列统一 ReButton square（纯图标 + tooltip） -->
       <template #col-actions="{ row }">
@@ -47,9 +47,9 @@
     <!-- 已安装的智能体包（磁盘 + 落库状态） -->
     <div class="section-header">
       <h3>已安装的智能体包</h3>
-      <el-button @click="loadPackages" :loading="loadingPackages">
+      <ReButton @click="loadPackages" :loading="loadingPackages">
         <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
+      </ReButton>
     </div>
     <!-- 已安装的智能体包：裸 el-table → ReTable（border 走默认省略；分页/工具栏关闭） -->
     <ReTable
@@ -62,10 +62,10 @@
       empty-text="暂无已安装的智能体包，点击右上角「安装智能体」导入"
     >
       <template #col-source="{ row }">
-        <el-tag :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</el-tag>
+        <ReTag :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</ReTag>
       </template>
       <template #col-installed="{ row }">
-        <el-tag :type="row.installed ? 'success' : 'warning'">{{ row.installed ? '是' : '否' }}</el-tag>
+        <ReTag :type="row.installed ? 'success' : 'warning'">{{ row.installed ? '是' : '否' }}</ReTag>
       </template>
       <template #col-enabled="{ row }">
         <!--
@@ -91,35 +91,35 @@
     <!-- 新增/编辑弹窗 -->
     <ReDialog v-model="editDialogVisible" :title="editingId ? '编辑Agent' : '新增Agent'" width="600px">
       <el-form :model="editForm" label-width="120px">
-        <el-form-item label="Agent名称">
+        <ReFormItem label="Agent名称">
           <el-input v-model="editForm.name" placeholder="请输入Agent名称" />
-        </el-form-item>
-        <el-form-item label="描述">
+        </ReFormItem>
+        <ReFormItem label="描述">
           <el-input v-model="editForm.description" type="textarea" :rows="2" />
-        </el-form-item>
-        <el-form-item label="绑定模型">
+        </ReFormItem>
+        <ReFormItem label="绑定模型">
           <el-select :model-value="modelKey(editForm)" filterable clearable :loading="loadingModels"
             placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(editForm, value)">
-            <el-option v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
+            <ReOption v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="Agent类型">
+        </ReFormItem>
+        <ReFormItem label="Agent类型">
           <el-select :model-value="editForm.type" disabled style="width: 100%">
-            <el-option label="主Agent" value="master" />
-            <el-option label="子Agent" value="sub" />
+            <ReOption label="主Agent" value="master" />
+            <ReOption label="子Agent" value="sub" />
           </el-select>
           <div class="agent-type-hint">类型由层级（parent_id）决定，新增即主Agent；子Agent 请在工作流配置的「子Agent管理」中维护</div>
-        </el-form-item>
-        <el-form-item label="系统提示词">
+        </ReFormItem>
+        <ReFormItem label="系统提示词">
           <el-input v-model="editForm.systemPrompt" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item label="启用">
+        </ReFormItem>
+        <ReFormItem label="启用">
           <el-switch v-model="editForm.enabled" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="editDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveAgent" :loading="saving">保存</el-button>
+        <ReButton @click="editDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="saveAgent" :loading="saving">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -129,12 +129,12 @@
         <!-- 子Agent管理 -->
         <el-tab-pane label="子Agent管理" name="sub-agents">
           <div class="sub-agents-toolbar">
-            <el-button type="primary" @click="handleAddSubAgent">
+            <ReButton type="primary" @click="handleAddSubAgent">
               <el-icon><Plus /></el-icon> 添加子Agent
-            </el-button>
-            <el-button @click="loadSubAgents" :loading="loadingSubAgents">
+            </ReButton>
+            <ReButton @click="loadSubAgents" :loading="loadingSubAgents">
               <el-icon><Refresh /></el-icon> 刷新
-            </el-button>
+            </ReButton>
           </div>
           <!-- 子Agent表：裸 el-table → ReTable（border 走默认；对话框内无分页） -->
           <ReTable
@@ -157,16 +157,16 @@
 
         <!-- 编排配置 -->
         <el-tab-pane label="编排配置" name="orchestration">
-          <el-alert
+          <ReAlert
             title="按依赖顺序串行执行子Agent，上一节点的输出作为下一节点的输入。运行测试会先保存当前编排，并实际调用所选模型。"
             type="info"
             :closable="false"
             style="margin-bottom: 16px"
           />
           <div class="orchestration-toolbar">
-            <el-button type="primary" @click="saveOrchestration" :loading="savingOrchestration">保存编排</el-button>
-            <el-button type="success" @click="runOrchestration" :loading="runningOrchestration">运行测试</el-button>
-            <el-button @click="loadOrchestration" :loading="loadingOrchestration">重新加载</el-button>
+            <ReButton type="primary" @click="saveOrchestration" :loading="savingOrchestration">保存编排</ReButton>
+            <ReButton type="success" @click="runOrchestration" :loading="runningOrchestration">运行测试</ReButton>
+            <ReButton @click="loadOrchestration" :loading="loadingOrchestration">重新加载</ReButton>
           </div>
           <div style="margin-top: 10px">
             <el-input v-model="orchestrationInput" aria-label="编排测试输入" placeholder="输入本次测试任务" />
@@ -178,30 +178,30 @@
               style="font-family: monospace; font-size: 12px"
             />
           </div>
-          <el-alert v-if="orchestrationResult" title="本次编排执行结果" type="success" :closable="false" />
+          <ReAlert v-if="orchestrationResult" title="本次编排执行结果" type="success" :closable="false" />
           <pre v-if="orchestrationResult" class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
         </el-tab-pane>
 
         <!-- 注册为模型 -->
         <el-tab-pane label="注册为模型" name="register">
-          <el-alert
+          <ReAlert
             title="将Agent注册为模型后，可在模型管理中选择该Agent作为模型提供服务"
             type="info"
             :closable="false"
             style="margin-bottom: 16px"
           />
-          <el-descriptions :column="1" border v-if="registeredModel">
-            <el-descriptions-item label="模型名称">{{ registeredModel.modelName || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="模型编码">{{ registeredModel.modelCode || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="提供商">{{ registeredModel.provider || 'agent' }}</el-descriptions-item>
-            <el-descriptions-item label="状态">
-              <el-tag type="success" >已注册</el-tag>
-            </el-descriptions-item>
-          </el-descriptions>
-          <el-empty v-else description="尚未注册为模型" />
+          <ReDescriptions :column="1" border v-if="registeredModel">
+            <ReDescriptionsItem label="模型名称">{{ registeredModel.modelName || '-' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="模型编码">{{ registeredModel.modelCode || '-' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="提供商">{{ registeredModel.provider || 'agent' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">
+              <ReTag type="success" >已注册</ReTag>
+            </ReDescriptionsItem>
+          </ReDescriptions>
+          <ReEmpty v-else description="尚未注册为模型" />
           <div style="margin-top: 20px">
-            <el-button v-if="!registeredModel" type="primary" @click="registerAsModel" :loading="registering">注册为模型</el-button>
-            <el-button v-else type="danger" @click="unregisterModel" :loading="unregistering">取消注册</el-button>
+            <ReButton v-if="!registeredModel" type="primary" @click="registerAsModel" :loading="registering">注册为模型</ReButton>
+            <ReButton v-else type="danger" @click="unregisterModel" :loading="unregistering">取消注册</ReButton>
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -210,28 +210,28 @@
     <!-- 子Agent编辑弹窗 -->
     <ReDialog v-model="subAgentDialogVisible" :title="editingSubId ? '编辑子Agent' : '添加子Agent'" width="500px">
       <el-form :model="subAgentForm" label-width="100px">
-        <el-form-item label="子Agent名称">
+        <ReFormItem label="子Agent名称">
           <el-input v-model="subAgentForm.name" placeholder="请输入子Agent名称" />
-        </el-form-item>
-        <el-form-item label="绑定模型">
+        </ReFormItem>
+        <ReFormItem label="绑定模型">
           <el-select :model-value="modelKey(subAgentForm)" filterable clearable :loading="loadingModels"
             placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(subAgentForm, value)">
-            <el-option v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
+            <ReOption v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="角色">
+        </ReFormItem>
+        <ReFormItem label="角色">
           <el-input v-model="subAgentForm.role" placeholder="如：分析、总结、翻译" />
-        </el-form-item>
-        <el-form-item label="执行顺序">
+        </ReFormItem>
+        <ReFormItem label="执行顺序">
           <ReNumberInput v-model="subAgentForm.order" :min="1" :max="100" />
-        </el-form-item>
-        <el-form-item label="系统提示词">
+        </ReFormItem>
+        <ReFormItem label="系统提示词">
           <el-input v-model="subAgentForm.systemPrompt" type="textarea" :rows="3" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="subAgentDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveSubAgent" :loading="savingSubAgent">保存</el-button>
+        <ReButton @click="subAgentDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="saveSubAgent" :loading="savingSubAgent">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -242,10 +242,10 @@
         <el-tab-pane label="市场" name="market">
           <div class="install-toolbar">
             <el-select v-model="marketSource" placeholder="来源" style="width: 160px" clearable>
-              <el-option v-for="s in marketSourceList" :key="s.source" :label="s.display_name || s.source" :value="s.source" />
+              <ReOption v-for="s in marketSourceList" :key="s.source" :label="s.display_name || s.source" :value="s.source" />
             </el-select>
             <el-input v-model="marketKeyword" placeholder="关键词，可空" style="width: 220px" clearable @keyup.enter="handleMarketSearch" />
-            <el-button type="primary" @click="handleMarketSearch" :loading="searchingMarket">搜索</el-button>
+            <ReButton type="primary" @click="handleMarketSearch" :loading="searchingMarket">搜索</ReButton>
           </div>
           <!-- 市场表：裸 el-table → ReTable（border 走默认；对话框内无分页） -->
           <ReTable
@@ -268,21 +268,21 @@
 
         <!-- 本地导入 -->
         <el-tab-pane label="本地导入" name="local">
-          <el-alert
+          <ReAlert
             title="智能体包为目录 + AGENT.md（YAML frontmatter + 正文），子智能体放 agents/<name>/AGENT.md"
             type="info"
             :closable="false"
             style="margin-bottom: 12px"
           />
           <el-form label-width="90px">
-            <el-form-item label="目录路径">
+            <ReFormItem label="目录路径">
               <el-input v-model="importPath" placeholder="如 G:\\work\\agents\\builtin\\coordinator" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
-          <el-button type="primary" @click="handleImportPath" :loading="importing">导入目录</el-button>
-          <el-divider>或</el-divider>
+          <ReButton type="primary" @click="handleImportPath" :loading="importing">导入目录</ReButton>
+          <ReDivider>或</ReDivider>
           <el-upload :auto-upload="false" :show-file-list="false" accept=".zip" :on-change="handleZipSelected">
-            <el-button :loading="importing">选择 zip 上传</el-button>
+            <ReButton :loading="importing">选择 zip 上传</ReButton>
           </el-upload>
           <div class="install-hint" v-if="installHint">{{ installHint }}</div>
         </el-tab-pane>
@@ -304,6 +304,9 @@ import ReDialog from '@repo/ui/re-dialog';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem, ReDivider } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
+import ReEmpty from '@repo/ui/re-empty';
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
 const popup = usePopup();

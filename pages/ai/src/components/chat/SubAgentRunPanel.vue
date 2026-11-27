@@ -1,23 +1,25 @@
 <template>
   <section class="sub-agent-run" aria-label="子Agent执行结果">
     <div class="sub-agent-run__tabs" role="tablist" aria-label="会话线程">
-      <el-button v-for="tab in tabs" :key="tab.id" :type="tab.id === activeId ? 'primary' : 'default'"
+      <ReButton v-for="tab in tabs" :key="tab.id" :type="tab.id === activeId ? 'primary' : 'default'"
         role="tab" :aria-selected="tab.id === activeId" @click="$emit('switch', tab.id)">
         {{ tab.name }}
-      </el-button>
+      </ReButton>
     </div>
-    <el-descriptions :column="1" border>
-      <el-descriptions-item label="子Agent">{{ run?.title || run?.agentName }}</el-descriptions-item>
-      <el-descriptions-item label="状态">{{ statusLabel }}</el-descriptions-item>
-      <el-descriptions-item label="输入"><pre>{{ run?.input || '暂无输入' }}</pre></el-descriptions-item>
-      <el-descriptions-item label="输出"><pre>{{ run?.output || (run?.status === 'RUNNING' ? '执行中，等待结果…' : '暂无输出') }}</pre></el-descriptions-item>
-    </el-descriptions>
-    <el-alert v-if="run?.error" :title="run.error" type="error" :closable="false" />
+    <ReDescriptions :column="1" border>
+      <ReDescriptionsItem label="子Agent">{{ run?.title || run?.agentName }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="状态">{{ statusLabel }}</ReDescriptionsItem>
+      <ReDescriptionsItem label="输入"><pre>{{ run?.input || '暂无输入' }}</pre></ReDescriptionsItem>
+      <ReDescriptionsItem label="输出"><pre>{{ run?.output || (run?.status === 'RUNNING' ? '执行中，等待结果…' : '暂无输出') }}</pre></ReDescriptionsItem>
+    </ReDescriptions>
+    <ReAlert v-if="run?.error" :title="run.error" type="error" :closable="false" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ReDescriptions, ReDescriptionsItem, ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 export interface SubAgentRun {
   id: string;
   sessionId?: string;

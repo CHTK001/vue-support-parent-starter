@@ -58,7 +58,7 @@
         <ReTag :type="levelType(row.level)" size="small" round>{{ row.level || "—" }}</ReTag>
       </template>
       <template #col-serviceName="{ row }">
-        <el-link
+        <ReLink
           v-if="row.serviceName"
           type="primary"
           :underline="false"
@@ -66,16 +66,16 @@
           @click="openService(row.serviceName)"
         >
           {{ row.serviceName }}
-        </el-link>
+        </ReLink>
         <span v-else class="apm-muted">—</span>
       </template>
       <template #col-content="{ row }">
         <span class="apm-mono log-content" :title="row.content">{{ row.content || "—" }}</span>
       </template>
       <template #col-traceId="{ row }">
-        <el-link v-if="row.traceId" type="primary" :underline="false" @click="openTrace(row)">
+        <ReLink v-if="row.traceId" type="primary" :underline="false" @click="openTrace(row)">
           {{ shortId(row.traceId) }}
-        </el-link>
+        </ReLink>
         <span v-else class="apm-muted">—</span>
       </template>
     </ReTable>
@@ -112,6 +112,7 @@ import { useApmTabActivated } from "../composables/useApmTabActivated";
 import { fmtTime } from "../utils/format";
 import { timeQuery, timeWindowQuery } from "../utils/timeRange";
 import type { ApmTimeWindow as ApmTimeWindowState } from "../utils/timeRange";
+import { ReLink } from "@repo/ui/re-kit";
 
 const router = useRouter();
 const { present, ensure } = useApmStatus();

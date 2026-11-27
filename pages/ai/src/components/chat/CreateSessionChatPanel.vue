@@ -73,8 +73,8 @@
     <div>
       <!-- <div class="flex items-center justify-center mt-6">
         您也可以<span class="w-1"></span>
-        <el-button type="primary" plain round @click="handleCreateSessionClick">直接创建会话
-        </el-button>
+        <ReButton type="primary" plain round @click="handleCreateSessionClick">直接创建会话
+        </ReButton>
       </div> -->
     </div>
   </div>
@@ -105,6 +105,7 @@ import { ChevronRight24Regular, PersonAdd24Regular } from '@vicons/fluent'
 
 // UI 组件导入
 import { useBreakpoints, breakpointsTailwind } from '@vueuse/core'
+import ReButton from '@repo/ui/re-button';
 
 const breakpoints = useBreakpoints(breakpointsTailwind)
 

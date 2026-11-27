@@ -10,14 +10,14 @@
       >
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-button type="primary" @click="openCreateDialog">
+      <ReButton type="primary" @click="openCreateDialog">
         <el-icon><Plus /></el-icon> 新增AppKey
-      </el-button>
-      <el-button @click="loadData"><el-icon><Refresh /></el-icon> 刷新</el-button>
-      <el-button v-if="selectedItems.length > 0" type="danger" plain :loading="batchDeleting"
+      </ReButton>
+      <ReButton @click="loadData"><el-icon><Refresh /></el-icon> 刷新</ReButton>
+      <ReButton v-if="selectedItems.length > 0" type="danger" plain :loading="batchDeleting"
         @click="batchDeleteItems">
         <el-icon><Delete /></el-icon> 批量删除({{ selectedItems.length }})
-      </el-button>
+      </ReButton>
     </template>
 
     <div class="panel-card">
@@ -49,7 +49,7 @@
            导致列表整列空白、编辑保存把名称写空。 -->
       <template #col-key="{ row }">
         <span class="key-text">{{ row.key }}</span>
-        <el-button link type="primary" @click="copyKey(row.key)">复制</el-button>
+        <ReButton link type="primary" @click="copyKey(row.key)">复制</ReButton>
       </template>
       <template #col-provider="{ row }">
         <span>{{ row.providerName || row.provider || '-' }}</span>
@@ -63,9 +63,9 @@
         />
       </template>
       <template #col-overdraft="{ row }">
-        <el-tag :type="row.overdraftEnabled ? 'warning' : 'info'" size="small">
+        <ReTag :type="row.overdraftEnabled ? 'warning' : 'info'" size="small">
           {{ row.overdraftEnabled ? '开放' : '关闭' }}
-        </el-tag>
+        </ReTag>
       </template>
       <template #col-balance="{ row }">
         <span class="balance-text">{{ formatBalance(row.balance) }}</span>
@@ -84,32 +84,32 @@
 
     <ReDialog v-model="dialogVisible" :title="isEdit ? '编辑AppKey' : '新增AppKey'" width="500px" append-to-body>
       <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-        <el-form-item label="应用名称" prop="name">
+        <ReFormItem label="应用名称" prop="name">
           <el-input v-model="form.name" placeholder="请输入应用名称" />
-        </el-form-item>
-        <el-form-item label="AppKey" prop="key">
+        </ReFormItem>
+        <ReFormItem label="AppKey" prop="key">
           <el-input v-model="form.key" :placeholder="isEdit ? '留空则不修改密钥' : '留空由服务端签发'" show-password />
-        </el-form-item>
-        <el-form-item label="提供商" prop="provider">
+        </ReFormItem>
+        <ReFormItem label="提供商" prop="provider">
           <el-select v-model="form.provider" placeholder="请选择提供商" style="width: 100%">
-            <el-option label="OpenAI" value="openai" />
-            <el-option label="Anthropic" value="anthropic" />
-            <el-option label="DeepSeek" value="deepseek" />
-            <el-option label="Qwen" value="qwen" />
-            <el-option label="Ollama" value="ollama" />
-            <el-option label="自定义" value="custom" />
+            <ReOption label="OpenAI" value="openai" />
+            <ReOption label="Anthropic" value="anthropic" />
+            <ReOption label="DeepSeek" value="deepseek" />
+            <ReOption label="Qwen" value="qwen" />
+            <ReOption label="Ollama" value="ollama" />
+            <ReOption label="自定义" value="custom" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-switch v-model="form.enabled" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitForm" :loading="submitting">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="submitForm" :loading="submitting">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -117,17 +117,17 @@
     <ReDialog v-model="rechargeDialogVisible" :title="'AppKey 充值 · ' + currentAppKey.name"
       width="400px" append-to-body>
       <el-form :model="rechargeForm" :rules="rechargeRules" ref="rechargeFormRef" label-width="80px">
-        <el-form-item label="金额" prop="amount">
+        <ReFormItem label="金额" prop="amount">
           <el-input-number v-model="rechargeForm.amount" :min="0" :step="100" :precision="2"
             :controls="false" style="width: 100%" placeholder="充值金额" />
-        </el-form-item>
-        <el-form-item label="备注" prop="remark">
+        </ReFormItem>
+        <ReFormItem label="备注" prop="remark">
           <el-input v-model="rechargeForm.remark" type="textarea" :rows="2" placeholder="充值备注（可选）" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="rechargeDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitRecharge" :loading="submitting">充值</el-button>
+        <ReButton @click="rechargeDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="submitRecharge" :loading="submitting">充值</ReButton>
       </template>
     </ReDialog>
 
@@ -142,9 +142,9 @@
         :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
       >
         <template #col-type="{ row }">
-          <el-tag :type="topupTypeTag(row.type)" size="small">
+          <ReTag :type="topupTypeTag(row.type)" size="small">
             {{ topupTypeLabel(row.type) }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-amount="{ row }">
           <span :class="row.amount >= 0 ? 'charge-green' : 'charge-red'">
@@ -153,7 +153,7 @@
         </template>
       </ReTable>
       <template #footer>
-        <el-button @click="logsDialogVisible = false">关闭</el-button>
+        <ReButton @click="logsDialogVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
   </RePage>
@@ -170,6 +170,8 @@ import { appKeyApi, topupApi } from '@/services/javaApi';
 import ReDialog from '@repo/ui/re-dialog';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
 
 /**
  * 列配置：与原模板里的 el-table-column 一一对应。

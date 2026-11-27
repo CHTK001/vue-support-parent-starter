@@ -6,14 +6,14 @@
         <p class="dat-sub">只读：数据来自考勤 webhook 或门禁记录定时归集，不提供人工增删改。</p>
       </div>
       <div class="dat-head__ops">
-        <el-button :loading="loading" @click="query">刷新</el-button>
-        <el-button :loading="exporting" @click="exportCsv">导出 CSV</el-button>
+        <ReButton :loading="loading" @click="query">刷新</ReButton>
+        <ReButton :loading="exporting" @click="exportCsv">导出 CSV</ReButton>
       </div>
     </header>
 
     <div class="dat-bar">
       <el-select v-model="deviceId" placeholder="全部设备" clearable filterable style="width: 240px">
-        <el-option v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
+        <ReOption v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
       </el-select>
       <el-input
         v-model="keyword"
@@ -22,7 +22,7 @@
         style="width: 220px"
         @keyup.enter="query"
       />
-      <el-date-picker
+      <ReDatePicker
         v-model="range"
         type="datetimerange"
         start-placeholder="开始时间"
@@ -30,7 +30,7 @@
         value-format="YYYY-MM-DD HH:mm:ss"
         :shortcuts="TIME_SHORTCUTS"
       />
-      <el-button type="primary" @click="query">查询</el-button>
+      <ReButton type="primary" @click="query">查询</ReButton>
     </div>
 
     <!-- 服务端分页：loader 供数，不再一次性拉 500 条硬截断 -->
@@ -66,6 +66,9 @@ import ReTable from '@repo/ui/re-table'
 import type { RePageResult, ReTableColumn, ReTableLoadParams } from '@repo/ui/re-table'
 import { deviceApi } from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const loading = ref(false)
 const deviceId = ref('')

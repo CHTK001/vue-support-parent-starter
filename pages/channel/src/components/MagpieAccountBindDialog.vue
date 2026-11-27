@@ -21,7 +21,7 @@
           一个来源对应一组可登录的账号；先接入来源（服务地址或登录方式），
           再回来添加账号。
         </p>
-        <el-button type="primary" @click="emit('manage-upstream')">去接入</el-button>
+        <ReButton type="primary" @click="emit('manage-upstream')">去接入</ReButton>
       </div>
 
       <template v-else>
@@ -53,7 +53,7 @@
             placeholder="请选择"
             class="mab__ask-input"
           >
-            <el-option v-for="opt in (prompt.options ?? [])" :key="opt" :label="opt" :value="opt" />
+            <ReOption v-for="opt in (prompt.options ?? [])" :key="opt" :label="opt" :value="opt" />
           </el-select>
           <el-input
             v-else
@@ -65,9 +65,9 @@
             @keyup.enter="answerPrompt"
           />
           <p v-if="promptError" class="mab__error">{{ promptError }}</p>
-          <el-button type="primary" :loading="starting" :disabled="!promptValue.trim()" @click="answerPrompt">
+          <ReButton type="primary" :loading="starting" :disabled="!promptValue.trim()" @click="answerPrompt">
             下一步
-          </el-button>
+          </ReButton>
         </div>
 
         <div class="mab__state" :class="'is-' + (session?.state || (starting ? 'starting' : 'idle'))">
@@ -88,10 +88,10 @@
     </div>
 
     <template #footer>
-      <el-button v-if="session?.url" @click="openAuthPage">打开授权页</el-button>
-      <el-button v-if="running" @click="cancel">取消登录</el-button>
-      <el-button @click="visible = false">关闭</el-button>
-      <el-button
+      <ReButton v-if="session?.url" @click="openAuthPage">打开授权页</ReButton>
+      <ReButton v-if="running" @click="cancel">取消登录</ReButton>
+      <ReButton @click="visible = false">关闭</ReButton>
+      <ReButton
         v-if="providers.length && !finished && !prompt"
         type="primary"
         :loading="starting"
@@ -99,7 +99,7 @@
         @click="start"
       >
         {{ session?.id ? '重新发起' : '开始添加' }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -121,6 +121,8 @@ import { ElMessage } from 'element-plus'
 import ReDialog from '@repo/ui/re-dialog'
 import { channelApi, type MagpieProvider, type MagpieSigninPrompt, type MagpieSigninSession } from '../channelApi'
 import { MAGPIE_KEY_ONLY_REASON, isMagpiePluginManaged, magpieCanSignin } from '../magpieSignin'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const props = withDefaults(
   defineProps<{

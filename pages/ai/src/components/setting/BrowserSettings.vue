@@ -7,9 +7,9 @@
         :description="t('settings.browser.markdownLinkOpenModeDesc')"
       >
         <el-select v-model="linkOpenMode" @change="onLinkOpenModeChange">
-          <el-option :label="t('settings.browser.internalBrowser')" value="internal" />
-          <el-option :label="t('settings.browser.externalBrowser')" value="external" />
-          <el-option :label="t('settings.browser.askEveryTime')" value="ask" />
+          <ReOption :label="t('settings.browser.internalBrowser')" value="internal" />
+          <ReOption :label="t('settings.browser.externalBrowser')" value="external" />
+          <ReOption :label="t('settings.browser.askEveryTime')" value="ask" />
         </el-select>
       </SettingsRow>
 
@@ -31,9 +31,9 @@
         :label="t('settings.browser.clearAllData')"
         :description="t('settings.browser.clearAllDataDesc')"
       >
-        <el-button type="danger" plain :loading="clearing" @click="handleClearData">
+        <ReButton type="danger" plain :loading="clearing" @click="handleClearData">
           {{ t('settings.browser.clearData') }}
-        </el-button>
+        </ReButton>
       </SettingsRow>
     </SettingsCard>
   </div>
@@ -47,6 +47,8 @@ import { apiService } from '@/services/ApiService'
 import { setLinkOpenMode, setAutoShowSidebar, type LinkOpenMode } from '@/utils/workspacePreview'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined
 const { t } = useI18n()

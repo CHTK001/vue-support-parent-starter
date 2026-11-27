@@ -7,9 +7,9 @@
           {{ lastCollected ? `采集于 ${lastCollected}` : '等待首次采集' }}
         </div>
       </div>
-      <el-button size="small" :loading="loading" @click="refresh(true)">
+      <ReButton size="small" :loading="loading" @click="refresh(true)">
         <el-icon class="mr-1"><Refresh /></el-icon>立即采集
-      </el-button>
+      </ReButton>
     </header>
 
     <div v-if="metrics.length" class="dmp__grid">
@@ -22,7 +22,7 @@
         <div class="dmp__time">{{ item.deviceMetricDataTime || '厂商未返回时间' }}</div>
       </article>
     </div>
-    <el-empty v-else description="暂无指标。可点击「立即采集」，或先在凭据高级配置中开启环境指标采集。" />
+    <ReEmpty v-else description="暂无指标。可点击「立即采集」，或先在凭据高级配置中开启环境指标采集。" />
   </div>
 </template>
 
@@ -41,6 +41,8 @@ import { message } from '@repo/core'
 import { Refresh } from '@element-plus/icons-vue'
 import { deviceApi } from '../api/deviceApi'
 import type { DeviceMetric } from '../types/device'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 
 const props = defineProps<{ deviceId: string }>()
 

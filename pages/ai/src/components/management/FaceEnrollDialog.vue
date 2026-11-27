@@ -8,7 +8,7 @@
     class="fe-dialog"
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" label-position="right">
-      <el-form-item label="人脸照片" prop="photo">
+      <ReFormItem label="人脸照片" prop="photo">
         <!--
           拖拽上传区：点击选图 + 拖放落图，不再配「选择照片 / 重新选择」按钮。
           清除只留右上角一个图标入口（不是操作按钮行）—— 否则选错照片就没法去掉。
@@ -39,34 +39,34 @@
           <el-icon class="fe-checking-icon is-loading"><Loading /></el-icon>
           <span>正在识别照片中的人脸（大图可能需要几十秒），请稍候…</span>
         </p>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 两列用 el-row/el-col 而不是自定义 grid：栅格由 Element 统一算宽度与换行，
            同一行两个控件的 label 与 content 天然对齐（此前自定义 grid 下
            radio-group 与 select 高度不同会左右错位）。 -->
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="姓名" prop="name">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="姓名" prop="name">
             <el-input v-model="form.name" placeholder="真实姓名或昵称" maxlength="24" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="发型" prop="hair">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="发型" prop="hair">
             <el-select v-model="form.hair" placeholder="选择发型" clearable filterable allow-create style="width: 100%">
-              <el-option v-for="h in HAIR_OPTIONS" :key="h" :label="h" :value="h" />
+              <ReOption v-for="h in HAIR_OPTIONS" :key="h" :label="h" :value="h" />
             </el-select>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
       <!--
         年龄 / 性别：`age` 是必填规则（同龄段筛选要靠它），但表单此前**没有这两个控件** ——
         校验永远卡在「请填写年龄」，登记入口实际上无法提交。这里补齐，
         并保持「年龄必填、性别可选（缺省未知）」的口径。
       -->
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="年龄" prop="age">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="年龄" prop="age">
             <el-input-number
               v-model="form.age"
               :min="0"
@@ -76,31 +76,31 @@
               placeholder="必填，0–120"
               style="width: 100%"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="性别" prop="gender">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="性别" prop="gender">
             <el-select v-model="form.gender" placeholder="选择性别" style="width: 100%">
-              <el-option v-for="g in GENDER_OPTIONS" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in GENDER_OPTIONS" :key="g" :label="g" :value="g" />
             </el-select>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="现居住地" prop="residence">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="现居住地" prop="residence">
             <el-input v-model="form.residence" placeholder="当前居住地，选填" maxlength="80" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="手机号" prop="phone">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="手机号" prop="phone">
             <el-input v-model="form.phone" placeholder="11 位手机号，选填" maxlength="11" />
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
-      <el-form-item label="身份证号" prop="idCard">
+      <ReFormItem label="身份证号" prop="idCard">
         <el-input v-model="form.idCard" placeholder="18 位身份证号" maxlength="18" />
         <p class="fe-tip">
           <el-icon class="fe-tip-icon"><Warning /></el-icon>
@@ -108,19 +108,19 @@
             属敏感个人信息，页面展示一律脱敏（{{ maskedIdCard || '—' }}）；请确认所在地法律允许留存
           </span>
         </p>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="上镜感" prop="photogenic">
+      <ReFormItem label="上镜感" prop="photogenic">
         <el-rate v-model="form.photogenic" :max="5" :texts="RATE_TEXTS" show-text />
-      </el-form-item>
+      </ReFormItem>
 
       <!--
         经纬度：**非必填**。用于记录这条档案的登记位置（按地理位置筛选/展示）。
         刻意不参与特征向量 —— 向量里始终只有人脸特征，位置只是元数据。
       -->
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="纬度" prop="lat">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="纬度" prop="lat">
             <el-input-number
               v-model="form.lat"
               :precision="7"
@@ -129,10 +129,10 @@
               placeholder="选填，如 31.2304"
               style="width: 100%"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="经度" prop="lng">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="经度" prop="lng">
             <el-input-number
               v-model="form.lng"
               :precision="7"
@@ -141,18 +141,18 @@
               placeholder="选填，如 121.4737"
               style="width: 100%"
             />
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
-      <el-form-item label="备注">
+      <ReFormItem label="备注">
         <el-input v-model="form.note" type="textarea" :rows="2" maxlength="120" show-word-limit placeholder="选填，如来源、用途说明" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">{{ isEdit ? '保存修改' : '提交登记' }}</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">{{ isEdit ? '保存修改' : '提交登记' }}</ReButton>
     </template>
 
   </ReDialog>
@@ -168,7 +168,10 @@ import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, isValidIdCard, isValidPhone, maskIdCard, type FaceRecord } from '@/composables/useFaceRegistry'
 
 
-import ReDialog from '@repo/ui/re-dialog';const props = defineProps<{ modelValue: boolean; record?: FaceRecord | null; group?: string }>()
+import ReDialog from '@repo/ui/re-dialog';
+import { ReFormItem, ReRow, ReCol, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+const props = defineProps<{ modelValue: boolean; record?: FaceRecord | null; group?: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void; (e: 'enrolled', record: FaceRecord): void }>()
 
 /**

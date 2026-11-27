@@ -27,16 +27,16 @@
       <!-- DOCX：Office Online 需公网 URL，本地走 mammoth 转 HTML；失败兜底下载 -->
       <div v-else-if="kind === 'docx' && src" class="kp-preview__docx">
         <div v-if="docxHtml" class="kp-preview__docx-html" v-html="docxHtml" />
-        <el-empty v-else-if="!loading" description="DOCX 解析失败，可下载后查看">
-          <el-button type="primary" @click="download">下载文件</el-button>
-        </el-empty>
+        <ReEmpty v-else-if="!loading" description="DOCX 解析失败，可下载后查看">
+          <ReButton type="primary" @click="download">下载文件</ReButton>
+        </ReEmpty>
       </div>
-      <el-empty v-else-if="!loading" description="不支持预览的类型">
-        <el-button type="primary" @click="download">下载文件</el-button>
-      </el-empty>
+      <ReEmpty v-else-if="!loading" description="不支持预览的类型">
+        <ReButton type="primary" @click="download">下载文件</ReButton>
+      </ReEmpty>
     </div>
     <template #footer>
-      <el-button type="primary" @click="download">下载</el-button>
+      <ReButton type="primary" @click="download">下载</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -57,6 +57,8 @@ import { computed, ref, watch } from "vue";
 
 import { http } from "@repo/utils";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 const visible = defineModel<boolean>({ default: false });
 

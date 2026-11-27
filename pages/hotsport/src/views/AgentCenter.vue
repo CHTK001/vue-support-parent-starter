@@ -63,13 +63,13 @@
           <span>Agent 配置</span>
           <span class="panel-sub">采样率、慢调用阈值、日志级别</span>
         </div>
-        <el-button
+        <ReButton
           v-if="agentConfig"
           text
           size="small"
           class="config-reset-btn"
           @click="resetConfigForm"
-        >恢复默认</el-button>
+        >恢复默认</ReButton>
       </div>
 
       <div v-if="agentConfigLoading" class="panel-empty">正在读取 Agent 配置…</div>

@@ -7,6 +7,7 @@
  */
 import WizardStepHead from "../wizard/WizardStepHead.vue";
 import { IMPORT_TYPES, type ImportWizardCtx } from "./useImportWizard";
+import { ReRadio } from "@repo/ui/re-kit";
 
 defineProps<{
   /** 向导控制器 */
@@ -32,7 +33,7 @@ defineProps<{
         :data-testid="`iw-type-${t.value}`"
         @click="ctx.type = t.value"
       >
-        <el-radio :model-value="ctx.type" :value="t.value">{{ t.label }}</el-radio>
+        <ReRadio :model-value="ctx.type" :value="t.value">{{ t.label }}</ReRadio>
         <span class="wz-type-hint">{{ t.hint }}</span>
       </div>
     </div>

@@ -82,6 +82,7 @@ import { confirmAction, errText } from "../composables/useCollectView";
 import { fmtMs } from "../utils/time";
 import { resolveHostPath } from "../utils/hostPath";
 import ReIcon from "@repo/ui/re-icon";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
 import {
   ALARM_TYPE_OPTIONS,
   DEFAULT_GLUE_ENGINE,
@@ -1405,7 +1406,7 @@ watch(formVisible, (visible) => {
           228px，宽一点的列也放不下，删除按钮会被挤到第二行。留 4 个常用动作在外，
           复制/后续执行时间/删除按频率与风险降级到下拉里。
         -->
-        <el-dropdown trigger="click" :disabled="Boolean(busyKey)">
+        <ReDropdown trigger="click" :disabled="Boolean(busyKey)">
           <!--
             触发器必须是**原生 button**：ReButton 的根节点是 ElTooltip / 异步加载的
             SquareLayout，都是组件而不是元素，ElDropdown 解析不到触发元素，
@@ -1422,31 +1423,31 @@ watch(formVisible, (visible) => {
             <ReIcon name="MoreFilled" />
           </button>
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item :disabled="Boolean(busyKey)" @click="openLogs(row as unknown as JobRuntime)">
+            <ReDropdownMenu>
+              <ReDropdownItem :disabled="Boolean(busyKey)" @click="openLogs(row as unknown as JobRuntime)">
                 查看日志
-              </el-dropdown-item>
-              <el-dropdown-item
+              </ReDropdownItem>
+              <ReDropdownItem
                 v-if="canPreviewFireTimes(row as unknown as JobRuntime)"
                 :disabled="Boolean(busyKey)"
                 @click="fireTimesRef?.open(row as unknown as JobRuntime)"
               >
                 后续 5 次执行时间
-              </el-dropdown-item>
-              <el-dropdown-item :disabled="Boolean(busyKey)" @click="copy(row as unknown as JobRuntime)">
+              </ReDropdownItem>
+              <ReDropdownItem :disabled="Boolean(busyKey)" @click="copy(row as unknown as JobRuntime)">
                 {{ isFlowRow(row as unknown as JobRuntime) ? "复制流程" : "复制为新建" }}
-              </el-dropdown-item>
-              <el-dropdown-item
+              </ReDropdownItem>
+              <ReDropdownItem
                 divided
                 :disabled="Boolean(busyKey)"
                 class="job-action__danger"
                 @click="remove(row as unknown as JobRuntime)"
               >
                 {{ isFlowRow(row as unknown as JobRuntime) ? "删除流程" : "删除任务" }}
-              </el-dropdown-item>
-            </el-dropdown-menu>
+              </ReDropdownItem>
+            </ReDropdownMenu>
           </template>
-        </el-dropdown>
+        </ReDropdown>
       </template>
     </ReTable>
 

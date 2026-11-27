@@ -17,6 +17,8 @@ import SheetStructureView from './SheetStructureView.vue';
 import { eduaiApi } from '../../api/eduaiApi';
 import { failToast } from '../../api/errorText';
 import type { MarkingFinishPreview, MarkingPreviewQuestion, MarkingResultVO } from '../../api/types';
+import { ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 const props = withDefaults(
   defineProps<{
@@ -297,7 +299,7 @@ async function undoFinish(): Promise<void> {
         </ReTag>
         <span class="mr-spacer" />
         <el-tooltip v-if="failedCount > 0" content="只重跑判分失败的题，已批改 / 已确认的题不动" placement="top">
-          <el-button
+          <ReButton
             size="small"
             type="warning"
             :loading="regrading"
@@ -305,17 +307,17 @@ async function undoFinish(): Promise<void> {
             @click="regradeFailed"
           >
             重判失败题
-          </el-button>
+          </ReButton>
         </el-tooltip>
         <ReTag v-if="teacherFinished" size="small" type="info">已完成</ReTag>
         <el-tooltip v-if="teacherFinished" content="撤销后错题记录将被移除" placement="top">
-          <el-button size="small" type="warning" :loading="undoing" @click="undoFinish">
+          <ReButton size="small" type="warning" :loading="undoing" @click="undoFinish">
             撤销完成
-          </el-button>
+          </ReButton>
         </el-tooltip>
         <el-tooltip v-else :content="finishHint" placement="top">
           <span class="mr-finish-wrap">
-            <el-button
+            <ReButton
               size="small"
               type="primary"
               :loading="finishing"
@@ -323,7 +325,7 @@ async function undoFinish(): Promise<void> {
               @click="finish"
             >
               完成
-            </el-button>
+            </ReButton>
           </span>
         </el-tooltip>
       </template>
@@ -335,7 +337,7 @@ async function undoFinish(): Promise<void> {
         <span class="mr-spacer" />
       </template>
     </div>
-    <el-alert
+    <ReAlert
       v-if="failReason"
       class="mr-fail"
       type="error"
@@ -391,8 +393,8 @@ async function undoFinish(): Promise<void> {
         </div>
       </div>
       <template #footer>
-        <el-button @click="previewVisible = false">取消</el-button>
-        <el-button type="primary" :loading="finishing" @click="confirmPreviewFinish">确认完成</el-button>
+        <ReButton @click="previewVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="finishing" @click="confirmPreviewFinish">确认完成</ReButton>
       </template>
     </ReDialog>
   </div>

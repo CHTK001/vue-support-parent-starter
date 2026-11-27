@@ -47,7 +47,7 @@
           @change="onFilterChange"
         />
         <el-select v-model="filters.level" class="dal-f dal-f--lv" size="small" @change="onFilterChange">
-          <el-option
+          <ReOption
             v-for="o in levelSegments"
             :key="o.value"
             :label="o.value ? o.label : '全部级别'"
@@ -55,7 +55,7 @@
           />
         </el-select>
         <el-select v-model="filters.status" class="dal-f dal-f--st" size="small" @change="onFilterChange">
-          <el-option
+          <ReOption
             v-for="o in statusSegments"
             :key="o.value"
             :label="o.value ? o.label : '全部状态'"
@@ -63,11 +63,11 @@
           />
         </el-select>
         <el-select v-model="filters.type" class="dal-f dal-f--type" size="small" @change="onFilterChange">
-          <el-option label="全部类型" value="" />
-          <el-option v-for="t in ALARM_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+          <ReOption label="全部类型" value="" />
+          <ReOption v-for="t in ALARM_TYPES" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
         <div class="dal-f dal-f--range">
-          <el-date-picker
+          <ReDatePicker
             v-model="filters.range"
             size="small"
             style="width: 100%"
@@ -298,6 +298,8 @@ import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
 import { useDeviceRealtime } from '../composables/useDeviceRealtime'
 import type { DeviceAlarm, DeviceInfo } from '../types/device'
+import { ReOption } from '@repo/ui/re-kit'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const props = withDefaults(defineProps<{ deviceId?: string }>(), { deviceId: '' })
 

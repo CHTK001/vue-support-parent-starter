@@ -1,45 +1,45 @@
 <template>
   <RePage data-page="settings" title="系统设置" subtitle="全局参数、渠道与运行时配置">
     <template #actions>
-      <el-button type="primary" @click="saveAll" :loading="saving">
+      <ReButton type="primary" @click="saveAll" :loading="saving">
         <el-icon><Checkmark20Regular /></el-icon> 保存全部
-      </el-button>
+      </ReButton>
     </template>
 
     <el-tabs v-model="activeTab" type="border-card" class="settings-tabs">
       <!-- 全局Bean配置 -->
       <el-tab-pane label="全局Bean" name="global-beans">
         <div class="settings-content">
-          <el-alert
+          <ReAlert
             title="全局Bean配置用于系统内部使用，包括ChatClient会话、各管线模型等"
             type="info"
             :closable="false"
             style="margin-bottom: 16px"
           />
           <el-form :model="globalBeansForm" label-width="160px">
-            <el-form-item label="ChatClient会话">
+            <ReFormItem label="ChatClient会话">
               <el-input v-model="globalBeansForm.chatClient" placeholder="ChatClient Bean名称" />
-            </el-form-item>
-            <el-form-item label="文生图模型">
+            </ReFormItem>
+            <ReFormItem label="文生图模型">
               <el-input v-model="globalBeansForm.textToImage" placeholder="文生图模型Bean" />
-            </el-form-item>
-            <el-form-item label="文生视频模型">
+            </ReFormItem>
+            <ReFormItem label="文生视频模型">
               <el-input v-model="globalBeansForm.textToVideo" placeholder="文生视频模型Bean" />
-            </el-form-item>
-            <el-form-item label="OCR模型">
+            </ReFormItem>
+            <ReFormItem label="OCR模型">
               <el-input v-model="globalBeansForm.ocr" placeholder="OCR模型Bean" />
-            </el-form-item>
-            <el-form-item label="布局分析模型">
+            </ReFormItem>
+            <ReFormItem label="布局分析模型">
               <el-input v-model="globalBeansForm.layout" placeholder="布局分析模型Bean" />
-            </el-form-item>
-            <el-form-item label="人脸识别模型">
+            </ReFormItem>
+            <ReFormItem label="人脸识别模型">
               <el-input v-model="globalBeansForm.face" placeholder="人脸识别模型Bean" />
-            </el-form-item>
-            <el-form-item label="图片识别模型">
+            </ReFormItem>
+            <ReFormItem label="图片识别模型">
               <el-input v-model="globalBeansForm.imageRecognition" placeholder="图片识别模型Bean" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
-          <el-button type="primary" @click="saveGlobalBeans" :loading="savingBeans">保存全局Bean</el-button>
+          <ReButton type="primary" @click="saveGlobalBeans" :loading="savingBeans">保存全局Bean</ReButton>
         </div>
       </el-tab-pane>
 
@@ -47,11 +47,11 @@
       <el-tab-pane label="用量配置" name="usage-config">
         <div class="settings-content">
           <el-form :model="usageConfigForm" label-width="180px">
-            <el-form-item label="用量统计开关">
+            <ReFormItem label="用量统计开关">
               <el-switch v-model="usageConfigForm.enabled" />
               <span class="form-tip">开启后记录所有API调用用量</span>
-            </el-form-item>
-            <el-form-item label="定时同步时间">
+            </ReFormItem>
+            <ReFormItem label="定时同步时间">
               <el-time-picker
                 v-model="usageConfigForm.syncTime"
                 format="HH:mm"
@@ -59,21 +59,21 @@
                 placeholder="选择每日同步时间"
               />
               <span class="form-tip">每天定时同步用量数据（仅同步当天数据）</span>
-            </el-form-item>
-            <el-form-item label="后台时间轮询间隔">
+            </ReFormItem>
+            <ReFormItem label="后台时间轮询间隔">
               <ReNumberInput v-model="usageConfigForm.pollInterval" :min="1" :max="1440" />
               <span class="form-tip">分钟</span>
-            </el-form-item>
-            <el-divider content-position="left">Provider SPI 开关</el-divider>
-            <el-form-item v-for="provider in providerList" :key="provider.key" :label="provider.name">
+            </ReFormItem>
+            <ReDivider content-position="left">Provider SPI 开关</ReDivider>
+            <ReFormItem v-for="provider in providerList" :key="provider.key" :label="provider.name">
               <el-switch v-model="usageConfigForm.providers[provider.key]" />
               <span class="form-tip">{{ provider.desc }}</span>
-            </el-form-item>
-            <el-divider content-position="left">操作</el-divider>
-            <el-form-item>
-              <el-button type="primary" @click="saveUsageConfig" :loading="savingUsage">保存用量配置</el-button>
-              <el-button @click="manualSyncAll" :loading="syncing">手动全量同步</el-button>
-            </el-form-item>
+            </ReFormItem>
+            <ReDivider content-position="left">操作</ReDivider>
+            <ReFormItem>
+              <ReButton type="primary" @click="saveUsageConfig" :loading="savingUsage">保存用量配置</ReButton>
+              <ReButton @click="manualSyncAll" :loading="syncing">手动全量同步</ReButton>
+            </ReFormItem>
           </el-form>
         </div>
       </el-tab-pane>
@@ -89,22 +89,22 @@
       <el-tab-pane label="Skills配置" name="skills-config">
         <div class="settings-content">
           <el-form :model="skillsConfigForm" label-width="180px">
-            <el-form-item label="本地Skills SPI开关">
+            <ReFormItem label="本地Skills SPI开关">
               <el-switch v-model="skillsConfigForm.localEnabled" />
               <span class="form-tip">开启后页面扫描才会扫描到本地Skills</span>
-            </el-form-item>
-            <el-form-item label="在线Skills SPI开关">
+            </ReFormItem>
+            <ReFormItem label="在线Skills SPI开关">
               <el-switch v-model="skillsConfigForm.onlineEnabled" />
               <span class="form-tip">开启后支持在线市场搜索和安装</span>
-            </el-form-item>
-            <el-form-item label="本地Skills路径">
+            </ReFormItem>
+            <ReFormItem label="本地Skills路径">
               <el-input v-model="skillsConfigForm.localPath" placeholder="本地Skills扫描路径" />
-            </el-form-item>
-            <el-form-item label="在线市场地址">
+            </ReFormItem>
+            <ReFormItem label="在线市场地址">
               <el-input v-model="skillsConfigForm.marketUrl" placeholder="在线Skills市场地址" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
-          <el-button type="primary" @click="saveSkillsConfig" :loading="savingSkills">保存Skills配置</el-button>
+          <ReButton type="primary" @click="saveSkillsConfig" :loading="savingSkills">保存Skills配置</ReButton>
         </div>
       </el-tab-pane>
 
@@ -112,34 +112,34 @@
       <el-tab-pane label="角色/MCP/插件" name="ext-config">
         <div class="settings-content">
           <el-form :model="extConfigForm" label-width="180px">
-            <el-divider content-position="left">角色配置</el-divider>
-            <el-form-item label="角色SPI开关">
+            <ReDivider content-position="left">角色配置</ReDivider>
+            <ReFormItem label="角色SPI开关">
               <el-switch v-model="extConfigForm.rolesEnabled" />
               <span class="form-tip">datasearch-starter 角色SPI扩展</span>
-            </el-form-item>
-            <el-form-item label="角色数据路径">
+            </ReFormItem>
+            <ReFormItem label="角色数据路径">
               <el-input v-model="extConfigForm.rolesPath" placeholder="角色数据存储路径" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">MCP配置</el-divider>
-            <el-form-item label="MCP SPI开关">
+            <ReDivider content-position="left">MCP配置</ReDivider>
+            <ReFormItem label="MCP SPI开关">
               <el-switch v-model="extConfigForm.mcpEnabled" />
               <span class="form-tip">datasearch-starter MCP SPI扩展</span>
-            </el-form-item>
-            <el-form-item label="MCP服务路径">
+            </ReFormItem>
+            <ReFormItem label="MCP服务路径">
               <el-input v-model="extConfigForm.mcpPath" placeholder="MCP服务配置路径" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">插件配置</el-divider>
-            <el-form-item label="插件SPI开关">
+            <ReDivider content-position="left">插件配置</ReDivider>
+            <ReFormItem label="插件SPI开关">
               <el-switch v-model="extConfigForm.pluginsEnabled" />
               <span class="form-tip">datasearch-starter 插件SPI扩展</span>
-            </el-form-item>
-            <el-form-item label="插件数据路径">
+            </ReFormItem>
+            <ReFormItem label="插件数据路径">
               <el-input v-model="extConfigForm.pluginsPath" placeholder="插件数据存储路径" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
-          <el-button type="primary" @click="saveExtConfig" :loading="savingExt">保存扩展配置</el-button>
+          <ReButton type="primary" @click="saveExtConfig" :loading="savingExt">保存扩展配置</ReButton>
         </div>
       </el-tab-pane>
 
@@ -147,47 +147,47 @@
       <el-tab-pane label="管线配置" name="pipeline-config">
         <div class="settings-content">
           <el-form :model="pipelineConfigForm" label-width="180px">
-            <el-divider content-position="left">OCR配置</el-divider>
-            <el-form-item label="OCR模型">
+            <ReDivider content-position="left">OCR配置</ReDivider>
+            <ReFormItem label="OCR模型">
               <el-input v-model="pipelineConfigForm.ocrModel" placeholder="OCR模型名称" />
-            </el-form-item>
-            <el-form-item label="OCR启用">
+            </ReFormItem>
+            <ReFormItem label="OCR启用">
               <el-switch v-model="pipelineConfigForm.ocrEnabled" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">布局分析配置</el-divider>
-            <el-form-item label="布局模型">
+            <ReDivider content-position="left">布局分析配置</ReDivider>
+            <ReFormItem label="布局模型">
               <el-input v-model="pipelineConfigForm.layoutModel" placeholder="布局分析模型名称" />
-            </el-form-item>
-            <el-form-item label="布局启用">
+            </ReFormItem>
+            <ReFormItem label="布局启用">
               <el-switch v-model="pipelineConfigForm.layoutEnabled" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">人脸识别配置</el-divider>
-            <el-form-item label="人脸模型">
+            <ReDivider content-position="left">人脸识别配置</ReDivider>
+            <ReFormItem label="人脸模型">
               <el-input v-model="pipelineConfigForm.faceModel" placeholder="人脸识别模型名称" />
-            </el-form-item>
-            <el-form-item label="人脸启用">
+            </ReFormItem>
+            <ReFormItem label="人脸启用">
               <el-switch v-model="pipelineConfigForm.faceEnabled" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">图片识别配置</el-divider>
-            <el-form-item label="图片识别模型">
+            <ReDivider content-position="left">图片识别配置</ReDivider>
+            <ReFormItem label="图片识别模型">
               <el-input v-model="pipelineConfigForm.imageRecognitionModel" placeholder="图片识别模型名称" />
-            </el-form-item>
-            <el-form-item label="图片识别启用">
+            </ReFormItem>
+            <ReFormItem label="图片识别启用">
               <el-switch v-model="pipelineConfigForm.imageRecognitionEnabled" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-divider content-position="left">生成配置</el-divider>
-            <el-form-item label="生成模型">
+            <ReDivider content-position="left">生成配置</ReDivider>
+            <ReFormItem label="生成模型">
               <el-input v-model="pipelineConfigForm.generateModel" placeholder="生成模型名称" />
-            </el-form-item>
-            <el-form-item label="生成启用">
+            </ReFormItem>
+            <ReFormItem label="生成启用">
               <el-switch v-model="pipelineConfigForm.generateEnabled" />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
-          <el-button type="primary" @click="savePipelineConfig" :loading="savingPipeline">保存管线配置</el-button>
+          <ReButton type="primary" @click="savePipelineConfig" :loading="savingPipeline">保存管线配置</ReButton>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -203,6 +203,8 @@ import { Checkmark20Regular } from '@vicons/fluent';
 import { settingsApi, usageApi, modelMetricsApi } from '@/services/javaApi';
 import ModelMetricsSettings from '@/components/setting/ModelMetricsSettings.vue';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import { ReAlert, ReFormItem, ReDivider } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 const activeTab = ref('global-beans');
 const saving = ref(false);

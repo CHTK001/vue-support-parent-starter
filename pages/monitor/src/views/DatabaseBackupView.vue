@@ -23,6 +23,10 @@ import { Coin, Files, Monitor, Timer } from "@element-plus/icons-vue";
 import { formatBytes, formatDateTime } from "@repo/utils";
 import { message } from "@repo/core";
 import ReStatCard from "@repo/ui/re-stat-card";
+import { ReAlert, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 import {
   deleteBackupFiles,
   getBackupConfig,
@@ -723,7 +727,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="dbb-page">
     <!-- 未启用提示：后端 enabled=false 时整页只读，操作按钮全部禁用 -->
-    <el-alert
+    <ReAlert
       v-if="loaded && !config.enabled"
       class="dbb-disabled"
       type="warning"
@@ -759,13 +763,13 @@ onBeforeUnmount(() => {
           <span class="dbb-mono">{{ config.jdbcUrl || "—" }}</span>
         </div>
         <div class="dbb-config__badges">
-          <el-tag size="small" effect="plain" :type="config.consistentSnapshot ? 'success' : 'info'">
+          <ReTag size="small" effect="plain" :type="config.consistentSnapshot ? 'success' : 'info'">
             一致性快照：{{ config.consistentSnapshot ? "开" : "关" }}
-          </el-tag>
-          <el-tag size="small" effect="plain" :type="config.writeManifest ? 'success' : 'info'">
+          </ReTag>
+          <ReTag size="small" effect="plain" :type="config.writeManifest ? 'success' : 'info'">
             manifest 清单：{{ config.writeManifest ? "开" : "关" }}
-          </el-tag>
-          <el-tag size="small" effect="plain" type="info">保留 {{ config.retentionDays ?? "—" }} 天</el-tag>
+          </ReTag>
+          <ReTag size="small" effect="plain" type="info">保留 {{ config.retentionDays ?? "—" }} 天</ReTag>
         </div>
       </div>
       <div class="dbb-config__ops">
@@ -786,9 +790,9 @@ onBeforeUnmount(() => {
     <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
     <section v-if="progress.phase" class="dbb-panel dbb-progress">
       <div class="dbb-progress__head">
-        <el-tag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
+        <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
           {{ TYPE_TEXT[progress.type ?? ""] || "任务" }}{{ running ? "进行中" : "· 最近一次" }}
-        </el-tag>
+        </ReTag>
         <span class="dbb-progress__phase">{{ phaseText(progress.phase) }}</span>
         <span class="dbb-progress__pct dbb-mono">{{ progressPercent }}%</span>
         <span v-if="etaText" class="dbb-progress__eta">{{ etaText }}</span>
@@ -810,14 +814,14 @@ onBeforeUnmount(() => {
       <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
       <div v-if="history.length" class="dbb-toolbar">
         <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small">
-          <el-option label="全部状态" value="all" />
-          <el-option label="仅成功" value="success" />
-          <el-option label="仅失败" value="failure" />
+          <ReOption label="全部状态" value="all" />
+          <ReOption label="仅成功" value="success" />
+          <ReOption label="仅失败" value="failure" />
         </el-select>
         <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small">
-          <el-option label="最新优先" value="timeDesc" />
-          <el-option label="最久优先" value="timeAsc" />
-          <el-option label="耗时最长" value="costDesc" />
+          <ReOption label="最新优先" value="timeDesc" />
+          <ReOption label="最久优先" value="timeAsc" />
+          <ReOption label="耗时最长" value="costDesc" />
         </el-select>
         <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
         <span class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
@@ -851,9 +855,9 @@ onBeforeUnmount(() => {
         class="dbb-table"
       >
         <template #col-success="{ row }">
-          <el-tag size="small" :type="isSuccess(row) ? 'success' : 'danger'" effect="plain">
+          <ReTag size="small" :type="isSuccess(row) ? 'success' : 'danger'" effect="plain">
             {{ isSuccess(row) ? "成功" : "失败" }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-backupPath="{ row }">
           <span
@@ -924,7 +928,7 @@ onBeforeUnmount(() => {
             <span>校验 manifest SHA-256（verifyChecksum）</span>
           </label>
         </div>
-        <el-alert
+        <ReAlert
           :type="restoreExtremeRisk ? 'error' : 'warning'"
           :closable="false"
           show-icon
@@ -961,9 +965,9 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="preflightResult" class="dbb-preflight">
           <div class="dbb-preflight__head">
-            <el-tag size="small" :type="preflightResult.success ? 'success' : 'danger'">
+            <ReTag size="small" :type="preflightResult.success ? 'success' : 'danger'">
               {{ preflightResult.success ? "预检通过" : "预检未通过" }}
-            </el-tag>
+            </ReTag>
             <span class="dbb-muted">
               模式 {{ preflightResult.mode || "—" }} · 语句 {{ preflightResult.statementCount ?? 0 }} 条 ·
               文件 {{ preflightResult.filesChecked ?? 0 }} 个 · 耗时 {{ durationText(preflightResult.durationMillis) }}
@@ -971,7 +975,7 @@ onBeforeUnmount(() => {
           </div>
           <ul class="dbb-checks">
             <li v-for="(c, i) in preflightResult.checks ?? []" :key="i" class="dbb-checks__item">
-              <el-tag size="small" effect="plain" :type="c.passed ? 'success' : 'danger'">{{ c.passed ? "通过" : "未过" }}</el-tag>
+              <ReTag size="small" effect="plain" :type="c.passed ? 'success' : 'danger'">{{ c.passed ? "通过" : "未过" }}</ReTag>
               <span class="dbb-checks__name">{{ c.name }}</span>
               <span class="dbb-checks__msg">{{ c.message }}</span>
             </li>
@@ -992,16 +996,16 @@ onBeforeUnmount(() => {
         <p class="dbb-muted dbb-verify__target">目标：{{ verifyTarget }}</p>
         <template v-if="verifyResult">
           <div class="dbb-verify__head">
-            <el-tag size="small" :type="verifyResult.success ? 'success' : 'danger'" effect="plain">
+            <ReTag size="small" :type="verifyResult.success ? 'success' : 'danger'" effect="plain">
               {{ verifyResult.success ? "校验通过" : "校验未通过" }}
-            </el-tag>
+            </ReTag>
             <span class="dbb-muted">核对 {{ verifyResult.filesChecked ?? 0 }} 个文件</span>
           </div>
           <div v-if="verifyResult.errors?.length" class="dbb-verify__sec">
             <p class="dbb-verify__cap">错误（{{ verifyResult.errors.length }}）</p>
             <ul class="dbb-checks">
               <li v-for="(e, i) in verifyResult.errors" :key="`e${i}`" class="dbb-checks__item">
-                <el-tag size="small" effect="plain" type="danger">错误</el-tag>
+                <ReTag size="small" effect="plain" type="danger">错误</ReTag>
                 <span class="dbb-checks__msg">{{ e }}</span>
               </li>
             </ul>
@@ -1010,7 +1014,7 @@ onBeforeUnmount(() => {
             <p class="dbb-verify__cap">警告（{{ verifyResult.warnings.length }}）</p>
             <ul class="dbb-checks">
               <li v-for="(w, i) in verifyResult.warnings" :key="`w${i}`" class="dbb-checks__item">
-                <el-tag size="small" effect="plain" type="warning">警告</el-tag>
+                <ReTag size="small" effect="plain" type="warning">警告</ReTag>
                 <span class="dbb-checks__msg">{{ w }}</span>
               </li>
             </ul>

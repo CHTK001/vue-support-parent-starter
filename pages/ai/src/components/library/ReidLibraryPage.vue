@@ -72,7 +72,7 @@
     </div>
 
     <!-- ── 能力未就绪：只提示，不挡列表（底库是存量数据，看不到比看到了更糟）── -->
-    <el-alert
+    <ReAlert
       v-if="!available"
       class="lib-alert"
       type="warning"
@@ -148,7 +148,7 @@
             title="分组是第一层隔离：不同分组各有一套向量库"
             @change="load"
           >
-            <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" />
+            <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
           </el-select>
 
           <el-input v-model="keyword" placeholder="按名称 / 记录名检索" clearable class="lib-search">
@@ -225,7 +225,7 @@
             <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
             <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
           </div>
-          <el-empty v-else-if="!loading && filtered.length === 0" class="lib-empty"
+          <ReEmpty v-else-if="!loading && filtered.length === 0" class="lib-empty"
             :description="(keyword.trim() || statFilter) ? '没有匹配的人员：换个关键词、或再点一次统计卡清掉筛选' : '还没有导入人员：点上方『登记入库』添加'" />
         </div>
 
@@ -282,7 +282,7 @@
             <span>网络或服务暂时不可用，请重试。</span>
             <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
           </div>
-          <el-empty v-else-if="!loading && filtered.length === 0"
+          <ReEmpty v-else-if="!loading && filtered.length === 0"
             :description="(keyword.trim() || statFilter) ? '没有匹配的人员' : '还没有导入人员'" />
         </div>
       </section>
@@ -338,18 +338,18 @@
           </template>
         </LibraryUploadSlot>
         <el-form label-width="82px" class="rl-enroll-form">
-          <el-form-item label="人员标识">
+          <ReFormItem label="人员标识">
             <el-input v-model="enrollId" placeholder="如 staff-0001（两套特征共用）" />
-          </el-form-item>
-          <el-form-item label="展示名">
+          </ReFormItem>
+          <ReFormItem label="展示名">
             <el-input v-model="enrollName" placeholder="留空用人员标识" />
-          </el-form-item>
-          <el-form-item label="分组">
+          </ReFormItem>
+          <ReFormItem label="分组">
             <el-input :model-value="group" disabled />
-          </el-form-item>
-          <el-form-item label="摄像头">
+          </ReFormItem>
+          <ReFormItem label="摄像头">
             <el-input v-model="enrollCamera" placeholder="非必填" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
@@ -368,35 +368,35 @@
       class="rl-edit-dialog"
     >
       <div class="rl-enroll-body">
-        <el-alert class="rl-edit-note" type="info" show-icon :closable="false"
+        <ReAlert class="rl-edit-note" type="info" show-icon :closable="false"
           title="只修改档案字段；照片与特征向量保持不变，分组不可改" />
         <el-form label-width="82px" class="rl-enroll-form" @submit.prevent>
-          <el-form-item label="人员标识">
+          <ReFormItem label="人员标识">
             <el-input :model-value="editTarget?.id ?? ''" disabled />
-          </el-form-item>
-          <el-form-item label="展示名">
+          </ReFormItem>
+          <ReFormItem label="展示名">
             <el-input v-model="editName" placeholder="留空用人员标识" maxlength="60" />
-          </el-form-item>
-          <el-form-item label="关联人脸名">
+          </ReFormItem>
+          <ReFormItem label="关联人脸名">
             <el-input v-model="editFaceName" placeholder="选填，如已在人脸底库登记的姓名" maxlength="60" />
-          </el-form-item>
-          <el-row :gutter="12">
-            <el-col :span="12">
-              <el-form-item label="纬度">
+          </ReFormItem>
+          <ReRow :gutter="12">
+            <ReCol :span="12">
+              <ReFormItem label="纬度">
                 <el-input-number v-model="editLat" :precision="7" :step="0.0001" :controls="false"
                   placeholder="选填，如 31.2304" style="width: 100%" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="经度">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="经度">
                 <el-input-number v-model="editLng" :precision="7" :step="0.0001" :controls="false"
                   placeholder="选填，如 121.4737" style="width: 100%" />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item label="分组">
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReFormItem label="分组">
             <el-input :model-value="group" disabled />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
@@ -424,6 +424,8 @@ import { useLibraryGroups } from '@/composables/useLibraryGroups'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import PageHeader from '../PageHeader.vue'
 import LibraryUploadSlot from './LibraryUploadSlot.vue'
+import { ReAlert, ReOption, ReFormItem, ReRow, ReCol } from '@repo/ui/re-kit'
+import ReEmpty from '@repo/ui/re-empty'
 
 /**
  * 组件入参：embedded = 由宿主（设置页）提供标题栏，本组件只交内容区。

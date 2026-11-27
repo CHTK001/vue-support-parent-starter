@@ -12,14 +12,14 @@
         :title="bot.name">
         {{ bot.name }}
       </h3>
-      <el-tag size="small" effect="plain">{{ getPlatformName(bot.platform) }}</el-tag>
+      <ReTag size="small" effect="plain">{{ getPlatformName(bot.platform) }}</ReTag>
     </div>
 
     <!-- Description: status info -->
     <div class="flex items-center gap-2 h-[2.5rem]" style="font-size: calc(var(--size-text-base) - 2px);">
-      <el-tag :type="getStatusType(bot.status, bot.runtimeStatus)" size="small" effect="plain">
+      <ReTag :type="getStatusType(bot.status, bot.runtimeStatus)" size="small" effect="plain">
         {{ getStatusText(bot.status, bot.runtimeStatus) }}
-      </el-tag>
+      </ReTag>
       <LTooltip v-if="bot.lastError" :content="bot.lastError" placement="top" effect="dark">
         <span class="text-xs text-red-500 truncate flex-1 cursor-help">
           {{ bot.lastError }}
@@ -30,15 +30,15 @@
     <!-- Footer: action buttons + switch -->
     <div class="flex items-center justify-end gap-2 mt-3">
       <!-- 后端 platform 只会回 wechat/wecom/feishu，wechat-personal 为历史值 -->
-      <el-button v-if="bot.platform === 'wechat' || bot.platform === 'wechat-personal'" link size="small" @click="handleShowQrCode">
+      <ReButton v-if="bot.platform === 'wechat' || bot.platform === 'wechat-personal'" link size="small" @click="handleShowQrCode">
         {{ t('bot.card.qrCode') }}
-      </el-button>
-      <el-button link size="small" @click="$emit('edit', bot)">
+      </ReButton>
+      <ReButton link size="small" @click="$emit('edit', bot)">
         {{ t('bot.card.edit') }}
-      </el-button>
-      <el-button link size="small" type="danger" @click="$emit('delete', bot)">
+      </ReButton>
+      <ReButton link size="small" type="danger" @click="$emit('delete', bot)">
         {{ t('bot.card.delete') }}
-      </el-button>
+      </ReButton>
       <el-switch :model-value="bot.status === 'running'" :loading="isOperating" @update:model-value="handleToggle"
         size="small" inline-prompt :active-text="t('bot.card.enable')" :inactive-text="t('bot.card.disable')" />
     </div>
@@ -58,12 +58,12 @@
           <CircleCheck />
         </el-icon>
         <p class="text-sm text-gray-600">{{ qrMessage }}</p>
-        <el-button type="danger" size="small" class="mt-4" @click="handleLogout">
+        <ReButton type="danger" size="small" class="mt-4" @click="handleLogout">
           <el-icon>
             <SwitchButton />
           </el-icon>
           <span class="ml-1">{{ t('bot.card.logout') }}</span>
-        </el-button>
+        </ReButton>
       </div>
       <!-- 二维码生成中 -->
       <div v-else-if="qrStatus === 'pending'" class="flex flex-col items-center py-4">
@@ -78,10 +78,10 @@
         <p class="text-xs text-gray-400 mt-3 text-center">
           {{ t('bot.card.qrReadyHint') }}
         </p>
-        <el-button size="small" class="mt-3" @click="handleRefreshQrCode">
+        <ReButton size="small" class="mt-3" @click="handleRefreshQrCode">
           <el-icon><Refresh /></el-icon>
           <span class="ml-1">{{ t('bot.card.refreshQr') }}</span>
-        </el-button>
+        </ReButton>
       </div>
       <!-- 不可用 -->
       <div v-else class="text-sm text-gray-400 py-8">
@@ -102,6 +102,8 @@ import { fixFrontendAssetUrl } from '@/utils/url'
 import { apiService } from '@/services/ApiService'
 import LTooltip from '@/components/ui/LTooltip.vue'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps<{
   bot: BotInstance

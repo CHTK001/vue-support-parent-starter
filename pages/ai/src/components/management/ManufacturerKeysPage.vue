@@ -8,13 +8,13 @@
       >
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-button v-if="admin" type="primary" @click="openCreateDialog">
+      <ReButton v-if="admin" type="primary" @click="openCreateDialog">
         <el-icon><Plus /></el-icon> 新增厂商Key
-      </el-button>
-      <el-button @click="loadData"><el-icon><Refresh /></el-icon> 刷新</el-button>
+      </ReButton>
+      <ReButton @click="loadData"><el-icon><Refresh /></el-icon> 刷新</ReButton>
     </template>
 
-    <el-alert
+    <ReAlert
       v-if="!admin"
       title="厂商 Key 管理仅对管理员开放"
       type="info"
@@ -46,7 +46,7 @@
         <span class="key-text">{{ row.secret || '-' }}</span>
       </template>
       <template #col-status="{ row }">
-        <el-tag :type="statusTag(row.status)" >{{ statusText(row.status) }}</el-tag>
+        <ReTag :type="statusTag(row.status)" >{{ statusText(row.status) }}</ReTag>
       </template>
       <!-- 操作列统一 ReButton square（纯图标 + tooltip） -->
       <template #col-actions="{ row }">
@@ -61,7 +61,7 @@
     </ReTable>
 
     <div class="pagination-wrapper">
-      <el-pagination
+      <RePagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50]"
@@ -73,7 +73,7 @@
 
     <ReDialog v-model="dialogVisible" :title="isEdit ? '编辑厂商Key' : '新增厂商Key'" width="520px" append-to-body>
       <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-        <el-form-item label="厂商" prop="sysAiManufacturerCode">
+        <ReFormItem label="厂商" prop="sysAiManufacturerCode">
           <el-select
             v-model="form.sysAiManufacturerCode"
             filterable
@@ -81,42 +81,42 @@
             style="width: 100%"
             @change="onManufacturerChange"
           >
-            <el-option
+            <ReOption
               v-for="item in manufacturers"
               :key="item.code"
               :label="item.name"
               :value="item.code"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="厂商名称" prop="sysAiManufacturerName">
+        </ReFormItem>
+        <ReFormItem label="厂商名称" prop="sysAiManufacturerName">
           <el-input v-model="form.sysAiManufacturerName" placeholder="请输入厂商名称" />
-        </el-form-item>
-        <el-form-item label="API Key" prop="value">
+        </ReFormItem>
+        <ReFormItem label="API Key" prop="value">
           <el-input
             v-model="form.value"
             :placeholder="isEdit ? '留空或保留脱敏值表示不修改' : '请输入API Key'"
           />
-        </el-form-item>
-        <el-form-item label="Secret" prop="secret">
+        </ReFormItem>
+        <ReFormItem label="Secret" prop="secret">
           <el-input
             v-model="form.secret"
             :placeholder="isEdit ? '留空或保留脱敏值表示不修改' : '请输入 Secret（可选）'"
           />
-        </el-form-item>
-        <el-form-item label="权重">
+        </ReFormItem>
+        <ReFormItem label="权重">
           <ReNumberInput v-model="form.weight" :min="0" :max="1000" />
-        </el-form-item>
-        <el-form-item label="启用">
+        </ReFormItem>
+        <ReFormItem label="启用">
           <el-switch v-model="form.enabled" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitForm" :loading="submitting">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="submitForm" :loading="submitting">保存</ReButton>
       </template>
     </ReDialog>
   </RePage>
@@ -134,6 +134,9 @@ import ReDialog from '@repo/ui/re-dialog';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+import { ReAlert, ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
+import RePagination from '@repo/ui/re-pagination';
 
 /**
  * 列配置：原模板里的 9 个 el-table-column 收敛为数组。

@@ -34,11 +34,10 @@ import ReInput from '@repo/ui/re-input';
 import ReSelect from '@repo/ui/re-select';
 import ReDrawer from '@repo/ui/re-drawer';
 import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split';
-import ReDialog from '@repo/ui/re-dialog';
-import ReTable from '@repo/ui/re-table';
-import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext } from '@repo/ui/re-table';
-import ReTabs from '@repo/ui/re-tabs';
-import type { ReTabsContextItem, ReTabsItem } from '@repo/ui/re-tabs';
+import ReContextMenu from '@repo/ui/re-context-menu';
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu';
+import ReTags from '@repo/ui/re-tags';
+import type { ReTagsContextItem, ReTagsItem } from '@repo/ui/re-tags';
 import ReEmpty from '@repo/ui/re-empty';
 import { RoomView } from '@pages/room';
 import ScServerFormDrawer from '../components/ScServerFormDrawer.vue';
@@ -50,16 +49,21 @@ import { copyText } from '../utils/clipboard';
 import { deriveStatusMeta } from '../utils/nodeList';
 import { listServerNodes, type ServerNodeView, type ServerFilterDescriptor } from '../api';
 import { useServiceNodes } from './service/useServiceNodes';
+import { ReAlert } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
 
 const vm = useServiceNodes();
 const route = useRoute();
 
-/* ==================== 服务目录（ReTable 后端滚动分页） ==================== */
+/* ==================== 服务目录（独立滚动列表 + 后端分页） ==================== */
 
-/** ReTable 实例：动作后重取当前批（滚动模式下 reload 会重置回第 1 批） */
-const tableRef = ref<{
-  reload?: () => Promise<unknown>;
-} | null>(null);
+const listViewport = ref<HTMLElement | null>(null);
+const serviceRecords = ref<ServerNodeView[]>([]);
+const listPage = ref(0);
+const listTotal = ref(0);
+const listLoading = ref(false);
+const listError = ref('');
+const listHasMore = computed(() => serviceRecords.value.length < listTotal.value);
 
 /** 搜索框生效值：输入 320ms 后才进查询条件，避免每敲一个字打一次请求 */
 const appliedKeyword = ref('');
@@ -77,7 +81,7 @@ watch(
   },
 );
 
-/** 表格查询条件（ReTable 监听它并回到第 1 页重取；page / pageSize 由组件写回） */
+/** 列表查询条件；筛选变化时回到首批。 */
 const tableParams = computed(() => ({
   keyword: appliedKeyword.value,
   protocol: vm.protocol,
@@ -90,16 +94,6 @@ const sortOptions = [
   { label: '排序：端口', value: 'port' },
   { label: '排序：状态', value: 'status' },
 ];
-
-/** 左栏只显示服务摘要，详细字段在右侧详情区；数据仍由服务端分页。 */
-const columns = computed<ReTableColumn[]>(() => [
-  { prop: 'name', label: '服务', slot: 'service', minWidth: 240, showOverflowTooltip: false },
-]);
-
-/** 行还原成节点视图 */
-function rowOf(row: Record<string, unknown>): ServerNodeView {
-  return row as unknown as ServerNodeView;
-}
 
 function listenText(node: ServerNodeView): string {
   return `${node.host || '0.0.0.0'}:${node.port ?? '-'}`;
@@ -132,6 +126,39 @@ function isRoomNode(node: ServerNodeView): boolean {
 
 function isFrpNode(node: ServerNodeView): boolean {
   return String(node.protocol || '').trim().toLowerCase() === 'frp';
+}
+
+async function loadServicePage(reset = false): Promise<void> {
+  if (listLoading.value || (!reset && !listHasMore.value)) return;
+  const page = reset ? 1 : listPage.value + 1;
+  listLoading.value = true;
+  listError.value = '';
+  try {
+    const result = await vm.loadPage({
+      ...tableParams.value,
+      page,
+      size: 20,
+    });
+    serviceRecords.value = reset ? result.records : [...serviceRecords.value, ...result.records];
+    listPage.value = page;
+    listTotal.value = result.total;
+    if (page === 1 && result.records.length && !result.records.some(node => node.id === selectedId.value)) {
+      selectedId.value = result.records[0].id;
+      openOverview(result.records[0]);
+    }
+  } catch (e) {
+    listError.value = e instanceof Error ? e.message : '服务列表加载失败';
+    if (reset) serviceRecords.value = [];
+    message.error(listError.value);
+  } finally {
+    listLoading.value = false;
+  }
+}
+
+function onListScroll(): void {
+  const el = listViewport.value;
+  if (!el || listLoading.value || !listHasMore.value) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 96) void loadServicePage();
 }
 
 /** 当前在清单高亮（= 右侧工作区当前服务） */
@@ -601,7 +628,7 @@ function tabCtx(name: string): ServiceTab | undefined {
 <template>
   <div class="svm">
     <!-- 降级提示：协议或插件元数据失败时必须出声 -->
-    <el-alert
+    <ReAlert
       v-if="vm.notice.show"
       :type="vm.notice.tone"
       :title="vm.notice.text"

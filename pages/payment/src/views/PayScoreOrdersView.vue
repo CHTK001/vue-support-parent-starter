@@ -23,6 +23,9 @@ import {
   type WechatPayScoreOrderVO,
 } from "../api/paymentApi";
 import { fmtAmount, fmtTime, payScoreStateTag, sumDecimalStrings } from "./payCommon";
+import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
 
 const filters = reactive({ merchantId: "", channelId: "", openId: "", state: "" });
 const rows = ref<WechatPayScoreOrderVO[]>([]);
@@ -325,7 +328,7 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
         <button v-for="state in ['CREATED', 'DOING', 'DONE', 'REVOKED']" :key="state" type="button" :aria-pressed="filters.state === state" @click="filters.state = state; load(1)">{{ state }}</button>
       </nav>
       <el-form inline :model="filters" @submit.prevent>
-        <el-form-item label="商户ID">
+        <ReFormItem label="商户ID">
           <el-input
             v-model="filters.merchantId"
             placeholder="商户ID"
@@ -333,8 +336,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             style="width: 130px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="渠道ID">
+        </ReFormItem>
+        <ReFormItem label="渠道ID">
           <el-input
             v-model="filters.channelId"
             placeholder="渠道ID"
@@ -342,8 +345,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             style="width: 120px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="openId">
+        </ReFormItem>
+        <ReFormItem label="openId">
           <el-input
             v-model="filters.openId"
             placeholder="用户 openId"
@@ -351,8 +354,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             style="width: 200px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
-        <el-form-item label="订单状态">
+        </ReFormItem>
+        <ReFormItem label="订单状态">
           <el-input
             v-model="filters.state"
             placeholder="如 CREATED / DOING / COMPLETE"
@@ -360,11 +363,11 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             style="width: 220px"
             @keyup.enter="load(1)"
           />
-        </el-form-item>
+        </ReFormItem>
         <div class="pay-filter-actions">
-          <el-button type="primary" :loading="loading" @click="load(1)">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-          <el-button type="primary" plain @click="openCreate">创建支付分订单</el-button>
+          <ReButton type="primary" :loading="loading" @click="load(1)">查询</ReButton>
+          <ReButton @click="resetFilters">重置</ReButton>
+          <ReButton type="primary" plain @click="openCreate">创建支付分订单</ReButton>
         </div>
       </el-form>
     </div>
@@ -416,9 +419,9 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
         </el-table-column>
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="payScoreStateTag(row.state)" size="small">
+            <ReTag :type="payScoreStateTag(row.state)" size="small">
               {{ row.state ?? "未知" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="170">
@@ -454,104 +457,104 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
     <!-- 详情 -->
     <ReDrawer v-model="detailVisible" title="支付分订单详情" size="820px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading">
-        <el-descriptions v-if="detail" :column="2" border size="small" class="pay-desc">
-          <el-descriptions-item label="商户订单号" :span="2">{{ detail.outOrderNo }}</el-descriptions-item>
-          <el-descriptions-item label="微信服务单号">{{ detail.serviceOrderNo ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="状态">
-            <el-tag :type="payScoreStateTag(detail.state)" size="small">{{ detail.state ?? "未知" }}</el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="商户ID">{{ detail.merchantId }}</el-descriptions-item>
-          <el-descriptions-item label="渠道ID">{{ detail.channelId ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="用户ID">{{ detail.userId ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="openId">{{ detail.openId ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="服务ID">{{ detail.serviceId ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="订单金额">{{ fmtAmount(detail.totalAmount) }}</el-descriptions-item>
-          <el-descriptions-item label="服务开始">{{ fmtTime(detail.startTime) }}</el-descriptions-item>
-          <el-descriptions-item label="服务结束">{{ fmtTime(detail.endTime) }}</el-descriptions-item>
-          <el-descriptions-item label="取消时间">{{ fmtTime(detail.cancelledAt) }}</el-descriptions-item>
-          <el-descriptions-item label="完成时间">{{ fmtTime(detail.completedAt) }}</el-descriptions-item>
-          <el-descriptions-item label="完结类型">{{ detail.finishType ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="完结原因">{{ detail.finishReason ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="取消原因">{{ detail.reason ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="回调地址" :span="2">{{ detail.notifyUrl ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="服务说明" :span="2">
+        <ReDescriptions v-if="detail" :column="2" border size="small" class="pay-desc">
+          <ReDescriptionsItem label="商户订单号" :span="2">{{ detail.outOrderNo }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="微信服务单号">{{ detail.serviceOrderNo ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="状态">
+            <ReTag :type="payScoreStateTag(detail.state)" size="small">{{ detail.state ?? "未知" }}</ReTag>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="商户ID">{{ detail.merchantId }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="渠道ID">{{ detail.channelId ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="用户ID">{{ detail.userId ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="openId">{{ detail.openId ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="服务ID">{{ detail.serviceId ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="订单金额">{{ fmtAmount(detail.totalAmount) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="服务开始">{{ fmtTime(detail.startTime) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="服务结束">{{ fmtTime(detail.endTime) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="取消时间">{{ fmtTime(detail.cancelledAt) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="完成时间">{{ fmtTime(detail.completedAt) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="完结类型">{{ detail.finishType ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="完结原因">{{ detail.finishReason ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="取消原因">{{ detail.reason ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="回调地址" :span="2">{{ detail.notifyUrl ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="服务说明" :span="2">
             {{ detail.serviceIntroduction ?? "-" }}
-          </el-descriptions-item>
-          <el-descriptions-item label="attach" :span="2">{{ detail.attach ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="微信支付凭证" :span="2">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="attach" :span="2">{{ detail.attach ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="微信支付凭证" :span="2">
             <pre class="pay-payload">{{ detail.packageInfo || "（无）" }}</pre>
-          </el-descriptions-item>
-          <el-descriptions-item label="请求报文" :span="2">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="请求报文" :span="2">
             <pre class="pay-payload">{{ detail.requestPayload || "（无）" }}</pre>
-          </el-descriptions-item>
-          <el-descriptions-item label="响应报文" :span="2">
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="响应报文" :span="2">
             <pre class="pay-payload">{{ detail.responsePayload || "（无）" }}</pre>
-          </el-descriptions-item>
-          <el-descriptions-item label="备注" :span="2">{{ detail.remark ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="创建时间">{{ fmtTime(detail.createTime) }}</el-descriptions-item>
-          <el-descriptions-item label="更新时间">{{ fmtTime(detail.updateTime) }}</el-descriptions-item>
-        </el-descriptions>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="备注" :span="2">{{ detail.remark ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="创建时间">{{ fmtTime(detail.createTime) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="更新时间">{{ fmtTime(detail.updateTime) }}</ReDescriptionsItem>
+        </ReDescriptions>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
+        <ReButton @click="detailVisible = false">关闭</ReButton>
       </template>
     </ReDrawer>
 
     <!-- 创建 -->
     <ReDialog v-model="createVisible" title="创建支付分订单" width="640px" destroy-on-close>
       <el-form label-width="120px">
-        <el-form-item label="渠道ID" required>
+        <ReFormItem label="渠道ID" required>
           <el-input v-model="createForm.channelId" placeholder="微信支付渠道ID" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="商户ID">
+        </ReFormItem>
+        <ReFormItem label="商户ID">
           <el-input v-model="createForm.merchantId" placeholder="商户ID（可留空由渠道推导）" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="用户ID">
+        </ReFormItem>
+        <ReFormItem label="用户ID">
           <el-input v-model="createForm.userId" placeholder="平台用户ID（可选）" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="openId" required>
+        </ReFormItem>
+        <ReFormItem label="openId" required>
           <el-input v-model="createForm.openId" placeholder="微信用户 openId" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="订单金额" required>
+        </ReFormItem>
+        <ReFormItem label="订单金额" required>
           <el-input v-model="createForm.totalAmount" placeholder="元，如 1.00" style="width: 200px" />
-        </el-form-item>
-        <el-form-item label="商户订单号">
+        </ReFormItem>
+        <ReFormItem label="商户订单号">
           <el-input v-model="createForm.outOrderNo" placeholder="留空由后端生成" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="服务ID">
+        </ReFormItem>
+        <ReFormItem label="服务ID">
           <el-input v-model="createForm.serviceId" placeholder="支付分服务ID（可留空）" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="服务开始">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="服务开始">
+          <ReDatePicker
             v-model="createForm.startTime"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="服务开始时间"
             style="width: 220px"
           />
-        </el-form-item>
-        <el-form-item label="服务结束">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="服务结束">
+          <ReDatePicker
             v-model="createForm.endTime"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="服务结束时间"
             style="width: 220px"
           />
-        </el-form-item>
-        <el-form-item label="回调地址">
+        </ReFormItem>
+        <ReFormItem label="回调地址">
           <el-input v-model="createForm.notifyUrl" placeholder="留空使用渠道默认回调" style="width: 360px" />
-        </el-form-item>
-        <el-form-item label="完结类型">
+        </ReFormItem>
+        <ReFormItem label="完结类型">
           <el-input v-model="createForm.finishType" placeholder="如 DELIVERED / VOID 等（可选）" style="width: 260px" />
-        </el-form-item>
-        <el-form-item label="需用户确认">
+        </ReFormItem>
+        <ReFormItem label="需用户确认">
           <el-switch v-model="createForm.needUserConfirm" />
-        </el-form-item>
-        <el-form-item label="attach">
+        </ReFormItem>
+        <ReFormItem label="attach">
           <el-input v-model="createForm.attach" placeholder="附加数据（可选）" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="后付费项目">
+        </ReFormItem>
+        <ReFormItem label="后付费项目">
           <el-input
             v-model="createForm.postPayments"
             type="textarea"
@@ -559,8 +562,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder='JSON 数组，如 [{"name":"服务费","amount":100}]（可选）'
             style="width: 460px"
           />
-        </el-form-item>
-        <el-form-item label="后付费优惠">
+        </ReFormItem>
+        <ReFormItem label="后付费优惠">
           <el-input
             v-model="createForm.postDiscounts"
             type="textarea"
@@ -568,8 +571,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder="JSON 数组，留空表示无（可选）"
             style="width: 460px"
           />
-        </el-form-item>
-        <el-form-item label="扩展参数">
+        </ReFormItem>
+        <ReFormItem label="扩展参数">
           <el-input
             v-model="createForm.extraParams"
             type="textarea"
@@ -577,50 +580,50 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder="JSON 对象，原样透传微信（可选）"
             style="width: 460px"
           />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="createForm.remark" type="textarea" :rows="2" style="width: 340px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         下单会真实调用微信支付分接口，需渠道已开通支付分并配置服务ID；返回的 packageInfo 用于拉起用户确认。
       </div>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="createSubmitting" @click="submitCreate">确认创建</el-button>
+        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="createSubmitting" @click="submitCreate">确认创建</ReButton>
       </template>
     </ReDialog>
 
     <!-- 完结 -->
     <ReDialog v-model="completeVisible" title="完结支付分订单" width="560px" destroy-on-close>
-      <el-descriptions v-if="completeTarget" :column="2" border size="small" class="pay-desc">
-        <el-descriptions-item label="商户订单号" :span="2">{{ completeTarget.outOrderNo }}</el-descriptions-item>
-        <el-descriptions-item label="当前状态">{{ completeTarget.state ?? "未知" }}</el-descriptions-item>
-        <el-descriptions-item label="订单金额">{{ fmtAmount(completeTarget.totalAmount) }}</el-descriptions-item>
-      </el-descriptions>
+      <ReDescriptions v-if="completeTarget" :column="2" border size="small" class="pay-desc">
+        <ReDescriptionsItem label="商户订单号" :span="2">{{ completeTarget.outOrderNo }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="当前状态">{{ completeTarget.state ?? "未知" }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="订单金额">{{ fmtAmount(completeTarget.totalAmount) }}</ReDescriptionsItem>
+      </ReDescriptions>
       <el-form label-width="110px" style="margin-top: 4px">
-        <el-form-item label="完结金额">
+        <ReFormItem label="完结金额">
           <el-input v-model="completeForm.totalAmount" placeholder="实际结算金额（元）" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="完结类型">
+        </ReFormItem>
+        <ReFormItem label="完结类型">
           <el-input v-model="completeForm.finishType" placeholder="如 DELIVERED" style="width: 220px" />
-        </el-form-item>
-        <el-form-item label="完结原因">
+        </ReFormItem>
+        <ReFormItem label="完结原因">
           <el-input v-model="completeForm.reason" placeholder="完结原因（可选）" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="结束时间">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="结束时间">
+          <ReDatePicker
             v-model="completeForm.endTime"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="服务结束时间（可选）"
             style="width: 220px"
           />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="completeForm.remark" type="textarea" :rows="2" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="后付费项目">
+        </ReFormItem>
+        <ReFormItem label="后付费项目">
           <el-input
             v-model="completeForm.postPayments"
             type="textarea"
@@ -628,8 +631,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder="JSON 数组，留空沿用下单配置（可选）"
             style="width: 420px"
           />
-        </el-form-item>
-        <el-form-item label="后付费优惠">
+        </ReFormItem>
+        <ReFormItem label="后付费优惠">
           <el-input
             v-model="completeForm.postDiscounts"
             type="textarea"
@@ -637,8 +640,8 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder="JSON 数组，留空表示无（可选）"
             style="width: 420px"
           />
-        </el-form-item>
-        <el-form-item label="扩展参数">
+        </ReFormItem>
+        <ReFormItem label="扩展参数">
           <el-input
             v-model="completeForm.extraParams"
             type="textarea"
@@ -646,12 +649,12 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
             placeholder="JSON 对象，原样透传微信（可选）"
             style="width: 420px"
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">留空字段由后端按默认策略补全；完结后用户将按实际金额扣款。</div>
       <template #footer>
-        <el-button @click="completeVisible = false">取消</el-button>
-        <el-button type="primary" :loading="completeSubmitting" @click="submitComplete">确认完结</el-button>
+        <ReButton @click="completeVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="completeSubmitting" @click="submitComplete">确认完结</ReButton>
       </template>
     </ReDialog>
   </div>

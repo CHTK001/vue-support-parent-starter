@@ -33,7 +33,7 @@ import type { ApiRouteAction, ApiRouteRuleConfig, PolicyConfig, RegisteredRoute 
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 const { loadHitCounts } = usePolicyHitContext();
@@ -758,7 +758,7 @@ defineExpose({ reload: () => tableRef.value?.reload() });
       compact
     >
       <el-form label-width="110px" label-position="right">
-        <el-form-item :label="t('policy.route.form.path')" required>
+        <ReFormItem :label="t('policy.route.form.path')" required>
           <ReInput
             v-model="form.bizKey"
             layout="modern"
@@ -767,8 +767,8 @@ defineExpose({ reload: () => tableRef.value?.reload() });
             :placeholder="t('policy.route.form.pathPh')"
             :aria-label="t('policy.route.form.path')"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.route.form.action')" required>
+        </ReFormItem>
+        <ReFormItem :label="t('policy.route.form.action')" required>
           <ReRadioGroup
             :model-value="rule.action"
             @update:model-value="(v: string | number | boolean | undefined) => handleActionChange(v as ApiRouteAction)"
@@ -777,9 +777,9 @@ defineExpose({ reload: () => tableRef.value?.reload() });
               {{ item.label }}
             </ReRadio>
           </ReRadioGroup>
-        </el-form-item>
+        </ReFormItem>
         <template v-if="rule.action === 'DISABLE'">
-          <el-form-item :label="t('policy.route.form.statusCode')">
+          <ReFormItem :label="t('policy.route.form.statusCode')">
             <div class="policy-route-status">
               <el-select
                 v-model="rule.status"
@@ -787,7 +787,7 @@ defineExpose({ reload: () => tableRef.value?.reload() });
                 :placeholder="t('policy.route.form.statusCodePh')"
                 :aria-label="t('policy.route.form.statusCodeAria')"
               >
-                <el-option
+                <ReOption
                   v-for="opt in statusOptions"
                   :key="opt.value"
                   :label="opt.label"
@@ -796,8 +796,8 @@ defineExpose({ reload: () => tableRef.value?.reload() });
               </el-select>
               <p class="policy-route-status__hint">{{ statusHint }}</p>
             </div>
-          </el-form-item>
-          <el-form-item :label="t('policy.route.form.message')">
+          </ReFormItem>
+          <ReFormItem :label="t('policy.route.form.message')">
             <ReInput
               v-model="rule.message"
               layout="modern"
@@ -806,9 +806,9 @@ defineExpose({ reload: () => tableRef.value?.reload() });
               show-word-limit
               :aria-label="t('policy.route.form.message')"
             />
-          </el-form-item>
+          </ReFormItem>
         </template>
-        <el-form-item v-else :label="t('policy.route.form.target')" required>
+        <ReFormItem v-else :label="t('policy.route.form.target')" required>
           <el-select
             v-model="rule.targetKey"
             filterable
@@ -817,20 +817,20 @@ defineExpose({ reload: () => tableRef.value?.reload() });
             style="width: 100%"
             :aria-label="t('policy.route.form.target')"
           >
-            <el-option
+            <ReOption
               v-for="item in targets"
               :key="item.key"
               :label="`${item.key}   (${item.handler})`"
               :value="item.key"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item :label="t('policy.common.active')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.active')">
           <ReSwitch v-model="form.status" layout="square" :active-value="1" :inactive-value="0" :aria-label="t('policy.common.active')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="form.remark" layout="modern" type="textarea" :rows="2" maxlength="500" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
         <i18n-t keypath="policy.route.pathDesc" tag="p" class="policy-global-form__tip">
           <template #ctx><code>/system/api</code></template>
           <template #cannot><b>{{ t("policy.route.termCannot") }}</b></template>

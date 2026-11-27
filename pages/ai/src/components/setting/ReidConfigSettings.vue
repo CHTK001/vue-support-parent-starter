@@ -5,7 +5,7 @@
       这里先把「能改什么」讲清楚，再把写不了的控件禁用 —— 让用户点到报错才发现，
       比不给入口更糟。
     -->
-    <el-alert
+    <ReAlert
       v-if="!admin"
       type="info"
       show-icon
@@ -25,7 +25,7 @@
         以下项被<b>你的个人覆盖</b>遮蔽，本页显示的是你的个人值（全局改动不会在这些项上生效）：
       </span>
       <span class="rc-override-tags">
-        <el-tag
+        <ReTag
           v-for="f in myOverrideFields"
           :key="f"
           size="small"
@@ -36,7 +36,7 @@
           @close="clearOverride(f)"
         >
           {{ fieldLabel(f) }}
-        </el-tag>
+        </ReTag>
       </span>
     </div>
 
@@ -154,7 +154,7 @@
         检测模型、人脸特征模型、1:N 检索阈值与 TopK 属于<b>人脸识别管线</b>，
         在「模型配置 → 人脸识别配置」维护。
       </span>
-      <el-button link type="primary" @click="gotoFaceConfig">去人脸识别配置</el-button>
+      <ReButton link type="primary" @click="gotoFaceConfig">去人脸识别配置</ReButton>
     </p>
 
     <!-- ReID 管线 -->
@@ -262,6 +262,9 @@ import { inferModelType, inferSubType } from '@/components/models/model.utils'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 import ModelPickerDialog from './dms/ModelPickerDialog.vue'
+import { ReAlert } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const { t } = useI18n()
 const { notify, toast } = usePopup()

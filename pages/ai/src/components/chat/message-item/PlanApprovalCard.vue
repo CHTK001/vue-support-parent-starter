@@ -44,7 +44,7 @@
           placeholder="请描述需要如何修改计划，模型将据此重新规划…"
         />
         <div class="plan-approval__feedback-actions">
-          <el-button
+          <ReButton
             type="primary"
 
             :disabled="decided"
@@ -52,10 +52,10 @@
             @click="submitFeedback"
           >
             提交修改
-          </el-button>
-          <el-button :disabled="decided" @click="cancelFeedback">
+          </ReButton>
+          <ReButton :disabled="decided" @click="cancelFeedback">
             取消
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -67,10 +67,10 @@
           <span>
             破坏性操作：请再次点击确认后才会执行<template v-if="armRemainSeconds > 0">（{{ armRemainSeconds }}s 后自动取消）</template>。
           </span>
-          <el-button link size="small" @click="disarm">取消</el-button>
+          <ReButton link size="small" @click="disarm">取消</ReButton>
         </div>
         <div class="plan-approval__actions">
-          <el-button
+          <ReButton
             :type="armed ? 'danger' : 'primary'"
 
             :disabled="decided"
@@ -81,8 +81,8 @@
               <Check />
             </el-icon>
             <span>{{ armed ? '再次点击确认执行' : '批准并执行' }}</span>
-          </el-button>
-          <el-button
+          </ReButton>
+          <ReButton
 
             :type="armed ? 'danger' : 'default'"
             :disabled="decided"
@@ -93,8 +93,8 @@
               <Select />
             </el-icon>
             <span>{{ armed ? '再次点击并记住选择' : '全部同意' }}</span>
-          </el-button>
-          <el-button
+          </ReButton>
+          <ReButton
 
             :disabled="decided"
             @click="startFeedback"
@@ -103,7 +103,7 @@
               <Edit />
             </el-icon>
             <span>需要修改</span>
-          </el-button>
+          </ReButton>
         </div>
         <!-- 语义可见化：「全部同意」有持久后果，不能只藏在 title 提示里 -->
         <div class="plan-approval__mode-hint">
@@ -125,6 +125,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { ElButton, ElIcon, ElInput } from "element-plus";
 import { Document, Check, Edit, Close, WarningFilled, InfoFilled, CircleCheckFilled, Select } from "@element-plus/icons-vue";
+import ReButton from "@repo/ui/re-button";
 
 interface PlanItem {
   toolCallId: string;

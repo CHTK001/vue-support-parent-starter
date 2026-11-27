@@ -48,6 +48,11 @@ import type {
 } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import type { ReTabItem } from "@repo/ui/re-tab";
+import { ReFormItem, ReDescriptions, ReDescriptionsItem, ReAlert, ReRow, ReCol, ReOption, ReDivider } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import ReEmpty from "@repo/ui/re-empty";
 
 /* ================== 字典 ================== */
 const typeOptions = [
@@ -1060,55 +1065,55 @@ onMounted(() => {
       :footer-hidden="false" @ok="handleSend"
     >
       <el-form label-width="90px" :model="sendForm">
-        <el-form-item label="模板选择">
+        <ReFormItem label="模板选择">
           <MessageTemplateSelect
             v-model="sendForm.templateCode"
             @change="onTemplateChange"
           />
-        </el-form-item>
-        <el-form-item label="消息标题" required>
+        </ReFormItem>
+        <ReFormItem label="消息标题" required>
           <ReInput layout="modern" v-model="sendForm.sysMessageTitle" placeholder="请输入消息标题" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="消息内容">
+        </ReFormItem>
+        <ReFormItem label="消息内容">
           <ReInput layout="modern" v-model="sendForm.sysMessageContent" type="textarea" :rows="4" placeholder="请输入消息内容" maxlength="2000" show-word-limit />
-        </el-form-item>
-        <el-form-item label="消息类型">
+        </ReFormItem>
+        <ReFormItem label="消息类型">
           <ReSelect v-model="sendForm.sysMessageType" placeholder="消息类型" class="!w-full" :data="typeOptions" />
-        </el-form-item>
-        <el-form-item label="消息级别">
+        </ReFormItem>
+        <ReFormItem label="消息级别">
           <ReSelect v-model="sendForm.sysMessageLevel" placeholder="消息级别" class="!w-full" :data="levelOptions" />
-        </el-form-item>
-        <el-form-item label="接收者ID">
+        </ReFormItem>
+        <ReFormItem label="接收者ID">
           <ReInputNumber layout="modern" v-model="sendForm.sysMessageReceiverId" :min="0" class="!w-full" placeholder="留空或填 0 表示广播给全体用户" />
-        </el-form-item>
-        <el-form-item label="跳转链接">
+        </ReFormItem>
+        <ReFormItem label="跳转链接">
           <ReInput layout="modern" v-model="sendForm.sysMessageUrl" placeholder="选填，应用内路径如 /manage/post，或 https:// 外链" maxlength="255" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
     <!-- ========== 消息详情弹窗（送达/已读回执） ========== -->
     <ReDialog v-model="msgDetailVisible" title="消息详情" width="760px" :footer-hidden="true">
       <div v-if="msgDetailRow" v-loading="msgDetailLoading">
-        <el-descriptions :column="2" border  class="mb-4">
-          <el-descriptions-item label="标题">{{ msgDetailRow.sysMessageTitle || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="渠道">{{ msgChannelLabel(msgDetailRow.sysMessageChannel) }}</el-descriptions-item>
-          <el-descriptions-item label="类型">{{ typeLabel(msgDetailRow.sysMessageType) }}</el-descriptions-item>
-          <el-descriptions-item label="级别">{{ levelLabel(msgDetailRow.sysMessageLevel) }}</el-descriptions-item>
-          <el-descriptions-item label="发送者">{{ msgDetailRow.sysMessageSenderName || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="发送时间">{{ msgDetailRow.sysMessageSendTime || '--' }}</el-descriptions-item>
-        </el-descriptions>
+        <ReDescriptions :column="2" border  class="mb-4">
+          <ReDescriptionsItem label="标题">{{ msgDetailRow.sysMessageTitle || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="渠道">{{ msgChannelLabel(msgDetailRow.sysMessageChannel) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="类型">{{ typeLabel(msgDetailRow.sysMessageType) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="级别">{{ levelLabel(msgDetailRow.sysMessageLevel) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="发送者">{{ msgDetailRow.sysMessageSenderName || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="发送时间">{{ msgDetailRow.sysMessageSendTime || '--' }}</ReDescriptionsItem>
+        </ReDescriptions>
 
         <div class="receipt-section">
           <h4 class="receipt-section__title">送达统计</h4>
-          <el-alert
+          <ReAlert
             v-if="msgDetailRow.sysMessageChannel && msgDetailRow.sysMessageChannel !== 'PLATFORM'"
             type="info"
             :closable="false"
             style="margin-bottom: 12px"
           >
             <span style="font-size: 12px">邮件/短信消息已读回执受限，仅展示送达状态</span>
-          </el-alert>
+          </ReAlert>
           <div class="receipt-stats">
             <div class="receipt-stat-card">
               <div class="receipt-stat-card__num">{{ msgDetailRow.readCount ?? '-' }}</div>
@@ -1141,7 +1146,7 @@ onMounted(() => {
       :footer-hidden="false" @ok="handleTplSubmit"
     >
       <el-form :model="tplForm" label-position="top">
-        <el-alert
+        <ReAlert
           v-if="!tplIsEdit"
           type="info"
           :closable="false"
@@ -1151,70 +1156,70 @@ onMounted(() => {
           <template #title>
             <span style="font-size: 12px">短信模板建议通过「同步模板」从运营商拉取；手工新增仅用于无模板列表 API 的提供商或自定义场景。</span>
           </template>
-        </el-alert>
+        </ReAlert>
 
         <section class="tpl-section">
           <h4 class="tpl-section__title">基本信息</h4>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="模板编码" required>
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="模板编码" required>
                 <el-input v-model="tplForm.sysMessageTemplateCode" placeholder="如 order_created" :disabled="tplIsEdit" maxlength="100" />
                 <div class="form-tip">编码全局唯一，新增后不可修改</div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="模板名称">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="模板名称">
                 <el-input v-model="tplForm.sysMessageTemplateName" placeholder="如 订单创建通知" maxlength="100" />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="消息渠道" required>
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="消息渠道" required>
                 <el-select v-model="tplForm.sysMessageChannel" style="width: 100%" placeholder="选择渠道">
-                  <el-option v-for="o in channelOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in channelOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item v-if="tplForm.sysMessageChannel !== 'SMS'" label="内容类型">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem v-if="tplForm.sysMessageChannel !== 'SMS'" label="内容类型">
                 <el-select v-model="tplForm.sysMessageTemplateType" style="width: 100%">
-                  <el-option v-for="o in templateTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in templateTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-              </el-form-item>
-            </el-col>
-          </el-row>
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
         </section>
 
         <!-- EMAIL 渠道：标题 + 内容 -->
         <section v-if="tplForm.sysMessageChannel !== 'SMS'" class="tpl-section">
           <h4 class="tpl-section__title">邮件内容</h4>
-          <el-form-item label="标题（支持 ${变量}）">
+          <ReFormItem label="标题（支持 ${变量}）">
             <el-input v-model="tplForm.sysMessageTemplateTitle" placeholder="如 您的订单 ${orderNo} 已创建" maxlength="200" />
-          </el-form-item>
-          <el-form-item v-if="tplForm.sysMessageTemplateType !== 'RICHTEXT'" label="内容（支持 ${变量}）">
+          </ReFormItem>
+          <ReFormItem v-if="tplForm.sysMessageTemplateType !== 'RICHTEXT'" label="内容（支持 ${变量}）">
             <el-input v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="6" placeholder="请输入模板内容，变量用 ${varName} 占位" />
-          </el-form-item>
-          <el-form-item v-else label="内容（富文本编辑器）">
+          </ReFormItem>
+          <ReFormItem v-else label="内容（富文本编辑器）">
             <div class="rich-editor">
               <div class="rich-editor__toolbar">
                 <el-button-group >
-                  <el-button @click="execRichCommand('bold')" title="加粗"><b>B</b></el-button>
-                  <el-button @click="execRichCommand('italic')" title="斜体"><i>I</i></el-button>
-                  <el-button @click="execRichCommand('underline')" title="下划线"><u>U</u></el-button>
-                  <el-button @click="execRichCommand('strikeThrough')" title="删除线"><s>S</s></el-button>
+                  <ReButton @click="execRichCommand('bold')" title="加粗"><b>B</b></ReButton>
+                  <ReButton @click="execRichCommand('italic')" title="斜体"><i>I</i></ReButton>
+                  <ReButton @click="execRichCommand('underline')" title="下划线"><u>U</u></ReButton>
+                  <ReButton @click="execRichCommand('strikeThrough')" title="删除线"><s>S</s></ReButton>
                 </el-button-group>
                 <el-button-group  style="margin-left: 8px">
-                  <el-button @click="execRichCommand('formatBlock', 'h3')" title="标题">H3</el-button>
-                  <el-button @click="execRichCommand('insertUnorderedList')" title="列表">•</el-button>
-                  <el-button @click="execRichCommand('insertOrderedList')" title="编号">1.</el-button>
+                  <ReButton @click="execRichCommand('formatBlock', 'h3')" title="标题">H3</ReButton>
+                  <ReButton @click="execRichCommand('insertUnorderedList')" title="列表">•</ReButton>
+                  <ReButton @click="execRichCommand('insertOrderedList')" title="编号">1.</ReButton>
                 </el-button-group>
                 <el-button-group  style="margin-left: 8px">
-                  <el-button @click="execRichCommand('justifyLeft')" title="左对齐">左</el-button>
-                  <el-button @click="execRichCommand('justifyCenter')" title="居中">中</el-button>
-                  <el-button @click="execRichCommand('justifyRight')" title="右对齐">右</el-button>
+                  <ReButton @click="execRichCommand('justifyLeft')" title="左对齐">左</ReButton>
+                  <ReButton @click="execRichCommand('justifyCenter')" title="居中">中</ReButton>
+                  <ReButton @click="execRichCommand('justifyRight')" title="右对齐">右</ReButton>
                 </el-button-group>
-                <el-button  style="margin-left: 8px" @click="execRichCommand('removeFormat')" title="清除格式">清除</el-button>
+                <ReButton  style="margin-left: 8px" @click="execRichCommand('removeFormat')" title="清除格式">清除</ReButton>
               </div>
               <div
                 ref="richEditorRef"
@@ -1223,64 +1228,64 @@ onMounted(() => {
                 @input="syncRichEditorContent"
               ></div>
             </div>
-          </el-form-item>
+          </ReFormItem>
         </section>
 
         <!-- SMS 渠道：外部模板码 + 变量说明 -->
         <section v-if="tplForm.sysMessageChannel === 'SMS'" class="tpl-section">
           <h4 class="tpl-section__title">短信配置</h4>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="外部运营商模板码" required>
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="外部运营商模板码" required>
                 <el-input v-model="tplForm.sysMessageExternalCode" placeholder="如 SMS_123456789" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="变量说明（逗号分隔）">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="变量说明（逗号分隔）">
                 <el-input v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
                 <div class="form-tip">内置变量 ${date}、${time} 由后端自动注入，无需填写</div>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item label="短信标题（可选）">
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReFormItem label="短信标题（可选）">
             <el-input v-model="tplForm.sysMessageTemplateTitle" placeholder="如 订单通知" maxlength="200" />
-          </el-form-item>
-          <el-form-item label="短信内容（可选）">
+          </ReFormItem>
+          <ReFormItem label="短信内容（可选）">
             <el-input v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="3" placeholder="短信正文示例" />
-          </el-form-item>
+          </ReFormItem>
         </section>
 
         <!-- EMAIL 渠道：业务变量说明 -->
         <section v-if="tplForm.sysMessageChannel !== 'SMS'" class="tpl-section">
           <h4 class="tpl-section__title">变量说明</h4>
-          <el-form-item label="业务变量（逗号分隔）">
+          <ReFormItem label="业务变量（逗号分隔）">
             <el-input v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
             <div class="form-tip">内置变量 ${date}、${time} 由后端自动注入，无需在发送时传入</div>
-          </el-form-item>
+          </ReFormItem>
         </section>
 
         <section class="tpl-section">
           <h4 class="tpl-section__title">其他设置</h4>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="回调 URL">
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="回调 URL">
                 <el-input v-model="tplForm.sysMessageTemplateCallbackUrl" placeholder="发送后回调地址（可选）" maxlength="500" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="8">
-              <el-form-item label="排序">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="8">
+              <ReFormItem label="排序">
                 <el-input-number v-model="tplForm.sysMessageTemplateSort" :min="0" controls-position="right" style="width: 100%" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="8">
-              <el-form-item label="状态">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="8">
+              <ReFormItem label="状态">
                 <ReSwitch layout="square" :model-value="tplForm.sysMessageTemplateStatus === 1" @update:model-value="(v: boolean) => tplForm.sysMessageTemplateStatus = v ? 1 : 0" />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item label="备注">
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReFormItem label="备注">
             <el-input v-model="tplForm.sysMessageTemplateRemark" type="textarea" :rows="2" maxlength="500" />
-          </el-form-item>
+          </ReFormItem>
         </section>
       </el-form>
     </ReDialog>
@@ -1291,7 +1296,7 @@ onMounted(() => {
         <div class="preview-layout__left">
           <h4 class="preview-layout__heading">参数填写</h4>
           <template v-if="previewFields.filter((f) => !f.isBuiltIn).length">
-            <el-form-item v-for="f in previewFields.filter((f) => !f.isBuiltIn)" :key="f.key" :label="f.key" label-position="top">
+            <ReFormItem v-for="f in previewFields.filter((f) => !f.isBuiltIn)" :key="f.key" :label="f.key" label-position="top">
               <el-input-number
                 v-if="f.type === 'number'"
                 :model-value="toNumberInput(previewParams[f.key])"
@@ -1300,7 +1305,7 @@ onMounted(() => {
                 :placeholder="`请输入 ${f.key}`"
                 @update:model-value="(v: number | null | undefined) => (previewParams[f.key] = v ?? '')"
               />
-              <el-date-picker
+              <ReDatePicker
                 v-else-if="f.type === 'date'"
                 v-model="previewParams[f.key]"
                 type="date"
@@ -1309,9 +1314,9 @@ onMounted(() => {
                 value-format="YYYY-MM-DD"
               />
               <el-input v-else v-model="previewParams[f.key]" :placeholder="`请输入 ${f.key}`" />
-            </el-form-item>
+            </ReFormItem>
           </template>
-          <el-empty v-if="!previewFields.filter((f) => !f.isBuiltIn).length" description="无业务变量" :image-size="40" />
+          <ReEmpty v-if="!previewFields.filter((f) => !f.isBuiltIn).length" description="无业务变量" :image-size="40" />
 
           <div v-if="previewFields.filter((f) => f.isBuiltIn).length" class="built-in-section">
             <div class="built-in-section__title">内置变量（系统自动生成）</div>
@@ -1340,7 +1345,7 @@ onMounted(() => {
               v-html="previewResult.content || '（无内容）'"
             ></div>
           </div>
-          <el-empty v-else description="填写参数后自动渲染" :image-size="60" />
+          <ReEmpty v-else description="填写参数后自动渲染" :image-size="60" />
         </div>
       </div>
     </ReDialog>
@@ -1356,7 +1361,7 @@ onMounted(() => {
       :footer-hidden="false" @ok="doTplSend"
     >
       <el-form :model="tplSendForm" label-position="top">
-        <el-form-item label="接收角色（多选）">
+        <ReFormItem label="接收角色（多选）">
           <el-select
             v-model="tplSendForm.roleKeys"
             multiple
@@ -1365,24 +1370,24 @@ onMounted(() => {
             placeholder="选择角色，将发送给该角色下所有用户"
             style="width: 100%"
           >
-            <el-option v-for="r in selectableRoles" :key="r.sysRoleCode" :label="r.sysRoleName" :value="r.sysRoleCode" />
+            <ReOption v-for="r in selectableRoles" :key="r.sysRoleCode" :label="r.sysRoleName" :value="r.sysRoleCode" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="手工接收人（兜底）">
+        </ReFormItem>
+        <ReFormItem label="手工接收人（兜底）">
           <el-input
             v-model="tplSendForm.targetText"
             type="textarea"
             :rows="3"
             placeholder="邮箱地址或手机号，多个用逗号或换行分隔"
           />
-        </el-form-item>
-        <el-form-item label="标题（可选，覆盖模板标题）">
+        </ReFormItem>
+        <ReFormItem label="标题（可选，覆盖模板标题）">
           <el-input v-model="tplSendForm.subject" maxlength="200" />
-        </el-form-item>
+        </ReFormItem>
 
         <template v-if="sendFields.filter((f) => !f.isBuiltIn).length">
-          <el-divider content-position="left" style="font-size: 12px">业务变量</el-divider>
-          <el-form-item v-for="f in sendFields.filter((f) => !f.isBuiltIn)" :key="f.key" :label="f.key">
+          <ReDivider content-position="left" style="font-size: 12px">业务变量</ReDivider>
+          <ReFormItem v-for="f in sendFields.filter((f) => !f.isBuiltIn)" :key="f.key" :label="f.key">
             <el-input-number
               v-if="f.type === 'number'"
               :model-value="toNumberInput(tplSendForm.params[f.key])"
@@ -1391,7 +1396,7 @@ onMounted(() => {
               :placeholder="`请输入 ${f.key}`"
               @update:model-value="(v: number | null | undefined) => (tplSendForm.params[f.key] = v ?? '')"
             />
-            <el-date-picker
+            <ReDatePicker
               v-else-if="f.type === 'date'"
               v-model="tplSendForm.params[f.key]"
               type="date"
@@ -1400,7 +1405,7 @@ onMounted(() => {
               value-format="YYYY-MM-DD"
             />
             <el-input v-else v-model="tplSendForm.params[f.key]" :placeholder="`请输入 ${f.key}`" />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
         <div v-if="sendFields.filter((f) => f.isBuiltIn).length" class="built-in-tip">
@@ -1412,22 +1417,22 @@ onMounted(() => {
     <!-- ========== 日志详情弹窗 ========== -->
     <ReDialog v-model="logDetailVisible" title="日志详情" width="680px" :footer-hidden="true">
       <div v-if="logDetailRow" class="log-detail">
-        <el-descriptions :column="2" border >
-          <el-descriptions-item label="接收人">{{ logDetailRow.sysMessageLogTarget || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="渠道">{{ channelLabel(logDetailRow.sysMessageLogChannel) }}</el-descriptions-item>
-          <el-descriptions-item label="模板ID">{{ logDetailRow.sysMessageTemplateId ?? '--' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">
+        <ReDescriptions :column="2" border >
+          <ReDescriptionsItem label="接收人">{{ logDetailRow.sysMessageLogTarget || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="渠道">{{ channelLabel(logDetailRow.sysMessageLogChannel) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="模板ID">{{ logDetailRow.sysMessageTemplateId ?? '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="状态">
             <!-- B：日志详情里的推送结果同样统一 plain + dot -->
             <ReTag :type="logStatusTagType(logDetailRow.sysMessageCode)" effect="plain" dot>
               {{ logStatusLabel(logDetailRow.sysMessageCode) }}
             </ReTag>
-          </el-descriptions-item>
-          <el-descriptions-item label="耗时">{{ logDetailRow.sysMessageCost != null ? logDetailRow.sysMessageCost + ' ms' : '--' }}</el-descriptions-item>
-          <el-descriptions-item label="消息ID" :span="2">{{ logDetailRow.sysMessageLogMessageId || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="批次号" :span="2">{{ logDetailRow.sysMessageBatchId || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="发送时间" :span="2">{{ logDetailRow.createTime || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="返回消息" :span="2">{{ logDetailRow.sysMessageMessage || '--' }}</el-descriptions-item>
-        </el-descriptions>
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="耗时">{{ logDetailRow.sysMessageCost != null ? logDetailRow.sysMessageCost + ' ms' : '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="消息ID" :span="2">{{ logDetailRow.sysMessageLogMessageId || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="批次号" :span="2">{{ logDetailRow.sysMessageBatchId || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="发送时间" :span="2">{{ logDetailRow.createTime || '--' }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="返回消息" :span="2">{{ logDetailRow.sysMessageMessage || '--' }}</ReDescriptionsItem>
+        </ReDescriptions>
         <div class="log-detail__section">
           <h4 class="log-detail__label">主题</h4>
           <div class="log-detail__value">{{ logDetailRow.sysMessageLogSubject || '--' }}</div>
@@ -1453,15 +1458,15 @@ onMounted(() => {
       :footer-hidden="false" @ok="doLogClean"
     >
       <el-form label-position="top">
-        <el-form-item label="清理截止日期之前的日志" required>
-          <el-date-picker
+        <ReFormItem label="清理截止日期之前的日志" required>
+          <ReDatePicker
             v-model="logCleanBeforeTime"
             type="date"
             placeholder="选择截止日期"
             style="width: 100%"
             value-format="YYYY-MM-DD"
           />
-        </el-form-item>
+        </ReFormItem>
         <p class="clean-tip">将物理删除该日期之前的所有推送日志，操作不可恢复。</p>
       </el-form>
     </ReDialog>

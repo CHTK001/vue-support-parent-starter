@@ -4,21 +4,21 @@
     <div class="dialog-content">
       <el-form ref="formRef" :model="form" :rules="rules" label-position="left" label-width="100px" size="default">
         <!-- 基本信息 -->
-        <el-form-item :label="t('scheduler.edit.nameLabel')" prop="name">
+        <ReFormItem :label="t('scheduler.edit.nameLabel')" prop="name">
           <el-input v-model="form.name" :placeholder="t('scheduler.edit.namePlaceholder')" clearable />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item :label="t('scheduler.edit.descLabel')" prop="description">
+        <ReFormItem :label="t('scheduler.edit.descLabel')" prop="description">
           <el-input v-model="form.description" :placeholder="t('scheduler.edit.descPlaceholder')" clearable />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item :label="t('scheduler.edit.promptLabel')" prop="prompt">
+        <ReFormItem :label="t('scheduler.edit.promptLabel')" prop="prompt">
           <el-input v-model="form.prompt" type="textarea" :rows="3"
             :placeholder="t('scheduler.edit.promptPlaceholder')" />
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 时间设置：对应后端 schedule 对象（kind=cron / kind=every） -->
-        <el-form-item :label="t('scheduler.edit.timeLabel')" required class="time-setting-item">
+        <ReFormItem :label="t('scheduler.edit.timeLabel')" required class="time-setting-item">
           <div class="time-mode-wrapper">
             <ReRadioGroup v-model="timeMode" class="time-mode-tabs">
               <ReRadioButton value="preset">{{ t('scheduler.edit.modePreset') }}</ReRadioButton>
@@ -29,12 +29,12 @@
             <!-- 常用调度：GET /api/cron/jobs/cron-presets -->
             <div v-if="timeMode === 'preset'" class="schedule-panel">
               <el-select v-model="form.presetCron" :placeholder="t('scheduler.edit.presetPlaceholder')" style="width: 260px">
-                <el-option v-for="preset in cronPresets" :key="preset.value" :label="preset.label" :value="preset.value">
+                <ReOption v-for="preset in cronPresets" :key="preset.value" :label="preset.label" :value="preset.value">
                   <div class="flex items-center justify-between gap-3">
                     <span>{{ preset.label }}</span>
                     <span class="text-gray-400 text-xs font-mono">{{ preset.value }}</span>
                   </div>
-                </el-option>
+                </ReOption>
               </el-select>
               <div class="text-xs text-gray-400 mt-1 font-mono">{{ form.presetCron || '-' }}</div>
             </div>
@@ -45,8 +45,8 @@
               <ReNumberInput v-model="everyConfig.value" :min="1" :max="9999" controls-position="right"
                 class="w-[120px]" />
               <el-select v-model="everyConfig.unit" style="width: 100px">
-                <el-option :label="t('scheduler.edit.unitMinute')" value="minute" />
-                <el-option :label="t('scheduler.edit.unitHour')" value="hour" />
+                <ReOption :label="t('scheduler.edit.unitMinute')" value="minute" />
+                <ReOption :label="t('scheduler.edit.unitHour')" value="hour" />
               </el-select>
               <span class="text-xs text-gray-500">{{ t('scheduler.edit.execOnce') }}</span>
             </div>
@@ -60,10 +60,10 @@
               </div>
             </div>
           </div>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 执行目标：新建会话 / 指定会话（metadata.conversation_id） -->
-        <el-form-item :label="t('scheduler.edit.targetLabel')" prop="targetMode">
+        <ReFormItem :label="t('scheduler.edit.targetLabel')" prop="targetMode">
           <ReRadioGroup v-model="form.targetMode" :disabled="isEdit">
             <ReRadioButton value="new_conversation">
               <span class="flex items-center gap-1">
@@ -82,61 +82,61 @@
               </span>
             </ReRadioButton>
           </ReRadioGroup>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 已有会话时需要选择会话ID -->
-        <el-form-item v-if="form.targetMode === 'existing_conversation'" :label="t('scheduler.edit.targetSessionLabel')"
+        <ReFormItem v-if="form.targetMode === 'existing_conversation'" :label="t('scheduler.edit.targetSessionLabel')"
           prop="conversationId">
           <el-input v-model="form.conversationId" :placeholder="t('scheduler.edit.targetSessionPlaceholder')" clearable
             :disabled="isEdit" />
           <div v-if="isEdit" class="text-xs text-gray-400 mt-1">{{ t('scheduler.edit.createOnlyHint') }}</div>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- Agent 类型（metadata.agent_type），来自 GET /api/agents 目录 -->
-        <el-form-item :label="t('scheduler.edit.agentLabel')" prop="agentType">
+        <ReFormItem :label="t('scheduler.edit.agentLabel')" prop="agentType">
           <el-select v-model="form.agentType" :placeholder="t('scheduler.edit.agentPlaceholder')" style="width: 100%"
             filterable :disabled="isEdit">
-            <el-option v-for="agent in agents" :key="agent.agent_id" :label="agent.name" :value="agent.agent_id">
+            <ReOption v-for="agent in agents" :key="agent.agent_id" :label="agent.name" :value="agent.agent_id">
               <div class="flex items-center justify-between gap-3">
                 <span>{{ agent.name }}</span>
                 <span class="text-gray-400 text-xs">{{ agent.agent_source }}</span>
               </div>
-            </el-option>
+            </ReOption>
           </el-select>
           <div v-if="isEdit" class="text-xs text-gray-400 mt-1">{{ t('scheduler.edit.createOnlyHint') }}</div>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 模型（metadata.agent_config：provider_id + model），后端执行时按此建会话 -->
-        <el-form-item :label="t('scheduler.edit.modelLabel')" prop="modelId">
+        <ReFormItem :label="t('scheduler.edit.modelLabel')" prop="modelId">
           <el-select v-model="form.modelId" :placeholder="t('scheduler.edit.modelPlaceholder')" style="width: 100%" filterable clearable>
-            <el-option v-for="model in availableModels" :key="model.id" :label="model.modelName" :value="model.id">
+            <ReOption v-for="model in availableModels" :key="model.id" :label="model.modelName" :value="model.id">
               <div class="flex items-center gap-2">
                 <span>{{ model.modelName }}</span>
                 <span class="text-gray-400 text-xs">{{ model.providerName }}</span>
               </div>
-            </el-option>
+            </ReOption>
           </el-select>
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 可选配置 -->
-        <el-divider content-position="left">{{ t('scheduler.edit.advanced') }}</el-divider>
+        <ReDivider content-position="left">{{ t('scheduler.edit.advanced') }}</ReDivider>
 
         <!-- state.max_retries：后端仅此一个重试字段，无重试间隔与最大执行次数 -->
-        <el-form-item :label="t('scheduler.edit.retryCount')">
+        <ReFormItem :label="t('scheduler.edit.retryCount')">
           <ReNumberInput v-model="form.maxRetries" :min="0" :max="10" controls-position="right"
             class="w-[120px]" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item :label="t('scheduler.edit.enabledLabel')">
+        <ReFormItem :label="t('scheduler.edit.enabledLabel')">
           <el-switch v-model="form.enabled" inline-prompt :active-text="t('scheduler.edit.enable')" :inactive-text="t('scheduler.edit.disable')" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </div>
 
     <template #footer>
       <div class="dialog-footer flex justify-end gap-2">
-        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="submitting">{{ t('scheduler.edit.save') }}</el-button>
+        <ReButton @click="dialogVisible = false">{{ t('common.cancel') }}</ReButton>
+        <ReButton type="primary" @click="handleSubmit" :loading="submitting">{{ t('scheduler.edit.save') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -154,7 +154,8 @@ import { apiService } from '../../services/ApiService'
 import { agentApi } from '@/services/javaApi'
 import ReDialog from '@repo/ui/re-dialog'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption, ReDivider } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 /** 三种调度输入模式，全部落到后端 schedule 的两种 kind 上 */

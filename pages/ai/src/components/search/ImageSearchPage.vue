@@ -44,7 +44,7 @@
             <el-select v-model="groups" class="is-group-select" placeholder="选择或输入分组"
               filterable multiple collapse-tags allow-create default-first-option
               :disabled="busy || searching" @change="onGroupChange">
-              <el-option v-for="g in groupOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
             </el-select>
             <span class="is-group-hint">不同分组各有一套底库，互不可见</span>
           </div>
@@ -61,9 +61,9 @@
             <el-icon :size="46" class="is-drop-icon"><Picture /></el-icon>
             <p class="is-drop-title">拖拽图片到此处即可搜索</p>
             <p class="is-drop-desc">或点击选择图片，支持 PNG / JPG</p>
-            <el-button type="primary" class="is-drop-btn" @click.stop="pickImage">
+            <ReButton type="primary" class="is-drop-btn" @click.stop="pickImage">
               <el-icon><FolderOpened /></el-icon>选择图片
-            </el-button>
+            </ReButton>
           </div>
 
           <!-- 预览 + 检索态 -->
@@ -277,6 +277,8 @@ import { usePopup } from '@/composables/usePopup'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import ReLoader from '@repo/ui/re-loader'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 /**
  * 以图搜图页面

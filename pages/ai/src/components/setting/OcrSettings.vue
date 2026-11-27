@@ -12,8 +12,8 @@
               <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('settings.ocr.providerDesc') }}<span class="text-[#409eff] cursor-pointer hover:underline" @click="openOcrDocs">{{ t('settings.ocr.viewDocs') }}</span></span>
             </div>
             <el-select v-model="settingsForm.provider" :placeholder="t('settings.ocr.selectProvider')" style="width: 200px;" class="shrink-0">
-              <el-option :label="t('settings.ocr.disabled')" value="none" />
-              <el-option :label="t('settings.ocr.umiLocal')" value="umi" />
+              <ReOption :label="t('settings.ocr.disabled')" value="none" />
+              <ReOption :label="t('settings.ocr.umiLocal')" value="umi" />
             </el-select>
           </div>
 
@@ -82,6 +82,7 @@ import { usePopup } from '@/composables/usePopup'
 import { openInExternalBrowser } from '@/utils/browserUtils'
 import { useI18n } from 'vue-i18n'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReOption } from '@repo/ui/re-kit'
 
 const { t } = useI18n()
 const { notify } = usePopup()

@@ -20,6 +20,7 @@ import { computed, ref } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import ReButton from "@repo/ui/re-button";
 
 defineOptions({ name: "ReTableLab" });
 
@@ -202,7 +203,7 @@ const drawerClosedCount = ref(0);
       <ReDialog v-model="minDialogVisible" title="最小化浮标验收" width="420px" :show-minimize="true" @closed="minClosedCount++">
         <div class="lab-min-dialog-body">最小化后浮标应在 body 出现，关闭后消失</div>
         <template #footer>
-          <el-button data-testid="min-dialog-close" @click="minDialogVisible = false">关闭</el-button>
+          <ReButton data-testid="min-dialog-close" @click="minDialogVisible = false">关闭</ReButton>
         </template>
       </ReDialog>
       <span data-testid="min-dialog-closed-count">{{ minClosedCount }}</span>
@@ -215,7 +216,7 @@ const drawerClosedCount = ref(0);
       <ReDialog v-model="dialogVisible" title="浮层销毁验收" width="420px" @closed="closedCount++">
         <div class="lab-dialog-body">关闭后本浮层应被销毁</div>
         <template #footer>
-          <el-button data-testid="dialog-cancel" @click="dialogVisible = false">关闭</el-button>
+          <ReButton data-testid="dialog-cancel" @click="dialogVisible = false">关闭</ReButton>
         </template>
       </ReDialog>
       <span data-testid="dialog-closed-count">{{ closedCount }}</span>
@@ -228,7 +229,7 @@ const drawerClosedCount = ref(0);
       <ReDrawer v-model="drawerVisible" title="最小化浮标验收（抽屉）" size="420px" :show-minimize="true" @closed="drawerClosedCount++">
         <div class="lab-drawer-body">最小化后浮标应在 body 出现</div>
         <template #footer>
-          <el-button data-testid="drawer-close" @click="drawerVisible = false">关闭</el-button>
+          <ReButton data-testid="drawer-close" @click="drawerVisible = false">关闭</ReButton>
         </template>
       </ReDrawer>
       <span data-testid="drawer-closed-count">{{ drawerClosedCount }}</span>

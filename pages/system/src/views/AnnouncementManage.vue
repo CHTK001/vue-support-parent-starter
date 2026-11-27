@@ -14,6 +14,10 @@ import { getAnnouncementReadStat, pageForAnnouncementReadUsers, listForRole } fr
 import type { SysRole } from "../api/types";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import { ReFormItem, ReRow, ReCol, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
 
 const query = ref<{
   page: number;
@@ -413,90 +417,90 @@ onMounted(() => {
         <!-- 分组：公告内容 -->
         <section class="ann-form__section">
           <h4 class="ann-form__section-title">公告内容</h4>
-          <el-form-item label="公告标题" required>
+          <ReFormItem label="公告标题" required>
             <el-input
               v-model="form.sysAnnouncementTitle"
               placeholder="请输入公告标题"
               maxlength="200"
               show-word-limit
             />
-          </el-form-item>
-          <el-form-item label="公告内容">
+          </ReFormItem>
+          <ReFormItem label="公告内容">
             <el-input
               v-model="form.sysAnnouncementContent"
               type="textarea"
               :rows="5"
               placeholder="请输入公告内容（支持 HTML）"
             />
-          </el-form-item>
+          </ReFormItem>
         </section>
 
         <!-- 分组：展示与时效 -->
         <section class="ann-form__section">
           <h4 class="ann-form__section-title">展示与时效</h4>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="级别">
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="级别">
                 <el-select v-model="form.sysAnnouncementLevel" style="width: 100%">
-                  <el-option v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="展示位置">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="展示位置">
                 <el-select v-model="form.sysAnnouncementPosition" style="width: 100%">
-                  <el-option v-for="o in positionOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in positionOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="排序">
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="排序">
                 <el-input-number
                   v-model="form.sysAnnouncementSort"
                   :min="0"
                   controls-position="right"
                   style="width: 100%"
                 />
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="过期时间">
-                <el-date-picker
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="过期时间">
+                <ReDatePicker
                   v-model="form.sysAnnouncementExpireTime"
                   type="datetime"
                   placeholder="永不过期"
                   style="width: 100%"
                   value-format="YYYY-MM-DDTHH:mm:ss"
                 />
-              </el-form-item>
-            </el-col>
-          </el-row>
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
         </section>
 
         <!-- 分组：可见范围与跳转 -->
         <section class="ann-form__section">
           <h4 class="ann-form__section-title">可见范围与跳转</h4>
-          <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="可见类型">
+          <ReRow :gutter="16">
+            <ReCol :span="12">
+              <ReFormItem label="可见类型">
                 <el-select v-model="form.sysAnnouncementType" style="width: 100%">
-                  <el-option v-for="o in typeOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in typeOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="跳转链接">
+              </ReFormItem>
+            </ReCol>
+            <ReCol :span="12">
+              <ReFormItem label="跳转链接">
                 <el-input
                   v-model="form.sysAnnouncementTargetUrl"
                   placeholder="可选，点击标题跳转"
                   maxlength="500"
                 />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item v-if="form.sysAnnouncementType === 'role'" label="目标角色" required>
+              </ReFormItem>
+            </ReCol>
+          </ReRow>
+          <ReFormItem v-if="form.sysAnnouncementType === 'role'" label="目标角色" required>
             <el-select
               v-model="targetRoleIds"
               multiple
@@ -505,21 +509,21 @@ onMounted(() => {
               placeholder="选择可见该公告的角色"
               style="width: 100%"
             >
-              <el-option
+              <ReOption
                 v-for="r in selectableRoles"
                 :key="r.sysRoleId"
                 :label="r.sysRoleName || r.sysRoleCode"
                 :value="r.sysRoleId"
               />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </section>
 
         <!-- 分组：发布设置（仅草稿可设置定时发布） -->
         <section v-if="!isEdit || form.sysAnnouncementStatus === 0" class="ann-form__section">
           <h4 class="ann-form__section-title">发布设置</h4>
-          <el-form-item label="定时发布时间">
-            <el-date-picker
+          <ReFormItem label="定时发布时间">
+            <ReDatePicker
               v-model="form.sysAnnouncementPublishTime"
               type="datetime"
               placeholder="留空则保存为草稿，需手动发布"
@@ -527,7 +531,7 @@ onMounted(() => {
               value-format="YYYY-MM-DDTHH:mm:ss"
             />
             <p class="ann-form__hint">选择未来时间后，系统将在该时间自动发布；留空则仅保存为草稿。</p>
-          </el-form-item>
+          </ReFormItem>
         </section>
       </el-form>
     </ReDialog>

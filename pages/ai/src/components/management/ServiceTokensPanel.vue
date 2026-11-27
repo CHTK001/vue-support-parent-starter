@@ -5,9 +5,9 @@
         <span class="stp__name">访问令牌</span>
         <span class="stp__sub">{{ instanceName || '当前实例' }} · 管理 GPT / CC / Gemini 兼容接口调用凭证</span>
       </div>
-      <el-button type="primary" @click="openCreate">
+      <ReButton type="primary" @click="openCreate">
         <el-icon class="stp__btn-icon"><AddIcon /></el-icon>签发令牌
-      </el-button>
+      </ReButton>
     </div>
 
     <div class="stp__body">
@@ -24,15 +24,15 @@
         <template #col-token="{ row }">
           <div class="stp-token">
             <span class="stp-token__text">{{ row.token }}</span>
-            <el-button text class="stp-token__copy" @click="copy(row.token)">
+            <ReButton text class="stp-token__copy" @click="copy(row.token)">
               <el-icon><CopyIcon /></el-icon>
-            </el-button>
+            </ReButton>
           </div>
         </template>
         <template #col-type="{ row }">
-          <el-tag :type="tokenTagType(row.type)">
+          <ReTag :type="tokenTagType(row.type)">
             {{ row.type === 'temporary' ? '临时' : '永久' }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-expiresAt="{ row }">
           <span v-if="row.expiresAt" :class="{ 'stp-expired': isExpired(row) }">{{ row.expiresAt }}</span>
@@ -45,9 +45,9 @@
           <span>{{ formatNumber(row.usedTokens) }} / {{ row.maxTokens ? formatNumber(row.maxTokens) : '不限' }}</span>
         </template>
         <template #col-enabled="{ row }">
-          <el-tag :type="row.enabled ? 'success' : 'danger'">
+          <ReTag :type="row.enabled ? 'success' : 'danger'">
             {{ row.enabled ? '启用' : '禁用' }}
-          </el-tag>
+          </ReTag>
         </template>
         <!-- 操作列统一 ReButton square（纯图标 + tooltip） -->
         <template #col-actions="{ row }">
@@ -62,36 +62,36 @@
 
     <ReDialog v-model="showCreate" title="签发访问令牌" width="520px" append-to-body>
       <el-form :model="form" label-width="110px">
-        <el-form-item label="令牌名称">
+        <ReFormItem label="令牌名称">
           <el-input v-model="form.name" placeholder="如：前端调用令牌" />
-        </el-form-item>
-        <el-form-item label="令牌类型">
+        </ReFormItem>
+        <ReFormItem label="令牌类型">
           <ReRadioGroup v-model="form.type">
             <ReRadio value="permanent">永久</ReRadio>
             <ReRadio value="temporary">临时</ReRadio>
           </ReRadioGroup>
-        </el-form-item>
-        <el-form-item label="过期时间" v-if="form.type === 'temporary'">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="过期时间" v-if="form.type === 'temporary'">
+          <ReDatePicker
             v-model="form.expiresAt"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="选择过期时间"
             style="width: 100%"
           />
-        </el-form-item>
-        <el-form-item label="最大请求次数">
+        </ReFormItem>
+        <ReFormItem label="最大请求次数">
           <ReNumberInput v-model="form.maxRequests" :min="0" :step="100" />
           <span class="stp-hint">0 表示不限</span>
-        </el-form-item>
-        <el-form-item label="最大 Token 数">
+        </ReFormItem>
+        <ReFormItem label="最大 Token 数">
           <ReNumberInput v-model="form.maxTokens" :min="0" :step="10000" />
           <span class="stp-hint">0 表示不限</span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="showCreate = false">取消</el-button>
-        <el-button type="primary" @click="submit">签发</el-button>
+        <ReButton @click="showCreate = false">取消</ReButton>
+        <ReButton type="primary" @click="submit">签发</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -109,7 +109,9 @@ import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem } from "@repo/ui/re-kit";
+import ReTag from '@repo/ui/re-tag'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const props = defineProps<{
   /** 当前选中的服务实例 ID；为空时不加载（无实例/未选中） */

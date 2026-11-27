@@ -22,31 +22,31 @@
           <span class="cf-section-title">{{ t('plugins.characters.form.sectionBasic') }}</span>
         </div>
 
-        <el-form-item :label="t('plugins.characters.form.nameLabel')" prop="title">
+        <ReFormItem :label="t('plugins.characters.form.nameLabel')" prop="title">
           <el-input v-model="form.title" :placeholder="t('plugins.characters.form.namePlaceholder')" clearable maxlength="40" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
 
         <div class="cf-grid">
-          <el-form-item :label="t('plugins.characters.form.codeLabel')" prop="code">
+          <ReFormItem :label="t('plugins.characters.form.codeLabel')" prop="code">
             <el-input
               v-model="form.code"
               :placeholder="t('plugins.characters.form.codePlaceholder')"
               :disabled="isEdit"
               clearable
             />
-          </el-form-item>
-          <el-form-item :label="t('plugins.characters.form.categoryLabel')">
+          </ReFormItem>
+          <ReFormItem :label="t('plugins.characters.form.categoryLabel')">
             <el-select v-model="form.category" class="cf-full">
-              <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c" />
+              <ReOption v-for="c in categoryOptions" :key="c" :label="c" :value="c" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </div>
 
-        <el-form-item :label="t('plugins.characters.form.avatarLabel')">
+        <ReFormItem :label="t('plugins.characters.form.avatarLabel')">
           <el-input v-model="form.avatar" :placeholder="t('plugins.characters.form.avatarPlaceholder')" clearable>
             <template #prefix><el-icon><Image24Regular /></el-icon></template>
           </el-input>
-        </el-form-item>
+        </ReFormItem>
       </section>
 
       <!-- 角色设定 -->
@@ -56,11 +56,11 @@
           <span class="cf-section-title">{{ t('plugins.characters.form.sectionProfile') }}</span>
         </div>
 
-        <el-form-item :label="t('plugins.characters.form.descLabel')">
+        <ReFormItem :label="t('plugins.characters.form.descLabel')">
           <el-input v-model="form.description" :placeholder="t('plugins.characters.form.descPlaceholder')" clearable maxlength="120" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item :label="t('plugins.characters.form.promptLabel')" prop="systemPrompt">
+        <ReFormItem :label="t('plugins.characters.form.promptLabel')" prop="systemPrompt">
           <el-input
             v-model="form.systemPrompt"
             type="textarea"
@@ -68,7 +68,7 @@
             :placeholder="t('plugins.characters.form.promptPlaceholder')"
             class="cf-prompt"
           />
-        </el-form-item>
+        </ReFormItem>
       </section>
 
       <!-- 模型与参数（可选） -->
@@ -79,7 +79,7 @@
         </div>
 
         <div class="cf-grid">
-          <el-form-item :label="t('plugins.characters.form.modelLabel')">
+          <ReFormItem :label="t('plugins.characters.form.modelLabel')">
             <el-select
               v-model="form.modelId"
               class="cf-full"
@@ -92,7 +92,7 @@
                 :key="group.label"
                 :label="group.label"
               >
-                <el-option
+                <ReOption
                   v-for="m in group.options"
                   :key="m.value"
                   :label="m.label"
@@ -100,9 +100,9 @@
                 />
               </el-option-group>
             </el-select>
-          </el-form-item>
+          </ReFormItem>
 
-          <el-form-item :label="t('plugins.characters.form.temperatureLabel')">
+          <ReFormItem :label="t('plugins.characters.form.temperatureLabel')">
             <ReNumberInput
               v-model="form.temperature"
               :min="0"
@@ -113,7 +113,7 @@
               class="cf-full"
               :placeholder="t('plugins.characters.form.temperaturePlaceholder')"
             />
-          </el-form-item>
+          </ReFormItem>
         </div>
         <div class="cf-hint">{{ t('plugins.characters.form.modelHint') }}</div>
       </section>
@@ -121,10 +121,10 @@
 
     <template #footer>
       <div class="cf-footer">
-        <el-button class="cf-btn" @click="visible = false">{{ t('plugins.characters.cancel') }}</el-button>
-        <el-button class="cf-btn" type="primary" :loading="saving" @click="handleSave">
+        <ReButton class="cf-btn" @click="visible = false">{{ t('plugins.characters.cancel') }}</ReButton>
+        <ReButton class="cf-btn" type="primary" :loading="saving" @click="handleSave">
           {{ isEdit ? t('plugins.characters.form.saveEdit') : t('plugins.characters.form.create') }}
-        </el-button>
+        </ReButton>
       </div>
     </template>
   </ReDialog>
@@ -141,6 +141,8 @@ import {
 } from '@vicons/fluent'
 import { apiService } from '@/services/ApiService'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const emit = defineEmits<{ saved: [] }>()
 

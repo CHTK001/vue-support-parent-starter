@@ -7,12 +7,12 @@
         <template v-else>加载中…</template>
       </span>
       <div class="view-bar__actions">
-        <el-button round @click="exportCsvFull">
+        <ReButton round @click="exportCsvFull">
           <el-icon class="btn-icon"><Download /></el-icon>导出 CSV
-        </el-button>
-        <el-button round :loading="loading" @click="load">
+        </ReButton>
+        <ReButton round :loading="loading" @click="load">
           <el-icon class="btn-icon"><Refresh /></el-icon>刷新
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -56,10 +56,10 @@
       <div class="filter-field">
         <label class="filter-label">类型</label>
         <el-select v-model="filterType" placeholder="全部" clearable>
-          <el-option label="File" value="File" />
-          <el-option label="Socket" value="Socket" />
-          <el-option label="Connection" value="Connection" />
-          <el-option label="Thread" value="Thread" />
+          <ReOption label="File" value="File" />
+          <ReOption label="Socket" value="Socket" />
+          <ReOption label="Connection" value="Connection" />
+          <ReOption label="Thread" value="Thread" />
         </el-select>
       </div>
 
@@ -75,7 +75,7 @@
 
       <div class="filter-field time-field">
         <label class="filter-label">检测时间</label>
-        <el-date-picker
+        <ReDatePicker
           v-model="range"
           type="datetimerange"
           range-separator="~"
@@ -90,7 +90,7 @@
       </div>
 
       <div class="filter-actions">
-        <el-button text @click="resetFilters">重置</el-button>
+        <ReButton text @click="resetFilters">重置</ReButton>
       </div>
     </div>
 
@@ -108,9 +108,9 @@
         empty-text="暂无泄漏记录"
       >
         <template #col-resourceType="{ row }">
-          <el-tag :type="typeTagOf(row)" round size="small">
+          <ReTag :type="typeTagOf(row)" round size="small">
             {{ row.resourceType }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-resourceName="{ row }">
           <span class="mono">{{ row.resourceName }}</span>
@@ -132,9 +132,9 @@
           </div>
         </template>
         <template #col-active="{ row }">
-          <el-tag :type="row.active ? 'danger' : 'info'" effect="plain" size="small">
+          <ReTag :type="row.active ? 'danger' : 'info'" effect="plain" size="small">
             {{ row.active ? "活跃" : "已关闭" }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-detectedAt="{ row }">
           <span class="muted">{{ row.detectedAt || "—" }}</span>
@@ -142,7 +142,7 @@
         <template #col-stackTrace="{ row }">
           <el-popover v-if="row.stackTrace" trigger="hover" width="420" placement="left">
             <template #reference>
-              <el-button text type="primary" size="small">展开</el-button>
+              <ReButton text type="primary" size="small">展开</ReButton>
             </template>
             <pre class="stack">{{ row.stackTrace }}</pre>
           </el-popover>
@@ -151,7 +151,7 @@
       </ReTable>
 
       <div class="pager">
-        <el-pagination
+        <RePagination
           v-model:current-page="page"
           v-model:page-size="size"
           :total="total"
@@ -182,6 +182,11 @@ import ReStatCard from "@repo/ui/re-stat-card";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { pageLeaks, exportLeaksCsv } from "../api/apmApi";
 import type { LeakRecord, LeakQuery } from "../api/apmApi";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import RePagination from "@repo/ui/re-pagination";
 
 const items = ref<LeakRecord[]>([]);
 const total = ref(0);

@@ -31,8 +31,8 @@
           题库市场
         </span>
         <span class="qmd-head__sub">
-          <el-tag v-if="paperId" type="primary" effect="light" size="small">试卷 #{{ paperId }}</el-tag>
-          <el-tag v-else type="info" effect="light" size="small">临时购物车</el-tag>
+          <ReTag v-if="paperId" type="primary" effect="light" size="small">试卷 #{{ paperId }}</ReTag>
+          <ReTag v-else type="info" effect="light" size="small">临时购物车</ReTag>
           <span class="qmd-head__hint">右侧挑题加入左侧购物车；关闭后回到组卷页继续组卷</span>
         </span>
       </div>
@@ -47,22 +47,22 @@
             组卷购物车
             <span class="qmd-cart__count">{{ cartItems.length }}</span>
           </span>
-          <el-button link type="danger" size="small" :disabled="!cartItems.length" @click="emit('clearCart')">
+          <ReButton link type="danger" size="small" :disabled="!cartItems.length" @click="emit('clearCart')">
             清空
-          </el-button>
+          </ReButton>
         </header>
 
         <div v-if="!cartItems.length" class="qmd-cart__empty">
-          <el-empty :image-size="64" description="购物车为空，去右侧市场挑题" />
+          <ReEmpty :image-size="64" description="购物车为空，去右侧市场挑题" />
         </div>
 
         <div v-else class="qmd-cart__list">
           <div v-for="item in cartItems" :key="item.questionId" class="qmd-cart__row">
             <div class="qmd-cart__row-head">
-              <el-tag type="info" size="small">{{ typeLabel(item.type) }}</el-tag>
-              <el-button link type="danger" size="small" @click="emit('removeFromCart', item.questionId)">
+              <ReTag type="info" size="small">{{ typeLabel(item.type) }}</ReTag>
+              <ReButton link type="danger" size="small" @click="emit('removeFromCart', item.questionId)">
                 移除
-              </el-button>
+              </ReButton>
             </div>
             <div class="qmd-cart__row-stem" v-html="renderMathSummary(item.stem, 56) || '（题干为空）'" />
             <div class="qmd-cart__row-foot">
@@ -96,19 +96,19 @@
           />
           <div class="qmd-filters__grid">
             <el-select v-model="filters.subject" clearable filterable placeholder="学科" @change="runSearch">
-              <el-option v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
+              <ReOption v-for="s in subjectOptions" :key="s.value" :label="s.label" :value="s.value" />
             </el-select>
             <el-select v-model="filters.gradeLevel" clearable placeholder="学段" @change="onGradeLevelChange">
-              <el-option v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
+              <ReOption v-for="lv in GRADE_LEVEL_OPTIONS" :key="lv.value" :label="lv.label" :value="lv.value" />
             </el-select>
             <el-select v-model="filters.grade" clearable placeholder="年级" @change="runSearch">
-              <el-option v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
+              <ReOption v-for="g in gradeOptions" :key="g" :label="g" :value="g" />
             </el-select>
             <el-select v-model="filters.difficulty" clearable placeholder="难度" @change="runSearch">
-              <el-option v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
+              <ReOption v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
             </el-select>
             <el-select v-model="filters.type" clearable placeholder="题型" @change="runSearch">
-              <el-option v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+              <ReOption v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
             </el-select>
             <div class="qmd-filters__actions">
               <ReButton type="primary" icon="Search" @click="runSearch">检索</ReButton>
@@ -125,26 +125,26 @@
             </span>
             <div class="qmd-row__body">
               <div class="qmd-row__head">
-                <el-tag type="info">{{ typeLabel(q.questionType) }}</el-tag>
+                <ReTag type="info">{{ typeLabel(q.questionType) }}</ReTag>
                 <span class="qmd-diff" :class="diffClass(q.questionDifficulty)">{{ diffLabel(q.questionDifficulty) }}</span>
                 <span class="qmd-row__subject">{{ q.questionSubject || "未标学科" }}</span>
                 <span v-if="q.questionGrade" class="qmd-row__grade">{{ q.questionGrade }}</span>
-                <el-tag v-if="inCart(q.questionId)" type="success" size="small" effect="plain">已在购物车</el-tag>
+                <ReTag v-if="inCart(q.questionId)" type="success" size="small" effect="plain">已在购物车</ReTag>
               </div>
               <div class="qmd-row__stem" v-html="renderMathSummary(q.questionStem, 72) || '（题干为空）'" />
             </div>
           </div>
-          <el-empty v-if="!loading && !rows.length" :image-size="72" description="没有匹配的题目" />
+          <ReEmpty v-if="!loading && !rows.length" :image-size="72" description="没有匹配的题目" />
         </div>
 
         <!-- 市场底部：选择统计 + 分页 + 加入购物车 -->
         <div class="qmd-market__foot">
           <div class="qmd-market__foot-left">
             <span class="qmd-foot__selected">已选 {{ selectedIds.length }} 题</span>
-            <el-button link :disabled="!selectedIds.length" @click="clearSelection">清空选择</el-button>
+            <ReButton link :disabled="!selectedIds.length" @click="clearSelection">清空选择</ReButton>
           </div>
           <div class="qmd-market__foot-right">
-            <el-pagination
+            <RePagination
               v-model:current-page="page"
               v-model:page-size="pageSize"
               :total="total"
@@ -198,6 +198,10 @@ import type { MarketQuestion } from "../../api/types";
 import { renderMathSummary } from "../../utils/mathText";
 import ReDialog from "@repo/ui/re-dialog";
 import type { CartItem } from "../../composables/usePaperCart";
+import { ReOption } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 defineOptions({ name: "QuestionMarketDialog" });
 

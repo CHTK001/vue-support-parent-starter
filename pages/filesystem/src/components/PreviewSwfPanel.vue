@@ -35,6 +35,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Download, FullScreen, Refresh, VideoPause, VideoPlay } from "@element-plus/icons-vue";
 import { resolveObjectUrl } from "../api/filestorageApi";
 import type { RufflePlayerElement, RuffleSourceApi } from "../types/ruffle";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -486,24 +489,24 @@ onBeforeUnmount(() => {
     <div class="swf__toolbar">
       <span class="swf__hint">{{ inner ? `位于 ${fileName}` : effectiveName }}</span>
       <div class="swf__spacer" />
-      <el-button
+      <ReButton
         :icon="playing ? VideoPause : VideoPlay"
         :disabled="loading || !!errorText"
         title="播放 / 暂停"
         aria-label="播放或暂停"
         @click="togglePlay"
       />
-      <el-button
+      <ReButton
         :icon="FullScreen"
         :disabled="loading || !!errorText"
         title="全屏"
         aria-label="全屏"
         @click="toggleFullscreen"
       />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -512,13 +515,13 @@ onBeforeUnmount(() => {
     <div class="swf__body">
       <div ref="containerEl" class="swf__player" />
       <div v-if="errorText" class="swf__overlay">
-        <el-empty :description="errorText">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-        </el-empty>
+        <ReEmpty :description="errorText">
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+        </ReEmpty>
       </div>
       <div v-else-if="loading" class="swf__overlay swf__overlay--soft">
-        <el-skeleton :rows="4" animated />
+        <ReSkeleton :rows="4" animated />
         <p class="swf__loading-text">
           正在加载 Ruffle 运行环境与 SWF…（首次需下载约 28 MB 的 WASM 模拟器，之后有缓存）
         </p>

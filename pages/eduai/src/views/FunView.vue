@@ -27,7 +27,7 @@
         </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-gray-400">63种昆虫 · 14个目</span>
-          <el-button type="primary" >开始探索</el-button>
+          <ReButton type="primary" >开始探索</ReButton>
         </div>
       </div>
 
@@ -51,7 +51,7 @@
         </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-gray-400">小学 · 初中 · 高中</span>
-          <el-button type="warning" >开始挑战</el-button>
+          <ReButton type="warning" >开始挑战</ReButton>
         </div>
       </div>
 
@@ -75,7 +75,7 @@
         </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-gray-400">小学 · 初中 · 高中</span>
-          <el-button type="primary">开始接龙</el-button>
+          <ReButton type="primary">开始接龙</ReButton>
         </div>
       </div>
 
@@ -99,7 +99,7 @@
         </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-gray-400">小学 · 初中 · 高中</span>
-          <el-button type="primary">开始识字</el-button>
+          <ReButton type="primary">开始识字</ReButton>
         </div>
       </div>
 
@@ -123,7 +123,7 @@
         </p>
         <div class="flex items-center justify-between">
           <span class="text-xs text-gray-400">20+成语</span>
-          <el-button >管理</el-button>
+          <ReButton >管理</ReButton>
         </div>
       </div>
     </div>
@@ -133,9 +133,9 @@
       <div class="bg-white rounded-xl shadow-sm border border-gray-100">
         <div class="flex items-center justify-between p-4 border-b border-gray-100">
           <h3 class="text-lg font-semibold text-gray-800">{{ currentModule.moduleName }}</h3>
-          <el-button text @click="currentModule = null">
+          <ReButton text @click="currentModule = null">
             <span class="text-gray-500">✕ 关闭</span>
-          </el-button>
+          </ReButton>
         </div>
         <div class="p-4">
           <!-- 根据模块类型显示不同内容 -->
@@ -173,6 +173,7 @@ import IdiomGameView from "./IdiomGameView.vue";
 import IdiomBankView from "./IdiomBankView.vue";
 import IdiomChainView from "./IdiomChainView.vue";
 import HanziGameView from "./HanziGameView.vue";
+import ReButton from "@repo/ui/re-button";
 
 const configs = ref<FunConfig[]>([]);
 const currentModule = ref<FunConfig | null>(null);

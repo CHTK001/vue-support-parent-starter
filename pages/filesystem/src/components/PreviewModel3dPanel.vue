@@ -32,6 +32,7 @@ import { Aim, Download, Refresh } from "@element-plus/icons-vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { authHeaders, objectUrl, resolveObjectUrl } from "../api/filestorageApi";
+import ReButton from "@repo/ui/re-button";
 import {
   detectModel3dFormat,
   FORMAT_ENGINE,
@@ -515,15 +516,15 @@ onBeforeUnmount(() => {
         inactive-text="实体"
         title="切换线框 / 实体显示"
       />
-      <el-button
+      <ReButton
         :icon="Aim"
         :disabled="loading || !!errorMsg"
         title="适应视图"
         aria-label="适应视图"
         @click="fitView"
       />
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -542,8 +543,8 @@ onBeforeUnmount(() => {
         <h4 class="m3d__error-title">无法预览该 3D 模型</h4>
         <p class="m3d__error-text">{{ errorMsg }}</p>
         <div class="m3d__error-actions">
-          <el-button type="primary" :icon="Refresh" @click="load">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+          <ReButton type="primary" :icon="Refresh" @click="load">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
         </div>
       </div>
     </div>

@@ -9,23 +9,23 @@
       </span>
       <span v-if="form.sessionId" class="pill mono">{{ form.sessionId }}</span>
       <span class="bar-grow"></span>
-      <el-button size="small" :icon="Key" :type="keyboardMode ? 'primary' : 'default'" plain
+      <ReButton size="small" :icon="Key" :type="keyboardMode ? 'primary' : 'default'" plain
                  :disabled="!controls.connected" @click="onToggleKeyboard">
         {{ keyboardMode ? '键盘已开启' : '开启键盘' }}
-      </el-button>
-      <el-button size="small" plain @click="toggleLog">
+      </ReButton>
+      <ReButton size="small" plain @click="toggleLog">
         {{ logOpen ? '收起日志' : '展开日志' }}
-      </el-button>
-      <el-button size="small" type="danger" plain :disabled="!controls.connected" @click="onDisconnect">
+      </ReButton>
+      <ReButton size="small" type="danger" plain :disabled="!controls.connected" @click="onDisconnect">
         断开
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- 后端不可用时的可读提示（代替一片黑） -->
     <div v-if="backendNotice" class="notice">
       <span class="notice-tag">后端</span>
       <span class="notice-text">{{ backendNotice }}</span>
-      <el-button link type="primary" size="small" @click="refreshBackend">重新检测</el-button>
+      <ReButton link type="primary" size="small" @click="refreshBackend">重新检测</ReButton>
     </div>
 
     <div class="ctrl-body">
@@ -67,10 +67,10 @@
               </label>
             </div>
 
-            <el-button type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId"
+            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId"
                        @click="onConnect">
               建立连接
-            </el-button>
+            </ReButton>
           </div>
         </section>
 
@@ -79,9 +79,9 @@
             <span>活跃会话</span>
             <span class="count">{{ sessions.length }}</span>
             <span class="bar-grow"></span>
-            <el-button link type="primary" size="small" :loading="sessionLoading" @click="refreshSessions">
+            <ReButton link type="primary" size="small" :loading="sessionLoading" @click="refreshSessions">
               刷新
-            </el-button>
+            </ReButton>
           </header>
           <div ref="railListRef" class="card-body tight" @scroll="onRailScroll">
             <div v-for="s in pagedSessions" :key="s.sessionId" class="session" @click="onPickSession(s.sessionId)">
@@ -146,7 +146,7 @@
           <div class="screen-list-head">
             <span>桌面采集源</span>
             <span class="bar-grow"></span>
-            <el-button size="small" plain :loading="screenLoading" @click="loadScreens">重新枚举</el-button>
+            <ReButton size="small" plain :loading="screenLoading" @click="loadScreens">重新枚举</ReButton>
           </div>
           <div v-for="s in screens" :key="s.id" class="screen-row">
             <span class="mono">{{ s.id }}</span>
@@ -166,8 +166,8 @@
         <span>输出日志</span>
         <span class="count">{{ logLines.length }}</span>
         <span class="bar-grow"></span>
-        <el-button link size="small" @click="clearLog">清空</el-button>
-        <el-button link size="small" @click="toggleLog">收起</el-button>
+        <ReButton link size="small" @click="clearLog">清空</ReButton>
+        <ReButton link size="small" @click="toggleLog">收起</ReButton>
       </header>
       <div ref="logContent" class="log-body">
         <div v-for="(line, i) in logLines" :key="i" class="log-line" :class="line.type">
@@ -218,6 +218,7 @@
     withSignalingToken,
   } from '../api/controlApi'
   import type { ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
+import ReButton from '@repo/ui/re-button';
 
   /** WebRTC 信令服务端点 */
   const WS_URL = signalingUrl()

@@ -2,6 +2,9 @@
 import { computed, reactive, ref, watch } from "vue";
 import { message } from "@repo/core";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReFormItem, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 import {
   saveAccount,
   ACME_SERVER_GROUPS,
@@ -92,46 +95,46 @@ async function submit(): Promise<void> {
 <template>
   <ReDialog v-model="dialogVisible" :title="isEdit ? '编辑 ACME 账户' : '添加 ACME 账户'" width="560px" append-to-body :close-on-click-modal="false">
     <el-form label-width="120px">
-      <el-form-item label="邮箱" required>
+      <ReFormItem label="邮箱" required>
         <el-input v-model="form.acmeAccountEmail" placeholder="example@domain.com" :disabled="isEdit" />
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="ACME 服务商" required>
+      <ReFormItem label="ACME 服务商" required>
         <el-select v-model="form.acmeAccountServer" filterable allow-create default-first-option placeholder="选择或输入 ACME 目录" style="width:100%">
           <el-option-group v-for="g in ACME_SERVER_GROUPS" :key="g.label" :label="g.label">
-            <el-option v-for="s in g.options" :key="s.value" :value="s.value" :label="s.label">
+            <ReOption v-for="s in g.options" :key="s.value" :value="s.value" :label="s.label">
               <span>{{ s.label }}</span>
-              <el-tag v-if="s.eab" size="small" type="warning" effect="plain" style="margin-left:8px">EAB</el-tag>
-            </el-option>
+              <ReTag v-if="s.eab" size="small" type="warning" effect="plain" style="margin-left:8px">EAB</ReTag>
+            </ReOption>
           </el-option-group>
         </el-select>
-      </el-form-item>
+      </ReFormItem>
 
       <template v-if="showEab">
-        <el-alert type="warning" :closable="false" class="mb12">
+        <ReAlert type="warning" :closable="false" class="mb12">
           <template #title>该服务商需要 EAB 凭证，请从服务商控制台获取后填写。</template>
-        </el-alert>
-        <el-form-item label="EAB Key ID">
+        </ReAlert>
+        <ReFormItem label="EAB Key ID">
           <el-input v-model="form.acmeAccountEabKid" placeholder="EAB Key ID (KID)" />
-        </el-form-item>
-        <el-form-item label="EAB HMAC Key">
+        </ReFormItem>
+        <ReFormItem label="EAB HMAC Key">
           <el-input v-model="form.acmeAccountEabHmacKey" type="password" show-password placeholder="EAB HMAC Key (Base64)" />
-        </el-form-item>
+        </ReFormItem>
       </template>
 
-      <el-form-item label="连接超时">
+      <ReFormItem label="连接超时">
         <el-input-number v-model="form.acmeAccountTimeoutSeconds" :min="10" :max="600" :step="10" style="width:180px" />
         <div class="field-hint">ACME 网络请求超时（秒），默认 60；公网 CA 握手慢时调大，避免申请失败。</div>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item label="备注">
+      <ReFormItem label="备注">
         <el-input v-model="form.acmeAccountRemark" type="textarea" :rows="2" placeholder="可选" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
-      <el-button @click="dialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
+      <ReButton @click="dialogVisible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">保存</ReButton>
     </template>
   </ReDialog>
 </template>

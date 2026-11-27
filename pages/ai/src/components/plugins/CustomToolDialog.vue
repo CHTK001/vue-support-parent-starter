@@ -15,7 +15,7 @@
       class="ct-form"
       @submit.prevent
     >
-      <el-form-item :label="t('plugins.localTools.form.nameLabel')">
+      <ReFormItem :label="t('plugins.localTools.form.nameLabel')">
         <el-input
           v-model="form.name"
           :placeholder="t('plugins.localTools.form.namePlaceholder')"
@@ -24,9 +24,9 @@
         >
           <template #prefix><el-icon><Tag24Regular /></el-icon></template>
         </el-input>
-      </el-form-item>
+      </ReFormItem>
 
-      <el-form-item :label="t('plugins.localTools.form.pathLabel')" prop="path">
+      <ReFormItem :label="t('plugins.localTools.form.pathLabel')" prop="path">
         <el-input
           v-model="form.path"
           :placeholder="t('plugins.localTools.form.pathPlaceholder')"
@@ -34,7 +34,7 @@
         >
           <template #prefix><el-icon><Folder24Regular /></el-icon></template>
         </el-input>
-      </el-form-item>
+      </ReFormItem>
 
       <div class="ct-tip">
         <el-icon class="ct-tip-ico"><Info24Regular /></el-icon>
@@ -46,8 +46,8 @@
 
     <template #footer>
       <div class="ct-footer">
-        <el-button class="ct-btn" @click="visible = false">{{ t('plugins.localTools.form.cancel') }}</el-button>
-        <el-button class="ct-btn" type="primary" :loading="saving" @click="handleSave">{{ t('plugins.localTools.form.confirm') }}</el-button>
+        <ReButton class="ct-btn" @click="visible = false">{{ t('plugins.localTools.form.cancel') }}</ReButton>
+        <ReButton class="ct-btn" type="primary" :loading="saving" @click="handleSave">{{ t('plugins.localTools.form.confirm') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -63,6 +63,8 @@ import {
   Info24Regular, Tag24Regular, Folder24Regular,
 } from '@vicons/fluent'
 import { apiService } from '@/services/ApiService'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const emit = defineEmits<{ saved: [] }>()
 

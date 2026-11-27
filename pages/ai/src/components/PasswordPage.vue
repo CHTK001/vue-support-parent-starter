@@ -71,7 +71,7 @@
                 <!-- 用户名表单 -->
                 <div v-if="canReset">
                     <el-form :model="form" :rules="rules" ref="formRef" label-position="top" class="mt-4">
-                        <el-form-item prop="username" class="mb-4">
+                        <ReFormItem prop="username" class="mb-4">
                             <el-input v-model="form.username" :placeholder="t('ui.password.inputUsername')" size="large">
                                 <template #prefix>
                                     <el-icon class="text-[var(--el-text-color-placeholder)]">
@@ -79,9 +79,9 @@
                                     </el-icon>
                                 </template>
                             </el-input>
-                        </el-form-item>
+                        </ReFormItem>
 
-                        <el-form-item :label="t('ui.password.password')" prop="password" class="mb-4">
+                        <ReFormItem :label="t('ui.password.password')" prop="password" class="mb-4">
                             <el-input v-model="form.password" type="password" show-password :placeholder="t('ui.password.inputPassword')"
                                 size="large">
                                 <template #prefix>
@@ -90,9 +90,9 @@
                                     </el-icon>
                                 </template>
                             </el-input>
-                        </el-form-item>
+                        </ReFormItem>
 
-                        <el-form-item :label="t('ui.password.confirmPassword')" prop="confirmPassword" class="mb-6">
+                        <ReFormItem :label="t('ui.password.confirmPassword')" prop="confirmPassword" class="mb-6">
                             <el-input v-model="form.confirmPassword" type="password" show-password :placeholder="t('ui.password.inputPasswordAgain')"
                                 size="large">
                                 <template #prefix>
@@ -101,7 +101,7 @@
                                     </el-icon>
                                 </template>
                             </el-input>
-                        </el-form-item>
+                        </ReFormItem>
                     </el-form>
                 </div>
 
@@ -134,13 +134,13 @@
                 </div>
 
                 <!-- 设置按钮 -->
-                <el-button v-if="canReset" type="primary" round size="large" :loading="loading" @click="handleLogin"
+                <ReButton v-if="canReset" type="primary" round size="large" :loading="loading" @click="handleLogin"
                     class="mb-6 py-3 font-medium rounded-lg w-full">
                     <template #icon>
                         <LoginIcon />
                     </template>
                     {{ loading ? t('ui.password.setting') : t('ui.password.setupNow') }}
-                </el-button>
+                </ReButton>
 
                 <!-- 移动端安全提醒 -->
                 <div class="md:hidden space-y-4 mb-6" v-if="canReset">
@@ -221,6 +221,8 @@ import { apiService } from '../services/ApiService'
 import { usePopup } from '../composables/usePopup'
 import { useStorage } from '@vueuse/core'
 import CustomTitlebar from './CustomTitlebar.vue'
+import { ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 // Element Plus 组件导入
 import {

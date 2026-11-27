@@ -7,6 +7,8 @@
  */
 import type { Component } from "vue";
 import type { MessageProvider } from "../api/types";
+import { ReOption } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 
 defineProps<{
   /** 标题 */
@@ -42,16 +44,16 @@ const emit = defineEmits<{
         class="!w-52"
         @change="emit('change')"
       >
-        <el-option
+        <ReOption
           v-for="p in providers"
           :key="p.sysMessageProviderId"
           :label="p.sysMessageProviderName"
           :value="p.sysMessageProviderId"
         />
       </el-select>
-      <el-tag v-if="currentProvider" effect="plain" type="info">
+      <ReTag v-if="currentProvider" effect="plain" type="info">
         {{ currentProvider.sysMessageProviderName }} · {{ currentProvider.sysMessageProviderType }}
-      </el-tag>
+      </ReTag>
       <div class="flex-1" />
       <slot />
     </div>

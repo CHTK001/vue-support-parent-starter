@@ -30,9 +30,9 @@
             <template v-else>
               <p class="ocr-drop-title">上传图片，开始识别文字</p>
               <p class="ocr-drop-desc">点击选择图片（支持多张批量），或把图片拖到这里</p>
-              <el-button type="primary" class="ocr-drop-btn" @click.stop="pickImage">
+              <ReButton type="primary" class="ocr-drop-btn" @click.stop="pickImage">
                 <el-icon><FolderOpened /></el-icon>选择图片
-              </el-button>
+              </ReButton>
             </template>
           </div>
 
@@ -57,9 +57,9 @@
 
           <!-- 操作条 -->
           <div v-if="originalUrl" class="ocr-actions">
-            <el-button class="ocr-btn ocr-btn-ghost" :disabled="busy" @click="pickImage">
+            <ReButton class="ocr-btn ocr-btn-ghost" :disabled="busy" @click="pickImage">
               <el-icon><FolderOpened /></el-icon>更换图片
-            </el-button>
+            </ReButton>
 
             <!--
               检测框开关：两张图在上传时已并行取回，这里是纯显示切换，不重新请求 ——
@@ -79,14 +79,14 @@
               <span class="ocr-box-toggle__label">检测框</span>
             </button>
 
-            <el-button
+            <ReButton
               class="ocr-btn ocr-btn-brand"
               :disabled="busy"
               :loading="busy"
               @click="rerun"
             >
               <el-icon v-if="!busy"><Refresh /></el-icon>重新识别
-            </el-button>
+            </ReButton>
           </div>
 
           <!--
@@ -162,14 +162,14 @@
             </li>
           </ul>
           <p v-if="recognizeError" class="ocr-setup-detail">{{ recognizeError }}</p>
-          <el-button class="ocr-btn ocr-btn-ghost" :loading="!ocrConfigLoaded" @click="recheckModels">
+          <ReButton class="ocr-btn ocr-btn-ghost" :loading="!ocrConfigLoaded" @click="recheckModels">
             <el-icon><Refresh /></el-icon>重新检测
-          </el-button>
+          </ReButton>
         </div>
 
         <!-- 识别中：骨架（右侧此刻还没有任何可展示的文本） -->
         <div v-if="recognizeBusy" class="ocr-skeleton" aria-busy="true">
-          <el-skeleton :rows="6" animated />
+          <ReSkeleton :rows="6" animated />
           <p class="ocr-skeleton-text">正在识别文字…</p>
         </div>
 
@@ -189,13 +189,13 @@
           <div class="ocr-text-bar">
             <span class="ocr-text-hint">等宽展示 · 可选中</span>
             <div class="ocr-text-actions">
-              <el-button class="ocr-export" size="small" plain :disabled="!ocrText" @click="exportTxt">
+              <ReButton class="ocr-export" size="small" plain :disabled="!ocrText" @click="exportTxt">
                 <el-icon><Download /></el-icon>导出 TXT
-              </el-button>
-              <el-button class="ocr-export" size="small" plain :disabled="!ocrText && !ocrBlocks.length" @click="exportMarkdown">
+              </ReButton>
+              <ReButton class="ocr-export" size="small" plain :disabled="!ocrText && !ocrBlocks.length" @click="exportMarkdown">
                 <el-icon><Download /></el-icon>导出 Markdown
-              </el-button>
-              <el-button
+              </ReButton>
+              <ReButton
                 class="ocr-copy"
                 :class="{ 'is-copied': copied }"
                 size="small"
@@ -204,7 +204,7 @@
                 @click="copyText"
               >
                 <el-icon><component :is="copied ? Check : DocumentCopy" /></el-icon>{{ copied ? '已复制' : '复制' }}
-              </el-button>
+              </ReButton>
             </div>
           </div>
 
@@ -264,6 +264,7 @@ import ReLoader from '@repo/ui/re-loader'
 import ReButton from '@/components/ui/ReButton.vue'
 import { useRouter } from 'vue-router'
 import { useModelConfigStore } from '@/stores/modelConfig'
+import ReSkeleton from '@repo/ui/re-skeleton'
 
 /**
  * 图像 → OCR 识别。

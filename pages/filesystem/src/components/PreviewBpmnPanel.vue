@@ -31,6 +31,9 @@ import { Download, FullScreen, Refresh, ScaleToOriginal, ZoomIn, ZoomOut } from 
 import "bpmn-js/dist/assets/diagram-js.css";
 import "bpmn-js/dist/assets/bpmn-font/css/bpmn.css";
 import { resolveObjectUrl } from "../api/filestorageApi";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -453,19 +456,19 @@ const statusText = computed(() => {
     <!-- ===== 工具条 ===== -->
     <div class="bpmn__toolbar">
       <el-button-group>
-        <el-button :icon="ZoomOut" :disabled="!!errorText" title="缩小" aria-label="缩小" @click="zoomOut" />
+        <ReButton :icon="ZoomOut" :disabled="!!errorText" title="缩小" aria-label="缩小" @click="zoomOut" />
         <span class="bpmn__zoom-readout" title="当前缩放">{{ zoomPercent }}%</span>
-        <el-button :icon="ZoomIn" :disabled="!!errorText" title="放大" aria-label="放大" @click="zoomIn" />
+        <ReButton :icon="ZoomIn" :disabled="!!errorText" title="放大" aria-label="放大" @click="zoomIn" />
       </el-button-group>
       <el-button-group>
-        <el-button
+        <ReButton
           :icon="FullScreen"
           :disabled="!!errorText"
           title="适应画布"
           aria-label="适应画布"
           @click="zoomFit"
         />
-        <el-button
+        <ReButton
           :icon="ScaleToOriginal"
           :disabled="!!errorText"
           title="重置（100% 并回到原点）"
@@ -475,10 +478,10 @@ const statusText = computed(() => {
       </el-button-group>
       <span class="bpmn__hint">拖拽平移 · 滚轮缩放</span>
       <div class="bpmn__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -487,17 +490,17 @@ const statusText = computed(() => {
     <div class="bpmn__stage-wrap">
       <div ref="canvasHost" class="bpmn__stage" />
       <div v-if="errorText" class="bpmn__overlay">
-        <el-empty :description="errorText">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-        </el-empty>
+        <ReEmpty :description="errorText">
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+        </ReEmpty>
       </div>
       <div v-else-if="loading" class="bpmn__overlay bpmn__overlay--soft">
-        <el-skeleton :rows="4" animated />
+        <ReSkeleton :rows="4" animated />
         <p class="bpmn__loading-text">正在解析 BPMN 流程图…</p>
       </div>
       <div v-else-if="totalElements === 0" class="bpmn__overlay bpmn__overlay--soft">
-        <el-empty description="该文件不含任何可渲染的流程元素" />
+        <ReEmpty description="该文件不含任何可渲染的流程元素" />
       </div>
     </div>
 

@@ -12,7 +12,7 @@
       @change="onChange"
     >
       <el-option-group v-for="group in groups" :key="group.key" :label="group.label">
-        <el-option
+        <ReOption
           v-for="item in group.items"
           :key="item.key"
           :label="item.label"
@@ -21,7 +21,7 @@
           <span class="msg-template-select__name">{{ item.template.templateName }}</span>
           <span class="msg-template-select__code">{{ item.template.templateCode }}</span>
           <span v-if="item.template.templateDefault" class="msg-template-select__tag">默认</span>
-        </el-option>
+        </ReOption>
       </el-option-group>
     </el-select>
 
@@ -70,6 +70,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { messageTemplateApi, type MessageTemplate } from '../api/messageTemplateApi'
 import { errorText as errorMessage } from '../../shared/errorText'
+import { ReOption } from '@repo/ui/re-kit'
 
 /** 模板种类 */
 type TemplateKind = 'SMS' | 'EMAIL'

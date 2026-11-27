@@ -55,18 +55,18 @@
         <ReTableColumn prop="paperDuration" label="时长(分)" width="100" />
         <ReTableColumn label="来源" width="120">
           <template #default="{ row }">
-            <el-tag  :type="row.paperSource === 'AI' ? 'success' : 'info'">{{ row.paperSource }}</el-tag>
+            <ReTag  :type="row.paperSource === 'AI' ? 'success' : 'info'">{{ row.paperSource }}</ReTag>
           </template>
         </ReTableColumn>
         <!-- 创建人：教师创建的试卷标注「xx老师」，其余按类型展示（管理员/系统/AI） -->
         <ReTableColumn label="创建人" width="130">
           <template #default="{ row }">
-            <el-tag :type="creatorTagType(row)" size="small" effect="plain">{{ creatorLabel(row) }}</el-tag>
+            <ReTag :type="creatorTagType(row)" size="small" effect="plain">{{ creatorLabel(row) }}</ReTag>
           </template>
         </ReTableColumn>
         <ReTableColumn label="状态" width="100">
           <template #default="{ row }">
-            <el-tag  :type="paperStatusType(row.paperStatus)">{{ paperStatusLabel(row.paperStatus) }}</el-tag>
+            <ReTag  :type="paperStatusType(row.paperStatus)">{{ paperStatusLabel(row.paperStatus) }}</ReTag>
           </template>
         </ReTableColumn>
         <ReTableColumn label="操作" width="360" fixed="right" align="center">
@@ -98,40 +98,40 @@
     <!-- 组卷对话框：手动 / AI 共用一套卷头配置，AI 方式多出题量与分值 -->
     <ReDialog v-model="createDialogVisible" title="组卷" width="560">
       <el-form :model="createForm" label-width="100">
-        <el-form-item label="组卷方式">
+        <ReFormItem label="组卷方式">
           <ReRadioGroup v-model="composeMode">
             <ReRadio value="MANUAL">手动组卷</ReRadio>
             <ReRadio value="AI">AI 组卷</ReRadio>
           </ReRadioGroup>
-        </el-form-item>
-        <el-form-item label="试卷名称" required>
+        </ReFormItem>
+        <ReFormItem label="试卷名称" required>
           <el-input v-model="createForm.name" placeholder="请输入试卷名称" />
-        </el-form-item>
-        <el-form-item label="学科" required>
+        </ReFormItem>
+        <ReFormItem label="学科" required>
           <el-select
             v-model="createForm.subject"
             filterable
             placeholder="请选择学科"
             style="width: 100%"
           >
-            <el-option v-for="s in createSubjectOptions" :key="s" :label="s" :value="s" />
+            <ReOption v-for="s in createSubjectOptions" :key="s" :label="s" :value="s" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
         <!--
           学段/年级在 edu_paper 上是 NOT NULL 且无默认值，后端会前置校验。
           这里同步标 required，避免用户以为可留空却拿到建卷失败。
         -->
-        <el-form-item label="学段" required>
+        <ReFormItem label="学段" required>
           <el-select
             v-model="createForm.gradeLevel"
             placeholder="请选择学段"
             style="width: 100%"
             @change="onCreateGradeLevelChange"
           >
-            <el-option v-for="opt in GRADE_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+            <ReOption v-for="opt in GRADE_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="年级" required>
+        </ReFormItem>
+        <ReFormItem label="年级" required>
           <el-select
             v-model="createForm.grade"
             :placeholder="createForm.gradeLevel ? '请选择年级' : '请先选择学段'"
@@ -139,34 +139,34 @@
             clearable
             style="width: 100%"
           >
-            <el-option v-for="g in createGradeOptions" :key="g.gradeId" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
+            <ReOption v-for="g in createGradeOptions" :key="g.gradeId" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
         <!--
           总分/难度/组卷模板只有手动建卷会用：AI 组卷接口（PaperGenerateDTO）不接收这三项，
           总分由后端按「题量 × 每题分值」回写。放在 AI 方式下会变成改了也不生效的假字段。
         -->
-        <el-form-item v-if="composeMode === 'MANUAL'" label="总分">
+        <ReFormItem v-if="composeMode === 'MANUAL'" label="总分">
           <ReInputNumber v-model="createForm.totalScore" :min="1" :max="1000" />
-        </el-form-item>
-        <el-form-item v-if="composeMode === 'MANUAL'" label="难度">
+        </ReFormItem>
+        <ReFormItem v-if="composeMode === 'MANUAL'" label="难度">
           <el-rate v-model="createForm.difficulty" :max="5" />
-        </el-form-item>
-        <el-form-item label="考试时长">
+        </ReFormItem>
+        <ReFormItem label="考试时长">
           <ReInputNumber v-model="createForm.duration" :min="1" :max="600" /> 分钟
-        </el-form-item>
-        <el-form-item v-if="composeMode === 'MANUAL'" label="组卷模板">
+        </ReFormItem>
+        <ReFormItem v-if="composeMode === 'MANUAL'" label="组卷模板">
           <el-select v-model="createForm.templateId" placeholder="不使用模板" clearable style="width: 100%">
-            <el-option v-for="t in templateOptions" :key="t.templateId" :label="t.templateName" :value="t.templateId" />
+            <ReOption v-for="t in templateOptions" :key="t.templateId" :label="t.templateName" :value="t.templateId" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
         <template v-if="composeMode === 'AI'">
-          <el-form-item label="题目数量">
+          <ReFormItem label="题目数量">
             <ReInputNumber v-model="aiQuestionCount" :min="1" :max="200" />
-          </el-form-item>
-          <el-form-item label="每题分值">
+          </ReFormItem>
+          <ReFormItem label="每题分值">
             <ReInputNumber v-model="aiScorePerQuestion" :min="1" :max="100" />
-          </el-form-item>
+          </ReFormItem>
           <!--
             这两个默认值不是写死的：进 AI 方式时从「AI 配置中心 → AI 组卷」的 compose 分组取，
             在这里改只影响本次组卷（后端优先用请求值）。
@@ -179,13 +179,13 @@
         </template>
       </el-form>
       <template #footer>
-        <el-button @click="createDialogVisible = false">取消</el-button>
-        <el-button v-if="composeMode === 'MANUAL'" type="primary" :loading="creating" @click="doCreate">
+        <ReButton @click="createDialogVisible = false">取消</ReButton>
+        <ReButton v-if="composeMode === 'MANUAL'" type="primary" :loading="creating" @click="doCreate">
           创建并组卷
-        </el-button>
-        <el-button v-else type="primary" :loading="generating" @click="doGenerate">
+        </ReButton>
+        <ReButton v-else type="primary" :loading="generating" @click="doGenerate">
           生成试卷
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -212,7 +212,7 @@
         />
       </div>
       <template #footer>
-        <el-button
+        <ReButton
           type="primary"
           icon="Picture"
           :loading="detailExporting"
@@ -220,33 +220,33 @@
           @click="exportDetailPaper"
         >
           导出 A4 图片
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
     <!-- 编辑：改卷头属性（组卷页只管题目与纸张，卷头属性在这里维护） -->
     <ReDialog v-model="editVisible" title="编辑试卷" width="560">
       <el-form :model="editForm" label-width="100px">
-        <el-form-item label="试卷名称" required>
+        <ReFormItem label="试卷名称" required>
           <el-input v-model="editForm.name" placeholder="请输入试卷名称" />
-        </el-form-item>
-        <el-form-item label="学科" required>
+        </ReFormItem>
+        <ReFormItem label="学科" required>
           <el-select
             v-model="editForm.subject"
             filterable
             placeholder="请选择学科"
             style="width: 100%"
           >
-            <el-option v-for="s in editSubjectOptions" :key="s" :label="s" :value="s" />
+            <ReOption v-for="s in editSubjectOptions" :key="s" :label="s" :value="s" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="学段" required>
+        </ReFormItem>
+        <ReFormItem label="学段" required>
           <el-select v-model="editForm.gradeLevel" placeholder="请选择学段" style="width: 100%"
             @change="onEditGradeLevelChange">
-            <el-option v-for="opt in GRADE_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+            <ReOption v-for="opt in GRADE_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="年级" required>
+        </ReFormItem>
+        <ReFormItem label="年级" required>
           <el-select
             v-model="editForm.grade"
             :placeholder="editForm.gradeLevel ? '请选择年级' : '请先选择学段'"
@@ -254,22 +254,22 @@
             clearable
             style="width: 100%"
           >
-            <el-option v-for="g in editGradeOptions" :key="g.gradeId" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
+            <ReOption v-for="g in editGradeOptions" :key="g.gradeId" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="总分">
+        </ReFormItem>
+        <ReFormItem label="总分">
           <ReInputNumber v-model="editForm.totalScore" :min="1" :max="1000" />
-        </el-form-item>
-        <el-form-item label="难度">
+        </ReFormItem>
+        <ReFormItem label="难度">
           <el-rate v-model="editForm.difficulty" :max="5" />
-        </el-form-item>
-        <el-form-item label="考试时长">
+        </ReFormItem>
+        <ReFormItem label="考试时长">
           <ReInputNumber v-model="editForm.duration" :min="1" :max="600" /> 分钟
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="editing" @click="doEdit">保存</el-button>
+        <ReButton @click="editVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="editing" @click="doEdit">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -291,7 +291,7 @@
     >
       <div v-loading="printLoading" class="print-hint">
         <span>打印范围：<b>列表里勾选的试卷</b></span>
-        <el-tag size="small" effect="plain">共 {{ printSheets.length }} 份</el-tag>
+        <ReTag size="small" effect="plain">共 {{ printSheets.length }} 份</ReTag>
         <span class="print-hint__tip">
           每份试卷独立分页；打印对话框里可选择目标打印机、纸张与份数；要改范围请关掉本弹层重新勾选
         </span>
@@ -320,10 +320,10 @@
         />
       </div>
 
-      <el-empty v-if="!printSheets.length && !printLoading" description="没有可打印的试卷" :image-size="60" />
+      <ReEmpty v-if="!printSheets.length && !printLoading" description="没有可打印的试卷" :image-size="60" />
 
       <template #footer>
-        <el-button type="primary" :icon="Printer" :disabled="!printSheets.length" @click="doPrint">打印</el-button>
+        <ReButton type="primary" :icon="Printer" :disabled="!printSheets.length" @click="doPrint">打印</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -344,8 +344,11 @@ import PaperPreview from '../components/paper/PaperPreview.vue';
 import type { PreviewHeader, PreviewQuestion } from '../components/paper/PaperPreview.vue';
 import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
+import ReEmpty from '@repo/ui/re-empty';
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

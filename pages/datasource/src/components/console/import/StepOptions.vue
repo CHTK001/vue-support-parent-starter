@@ -9,9 +9,10 @@ import ReButton from "@repo/ui/re-button";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
-import { ReOption } from "@repo/ui/re-kit";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
 import WizardStepHead from "../wizard/WizardStepHead.vue";
 import { DATE_ORDERS, DATE_SEPARATORS, DELIMITERS, type ImportWizardCtx } from "./useImportWizard";
+import ReTag from "@repo/ui/re-tag";
 
 defineProps<{
   /** 向导控制器 */
@@ -35,46 +36,46 @@ defineProps<{
     <template v-if="ctx.type !== 'excel'">
       <div class="wz-group-title">文本格式</div>
       <div class="wz-grid">
-        <el-form-item label="记录分隔符" label-width="100px">
+        <ReFormItem label="记录分隔符" label-width="100px">
           <ReSelect v-model="ctx.recordDelimiter" style="width: 100%">
             <ReOption label="CRLF（Windows）" value="CRLF" />
             <ReOption label="LF（Unix / macOS）" value="LF" />
             <ReOption label="CR（旧 Mac）" value="CR" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="字段分隔符" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="字段分隔符" label-width="100px">
           <ReSelect v-model="ctx.delimiterModel" filterable allow-create style="width: 100%">
             <ReOption v-for="d in DELIMITERS" :key="d.value" :label="d.label" :value="d.value" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="文本识别符号" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="文本识别符号" label-width="100px">
           <ReSelect v-model="ctx.textQualifier" style="width: 100%">
             <ReOption label="双引号 &quot;" value="&quot;" />
             <ReOption label="单引号 '" value="'" />
             <ReOption label="（不使用）" value="" />
           </ReSelect>
-        </el-form-item>
+        </ReFormItem>
       </div>
       <p class="wz-hint">字段分隔符可直接输入任意单个字符（如 # ~ :）；清空则由后端按内容自动探测。</p>
     </template>
 
     <div class="wz-group-title">{{ ctx.type === "excel" ? "行与数字" : "行区间" }}</div>
     <div class="wz-grid">
-      <el-form-item label="字段名称行" label-width="100px">
+      <ReFormItem label="字段名称行" label-width="100px">
         <ReInputNumber v-model="ctx.fieldNamesLine" :min="0" :max="1000" controls-position="right" style="width: 100%" />
-      </el-form-item>
-      <el-form-item label="第一个数据行" label-width="100px">
+      </ReFormItem>
+      <ReFormItem label="第一个数据行" label-width="100px">
         <ReInputNumber v-model="ctx.firstDataLine" :min="1" :max="1000000" controls-position="right" style="width: 100%" />
-      </el-form-item>
-      <el-form-item label="最后一个数据行" label-width="100px">
+      </ReFormItem>
+      <ReFormItem label="最后一个数据行" label-width="100px">
         <ReInputNumber v-model="ctx.lastDataLine" :min="0" :max="10000000" controls-position="right" style="width: 100%" />
-      </el-form-item>
-      <el-form-item label="小数点符号" label-width="100px">
+      </ReFormItem>
+      <ReFormItem label="小数点符号" label-width="100px">
         <ReSelect v-model="ctx.decimalSymbol" style="width: 100%">
           <ReOption label="点 ." value="." />
           <ReOption label="逗号 ," value="," />
         </ReSelect>
-      </el-form-item>
+      </ReFormItem>
     </div>
     <p class="wz-hint">
       字段名称行填 0 表示文件没有表头（按 col1、col2 命名）；最后一个数据行填 0 表示读到文件末尾。
@@ -83,33 +84,33 @@ defineProps<{
     <template v-if="ctx.type === 'excel'">
       <div class="wz-group-title">日期</div>
       <div class="wz-grid">
-        <el-form-item label="日期顺序" label-width="100px">
+        <ReFormItem label="日期顺序" label-width="100px">
           <ReSelect v-model="ctx.dateOrder" style="width: 100%">
             <ReOption v-for="o in DATE_ORDERS" :key="o.value" :label="o.label" :value="o.value" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="日期时间顺序" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="日期时间顺序" label-width="100px">
           <ReSelect v-model="ctx.dateTimeOrder" style="width: 100%">
             <ReOption v-for="o in DATE_ORDERS" :key="o.value" :label="o.label" :value="o.value" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="日期分隔符" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="日期分隔符" label-width="100px">
           <ReSelect v-model="ctx.dateSeparator" style="width: 100%">
             <ReOption v-for="d in DATE_SEPARATORS" :key="d.value" :label="d.label" :value="d.value" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="年份分隔符" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="年份分隔符" label-width="100px">
           <ReSelect v-model="ctx.yearSeparator" style="width: 100%">
             <ReOption v-for="d in DATE_SEPARATORS" :key="d.value" :label="d.label" :value="d.value" />
           </ReSelect>
-        </el-form-item>
-        <el-form-item label="时间分隔符" label-width="100px">
+        </ReFormItem>
+        <ReFormItem label="时间分隔符" label-width="100px">
           <ReSelect v-model="ctx.timeSeparator" style="width: 100%">
             <ReOption label="冒号 (:)" value=":" />
             <ReOption label="点 (.)" value="." />
             <ReOption label="空格" value=" " />
           </ReSelect>
-        </el-form-item>
+        </ReFormItem>
       </div>
       <p class="wz-hint">
         日期规则只作用于目标是 DATE / TIME / DATETIME 的列；对不上的文本原样写入，由数据库报错，
@@ -120,9 +121,9 @@ defineProps<{
     <div class="wz-refresh">
       <ReButton size="small" icon="Refresh" :loading="ctx.parsing" @click="ctx.reparse()">重新解析并刷新预览</ReButton>
       <template v-if="ctx.preview">
-        <el-tag size="small" effect="plain" type="success">
+        <ReTag size="small" effect="plain" type="success">
           已解析 {{ ctx.preview.rowCount }} 行 · {{ ctx.preview.columns.length }} 列
-        </el-tag>
+        </ReTag>
       </template>
     </div>
     <p v-if="ctx.parsing" class="wz-hint">正在解析文件…</p>

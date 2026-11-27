@@ -335,10 +335,10 @@
         @keyup.enter="confirmMkdir"
       />
       <template #footer>
-        <el-button @click="mkdirVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!newName.trim()" @click="confirmMkdir">
+        <ReButton @click="mkdirVisible = false">取消</ReButton>
+        <ReButton type="primary" :disabled="!newName.trim()" @click="confirmMkdir">
           创建
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -359,9 +359,9 @@
       />
       <template #footer>
         <span v-if="editorDirty" class="we-editor-dirty">有未保存的修改</span>
-        <el-button type="primary" :loading="saving" @click="saveEditor">
+        <ReButton type="primary" :loading="saving" @click="saveEditor">
           保存
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -381,11 +381,11 @@
       </div>
       <template #footer>
         <div class="we-preview-foot">
-          <el-button size="small" :disabled="!canPrevImage" @click="stepPreview(-1)">上一张</el-button>
+          <ReButton size="small" :disabled="!canPrevImage" @click="stepPreview(-1)">上一张</ReButton>
           <span class="we-preview-meta dim">
             {{ previewName }} · {{ formatSize(previewSize) }}<template v-if="previewList.length > 1"> · {{ previewIndex + 1 }}/{{ previewList.length }}</template>
           </span>
-          <el-button size="small" :disabled="!canNextImage" @click="stepPreview(1)">下一张</el-button>
+          <ReButton size="small" :disabled="!canNextImage" @click="stepPreview(1)">下一张</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -425,8 +425,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="permVisible = false">取消</el-button>
-        <el-button type="primary" :loading="permSaving" @click="savePerms">应用</el-button>
+        <ReButton @click="permVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="permSaving" @click="savePerms">应用</ReButton>
       </template>
     </ReDialog>
 
@@ -491,10 +491,10 @@
     <div v-if="pickMode" class="we-pick">
       <span class="we-pick-path" :title="pickPath">{{ pickPath }}</span>
       <div class="we-pick-actions">
-        <el-button size="small" @click="pickCurrentDir">选择此目录</el-button>
-        <el-button size="small" type="primary" :disabled="!pickableFile" @click="pickSelectedFile">
+        <ReButton size="small" @click="pickCurrentDir">选择此目录</ReButton>
+        <ReButton size="small" type="primary" :disabled="!pickableFile" @click="pickSelectedFile">
           选择该文件
-        </el-button>
+        </ReButton>
       </div>
     </div>
   </div>
@@ -530,6 +530,7 @@ import {
   type DiskUsageNode,
 } from "../api";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
 
 interface Props {
   hostId: number;

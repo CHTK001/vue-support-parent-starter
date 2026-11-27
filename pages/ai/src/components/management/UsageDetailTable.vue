@@ -16,14 +16,14 @@
         <!-- 多维过滤：分组/服务商/状态。值都进 detailQueryParams，ReTable watch 到
              params 变化会自动回到第 1 页重新取数，无需手动触发 -->
         <el-select v-model="board.detailGroupFilter" placeholder="按分组" clearable filterable class="ud-filter ud-filter--sel">
-          <el-option v-for="g in board.detailGroupOptions" :key="g" :label="g" :value="g" />
+          <ReOption v-for="g in board.detailGroupOptions" :key="g" :label="g" :value="g" />
         </el-select>
         <el-select v-model="board.detailProviderFilter" placeholder="按服务商" clearable filterable class="ud-filter ud-filter--sel">
-          <el-option v-for="p in board.detailProviderOptions" :key="p.value" :label="p.label" :value="p.value" />
+          <ReOption v-for="p in board.detailProviderOptions" :key="p.value" :label="p.label" :value="p.value" />
         </el-select>
         <el-select v-model="board.detailStatusFilter" placeholder="按状态" clearable class="ud-filter ud-filter--sel ud-filter--status">
-          <el-option label="成功" value="success" />
-          <el-option label="失败" value="failed" />
+          <ReOption label="成功" value="success" />
+          <ReOption label="失败" value="failed" />
         </el-select>
         <!-- 模型过滤：值进了 detailQueryParams，ReTable 会 watch params 变化
              自动回到第 1 页重新取数，无需再手动触发 -->
@@ -31,7 +31,7 @@
         <!-- 列显隐：13 列横滚是常态，按需裁剪 -->
         <el-popover placement="bottom-end" :width="190" trigger="click" popper-class="ud-cols-popper">
           <template #reference>
-            <el-button text size="small" class="ud-cols-btn" title="选择要显示的列">列</el-button>
+            <ReButton text size="small" class="ud-cols-btn" title="选择要显示的列">列</ReButton>
           </template>
           <div class="ud-cols">
             <el-checkbox
@@ -43,11 +43,11 @@
           </div>
         </el-popover>
         <!-- 敏感数据（费用）显示开关：默认隐藏，点眼睛才露出金额 -->
-        <el-button link type="primary" class="ud-cost-toggle" @click="board.costVisible = !board.costVisible"
+        <ReButton link type="primary" class="ud-cost-toggle" @click="board.costVisible = !board.costVisible"
           :title="board.costVisible ? '隐藏费用等敏感数据' : '显示费用等敏感数据'">
           <el-icon><Eye24Regular v-if="board.costVisible" /><EyeOff24Regular v-else /></el-icon>
           {{ board.costVisible ? '隐藏费用' : '显示费用' }}
-        </el-button>
+        </ReButton>
       </div>
     </header>
     <div class="ud-body">
@@ -274,6 +274,8 @@ import ReTag from '@/components/ui/ReTag.vue';
 import ReIpText from '@repo/ui/re-ip-text';
 import { Eye24Regular, EyeOff24Regular } from '@vicons/fluent';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 const props = defineProps<{ board: any; compact?: boolean }>();
 

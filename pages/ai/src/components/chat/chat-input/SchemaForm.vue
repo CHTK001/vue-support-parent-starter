@@ -34,7 +34,7 @@
           :placeholder="field.placeholder"
           @update:model-value="updateField(field.key, $event)"
         >
-          <el-option
+          <ReOption
             v-for="opt in field.options"
             :key="String(opt.value)"
             :label="opt.label"
@@ -60,6 +60,7 @@
 import { computed } from 'vue'
 import type { ConfigField } from '@/services/modules/plugin.api'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   fields: ConfigField[]

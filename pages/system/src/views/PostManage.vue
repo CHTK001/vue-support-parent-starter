@@ -10,6 +10,9 @@ import { computed, onMounted, ref } from "vue";
 import { pageForPost, savePost, updatePost, deletePost, updatePostSortBatch } from "../api/systemApi";
 import type { SysPost } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import { ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const postStatusOptions = [
   { label: "启用", value: 0 },
@@ -225,21 +228,21 @@ onMounted(() => {
       :footer-hidden="false" @ok="handleSubmit"
     >
       <el-form label-width="90px" :model="form">
-        <el-form-item label="岗位名称" required>
+        <ReFormItem label="岗位名称" required>
           <ReInput layout="modern" v-model="form.sysPostName" placeholder="请输入岗位名称" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="岗位编码" required>
+        </ReFormItem>
+        <ReFormItem label="岗位编码" required>
           <ReInput layout="modern" v-model="form.sysPostCode" placeholder="请输入岗位编码" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="form.sysPostSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-segmented v-model="form.sysPostStatus" :options="postStatusOptions" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
   </div>

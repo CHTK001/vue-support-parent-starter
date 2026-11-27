@@ -23,6 +23,9 @@ import {
   clearCacheMonitorModule,
 } from "../../api/systemApi";
 import type { CacheModuleInfo, CacheValueInfo, CacheStats } from "../../api/types";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 /* ============ 统计 ============ */
 const stats = ref<CacheStats>({});
@@ -456,7 +459,7 @@ async function copyCode() {
               />
             </div>
           </template>
-          <el-empty v-else description="暂无缓存模块" :image-size="48" />
+          <ReEmpty v-else description="暂无缓存模块" :image-size="48" />
         </div>
       </div>
 
@@ -494,8 +497,8 @@ async function copyCode() {
               />
             </div>
           </template>
-          <el-empty v-else-if="!selectedModule" description="请选择左侧缓存模块" :image-size="48" />
-          <el-empty v-else description="该缓存下暂无键" :image-size="48" />
+          <ReEmpty v-else-if="!selectedModule" description="请选择左侧缓存模块" :image-size="48" />
+          <ReEmpty v-else description="该缓存下暂无键" :image-size="48" />
         </div>
       </div>
 
@@ -572,7 +575,7 @@ async function copyCode() {
               <pre class="code-pre"><code v-html="codeLines.join('\n')"></code></pre>
             </div>
           </template>
-          <el-empty v-else description="选择键名后查看缓存内容" :image-size="56" />
+          <ReEmpty v-else description="选择键名后查看缓存内容" :image-size="56" />
         </div>
       </div>
     </div>

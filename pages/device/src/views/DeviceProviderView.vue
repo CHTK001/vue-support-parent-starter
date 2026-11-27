@@ -47,8 +47,8 @@
             :disabled="!vendors.length"
             aria-label="按厂商过滤凭据"
           >
-            <el-option label="全部厂商" value="" />
-            <el-option
+            <ReOption label="全部厂商" value="" />
+            <ReOption
               v-for="vendor in vendors"
               :key="vendor.vendor"
               :label="vendor.name"
@@ -62,7 +62,7 @@
                 </span>
                 <span class="dpv-vendorpick__opt-meta">{{ credentialsOf(vendor.vendor).length }}</span>
               </span>
-            </el-option>
+            </ReOption>
           </el-select>
 
           <!-- 悬停查看当前厂商的平台能力覆盖与同步效果（原胶囊条 popover 收敛到这里） -->
@@ -523,42 +523,42 @@
         <!-- 第 1 段：厂商 / 平台 / 名称 —— 先定"接的是谁"，后面字段才有意义 -->
         <div v-show="stepIndex === 0" class="dpv-step-pane" data-pane="vendor">
         <div class="dpv-form__grid">
-          <el-form-item label="厂商" required>
+          <ReFormItem label="厂商" required>
             <el-select v-model="form.deviceCredentialVendor" class="dpv-w" placeholder="选择厂商" @change="onVendorChange">
-              <el-option
+              <ReOption
                 v-for="vendor in vendors"
                 :key="vendor.vendor"
                 :label="vendor.name"
                 :value="vendor.vendor"
               />
             </el-select>
-          </el-form-item>
-          <el-form-item label="平台">
+          </ReFormItem>
+          <ReFormItem label="平台">
             <el-select
               v-model="form.deviceCredentialPlatformType"
               class="dpv-w"
               placeholder="SDK 直连"
               @change="onPlatformChange"
             >
-              <el-option
+              <ReOption
                 v-for="platform in currentPlatforms"
                 :key="platform.code"
                 :label="platform.name"
                 :value="platform.code"
               />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </div>
 
-        <el-form-item label="凭据名称" required>
+        <ReFormItem label="凭据名称" required>
           <el-input v-model="form.deviceCredentialName" maxlength="64" placeholder="例如：华东区域主账号" @keyup.enter="submit" />
-        </el-form-item>
+        </ReFormItem>
         </div>
 
         <!-- 第 2 段：账号凭据（字段由厂商描述符驱动） -->
         <div v-show="stepIndex === 1" class="dpv-step-pane" data-pane="secret">
         <div class="dpv-form__grid">
-          <el-form-item
+          <ReFormItem
             v-for="field in currentCredentialFields"
             :key="field.key"
             :label="field.label"
@@ -599,13 +599,13 @@
                 </template>
               </el-input>
             </div>
-          </el-form-item>
+          </ReFormItem>
         </div>
         <p class="dpv-form__hint">凭证由后端加密存储，接口不回传明文，编辑时显示的是掩码；点「修改」填写新值才会覆盖。字段由厂商描述符（credentialFields）驱动，新增厂商无需改前端。</p>
 
-        <el-form-item v-if="isBaseUrlEditable" label="Base URL">
+        <ReFormItem v-if="isBaseUrlEditable" label="Base URL">
           <el-input v-model="form.deviceCredentialBaseUrl" maxlength="255" placeholder="留空使用平台默认地址" />
-        </el-form-item>
+        </ReFormItem>
         <p v-else class="dpv-form__hint">平台地址固定（官方网关），无需填写；综合安防（私有部署）、ISUP、GB28181 可自定义网关地址。</p>
         </div>
 
@@ -756,7 +756,7 @@
             <button type="button" class="task-note__link" @click="stepIndex = 2">去第 3 步调整</button>
           </p>
 
-          <el-form-item label="备注">
+          <ReFormItem label="备注">
             <el-input
               v-model="form.deviceCredentialRemark"
               type="textarea"
@@ -765,7 +765,7 @@
               show-word-limit
               placeholder="选填，例如使用范围"
             />
-          </el-form-item>
+          </ReFormItem>
         </div>
       </el-form>
 
@@ -870,31 +870,31 @@
     <!-- ==================== 新建 appKey 弹窗（secret 仅此一次） ==================== -->
     <ReDialog v-model="appKeyCreateVisible" title="新建 Webhook appKey" width="540px">
       <el-form label-width="96px">
-        <el-form-item label="名称" required>
+        <ReFormItem label="名称" required>
           <el-input
             v-model="appKeyForm.name"
             maxlength="64"
             show-word-limit
             placeholder="例如：门禁推送-东门（同时作为推送数据来源名）"
           />
-        </el-form-item>
-        <el-form-item label="允许主题">
+        </ReFormItem>
+        <ReFormItem label="允许主题">
           <el-checkbox-group v-model="appKeyForm.scopeList">
             <el-checkbox value="access">门禁</el-checkbox>
             <el-checkbox value="alarm">告警</el-checkbox>
             <el-checkbox value="vehicle">过车</el-checkbox>
             <el-checkbox value="attendance">考勤</el-checkbox>
           </el-checkbox-group>
-        </el-form-item>
-        <el-form-item label="过期时间">
-          <el-date-picker
+        </ReFormItem>
+        <ReFormItem label="过期时间">
+          <ReDatePicker
             v-model="appKeyForm.expiresAt"
             type="datetime"
             placeholder="留空表示永久有效"
             format="YYYY-MM-DD HH:mm:ss"
             value-format="YYYY-MM-DD HH:mm:ss"
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
 
       <div v-if="createdAppKey" class="dpv-appkey__secret">
@@ -954,11 +954,11 @@
       <div v-loading="catalogLoading" class="dpv-catalog">
         <template v-if="catalog">
           <div class="dpv-catalog__meta">
-            <el-tag size="small" effect="plain">{{ catalog.platform }}</el-tag>
+            <ReTag size="small" effect="plain">{{ catalog.platform }}</ReTag>
             <span class="dpv-catalog__sdk">{{ catalog.officialSdk }} · API v{{ catalog.apiVersion }}</span>
-            <el-tag size="small" :type="catalog.verified ? 'success' : 'warning'" effect="plain">
+            <ReTag size="small" :type="catalog.verified ? 'success' : 'warning'" effect="plain">
               {{ catalog.verified ? '已实测核验' : '按官方文档登记' }}
-            </el-tag>
+            </ReTag>
             <span class="dpv-catalog__total">共 {{ catalog.total }} 个接口</span>
             <a v-if="catalog.docUrl" class="dpv-catalog__doc" :href="catalog.docUrl" target="_blank" rel="noopener">
               官方文档 ↗
@@ -966,7 +966,7 @@
           </div>
           <div class="dpv-catalog__ops">
             <el-select v-model="catalogDomain" size="small" style="width: 170px" placeholder="全部能力域" clearable>
-              <el-option v-for="d in catalogDomains" :key="d" :label="`${d}（${catalog.domains[d] ?? 0}）`" :value="d" />
+              <ReOption v-for="d in catalogDomains" :key="d" :label="`${d}（${catalog.domains[d] ?? 0}）`" :value="d" />
             </el-select>
             <el-input
               v-model="invokeParamsText"
@@ -975,7 +975,7 @@
               placeholder="调试参数 JSON，如 {&quot;pageNo&quot;:1}"
               clearable
             />
-            <el-button size="small" type="primary" :loading="probing" @click="runProbe">只读接口探活</el-button>
+            <ReButton size="small" type="primary" :loading="probing" @click="runProbe">只读接口探活</ReButton>
           </div>
           <el-table :data="catalogApis" size="small" max-height="430" border>
             <el-table-column prop="code" label="接口编码" min-width="150" show-overflow-tooltip />
@@ -1005,9 +1005,9 @@
             </el-table-column>
             <el-table-column label="操作" width="76" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" :loading="invokingCode === row.code" @click="invokeApi(row)">
+                <ReButton link type="primary" size="small" :loading="invokingCode === row.code" @click="invokeApi(row)">
                   调试
-                </el-button>
+                </ReButton>
               </template>
             </el-table-column>
           </el-table>
@@ -1015,7 +1015,7 @@
         </template>
       </div>
       <template #footer>
-        <el-button @click="catalogVisible = false">关闭</el-button>
+        <ReButton @click="catalogVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
 
@@ -1023,7 +1023,7 @@
     <el-dialog v-model="invokeResultVisible" title="调试调用返回" width="640px" append-to-body>
       <pre class="dpv-catalog__raw">{{ invokeResult || '（空返回）' }}</pre>
       <template #footer>
-        <el-button @click="invokeResultVisible = false">关闭</el-button>
+        <ReButton @click="invokeResultVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -1063,6 +1063,8 @@ import ReVendorTaskPanel from '../components/ReVendorTaskPanel.vue'
 
 import { deviceApi } from '../api/deviceApi'
 import { formatDateTime } from '../utils/deviceFormat'
+import { ReOption, ReFormItem } from '@repo/ui/re-kit'
+import ReDatePicker from '@repo/ui/re-date-picker'
 import type {
   CapabilityCell,
   CredentialFieldDescriptor,

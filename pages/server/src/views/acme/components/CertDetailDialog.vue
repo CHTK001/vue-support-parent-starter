@@ -3,6 +3,10 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import { getCertDetail, certStatusInfo, serverLabel, type AcmeCertificateDetail } from "../../../api/acmeApi";
+import { ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReSkeleton from "@repo/ui/re-skeleton";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -130,9 +134,9 @@ function progressPercent(): number {
 
 <template>
   <ReDialog v-model="dialogVisible" :title="`证书详情 · ${detail?.certificate?.acmeCertPrimaryDomain || '加载中...'}`" width="780px" append-to-body>
-    <el-skeleton v-if="loading" :rows="6" animated />
+    <ReSkeleton v-if="loading" :rows="6" animated />
     <template v-else>
-      <el-alert v-if="error" type="error" :closable="false" class="mb12" :title="error" />
+      <ReAlert v-if="error" type="error" :closable="false" class="mb12" :title="error" />
       <div v-else-if="detail">
         <div class="info-cards">
           <div class="info-card">
@@ -142,7 +146,7 @@ function progressPercent(): number {
           </div>
           <div class="info-card">
             <div class="ic-label">状态</div>
-            <el-tag :type="status.type" effect="plain">{{ status.label }}</el-tag>
+            <ReTag :type="status.type" effect="plain">{{ status.label }}</ReTag>
           </div>
           <div class="info-card">
             <div class="ic-label">有效期</div>
@@ -167,26 +171,26 @@ function progressPercent(): number {
 
         <div v-if="detail.certificate.acmeCertLastError" class="block">
           <div class="block-title">最近错误</div>
-          <el-alert type="error" :closable="false" :title="detail.certificate.acmeCertLastError" />
+          <ReAlert type="error" :closable="false" :title="detail.certificate.acmeCertLastError" />
         </div>
 
         <div v-if="validationInfos.length" class="block">
           <div class="block-title">验证信息</div>
-          <el-alert type="warning" :closable="false" title="请按以下信息完成域名验证，部署完成后点击「重新验证」。" class="mb12" />
+          <ReAlert type="warning" :closable="false" title="请按以下信息完成域名验证，部署完成后点击「重新验证」。" class="mb12" />
           <div v-for="(info, idx) in validationInfos" :key="idx" class="val-item">
             <div class="val-head">
               <b>{{ info.domain }}</b>
-              <el-tag size="small" :type="info.type === 'DNS-01' ? 'success' : 'primary'">{{ info.type }}</el-tag>
+              <ReTag size="small" :type="info.type === 'DNS-01' ? 'success' : 'primary'">{{ info.type }}</ReTag>
             </div>
             <div v-if="info.type === 'HTTP-01'" class="val-row">
               <span class="val-label">验证地址</span>
               <code>http://{{ info.domain }}/.well-known/acme-challenge/{{ info.token }}</code>
-              <el-button class="copy-btn" link type="primary" size="small" v-copy="httpVerifyUrl(info)">复制</el-button>
+              <ReButton class="copy-btn" link type="primary" size="small" v-copy="httpVerifyUrl(info)">复制</ReButton>
             </div>
             <div v-else-if="info.type === 'DNS-01'" class="val-row">
               <span class="val-label">DNS 记录</span>
               <code>{{ info.dnsName }} → {{ info.dnsValue }}</code>
-              <el-button class="copy-btn" link type="primary" size="small" v-copy="dnsRecordText(info)">复制</el-button>
+              <ReButton class="copy-btn" link type="primary" size="small" v-copy="dnsRecordText(info)">复制</ReButton>
             </div>
           </div>
         </div>
@@ -195,20 +199,20 @@ function progressPercent(): number {
           <div class="block-title">curl 自检命令</div>
           <div v-for="(c, idx) in detail.curlCommands" :key="idx" class="code-line">
             <span class="code-line__text">{{ c }}</span>
-            <el-button class="copy-btn" link type="primary" size="small" v-copy="c">复制</el-button>
+            <ReButton class="copy-btn" link type="primary" size="small" v-copy="c">复制</ReButton>
           </div>
         </div>
 
         <div v-if="detail.verification" class="block">
           <div class="block-title">证书合法性校验</div>
-          <el-alert
+          <ReAlert
             :type="detail.verification.overallValid ? 'success' : 'error'"
             :closable="false"
             :title="detail.verification.overallValid ? '证书合法，可正常使用' : '证书校验未通过，请检查'"
             class="mb12"
           >
             <div class="verify-msg">{{ detail.verification.message || "" }}</div>
-          </el-alert>
+          </ReAlert>
           <div class="verify-grid">
             <div class="verify-item" :class="{ pass: detail.verification.pemParsable }">
               <span class="vi-mark">{{ detail.verification.pemParsable ? "✓" : "✗" }}</span>
@@ -239,7 +243,7 @@ function progressPercent(): number {
 
         <div v-if="detail.stepDescription" class="block">
           <div class="block-title">当前步骤</div>
-          <el-tag effect="plain">{{ detail.currentStep || "" }} · {{ detail.stepDescription }}</el-tag>
+          <ReTag effect="plain">{{ detail.currentStep || "" }} · {{ detail.stepDescription }}</ReTag>
         </div>
 
         <div class="block">

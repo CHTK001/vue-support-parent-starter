@@ -44,18 +44,18 @@
         <div class="filter-field">
           <label class="filter-field__label">学段</label>
           <el-select v-model="searchDraft.gradeLevel" clearable placeholder="全部学段" style="width: 100%" @change="commitSearch">
-            <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+            <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
         </div>
         <div class="filter-field">
           <label class="filter-field__label">语料类型</label>
           <el-select v-model="searchDraft.kind" clearable placeholder="全部类型" style="width: 100%" @change="commitSearch">
-            <el-option v-for="k in KINDS" :key="k.value" :label="k.label" :value="k.value" />
+            <ReOption v-for="k in KINDS" :key="k.value" :label="k.label" :value="k.value" />
           </el-select>
         </div>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</el-button>
-          <el-button :icon="RefreshLeft" @click="handleReset">重置</el-button>
+          <ReButton type="primary" :icon="Search" :loading="loading" @click="commitSearch">搜索</ReButton>
+          <ReButton :icon="RefreshLeft" @click="handleReset">重置</ReButton>
         </div>
       </div>
     </el-card>
@@ -85,11 +85,11 @@
           @row-click="(row: Record<string, unknown>) => openEdit(row as unknown as EduWord)"
         >
           <template #toolbar>
-            <el-button type="primary" :icon="Plus" @click="openCreate">新增词语</el-button>
-            <el-button :icon="Collection" @click="openRelatedPanel()">关联速查</el-button>
+            <ReButton type="primary" :icon="Plus" @click="openCreate">新增词语</ReButton>
+            <ReButton :icon="Collection" @click="openRelatedPanel()">关联速查</ReButton>
           </template>
           <template #empty>
-            <el-empty :image-size="88" description="暂无词语，点击「新增词语」创建" />
+            <ReEmpty :image-size="88" description="暂无词语，点击「新增词语」创建" />
           </template>
           <template #col-wordContent="{ row }">
             <div class="word-cell">
@@ -151,62 +151,62 @@
             <div class="form-section__title">基本信息</div>
           </div>
           <div class="form-grid form-grid--3">
-            <el-form-item label="词语" required>
+            <ReFormItem label="词语" required>
               <el-input v-model="form.wordContent" placeholder="如：美丽" />
-            </el-form-item>
-            <el-form-item label="读音">
+            </ReFormItem>
+            <ReFormItem label="读音">
               <el-input v-model="form.wordPinyin" placeholder="如：měi lì" />
-            </el-form-item>
-            <el-form-item label="语料类型">
+            </ReFormItem>
+            <ReFormItem label="语料类型">
               <el-select v-model="form.wordKind" style="width: 100%">
-                <el-option v-for="k in KINDS" :key="k.value" :label="k.label" :value="k.value" />
+                <ReOption v-for="k in KINDS" :key="k.value" :label="k.label" :value="k.value" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="form-grid form-grid--2">
-            <el-form-item label="适用学段">
+            <ReFormItem label="适用学段">
               <el-select v-model="form.wordGradeLevel" clearable placeholder="不选表示不限" style="width: 100%">
-                <el-option v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
+                <ReOption v-for="lv in GRADE_LEVELS" :key="lv" :label="lv" :value="lv" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="结构 / 词性">
+            </ReFormItem>
+            <ReFormItem label="结构 / 词性">
               <el-input v-model="form.wordStructure" placeholder="如：偏正式、动宾式、名词" />
-            </el-form-item>
+            </ReFormItem>
           </div>
 
           <div class="form-section">
             <div class="form-section__title">释义与造句</div>
           </div>
-          <el-form-item label="释义">
+          <ReFormItem label="释义">
             <el-input v-model="form.wordMeaning" type="textarea" :rows="2" placeholder="词语的意思" />
-          </el-form-item>
-          <el-form-item label="例句 / 造句">
+          </ReFormItem>
+          <ReFormItem label="例句 / 造句">
             <el-input v-model="form.wordExample" type="textarea" :rows="2" placeholder="如：春天的花园真美丽。" />
-          </el-form-item>
+          </ReFormItem>
 
           <div class="form-section">
             <div class="form-section__title">关联词（右键速查取材于此）</div>
           </div>
-          <el-form-item label="相似词语">
+          <ReFormItem label="相似词语">
             <el-input v-model="form.wordSynonyms" placeholder="逗号分隔，如：漂亮,俊美" />
-          </el-form-item>
-          <el-form-item label="反向词语">
+          </ReFormItem>
+          <ReFormItem label="反向词语">
             <el-input v-model="form.wordAntonyms" placeholder="逗号分隔，如：丑陋,难看" />
-          </el-form-item>
-          <el-form-item label="同音词">
+          </ReFormItem>
+          <ReFormItem label="同音词">
             <el-input v-model="form.wordHomophones" placeholder="逗号分隔，如：水力（与「水利」同音）" />
-          </el-form-item>
+          </ReFormItem>
 
-          <el-form-item label="状态">
+          <ReFormItem label="状态">
             <el-switch v-model="formStatus" active-text="启用" inactive-text="停用" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button class="dialog-foot__save" type="primary" :loading="saving" @click="save">保存词语</el-button>
+          <ReButton @click="dialogVisible = false">取消</ReButton>
+          <ReButton class="dialog-foot__save" type="primary" :loading="saving" @click="save">保存词语</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -266,7 +266,7 @@
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="relatedVisible = false">关闭</el-button>
+          <ReButton @click="relatedVisible = false">关闭</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -296,6 +296,8 @@ import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext }
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

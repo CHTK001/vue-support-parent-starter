@@ -16,7 +16,7 @@
           新增错误 {{ flashError.delta }} 起
           <template v-if="flashError.topType"> · 最新类型 <b>{{ flashError.topType }}</b></template>
         </span>
-        <el-button text size="small" @click="load">刷新列表</el-button>
+        <ReButton text size="small" @click="load">刷新列表</ReButton>
         <button class="flash-close" type="button" aria-label="关闭" @click="flashError = null">×</button>
       </div>
     </Transition>
@@ -137,13 +137,13 @@
           <span class="mono" :class="{ 'warn-text': row.durationMs > 2000 }">{{ row.durationMs }} ms</span>
         </template>
         <template #col-actions="{ row }">
-          <el-button
+          <ReButton
             text
             size="small"
             @click.stop="openTrace((row as unknown) as SlowCall)"
           >
             <el-icon class="btn-icon"><View /></el-icon>查看链路
-          </el-button>
+          </ReButton>
         </template>
       </ReTable>
     </div>
@@ -183,13 +183,13 @@
           <span class="mono" :class="{ 'warn-text': row.durationMs > 1000 }">{{ row.durationMs }} ms</span>
         </template>
         <template #col-actions="{ row }">
-          <el-button
+          <ReButton
             text
             size="small"
             @click.stop="openTrace((row as unknown) as SlowCall)"
           >
             <el-icon class="btn-icon"><View /></el-icon>查看链路
-          </el-button>
+          </ReButton>
         </template>
       </ReTable>
     </div>

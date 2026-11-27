@@ -12,6 +12,9 @@ import type { FormInstance, FormRules, InputInstance } from "element-plus";
 import { saveTemplate, updateTemplate } from "../api/messageApi";
 import type { MessageProvider, MessageTemplate } from "../api/types";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -120,32 +123,32 @@ async function handleSave() {
     destroy-on-close
   >
     <el-form ref="formRef" :model="model" :rules="rules" label-width="110px">
-      <el-form-item label="提供商" prop="sysMessageProviderId">
+      <ReFormItem label="提供商" prop="sysMessageProviderId">
         <el-select v-model="model.sysMessageProviderId" placeholder="请选择" class="!w-full">
-          <el-option
+          <ReOption
             v-for="p in providers"
             :key="p.sysMessageProviderId"
             :label="p.sysMessageProviderName"
             :value="p.sysMessageProviderId"
           />
         </el-select>
-      </el-form-item>
-      <el-form-item label="模板编码" prop="sysMessageTemplateCode">
+      </ReFormItem>
+      <ReFormItem label="模板编码" prop="sysMessageTemplateCode">
         <el-input v-model="model.sysMessageTemplateCode" placeholder="模板唯一标识" />
-      </el-form-item>
-      <el-form-item label="模板名称" prop="sysMessageTemplateName">
+      </ReFormItem>
+      <ReFormItem label="模板名称" prop="sysMessageTemplateName">
         <el-input v-model="model.sysMessageTemplateName" placeholder="模板名称" />
-      </el-form-item>
-      <el-form-item label="模板标题">
+      </ReFormItem>
+      <ReFormItem label="模板标题">
         <el-input
           v-model="model.sysMessageTemplateTitle"
           placeholder="消息标题/邮件主题，支持 ${param} 占位符"
         />
-      </el-form-item>
-      <el-form-item label="模板类型">
+      </ReFormItem>
+      <ReFormItem label="模板类型">
         <el-input v-model="model.sysMessageTemplateType" placeholder="EMAIL / SMS / WECHAT 等" />
-      </el-form-item>
-      <el-form-item label="模板内容" prop="sysMessageTemplateContent">
+      </ReFormItem>
+      <ReFormItem label="模板内容" prop="sysMessageTemplateContent">
         <div class="tpl-content-wrap">
           <el-input
             ref="contentInputRef"
@@ -156,7 +159,7 @@ async function handleSave() {
           />
           <div class="tpl-var-bar">
             <span class="tpl-var-bar__label">常用变量</span>
-            <el-tag
+            <ReTag
               v-for="v in COMMON_VARS"
               :key="v"
               class="tpl-var-tag"
@@ -165,7 +168,7 @@ async function handleSave() {
               @click="insertVariable(v)"
             >
               {{ "${" + v + "}" }}
-            </el-tag>
+            </ReTag>
           </div>
           <div v-if="previewSegments.length" class="tpl-preview">
             <span class="tpl-preview__label">预览</span>
@@ -177,20 +180,20 @@ async function handleSave() {
             </span>
           </div>
         </div>
-      </el-form-item>
-      <el-form-item label="回调地址">
+      </ReFormItem>
+      <ReFormItem label="回调地址">
         <el-input v-model="model.sysMessageTemplateCallbackUrl" placeholder="邮件状态回调 URL" />
-      </el-form-item>
-      <el-form-item label="排序号">
+      </ReFormItem>
+      <ReFormItem label="排序号">
         <el-input-number v-model="model.sysMessageTemplateSort" :min="0" />
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="model.sysMessageTemplateRemark" type="textarea" :rows="2" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="handleSave">保存</ReButton>
     </template>
   </ReDialog>
 </template>

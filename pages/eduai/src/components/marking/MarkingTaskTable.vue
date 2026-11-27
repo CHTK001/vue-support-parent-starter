@@ -223,7 +223,7 @@ const clearPreview = () => {
         @hide="clearPreview"
       >
         <template #reference>
-          <el-button
+          <ReButton
             link
             type="primary"
             class="mt-paper-link"
@@ -231,7 +231,7 @@ const clearPreview = () => {
             @click.stop
           >
             {{ paperName(row as TeacherMarkingTask) }}
-          </el-button>
+          </ReButton>
         </template>
         <div class="mt-paper-preview">
           <div v-if="previewLoading" class="mt-paper-preview__loading">正在加载试卷…</div>
@@ -244,14 +244,14 @@ const clearPreview = () => {
               empty-text="试卷还没有题目"
             />
             <div class="mt-paper-preview__foot">
-              <el-button
+              <ReButton
                 link
                 type="primary"
                 size="small"
                 @click="emit('paper-template', row as TeacherMarkingTask)"
               >
                 打开组卷编辑页
-              </el-button>
+              </ReButton>
             </div>
           </template>
           <div v-else class="mt-paper-preview__loading">—</div>

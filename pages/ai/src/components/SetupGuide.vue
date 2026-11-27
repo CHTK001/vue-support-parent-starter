@@ -20,9 +20,9 @@
             <span class="value">GuaDa</span>
           </div>
         </div>
-        <el-alert type="warning" :closable="false" show-icon>
+        <ReAlert type="warning" :closable="false" show-icon>
           {{ t('ui.setupGuide.tip') }}
-        </el-alert>
+        </ReAlert>
       </div>
 
       <!-- Step 2: 修改密码引导 -->
@@ -30,7 +30,7 @@
         <h3>{{ t('ui.setupGuide.step2Title') }}</h3>
         <p class="desc">{{ t('ui.setupGuide.step2Desc') }}</p>
         <div class="action-area">
-          <el-button type="primary" @click="goToSecuritySettings">{{ t('ui.setupGuide.step2Action') }}</el-button>
+          <ReButton type="primary" @click="goToSecuritySettings">{{ t('ui.setupGuide.step2Action') }}</ReButton>
         </div>
       </div>
 
@@ -39,7 +39,7 @@
         <h3>{{ t('ui.setupGuide.step3Title') }}</h3>
         <p class="desc">{{ t('ui.setupGuide.step3Desc') }}</p>
         <div class="action-area">
-          <el-button type="primary" @click="goToProviderSettings">{{ t('ui.setupGuide.step3Action') }}</el-button>
+          <ReButton type="primary" @click="goToProviderSettings">{{ t('ui.setupGuide.step3Action') }}</ReButton>
         </div>
       </div>
 
@@ -48,16 +48,16 @@
         <h3>{{ t('ui.setupGuide.step4Title') }}</h3>
         <p class="desc">{{ t('ui.setupGuide.step4Desc') }}</p>
         <div class="action-area">
-          <el-button type="primary" @click="goToDefaultModelSettings">{{ t('ui.setupGuide.step4Action') }}</el-button>
+          <ReButton type="primary" @click="goToDefaultModelSettings">{{ t('ui.setupGuide.step4Action') }}</ReButton>
         </div>
       </div>
     </div>
 
     <div class="guide-footer no-drag">
-      <el-button @click="skipStep">{{ t('ui.setupGuide.skip') }}</el-button>
-      <el-button type="primary" @click="nextStep" :disabled="!canProceed">
+      <ReButton @click="skipStep">{{ t('ui.setupGuide.skip') }}</ReButton>
+      <ReButton type="primary" @click="nextStep" :disabled="!canProceed">
         {{ currentStep === 4 ? t('ui.setupGuide.finish') : t('ui.setupGuide.next') }}
-      </el-button>
+      </ReButton>
     </div>
   </div>
 
@@ -75,6 +75,8 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Close, QuestionFilled } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { ReAlert } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 const authStore = useAuthStore()

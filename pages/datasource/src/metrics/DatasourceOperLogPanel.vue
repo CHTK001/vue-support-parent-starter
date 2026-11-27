@@ -8,7 +8,7 @@
         :options="actionOptions"
         @update:model-value="reload"
       />
-      <el-date-picker
+      <ReDatePicker
         v-model="timeRange"
         type="datetimerange"
         class="ds-oplog__range"
@@ -39,7 +39,7 @@
 
     <div v-if="total > 0" class="ds-oplog__pager">
       <span class="ds-oplog__total">共 {{ total }} 条</span>
-      <el-pagination
+      <RePagination
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"
@@ -81,6 +81,8 @@ import {
   type DatasourceOperLogQuery,
 } from "../api";
 import type { ReTableColumn } from "@repo/ui/re-table";
+import ReDatePicker from "@repo/ui/re-date-picker";
+import RePagination from "@repo/ui/re-pagination";
 
 const props = defineProps<{
   /** 数据源 ID */

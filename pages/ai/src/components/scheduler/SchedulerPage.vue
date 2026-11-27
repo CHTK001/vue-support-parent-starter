@@ -29,18 +29,18 @@
                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ t('scheduler.page.subtitle') }}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <el-button @click="loadTasks" :loading="loading">
+                <ReButton @click="loadTasks" :loading="loading">
                   <template #icon><RefreshOutlined /></template>
                   {{ t('scheduler.page.refresh') }}
-                </el-button>
-                <el-button @click="handleAddTask">
+                </ReButton>
+                <ReButton @click="handleAddTask">
                   <template #icon><AddOutlined /></template>
                   {{ t('scheduler.page.createManual') }}
-                </el-button>
-                <el-button type="primary" @click="handleCreateInChat">
+                </ReButton>
+                <ReButton type="primary" @click="handleCreateInChat">
                   <template #icon><ChatBubbleOutlineOutlined /></template>
                   {{ t('scheduler.page.createInChat') }}
-                </el-button>
+                </ReButton>
               </div>
             </div>
 
@@ -52,10 +52,10 @@
                 </el-icon>
               </div>
               <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('scheduler.page.loadFailed') }}</p>
-              <el-button type="primary" class="mt-4" :loading="loading" @click="loadTasks">
+              <ReButton type="primary" class="mt-4" :loading="loading" @click="loadTasks">
                 <template #icon><RefreshOutlined /></template>
                 {{ t('scheduler.page.refresh') }}
-              </el-button>
+              </ReButton>
             </div>
 
             <!-- 任务卡片网格 -->
@@ -69,7 +69,7 @@
                   <h3 class="font-semibold text-gray-900 dark:text-gray-100 truncate flex-1 min-w-0" style="font-size: var(--size-text-sm);">
                     {{ task.name }}
                   </h3>
-                  <el-tag effect="plain" class="shrink-0 font-mono">{{ scheduleText(task) }}</el-tag>
+                  <ReTag effect="plain" class="shrink-0 font-mono">{{ scheduleText(task) }}</ReTag>
                 </div>
 
                 <!-- Description: prompt -->
@@ -92,11 +92,11 @@
                 <!-- Footer: actions + switch -->
                 <div class="flex items-center justify-between gap-2 mt-3">
                   <div class="flex items-center gap-2 shrink-0">
-                    <el-button link :loading="runningId === task.id" @click.stop="handleRunNow(task)">
+                    <ReButton link :loading="runningId === task.id" @click.stop="handleRunNow(task)">
                       {{ t('scheduler.page.runNow') }}
-                    </el-button>
-                    <el-button link @click.stop="handleViewLogs(task)">{{ t('scheduler.page.logs') }}</el-button>
-                    <el-button link type="danger" @click.stop="handleDeleteTask(task)">{{ t('scheduler.page.delete') }}</el-button>
+                    </ReButton>
+                    <ReButton link @click.stop="handleViewLogs(task)">{{ t('scheduler.page.logs') }}</ReButton>
+                    <ReButton link type="danger" @click.stop="handleDeleteTask(task)">{{ t('scheduler.page.delete') }}</ReButton>
                   </div>
                   <el-switch v-model="task.enabled" :active-value="true" :inactive-value="false"
                     :loading="togglingId === task.id" @change="handleToggleTask(task)" @click.stop inline-prompt
@@ -113,10 +113,10 @@
                 </el-icon>
               </div>
               <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('scheduler.page.empty') }}</p>
-              <el-button type="primary" class="mt-4" @click="handleAddTask">
+              <ReButton type="primary" class="mt-4" @click="handleAddTask">
                 {{ t('scheduler.page.createManual') }}
                 <template #icon><ArrowForwardOutlined /></template>
-              </el-button>
+              </ReButton>
             </div>
           </template>
 
@@ -174,6 +174,8 @@ import CardAvatar from '@/components/ui/CardAvatar.vue'
 import type { ScheduledTask, ScheduledTaskForm, ScheduledTaskRun } from '../../types/scheduler'
 import TaskEditDialog from './TaskEditDialog.vue'
 import TaskLogDrawer from './TaskLogDrawer.vue'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const router = useRouter()
 const { t } = useI18n()

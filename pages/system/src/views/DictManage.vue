@@ -23,6 +23,10 @@ import {
   updateDictSortBatch,
 } from "../api/systemApi";
 import type { SysDict, SysDictItem, SysDictItemProperty } from "../api/types";
+import { ReDescriptions, ReDescriptionsItem, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const statusOptions = [
   { label: "启用", value: 1 },
@@ -513,12 +517,12 @@ onUnmounted(() => {
 
         <!-- 筛选无结果 / 尚无字典：居中浮层，不参与列表语义 -->
         <div v-if="!filteredDictList.length && !dictLoading" class="dict-tree-empty">
-          <el-empty v-if="sortLocked" description="没有匹配的字典" :image-size="60">
-            <el-button text type="primary" icon="RefreshLeft" @click="resetFilter">清除筛选条件</el-button>
-          </el-empty>
-          <el-empty v-else description="暂无字典分类" :image-size="60">
-            <el-button v-admin type="primary" icon="Plus" @click="handleDictAdd">新增字典</el-button>
-          </el-empty>
+          <ReEmpty v-if="sortLocked" description="没有匹配的字典" :image-size="60">
+            <ReButton text type="primary" icon="RefreshLeft" @click="resetFilter">清除筛选条件</ReButton>
+          </ReEmpty>
+          <ReEmpty v-else description="暂无字典分类" :image-size="60">
+            <ReButton v-admin type="primary" icon="Plus" @click="handleDictAdd">新增字典</ReButton>
+          </ReEmpty>
         </div>
       </div>
     </section>
@@ -570,11 +574,11 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="dict-detail-top">
-          <el-descriptions :column="2" border size="default">
-            <el-descriptions-item label="字典名称">{{ currentDict.sysDictName || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="字典编码">{{ currentDict.sysDictCode || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="排序">{{ currentDict.sysDictSort ?? 0 }}</el-descriptions-item>
-            <el-descriptions-item label="状态">
+          <ReDescriptions :column="2" border size="default">
+            <ReDescriptionsItem label="字典名称">{{ currentDict.sysDictName || '-' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="字典编码">{{ currentDict.sysDictCode || '-' }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="排序">{{ currentDict.sysDictSort ?? 0 }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">
               <ReTag
                 size="small"
                 :type="currentDict.sysDictStatus === 1 ? 'success' : 'danger'"
@@ -583,12 +587,12 @@ onUnmounted(() => {
               >
                 {{ currentDict.sysDictStatus === 1 ? "启用" : "禁用" }}
               </ReTag>
-            </el-descriptions-item>
-            <el-descriptions-item label="内置字典">
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="内置字典">
               {{ currentDict.sysDictInSystem === 1 ? "是" : "否" }}
-            </el-descriptions-item>
-            <el-descriptions-item label="备注">{{ currentDict.sysDictRemark || '-' }}</el-descriptions-item>
-          </el-descriptions>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="备注">{{ currentDict.sysDictRemark || '-' }}</ReDescriptionsItem>
+          </ReDescriptions>
         </div>
 
         <!-- 下方：ReTable 字典子项 -->
@@ -610,7 +614,7 @@ onUnmounted(() => {
                   <ReIcon name="List" size="15" color="var(--el-color-primary)" />
                   <span>字典项（{{ itemCount }}）</span>
                 </span>
-                <el-button v-admin type="primary" icon="Plus" @click="handleItemAdd" text>新增子项</el-button>
+                <ReButton v-admin type="primary" icon="Plus" @click="handleItemAdd" text>新增子项</ReButton>
               </div>
             </template>
             <template #col-sysDictItemName="{ row }">
@@ -643,7 +647,7 @@ onUnmounted(() => {
           </ReTable>
         </div>
       </template>
-      <el-empty v-else description="请选择左侧字典查看详情" class="dict-empty" />
+      <ReEmpty v-else description="请选择左侧字典查看详情" class="dict-empty" />
     </section>
 
     <!-- 字典新增/编辑弹窗 -->
@@ -659,10 +663,10 @@ onUnmounted(() => {
       :footer-hidden="false" @ok="handleDictSubmit"
     >
       <el-form label-width="90px" :model="dictForm">
-        <el-form-item label="字典名称" required>
+        <ReFormItem label="字典名称" required>
           <ReInput v-model="dictForm.sysDictName" layout="modern" placeholder="如：用户性别" maxlength="100" show-word-limit />
-        </el-form-item>
-        <el-form-item label="字典编码" required>
+        </ReFormItem>
+        <ReFormItem label="字典编码" required>
           <ReInput
             v-model="dictForm.sysDictCode"
             layout="modern"
@@ -670,14 +674,14 @@ onUnmounted(() => {
             maxlength="100"
             :disabled="isEditDict"
           />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="dictForm.sysDictSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-segmented v-model="dictForm.sysDictStatus" :options="statusOptions" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput
             v-model="dictForm.sysDictRemark"
             layout="modern"
@@ -686,7 +690,7 @@ onUnmounted(() => {
             maxlength="255"
             show-word-limit
           />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -703,25 +707,25 @@ onUnmounted(() => {
       :footer-hidden="false" @ok="handleItemSubmit"
     >
       <el-form label-width="90px" :model="itemForm">
-        <el-form-item label="名称" required>
+        <ReFormItem label="名称" required>
           <ReInput v-model="itemForm.sysDictItemName" layout="modern" placeholder="如：男" maxlength="100" show-word-limit />
-        </el-form-item>
-        <el-form-item label="值" required>
+        </ReFormItem>
+        <ReFormItem label="值" required>
           <ReInput v-model="itemForm.sysDictItemCode" layout="modern" placeholder="如：1" maxlength="100" show-word-limit />
-        </el-form-item>
-        <el-form-item label="图标">
+        </ReFormItem>
+        <ReFormItem label="图标">
           <ReIconSelect v-model="itemForm.sysDictItemIcon" placeholder="选择子项图标" class="w-full" />
-        </el-form-item>
-        <el-form-item label="国际化Key">
+        </ReFormItem>
+        <ReFormItem label="国际化Key">
           <ReInput v-model="itemForm.sysDictItemI18n" layout="modern" placeholder="如：dict.male" maxlength="100" />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="itemForm.sysDictItemSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-segmented v-model="itemForm.sysDictItemStatus" :options="statusOptions" />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput
             v-model="itemForm.sysDictItemRemark"
             layout="modern"
@@ -730,10 +734,10 @@ onUnmounted(() => {
             maxlength="255"
             show-word-limit
           />
-        </el-form-item>
+        </ReFormItem>
 
         <!-- 扩展配置 -->
-        <el-form-item label="扩展配置">
+        <ReFormItem label="扩展配置">
           <div class="dict-property">
             <div v-for="(p, idx) in itemForm.property" :key="idx" class="dict-property-row">
               <ReInput
@@ -767,9 +771,9 @@ onUnmounted(() => {
               />
             </div>
             <p v-if="!itemForm.property?.length" class="dict-property-empty">暂无扩展配置</p>
-            <el-button size="small" icon="Plus" @click="addProperty">添加配置</el-button>
+            <ReButton size="small" icon="Plus" @click="addProperty">添加配置</ReButton>
           </div>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
   </div>

@@ -4,7 +4,7 @@
     <div class="mcp-sel">
       <div class="mcp-sel__header">
         <span class="mcp-sel__title">MCP 工具</span>
-        <el-button link @click="clearAll">全部不选</el-button>
+        <ReButton link @click="clearAll">全部不选</ReButton>
       </div>
       <div class="mcp-sel__hint">勾选后，本次会话将真实连接并调用所选 MCP 工具</div>
 
@@ -42,6 +42,7 @@ import { Checkmark16Filled } from '@vicons/fluent'
 import CustomPopover from '@/components/ui/CustomPopover.vue'
 import CardAvatar from '@/components/ui/CardAvatar.vue'
 import { mcpApi } from '@/services/javaApi'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   visible: boolean

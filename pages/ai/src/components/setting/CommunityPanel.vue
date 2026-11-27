@@ -40,15 +40,15 @@
             <div class="text-center">
                 <p class="text-sm text-(--color-text-secondary)">{{ t('settings.system.community.starPrompt') }}</p>
                 <div class="mt-3 flex justify-center gap-3">
-                    <el-button @click="openLink('https://gitee.com/zhendongdong/guada_ai')">
+                    <ReButton @click="openLink('https://gitee.com/zhendongdong/guada_ai')">
                         ⭐ Gitee
-                    </el-button>
-                    <el-button @click="openLink('https://github.com/donggua-zen/guada')">
+                    </ReButton>
+                    <ReButton @click="openLink('https://github.com/donggua-zen/guada')">
                         ⭐ GitHub
-                    </el-button>
-                    <el-button @click="openLink('https://atomgit.com/donggua_sherlock/GuaDaAI')">
+                    </ReButton>
+                    <ReButton @click="openLink('https://atomgit.com/donggua_sherlock/GuaDaAI')">
                         ⭐ GitCode
-                    </el-button>
+                    </ReButton>
                 </div>
             </div>
         </div>
@@ -62,6 +62,7 @@ import { ElIcon, ElButton } from 'element-plus'
 import { Link } from '@element-plus/icons-vue'
 import { fixFrontendAssetUrl } from '@/utils/url'
 import { openInExternalBrowser } from '@/utils/browserUtils'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

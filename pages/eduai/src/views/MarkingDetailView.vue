@@ -22,6 +22,8 @@ import { eduaiApi } from '../api/eduaiApi';
 import { failToast } from '../api/errorText';
 import type { MarkingResultVO } from '../api/types';
 import MarkingResultPanel from '../components/marking/MarkingResultPanel.vue';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 const route = useRoute();
 const router = useRouter();
@@ -317,12 +319,12 @@ onUnmounted(stopPolling);
        结果、结构、卷面图各自异步填充。整页转圈等于把已经能看的界面挡住。 -->
   <div class="marking-detail">
     <div class="md-bar">
-      <el-button icon="Back" @click="back">返回记录</el-button>
+      <ReButton icon="Back" @click="back">返回记录</ReButton>
       <span class="md-title">阅卷详情</span>
       <span class="md-id" :title="taskId">{{ taskId }}</span>
-      <el-tag v-if="structure?.mode" size="small" type="info">
+      <ReTag v-if="structure?.mode" size="small" type="info">
         {{ structure.mode === 'ANY' ? '任意卷' : '自有卷' }}
-      </el-tag>
+      </ReTag>
       <span v-if="loading" class="md-loading">
         <el-icon class="is-loading"><Loading /></el-icon>
         正在读取…
@@ -342,7 +344,7 @@ onUnmounted(stopPolling);
         </template>
         <span class="md-comment-text" :class="{ 'is-open': commentOpen }">{{ overallComment }}</span>
       </el-tooltip>
-      <el-button
+      <ReButton
         v-if="commentLong"
         class="md-comment-toggle"
         size="small"
@@ -351,15 +353,15 @@ onUnmounted(stopPolling);
         @click="commentOpen = !commentOpen"
       >
         {{ commentOpen ? '收起' : '展开' }}
-      </el-button>
+      </ReButton>
     </div>
 
     <div class="md-student">
       <span class="md-student-label">学生</span>
       <span class="md-student-text">{{ structure ? studentText || '未识别' : '读取中…' }}</span>
-      <el-button size="small" link type="primary" :disabled="loading" @click="openStudentEdit">
+      <ReButton size="small" link type="primary" :disabled="loading" @click="openStudentEdit">
         修改学生
-      </el-button>
+      </ReButton>
     </div>
 
     <MarkingResultPanel
@@ -385,8 +387,8 @@ onUnmounted(stopPolling);
         />
       </div>
       <template #footer>
-        <el-button @click="studentDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="studentSaving" @click="saveStudent">保存</el-button>
+        <ReButton @click="studentDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="studentSaving" @click="saveStudent">保存</ReButton>
       </template>
     </ReDialog>
   </div>

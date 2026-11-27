@@ -60,7 +60,7 @@
 
         <div v-if="result" class="aad-result">
           <div class="aad-result-head">
-            <el-tag size="small" type="success" effect="dark">已投放</el-tag>
+            <ReTag size="small" type="success" effect="dark">已投放</ReTag>
             <span class="aad-result-files">{{ result.files }} 个文件 · {{ formatBytes(result.bytes, { emptyText: "0 B", digits: { KB: 1, MB: 2 } }) }}</span>
           </div>
           <div class="aad-result-path">{{ result.remotePath }}</div>
@@ -94,6 +94,8 @@ import { message } from '@repo/core';
 import { formatBytes, http, unwrapResult } from '@repo/utils';
 import ReMaskDialog from './ReMaskDialog.vue';
 import { ReRadioGroup, ReRadioButton } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 type AgentKind = 'arthas' | 'skywalking' | 'platform';
 

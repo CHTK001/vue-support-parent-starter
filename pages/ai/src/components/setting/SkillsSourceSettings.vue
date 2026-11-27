@@ -5,7 +5,7 @@
         <h2 class="skills-h-title">Skills 来源配置</h2>
         <p class="skills-h-sub">控制「安装技能 → 检索安装」中可检索与安装的来源，开关保存后立即生效。</p>
       </div>
-      <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+      <ReButton type="primary" :loading="saving" @click="handleSave">保存</ReButton>
     </div>
 
     <div v-if="loading" class="skills-loading">
@@ -25,9 +25,9 @@
         <SettingsRow v-for="item in config.local" :key="item.key">
           <template #label>
             <span class="loc-name">{{ item.name }}</span>
-            <el-tag :type="item.installed ? 'success' : 'info'" effect="plain">
+            <ReTag :type="item.installed ? 'success' : 'info'" effect="plain">
               {{ item.installed ? '已安装' : '未安装' }}
-            </el-tag>
+            </ReTag>
             <span v-if="item.installed && item.count" class="loc-count">{{ item.count }} 个技能</span>
           </template>
           <el-switch v-model="draft[item.key]" :disabled="!item.installed" />
@@ -55,6 +55,8 @@ import { Loading } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 interface LocalSource {
   key: string

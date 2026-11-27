@@ -8,25 +8,25 @@
     :close-on-click-modal="false"
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" class="acc-form">
-      <el-form-item label="所属渠道">
+      <ReFormItem label="所属渠道">
         <span class="form-static">{{ channelName || channelKey }}</span>
-      </el-form-item>
+      </ReFormItem>
       <div class="form-grid">
-        <el-form-item label="名称" prop="name">
+        <ReFormItem label="名称" prop="name">
           <el-input v-model="form.name" placeholder="如 主账号 / 备用" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="种类">
+        </ReFormItem>
+        <ReFormItem label="种类">
           <el-select v-model="form.kind" class="w-full">
-            <el-option label="API 密钥" value="API_KEY" />
-            <el-option label="邮箱账号" value="EMAIL" />
-            <el-option label="短信账号" value="SMS" />
+            <ReOption label="API 密钥" value="API_KEY" />
+            <ReOption label="邮箱账号" value="EMAIL" />
+            <ReOption label="短信账号" value="SMS" />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
       </div>
-      <el-form-item label="登录名 / 地址">
+      <ReFormItem label="登录名 / 地址">
         <el-input v-model="form.username" placeholder="可选：邮箱 / 手机号 / 用户名" maxlength="255" />
-      </el-form-item>
-      <el-form-item label="凭据 / 密钥">
+      </ReFormItem>
+      <ReFormItem label="凭据 / 密钥">
         <el-input
           v-model="form.secret"
           type="password"
@@ -35,10 +35,10 @@
           spellcheck="false"
         />
         <span class="form-hint">{{ secretHint }}</span>
-      </el-form-item>
-      <el-form-item label="服务地址">
+      </ReFormItem>
+      <ReFormItem label="服务地址">
         <el-input v-model="form.endpoint" placeholder="可选：API baseUrl / SMTP 主机" maxlength="512" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
@@ -63,6 +63,7 @@ import { ElMessage } from 'element-plus'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
 import { channelApi, type ChannelAccountInput } from '../channelApi'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   /** 弹窗显隐（v-model） */

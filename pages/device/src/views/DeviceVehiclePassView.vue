@@ -61,9 +61,9 @@
           <span class="dvp-device">{{ deviceName(row.deviceId) }}</span>
         </template>
         <template #col-direction="{ row }">
-          <el-tag :type="row.direction === 'in' ? 'success' : 'info'" size="small" effect="plain">
+          <ReTag :type="row.direction === 'in' ? 'success' : 'info'" size="small" effect="plain">
             {{ directionText(row.direction) }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-photo="{ row }">
           <el-image
@@ -94,16 +94,16 @@
       <div class="dvp-pull">
         <span class="dvp-pull__label">车闸设备</span>
         <el-select v-model="pullDeviceId" filterable placeholder="选择车闸设备" style="width: 100%">
-          <el-option v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
+          <ReOption v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
         </el-select>
         <span class="dvp-pull__label">时间范围</span>
-        <el-date-picker v-model="pullRange" type="datetimerange" style="width: 100%" range-separator="至"
+        <ReDatePicker v-model="pullRange" type="datetimerange" style="width: 100%" range-separator="至"
           start-placeholder="开始时间" end-placeholder="结束时间" value-format="YYYY-MM-DD HH:mm:ss" />
         <p class="dvp-pull__hint">按时间范围从设备侧拉取过车记录并写入时序库；设备离线或厂商接口不通时会提示失败原因。</p>
       </div>
       <template #footer>
-        <el-button @click="pullVisible = false">取消</el-button>
-        <el-button type="primary" :loading="pulling" @click="confirmPull">拉取</el-button>
+        <ReButton @click="pullVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="pulling" @click="confirmPull">拉取</ReButton>
       </template>
     </el-dialog>
 
@@ -114,15 +114,15 @@
         <el-input v-model="recordForm.plateNo" placeholder="如 苏A12345" clearable />
         <span class="dvp-pull__label">车闸设备 *</span>
         <el-select v-model="recordForm.deviceId" filterable placeholder="选择车闸设备" style="width: 100%">
-          <el-option v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
+          <ReOption v-for="d in deviceOptions" :key="d.value" :label="d.label" :value="d.value" />
         </el-select>
         <span class="dvp-pull__label">方向</span>
         <el-select v-model="recordForm.direction" style="width: 100%">
-          <el-option label="入场" value="in" />
-          <el-option label="出场" value="out" />
+          <ReOption label="入场" value="in" />
+          <ReOption label="出场" value="out" />
         </el-select>
         <span class="dvp-pull__label">过车时间</span>
-        <el-date-picker v-model="recordForm.time" type="datetime" style="width: 100%"
+        <ReDatePicker v-model="recordForm.time" type="datetime" style="width: 100%"
           value-format="YYYY-MM-DD HH:mm:ss" placeholder="留空按当前时间入库" />
         <span class="dvp-pull__label">车闸 ID</span>
         <el-input v-model="recordForm.gateId" placeholder="厂商侧车闸标识，可留空" clearable />
@@ -131,8 +131,8 @@
         <p class="dvp-pull__hint">人工补录走后端 /barrier/pass，与设备上报落在同一时序口径；设备漏报时用于补数。</p>
       </div>
       <template #footer>
-        <el-button @click="recordVisible = false">取消</el-button>
-        <el-button type="primary" :loading="recordSaving" @click="confirmRecord">登记</el-button>
+        <ReButton @click="recordVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="recordSaving" @click="confirmRecord">登记</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -164,6 +164,9 @@ import { deviceApi } from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
 import ReVehicleArchive from '../components/ReVehicleArchive.vue'
 import type { DeviceIndexItem } from '../types/device'
+import { ReOption } from '@repo/ui/re-kit'
+import ReTag from '@repo/ui/re-tag'
+import ReDatePicker from '@repo/ui/re-date-picker'
 
 const loading = ref(false)
 const loadError = ref('')

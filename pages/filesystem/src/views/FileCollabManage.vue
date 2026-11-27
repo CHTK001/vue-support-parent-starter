@@ -335,22 +335,22 @@
     <el-dialog v-model="createVisible" :title="createDialogTitle" width="540px" append-to-body>
       <div class="cm-dialog-body">
         <el-form label-width="90px" label-position="left">
-          <el-form-item label="文档类型">
+          <ReFormItem label="文档类型">
             <ReRadioGroup v-model="createForm.type">
               <ReRadio value="excel">表格 Excel</ReRadio>
               <ReRadio value="word">文档 Word</ReRadio>
               <ReRadio value="text">文本 Text</ReRadio>
             </ReRadioGroup>
-          </el-form-item>
-          <el-form-item label="文件名">
+          </ReFormItem>
+          <ReFormItem label="文件名">
             <el-input
               v-model="createForm.fileName"
               :placeholder="fileNamePlaceholder"
               class="cm-form-file-input"
             />
             <div class="cm-form-file-hint">留空自动命名</div>
-          </el-form-item>
-          <el-form-item label="目录">
+          </ReFormItem>
+          <ReFormItem label="目录">
             <el-input
               v-model="createForm.path"
               placeholder="留空 = 根目录；如 项目A/台账"
@@ -361,14 +361,14 @@
               <option v-for="d in dirOptions" :key="d" :value="d" />
             </datalist>
             <div class="cm-form-file-hint">按「/」分隔层级，例如：项目A/台账/2026</div>
-          </el-form-item>
-          <el-form-item label="可见性">
+          </ReFormItem>
+          <ReFormItem label="可见性">
             <ReRadioGroup v-model="createForm.visibility">
               <ReRadio value="PUBLIC">公开（全员可编辑）</ReRadio>
               <ReRadio value="PRIVATE">私有（仅指定用户）</ReRadio>
             </ReRadioGroup>
-          </el-form-item>
-          <el-form-item v-if="createForm.visibility === 'PRIVATE'" label="授权用户">
+          </ReFormItem>
+          <ReFormItem v-if="createForm.visibility === 'PRIVATE'" label="授权用户">
             <el-select
               v-model="createForm.userIds"
               multiple
@@ -378,14 +378,14 @@
               class="cm-user-select"
               placeholder="选择可编辑的用户"
             >
-              <el-option v-for="u in userOptions" :key="u.userId" :label="u.label" :value="u.userId" />
+              <ReOption v-for="u in userOptions" :key="u.userId" :label="u.label" :value="u.userId" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="onCreate">创建</el-button>
+        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="creating" @click="onCreate">创建</ReButton>
       </template>
     </el-dialog>
 
@@ -401,18 +401,18 @@
           <span class="cm-upload-file-size">{{ formatSize(uploadFileSize) }}</span>
         </div>
         <el-form label-width="90px" label-position="left" style="margin-top: 12px">
-          <el-form-item label="文件名">
+          <ReFormItem label="文件名">
             <el-input v-model="uploadForm.fileName" placeholder="留空沿用源文件名" class="cm-form-file-input" />
-          </el-form-item>
-          <el-form-item label="目录">
+          </ReFormItem>
+          <ReFormItem label="目录">
             <el-input v-model="uploadForm.path" placeholder="留空 = 根目录" class="cm-form-file-input" list="cm-dir-suggest" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
         <input ref="uploadInputRef" type="file" accept=".xlsx,.xls,.csv,.docx,.doc,.txt,.md" style="display: none" @change="onUploadFilePicked" />
       </div>
       <template #footer>
-        <el-button @click="uploadVisible = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" :disabled="!uploadFile" @click="onUploadConvert">转协同</el-button>
+        <ReButton @click="uploadVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="uploading" :disabled="!uploadFile" @click="onUploadConvert">转协同</ReButton>
       </template>
     </el-dialog>
 
@@ -420,19 +420,19 @@
     <el-dialog v-model="accessVisible" title="协同权限" width="540px" append-to-body>
       <div class="cm-dialog-body">
         <el-form label-width="90px" label-position="left">
-          <el-form-item label="文档">
+          <ReFormItem label="文档">
             <div class="cm-form-file">
               <span class="cm-form-file-name">{{ accessForm.fileName }}</span>
               <span v-if="accessForm.path" class="cm-form-file-dir">📁 {{ accessForm.path }}</span>
             </div>
-          </el-form-item>
-          <el-form-item label="可见性">
+          </ReFormItem>
+          <ReFormItem label="可见性">
             <ReRadioGroup v-model="accessForm.visibility">
               <ReRadio value="PUBLIC">公开</ReRadio>
               <ReRadio value="PRIVATE">私有</ReRadio>
             </ReRadioGroup>
-          </el-form-item>
-          <el-form-item v-if="accessForm.visibility === 'PRIVATE'" label="授权用户">
+          </ReFormItem>
+          <ReFormItem v-if="accessForm.visibility === 'PRIVATE'" label="授权用户">
             <el-select
               v-model="accessForm.userIds"
               multiple
@@ -442,14 +442,14 @@
               class="cm-user-select"
               placeholder="选择可编辑的用户"
             >
-              <el-option v-for="u in userOptions" :key="u.userId" :label="u.label" :value="u.userId" />
+              <ReOption v-for="u in userOptions" :key="u.userId" :label="u.label" :value="u.userId" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
-        <el-button @click="accessVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingAccess" @click="onSaveAccess">保存</el-button>
+        <ReButton @click="accessVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="savingAccess" @click="onSaveAccess">保存</ReButton>
       </template>
     </el-dialog>
 
@@ -457,8 +457,8 @@
     <el-dialog v-model="renameVisible" title="重命名" width="420px" append-to-body>
       <el-input v-model="renameForm.fileName" placeholder="新文件名（含扩展名）" @keyup.enter="onRename" />
       <template #footer>
-        <el-button @click="renameVisible = false">取消</el-button>
-        <el-button type="primary" :loading="renaming" @click="onRename">确定</el-button>
+        <ReButton @click="renameVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="renaming" @click="onRename">确定</ReButton>
       </template>
     </el-dialog>
 
@@ -475,7 +475,7 @@
           <span class="cm-history-ver">v{{ h.version }}</span>
           <span class="cm-history-time">{{ formatTime(h.updatedAt) }}</span>
           <span class="cm-history-size">{{ formatSize(h.size) }}</span>
-          <el-button size="small" text type="primary" @click="rollbackVersion(h)">回退复制</el-button>
+          <ReButton size="small" text type="primary" @click="rollbackVersion(h)">回退复制</ReButton>
         </div>
       </div>
     </el-dialog>
@@ -492,11 +492,11 @@
         </div>
         <el-input :model-value="shareUrl" readonly>
           <template #append>
-            <el-button @click="copyShareUrl">复制</el-button>
+            <ReButton @click="copyShareUrl">复制</ReButton>
           </template>
         </el-input>
         <div class="cm-share-actions">
-          <el-button type="primary" @click="openShareTab">在新标签页打开</el-button>
+          <ReButton type="primary" @click="openShareTab">在新标签页打开</ReButton>
         </div>
       </div>
     </el-dialog>
@@ -520,9 +520,9 @@
         <div v-else class="cm-preview-empty">暂无可预览内容</div>
       </div>
       <template #footer>
-        <el-button @click="previewVisible = false">关闭</el-button>
+        <ReButton @click="previewVisible = false">关闭</ReButton>
         <!-- 只读文档没有「全屏编辑」：进去也只能看，按钮留着会转回本弹框 -->
-        <el-button v-if="canWriteDoc(previewCollab)" type="primary" @click="previewFullscreen">全屏编辑</el-button>
+        <ReButton v-if="canWriteDoc(previewCollab)" type="primary" @click="previewFullscreen">全屏编辑</ReButton>
       </template>
     </el-dialog>
 
@@ -608,7 +608,8 @@ import {
 } from "../api/filestorageApi";
 // 用户列表（选择授权用户）：复用系统用户管理页的分页接口
 import { listUsersForPicker } from "./collabUserApi";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 /* ==================== 基础状态 ==================== */
 

@@ -42,6 +42,8 @@ import { normType, typeLabel } from "../settingUtils";
 import { settingLabel } from "../settingLabels";
 import { listAccountsCached, type AccountKind, type SysAccountBrief } from "../api/accountApi";
 import SettingValueEditor from "./components/SettingValueEditor.vue";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /* ================== 模块元信息 ================== */
 
@@ -665,7 +667,7 @@ onBeforeUnmount(destroySortables);
         <!-- 搜索结果 -->
         <section v-if="keyword" class="search-view">
           <div class="search-view__head">“{{ keyword }}” 的搜索结果（{{ searchResults.length }}）</div>
-          <el-empty v-if="!searchResults.length" description="未找到匹配的配置项" />
+          <ReEmpty v-if="!searchResults.length" description="未找到匹配的配置项" />
           <div
             v-for="r in searchResults"
             :key="r.sysSettingId"

@@ -360,8 +360,8 @@
                             @keyup.ctrl.enter="saveRemarkEditor"
                           />
                           <div class="dbm-remark-pop__actions">
-                            <el-button size="small" @click="closeRemarkEditor">取消</el-button>
-                            <el-button size="small" type="primary" :loading="remarkEditor.saving" @click="saveRemarkEditor">保存</el-button>
+                            <ReButton size="small" @click="closeRemarkEditor">取消</ReButton>
+                            <ReButton size="small" type="primary" :loading="remarkEditor.saving" @click="saveRemarkEditor">保存</ReButton>
                           </div>
                         </div>
                       </el-popover>

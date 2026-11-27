@@ -67,7 +67,7 @@
       <!-- 已选知识库 + 附加连接标签显示区域（同一排） -->
       <div class="kb-list flex flex-wrap gap-2 mb-1.5 mx-1.5"
         v-if="selectedKnowledgeBases.length > 0 || selectedAttachmentTags.length > 0">
-        <el-tag v-for="kb in selectedKnowledgeBases" :key="`kb-${kb.id}`" closable type="info"
+        <ReTag v-for="kb in selectedKnowledgeBases" :key="`kb-${kb.id}`" closable type="info"
           @close="removeKnowledgeBase(kb.id)" class="text-xs">
           <span class="flex items-center gap-1">
             <el-icon size="14">
@@ -75,8 +75,8 @@
             </el-icon>
             {{ kb.name }}
           </span>
-        </el-tag>
-        <el-tag v-for="tag in selectedAttachmentTags" :key="`att-${tag.typeId}-${tag.id}`" closable type="info"
+        </ReTag>
+        <ReTag v-for="tag in selectedAttachmentTags" :key="`att-${tag.typeId}-${tag.id}`" closable type="info"
           @close="removeAttachmentTag(tag.typeId, tag.id)" class="text-xs">
           <span class="flex items-center gap-1">
             <el-icon size="14">
@@ -84,7 +84,7 @@
             </el-icon>
             {{ tag.name }}
           </span>
-        </el-tag>
+        </ReTag>
       </div>
 
       <!-- Tiptap 编辑器（替换 textarea） -->
@@ -235,6 +235,7 @@ import ReDialog from '@repo/ui/re-dialog';
 // 表现是「输入 / 或点模型按钮，弹层永远不出现」。ChatInput 里是同样的引入方式。
 import CommandPicker from '../chat/chat-input/CommandPicker.vue';
 import ModelSelectorPanel from '../chat/chat-input/ModelSelectorPanel.vue';
+import ReTag from '@repo/ui/re-tag';
 
 /** File object managed by ChatInput (created via createFileObject) */
 interface ChatFile {

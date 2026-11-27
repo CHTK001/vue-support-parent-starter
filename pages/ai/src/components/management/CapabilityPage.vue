@@ -1,10 +1,10 @@
 <template>
   <RePage data-page="capability" fill :title="pipelineTitle" :subtitle="pipelineDesc">
     <template #actions>
-      <el-button @click="loadData">
+      <ReButton @click="loadData">
         <el-icon><Refresh /></el-icon>
         刷新
-      </el-button>
+      </ReButton>
     </template>
       <!-- 管线概览 -->
       <el-card shadow="never" class="pipeline-card">
@@ -15,18 +15,18 @@
           <div>
             <div class="text-sm text-gray-500 mb-2">必填能力</div>
             <div class="flex flex-wrap gap-2">
-              <el-tag v-for="cap in requiredCapabilities" :key="cap" type="danger" >
+              <ReTag v-for="cap in requiredCapabilities" :key="cap" type="danger" >
                 {{ cap }}
-              </el-tag>
+              </ReTag>
               <span v-if="requiredCapabilities.length === 0" class="text-gray-400 text-sm">无</span>
             </div>
           </div>
           <div>
             <div class="text-sm text-gray-500 mb-2">非必填能力</div>
             <div class="flex flex-wrap gap-2">
-              <el-tag v-for="cap in optionalCapabilities" :key="cap" type="info" >
+              <ReTag v-for="cap in optionalCapabilities" :key="cap" type="info" >
                 {{ cap }}
-              </el-tag>
+              </ReTag>
               <span v-if="optionalCapabilities.length === 0" class="text-gray-400 text-sm">无</span>
             </div>
           </div>
@@ -38,11 +38,11 @@
         <template #header>
           <div class="flex items-center justify-between">
             <span class="font-bold">全局会话配置</span>
-            <el-tag type="warning" >系统内部使用</el-tag>
+            <ReTag type="warning" >系统内部使用</ReTag>
           </div>
         </template>
         <el-form :model="configForm" label-width="120px" v-loading="configLoading">
-          <el-form-item v-for="field in configFields" :key="field.key" :label="field.label">
+          <ReFormItem v-for="field in configFields" :key="field.key" :label="field.label">
             <el-input
               v-if="field.type === 'input'"
               v-model="configForm[field.key]"
@@ -52,12 +52,12 @@
             />
             <el-switch v-else-if="field.type === 'switch'" v-model="configForm[field.key]" />
             <el-select v-else-if="field.type === 'select'" v-model="configForm[field.key]" style="width: 100%">
-              <el-option v-for="opt in field.options" :key="opt.value" :label="opt.label" :value="opt.value" />
+              <ReOption v-for="opt in field.options" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :loading="savingConfig" @click="saveConfig">保存配置</el-button>
-          </el-form-item>
+          </ReFormItem>
+          <ReFormItem>
+            <ReButton type="primary" :loading="savingConfig" @click="saveConfig">保存配置</ReButton>
+          </ReFormItem>
         </el-form>
       </el-card>
 
@@ -78,7 +78,7 @@
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
           <template #col-enabled="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" >{{ row.enabled ? '启用' : '禁用' }}</el-tag>
+            <ReTag :type="row.enabled ? 'success' : 'info'" >{{ row.enabled ? '启用' : '禁用' }}</ReTag>
           </template>
         </ReTable>
       </el-card>
@@ -99,7 +99,7 @@
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
           <template #col-enabled="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" >{{ row.enabled ? '启用' : '禁用' }}</el-tag>
+            <ReTag :type="row.enabled ? 'success' : 'info'" >{{ row.enabled ? '启用' : '禁用' }}</ReTag>
           </template>
         </ReTable>
       </el-card>
@@ -116,6 +116,9 @@ import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import { pipelineApi } from '@/services/javaApi';
 import RePage from '@/components/ui/RePage.vue';
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 /**
  * 「管线模型」列配置：两张表（必填 / 非必填）结构完全相同，原各 4 个 el-table-column

@@ -11,8 +11,8 @@
         <span class="pm-saved" :class="{ 'is-dirty': dirty }">
           {{ dirty ? "有未保存的修改" : "已保存" }}
         </span>
-        <el-button :icon="RefreshLeft" :loading="loading" @click="reload()">刷新</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="saveAll">保存</el-button>
+        <ReButton :icon="RefreshLeft" :loading="loading" @click="reload()">刷新</ReButton>
+        <ReButton type="primary" :loading="saving" :disabled="!dirty" @click="saveAll">保存</ReButton>
       </div>
     </header>
 
@@ -49,11 +49,11 @@
               :prefix-icon="Search"
               class="pm-search"
             />
-            <el-button link type="primary" @click="previewVisible = true">预览</el-button>
-            <el-button v-if="!isGeneric" link type="primary" @click="restoreDefaults">恢复默认</el-button>
-            <el-button v-if="!isTeacher && !isGeneric" link type="primary" @click="openCopy">
+            <ReButton link type="primary" @click="previewVisible = true">预览</ReButton>
+            <ReButton v-if="!isGeneric" link type="primary" @click="restoreDefaults">恢复默认</ReButton>
+            <ReButton v-if="!isTeacher && !isGeneric" link type="primary" @click="openCopy">
               从其他学段复制
-            </el-button>
+            </ReButton>
           </div>
         </div>
 
@@ -72,10 +72,10 @@
                   : "可以从内置模块目录一次性导入，也可以从其他学段复制。"
             }}
           </p>
-          <el-button v-if="isGeneric" type="primary" @click="addItem">添加通用模块</el-button>
-          <el-button v-else type="primary" :loading="seeding" @click="seedDefaults">
+          <ReButton v-if="isGeneric" type="primary" @click="addItem">添加通用模块</ReButton>
+          <ReButton v-else type="primary" :loading="seeding" @click="seedDefaults">
             {{ isTeacher ? "生成教师端默认菜单" : "导入内置模块" }}
-          </el-button>
+          </ReButton>
         </div>
 
         <template v-else>
@@ -180,9 +180,9 @@
         <template v-if="selected">
           <div class="pm-insp__hd">
             <b>{{ isTeacher ? "页签设置" : isGeneric ? "模块设置" : "卡片设置" }}</b>
-            <el-tag :type="selected.enabled === 1 ? 'success' : 'info'" size="small">
+            <ReTag :type="selected.enabled === 1 ? 'success' : 'info'" size="small">
               {{ selected.enabled === 1 ? "启用中" : "已停用" }}
-            </el-tag>
+            </ReTag>
           </div>
 
           <div class="pm-f pm-f--switch">
@@ -280,42 +280,42 @@
 
           <div class="pm-insp__ft">
             <div class="pm-insp__row">
-              <el-button link :disabled="!canMove(selected, -1)" @click="moveItem(selected, -1)">
+              <ReButton link :disabled="!canMove(selected, -1)" @click="moveItem(selected, -1)">
                 ↑ 上移
-              </el-button>
-              <el-button link :disabled="!canMove(selected, 1)" @click="moveItem(selected, 1)">
+              </ReButton>
+              <ReButton link :disabled="!canMove(selected, 1)" @click="moveItem(selected, 1)">
                 ↓ 下移
-              </el-button>
+              </ReButton>
             </div>
             <div class="pm-insp__row">
-              <el-button
+              <ReButton
                 v-if="!isFixedCapability(selected.moduleCode) && selected.enabled === 1"
                 link
                 type="warning"
                 @click="disable(selected)"
               >
                 停用
-              </el-button>
-              <el-button
+              </ReButton>
+              <ReButton
                 v-else-if="!isFixedCapability(selected.moduleCode)"
                 link
                 type="primary"
                 @click="enable(selected)"
               >
                 启用
-              </el-button>
-              <el-button v-if="!isTeacher" link @click="duplicateItem(selected)">复制</el-button>
-              <el-button v-if="selected.dirty || selected.isNew" link @click="revertItem(selected)">
+              </ReButton>
+              <ReButton v-if="!isTeacher" link @click="duplicateItem(selected)">复制</ReButton>
+              <ReButton v-if="selected.dirty || selected.isNew" link @click="revertItem(selected)">
                 撤销修改
-              </el-button>
-              <el-button
+              </ReButton>
+              <ReButton
                 v-if="!isTeacher && !isBuiltin(selected.moduleCode)"
                 link
                 type="danger"
                 @click="removeItem(selected)"
               >
                 删除
-              </el-button>
+              </ReButton>
             </div>
           </div>
         </template>
@@ -327,12 +327,12 @@
     <el-dialog v-model="copyVisible" title="从其他学段复制" width="min(420px, 92vw)" append-to-body>
       <p class="pm-copy__tip">只追加目标学段没有的编码；已存在的会跳过，不会覆盖。</p>
       <el-select v-model="copyFrom" style="width: 100%">
-        <el-option v-for="s in copySources" :key="s.key" :label="s.label" :value="s.key" />
+        <ReOption v-for="s in copySources" :key="s.key" :label="s.label" :value="s.key" />
       </el-select>
       <p class="pm-copy__count">可追加 {{ copyCandidates.length }} 个入口</p>
       <template #footer>
-        <el-button @click="copyVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!copyCandidates.length" @click="applyCopy">追加</el-button>
+        <ReButton @click="copyVisible = false">取消</ReButton>
+        <ReButton type="primary" :disabled="!copyCandidates.length" @click="applyCopy">追加</ReButton>
       </template>
     </el-dialog>
 
@@ -347,7 +347,7 @@
         {{ dirty ? "当前是草稿预览，保存后才对学生 / 老师生效。" : "当前配置已保存，与门户实际展示一致。" }}
       </p>
       <template #footer>
-        <el-button type="primary" @click="previewVisible = false">关闭</el-button>
+        <ReButton type="primary" @click="previewVisible = false">关闭</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -374,6 +374,9 @@ import type { FunConfig } from "../api/types";
 import { BUILTIN_MODULE_CODES, FIXED_CAPABILITY_CODES, modulesOf, stageLabel, type Stage } from "./portal/modules";
 import PortalMenuPreview from "../components/PortalMenuPreview.vue";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 /** 统一确认弹窗（ReDialog 实现，替代 ElMessageBox.confirm） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

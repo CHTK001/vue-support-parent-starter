@@ -25,18 +25,18 @@
             :class="{ 'is-on': format === f.value }"
             @click="format = f.value"
           >
-            <el-radio :model-value="format" :value="f.value">{{ f.label }}</el-radio>
+            <ReRadio :model-value="format" :value="f.value">{{ f.label }}</ReRadio>
             <span class="ew-format-hint">{{ f.hint }}</span>
           </div>
         </div>
 
-        <el-form-item label="导出内容" label-width="76px">
+        <ReFormItem label="导出内容" label-width="76px">
           <ReSelect v-model="contentScope" style="width: 240px">
             <ReOption label="仅数据（数据行）" value="data" />
             <ReOption label="仅结构（建表语句）" value="structure" />
             <ReOption label="结构 + 数据" value="all" />
           </ReSelect>
-        </el-form-item>
+        </ReFormItem>
 
         <p v-if="format !== 'sql' && contentScope === 'structure'" class="wz-note is-warn">
           结构只有建表语句，请选 SQL 格式；其它格式对结构导出只输出列清单，可读但不能回灌。
@@ -58,14 +58,14 @@
         </p>
 
         <template v-else>
-          <el-form-item label="WHERE" label-width="76px">
+          <ReFormItem label="WHERE" label-width="76px">
             <ReInput v-model="where" clearable placeholder="留空导出全部；例：status = 1" />
-          </el-form-item>
-          <el-form-item label="行数上限" label-width="76px">
+          </ReFormItem>
+          <ReFormItem label="行数上限" label-width="76px">
             <ReInputNumber v-model="limit" :min="1" :max="200000" controls-position="right" style="width: 150px" />
             <span class="wz-hint wz-hint--inline">后端硬上限 200000，超上限截断并提示</span>
-          </el-form-item>
-          <el-form-item label="排序" label-width="76px">
+          </ReFormItem>
+          <ReFormItem label="排序" label-width="76px">
             <ReSelect v-model="orderBy" filterable clearable placeholder="不排序（按库内顺序）" style="width: 200px">
               <ReOption v-for="c in orderColumns" :key="c" :label="c" :value="c" />
             </ReSelect>
@@ -73,7 +73,7 @@
               <ReOption label="升序" value="ASC" />
               <ReOption label="降序" value="DESC" />
             </ReSelect>
-          </el-form-item>
+          </ReFormItem>
           <p class="wz-hint">WHERE 里的字符串要用单引号，例：<code>status = 'PAID' AND amount &gt; 100</code>。</p>
         </template>
       </section>
@@ -103,7 +103,7 @@
         <div v-if="result" class="ew-result">
           <div class="ew-result-line">
             已导出 <b>{{ result.rowCount.toLocaleString() }}</b> 行
-            <el-tag size="small" effect="plain" type="success">{{ result.fileName || fileNameFallback }}</el-tag>
+            <ReTag size="small" effect="plain" type="success">{{ result.fileName || fileNameFallback }}</ReTag>
           </div>
           <p v-if="result.truncated" class="wz-note is-warn">
             达到上限 {{ limit.toLocaleString() }} 行，已截断；放宽上限或加 WHERE 再导一次。
@@ -155,11 +155,12 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
-import { ReOption } from "@repo/ui/re-kit";
+import { ReOption, ReRadio, ReFormItem } from "@repo/ui/re-kit";
 import WizardSteps from "./wizard/WizardSteps.vue";
 import WizardStepHead from "./wizard/WizardStepHead.vue";
 import { exportDbTable, type DbExportResult } from "../../api/dbManageApi";
 import { fetchTableColumns } from "../../api/manageConsoles";
+import ReTag from "@repo/ui/re-tag";
 
 defineOptions({ name: "DbExportWizard" });
 

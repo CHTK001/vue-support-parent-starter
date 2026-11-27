@@ -45,18 +45,18 @@
               <div class="filter-field">
                 <label class="filter-field__label">学段</label>
                 <el-select v-model="stuLevel" clearable placeholder="全部学段" style="width: 100%">
-                  <el-option v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <ReOption v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
               </div>
               <div class="filter-field">
                 <label class="filter-field__label">班级</label>
                 <el-select v-model="stuClassId" clearable placeholder="全部班级" style="width: 100%">
-                  <el-option v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
+                  <ReOption v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
                 </el-select>
               </div>
               <div class="filter-actions">
-                <el-button type="primary" plain :icon="Search" @click="commitStudentSearch">查询</el-button>
-                <el-button :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</el-button>
+                <ReButton type="primary" plain :icon="Search" @click="commitStudentSearch">查询</ReButton>
+                <ReButton :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</ReButton>
               </div>
             </div>
           </el-card>
@@ -80,11 +80,11 @@
             @row-click="(row: Record<string, unknown>) => openStudent(row as unknown as EduStudent)"
           >
             <template #toolbar>
-              <el-button type="primary" :icon="Plus" @click="openStudent()">新增学生</el-button>
+              <ReButton type="primary" :icon="Plus" @click="openStudent()">新增学生</ReButton>
             </template>
             <!-- 空态门控：loader 模式下 ReTable 自带 loading/error 处理，空态由表格空数据渲染 -->
             <template #empty>
-              <el-empty :image-size="80" description="暂无学生，点击「新增学生」创建" />
+              <ReEmpty :image-size="80" description="暂无学生，点击「新增学生」创建" />
             </template>
             <!-- 学号：发给家长的登录凭据，最常被「念一遍 / 贴进群里」：
                  给一个一键复制，省掉手工框选。按钮必须 .stop ——
@@ -179,11 +179,11 @@
             @row-click="(row: Record<string, unknown>) => openClass(row as unknown as EduClass)"
           >
             <template #toolbar>
-              <el-button type="primary" :icon="Plus" @click="openClass()">新增班级</el-button>
-              <el-button :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</el-button>
+              <ReButton type="primary" :icon="Plus" @click="openClass()">新增班级</ReButton>
+              <ReButton :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</ReButton>
             </template>
             <template #empty>
-              <el-empty :image-size="80" description="暂无班级" />
+              <ReEmpty :image-size="80" description="暂无班级" />
             </template>
             <template #col-classGradeLevel="{ row }">{{ levelText(row.classGradeLevel) }}</template>
             <template #col-studentCount="{ row }">{{ row.studentCount ?? 0 }}</template>
@@ -226,11 +226,11 @@
             @row-click="(row: Record<string, unknown>) => openTeacher(row as unknown as EduTeacher)"
           >
             <template #toolbar>
-              <el-button type="primary" :icon="Plus" @click="openTeacher()">新增教师</el-button>
-              <el-button :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</el-button>
+              <ReButton type="primary" :icon="Plus" @click="openTeacher()">新增教师</ReButton>
+              <ReButton :icon="RefreshLeft" :loading="loading" @click="loadAll">刷新</ReButton>
             </template>
             <template #empty>
-              <el-empty v-if="!loading" :image-size="80" description="暂无教师" />
+              <ReEmpty v-if="!loading" :image-size="80" description="暂无教师" />
             </template>
             <template #col-accountBind="{ row }">
               <span class="tag-pill" :class="row.teacherAccount ? 'is-green' : 'is-grey'">
@@ -315,9 +315,9 @@
               :title="stuForm.studentAvatar ? '点击更换头像' : '点击上传头像'"
               @click="pickStuAvatar"
             >
-              <el-avatar :size="84" :src="stuAvatarSrc" class="rec-profile__avatar">
+              <ReAvatar :size="84" :src="stuAvatarSrc" class="rec-profile__avatar">
                 {{ (stuForm.studentName || "学").slice(0, 1) }}
-              </el-avatar>
+              </ReAvatar>
               <span class="rec-profile__avatar-hint">换头像</span>
             </button>
             <input
@@ -349,7 +349,7 @@
                 <div class="rec-editor__desc">维护学生的姓名、学段、班级与联系方式</div>
               </div>
               <el-form :model="stuForm" label-width="88" @submit.prevent>
-                <el-form-item label="学号">
+                <ReFormItem label="学号">
                   <!-- 学号是登录身份，由系统生成：新增提交后回填，编辑只读 -->
                   <el-input
                     :model-value="stuForm.studentNo || '保存后自动生成'"
@@ -357,40 +357,40 @@
                     disabled
                     placeholder="保存后自动生成"
                   />
-                </el-form-item>
-                <el-form-item label="姓名" required>
+                </ReFormItem>
+                <ReFormItem label="姓名" required>
                   <el-input v-model="stuForm.studentName" placeholder="如 小明" />
-                </el-form-item>
-                <el-form-item label="学段">
+                </ReFormItem>
+                <ReFormItem label="学段">
                   <el-select v-model="stuForm.studentGradeLevel" clearable placeholder="选择学段" style="width: 100%">
-                    <el-option v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
+                    <ReOption v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
                   </el-select>
-                </el-form-item>
-                <el-form-item label="年级">
+                </ReFormItem>
+                <ReFormItem label="年级">
                   <el-select v-model="stuForm.studentGrade" clearable placeholder="选择年级" style="width: 100%">
-                    <el-option v-for="g in gradeSource" :key="g" :label="g" :value="g" />
+                    <ReOption v-for="g in gradeSource" :key="g" :label="g" :value="g" />
                   </el-select>
-                </el-form-item>
-                <el-form-item label="班级">
+                </ReFormItem>
+                <ReFormItem label="班级">
                   <el-select v-model="stuForm.studentClassId" clearable placeholder="选择班级" style="width: 100%">
-                    <el-option v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
+                    <ReOption v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
                   </el-select>
-                </el-form-item>
-                <el-form-item label="家长手机号">
+                </ReFormItem>
+                <ReFormItem label="家长手机号">
                   <el-input
                     v-model="stuForm.studentParentPhone"
                     maxlength="11"
                     placeholder="学生端可用此号登录，非必填"
                   />
-                </el-form-item>
-                <el-form-item label="身份证号">
+                </ReFormItem>
+                <ReFormItem label="身份证号">
                   <el-input
                     v-model="stuForm.studentIdCard"
                     maxlength="18"
                     placeholder="仅管理端维护，学生端不可见"
                   />
-                </el-form-item>
-                <el-form-item label="入学年份">
+                </ReFormItem>
+                <ReFormItem label="入学年份">
                   <ReInputNumber
                     :model-value="stuForm.studentEnrollYear ?? undefined"
                     :min="2000"
@@ -399,19 +399,19 @@
                     style="width: 100%"
                     @update:model-value="(v: number | null | undefined) => (stuForm.studentEnrollYear = v ?? null)"
                   />
-                </el-form-item>
-                <el-form-item label="状态">
+                </ReFormItem>
+                <ReFormItem label="状态">
                   <ReRadioGroup v-model="stuForm.studentStatus">
                     <ReRadioButton :value="1">在读</ReRadioButton>
                     <ReRadioButton :value="0">离校</ReRadioButton>
                   </ReRadioGroup>
-                </el-form-item>
-                <el-form-item label="绑定账号">
+                </ReFormItem>
+                <ReFormItem label="绑定账号">
                   <el-input
                     :model-value="stuForm.studentAccount || (stuForm.studentNo ? `将自动设为 ${stuForm.studentNo}` : '（保存后按学号自动生成）')"
                     disabled
                   />
-                </el-form-item>
+                </ReFormItem>
               </el-form>
             </el-tab-pane>
             <el-tab-pane label="修改密码" name="pwd">
@@ -420,7 +420,7 @@
                 <div class="rec-editor__desc">学生端用「学号 / 家长手机号」+ 此口令登录；留空表示不修改</div>
               </div>
               <el-form label-width="88" @submit.prevent>
-                <el-form-item label="登录密码">
+                <ReFormItem label="登录密码">
                   <el-input
                     v-model="stuForm.studentPwdInput"
                     type="password"
@@ -428,7 +428,7 @@
                     maxlength="32"
                     :placeholder="stuForm.studentId ? '留空表示不修改' : '非必填，留空则暂不能登录'"
                   />
-                </el-form-item>
+                </ReFormItem>
               </el-form>
             </el-tab-pane>
           </el-tabs>
@@ -436,8 +436,8 @@
       </div>
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="stuVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="saveStudent">保存</el-button>
+          <ReButton @click="stuVisible = false">取消</ReButton>
+          <ReButton type="primary" :loading="saving" @click="saveStudent">保存</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -480,35 +480,35 @@
             <div class="rec-editor__desc">班级是学生的必填归属；学生端登记时填的班级名也会自动建立</div>
           </div>
           <el-form :model="clsForm" label-width="88" @submit.prevent>
-            <el-form-item label="班级名称" required>
+            <ReFormItem label="班级名称" required>
               <el-input v-model="clsForm.className" placeholder="如 三年二班" />
-            </el-form-item>
-            <el-form-item label="班级编码">
+            </ReFormItem>
+            <ReFormItem label="班级编码">
               <el-input v-model="clsForm.classCode" placeholder="留空自动生成" />
-            </el-form-item>
-            <el-form-item label="学段">
+            </ReFormItem>
+            <ReFormItem label="学段">
               <el-select v-model="clsForm.classGradeLevel" clearable placeholder="选择学段" style="width: 100%">
-                <el-option v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
+                <ReOption v-for="o in levelOptions" :key="o.value" :label="o.label" :value="o.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="年级">
+            </ReFormItem>
+            <ReFormItem label="年级">
               <el-select v-model="clsForm.classGrade" clearable placeholder="选择年级" style="width: 100%">
-                <el-option v-for="g in gradeSource" :key="g" :label="g" :value="g" />
+                <ReOption v-for="g in gradeSource" :key="g" :label="g" :value="g" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <ReRadioGroup v-model="clsForm.classStatus">
                 <ReRadioButton :value="1">启用</ReRadioButton>
                 <ReRadioButton :value="0">停用</ReRadioButton>
               </ReRadioGroup>
-            </el-form-item>
+            </ReFormItem>
           </el-form>
         </section>
       </div>
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="clsVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="saveClass">保存</el-button>
+          <ReButton @click="clsVisible = false">取消</ReButton>
+          <ReButton type="primary" :loading="saving" @click="saveClass">保存</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -551,31 +551,31 @@
             <div class="rec-editor__desc">工号是老师端绑定的关键字段；绑定账号由老师首次进老师端时自行绑定</div>
           </div>
           <el-form :model="teaForm" label-width="88" @submit.prevent>
-            <el-form-item label="工号" required>
+            <ReFormItem label="工号" required>
               <el-input v-model="teaForm.teacherNo" placeholder="如 T2024001" />
-            </el-form-item>
-            <el-form-item label="姓名" required>
+            </ReFormItem>
+            <ReFormItem label="姓名" required>
               <el-input v-model="teaForm.teacherName" placeholder="如 王老师" />
-            </el-form-item>
-            <el-form-item label="任教学科">
+            </ReFormItem>
+            <ReFormItem label="任教学科">
               <el-input v-model="teaForm.teacherSubjectCode" placeholder="如 MATH" />
-            </el-form-item>
-            <el-form-item label="状态">
+            </ReFormItem>
+            <ReFormItem label="状态">
               <ReRadioGroup v-model="teaForm.teacherStatus">
                 <ReRadioButton :value="1">在职</ReRadioButton>
                 <ReRadioButton :value="0">离职</ReRadioButton>
               </ReRadioGroup>
-            </el-form-item>
-            <el-form-item label="绑定账号">
+            </ReFormItem>
+            <ReFormItem label="绑定账号">
               <el-input :model-value="teaForm.teacherAccount || '（老师首次进老师端时自行绑定）'" disabled />
-            </el-form-item>
+            </ReFormItem>
           </el-form>
         </section>
       </div>
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="teaVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="saveTeacher">保存</el-button>
+          <ReButton @click="teaVisible = false">取消</ReButton>
+          <ReButton type="primary" :loading="saving" @click="saveTeacher">保存</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -614,14 +614,14 @@
           />
         </div>
         <div class="tea-class-actions">
-          <el-button size="small" @click="selectAllTeaClasses">全选</el-button>
-          <el-button size="small" @click="invertTeaClasses">反选</el-button>
+          <ReButton size="small" @click="selectAllTeaClasses">全选</ReButton>
+          <ReButton size="small" @click="invertTeaClasses">反选</ReButton>
         </div>
       </div>
 
       <!-- 班级网格（两列卡片勾选） -->
       <div class="tea-class-list">
-        <el-alert
+        <ReAlert
           v-if="!classes.length"
           type="warning"
           :closable="false"
@@ -650,8 +650,8 @@
 
       <template #footer>
         <div class="dialog-foot">
-          <el-button @click="teaClassVisible = false">取消</el-button>
-          <el-button type="primary" :loading="teaClassSaving" @click="submitTeacherClasses">保存</el-button>
+          <ReButton @click="teaClassVisible = false">取消</ReButton>
+          <ReButton type="primary" :loading="teaClassSaving" @click="submitTeacherClasses">保存</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -684,9 +684,11 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInputNumber from "@repo/ui/re-input-number";
 import { routeUrl } from "../utils/routeUrl";
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption, ReAvatar, ReFormItem, ReAlert } from "@repo/ui/re-kit";
 import ReConfirmDialog from "../components/shared/ReConfirmDialog.vue";
 import RePromptDialog from "../components/shared/RePromptDialog.vue";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 统一确认/输入弹窗（ReDialog 实现，替代 ElMessageBox.confirm / prompt） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

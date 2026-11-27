@@ -1,8 +1,8 @@
 <template>
   <div class="service-config">
     <nav class="service-config__nav" aria-label="服务配置功能">
-      <el-button v-for="item in panels" :key="item.id" :type="panel === item.id ? 'primary' : 'default'"
-        :aria-current="panel === item.id ? 'page' : undefined" @click="selectPanel(item.id)">{{ item.label }}</el-button>
+      <ReButton v-for="item in panels" :key="item.id" :type="panel === item.id ? 'primary' : 'default'"
+        :aria-current="panel === item.id ? 'page' : undefined" @click="selectPanel(item.id)">{{ item.label }}</ReButton>
     </nav>
     <ServiceManagementPage v-if="instancePanel" ref="instances" embedded />
     <ProtocolServerSettings v-else-if="panel === 'protocol'" />
@@ -16,6 +16,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ServiceManagementPage from '../management/ServiceManagementPage.vue'
 import ProtocolServerSettings from './ProtocolServerSettings.vue'
 import AlertRulesSettings from './AlertRulesSettings.vue'
+import ReButton from '@repo/ui/re-button'
 
 const panels = [
   { id: 'instances', label: '服务实例' },

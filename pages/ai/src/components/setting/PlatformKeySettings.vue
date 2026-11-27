@@ -31,7 +31,7 @@
           :disabled="loading" />
       </SettingsRow>
       <div class="platform-key-actions">
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
         <span class="platform-key-hint">
           保存后立即生效；清空某个密钥即关闭该平台的访问控制。普通用户使用对应平台模型时由后端逐请求校验。
         </span>
@@ -46,6 +46,7 @@ import { apiService } from '@/services/ApiService'
 import { usePopup } from '@/composables/usePopup'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import ReButton from '@repo/ui/re-button'
 
 const { notify } = usePopup()
 

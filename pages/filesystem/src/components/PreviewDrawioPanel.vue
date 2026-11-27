@@ -35,6 +35,10 @@ import {
 } from "@element-plus/icons-vue";
 import { resolveObjectUrl } from "../api/filestorageApi";
 import viewerUrl from "../assets/vendor/drawio-viewer.min.js?url";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -595,7 +599,7 @@ const statusText = computed(() => {
     <!-- ===== 工具条 ===== -->
     <div class="drawio__toolbar">
       <el-button-group>
-        <el-button
+        <ReButton
           :icon="FullScreen"
           :type="fitMode ? 'primary' : 'default'"
           :disabled="!!errorText"
@@ -604,8 +608,8 @@ const statusText = computed(() => {
           @click="setFit(true)"
         >
           适应边框
-        </el-button>
-        <el-button
+        </ReButton>
+        <ReButton
           :icon="ScaleToOriginal"
           :type="fitMode ? 'default' : 'primary'"
           :disabled="!!errorText"
@@ -614,12 +618,12 @@ const statusText = computed(() => {
           @click="setFit(false)"
         >
           原始尺寸
-        </el-button>
+        </ReButton>
       </el-button-group>
 
       <template v-if="multiPage">
         <el-button-group>
-          <el-button
+          <ReButton
             :icon="ArrowLeft"
             :disabled="currentPage <= 0"
             title="上一页"
@@ -629,7 +633,7 @@ const statusText = computed(() => {
           <span class="drawio__page-readout" title="当前页 / 总页数">
             {{ currentPage + 1 }} / {{ pages.length }}
           </span>
-          <el-button
+          <ReButton
             :icon="ArrowRight"
             :disabled="currentPage >= pages.length - 1"
             title="下一页"
@@ -646,7 +650,7 @@ const statusText = computed(() => {
           title="跳转到指定页"
           @change="onPageSelect"
         >
-          <el-option
+          <ReOption
             v-for="(name, i) in pages"
             :key="i"
             :label="name"
@@ -657,10 +661,10 @@ const statusText = computed(() => {
 
       <span class="drawio__hint">{{ fitMode ? "适应边框" : "原始尺寸" }}</span>
       <div class="drawio__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -669,13 +673,13 @@ const statusText = computed(() => {
     <div class="drawio__stage-wrap">
       <div ref="canvasHost" class="drawio__stage" style="width: 100%; height: 100%" />
       <div v-if="errorText" class="drawio__overlay">
-        <el-empty :description="errorText">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-        </el-empty>
+        <ReEmpty :description="errorText">
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+        </ReEmpty>
       </div>
       <div v-else-if="loading" class="drawio__overlay drawio__overlay--soft">
-        <el-skeleton :rows="4" animated />
+        <ReSkeleton :rows="4" animated />
         <p class="drawio__loading-text">正在解析 drawio 绘图…</p>
       </div>
     </div>

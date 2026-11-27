@@ -1,7 +1,7 @@
 <template>
   <ReDialog v-model="visible" title="AI 出题" width="880" :close-on-click-modal="false">
     <!-- AI 能力探测：不可用时给出明确原因，而不是让老师点了生成再吃报错 -->
-    <el-alert
+    <ReAlert
       v-if="capTip"
       :title="capTip"
       type="warning"
@@ -13,30 +13,30 @@
     <!-- 第一步：出题条件 -->
     <el-form label-width="64px" class="gen-form" @submit.prevent>
       <div class="gen-form__grid">
-        <el-form-item label="学科" required>
+        <ReFormItem label="学科" required>
           <el-select v-model="form.subject" filterable placeholder="选择学科" style="width: 100%">
-            <el-option v-for="s in subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
+            <ReOption v-for="s in subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="学段" required>
+        </ReFormItem>
+        <ReFormItem label="学段" required>
           <el-select v-model="form.gradeLevel" placeholder="选择学段" style="width: 100%" @change="onLevelChange">
-            <el-option v-for="l in GRADE_LEVEL_OPTIONS" :key="l.value" :label="l.label" :value="l.value" />
+            <ReOption v-for="l in GRADE_LEVEL_OPTIONS" :key="l.value" :label="l.label" :value="l.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="年级">
+        </ReFormItem>
+        <ReFormItem label="年级">
           <el-select v-model="form.grade" clearable placeholder="不限" style="width: 100%">
-            <el-option v-for="g in gradeOptions" :key="g.gradeName" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
+            <ReOption v-for="g in gradeOptions" :key="g.gradeName" :label="gradeDisplayName(g.gradeName)" :value="g.gradeName" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="数量">
+        </ReFormItem>
+        <ReFormItem label="数量">
           <el-input-number v-model="form.count" :min="1" :max="20" :step="1" step-strictly controls-position="right" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="难度">
+        </ReFormItem>
+        <ReFormItem label="难度">
           <el-select v-model="form.difficulty" clearable placeholder="AI 自定" style="width: 100%">
-            <el-option v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
+            <ReOption v-for="d in DIFFICULTIES" :key="d.value" :label="d.label" :value="d.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="题型">
+        </ReFormItem>
+        <ReFormItem label="题型">
           <el-select
             v-model="form.types"
             multiple
@@ -45,10 +45,10 @@
             placeholder="不限，AI 搭配"
             style="width: 100%"
           >
-            <el-option v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+            <ReOption v-for="t in QUESTION_TYPES" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="知识点" class="gen-form__kp">
+        </ReFormItem>
+        <ReFormItem label="知识点" class="gen-form__kp">
           <el-select
             v-model="knowledgeIds"
             multiple
@@ -61,20 +61,20 @@
             placeholder="不限；输入关键字远程搜索"
             style="width: 100%"
           >
-            <el-option
+            <ReOption
               v-for="kp in kpOptions"
               :key="kp.knowledgePointId"
               :label="kp.knowledgePointName"
               :value="String(kp.knowledgePointId)"
             />
           </el-select>
-        </el-form-item>
+        </ReFormItem>
       </div>
       <div class="gen-form__actions">
-        <el-button type="primary" :loading="generating" :disabled="!aiReady" @click="generate">
+        <ReButton type="primary" :loading="generating" :disabled="!aiReady" @click="generate">
           <el-icon v-if="!generating" class="gen-icon"><MagicStick /></el-icon>
           {{ generating ? "生成中…" : "生成草稿" }}
-        </el-button>
+        </ReButton>
         <span class="gen-hint">
           AI 生成的是草稿（不入库）：可逐条修订后勾选采纳；采纳的题目以「AI 生成」来源进入待审核队列
         </span>
@@ -94,7 +94,7 @@
             <span class="tag-pill" :class="typeClass(d.questionType)">{{ typeLabel(d.questionType) }}</span>
             <span class="draft-card__no">#{{ i + 1 }}</span>
             <span class="draft-card__spacer" />
-            <el-button text type="danger" :icon="Delete" @click="removeDraft(i)">移除</el-button>
+            <ReButton text type="danger" :icon="Delete" @click="removeDraft(i)">移除</ReButton>
           </div>
 
           <el-input v-model="d.questionStem" type="textarea" :rows="2" placeholder="题干" class="draft-stem" />
@@ -112,11 +112,11 @@
                 {{ letter(oi) }}
               </button>
               <el-input v-model="d.questionOptions![oi]" placeholder="选项内容" />
-              <el-button text type="danger" :icon="Close" title="删除选项" @click="removeOption(d, oi)" />
+              <ReButton text type="danger" :icon="Close" title="删除选项" @click="removeOption(d, oi)" />
             </div>
-            <el-button text type="primary" size="small" :disabled="d.questionOptions!.length >= 8" @click="addOption(d)">
+            <ReButton text type="primary" size="small" :disabled="d.questionOptions!.length >= 8" @click="addOption(d)">
               + 添加选项
-            </el-button>
+            </ReButton>
           </div>
 
           <!-- 判断题：对 / 错 -->
@@ -133,7 +133,7 @@
           <div class="draft-card__meta">
             <span class="meta-label">难度</span>
             <el-select v-model="d.questionDifficulty" style="width: 110px">
-              <el-option v-for="x in DIFFICULTIES" :key="x.value" :label="x.label" :value="x.value" />
+              <ReOption v-for="x in DIFFICULTIES" :key="x.value" :label="x.label" :value="x.value" />
             </el-select>
             <span class="meta-label">分值</span>
             <el-input-number v-model="d.questionScore" :min="1" :max="150" :step="1" step-strictly controls-position="right" style="width: 110px" />
@@ -141,13 +141,13 @@
         </div>
       </div>
     </template>
-    <el-empty v-else-if="!generating" description="填写条件后点击「生成草稿」" :image-size="60" />
+    <ReEmpty v-else-if="!generating" description="填写条件后点击「生成草稿」" :image-size="60" />
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" :disabled="!selectedDrafts.length" @click="adopt">
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" :disabled="!selectedDrafts.length" @click="adopt">
         采纳入库{{ selectedDrafts.length ? `（${selectedDrafts.length}）` : "" }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -170,6 +170,9 @@ import ReDialog from "@repo/ui/re-dialog";
 import { eduaiApi } from "../../api/eduaiApi";
 import type { EduGrade, EduSubject, KnowledgePoint, Question, QuestionDraft } from "../../api/types";
 import { GRADE_LEVEL_OPTIONS, gradeDisplayName, gradeLevelLabel } from "../../utils/dict";
+import { ReAlert, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 /** 题型词表（与后端码值一致） */
 const QUESTION_TYPES = [

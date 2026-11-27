@@ -2,13 +2,13 @@
   <div class="re-ptz flex flex-col items-center space-y-4">
     <div class="grid grid-cols-3 gap-2 w-48">
       <div></div>
-      <el-button circle @mousedown="emit('move', 'UP')" @mouseup="emit('move', 'STOP')">↑</el-button>
+      <ReButton circle @mousedown="emit('move', 'UP')" @mouseup="emit('move', 'STOP')">↑</ReButton>
       <div></div>
-      <el-button circle @mousedown="emit('move', 'LEFT')" @mouseup="emit('move', 'STOP')">←</el-button>
-      <el-button circle type="danger" @click="emit('move', 'STOP')">●</el-button>
-      <el-button circle @mousedown="emit('move', 'RIGHT')" @mouseup="emit('move', 'STOP')">→</el-button>
+      <ReButton circle @mousedown="emit('move', 'LEFT')" @mouseup="emit('move', 'STOP')">←</ReButton>
+      <ReButton circle type="danger" @click="emit('move', 'STOP')">●</ReButton>
+      <ReButton circle @mousedown="emit('move', 'RIGHT')" @mouseup="emit('move', 'STOP')">→</ReButton>
       <div></div>
-      <el-button circle @mousedown="emit('move', 'DOWN')" @mouseup="emit('move', 'STOP')">↓</el-button>
+      <ReButton circle @mousedown="emit('move', 'DOWN')" @mouseup="emit('move', 'STOP')">↓</ReButton>
       <div></div>
     </div>
 
@@ -22,9 +22,9 @@
     <div class="w-full max-w-md">
       <div class="flex items-center justify-between">
         <span class="text-sm font-medium text-el-text">预置位</span>
-        <el-button type="primary" @click="emit('addPreset')">
+        <ReButton type="primary" @click="emit('addPreset')">
           <el-icon class="mr-1"><Plus /></el-icon>添加
-        </el-button>
+        </ReButton>
       </div>
       <div class="space-y-1 mt-2">
         <div
@@ -34,11 +34,11 @@
         >
           <span class="text-sm text-el-text">{{ p.devicePresetName }}</span>
           <div>
-            <el-button text @click="emit('callPreset', p.devicePresetNo)">调用</el-button>
-            <el-button text type="danger" @click="emit('deletePreset', p.devicePresetNo)">删除</el-button>
+            <ReButton text @click="emit('callPreset', p.devicePresetNo)">调用</ReButton>
+            <ReButton text type="danger" @click="emit('deletePreset', p.devicePresetNo)">删除</ReButton>
           </div>
         </div>
-        <el-empty v-if="presets.length === 0" description="暂无预置位" :image-size="50" />
+        <ReEmpty v-if="presets.length === 0" description="暂无预置位" :image-size="50" />
       </div>
     </div>
   </div>
@@ -47,6 +47,8 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
 import type { Preset } from '../types/device'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 
 defineProps<{
   presets: Preset[]

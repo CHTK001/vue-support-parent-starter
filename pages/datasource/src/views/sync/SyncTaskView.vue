@@ -409,7 +409,7 @@
             <div class="st-form-item">
               <label>源数据源（jdbc）</label>
               <el-select v-model="form.sourceDatasourceId" placeholder="从数据源中心选择源数据源" class="st-full" @change="onSourceChange">
-                <el-option v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
+                <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
               </el-select>
               <div v-if="!jdbcSources.length" class="st-form-hint">数据源中心还没有 jdbc 数据源，请先到「数据源中心」新增。</div>
             </div>
@@ -425,7 +425,7 @@
             <div v-if="sourceMode === 'table'" class="st-form-item">
               <label>数据表</label>
               <el-select v-model="pickedSourceTable" placeholder="选择源库数据表" filterable clearable class="st-full" @change="applySourceTable" @clear="onSourceTableClear">
-                <el-option v-for="t in sourceTables" :key="t" :label="displayTargetTable(t)" :value="t" />
+                <ReOption v-for="t in sourceTables" :key="t" :label="displayTargetTable(t)" :value="t" />
               </el-select>
               <div class="st-form-hint">选中后自动生成只读 SELECT；需要微调请切到「自定义 SQL」。</div>
             </div>
@@ -459,8 +459,8 @@
               <div class="st-form-item">
                 <label>文件格式</label>
                 <el-select v-model="form.sourceFormat" class="st-full">
-                  <el-option label="CSV / 文本" value="CSV" />
-                  <el-option label="Excel（.xls/.xlsx）" value="EXCEL" />
+                  <ReOption label="CSV / 文本" value="CSV" />
+                  <ReOption label="Excel（.xls/.xlsx）" value="EXCEL" />
                 </el-select>
               </div>
               <div v-if="form.sourceFormat === 'CSV'" class="st-form-item">
@@ -526,18 +526,18 @@
               <div class="st-form-item">
                 <label>请求方法</label>
                 <el-select v-model="form.sourceMethod" class="st-full">
-                  <el-option label="GET" value="GET" />
-                  <el-option label="POST" value="POST" />
-                  <el-option label="PUT" value="PUT" />
+                  <ReOption label="GET" value="GET" />
+                  <ReOption label="POST" value="POST" />
+                  <ReOption label="PUT" value="PUT" />
                 </el-select>
               </div>
               <div class="st-form-item">
                 <label>响应编码</label>
                 <el-select v-model="form.sourceEncoding" class="st-full" filterable allow-create default-first-option>
-                  <el-option label="UTF-8" value="UTF-8" />
-                  <el-option label="GBK" value="GBK" />
-                  <el-option label="GB2312" value="GB2312" />
-                  <el-option label="ISO-8859-1" value="ISO-8859-1" />
+                  <ReOption label="UTF-8" value="UTF-8" />
+                  <ReOption label="GBK" value="GBK" />
+                  <ReOption label="GB2312" value="GB2312" />
+                  <ReOption label="ISO-8859-1" value="ISO-8859-1" />
                 </el-select>
               </div>
               <div class="st-form-item">
@@ -632,16 +632,16 @@
                   <i class="st-sub">{{ targetDatasourceLabel(target) }}</i>
                 </span>
                 <span class="st-target-tags">
-                  <el-tag size="small" effect="plain">{{ modeLabel(target.writeMode) }}</el-tag>
-                  <el-tag
+                  <ReTag size="small" effect="plain">{{ modeLabel(target.writeMode) }}</ReTag>
+                  <ReTag
                     v-if="target.syncMode === 'INCREMENTAL'"
                     size="small" type="warning" effect="plain"
                     :title="`增量字段 ${target.incFields.join(' → ') || '-'} · 每批 ${target.incBatchSize ?? '不限'} 条 · 水位 ${target.lastSeq || '（首跑）'}`"
-                  >增量</el-tag>
-                  <el-tag v-else size="small" type="info" effect="plain">全量</el-tag>
-                  <el-tag v-if="target.mapping.length" size="small" type="success" effect="plain" :title="`已配置 ${target.mapping.length} 条字段映射`">
+                  >增量</ReTag>
+                  <ReTag v-else size="small" type="info" effect="plain">全量</ReTag>
+                  <ReTag v-if="target.mapping.length" size="small" type="success" effect="plain" :title="`已配置 ${target.mapping.length} 条字段映射`">
                     映射 {{ target.mapping.length }}
-                  </el-tag>
+                  </ReTag>
                 </span>
                 <span class="st-target-acts">
                   <span class="st-target-open">{{ isTargetOpen(index) ? "收起" : "展开" }}</span>
@@ -658,7 +658,7 @@
                   <div class="st-form-item">
                     <label>目标数据源（jdbc）<span class="st-req">*</span></label>
                     <el-select v-model="activeTarget.targetDatasourceId" placeholder="从数据源中心选择目标数据源" class="st-full" @change="onTargetChange">
-                      <el-option v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
+                      <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
                     </el-select>
                   </div>
                   <div class="st-form-item">
@@ -671,7 +671,7 @@
                       </el-tooltip>
                     </label>
                     <el-select v-model="activeTarget.targetTable" placeholder="选择或输入目标表名" filterable allow-create default-first-option class="st-full">
-                      <el-option v-for="t in targetTables" :key="t" :label="displayTargetTable(t)" :value="t" />
+                      <ReOption v-for="t in targetTables" :key="t" :label="displayTargetTable(t)" :value="t" />
                     </el-select>
                   </div>
                 </div>
@@ -687,7 +687,7 @@
                       </el-tooltip>
                     </label>
                     <el-select v-model="activeTarget.writeMode" class="st-full">
-                      <el-option
+                      <ReOption
                         v-for="m in writeModesFor(activeTarget)"
                         :key="m.code"
                         :label="m.label + '（' + m.code + '）'"
@@ -705,9 +705,9 @@
                       </el-tooltip>
                     </label>
                     <el-select v-model="activeTarget.syncMode" class="st-full" @change="onSyncModeChange">
-                      <el-option label="全量（每次读取全部源数据）" value="FULL" />
+                      <ReOption label="全量（每次读取全部源数据）" value="FULL" />
                       <!-- 不支持增量的输入源直接不提供该选项：给一个永远选不了的灰项只会让人反复点 -->
-                      <el-option
+                      <ReOption
                         v-if="incrementalSourceSupported"
                         label="增量（按增量字段水位取新数据）"
                         value="INCREMENTAL"
@@ -738,7 +738,7 @@
                       class="st-full"
                       placeholder="从源结果集列中选择（可多选，按选择顺序生效）"
                     >
-                      <el-option
+                      <ReOption
                         v-for="col in sourceColumnOptions"
                         :key="col.name"
                         :label="col.name"
@@ -844,12 +844,12 @@
                   >
                     <template #col-source="{ row }">
                       <el-select v-model="row.source" placeholder="源列" filterable class="st-map-col">
-                        <el-option v-for="c in sourceColumnOptions" :key="c.name" :label="c.name" :value="c.name" />
+                        <ReOption v-for="c in sourceColumnOptions" :key="c.name" :label="c.name" :value="c.name" />
                       </el-select>
                     </template>
                     <template #col-target="{ row }">
                       <el-select v-model="row.target" placeholder="目标列" filterable class="st-map-col">
-                        <el-option v-for="c in targetColumnOptions" :key="c.name" :label="c.name" :value="c.name" />
+                        <ReOption v-for="c in targetColumnOptions" :key="c.name" :label="c.name" :value="c.name" />
                       </el-select>
                     </template>
                     <template #col-actions="{ row }">
@@ -924,8 +924,8 @@
           <div v-if="form.hookUrl.trim() && anyIncrementalTarget" class="st-form-item">
             <label>通知时机</label>
             <el-select v-model="form.hookNotify" class="st-full">
-              <el-option label="完成通知（每轮一条，成功/失败各带 status）" value="DONE" />
-              <el-option label="每条数据 + 完成通知" value="ROW" />
+              <ReOption label="完成通知（每轮一条，成功/失败各带 status）" value="DONE" />
+              <ReOption label="每条数据 + 完成通知" value="ROW" />
             </el-select>
             <div class="st-form-hint">
               有增量目标时可逐条推送（异步发送，慢接收端不拖累同步吞吐；队列满丢通知不丢数据）。
@@ -976,11 +976,11 @@
       <div v-if="logTask" class="st-log">
         <!-- 摘要条：任务行最近一次执行（上下文，过程详情以下方调试日志为准） -->
         <div class="st-log-summary">
-          <el-tag
+          <ReTag
             v-if="logTask.syncTaskLastStatus"
             :type="logTask.syncTaskLastStatus === 'SUCCESS' ? 'success' : 'danger'"
             size="small" effect="dark" round
-          >{{ logTask.syncTaskLastStatus === "SUCCESS" ? "成功" : "失败" }}</el-tag>
+          >{{ logTask.syncTaskLastStatus === "SUCCESS" ? "成功" : "失败" }}</ReTag>
           <span v-if="runningId === logTask.id" class="st-log-running">
             <ReIcon name="Loading" :size="13" />执行中…
           </span>
@@ -1137,7 +1137,9 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReTabs from "@repo/ui/re-tabs";
 import type { ReTabsItem } from "@repo/ui/re-tabs";
 import type { ReTableColumn } from "@repo/ui/re-table";
-import { ReRadioGroup, ReRadioButton, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 defineOptions({ name: "SyncTaskView" });
 

@@ -2,14 +2,14 @@
   <div class="re-event space-y-4">
     <div class="flex items-center gap-4">
       <el-select :model-value="filter.type" placeholder="事件类型" clearable style="width: 140px" @update:model-value="(v: string) => emit('update:filter', { ...filter, type: v })">
-        <el-option label="移动侦测" value="MOTION" />
-        <el-option label="IO报警" value="IO_ALARM" />
-        <el-option label="门禁" value="ACCESS" />
-        <el-option label="温度" value="TEMP" />
-        <el-option label="网络" value="NETWORK" />
-        <el-option label="其他" value="OTHER" />
+        <ReOption label="移动侦测" value="MOTION" />
+        <ReOption label="IO报警" value="IO_ALARM" />
+        <ReOption label="门禁" value="ACCESS" />
+        <ReOption label="温度" value="TEMP" />
+        <ReOption label="网络" value="NETWORK" />
+        <ReOption label="其他" value="OTHER" />
       </el-select>
-      <el-date-picker
+      <ReDatePicker
         :model-value="filter.dateRange"
         type="datetimerange"
         range-separator="至"
@@ -18,7 +18,7 @@
 
         @update:model-value="(v: any) => emit('update:filter', { ...filter, dateRange: v })"
       />
-      <el-button type="primary" @click="emit('query')">查询</el-button>
+      <ReButton type="primary" @click="emit('query')">查询</ReButton>
       <el-switch :model-value="realtime" active-text="实时" inactive-text="轮询" @update:model-value="(v: boolean) => emit('update:realtime', v)" />
     </div>
 
@@ -39,7 +39,7 @@
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
     >
       <template #empty>
-        <el-empty description="无事件" :image-size="60" />
+        <ReEmpty description="无事件" :image-size="60" />
       </template>
     </ReTable>
   </div>
@@ -49,6 +49,10 @@
 import type { DeviceEvent } from '../types/device'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReDatePicker from '@repo/ui/re-date-picker'
+import ReEmpty from '@repo/ui/re-empty'
 
 /**
  * 列配置：原模板 4 个 el-table-column 收敛到数组。

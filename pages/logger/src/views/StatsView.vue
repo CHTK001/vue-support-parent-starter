@@ -12,9 +12,12 @@ import { useRouter } from "vue-router";
 import { LOG_LEVELS, fetchApps, fetchStats, normLevel, openStatsStream, type LoggerAppInfo, type LoggerStats } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goSearch } from "../utils/navigation";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 const stats = ref<LoggerStats | null>(null);
-const loading = ref(false);
+const loading = ref(true);
 const appInfos = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const instanceFilter = ref("");
@@ -195,7 +198,6 @@ watch([appFilter, instanceFilter], () => {
     instanceFilter.value = "";
     return; // 复位会再次触发本 watch，由下一次触发完成重查
   }
-  load();
   restartStatsStream();
 });
 
@@ -207,6 +209,9 @@ function stopStream(): void {
 
 function restartStatsStream(): void {
   stopStream();
+  statsReqSeq++;
+  stats.value = null;
+  loading.value = true;
   statsStreamError.value = "";
   stopStatsStream = openStatsStream({
     app: appFilter.value || undefined,
@@ -227,7 +232,10 @@ function restartStatsStream(): void {
   });
 }
 
-onBeforeUnmount(stopStream);
+onBeforeUnmount(() => {
+  statsReqSeq++;
+  stopStream();
+});
 
 async function load(): Promise<void> {
   const seq = ++statsReqSeq;
@@ -243,7 +251,6 @@ async function load(): Promise<void> {
 }
 
 onMounted(async () => {
-  void load();
   restartStatsStream();
   try {
     appInfos.value = (await fetchApps()) ?? [];
@@ -258,17 +265,17 @@ onMounted(async () => {
     <div class="stats-toolbar logger-card">
       <div class="stats-filters">
         <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
-          <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
+          <ReOption v-for="app in appOptions" :key="app" :label="app" :value="app" />
         </el-select>
         <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
-          <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
+          <ReOption v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
         </el-select>
         <span class="stats-stream-state" :class="{ 'is-live': statsStreamConnected, 'is-error': statsStreamError }" :title="statsStreamError || '统计概要来自日志中心服务端快照 SSE'">
           <span class="stats-stream-dot"></span>
           {{ statsStreamError ? "统计快照重试中…" : statsStreamConnected ? "实时统计" : "统计连接中…" }}
         </span>
       </div>
-      <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
+      <ReButton size="small" plain :loading="loading" @click="load">刷新</ReButton>
     </div>
 
     <!-- KPI 仪表带：无数据按 0 展示，不显示空占位符 -->
@@ -307,7 +314,7 @@ onMounted(async () => {
             <span class="stat-chip">合计 <b>{{ fmtNum(epsTotal) }}</b></span>
           </span>
         </h3>
-        <el-empty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
         <template v-else>
           <div class="eps-wrap">
             <!-- Y 轴刻度走 HTML 层：preserveAspectRatio="none" 会拉伸 SVG 内文本，HTML 层不变形 -->
@@ -382,7 +389,7 @@ onMounted(async () => {
       <!-- 级别分布 -->
       <div class="logger-card stat-card">
         <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
-        <el-empty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
         <div
           v-for="bar in levelBars"
           :key="bar.lv"
@@ -403,7 +410,7 @@ onMounted(async () => {
     <!-- Top Logger 榜单（全宽） -->
     <div class="logger-card stat-card">
       <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
-      <el-empty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
+      <ReEmpty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
       <div
         v-for="(item, index) in topLoggers"
         :key="item.logger"

@@ -28,7 +28,7 @@
           aria-label="AI 每次最多联想多少条下一步任务"
           @change="onMaxChange"
         >
-          <el-option v-for="n in MAX_COUNT_OPTIONS" :key="n" :label="`${n} 条`" :value="n" />
+          <ReOption v-for="n in MAX_COUNT_OPTIONS" :key="n" :label="`${n} 条`" :value="n" />
         </el-select>
       </SettingsRow>
 
@@ -43,7 +43,7 @@
           aria-label="打开会话时初始化加载最新的记录数量（用户轮次）"
           @change="onInitialTurnsChange"
         >
-          <el-option v-for="n in INITIAL_LOAD_TURNS_OPTIONS" :key="n" :label="`${n} 条`" :value="n" />
+          <ReOption v-for="n in INITIAL_LOAD_TURNS_OPTIONS" :key="n" :label="`${n} 条`" :value="n" />
         </el-select>
       </SettingsRow>
 
@@ -57,7 +57,7 @@
           aria-label="输入历史记录数量"
           @change="onHistoryLimitChange"
         >
-          <el-option v-for="n in historyLimitOptions" :key="n" :label="`${n} 条`" :value="n" />
+          <ReOption v-for="n in historyLimitOptions" :key="n" :label="`${n} 条`" :value="n" />
         </el-select>
       </SettingsRow>
 
@@ -75,9 +75,9 @@
             placeholder="一行一句，例如：&#10;AI 正在思考…&#10;正在翻阅小抄…"
             aria-label="AI 正在思考占位文案列表"
           />
-          <el-button class="self-start" type="primary" :loading="saving" :disabled="loading" @click="onThinkingPhrasesSave">
+          <ReButton class="self-start" type="primary" :loading="saving" :disabled="loading" @click="onThinkingPhrasesSave">
             保存文案
-          </el-button>
+          </ReButton>
         </div>
       </SettingsRow>
 
@@ -108,7 +108,7 @@
           aria-label="会话超时时间（分钟）"
           @change="onIdleTimeoutChange"
         >
-          <el-option
+          <ReOption
             v-for="m in IDLE_TIMEOUT_OPTIONS"
             :key="m"
             :label="m === 0 ? '不限制' : `${m} 分钟`"
@@ -128,7 +128,7 @@
           aria-label="流式首包等待上限（毫秒）"
           @change="onFirstTokenChange"
         >
-          <el-option
+          <ReOption
             v-for="m in FIRST_TOKEN_OPTIONS"
             :key="m"
             :label="`${m / 1000} 秒`"
@@ -148,7 +148,7 @@
           aria-label="整段回复等待上限（秒）"
           @change="onCompletionWaitChange"
         >
-          <el-option
+          <ReOption
             v-for="m in COMPLETION_WAIT_OPTIONS"
             :key="m"
             :label="`${m} 秒`"
@@ -168,7 +168,7 @@
           aria-label="单轮执行超时（秒）"
           @change="onTurnTimeoutChange"
         >
-          <el-option
+          <ReOption
             v-for="m in TURN_TIMEOUT_OPTIONS"
             :key="m"
             :label="m === 0 ? '不限制' : `${m} 秒`"
@@ -188,7 +188,7 @@
           aria-label="失败自动重试次数"
           @change="onRetryMaxChange"
         >
-          <el-option
+          <ReOption
             v-for="m in RETRY_MAX_OPTIONS"
             :key="m"
             :label="m === 0 ? '不重试' : `${m} 次`"
@@ -208,7 +208,7 @@
           aria-label="重试间隔（秒）"
           @change="onRetryIntervalChange"
         >
-          <el-option
+          <ReOption
             v-for="m in RETRY_INTERVAL_OPTIONS"
             :key="m"
             :label="`${m} 秒`"
@@ -341,6 +341,8 @@ import ModelPickerDialog from './dms/ModelPickerDialog.vue'
 import ModelRowLogo from '@/components/models/ModelRowLogo.vue'
 import { mapProviderModel, findPickedModel } from '@/components/models/modelMeta'
 import { invalidateInitialLoadTurnsCache, invalidateCollapseLastReplyCache, invalidateAutoContinueOnOpenCache } from '../../services/modules/message.api'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 import {
   DEFAULT_MESSAGE_HISTORY_LIMIT,
   MAX_MESSAGE_HISTORY_LIMIT,

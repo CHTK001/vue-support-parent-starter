@@ -121,9 +121,9 @@
                 :style="{ width: indentWidth(sp) + 'px' }"
                 aria-hidden="true"
               />
-              <el-tag size="small" effect="plain" round class="kind-tag">
+              <ReTag size="small" effect="plain" round class="kind-tag">
                 {{ sp.spanKind || "—" }}
-              </el-tag>
+              </ReTag>
               <span class="span-name mono">{{ spanName(sp) }}</span>
               <span class="span-bar" aria-hidden="true">
                 <i

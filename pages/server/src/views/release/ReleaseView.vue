@@ -210,9 +210,9 @@
         </div>
 
         <el-form label-position="top" class="batch-form">
-          <el-form-item label="类型基准项目（决定本次升级的项目类型）">
+          <ReFormItem label="类型基准项目（决定本次升级的项目类型）">
             <el-select v-model="batchAnchorId" filterable clearable placeholder="选择第一个项目" style="width:100%">
-              <el-option
+              <ReOption
                 v-for="p in allProjects"
                 :key="p.id"
                 :label="`${p.releaseName} / ${p.projectName}`"
@@ -220,26 +220,26 @@
               >
                 <span class="opt-name">{{ p.releaseName }} / {{ p.projectName }}</span>
                 <span class="opt-meta">{{ typeLabel(p.projectType) }}</span>
-              </el-option>
+              </ReOption>
             </el-select>
-          </el-form-item>
-          <el-form-item label="升级产物（从主机文件选，或直接上传；不选则仅重启）">
+          </ReFormItem>
+          <ReFormItem label="升级产物（从主机文件选，或直接上传；不选则仅重启）">
             <div v-if="batchPkg.path" class="batch-pkg">
               <span class="batch-pkg-name" :title="batchPkg.path">{{ batchPkg.name || batchPkg.path }}</span>
               <button type="button" class="batch-pkg-clear" @click="clearBatchPkg">清除</button>
             </div>
             <div v-else class="batch-pkg-actions">
-              <el-button @click="batchPickerVisible = true">从主机文件选</el-button>
-              <el-button :loading="batchUploading" @click="pickBatchPkg">
+              <ReButton @click="batchPickerVisible = true">从主机文件选</ReButton>
+              <ReButton :loading="batchUploading" @click="pickBatchPkg">
                 {{ batchUploading ? `上传中 ${batchUploadPercent}%` : '直接上传' }}
-              </el-button>
+              </ReButton>
               <input ref="batchFileInput" type="file" style="display:none" @change="onBatchPkgPicked" />
             </div>
             <div class="batch-tip-sub" style="width:100%; margin-top:2px">
               选中或上传后，后端会把同一个包分别推到各目标主机的 uploads/ 再逐个升级；
               不选产物表示只重启这些项目。
             </div>
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
         <div class="batch-switches">
@@ -375,6 +375,9 @@ import { releaseSse } from '../../services/releaseRealtime';
 import ProjectOpLogPanel from '../../components/ProjectOpLogPanel.vue';
 import HostFilePicker from '../../components/HostFilePicker.vue';
 import { upgradeFromHostFile, uploadReleaseHostFile } from '../../api/releaseHostFile';
+import { ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReEmpty from '@repo/ui/re-empty';
 
 const BASE = '/ms/server/release';
 

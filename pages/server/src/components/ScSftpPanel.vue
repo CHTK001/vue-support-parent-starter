@@ -15,6 +15,10 @@ import {
   delBookmark,
 } from '../api';
 import { ElSkeleton, vLoading } from 'element-plus';
+import { ReLink, ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
+import ReSkeleton from '@repo/ui/re-skeleton';
 
 /**
  * SFTP 文件管理面板
@@ -322,7 +326,7 @@ async function removeBookmark(id: number): Promise<void> {
 
     <!-- 文件表格：首次加载骨架屏，后续刷新遮罩 -->
     <div class="sftp-table-wrap">
-      <el-skeleton v-if="loading && !entries.length" :rows="9" animated class="sftp-skeleton" />
+      <ReSkeleton v-if="loading && !entries.length" :rows="9" animated class="sftp-skeleton" />
       <ReTable
         v-else
         v-loading="loading"

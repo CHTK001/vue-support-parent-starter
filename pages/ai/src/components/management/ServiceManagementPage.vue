@@ -11,32 +11,32 @@
       <template #actions>
         <!-- 统计窗口：左栏 6 格读数与实例折线共用同一窗口，避免两处口径打架 -->
         <el-select v-model.number="statsWindowHours" class="svc-select svc-select--fixed" aria-label="统计窗口">
-          <el-option label="近 24 小时" :value="24" />
-          <el-option label="近 7 天" :value="168" />
-          <el-option label="近 30 天" :value="720" />
+          <ReOption label="近 24 小时" :value="24" />
+          <ReOption label="近 7 天" :value="168" />
+          <ReOption label="近 30 天" :value="720" />
         </el-select>
         <!-- 静默轮询的「数据新鲜度」信号：6px 圆点 + 等宽时间戳，不遮罩正在读的那行 -->
         <span class="svc-stamp" :class="{ 'is-live': runtimeLoading }">
           <i class="svc-stamp__dot" aria-hidden="true"></i>更新于 <b>{{ lastSyncText }}</b>
         </span>
-        <el-button class="svc-btn" @click="loadAll" :loading="instLoading">
+        <ReButton class="svc-btn" @click="loadAll" :loading="instLoading">
           <el-icon v-if="!instLoading" class="svc-btn__icon" aria-hidden="true"><RefreshIcon /></el-icon>
           全部刷新
-        </el-button>
-        <el-button type="primary" @click="showCreateDialog = true">
+        </ReButton>
+        <ReButton type="primary" @click="showCreateDialog = true">
           <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
           新建服务实例
-        </el-button>
+        </ReButton>
       </template>
     </RePageHead>
     <div v-else class="svc-embedded-actions">
       <el-select v-model.number="statsWindowHours" class="svc-select svc-select--fixed" aria-label="统计窗口">
-        <el-option label="近 24 小时" :value="24" />
-        <el-option label="近 7 天" :value="168" />
-        <el-option label="近 30 天" :value="720" />
+        <ReOption label="近 24 小时" :value="24" />
+        <ReOption label="近 7 天" :value="168" />
+        <ReOption label="近 30 天" :value="720" />
       </el-select>
-      <el-button @click="loadAll" :loading="instLoading">全部刷新</el-button>
-      <el-button type="primary" @click="showCreateDialog = true">新建服务实例</el-button>
+      <ReButton @click="loadAll" :loading="instLoading">全部刷新</ReButton>
+      <ReButton type="primary" @click="showCreateDialog = true">新建服务实例</ReButton>
     </div>
 
     <!-- ==================== 三联屏：左指标与实例 / 中日志 / 右台账 ==================== -->
@@ -101,10 +101,10 @@
         <span class="svc-empty__mark" aria-hidden="true"></span>
         <b>还没有服务实例</b>
         <i>创建后即可对外提供 OpenAI / Claude / Gemini 兼容接口</i>
-        <el-button type="primary" class="svc-btn" style="margin-top: 6px" @click="showCreateDialog = true">
+        <ReButton type="primary" class="svc-btn" style="margin-top: 6px" @click="showCreateDialog = true">
           <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
           新建服务实例
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 实例卡：一列排开，选中项展开 24 桶折线；动作收到左栏底部 -->
@@ -195,13 +195,13 @@
         <div class="svc-pane svc-pane--console" v-if="activeTab === 'runtime'">
               <div class="svc-toolbar">
                 <el-select v-model="runtimeSource" class="svc-select svc-select--fixed">
-                  <el-option label="标准输出" value="out" />
-                  <el-option label="标准错误" value="err" />
+                  <ReOption label="标准输出" value="out" />
+                  <ReOption label="标准错误" value="err" />
                 </el-select>
                 <el-select v-model.number="runtimeLines" class="svc-select svc-select--fixed">
-                  <el-option label="最近 200 行" :value="200" />
-                  <el-option label="最近 500 行" :value="500" />
-                  <el-option label="最近 1000 行" :value="1000" />
+                  <ReOption label="最近 200 行" :value="200" />
+                  <ReOption label="最近 500 行" :value="500" />
+                  <ReOption label="最近 1000 行" :value="1000" />
                 </el-select>
                 <div class="svc-seg" role="group" aria-label="日志级别过滤">
                   <button v-for="lv in LEVELS" :key="lv.v" class="svc-seg__btn"
@@ -211,17 +211,17 @@
                 <el-input v-model="runtimeKeyword" class="svc-search" placeholder="过滤日志文本" clearable />
                 <label class="svc-switch"><el-switch v-model="runtimeAutoRefresh" size="small" /> 自动</label>
                 <el-select v-model.number="pollMs" class="svc-select svc-select--fixed" :disabled="!runtimeAutoRefresh">
-                  <el-option label="3 秒" :value="3000" />
-                  <el-option label="5 秒" :value="5000" />
-                  <el-option label="10 秒" :value="10000" />
-                  <el-option label="30 秒" :value="30000" />
+                  <ReOption label="3 秒" :value="3000" />
+                  <ReOption label="5 秒" :value="5000" />
+                  <ReOption label="10 秒" :value="10000" />
+                  <ReOption label="30 秒" :value="30000" />
                 </el-select>
                 <button ref="focusBtnRef" class="svc-ico" :title="focusConsole ? '退出聚焦 (Esc)' : '聚焦日志 (F)'"
                         :aria-label="focusConsole ? '退出聚焦 (Esc)' : '聚焦日志 (F)'"
                         :aria-pressed="focusConsole" @click="toggleFocus">
                   <el-icon><component :is="focusConsole ? MinimizeIcon : FullscreenIcon" /></el-icon>
                 </button>
-                <el-button class="svc-btn" @click="refreshRuntimeNow">刷新</el-button>
+                <ReButton class="svc-btn" @click="refreshRuntimeNow">刷新</ReButton>
               </div>
 
               <!-- 作用域提示条：明确「这份进程日志对应哪个实例」，且声明它不按实例过滤 -->
@@ -285,14 +285,14 @@
         <div class="svc-pane svc-pane--access" v-else>
               <div class="svc-toolbar">
                 <el-select v-model="logInstanceId" class="svc-select" @change="onScopeChange" aria-label="日志作用域">
-                  <el-option label="全部实例" value="" />
-                  <el-option v-for="i in instances" :key="i.id" :label="`${i.name} :${i.port}`" :value="i.id" />
+                  <ReOption label="全部实例" value="" />
+                  <ReOption v-for="i in instances" :key="i.id" :label="`${i.name} :${i.port}`" :value="i.id" />
                 </el-select>
                 <el-select v-model.number="logHours" class="svc-select svc-select--fixed" aria-label="日志时间窗">
-                  <el-option label="最近 1 小时" :value="1" />
-                  <el-option label="最近 6 小时" :value="6" />
-                  <el-option label="最近 24 小时" :value="24" />
-                  <el-option label="最近 7 天" :value="168" />
+                  <ReOption label="最近 1 小时" :value="1" />
+                  <ReOption label="最近 6 小时" :value="6" />
+                  <ReOption label="最近 24 小时" :value="24" />
+                  <ReOption label="最近 7 天" :value="168" />
                 </el-select>
                 <div class="svc-seg" role="group" aria-label="按结果过滤">
                   <button class="svc-seg__btn" :class="{ 'is-active': !logOnlyFailed }"
@@ -302,7 +302,7 @@
                 </div>
                 <el-input v-model="logKeyword" class="svc-search" placeholder="过滤端点 / 模型" clearable />
                 <span class="svc-count"><b>{{ filteredLogs.length }}</b> 条</span>
-                <el-button class="svc-btn" @click="loadLogs">刷新</el-button>
+                <ReButton class="svc-btn" @click="loadLogs">刷新</ReButton>
               </div>
 
               <div class="svc-alert is-danger" v-if="logsError">
@@ -497,28 +497,28 @@
       <div class="svc">
         <el-form :model="newInstance" label-width="100px" class="svc-form">
           <!-- 名称 / 端口是后端唯一真校验的两项，星号不能省：没有标记时用户会先点「创建」再吃一次报错 -->
-          <el-form-item label="名称" required>
+          <ReFormItem label="名称" required>
             <el-input v-model="newInstance.name" placeholder="如：我的AGNES服务" maxlength="40" show-word-limit />
-          </el-form-item>
-          <el-form-item label="端口" required>
+          </ReFormItem>
+          <ReFormItem label="端口" required>
             <ReNumberInput v-model="newInstance.port" :min="8000" :max="9999" />
             <span class="svc-form__hint">8000–9999，同一台机器上不可重复</span>
-          </el-form-item>
+          </ReFormItem>
           <!-- 协议不是必填项（可以全关，实例只做端口占位），但至少一个才有客户端能用 -->
-          <el-form-item label="协议开关">
+          <ReFormItem label="协议开关">
             <el-checkbox v-model="newInstance.enableGpt">GPT (OpenAI兼容)</el-checkbox>
             <el-checkbox v-model="newInstance.enableCc">CC (Claude兼容)</el-checkbox>
             <el-checkbox v-model="newInstance.enableGemini">Gemini兼容</el-checkbox>
             <span class="svc-form__hint">至少开一个，否则没有客户端能对接</span>
-          </el-form-item>
-          <el-form-item label="记录用量">
+          </ReFormItem>
+          <ReFormItem label="记录用量">
             <el-switch v-model="newInstance.logUsage" />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
       </div>
       <template #footer>
-        <el-button @click="showCreateDialog = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="createInstance">创建</el-button>
+        <ReButton @click="showCreateDialog = false">取消</ReButton>
+        <ReButton type="primary" :loading="creating" @click="createInstance">创建</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -536,6 +536,8 @@ import ReNumberInput from '@/components/ui/ReNumberInput.vue'
 import RePageHead from '@/components/ui/RePageHead.vue'
 import ServiceKeyLedger from './ServiceKeyLedger.vue'
 import ServiceGroupLedger from './ServiceGroupLedger.vue'
+import { ReOption, ReFormItem } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 defineProps<{ embedded?: boolean }>()
 import {
   Play20Regular, Stop20Regular, Delete20Regular,

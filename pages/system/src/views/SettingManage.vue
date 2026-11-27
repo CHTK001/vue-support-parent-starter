@@ -70,6 +70,11 @@ import { settingTypeOptions, normType, typeLabel, isBooleanType, isBooleanTruthy
 import { settingLabel, THIRD_PARTY_SETTING_GROUPS } from "../settingLabels";
 import { listAccountsCached } from "../api/accountApi";
 import type { AccountKind, SysAccountBrief } from "../api/accountApi";
+import { ReFormItem, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 /* ================== 页面模式 ==================
  * manage：配置管理（创建/删除配置定义，菜单入口）
@@ -1272,8 +1277,8 @@ onMounted(() => {
             <div class="c-item__text">
               <div class="c-item__name">
                 <span class="c-item__label">{{ settingLabel(row) }}</span>
-                <el-tag v-if="isSensitive(row)" size="small" type="warning" effect="plain" round>敏感</el-tag>
-                <el-tag v-if="row.sysSettingInSystem === 1" size="small" type="info" effect="plain" round>内置</el-tag>
+                <ReTag v-if="isSensitive(row)" size="small" type="warning" effect="plain" round>敏感</ReTag>
+                <ReTag v-if="row.sysSettingInSystem === 1" size="small" type="info" effect="plain" round>内置</ReTag>
               </div>
               <div class="c-item__meta">
                 <!-- 编码为空时不占位：否则每行都顶一个「- ·」，读起来像缺数据 -->
@@ -1294,9 +1299,9 @@ onMounted(() => {
           </span>
           <div v-else-if="isSensitive(row)" class="sensitive-box">
             <code class="sensitive-box__text">{{ revealedMap[row.sysSettingId] ?? "••••••••" }}</code>
-            <el-button link type="primary" @click.stop="toggleSensitive(row)">
+            <ReButton link type="primary" @click.stop="toggleSensitive(row)">
               <el-icon><component :is="revealedMap[row.sysSettingId] ? Hide : View" /></el-icon>
-            </el-button>
+            </ReButton>
           </div>
           <!-- 布尔配置不输出 true/false 原始字面量：读的人要的是「开没开」 -->
           <span
@@ -1311,15 +1316,15 @@ onMounted(() => {
           <!-- SocketUrl 多实例行：每个地址一个 chip，可复制；来源徽标（聚合/DB 兜底） -->
           <span v-else-if="isSocketUrlRow(row)" class="socket-url-cell">
             <span class="socket-url-cell__badges">
-              <el-tag
+              <ReTag
                 v-if="socketSourceBadge(row)"
                 size="small"
                 :type="socketSourceBadge(row)?.startsWith('服务发现聚合') ? 'success' : 'info'"
                 effect="plain"
                 round
                 class="socket-url-cell__src"
-              >{{ socketSourceBadge(row) }}</el-tag>
-              <el-button
+              >{{ socketSourceBadge(row) }}</ReTag>
+              <ReButton
                 v-if="socketSourceBadge(row)?.startsWith('服务发现聚合')"
                 link
                 type="primary"
@@ -1328,18 +1333,18 @@ onMounted(() => {
                 @click.stop="openSocketInstances"
               >
                 实例明细
-              </el-button>
+              </ReButton>
             </span>
             <span class="socket-url-cell__chips">
               <template v-for="(url, i) in visibleSocketUrls(row)" :key="i">
                 <el-tooltip :content="url" placement="top">
                   <code class="socket-chip" :title="url">{{ url }}</code>
                 </el-tooltip>
-                <el-button link type="primary" size="small" class="socket-chip__copy" @click.stop="copySingle(url)">
+                <ReButton link type="primary" size="small" class="socket-chip__copy" @click.stop="copySingle(url)">
                   <el-icon :size="13"><DocumentCopy /></el-icon>
-                </el-button>
+                </ReButton>
               </template>
-              <el-button
+              <ReButton
                 v-if="socketChipOverflow(row)"
                 link
                 type="primary"
@@ -1348,8 +1353,8 @@ onMounted(() => {
                 @click.stop="socketChipExpanded = !socketChipExpanded"
               >
                 {{ socketChipExpanded ? "收起" : `+${socketUrlAddresses(row).length - SOCKET_CHIP_COLLAPSE_AT}` }}
-              </el-button>
-              <el-button
+              </ReButton>
+              <ReButton
                 v-if="socketUrlAddresses(row).length > 0"
                 link
                 type="info"
@@ -1359,7 +1364,7 @@ onMounted(() => {
               >
                 <el-icon :size="13"><DocumentCopy /></el-icon>
                 复制全部
-              </el-button>
+              </ReButton>
             </span>
           </span>
           <span v-else class="value-readonly"><template v-for="(seg, i) in valueSegments(row.sysSettingValue)" :key="i">{{ seg }}<wbr /></template></span>
@@ -1421,12 +1426,12 @@ onMounted(() => {
           <div v-if="selectedIsSocketUrl" class="insp-row">
             <dt>来源</dt>
             <dd>
-              <el-tag
+              <ReTag
                 size="small"
                 :type="selectedSocketSourceText.startsWith('服务发现聚合') ? 'success' : 'info'"
                 effect="plain"
                 round
-              >{{ selectedSocketSourceText }}</el-tag>
+              >{{ selectedSocketSourceText }}</ReTag>
             </dd>
           </div>
           <div class="insp-row">
@@ -1497,21 +1502,21 @@ onMounted(() => {
       :footer-hidden="false" @ok="handleSubmit"
     >
       <el-form label-width="100px" :model="form">
-        <el-form-item label="名称" required>
+        <ReFormItem label="名称" required>
           <ReInput layout="modern" v-model="form.sysSettingName" placeholder="如：登录页标题" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="编码" required>
+        </ReFormItem>
+        <ReFormItem label="编码" required>
           <ReInput layout="modern" v-model="form.sysSettingCode" placeholder="如：login.title" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="分组" required>
+        </ReFormItem>
+        <ReFormItem label="分组" required>
           <ReInput layout="modern" v-model="form.sysSettingGroup" placeholder="如：default / config" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="类型" required>
+        </ReFormItem>
+        <ReFormItem label="类型" required>
           <el-select v-model="form.sysSettingValueType" class="w-full" placeholder="请选择类型">
-            <el-option v-for="o in settingTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
+            <ReOption v-for="o in settingTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="默认值">
+        </ReFormItem>
+        <ReFormItem label="默认值">
           <ReInput
             layout="modern"
             v-model="form.sysSettingDefaultValue"
@@ -1521,26 +1526,26 @@ onMounted(() => {
             maxlength="255"
             show-word-limit
           />
-        </el-form-item>
-        <el-form-item v-if="isEdit && isSensitive(form)" label="显示明文">
+        </ReFormItem>
+        <ReFormItem v-if="isEdit && isSensitive(form)" label="显示明文">
           <ReSwitch layout="square" v-model="editRevealSensitive" />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="form.sysSettingSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="校验规则">
+        </ReFormItem>
+        <ReFormItem label="校验规则">
           <ReInput layout="modern" v-model="form.sysSettingValidate" placeholder="正则表达式，可空" maxlength="512" />
-        </el-form-item>
-        <el-form-item label="系统内置">
+        </ReFormItem>
+        <ReFormItem label="系统内置">
           <ReSwitch
             layout="square"
             :model-value="form.sysSettingInSystem === 1"
             @update:model-value="(v: boolean) => (form.sysSettingInSystem = v ? 1 : 0)"
           />
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.sysSettingRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -1558,24 +1563,24 @@ onMounted(() => {
       @ok="handleGroupSubmit"
     >
       <el-form label-width="100px" :model="groupForm">
-        <el-form-item label="分组名称" required>
+        <ReFormItem label="分组名称" required>
           <ReInput layout="modern" v-model="groupForm.sysSettingGroupName" placeholder="如：业务开关" maxlength="64" show-word-limit />
-        </el-form-item>
-        <el-form-item label="分组编码" required>
+        </ReFormItem>
+        <ReFormItem label="分组编码" required>
           <ReInput layout="modern" v-model="groupForm.sysSettingGroupCode" placeholder="英文编码，如 business（建立后不建议改）" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="图标">
+        </ReFormItem>
+        <ReFormItem label="图标">
           <ReInput layout="modern" v-model="groupForm.sysSettingGroupIcon" placeholder="图标名，如 ep:setting（可空）" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="groupForm.sysSettingGroupSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="启用">
+        </ReFormItem>
+        <ReFormItem label="启用">
           <ReSwitch layout="square" v-model="groupForm.sysSettingGroupEnable" />
-        </el-form-item>
-        <el-form-item label="描述">
+        </ReFormItem>
+        <ReFormItem label="描述">
           <ReInput layout="modern" v-model="groupForm.sysSettingGroupRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -1590,7 +1595,7 @@ onMounted(() => {
     >
       <template #content>
         <div v-loading="historyLoading" class="setting-history">
-          <el-alert
+          <ReAlert
             v-if="historySetting"
             :title="`配置编码：${historySetting.sysSettingCode}`"
             type="info"
@@ -1606,8 +1611,8 @@ onMounted(() => {
               class="!w-72"
               @keyup.enter="handleViewBatch"
             />
-            <el-button type="primary" :loading="batchLoading" @click="handleViewBatch">查看批次</el-button>
-            <el-button v-if="batchMode" link type="info" @click="exitBatchMode">返回普通查看</el-button>
+            <ReButton type="primary" :loading="batchLoading" @click="handleViewBatch">查看批次</ReButton>
+            <ReButton v-if="batchMode" link type="info" @click="exitBatchMode">返回普通查看</ReButton>
           </div>
           <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
                边框/斑马纹样式；pagination=false / toolbar=false —— 不新增页码与工具栏按钮；
@@ -1623,9 +1628,9 @@ onMounted(() => {
             style="width: 100%"
           >
             <template #col-sysSettingOperation="{ row }">
-              <el-tag :type="(operationMap[row.sysSettingOperation ?? '']?.type ?? 'info') as never"  effect="plain">
+              <ReTag :type="(operationMap[row.sysSettingOperation ?? '']?.type ?? 'info') as never"  effect="plain">
                 {{ operationMap[row.sysSettingOperation ?? '']?.label ?? row.sysSettingOperation }}
-              </el-tag>
+              </ReTag>
             </template>
             <template #col-sysSettingOldValue="{ row }">
               <code class="setting-old">{{ formatValue(row.sysSettingOldValue) }}</code>
@@ -1649,23 +1654,23 @@ onMounted(() => {
               <span v-else class="setting-na">-</span>
             </template>
             <template #col-action="{ row }">
-              <el-button type="primary" link  :loading="rollbackLoading === row.sysSettingHistoryId" @click="handleRollbackSingle(row)">
+              <ReButton type="primary" link  :loading="rollbackLoading === row.sysSettingHistoryId" @click="handleRollbackSingle(row)">
                 回滚
-              </el-button>
+              </ReButton>
             </template>
           </ReTable>
           <div class="flex justify-end items-center mt-3 gap-2">
             <template v-if="batchMode">
-              <el-button type="danger"  @click="handleRollbackBatch(batchNoInput.trim())">
+              <ReButton type="danger"  @click="handleRollbackBatch(batchNoInput.trim())">
                 整批回滚（{{ batchNoInput.trim() }}）
-              </el-button>
+              </ReButton>
               <span class="setting-na">共 {{ batchList.length }} 条记录</span>
             </template>
             <template v-else>
-              <el-button type="warning"  :disabled="!latestBatchNo" @click="handleRollbackBatch(latestBatchNo!)">
+              <ReButton type="warning"  :disabled="!latestBatchNo" @click="handleRollbackBatch(latestBatchNo!)">
                 批次回滚（{{ latestBatchNo || "无批次" }}）
-              </el-button>
-              <el-pagination
+              </ReButton>
+              <RePagination
                 v-model:current-page="historyPage"
                 v-model:page-size="historyPageSize"
                 :total="historyTotal"
@@ -1691,7 +1696,7 @@ onMounted(() => {
     >
       <template #content>
         <div v-loading="socketInstancesLoading" class="socket-instances">
-          <el-alert
+          <ReAlert
             type="info"
             :closable="false"
             class="mb-3"
@@ -1707,7 +1712,7 @@ onMounted(() => {
               >
                 <div class="instance-card__head">
                   <span class="instance-card__url" :title="inst.url">{{ inst.url }}</span>
-                  <el-tag size="small" effect="plain" round class="instance-card__env">{{ inst.env || "prod" }}</el-tag>
+                  <ReTag size="small" effect="plain" round class="instance-card__env">{{ inst.env || "prod" }}</ReTag>
                 </div>
                 <div class="instance-card__meta">
                   <div class="instance-card__kv">
@@ -1744,7 +1749,7 @@ onMounted(() => {
               </div>
             </div>
           </template>
-          <el-empty
+          <ReEmpty
             v-else-if="!socketInstancesLoading"
             description="无存活实例明细（服务发现未启用或暂无注册实例）"
           />
@@ -1762,7 +1767,7 @@ onMounted(() => {
       destroy-on-close
     >
       <div v-if="emailResult" class="email-check">
-        <el-alert
+        <ReAlert
           :title="emailResult.emailVerifyEnable ? '邮箱服务已就绪，可发送验证码' : '邮箱验证码通道未就绪'"
           :type="emailResult.emailVerifyEnable ? 'success' : 'warning'"
           :closable="false"
@@ -1776,16 +1781,16 @@ onMounted(() => {
                 <component :is="c.ok ? 'CircleCheckFilled' : 'CircleCloseFilled'" />
               </el-icon>
               <span class="email-card__title">{{ c.title }}</span>
-              <el-tag v-if="costMs(c.cost) != null"  effect="plain" type="info" class="m-l-auto">
+              <ReTag v-if="costMs(c.cost) != null"  effect="plain" type="info" class="m-l-auto">
                 <ReTime :value="costMs(c.cost)" format="duration" />
-              </el-tag>
+              </ReTag>
             </div>
             <div class="email-card__desc">{{ c.desc }}</div>
           </div>
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" :loading="emailChecking" @click="handleEmailCheck">重新检测</el-button>
+        <ReButton type="primary" :loading="emailChecking" @click="handleEmailCheck">重新检测</ReButton>
       </template>
     </ReDialog>
   </div>

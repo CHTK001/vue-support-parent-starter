@@ -15,6 +15,9 @@ import ReTime from "@repo/ui/re-time";
 import { fetchApps, type LoggerAppInfo } from "../api/logger";
 import { goSearch } from "../utils/navigation";
 import IngestGuide from "../components/IngestGuide.vue";
+import { ReLink } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 /** 超过该时长未上报视为近期无上报（灰显） */
 const RECENT_REPORT_MS = 5 * 60 * 1000;
@@ -155,15 +158,15 @@ onBeforeUnmount(() => {
             <el-switch v-model="autoRefresh" size="small" aria-label="30 秒自动刷新" />
             <span class="refresh-label">30s 自动刷新</span>
           </span>
-          <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
+          <ReButton size="small" plain :loading="loading" @click="load">刷新</ReButton>
         </div>
       </template>
       <template #col-app="{ row }">
         <span class="app-cell">
-          <el-link type="primary" underline="never" class="app-link" @click="drillToSearch(row)">
+          <ReLink type="primary" underline="never" class="app-link" @click="drillToSearch(row)">
             {{ row.app || "-" }}
-          </el-link>
-          <el-tag v-if="Number(row.errorCount) > 0" type="danger" size="small" effect="light">异常</el-tag>
+          </ReLink>
+          <ReTag v-if="Number(row.errorCount) > 0" type="danger" size="small" effect="light">异常</ReTag>
         </span>
       </template>
       <template #col-instance="{ row }">

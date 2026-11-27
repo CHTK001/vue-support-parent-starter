@@ -23,6 +23,8 @@ import {
   type OrderPartitionPreviewVO,
 } from "../api/paymentApi";
 import { fmtTime } from "./payCommon";
+import { ReFormItem, ReOption, ReDivider, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import ReTag from "@repo/ui/re-tag";
 
 /** 分表粒度（后端按字符串比对，仅 DAY/MONTH 有实际语义） */
 const GRANULARITIES = [
@@ -219,7 +221,7 @@ onMounted(() => {
       <ReTable :data="rows" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="业务类型" width="150" fixed="left">
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.businessType }}</el-tag>
+            <ReTag size="small" type="info">{{ row.businessType }}</ReTag>
           </template>
         </el-table-column>
         <el-table-column label="源表" min-width="180" show-overflow-tooltip>
@@ -244,23 +246,23 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="自动建表" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.autoCreateEnabled ? 'success' : 'info'" size="small">
+            <ReTag :type="row.autoCreateEnabled ? 'success' : 'info'" size="small">
               {{ row.autoCreateEnabled ? "开" : "关" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="自动迁移" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.autoMigrateEnabled ? 'success' : 'info'" size="small">
+            <ReTag :type="row.autoMigrateEnabled ? 'success' : 'info'" size="small">
               {{ row.autoMigrateEnabled ? "开" : "关" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="迁移模式" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.migrationDryRun ? 'warning' : 'danger'" size="small">
+            <ReTag :type="row.migrationDryRun ? 'warning' : 'danger'" size="small">
               {{ row.migrationDryRun ? "演练" : "真实" }}
-            </el-tag>
+            </ReTag>
           </template>
         </el-table-column>
         <el-table-column label="当前分表" min-width="170" show-overflow-tooltip>
@@ -305,82 +307,82 @@ onMounted(() => {
     <!-- 编辑 -->
     <ReDialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
       <el-form label-width="130px">
-        <el-form-item label="源表">
+        <ReFormItem label="源表">
           <el-input v-model="editForm.sourceTable" placeholder="源表名" style="width: 280px" />
-        </el-form-item>
-        <el-form-item label="分表前缀">
+        </ReFormItem>
+        <ReFormItem label="分表前缀">
           <el-input v-model="editForm.partitionPrefix" placeholder="如 pay_order_2" style="width: 280px" />
-        </el-form-item>
-        <el-form-item label="分表粒度">
+        </ReFormItem>
+        <ReFormItem label="分表粒度">
           <el-select v-model="editForm.partitionGranularity" style="width: 160px">
-            <el-option
+            <ReOption
               v-for="item in GRANULARITIES"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-        </el-form-item>
-        <el-divider content-position="left">保留与迁移周期</el-divider>
-        <el-form-item label="保留天数">
+        </ReFormItem>
+        <ReDivider content-position="left">保留与迁移周期</ReDivider>
+        <ReFormItem label="保留天数">
           <el-input v-model="editForm.retentionDays" placeholder="如 365" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="提前建表天数">
+        </ReFormItem>
+        <ReFormItem label="提前建表天数">
           <el-input v-model="editForm.createAheadDays" placeholder="如 7" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="迁移截止天数">
+        </ReFormItem>
+        <ReFormItem label="迁移截止天数">
           <el-input v-model="editForm.migrateBeforeDays" placeholder="如 90" style="width: 160px" />
-        </el-form-item>
-        <el-form-item label="时间列">
+        </ReFormItem>
+        <ReFormItem label="时间列">
           <el-input v-model="editForm.tableTimeColumn" placeholder="分表时间字段" style="width: 280px" />
-        </el-form-item>
-        <el-form-item label="主键列">
+        </ReFormItem>
+        <ReFormItem label="主键列">
           <el-input v-model="editForm.tableIdColumn" placeholder="分表主键字段" style="width: 280px" />
-        </el-form-item>
-        <el-divider content-position="left">执行与数据保留</el-divider>
-        <el-form-item label="自动建表">
+        </ReFormItem>
+        <ReDivider content-position="left">执行与数据保留</ReDivider>
+        <ReFormItem label="自动建表">
           <el-switch v-model="editForm.autoCreateEnabled" />
-        </el-form-item>
-        <el-form-item label="自动迁移">
+        </ReFormItem>
+        <ReFormItem label="自动迁移">
           <el-switch v-model="editForm.autoMigrateEnabled" />
-        </el-form-item>
-        <el-form-item label="保留源数据">
+        </ReFormItem>
+        <ReFormItem label="保留源数据">
           <el-switch v-model="editForm.keepSourceData" />
           <span class="pay-form-tip" style="margin-left: 4px">迁移后是否在源表保留原行</span>
-        </el-form-item>
-        <el-form-item label="迁移演练模式">
+        </ReFormItem>
+        <ReFormItem label="迁移演练模式">
           <el-switch v-model="editForm.migrationDryRun" />
           <span class="pay-form-tip" style="margin-left: 4px">关闭后迁移会真实搬数据</span>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="editForm.remark" type="textarea" :rows="2" style="width: 340px" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <div class="pay-form-tip">
         业务类型不可修改（作为配置主键）；改源表/时间列属高风险操作，保存前请确认与真实表结构一致。
       </div>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存</el-button>
+        <ReButton @click="editVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="editSubmitting" @click="submitEdit">保存</ReButton>
       </template>
     </ReDialog>
 
     <!-- 预览 -->
     <ReDialog v-model="previewVisible" :title="`分表策略预览：${previewBusinessType}`" width="640px" destroy-on-close>
       <div v-loading="previewLoading">
-        <el-descriptions v-if="preview" :column="1" border size="small" class="pay-desc">
-          <el-descriptions-item label="业务类型">{{ preview.businessType }}</el-descriptions-item>
-          <el-descriptions-item label="源表">{{ preview.sourceTable ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="下次建表">{{ preview.nextPartitionTable ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="迁移目标表">{{ preview.migrateTargetTable ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="迁移截止时间">{{ fmtTime(preview.migrateBeforeTime) }}</el-descriptions-item>
-          <el-descriptions-item label="建表任务键">{{ preview.createTaskKey ?? "-" }}</el-descriptions-item>
-          <el-descriptions-item label="迁移任务键">{{ preview.migrateTaskKey ?? "-" }}</el-descriptions-item>
-        </el-descriptions>
+        <ReDescriptions v-if="preview" :column="1" border size="small" class="pay-desc">
+          <ReDescriptionsItem label="业务类型">{{ preview.businessType }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="源表">{{ preview.sourceTable ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="下次建表">{{ preview.nextPartitionTable ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="迁移目标表">{{ preview.migrateTargetTable ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="迁移截止时间">{{ fmtTime(preview.migrateBeforeTime) }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="建表任务键">{{ preview.createTaskKey ?? "-" }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="迁移任务键">{{ preview.migrateTaskKey ?? "-" }}</ReDescriptionsItem>
+        </ReDescriptions>
         <div v-else-if="!previewLoading" class="pay-empty">暂无预览数据</div>
       </div>
       <template #footer>
-        <el-button @click="previewVisible = false">关闭</el-button>
+        <ReButton @click="previewVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
   </div>

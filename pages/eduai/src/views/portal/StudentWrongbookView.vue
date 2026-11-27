@@ -7,15 +7,15 @@
 
     <div class="wb-toolbar">
       <el-select v-model="filter.masteryLevel" placeholder="全部掌握度" clearable size="default" style="width: 150px">
-        <el-option label="未掌握" :value="0" />
-        <el-option label="复习中" :value="1" />
-        <el-option label="已掌握" :value="2" />
+        <ReOption label="未掌握" :value="0" />
+        <ReOption label="复习中" :value="1" />
+        <ReOption label="已掌握" :value="2" />
       </el-select>
       <el-input v-model="filter.subject" placeholder="学科（如 数学）" clearable size="default" style="width: 180px" />
-      <el-button type="primary" @click="load">查询</el-button>
+      <ReButton type="primary" @click="load">查询</ReButton>
       <div class="wb-space" />
       <span class="wb-count">共 {{ rows.length }} 题</span>
-      <el-button type="primary" plain :disabled="!rows.length" @click="startPractice">重练一批</el-button>
+      <ReButton type="primary" plain :disabled="!rows.length" @click="startPractice">重练一批</ReButton>
     </div>
 
     <!-- 重练模式：遮住答案重新作答，结算后自动跟进掌握度并上报学习行为 -->
@@ -26,7 +26,7 @@
           <span class="wb-practice__meta">本轮已答对 {{ practiceCorrectCount }} 题</span>
         </template>
         <div class="wb-space" />
-        <el-button plain @click="exitPractice">退出重练</el-button>
+        <ReButton plain @click="exitPractice">退出重练</ReButton>
       </div>
 
       <div v-if="practiceDone" class="wb-card wb-done">
@@ -34,15 +34,15 @@
         <p class="wb-done__line">共 {{ practiceList.length }} 题，答对 {{ practiceCorrectCount }} 题，正确率 {{ practiceAccuracy }}%。</p>
         <p class="wb-practice__hint">答对的已自动订正并标记「已掌握」，答错的标记「复习中」——下次重练按当前筛选优先出现。</p>
         <div class="wb-card__act">
-          <el-button type="primary" @click="startPractice">再来一轮</el-button>
-          <el-button @click="exitPractice">返回错题本</el-button>
+          <ReButton type="primary" @click="startPractice">再来一轮</ReButton>
+          <ReButton @click="exitPractice">返回错题本</ReButton>
         </div>
       </div>
 
       <article v-else-if="currentQ" class="wb-card">
         <div class="wb-card__top">
-          <el-tag size="small" :type="masteryType(currentQ.masteryLevel)">{{ masteryLabel(currentQ.masteryLevel) }}</el-tag>
-          <el-tag v-if="currentQ.questionType" size="small" type="info">{{ typeLabelOf(currentQ) }}</el-tag>
+          <ReTag size="small" :type="masteryType(currentQ.masteryLevel)">{{ masteryLabel(currentQ.masteryLevel) }}</ReTag>
+          <ReTag v-if="currentQ.questionType" size="small" type="info">{{ typeLabelOf(currentQ) }}</ReTag>
           <span class="wb-card__meta">已错 {{ currentQ.wrongCount ?? 0 }} 次 · 复习 {{ currentQ.reviewCount ?? 0 }} 次</span>
         </div>
         <p class="wb-card__stem">{{ currentQ.questionStem || "（题目正文缺失）" }}</p>
@@ -105,21 +105,21 @@
         <p v-if="practiceHint" class="wb-hint">{{ practiceHint }}</p>
 
         <div class="wb-card__act">
-          <el-button v-if="!practiceFeedback" type="primary" @click="submitOne">提交本题</el-button>
-          <el-button v-else type="primary" @click="nextOne">
+          <ReButton v-if="!practiceFeedback" type="primary" @click="submitOne">提交本题</ReButton>
+          <ReButton v-else type="primary" @click="nextOne">
             {{ practiceIndex + 1 >= practiceList.length ? "完成本轮" : "下一题" }}
-          </el-button>
+          </ReButton>
         </div>
       </article>
     </div>
 
     <div v-else v-loading="loading" class="wb-list">
-      <el-empty v-if="!loading && !rows.length" description="还没有错题，继续加油！" />
+      <ReEmpty v-if="!loading && !rows.length" description="还没有错题，继续加油！" />
       <article v-for="row in rows" :key="row.wrongQuestionId" class="wb-card">
         <div class="wb-card__top">
-          <el-tag size="small" :type="masteryType(row.masteryLevel)">{{ masteryLabel(row.masteryLevel) }}</el-tag>
-          <el-tag v-if="row.questionSubject" size="small" type="info">{{ row.questionSubject }}</el-tag>
-          <el-tag v-if="row.questionType" size="small" type="info">{{ row.questionType }}</el-tag>
+          <ReTag size="small" :type="masteryType(row.masteryLevel)">{{ masteryLabel(row.masteryLevel) }}</ReTag>
+          <ReTag v-if="row.questionSubject" size="small" type="info">{{ row.questionSubject }}</ReTag>
+          <ReTag v-if="row.questionType" size="small" type="info">{{ row.questionType }}</ReTag>
           <span class="wb-card__meta">错 {{ row.wrongCount ?? 0 }} 次 · 复习 {{ row.reviewCount ?? 0 }} 次</span>
         </div>
         <p class="wb-card__stem">{{ row.questionStem || "（题目正文缺失）" }}</p>
@@ -130,20 +130,20 @@
           答案：<b>{{ row.questionAnswer || "—" }}</b>
         </p>
         <div class="wb-card__act">
-          <el-button link type="primary" @click="revealed[row.wrongQuestionId] = !revealed[row.wrongQuestionId]">
+          <ReButton link type="primary" @click="revealed[row.wrongQuestionId] = !revealed[row.wrongQuestionId]">
             {{ revealed[row.wrongQuestionId] ? "收起答案" : "查看答案" }}
-          </el-button>
-          <el-button
+          </ReButton>
+          <ReButton
             v-if="row.corrected"
             link
             type="success"
             disabled
             title="已订正"
-          >已订正</el-button>
-          <el-button v-else link type="success" @click="markCorrected(row)">订正</el-button>
-          <el-button link type="warning" @click="setMastery(row, 1)">标记复习中</el-button>
-          <el-button link type="success" @click="setMastery(row, 2)">标记已掌握</el-button>
-          <el-button v-if="row.masteryLevel !== 0" link @click="setMastery(row, 0)">重置未掌握</el-button>
+          >已订正</ReButton>
+          <ReButton v-else link type="success" @click="markCorrected(row)">订正</ReButton>
+          <ReButton link type="warning" @click="setMastery(row, 1)">标记复习中</ReButton>
+          <ReButton link type="success" @click="setMastery(row, 2)">标记已掌握</ReButton>
+          <ReButton v-if="row.masteryLevel !== 0" link @click="setMastery(row, 0)">重置未掌握</ReButton>
         </div>
       </article>
     </div>
@@ -168,6 +168,10 @@ import { eduaiApi } from "../../api/eduaiApi";
 import type { StudentWrongQuestion } from "../../api/types";
 import { errText } from "../../api/errorText";
 import { STUDY_PROGRESS_PER_ROUND, useStudyReport } from "../../composables/useStudyReport";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const loading = ref(false);
 const rows = ref<StudentWrongQuestion[]>([]);

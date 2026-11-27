@@ -29,6 +29,9 @@ import LevelTag from "../components/LevelTag.vue";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import CopyButton from "../components/CopyButton.vue";
 import { cacheTraceEvents, inflightEvents, traceEventsCache } from "../utils/traceEventsCache";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 const route = useRoute();
 const viewRoot = ref<HTMLElement | null>(null);
@@ -196,7 +199,17 @@ let stopFollow: (() => void) | null = null;
 const followedKeys = new Set<string>();
 
 function eventKey(event: LoggerEvent): string {
-  return `${String(event.ts ?? "")}|${normLevel(event.level)}|${event.logger ?? ""}|${event.message ?? ""}`;
+  return JSON.stringify([
+    event.traceId ?? "",
+    event.ts ?? "",
+    event.app ?? "",
+    event.instance ?? "",
+    normLevel(event.level),
+    event.thread ?? "",
+    event.logger ?? "",
+    event.message ?? "",
+    event.stacktrace ?? "",
+  ]);
 }
 
 function startFollowing(): void {
@@ -423,7 +436,7 @@ function toTraceNode(summary: LoggerTraceSummary, index: number): TraceNode {
 
 /** 事件 → 树子节点（拍平展示字段，保留原始 event；挂一个内联详情子节点） */
 function toEventNode(traceId: string, event: LoggerEvent, index: number): TraceNode {
-  const key = `e:${traceId}:${index}:${String(event.ts ?? "")}`;
+  const key = `e:${traceId}:${eventKey(event)}`;
   return {
     id: key,
     key,
@@ -465,9 +478,26 @@ const eventTreeData = computed<TraceNode[]>(() => {
   return visibleEvents.value.map((event, index) => toEventNode(traceId, event, index));
 });
 
+/** Keep expanded event details open when a live event rebuilds the local tree data. */
+const expandedEventKeys = ref<string[]>([]);
+
+function onEventTreeNodeExpand(data: ReTreeItem): void {
+  const node = data as TraceNode;
+  if (node.kind === "event" && !expandedEventKeys.value.includes(node.key)) {
+    expandedEventKeys.value = [...expandedEventKeys.value, node.key];
+  }
+}
+
+function onEventTreeNodeCollapse(data: ReTreeItem): void {
+  const node = data as TraceNode;
+  if (node.kind === "event") {
+    expandedEventKeys.value = expandedEventKeys.value.filter((key) => key !== node.key);
+  }
+}
+
 /**
  * 链路事件统一取数：缓存 → 在途请求 → 真实 fetch。
- * 点根行（联动中间分析区）与展开根节点（树懒加载）会同刻触发，共享在途 Promise 防止对
+ * 选中链路与其它事件入口会共用在途 Promise，防止对
  * /events 的重复全量扫描（缓存与在途请求表在 ../utils/traceEventsCache，模块级、跨重挂载存活）。
  */
 
@@ -492,15 +522,12 @@ function ensureTraceEvents(traceId: string): Promise<{ items: LoggerEvent[]; tru
   return task;
 }
 
-/** 点根行选择链路；事件 / 详情节点同时联动检查器，原有三级展开仍由树接管 */
+/** 选择左侧链路，或在事件树中同步当前事件到详情检查器。 */
 async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
   const node = data as TraceNode;
   if ((node.kind === "event" || node.kind === "detail") && node.event) {
     if (selected.value?.traceId !== node.traceId || detailLoading.value) await selectByTraceId(node.traceId);
     if (disposed || selected.value?.traceId !== node.traceId || detailLoading.value) return;
-    // 树保留完整事件序列；显式点选树事件时恢复其在中间视图中的可见性。
-    eventLevelFilter.value = "all";
-    eventKeyword.value = "";
     const key = eventKey(node.event);
     const index = visibleEvents.value.findIndex((event) => eventKey(event) === key);
     if (index >= 0) openEventDetail(visibleEvents.value[index], index);
@@ -708,7 +735,7 @@ onMounted(async () => {
       <div class="toolbar-field">
         <span class="field-label">应用</span>
         <el-select v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" aria-label="按应用查找链路" clearable filterable>
-          <el-option v-for="opt in appOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          <ReOption v-for="opt in appOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
       </div>
       <div class="toolbar-field">
@@ -725,22 +752,22 @@ onMounted(async () => {
       <div class="toolbar-field">
         <span class="field-label">链路状态</span>
         <el-select v-model="traceSearchModel.errorOnly" class="tf-status" aria-label="链路状态">
-          <el-option label="全部链路" value="all" />
-          <el-option label="仅含错误" value="error" />
+          <ReOption label="全部链路" value="all" />
+          <ReOption label="仅含错误" value="error" />
         </el-select>
       </div>
       <div class="toolbar-field">
         <span class="field-label">条数</span>
         <el-select v-model="traceSearchModel.limit" class="tf-limit" aria-label="链路返回条数">
-          <el-option label="50 条" :value="50" />
-          <el-option label="100 条" :value="100" />
-          <el-option label="200 条" :value="200" />
+          <ReOption label="50 条" :value="50" />
+          <ReOption label="100 条" :value="100" />
+          <ReOption label="200 条" :value="200" />
         </el-select>
       </div>
       <div class="toolbar-actions">
-        <el-button type="primary" @click="applyFilters">搜索</el-button>
-        <el-button @click="resetFilters">重置</el-button>
-        <el-button @click="loadTraces">刷新</el-button>
+        <ReButton type="primary" @click="applyFilters">搜索</ReButton>
+        <ReButton @click="resetFilters">重置</ReButton>
+        <ReButton @click="loadTraces">刷新</ReButton>
       </div>
     </div>
 
@@ -824,7 +851,7 @@ onMounted(async () => {
             {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
           </span>
         </span>
-         <el-button
+         <ReButton
            size="small"
            text
            circle
@@ -836,11 +863,11 @@ onMounted(async () => {
            @click="showEventDetail"
          >
            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
-         </el-button>
+         </ReButton>
         <span class="event-filters">
           <el-select v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
-            <el-option label="全部级别" value="all" />
-            <el-option v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
+            <ReOption label="全部级别" value="all" />
+            <ReOption v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
           </el-select>
           <el-input v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" aria-label="链路事件关键字" clearable />
           <span class="event-count-hint" title="当前展示 / 链路已加载事件总数">{{ visibleEvents.length }}/{{ traceEvents.length }} 条</span>
@@ -851,16 +878,19 @@ onMounted(async () => {
       <!-- 事件树视图：事件节点与详情节点位于右侧分析区，不再挤占左侧链路根列表 -->
       <template v-if="viewMode === 'tree'">
         <div v-loading="detailLoading" class="trace-event-tree">
-          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
-          <el-empty v-else-if="eventTreeData.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReEmpty v-else-if="eventTreeData.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReTree
             v-else
             node-key="id"
             :data="eventTreeData"
             :props="{ children: 'children', label: 'label' }"
             :indent="18"
+            :default-expanded-keys="expandedEventKeys"
             :expand-on-click-node="true"
             @node-click="onTreeNodeClick"
+            @node-expand="onEventTreeNodeExpand"
+            @node-collapse="onEventTreeNodeCollapse"
           >
             <template #label="{ node }">
               <span v-if="tn(node).kind === 'event'" class="event-row-line">
@@ -886,8 +916,8 @@ onMounted(async () => {
           节点颜色对应日志级别，点击节点查看该事件完整详情。
         </p>
         <div v-loading="detailLoading" class="trace-flow">
-          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
-          <el-empty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReFlowGraph
             v-else
             :data="flowData"
@@ -914,8 +944,8 @@ onMounted(async () => {
       <!-- 时间轴视图（默认）：点行展开详情，窄容器改用抽屉 -->
       <template v-else>
         <div v-loading="detailLoading" class="trace-timeline">
-          <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
-          <el-empty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
+          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <p v-if="eventsTruncated" class="flow-truncated">
             事件较多：已加载前 {{ EVENTS_LIMIT }} 条（后端单次上限），完整链路请按应用 / 时间范围缩小后查看。
           </p>
@@ -945,7 +975,7 @@ onMounted(async () => {
        <p class="trace-panel-foot">{{ viewMode === "tree" ? "展开事件查看字段，点击事件可打开详情" : viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
     </section>
     <section v-else-if="activeTab.id === 'analysis'" class="trace-detail trace-detail-empty" aria-label="链路分析">
-      <el-empty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
+      <ReEmpty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
     </section>
 
     <!-- 详情按需加入第三栏，继续复用完整字段组件 -->
@@ -953,7 +983,7 @@ onMounted(async () => {
       <div class="trace-inspector-head">
         <h2 class="trace-detail-title">事件详情</h2>
         <span v-if="drawerEvent" class="event-count-hint">第 {{ drawerIndex + 1 }} / {{ traceEvents.length }} 条</span>
-         <el-button
+         <ReButton
            size="small"
            text
            circle
@@ -963,7 +993,7 @@ onMounted(async () => {
            @click="inspectorExpanded = false"
          >
            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7M8 12h12" /></svg>
-         </el-button>
+         </ReButton>
       </div>
       <div v-loading="detailLoading" class="trace-inspector-body">
         <TraceEventDetail
@@ -973,7 +1003,7 @@ onMounted(async () => {
           :relative-ms="drawerRelativeMs"
           :gap-ms="drawerGapMs"
         />
-        <el-empty v-else description="选择时间轴事件、流程图节点或树中事件查看完整字段" :image-size="60" />
+        <ReEmpty v-else description="选择时间轴事件、流程图节点或树中事件查看完整字段" :image-size="60" />
       </div>
     </aside>
     </template>

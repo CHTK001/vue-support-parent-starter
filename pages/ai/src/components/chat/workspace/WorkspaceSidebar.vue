@@ -130,55 +130,55 @@
                 <div class="flex items-center gap-0 shrink-0">
                     <!-- 打开文件夹按钮（仅 Electron 环境） -->
                     <LTooltip v-if="isElectron" :content="t('chat.workspace.openInFileManager')" placement="bottom">
-                        <el-button class="workspace-tool-btn" text @click="openInFileManager">
+                        <ReButton class="workspace-tool-btn" text @click="openInFileManager">
                             <el-icon size="15">
                                 <WindowsExplorer />
                             </el-icon>
-                        </el-button>
+                        </ReButton>
                     </LTooltip>
                     <!-- 以 VSCode 打开工作目录（仅 Electron 环境） -->
                     <LTooltip v-if="isElectron" :content="t('chat.workspace.openInVSCode')" placement="bottom">
-                        <el-button class="workspace-tool-btn" text @click="openWorkspaceInVSCode">
+                        <ReButton class="workspace-tool-btn" text @click="openWorkspaceInVSCode">
                             <el-icon size="15">
                                 <VsCode />
                             </el-icon>
-                        </el-button>
+                        </ReButton>
                     </LTooltip>
                     <!-- 新建：文件/目录合并成一个「+」入口，头部不再一长串图标 -->
-                    <el-dropdown v-if="!isPreviewMode" trigger="click" placement="bottom-end" :disabled="!sessionId"
+                    <ReDropdown v-if="!isPreviewMode" trigger="click" placement="bottom-end" :disabled="!sessionId"
                         @command="handleCreateCommand">
-                        <el-button class="workspace-tool-btn" text :disabled="!sessionId"
+                        <ReButton class="workspace-tool-btn" text :disabled="!sessionId"
                             :title="t('chat.workspace.newEntry')" :aria-label="t('chat.workspace.newEntry')">
                             <el-icon size="15">
                                 <Plus />
                             </el-icon>
-                        </el-button>
+                        </ReButton>
                         <template #dropdown>
-                            <el-dropdown-menu>
-                                <el-dropdown-item command="file">{{ t('chat.workspace.newFile') }}</el-dropdown-item>
-                                <el-dropdown-item command="folder">{{ t('chat.workspace.newFolder') }}</el-dropdown-item>
-                            </el-dropdown-menu>
+                            <ReDropdownMenu>
+                                <ReDropdownItem command="file">{{ t('chat.workspace.newFile') }}</ReDropdownItem>
+                                <ReDropdownItem command="folder">{{ t('chat.workspace.newFolder') }}</ReDropdownItem>
+                            </ReDropdownMenu>
                         </template>
-                    </el-dropdown>
+                    </ReDropdown>
                     <!-- 显示/隐藏隐藏文件（.git、node_modules 等默认不上树） -->
                     <LTooltip :content="showHidden ? t('chat.workspace.hideHidden') : t('chat.workspace.showHidden')" placement="bottom">
-                        <el-button class="workspace-tool-btn" text
+                        <ReButton class="workspace-tool-btn" text
                             :aria-label="showHidden ? t('chat.workspace.hideHidden') : t('chat.workspace.showHidden')"
                             :aria-pressed="showHidden" @click="showHidden = !showHidden">
                             <el-icon size="15">
                                 <Hide v-if="showHidden" />
                                 <View v-else />
                             </el-icon>
-                        </el-button>
+                        </ReButton>
                     </LTooltip>
                     <!-- 刷新按钮 -->
                     <LTooltip :content="t('chat.workspace.refresh')" placement="bottom">
-                        <el-button class="workspace-tool-btn" text :aria-label="t('chat.workspace.refresh')"
+                        <ReButton class="workspace-tool-btn" text :aria-label="t('chat.workspace.refresh')"
                             @click="refreshTree" :loading="isLoading">
                             <el-icon size="15">
                                 <Refresh />
                             </el-icon>
-                        </el-button>
+                        </ReButton>
                     </LTooltip>
                 </div>
             </div>
@@ -321,6 +321,8 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { usePreviewTabCache, type UnifiedTab } from '@/composables/usePreviewTabCache';
 import type { WorkspaceNode } from './WorkspaceTree.vue';
 import WindowControls from '@/components/WindowControls.vue';
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 const props = defineProps<{
     sessionId: string | null;

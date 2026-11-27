@@ -14,6 +14,9 @@ import ReForm, { type ReFormField } from "@repo/ui/re-form";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import { getFrameworkStorage } from "@repo/utils";
+import { ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 import {
   getUserPreference,
   updateUserPreference,
@@ -296,16 +299,16 @@ onMounted(() => {
 <div class="settings-page sc-page">
   <ReSectionHead class="page-head" title="个人偏好设置" description="管理界面主题、通知偏好、安全设置等个人配置">
     <template #actions>
-      <el-tag :type="syncState.type" effect="plain" class="sync-badge">
+      <ReTag :type="syncState.type" effect="plain" class="sync-badge">
         <span class="flex items-center gap-1">
           <span class="sync-dot" :class="syncState.type" />
           {{ syncState.text }}
         </span>
-      </el-tag>
+      </ReTag>
     </template>
   </ReSectionHead>
 
-  <el-alert
+  <ReAlert
     v-if="cloudOffline"
     title="离线模式：当前云端不可用，偏好仅保存到本地浏览器"
     type="warning"
@@ -361,8 +364,8 @@ onMounted(() => {
               @change="(v: string | number | boolean) => onTotpSwitchChange(v === true)"
             />
           </div>
-          <el-tag v-if="totpEnabled" type="success" effect="plain" >已启用</el-tag>
-          <el-tag v-else type="info" effect="plain" >未启用</el-tag>
+          <ReTag v-if="totpEnabled" type="success" effect="plain" >已启用</ReTag>
+          <ReTag v-else type="info" effect="plain" >未启用</ReTag>
         </div>
       </div>
     </template>

@@ -15,8 +15,8 @@
         <!-- 显式传 false：@click 会把 MouseEvent 当第一参数传进来，而第一参数是
              silent —— 直接写 @click="refreshSnapshot" 会让「手动刷新」被当成静默，
              冲突提示与成功提示都不会出现 -->
-        <el-button size="small" text @click="refreshSnapshot(false)">刷新</el-button>
-        <el-button size="small" :loading="saving" type="primary" @click="saveNow">保存</el-button>
+        <ReButton size="small" text @click="refreshSnapshot(false)">刷新</ReButton>
+        <ReButton size="small" :loading="saving" type="primary" @click="saveNow">保存</ReButton>
       </div>
     </div>
     <div class="tc-editor-body">
@@ -42,6 +42,7 @@ import {
   subscribeFileCollab,
 } from "../../api/filestorageApi";
 import { nextAutoSaveDelay, shouldPollCollab } from "../../utils/collabAutosave";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 协同文档号 */

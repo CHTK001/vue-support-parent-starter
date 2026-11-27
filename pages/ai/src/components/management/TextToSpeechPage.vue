@@ -30,7 +30,7 @@
           />
           <div class="tts-options">
             <el-select v-model="voice" class="tts-opt" placeholder="默认音色" clearable>
-              <el-option
+              <ReOption
                 v-for="(name, index) in speakerNames"
                 :key="index"
                 :label="`${name}（#${index}）`"
@@ -38,14 +38,14 @@
               />
             </el-select>
             <el-select v-model="format" class="tts-opt">
-              <el-option label="WAV" value="wav" />
-              <el-option label="MP3" value="mp3" />
-              <el-option label="OGG" value="ogg" />
-              <el-option label="FLAC" value="flac" />
+              <ReOption label="WAV" value="wav" />
+              <ReOption label="MP3" value="mp3" />
+              <ReOption label="OGG" value="ogg" />
+              <ReOption label="FLAC" value="flac" />
             </el-select>
             <el-select v-model="language" class="tts-opt" placeholder="默认语言" clearable>
-              <el-option label="中文" value="zh" />
-              <el-option label="英文" value="en" />
+              <ReOption label="中文" value="zh" />
+              <ReOption label="英文" value="en" />
             </el-select>
             <ReButton type="primary" :loading="synthesizing" @click="runSynthesize">
               <el-icon v-if="!synthesizing"><Play /></el-icon>
@@ -86,6 +86,7 @@ import ReEmpty from '@/components/ui/ReEmpty.vue'
 import { apiService } from '@/services/ApiService'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import { message } from '@repo/core'
+import { ReOption } from '@repo/ui/re-kit'
 
 /**
  * 语音合成：调用后端 {@code /api/tts} 生成语音。

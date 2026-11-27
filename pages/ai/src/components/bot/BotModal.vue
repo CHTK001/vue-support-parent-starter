@@ -5,58 +5,58 @@
       :validate-on-rule-change="false">
 
       <!-- 平台选择（仅创建时显示） -->
-      <el-form-item v-if="!isEdit" :label="t('bot.modal.platformLabel')" prop="platform">
+      <ReFormItem v-if="!isEdit" :label="t('bot.modal.platformLabel')" prop="platform">
         <el-select v-model="formData.platform" :placeholder="t('bot.modal.platformPlaceholder')" style="width: 100%" @change="handlePlatformChange">
-          <el-option v-for="platform in botStore.platforms" :key="platform.platform" :label="platform.displayName"
+          <ReOption v-for="platform in botStore.platforms" :key="platform.platform" :label="platform.displayName"
             :value="platform.platform">
             <span>{{ platform.displayName }}</span>
             <span class="text-gray-400 dark:text-gray-400 text-xs ml-2">{{ platform.description }}</span>
-          </el-option>
+          </ReOption>
         </el-select>
         <div class="mt-2">
-          <el-button link type="primary" @click="openConfigDoc">
+          <ReButton link type="primary" @click="openConfigDoc">
             {{ configDocButtonText }}
-          </el-button>
+          </ReButton>
         </div>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 机器人名称 -->
-      <el-form-item :label="t('bot.modal.nameLabel')" prop="name">
+      <ReFormItem :label="t('bot.modal.nameLabel')" prop="name">
         <el-input v-model="formData.name" :placeholder="t('bot.modal.namePlaceholder')" maxlength="50" show-word-limit />
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 默认角色选择（必填） -->
-      <el-form-item :label="t('bot.modal.characterLabel')" prop="defaultCharacterId">
+      <ReFormItem :label="t('bot.modal.characterLabel')" prop="defaultCharacterId">
         <el-select v-model="formData.defaultCharacterId" :placeholder="t('bot.modal.characterPlaceholder')" style="width: 100%" filterable>
-          <el-option v-for="character in characters" :key="character.id" :label="character.title" :value="character.id">
+          <ReOption v-for="character in characters" :key="character.id" :label="character.title" :value="character.id">
             <div class="flex items-center gap-2">
               <img v-if="character.avatarUrl" :src="character.avatarUrl" class="w-6 h-6 rounded object-cover" :alt="character.title" />
               <span>{{ character.title }}</span>
             </div>
-          </el-option>
+          </ReOption>
         </el-select>
         <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
           {{ t('bot.modal.characterHint') }}
         </div>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 模型选择（可选，不选则继承自角色/全局设置） -->
-      <el-form-item :label="t('bot.modal.modelLabel')">
+      <ReFormItem :label="t('bot.modal.modelLabel')">
         <el-select v-model="formData.defaultModelId" :placeholder="t('bot.modal.modelPlaceholder')" style="width: 100%" filterable clearable>
-          <el-option v-for="model in availableModels" :key="model.id" :label="model.modelName" :value="model.id">
+          <ReOption v-for="model in availableModels" :key="model.id" :label="model.modelName" :value="model.id">
             <div class="flex items-center gap-2">
               <span>{{ model.modelName }}</span>
               <span class="text-gray-400 text-xs">{{ model.providerName }}</span>
             </div>
-          </el-option>
+          </ReOption>
         </el-select>
         <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
           {{ t('bot.modal.modelHint') }}
         </div>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 思考强度选择（仅当选中模型支持思考时显示） -->
-      <el-form-item v-if="thinkingEffortOptions.length > 0" :label="t('bot.modal.thinkingLabel')">
+      <ReFormItem v-if="thinkingEffortOptions.length > 0" :label="t('bot.modal.thinkingLabel')">
         <ThinkingEffortSlider
           :options="thinkingEffortOptions"
           :model-value="formData.defaultThinkingEffort"
@@ -67,29 +67,29 @@
         <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
           {{ t('bot.modal.thinkingHint') }}
         </div>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 引用知识库选择（多选） -->
-      <el-form-item :label="t('bot.modal.kbLabel')">
+      <ReFormItem :label="t('bot.modal.kbLabel')">
         <el-select v-model="formData.knowledgeBaseIds" :placeholder="t('bot.modal.kbPlaceholder')" style="width: 100%" multiple
           filterable>
-          <el-option v-for="kb in knowledgeBases" :key="kb.id" :label="kb.name" :value="kb.id">
+          <ReOption v-for="kb in knowledgeBases" :key="kb.id" :label="kb.name" :value="kb.id">
             <div class="flex items-center gap-2">
               <span>{{ kb.name }}</span>
               <span v-if="kb.description" class="text-gray-400 text-xs">{{ kb.description }}</span>
             </div>
-          </el-option>
+          </ReOption>
         </el-select>
         <div class="text-xs text-gray-500 mt-1">
           {{ t('bot.modal.kbHint') }}
         </div>
-      </el-form-item>
+      </ReFormItem>
 
       <!-- 动态平台配置字段 -->
       <template v-if="selectedPlatform">
-        <el-divider content-position="left">{{ t('bot.modal.platformConfig') }}</el-divider>
+        <ReDivider content-position="left">{{ t('bot.modal.platformConfig') }}</ReDivider>
 
-        <el-form-item v-for="field in selectedPlatform.fields" :key="field.key" :label="field.label"
+        <ReFormItem v-for="field in selectedPlatform.fields" :key="field.key" :label="field.label"
           :prop="`platformConfig.${field.key}`">
 
           <!-- 文本输入 -->
@@ -107,7 +107,7 @@
           <!-- 下拉选择 -->
           <el-select v-else-if="field.type === 'select'" v-model="formData.platformConfig[field.key]"
             :placeholder="field.placeholder" style="width: 100%">
-            <el-option v-for="option in field.options" :key="option.value" :label="option.label"
+            <ReOption v-for="option in field.options" :key="option.value" :label="option.label"
               :value="option.value" />
           </el-select>
 
@@ -118,7 +118,7 @@
           <div v-if="field.description" class="text-xs text-gray-500 mt-1">
             {{ field.description }}
           </div>
-        </el-form-item>
+        </ReFormItem>
       </template>
 
       <!-- 高级配置（可折叠） -->
@@ -127,41 +127,41 @@
           <template #title>
             <div class="flex items-center gap-2">
               <span>{{ t('bot.modal.advanced') }}</span>
-              <el-tag type="info">{{ t('bot.modal.advancedOptional') }}</el-tag>
+              <ReTag type="info">{{ t('bot.modal.advancedOptional') }}</ReTag>
             </div>
           </template>
 
           <!-- 重连配置 -->
-          <el-form-item :label="t('bot.modal.reconnectLabel')">
+          <ReFormItem :label="t('bot.modal.reconnectLabel')">
             <el-switch v-model="formData.reconnectConfig.enabled" />
-          </el-form-item>
+          </ReFormItem>
 
           <template v-if="formData.reconnectConfig.enabled">
-            <el-form-item :label="t('bot.modal.maxRetries')">
+            <ReFormItem :label="t('bot.modal.maxRetries')">
               <ReNumberInput v-model="formData.reconnectConfig.maxRetries" :min="1" :max="20" />
-            </el-form-item>
+            </ReFormItem>
 
-            <el-form-item :label="t('bot.modal.retryInterval')">
+            <ReFormItem :label="t('bot.modal.retryInterval')">
               <ReNumberInput v-model="formData.reconnectConfig.retryInterval" :min="1000" :max="60000" :step="1000" />
-            </el-form-item>
+            </ReFormItem>
           </template>
         </el-collapse-item>
       </el-collapse>
 
       <!-- 自动启动（仅创建时） -->
-      <el-form-item v-if="!isEdit" :label="t('bot.modal.autoStartLabel')">
+      <ReFormItem v-if="!isEdit" :label="t('bot.modal.autoStartLabel')">
         <el-switch v-model="formData.autoStart" />
         <div class="text-xs text-gray-500 mt-1">
           {{ t('bot.modal.autoStartHint') }}
         </div>
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
-      <el-button @click="handleClose">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">
+      <ReButton @click="handleClose">{{ t('common.cancel') }}</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="handleSubmit">
         {{ isEdit ? t('bot.modal.save') : t('bot.modal.create') }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -183,6 +183,9 @@ import ThinkingEffortSlider from '@/components/chat/chat-input/ThinkingEffortSli
 import type { BotInstance, PlatformMetadata } from '@/types/bot'
 import type { KnowledgeBase } from '@/stores/knowledgeBase'
 import type { ModelProvider, Model } from '@/types/api'
+import { ReFormItem, ReOption, ReDivider } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const props = defineProps<{
   modelValue: boolean

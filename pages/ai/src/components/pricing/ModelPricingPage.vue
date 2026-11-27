@@ -8,7 +8,7 @@
           ariaLabel="视图切换"
           class="mp-view-toggle"
         />
-        <el-button circle :icon="Refresh" :loading="loading" title="刷新报价" aria-label="刷新报价" @click="() => load(false)" />
+        <ReButton circle :icon="Refresh" :loading="loading" title="刷新报价" aria-label="刷新报价" @click="() => load(false)" />
       </template>
     </PageHeader>
 
@@ -41,7 +41,7 @@
           :prefix-icon="Search"
         />
         <el-select v-model="provider" clearable class="mp-provider" placeholder="全部提供商" aria-label="筛选提供商">
-          <el-option
+          <ReOption
             v-for="p in overview.providers"
             :key="p.provider"
             :label="`${p.provider}（${p.count}）`"
@@ -49,10 +49,10 @@
           />
         </el-select>
         <el-select v-model="sortKey" class="mp-sort" aria-label="报价排序">
-          <el-option label="价格最低优先" value="price" />
-          <el-option label="性价比最高优先" value="value" />
-          <el-option label="智能指数最高优先" value="index" />
-          <el-option label="热门优先" value="popularity" />
+          <ReOption label="价格最低优先" value="price" />
+          <ReOption label="性价比最高优先" value="value" />
+          <ReOption label="智能指数最高优先" value="index" />
+          <ReOption label="热门优先" value="popularity" />
         </el-select>
         <span class="mp-total" role="status">共 {{ overview.total }} 个模型</span>
       </section>
@@ -102,7 +102,7 @@
       <div v-if="!loading && models.length === 0" class="mp-empty">
         <p class="mp-empty__title">{{ hasFilters ? '没有符合条件的报价' : '暂无可比价的模型' }}</p>
         <p class="mp-empty__sub">{{ hasFilters ? '试试其他模型名、提供商或价格带。' : '指标库中还没有带价格的模型数据，可到「设置 → 模型指标」手动同步指标后重试。' }}</p>
-        <el-button v-if="hasFilters" @click="clearFilters">清除筛选</el-button>
+        <ReButton v-if="hasFilters" @click="clearFilters">清除筛选</ReButton>
       </div>
 
       <!-- 价格标尺：同一行识别模型和报价范围，下方展示选中模型的完整报价列。 -->
@@ -175,7 +175,7 @@
               </div>
             </div>
             <div class="mp-quotes-actions">
-              <el-button link type="primary" aria-haspopup="dialog" @click="toggleExpand(selectedModel.model)">完整计费明细 ↗</el-button>
+              <ReButton link type="primary" aria-haspopup="dialog" @click="toggleExpand(selectedModel.model)">完整计费明细 ↗</ReButton>
               <div class="mp-quotes-flags"><span v-for="f in cardFlags(selectedModel)" :key="f.key" class="mp-flag" :class="`mp-flag--${f.key}`" :title="f.title">{{ f.label }}</span></div>
             </div>
           </header>
@@ -258,7 +258,7 @@
           </el-table-column>
           <el-table-column label="明细" width="90" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" aria-haspopup="dialog" :aria-label="`查看 ${row.model} 完整报价明细`" @click="toggleExpand(row.model)">查看明细</el-button>
+              <ReButton link type="primary" aria-haspopup="dialog" :aria-label="`查看 ${row.model} 完整报价明细`" @click="toggleExpand(row.model)">查看明细</ReButton>
             </template>
           </el-table-column>
         </el-table>
@@ -267,9 +267,9 @@
       <!-- 加载更多（分页追加） -->
       <div v-if="models.length < overview.total" class="mp-more">
         <span>已载入 {{ models.length }} / {{ overview.total }} 个模型</span>
-        <el-button :loading="loading" @click="loadMore">
+        <ReButton :loading="loading" @click="loadMore">
           加载更多（还有 {{ overview.total - models.length }} 个）
-        </el-button>
+        </ReButton>
       </div>
 
       <p class="mp-note">
@@ -329,7 +329,7 @@
           </template>
         </section>
       </div>
-      <template #footer><el-button @click="detailVisible = false">关闭明细</el-button></template>
+      <template #footer><ReButton @click="detailVisible = false">关闭明细</ReButton></template>
     </el-dialog>
   </div>
 </template>
@@ -342,6 +342,8 @@ import { Search, Refresh, HotWater } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { modelMetricsApi } from '@/services/javaApi'
 import ReButtonGroup from '@repo/ui/re-button-group'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
 
 /** 分档计价的一档（后端已折算 USD/百万 token；按次价保留 USD/次） */
 interface PriceTier {

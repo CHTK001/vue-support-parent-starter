@@ -93,16 +93,16 @@
               <span class="msg-text">{{ (row as unknown as ApmAlert).message }}</span>
             </template>
             <template #col-actions="{ row }">
-              <el-dropdown trigger="click" v-if="(row as unknown as ApmAlert).status !== 'ACKNOWLEDGED'">
-                <el-button text type="primary">处置</el-button>
+              <ReDropdown trigger="click" v-if="(row as unknown as ApmAlert).status !== 'ACKNOWLEDGED'">
+                <ReButton text type="primary">处置</ReButton>
                 <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item @click="handleAction(row, 'acknowledge')">确认</el-dropdown-item>
-                    <el-dropdown-item @click="handleAction(row, 'mute')">静默</el-dropdown-item>
-                    <el-dropdown-item @click="handleAction(row, 'ignore')">忽略</el-dropdown-item>
-                  </el-dropdown-menu>
+                  <ReDropdownMenu>
+                    <ReDropdownItem @click="handleAction(row, 'acknowledge')">确认</ReDropdownItem>
+                    <ReDropdownItem @click="handleAction(row, 'mute')">静默</ReDropdownItem>
+                    <ReDropdownItem @click="handleAction(row, 'ignore')">忽略</ReDropdownItem>
+                  </ReDropdownMenu>
                 </template>
-              </el-dropdown>
+              </ReDropdown>
               <span v-else class="mono muted">已确认</span>
             </template>
           </ReTable>
@@ -203,7 +203,7 @@
         <ReInputNumber v-model="newRule.threshold" placeholder="阈值" class="grow" :min="0" />
         <ReSelect v-model="newRule.severity" :data="severityOptions" placeholder="级别" class="grow" />
         <ReInputNumber v-model="newRule.debounceMs" placeholder="去抖(ms)" class="grow" :min="0" />
-        <el-button type="primary" :icon="Plus" show-text :loading="addingRule" @click="addRule" text>新增规则</el-button>
+        <ReButton type="primary" :icon="Plus" show-text :loading="addingRule" @click="addRule" text>新增规则</ReButton>
       </div>
       <div class="rule-list">
         <div v-for="r in rules" :key="r.metric" class="rule-item">
@@ -230,21 +230,21 @@
       <div class="channel-form">
         <div class="channel-type-row">
           <ReSelect v-model="newChannel.type" placeholder="渠道类型" class="type-select">
-            <el-option label="邮件 (Email)" value="email" />
-            <el-option label="钉钉 (DingTalk)" value="dingtalk" />
-            <el-option label="飞书 (Feishu)" value="feishu" />
-            <el-option label="自定义 Webhook" value="webhook" />
+            <ReOption label="邮件 (Email)" value="email" />
+            <ReOption label="钉钉 (DingTalk)" value="dingtalk" />
+            <ReOption label="飞书 (Feishu)" value="feishu" />
+            <ReOption label="自定义 Webhook" value="webhook" />
           </ReSelect>
           <ReInput v-model="newChannel.name" placeholder="渠道名称，如：值班群" class="grow" />
         </div>
         <ReInput v-model="newChannel.webhookUrl" placeholder="Webhook URL 或邮箱地址" class="grow" />
-        <el-button type="primary" :icon="Plus" show-text :loading="addingChannel" @click="addChannel" text>添加渠道</el-button>
+        <ReButton type="primary" :icon="Plus" show-text :loading="addingChannel" @click="addChannel" text>添加渠道</ReButton>
       </div>
       <div class="channel-list">
         <div v-for="ch in channels" :key="ch.id" class="channel-item">
           <div class="channel-info">
             <div class="channel-name">
-              <el-tag size="small" round>{{ ch.type }}</el-tag>
+              <ReTag size="small" round>{{ ch.type }}</ReTag>
               <span class="mono">{{ ch.name }}</span>
             </div>
             <div class="channel-url muted">{{ ch.url || "—" }}</div>
@@ -283,6 +283,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import { getAlerts, getAlertRules, addAlertRule, toggleAlertRule, deleteAlertRule, acknowledgeAlert, muteAlert, ignoreAlert, getAlertChannels, addAlertChannel, deleteAlertChannel, toggleAlertChannel, getAlertHistory, getAlertPersistence } from "../api/apmApi";
 import type { ApmAlert, AlertRule, AlertChannel } from "../api/apmApi";
 import { useRealtimeEvent } from "../composables/useRealtime";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReOption } from "@repo/ui/re-kit";
 
 /** ReTimeline items（@repo/ui/re-timeline 未导出该接口，与 index.vue 中定义对齐） */
 interface TimelineItem {

@@ -9,6 +9,7 @@ import PipelineEditor from "../components/PipelineEditor.vue";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import { readPipelineSinks } from "../utils/pipelineForm";
 import type { DatalakePipeline, DatalakePipelineDetail, DatalakeSink, DatalakeStats, DatalakeSubscriber } from "../types/datalake";
+import "../styles/controls.css";
 
 defineOptions({ name: "DatalakeConsole" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
@@ -51,7 +52,9 @@ function errorText(error: unknown): string { return error instanceof Error ? err
 function targets(dsl?: string) {
   try { return readPipelineSinks(JSON.parse(dsl ?? "")); } catch { return []; }
 }
-function sinkTypes(dsl?: string): string[] { return [...new Set(targets(dsl).map(target => target.type).filter(Boolean))]; }
+// 同一份 DSL 在筛选、列表和反查中复用解析结果，避免每次渲染重复解析全部配置。
+const pipelineTypes = computed(() => new Map(pipelines.value.map(row => [row.dsl, [...new Set(targets(row.dsl).map(target => target.type).filter(Boolean))]])));
+function sinkTypes(dsl?: string): string[] { return dsl ? pipelineTypes.value.get(dsl) ?? [] : []; }
 function registered(type: string): boolean { return sinks.value.some(sink => sink.type === type); }
 function bound(type: string): boolean { return sinks.value.some(sink => sink.type === type && sink.hasDataSource); }
 function count(value?: number): string { return typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("zh-CN") : "0"; }

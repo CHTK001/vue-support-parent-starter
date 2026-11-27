@@ -24,7 +24,7 @@
         </div>
       </article>
     </div>
-    <el-empty v-else :image-size="88" description="没有可展示的昆虫卡片" />
+    <ReEmpty v-else :image-size="88" description="没有可展示的昆虫卡片" />
 
     <footer class="ick-foot">
       <button type="button" class="ick-btn" @click="emit('close')">知道了</button>
@@ -33,6 +33,8 @@
 </template>
 
 <script setup lang="ts">
+
+import ReEmpty from "@repo/ui/re-empty";
 /**
  * InsectLearnCards —— 昆虫图鉴卡片（纯展示）
  *

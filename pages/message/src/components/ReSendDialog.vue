@@ -12,6 +12,8 @@ import { reactive, ref, watch } from "vue";
 import { previewTemplate, sendMessage } from "../api/messageApi";
 import type { MessageTemplate, TemplatePreviewResponse } from "../api/types";
 import ReDialog from "@repo/ui/re-dialog";
+import { ReFormItem, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -112,25 +114,25 @@ async function handleSend() {
     width="560px"
   >
     <el-form label-width="90px">
-      <el-form-item label="接收人">
+      <ReFormItem label="接收人">
         <el-input v-model="sendForm.target" placeholder="多个接收人用英文逗号分隔" />
-      </el-form-item>
-      <el-form-item label="主题">
+      </ReFormItem>
+      <ReFormItem label="主题">
         <el-input v-model="sendForm.subject" placeholder="邮件标题等（可选）" />
-      </el-form-item>
-      <el-form-item label="参数">
+      </ReFormItem>
+      <ReFormItem label="参数">
         <el-input
           v-model="sendForm.params"
           type="textarea"
           :rows="4"
           placeholder='JSON，如 {"code":"123456"}'
         />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <template #footer>
-      <el-button :loading="previewing" @click="handlePreview">预览</el-button>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="sending" @click="handleSend">发送</el-button>
+      <ReButton :loading="previewing" @click="handlePreview">预览</ReButton>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="sending" @click="handleSend">发送</ReButton>
     </template>
 
     <!-- 预览结果弹窗 -->
@@ -141,14 +143,14 @@ async function handleSend() {
       append-to-body
       destroy-on-close
     >
-      <el-alert
+      <ReAlert
         v-if="previewResult && !previewResult.complete"
         :title="`存在未填充占位符：${(previewResult.unresolvedParams ?? []).join(', ')}`"
         type="warning"
         :closable="false"
         class="mb-4"
       />
-      <el-alert
+      <ReAlert
         v-if="previewResult && previewResult.complete"
         title="模板参数填充完整"
         type="success"

@@ -64,9 +64,9 @@
         </template>
 
         <template #col-platform="{ row }">
-          <el-tag type="info">
+          <ReTag type="info">
             {{ getPlatformName(row.platform) }}
-          </el-tag>
+          </ReTag>
         </template>
 
         <template #col-botId="{ row }">
@@ -105,7 +105,7 @@
 
       <!-- 分页 -->
       <div v-if="total > 0" class="flex justify-center py-4">
-        <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" :total="total"
+        <RePagination v-model:current-page="currentPage" v-model:page-size="pageSize" :total="total"
           :page-sizes="[20, 50, 80]" layout="total, sizes, prev, pager, next" @current-change="handlePageChange"
           @size-change="handleSizeChange" />
       </div>
@@ -131,6 +131,8 @@ import { useRoute, useRouter } from 'vue-router'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
+import RePagination from '@repo/ui/re-pagination'
 
 const botStore = useBotStore()
 const route = useRoute()

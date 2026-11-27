@@ -604,7 +604,10 @@ import { scheduleOfficeWarmup } from "../utils/previewWarmup";
 import { CLIENT_DATA_EXTS, CLIENT_PSD_EXTS, fileSvg, fileTypeText, kindOf } from "../utils/fileKind";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
-import { ReRadioGroup, ReRadioButton, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReFormItem, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
+import RePagination from "@repo/ui/re-pagination";
 
 /** 排序字段：name 名称 / size 大小 / lastModified 修改时间 */
 type SortKey = "name" | "size" | "lastModified";
@@ -6406,7 +6409,7 @@ onUnmounted(() => {
           </span>
           <!-- 过滤态是整目录扫描，没有「当前页」可言，分页器一并隐藏 -->
           <div v-if="nav === 'all' && !scanMode && viewMode !== 'columns' && listTotal > PAGE_SIZE" class="fs-statusbar__pages">
-            <el-pagination
+            <RePagination
               :current-page="page"
               :page-size="PAGE_SIZE"
               :total="listTotal"
@@ -6697,7 +6700,7 @@ onUnmounted(() => {
               <span class="fs-admin__label fs-admin__label--field">三方 URL 预览</span>
               <el-select v-model="adminForm.thirdUrlPreview" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Link /></el-icon></template>
-                <el-option
+                <ReOption
                   v-for="opt in urlPreviewerOptions"
                   :key="opt.value"
                   :value="opt.value"
@@ -6707,7 +6710,7 @@ onUnmounted(() => {
                     <span>{{ opt.label }}</span>
                     <span class="fs-admin__optdesc">{{ opt.description }}</span>
                   </span>
-                </el-option>
+                </ReOption>
               </el-select>
               <p class="fs-admin__hint">
                 由文件服务按选中的能力拉取外部地址内容并预览（?url= 需传 base64 编码后的地址）。
@@ -6830,14 +6833,14 @@ onUnmounted(() => {
               <span class="fs-admin__label fs-admin__label--field">图片滤镜</span>
               <el-select v-model="adminForm.imageFilter" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Picture /></el-icon></template>
-                <el-option v-for="opt in imageFilterOptions" :key="opt.value" :value="opt.value" :label="opt.label">
+                <ReOption v-for="opt in imageFilterOptions" :key="opt.value" :value="opt.value" :label="opt.label">
                   <span class="fs-admin__optiontext">
                     <span>{{ opt.label }}</span>
                     <span v-if="opt.server" class="fs-admin__optdesc">后台处理</span>
                     <span v-else-if="opt.css" class="fs-admin__optdesc">前端预览：{{ opt.css }}</span>
                     <span v-else class="fs-admin__optdesc">原图，不处理</span>
                   </span>
-                </el-option>
+                </ReOption>
               </el-select>
               <p class="fs-admin__hint">
                 选项来自后台 ImageFilter SPI；选中的滤镜对每张图片生效，不需要再打开「全局滤镜链」。
@@ -6845,14 +6848,14 @@ onUnmounted(() => {
               <p v-if="imageFilterLoadFailed" class="fs-admin__hint fs-admin__hint--warn">
                 能力接口不可用：滤镜列表仅保留「原图」，未使用前端内置选项。请检查服务连接后重试。
               </p>
-              <el-button
+              <ReButton
                 v-if="imageFilterLoadFailed"
                 class="fs-admin__retry"
                 text
                 type="primary"
                 :loading="capabilitiesLoading"
                 @click="loadCapabilities"
-              >重新加载能力</el-button>
+              >重新加载能力</ReButton>
             </div>
           </section>
 
@@ -6864,7 +6867,7 @@ onUnmounted(() => {
               <span class="fs-admin__label fs-admin__label--field">URL 参数能力</span>
               <el-select v-model="adminForm.fileSettingKey" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Link /></el-icon></template>
-                <el-option
+                <ReOption
                   v-for="opt in urlParamSettingOptions"
                   :key="opt.value"
                   :value="opt.value"
@@ -6874,7 +6877,7 @@ onUnmounted(() => {
                     <span>{{ opt.label }}</span>
                     <span v-if="opt.description" class="fs-admin__optdesc">{{ opt.description }}</span>
                   </span>
-                </el-option>
+                </ReOption>
               </el-select>
               <div class="fs-admin__caps">
                 <span v-if="capabilitiesLoading" class="fs-admin__cap fs-admin__cap--muted">加载中…</span>
@@ -6889,14 +6892,14 @@ onUnmounted(() => {
                 可选实现与能力清单均来自能力接口，前端不硬编码。
                 缩放请使用 宽x高 或 百分比（如 ?size=100x100、?size=50%）；单独写 ?size=100 后台当前不会缩放。
               </p>
-              <el-button
+              <ReButton
                 v-if="capabilitiesFailed"
                 class="fs-admin__retry"
                 text
                 type="primary"
                 :loading="capabilitiesLoading"
                 @click="loadCapabilities"
-              >重新加载能力</el-button>
+              >重新加载能力</ReButton>
             </div>
 
             <div v-if="admHitAny(ADMIN_IMAGE_ITEM_TERMS.chain)" class="fs-admin__field fs-admin__field--wide">
@@ -7002,8 +7005,8 @@ onUnmounted(() => {
             保存后立即对后续请求生效，无需重启服务
           </span>
           <span class="fs-admin__acts">
-            <el-button @click="adminVisible = false">取消</el-button>
-            <el-button type="primary" :loading="adminSaving" @click="saveAdminConfig">保存并生效</el-button>
+            <ReButton @click="adminVisible = false">取消</ReButton>
+            <ReButton type="primary" :loading="adminSaving" @click="saveAdminConfig">保存并生效</ReButton>
           </span>
         </div>
       </template>
@@ -7039,7 +7042,7 @@ onUnmounted(() => {
           <template v-if="pageScopedServer || pageScopedBucket">当前服务或存储桶由服务目录临时指定，不会覆盖个人默认设置。</template>
         </p>
         <el-form label-width="88px" @submit.prevent>
-          <el-form-item label="后端接口">
+          <ReFormItem label="后端接口">
             <el-input
               v-model="connApiBase"
               data-testid="fs-conn-api"
@@ -7047,8 +7050,8 @@ onUnmounted(() => {
               clearable
               @keyup.enter="testConnection"
             />
-          </el-form-item>
-          <el-form-item label="文件服务">
+          </ReFormItem>
+          <ReFormItem label="文件服务">
             <el-input
               v-model="connServer"
               data-testid="fs-conn-server"
@@ -7057,8 +7060,8 @@ onUnmounted(() => {
               :disabled="pageScopedServer"
               @keyup.enter="testConnection"
             />
-          </el-form-item>
-          <el-form-item label="存储桶">
+          </ReFormItem>
+          <ReFormItem label="存储桶">
             <el-input
               v-model="connBucket"
               data-testid="fs-conn-bucket"
@@ -7066,10 +7069,10 @@ onUnmounted(() => {
               clearable
               :disabled="pageScopedBucket"
             />
-          </el-form-item>
+          </ReFormItem>
         </el-form>
 
-        <el-alert
+        <ReAlert
           v-if="connProbe"
           :type="connProbe.ok ? 'success' : 'error'"
           :title="connProbe.message"
@@ -7088,18 +7091,18 @@ onUnmounted(() => {
 
       <template #footer>
         <div class="fs-conn__acts">
-          <el-button
+          <ReButton
             :loading="connTesting"
             data-testid="fs-conn-test"
             @click="testConnection"
-          >测试连接</el-button>
-          <el-button data-testid="fs-conn-reset" @click="resetConnection">恢复默认</el-button>
-          <el-button
+          >测试连接</ReButton>
+          <ReButton data-testid="fs-conn-reset" @click="resetConnection">恢复默认</ReButton>
+          <ReButton
             type="primary"
             :loading="connSaving"
             data-testid="fs-conn-save"
             @click="saveConnection"
-          >保存并重连</el-button>
+          >保存并重连</ReButton>
         </div>
       </template>
     </ReDialog>
@@ -7268,10 +7271,10 @@ onUnmounted(() => {
         <span class="fs-up__stat">
           已完成 {{ uploadDoneCount }}/{{ uploadItems.length }} · 总计 {{ formatSize(uploadTotalSize) }} · 并发 {{ UPLOAD_CONCURRENCY }}
         </span>
-        <el-button @click="closeUpload">取消</el-button>
-        <el-button type="primary" :icon="Upload" :loading="uploading" :disabled="!uploadHasPending" @click="startAllUploads">
+        <ReButton @click="closeUpload">取消</ReButton>
+        <ReButton type="primary" :icon="Upload" :loading="uploading" :disabled="!uploadHasPending" @click="startAllUploads">
           开始上传
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -7366,38 +7369,38 @@ onUnmounted(() => {
         </div>
       </div>
       <template #footer>
-        <el-button @click="uploadDirVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmUploadDir">确定</el-button>
+        <ReButton @click="uploadDirVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmUploadDir">确定</ReButton>
       </template>
     </ReDialog>
 
     <!-- ===== 创建链接对话框 ===== -->
     <ReDialog v-model="oneTimeVisible" :title="`创建访问链接 — ${oneTimeTarget?.name ?? ''}`" width="440px" :append-to-body="true" destroy-on-close>
       <el-form label-width="80px">
-        <el-form-item label="类型">
+        <ReFormItem label="类型">
           <ReRadioGroup v-model="oneTimeType">
             <ReRadio value="once">一次性（访问即销毁）</ReRadio>
             <ReRadio value="expiry">限时（有效期内可多次访问）</ReRadio>
           </ReRadioGroup>
-        </el-form-item>
-        <el-form-item v-if="oneTimeType === 'expiry'" label="过期时间">
+        </ReFormItem>
+        <ReFormItem v-if="oneTimeType === 'expiry'" label="过期时间">
           <div style="display:flex;gap:8px;align-items:center;width:100%">
             <el-input-number v-model="oneTimeExpiry" :min="10" :step="10" :controls="false" style="width:120px" />
             <span class="fs-expiry-unit">秒</span>
             <el-select v-model="oneTimeExpiry" placeholder="快捷选择" style="flex:1">
-              <el-option v-for="opt in oneTimeExpiryOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+              <ReOption v-for="opt in oneTimeExpiryOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-select>
           </div>
-        </el-form-item>
-        <el-form-item label="链接">
+        </ReFormItem>
+        <ReFormItem label="链接">
           <el-input v-model="oneTimeLink" placeholder="点击下方按钮生成" readonly :disabled="!oneTimeLink" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button v-if="oneTimeLink" :icon="Document" @click="copyOneTimeLink">复制链接</el-button>
-        <el-button v-else type="primary" :loading="oneTimeGenerating" :icon="Document" @click="generateOneTimeLink">生成</el-button>
+        <ReButton v-if="oneTimeLink" :icon="Document" @click="copyOneTimeLink">复制链接</ReButton>
+        <ReButton v-else type="primary" :loading="oneTimeGenerating" :icon="Document" @click="generateOneTimeLink">生成</ReButton>
       </template>
-      <el-alert v-if="oneTimeLink" :type="oneTimeType === 'once' ? 'warning' : 'success'" :closable="false" :title="oneTimeType === 'once' ? '该链接只能访问一次，访问后立即销毁' : '该链接在有效期内可多次访问，到期自动失效'" class="mt-3" />
+      <ReAlert v-if="oneTimeLink" :type="oneTimeType === 'once' ? 'warning' : 'success'" :closable="false" :title="oneTimeType === 'once' ? '该链接只能访问一次，访问后立即销毁' : '该链接在有效期内可多次访问，到期自动失效'" class="mt-3" />
     </ReDialog>
 
     <!-- ===== 自定义过期时间的限时链接（右键直达）=====
@@ -7411,22 +7414,22 @@ onUnmounted(() => {
       destroy-on-close
     >
       <el-form label-width="80px">
-        <el-form-item label="过期时间">
+        <ReFormItem label="过期时间">
           <el-input
             v-model="quickExpiryInput"
             placeholder="如 30s / 15m / 2h / 7d，或纯数字秒"
             clearable
             @keyup.enter="generateQuickExpiryLink"
           />
-        </el-form-item>
-        <el-form-item label="链接">
+        </ReFormItem>
+        <ReFormItem label="链接">
           <el-input v-model="quickExpiryResult" placeholder="填好过期时间后点生成" readonly :disabled="!quickExpiryResult" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <p class="fs-admin__tip">支持 s/m/h/d 单位，最长 30 天；有效期内可多次访问，到期自动失效</p>
       <template #footer>
-        <el-button v-if="quickExpiryResult" :icon="Document" @click="copyQuickExpiryLink">复制链接</el-button>
-        <el-button v-else type="primary" :loading="quickExpiryBusy" :icon="Document" @click="generateQuickExpiryLink">生成</el-button>
+        <ReButton v-if="quickExpiryResult" :icon="Document" @click="copyQuickExpiryLink">复制链接</ReButton>
+        <ReButton v-else type="primary" :loading="quickExpiryBusy" :icon="Document" @click="generateQuickExpiryLink">生成</ReButton>
       </template>
     </ReDialog>
 
@@ -7442,9 +7445,9 @@ onUnmounted(() => {
       <div class="fs-link-manage">
         <div class="fs-link-manage__bar">
           <span class="fs-admin__tip">这里只列出当前有效的一次性 / 限时链接；关闭后原地址立即失效。</span>
-          <el-button size="small" :loading="linkManageLoading" @click="loadLinkManage">刷新</el-button>
+          <ReButton size="small" :loading="linkManageLoading" @click="loadLinkManage">刷新</ReButton>
         </div>
-        <el-alert v-if="linkManageError" :title="linkManageError" type="error" :closable="false" class="mb-3" />
+        <ReAlert v-if="linkManageError" :title="linkManageError" type="error" :closable="false" class="mb-3" />
         <ReTable
           :data="linkManageTableRows"
           :loading="linkManageLoading"
@@ -7469,14 +7472,14 @@ onUnmounted(() => {
           </ReTableColumn>
           <ReTableColumn label="操作" width="150" fixed="right">
             <template #default="{ row }">
-              <el-button size="small" text type="primary" @click="copyManagedLink(row)">复制</el-button>
-              <el-button size="small" text type="danger" @click="closeManagedLink(row)">关闭</el-button>
+              <ReButton size="small" text type="primary" @click="copyManagedLink(row)">复制</ReButton>
+              <ReButton size="small" text type="danger" @click="closeManagedLink(row)">关闭</ReButton>
             </template>
           </ReTableColumn>
         </ReTable>
       </div>
       <template #footer>
-        <el-button @click="linkManageVisible = false">关闭</el-button>
+        <ReButton @click="linkManageVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
 
@@ -7603,10 +7606,10 @@ onUnmounted(() => {
             <span class="fs-preview__loading-text">加载中…</span>
           </div>
           <div v-else-if="previewError" class="fs-preview__error">
-            <el-empty description="预览加载失败">
-              <el-button type="primary" :icon="Refresh" @click="retryPreview">重试</el-button>
-              <el-button :icon="Download" @click="handleDownload({ name: previewName } as StorageObject, previewKey)">下载文件</el-button>
-            </el-empty>
+            <ReEmpty description="预览加载失败">
+              <ReButton type="primary" :icon="Refresh" @click="retryPreview">重试</ReButton>
+              <ReButton :icon="Download" @click="handleDownload({ name: previewName } as StorageObject, previewKey)">下载文件</ReButton>
+            </ReEmpty>
           </div>
           <!-- 下钻到压缩包内文件后的返回条：结构面板在第一层弹层里保持打开，
                这里的返回按钮等价于关闭本层弹层（也可直接点 X / Esc）。 -->
@@ -7614,7 +7617,7 @@ onUnmounted(() => {
             v-if="!previewError && previewIsArchive && previewInnerPath"
             class="fs-preview__inner-bar"
           >
-            <el-button :icon="ArrowLeft" text @click="backToArchive">返回压缩包</el-button>
+            <ReButton :icon="ArrowLeft" text @click="backToArchive">返回压缩包</ReButton>
             <span class="fs-preview__inner-path" :title="previewInnerPath">{{ previewInnerPath }}</span>
           </div>
           <!-- 压缩包结构面板（ArchivePreviewPanel）已拆到第一层弹层 fs-archive-dlg：

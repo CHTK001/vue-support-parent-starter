@@ -9,10 +9,10 @@
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" class="sk-form">
       <div class="form-grid">
-        <el-form-item label="名称" prop="name">
+        <ReFormItem label="名称" prop="name">
           <el-input v-model="form.name" placeholder="如 阿里云短信-生产" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="密钥类型">
+        </ReFormItem>
+        <ReFormItem label="密钥类型">
           <el-select
             v-model="secretTypes"
             multiple
@@ -21,18 +21,18 @@
             placeholder="选择密钥类型（可多选）"
             class="w-full"
           >
-            <el-option v-for="t in TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value">
+            <ReOption v-for="t in TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value">
               <span class="opt">
                 <span class="opt__dot" :style="{ background: t.color }" />
                 <span>{{ t.label }}</span>
               </span>
-            </el-option>
+            </ReOption>
           </el-select>
           <span class="form-hint">可多选：一条密钥可能同时服务多个业务（如短信 + 对象存储）。</span>
-        </el-form-item>
+        </ReFormItem>
       </div>
       <div class="form-grid">
-        <el-form-item label="用途 / 厂商">
+        <ReFormItem label="用途 / 厂商">
           <el-select
             v-model="form.provider"
             placeholder="选择或输入厂商"
@@ -48,19 +48,19 @@
                 <span class="opt__text">{{ providerLabel(value) }}</span>
               </span>
             </template>
-            <el-option v-for="p in SECRET_PROVIDERS" :key="p.value" :label="p.label" :value="p.value">
+            <ReOption v-for="p in SECRET_PROVIDERS" :key="p.value" :label="p.label" :value="p.value">
               <span class="opt">
                 <ProviderLogo :provider="p.value" :size="16" />
                 <span>{{ p.label }}</span>
               </span>
-            </el-option>
+            </ReOption>
           </el-select>
-        </el-form-item>
-        <el-form-item label="AccessKeyId">
+        </ReFormItem>
+        <ReFormItem label="AccessKeyId">
           <el-input v-model="form.accessKey" placeholder="如 LTAI5t..." maxlength="255" spellcheck="false" />
-        </el-form-item>
+        </ReFormItem>
       </div>
-      <el-form-item label="AccessKeySecret" prop="secret">
+      <ReFormItem label="AccessKeySecret" prop="secret">
         <el-input
           v-model="form.secret"
           type="password"
@@ -70,27 +70,27 @@
           spellcheck="false"
         />
         <span class="form-hint">{{ secretHint }}</span>
-      </el-form-item>
+      </ReFormItem>
       <div class="form-grid">
-        <el-form-item label="Region">
+        <ReFormItem label="Region">
           <el-input v-model="form.region" placeholder="如 cn-hangzhou" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <ReRadioGroup v-model="form.status" button capsule>
             <ReRadioButton :value="1">启用</ReRadioButton>
             <ReRadioButton :value="0">停用</ReRadioButton>
           </ReRadioGroup>
-        </el-form-item>
+        </ReFormItem>
       </div>
-      <el-form-item label="服务地址">
+      <ReFormItem label="服务地址">
         <el-input v-model="form.endpoint" placeholder="留空按厂商默认（如 dysmsapi.aliyuncs.com）" maxlength="255" />
-      </el-form-item>
-      <el-form-item label="归属">
+      </ReFormItem>
+      <ReFormItem label="归属">
         <span class="form-static">{{ isEdit ? ownerText : '仅本人（创建后按登录用户归属）' }}</span>
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="用途说明" maxlength="255" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
@@ -111,7 +111,7 @@ import { computed, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReDialog from '@repo/ui/re-dialog';
-import { ReRadioButton, ReRadioGroup } from '@repo/ui/re-kit';
+import { ReRadioButton, ReRadioGroup, ReFormItem, ReOption } from '@repo/ui/re-kit';
 
 import {
   createAccountSecret,

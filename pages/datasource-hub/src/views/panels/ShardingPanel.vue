@@ -1,16 +1,16 @@
 <template>
   <div>
     <div class="toolbar">
-      <el-button type="primary" @click="openRuleDialog()">新建分片规则</el-button>
-      <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新</el-button>
+      <ReButton type="primary" @click="openRuleDialog()">新建分片规则</ReButton>
+      <ReButton :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新</ReButton>
       <el-input v-model="ruleKeyword" class="list-filter" size="small" clearable placeholder="按逻辑表 / 分片列 / 备注筛选" />
       <el-select v-model="ruleAlgorithmFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="算法">
-        <el-option label="MOD（取模）" value="MOD" />
-        <el-option label="INTERVAL（时间范围）" value="INTERVAL" />
+        <ReOption label="MOD（取模）" value="MOD" />
+        <ReOption label="INTERVAL（时间范围）" value="INTERVAL" />
       </el-select>
       <el-select v-model="ruleStatusFilter" class="list-filter list-filter--narrow" size="small" clearable placeholder="状态">
-        <el-option label="启用" value="1" />
-        <el-option label="停用" value="0" />
+        <ReOption label="启用" value="1" />
+        <ReOption label="停用" value="0" />
       </el-select>
     </div>
     <el-table v-loading="listLoading" :data="rulesFiltered" border size="small">
@@ -37,7 +37,7 @@
       <el-table-column prop="shardingColumn" label="分片列" min-width="110" />
       <el-table-column label="算法" width="170">
         <template #default="{ row }">
-          <el-tag size="small" type="info">{{ row.algorithm }}</el-tag>
+          <ReTag size="small" type="info">{{ row.algorithm }}</ReTag>
           <span v-if="row.algorithm === 'MOD'" class="algo-detail">× {{ row.shardCount }}</span>
           <span v-else class="algo-detail">{{ row.timeUnit }} {{ row.timeLower }}~{{ row.timeUpper }}</span>
         </template>
@@ -57,9 +57,9 @@
       </el-table-column>
       <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule)">编辑</el-button>
-          <el-button link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule, true)">克隆</el-button>
-          <el-button link type="danger" size="small" @click="removeRule(row as DsShardingRule)">删除</el-button>
+          <ReButton link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule)">编辑</ReButton>
+          <ReButton link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule, true)">克隆</ReButton>
+          <ReButton link type="danger" size="small" @click="removeRule(row as DsShardingRule)">删除</ReButton>
         </template>
       </el-table-column>
     </el-table>
@@ -69,22 +69,22 @@
       <el-input v-model="sqlConsole.sql" type="textarea" :rows="3"
         placeholder="SELECT * FROM 逻辑表名 LIMIT 10" />
       <div class="sql-actions">
-        <el-button type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</el-button>
-        <el-button :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</el-button>
-        <el-button :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</el-button>
+        <ReButton type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</ReButton>
+        <ReButton :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</ReButton>
+        <ReButton :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</ReButton>
         <el-select v-model="sqlConsole.historyPick" class="sql-history" size="small" clearable
           placeholder="试跑历史（选择回填）" @change="(v: unknown) => sqlConsole.applyHistory(v)">
-          <el-option v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
+          <ReOption v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
             :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
         </el-select>
         <el-select v-model="sqlConsole.bookmarkPick" class="sql-history" size="small" clearable
           placeholder="SQL 书签（选择回填）" @change="(v: unknown) => sqlConsole.applyBookmark(v)">
-          <el-option v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
+          <ReOption v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
             :label="`#${i + 1} ${sqlConsole.excerpt(b.sql)}`" />
         </el-select>
-        <el-button size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</el-button>
-        <el-button size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
-          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</el-button>
+        <ReButton size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</ReButton>
+        <ReButton size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
+          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</ReButton>
       </div>
       <QueryResultTable :result="sqlConsole.result" :explain="isExplainSql(sqlConsole.sql)" />
       <div v-if="sqlConsole.error" class="sql-error">
@@ -98,46 +98,46 @@
   <el-dialog v-model="ruleDialogVisible" :title="ruleForm.id ? '编辑分片规则' : '新建分片规则'" width="1100px"
     append-to-body destroy-on-close>
     <el-form ref="ruleFormRef" :model="ruleForm" :rules="ruleRules" label-width="110px" size="default">
-      <el-form-item label="逻辑表名" prop="logicTable">
+      <ReFormItem label="逻辑表名" prop="logicTable">
         <el-input v-model="ruleForm.logicTable" placeholder="同时作为物理表名前缀，如 t_order" style="width: 320px" />
-      </el-form-item>
-      <el-form-item label="分片列" prop="shardingColumn">
+      </ReFormItem>
+      <ReFormItem label="分片列" prop="shardingColumn">
         <el-input v-model="ruleForm.shardingColumn" placeholder="如 user_id" style="width: 320px" />
-      </el-form-item>
-      <el-form-item label="分片算法">
-        <el-radio-group v-model="ruleForm.algorithm" @change="routePreviewRows = []">
-          <el-radio-button value="MOD">MOD（取模）</el-radio-button>
-          <el-radio-button value="INTERVAL">INTERVAL（时间范围）</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="ruleForm.algorithm === 'MOD'" label="分片数">
+      </ReFormItem>
+      <ReFormItem label="分片算法">
+        <ReRadioGroup v-model="ruleForm.algorithm" @change="routePreviewRows = []" layout="el">
+          <ReRadioButton value="MOD">MOD（取模）</ReRadioButton>
+          <ReRadioButton value="INTERVAL">INTERVAL（时间范围）</ReRadioButton>
+        </ReRadioGroup>
+      </ReFormItem>
+      <ReFormItem v-if="ruleForm.algorithm === 'MOD'" label="分片数">
         <el-input-number v-model="ruleShardCount" :min="2" :max="1024" />
-      </el-form-item>
+      </ReFormItem>
       <template v-else>
-        <el-form-item label="时间粒度">
+        <ReFormItem label="时间粒度">
           <el-select v-model="ruleForm.timeUnit" style="width: 200px" placeholder="选择时间粒度">
-            <el-option v-for="u in TIME_UNITS" :key="u" :value="u" :label="u" />
+            <ReOption v-for="u in TIME_UNITS" :key="u" :value="u" :label="u" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="时间下界">
-          <el-date-picker v-model="ruleTimeLower" type="date" value-format="YYYY-MM-DD"
+        </ReFormItem>
+        <ReFormItem label="时间下界">
+          <ReDatePicker v-model="ruleTimeLower" type="date" value-format="YYYY-MM-DD"
             placeholder="默认 2000-01-01" />
-        </el-form-item>
-        <el-form-item label="时间上界">
-          <el-date-picker v-model="ruleTimeUpper" type="date" value-format="YYYY-MM-DD"
+        </ReFormItem>
+        <ReFormItem label="时间上界">
+          <ReDatePicker v-model="ruleTimeUpper" type="date" value-format="YYYY-MM-DD"
             placeholder="默认 2099-12-31" />
-        </el-form-item>
+        </ReFormItem>
       </template>
-      <el-form-item label="启用">
+      <ReFormItem label="启用">
         <el-switch v-model="ruleEnabled" />
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="ruleForm.remark" style="width: 480px" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <div class="member-head">
       分库成员（URL 留空 = 引用已注册数据源名，保存后由运行时解析；从台账选择自动带出连接参数，密码需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
-      <el-button size="small" type="primary" link @click="addRuleDb">+ 添加分库</el-button>
+      <ReButton size="small" type="primary" link @click="addRuleDb">+ 添加分库</ReButton>
     </div>
     <el-table :data="ruleDbs" border size="small">
       <el-table-column label="分库名" min-width="120">
@@ -147,7 +147,7 @@
         <template #default="{ row }">
           <el-select v-model="row.sourceId" size="small" clearable filterable placeholder="选择台账库"
             @change="(v: unknown) => applyLedgerToDb(row as RuleDbRow, v)">
-            <el-option v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
+            <ReOption v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
           </el-select>
         </template>
       </el-table-column>
@@ -167,9 +167,9 @@
       </el-table-column>
       <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row, $index }">
-          <el-button link type="primary" size="small" :loading="testingKey === `rule-${$index}`"
-            @click="testMemberConn('rule', row as RuleDbRow, $index)">测试</el-button>
-          <el-button link type="danger" size="small" @click="ruleDbs.splice($index, 1)">删</el-button>
+          <ReButton link type="primary" size="small" :loading="testingKey === `rule-${$index}`"
+            @click="testMemberConn('rule', row as RuleDbRow, $index)">测试</ReButton>
+          <ReButton link type="danger" size="small" @click="ruleDbs.splice($index, 1)">删</ReButton>
         </template>
       </el-table-column>
     </el-table>
@@ -177,7 +177,7 @@
     <div class="route-preview">
       <el-input v-model="routePreviewValue" size="small" style="width: 260px"
         :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23, 2026-12-01' : '示例分片值，如 1001, 1002'" />
-      <el-button size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</el-button>
+      <ReButton size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</ReButton>
     </div>
     <el-table v-if="routePreviewRows.length" :data="routePreviewRows" border size="small" class="route-preview-table">
       <el-table-column label="分片值" prop="value" min-width="120" />
@@ -193,8 +193,8 @@
       </el-table-column>
     </el-table>
     <template #footer>
-      <el-button @click="ruleDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submitRule">保存并生效</el-button>
+      <ReButton @click="ruleDialogVisible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="submitRule">保存并生效</ReButton>
     </template>
   </el-dialog>
 </template>
@@ -208,6 +208,10 @@ import { useDsHubCore, type RuleDbRow } from "../../composables/useDsHubCore";
 import { useSqlConsole } from "../../composables/useSqlConsole";
 import { TIME_UNITS, errMsg, fmtTime, isConcurrencyConflict, isExplainSql } from "../../dsHubUtils";
 import { querySharding, routePreview, saveShardingRule, type DsShardingRule, type RoutePreviewResult } from "../../api/dsHubApi";
+import { ReOption, ReFormItem, ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReDatePicker from "@repo/ui/re-date-picker";
 
 defineOptions({ name: "DsHubShardingPanel" });
 

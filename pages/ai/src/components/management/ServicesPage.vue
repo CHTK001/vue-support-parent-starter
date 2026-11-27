@@ -2,14 +2,14 @@
   <RePage data-page="services" fill title="服务运行状态"
     subtitle="聚合 ChatClient 服务的运行状态、进程号与运行时长，支持登记启动与停止（仅管理员）">
     <template #actions>
-      <el-button v-if="admin" type="primary" @click="handleCreate">
+      <ReButton v-if="admin" type="primary" @click="handleCreate">
         <el-icon><Plus /></el-icon>
         登记服务
-      </el-button>
-      <el-button @click="loadData">
+      </ReButton>
+      <ReButton @click="loadData">
         <el-icon><Refresh /></el-icon>
         刷新
-      </el-button>
+      </ReButton>
     </template>
      <div class="panel-card">
       <!-- 表格统一 ReTable（替换裸 el-table）：默认引擎已是 vxe；
@@ -28,9 +28,9 @@
         :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
       >
         <template #col-running="{ row }">
-          <el-tag :type="row.running ? 'success' : 'info'" >
+          <ReTag :type="row.running ? 'success' : 'info'" >
             {{ row.running ? '运行中' : '已停止' }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-pid="{ row }">{{ row.pid ?? '-' }}</template>
         <template #col-uptime="{ row }">{{ formatUptime(row.uptime) }}</template>
@@ -51,13 +51,13 @@
     <!-- 登记服务弹窗 -->
     <ReDialog v-model="dialogVisible" title="登记服务" width="460px" :close-on-click-modal="false" append-to-body>
       <el-form label-width="90px">
-        <el-form-item label="服务名称">
+        <ReFormItem label="服务名称">
           <el-input v-model="newServiceName" placeholder="请输入要登记并启动的服务名称" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSubmit">启动</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="handleSubmit">启动</ReButton>
       </template>
     </ReDialog>
   </RePage>
@@ -74,6 +74,8 @@ import { serviceApi } from '@/services/javaApi';
 import ReDialog from '@repo/ui/re-dialog';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
+import { ReFormItem } from '@repo/ui/re-kit';
+import ReTag from '@repo/ui/re-tag';
 
 const admin = ref(isAdmin());
 const loading = ref(false);

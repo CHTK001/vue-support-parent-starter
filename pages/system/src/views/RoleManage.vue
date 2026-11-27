@@ -54,6 +54,11 @@ import {
 import type { SysDept, SysMenu, SysRole, SysUser } from "../api/types";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import { ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReScrollbar from "@repo/ui/re-scrollbar";
+import ReEmpty from "@repo/ui/re-empty";
 
 const roleStatusOptions = [
   { label: "启用", value: 1 },
@@ -1006,28 +1011,28 @@ onMounted(() => {
       :footer-hidden="false" @ok="handleSubmit"
     >
       <el-form label-width="100px" :model="form">
-        <el-form-item label="角色名称" required>
+        <ReFormItem label="角色名称" required>
           <ReInput layout="modern" v-model="form.sysRoleName" placeholder="如：内容管理员" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="角色编码" required>
+        </ReFormItem>
+        <ReFormItem label="角色编码" required>
           <ReInput layout="modern" v-model="form.sysRoleCode" placeholder="如：content_admin" :disabled="isEdit" maxlength="255" show-word-limit />
-        </el-form-item>
-        <el-form-item label="排序">
+        </ReFormItem>
+        <ReFormItem label="排序">
           <ReInputNumber layout="modern" v-model="form.sysRoleSort" :min="0" class="!w-full" />
-        </el-form-item>
-        <el-form-item label="状态">
+        </ReFormItem>
+        <ReFormItem label="状态">
           <el-segmented v-model="form.sysRoleStatus" :options="roleStatusOptions" />
-        </el-form-item>
-        <el-form-item label="只读角色">
+        </ReFormItem>
+        <ReFormItem label="只读角色">
           <el-segmented v-model="form.sysRoleReadonly" :options="[
             { label: '普通角色', value: 0 },
             { label: '只读角色', value: 1 }
           ]" />
           <span v-if="form.sysRoleReadonly === 1" class="readonly-switch__tip">只读角色无法执行任何新增/修改/删除操作</span>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.sysRoleRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -1055,14 +1060,14 @@ onMounted(() => {
               class="flex-1"
             />
             <el-button-group class="perm-toolbar__ops">
-              <el-button  :icon="ArrowDown" @click="expandAllPermTree">展开</el-button>
-              <el-button  :icon="ArrowUp" @click="collapsePermTree">收起</el-button>
+              <ReButton  :icon="ArrowDown" @click="expandAllPermTree">展开</ReButton>
+              <ReButton  :icon="ArrowUp" @click="collapsePermTree">收起</ReButton>
             </el-button-group>
             <el-button-group class="perm-toolbar__ops">
-              <el-button  :icon="Select" @click="handleCheckAllMenu">全选</el-button>
-              <el-button  :icon="RefreshLeft" @click="handleInvertMenu">反选</el-button>
+              <ReButton  :icon="Select" @click="handleCheckAllMenu">全选</ReButton>
+              <ReButton  :icon="RefreshLeft" @click="handleInvertMenu">反选</ReButton>
             </el-button-group>
-            <el-button  type="danger" plain :icon="Delete" @click="handleClearMenu">清空</el-button>
+            <ReButton  type="danger" plain :icon="Delete" @click="handleClearMenu">清空</ReButton>
           </div>
           <div class="perm-summary">
             <span class="checked-count">已选 <b>{{ checkedCount }}</b> / 共 {{ totalMenuCount }} 项</span>
@@ -1073,7 +1078,7 @@ onMounted(() => {
               :show-text="false"
             />
           </div>
-          <el-scrollbar max-height="420px">
+          <ReScrollbar max-height="420px">
             <el-tree
               ref="menuTreeRef"
               :data="filteredMenuTree"
@@ -1098,8 +1103,8 @@ onMounted(() => {
                 </div>
               </template>
             </el-tree>
-            <el-empty v-if="!filteredMenuTree.length" description="没有匹配的菜单" :image-size="60" />
-          </el-scrollbar>
+            <ReEmpty v-if="!filteredMenuTree.length" description="没有匹配的菜单" :image-size="60" />
+          </ReScrollbar>
         </el-tab-pane>
 
         <!-- 数据权限 Tab -->
@@ -1141,7 +1146,7 @@ onMounted(() => {
           <!-- 自定义部门选择 -->
           <div v-if="dataScope === 5" class="custom-dept">
             <div class="custom-dept__title">选择可访问的部门（含子部门）</div>
-            <el-scrollbar max-height="280px" class="custom-dept__tree">
+            <ReScrollbar max-height="280px" class="custom-dept__tree">
               <el-tree
                 ref="deptTreeRef"
                 :data="deptTree"
@@ -1151,7 +1156,7 @@ onMounted(() => {
                 :default-checked-keys="checkedDeptIds"
                 :expand-on-click-node="false"
               />
-            </el-scrollbar>
+            </ReScrollbar>
           </div>
         </el-tab-pane>
       </el-tabs>

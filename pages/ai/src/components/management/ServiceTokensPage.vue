@@ -1,9 +1,9 @@
 <template>
   <RePage data-page="service-tokens">
     <template #title>
-      <el-button text @click="goBack" class="back-btn" title="返回服务配置">
+      <ReButton text @click="goBack" class="back-btn" title="返回服务配置">
         <el-icon><ArrowLeft24Regular /></el-icon>
-      </el-button>
+      </ReButton>
       <span>Key 台账</span>
     </template>
     <template #sub>
@@ -39,6 +39,7 @@ import { useRouter } from 'vue-router'
 import { ArrowLeft24Regular } from '@vicons/fluent'
 import RePage from '@/components/ui/RePage.vue'
 import ServiceKeyLedger from './ServiceKeyLedger.vue'
+import ReButton from '@repo/ui/re-button'
 
 const router = useRouter()
 

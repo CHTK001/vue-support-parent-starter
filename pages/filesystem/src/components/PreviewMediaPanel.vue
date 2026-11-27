@@ -22,6 +22,9 @@ import { resolveObjectUrl, rawBytesUrl } from "../api/filestorageApi";
 import { kindOf } from "../utils/fileKind";
 import { extensionOf } from "../utils/officeRenderer";
 import { aiffToWavBlob } from "../utils/aiff";
+import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -330,23 +333,23 @@ const statusText = computed(() => {
     <div class="media__toolbar">
       <span class="media__hint">{{ inner ? `位于 ${fileName}` : displayName }}</span>
       <div class="media__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
     <div v-if="errorText" class="media__placeholder">
-      <el-empty :description="errorText">
-        <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-        <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
-      </el-empty>
+      <ReEmpty :description="errorText">
+        <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+        <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
+      </ReEmpty>
     </div>
     <div v-else class="media__body">
       <!-- 骨架只在首次取地址/等元数据时出现；播放中不遮挡画面 -->
       <div v-if="loading" class="media__placeholder">
-        <el-skeleton :rows="3" animated />
+        <ReSkeleton :rows="3" animated />
         <p class="media__loading-text">正在加载媒体信息…</p>
       </div>
       <video

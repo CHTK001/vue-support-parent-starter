@@ -14,46 +14,46 @@
       class="account-form"
     >
       <div class="form-section">基础信息</div>
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="账号名称" prop="name">
+      <ReRow :gutter="16">
+        <ReCol :span="12">
+          <ReFormItem label="账号名称" prop="name">
             <el-input v-model="form.name" placeholder="如 海康开放平台 / 运维邮箱" maxlength="128" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="账号编码" prop="code">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="账号编码" prop="code">
             <el-input v-model="form.code" placeholder="业务唯一键，如 hikvision-api" maxlength="128" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="账号种类" prop="kind">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem label="账号种类" prop="kind">
             <el-select v-model="form.kind" style="width: 100%" @change="onKindChange">
-              <el-option
+              <ReOption
                 v-for="option in KIND_OPTIONS"
                 :key="option.value"
                 :label="option.label"
                 :value="option.value"
               />
             </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item :label="VENDOR_LABELS[form.kind]">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem :label="VENDOR_LABELS[form.kind]">
             <el-input v-model="form.vendor" :placeholder="VENDOR_PLACEHOLDERS[form.kind]" maxlength="64" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item :label="USERNAME_LABELS[form.kind]">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem :label="USERNAME_LABELS[form.kind]">
             <el-input v-model="form.username" :placeholder="USERNAME_PLACEHOLDERS[form.kind]" maxlength="255" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item :label="ENDPOINT_LABELS[form.kind]">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="12">
+          <ReFormItem :label="ENDPOINT_LABELS[form.kind]">
             <el-input v-model="form.endpoint" :placeholder="ENDPOINT_PLACEHOLDERS[form.kind]" maxlength="512" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="24">
-          <el-form-item label="敏感凭据">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="24">
+          <ReFormItem label="敏感凭据">
             <el-input
               v-model="form.secret"
               type="password"
@@ -62,83 +62,83 @@
               :placeholder="secretPlaceholder"
             />
             <div class="field-hint">{{ secretHint }}</div>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
       <div class="form-section">类型专属配置</div>
-      <el-row :gutter="16">
+      <ReRow :gutter="16">
         <template v-if="form.kind === 'EMAIL'">
-          <el-col :span="8">
-            <el-form-item label="端口">
+          <ReCol :span="8">
+            <ReFormItem label="端口">
               <el-input-number v-model="form.port" :min="1" :max="65535" controls-position="right" class="w-full" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="SSL / TLS">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="SSL / TLS">
               <el-switch v-model="form.ssl" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="默认发件人">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="默认发件人">
               <el-input v-model="form.from" placeholder="noreply@example.com" maxlength="255" />
-            </el-form-item>
-          </el-col>
+            </ReFormItem>
+          </ReCol>
         </template>
         <template v-else-if="form.kind === 'SMS'">
-          <el-col :span="12">
-            <el-form-item label="短信签名">
+          <ReCol :span="12">
+            <ReFormItem label="短信签名">
               <el-input v-model="form.signName" placeholder="如 某某科技" maxlength="128" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="模板编码">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="模板编码">
               <el-input v-model="form.templateCode" placeholder="如 SMS_123456789" maxlength="128" />
-            </el-form-item>
-          </el-col>
+            </ReFormItem>
+          </ReCol>
         </template>
         <template v-else>
-          <el-col :span="12">
-            <el-form-item label="区域">
+          <ReCol :span="12">
+            <ReFormItem label="区域">
               <el-input v-model="form.region" placeholder="如 cn-shanghai（可留空）" maxlength="64" />
-            </el-form-item>
-          </el-col>
+            </ReFormItem>
+          </ReCol>
         </template>
-        <el-col :span="24">
-          <el-form-item label="控制台地址">
+        <ReCol :span="24">
+          <ReFormItem label="控制台地址">
             <el-input v-model="form.webUrl" placeholder="可留空：邮箱 / 短信会自动按域名或服务商推导" maxlength="512" />
             <div class="field-hint">右键「打开邮箱 / 打开短信」时打开的网页地址；留空则按内置映射推导。</div>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
 
       <div class="form-section">状态与归属</div>
-      <el-row :gutter="16">
-        <el-col :span="8">
-          <el-form-item label="启用">
+      <ReRow :gutter="16">
+        <ReCol :span="8">
+          <ReFormItem label="启用">
             <el-switch v-model="form.enabled" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="同种类默认">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="同种类默认">
             <el-switch v-model="form.defaultAccount" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="8">
-          <el-form-item label="归属">
+          </ReFormItem>
+        </ReCol>
+        <ReCol :span="8">
+          <ReFormItem label="归属">
             <span class="owner-hint">
               {{ isEdit ? (account?.owner ? `仅本人：${account.owner}` : '部署级共享') : '部署级共享（可留空）' }}
             </span>
-          </el-form-item>
-        </el-col>
-      </el-row>
+          </ReFormItem>
+        </ReCol>
+      </ReRow>
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="submit">
         {{ isEdit ? '保存' : '创建' }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -148,6 +148,8 @@ import { computed, reactive, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import type { FormInstance, FormRules } from 'element-plus';
 import ReDialog from '@repo/ui/re-dialog';
+import { ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 import {
   createAccount,
   updateAccount,

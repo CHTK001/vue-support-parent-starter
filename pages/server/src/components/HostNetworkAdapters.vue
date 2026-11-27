@@ -16,10 +16,11 @@ import {
   type NetworkAdapterDetail,
 } from "../api";
 import NetAdapterGlyph from "./NetAdapterGlyph.vue";
-import { ReRadioGroup, ReRadio } from '@repo/ui/re-kit';
+import { ReRadioGroup, ReRadio, ReAlert } from '@repo/ui/re-kit';
 import { message } from '@repo/core';
 import HostRecordWorkspace from './HostRecordWorkspace.vue';
 import type { HostRecord } from './HostRecordWorkspace.types';
+import ReButton from '@repo/ui/re-button';
 
 const props = defineProps<{
   hostId: number;
@@ -317,9 +318,9 @@ const records = computed<HostRecord[]>(() => tiles.value.map((r, i) => ({ key: `
       :close-on-click-modal="false">
       <div v-if="ipv4Loading" class="hna-loading">正在读取 IPv4 配置…</div>
       <div v-else class="ipv4">
-        <el-alert type="warning" :closable="false" show-icon class="ipv4-warn">
+        <ReAlert type="warning" :closable="false" show-icon class="ipv4-warn">
           修改 IP / 网关可能导致该主机网络中断；若正通过该网卡远程连接，请谨慎操作。
-        </el-alert>
+        </ReAlert>
 
         <div class="ip-sec-title">IP 设置</div>
         <ReRadioGroup v-model="ipv4.dhcp" class="ip-mode">

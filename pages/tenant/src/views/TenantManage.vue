@@ -15,6 +15,9 @@ import ReProgressDialog, { type ProgressSnapshot, type ProgressStep } from "@rep
 import ReStatCard from "@repo/ui/re-stat-card";
 import { OfficeBuilding, Coin, CircleCheck, CircleClose, Promotion, Refresh, Tools } from "@element-plus/icons-vue";
 import TenantServiceBindDialog from "@pages/system/views/components/TenantServiceBindDialog.vue";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReRow, ReCol, ReFormItem, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const tenantStatusOptions: Array<{ label: string; value: number }> = [
   { label: "启用", value: 0 },
@@ -1057,16 +1060,16 @@ onUnmounted(() => {
         <ReButton layout="square" type="success" icon="Connection" tip="分配服务" v-admin @click="handleBindService(row)" />
         <ReButton v-if="row.sysTenantDbname" layout="square" type="danger" icon="DeleteFilled" tip="删除数据库" v-admin :loading="dropDbLoading === row.sysTenantId" @click="handleDropDatabase(row)" />
         <ReButton layout="square" type="danger" icon="Delete" tip="删除" v-admin :loading="deleteLoading === row.sysTenantId" @click="handleDelete(row)" />
-        <el-dropdown trigger="click" @command="(cmd: string) => handleOperationCommand(cmd, currentActionRow)">
+        <ReDropdown trigger="click" @command="(cmd: string) => handleOperationCommand(cmd, currentActionRow)">
           <ReButton layout="square" type="info" icon="More" tip="更多" :loading="operationLoading === row.sysTenantId" @click="onMoreTrigger" />
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="initDb" :icon="Tools" v-admin>初始化业务表</el-dropdown-item>
-              <el-dropdown-item command="syncAdmin" :icon="Refresh" v-admin>同步管理员</el-dropdown-item>
-              <el-dropdown-item command="resetMenu" :icon="Promotion" v-admin>重置菜单</el-dropdown-item>
-            </el-dropdown-menu>
+            <ReDropdownMenu>
+              <ReDropdownItem command="initDb" :icon="Tools" v-admin>初始化业务表</ReDropdownItem>
+              <ReDropdownItem command="syncAdmin" :icon="Refresh" v-admin>同步管理员</ReDropdownItem>
+              <ReDropdownItem command="resetMenu" :icon="Promotion" v-admin>重置菜单</ReDropdownItem>
+            </ReDropdownMenu>
           </template>
-        </el-dropdown>
+        </ReDropdown>
       </template>
     </ReTable>
 
@@ -1084,80 +1087,80 @@ onUnmounted(() => {
       @ok="handleSubmit"
     >
       <el-form label-width="120px" :model="form">
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="租户名称" required>
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="租户名称" required>
               <ReInput layout="modern" v-model="form.sysTenantName" placeholder="请输入租户名称" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="租户账号" required>
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="租户账号" required>
               <ReInput layout="modern" v-model="form.sysTenantUsername" placeholder="请输入租户账号" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="租户密码" :required="!isEdit" :prop="isEdit ? undefined : 'sysTenantPassword'">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="租户密码" :required="!isEdit" :prop="isEdit ? undefined : 'sysTenantPassword'">
               <ReInput layout="modern" v-model="form.sysTenantPassword" type="password" placeholder="请输入租户密码" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="租户编码" required>
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="租户编码" required>
               <ReInput layout="modern" v-model="form.sysTenantCode" placeholder="登录时输入，如 acme" maxlength="32" show-word-limit />
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
         <div class="tenant-code-hint">
           租户编码是租户登录页要人肉输入的短码（2-32 位字母、数字、下划线、中划线，全平台唯一），
           例如 <code>acme</code>、<code>t-001</code>；它不是内部租户 ID。修改编码后，租户用户必须用新编码登录。
         </div>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="公司">
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="公司">
               <ReInput layout="modern" v-model="form.sysTenantCorporation" placeholder="请输入公司名称" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="联系人">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="联系人">
               <ReInput layout="modern" v-model="form.sysTenantContact" placeholder="请输入联系人" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="手机号">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="手机号">
               <ReInput layout="modern" v-model="form.sysTenantPhone" placeholder="请输入手机号" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="邮箱">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="邮箱">
               <ReInput layout="modern" v-model="form.sysTenantEmail" placeholder="请输入邮箱" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="租户首页">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="租户首页">
               <ReInput layout="modern" v-model="form.sysTenantHomeUrl" placeholder="如 https://t1.example.com" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="状态">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="状态">
               <el-segmented v-model="form.sysTenantStatus" :options="tenantStatusOptions" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="24">
-            <el-form-item label="实例来源">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="16">
+          <ReCol :span="24">
+            <ReFormItem label="实例来源">
               <el-select
                 v-model="form.sysTenantDatasourceId"
                 :loading="datasourceLoading"
                 placeholder="选择数据库实例"
                 class="!w-full"
               >
-                <el-option
+                <ReOption
                   v-for="item in datasourceOptions"
                   :key="item.id"
                   :label="item.name || `数据源#${item.id}`"
@@ -1168,12 +1171,12 @@ onUnmounted(() => {
                     {{ item.host }}{{ item.port ? `:${item.port}` : "" }}
                   </span>
                   <span v-if="item.online === false" class="tenant-ds-option-offline">未连通</span>
-                </el-option>
+                </ReOption>
               </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-alert
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReAlert
           v-if="optionsError"
           :title="optionsError"
           type="warning"
@@ -1193,49 +1196,49 @@ onUnmounted(() => {
             </span>
           </template>
         </div>
-        <el-row v-if="useSharedInstance" :gutter="16">
-          <el-col :span="16">
-            <el-form-item label="数据库地址">
+        <ReRow v-if="useSharedInstance" :gutter="16">
+          <ReCol :span="16">
+            <ReFormItem label="数据库地址">
               <div class="tenant-ds-readonly">
                 {{ sharedEndpoint.host || "（由所选实例提供）" }}
               </div>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="数据库端口">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="8">
+            <ReFormItem label="数据库端口">
               <div class="tenant-ds-readonly">
                 {{ sharedEndpoint.port ?? "（实例默认）" }}
               </div>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row v-else :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="数据库地址">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow v-else :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="数据库地址">
               <ReInput layout="modern" v-model="form.sysTenantHost" placeholder="如 127.0.0.1" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="数据库端口">
+            </ReFormItem>
+          </ReCol>
+          <ReCol :span="12">
+            <ReFormItem label="数据库端口">
               <ReInputNumber layout="modern" v-model="form.sysTenantPort" :min="1" :max="65535" class="!w-full" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="数据库名">
+            </ReFormItem>
+          </ReCol>
+        </ReRow>
+        <ReRow :gutter="16">
+          <ReCol :span="12">
+            <ReFormItem label="数据库名">
               <ReInput layout="modern" v-model="form.sysTenantDbname" placeholder="请输入数据库名" maxlength="255" show-word-limit />
-            </el-form-item>
-          </el-col>
+            </ReFormItem>
+          </ReCol>
           <template v-if="!useSharedInstance">
-            <el-col :span="12">
-              <el-form-item label="数据库账号">
+            <ReCol :span="12">
+              <ReFormItem label="数据库账号">
                 <ReInput layout="modern" v-model="form.sysTenantSqlUsername" placeholder="请输入数据库账号" maxlength="255" show-word-limit />
-              </el-form-item>
-            </el-col>
+              </ReFormItem>
+            </ReCol>
           </template>
-        </el-row>
-        <el-form-item v-if="!useSharedInstance" label="数据库口令">
+        </ReRow>
+        <ReFormItem v-if="!useSharedInstance" label="数据库口令">
           <ReInput
             layout="modern"
             v-model="form.sysTenantSqlPassword"
@@ -1244,15 +1247,15 @@ onUnmounted(() => {
             maxlength="255"
             show-word-limit
           />
-        </el-form-item>
+        </ReFormItem>
         <div v-if="useSharedInstance" class="tenant-ds-hint">
           地址与端口取自所选实例；MySQL 实例上平台会为该租户创建 t_&lt;租户编码&gt; 专用数据库账号，
           并只授权到本租户库（需要实例账号具备建库/建账号权限）；非 MySQL 实例沿用实例账号。
           多个租户共用同一实例时，务必各自使用不同的库名。
         </div>
-        <el-form-item label="备注">
+        <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.sysTenantRemark" type="textarea" :rows="2" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -1270,9 +1273,9 @@ onUnmounted(() => {
       @ok="handlePasswordSubmit"
     >
       <el-form label-width="100px" :model="pwdForm">
-        <el-form-item label="租户密码">
+        <ReFormItem label="租户密码">
           <ReInput layout="modern" v-model="pwdForm.sysTenantPassword" type="password" placeholder="请输入新密码" maxlength="255" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
     </ReDialog>
 
@@ -1303,7 +1306,7 @@ onUnmounted(() => {
           </ReTag>
         </div>
 
-        <el-alert v-if="endpointError" :title="endpointError" type="error" :closable="false" show-icon />
+        <ReAlert v-if="endpointError" :title="endpointError" type="error" :closable="false" show-icon />
 
         <div v-else-if="endpointLoading" class="endpoint-dialog__loading">正在查询租户端注册信息…</div>
 
@@ -1335,8 +1338,8 @@ onUnmounted(() => {
         </div>
       </div>
       <template #footer>
-        <el-button @click="loadEndpoint">刷新</el-button>
-        <el-button type="primary" @click="endpointVisible = false">关闭</el-button>
+        <ReButton @click="loadEndpoint">刷新</ReButton>
+        <ReButton type="primary" @click="endpointVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
   </div>

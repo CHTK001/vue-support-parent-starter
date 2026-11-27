@@ -6,6 +6,7 @@ import type { HostRecord } from '../HostRecordWorkspace.types';
 import ProfileSectionShell from './ProfileSectionShell.vue';
 import type { StripItem } from './types';
 import ReButtonGroup from '@repo/ui/re-button-group';
+import { ReOption } from '@repo/ui/re-kit';
 const props = withDefaults(defineProps<{ rows: Record<string, any>[]; keyword?: string; loading?: boolean; error?: string; paged?: boolean; page?: number; pageSize?: number; total?: number; truncated?: boolean }>(), { keyword: '', loading: false, error: '', paged: true, page: 1, pageSize: 10, total: 0, truncated: false });
 const emit = defineEmits<{ search: [keyword: string]; commit: [keyword: string]; page: [delta: number]; refresh: [] }>();
 type Direction = 'in' | 'out' | 'unknown';
@@ -38,7 +39,7 @@ const strip = computed<StripItem[]>(() => [{label: '规则', value: `${props.pag
 <template>
   <ProfileSectionShell class="pfs--record" :strip="strip" :keyword="keyword" keyword-placeholder="规则名 / 链 / 方向 / 动作 / 协议 / 端口" :loading="loading" :error="error" :has-rows="view.length > 0" empty-text="该主机未上报防火墙规则" unit="条规则" :paged="paged" :page="page" :page-size="pageSize" :total="total" :truncated="truncated" @search="(kw: string) => emit('search', kw)" @commit="(kw: string) => emit('commit', kw)" @page="(delta: number) => emit('page', delta)" @refresh="emit('refresh')">
     <div class="fw-workspace">
-       <div class="fw-filters"><ReButtonGroup v-model="action" :options="filters" ariaLabel="规则动作" /><el-select v-model="direction" aria-label="规则方向"><el-option v-for="filter in [{key:'all',label:'全部方向'},{key:'in',label:'入站'},{key:'out',label:'出站'},{key:'unknown',label:'未识别方向'}]" :key="filter.key" :value="filter.key" :label="filter.label" /></el-select></div>
+       <div class="fw-filters"><ReButtonGroup v-model="action" :options="filters" ariaLabel="规则动作" /><el-select v-model="direction" aria-label="规则方向"><ReOption v-for="filter in [{key:'all',label:'全部方向'},{key:'in',label:'入站'},{key:'out',label:'出站'},{key:'unknown',label:'未识别方向'}]" :key="filter.key" :value="filter.key" :label="filter.label" /></el-select></div>
       <HostRecordWorkspace :records="records" label="防火墙规则" empty-text="本页没有匹配规则，可调整方向或动作筛选">
         <template #detail-head="{row}"><div class="fw-rule-head"><span :class="`is-${actionOf(row.action)}`"><ReIcon name="Lock" :size="26" /></span><div><small>规则匹配上下文</small><h3>{{ row.name || row.chain || '未命名规则' }}</h3><p>{{ row.profile || '配置文件未采集' }}</p></div><b :class="`is-${actionOf(row.action)}`">{{ actionLabel(row.action) }}</b></div><div class="fw-route"><span><ReIcon :name="directionOf(row.direction) === 'out' ? 'Upload' : 'Download'" :size="17" />{{ directionLabel(row.direction) }}</span><ReIcon name="ArrowRight" :size="15" /><span>{{ row.protocol || '协议未采集' }}<small>协议</small></span><ReIcon name="ArrowRight" :size="15" /><span>{{ row.localPort ?? '端口未采集' }}<small>本地端口</small></span></div></template>
         <template #actions><span class="fw-note"><ReIcon name="InfoFilled" :size="14" />只读规则清单 · 筛选与统计仅针对当前页，实际生效顺序以主机为准</span></template>

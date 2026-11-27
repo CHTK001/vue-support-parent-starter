@@ -25,12 +25,12 @@
                         <div class="text-orange-500 font-medium">{{ t('plugins.about.newVersion', { version: updateInfo?.version }) }}</div>
                         <p class="text-xs text-(--color-text-secondary) whitespace-pre-wrap">{{ updateInfo?.description || t('plugins.about.noUpdateDesc') }}</p>
                         <div class="flex gap-2">
-                            <el-button type="primary" @click="handleDownload" class="flex-1">
+                            <ReButton type="primary" @click="handleDownload" class="flex-1">
                                 {{ t('plugins.about.downloadUpdate') }}
-                            </el-button>
-                            <el-button @click="handleViewChangelog" class="flex-1">
+                            </ReButton>
+                            <ReButton @click="handleViewChangelog" class="flex-1">
                                 {{ t('plugins.about.viewChangelog') }}
-                            </el-button>
+                            </ReButton>
                         </div>
                     </div>
 
@@ -38,12 +38,12 @@
                         {{ t('plugins.about.checkFailed', { error: errorMessage }) }}
                     </div>
 
-                    <el-button v-if="updateStatus === 'idle' || updateStatus === 'not-available' || updateStatus === 'error'" 
+                    <ReButton v-if="updateStatus === 'idle' || updateStatus === 'not-available' || updateStatus === 'error'" 
                                @click="checkForUpdates" 
                                :disabled="isChecking" 
                                class="w-full">
                         {{ t('plugins.about.checkUpdate') }}
-                    </el-button>
+                    </ReButton>
                 </div>
             </div>
 
@@ -79,6 +79,7 @@ import { ElButton, ElIcon } from 'element-plus'
 import { Loading, CircleCheck, Link } from '@element-plus/icons-vue'
 import { resolveBrandLogoLarge } from '@/utils/branding'
 import { openInExternalBrowser } from '@/utils/browserUtils'
+import ReButton from '@repo/ui/re-button'
 
 const isElectron = typeof window !== 'undefined' && !!window.electronAPI
 const { t } = useI18n()

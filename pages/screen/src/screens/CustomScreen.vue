@@ -10,6 +10,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import CustomCanvas from "../custom/CustomCanvas.vue";
 import CustomScreenEditor from "../custom/CustomScreenEditor.vue";
 import { useCustomScreen } from "../custom/useCustomScreen";
+import ReButton from "@repo/ui/re-button";
 
 /** 舞台设计尺寸（与内置屏注册元数据一致） */
 const STAGE_WIDTH = 1920;
@@ -58,8 +59,8 @@ function enterEditing(): void {
           <span v-if="store.loadError" class="bs-screen__error" :title="store.loadError">
             远端加载失败：{{ store.loadError }}
           </span>
-          <el-button size="small" @click="store.load()">刷新</el-button>
-          <el-button size="small" type="primary" @click="enterEditing">配置</el-button>
+          <ReButton size="small" @click="store.load()">刷新</ReButton>
+          <ReButton size="small" type="primary" @click="enterEditing">配置</ReButton>
         </div>
       </div>
 

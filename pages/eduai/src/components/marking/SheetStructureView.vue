@@ -13,9 +13,9 @@
         </div>
       </div>
       <div v-if="pageCount > 1" class="ss-pager">
-        <el-button size="small" :disabled="page <= 1" @click="changePage(-1)">上一页</el-button>
+        <ReButton size="small" :disabled="page <= 1" @click="changePage(-1)">上一页</ReButton>
         <span class="ss-pager__text">第 {{ page }} / {{ pageCount }} 页</span>
-        <el-button size="small" :disabled="page >= pageCount" @click="changePage(1)">下一页</el-button>
+        <ReButton size="small" :disabled="page >= pageCount" @click="changePage(1)">下一页</ReButton>
       </div>
     </header>
 
@@ -38,7 +38,7 @@
           <div class="ss-stage-actions">
             <!-- 缩放 / 旋转：扫描件小字、歪斜、横放时核对卷面必然要用，滚轮与拖拽同源 -->
             <div class="ss-zoombar">
-              <el-button
+              <ReButton
                 size="small"
                 circle
                 :icon="ZoomOut"
@@ -47,7 +47,7 @@
                 @click="zoomBy(1 / 1.2)"
               />
               <span class="ss-zoom-value" title="点击复位缩放与旋转" @click="resetView">{{ zoomText }}</span>
-              <el-button
+              <ReButton
                 size="small"
                 circle
                 :icon="ZoomIn"
@@ -55,22 +55,22 @@
                 title="放大（滚轮亦可）"
                 @click="zoomBy(1.2)"
               />
-              <el-divider direction="vertical" />
-              <el-button
+              <ReDivider direction="vertical" />
+              <ReButton
                 size="small"
                 circle
                 :icon="RefreshLeft"
                 title="逆时针旋转 90°"
                 @click="rotateBy(-90)"
               />
-              <el-button
+              <ReButton
                 size="small"
                 circle
                 :icon="RefreshRight"
                 title="顺时针旋转 90°"
                 @click="rotateBy(90)"
               />
-              <el-button
+              <ReButton
                 size="small"
                 circle
                 :icon="Crop"
@@ -143,7 +143,7 @@
               <el-icon class="is-loading"><Loading /></el-icon>
               正在加载答卷图片…
             </div>
-            <el-empty v-else-if="!imageUrl" description="未取到答卷图片" :image-size="80" />
+            <ReEmpty v-else-if="!imageUrl" description="未取到答卷图片" :image-size="80" />
           </div>
         </div>
       </section>
@@ -158,12 +158,12 @@
             <span class="ss-muted">{{ currentQuestions.length }} / {{ questions.length }} 题</span>
           </div>
           <div v-if="pageCount > 1" class="ss-panel-pager">
-            <el-button link size="small" :disabled="page <= 1" @click="changePage(-1)">
+            <ReButton link size="small" :disabled="page <= 1" @click="changePage(-1)">
               <el-icon><ArrowLeft /></el-icon>上一页
-            </el-button>
-            <el-button link size="small" :disabled="page >= pageCount" @click="changePage(1)">
+            </ReButton>
+            <ReButton link size="small" :disabled="page >= pageCount" @click="changePage(1)">
               下一页<el-icon><ArrowRight /></el-icon>
-            </el-button>
+            </ReButton>
           </div>
         </div>
         <div v-loading="structureLoading" class="ss-panel-table">
@@ -184,10 +184,10 @@
             <template #col-no="{ row }">
               <span :class="{ 'ss-row-active': Number(row.resultId) === selectedId }">
                 {{ row.no || '-' }}
-                <el-tag v-if="isUnrecognized(row)" size="small" :type="unrecTagType"
+                <ReTag v-if="isUnrecognized(row)" size="small" :type="unrecTagType"
                   effect="dark" class="ss-unrec-tag" :title="unrecTagTitle">
                   {{ unrecLabel }}
-                </el-tag>
+                </ReTag>
               </span>
             </template>
             <template #col-stem="{ row }">
@@ -195,9 +195,9 @@
             </template>
             <template #col-score="{ row }">
               <span class="ss-ai-score">
-                <el-tag v-if="isFailedRow(row)" size="small" type="danger" effect="plain" title="AI 判分失败：得分未知，待重判或老师手动给分">
+                <ReTag v-if="isFailedRow(row)" size="small" type="danger" effect="plain" title="AI 判分失败：得分未知，待重判或老师手动给分">
                   判分失败
-                </el-tag>
+                </ReTag>
                 <template v-else>
                   {{ row.score ?? '-' }}{{ row.maxScore != null && row.maxScore !== '' ? `/${row.maxScore}` : '' }}
                 </template>
@@ -228,7 +228,7 @@
             <template #col-editComment="{ row }">
               <div class="ss-comment-cell">
                 <span class="ss-comment-text" :title="row.editComment || ''">{{ row.editComment || '—' }}</span>
-                <el-button size="small" type="primary" link :disabled="isVirtual(row) || isFailedRow(row) || (!row.score && !row.comment)" title="AI 判分失败的题得分未知，不能采用" @click.stop="applyAi(row)">采用AI</el-button>
+                <ReButton size="small" type="primary" link :disabled="isVirtual(row) || isFailedRow(row) || (!row.score && !row.comment)" title="AI 判分失败的题得分未知，不能采用" @click.stop="applyAi(row)">采用AI</ReButton>
                 <el-icon
                   class="ss-comment-edit"
                   :class="{ 'ss-comment-edit--filled': !!row.editComment }"
@@ -254,15 +254,15 @@
           </ReTable>
         </div>
         <footer class="ss-actions">
-          <el-button type="primary" :disabled="!dirty" :loading="saving" @click="save()">保存老师分</el-button>
-          <el-button type="success" :disabled="applyAllDisabled" @click="applyAllAi">全部采用AI</el-button>
-          <el-button
+          <ReButton type="primary" :disabled="!dirty" :loading="saving" @click="save()">保存老师分</ReButton>
+          <ReButton type="success" :disabled="applyAllDisabled" @click="applyAllAi">全部采用AI</ReButton>
+          <ReButton
             v-if="isExternalPaper"
             :disabled="bankSelection.length === 0"
             @click="openBankDialog"
           >
             加入题库{{ bankSelection.length ? `（${bankSelection.length}）` : '' }}
-          </el-button>
+          </ReButton>
           <span class="ss-hint">AI 分保留不动，老师分为最终成绩</span>
           <span v-if="selectedQuestion" class="ss-sel">已选中第 {{ selectedQuestion.no }} 题</span>
         </footer>
@@ -297,8 +297,8 @@
         AI 评语：{{ commentEditor.row?.comment || '—' }}
       </div>
       <template #footer>
-        <el-button @click="commentEditor.visible = false">取消</el-button>
-        <el-button type="primary" @click="confirmCommentEditor">确定</el-button>
+        <ReButton @click="commentEditor.visible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmCommentEditor">确定</ReButton>
       </template>
     </ReDialog>
 
@@ -309,26 +309,26 @@
       </div>
       <el-form label-width="72px" size="small" class="ss-bank-form">
         <div class="ss-bank-row">
-          <el-form-item label="学科" required>
+          <ReFormItem label="学科" required>
             <ReInput v-model="bankDialog.form.questionSubject" placeholder="如：语文" />
-          </el-form-item>
-          <el-form-item label="学段/年级" required>
+          </ReFormItem>
+          <ReFormItem label="学段/年级" required>
             <div class="ss-bank-grade">
               <el-select v-model="bankDialog.form.questionGradeLevel" style="width: 45%">
-                <el-option label="小学" value="小学" />
-                <el-option label="初中" value="初中" />
-                <el-option label="高中" value="高中" />
-                <el-option label="大学" value="大学" />
+                <ReOption label="小学" value="小学" />
+                <ReOption label="初中" value="初中" />
+                <ReOption label="高中" value="高中" />
+                <ReOption label="大学" value="大学" />
               </el-select>
               <ReInput v-model="bankDialog.form.questionGrade" placeholder="年级，如 五年级" />
             </div>
-          </el-form-item>
+          </ReFormItem>
         </div>
         <div class="ss-bank-row">
-          <el-form-item label="难度">
+          <ReFormItem label="难度">
             <ReInputNumber v-model="bankDialog.form.questionDifficulty" :min="1" :max="5" style="width: 100%" />
-          </el-form-item>
-          <el-form-item label="分值">
+          </ReFormItem>
+          <ReFormItem label="分值">
             <ReInputNumber
               v-model="bankDialog.form.questionScore"
               :min="0"
@@ -336,23 +336,23 @@
               style="width: 100%"
               placeholder="留 0 用本次满分"
             />
-          </el-form-item>
+          </ReFormItem>
         </div>
         <div class="ss-bank-list">
           <div v-for="(row, i) in bankDialog.rows" :key="row.resultId" class="ss-bank-item">
             <div class="ss-bank-item__head">
               <span class="ss-bank-item__no">第 {{ displayNo(row.no) }} 题</span>
-              <el-tag size="small" :type="row.fullScore ? 'success' : 'warning'">
+              <ReTag size="small" :type="row.fullScore ? 'success' : 'warning'">
                 {{ row.fullScore ? '本次判满分' : `本次 ${row.editScore}/${row.maxScore || '-'} 分` }}
-              </el-tag>
+              </ReTag>
               <span class="ss-bank-item__type">{{ typeLabel(guessType(row.stem || '')) }}</span>
-              <el-button
+              <ReButton
                 v-if="row.fullScore && !bankDialog.answers[row.resultId]"
                 size="small"
                 link
                 type="primary"
                 @click="fillStudentAnswer(i)"
-              >用学生作答</el-button>
+              >用学生作答</ReButton>
             </div>
             <div class="ss-bank-item__stem">{{ row.stem || '—' }}</div>
             <div class="ss-bank-item__answer-row">
@@ -372,8 +372,8 @@
         </div>
       </el-form>
       <template #footer>
-        <el-button @click="bankDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="bankDialog.saving" @click="saveToBank">保存入题库</el-button>
+        <ReButton @click="bankDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="bankDialog.saving" @click="saveToBank">保存入题库</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -393,7 +393,9 @@ import ReDrawer from "@repo/ui/re-drawer";
 import ReTag from "@repo/ui/re-tag";
 import ReDialog from "@repo/ui/re-dialog";
 import { Crop, EditPen, Loading, RefreshLeft, RefreshRight, ZoomIn, ZoomOut } from '@element-plus/icons-vue';
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReDivider, ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   taskId: string;

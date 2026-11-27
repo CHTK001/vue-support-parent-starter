@@ -35,6 +35,7 @@ import { downloadCsv, downloadTextFile, fileTimestamp, usePersistentFilters } fr
 import ReButton from "@repo/ui/re-button";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
+import { ReOption } from "@repo/ui/re-kit";
 import {
   OsgiError,
   batchStartBundles,
@@ -2435,7 +2436,7 @@ onBeforeUnmount(() => {
             <span>自动刷新</span>
             <div class="cr-ops__switch">
               <el-select v-model="refreshInterval" size="small" class="cr-ops__interval" :disabled="!autoRefresh" aria-label="刷新档位">
-                <el-option v-for="s in REFRESH_OPTIONS" :key="s" :label="`${s}s`" :value="s" />
+                <ReOption v-for="s in REFRESH_OPTIONS" :key="s" :label="`${s}s`" :value="s" />
               </el-select>
               <el-switch v-model="autoRefresh" />
             </div>
@@ -2631,7 +2632,7 @@ onBeforeUnmount(() => {
             :prefix-icon="Search"
           />
           <el-select v-model="filterState" size="small" class="cr-state">
-            <el-option v-for="f in lineFilters" :key="f.key" :label="f.label" :value="f.key" />
+            <ReOption v-for="f in lineFilters" :key="f.key" :label="f.label" :value="f.key" />
           </el-select>
           <div class="cr-sorts">
             <button
@@ -2841,18 +2842,18 @@ onBeforeUnmount(() => {
             :prefix-icon="Search"
           />
           <el-select v-model="logLevel" size="small" class="cr-log__level" aria-label="日志级别筛选">
-            <el-option label="全部级别" value="all" />
-            <el-option label="ERROR" value="ERROR" />
-            <el-option label="WARN" value="WARN" />
-            <el-option label="INFO" value="INFO" />
+            <ReOption label="全部级别" value="all" />
+            <ReOption label="ERROR" value="ERROR" />
+            <ReOption label="WARN" value="WARN" />
+            <ReOption label="INFO" value="INFO" />
           </el-select>
           <el-select v-model="logAction" size="small" class="cr-log__action">
-            <el-option label="全部操作" value="all" />
-            <el-option v-for="a in logActions" :key="a" :label="a" :value="a" />
+            <ReOption label="全部操作" value="all" />
+            <ReOption v-for="a in logActions" :key="a" :label="a" :value="a" />
           </el-select>
           <el-select v-model="logModule" size="small" class="cr-log__module" filterable>
-            <el-option label="全部模块" value="all" />
-            <el-option v-for="m in logModules" :key="m" :label="m" :value="m" />
+            <ReOption label="全部模块" value="all" />
+            <ReOption v-for="m in logModules" :key="m" :label="m" :value="m" />
           </el-select>
           <label class="cr-log__only">
             <el-switch v-model="logOnlyProblem" size="small" />

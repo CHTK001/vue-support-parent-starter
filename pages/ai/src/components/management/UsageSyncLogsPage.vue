@@ -1,10 +1,10 @@
 <template>
   <RePage data-page="usage-sync" fill title="用量同步日志" subtitle="查看用量同步历史记录">
     <template #actions>
-      <el-button @click="loadData">
+      <ReButton @click="loadData">
         <el-icon><Refresh /></el-icon>
         刷新
-      </el-button>
+      </ReButton>
     </template>
       <!-- 表格统一 ReTable：默认引擎已是 vxe（不再显式写）。
            后端分页走 ReTable 的 **loader 模式**：传 loader 后组件进入远程模式，
@@ -24,9 +24,9 @@
         style="width: 100%"
       >
         <template #col-status="{ row }">
-          <el-tag :type="row.status === 'success' ? 'success' : 'danger'" >
+          <ReTag :type="row.status === 'success' ? 'success' : 'danger'" >
             {{ row.status === 'success' ? '成功' : '失败' }}
-          </el-tag>
+          </ReTag>
         </template>
         <template #col-errorMessage="{ row }">
           <span v-if="row.errorMessage" class="text-red-500">{{ row.errorMessage }}</span>
@@ -45,6 +45,8 @@ import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import { usageApi } from '@/services/javaApi';
 import RePage from '@/components/ui/RePage.vue';
+import ReButton from '@repo/ui/re-button';
+import ReTag from '@repo/ui/re-tag';
 
 const loading = ref(false);
 const tableData = ref<any[]>([]);

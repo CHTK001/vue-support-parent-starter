@@ -11,9 +11,9 @@
         <span class="output-html__badge">设计稿</span>
         <span class="output-html__name" :title="item.path">{{ item.name }}</span>
         <span class="output-html__spacer"></span>
-        <el-button size="small" text :icon="Refresh" title="重新加载" @click="reload(index)" />
-        <el-button size="small" text :icon="FullScreen" title="放大预览" @click="openZoom(index)" />
-        <el-button size="small" text :icon="item.expanded ? Fold : Expand"
+        <ReButton size="small" text :icon="Refresh" title="重新加载" @click="reload(index)" />
+        <ReButton size="small" text :icon="FullScreen" title="放大预览" @click="openZoom(index)" />
+        <ReButton size="small" text :icon="item.expanded ? Fold : Expand"
           :title="item.expanded ? '收起' : '展开'" @click="item.expanded = !item.expanded" />
       </header>
       <div v-show="item.expanded" class="output-html__body">
@@ -41,6 +41,7 @@ import { apiService } from "@/services/ApiService";
 import { loadAuthenticatedImage } from "@/utils/authImage";
 import { buildHtmlPreviewSrcDocWithAssets } from "@/utils/htmlPreviewSrcDoc";
 import type { Message } from "@/utils/messageUtils";
+import ReButton from "@repo/ui/re-button";
 
 /**
  * 会话内 HTML 设计稿内联渲染。

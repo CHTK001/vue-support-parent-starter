@@ -12,6 +12,9 @@ import { computed, onMounted, ref } from "vue";
 import { message } from "@repo/core";
 import ReTable from "@repo/ui/re-table";
 import { Refresh } from "@element-plus/icons-vue";
+import { ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 import {
   getMonitorNodes,
   getMonitorNodeStats,
@@ -87,10 +90,10 @@ onMounted(load);
           <p class="page-desc">monitor report 客户端注册节点 · 服务发现数据源</p>
         </div>
         <div class="page-actions">
-          <el-button :loading="loading" @click="load">
+          <ReButton :loading="loading" @click="load">
             <el-icon><Refresh /></el-icon>
             <span>刷新</span>
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </div>
@@ -121,9 +124,9 @@ onMounted(load);
           @clear="load"
         />
         <el-select v-model="statusFilter" style="width: 130px">
-          <el-option label="在线" value="online" />
-          <el-option label="全部" value="all" />
-          <el-option label="离线" value="offline" />
+          <ReOption label="在线" value="online" />
+          <ReOption label="全部" value="all" />
+          <ReOption label="离线" value="offline" />
         </el-select>
         <span class="filter-count">共 {{ rows.length }} 条</span>
       </div>
@@ -157,7 +160,7 @@ onMounted(load);
         </ReTableColumn>
         <ReTableColumn label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.online ? 'success' : 'info'" effect="plain">{{ row.online ? "在线" : "离线" }}</el-tag>
+            <ReTag :type="row.online ? 'success' : 'info'" effect="plain">{{ row.online ? "在线" : "离线" }}</ReTag>
           </template>
         </ReTableColumn>
         <ReTableColumn label="最后心跳" width="180">

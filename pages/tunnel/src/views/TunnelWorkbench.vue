@@ -24,6 +24,9 @@ import ReTable from "@repo/ui/re-table";
 import { MagicStick, Refresh } from "@element-plus/icons-vue";
 import { http, type SseClient } from "@repo/utils";
 import type { TunnelProvider, TunnelRecord, TunnelView } from "../api/tunnelApi";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 import {
   ngrokList,
   ngrokCreate,
@@ -243,13 +246,13 @@ function onRowClick(row: TunnelView) {
     <div class="tunnel-header">
       <div class="tunnel-header-left">
         <h2 class="tunnel-header-title">隧道列表</h2>
-        <el-tag :type="list.some((t) => t.running) ? 'success' : 'info'" size="default">
+        <ReTag :type="list.some((t) => t.running) ? 'success' : 'info'" size="default">
           总计 {{ list.length }} · 在线 {{ list.filter((t) => t.running).length }}
-        </el-tag>
+        </ReTag>
       </div>
       <div class="tunnel-header-right">
-        <el-button :icon="Refresh" plain size="small" @click="connectSSE" title="重新连接 SSE">刷新</el-button>
-        <el-button :icon="MagicStick" plain size="small" @click="openCreate">新建隧道</el-button>
+        <ReButton :icon="Refresh" plain size="small" @click="connectSSE" title="重新连接 SSE">刷新</ReButton>
+        <ReButton :icon="MagicStick" plain size="small" @click="openCreate">新建隧道</ReButton>
       </div>
     </div>
 
@@ -270,7 +273,7 @@ function onRowClick(row: TunnelView) {
       <ReTableColumn prop="publicUrls" label="公网地址" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
           <div v-if="row.publicUrls.length">
-            <el-tag
+            <ReTag
               v-for="url in row.publicUrls.slice(0, 2)"
               :key="url"
               size="small"
@@ -278,17 +281,17 @@ function onRowClick(row: TunnelView) {
               type="success"
             >
               {{ url }}
-            </el-tag>
-            <el-tag v-if="row.publicUrls.length > 2" size="small">+{{ row.publicUrls.length - 2 }}</el-tag>
+            </ReTag>
+            <ReTag v-if="row.publicUrls.length > 2" size="small">+{{ row.publicUrls.length - 2 }}</ReTag>
           </div>
           <span v-else class="text-gray-400">未分配</span>
         </template>
       </ReTableColumn>
       <ReTableColumn prop="running" label="状态" width="100" sortable>
         <template #default="{ row }">
-          <el-tag :type="row.running ? 'success' : 'info'" size="small">
+          <ReTag :type="row.running ? 'success' : 'info'" size="small">
             {{ row.running ? "运行中" : "已停止" }}
-          </el-tag>
+          </ReTag>
         </template>
       </ReTableColumn>
       <ReTableColumn prop="error" label="错误信息" min-width="180" show-overflow-tooltip>
@@ -303,15 +306,15 @@ function onRowClick(row: TunnelView) {
             @confirm="row.running ? stopTunnelRecord(row.id) : startTunnelRecord(row.id)"
           >
             <template #reference>
-              <el-button size="small" :type="row.running ? 'danger' : 'success'" plain :loading="rowBusy[row.id]">
+              <ReButton size="small" :type="row.running ? 'danger' : 'success'" plain :loading="rowBusy[row.id]">
                 {{ row.running ? "停止" : "启动" }}
-              </el-button>
+              </ReButton>
             </template>
           </el-popconfirm>
-          <el-button size="small" plain @click="openEdit(row as TunnelView)">编辑</el-button>
+          <ReButton size="small" plain @click="openEdit(row as TunnelView)">编辑</ReButton>
           <el-popconfirm title="确定要删除该隧道吗？" @confirm="deleteTunnelRecord(row.id)">
             <template #reference>
-              <el-button size="small" type="danger" plain :loading="rowBusy[row.id]">删除</el-button>
+              <ReButton size="small" type="danger" plain :loading="rowBusy[row.id]">删除</ReButton>
             </template>
           </el-popconfirm>
         </template>
@@ -321,60 +324,60 @@ function onRowClick(row: TunnelView) {
     <!-- 新建/编辑抽屉 -->
     <el-drawer v-model="drawerVisible" :title="drawerTitle" size="520">
       <el-form ref="formRef" :model="formModel" :rules="rules" label-width="100" class="tunnel-form">
-        <el-form-item label="名称">
+        <ReFormItem label="名称">
           <ElInput v-model="formModel.name" placeholder="必填" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item label="本地端口">
+        <ReFormItem label="本地端口">
           <ElInput v-model.number="formModel.localPort" type="number" placeholder="如 8080" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item label="模式">
+        <ReFormItem label="模式">
           <ElSelect v-model="formModel.mode" placeholder="选择模式">
             <template v-if="props.provider === 'ngrok'">
-              <el-option label="HTTP 转发" value="http" />
-              <el-option label="TCP 转发" value="tcp" />
-              <el-option label="TLS 隧道" value="tls" />
+              <ReOption label="HTTP 转发" value="http" />
+              <ReOption label="TCP 转发" value="tcp" />
+              <ReOption label="TLS 隧道" value="tls" />
             </template>
             <template v-else>
-              <el-option label="Quick Tunnel (免账号)" value="quick" />
-              <el-option label="Named Tunnel (需 Token)" value="named" />
+              <ReOption label="Quick Tunnel (免账号)" value="quick" />
+              <ReOption label="Named Tunnel (需 Token)" value="named" />
             </template>
           </ElSelect>
-        </el-form-item>
+        </ReFormItem>
 
         <template v-if="formModel.mode === 'http' || formModel.mode === 'tls'">
-          <el-form-item label="域名">
+          <ReFormItem label="域名">
             <ElInput v-model="formModel.domain" placeholder="可选" />
-          </el-form-item>
-          <el-form-item label="Basic 认证">
+          </ReFormItem>
+          <ReFormItem label="Basic 认证">
             <ElInput v-model="formModel.basicAuth" placeholder="user:password" />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
         <template v-if="formModel.mode === 'tcp'">
-          <el-form-item label="远程地址">
+          <ReFormItem label="远程地址">
             <ElInput v-model="formModel.remoteAddress" placeholder="如 1.tcp.ngrok.io:20000" />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
         <template v-if="props.provider === 'cloudflared'">
-          <el-form-item label="Token">
+          <ReFormItem label="Token">
             <ElInput v-model="formModel.token" placeholder="Zero Trust 隧道 Token（可选）" />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
-        <el-form-item label="自动启动">
+        <ReFormItem label="自动启动">
           <ElSwitch v-model="formModel.autoStart" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item label="启用">
+        <ReFormItem label="启用">
           <ElSwitch v-model="formModel.enabled" />
-        </el-form-item>
+        </ReFormItem>
 
-        <el-form-item label="备注">
+        <ReFormItem label="备注">
           <ElInput v-model="formModel.remark" type="textarea" />
-        </el-form-item>
+        </ReFormItem>
 
         <div class="form-actions">
           <ElButton @click="onFormCancel">取消</ElButton>

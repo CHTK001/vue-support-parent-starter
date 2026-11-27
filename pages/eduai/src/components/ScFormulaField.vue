@@ -50,8 +50,8 @@
         <div class="sc-fx-editor__preview" v-html="draftHtml || '<span class=\'sc-fx-editor__ph\'>预览区（输入 $...$ 后显示渲染结果）</span>'" />
       </div>
       <template #footer>
-        <el-button @click="editorVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmEdit">确定</el-button>
+        <ReButton @click="editorVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmEdit">确定</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -74,6 +74,7 @@ import "katex/dist/katex.min.css";
 import { MATH_SYMBOLS as SYMBOLS } from "@repo/ui/components/ReRichText/math-symbols";
 import { renderMixedText } from "../utils/mathText";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
 
 defineOptions({ name: "ScFormulaField", inheritAttrs: true });
 

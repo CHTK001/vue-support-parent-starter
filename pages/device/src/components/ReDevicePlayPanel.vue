@@ -20,7 +20,7 @@
           style="width: 118px"
           @change="reload"
         >
-          <el-option v-for="ch in channelOptions" :key="ch.no" :label="ch.name" :value="ch.no" />
+          <ReOption v-for="ch in channelOptions" :key="ch.no" :label="ch.name" :value="ch.no" />
         </el-select>
         <el-segmented v-model="streamType" :options="streamSegments" size="small" @change="reload" />
         <el-segmented v-model="protocol" :options="protocolSegments" size="small" @change="reload" />
@@ -157,6 +157,7 @@ import { getCategoryIcon } from '../utils/deviceCategory'
 import { isPlayable } from '../utils/deviceCapability'
 import { deviceApi } from '../api/deviceApi'
 import type { DeviceInfo, DeviceVendorDescriptor } from '../types/device'
+import { ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{
   device: DeviceInfo | null

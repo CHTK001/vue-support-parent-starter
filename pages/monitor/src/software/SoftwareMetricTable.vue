@@ -267,8 +267,8 @@
       </div>
     </div>
     <template #footer>
-      <el-button @click="resetPrefs">恢复默认</el-button>
-      <el-button type="primary" @click="settingsVisible = false">完成</el-button>
+      <ReButton @click="resetPrefs">恢复默认</ReButton>
+      <ReButton type="primary" @click="settingsVisible = false">完成</ReButton>
     </template>
   </ReDialog>
 </template>
@@ -290,6 +290,9 @@ import {
 } from "./useSoftwareTable";
 import { SOFTWARE_GROUP_LABEL, type SoftwareGroupKey } from "./catalog";
 import SortIcon from "./SortIcon.vue";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const props = defineProps<{
   monitorId?: number | null;

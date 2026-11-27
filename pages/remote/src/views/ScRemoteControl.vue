@@ -4,33 +4,33 @@
       <template #header>
         <div class="panel-header">
           <span>远程连接</span>
-          <el-tag :type="wsConnected ? 'success' : 'info'" >
+          <ReTag :type="wsConnected ? 'success' : 'info'" >
             {{ wsConnected ? '已连接' : '未连接' }}
-          </el-tag>
+          </ReTag>
         </div>
       </template>
       <el-form :model="form" label-width="100px" :disabled="wsConnected">
-        <el-form-item label="被控端ID">
+        <ReFormItem label="被控端ID">
           <el-input v-model="form.agentId" placeholder="agent-xxx" />
-        </el-form-item>
-        <el-form-item label="验证码">
+        </ReFormItem>
+        <ReFormItem label="验证码">
           <el-input v-model="form.verifyCode" placeholder="0000" />
-        </el-form-item>
-        <el-form-item label="连接方式">
+        </ReFormItem>
+        <ReFormItem label="连接方式">
           <el-select v-model="form.connMethod" style="width: 100%">
-            <el-option label="SSH (WebSocket)" value="ssh" />
-            <el-option label="远程桌面 (WebRTC)" value="rdp" />
+            <ReOption label="SSH (WebSocket)" value="ssh" />
+            <ReOption label="远程桌面 (WebRTC)" value="rdp" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="反向隧道">
+        </ReFormItem>
+        <ReFormItem label="反向隧道">
           <el-switch v-model="form.reverseTunnel" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="doConnect" :loading="connecting">连接</el-button>
-          <el-button type="danger" @click="doDisconnect" :disabled="!wsConnected">断开</el-button>
-        </el-form-item>
+        </ReFormItem>
+        <ReFormItem>
+          <ReButton type="primary" @click="doConnect" :loading="connecting">连接</ReButton>
+          <ReButton type="danger" @click="doDisconnect" :disabled="!wsConnected">断开</ReButton>
+        </ReFormItem>
       </el-form>
-      <el-alert v-if="verifyResult" :title="verifyResult.message || ''" :type="verifyResult.success ? 'success' : 'error'" show-icon :closable="false" />
+      <ReAlert v-if="verifyResult" :title="verifyResult.message || ''" :type="verifyResult.success ? 'success' : 'error'" show-icon :closable="false" />
     </el-card>
 
     <div class="work-area">
@@ -40,7 +40,7 @@
           <div class="terminal-input">
             <el-input v-model="cmdInput" placeholder="输入命令..." @keydown.enter="sendCmd" :disabled="!wsConnected">
               <template #append>
-                <el-button @click="sendCmd" :disabled="!wsConnected">发送</el-button>
+                <ReButton @click="sendCmd" :disabled="!wsConnected">发送</ReButton>
               </template>
             </el-input>
           </div>
@@ -68,6 +68,9 @@ import { message } from "@repo/core";
 import { ref, reactive, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 
 import { verifyAgent, createGatewayWsUrl } from '../api/remoteApi'
+import { ReFormItem, ReOption, ReAlert } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const form = reactive({
   agentId: '',

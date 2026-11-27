@@ -72,7 +72,7 @@
     <!-- 无数据时不渲染表格：el-table 的空文案撑不起留白 -->
     <div class="table-card table-card--empty" v-if="!loading && items.length && !filteredItems.length">
       <ReEmpty :image-size="72" description="没有匹配的端点">
-        <el-button size="small" round @click="keyword = ''">清空过滤</el-button>
+        <ReButton size="small" round @click="keyword = ''">清空过滤</ReButton>
       </ReEmpty>
     </div>
 

@@ -4,8 +4,8 @@
     <SettingsCard :title="t('common.language')">
       <SettingsRow :label="t('settings.general.language')" :description="t('settings.general.languageDesc')">
         <el-select v-model="selectedLanguage" @change="handleLanguageChange">
-          <el-option label="简体中文" value="zh-CN" />
-          <el-option label="English" value="en-US" />
+          <ReOption label="简体中文" value="zh-CN" />
+          <ReOption label="English" value="en-US" />
         </el-select>
       </SettingsRow>
     </SettingsCard>
@@ -15,9 +15,9 @@
       <SettingsRow :label="t('settings.general.workspaceBaseDir')" :description="t('settings.general.workspaceBaseDirDesc')">
         <div class="flex gap-2 w-full">
           <el-input v-model="settingsForm.workspaceBaseDir" :placeholder="t('settings.general.workspaceBaseDirPlaceholder')" clearable />
-          <el-button @click="selectFolder" type="primary" plain>
+          <ReButton @click="selectFolder" type="primary" plain>
             {{ t('settings.general.selectFolder') }}
-          </el-button>
+          </ReButton>
         </div>
       </SettingsRow>
     </SettingsCard>
@@ -26,8 +26,8 @@
     <SettingsCard :title="t('settings.general.agent')">
       <SettingsRow :label="t('settings.general.agentImpl')" :description="t('settings.general.agentImplDesc')">
         <el-select v-model="agentImpl">
-          <el-option label="OpenCode Server" value="opencode-server" />
-          <el-option label="AgentScope" value="agentscope" />
+          <ReOption label="OpenCode Server" value="opencode-server" />
+          <ReOption label="AgentScope" value="agentscope" />
         </el-select>
       </SettingsRow>
       <!-- opencode-server 由本机常驻的 opencode serve 单实例承载（127.0.0.1 HTTP + SSE）。
@@ -45,10 +45,10 @@
         }) }}</span>
       </div>
       <div v-if="agentImpl === 'opencode-server'" class="agent-engine-status">
-        <el-tag size="small" effect="plain" :type="engineStatus?.opencode?.installed ? 'success' : 'info'">
+        <ReTag size="small" effect="plain" :type="engineStatus?.opencode?.installed ? 'success' : 'info'">
           {{ engineStatus?.opencode?.installed ? t('settings.general.engineInstalled') : t('settings.general.engineNotInstalled') }}
-        </el-tag>
-        <el-tag size="small" effect="plain" :type="engineStateType">{{ engineStateText }}</el-tag>
+        </ReTag>
+        <ReTag size="small" effect="plain" :type="engineStateType">{{ engineStateText }}</ReTag>
         <span class="agent-engine-binary" :title="engineStatus?.opencode?.binary || ''">
           {{ engineStatus?.opencode?.binary || t('settings.general.engineBinaryUnknown') }}
         </span>
@@ -56,9 +56,9 @@
           <span class="agent-engine-spacer" />
           <el-switch v-model="opencodeAutoInstall" size="small" @change="handleAutoInstallChange" />
           <span class="agent-engine-auto-label">{{ t('settings.general.engineAutoInstall') }}</span>
-          <el-button size="small" :loading="enginePreparing" :disabled="enginePreparing" @click="prepareOpencode">
+          <ReButton size="small" :loading="enginePreparing" :disabled="enginePreparing" @click="prepareOpencode">
             {{ t('settings.general.enginePrepare') }}
-          </el-button>
+          </ReButton>
         </template>
       </div>
       <!--
@@ -105,7 +105,7 @@
             @pick-model="openModelPicker(item.field)"
           />
           <!-- 字段级「恢复默认」：只对本人已覆盖的字段出现，撤销覆盖回落全局默认 -->
-          <el-button
+          <ReButton
             v-if="compressionMeta[item.field]?.overridden"
             class="compression-reset"
             link
@@ -114,7 +114,7 @@
             @click="resetCompressionField(item.field)"
           >
             {{ t('settings.general.resetToDefault') }}
-          </el-button>
+          </ReButton>
         </div>
       </SettingsRow>
     </SettingsCard>
@@ -137,7 +137,7 @@
         description="加载动画由「主题配置 → 外观 → 加载动画」统一管理，首屏与应用内用同一款。这里可全屏演示 3 秒。">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="loader-demo-name">{{ currentLoaderName }}</span>
-          <el-button size="small" type="primary" @click="demoReLoader">演示</el-button>
+          <ReButton size="small" type="primary" @click="demoReLoader">演示</ReButton>
         </div>
       </SettingsRow>
     </SettingsCard>
@@ -160,7 +160,7 @@
     -->
     <SettingsCard title="菜单显示">
       <SettingsRow label="侧栏菜单" description="在「系统 → 菜单管理」里逐项显示或隐藏，修改立即生效。">
-        <el-button type="primary" plain @click="gotoMenuManage">去菜单管理</el-button>
+        <ReButton type="primary" plain @click="gotoMenuManage">去菜单管理</ReButton>
       </SettingsRow>
     </SettingsCard>
   </div>
@@ -186,6 +186,9 @@ import ModelPickerDialog from './dms/ModelPickerDialog.vue'
 import { mapProviderModel, findPickedModel } from '@/components/models/modelMeta'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import { LOADER_ANIMATION_META, useLoaderAnimation } from '@repo/ui/re-loader'
+import { ReOption } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 const modelConfig = useModelConfigStore()
 const router = useRouter()

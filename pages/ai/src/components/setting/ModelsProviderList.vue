@@ -113,10 +113,10 @@
 import ProviderLogo from '@/components/models/ProviderLogo.vue'
 import { EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled } from '@vicons/material'
 import { Search } from '@element-plus/icons-vue'
-import ReButton from '@repo/ui/re-button';
+import ReButton from '@repo/ui/re-button'
 
 export default {
-  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled, Search , ReButton},
+  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled, Search, ReButton },
   props: {
     items: {
       type: Array,

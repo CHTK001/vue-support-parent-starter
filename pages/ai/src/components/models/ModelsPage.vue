@@ -229,18 +229,18 @@
               <p class="mw-empty-title">选择或添加一个供应商开始</p>
               <p class="mw-empty-desc">在左侧选择供应商，或从模板库一键添加</p>
               <div class="flex gap-3 mt-5 justify-center">
-                <el-button type="primary" round @click="openCatalog">
+                <ReButton type="primary" round @click="openCatalog">
                   <template #icon><StorefrontOutlined /></template>
                   打开模板库
-                </el-button>
-                <el-button round @click="handleCreate">
+                </ReButton>
+                <ReButton round @click="handleCreate">
                   <template #icon><AddOutlined /></template>
                   自定义添加
-                </el-button>
-                <el-button round @click="openImport">
+                </ReButton>
+                <ReButton round @click="openImport">
                   <template #icon><UploadOutlined /></template>
                   从配置导入
-                </el-button>
+                </ReButton>
               </div>
             </template>
             <template v-else>
@@ -346,6 +346,7 @@ import { usePopup } from '../../composables/usePopup'
 import { PROVIDER_TEMPLATES, sortTemplatesByHot, resolveVendorName, isKeylessChannelProvider } from './model.constants'
 import ProviderLogo from './ProviderLogo.vue'
 import { mapProvider, mapModel, inferModelType } from './model.utils'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 const router = useRouter()

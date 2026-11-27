@@ -32,15 +32,15 @@
             <div class="tv-conv-row2">
               <span class="tv-conv-preview">{{ previewCount(g) }} 名角色 · 群主是你</span>
               <span class="tv-conv-more" title="更多操作" @click.stop>
-                <el-dropdown trigger="click" placement="bottom-end" @command="(c) => onGroupCmd(c, g)">
+                <ReDropdown trigger="click" placement="bottom-end" @command="(c) => onGroupCmd(c, g)">
                   <el-icon><MoreFilled /></el-icon>
                   <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="rename">重命名</el-dropdown-item>
-                      <el-dropdown-item command="delete" divided>删除并退出</el-dropdown-item>
-                    </el-dropdown-menu>
+                    <ReDropdownMenu>
+                      <ReDropdownItem command="rename">重命名</ReDropdownItem>
+                      <ReDropdownItem command="delete" divided>删除并退出</ReDropdownItem>
+                    </ReDropdownMenu>
                   </template>
-                </el-dropdown>
+                </ReDropdown>
               </span>
             </div>
           </div>
@@ -131,9 +131,9 @@
         <!-- 输入区 -->
         <div class="tv-input">
           <div v-if="pendingAt" class="tv-at-chip">
-            <el-tag closable type="primary" @close="pendingAt = null">
+            <ReTag closable type="primary" @close="pendingAt = null">
               @{{ pendingAt.roleName }}
-            </el-tag>
+            </ReTag>
           </div>
 
           <div class="tv-input-tools">
@@ -202,8 +202,8 @@
         @keyup.enter="confirmCreate"
       />
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmCreate">立即创建</el-button>
+        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmCreate">立即创建</ReButton>
       </template>
     </ReDialog>
 
@@ -233,7 +233,7 @@
             style="width: 100%"
             @change="saveConfig"
           >
-            <el-option v-for="mb in members" :key="mb.id" :label="mb.roleName" :value="mb.id" />
+            <ReOption v-for="mb in members" :key="mb.id" :label="mb.roleName" :value="mb.id" />
           </el-select>
           <p class="tv-set-tip">留空则不固定由谁回复</p>
         </div>
@@ -246,7 +246,7 @@
           <el-switch v-model="cfg.autoRouteBool" @change="saveConfig" />
         </div>
 
-        <el-divider class="tv-divider">群成员（AI）</el-divider>
+        <ReDivider class="tv-divider">群成员（AI）</ReDivider>
 
         <div v-for="mb in members" :key="mb.id" class="member-card">
           <div class="member-main">
@@ -257,15 +257,15 @@
                 模型：{{ modelLabel(mb) }}
               </div>
             </div>
-            <el-dropdown v-if="admin" trigger="click" placement="bottom-end" @command="(c) => onMemberCmd(c, mb)">
+            <ReDropdown v-if="admin" trigger="click" placement="bottom-end" @command="(c) => onMemberCmd(c, mb)">
               <el-icon class="member-more"><MoreFilled /></el-icon>
               <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="model">设置模型</el-dropdown-item>
-                  <el-dropdown-item command="remove" divided>移出群聊</el-dropdown-item>
-                </el-dropdown-menu>
+                <ReDropdownMenu>
+                  <ReDropdownItem command="model">设置模型</ReDropdownItem>
+                  <ReDropdownItem command="remove" divided>移出群聊</ReDropdownItem>
+                </ReDropdownMenu>
               </template>
-            </el-dropdown>
+            </ReDropdown>
           </div>
 
           <div v-if="admin" class="member-random">
@@ -299,13 +299,13 @@
           </div>
         </div>
 
-        <el-button
+        <ReButton
           v-if="admin"
           class="tv-add-member"
           plain
           style="width: 100%; margin-top: 10px"
           @click="addMemberVisible = true"
-        >+ 添加角色到群</el-button>
+        >+ 添加角色到群</ReButton>
       </div>
     </el-drawer>
 
@@ -331,7 +331,7 @@
             <div class="char-name">{{ c.name }}</div>
             <div class="char-desc">{{ c.description }}</div>
           </div>
-          <el-button type="primary" plain @click="confirmAddMember(c)">加入</el-button>
+          <ReButton type="primary" plain @click="confirmAddMember(c)">加入</ReButton>
         </div>
         <div v-if="!filteredCharacters.length" class="char-empty">没有可选角色</div>
       </div>
@@ -353,13 +353,13 @@
         filterable
         style="width: 100%"
       >
-        <el-option label="跟随默认" value="" />
+        <ReOption label="跟随默认" value="" />
         <el-option-group
           v-for="g in groupedModelOptions"
           :key="g.providerId"
           :label="g.providerName"
         >
-          <el-option
+          <ReOption
             v-for="opt in g.options"
             :key="opt.value"
             :label="opt.label"
@@ -369,8 +369,8 @@
       </el-select>
       <p class="tv-set-tip" style="margin-top: 10px">选择「跟随默认」将使用系统默认对话模型</p>
       <template #footer>
-        <el-button @click="modelPickerVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmModelPicker">保存</el-button>
+        <ReButton @click="modelPickerVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmModelPicker">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -392,9 +392,9 @@
           <CardAvatar :src="row.roleAvatar" :name="row.roleName || 'AI'" size="md" class="tv-bulk-avatar" />
           <span class="tv-bulk-name" :title="row.roleName">{{ row.roleName }}</span>
           <el-select v-model="row.model" placeholder="选择模型" filterable size="small" class="tv-bulk-model">
-            <el-option label="跟随默认" value="" />
+            <ReOption label="跟随默认" value="" />
             <el-option-group v-for="g in groupedModelOptions" :key="g.providerId" :label="g.providerName">
-              <el-option v-for="opt in g.options" :key="opt.value" :label="opt.label" :value="opt.value" />
+              <ReOption v-for="opt in g.options" :key="opt.value" :label="opt.label" :value="opt.value" />
             </el-option-group>
           </el-select>
           <div class="tv-bulk-random">
@@ -414,8 +414,8 @@
         <div v-if="!filteredBulkRows.length" class="tv-bulk-empty">群里还没有角色，先去群设置添加</div>
       </div>
       <template #footer>
-        <el-button @click="bulkModelVisible = false">取消</el-button>
-        <el-button :disabled="!bulkRows.length" type="primary" @click="confirmBulkModel">保存配置</el-button>
+        <ReButton @click="bulkModelVisible = false">取消</ReButton>
+        <ReButton :disabled="!bulkRows.length" type="primary" @click="confirmBulkModel">保存配置</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -434,6 +434,9 @@ import { apiService } from '@/services/ApiService'
 import { adminApi } from '@/framework/context'
 import type { TaverGroup, TaverMember, TaverMessage } from '@/services/modules/tavern.api'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReOption, ReDivider } from '@repo/ui/re-kit'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 /** 一轮回复的实际路由信息（后端 create 事件携带，便于排查路由错位） */
 interface TavernRouteTip {

@@ -24,8 +24,8 @@
       />
     </div>
     <template #footer>
-      <el-button @click="emit('update:open', false)">取消</el-button>
-      <el-button type="primary" @click="onConfirm">确认裁剪</el-button>
+      <ReButton @click="emit('update:open', false)">取消</ReButton>
+      <ReButton type="primary" @click="onConfirm">确认裁剪</ReButton>
     </template>
   </el-dialog>
 </template>
@@ -34,6 +34,7 @@
 import { ref } from 'vue'
 import { Cropper } from 'vue-advanced-cropper'
 import 'vue-advanced-cropper/dist/style.css'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   open: boolean

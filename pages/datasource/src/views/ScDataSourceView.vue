@@ -39,7 +39,7 @@ import ReTags from "@repo/ui/re-tabs";
 import type { ReTabsItem } from "@repo/ui/re-tabs";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
-import { ReFormItem } from "@repo/ui/re-kit";
+import { ReFormItem, ReAlert } from "@repo/ui/re-kit";
 import { loader } from "@repo/ui/re-loader";
 import ReTime, { formatDuration } from "@repo/ui/re-time";
 import { costMs, http, unwrapResult } from "@repo/utils";
@@ -105,6 +105,7 @@ import {
 import { hasRoutePath, nearbyRoutePaths, preloadRouteComponent } from "../managerRoutes";
 import { managerRouteCandidatesFor, SHARED_MANAGER_ROUTE_PATHS } from "../routes";
 import { copyToClipboard } from "../utils/clipboard";
+import ReSkeleton from "@repo/ui/re-skeleton";
 
 /**
  * 宿主应用注入的额外页签（如监控台的「数据表」= 数据库管理器内嵌）。
@@ -3146,7 +3147,7 @@ onMounted(load);
             </button>
           </div>
 
-            <el-skeleton v-if="loading && !list.length" class="ds-side__skeleton" :rows="5" animated />
+            <ReSkeleton v-if="loading && !list.length" class="ds-side__skeleton" :rows="5" animated />
             <ReEmpty v-else-if="!filteredList.length" description="暂无匹配的数据源" :image-size="60" />
             <template v-else>
               <section v-for="group in groupedSources" :key="group.type" class="ds-rail-group">
@@ -3386,7 +3387,7 @@ onMounted(load);
             <ReButton v-if="current && hasManagerPage(current)" icon="View" :show-text="true" type="primary" @click="openManager(current)">打开管理</ReButton>
             <ElDropdown trigger="click" placement="bottom-end" @command="(cmd: string | number | object) => runHeadCommand(cmd as string)">
               <!-- 裸 el-button 避免 ReButton tooltip 与 ElDropdown 的 OnlyChild 嵌套。 -->
-              <el-button class="ds-head__more" text aria-label="更多连接操作"><ReIcon name="MoreFilled" :size="16" /></el-button>
+              <ReButton class="ds-head__more" text aria-label="更多连接操作"><ReIcon name="MoreFilled" :size="16" /></ReButton>
               <template #dropdown>
                 <ElDropdownMenu>
                   <ElDropdownItem command="refresh"><ReIcon name="RefreshRight" />刷新列表</ElDropdownItem>
@@ -4021,7 +4022,7 @@ onMounted(load);
         <!-- 系统数据源模式：平台内置只读说明。不落台账、不提供连接表单，
              提示影响查询语义即可，footer 也只有「知道了」。 -->
         <div v-else class="ds-create__system">
-          <el-alert
+          <ReAlert
             title="系统数据源由平台内置，无需配置"
             type="info"
             :closable="false"
@@ -4032,7 +4033,7 @@ onMounted(load);
               应用查询默认走该系统数据源，切换/修改需调整部署配置后重启生效，
               无法在数据源中心新增或编辑。
             </p>
-          </el-alert>
+          </ReAlert>
         </div>
       </div>
       <template #footer>

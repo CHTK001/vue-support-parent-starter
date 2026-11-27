@@ -1,7 +1,7 @@
 <template>
   <div class="-mb-4 pb-5 pt-2 px-2 w-full flex justify-start gap-1 bg-(--color-secondary-surface) rounded-t-(--size-rounded-radius)">
     <!-- 工作目录按钮 -->
-    <el-button ref="workspaceButtonRef" class="workspace-btn mr-0.5" @click.stop="openWorkspaceDialog" text>
+    <ReButton ref="workspaceButtonRef" class="workspace-btn mr-0.5" @click.stop="openWorkspaceDialog" text>
       <el-icon size="18">
         <FolderOpen24Regular />
       </el-icon>
@@ -11,17 +11,17 @@
       <el-icon size="16" class="ml-0.5">
         <ChevronUpDown16Regular />
       </el-icon>
-    </el-button>
+    </ReButton>
 
     <!-- 分组选择按钮 -->
-    <el-button ref="groupButtonRef" class="workspace-btn mr-0.5" @click.stop="openGroupSelector" text>
+    <ReButton ref="groupButtonRef" class="workspace-btn mr-0.5" @click.stop="openGroupSelector" text>
       <span class="text-xs font-medium">
         {{ t('chat.toolbar.group', { name: selectedGroupName }) }}
       </span>
       <el-icon size="16" class="ml-0.5">
         <ChevronUpDown16Regular />
       </el-icon>
-    </el-button>
+    </ReButton>
 
     <!-- 外部自定义按钮 -->
     <slot name="actions" />
@@ -64,6 +64,7 @@ import WorkspaceSelectorPopover from './WorkspaceSelectorPopover.vue'
 import CustomPopover from '../../ui/CustomPopover.vue'
 import { useSessionGroupStore, UNGROUPED_ID } from '@/stores/sessionGroup'
 import { useWorkspaceStore } from '@/stores/workspace'
+import ReButton from '@repo/ui/re-button'
 
 const { t } = useI18n()
 

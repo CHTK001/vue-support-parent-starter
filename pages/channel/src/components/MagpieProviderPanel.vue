@@ -190,7 +190,7 @@
             : '没有对应预设时用这个：上游 ID 与 Chat 地址要自己填。' }}
         </p>
 
-        <el-form-item v-if="presetMode" label="预设" required>
+        <ReFormItem v-if="presetMode" label="预设" required>
           <el-select
             v-model="form.preset"
             class="mg-up__select-wide"
@@ -199,7 +199,7 @@
             placeholder="搜索厂商或预设 id，如 opencode / deepseek / kimi"
             @change="onPresetChange"
           >
-            <el-option
+            <ReOption
               v-for="p in presetOptions"
               :key="p.id"
               :value="p.id"
@@ -207,7 +207,7 @@
             >
               <span class="mg-up__opt-name">{{ p.name }}</span>
               <span class="mg-up__opt-hint">{{ p.host || p.kind }}</span>
-            </el-option>
+            </ReOption>
           </el-select>
           <p v-if="pickedPreset" class="mg-up__presethint">
             地址与模型目录由预设补全。
@@ -215,22 +215,22 @@
               去 {{ pickedPreset.host || pickedPreset.name }} 拿 Key ↗
             </a>
           </p>
-        </el-form-item>
+        </ReFormItem>
 
         <div class="mg-up__grid">
-          <el-form-item label="ID" :required="!presetMode">
+          <ReFormItem label="ID" :required="!presetMode">
             <el-input
               v-model="form.id"
               placeholder="如 codex / claude"
               maxlength="64"
               :disabled="editing"
             />
-          </el-form-item>
-          <el-form-item label="显示名">
+          </ReFormItem>
+          <ReFormItem label="显示名">
             <el-input v-model="form.name" placeholder="如 Codex 订阅" maxlength="128" />
-          </el-form-item>
+          </ReFormItem>
         </div>
-        <el-form-item label="API Key">
+        <ReFormItem label="API Key">
           <el-input
             v-model="form.key"
             type="password"
@@ -243,7 +243,7 @@
               ? '只写不改：读接口只回脱敏值，留空即保留原 key。'
               : '多数预设必填；个别免费预设可留空，保存报 needs an API key 时再补。' }}
           </span>
-        </el-form-item>
+        </ReFormItem>
 
         <button v-if="presetMode" type="button" class="mg-up__more" @click="advancedOpen = !advancedOpen">
           <span>{{ advancedOpen ? '收起高级' : '高级：地址 / 模型覆盖（一般不用填）' }}</span>
@@ -252,27 +252,27 @@
 
         <template v-if="!presetMode || advancedOpen">
           <div class="mg-up__grid">
-            <el-form-item label="Chat 地址">
+            <ReFormItem label="Chat 地址">
               <el-input v-model="form.chat" placeholder="https://…/v1" maxlength="512" />
-            </el-form-item>
-            <el-form-item label="Responses">
+            </ReFormItem>
+            <ReFormItem label="Responses">
               <el-input v-model="form.responses" placeholder="可留空" maxlength="512" />
-            </el-form-item>
-            <el-form-item label="Anthropic">
+            </ReFormItem>
+            <ReFormItem label="Anthropic">
               <el-input v-model="form.anthropic" placeholder="可留空" maxlength="512" />
-            </el-form-item>
-            <el-form-item label="Gemini">
+            </ReFormItem>
+            <ReFormItem label="Gemini">
               <el-input v-model="form.gemini" placeholder="可留空" maxlength="512" />
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="模型">
+          <ReFormItem label="模型">
             <el-input
               v-model="form.modelsText"
               type="textarea"
               :rows="4"
               placeholder="一行一个模型 id，也可用逗号分隔；留空表示使用上游 / 预设的目录"
             />
-          </el-form-item>
+          </ReFormItem>
         </template>
 
         <button type="button" class="mg-up__more" @click="creditOpen = !creditOpen">
@@ -301,34 +301,34 @@
             </ul>
           </div>
           <div class="mg-up__grid">
-            <el-form-item label="查询实现">
+            <ReFormItem label="查询实现">
               <el-select v-model="credit.kind" clearable placeholder="按表达式自动选">
-                <el-option v-for="k in creditKinds" :key="k" :value="k" :label="k" />
+                <ReOption v-for="k in creditKinds" :key="k" :value="k" :label="k" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="请求方法">
+            </ReFormItem>
+            <ReFormItem label="请求方法">
               <el-select v-model="credit.method" clearable placeholder="GET">
-                <el-option value="GET" label="GET" />
-                <el-option value="POST" label="POST" />
-                <el-option value="PUT" label="PUT" />
+                <ReOption value="GET" label="GET" />
+                <ReOption value="POST" label="POST" />
+                <ReOption value="PUT" label="PUT" />
               </el-select>
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="余额地址">
+          <ReFormItem label="余额地址">
             <el-input v-model="credit.url" placeholder="https://…/api/usage/token" maxlength="1024" />
-          </el-form-item>
-          <el-form-item label="字段表达式">
+          </ReFormItem>
+          <ReFormItem label="字段表达式">
             <el-input
               v-model="credit.expression"
               placeholder="$data.user_quota.total_available / 500000"
               maxlength="512"
             />
-          </el-form-item>
+          </ReFormItem>
           <div class="mg-up__grid">
-            <el-form-item label="令牌请求头">
+            <ReFormItem label="令牌请求头">
               <el-input v-model="credit.tokenHeader" placeholder="可留空（默认 Authorization）" maxlength="64" />
-            </el-form-item>
-            <el-form-item label="令牌">
+            </ReFormItem>
+            <ReFormItem label="令牌">
               <el-input
                 v-model="credit.token"
                 type="password"
@@ -336,10 +336,10 @@
                 spellcheck="false"
                 :placeholder="creditSaved?.hasToken ? '已配置，留空表示不改' : '可留空（公开接口）'"
               />
-            </el-form-item>
+            </ReFormItem>
           </div>
           <div class="mg-up__grid">
-            <el-form-item label="Access Key">
+            <ReFormItem label="Access Key">
               <el-input
                 v-model="credit.accessKey"
                 type="password"
@@ -348,8 +348,8 @@
                 :placeholder="creditSaved?.hasAccessKey ? '已配置，留空表示不改' : '可留空（仅 AK/SK 签名厂商需要）'"
                 maxlength="512"
               />
-            </el-form-item>
-            <el-form-item label="Secret Key">
+            </ReFormItem>
+            <ReFormItem label="Secret Key">
               <el-input
                 v-model="credit.secretKey"
                 type="password"
@@ -358,14 +358,14 @@
                 :placeholder="creditSaved?.hasSecretKey ? '已配置，留空表示不改' : '可留空（仅 AK/SK 签名厂商需要）'"
                 maxlength="512"
               />
-            </el-form-item>
+            </ReFormItem>
           </div>
-          <el-form-item label="计费口径">
+          <ReFormItem label="计费口径">
             <el-select v-model="credit.billing" clearable placeholder="按表达式里的币种">
-              <el-option value="usd" label="usd（美元）" />
-              <el-option value="cny" label="cny（人民币）" />
+              <ReOption value="usd" label="usd（美元）" />
+              <ReOption value="cny" label="cny（人民币）" />
             </el-select>
-          </el-form-item>
+          </ReFormItem>
           <div class="mg-up__credit-test">
             <ReButton :loading="creditTesting" :disabled="!form.id.trim()" @click="testCredit()">
               试查余额
@@ -482,6 +482,7 @@ import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
 import { MAGPIE_PRESETS, magpiePresetOf, type MagpiePreset } from '../magpiePresets'
 import { magpieCanSignin as canSignin, isMagpiePluginManaged as isPluginManaged } from '../magpieSignin'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
 import {
   channelApi,
   type AccountCreditConfig,

@@ -25,6 +25,8 @@ import { formatTs } from "../utils/format";
 import { goTrace as goTraceRoute } from "../utils/navigation";
 import LevelTag from "../components/LevelTag.vue";
 import CopyButton from "../components/CopyButton.vue";
+import { ReLink } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 interface SearchQuery {
   app: string;
@@ -393,7 +395,7 @@ onMounted(async () => {
       <template #search-title-extra>
         <div class="search-inline-tools">
           <span class="search-inline-label">时间</span>
-          <el-button
+          <ReButton
             v-for="item in quickRanges"
             :key="item.label"
             size="small"
@@ -403,7 +405,7 @@ onMounted(async () => {
             @click.stop="applyQuickRange(item)"
           >
             {{ item.label }}
-          </el-button>
+          </ReButton>
           <CopyButton :text="shareUrl" label="链接" />
         </div>
       </template>
@@ -421,7 +423,7 @@ onMounted(async () => {
             <span class="log-view-row__logger" :title="String(row.logger || '')">
               <span v-for="(seg, i) in highlightSegments(row.logger)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
             </span>
-            <el-button
+            <ReButton
               link
               type="primary"
               size="small"
@@ -432,7 +434,7 @@ onMounted(async () => {
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
               <span class="sr-only">{{ isExpanded(row) ? "收起详情" : "查看详情" }}</span>
-            </el-button>
+            </ReButton>
           </div>
           <div class="log-view-row__message">
             <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
@@ -443,7 +445,7 @@ onMounted(async () => {
               <div class="detail-cell detail-cell--trace">
                 <label>链路 traceId</label>
                 <span class="trace-id">{{ row.traceId || "-" }}</span>
-                <el-link
+                <ReLink
                   v-if="row.traceId"
                   type="primary"
                    underline="never"
@@ -454,7 +456,7 @@ onMounted(async () => {
                 >
                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.5" /><circle cx="17" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /><path d="m9.3 11 5.3-3M9.3 13l5.3 3" /></svg>
                    <span class="sr-only">查看链路</span>
-                </el-link>
+                </ReLink>
               </div>
             </div>
             <div class="detail-block">

@@ -14,7 +14,7 @@
               <el-icon><FolderOpened /></el-icon>
             </template>
           </el-input>
-          <el-button @click="filePickerVisible = true">浏览目录</el-button>
+          <ReButton @click="filePickerVisible = true">浏览目录</ReButton>
         </div>
         <p class="oxd-hint">选择服务器上已放置模型文件的目录，模型将从该目录直接加载，无需下载。</p>
       </div>
@@ -46,8 +46,8 @@
     </div>
 
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="saving" :disabled="!dir || !template" @click="submit">添加</el-button>
+      <ReButton @click="emit('update:modelValue', false)">取消</ReButton>
+      <ReButton type="primary" :loading="saving" :disabled="!dir || !template" @click="submit">添加</ReButton>
     </template>
 
     <!-- 服务器目录选择器 -->
@@ -64,6 +64,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import ReFilePicker from '@repo/ui/re-file-picker'
 import { adminApi } from '@/framework/context'
 import { usePopup } from '@/composables/usePopup'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

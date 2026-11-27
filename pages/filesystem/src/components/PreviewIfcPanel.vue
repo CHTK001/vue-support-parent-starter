@@ -31,6 +31,7 @@ import { IfcAPI } from "web-ifc";
 // web-ifc 的 WASM 作为同源资源打包，Init 时用自定义 locateFile 指向它，避免公网 CDN
 import wasmUrl from "web-ifc/web-ifc.wasm?url";
 import { authHeaders, objectUrl, resolveObjectUrl } from "../api/filestorageApi";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -450,8 +451,8 @@ onBeforeUnmount(() => {
     <div class="ifc__toolbar">
       <span class="ifc__hint">鼠标拖拽旋转 · 滚轮缩放 · 右键平移</span>
       <div class="ifc__spacer" />
-      <el-button :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
-      <el-button :icon="Download" title="下载原文件" @click="downloadSelf">下载</el-button>
+      <ReButton :icon="Refresh" :loading="loading" title="刷新" aria-label="刷新" @click="load" />
+      <ReButton :icon="Download" title="下载原文件" @click="downloadSelf">下载</ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -470,8 +471,8 @@ onBeforeUnmount(() => {
         <h4 class="ifc__error-title">无法预览该 IFC 文件</h4>
         <p class="ifc__error-text">{{ errorMsg }}</p>
         <div class="ifc__error-actions">
-          <el-button type="primary" :icon="Refresh" @click="load">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+          <ReButton type="primary" :icon="Refresh" @click="load">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
         </div>
       </div>
     </div>

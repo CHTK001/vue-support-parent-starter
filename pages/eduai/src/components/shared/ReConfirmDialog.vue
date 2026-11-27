@@ -15,6 +15,7 @@
  */
 import { ref, watch } from 'vue';
 import ReDialog from '@repo/ui/re-dialog';
+import ReButton from '@repo/ui/re-button';
 
 const visible = ref(false);
 const title = ref('确认');
@@ -67,10 +68,10 @@ defineExpose({ open });
   >
     <p class="rc-body">{{ message }}</p>
     <template #footer>
-      <el-button @click="done(false)">取消</el-button>
-      <el-button :type="danger ? 'danger' : 'primary'" @click="done(true)">
+      <ReButton @click="done(false)">取消</ReButton>
+      <ReButton :type="danger ? 'danger' : 'primary'" @click="done(true)">
         确定
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>

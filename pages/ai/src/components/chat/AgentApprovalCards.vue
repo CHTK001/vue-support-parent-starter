@@ -26,14 +26,14 @@
 
       <!-- 决议按钮：后端 CAS 幂等，重试安全；过期后禁用（后端会自动置 EXPIRED） -->
       <div class="agent-approval-card__actions">
-        <el-button size="small" plain :disabled="isExpired(item) || pendingId === item.approvalId"
+        <ReButton size="small" plain :disabled="isExpired(item) || pendingId === item.approvalId"
           @click="decide(item, false)">
           {{ t('chat.agent.approvalReject') }}
-        </el-button>
-        <el-button size="small" type="primary" :disabled="isExpired(item)"
+        </ReButton>
+        <ReButton size="small" type="primary" :disabled="isExpired(item)"
           :loading="pendingId === item.approvalId" @click="decide(item, true)">
           {{ t('chat.agent.approvalApprove') }}
-        </el-button>
+        </ReButton>
       </div>
     </div>
   </TransitionGroup>
@@ -60,6 +60,7 @@ import {
   type AgentApprovalItem,
 } from '@/composables/useAgentApprovals';
 import { usePopup } from '@/composables/usePopup';
+import ReButton from '@repo/ui/re-button';
 
 const props = defineProps<{
   /** 当前会话 id（前端 sessionUid 体系）；空串时不过滤 */

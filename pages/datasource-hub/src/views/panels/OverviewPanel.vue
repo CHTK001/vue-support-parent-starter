@@ -41,21 +41,21 @@
     <div class="ov-status">
       <div>
         Calcite 最近刷新：{{ overview?.calciteLastRefreshAt || "尚未刷新" }}
-        <el-tag v-if="overview?.calciteLastRefreshResult" :type="refreshTone(overview?.calciteLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.calciteLastRefreshResult }}</el-tag>
-        <el-tag v-else size="small" type="info" class="ov-status-tag">尚未刷新</el-tag>
+        <ReTag v-if="overview?.calciteLastRefreshResult" :type="refreshTone(overview?.calciteLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.calciteLastRefreshResult }}</ReTag>
+        <ReTag v-else size="small" type="info" class="ov-status-tag">尚未刷新</ReTag>
       </div>
       <div>
         分片最近刷新：{{ overview?.shardingLastRefreshAt || "尚未刷新" }}
-        <el-tag v-if="overview?.shardingLastRefreshResult" :type="refreshTone(overview?.shardingLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.shardingLastRefreshResult }}</el-tag>
-        <el-tag v-else size="small" type="info" class="ov-status-tag">尚未刷新</el-tag>
+        <ReTag v-if="overview?.shardingLastRefreshResult" :type="refreshTone(overview?.shardingLastRefreshResult)" size="small" class="ov-status-tag">{{ overview?.shardingLastRefreshResult }}</ReTag>
+        <ReTag v-else size="small" type="info" class="ov-status-tag">尚未刷新</ReTag>
       </div>
     </div>
     <div class="ov-actions">
-      <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新联邦</el-button>
-      <el-button :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新分片</el-button>
-      <el-button @click="loadAll">重新加载</el-button>
-      <el-button :loading="exporting" @click="doExportConfig">导出配置</el-button>
-      <el-button :loading="importing" @click="triggerImportConfig">导入配置</el-button>
+      <ReButton :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新联邦</ReButton>
+      <ReButton :loading="refreshing === 'sharding'" @click="doRefresh('sharding')">手动刷新分片</ReButton>
+      <ReButton @click="loadAll">重新加载</ReButton>
+      <ReButton :loading="exporting" @click="doExportConfig">导出配置</ReButton>
+      <ReButton :loading="importing" @click="triggerImportConfig">导入配置</ReButton>
       <input ref="importFileRef" type="file" accept="application/json,.json" class="hidden-file-input" @change="onImportFile" />
     </div>
   </div>
@@ -64,7 +64,7 @@
   <el-dialog v-model="detailVisible" :title="detailTitle" width="560px" append-to-body>
     <el-input v-model="detailFilter" size="small" clearable placeholder="按名称过滤明细" class="detail-filter" />
     <template v-if="detailFiltered.length">
-      <el-tag v-for="item in detailFiltered" :key="item" size="small" class="detail-tag">{{ item }}</el-tag>
+      <ReTag v-for="item in detailFiltered" :key="item" size="small" class="detail-tag">{{ item }}</ReTag>
     </template>
     <span v-else class="detail-empty">{{ detailItems.length ? "无匹配明细" : "暂无生效数据" }}</span>
   </el-dialog>
@@ -76,6 +76,8 @@ import { ElButton, ElDialog, ElInput, ElTag } from "element-plus";
 import { useDsHubCore } from "../../composables/useDsHubCore";
 import { useConfigIo } from "../../composables/useConfigIo";
 import { refreshTone } from "../../dsHubUtils";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 defineOptions({ name: "DsHubOverviewPanel" });
 

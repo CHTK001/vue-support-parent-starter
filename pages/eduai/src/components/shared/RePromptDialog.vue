@@ -17,6 +17,7 @@
  */
 import { ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
 
 const visible = ref(false);
 const title = ref("请输入");
@@ -116,8 +117,8 @@ defineExpose({ open });
     />
     <p v-if="error" class="rp-error">{{ error }}</p>
     <template #footer>
-      <el-button @click="done(false)">取消</el-button>
-      <el-button type="primary" @click="done(true)">{{ confirmText }}</el-button>
+      <ReButton @click="done(false)">取消</ReButton>
+      <ReButton type="primary" @click="done(true)">{{ confirmText }}</ReButton>
     </template>
   </ReDialog>
 </template>

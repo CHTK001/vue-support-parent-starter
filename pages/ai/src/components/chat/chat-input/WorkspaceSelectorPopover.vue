@@ -84,10 +84,10 @@
           @keydown.enter.stop.prevent="submitCreate" @keydown.esc.stop.prevent="cancelCreate" />
         <div v-if="createError" class="mt-1 text-xs leading-4 text-(--el-color-danger)">{{ createError }}</div>
         <div class="mt-1.5 flex justify-end gap-1">
-          <el-button size="small" text @click="cancelCreate">{{ t('chat.input.addProjectCancel') }}</el-button>
-          <el-button size="small" type="primary" :loading="createLoading" @click="submitCreate">
+          <ReButton size="small" text @click="cancelCreate">{{ t('chat.input.addProjectCancel') }}</ReButton>
+          <ReButton size="small" type="primary" :loading="createLoading" @click="submitCreate">
             {{ t('chat.input.addProjectConfirm') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -114,12 +114,12 @@
           @keydown.enter.stop.prevent="submitClone" @keydown.esc.stop.prevent="cancelClone" />
         <div v-if="cloneError" class="mt-1 text-xs leading-4 text-(--el-color-danger)">{{ cloneError }}</div>
         <div class="mt-1.5 flex justify-end gap-1">
-          <el-button size="small" text :disabled="cloneLoading" @click="cancelClone">
+          <ReButton size="small" text :disabled="cloneLoading" @click="cancelClone">
             {{ t('chat.input.addProjectCancel') }}
-          </el-button>
-          <el-button size="small" type="primary" :loading="cloneLoading" @click="submitClone">
+          </ReButton>
+          <ReButton size="small" type="primary" :loading="cloneLoading" @click="submitClone">
             {{ cloneLoading ? t('chat.input.cloneLoading') : t('chat.input.cloneConfirm') }}
-          </el-button>
+          </ReButton>
         </div>
       </div>
 
@@ -148,6 +148,7 @@ import { Folder20Regular, Desktop16Regular, FolderAdd20Regular, Sparkle24Regular
 import CustomPopover from '../../ui/CustomPopover.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { apiService } from '@/services/ApiService'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   visible: boolean

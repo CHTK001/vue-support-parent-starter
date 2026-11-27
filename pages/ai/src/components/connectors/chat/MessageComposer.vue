@@ -30,7 +30,7 @@
         </div>
 
         <div class="composer-actions">
-          <el-button
+          <ReButton
             :disabled="disabled || empty || sending || aiSending"
             :loading="aiSending"
             class="btn-ai"
@@ -38,8 +38,8 @@
           >
             <el-icon :size="15" class="btn-icon"><Sparkle24Regular /></el-icon>
             AI 发送
-          </el-button>
-          <el-button
+          </ReButton>
+          <ReButton
             type="primary"
             :disabled="disabled || empty || sending || aiSending"
             :loading="sending"
@@ -48,7 +48,7 @@
           >
             <el-icon :size="15" class="btn-icon"><Send24Regular /></el-icon>
             发送
-          </el-button>
+          </ReButton>
         </div>
       </div>
     </div>
@@ -58,6 +58,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReButton from '@repo/ui/re-button'
 import {
   Send24Regular, Sparkle24Regular, History24Regular,
 } from '@vicons/fluent'

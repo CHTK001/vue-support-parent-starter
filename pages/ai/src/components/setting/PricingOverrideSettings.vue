@@ -11,7 +11,7 @@
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-button type="primary" @click="openCreate">新增人工单价</el-button>
+        <ReButton type="primary" @click="openCreate">新增人工单价</ReButton>
       </div>
     </template>
 
@@ -49,34 +49,34 @@
     <el-dialog v-model="dialogVisible" :title="editingId == null ? '新增人工单价' : '编辑人工单价'"
       width="460px" :close-on-click-modal="false" append-to-body>
       <el-form :model="form" label-width="120px">
-        <el-form-item label="厂商" required>
+        <ReFormItem label="厂商" required>
           <el-input v-model="form.provider" :disabled="editingId != null"
             placeholder="如 deepseek / openai（统一转小写）" />
-        </el-form-item>
-        <el-form-item label="模型" required>
+        </ReFormItem>
+        <ReFormItem label="模型" required>
           <el-input v-model="form.model" :disabled="editingId != null"
             placeholder="模型名称，如 deepseek-chat" />
-        </el-form-item>
-        <el-form-item label="币种">
+        </ReFormItem>
+        <ReFormItem label="币种">
           <el-select v-model="form.currency" style="width: 180px">
-            <el-option label="USD（美元）" value="USD" />
-            <el-option label="CNY（人民币）" value="CNY" />
+            <ReOption label="USD（美元）" value="USD" />
+            <ReOption label="CNY（人民币）" value="CNY" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="输入单价">
+        </ReFormItem>
+        <ReFormItem label="输入单价">
           <el-input-number v-model="form.inputPrice" :min="0" :precision="4" :step="0.1"
             controls-position="right" style="width: 200px" />
           <span class="unit-hint">{{ form.currency }} / 百万 token</span>
-        </el-form-item>
-        <el-form-item label="输出单价">
+        </ReFormItem>
+        <ReFormItem label="输出单价">
           <el-input-number v-model="form.outputPrice" :min="0" :precision="4" :step="0.1"
             controls-position="right" style="width: 200px" />
           <span class="unit-hint">{{ form.currency }} / 百万 token</span>
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
       </template>
     </el-dialog>
   </SettingsCard>
@@ -93,6 +93,7 @@ import ReButton from '@repo/ui/re-button'
 
 import SettingsCard from './SettingsCard.vue'
 import { modelMetricsApi } from '@/services/javaApi'
+import { ReFormItem, ReOption } from '@repo/ui/re-kit'
 
 interface PricingRow {
   id: number

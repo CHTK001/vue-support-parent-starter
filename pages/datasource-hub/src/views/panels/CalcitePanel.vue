@@ -1,9 +1,9 @@
 <template>
   <div>
     <div class="toolbar">
-      <el-button type="primary" @click="openFederationDialog()">新建联邦</el-button>
-      <el-button :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新</el-button>
-      <el-button :loading="healthChecking" @click="onHealthCheck">健康检查</el-button>
+      <ReButton type="primary" @click="openFederationDialog()">新建联邦</ReButton>
+      <ReButton :loading="refreshing === 'calcite'" @click="doRefresh('calcite')">手动刷新</ReButton>
+      <ReButton :loading="healthChecking" @click="onHealthCheck">健康检查</ReButton>
       <el-input v-model="fedKeyword" class="list-filter" size="small" clearable placeholder="按 Schema 名 / 备注筛选" />
     </div>
     <el-table v-loading="listLoading" :data="fedFiltered" border size="small">
@@ -41,8 +41,8 @@
       </el-table-column>
       <el-table-column label="操作" width="140" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" size="small" @click="openFederationDialog(row as DsCalciteFederation)">编辑</el-button>
-          <el-button link type="danger" size="small" @click="removeFederation(row as DsCalciteFederation)">删除</el-button>
+          <ReButton link type="primary" size="small" @click="openFederationDialog(row as DsCalciteFederation)">编辑</ReButton>
+          <ReButton link type="danger" size="small" @click="removeFederation(row as DsCalciteFederation)">删除</ReButton>
         </template>
       </el-table-column>
     </el-table>
@@ -52,22 +52,22 @@
       <el-input v-model="sqlConsole.sql" type="textarea" :rows="3"
         placeholder="SELECT * FROM 联邦Schema.物理表名 LIMIT 10" />
       <div class="sql-actions">
-        <el-button type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</el-button>
-        <el-button :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</el-button>
-        <el-button :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</el-button>
+        <ReButton type="primary" :loading="sqlConsole.running" @click="sqlConsole.runQuery">试跑</ReButton>
+        <ReButton :disabled="!sqlConsole.sample" @click="sqlConsole.fillSample">填入示例</ReButton>
+        <ReButton :disabled="!sqlConsole.result" @click="sqlConsole.exportCsv">导出 CSV</ReButton>
         <el-select v-model="sqlConsole.historyPick" class="sql-history" size="small" clearable
           placeholder="试跑历史（选择回填）" @change="(v: unknown) => sqlConsole.applyHistory(v)">
-          <el-option v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
+          <ReOption v-for="(item, i) in sqlConsole.history" :key="`${item.at}-${i}`" :value="i"
             :label="`#${i + 1} ${fmtTime(item.at)} ${item.rowCount}行 ${item.elapsedMs}ms`" />
         </el-select>
         <el-select v-model="sqlConsole.bookmarkPick" class="sql-history" size="small" clearable
           placeholder="SQL 书签（选择回填）" @change="(v: unknown) => sqlConsole.applyBookmark(v)">
-          <el-option v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
+          <ReOption v-for="(b, i) in sqlConsole.bookmarks" :key="b.at" :value="i"
             :label="`#${i + 1} ${sqlConsole.excerpt(b.sql)}`" />
         </el-select>
-        <el-button size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</el-button>
-        <el-button size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
-          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</el-button>
+        <ReButton size="small" :disabled="!sqlConsole.sql.trim()" @click="sqlConsole.addBookmark">收藏书签</ReButton>
+        <ReButton size="small" type="danger" link :disabled="sqlConsole.bookmarkPick == null"
+          @click="sqlConsole.removeBookmark(sqlConsole.bookmarkPick!)">删书签</ReButton>
       </div>
       <QueryResultTable :result="sqlConsole.result" :explain="isExplainSql(sqlConsole.sql)" />
       <div v-if="sqlConsole.error" class="sql-error">
@@ -81,25 +81,25 @@
   <el-dialog v-model="fedDialogVisible" :title="fedForm.id ? '编辑联邦' : '新建联邦'" width="1100px" append-to-body
     destroy-on-close>
     <el-form ref="fedFormRef" :model="fedForm" :rules="fedRules" label-width="110px" size="default">
-      <el-form-item label="Schema 名" prop="schemaName">
+      <ReFormItem label="Schema 名" prop="schemaName">
         <el-input v-model="fedForm.schemaName" placeholder="联邦对外 schema 名，如 fed_core" style="width: 320px" />
-      </el-form-item>
-      <el-form-item label="默认 Schema">
+      </ReFormItem>
+      <ReFormItem label="默认 Schema">
         <el-select v-model="fedForm.defaultSchema" clearable placeholder="SQL 未限定 schema 时使用" style="width: 320px">
-          <el-option v-for="m in fedMembers" :key="m.schemaName" :value="m.schemaName"
+          <ReOption v-for="m in fedMembers" :key="m.schemaName" :value="m.schemaName"
             :label="m.schemaName || '（未命名）'" />
         </el-select>
-      </el-form-item>
-      <el-form-item label="启用">
+      </ReFormItem>
+      <ReFormItem label="启用">
         <el-switch v-model="fedEnabled" />
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="fedForm.remark" style="width: 480px" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
     <div class="member-head">
       成员库（从数据源台账选择自动带出连接参数；台账密码不回显，新成员需手填；编辑时密码留空 = 保持原密码，填 - 清空密码）
-      <el-button size="small" type="primary" link @click="addFedMember">+ 添加成员</el-button>
+      <ReButton size="small" type="primary" link @click="addFedMember">+ 添加成员</ReButton>
     </div>
     <el-table :data="fedMembers" border size="small">
       <el-table-column label="Schema 名" min-width="120">
@@ -109,7 +109,7 @@
         <template #default="{ row }">
           <el-select v-model="row.sourceId" size="small" clearable filterable placeholder="选择台账库"
             @change="(v: unknown) => applyLedgerToFedMember(row as FedMemberRow, v)">
-            <el-option v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
+            <ReOption v-for="ds in ledger" :key="ds.id" :value="ds.id!" :label="ds.name" />
           </el-select>
         </template>
       </el-table-column>
@@ -129,15 +129,15 @@
       </el-table-column>
       <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row, $index }">
-          <el-button link type="primary" size="small" :loading="testingKey === `fed-${$index}`"
-            @click="testMemberConn('fed', row as FedMemberRow, $index)">测试</el-button>
-          <el-button link type="danger" size="small" @click="fedMembers.splice($index, 1)">删</el-button>
+          <ReButton link type="primary" size="small" :loading="testingKey === `fed-${$index}`"
+            @click="testMemberConn('fed', row as FedMemberRow, $index)">测试</ReButton>
+          <ReButton link type="danger" size="small" @click="fedMembers.splice($index, 1)">删</ReButton>
         </template>
       </el-table-column>
     </el-table>
     <template #footer>
-      <el-button @click="fedDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submitFederation">保存并生效</el-button>
+      <ReButton @click="fedDialogVisible = false">取消</ReButton>
+      <ReButton type="primary" :loading="saving" @click="submitFederation">保存并生效</ReButton>
     </template>
   </el-dialog>
 
@@ -148,7 +148,7 @@
       <el-table-column prop="member" label="成员" min-width="110" />
       <el-table-column label="状态" width="80">
         <template #default="{ row }">
-          <el-tag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</el-tag>
+          <ReTag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</ReTag>
         </template>
       </el-table-column>
       <el-table-column label="时延" width="90">
@@ -161,7 +161,7 @@
         <template #default="{ row }">{{ row.message || "-" }}</template>
       </el-table-column>
     </el-table>
-    <el-empty v-if="!healthChecking && !healthRows.length" description="当前无启用联邦或无成员可检查" />
+    <ReEmpty v-if="!healthChecking && !healthRows.length" description="当前无启用联邦或无成员可检查" />
   </el-dialog>
 </template>
 
@@ -174,6 +174,10 @@ import { useDsHubCore, type FedMemberRow } from "../../composables/useDsHubCore"
 import { useSqlConsole } from "../../composables/useSqlConsole";
 import { errMsg, fmtTime, isConcurrencyConflict, isExplainSql } from "../../dsHubUtils";
 import { queryFederation, saveFederation, type DsCalciteFederation } from "../../api/dsHubApi";
+import { ReOption, ReFormItem } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 defineOptions({ name: "DsHubCalcitePanel" });
 

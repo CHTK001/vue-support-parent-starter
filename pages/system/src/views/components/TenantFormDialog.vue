@@ -18,7 +18,8 @@ import {
 } from "../../api/systemApi";
 import type { SysTenant, TenantDatasourceOption } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem, ReDivider, ReOption } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -130,62 +131,62 @@ async function handleSubmit() {
     destroy-on-close
   >
     <el-form ref="formRef" :model="form" label-width="90px">
-      <el-form-item
+      <ReFormItem
         label="租户名称"
         prop="sysTenantName"
         :rules="[{ required: true, message: '请输入租户名称', trigger: 'blur' }]"
       >
         <el-input v-model="form.sysTenantName" placeholder="请输入租户名称" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item
+      </ReFormItem>
+      <ReFormItem
         label="租户账号"
         prop="sysTenantUsername"
         :rules="[{ required: true, message: '请输入租户账号', trigger: 'blur' }]"
       >
         <el-input v-model="form.sysTenantUsername" placeholder="租户端登录账号" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item
+      </ReFormItem>
+      <ReFormItem
         v-if="mode === 'create'"
         label="初始密码"
         prop="sysTenantPassword"
         :rules="[{ required: true, message: '请输入初始密码', trigger: 'blur' }]"
       >
         <el-input v-model="form.sysTenantPassword" type="password" show-password placeholder="租户端登录密码" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item label="联系人">
+      </ReFormItem>
+      <ReFormItem label="联系人">
         <el-input v-model="form.sysTenantContact" placeholder="联系人" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item label="手机号">
+      </ReFormItem>
+      <ReFormItem label="手机号">
         <el-input v-model="form.sysTenantPhone" placeholder="手机号" maxlength="50" show-word-limit />
-      </el-form-item>
-      <el-form-item label="邮箱">
+      </ReFormItem>
+      <ReFormItem label="邮箱">
         <el-input v-model="form.sysTenantEmail" placeholder="邮箱" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item label="公司">
+      </ReFormItem>
+      <ReFormItem label="公司">
         <el-input v-model="form.sysTenantCorporation" placeholder="公司" maxlength="255" show-word-limit />
-      </el-form-item>
-      <el-form-item label="访问地址">
+      </ReFormItem>
+      <ReFormItem label="访问地址">
         <el-input v-model="form.sysTenantHomeUrl" placeholder="租户访问地址" maxlength="500" show-word-limit />
-      </el-form-item>
-      <el-form-item label="状态">
+      </ReFormItem>
+      <ReFormItem label="状态">
         <ReRadioGroup v-model="form.sysTenantStatus">
           <ReRadio :label="0">启用</ReRadio>
           <ReRadio :label="1">禁用</ReRadio>
         </ReRadioGroup>
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="form.sysTenantRemark" type="textarea" :rows="2" placeholder="备注" maxlength="1000" show-word-limit />
-      </el-form-item>
+      </ReFormItem>
 
-      <el-divider content-position="left">独立数据库（选填）</el-divider>
-      <el-form-item label="实例来源">
+      <ReDivider content-position="left">独立数据库（选填）</ReDivider>
+      <ReFormItem label="实例来源">
         <el-select
           v-model="form.sysTenantDatasourceId"
           :loading="datasourceLoading"
           placeholder="选择数据库实例"
           style="width: 100%"
         >
-          <el-option
+          <ReOption
             v-for="item in datasourceOptions"
             :key="item.id"
             :label="item.name"
@@ -195,29 +196,29 @@ async function handleSubmit() {
             <span v-if="item.host" class="tenant-db-option-host">
               {{ item.host }}{{ item.port ? `:${item.port}` : "" }}
             </span>
-          </el-option>
+          </ReOption>
         </el-select>
-      </el-form-item>
-      <el-form-item v-if="useSharedInstance" label="库地址">
+      </ReFormItem>
+      <ReFormItem v-if="useSharedInstance" label="库地址">
         <div class="tenant-db-readonly">
           <span>{{ readonlyEndpoint.host }}</span>
           <span class="tenant-db-port">{{ readonlyEndpoint.port }}</span>
         </div>
-      </el-form-item>
-      <el-form-item v-else label="库地址">
+      </ReFormItem>
+      <ReFormItem v-else label="库地址">
         <div class="tenant-db-row">
           <el-input v-model="form.sysTenantHost" placeholder="数据库实例地址，如 10.0.0.8" maxlength="255" />
           <el-input v-model.number="form.sysTenantPort" placeholder="端口" maxlength="6" />
         </div>
-      </el-form-item>
-      <el-form-item label="库名">
+      </ReFormItem>
+      <ReFormItem label="库名">
         <el-input v-model="form.sysTenantDbname" placeholder="租户专属数据库名" maxlength="64" show-word-limit />
-      </el-form-item>
+      </ReFormItem>
       <template v-if="!useSharedInstance">
-        <el-form-item label="库账号">
+        <ReFormItem label="库账号">
           <el-input v-model="form.sysTenantSqlUsername" placeholder="数据库登录账号" maxlength="64" show-word-limit />
-        </el-form-item>
-        <el-form-item label="库口令">
+        </ReFormItem>
+        <ReFormItem label="库口令">
           <el-input
             v-model="form.sysTenantSqlPassword"
             type="password"
@@ -225,7 +226,7 @@ async function handleSubmit() {
             :placeholder="mode === 'edit' ? '留空表示不修改' : '数据库登录口令'"
             maxlength="128"
           />
-        </el-form-item>
+        </ReFormItem>
       </template>
       <p class="tenant-db-hint">
         <template v-if="useSharedInstance">
@@ -238,8 +239,8 @@ async function handleSubmit() {
       </p>
     </el-form>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" @click="handleSubmit">保存</el-button>
+      <ReButton @click="visible = false">取消</ReButton>
+      <ReButton type="primary" @click="handleSubmit">保存</ReButton>
     </template>
   </ReDialog>
 </template>

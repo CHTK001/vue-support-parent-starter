@@ -33,7 +33,7 @@ import type { HeaderMatchType, HeaderPresets, HeaderRuleRow, PolicyConfig } from
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
-import { ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 
 const { t } = useI18n();
 const { hitCountOf, loadHitCounts } = usePolicyHitContext();
@@ -430,7 +430,7 @@ defineExpose({ reload: () => tableRef.value?.reload() });
       layout="modern"
     >
       <el-form label-width="110px" label-position="right">
-        <el-form-item :label="t('policy.header.form.name')" required>
+        <ReFormItem :label="t('policy.header.form.name')" required>
           <ReInput
             v-model="form.headerName"
             layout="modern"
@@ -442,14 +442,14 @@ defineExpose({ reload: () => tableRef.value?.reload() });
           <i18n-t keypath="policy.header.form.nameDesc" tag="p" class="policy-form-tip">
             <template #ua><code>User-Agent</code></template>
           </i18n-t>
-        </el-form-item>
-        <el-form-item :label="t('policy.header.form.matchType')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.header.form.matchType')">
           <ReRadioGroup v-model="form.matchType">
             <ReRadio v-for="opt in matchOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</ReRadio>
           </ReRadioGroup>
           <p class="policy-form-tip">{{ matchHint }}</p>
-        </el-form-item>
-        <el-form-item :label="t('policy.header.form.patterns')" required>
+        </ReFormItem>
+        <ReFormItem :label="t('policy.header.form.patterns')" required>
           <ReInput
             v-model="form.patternsText"
             layout="modern"
@@ -470,20 +470,20 @@ defineExpose({ reload: () => tableRef.value?.reload() });
               </span>
             </div>
           </div>
-        </el-form-item>
-        <el-form-item :label="t('policy.header.form.blockStatus')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.header.form.blockStatus')">
           <el-select
             v-model="form.blockStatus"
             class="policy-header-status-select"
             :aria-label="t('policy.header.form.blockStatus')"
           >
-            <el-option :value="403" :label="t('policy.header.form.blockDefault')" />
-            <el-option :value="406" label="406 Not Acceptable" />
-            <el-option :value="429" label="429 Too Many Requests" />
-            <el-option :value="503" label="503 Service Unavailable" />
+            <ReOption :value="403" :label="t('policy.header.form.blockDefault')" />
+            <ReOption :value="406" label="406 Not Acceptable" />
+            <ReOption :value="429" label="429 Too Many Requests" />
+            <ReOption :value="503" label="503 Service Unavailable" />
           </el-select>
-        </el-form-item>
-        <el-form-item :label="t('policy.header.form.message')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.header.form.message')">
           <ReInput
             v-model="form.message"
             layout="modern"
@@ -492,13 +492,13 @@ defineExpose({ reload: () => tableRef.value?.reload() });
             show-word-limit
             :aria-label="t('policy.header.form.message')"
           />
-        </el-form-item>
-        <el-form-item :label="t('policy.header.form.active')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.header.form.active')">
           <ReSwitch v-model="form.status" layout="square" :active-value="1" :inactive-value="0" :aria-label="t('policy.header.form.active')" />
-        </el-form-item>
-        <el-form-item :label="t('policy.common.remark')">
+        </ReFormItem>
+        <ReFormItem :label="t('policy.common.remark')">
           <ReInput v-model="form.remark" layout="modern" type="textarea" :rows="2" maxlength="500" show-word-limit :aria-label="t('policy.common.remark')" />
-        </el-form-item>
+        </ReFormItem>
         <i18n-t keypath="policy.header.form.desc" tag="p" class="policy-global-form__tip">
           <template #immediate><b>{{ t("policy.header.termImmediateAll") }}</b></template>
         </i18n-t>

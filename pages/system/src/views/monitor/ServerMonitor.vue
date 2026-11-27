@@ -31,6 +31,7 @@ import { createSseClient, costMs, formatBytes as formatBytesBase } from "@repo/u
 import type { SseClient } from "@repo/utils";
 import type { ServerInfo, ServerMemory, MemoryPoolInfo, NetworkInterfaceInfo, RestfulApiStats, RestfulTopUrl, RestfulTopIp } from "../../api/types";
 import { useElColors, withAlpha } from "./echarts-colors";
+import ReEmpty from "@repo/ui/re-empty";
 
 const colors = useElColors();
 const info = ref<ServerInfo>({});
@@ -1061,7 +1062,7 @@ function coreRowOpt(index: number): Opt {
                   <b>{{ formatBytes(pool.used) }}</b>
                 </div>
               </div>
-              <el-empty v-else description="暂无数据" :image-size="36" />
+              <ReEmpty v-else description="暂无数据" :image-size="36" />
             </section>
           </div>
           <div class="srv-mem-quick">
@@ -1239,7 +1240,7 @@ function coreRowOpt(index: number): Opt {
                 </div>
               </div>
             </div>
-            <el-empty v-if="!(info.disks ?? []).length" description="无磁盘数据" :image-size="48" />
+            <ReEmpty v-if="!(info.disks ?? []).length" description="无磁盘数据" :image-size="48" />
           </div>
         </div>
 
@@ -1318,7 +1319,7 @@ function coreRowOpt(index: number): Opt {
                 </div>
               </div>
             </div>
-            <el-empty v-if="!(info.disks ?? []).length" description="无磁盘数据" :image-size="48" />
+            <ReEmpty v-if="!(info.disks ?? []).length" description="无磁盘数据" :image-size="48" />
           </div>
           <div class="srv-detail__foot">
             峰值 <b :style="{ color: barColor(diskPct) }">{{ diskPct }}%</b> · 剩余合计 {{ formatBytes(diskFreeBytes) }} / {{ formatBytes(diskTotalBytes) }}
@@ -1383,7 +1384,7 @@ function coreRowOpt(index: number): Opt {
               </tbody>
             </table>
           </template>
-          <el-empty v-else description="无网络接口" :image-size="48" />
+          <ReEmpty v-else description="无网络接口" :image-size="48" />
         </div>
 
         <div v-show="detailTab === 'system'" class="srv-detail__panel">
@@ -1417,7 +1418,7 @@ function coreRowOpt(index: number): Opt {
                     <div class="srv-pool__bar"><el-progress :percentage="poolUsage(p)" :color="barColor(poolUsage(p))" :stroke-width="10" :show-text="false" /></div>
                     <span class="srv-pool__size">{{ formatBytes(p.used) }}</span>
                   </div>
-                  <el-empty v-if="!(info.memoryPools ?? []).length" description="无内存池" :image-size="40" />
+                  <ReEmpty v-if="!(info.memoryPools ?? []).length" description="无内存池" :image-size="40" />
                 </div>
                 <button class="srv-primary-btn srv-sys-btn" @click.stop="jvmDialogVisible = true">JVM 详情（GC / 线程）</button>
               </div>
@@ -1517,7 +1518,7 @@ function coreRowOpt(index: number): Opt {
               </div>
             </div>
           </div>
-          <el-empty v-else description="无核心数据" :image-size="48" />
+          <ReEmpty v-else description="无核心数据" :image-size="48" />
         </section>
       </div>
     </ReDialog>
@@ -1594,7 +1595,7 @@ function coreRowOpt(index: number): Opt {
             </div>
             <div v-show="!jvmCollapsed.threads">
               <ReEChart v-if="Object.keys(info.threadStates ?? {}).length > 0" :option="(threadStatesOpt as never)" height="170px" />
-              <el-empty v-else description="无数据" :image-size="40" />
+              <ReEmpty v-else description="无数据" :image-size="40" />
             </div>
           </div>
         </div>

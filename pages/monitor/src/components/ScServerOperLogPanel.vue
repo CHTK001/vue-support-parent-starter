@@ -25,6 +25,7 @@ import {
   type ServerOperLogQuery,
 } from '../api';
 import type { ReTableColumn } from '@repo/ui/re-table';
+import RePagination from '@repo/ui/re-pagination';
 
 const props = defineProps<{
   /** 节点 ID */
@@ -207,7 +208,7 @@ defineExpose({ reload });
 
     <div v-if="total > 0" class="sv-oplog__pager">
       <span class="sv-oplog__total">共 {{ total }} 条</span>
-      <el-pagination
+      <RePagination
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"

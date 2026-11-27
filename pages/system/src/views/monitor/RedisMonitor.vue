@@ -13,6 +13,9 @@ import ReEChart from "../components/ReEChart.vue";
 import { getRedisInfo } from "../../api/systemApi";
 import type { RedisInfo } from "../../api/types";
 import { useElColors, withAlpha } from "./echarts-colors";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
+import ReEmpty from "@repo/ui/re-empty";
 
 const colors = useElColors();
 
@@ -209,7 +212,7 @@ const keyspaceOption = computed<EChartsOption>(() => {
           <div><div class="section-head__title">命令统计</div><div class="section-head__desc">各命令调用次数占比</div></div>
         </div>
         <ReEChart v-if="(info.commandStats ?? []).length > 0" :option="commandOption" height="280px" />
-        <el-empty v-else description="暂无命令统计数据" :image-size="48" />
+        <ReEmpty v-else description="暂无命令统计数据" :image-size="48" />
       </div>
 
       <!-- ★ 内存占用（自适应） -->
@@ -265,7 +268,7 @@ const keyspaceOption = computed<EChartsOption>(() => {
         <div><div class="section-head__title">键空间分布</div><div class="section-head__desc">各数据库 Key 数量分布</div></div>
       </div>
       <ReEChart v-if="(info.keyspaceDetails ?? []).length > 0" :option="keyspaceOption" height="200px" />
-      <el-empty v-else description="暂无键空间数据" :image-size="48" />
+      <ReEmpty v-else description="暂无键空间数据" :image-size="48" />
     </div>
   </div>
 </template>

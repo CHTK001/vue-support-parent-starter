@@ -2,21 +2,21 @@
   <div class="screen-page">
     <header class="screen-head">
       <div class="flex items-center gap-3">
-        <el-button size="small" @click="back">返回台账</el-button>
+        <ReButton size="small" @click="back">返回台账</ReButton>
         <h1 class="screen-title">设备大屏</h1>
         <span class="screen-sub">{{ filtered.length }} / {{ devices.length }} 台设备</span>
       </div>
       <div class="flex items-center gap-2">
-        <el-button size="small" @click="toolbarVisible = !toolbarVisible">
+        <ReButton size="small" @click="toolbarVisible = !toolbarVisible">
           {{ toolbarVisible ? '隐藏工具栏' : '显示工具栏' }}
-        </el-button>
+        </ReButton>
         <el-select v-model="refreshInterval" size="small" class="screen-refresh" @change="applyRefreshTimer">
-          <el-option label="不自动刷新" :value="0" />
-          <el-option label="30 秒刷新" :value="30" />
-          <el-option label="1 分钟刷新" :value="60" />
-          <el-option label="5 分钟刷新" :value="300" />
+          <ReOption label="不自动刷新" :value="0" />
+          <ReOption label="30 秒刷新" :value="30" />
+          <ReOption label="1 分钟刷新" :value="60" />
+          <ReOption label="5 分钟刷新" :value="300" />
         </el-select>
-        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+        <ReButton size="small" :loading="loading" @click="load">刷新</ReButton>
       </div>
     </header>
 
@@ -68,7 +68,7 @@
         <div v-if="selected" class="device-card">
           <div class="flex items-center justify-between">
             <strong>{{ selected.deviceInfoName }}</strong>
-            <el-button link type="primary" @click="selected = null">关闭</el-button>
+            <ReButton link type="primary" @click="selected = null">关闭</ReButton>
           </div>
           <div class="card-row">
             <span>状态</span>
@@ -86,9 +86,9 @@
               {{ selected.deviceInfoLatitude ?? '-' }}, {{ selected.deviceInfoLongitude ?? '-' }}
             </span>
           </div>
-          <el-button class="mt-2" size="small" type="primary" plain @click="openDetail(selected)">
+          <ReButton class="mt-2" size="small" type="primary" plain @click="openDetail(selected)">
             查看详情
-          </el-button>
+          </ReButton>
         </div>
       </main>
     </div>
@@ -113,7 +113,8 @@ import ReDialog from '@repo/ui/re-dialog'
 import { deviceApi } from '../api/deviceApi'
 import { CATEGORY_LABELS, getCategoryLabel } from '../utils/deviceCategory'
 import type { DeviceInfo } from '../types/device'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption } from "@repo/ui/re-kit";
+import ReButton from '@repo/ui/re-button'
 
 const router = useRouter()
 const devices = ref<DeviceInfo[]>([])

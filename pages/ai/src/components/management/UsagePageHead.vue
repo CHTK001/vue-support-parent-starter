@@ -38,7 +38,7 @@
         </button>
       </div>
       <!-- 日历图标日期框 (已废弃，保留以兼容后续迁移) -->
-      <el-date-picker
+      <ReDatePicker
         v-model="board.customRange"
         type="daterange"
         range-separator="至"
@@ -78,6 +78,7 @@
  * <p>props.board 由各变体 {@code reactive(useUsageBoard())} 注入。</p>
  */
 import RePageHead from '@/components/ui/RePageHead.vue';
+import ReDatePicker from '@repo/ui/re-date-picker';
 
 defineProps<{ board: any }>();
 </script>

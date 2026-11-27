@@ -31,10 +31,10 @@
     </div>
 
     <template #footer>
-      <el-button v-if="skill?.installed" type="success" disabled>{{ t('plugins.skills.detail.installed') }}</el-button>
-      <el-button v-else type="primary" :loading="installing" @click="skill && emit('install', skill)">
+      <ReButton v-if="skill?.installed" type="success" disabled>{{ t('plugins.skills.detail.installed') }}</ReButton>
+      <ReButton v-else type="primary" :loading="installing" @click="skill && emit('install', skill)">
         {{ t('plugins.market.cta.skills') }}
-      </el-button>
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -48,6 +48,7 @@ import CardAvatar from '@/components/ui/CardAvatar.vue';
 import { apiService } from '@/services/ApiService';
 import { skillsApi } from '@/services/javaApi';
 import { useMarkdown } from '@/composables/useMarkdown';
+import ReButton from '@repo/ui/re-button';
 
 /** 详情目标：市场页与管理页各自把技能归一化成此结构 */
 interface SkillDetailTarget {

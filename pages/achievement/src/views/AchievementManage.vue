@@ -19,6 +19,7 @@ import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re
 import { pageTiers, deleteTier, listTypes } from "../api/achievementApi";
 import ReAchievementTierDialog from "../components/ReAchievementTierDialog.vue";
 import type { AchievementTier } from "../api/types";
+import { ReOption } from "@repo/ui/re-kit";
 
 const types = ref<string[]>([]);
 const loading = ref(false);
@@ -122,7 +123,7 @@ onMounted(loadTypes);
         class="filter-field"
         @change="tableRef?.reload()"
       >
-        <el-option v-for="t in types" :key="t" :label="t" :value="t" />
+        <ReOption v-for="t in types" :key="t" :label="t" :value="t" />
       </el-select>
       <span class="filter-hint">共 {{ types.length }} 种类型</span>
     </div>

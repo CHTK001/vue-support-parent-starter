@@ -440,10 +440,10 @@
                       <div class="da-dev__text">
                         <div class="da-dev__top">
                           <span class="da-dev__name" :title="row.deviceInfoName">{{ row.deviceInfoName }}</span>
-                          <el-tag :type="statusMeta(row.deviceInfoStatus).type" size="small" effect="plain">
+                          <ReTag :type="statusMeta(row.deviceInfoStatus).type" size="small" effect="plain">
                             {{ statusMeta(row.deviceInfoStatus).label }}
-                          </el-tag>
-                          <el-tag v-if="row.deviceInfoSource === 'vendor'" size="small" effect="plain" type="info">同步</el-tag>
+                          </ReTag>
+                          <ReTag v-if="row.deviceInfoSource === 'vendor'" size="small" effect="plain" type="info">同步</ReTag>
                         </div>
                         <div class="da-dev__code mono">{{ row.deviceInfoCode || '未编码' }}</div>
                       </div>
@@ -515,9 +515,9 @@
                 <template v-if="statusDevice">
                   <div class="da-bar__id">
                     <span class="da-bar__name" :title="statusDevice.deviceInfoName">{{ statusDevice.deviceInfoName }}</span>
-                    <el-tag size="small" effect="plain" :type="isCollectionStopped(statusDevice) ? 'warning' : statusDevice.deviceInfoOnline ? 'success' : 'info'">
+                    <ReTag size="small" effect="plain" :type="isCollectionStopped(statusDevice) ? 'warning' : statusDevice.deviceInfoOnline ? 'success' : 'info'">
                       {{ isCollectionStopped(statusDevice) ? '禁用' : statusDevice.deviceInfoOnline ? '在线' : '离线' }}
-                    </el-tag>
+                    </ReTag>
                   </div>
                   <div class="da-bar__item mono">
                     <ReIcon name="Monitor" :size="12" />
@@ -649,18 +649,18 @@
     <!-- 新建 / 编辑分组：按组织添加，分组所有权归组织 -->
     <ReDialog v-model="groupCreateVisible" title="新建分组" width="480px">
       <el-form label-position="top" class="da-group-form">
-        <el-form-item label="分组名称" required>
+        <ReFormItem label="分组名称" required>
           <el-input v-model="groupForm.groupName" placeholder="例如 研发中心 / 一期机房" maxlength="64" />
-        </el-form-item>
-        <el-form-item :label="groupCreateKind === 'sub' ? '上级分组' : '上级组织'">
+        </ReFormItem>
+        <ReFormItem :label="groupCreateKind === 'sub' ? '上级分组' : '上级组织'">
           <el-select v-model="groupForm.groupParent" :placeholder="groupCreateKind === 'sub' ? '选一个上级分组' : '按组织把分组挂上去（可选新分组）'" clearable class="w-full">
-            <el-option v-for="option in parentOptions" :key="option.value" :label="option.label" :value="option.value" />
+            <ReOption v-for="option in parentOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
           <div class="da-group-form__hint">按组织添加：分组随组织归集，车间/大厦/楼层看组织的结构</div>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="groupForm.groupRemark" type="textarea" :rows="2" maxlength="200" show-word-limit />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
         <ReButton @click="groupCreateVisible = false">取消</ReButton>
@@ -751,8 +751,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="videoWizardVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmVideoWizard">打开预览</el-button>
+        <ReButton @click="videoWizardVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmVideoWizard">打开预览</ReButton>
       </template>
     </ReDialog>
 
@@ -772,8 +772,8 @@
         还没有分组，先到「设备分组」页创建。
       </div>
       <template #footer>
-        <el-button @click="groupDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="groupSaving" @click="saveDeviceGroups">保存</el-button>
+        <ReButton @click="groupDialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="groupSaving" @click="saveDeviceGroups">保存</ReButton>
       </template>
     </el-dialog>
   </div>
@@ -866,7 +866,7 @@ import {
   statusMeta
 } from '../utils/deviceFormat'
 import { mergeTagOptions, parseTags } from '../utils/deviceTag'
-import { ReRadio, ReRadioButton, ReRadioGroup } from '@repo/ui/re-kit'
+import { ReRadio, ReRadioButton, ReRadioGroup, ReFormItem, ReOption } from '@repo/ui/re-kit'
 import type {
   DeviceGroupNode,
   DeviceInfo,

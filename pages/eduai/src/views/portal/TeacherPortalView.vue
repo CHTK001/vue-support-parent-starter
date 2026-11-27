@@ -35,8 +35,8 @@
         </div>
       </div>
       <div class="tp-head__act">
-        <el-button v-if="overview" text @click="unbind">切换工号</el-button>
-        <el-button text @click="logout">退出登录</el-button>
+        <ReButton v-if="overview" text @click="unbind">切换工号</ReButton>
+        <ReButton text @click="logout">退出登录</ReButton>
       </div>
     </header>
 
@@ -46,20 +46,20 @@
         <h2 class="tp-bind__title">先绑定教师工号</h2>
         <p class="tp-bind__sub">绑定后才能管理你的班级、组卷与阅卷。</p>
         <el-form :model="bindForm" label-width="70px" @submit.prevent>
-          <el-form-item label="工号" required>
+          <ReFormItem label="工号" required>
             <el-input v-model="bindForm.teacherNo" placeholder="如 T2024001" />
-          </el-form-item>
-          <el-form-item label="姓名" required>
+          </ReFormItem>
+          <ReFormItem label="姓名" required>
             <el-input v-model="bindForm.teacherName" placeholder="如 王老师" />
-          </el-form-item>
-          <el-form-item label="学科">
+          </ReFormItem>
+          <ReFormItem label="学科">
             <el-input v-model="bindForm.subjectCode" placeholder="如 MATH（可留空）" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :loading="binding" class="tp-bind__btn" @click="doBind">
+          </ReFormItem>
+          <ReFormItem>
+            <ReButton type="primary" :loading="binding" class="tp-bind__btn" @click="doBind">
               进入工作台
-            </el-button>
-          </el-form-item>
+            </ReButton>
+          </ReFormItem>
         </el-form>
         <p v-if="bindError" class="tp-bind__err">{{ bindError }}</p>
       </div>
@@ -96,7 +96,7 @@
                 <span class="tp-main__title">{{ activeClass?.className || "请选择班级" }}</span>
                 <div class="tp-main__act">
                   <!-- 班级由管理员维护：老师端只在配置给自己的班级内增删改学生 -->
-                  <el-button size="small" type="primary" :disabled="!activeClass" @click="openStudentDialog()">新增学生</el-button>
+                  <ReButton size="small" type="primary" :disabled="!activeClass" @click="openStudentDialog()">新增学生</ReButton>
                 </div>
               </div>
 
@@ -119,9 +119,9 @@
                 </template>
                 <template #col-studentStatus="{ row }">{{ row.studentStatus === 1 ? "在读" : "离校" }}</template>
                 <template #col-studentActions="{ row }">
-                  <el-button link type="primary" @click.stop="openStudentDialog(row)">编辑</el-button>
-                  <el-button link type="warning" @click.stop="openResetDialog(row)">重置口令</el-button>
-                  <el-button link type="danger" @click.stop="removeStudent(row)">删除</el-button>
+                  <ReButton link type="primary" @click.stop="openStudentDialog(row)">编辑</ReButton>
+                  <ReButton link type="warning" @click.stop="openResetDialog(row)">重置口令</ReButton>
+                  <ReButton link type="danger" @click.stop="removeStudent(row)">删除</ReButton>
                 </template>
               </ReTable>
             </div>
@@ -131,20 +131,20 @@
         <div v-else-if="t.key === 'paper'">
           <div class="tp-toolbar">
             <el-select v-model="paperFilter.subject" placeholder="学科" clearable size="default" style="width: 140px">
-              <el-option v-for="s in dropdown.subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
+              <ReOption v-for="s in dropdown.subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
             </el-select>
             <el-select v-model="paperFilter.gradeLevel" placeholder="学段" clearable size="default" style="width: 130px">
-              <el-option v-for="g in dropdown.gradeLevels" :key="g.value" :label="g.label" :value="g.label" />
+              <ReOption v-for="g in dropdown.gradeLevels" :key="g.value" :label="g.label" :value="g.label" />
             </el-select>
-            <el-button @click="loadPapers">查询</el-button>
+            <ReButton @click="loadPapers">查询</ReButton>
             <div class="tp-toolbar__spacer" />
             <el-tooltip :disabled="aiAvailable" :content="aiReason" placement="top">
               <span>
-                <el-button type="success" :disabled="!aiAvailable" @click="openAiDialog">AI 组卷</el-button>
+                <ReButton type="success" :disabled="!aiAvailable" @click="openAiDialog">AI 组卷</ReButton>
               </span>
             </el-tooltip>
-            <el-button type="primary" @click="goCompose">手动组卷</el-button>
-            <el-button @click="qUploadVisible = true">上传题目</el-button>
+            <ReButton type="primary" @click="goCompose">手动组卷</ReButton>
+            <ReButton @click="qUploadVisible = true">上传题目</ReButton>
           </div>
 
           <ReTable
@@ -169,15 +169,15 @@
               <ReTag size="small" :type="paperStatusType(row.paperStatus)">{{ paperStatusLabel(row.paperStatus) }}</ReTag>
             </template>
             <template #col-paperActions="{ row }">
-              <el-button link type="primary" @click.stop="goCompose(row)">组卷</el-button>
+              <ReButton link type="primary" @click.stop="goCompose(row)">组卷</ReButton>
               <!-- 布置：把这张卷发给自己的某个班级，班内学生端「我的试卷」即可看到。
                    未发布的卷点布置会先提示发布（学生端只显示已发布的卷）。
                    类名 tp-assign-open 是稳定钩子：与「发布」同为 success 色，
                    只靠文本/颜色定位在自动化里会点错行。 -->
-              <el-button link type="success" class="tp-assign-open" @click.stop="openAssign(row)">布置给班级</el-button>
-              <el-button v-if="paperStatusCode(row) === 0" link type="success" @click.stop="publishPaper(row)">发布</el-button>
-              <el-button v-else-if="paperStatusCode(row) === 1" link type="warning" @click.stop="unpublishPaper(row)">下架</el-button>
-              <el-button v-if="paperStatusCode(row) !== 2" link @click.stop="archivePaper(row)">归档</el-button>
+              <ReButton link type="success" class="tp-assign-open" @click.stop="openAssign(row)">布置给班级</ReButton>
+              <ReButton v-if="paperStatusCode(row) === 0" link type="success" @click.stop="publishPaper(row)">发布</ReButton>
+              <ReButton v-else-if="paperStatusCode(row) === 1" link type="warning" @click.stop="unpublishPaper(row)">下架</ReButton>
+              <ReButton v-if="paperStatusCode(row) !== 2" link @click.stop="archivePaper(row)">归档</ReButton>
             </template>
           </ReTable>
 
@@ -185,7 +185,7 @@
           <div class="tp-assign">
             <div class="tp-assign__head">
               <h3 class="tp-assign__title">我布置的试卷</h3>
-              <el-button link type="primary" :loading="assignLoading" @click="loadAssigns">刷新</el-button>
+              <ReButton link type="primary" :loading="assignLoading" @click="loadAssigns">刷新</ReButton>
             </div>
             <ReTable
               :loading="assignLoading"
@@ -204,7 +204,7 @@
                 </ReTag>
               </template>
               <template #col-assignActions="{ row }">
-                <el-button v-if="row.assignStatus === 1" link type="danger" @click.stop="revokeAssign(row)">撤回</el-button>
+                <ReButton v-if="row.assignStatus === 1" link type="danger" @click.stop="revokeAssign(row)">撤回</ReButton>
               </template>
               <template #empty>
                 <span class="tp-empty-text">还没有布置过试卷 —— 在上表点「布置给班级」即可</span>
@@ -234,13 +234,13 @@
     <!-- 学生弹框 -->
     <ReDialog v-model="stuDialog.visible" :title="stuDialog.id ? '编辑学生' : '新增学生'" width="480px">
       <el-form :model="stuDialog" label-width="90px">
-        <el-form-item label="姓名" required>
+        <ReFormItem label="姓名" required>
           <el-input v-model="stuDialog.name" placeholder="学生姓名" />
-        </el-form-item>
-        <el-form-item label="家长手机号">
+        </ReFormItem>
+        <ReFormItem label="家长手机号">
           <el-input v-model="stuDialog.phone" placeholder="11 位手机号，可留空" />
-        </el-form-item>
-        <el-form-item label="入学年份">
+        </ReFormItem>
+        <ReFormItem label="入学年份">
           <ReInputNumber
             :model-value="stuDialog.enrollYear ?? undefined"
             :min="2000"
@@ -248,88 +248,88 @@
             controls-position="right"
             @update:model-value="(v: number | null | undefined) => (stuDialog.enrollYear = v ?? null)"
           />
-        </el-form-item>
-        <el-form-item label="身份证号">
+        </ReFormItem>
+        <ReFormItem label="身份证号">
           <el-input v-model="stuDialog.idCard" placeholder="可留空" />
-        </el-form-item>
-        <el-form-item v-if="!stuDialog.id" label="初始口令">
+        </ReFormItem>
+        <ReFormItem v-if="!stuDialog.id" label="初始口令">
           <el-input v-model="stuDialog.pwd" type="password" show-password placeholder="留空则用系统默认口令" />
-        </el-form-item>
+        </ReFormItem>
         <p class="tp-tip">学号由系统自动生成，学生用学号登录学生端。</p>
       </el-form>
       <template #footer>
-        <el-button @click="stuDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitStudent">保存</el-button>
+        <ReButton @click="stuDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submitStudent">保存</ReButton>
       </template>
     </ReDialog>
 
     <!-- 重置口令弹框 -->
     <ReDialog v-model="resetDialog.visible" title="重置学生口令" width="420px">
       <el-form :model="resetDialog" label-width="80px">
-        <el-form-item label="学生">
+        <ReFormItem label="学生">
           <span>{{ resetDialog.name }}</span>
-        </el-form-item>
-        <el-form-item label="新口令" required>
+        </ReFormItem>
+        <ReFormItem label="新口令" required>
           <el-input v-model="resetDialog.pwd" type="password" show-password placeholder="新登录口令" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="resetDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitReset">确认重置</el-button>
+        <ReButton @click="resetDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="submitReset">确认重置</ReButton>
       </template>
     </ReDialog>
 
     <!-- AI 组卷弹框 -->
     <ReDialog v-model="aiDialog.visible" title="AI 组卷" width="460px">
       <el-form :model="aiDialog" label-width="90px">
-        <el-form-item label="试卷名称" required>
+        <ReFormItem label="试卷名称" required>
           <el-input v-model="aiDialog.name" placeholder="如 三年级数学期末卷" />
-        </el-form-item>
-        <el-form-item label="学科" required>
+        </ReFormItem>
+        <ReFormItem label="学科" required>
           <el-select v-model="aiDialog.subject" placeholder="选择学科" style="width: 100%">
-            <el-option v-for="s in dropdown.subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
+            <ReOption v-for="s in dropdown.subjects" :key="s.subjectCode" :label="s.subjectName" :value="s.subjectName" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="学段" required>
+        </ReFormItem>
+        <ReFormItem label="学段" required>
           <el-select v-model="aiDialog.gradeLevel" placeholder="选择学段" style="width: 100%">
-            <el-option v-for="g in dropdown.gradeLevels" :key="g.value" :label="g.label" :value="g.value" />
+            <ReOption v-for="g in dropdown.gradeLevels" :key="g.value" :label="g.label" :value="g.value" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="年级">
+        </ReFormItem>
+        <ReFormItem label="年级">
           <el-select v-model="aiDialog.grade" placeholder="选择年级" style="width: 100%">
-            <el-option v-for="g in gradesFor(aiDialog.gradeLevel)" :key="g.gradeName" :label="g.gradeName" :value="g.gradeName" />
+            <ReOption v-for="g in gradesFor(aiDialog.gradeLevel)" :key="g.gradeName" :label="g.gradeName" :value="g.gradeName" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="题数">
+        </ReFormItem>
+        <ReFormItem label="题数">
           <ReInputNumber v-model="aiDialog.questionCount" :min="1" :max="100" controls-position="right" />
-        </el-form-item>
-        <el-form-item label="每题分值">
+        </ReFormItem>
+        <ReFormItem label="每题分值">
           <ReInputNumber v-model="aiDialog.scorePerQuestion" :min="1" :max="100" controls-position="right" />
-        </el-form-item>
+        </ReFormItem>
       </el-form>
       <template #footer>
-        <el-button @click="aiDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="doGenerate">生成</el-button>
+        <ReButton @click="aiDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="saving" @click="doGenerate">生成</ReButton>
       </template>
     </ReDialog>
 
     <!-- 布置试卷到班级：只列出「我名下的班级」（后端同样按登录态校验，前端只是提前拦） -->
     <ReDialog v-model="assignDialog.visible" title="布置试卷到班级" width="460px">
       <el-form label-width="72px">
-        <el-form-item label="试卷">
+        <ReFormItem label="试卷">
           <span class="tp-dialog-static">{{ assignDialog.paperName || "—" }}</span>
-        </el-form-item>
-        <el-form-item label="班级" required>
+        </ReFormItem>
+        <ReFormItem label="班级" required>
           <!-- filterable：班级数会随学期累积，长列表里靠滚动找班很容易点错行；
                支持输入过滤后，直接打班名即可定位。 -->
           <el-select v-model="assignDialog.classId" filterable placeholder="选择我的班级" style="width: 100%">
-            <el-option v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
+            <ReOption v-for="c in classes" :key="c.classId" :label="c.className" :value="c.classId" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="备注">
+        </ReFormItem>
+        <ReFormItem label="备注">
           <el-input v-model="assignDialog.remark" maxlength="200" show-word-limit placeholder="如：本周五前完成（可不填）" />
-        </el-form-item>
-        <el-alert
+        </ReFormItem>
+        <ReAlert
           v-if="!classes.length"
           type="warning"
           :closable="false"
@@ -337,10 +337,10 @@
         />
       </el-form>
       <template #footer>
-        <el-button @click="assignDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="assignSaving" :disabled="!assignDialog.classId" @click="submitAssign">
+        <ReButton @click="assignDialog.visible = false">取消</ReButton>
+        <ReButton type="primary" :loading="assignSaving" :disabled="!assignDialog.classId" @click="submitAssign">
           布置
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -362,25 +362,25 @@
     <!-- 老师上传题目：默认进待审核队列，管理员可配自动通过 -->
     <ReDialog v-model="qUploadVisible" title="老师上传题目" width="560px" destroy-on-close>
       <el-form label-width="80px">
-        <el-form-item label="题目 JSON" required>
+        <ReFormItem label="题目 JSON" required>
           <el-input
             v-model="qUploadText"
             type="textarea"
             :rows="12"
             placeholder='粘贴题目 JSON 数组，格式与批量导入一致：[{"questionType":"SINGLE_CHOICE","questionSubject":"数学","questionGradeLevel":"PRIMARY","questionStem":"题干…"}]'
           />
-        </el-form-item>
-        <el-alert
+        </ReFormItem>
+        <ReAlert
           type="info"
           :closable="false"
           title="上传后默认进入待审核队列，管理员在题库「审核状态」审批；若管理员开启「老师上传自动通过」则直接入库"
         />
       </el-form>
       <template #footer>
-        <el-button @click="qUploadVisible = false">取消</el-button>
-        <el-button type="primary" :loading="qUploading" :disabled="!qUploadText.trim()" @click="submitTeacherQuestions">
+        <ReButton @click="qUploadVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="qUploading" :disabled="!qUploadText.trim()" @click="submitTeacherQuestions">
           上传
-        </el-button>
+        </ReButton>
       </template>
     </ReDialog>
 
@@ -424,6 +424,8 @@ import PaperComposeView from "../PaperComposeView.vue";
 import MarkingWorkbench from "../../components/marking/MarkingWorkbench.vue";
 import ReConfirmDialog from "../../components/shared/ReConfirmDialog.vue";
 import { gradeLevelLabel as gradeLevelLabelOf } from "../../utils/dict";
+import { ReFormItem, ReOption, ReAlert } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
 
 /** 统一确认弹窗实例（删除学生 / 撤回布置 / 归档等二次确认） */
 const confirmDialog = ref<InstanceType<typeof ReConfirmDialog> | null>(null);

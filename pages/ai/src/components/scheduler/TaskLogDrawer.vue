@@ -6,12 +6,12 @@
         <div class="text-sm text-gray-500 dark:text-gray-400">
           {{ t('scheduler.log.count', { count: runs.length }) }}
         </div>
-        <el-button @click="handleRefresh" :loading="loading">
+        <ReButton @click="handleRefresh" :loading="loading">
           <template #icon>
             <RefreshOutlined />
           </template>
           {{ t('scheduler.log.refresh') }}
-        </el-button>
+        </ReButton>
       </div>
 
       <!-- 任务运行态汇总：来自 GET /api/cron/jobs 的 state 字段（真实回传），统一用 ReStatCard 呈现 -->
@@ -51,9 +51,9 @@
         <div v-if="runs.length > 0" class="space-y-3">
           <div v-for="run in runs" :key="run.id" class="re-surface re-surface--dense">
             <div class="flex items-center justify-between mb-2">
-              <el-tag :type="getStatusType(run.status)" effect="light">
+              <ReTag :type="getStatusType(run.status)" effect="light">
                 {{ getStatusLabel(run.status) }}
-              </el-tag>
+              </ReTag>
               <span class="text-xs text-(--color-text-gray)">
                 {{ formatDateTime(run.startedAt) }}
               </span>
@@ -116,6 +116,8 @@ import {
 } from '@vicons/material'
 import ReStatCard from '@repo/ui/re-stat-card'
 import type { ScheduledTask, ScheduledTaskRun } from '../../types/scheduler'
+import ReButton from '@repo/ui/re-button'
+import ReTag from '@repo/ui/re-tag'
 
 interface Props {
   modelValue: boolean

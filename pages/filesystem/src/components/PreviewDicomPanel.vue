@@ -44,6 +44,7 @@ import {
 import type { StackViewport } from "@cornerstonejs/core";
 import dicomImageLoader from "@cornerstonejs/dicom-image-loader";
 import { resolveObjectUrl } from "../api/filestorageApi";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 存储桶名 */
@@ -816,17 +817,17 @@ onBeforeUnmount(() => {
     <div class="dcm__toolbar">
       <span class="dcm__hint">左键拖拽调窗宽/窗位 · 滚轮翻帧</span>
       <div class="dcm__spacer" />
-      <el-button
+      <ReButton
         :icon="RefreshLeft"
         :disabled="!!errorText || loading"
         title="重置窗宽/窗位与视图"
         aria-label="重置"
         @click="resetView"
       />
-      <el-button :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
-      <el-button :icon="Download" title="下载文件" @click="downloadSelf">
+      <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
+      <ReButton :icon="Download" title="下载文件" @click="downloadSelf">
         {{ inner ? "打开" : "下载" }}
-      </el-button>
+      </ReButton>
     </div>
 
     <!-- ===== 主体 ===== -->
@@ -846,8 +847,8 @@ onBeforeUnmount(() => {
         <h4 class="dcm__error-title">无法预览该 DICOM 影像</h4>
         <p class="dcm__error-text">{{ errorText }}</p>
         <div class="dcm__error-actions">
-          <el-button type="primary" :icon="Refresh" @click="reload">重试</el-button>
-          <el-button :icon="Download" @click="downloadSelf">下载文件</el-button>
+          <ReButton type="primary" :icon="Refresh" @click="reload">重试</ReButton>
+          <ReButton :icon="Download" @click="downloadSelf">下载文件</ReButton>
         </div>
       </div>
     </div>

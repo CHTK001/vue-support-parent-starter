@@ -45,13 +45,13 @@
         {{ hubText }}
       </span>
       <template v-if="!readonly">
-        <el-button
+        <ReButton
           size="small"
           :loading="saving"
           data-testid="fc-collab-save"
           @click="saveNow()"
-        >保存</el-button>
-        <el-button size="small" text data-testid="fc-collab-refresh" @click="refreshSnapshot(false, undefined, true)">从服务器刷新</el-button>
+        >保存</ReButton>
+        <ReButton size="small" text data-testid="fc-collab-refresh" @click="refreshSnapshot(false, undefined, true)">从服务器刷新</ReButton>
       </template>
       <span v-else class="fc-editor-readonly">只读</span>
     </div>
@@ -89,6 +89,7 @@ import { blobToOfficeSnapshot, officeMimeOf } from "../../utils/collabOffice";
 import { snapshotToOfficeBytes } from "../../utils/collabExport";
 import { CollabHubTransport } from "../../utils/collabHubTransport";
 import { localizeOfficeEngine, type OfficeEngineZhHandle } from "../../utils/officeEngineZh";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 协同文档号 */

@@ -16,9 +16,9 @@
           <ReRadioButton value="graph">图形</ReRadioButton>
           <ReRadioButton value="table">列表</ReRadioButton>
         </ReRadioGroup>
-        <el-button size="small" round :loading="loading" @click="load">
+        <ReButton size="small" round :loading="loading" @click="load">
           <el-icon class="btn-icon"><Refresh /></el-icon>刷新
-        </el-button>
+        </ReButton>
       </div>
     </div>
 
@@ -57,7 +57,7 @@
           <span v-if="keyword.trim()" class="match-hint">
             匹配 {{ matchedNodeNames.length }} 个节点
           </span>
-          <el-button size="small" round @click="resetView">重置视图</el-button>
+          <ReButton size="small" round @click="resetView">重置视图</ReButton>
         </div>
       </div>
 
@@ -122,7 +122,7 @@
               >{{ row.target }}</span>
             </template>
             <template #col-protocol="{ row }">
-              <el-tag v-if="row.protocol" effect="plain" round size="small">{{ row.protocol }}</el-tag>
+              <ReTag v-if="row.protocol" effect="plain" round size="small">{{ row.protocol }}</ReTag>
               <span v-else class="muted">—</span>
             </template>
             <template #col-callCount="{ row }">
@@ -144,14 +144,14 @@
               </span>
             </template>
             <template #col-actions="{ row }">
-              <el-button
+              <ReButton
                 text
                 size="small"
                 :loading="detailLoading && detailEdge?.source === row.source && detailEdge?.target === row.target"
                 @click.stop="openEdgeDetail(row as never)"
               >
                 <el-icon class="btn-icon"><View /></el-icon>调用序列
-              </el-button>
+              </ReButton>
             </template>
           </ReTable>
         </div>
@@ -171,7 +171,7 @@
           </span>
         </div>
         <div class="graph-actions">
-          <el-button size="small" round @click="closeEdgeDetail">关闭</el-button>
+          <ReButton size="small" round @click="closeEdgeDetail">关闭</ReButton>
         </div>
       </div>
 
@@ -204,12 +204,12 @@
             <span class="mono muted drill-op">{{ row.operation }}</span>
           </template>
           <template #col-status="{ row }">
-            <el-tag
+            <ReTag
               :type="row.status === 'ERROR' ? 'danger' : 'success'"
               effect="plain"
               round
               size="small"
-            >{{ row.status }}</el-tag>
+            >{{ row.status }}</ReTag>
           </template>
           <template #col-durationMs="{ row }">
             <span class="mono" :class="{ 'warn-text': numOf(row.durationMs) > 1000 }">
@@ -249,6 +249,8 @@ import {
   tooltipStyle,
 } from "../styles/chartTheme";
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import ReButton from "@repo/ui/re-button";
+import ReTag from "@repo/ui/re-tag";
 
 const mode = ref<"graph" | "table">("graph");
 const edges = ref<DependencyEdge[]>([]);

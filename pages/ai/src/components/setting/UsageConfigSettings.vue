@@ -1,8 +1,8 @@
 <template>
   <div class="usage-config">
-    <el-alert type="info" :closable="false" show-icon class="usage-intro">
+    <ReAlert type="info" :closable="false" show-icon class="usage-intro">
       配置用量记录、定时聚合、时间轮调度与显示单位；保存后实时生效。
-    </el-alert>
+    </ReAlert>
 
     <!-- 用量统计 -->
     <SettingsCard title="用量统计">
@@ -29,7 +29,7 @@
         description="选择需要采集的外部数据源，留空 = 全部启用。小米 MiMo（mimo）同时覆盖 MiMo Code 命令行与 MiMo 桌面软件，两者同源，无需分别勾选。">
         <el-select v-model="selectedProviders" multiple collapse-tags collapse-tags-tooltip
           clearable placeholder="留空 = 全部启用" class="w-full" :loading="parsersLoading">
-          <el-option v-for="p in usageParsers" :key="p.name" :label="parserLabel(p)" :value="p.name" />
+          <ReOption v-for="p in usageParsers" :key="p.name" :label="parserLabel(p)" :value="p.name" />
         </el-select>
       </SettingsRow>
       <SettingsRow label="用量解析目录"
@@ -46,7 +46,7 @@
     <SettingsCard title="单位设置">
       <SettingsRow label="货币单位" description="用量管理页所有费用显示的货币">
         <el-select v-model="byField('usage_currency').value">
-          <el-option v-for="opt in byField('usage_currency').options"
+          <ReOption v-for="opt in byField('usage_currency').options"
             :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
       </SettingsRow>
@@ -65,7 +65,7 @@
       </template>
       <SettingsRow label="Token 显示量级" description="自动缩写（K/M/B）或完整数值">
         <el-select v-model="byField('usage_token_scale').value">
-          <el-option v-for="opt in byField('usage_token_scale').options"
+          <ReOption v-for="opt in byField('usage_token_scale').options"
             :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
       </SettingsRow>
@@ -74,21 +74,21 @@
     <!-- 数据同步 -->
     <SettingsCard title="数据同步">
       <div class="sync-wrap">
-        <el-alert v-if="syncAllProgress.running"
+        <ReAlert v-if="syncAllProgress.running"
           :title="`全量回填进行中：已处理 ${syncAllProgress.processed} / ${syncAllProgress.total}（${syncAllProgress.percent}%）`"
           :type="syncAllProgress.error ? 'error' : 'info'" :closable="false" show-icon />
         <div class="sync-actions">
-          <el-button type="primary" :loading="syncAllLoading" @click="handleSyncAll">
+          <ReButton type="primary" :loading="syncAllLoading" @click="handleSyncAll">
             {{ syncAllProgress.running ? '全量回填进行中…' : '立即全量同步' }}
-          </el-button>
-          <el-button v-if="syncAllProgress.running" @click="handleCancelSyncAll">取消</el-button>
+          </ReButton>
+          <ReButton v-if="syncAllProgress.running" @click="handleCancelSyncAll">取消</ReButton>
         </div>
       </div>
     </SettingsCard>
 
     <div class="actions-bar">
-      <el-button @click="load">重置</el-button>
-      <el-button type="primary" :loading="saving" @click="save">保存配置</el-button>
+      <ReButton @click="load">重置</ReButton>
+      <ReButton type="primary" :loading="saving" @click="save">保存配置</ReButton>
     </div>
   </div>
 </template>
@@ -102,6 +102,8 @@ import { usageApi } from '@/services/javaApi';
 import SettingsCard from './SettingsCard.vue';
 import SettingsRow from './SettingsRow.vue';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import { ReAlert, ReOption } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 interface SettingSchema {
   field: string;

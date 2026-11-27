@@ -166,35 +166,35 @@
             错误详情按内容分类：无可用 ChatClient 时提示更换模型（该场景重试大概率
             同样失败，不鼓励盲目点重试）；纯超时/其它类只给重试入口。
           -->
-          <el-alert v-if="assistantMetadata?.finishReason === 'error'" :title="t('chat.turn.apiError')" type="error" :closable="false">
+          <ReAlert v-if="assistantMetadata?.finishReason === 'error'" :title="t('chat.turn.apiError')" type="error" :closable="false">
             <div>{{ assistantMetadata.errorDetail }}</div>
             <div v-if="errorKind === 'no-client'" class="mt-1 text-xs opacity-80">
               {{ t('chat.turn.errorModelUnavailable') }}
             </div>
             <div v-if="isLast" class="mt-2 flex items-center gap-2">
-              <el-button size="small" type="primary" plain :loading="retrying"
+              <ReButton size="small" type="primary" plain :loading="retrying"
                 :disabled="retrying || streamingState.isStreaming" @click="handleRetry">
                 {{ retrying ? t('chat.turn.retryPending') : t('chat.turn.retryReply') }}
-              </el-button>
-              <el-button size="small" text @click="copyErrorDetail">
+              </ReButton>
+              <ReButton size="small" text @click="copyErrorDetail">
                 {{ t('chat.turn.errorCopyDetail') }}
-              </el-button>
+              </ReButton>
             </div>
-          </el-alert>
+          </ReAlert>
 
           <!-- 超时提示 -->
-          <el-alert v-if="assistantMetadata?.finishReason === 'timeout'" :title="t('chat.turn.requestTimeout')" type="warning" :closable="false">
+          <ReAlert v-if="assistantMetadata?.finishReason === 'timeout'" :title="t('chat.turn.requestTimeout')" type="warning" :closable="false">
             <div>{{ assistantMetadata.errorDetail || t('chat.turn.serverNoResponse') }}</div>
             <div v-if="isLast" class="mt-2 flex items-center gap-2">
-              <el-button size="small" type="primary" plain :loading="retrying"
+              <ReButton size="small" type="primary" plain :loading="retrying"
                 :disabled="retrying || streamingState.isStreaming" @click="handleRetry">
                 {{ retrying ? t('chat.turn.retryPending') : t('chat.turn.retryReply') }}
-              </el-button>
-              <el-button size="small" text @click="copyErrorDetail">
+              </ReButton>
+              <ReButton size="small" text @click="copyErrorDetail">
                 {{ t('chat.turn.errorCopyDetail') }}
-              </el-button>
+              </ReButton>
             </div>
-          </el-alert>
+          </ReAlert>
 
           <!-- 用户终止提示 -->
           <div v-if="assistantMetadata?.finishReason === 'user_cancel'"
@@ -205,28 +205,28 @@
           <!-- 继续执行按钮 -->
           <template v-if="assistantMetadata && !streamingState.isStreaming">
             <div v-if="assistantMetadata.finishReason === 'max_iterations_reached'" class="max-iterations-notice mt-3">
-              <el-alert type="warning" :closable="false">
+              <ReAlert type="warning" :closable="false">
                 <template #title>
                   <span>{{ t('chat.turn.maxIterationsReached') }}</span>
                 </template>
                 <div v-if="isLast" class="flex items-center gap-3 mt-2">
-                  <el-button type="primary" @click="emit('continue', activeAssistant)">
+                  <ReButton type="primary" @click="emit('continue', activeAssistant)">
                     {{ t('chat.turn.continueExecution') }}
-                  </el-button>
+                  </ReButton>
                 </div>
-              </el-alert>
+              </ReAlert>
             </div>
             <div v-if="assistantMetadata.finishReason === 'rate_limited'" class="max-iterations-notice mt-3">
-              <el-alert type="warning" :closable="false">
+              <ReAlert type="warning" :closable="false">
                 <template #title>
                   <span>{{ assistantMetadata.errorDetail }}</span>
                 </template>
                 <div v-if="isLast" class="flex items-center gap-3 mt-2">
-                  <el-button type="primary" @click="emit('continue', activeAssistant)">
+                  <ReButton type="primary" @click="emit('continue', activeAssistant)">
                     {{ t('chat.turn.continueExecution') }}
-                  </el-button>
+                  </ReButton>
                 </div>
-              </el-alert>
+              </ReAlert>
             </div>
           </template>
           <!-- 流式期间：三点动画 + 工作中状态 + 实时耗时（同一行，耗时在状态文字右侧） -->
@@ -334,6 +334,8 @@ import { useFileChanges, type FileChangeEntry } from '@/composables/useFileChang
 import { useAuthStore } from '@/stores/auth';
 import { apiService } from '@/services/ApiService';
 import { resolveCollapseLastReply } from '@/services/modules/message.api';
+import { ReAlert } from '@repo/ui/re-kit';
+import ReButton from '@repo/ui/re-button';
 
 const { toast } = usePopup();
 const { t } = useI18n();

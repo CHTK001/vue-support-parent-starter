@@ -8,11 +8,11 @@
                 </el-icon>
                 <span>{{ t('chat.workspace.capability.title') }}</span>
             </div>
-            <el-button link size="small" :disabled="loadingServer" @click="loadServerInfo">
+            <ReButton link size="small" :disabled="loadingServer" @click="loadServerInfo">
                 <el-icon :size="14" :class="{ 'is-spinning': loadingServer }">
                     <Refresh />
                 </el-icon>
-            </el-button>
+            </ReButton>
         </div>
 
         <div class="capability-panel__scroll flex-1 min-h-0">
@@ -68,10 +68,10 @@
                 <el-input v-model="permResources" size="small" type="textarea" :rows="2"
                     :placeholder="t('chat.workspace.capability.resourcesPlaceholder')" class="cap-gap" />
                 <div class="cap-row cap-gap">
-                    <el-button size="small" type="primary" :disabled="!permAction.trim() || permLoading"
+                    <ReButton size="small" type="primary" :disabled="!permAction.trim() || permLoading"
                         :loading="permLoading" @click="runPermissionTest">
                         {{ t('chat.workspace.capability.runTest') }}
-                    </el-button>
+                    </ReButton>
                     <span v-if="permResult" class="cap-risk" :class="`cap-risk--${permResult.riskLevel}`">
                         {{ riskLabel(permResult.riskLevel) }}
                     </span>
@@ -104,9 +104,9 @@
                 </div>
                 <div v-if="subAgentsError" class="cap-empty cap-empty--error">
                     <span>{{ subAgentsError }}</span>
-                    <el-button link size="small" :loading="loadingSubAgents" @click="loadSubAgents">
+                    <ReButton link size="small" :loading="loadingSubAgents" @click="loadSubAgents">
                         {{ t('chat.workspace.capability.retry') }}
-                    </el-button>
+                    </ReButton>
                 </div>
                 <div v-else-if="!subAgents.length" class="cap-empty">{{ t('chat.workspace.capability.noSubAgents') }}</div>
                 <template v-else>
@@ -121,11 +121,11 @@
                     <el-input v-model="invokeInput" type="textarea" :rows="3"
                         :placeholder="t('chat.workspace.capability.inputPlaceholder')" class="cap-gap" />
                     <div class="cap-row cap-gap">
-                        <el-button size="small" type="primary"
+                        <ReButton size="small" type="primary"
                             :disabled="!selectedAgentId || !invokeInput.trim() || invoking" :loading="invoking"
                             @click="invokeAgent">
                             {{ invoking ? t('chat.workspace.capability.invoking') : t('chat.workspace.capability.invoke') }}
-                        </el-button>
+                        </ReButton>
                         <span v-if="selectedAgent" class="cap-agent__meta">
                             {{ t('chat.workspace.capability.master') }}: {{ selectedAgent.masterName || '-' }}
                         </span>
@@ -147,6 +147,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Cpu, Refresh } from '@element-plus/icons-vue';
 import { apiService } from '@/services/ApiService';
+import ReButton from '@repo/ui/re-button';
 import type {
     PermissionTestResult,
     SessionServerInfo,
