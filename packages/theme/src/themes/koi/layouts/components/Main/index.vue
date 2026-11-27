@@ -9,19 +9,21 @@
     <!-- 标签栏：开关（other 设置面板 / 持久化的 isTabsShown）与屏宽双条件 -->
     <Tabs v-if="tabsVisible && showTabs" />
     <AnnouncementBar position="default" load-mode="single" />
-    <el-main class="main-content">
-      <router-view v-slot="{ Component, route }">
-        <template v-if="isNoneTransition">
-          <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-            <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
-          </keep-alive>
-        </template>
-        <transition v-else :name="transition" mode="out-in" appear>
-          <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-            <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
-          </keep-alive>
-        </transition>
-      </router-view>
+    <div class="route-viewport">
+      <el-main class="main-content">
+        <router-view v-slot="{ Component, route }">
+          <template v-if="isNoneTransition">
+            <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
+              <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
+            </keep-alive>
+          </template>
+          <transition v-else :name="transition" mode="out-in" appear>
+            <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
+              <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
+            </keep-alive>
+          </transition>
+        </router-view>
+      </el-main>
       <!--
         路由切换骨架：先出内容骨架（两张堆叠的信息卡），再等页面 chunk 就绪后替换成真实页面。
         为什么需要：懒加载路由在点击那一刻才开始下载 chunk，期间旧页面一动不动，
@@ -63,7 +65,7 @@
           </div>
         </div>
       </transition>
-    </el-main>
+    </div>
   </div>
 </template>
 
@@ -243,6 +245,16 @@ onBeforeUnmount(() => {
   min-height: 0; // 防止高度溢出
 }
 
+/* 骨架覆盖可视内容区，不随 el-main 内的长页面滚动。 */
+.route-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+
 .main-content {
   overflow-x: hidden;
   padding: 8px !important;
@@ -250,8 +262,9 @@ onBeforeUnmount(() => {
   margin: 0;
   background-color: var(--koi-surface-page);
   min-height: 0;
-  // 骨架用绝对定位盖住内容区，需要定位上下文
+  // 将图表 tooltip、表格固定列等局部高层级限制在骨架下方。
   position: relative;
+  z-index: 0;
 
   // 暗色模式
   .dark & {
@@ -264,10 +277,7 @@ onBeforeUnmount(() => {
 .route-skeleton {
   position: absolute;
   inset: 0;
-  /* ⚠ 必须高过表格的所有浮层：`z-index: 8` 时 ReTable 的页脚行（自己抬到
-     z-index:31 以盖住固定列浮层 `.vxe-table--fixed-*wrapper` 的 z-index:30）
-     和 vxe 的 loading 遮罩（z-index:99）会穿出来，露出一截页脚——换页时
-     "骨架没盖住表格底部"的样式坡。高于 99 后也不用再去动表格内部各层的 z-index。 */
+  /* 内容区有独立层叠上下文，图表 tooltip 的高 z-index 也不能越过骨架。 */
   z-index: 100;
   box-sizing: border-box;
   padding: 12px;
@@ -275,7 +285,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 12px;
   background: var(--el-bg-color-page);
-  pointer-events: none;
+  /* 加载及离场期间都拦截鼠标，避免穿透到图表触发 tooltip 或点击旧页面。 */
+  pointer-events: auto;
   /* 动画层不扩张祖先滚动范围；脚下尘土也始终不参与 flex 排版。 */
   overflow: clip;
   contain: layout;

@@ -2,9 +2,8 @@
  * ServerFilter 深度查看入口解析（共享）。
  *
  * 深度页面有两种来源，必须分开处理，否则在未挂载目标页的宿主应用里会死链：
- *   - node  —— 由插件自身的 HTTP 服务提供。典型是 FileStorageServerFilter 的 SYSTEM 布局：
- *              它在 {serverUrl}{bucket} 上直接返回 classpath static/index.html（Vue 独立构建），
- *              与宿主应用无关，新窗口直开节点地址即可，任何宿主都可用；
+ *   - node  —— 由插件自身的 HTTP 服务提供。非文件插件可直接打开节点地址；
+ *              file-storage 则把节点地址和桶名传给宿主已有的 /files 页面，复用完整文件管理器；
  *   - route —— 由宿主应用托管，必须先 router.resolve(path).matched.length 校验再跳。
  *
  * 调用点：ScServiceManage.vue / ScServerDetailDrawer.vue / ScServerFormDrawer.vue。
@@ -46,7 +45,7 @@ export type FilterDetailTarget =
 
 /** 该插件是否提供深度查看入口（用于按钮显隐） */
 export function hasFilterDetail(
-  meta: Pick<FilterTypeMeta, 'detailPage' | 'detailKind' | 'detailLabel'> | null | undefined,
+  meta: Pick<FilterTypeMeta, 'type' | 'detailPage' | 'detailKind' | 'detailLabel'> | null | undefined,
 ): boolean {
   return resolveFilterDetail(meta, null, null) !== null;
 }
@@ -60,7 +59,7 @@ export function hasFilterDetail(
  * @returns 解析结果；`null` 表示该插件没有深度查看入口
  */
 export function resolveFilterDetail(
-  meta: Pick<FilterTypeMeta, 'detailPage' | 'detailKind' | 'detailLabel'> | null | undefined,
+  meta: Pick<FilterTypeMeta, 'type' | 'detailPage' | 'detailKind' | 'detailLabel'> | null | undefined,
   filter?: Pick<ServerFilterDescriptor, 'params'> | null,
   node?: Pick<ServerNodeView, 'serverUrl'> | null,
 ): FilterDetailTarget | null {
@@ -82,6 +81,15 @@ export function resolveFilterDetail(
     }
     // 实例参数显式指定的 bucket 最高优先，其次部署配置的主桶，最后兜底 local
     const bucket = filter?.params?.bucket || resolveDefaultBucket();
+    // 文件管理器已经是宿主应用的完整能力页。通过查询参数传入本节点连接，
+    // 不写入全局 localStorage，离开 /files 后不会污染用户默认文件服务连接。
+    if (meta.type === 'file-storage' || meta.type === 'fileStorage' || meta.type === 'file_storage') {
+      return {
+        kind: 'route',
+        path: `/files?server=${encodeURIComponent(normalizeHost(base))}&bucket=${encodeURIComponent(bucket)}`,
+        label,
+      };
+    }
     return { kind: 'node', url: joinUrl(normalizeHost(base), bucket), label };
   }
 

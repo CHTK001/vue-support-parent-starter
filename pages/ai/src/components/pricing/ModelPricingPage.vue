@@ -8,14 +8,12 @@
           ariaLabel="视图切换"
           class="mp-view-toggle"
         />
-        <el-button circle :loading="loading" title="刷新报价" aria-label="刷新报价" @click="() => load(false)">
-          <el-icon><Refresh /></el-icon>
-        </el-button>
+        <el-button circle :icon="Refresh" :loading="loading" title="刷新报价" aria-label="刷新报价" @click="() => load(false)" />
       </template>
     </PageHeader>
 
     <div v-loading="loading && models.length === 0" class="mp-body">
-      <!-- 概览：可比价模型数 / 提供商数 / 热度模型数 / 价格带分布（点选即筛选） -->
+      <!-- 概览与筛选分层，标尺只使用接口返回的 USD 报价。 -->
       <section class="mp-summary">
         <div class="mp-stat">
           <span class="mp-stat__num">{{ overview.withPrice }}</span>
@@ -30,21 +28,6 @@
           <span class="mp-stat__label">热门模型</span>
         </div>
         <span class="mp-unit">USD · Token 单价 / 百万，按次单价 / 次</span>
-        <div class="mp-bands" role="group" aria-label="按价格带筛选">
-          <button
-            v-for="b in bandChips"
-            :key="b.key"
-            type="button"
-            class="mp-band"
-            :class="{ active: band === b.key }"
-            :aria-pressed="band === b.key"
-            @click="toggleBand(b.key)"
-          >
-            <span class="mp-band__dot" :data-band="b.key" />
-            <span class="mp-band__name">{{ b.label }}</span>
-            <span class="mp-band__count">{{ overview.bands[b.key] ?? 0 }}</span>
-          </button>
-        </div>
       </section>
 
       <!-- 筛选条：关键字 / 提供商 / 排序 -->
@@ -74,28 +57,46 @@
         <span class="mp-total" role="status">共 {{ overview.total }} 个模型</span>
       </section>
 
-      <section v-if="hotModels.length > 0" class="mp-hot" aria-label="热门模型">
-        <span class="mp-hot__title">
-          <el-icon :size="13" class="mp-hot__fire"><HotWater /></el-icon>
-          近 30 天热门
-        </span>
-        <div class="mp-hot__chips">
+      <div class="mp-discovery">
+        <div class="mp-bands" role="group" aria-label="按价格带筛选">
+          <button type="button" class="mp-band" :class="{ active: !band }" :aria-pressed="!band" @click="band = ''">全部</button>
           <button
-            v-for="(m, i) in hotModels"
-            :key="m"
+            v-for="b in bandChips"
+            :key="b.key"
             type="button"
-            class="mp-hot__chip"
-            :class="{ 'is-active': keyword === m }"
-            :aria-pressed="keyword === m"
-            :title="`${m}（近 30 天用量 TOP ${rankOf(m)}）`"
-            @click="toggleHotFilter(m)"
+            class="mp-band"
+            :class="{ active: band === b.key }"
+            :aria-pressed="band === b.key"
+            @click="toggleBand(b.key)"
           >
-            <span class="mp-hot__rank">{{ i + 1 }}</span>
-            <span class="mp-hot__name">{{ m }}</span>
+            <span class="mp-band__dot" :data-band="b.key" />
+            <span class="mp-band__name">{{ b.label }}</span>
+            <span class="mp-band__count">{{ overview.bands[b.key] ?? 0 }}</span>
           </button>
         </div>
-        <span class="mp-hot__sub">共 {{ overview.hotCount }} 个</span>
-      </section>
+        <section v-if="hotModels.length > 0" class="mp-hot" aria-label="热门模型">
+          <span class="mp-hot__title">
+            <el-icon :size="13" class="mp-hot__fire"><HotWater /></el-icon>
+            近 30 天热门
+          </span>
+          <div class="mp-hot__chips">
+            <button
+              v-for="(m, i) in hotModels"
+              :key="m"
+              type="button"
+              class="mp-hot__chip"
+              :class="{ 'is-active': keyword === m }"
+              :aria-pressed="keyword === m"
+              :title="`${m}（近 30 天用量 TOP ${rankOf(m)}）`"
+              @click="toggleHotFilter(m)"
+            >
+              <span class="mp-hot__rank">{{ i + 1 }}</span>
+              <span class="mp-hot__name">{{ m }}</span>
+            </button>
+          </div>
+          <span class="mp-hot__sub">共 {{ overview.hotCount }} 个</span>
+        </section>
+      </div>
 
       <!-- 空态 -->
       <div v-if="!loading && models.length === 0" class="mp-empty">
@@ -104,32 +105,63 @@
         <el-button v-if="hasFilters" @click="clearFilters">清除筛选</el-button>
       </div>
 
-      <!-- 并列对照：先选模型，再逐项比较同一模型的提供商报价 -->
-      <section v-if="viewMode === 'compare' && selectedModel" class="mp-comparison" aria-label="模型报价并列对照" :aria-busy="loading">
-        <div class="mp-models" role="group" aria-label="选择对比模型" tabindex="0">
-          <button
-            v-for="m in models"
-            :key="m.model"
-            type="button"
-            class="mp-model"
-            :class="{ 'is-active': selectedModel.model === m.model }"
-            :aria-pressed="selectedModel.model === m.model"
-            :title="m.model"
-            @click="selectedModelName = m.model"
-          >
-            <span class="mp-model__name">{{ m.model }}</span>
-            <span class="mp-model__meta">
-              <span>{{ m.providers.length }} 个报价</span>
-              <span><b>{{ cardPrice(m).num }}</b> {{ cardPrice(m).unit }}</span>
-            </span>
-          </button>
-        </div>
+      <!-- 价格标尺：同一行识别模型和报价范围，下方展示选中模型的完整报价列。 -->
+      <section v-if="viewMode === 'range' && selectedModel" class="mp-comparison" aria-label="模型价格标尺与提供商报价" :aria-busy="loading">
+        <section class="mp-range-panel" aria-label="模型价格分布">
+          <header class="mp-range-head">
+            <div>
+              <h2>模型价格分布</h2>
+              <p>已载入 {{ models.length }} / {{ overview.total }} 个模型 · {{ activeBilling === 'token' ? '基准价输出优先，缺失取输入' : '按次报价独立比较' }}</p>
+            </div>
+            <div class="mp-billing" role="group" aria-label="标尺计费单位">
+              <button type="button" :aria-pressed="activeBilling === 'token'" :disabled="billingCounts.token === 0" @click="billing = 'token'">Token 单价 <small>{{ billingCounts.token }}</small></button>
+              <button type="button" :aria-pressed="activeBilling === 'request'" :disabled="billingCounts.request === 0" @click="billing = 'request'">按次单价 <small>{{ billingCounts.request }}</small></button>
+            </div>
+          </header>
+          <div class="mp-range-columns mp-range-axis" aria-hidden="true">
+            <span>模型 / 提供商</span>
+            <span class="mp-range-ticks"><span v-for="tick in rangeScale.ticks" :key="tick" :style="{ left: `${rangePosition(tick, rangeScale.max)}%` }">{{ fmtPrice(tick) }}</span></span>
+            <span>最低 → 最高 · USD / {{ activeBilling === 'request' ? '次' : '百万' }}</span>
+          </div>
+          <div class="mp-range-list" role="group" aria-label="选择模型查看下方报价" tabindex="0">
+            <button
+              v-for="row in rangeRows"
+              :key="row.model.model"
+              type="button"
+              class="mp-range-columns mp-range-row"
+              :class="{ 'is-active': selectedModel.model === row.model.model }"
+              :aria-pressed="selectedModel.model === row.model.model"
+              :aria-label="`${row.model.model}，最低 ${fmtPrice(row.min)}，最高 ${fmtPrice(row.max)}，${activeBilling === 'request' ? 'USD / 次' : 'USD / 百万 tokens'}，查看下方报价`"
+              @click="selectedModelName = row.model.model"
+            >
+              <span class="mp-range-model">
+                <span class="mp-range-name"><strong>{{ row.model.model }}</strong><span v-if="row.model.popularityRank && row.model.popularityRank > 0" class="mp-range-rank">TOP {{ row.model.popularityRank }}</span></span>
+                <span class="mp-range-meta">{{ row.model.providers.length }} 个提供商 · 智能指数 {{ row.model.intelligenceIndex ?? '—' }}<template v-if="row.model.band"> · {{ bandLabel(row.model.band) }}</template></span>
+              </span>
+              <svg class="mp-range-plot" aria-hidden="true" focusable="false">
+                <line v-for="tick in rangeScale.ticks" :key="tick" class="mp-range-grid" :x1="`${rangePosition(tick, rangeScale.max)}%`" :x2="`${rangePosition(tick, rangeScale.max)}%`" y1="0" y2="32" />
+                <template v-if="row.min != null && row.max != null">
+                  <line class="mp-range-line" :x1="`${rangePosition(row.min, rangeScale.max)}%`" :x2="`${rangePosition(row.max, rangeScale.max)}%`" y1="16" y2="16" />
+                  <circle v-for="(point, i) in row.points" :key="i" class="mp-range-dot" :cx="`${rangePosition(point.price, rangeScale.max)}%`" cy="16" r="4"><title>{{ point.provider || '未标注' }} {{ fmtPrice(point.price) }}</title></circle>
+                  <circle class="mp-range-dot mp-range-dot--low" :cx="`${rangePosition(row.min, rangeScale.max)}%`" cy="16" r="5" />
+                </template>
+              </svg>
+              <span class="mp-range-price"><b>{{ fmtPrice(row.min) }}</b><small>{{ row.max == null ? '未登记基准价' : `最高 ${fmtPrice(row.max)}` }}</small></span>
+            </button>
+          </div>
+          <footer class="mp-range-foot">
+            <span class="mp-range-legend"><i />最低{{ activeBilling === 'request' ? '按次价' : '基准价' }}</span>
+            <span class="mp-range-legend"><i class="is-secondary" />其他报价</span>
+            <span>同价圆点重合</span>
+            <span class="mp-range-hint">从零开始的线性标尺 · 点选模型查看下方报价 ↓</span>
+          </footer>
+        </section>
 
-        <article class="mp-matrix-panel">
-          <header class="mp-matrix-head">
-            <div class="mp-matrix-head__info">
-              <span class="mp-eyebrow">提供商报价对比</span>
-              <div class="mp-matrix-title">
+        <article class="mp-quotes-panel" aria-label="当前模型的提供商报价">
+          <header class="mp-quotes-head">
+            <div class="mp-quotes-head__info">
+              <span class="mp-eyebrow">当前模型 · {{ selectedModel.providers.length }} 个提供商</span>
+              <div class="mp-quotes-title">
                 <h2>{{ selectedModel.model }}</h2>
                 <span v-if="selectedModel.popularityRank && selectedModel.popularityRank > 0" class="mp-flag mp-flag--tier">
                   TOP {{ selectedModel.popularityRank }}
@@ -140,45 +172,44 @@
                 <span>智能指数 <b>{{ selectedModel.intelligenceIndex ?? '—' }}</b></span>
                 <span>性价比 <b>{{ selectedModel.valueScore ?? '—' }}</b></span>
                 <span v-if="selectedModel.popularityTokens != null">近 30 天用量 <b>{{ selectedModel.popularityTokens.toLocaleString() }} tokens</b></span>
-                <span v-if="selectedModel.minPrice != null">Token 基准价 <b>{{ fmtPrice(selectedModel.minPrice) }}–{{ fmtPrice(selectedModel.maxPrice) }}</b> / 百万</span>
-                <span>{{ selectedModel.providers.length }} 个提供商</span>
               </div>
             </div>
-            <el-button link type="primary" aria-haspopup="dialog" @click="toggleExpand(selectedModel.model)">完整报价明细 ↗</el-button>
+            <div class="mp-quotes-actions">
+              <el-button link type="primary" aria-haspopup="dialog" @click="toggleExpand(selectedModel.model)">完整计费明细 ↗</el-button>
+              <div class="mp-quotes-flags"><span v-for="f in cardFlags(selectedModel)" :key="f.key" class="mp-flag" :class="`mp-flag--${f.key}`" :title="f.title">{{ f.label }}</span></div>
+            </div>
           </header>
 
-          <div class="mp-matrix-scroll" role="region" :aria-label="`${selectedModel.model} 提供商报价，可横向滚动`" tabindex="0">
-            <table class="mp-matrix" :style="{ minWidth: `${176 + selectedModel.providers.length * 210}px` }">
+          <div class="mp-quotes-scroll" role="region" :aria-label="`${selectedModel.model} 提供商报价，可横向滚动`" tabindex="0">
+            <table class="mp-quotes" :class="{ 'mp-quotes--request': !selectedHasToken }">
               <caption class="mp-sr-only">{{ selectedModel.model }} 报价对比，Token 价格为 USD / 百万，按次价格为 USD / 次。</caption>
               <thead>
                 <tr>
-                  <th scope="col" class="mp-matrix__label">
-                    <span>计费项目</span>
-                    <small>相同项目，同一行对照</small>
-                  </th>
-                  <th v-for="(q, i) in selectedModel.providers" :key="`${q.provider}-${i}`" scope="col" :class="{ 'is-cheapest': q.cheapest }">
-                    <div class="mp-provider-name">
-                      <span class="mp-provider-avatar" aria-hidden="true">{{ (q.provider || '?').trim().charAt(0) || '?' }}</span>
-                      <span>{{ q.provider || '未标注' }}</span>
-                    </div>
-                    <strong class="mp-matrix__price">{{ fmtPrice(q.price ?? q.perRequestPrice) }}</strong>
-                    <span class="mp-matrix__unit">{{ q.price != null ? '基准价 / 百万 tokens' : q.perRequestPrice != null ? '按次价 / 次' : '暂无基准价' }}</span>
-                    <span v-if="q.cheapest" class="mp-cheapest">最低基准价</span>
-                    <a v-if="q.website" class="mp-site" :href="q.website" target="_blank" rel="noopener noreferrer" :aria-label="`打开 ${q.provider || '未标注'} 官网`">官网 ↗</a>
-                  </th>
+                  <th scope="col">提供商</th>
+                  <template v-if="selectedHasToken"><th scope="col">输入 /M</th><th scope="col">输出 /M</th><th scope="col">缓存读 /M</th><th scope="col">缓存写 /M</th></template>
+                  <th v-if="selectedHasRequest" scope="col">按次 / 次</th>
+                  <th scope="col">来源 / 官网</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in comparisonRows" :key="row.key">
-                  <th scope="row" class="mp-matrix__label">{{ row.label }}<small v-if="row.unit">{{ row.unit }}</small></th>
-                  <td v-for="(q, i) in selectedModel.providers" :key="`${q.provider}-${i}`" :class="{ 'is-cheapest': q.cheapest, 'is-numeric': row.numeric }">{{ row.value(q) }}</td>
+                <tr v-for="(q, i) in selectedModel.providers" :key="`${q.provider}-${i}`" :class="{ 'is-cheapest': q.cheapest }">
+                  <th scope="row">
+                    <span class="mp-provider-name">
+                      <span class="mp-provider-avatar" aria-hidden="true">{{ (q.provider || '?').trim().charAt(0) || '?' }}</span>
+                      <span>{{ q.provider || '未标注' }}</span>
+                    </span>
+                    <span v-if="q.cheapest" class="mp-cheapest">最低基准价</span>
+                  </th>
+                  <template v-if="selectedHasToken"><td>{{ fmtPrice(q.input) }}</td><td><strong>{{ fmtPrice(q.output) }}</strong></td><td>{{ fmtPrice(q.cacheHit) }}</td><td>{{ fmtPrice(q.cacheWrite) }}</td></template>
+                  <td v-if="selectedHasRequest"><strong>{{ fmtPrice(q.perRequestPrice) }}</strong></td>
+                  <td><span class="mp-source">{{ sourceLabel(q.source) }}</span><a v-if="q.website" class="mp-site" :href="q.website" target="_blank" rel="noopener noreferrer" :aria-label="`打开 ${q.provider || '未标注'} 官网`">官网 ↗</a></td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <footer class="mp-matrix-foot">
-            <span v-for="f in cardFlags(selectedModel)" :key="f.key" class="mp-flag" :class="`mp-flag--${f.key}`" :title="f.title">{{ f.label }}</span>
-            <span>基准价按输出优先、缺失时取输入；分档、时段与分组可能影响实际计费。</span>
+          <footer class="mp-quotes-foot">
+            <span>缓存、分档与时段可能影响最终费用</span>
+            <span>分组倍率、跨分组报价与官方价均可在完整明细查看</span>
           </footer>
         </article>
       </section>
@@ -235,6 +266,7 @@
 
       <!-- 加载更多（分页追加） -->
       <div v-if="models.length < overview.total" class="mp-more">
+        <span>已载入 {{ models.length }} / {{ overview.total }} 个模型</span>
         <el-button :loading="loading" @click="loadMore">
           加载更多（还有 {{ overview.total - models.length }} 个）
         </el-button>
@@ -475,15 +507,59 @@ const fmtPrice = (v: number | null | undefined) => {
   return `$${priceFormatter.format(Number(v))}`
 }
 
-/** 视图模式：所选模型的并列对照 / 全部模型的报价表格。 */
-const viewMode = ref<'compare' | 'table'>('compare')
+/** 标尺按计费单位分别展示；表格保留所有模型与报价。 */
+const viewMode = ref<'range' | 'table'>('range')
 const viewModes = [
-  { value: 'compare', label: '并列对照' },
+  { value: 'range', label: '价格标尺' },
   { value: 'table', label: '表格' },
 ]
+type Billing = 'token' | 'request'
+const billing = ref<Billing>('token')
+const validPrice = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+const hasRequestQuotes = (model: ModelCard) =>
+  model.providers.some(q => q.billingMode === 'image' || validPrice(q.perRequestPrice))
+const hasTokenQuotes = (model: ModelCard) =>
+  model.providers.some(q => q.billingMode === 'token' || [q.price, q.input, q.output, q.cacheHit, q.cacheWrite].some(validPrice)) || !hasRequestQuotes(model)
+const billingCounts = computed(() => ({
+  token: models.value.filter(hasTokenQuotes).length,
+  request: models.value.filter(hasRequestQuotes).length,
+}))
+// 筛选后某类报价为空时展示另一类；混合计费模型可在两种单位下分别查看。
+const activeBilling = computed<Billing>(() => billingCounts.value[billing.value] > 0 ? billing.value : billing.value === 'token' ? 'request' : 'token')
+const rangeModels = computed(() => models.value.filter(activeBilling.value === 'token' ? hasTokenQuotes : hasRequestQuotes))
 const selectedModelName = ref('')
 // 筛选后原模型不在结果中时，直接显示当前结果的首个模型；追加分页保持选择。
-const selectedModel = computed(() => models.value.find(m => m.model === selectedModelName.value) ?? models.value[0] ?? null)
+const selectedModel = computed(() => rangeModels.value.find(m => m.model === selectedModelName.value) ?? rangeModels.value[0] ?? null)
+const selectedHasToken = computed(() => selectedModel.value != null && hasTokenQuotes(selectedModel.value))
+const selectedHasRequest = computed(() => selectedModel.value != null && hasRequestQuotes(selectedModel.value))
+
+/** Token 标尺只采用后端 price 基准价；不以缺失值或前端推算代替报价。 */
+const rangeRow = (model: ModelCard, unit: Billing) => {
+  const points = model.providers.flatMap(q => {
+    const price = unit === 'request' ? q.perRequestPrice : q.price
+    return validPrice(price) ? [{ provider: q.provider, price }] : []
+  })
+  const prices = points.map(point => point.price)
+  return { model, points, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null }
+}
+const rangeRows = computed(() => rangeModels.value.map(model => rangeRow(model, activeBilling.value)))
+
+/** 零起点线性刻度仅控制图形坐标，不改写精确报价；全零或缺失时只标零点。 */
+const scaleFor = (prices: number[]) => {
+  const top = prices.reduce((max, value) => validPrice(value) ? Math.max(max, value) : max, 0)
+  if (top === 0) return { max: 0, ticks: [0] }
+  const magnitude = 10 ** Math.floor(Math.log10(top / 4))
+  const step = magnitude * ([1, 2, 2.5, 5, 10].find(value => value >= top / 4 / magnitude) ?? 10)
+  if (!Number.isFinite(step) || step === 0) return { max: top, ticks: [0, top] }
+  const count = Math.ceil(top / step)
+  if (!Number.isFinite(count * step)) return { max: top, ticks: [0, top / 2, top] }
+  const ticks = Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12)))
+  return { max: Math.max(top, ticks[ticks.length - 1] ?? top), ticks }
+}
+const rangeScale = computed(() => scaleFor(rangeRows.value.flatMap(row => row.points.map(point => point.price))))
+const rangePosition = (price: number, max: number) => max > 0 ? 3 + 94 * Math.max(0, Math.min(1, price / max)) : 3
 /** 明细始终使用当前真实报价，同时只打开一个模型。 */
 const expanded = ref<string | null>(null)
 const detailModel = computed(() => models.value.find(m => m.model === expanded.value) ?? null)
@@ -536,14 +612,6 @@ const tierCountOf = (m: ModelCard): number => m.providers.reduce((n, q) => Math.
 const isImage = (m: ModelCard): boolean =>
   m.providers.some(q => q.billingMode === 'image' || q.perRequestPrice != null)
 
-/** 卡片价格区文案：有 token 单价显 /1M 起价；纯按次模型显按次起价 */
-const cardPrice = (m: ModelCard): { num: string; unit: string } => {
-  if (m.minPrice != null) return { num: fmtPrice(m.minPrice), unit: '/1M tok 起' }
-  const req = m.providers.map(q => q.perRequestPrice).filter((v): v is number => v != null)
-  if (req.length > 0) return { num: fmtPrice(Math.min(...req)), unit: '/次 起' }
-  return { num: '—', unit: '' }
-}
-
 /** 卡片档位/峰值/计费徽标（V3：单档不显示，多档一行徽标 + 悬浮全价提示） */
 interface CardFlag { key: string; label: string; title: string }
 const cardFlags = (m: ModelCard): CardFlag[] => {
@@ -566,7 +634,7 @@ const cardFlags = (m: ModelCard): CardFlag[] => {
       title: `峰值时段 ${peak.start ?? ''}–${peak.end ?? ''}，价格上浮 ×${peak.multiplier ?? '—'}`,
     })
   }
-  if (isImage(m)) flags.push({ key: 'image', label: '按张计价', title: '该模型按张/按次计费' })
+  if (isImage(m)) flags.push({ key: 'image', label: '按次计费', title: '该模型含按张/按次计费报价' })
   return flags
 }
 
@@ -624,28 +692,6 @@ const SOURCE_LABELS: Record<string, string> = {
   'pricing:sync': '同步价',
 }
 const sourceLabel = (s: string) => SOURCE_LABELS[s] ?? s
-
-/** 矩阵只呈现接口返回值，不在前端重算报价、排序或最低价。 */
-interface ComparisonRow {
-  key: string
-  label: string
-  unit?: string
-  numeric?: boolean
-  value: (q: ProviderQuote) => string
-}
-const comparisonRows: ComparisonRow[] = [
-  { key: 'input', label: '输入', unit: 'USD / 百万 tokens', numeric: true, value: q => fmtPrice(q.input) },
-  { key: 'output', label: '输出', unit: 'USD / 百万 tokens', numeric: true, value: q => fmtPrice(q.output) },
-  { key: 'cacheRead', label: '缓存读取', unit: 'USD / 百万 tokens', numeric: true, value: q => fmtPrice(q.cacheHit) },
-  { key: 'cacheWrite', label: '缓存写入', unit: 'USD / 百万 tokens', numeric: true, value: q => fmtPrice(q.cacheWrite) },
-  { key: 'request', label: '按张 / 次', unit: 'USD / 次', numeric: true, value: q => fmtPrice(q.perRequestPrice) },
-  { key: 'tiers', label: '分档 / 上下文', value: q => tierCount(q) ? `${tierCount(q)} 档 · 详见明细` : '未提供' },
-  { key: 'peak', label: '峰值时段', value: q => peakText(q) || '未提供' },
-  { key: 'group', label: '同步分组 / 倍率', value: q => [q.groupName, q.rateMultiplier != null ? `×${q.rateMultiplier}` : null].filter(Boolean).join(' · ') || '未提供' },
-  { key: 'groupQuotes', label: '跨分组报价', value: q => groupQuotesOf(q).length ? `${groupQuotesOf(q).length} 组 · 详见明细` : '未提供' },
-  { key: 'official', label: '官方价对照', value: q => officialOf(q) ? '已提供 · 详见明细' : '未提供' },
-  { key: 'source', label: '报价来源', value: q => sourceLabel(q.source) },
-]
 
 const hasFilters = computed(() => Boolean(keyword.value || provider.value || band.value))
 const clearFilters = () => {
@@ -711,13 +757,14 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 .mp-body > * { flex-shrink: 0; }
 
-/* 筛选与概览沿用应用令牌，给报价矩阵留出主要空间。 */
+/* 概览与筛选沿用应用令牌，把主要空间留给标尺与报价。 */
 .mp-summary { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
 .mp-stat { display: flex; align-items: baseline; gap: 6px; }
 .mp-stat__num { font-size: 20px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .mp-stat__label, .mp-unit, .mp-total { font-size: 12px; color: var(--text-secondary); }
 .mp-unit { margin-left: auto; }
-.mp-bands { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+.mp-discovery { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; min-width: 0; }
+.mp-bands { display: flex; gap: 6px; flex-wrap: wrap; }
 .mp-band {
   display: inline-flex; align-items: center; gap: 7px;
   min-height: 32px; padding: 5px 10px;
@@ -725,7 +772,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
   background: var(--bg-container); color: var(--text-secondary);
   font-size: 12px; cursor: pointer;
 }
-.mp-band:hover, .mp-model:hover { border-color: var(--brand-500); }
+.mp-band:hover { border-color: var(--brand-500); }
 .mp-band.active { border-color: var(--brand-500); background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
 .mp-band__dot { width: 6px; height: 6px; border-radius: 50%; }
 .mp-band__dot[data-band='economy'] { background: var(--status-success); }
@@ -740,7 +787,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 .mp-total { white-space: nowrap; }
 .mp-view-toggle { margin-right: 8px; }
 .mp-hot {
-  display: flex; align-items: center; gap: 10px; min-width: 0;
+  display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 300px;
 }
 .mp-hot__title {
   display: inline-flex; align-items: center; gap: 5px; flex: none;
@@ -748,7 +795,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 .mp-hot__fire { color: var(--el-color-warning); }
 .mp-hot__sub { flex: none; font-size: 11px; color: var(--text-secondary); }
-.mp-hot__chips { display: flex; gap: 6px; overflow-x: auto; min-width: 0; padding: 3px; }
+.mp-hot__chips { display: flex; gap: 6px; overflow-x: auto; min-width: 0; padding: 3px; flex: 1; }
 .mp-hot__chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   min-height: 30px; padding: 5px 9px; border-radius: var(--radius-sm);
@@ -760,46 +807,74 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 .mp-hot__rank { font-size: 11px; font-weight: 600; color: var(--el-color-primary); }
 .mp-hot__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
-/* 模型横签与横向矩阵是唯一默认布局。 */
+/* 模型名、标尺与精确价格同排，选中模型的报价在下方展开。 */
 .mp-comparison { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.mp-models { display: flex; gap: 8px; overflow-x: auto; padding: 3px 3px 7px; }
-.mp-model {
-  flex: 0 0 234px; min-width: 0;
-  display: flex; flex-direction: column; gap: 12px; text-align: left;
-  padding: 12px 14px; border: 1px solid var(--border-default);
-  border-radius: var(--radius-md); background: var(--bg-container); cursor: pointer;
-}
-.mp-model.is-active { border-color: var(--brand-500); background: var(--el-color-primary-light-9); }
-.mp-model__name { color: var(--text-primary); font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
-.mp-model__meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-secondary); }
-.mp-model__meta b { color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
-.mp-matrix-panel { min-width: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
-.mp-matrix-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; padding: 22px 24px; }
-.mp-matrix-head__info { flex: 1 1 280px; min-width: 0; }
-.mp-eyebrow { display: block; margin-bottom: 8px; font-size: 11px; color: var(--text-secondary); }
-.mp-matrix-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.mp-matrix-title h2 { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.mp-range-panel, .mp-quotes-panel { min-width: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); }
+.mp-range-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; flex-wrap: wrap; }
+.mp-range-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.mp-range-head p { margin: 5px 0 0; font-size: 11px; color: var(--text-tertiary); line-height: 1.8; }
+.mp-billing { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-elevated); }
+.mp-billing button { min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.mp-billing button[aria-pressed='true'] { border-color: var(--border-default); background: var(--bg-container); color: var(--el-color-primary); }
+.mp-billing button:disabled { opacity: .5; cursor: default; }
+.mp-billing small { margin-left: 4px; font-size: 10px; color: var(--text-tertiary); }
+.mp-range-columns { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.5fr) 152px; gap: 16px; align-items: center; padding: 0 20px; }
+.mp-range-axis { min-height: 30px; font-size: 10px; color: var(--text-tertiary); border-bottom: 1px solid var(--border-subtle); }
+.mp-range-axis > :last-child { text-align: right; }
+.mp-range-ticks { position: relative; height: 20px; font-variant-numeric: tabular-nums; }
+.mp-range-ticks > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.mp-range-list { max-height: 256px; overflow-y: auto; scrollbar-gutter: stable; }
+.mp-range-axis { overflow-y: hidden; scrollbar-gutter: stable; }
+.mp-range-row { width: 100%; min-height: 64px; padding-top: 10px; padding-bottom: 10px; padding-left: 17px; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
+.mp-range-row + .mp-range-row { border-top: 1px solid var(--border-subtle); }
+.mp-range-row:hover { background: var(--bg-elevated); }
+.mp-range-row.is-active { border-left-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.mp-range-model { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mp-range-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.mp-range-name strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.mp-range-rank { flex: none; color: var(--el-color-primary); font-size: 10px; }
+.mp-range-meta { color: var(--text-tertiary); font-size: 10px; line-height: 1.8; }
+.mp-range-plot { width: 100%; height: 32px; overflow: visible; }
+.mp-range-grid { stroke: var(--border-default); stroke-width: 1; stroke-dasharray: 2 5; }
+.mp-range-line { stroke: var(--el-color-primary); stroke-width: 3; opacity: .35; }
+.mp-range-dot { fill: var(--text-tertiary); stroke: var(--bg-container); stroke-width: 1.5; }
+.mp-range-dot--low { fill: var(--el-color-primary); stroke-width: 2; }
+.mp-range-price { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
+.mp-range-price b { display: block; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.mp-range-price small { display: block; font-size: 10px; color: var(--text-tertiary); margin-top: 2px; overflow-wrap: anywhere; }
+.mp-range-row.is-active .mp-range-price b { color: var(--el-color-primary); }
+.mp-range-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 20px; border-top: 1px solid var(--border-default); color: var(--text-tertiary); font-size: 10px; line-height: 1.8; }
+.mp-range-legend { display: inline-flex; align-items: center; gap: 6px; }
+.mp-range-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--el-color-primary); }
+.mp-range-legend i.is-secondary { background: var(--text-tertiary); }
+.mp-range-hint { margin-left: auto; }
+.mp-quotes-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 20px; }
+.mp-quotes-head__info { flex: 1; min-width: 0; }
+.mp-eyebrow { display: block; margin-bottom: 4px; font-size: 11px; color: var(--text-tertiary); }
+.mp-quotes-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mp-quotes-title h2 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .mp-meta { display: flex; gap: 8px 18px; flex-wrap: wrap; color: var(--text-secondary); font-size: 11px; line-height: 1.8; }
 .mp-meta b { font-weight: 500; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.mp-matrix-scroll { overflow-x: auto; max-width: 100%; }
-.mp-matrix { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
-.mp-matrix th, .mp-matrix td { padding: 13px 16px; text-align: center; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; line-height: 1.7; }
-.mp-matrix thead th { padding: 24px 18px 20px; vertical-align: top; font-weight: 500; background: var(--bg-container); }
-.mp-matrix .mp-matrix__label { width: 176px; position: sticky; left: 0; z-index: 1; text-align: left; background: var(--bg-elevated); color: var(--text-secondary); font-weight: 500; border-right: 1px solid var(--border-default); }
-.mp-matrix thead .mp-matrix__label { vertical-align: middle; }
-.mp-matrix__label small { display: block; margin-top: 4px; font-size: 10px; font-weight: 400; }
-.mp-matrix th.is-cheapest, .mp-matrix td.is-cheapest { background: var(--el-color-success-light-9); }
-.mp-provider-name { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; line-height: 1.7; }
+.mp-quotes-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
+.mp-quotes-flags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mp-quotes-scroll { overflow-x: auto; max-width: 100%; }
+.mp-quotes { width: 100%; min-width: 800px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mp-quotes--request { min-width: 520px; }
+.mp-quotes th, .mp-quotes td { padding: 12px 16px; text-align: right; border-top: 1px solid var(--border-subtle); line-height: 1.7; white-space: nowrap; }
+.mp-quotes thead th { font-size: 10px; font-weight: 500; color: var(--text-tertiary); background: var(--bg-elevated); }
+.mp-quotes th:first-child { text-align: left; min-width: 220px; max-width: 310px; white-space: normal; }
+.mp-quotes tbody th { font-weight: 500; }
+.mp-quotes strong { font-weight: 600; }
+.mp-quotes tr.is-cheapest { background: var(--el-color-primary-light-9); }
+.mp-quotes tbody .mp-cheapest { margin-left: 8px; }
+.mp-provider-name { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; font-size: 12px; line-height: 1.7; max-width: 100%; }
+.mp-provider-name > :last-child { overflow-wrap: anywhere; min-width: 0; }
 .mp-provider-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-fill); font-size: 12px; }
-.mp-matrix__price { display: block; margin-top: 18px; font-size: 30px; font-weight: 600; line-height: 1.3; letter-spacing: -.6px; font-variant-numeric: tabular-nums; }
-.is-cheapest .mp-matrix__price { color: var(--status-success-text); }
-.mp-matrix__unit { display: block; margin: 5px 0 10px; font-size: 10px; color: var(--text-secondary); }
 .mp-cheapest { display: inline-block; padding: 2px 7px; border-radius: var(--radius-sm); color: var(--status-success-text); background: var(--el-color-success-light-9); font-size: 10px; font-weight: 500; line-height: 1.7; }
-.mp-matrix thead .mp-site { display: block; margin-top: 10px; }
+.mp-source { margin-right: 8px; }
 .mp-site { color: var(--el-color-primary); text-decoration: none; font-size: 12px; }
 .mp-site:hover { text-decoration: underline; }
-.mp-matrix .is-numeric { font-variant-numeric: tabular-nums; font-weight: 500; }
-.mp-matrix-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: 11px; line-height: 1.8; }
+.mp-quotes-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 16px; padding: 10px 20px; border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: 11px; line-height: 1.8; }
 .mp-flag {
   display: inline-flex; align-items: center; padding: 2px 8px;
   border-radius: var(--radius-sm); font-size: 10px; line-height: 20px;
@@ -833,14 +908,15 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 .mp-table-wrap { min-width: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
 .mp-table { font-variant-numeric: tabular-nums; }
 .mp-table__model { font-weight: 600; color: var(--text-primary); margin-right: 6px; }
-.mp-more { display: flex; justify-content: center; }
+.mp-more { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.mp-more > span { color: var(--text-tertiary); font-size: 11px; }
 .mp-note { display: flex; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin: 0; font-size: 11px; line-height: 1.8; color: var(--text-secondary); }
 .mp-empty { display: flex; align-items: center; flex-direction: column; gap: 14px; padding: 60px 20px; text-align: center; border: 1px dashed var(--border-default); border-radius: var(--radius-lg); }
 .mp-empty__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
 .mp-empty__sub { margin: 0; font-size: 13px; color: var(--text-secondary); }
 .mp-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.mp-band:focus-visible, .mp-model:focus-visible, .mp-hot__chip:focus-visible, .mp-site:focus-visible, .mp-models:focus-visible, .mp-matrix-scroll:focus-visible, .mp-detail__scroll:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
-.mp-band, .mp-model, .mp-hot__chip { transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
+.mp-band:focus-visible, .mp-range-row:focus-visible, .mp-billing button:focus-visible, .mp-hot__chip:focus-visible, .mp-site:focus-visible, .mp-range-list:focus-visible, .mp-quotes-scroll:focus-visible, .mp-detail__scroll:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
+.mp-band, .mp-range-row, .mp-hot__chip { transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
 
 @media (max-width: 1000px) {
   .mp-summary { gap: 12px 22px; }
@@ -848,6 +924,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
   .mp-provider { width: 190px; }
   .mp-sort { width: 170px; }
   .mp-total { width: 100%; }
+  .mp-range-columns { grid-template-columns: minmax(180px, 1fr) minmax(0, 1.15fr) 135px; gap: 12px; }
 }
 @media (max-width: 650px) {
   .mp-body { padding: 12px 16px 20px; gap: 14px; }
@@ -855,29 +932,38 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
   .mp-stat__num { font-size: 18px; }
   .mp-stat__label { font-size: 11px; }
   .mp-unit { font-size: 10px; }
-  .mp-bands { flex-wrap: nowrap; overflow-x: auto; padding: 2px; }
+  .mp-bands { width: 100%; flex-wrap: nowrap; overflow-x: auto; padding: 2px; }
   .mp-band { flex: none; min-height: 44px; }
   .mp-search { flex-basis: 100%; }
   .mp-provider, .mp-sort { flex: 1; width: 0; min-width: 0; }
   .mp-toolbar :deep(.el-input__wrapper), .mp-toolbar :deep(.el-select__wrapper) { min-height: 44px; }
-  .mp-hot { flex-wrap: wrap; }
+  .mp-hot { flex-wrap: wrap; flex-basis: 100%; }
   .mp-hot__chips { order: 1; width: 100%; }
   .mp-hot__sub { margin-left: auto; }
   .mp-hot__chip { min-height: 44px; }
-  .mp-model { flex-basis: 210px; padding: 12px; }
-  .mp-matrix-head { padding: 18px 14px; gap: 10px; }
-  .mp-matrix-head__info { flex-basis: 100%; }
-  .mp-matrix-head > :deep(.el-button) { min-height: 44px; }
-  .mp-matrix-title h2 { font-size: 18px; }
-  .mp-matrix .mp-matrix__label { width: 132px; }
-  .mp-matrix th, .mp-matrix td { padding: 12px; }
-  .mp-matrix__price { font-size: 26px; }
-  .mp-matrix-foot { padding: 14px; }
+  .mp-range-head { padding: 14px; }
+  .mp-billing button { min-height: 44px; }
+  .mp-range-axis { display: none; }
+  .mp-range-columns { grid-template-columns: minmax(0, 1fr) 96px; gap: 2px 10px; }
+  .mp-range-row { min-height: 100px; padding: 10px 14px 8px 11px; }
+  .mp-range-list { max-height: 300px; }
+  .mp-range-name strong { font-size: 12px; }
+  .mp-range-plot { grid-row: 2; grid-column: 1 / -1; }
+  .mp-range-price b { font-size: 17px; }
+  .mp-range-foot { padding: 10px 14px; gap: 5px 12px; }
+  .mp-range-hint { width: 100%; margin: 0; }
+  .mp-quotes-head { padding: 16px 14px; gap: 10px; flex-wrap: wrap; }
+  .mp-quotes-head__info { flex-basis: 100%; }
+  .mp-quotes-actions { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%; }
+  .mp-quotes-actions > :deep(.el-button) { min-height: 44px; }
+  .mp-quotes-title h2 { font-size: 18px; }
+  .mp-quotes th, .mp-quotes td { padding: 12px; }
+  .mp-quotes-foot { padding: 10px 14px; }
   .mp-detail__prices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mp-detail__prices dd { font-size: 16px; }
   .mp-detail__head .mp-site { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mp-band, .mp-model, .mp-hot__chip { transition: none; }
+  .mp-band, .mp-range-row, .mp-hot__chip { transition: none; }
 }
 </style>

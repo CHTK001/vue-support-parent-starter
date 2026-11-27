@@ -47,6 +47,8 @@ const props = withDefaults(
     panning?: boolean;
     /** 滚轮缩放，缺省 true */
     zoom?: boolean;
+    /** 滚轮缩放是否要求 ctrl/meta，缺省 true。 */
+    wheelZoomRequiresModifier?: boolean;
     /** 节点可拖动，缺省 true */
     nodeDraggable?: boolean;
     /** 当前推进的连线 id；命中的连线显示流动虚线 */
@@ -71,6 +73,7 @@ const props = withDefaults(
     showMinimap: false,
     panning: true,
     zoom: true,
+    wheelZoomRequiresModifier: true,
     nodeDraggable: true,
     activeEdgeIds: () => [],
     traceOnSelect: false,
@@ -130,6 +133,7 @@ defineExpose({
     :show-minimap="showMinimap"
     :panning="panning"
     :zoom="zoom"
+    :wheel-zoom-requires-modifier="wheelZoomRequiresModifier"
     :node-draggable="nodeDraggable"
     :active-edge-ids="activeEdgeIds"
     :trace-on-select="traceOnSelect"

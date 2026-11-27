@@ -126,9 +126,6 @@
             <!-- ============ 系统调试 ============ -->
             <ReSettingSystemDebug />
 
-            <!-- ============ 空状态样式（仅 admin） ============ -->
-            <ReSettingEmptyState />
-
             <!-- ============ 热点工具（仅 dev/test） ============ -->
             <ReSettingHeatmap />
 
@@ -159,6 +156,9 @@
                       </div>
                     </div>
                   </div>
+                  <el-button v-if="cloudSyncEnabled" :loading="cloudSyncing" @click="syncUserLayout">
+                    {{ t('themeConfig.io.syncCloud') }}
+                  </el-button>
                 </div>
               </div>
             </div>
@@ -276,14 +276,17 @@
 
                   <!-- 中间文字：加粗标题 + 色值 -->
                   <div class="msg-status-item__text">
-                    <span class="msg-status-item__label">{{ t(item.labelKey) }}</span>
+                    <el-tooltip :content="t(`themeConfig.statusUsage.${item.type}`)" placement="top">
+                      <span class="msg-status-item__label">{{ t(item.labelKey) }} ⓘ</span>
+                    </el-tooltip>
+                    <span class="msg-status-item__hex">{{ t(`themeConfig.statusUsage.${item.type}`) }}</span>
                     <span class="msg-status-item__hex">{{ item.color }}</span>
                   </div>
 
                   <!-- 右侧环形刷新图标：浅色圆形底 -->
-                  <div class="msg-status-item__refresh">
+                  <button type="button" class="msg-status-item__refresh" :aria-label="t('themeConfig.statusUsage.reset', { name: t(item.labelKey) })" @click="resetStatusColor(item)">
                     <el-icon :size="13"><RefreshRight /></el-icon>
-                  </div>
+                  </button>
                 </div>
               </div>
             </div>
@@ -390,8 +393,6 @@
                 <div class="dock-config-heading">
                   {{ t("themeConfig.interface.dockSection") }}
                 </div>
-                <DockDisplaySettings />
-
                 <!-- 是否显示悬浮导航：关闭后隐藏悬浮坞及其二级弹层 -->
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockShown.title") }}</div>
@@ -406,6 +407,8 @@
                   />
                 </div>
 
+                <template v-if="dockShown">
+                <DockDisplaySettings />
                 <!-- 显示位置（上/下/左/右） -->
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.dockPosition.label") }}</div>
@@ -455,7 +458,7 @@
                 </div>
 
                 <!-- 折叠悬停预览：折叠后鼠标经过把手临时显出导航预览（仅预览不可点击，点把手恢复） -->
-                <div class="config-item">
+                <div v-if="dockCollapsed" class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockHoverPeek.title") }}</div>
                   <el-segmented
                     v-model="dockHoverPeek"
@@ -467,6 +470,7 @@
                     ]"
                   />
                 </div>
+                </template>
               </div>
             </div>
 
@@ -548,20 +552,19 @@
                   </el-select>
                 </div>
 
-                <div class="config-item">
+                <div v-if="layout === 'vertical'" class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.menuWidth") }}</div>
-                  <ReInputNumber layout="card" :min="200" :max="260" :step="2" suffix="px" v-model="menuWidth" class="config-input" />
+                  <ReInputNumber :min="200" :max="260" :step="2" suffix="px" v-model="menuWidth" class="config-input" />
                 </div>
 
-                <div class="config-item">
+                <div v-if="tabsShown" class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.tabsStyle.label") }}</div>
                   <TabsStylePicker v-model="tabsStyle" class="config-input" />
                 </div>
 
-                <div class="config-item">
+                <div v-if="tabsShown" class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.tabsMinWidth.label") }}</div>
                   <ReInputNumber
-                    layout="card"
                     :min="TAB_MIN_WIDTH_RANGE.min"
                     :max="TAB_MIN_WIDTH_RANGE.max"
                     :step="8"
@@ -582,6 +585,13 @@
                   />
                 </div>
 
+                </div>
+              </div>
+            </div>
+
+            <div v-if="layout === 'vertical'" class="config-section">
+              <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.navigation') }}</span></div>
+              <div class="section-card">
                 <ReSwitch layout="card"
                   :title="t('themeConfig.switchBlocks.accordion.title')"
                   :sub="t('themeConfig.switchBlocks.accordion.sub')"
@@ -598,8 +608,14 @@
                   v-model="asideInverted"
                 />
 
-                 <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.headerInverted.title')"
+              </div>
+            </div>
+
+            <div class="config-section">
+              <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.headerTabs') }}</span></div>
+              <div class="section-card">
+                 <ReSwitch v-if="headerShown" layout="card"
+                    :title="t('themeConfig.switchBlocks.headerInverted.title')"
                    :sub="t('themeConfig.switchBlocks.headerInverted.sub')"
                    :tip="t('themeConfig.switchBlocks.headerInverted.tip')"
                    :description="t('themeConfig.switchBlocks.headerInverted.description')"
@@ -622,6 +638,7 @@
                    v-model="tabsShown"
                  />
 
+                 <template v-if="tabsShown">
                  <!-- 页签栏行为：部署侧 other.tabsBar 是默认值，这里存的是本机用户偏好 -->
                  <ReSwitch layout="card"
                    :title="t('themeConfig.switchBlocks.tabsInactiveDimmed.title')"
@@ -650,8 +667,12 @@
                    @update:model-value="tabsBar.setPref('tabsSleepEnabled', $event)"
                  />
 
-                  <ReSwitch layout="card"
-                   :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
+                  <div v-if="tabsBar.sleepEnabled.value" class="config-item">
+                    <div class="config-label">{{ t('themeConfig.tabsSleepDelay') }}</div>
+                    <ReInputNumber :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
+                  </div>
+                   <ReSwitch layout="card"
+                    :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
                    :sub="t('themeConfig.switchBlocks.tabsMemoryTip.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsMemoryTip.tip')"
                    :description="t('themeConfig.switchBlocks.tabsMemoryTip.description')"
@@ -659,6 +680,13 @@
                    @update:model-value="tabsBar.setPref('tabsMemoryTip', $event)"
                  />
 
+                 </template>
+              </div>
+            </div>
+
+            <div class="config-section">
+              <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.displayAids') }}</span></div>
+              <div class="section-card">
                  <ReSwitch layout="card" v-admin
                    :title="t('themeConfig.switchBlocks.skeletonCritter.title')"
                    :sub="t('themeConfig.switchBlocks.skeletonCritter.sub')"
@@ -667,7 +695,7 @@
                    v-model="skeletonCritterShown"
                  />
 
-                 <div class="config-item" v-admin>
+                 <div v-if="skeletonCritterShown" class="config-item" v-admin>
                    <div class="config-label">{{ t("themeConfig.interface.skeletonCritter.label") }}</div>
                    <el-select v-model="skeletonCritterAnimal" class="config-input">
                      <el-option :label="t('themeConfig.interface.skeletonCritter.bird')" value="bird" />
@@ -693,6 +721,12 @@
                   @change="changeGreyOrWeak('weak', !!$event)"
                 />
 
+              </div>
+            </div>
+
+            <div v-if="layout === 'vertical'" class="config-section">
+              <div class="section-header"><span class="section-title">{{ t('themeConfig.sections.collapse') }}</span></div>
+              <div class="section-card">
                 <ReSwitch layout="card"
                   :title="t('themeConfig.switchBlocks.collapse.title')"
                   :sub="t('themeConfig.switchBlocks.collapse.sub')"
@@ -701,7 +735,7 @@
                   v-model="isCollapse"
                 />
 
-                <ReSwitch layout="card"
+                <ReSwitch v-if="isCollapse" layout="card"
                   :title="t('themeConfig.switchBlocks.collapseButton.title')"
                   :sub="t('themeConfig.switchBlocks.collapseButton.sub')"
                   :tip="t('themeConfig.switchBlocks.collapseButton.tip')"
@@ -709,16 +743,17 @@
                   v-model="collapseButton"
                 />
 
-                <ReSwitch layout="card"
+                <ReSwitch v-if="isCollapse" layout="card"
                   :title="t('themeConfig.switchBlocks.collapseBar.title')"
                   :sub="t('themeConfig.switchBlocks.collapseBar.sub')"
                   :tip="t('themeConfig.switchBlocks.collapseBar.tip')"
                   :description="t('themeConfig.switchBlocks.collapseBar.description')"
                   v-model="collapseBar"
                 />
-                </div>
               </div>
             </div>
+
+            <ReSettingEmptyState />
 
             <!-- 模块注册的自定义分区（interface，经 ./registry.ts 注入） -->
             <template v-for="section in registrySections.interface" :key="section.id">
@@ -730,14 +765,14 @@
           <!-- ============ 扩展：工具栏开关 + 消息通知 ============ -->
           <template #extension>
             <!-- 工具栏开关 -->
-            <div class="config-section">
+            <div v-if="toolbarSwitchList.length" class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Operation /></el-icon>
                 <span class="section-title">{{ t("themeConfig.sections.toolbarSwitch") }}</span>
               </div>
               <div class="section-card">
                 <div class="extension-switches">
-                  <ReSwitch layout="card"
+                  <ReSwitch
                     v-for="item in toolbarSwitchList"
                     :key="item.key"
                     :title="item.label"
@@ -751,6 +786,17 @@
               </div>
             </div>
 
+            <div v-if="searchDeployed" class="config-section">
+              <div class="section-header"><span class="section-title">{{ t('themeConfig.search.title') }}</span></div>
+              <div class="section-card">
+                <ReSwitch :title="t('themeConfig.toolbar.searchMenu.label')" :model-value="isToolbarUserEnabled('searchMenu')" @update:model-value="setToolbarUserPref('searchMenu', $event)" />
+                <div v-if="isToolbarUserEnabled('searchMenu')" class="config-item">
+                  <div class="config-label">{{ t('themeConfig.search.mode') }}</div>
+                  <el-segmented v-model="searchMode" :options="[{ label: t('themeConfig.search.icon'), value: 'icon' }, { label: t('themeConfig.search.input'), value: 'input' }]" :aria-label="t('themeConfig.search.mode')" />
+                </div>
+              </div>
+            </div>
+
             <!-- 消息通知 -->
             <div class="config-section">
               <div class="section-header">
@@ -760,13 +806,13 @@
               <div class="section-card">
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.message.position.label") }}</div>
-                  <el-select v-model="messagePosition" class="config-input" @change="handleMessagePosition">
+                  <el-select v-model="messagePosition" class="config-input">
                     <el-option :label="t('themeConfig.message.position.toolbar')" value="toolbar" />
                     <el-option :label="t('themeConfig.message.position.rightBottom')" value="right-bottom" />
                     <el-option :label="t('themeConfig.message.position.hidden')" value="hidden" />
                   </el-select>
                 </div>
-                <ReSwitch layout="card"
+                <ReSwitch v-if="messagePosition !== 'hidden'" layout="card"
                   :title="t('themeConfig.message.push.title')"
                   :sub="t('themeConfig.message.push.sub')"
                   :tip="t('themeConfig.message.push.tip')"
@@ -823,27 +869,25 @@
 </template>
 
 <script setup lang="ts">
-// @ts-nocheck
-
-// @ts-nocheck
 import { ref, reactive, onMounted, onUnmounted, watch, computed } from "vue";
 import { DEFAULT_THEME } from "@repo/config";
 import { useTheme } from "@repo/theme";
 import { storeToRefs } from "pinia";
-import { mittBus, applyMessageColorVars, mixColor, normalizeThemeColor } from "@repo/utils";
+import { mittBus, applyMessageColorVars, mixColor, normalizeThemeColor, Http } from "@repo/utils";
 import useGlobalStore from "@repo/pinia/modules/global";
 import DockDisplaySettings from "../../LayoutDock/DockDisplaySettings.vue";
 import MenuActiveStylePicker from "./components/MenuActiveStylePicker.vue";
 import TabsStylePicker from "./components/TabsStylePicker.vue";
 import { useDockPreferences } from "../../LayoutDock/useDockPreferences";
-import {msgSuccess, message} from "@repo/core";
+import {msgSuccess, message, getLayout, saveLayout} from "@repo/core";
 import { useI18n } from "vue-i18n";
-import { getConfig, setConfig } from "@repo/config";
+import { getConfig, setConfig, defaultAppConfig } from "@repo/config";
+import { useSearchMode } from "@repo/theme/koi/layouts/components/Header/searchPreferences";
 import { isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref, toolbarPrefs } from "../Header/toolbarPrefs";
-import type { OtherConfig, MessageConfig, TimerConfig, AppConfig, AccessibilityConfig, DevToolsConfig, HeatmapConfig, PerformanceConfig, AiChatConfig } from "@repo/config";
+import type { MessageConfig, AppConfig } from "@repo/config";
 
 import ReTab, { type ReTabItem } from "@repo/ui/re-tab";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./components/SettingToggle.vue";
 import ReInputNumber from "@repo/ui/re-input-number";
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
 
@@ -858,9 +902,11 @@ import ReSettingPerformance from "./components/ReSettingPerformance.vue";
 import { isHeaderFlagKey } from "@repo/theme/koi/layouts/components/Header/components/headerKeys";
 import { TAB_MIN_WIDTH_RANGE, useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings";
 import { sectionsForTab, resolveSectionComponent } from "./registry";
-import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading } from "@element-plus/icons-vue";
+ import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight } from "@element-plus/icons-vue";
 const { t } = useI18n();
 const globalStore = useGlobalStore();
+const appConfig = getConfig();
+const searchMode = useSearchMode();
 
 /**
  * 模块注册的自定义分区（见 ./registry.ts）。
@@ -1043,28 +1089,37 @@ const applyCustomColor = () => {
 // ==================== 颜色状态：消息提示四种状态色（实时控制全局 message 颜色） ====================
 /** 消息状态默认色值 */
 const MSG_STATUS_DEFAULTS: Record<string, string> = {
-  success: "#16A34A",
-  warning: "#F97316",
-  danger: "#DC2626",
-  info: "#5D5B6E",
+  success: defaultAppConfig.other.statusColors.success,
+  warning: defaultAppConfig.other.statusColors.warning,
+  danger: defaultAppConfig.other.statusColors.danger,
+  info: defaultAppConfig.other.statusColors.info,
 };
 
+type StatusColorType = "success" | "warning" | "danger" | "info";
+
 /** 消息状态项：type（对应 el-message）/ 标题 / 色值（可被用户取色修改）/ 左侧图标 */
-const msgStatusItems = reactive<Array<{ type: string; label: string; labelKey: string; color: string; badgeIcon: string }>>([
-  { type: "success", label: "", labelKey: "themeConfig.msgStatus.success", color: MSG_STATUS_DEFAULTS.success, badgeIcon: "Check" },
-  { type: "warning", label: "", labelKey: "themeConfig.msgStatus.warning", color: MSG_STATUS_DEFAULTS.warning, badgeIcon: "Check" },
-  { type: "danger", label: "", labelKey: "themeConfig.msgStatus.danger", color: MSG_STATUS_DEFAULTS.danger, badgeIcon: "Check" },
-  { type: "info", label: "", labelKey: "themeConfig.msgStatus.info", color: MSG_STATUS_DEFAULTS.info, badgeIcon: "ArrowDown" },
+const msgStatusItems = reactive<Array<{ type: StatusColorType; label: string; labelKey: string; color: string; badgeIcon: string }>>([
+  { type: "success", label: "", labelKey: "themeConfig.msgStatus.success", color: appConfig.other.statusColors?.success ?? MSG_STATUS_DEFAULTS.success, badgeIcon: "Check" },
+  { type: "warning", label: "", labelKey: "themeConfig.msgStatus.warning", color: appConfig.other.statusColors?.warning ?? MSG_STATUS_DEFAULTS.warning, badgeIcon: "Check" },
+  { type: "danger", label: "", labelKey: "themeConfig.msgStatus.danger", color: appConfig.other.statusColors?.danger ?? MSG_STATUS_DEFAULTS.danger, badgeIcon: "Check" },
+  { type: "info", label: "", labelKey: "themeConfig.msgStatus.info", color: appConfig.other.statusColors?.info ?? MSG_STATUS_DEFAULTS.info, badgeIcon: "ArrowDown" },
 ]);
 
 /** 取色变化：实时写 CSS 变量控制全局 message 颜色，并触发演示 */
-const handleMsgColorChange = (item: { type: string; color: string }, val: string | null) => {
+const handleMsgColorChange = (item: { type: StatusColorType; color: string }, val: string | null) => {
   if (!val) {
     return;
   }
   item.color = val;
+  appConfig.other.statusColors[item.type] = val;
   applyMessageColorVars(document.documentElement, { [item.type]: val }, isDark.value);
   handleMsgStatusClick(item.type);
+};
+
+const resetStatusColor = (item: { type: StatusColorType; color: string }) => {
+  item.color = MSG_STATUS_DEFAULTS[item.type];
+  appConfig.other.statusColors[item.type] = item.color;
+  applyAllMsgStatusColors();
 };
 
 /** 点击状态卡片 → 触发对应类型的 el-message 演示 */
@@ -1098,6 +1153,17 @@ onMounted(() => {
   applyAllMsgStatusColors();
   // 暗色模式色阶不同，切换时重算
   watch(isDark, applyAllMsgStatusColors);
+  watch(
+    () => appConfig.other.statusColors,
+    (colors) => {
+      msgStatusItems.forEach((item) => {
+        item.color = colors[item.type];
+      });
+      applyAllMsgStatusColors();
+    },
+    { deep: true },
+  );
+  void restoreCloudUserLayout();
 });
 
 onUnmounted(() => {
@@ -1237,7 +1303,326 @@ const toolbarSwitchList = computed(() => {
 });
 
 /** 响应式配置单例（直接修改即可实时联动组件开关） */
-const appConfig = getConfig();
+const searchDeployed = computed(() => isToolbarDeployed("searchMenu"));
+const cloudSyncEnabled = computed(() => appConfig.layout?.enable === true && appConfig.layout.source === "remote");
+const cloudSyncing = ref(false);
+
+type PlainRecord = Record<string, unknown>;
+
+function asPlainRecord(value: unknown): PlainRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as PlainRecord
+    : null;
+}
+
+/**
+ * 主题配置中可以随用户迁移的 other 子树。
+ *
+ * <p>toolbar、capabilities、loaderConfig 由部署侧决定，计时器/天气的 enable
+ * 也是部署 master；它们不能被导入文件或云端偏好反向打开。其余设置项保留，
+ * 这样性能、无障碍、空状态等子面板的修改也能跟随同一份用户快照。</p>
+ */
+function sanitizeOtherPreference(value: unknown): PlainRecord {
+  const source = asPlainRecord(value);
+  if (!source) return {};
+  const other: PlainRecord = {};
+
+  const statusColors = asPlainRecord(source.statusColors);
+  if (statusColors) {
+    const colors: PlainRecord = {};
+    for (const key of ["success", "warning", "danger", "info"]) {
+      const color = statusColors[key];
+      if (typeof color === "string" && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color)) colors[key] = color;
+    }
+    if (Object.keys(colors).length) other.statusColors = colors;
+  }
+
+  const timer = asPlainRecord(source.timer);
+  if (timer && Array.isArray(timer.zones)) {
+    other.timer = {
+      zones: timer.zones
+        .filter((zone): zone is number => typeof zone === "number" && Number.isInteger(zone) && zone >= -12 && zone <= 12)
+        .slice(0, MAX_TIMER_ZONES),
+    };
+  }
+
+  const booleanFields: Record<string, string[]> = {
+    accessibility: ["screenReaderMode", "highContrastMode", "voiceReadEnabled"],
+    devTools: ["devLiteTools", "devRuler", "devGrid", "devHoverInspector", "debugEruda"],
+    heatmap: ["devHeatmap"],
+  };
+  for (const [section, fields] of Object.entries(booleanFields)) {
+    const input = asPlainRecord(source[section]);
+    if (!input) continue;
+    const output: PlainRecord = {};
+    for (const field of fields) {
+      if (typeof input[field] === "boolean") output[field] = input[field];
+    }
+    if (Object.keys(output).length) other[section] = output;
+  }
+
+  const performance = asPlainRecord(source.performance);
+  if (performance) {
+    const output: PlainRecord = {};
+    for (const key of [
+      "fpsMonitorEnabled", "memoryMonitorEnabled", "cpuMonitorEnabled", "bandwidthMonitorEnabled",
+      "batteryMonitorEnabled", "bluetoothMonitorEnabled", "screenMonitorEnabled",
+    ]) {
+      if (typeof performance[key] === "boolean") output[key] = performance[key];
+    }
+    const enumValues: Record<string, string[]> = {
+      performanceMonitorPosition: ["top-left", "top-center", "top-right", "left-center", "right-center", "bottom-left", "bottom-center", "bottom-right"],
+      performanceMonitorMode: ["detailed", "simple", "minimal"],
+      performanceMonitorLayout: ["merged", "split"],
+      performanceMonitorDirection: ["auto", "vertical", "horizontal"],
+    };
+    for (const [key, allowed] of Object.entries(enumValues)) {
+      if (typeof performance[key] === "string" && allowed.includes(performance[key] as string)) output[key] = performance[key];
+    }
+    if (Object.keys(output).length) other.performance = output;
+  }
+
+  const emptyState = asPlainRecord(source.emptyState);
+  if (emptyState) {
+    const output: PlainRecord = {};
+    if (typeof emptyState.enable === "boolean") output.enable = emptyState.enable;
+    if (["el", "modern", "plot"].includes(String(emptyState.layout))) output.layout = emptyState.layout;
+    if (typeof emptyState.hairline === "string") output.hairline = emptyState.hairline;
+    if (Object.keys(output).length) other.emptyState = output;
+  }
+
+  const home = asPlainRecord(source.home);
+  if (home && typeof home.customLayoutButton === "boolean") {
+    other.home = { customLayoutButton: home.customLayoutButton };
+  }
+  return other;
+}
+
+function currentOtherPreference(): PlainRecord {
+  const other = sanitizeOtherPreference(appConfig.other);
+  const timer = asPlainRecord(other.timer);
+  if (timer) timer.zones = [...timerZones.value];
+  return other;
+}
+
+function currentUserConfigSnapshot(): PlainRecord {
+  return {
+    other: currentOtherPreference(),
+    message: { position: messagePosition.value, socket: messageSocket.value },
+    menu: { collapse: { ...collapseConfig.value } },
+  };
+}
+
+function parseLayoutPreference(value: unknown): PlainRecord {
+  if (typeof value === "string") {
+    if (!value.trim()) return {};
+    const parsed: unknown = JSON.parse(value);
+    const record = asPlainRecord(parsed);
+    if (!record) throw new Error("Invalid user layout preference");
+    return record;
+  }
+  return asPlainRecord(value) ?? {};
+}
+
+function currentGlobalPreference(): PlainRecord {
+  return {
+    themeColor: globalStore.themeColor,
+    themeMode: globalStore.themeMode,
+    layout: globalStore.layout,
+    loginStyle: globalStore.loginStyle,
+    transition: globalStore.transition,
+    tabsStyle: globalStore.tabsStyle,
+    menuActiveStyle: globalStore.menuActiveStyle,
+    searchMode: searchMode.value,
+    dimension: globalStore.dimension,
+    menuWidth: globalStore.menuWidth,
+    uniqueOpened: globalStore.uniqueOpened,
+    asideInverted: globalStore.asideInverted,
+    headerInverted: globalStore.headerInverted,
+    isHeaderShown: globalStore.isHeaderShown,
+    isTabsShown: globalStore.isTabsShown,
+    columnsHeaderShown: globalStore.columnsHeaderShown,
+    optimumHeaderStyle: globalStore.optimumHeaderStyle,
+    dockShown: globalStore.dockShown,
+    dockMode: globalStore.dockMode,
+    dockHeaderShown: globalStore.dockHeaderShown,
+    dockTabsShown: globalStore.dockTabsShown,
+    dockPosition: globalStore.dockPosition,
+    dockCollapsed: globalStore.dockCollapsed,
+    dockTileStyle: globalStore.dockTileStyle,
+    dockHoverOpen: globalStore.dockHoverOpen,
+    dockHoverPeek: globalStore.dockHoverPeek,
+    isGrey: globalStore.isGrey,
+    isWeak: globalStore.isWeak,
+    isSkeletonCritterShown: globalStore.isSkeletonCritterShown,
+    skeletonCritterAnimal: globalStore.skeletonCritterAnimal,
+    tabsInactiveDimmed: tabsBar.inactiveDimmed.value,
+    tabsMinWidth: tabsBar.minWidth.value,
+    tabsWheelSwitch: tabsBar.wheelSwitch.value,
+    tabsSleepEnabled: tabsBar.sleepEnabled.value,
+    tabsSleepDelay: tabsBar.sleepDelay.value,
+    tabsMemoryTip: tabsBar.memoryTip.value,
+  };
+}
+
+function currentThemePreference(): PlainRecord {
+  return {
+    other: currentOtherPreference(),
+    // 保留这些扁平字段，兼容首版云端格式及旧导出文件。
+    statusColors: { ...appConfig.other.statusColors },
+    timerEnable: isToolbarUserEnabled("timer"),
+    timerZones: [...timerZones.value],
+    weatherEnable: isToolbarUserEnabled("weather"),
+    message: { position: messagePosition.value, socket: messageSocket.value },
+    menuCollapse: { ...collapseConfig.value },
+  };
+}
+
+function currentKoiPreference(): PlainRecord {
+  return {
+    global: currentGlobalPreference(),
+    toolbar: { ...toolbarPrefs },
+    themeConfig: currentThemePreference(),
+  };
+}
+
+function applyGlobalPreference(value: unknown): void {
+  const g = asPlainRecord(value);
+  if (!g) return;
+  const setters: Array<[string, unknown]> = [
+    ["themeColor", typeof g.themeColor === "string" ? g.themeColor : undefined],
+    ["themeMode", ["light", "dark", "auto"].includes(String(g.themeMode)) ? g.themeMode : undefined],
+    ["layout", typeof g.layout === "string" ? g.layout : undefined],
+    ["loginStyle", typeof g.loginStyle === "string" ? g.loginStyle : undefined],
+    ["transition", typeof g.transition === "string" ? g.transition : undefined],
+    ["tabsStyle", typeof g.tabsStyle === "string" ? g.tabsStyle : undefined],
+    ["menuActiveStyle", ["bracket", "soft", "outline", "solid", "rail", "spotlight"].includes(String(g.menuActiveStyle)) ? g.menuActiveStyle : undefined],
+    ["searchMode", g.searchMode === "input" || g.searchMode === "icon" ? g.searchMode : undefined],
+    ["dimension", typeof g.dimension === "string" ? g.dimension : undefined],
+    ["menuWidth", typeof g.menuWidth === "number" && Number.isFinite(g.menuWidth) ? g.menuWidth : undefined],
+    ["uniqueOpened", typeof g.uniqueOpened === "boolean" ? g.uniqueOpened : undefined],
+    ["asideInverted", typeof g.asideInverted === "boolean" ? g.asideInverted : undefined],
+    ["headerInverted", typeof g.headerInverted === "boolean" ? g.headerInverted : undefined],
+    ["columnsHeaderShown", typeof g.columnsHeaderShown === "boolean" ? g.columnsHeaderShown : undefined],
+    ["isHeaderShown", typeof g.isHeaderShown === "boolean" ? g.isHeaderShown : undefined],
+    ["isTabsShown", typeof g.isTabsShown === "boolean" ? g.isTabsShown : undefined],
+    ["optimumHeaderStyle", ["card", "standard"].includes(String(g.optimumHeaderStyle)) ? g.optimumHeaderStyle : undefined],
+    ["dockShown", typeof g.dockShown === "boolean" ? g.dockShown : undefined],
+    ["dockMode", ["existing", "minimal"].includes(String(g.dockMode)) ? g.dockMode : undefined],
+    ["dockHeaderShown", typeof g.dockHeaderShown === "boolean" ? g.dockHeaderShown : undefined],
+    ["dockTabsShown", typeof g.dockTabsShown === "boolean" ? g.dockTabsShown : undefined],
+    ["dockPosition", ["bottom", "top", "left", "right"].includes(String(g.dockPosition)) ? g.dockPosition : undefined],
+    ["dockCollapsed", typeof g.dockCollapsed === "boolean" ? g.dockCollapsed : undefined],
+    ["dockTileStyle", ["aggregate", "scatter"].includes(String(g.dockTileStyle)) ? g.dockTileStyle : undefined],
+    ["dockHoverOpen", typeof g.dockHoverOpen === "boolean" ? g.dockHoverOpen : undefined],
+    ["dockHoverPeek", typeof g.dockHoverPeek === "boolean" ? g.dockHoverPeek : undefined],
+    ["isGrey", typeof g.isGrey === "boolean" ? g.isGrey : undefined],
+    ["isWeak", typeof g.isWeak === "boolean" ? g.isWeak : undefined],
+    ["isSkeletonCritterShown", typeof g.isSkeletonCritterShown === "boolean" ? g.isSkeletonCritterShown : undefined],
+    ["skeletonCritterAnimal", ["bird", "panda"].includes(String(g.skeletonCritterAnimal)) ? g.skeletonCritterAnimal : undefined],
+    ["tabsInactiveDimmed", typeof g.tabsInactiveDimmed === "boolean" ? g.tabsInactiveDimmed : undefined],
+    ["tabsMinWidth", typeof g.tabsMinWidth === "number" && Number.isFinite(g.tabsMinWidth) ? g.tabsMinWidth : undefined],
+    ["tabsWheelSwitch", typeof g.tabsWheelSwitch === "boolean" ? g.tabsWheelSwitch : undefined],
+    ["tabsSleepEnabled", typeof g.tabsSleepEnabled === "boolean" ? g.tabsSleepEnabled : undefined],
+    ["tabsSleepDelay", typeof g.tabsSleepDelay === "number" && Number.isFinite(g.tabsSleepDelay) ? g.tabsSleepDelay : undefined],
+    ["tabsMemoryTip", typeof g.tabsMemoryTip === "boolean" ? g.tabsMemoryTip : undefined],
+  ];
+  setters.forEach(([key, pref]) => {
+    if (pref === undefined) return;
+    if (key === "layout" && typeof pref === "string") globalStore.chooseLayout(pref);
+    else globalStore.setGlobalState(key, pref);
+  });
+}
+
+function applyKoiPreference(value: unknown): void {
+  const koi = asPlainRecord(value);
+  if (!koi) return;
+  const toolbar = asPlainRecord(koi.toolbar);
+  if (toolbar) {
+    Object.entries(toolbar).forEach(([key, enabled]) => {
+      if (typeof enabled === "boolean") setToolbarUserPref(key, enabled);
+    });
+  }
+  applyGlobalPreference(koi.global);
+
+  const themeConfig = asPlainRecord(koi.themeConfig);
+  if (!themeConfig) return;
+
+  const importedOther = { ...(asPlainRecord(themeConfig.other) ?? {}) };
+  if (themeConfig.statusColors !== undefined && importedOther.statusColors === undefined) {
+    importedOther.statusColors = themeConfig.statusColors;
+  }
+  if (themeConfig.timerZones !== undefined && importedOther.timer === undefined) {
+    importedOther.timer = { zones: themeConfig.timerZones };
+  }
+  const other = sanitizeOtherPreference(importedOther);
+  const messagePref = asPlainRecord(themeConfig.message);
+  const message: Partial<MessageConfig> = {};
+  if (messagePref && ["toolbar", "right-bottom", "hidden"].includes(String(messagePref.position))) {
+    message.position = messagePref.position as MessageConfig["position"];
+  }
+  if (messagePref && typeof messagePref.socket === "boolean") message.socket = messagePref.socket;
+
+  const menuCollapse = asPlainRecord(themeConfig.menuCollapse);
+  const menu = menuCollapse
+    ? {
+        ...(appConfig.menu ?? {}),
+        collapse: {
+          ...collapseConfig.value,
+          ...(typeof menuCollapse.showButton === "boolean" ? { showButton: menuCollapse.showButton } : {}),
+          ...(menuCollapse.showBar === "yes" || menuCollapse.showBar === "no" ? { showBar: menuCollapse.showBar } : {}),
+        },
+      } as AppConfig["menu"]
+    : undefined;
+
+  setConfig({
+    ...(Object.keys(other).length ? { other: other as AppConfig["other"] } : {}),
+    ...(Object.keys(message).length ? { message: message as AppConfig["message"] } : {}),
+    ...(menu ? { menu } : {}),
+  });
+
+  if (typeof themeConfig.timerEnable === "boolean") setToolbarUserPref("timer", themeConfig.timerEnable);
+  if (typeof themeConfig.weatherEnable === "boolean") setToolbarUserPref("weather", themeConfig.weatherEnable);
+}
+
+async function restoreCloudUserLayout(): Promise<void> {
+  if (!cloudSyncEnabled.value) return;
+  try {
+    const result = await getLayout({ fresh: true });
+    if (!Http.isSuccessful(result) || !result.data || typeof result.data !== "object") return;
+    const preference = parseLayoutPreference(result.data.preference);
+    const koi = asPlainRecord(preference.koi);
+    // 兼容首版云端格式：global / toolbar 曾直接写在 preference 根节点。
+    applyKoiPreference(koi ?? preference);
+  } catch {
+    // 云端无布局或读取失败不阻止本地应用启动。
+  }
+}
+
+async function syncUserLayout() {
+  if (cloudSyncing.value) return;
+  cloudSyncing.value = true;
+  try {
+    const remote = await getLayout({ fresh: true });
+    const current = remote?.data && typeof remote.data === "object" ? remote.data : {};
+    if (!Http.isSuccessful(remote)) throw new Error("Unable to read user layout");
+    const preference = parseLayoutPreference(current.preference);
+    const priorKoi = asPlainRecord(preference.koi) ?? {};
+    const saved = await saveLayout({
+      ...current,
+      preference: JSON.stringify({
+        ...preference,
+        koi: { ...priorKoi, ...currentKoiPreference() },
+      }),
+    });
+    if (!Http.isSuccessful(saved)) throw new Error("Unable to save user layout");
+    msgSuccess(t("themeConfig.io.syncSuccess"));
+  } catch {
+    message.error(t("themeConfig.io.syncError"));
+  } finally {
+    cloudSyncing.value = false;
+  }
+}
 
 /**
  * 工具栏开关走「用户偏好」层：
@@ -1251,8 +1636,14 @@ const appConfig = getConfig();
  * 开关本身只写用户偏好，不再改部署配置。
  */
 const timerDeployed = computed(() => appConfig.other.timer.enable);
-const timerEnable = ref(isToolbarUserEnabled("timer"));
-const timerZones = ref<number[]>([...appConfig.other.timer.zones]);
+const timerEnable = computed({
+  get: () => isToolbarUserEnabled("timer"),
+  set: (enabled: boolean) => setToolbarUserPref("timer", enabled),
+});
+const timerZones = computed({
+  get: () => appConfig.other.timer.zones,
+  set: (zones: number[]) => { appConfig.other.timer.zones = zones.slice(0, MAX_TIMER_ZONES); },
+});
 /** 最多时区数量 */
 const MAX_TIMER_ZONES = 3;
 
@@ -1315,26 +1706,14 @@ const removeTimerZone = (index: number) => {
   timerZones.value.splice(index, 1);
 };
 
-// 启用开关 → 只写用户偏好；时区列表仍写配置（属于用户自定义内容）
-watch(timerEnable, (val) => {
-  setToolbarUserPref("timer", !!val);
-});
-watch(
-  timerZones,
-  (val) => {
-    appConfig.other.timer.zones = val.slice(0, MAX_TIMER_ZONES);
-  },
-  { deep: true },
-);
-
 /** 消息通知：展示位置 / 实时推送 */
-const messagePosition = ref(appConfig.message.position);
-const messageSocket = ref(appConfig.message.socket);
-const handleMessagePosition = (val: string) => {
-  appConfig.message.position = val as "toolbar" | "right-bottom" | "hidden";
-};
-watch(messageSocket, (val) => {
-  appConfig.message.socket = val;
+const messagePosition = computed({
+  get: () => appConfig.message.position,
+  set: (position: MessageConfig["position"]) => { appConfig.message.position = position; },
+});
+const messageSocket = computed({
+  get: () => appConfig.message.socket,
+  set: (enabled: boolean) => { appConfig.message.socket = enabled; },
 });
 
 /**
@@ -1344,13 +1723,13 @@ watch(messageSocket, (val) => {
  * 这里只写用户的显示偏好，不再改部署配置。
  */
 const weatherDeployed = computed(() => appConfig.other.weather.enable);
-const weatherEnable = ref(isToolbarUserEnabled("weather"));
+const weatherEnable = computed({
+  get: () => isToolbarUserEnabled("weather"),
+  set: (enabled: boolean) => setToolbarUserPref("weather", enabled),
+});
 
 /** 首页配置：通过 homeConfig.customLayoutButton 直接绑定到 appConfig.other.home，再由 watch 自动持久化 */
 const homeConfig = computed(() => appConfig.other.home);
-watch(weatherEnable, (val) => {
-  setToolbarUserPref("weather", !!val);
-});
 
 /**
  * 折叠形态（menuConfig.collapse，迭代自 collapseToButton；向下兼容见 resolveMenuCollapse）：
@@ -1389,53 +1768,15 @@ const USER_CONFIG_FILE_PREFIX = "user-config";
 
 /** 导出用户配置：appConfig 用户可调部分 + globalStore 界面状态 → JSON 文件 */
 const exportUserConfig = () => {
-  const cfg = getConfig();
-  // 顶栏开关现在是「用户偏好」层（localStorage）：导出时把本机偏好合进 toolbar，
-  // 否则导出的只是 yaml master，换机器导入后开关状态会丢。
-  const otherSnapshot = JSON.parse(JSON.stringify(cfg.other));
-  otherSnapshot.toolbar = { ...(otherSnapshot.toolbar ?? {}), ...toolbarPrefs };
+  const koi = currentKoiPreference();
   const snapshot = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    config: {
-      other: otherSnapshot,
-      message: JSON.parse(JSON.stringify(cfg.message)),
-      // 与 user-config.v2 持久化切片保持一致：菜单展示 / login 一起导出。
-      // login 整片都是后端下发的（品牌文案 + 验证码/滑块/OTP，见 core/setting.ts
-      // 的 SETTING_TO_LOGIN_MAP），抽屉里已不再提供任何开关，这里保留切片只为
-      // 导入导出格式不变；它不该被当作「用户可调项」理解。
-      menu: JSON.parse(JSON.stringify(cfg.menu)),
-      login: JSON.parse(JSON.stringify(cfg.login)),
-    },
-    global: {
-      themeColor: globalStore.themeColor,
-      themeMode: globalStore.themeMode,
-      layout: globalStore.layout,
-      loginStyle: globalStore.loginStyle,
-      transition: globalStore.transition,
-      tabsStyle: globalStore.tabsStyle,
-      menuActiveStyle: globalStore.menuActiveStyle,
-      dimension: globalStore.dimension,
-      menuWidth: globalStore.menuWidth,
-      uniqueOpened: globalStore.uniqueOpened,
-      asideInverted: globalStore.asideInverted,
-      headerInverted: globalStore.headerInverted,
-      columnsHeaderShown: globalStore.columnsHeaderShown,
-      optimumHeaderStyle: globalStore.optimumHeaderStyle,
-      dockShown: globalStore.dockShown,
-      dockMode: globalStore.dockMode,
-      dockHeaderShown: globalStore.dockHeaderShown,
-      dockTabsShown: globalStore.dockTabsShown,
-      dockPosition: globalStore.dockPosition,
-      dockCollapsed: globalStore.dockCollapsed,
-      dockTileStyle: globalStore.dockTileStyle,
-      dockHoverOpen: globalStore.dockHoverOpen,
-      dockHoverPeek: globalStore.dockHoverPeek,
-      isGrey: globalStore.isGrey,
-      isWeak: globalStore.isWeak,
-      isSkeletonCritterShown: globalStore.isSkeletonCritterShown,
-      skeletonCritterAnimal: globalStore.skeletonCritterAnimal,
-    },
+    koi,
+    // 保留旧版字段供历史版本读取，内容仍来自同一份用户偏好快照。
+    config: currentUserConfigSnapshot(),
+    toolbarPrefs: koi.toolbar,
+    global: koi.global,
   };
 
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
@@ -1460,15 +1801,7 @@ const importUserConfig = () => {
     input.value = "";
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
-      if (
-        !data ||
-        typeof data !== "object" ||
-        !data.config?.other ||
-        typeof data.global !== "object"
-      ) {
-        throw new Error("invalid config file");
-      }
+      const data: unknown = JSON.parse(await file.text());
       applyImportedConfig(data);
       msgSuccess(t("themeConfig.io.importSuccess"));
     } catch {
@@ -1478,92 +1811,31 @@ const importUserConfig = () => {
   input.click();
 };
 
-/** 应用导入的用户配置（写回响应式配置 + 全局状态 + 本地 ref 联动） */
-const applyImportedConfig = (data: {
-  config?: {
-    other?: OtherConfig;
-    message?: MessageConfig;
-    menu?: AppConfig["menu"];
-    login?: AppConfig["login"];
-  };
-  global?: Record<string, unknown>;
-}) => {
-  const c = data.config ?? {};
-
-  // 1. 响应式配置（setConfig 深合并）：工具栏/计时器/状态色/消息位置 + 菜单展示
-  //    + login（后端下发、抽屉里已无开关，仅为导入导出格式兼容而透传）
-  setConfig({
-    other: c.other as AppConfig["other"],
-    message: c.message as AppConfig["message"],
-    menu: c.menu as AppConfig["menu"],
-    login: c.login as AppConfig["login"],
-  });
-
-  // 1.1 顶栏开关现在是「用户偏好」层：导入文件里的 toolbar.<key> 布尔值同步过去，
-  //     否则导入后顶栏不会跟着变化（yaml 值只作为 master）
-  const importedToolbar = c.other?.toolbar as unknown as Record<string, unknown> | undefined;
-  if (importedToolbar && typeof importedToolbar === "object") {
-    for (const [key, value] of Object.entries(importedToolbar)) {
-      if (typeof value === "boolean") {
-        setToolbarUserPref(key, value);
-      }
-    }
+/** 新旧导出文件都通过云端恢复使用的同一套应用逻辑。 */
+const applyImportedConfig = (value: unknown) => {
+  const data = asPlainRecord(value);
+  if (!data) throw new Error("Invalid user config");
+  const koi = asPlainRecord(data.koi);
+  if (koi) {
+    if (!asPlainRecord(koi.global) || !asPlainRecord(koi.themeConfig)) throw new Error("Invalid koi preference");
+    applyKoiPreference(koi);
+    return;
   }
 
-  // 2. 同步本组件本地 ref（其 watch 会继续写回响应式配置，保证抽屉 UI 一致）
-  //    timerEnable 不再从 timer.enable 取（那是部署 master），用户偏好由上面的
-  //    toolbar 布尔同步统一处理，避免导入把 master 当成用户选择。
-  const timer = c.other?.timer as TimerConfig | undefined;
-  if (timer) {
-    timerZones.value = (timer.zones ?? []).slice(0, MAX_TIMER_ZONES);
-  }
-  const msg = c.message as MessageConfig | undefined;
-  if (msg?.position) messagePosition.value = msg.position;
-  if (typeof msg?.socket === "boolean") messageSocket.value = msg.socket;
-
-  // 3. 全局界面状态（layout / themeColor / themeMode 等）
-  const g = data.global ?? {};
-  const setters: Array<[string, unknown]> = [
-    ["themeColor", g.themeColor],
-    ["themeMode", g.themeMode],
-    ["layout", g.layout],
-    ["loginStyle", g.loginStyle],
-    ["transition", g.transition],
-    ["tabsStyle", g.tabsStyle],
-    ["menuActiveStyle", ["bracket", "soft", "outline", "solid", "underline"].includes(g.menuActiveStyle) ? g.menuActiveStyle : undefined],
-    ["dimension", g.dimension],
-    ["menuWidth", g.menuWidth],
-    ["uniqueOpened", g.uniqueOpened],
-    ["asideInverted", g.asideInverted],
-    ["headerInverted", g.headerInverted],
-    ["columnsHeaderShown", g.columnsHeaderShown],
-    ["optimumHeaderStyle", g.optimumHeaderStyle],
-    ["dockShown", g.dockShown],
-    ["dockMode", g.dockMode === "existing" || g.dockMode === "minimal" ? g.dockMode : undefined],
-    ["dockHeaderShown", typeof g.dockHeaderShown === "boolean" ? g.dockHeaderShown : undefined],
-    ["dockTabsShown", typeof g.dockTabsShown === "boolean" ? g.dockTabsShown : undefined],
-    ["dockPosition", g.dockPosition],
-    ["dockCollapsed", g.dockCollapsed],
-    ["dockTileStyle", g.dockTileStyle],
-    ["dockHoverOpen", g.dockHoverOpen],
-    ["dockHoverPeek", g.dockHoverPeek],
-    ["isGrey", g.isGrey],
-    ["isWeak", g.isWeak],
-    ["isSkeletonCritterShown", g.isSkeletonCritterShown],
-    ["skeletonCritterAnimal", g.skeletonCritterAnimal],
-  ];
-  setters.forEach(([key, value]) => {
-    if (value === undefined) return;
-    // 布局走 chooseLayout：导入配置同样视为用户主动选择，避免刷新后被应用默认布局覆盖
-    if (key === "layout" && typeof value === "string" && value) {
-      globalStore.chooseLayout(value);
-      return;
-    }
-    globalStore.setGlobalState(key, value);
+  const config = asPlainRecord(data.config);
+  const global = asPlainRecord(data.global);
+  const other = asPlainRecord(config?.other);
+  if (!config || !global || !other) throw new Error("Invalid legacy user config");
+  const menu = asPlainRecord(config.menu);
+  applyKoiPreference({
+    global,
+    toolbar: asPlainRecord(data.toolbarPrefs) ?? asPlainRecord(other.toolbar),
+    themeConfig: {
+      other,
+      message: config.message,
+      menuCollapse: menu?.collapse,
+    },
   });
-
-  // 4. 主题实时重算（useTheme 全局 watch 已联动，此处兜底）
-  useTheme().applyTheme();
 };
 
 </script>

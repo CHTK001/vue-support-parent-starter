@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, watch } from "vue";
 import { getConfig } from "@repo/config";
 import type { AccessibilityConfig } from "@repo/config";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 import { View } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 

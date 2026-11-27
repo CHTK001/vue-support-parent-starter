@@ -1,5 +1,5 @@
 /**
- * 日志控制台全局样式：布局壳 + 四个页面 + 日志行/级别标签/统计条。
+ * 日志控制台全局样式：布局壳 + 五个页面 + 日志行/级别标签/统计条。
  * 依赖 tokens.css 的设计令牌（main.ts 中先于本文件引入）。
  */
 
@@ -99,10 +99,18 @@ body.logger-standalone {
 }
 
 .logger-main {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 16px;
+}
+
+.logger-main > * {
+  flex: 1 0 auto;
+  min-height: 0;
 }
 
 /* ========== 通用卡片 / 工具条 ========== */
@@ -196,6 +204,8 @@ body.logger-standalone {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .log-row {
@@ -279,7 +289,8 @@ body.logger-standalone {
 }
 
 .log-empty {
-  padding-top: 48px;
+  margin: auto;
+  padding: 0;
 }
 
 .log-detail {
@@ -388,11 +399,23 @@ body.logger-standalone {
 .trace-view {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: 12px;
 }
 
+.search-view {
+  height: 100%;
+}
+
 .search-table {
-  min-height: 320px;
+  flex: 1;
+  min-height: 0;
+}
+
+.search-table.re-table .re-table__view-empty,
+.search-table .re-table__view-empty {
+  min-height: 180px;
 }
 
 /* 日志阅读视图：一条日志是一张轻量阅读行，不再把长消息压进多列表格。 */
@@ -525,6 +548,15 @@ body.logger-standalone {
   flex-wrap: wrap;
 }
 
+.apps-view {
+  height: 100%;
+}
+
+.apps-view > .re-table {
+  flex: 1;
+  min-height: 0;
+}
+
 .apps-summary {
   display: flex;
   align-items: center;
@@ -597,6 +629,10 @@ body.logger-standalone {
   flex-wrap: wrap;
 }
 
+.stats-view {
+  height: 100%;
+}
+
 .stats-filters {
   display: flex;
   align-items: center;
@@ -655,9 +691,11 @@ body.logger-standalone {
 /* 主视图：趋势 + 级别分布 */
 .stats-board {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: 1.7fr 1fr;
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+  min-height: 0;
 }
 
 .stat-card {
@@ -762,7 +800,7 @@ body.logger-standalone {
 
 .eps-svg {
   width: 100%;
-  height: 190px;
+  height: clamp(190px, 30vh, 360px);
   display: block;
   background: var(--bg-sunken);
   border: 1px solid var(--border-light);

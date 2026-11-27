@@ -9,7 +9,7 @@ import { message } from "@repo/core";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { getConfig } from "@repo/config";
 import type { HeatmapConfig } from "@repo/config";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 
 import { Flag } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";

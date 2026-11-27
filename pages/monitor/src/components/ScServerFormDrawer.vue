@@ -69,6 +69,10 @@ const drawerTitle = computed(() => {
 
 /** 视图：编辑 / 单个插件配置页 */
 const view = ref<'edit' | 'filter'>('edit');
+/** 新增/编辑工作台右侧的当前工作区 */
+const workspaceTab = ref<'protocol' | 'filter'>('protocol');
+/** 是否打开 ServerFilter 选择库 */
+const pickerOpen = ref(false);
 /** 当前配置的过滤器下标 */
 const activeIndex = ref(0);
 /** 当前配置的过滤器参数草稿 */
@@ -253,12 +257,18 @@ const visibleFilterCount = computed(() =>
 
 /** 已选插件数量统计 */
 const selectedCount = computed(() => form.value.filters.length);
+/** 已启用插件数量统计（停用插件仍保留在链上） */
+const enabledCount = computed(() => form.value.filters.filter(f => f.enabled !== false).length);
 
 // ===== 打开抽屉时同步表单 =====
 watch(visible, open => {
   if (!open) return;
   view.value = 'edit';
+  workspaceTab.value = 'protocol';
+  pickerOpen.value = false;
   pickerKeyword.value = '';
+  activeIndex.value = 0;
+  filterParams.value = {};
   const n = props.node ?? props.cloneSource;
   if (n) {
     form.value = {
@@ -372,8 +382,21 @@ function addFilter(meta: FilterTypeMeta) {
 
 /** 移除 */
 function removeFilter(index: number) {
+  commitActiveFilterDraft();
   const target = form.value.filters[index];
+  const wasActive = index === activeIndex.value;
   form.value.filters.splice(index, 1);
+  if (!form.value.filters.length) {
+    activeIndex.value = 0;
+    filterParams.value = {};
+    workspaceTab.value = 'protocol';
+  } else {
+    if (index < activeIndex.value) activeIndex.value -= 1;
+    if (activeIndex.value >= form.value.filters.length) activeIndex.value = form.value.filters.length - 1;
+    if (wasActive || index < activeIndex.value) {
+      filterParams.value = { ...(form.value.filters[activeIndex.value]?.params || {}) };
+    }
+  }
   message.success(`已移除插件 ${target?.name ?? ''}`);
 }
 
@@ -381,9 +404,12 @@ function removeFilter(index: number) {
 function moveFilter(index: number, delta: number) {
   const target = index + delta;
   if (target < 0 || target >= form.value.filters.length) return;
+  commitActiveFilterDraft();
   const list = form.value.filters;
   const [item] = list.splice(index, 1);
   list.splice(target, 0, item);
+  if (activeIndex.value === index) activeIndex.value = target;
+  else if (activeIndex.value === target) activeIndex.value = index;
   // 重排 order，保证与列表顺序一致
   list.forEach((f, i) => {
     f.order = 100 + i * 10;
@@ -396,13 +422,32 @@ function toggleDraft(index: number, enabled: boolean) {
   if (f) f.enabled = enabled;
 }
 
+/** 将当前配置工作区的参数写回草稿，避免切换插件/工作区时丢失未保存输入。 */
+function commitActiveFilterDraft() {
+  if (workspaceTab.value !== 'filter') return;
+  const f = form.value.filters[activeIndex.value];
+  if (f) f.params = { ...filterParams.value };
+}
+
 /** 进入某个过滤器的配置页 */
 function openFilterConfig(index: number) {
   const f = form.value.filters[index];
   if (!f) return;
+  commitActiveFilterDraft();
   activeIndex.value = index;
   filterParams.value = { ...(f.params || {}) };
-  view.value = 'filter';
+  workspaceTab.value = 'filter';
+}
+
+/** 切换工作区时先提交当前草稿，再以活动插件的最新参数初始化配置面板。 */
+function setWorkspaceTab(tab: 'protocol' | 'filter') {
+  commitActiveFilterDraft();
+  if (tab === 'filter') {
+    const f = form.value.filters[activeIndex.value];
+    if (!f) return;
+    filterParams.value = { ...(f.params || {}) };
+  }
+  workspaceTab.value = tab;
 }
 
 /** 当前配置页的插件元数据 */
@@ -419,7 +464,7 @@ function backToEdit(commit = true) {
     const f = form.value.filters[activeIndex.value];
     if (f) f.params = { ...filterParams.value };
   }
-  view.value = 'edit';
+  workspaceTab.value = 'protocol';
 }
 
 /**
@@ -517,6 +562,7 @@ function validate() {
 
 /** 组装请求体（规则集中在 utils/serverNodeForm，便于单测） */
 function buildPayload() {
+  commitActiveFilterDraft();
   return buildServerNodePayload(form.value as ServerNodeFormModel);
 }
 
@@ -640,185 +686,155 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
     :footer-hidden="true"
   >
     <template #content>
-      <!-- ============ 编辑视图 ============ -->
-      <div v-if="view === 'edit'" class="server-form">
-        <ReForm label-width="110px" label-position="right">
-          <ReDivider content-position="left">基本信息</ReDivider>
-          <ReFormItem label="服务名称" required>
-            <ReInput v-model="form.name" placeholder="如 fileserver-01" />
-          </ReFormItem>
-          <ReFormItem label="协议类型" required>
-            <ReSelect v-model="form.protocol" :data="protocols.map(p => ({ label: `${p.alias}${p.spi ? '（SPI）' : ''} - ${p.desc}`, value: p.alias }))" filterable style="width: 100%" />
-            <div v-if="currentProtocol" class="form-hint">
-              默认端口 {{ currentProtocol.defaultPort ?? '-' }} · 默认引擎 {{ currentProtocol.defaultEngine ?? '-' }}
-              <span v-if="currentProtocol.spi" class="spi-badge">Server SPI 动态协议</span>
-            </div>
-          </ReFormItem>
-          <ReFormItem label="传输引擎">
-            <ReSelect v-model="form.engine" :data="engineOptions" style="width: 100%" />
-          </ReFormItem>
-          <ReFormItem label="监听地址">
-            <ReInput v-model="form.host" placeholder="0.0.0.0" />
-          </ReFormItem>
-          <ReFormItem label="监听端口" required>
-            <ReInputNumber v-model="form.port" :min="1" :max="65535" style="width: 100%" />
-          </ReFormItem>
-          <ReFormItem label="自动启用">
-            <ReSwitch :model-value="form.enabled === 1" @change="(v: any) => (form.enabled = v ? 1 : 0)" />
-            <span class="form-hint" style="margin-left: 10px">启用后随应用启动自动拉起</span>
-          </ReFormItem>
-          <ReFormItem label="备注">
-            <ReInput v-model="form.remark" type="textarea" :rows="2" placeholder="用途说明" />
-          </ReFormItem>
-
-          <ReDivider content-position="left">协议配置</ReDivider>
-          <div class="cfg-grid">
-            <div v-for="field in protocolFields" :key="field.name" class="cfg-field">
-              <span class="cfg-label">{{ field.label }}</span>
-              <ReSwitch
-                v-if="field.type === 'boolean'"
-                :model-value="String(configValue(field.name)).toLowerCase() === 'true' || String(configValue(field.name)) === '1'"
-                @change="(v: any) => setConfig(field.name, v ? 'true' : 'false')"
-              />
-              <ReInputNumber
-                v-else-if="field.type === 'number'"
-                :model-value="configValue(field.name) === '' ? undefined : Number(configValue(field.name))"
-                :min="0"
-
-                style="width: 100%"
-                @update:model-value="(v: any) => setConfig(field.name, v)"
-              />
-              <ReInput
-                v-else
-                :model-value="String(configValue(field.name))"
-
-                :placeholder="field.placeholder || ''"
-                @update:model-value="(v: any) => setConfig(field.name, v)"
-              />
-            </div>
+      <!-- ============ 服务装配台 ============ -->
+      <div v-if="view === 'edit'" class="server-form server-workbench">
+        <header class="server-form-head">
+          <div>
+            <div class="server-form-kicker">SERVICE BUILDER / {{ isCreating ? 'NEW NODE' : 'EDIT NODE' }}</div>
+            <h2>{{ drawerTitle }}</h2>
+            <p>先确定监听入口，再编排请求处理链。所有参数均来自当前协议与插件元数据。</p>
           </div>
-
-          <ReDivider content-position="left">
-            过滤器编排
-            <span class="form-hint" style="margin-left: 8px">已挂载 {{ selectedCount }} 个插件，同一实现可重复添加</span>
-          </ReDivider>
-        </ReForm>
-
-        <!-- 左选右加 -->
-        <div class="picker">
-          <!-- 左侧：可用插件 -->
-          <div class="picker-col picker-left">
-            <div class="picker-head">
-              <span>可用插件</span>
-              <ReInput
-                v-model="pickerKeyword"
-                class="picker-search"
-                aria-label="搜索可用插件"
-                placeholder="搜索插件"
-                clearable
-                prefix-icon="Search"
-              />
-            </div>
-            <div class="picker-body">
-              <div v-for="group in filterGroups" :key="group.key" class="picker-group">
-                <template v-if="groupItems(group.items).length">
-                  <div class="picker-group-title">{{ group.label }}</div>
-                  <div
-                    v-for="item in groupItems(group.items)"
-                    :key="item.type"
-                    class="picker-item"
-                  >
-                    <button type="button" class="pi-trigger" @click="addFilter(item)">
-                      <div class="pi-main">
-                        <span class="pi-type">{{ item.type }}</span>
-                        <span class="pi-desc">{{ item.desc }}</span>
-                      </div>
-                      <ReTag :type="item.spi ? 'success' : 'primary'">{{ item.spi ? 'SPI' : '预设' }}</ReTag>
-                      <Plus class="pi-add" aria-hidden="true" />
-                    </button>
-                    <!-- 自定义实现：必须由用户填真实 FQCN，否则后端拿到的是一句说明文字 -->
-                    <div v-if="isCustomPickerItem(item)" class="pi-custom">
-                      <ReInput
-                        v-model="customFilterType"
-                        aria-label="ServerFilter 全限定类名"
-                        placeholder="com.example.MyServerFilter"
-                        clearable
-                      />
-                    </div>
-                  </div>
-                </template>
-              </div>
-              <div v-if="!filterTypes.length" class="picker-empty">未获取到插件元数据</div>
-              <div v-else-if="!visibleFilterCount" class="picker-empty">没有匹配的插件，试试其他关键词</div>
-            </div>
+          <div class="server-form-summary">
+            <ReTag type="primary">{{ currentProtocol?.alias || form.protocol }}</ReTag>
+            <span class="summary-separator">·</span>
+            <span class="summary-mono">{{ form.host }}:{{ form.port ?? '-' }}</span>
+            <span class="summary-separator">·</span>
+             <span>{{ selectedCount }} 个插件 · {{ enabledCount }} 个已启用</span>
           </div>
+        </header>
 
-          <!-- 右侧：已挂载 -->
-          <div class="picker-col picker-right">
-            <div class="picker-head">
-              <span>已挂载插件</span>
-              <span class="dim">{{ selectedCount }} 个</span>
+        <div class="server-workbench-grid">
+          <aside class="server-identity">
+            <div class="section-kicker"><span>01</span><strong>服务身份</strong></div>
+            <div class="identity-protocol">
+              <span class="identity-protocol-label">CURRENT PROTOCOL</span>
+              <strong>{{ currentProtocol?.alias || form.protocol }}</strong>
+              <span>{{ currentProtocol?.desc || 'Server 节点' }}</span>
             </div>
-            <div class="picker-body">
-              <div v-if="!form.filters.length" class="picker-empty">
-                点击左侧插件添加到此处；点击条目可打开该实现的配置页
+            <div class="identity-fields">
+              <div class="identity-field">
+                <label>服务名称<span class="required-mark">*</span></label>
+                <ReInput v-model="form.name" placeholder="如 fileserver-01" />
               </div>
-              <div
-                v-for="(f, index) in form.filters"
-                :key="f.name"
-                class="selected-item"
-                :class="{ 'is-off': f.enabled === false }"
-              >
-                <button type="button" class="si-open" @click="openFilterConfig(index)">
-                  <div class="si-order">{{ index + 1 }}</div>
-                  <div class="si-main">
-                    <div class="si-name">
-                      {{ f.name }}
-                      <ReTag v-if="f.type && f.type !== f.name" type="info">{{ f.type }}</ReTag>
-                    </div>
-                    <div class="si-meta">
-                      <span class="dim">order {{ f.order ?? 100 }}</span>
-                      <span class="dim">·</span>
-                      <span class="dim">{{ Object.keys(f.params || {}).length }} 个参数</span>
-                      <ReTag :type="f.enabled === false ? 'info' : 'success'">
-                        {{ f.enabled === false ? '已停用' : '已启用' }}
-                      </ReTag>
-                    </div>
-                  </div>
-                  <ArrowRight class="si-go" aria-hidden="true" />
-                </button>
-                <div class="si-ops">
-                  <ReSwitch
-                    :model-value="f.enabled !== false"
-                    :aria-label="`${f.name} 启用`"
-                    @change="(v: any) => { toggleDraft(index, !!v); toggleLive(index, !!v); }"
-                  />
-                  <span class="si-ops-line" aria-hidden="true" />
-                  <ReButton icon="Setting" layout="square" type="primary" tip="配置该插件" aria-label="配置该插件" @click="openFilterConfig(index)" />
-                  <ReButton icon="Top" layout="square" tip="上移一位" aria-label="上移一位" :disabled="index === 0" @click="moveFilter(index, -1)" />
-                  <ReButton
-                    icon="Bottom"
-                    layout="square"
-                    tip="下移一位"
-                    aria-label="下移一位"
-                    :disabled="index === form.filters.length - 1"
-                    @click="moveFilter(index, 1)"
-                  />
-                  <ReButton icon="Delete" layout="square" type="danger" tip="从链上移除" aria-label="从链上移除" @click="removeFilter(index)" />
+              <div class="identity-field">
+                <label>协议类型<span class="required-mark">*</span></label>
+                <ReSelect v-model="form.protocol" :data="protocols.map(p => ({ label: `${p.alias}${p.spi ? '（SPI）' : ''} - ${p.desc}`, value: p.alias }))" filterable />
+                <span v-if="currentProtocol" class="field-note">默认端口 {{ currentProtocol.defaultPort ?? '-' }} · 默认引擎 {{ currentProtocol.defaultEngine ?? '-' }}</span>
+              </div>
+              <div class="identity-field">
+                <label>传输引擎</label>
+                <ReSelect v-model="form.engine" :data="engineOptions" />
+              </div>
+              <div class="identity-field">
+                <label>监听入口<span class="required-mark">*</span></label>
+                <div class="listen-fields">
+                  <ReInput v-model="form.host" placeholder="0.0.0.0" />
+                  <ReInputNumber v-model="form.port" :min="1" :max="65535" />
+                </div>
+                <span class="field-note">地址 / 端口</span>
+              </div>
+              <div class="identity-field">
+                <label>备注</label>
+                <ReInput v-model="form.remark" type="textarea" :rows="2" placeholder="用途说明" />
+              </div>
+            </div>
+            <div class="identity-switch">
+              <div><strong>自动启用</strong><span>随应用启动自动拉起</span></div>
+              <ReSwitch :model-value="form.enabled === 1" aria-label="自动启用" @change="(v: string | number | boolean) => (form.enabled = v ? 1 : 0)" />
+            </div>
+          </aside>
+
+          <main class="server-main-stage">
+            <section class="chain-section">
+              <div class="section-heading">
+                <div class="section-heading-copy">
+                  <div class="section-kicker"><span>02</span><strong>请求处理链</strong></div>
+                  <p>请求将按此顺序通过插件；点击节点在下方配置。</p>
+                </div>
+                <div class="section-heading-actions">
+                   <ReTag type="success">{{ enabledCount }} 个已启用</ReTag>
+                  <ReButton show-text icon="Plus" type="primary" @click="pickerOpen = true">添加插件</ReButton>
                 </div>
               </div>
+              <div v-if="form.filters.length" class="chain-list">
+                <div v-for="(f, index) in form.filters" :key="f.name" class="chain-node" :class="{ 'is-off': f.enabled === false, 'is-active': workspaceTab === 'filter' && index === activeIndex }">
+                  <ReButton class="chain-node-open" :show-text="true" @click="openFilterConfig(index)">
+                    <span class="chain-node-index">{{ String(index + 1).padStart(2, '0') }}</span>
+                    <span class="chain-node-content">
+                      <span class="chain-node-name">{{ f.name }}</span>
+                      <span class="chain-node-meta">{{ f.type }} · order {{ f.order ?? 100 }} · {{ Object.keys(f.params || {}).length }} 个参数</span>
+                    </span>
+                    <ReTag :type="f.enabled === false ? 'info' : 'success'">{{ f.enabled === false ? '已停用' : '已启用' }}</ReTag>
+                    <ArrowRight class="chain-node-arrow" aria-hidden="true" />
+                  </ReButton>
+                  <div class="chain-node-ops">
+                    <ReSwitch :model-value="f.enabled !== false" :aria-label="`${f.name} 启用`" @change="(v: string | number | boolean) => { toggleDraft(index, !!v); toggleLive(index, !!v); }" />
+                    <ReButton icon="Top" layout="square" tip="上移一位" aria-label="上移一位" :disabled="index === 0" @click="moveFilter(index, -1)" />
+                    <ReButton icon="Bottom" layout="square" tip="下移一位" aria-label="下移一位" :disabled="index === form.filters.length - 1" @click="moveFilter(index, 1)" />
+                    <ReButton icon="Delete" layout="square" type="danger" tip="从链上移除" aria-label="从链上移除" @click="removeFilter(index)" />
+                  </div>
+                </div>
+              </div>
+              <div v-else class="chain-empty">
+                <span class="chain-empty-mark">+</span>
+                <strong>请求处理链为空</strong>
+                <span>添加第一个插件，开始组装这个服务。</span>
+                <ReButton show-text icon="Plus" @click="pickerOpen = true">选择插件</ReButton>
+              </div>
+            </section>
+
+            <section class="workspace-panel">
+              <div class="workspace-tabs">
+                 <ReButton show-text :class="{ 'is-active': workspaceTab === 'protocol' }" @click="setWorkspaceTab('protocol')">协议参数</ReButton>
+                 <ReButton show-text :class="{ 'is-active': workspaceTab === 'filter' }" :disabled="!form.filters.length" @click="setWorkspaceTab('filter')">插件配置<span v-if="form.filters.length"> · {{ form.filters[activeIndex]?.name }}</span></ReButton>
+                <span class="workspace-tabs-meta">{{ workspaceTab === 'protocol' ? `${currentProtocol?.alias || form.protocol} / ${protocolFields.length} 项` : '按插件 schema 配置' }}</span>
+              </div>
+              <div v-if="workspaceTab === 'protocol'" class="protocol-workspace">
+                <div class="workspace-title"><div><strong>协议配置</strong><span>{{ currentProtocol?.desc || '当前协议' }}</span></div><ReTag v-if="currentProtocol?.spi" type="primary">Server SPI</ReTag></div>
+                <div v-if="protocolFields.length" class="cfg-grid">
+                  <div v-for="field in protocolFields" :key="field.name" class="cfg-field">
+                    <label>{{ field.label }}</label>
+                    <ReSwitch v-if="field.type === 'boolean'" :model-value="String(configValue(field.name)).toLowerCase() === 'true' || String(configValue(field.name)) === '1'" @change="(v: string | number | boolean) => setConfig(field.name, v ? 'true' : 'false')" />
+                    <ReInputNumber v-else-if="field.type === 'number'" :model-value="configValue(field.name) === '' ? undefined : Number(configValue(field.name))" :min="0" @update:model-value="(v: number | undefined) => setConfig(field.name, v)" />
+                    <ReInput v-else :model-value="String(configValue(field.name))" :placeholder="field.placeholder || ''" @update:model-value="(v: string | number) => setConfig(field.name, v)" />
+                  </div>
+                </div>
+                <div v-else class="workspace-empty">当前协议没有额外配置项。</div>
+              </div>
+              <div v-else class="filter-workspace">
+                <ScFilterConfigPanel v-model="filterParams" :meta="activeMeta" :filter-type="activeFilterType" :live="isLive" :applying="applying" @apply="applyFilterParams" @open-detail-page="openFilterDetailPage" />
+              </div>
+            </section>
+          </main>
+        </div>
+
+        <div v-if="pickerOpen" class="plugin-library">
+          <div class="library-head"><div><span class="server-form-kicker">PLUGIN LIBRARY</span><h3>添加请求处理插件</h3></div><ReButton icon="Close" layout="square" tip="关闭" aria-label="关闭插件库" @click="pickerOpen = false" /></div>
+          <ReInput v-model="pickerKeyword" prefix-icon="Search" clearable aria-label="搜索可用插件" placeholder="搜索名称或说明" />
+          <div class="library-body">
+            <div v-for="group in filterGroups" :key="group.key" class="library-group">
+              <template v-if="groupItems(group.items).length">
+                <div class="library-group-title">{{ group.label }}</div>
+                <div v-for="item in groupItems(group.items)" :key="item.type" class="library-item">
+                  <ReButton show-text class="library-item-main" @click="addFilter(item); pickerOpen = false">
+                    <span><strong>{{ item.type }}</strong><small>{{ item.desc }}</small></span>
+                    <ReTag :type="item.spi ? 'success' : 'primary'">{{ item.spi ? 'SPI' : '预设' }}</ReTag>
+                    <Plus aria-hidden="true" />
+                  </ReButton>
+                  <ReInput v-if="isCustomPickerItem(item)" v-model="customFilterType" aria-label="ServerFilter 全限定类名" placeholder="com.example.MyServerFilter" clearable />
+                </div>
+              </template>
             </div>
+            <div v-if="!filterTypes.length" class="picker-empty">未获取到插件元数据</div>
+            <div v-else-if="!visibleFilterCount" class="picker-empty">没有匹配的插件，试试其他关键词</div>
           </div>
         </div>
 
-        <!-- 操作栏 -->
         <div class="form-actions">
-          <ReButton show-text icon="Check" type="primary" :loading="submitting" @click="submit">保存</ReButton>
-          <ReButton show-text icon="Lightning" :loading="submitting" @click="submitHot">
-            {{ isCreating ? '创建并启动' : '保存并热更新' }}
-          </ReButton>
+          <span class="dim">{{ isCreating ? '创建后可立即启动服务' : '热更新会就地替换过滤器链，服务不中断' }}</span>
           <ReButton show-text icon="Close" @click="visible = false">取消</ReButton>
-          <span class="dim">热更新会就地替换过滤器链，服务不中断；仅监听地址/端口/引擎变更时才重启</span>
+          <ReButton show-text icon="Check" :loading="submitting" @click="submit">保存</ReButton>
+          <ReButton show-text icon="Lightning" type="primary" :loading="submitting" @click="submitHot">{{ isCreating ? '创建并启动' : '保存并热更新' }}</ReButton>
         </div>
       </div>
 
@@ -1148,5 +1164,317 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   .selected-item {
     transition: none;
   }
+}
+
+/* 服务装配台：左侧是节点身份，右侧是请求链与参数工作区。 */
+.server-workbench {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+  overflow: hidden;
+  background: var(--el-fill-color-lighter);
+}
+.server-form-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px 16px;
+  background: var(--el-bg-color);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  flex: 0 0 auto;
+}
+.server-form-kicker {
+  display: block;
+  color: var(--el-text-color-placeholder);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  line-height: 1.4;
+}
+.server-form-head h2 {
+  margin: 4px 0 3px;
+  color: var(--el-text-color-primary);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.server-form-head p {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.server-form-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.summary-separator { color: var(--el-border-color); }
+.summary-mono {
+  color: var(--el-text-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.server-workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 31%) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.server-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px;
+  overflow: auto;
+  background: var(--el-bg-color);
+  border-right: 1px solid var(--el-border-color-lighter);
+}
+.section-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+}
+.section-kicker > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--el-radius-sm, 6px);
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--el-bg-color));
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+}
+.identity-protocol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 116px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 16%, var(--el-border-color-lighter));
+  border-radius: var(--el-radius-lg, 12px);
+  background: color-mix(in srgb, var(--el-color-primary) 7%, var(--el-bg-color));
+}
+.identity-protocol-label {
+  color: var(--el-text-color-placeholder);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.identity-protocol strong {
+  margin-top: 4px;
+  color: var(--el-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1;
+}
+.identity-protocol > span:last-child {
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.identity-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.identity-field > label,
+.cfg-field > label {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.required-mark { margin-left: 3px; color: var(--el-color-danger); }
+.identity-field :deep(.re-input),
+.identity-field :deep(.re-select),
+.identity-field :deep(.re-input-number),
+.identity-field :deep(.el-input),
+.identity-field :deep(.el-select),
+.identity-field :deep(.el-input-number) { width: 100%; }
+.listen-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 8px;
+}
+.field-note {
+  color: var(--el-text-color-placeholder);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.identity-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.identity-switch > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.identity-switch strong { color: var(--el-text-color-primary); font-size: 12px; font-weight: 600; }
+.identity-switch span { color: var(--el-text-color-placeholder); font-size: 10px; }
+.server-main-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+   padding: 20px 28px 16px 22px;
+  overflow: hidden;
+  background: var(--el-fill-color-lighter);
+}
+.chain-section { flex: 0 0 auto; min-width: 0; }
+.section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+.section-heading-copy { min-width: 0; }
+.section-heading-copy p {
+  margin: 7px 0 0 32px;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+}
+.section-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.chain-list {
+  display: flex;
+  gap: 10px;
+  max-height: 178px;
+  margin-top: 14px;
+  padding: 2px 2px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.chain-node {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 230px;
+  min-height: 92px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-lg, 12px);
+  background: var(--el-bg-color);
+  transition: border-color var(--el-transition-duration-fast, 0.2s) ease, box-shadow var(--el-transition-duration-fast, 0.2s) ease, transform var(--el-transition-duration-fast, 0.2s) ease;
+}
+.chain-node:hover { transform: translateY(-2px); box-shadow: var(--el-box-shadow-light); }
+.chain-node.is-active { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--el-color-primary) 12%, transparent); }
+.chain-node.is-off { background: var(--el-fill-color-lighter); }
+.chain-node-open {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 13px 12px !important;
+  border: 0 !important;
+  border-radius: var(--el-radius-lg, 12px) 0 0 var(--el-radius-lg, 12px) !important;
+  background: transparent !important;
+  text-align: left;
+}
+.chain-node-index {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: var(--el-radius-sm, 6px);
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--el-bg-color));
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+}
+.chain-node-content { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1 1 auto; }
+.chain-node-name { overflow: hidden; color: var(--el-text-color-primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chain-node-meta { overflow: hidden; color: var(--el-text-color-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.chain-node-arrow { width: 15px; height: 15px; flex: 0 0 auto; color: var(--el-text-color-placeholder); }
+.chain-node-ops { display: flex; align-items: center; gap: 5px; padding: 0 8px 0 4px; border-left: 1px solid var(--el-border-color-lighter); }
+.chain-empty { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 16px; border: 1px dashed var(--el-border-color); border-radius: var(--el-radius-lg, 12px); background: var(--el-bg-color); color: var(--el-text-color-secondary); font-size: 12px; }
+.chain-empty-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--el-radius-sm, 6px); color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 10%, var(--el-bg-color)); font-size: 18px; }
+.chain-empty strong { color: var(--el-text-color-primary); font-size: 12px; }
+.chain-empty > span:nth-of-type(2) { flex: 1; color: var(--el-text-color-placeholder); font-size: 11px; }
+.workspace-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; overflow: hidden; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-radius-lg, 12px); background: var(--el-bg-color); }
+.workspace-tabs { display: flex; align-items: stretch; gap: 20px; min-height: 46px; padding: 0 16px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.workspace-tabs > .re-button { position: relative; height: 46px; padding: 0 !important; border: 0 !important; border-radius: 0 !important; color: var(--el-text-color-secondary); background: transparent !important; font-size: 12px; }
+.workspace-tabs > .re-button.is-active { color: var(--el-color-primary); font-weight: 600; }
+.workspace-tabs > .re-button.is-active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--el-color-primary); content: ''; }
+.workspace-tabs-meta { display: flex; align-items: center; margin-left: auto; color: var(--el-text-color-placeholder); font-size: 10px; }
+.protocol-workspace, .filter-workspace { min-height: 0; flex: 1 1 auto; overflow: auto; padding: 16px 18px; }
+.workspace-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.workspace-title > div { display: flex; align-items: baseline; gap: 10px; }
+.workspace-title strong { color: var(--el-text-color-primary); font-size: 13px; }
+.workspace-title span { color: var(--el-text-color-placeholder); font-size: 11px; }
+.cfg-grid { grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 14px 26px; padding: 0; }
+.cfg-field { display: grid; grid-template-columns: minmax(100px, 128px) minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.cfg-field > label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.cfg-field :deep(.re-input), .cfg-field :deep(.re-input-number), .cfg-field :deep(.el-input), .cfg-field :deep(.el-input-number) { width: 100%; }
+.workspace-empty { padding: 26px; color: var(--el-text-color-placeholder); text-align: center; font-size: 12px; }
+.filter-workspace :deep(.filter-config) { gap: 10px; }
+.plugin-library { position: absolute; z-index: 10; top: 88px; right: 22px; bottom: 72px; display: flex; flex-direction: column; gap: 12px; width: min(420px, calc(100% - 44px)); padding: 18px; overflow: hidden; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-radius-lg, 12px); background: var(--el-bg-color); box-shadow: var(--el-box-shadow-dark); }
+.library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.library-head h3 { margin: 4px 0 0; color: var(--el-text-color-primary); font-size: 16px; font-weight: 650; }
+.library-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+.library-group + .library-group { margin-top: 14px; }
+.library-group-title { padding: 5px 0; color: var(--el-text-color-placeholder); font-size: 10px; letter-spacing: .5px; }
+.library-item { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.library-item-main { display: flex !important; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0 !important; border: 0 !important; background: transparent !important; text-align: left; }
+.library-item-main > span:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.library-item-main strong { overflow: hidden; color: var(--el-text-color-primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.library-item-main small { overflow: hidden; color: var(--el-text-color-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.library-item-main > svg { width: 15px; height: 15px; color: var(--el-color-primary); }
+.form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-height: 58px; padding: 10px 28px 10px 22px; border-top: 1px solid var(--el-border-color-lighter); background: var(--el-bg-color); }
+.form-actions > .dim { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) {
+  .server-workbench-grid { grid-template-columns: 260px minmax(0, 1fr); }
+  .server-form-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .cfg-grid { grid-template-columns: minmax(0, 1fr); }
+  .chain-list { max-height: 150px; }
+}
+@media (max-width: 680px) {
+  .server-workbench { overflow: auto; }
+  .server-workbench-grid { display: flex; flex-direction: column; overflow: visible; }
+  .server-identity { border-right: 0; border-bottom: 1px solid var(--el-border-color-lighter); overflow: visible; }
+  .identity-switch { margin-top: 0; }
+  .server-main-stage { overflow: visible; }
+  .workspace-panel { min-height: 420px; }
+  .chain-list { overflow-x: auto; }
+  .chain-node { min-width: 270px; }
+  .server-form-summary { flex-wrap: wrap; white-space: normal; }
+  .form-actions { position: sticky; bottom: 0; z-index: 3; flex-wrap: wrap; }
+  .form-actions > .dim { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chain-node { transition: none; }
 }
 </style>

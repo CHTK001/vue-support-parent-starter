@@ -423,8 +423,9 @@ export function toLayoutCacheShape(
 /**
  * 获取当前用户布局（cache-aside：先读 storage 缓存，没有再请求并写回）
  */
-export async function getLayout() {
-  const cached = getLayoutCache();
+export async function getLayout(options?: { fresh?: boolean }) {
+  // 整行合并保存前必须取服务器原始行，工作台缓存只有 widgets/grid。
+  const cached = options?.fresh ? null : getLayoutCache();
   if (cached) {
     return { data: cached };
   }
@@ -445,14 +446,15 @@ export function saveLayout(data: UserLayoutData) {
   return getApiHttp()
     .put(getConfig().url.layout)
     .data(data)
-    .then<ApiResult<UserLayoutData>>((r) => {
-      if (r?.data) {
-        const shape = toLayoutCacheShape(r.data);
+    .then<ApiResult<UserLayoutData>>((response) => {
+      const result = response.data;
+      if (result?.data) {
+        const shape = toLayoutCacheShape(result.data);
         if (shape) {
           setLayoutCache(shape as never);
         }
       }
-      return r;
+      return result;
     });
 }
 

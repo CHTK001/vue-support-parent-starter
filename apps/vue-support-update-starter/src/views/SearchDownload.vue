@@ -84,6 +84,13 @@
             <el-tag effect="plain" type="info">{{ selectedEntry.sourceId || selectedEntry.source || "包源" }}</el-tag>
           </div>
           <p class="up-detail-subtitle">{{ selectedEntry.description || providerOf(selectedEntry) }}</p>
+          <el-alert
+            v-if="selectedEntry.vendor === 'third-party'"
+            type="warning"
+            show-icon
+            :closable="false"
+            :title="selectedEntry.sourceWarning || '该结果来自第三方分发源，请核对发布者、下载域名与数字签名。'"
+          />
           <div class="up-detail-metrics">
             <div class="up-detail-metric">
               <span class="up-detail-metric__label">本地版本</span>

@@ -7,7 +7,11 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   CHANNEL_TYPES,
@@ -51,26 +55,35 @@ const mTotal = ref(0);
 const mPage = ref(1);
 const mSize = ref(10);
 const mLoading = ref(false);
+const merchantTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadMerchants(page = mPage.value): Promise<void> {
+async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<MerchantVO>> {
   mLoading.value = true;
   try {
     const result = await fetchMerchantPage({
       page,
-      size: mSize.value,
+      size: pageSize,
       merchantName: mFilters.merchantName.trim() || undefined,
       status: mFilters.status === "" || mFilters.status === null || mFilters.status === undefined
         ? undefined
         : Number(mFilters.status),
     });
-    merchants.value = result.data ?? [];
-    mTotal.value = result.total ?? 0;
-    mPage.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载商户失败");
+    return { data: [], total: 0 };
   } finally {
     mLoading.value = false;
   }
+}
+
+function onMerchantsLoaded(result: RePageResult<MerchantVO>): void {
+  merchants.value = result.data ?? result.records ?? [];
+  mTotal.value = result.total ?? 0;
+}
+
+async function loadMerchants(page = mPage.value): Promise<void> {
+  await merchantTable.value?.goto(page, mSize.value);
 }
 
 function merchantStatusTag(status: number): TagType {
@@ -301,6 +314,13 @@ const cFilters = reactive({ merchantId: "", channelType: "", status: "" });
 const channels = ref<MerchantChannelVO[]>([]);
 const cLoading = ref(false);
 const catalog = ref<PaymentMethodGuideVO[]>([]);
+const channelsVisible = ref(false);
+
+function openChannels(row?: MerchantVO): void {
+  if (row) cFilters.merchantId = String(row.id);
+  channelsVisible.value = true;
+  void loadChannels();
+}
 
 async function loadChannels(): Promise<void> {
   cLoading.value = true;
@@ -478,7 +498,6 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
 }
 
 onMounted(() => {
-  void loadMerchants(1);
   void loadChannels();
   void loadCatalog();
 });
@@ -513,7 +532,20 @@ onMounted(() => {
         </el-form-item>
       </el-form>
 
-      <el-table v-loading="mLoading" :data="merchants" class="pay-table" border stripe>
+      <ReTable
+        ref="merchantTable"
+        :loader="loadMerchantPage"
+        :loading="mLoading"
+        v-model:page="mPage"
+        v-model:page-size="mSize"
+        :page-sizes="[10, 20, 50]"
+        engine="element"
+        class="pay-table"
+        :toolbar="false"
+        :layout-table="{ fill: false, minHeight: 0 }"
+        :config="{ selection: { enable: false } }"
+        @load="onMerchantsLoaded"
+      >
         <el-table-column label="商户ID" width="80" align="center">
           <template #default="{ row }">{{ row.id }}</template>
         </el-table-column>
@@ -549,35 +581,24 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openMerchantEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="openPayConfig(row)">支付配置</el-button>
-            <el-button link type="primary" @click="openWalletLimit(row)">钱包限额</el-button>
-            <el-button link type="primary" @click="cFilters.merchantId = String(row.id); loadChannels()">查看渠道</el-button>
-            <el-button v-if="row.status !== 1" link type="success" @click="onMerchantOperate(row, 'activate')">激活</el-button>
-            <el-button v-if="row.status === 1" link type="warning" @click="onMerchantOperate(row, 'deactivate')">停用</el-button>
-            <el-button link type="danger" @click="onMerchantDelete(row)">删除</el-button>
+            <ReButton layout="square" icon="Edit" tip="编辑商户" @click="openMerchantEdit(row)" />
+            <ReButton layout="square" icon="Setting" tip="支付配置" @click="openPayConfig(row)" />
+            <ReButton layout="square" icon="Wallet" tip="钱包限额" @click="openWalletLimit(row)" />
+            <ReButton layout="square" icon="CreditCard" tip="查看渠道" @click="openChannels(row)" />
+            <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
+            <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
+            <ReButton layout="square" icon="Delete" type="danger" tip="删除商户" @click="onMerchantDelete(row)" />
           </template>
         </el-table-column>
         <template #empty>
           <div class="pay-empty">暂无商户</div>
         </template>
-      </el-table>
-      <div class="pay-pagination">
-        <el-pagination
-          v-model:current-page="mPage"
-          v-model:page-size="mSize"
-          :total="mTotal"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="(p: number) => loadMerchants(p)"
-          @size-change="(s: number) => { mSize = s; loadMerchants(1); }"
-        />
-      </div>
+      </ReTable>
     </div>
 
     <!-- 渠道列表 -->
-    <div class="pay-card">
+    <ReDrawer v-model="channelsVisible" title="商户支付渠道" size="900px" class="pay-drawer" destroy-on-close close-only>
+    <div class="pay-card pay-card--drawer">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付渠道</span>
         <el-button type="primary" @click="openChannelCreate">新建渠道</el-button>
@@ -641,10 +662,10 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openChannelEdit(row)">编辑</el-button>
-            <el-button v-if="row.status !== 1" link type="success" @click="onChannelOperate(row, 'enable')">启用</el-button>
-            <el-button v-if="row.status === 1" link type="warning" @click="onChannelOperate(row, 'disable')">禁用</el-button>
-            <el-button link type="danger" @click="onChannelDelete(row)">删除</el-button>
+          <ReButton layout="square" icon="Edit" tip="编辑渠道" @click="openChannelEdit(row)" />
+          <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="启用渠道" @click="onChannelOperate(row, 'enable')" />
+          <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="禁用渠道" @click="onChannelOperate(row, 'disable')" />
+          <ReButton layout="square" icon="Delete" type="danger" tip="删除渠道" @click="onChannelDelete(row)" />
           </template>
         </el-table-column>
         <template #empty>
@@ -671,9 +692,10 @@ onMounted(() => {
         </el-table-column>
       </el-table>
     </div>
+    </ReDrawer>
 
     <!-- 商户新建/编辑 -->
-    <el-dialog
+    <ReDialog
       v-model="merchantVisible"
       :title="merchantEditing ? `编辑商户：${merchantEditing.merchantName}` : '新建商户'"
       width="640px"
@@ -720,10 +742,10 @@ onMounted(() => {
         <el-button @click="merchantVisible = false">取消</el-button>
         <el-button type="primary" :loading="merchantSubmitting" @click="submitMerchant">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 商户支付配置 -->
-    <el-dialog
+    <ReDialog
       v-model="payCfgVisible"
       :title="`商户支付配置${payCfgMerchant ? '：' + payCfgMerchant.merchantName : ''}`"
       width="520px"
@@ -747,10 +769,10 @@ onMounted(() => {
         <el-button @click="payCfgVisible = false">取消</el-button>
         <el-button type="primary" :loading="payCfgSubmitting" @click="submitPayConfig">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 商户钱包限额 -->
-    <el-dialog
+    <ReDialog
       v-model="limitVisible"
       :title="`商户钱包限额${limitMerchant ? '：' + limitMerchant.merchantName : ''}`"
       width="560px"
@@ -765,10 +787,10 @@ onMounted(() => {
         <el-button @click="limitVisible = false">取消</el-button>
         <el-button type="primary" :loading="limitSubmitting" @click="submitWalletLimit">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 渠道新建/编辑 -->
-    <el-dialog
+    <ReDialog
       v-model="channelVisible"
       :title="channelEditing ? `编辑渠道：${channelEditing.channelName ?? channelEditing.channelType}` : '新建渠道'"
       width="680px"
@@ -827,6 +849,6 @@ onMounted(() => {
         <el-button @click="channelVisible = false">取消</el-button>
         <el-button type="primary" :loading="channelSubmitting" @click="submitChannel">保存</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
   </div>
 </template>

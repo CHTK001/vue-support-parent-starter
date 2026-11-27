@@ -18,7 +18,7 @@
 import { reactive } from "vue";
 import { getConfig } from "@repo/config";
 import { getLayout, saveLayout, toLayoutCacheShape } from "@repo/core";
-import { getLayoutCache, writeLayoutCache } from "@repo/utils";
+import { getLayoutCache, Http, writeLayoutCache } from "@repo/utils";
 import type { UserLayoutData } from "@repo/core";
 import type { HomeLayoutState, GridPosition, WidgetItem } from "./types";
 import { isWidgetRegistered } from "./registry";
@@ -258,13 +258,21 @@ export function useHomeLayout() {
 
     // 2. 远程异步上报（不阻塞 UI，失败仅 warn）
     if (isRemote()) {
-      const payload: UserLayoutData = {
-        component: "home",
-        layout: JSON.stringify(snapshot),
-      };
-      saveLayout(payload)
-        .then(() => {
-          /* saveLayout 内部已写回缓存 */
+      // 后端布局行还可能包含 preference 等主题字段。保存前必须 fresh GET，
+      // 以完整远端行作为基底，只替换首页自己的布局字段，避免覆盖其它偏好。
+      getLayout({ fresh: true })
+        .then((remote) => {
+          if (!Http.isSuccessful(remote)) throw new Error("Unable to read remote home layout");
+          const current = remote.data && typeof remote.data === "object" ? remote.data : {};
+          const payload: UserLayoutData = {
+            ...current,
+            component: "home",
+            layout: JSON.stringify(snapshot),
+          };
+          return saveLayout(payload);
+        })
+        .then((saved) => {
+          if (!Http.isSuccessful(saved)) throw new Error("Unable to save remote home layout");
         })
         .catch((err: unknown) => {
           log.warn(`[home-layout] async report failed`, err);

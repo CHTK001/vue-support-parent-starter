@@ -134,6 +134,8 @@ export interface FlowEngineOptions {
   panning?: boolean;
   /** 滚轮缩放，缺省 true */
   zoom?: boolean;
+  /** 是否要求按 ctrl/meta 再滚轮缩放，缺省 true。 */
+  wheelZoomRequiresModifier?: boolean;
   /**
    * 节点能否被拖动，缺省 true。
    *
@@ -192,6 +194,7 @@ export interface FlowEngineHandlers {
 export interface FlowInteractionPatch {
   panning?: boolean;
   zoom?: boolean;
+  wheelZoomRequiresModifier?: boolean;
   nodeDraggable?: boolean;
 }
 

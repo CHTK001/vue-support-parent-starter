@@ -10,7 +10,7 @@
     :class="isFull ? 'justify-end pb-6' : 'justify-center mb-20'">
     <div class="welcome-intro" :style="{ maxWidth: 'var(--content-max-width, 48rem)' }">
       <div class="welcome-mark">
-        <img :src="bannerPath" alt="" />
+        <img :src="bannerPath" alt="" @error="handleBannerLogoError" />
       </div>
       <div class="welcome-copy">
         <div class="welcome-eyebrow">{{ t('chat.welcome.workbenchLabel') }}</div>
@@ -91,6 +91,7 @@ import { usePopup } from "../../composables/usePopup";
 import { useTitle } from "../../composables/useTitle";
 import { useRouter, useRoute } from 'vue-router';
 import { resolveBrandLogoLarge } from '@/utils/branding'
+import { fixFrontendAssetUrl } from '@/utils/url'
 import { useWorkspaceStore } from '@/stores/workspace';
 import { usePrefillInput } from '@/composables/usePrefillInput';
 import { useSelectedCharacter } from '@/composables/useSelectedCharacter';
@@ -123,6 +124,14 @@ const title = useTitle();
 
 // 计算属性：Banner 图（取自 app.yaml 的 app.logoLargeUrl，内部已适配 Electron 资源前缀）
 const bannerPath = computed(() => resolveBrandLogoLarge())
+
+/** 远程品牌 Logo 不可用时回退到 AI 应用内置品牌图，避免欢迎页留下空白图框。 */
+const handleBannerLogoError = (event: Event): void => {
+  const image = event.currentTarget as HTMLImageElement | null
+  if (!image || image.dataset.logoFallback === 'true') return
+  image.dataset.logoFallback = 'true'
+  image.src = fixFrontendAssetUrl('/images/guada_logo.png')
+}
 
 // 角色数据
 const characters = ref<any[]>([]);

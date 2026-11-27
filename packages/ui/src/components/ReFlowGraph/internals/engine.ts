@@ -9,9 +9,11 @@
  * 因此**节点的一切变化都必须落在 data 上**：attrs 里写 `label` / `badge` / `icon`
  * 在卡片节点上不会报错也不会生效（没有这几个选择器），是最难查的静默失效。
  *
- * 画布的连接/框选/高亮/缩放/节点五项配置对齐 X6 官方 DAG 示例
- * （https://x6.antv.antgroup.com/examples/showcase/practices/#dag ，源码
- * site/examples/showcase/practices/demo/dag.tsx）。有意偏离官方的三处，理由如下：
+ * 画布交互基于 X6 官方 DAG 示例（https://x6.antv.antgroup.com/examples/showcase/practices/#dag），
+ * 并按数据中心等只读场景调整：空白处左键拖动用于平移，节点拖动由独立开关控制，
+ * 普通滚轮缩放可按需允许；空白拖动时 X6 Selection 会让位给平移插件。
+ *
+ * 有意偏离官方的一处连接校验，理由如下：
  *
  * 1. 官方 `connecting.validateMagnet` 写作 `port-group !== 'top'`，本组件**不照抄**。
  *    官方之所以能禁掉 top，是因为它用 `anchor:'center'` + `connectionPoint:'anchor'`，
@@ -21,11 +23,6 @@
  *    —— 该回调带 `sourcePort`/`targetPort`，能真正区分方向（`validateMagnet` 的
  *    签名只有 `{cell, view, magnet, e}`，拿不到方向，物理上表达不了这条规则）。
  *    规则本体抽在 dagRules.ts（零 X6 依赖的纯函数），此处只做接线。
- * 2. 官方 `panning.eventTypes:['leftMouseDown']`，本组件保留 `modifiers:'space'`。
- *    左键已被框选占用，改成左键平移会与 Selection 插件的橡皮筋直接冲突。
- * 3. 官方 `Selection` 的 `rubberband` 配 `modifiers:'shift'`，本组件不加修饰键。
- *    画布左键唯一职责就是框选（平移走空格），再加一层 shift 等于让"框选"变成
- *    用户必须先记住的隐藏手势，对国内流程工具的上手成本不划算。
  */
 import { Graph, Shape, Node as X6Node, Edge as X6Edge, Cell } from "@antv/x6";
 import { Snapline } from "@antv/x6-plugin-snapline";
@@ -158,10 +155,12 @@ export interface FlowEngineOptions {
   readonly?: boolean;
   /** 网格背景 */
   grid?: boolean;
-  /** 画布平移（空格 + 拖），缺省 true */
+  /** 左键拖动空白区平移，缺省 true */
   panning?: boolean;
   /** 滚轮缩放，缺省 true */
   zoom?: boolean;
+  /** 缩放是否需要 ctrl/meta，缺省 true；独立关系视图可关闭修饰键要求。 */
+  wheelZoomRequiresModifier?: boolean;
   /**
    * 节点能否被拖动，缺省 true。
    *
@@ -210,6 +209,7 @@ export interface FlowEngineOptions {
 export interface FlowInteractionPatch {
   panning?: boolean;
   zoom?: boolean;
+  wheelZoomRequiresModifier?: boolean;
   nodeDraggable?: boolean;
 }
 
@@ -577,7 +577,7 @@ export class FlowGraphEngine {
       // factor 1.1 / 缩放区间取自官方 DAG 示例；modifiers 放宽到 meta 以兼容 mac
       mousewheel: {
         enabled: options.zoom !== false,
-        modifiers: ["ctrl", "meta"],
+        modifiers: options.wheelZoomRequiresModifier === false ? null : ["ctrl", "meta"],
         factor: 1.1,
         minScale: 0.5,
         maxScale: 1.5,
@@ -889,6 +889,9 @@ export class FlowGraphEngine {
     }
     if (patch.zoom != null) {
       this.graph.toggleMouseWheel(patch.zoom);
+    }
+    if (patch.wheelZoomRequiresModifier != null) {
+      this.graph.options.mousewheel.modifiers = patch.wheelZoomRequiresModifier ? ["ctrl", "meta"] : null;
     }
     if (patch.nodeDraggable != null) {
       this.interactingOn.nodeMovable = patch.nodeDraggable;

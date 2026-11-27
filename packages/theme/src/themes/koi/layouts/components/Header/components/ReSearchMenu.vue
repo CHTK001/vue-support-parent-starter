@@ -165,7 +165,7 @@ import {
   PALETTE_SOURCE_TIMEOUT_MS,
 } from "./paletteRegistry";
 import type { PaletteSourceItem } from "./paletteRegistry";
-import { commandPaletteOpen } from "./commandPalette";
+import { commandPaletteKeyword, commandPaletteOpen } from "./commandPalette";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -358,7 +358,7 @@ const activeId = ref("");
 const menuInputRef = ref<InputInstance | null>(null);
 const menuListRef = ref<HTMLElement | null>(null);
 const isShowSearch = commandPaletteOpen;
-const keyword = ref("");
+const keyword = commandPaletteKeyword;
 const resultList = ref<PaletteItem[]>([]);
 
 /** 业务数据源结果（异步，晚于壳内静态结果到达） */

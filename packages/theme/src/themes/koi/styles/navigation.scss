@@ -27,8 +27,8 @@ html body .koi-nav-branch.is-active > .el-sub-menu__title {
   }
 }
 
-/* 五种激活方案在同一导航契约上生效，覆盖折叠后 Teleport 的菜单。 */
-@each $effect in soft, outline, solid, underline {
+/* 激活方案在同一导航契约上生效，覆盖折叠后 Teleport 的菜单。 */
+@each $effect in soft, outline, solid, rail, spotlight {
   html[data-koi-menu-active="#{$effect}"] body {
     .koi-nav-item:is(.is-active, .is-active-leaf, .is-active-chain),
     .koi-nav-branch.is-active > .el-sub-menu__title {
@@ -45,13 +45,17 @@ html body .koi-nav-branch.is-active > .el-sub-menu__title {
         color: var(--el-color-white) !important;
         background: var(--el-color-primary) !important;
       }
-      @if $effect == underline {
-        background: transparent !important;
+      @if $effect == rail {
+        background: var(--el-menu-active-bg-color) !important;
+        box-shadow: inset 3px 0 var(--el-color-primary) !important;
+        font-weight: 600;
+      }
+      @if $effect == spotlight {
+        background: radial-gradient(ellipse at right, var(--el-color-primary-light-7), transparent) !important;
         &::after {
           content: "";
-          inset: auto 14px 3px;
-          width: auto;
-          height: 3px;
+          inset: 12px 0 12px auto;
+          width: 3px;
           border: 0;
           border-radius: var(--radius-sm);
           background: var(--el-color-primary);

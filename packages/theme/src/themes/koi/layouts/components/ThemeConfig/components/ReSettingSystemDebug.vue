@@ -18,7 +18,7 @@
 import { computed, onBeforeUnmount, watch } from "vue";
 import { getConfig } from "@repo/config";
 import type { DevToolsConfig } from "@repo/config";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 import { Tools } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import erudaStyles from "./eruda.css?inline";

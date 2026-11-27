@@ -26,6 +26,10 @@ const globalStore = defineStore("global", {
   persist: {
     key: "global",
     afterHydrate: (ctx) => {
+      if (!["bracket", "soft", "outline", "solid", "rail", "spotlight"].includes(ctx.store.menuActiveStyle)) {
+        ctx.store.menuActiveStyle = "bracket";
+      }
+      if (ctx.store.searchMode !== "input") ctx.store.searchMode = "icon";
       // 首启动时把旧的默认值 group 纠正为 vertical（用户后续手动切换仍会持久化生效）
       try {
         const storage = getFrameworkStorage();
@@ -60,7 +64,8 @@ const globalStore = defineStore("global", {
       /** 用户是否已主动选择导航布局（ThemeConfig chooseLayout 置位并持久化）；false=跟随应用入口设置的默认布局 */
       layoutChosen: false,
       tabsStyle: "google",
-      menuActiveStyle: "bracket" as "bracket" | "soft" | "outline" | "solid" | "underline",
+      menuActiveStyle: "bracket" as "bracket" | "soft" | "outline" | "solid" | "rail" | "spotlight",
+      searchMode: "icon" as "icon" | "input",
       transition: "none",
       /** 登录页样式，取值见 themes/koi/views/login/loginStyles.ts 的 loginStyleOptions */
       loginStyle: "default",

@@ -390,12 +390,14 @@ export default {
     sleeping: "Asleep",
     sleepingHint: "Asleep (released from memory, click to reload)",
     memoryHint: "Estimated memory {size}",
+    memorySampling: "Sampling…",
+    memoryNoGrowth: "No noticeable growth",
     sleepNow: "Sleep now",
     memoryUnsupported: "Memory sampling is not supported in this browser"
   },
   themeConfig: {
     title: "Theme Config",
-    menuEffect: { label: "Active menu effect", sample: "Workspace", bracket: "Bracket", soft: "Soft fill", outline: "Outline", solid: "Solid", underline: "Underline" },
+    menuEffect: { label: "Active menu effect", sample: "Workspace", bracket: "Bracket", soft: "Soft fill", outline: "Outline", solid: "Solid", rail: "Brand rail", spotlight: "Spotlight" },
     tabs: {
       appearance: "Appearance",
       interface: "Interface",
@@ -415,6 +417,10 @@ export default {
       messageNotify: "Message Notify",
       homeConfig: "Home Config",
       weatherConfig: "Weather Config",
+      navigation: "Navigation",
+      headerTabs: "Header & Tabs",
+      displayAids: "Display Aids",
+      collapse: "Menu Collapse",
     },
     io: {
       export: "Export Config",
@@ -422,6 +428,9 @@ export default {
       exportSuccess: "Config exported",
       importSuccess: "Config imported",
       importError: "Import failed: invalid file format",
+      syncCloud: "Sync to cloud",
+      syncSuccess: "User layout synced",
+      syncError: "Cloud sync failed",
     },
     customColor: {
       title: "Custom Color",
@@ -452,6 +461,19 @@ export default {
       warningToast: "Warning: Please confirm the operation",
       dangerToast: "Danger: Operation failed",
       infoToast: "Info: This is a message",
+    },
+    statusUsage: {
+      success: "Success, completed, available",
+      warning: "Notice, confirmation, risk",
+      danger: "Failure, deletion, danger",
+      info: "Info, processing, assistance",
+      reset: "Reset {name} color",
+    },
+    search: {
+      title: "Header Search",
+      mode: "Trigger style",
+      icon: "Icon only",
+      input: "Icon and input",
     },
     layout: {
       vertical: "Vertical",

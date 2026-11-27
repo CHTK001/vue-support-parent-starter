@@ -13,11 +13,11 @@ interface MenuOption {
 }
 
 const menus: MenuOption[] = [
+  { path: "/stats", title: "统计概览", icon: TrendCharts },
   { path: "/console", title: "实时控制台", icon: Monitor },
   { path: "/search", title: "日志检索", icon: Search },
   { path: "/apps", title: "应用实例", icon: Cpu },
   { path: "/trace", title: "链路追踪", icon: Connection },
-  { path: "/stats", title: "统计概览", icon: TrendCharts },
 ];
 </script>
 

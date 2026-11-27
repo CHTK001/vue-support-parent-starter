@@ -5,7 +5,7 @@
  * - 树第一层 = trace 根行（traceId / 事件数 / 错误数 / 耗时 / 起止时间 / 应用实例标签）；
  * - 点根节点懒加载该链路的事件（GET /events?traceId=...），子行为事件行（级别 / 时间 / 应用实例 / Logger · 消息）；
  * - 事件行再点展开内联详情子节点：完整消息 / 堆栈 / MDC / 线程 / 实例（TraceEventDetail）；
- * - 左侧链路树联动中间时间轴 / 流程图，右侧常驻完整事件详情；窄容器改用详情抽屉；
+ * - 左侧链路树联动中间时间轴 / 流程图，点击事件展开右侧详情；窄容器改用详情抽屉；
  * - 支持路由查询参数 ?traceId=... 直达（检索页「查看链路」跳转入口）；
  * - 过滤条件（应用 / TraceId 直查 / 链路状态 / 返回条数）由页面自持搜索工具条承接
  *   （列表从 ReTable 换为 ReTree 后，不再有 ReTable 内置搜索区）；「仅看含错误链路」
@@ -22,6 +22,8 @@ import { useRoute } from "vue-router";
 import { Loading } from "@element-plus/icons-vue";
 import ReTree from "@repo/ui/re-tree";
 import type { ReTreeItem } from "@repo/ui/re-tree";
+import ReSplitLayout from "@repo/ui/re-split-layout";
+import type { SplitNode } from "@repo/ui/re-split-layout";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowEdge, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import { LOG_LEVELS, fetchApps, fetchEvents, fetchTraces, normLevel, openLogStream, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
@@ -35,7 +37,33 @@ const route = useRoute();
 const viewRoot = ref<HTMLElement | null>(null);
 const workspaceWidth = ref(0);
 const compactInspector = computed(() => workspaceWidth.value < 980);
+const inspectorExpanded = ref(false);
+const layoutMode = computed(() => workspaceWidth.value < 720 ? "stacked" : !compactInspector.value && inspectorExpanded.value ? "three" : "two");
+// 各形态保留自己的拖拽结果，收起详情或调整窗口后仍可恢复分栏比例。
+const workspaceLayouts = new Map<string, SplitNode>();
+const workspaceLayout = computed<SplitNode>(() => workspaceLayouts.get(layoutMode.value) ?? {
+  type: "split",
+  direction: layoutMode.value === "stacked" ? "vertical" : "horizontal",
+  sizes: layoutMode.value === "three" ? [27, 45, 28] : layoutMode.value === "stacked" ? [35, 65] : [32, 68],
+  children: (layoutMode.value === "three" ? ["tree", "analysis", "inspector"] : ["tree", "analysis"]).map((id) => ({
+    type: "panel",
+    id: `trace-${id}`,
+    activeTabId: id,
+    tabs: [{ id, label: ({ tree: "链路列表", analysis: "链路分析", inspector: "事件详情" } as Record<string, string>)[id] ?? id, closable: false }],
+  })),
+});
+
+function rememberLayout(layout: SplitNode): void {
+  workspaceLayouts.set(layoutMode.value, JSON.parse(JSON.stringify(layout)) as SplitNode);
+}
+
+function showEventDetail(): void {
+  if (compactInspector.value) drawerVisible.value = true;
+  else inspectorExpanded.value = true;
+}
+
 let layoutObserver: ResizeObserver | null = null;
+let disposed = false;
 
 function measureWorkspace(): void {
   workspaceWidth.value = viewRoot.value?.clientWidth ?? 0;
@@ -112,7 +140,7 @@ const visibleEvents = computed<LoggerEvent[]>(() => {
 /** 后端单次返回被截断（cursor 非空）时提示 */
 const eventsTruncated = ref(false);
 
-/** 常驻详情与窄屏抽屉共用同一事件选择，切换容器宽度不丢失当前事件 */
+/** 分栏详情与窄屏抽屉共用同一事件选择，切换容器宽度不丢失当前事件 */
 const drawerVisible = ref(false);
 const drawerEvent = ref<LoggerEvent | null>(null);
 const drawerIndex = ref(-1);
@@ -156,7 +184,7 @@ watch(visibleEvents, (events) => {
 });
 
 /** 实时跟随：SSE 订阅当前链路（服务端按 traceId 过滤），新事件自动追加去重 */
-const following = ref(false);
+const following = ref(true);
 const liveConnected = ref(false);
 let stopFollow: (() => void) | null = null;
 const followedKeys = new Set<string>();
@@ -184,8 +212,13 @@ function startFollowing(): void {
       if (followedKeys.has(key)) return;
       followedKeys.add(key);
       const next = sortedEvents([...traceEvents.value, event]);
-      if (next.length > EVENTS_HARD_CAP) next.splice(0, next.length - EVENTS_HARD_CAP);
+      if (next.length > EVENTS_HARD_CAP) {
+        next.splice(0, next.length - EVENTS_HARD_CAP);
+        followedKeys.clear();
+        for (const item of next) followedKeys.add(eventKey(item));
+      }
       traceEvents.value = next;
+      eventsByTrace.value = { ...eventsByTrace.value, [traceId]: next };
       cacheTraceEvents(traceId, next, eventsTruncated.value);
     },
     onOpen: () => {
@@ -264,6 +297,9 @@ if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") 
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
 }
 onBeforeUnmount(() => {
+  disposed = true;
+  tracesReqSeq++;
+  traceEventsReqSeq++;
   layoutObserver?.disconnect();
   layoutObserver = null;
   window.removeEventListener("resize", measureWorkspace);
@@ -337,13 +373,13 @@ function flowNodeLabel(event: LoggerEvent, index: number): string {
   return `#${index + 1} ${formatTs(event.ts)} ${msg}`.slice(0, 60);
 }
 
-/** 时间轴 / 流程图 / 树下钻共用事件选择；窄容器点击时才打开详情抽屉 */
+/** 时间轴 / 流程图 / 树下钻共用事件选择；显式点击后才展开详情 */
 function openEventDetail(event: LoggerEvent | null | undefined, index: number): void {
   if (!event) return;
   drawerEvent.value = event;
   drawerIndex.value = traceEvents.value.findIndex((item) => eventKey(item) === eventKey(event));
   activeEventIndex.value = index;
-  drawerVisible.value = compactInspector.value;
+  showEventDetail();
 }
 
 /** 点流程图节点：按节点 id（evt-<index>）定位事件并联动详情 */
@@ -475,7 +511,7 @@ async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
   const node = data as TraceNode;
   if ((node.kind === "event" || node.kind === "detail") && node.event) {
     if (selected.value?.traceId !== node.traceId || detailLoading.value) await selectByTraceId(node.traceId);
-    if (selected.value?.traceId !== node.traceId || detailLoading.value) return;
+    if (disposed || selected.value?.traceId !== node.traceId || detailLoading.value) return;
     // 树保留完整事件序列；显式点选树事件时恢复其在中间视图中的可见性。
     eventLevelFilter.value = "all";
     eventKeyword.value = "";
@@ -502,20 +538,21 @@ async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
 /** 节点展开：记录展开 key；trace 根首次展开时懒加载该链路的事件列表（缓存 / 在途请求命中直接用） */
 async function onTreeNodeExpand(data: ReTreeItem): Promise<void> {
   const node = data as TraceNode;
-  if (!node?.key) return;
+  if (disposed || !node?.key) return;
   if (!expandedKeys.value.includes(node.key)) expandedKeys.value = [...expandedKeys.value, node.key];
   if (node.kind !== "trace" || !node.traceId) return;
   if (eventsByTrace.value[node.traceId] || traceLoading.value[node.key]) return;
   traceLoading.value = { ...traceLoading.value, [node.key]: true };
   try {
     const { items } = await ensureTraceEvents(node.traceId);
+    if (disposed) return;
     eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: items };
   } catch {
     // 失败不写入 eventsByTrace：空数组会被 treeData 视为「已加载」（children=[]），
     // 且 onTreeNodeExpand 的已加载短路会让该链路后续展开不再发请求——失败链路将永久无法重试。
     // 保持 undefined 走 placeholder 节点，收起再展开即可重新拉取。
   } finally {
-    traceLoading.value = { ...traceLoading.value, [node.key]: false };
+    if (!disposed) traceLoading.value = { ...traceLoading.value, [node.key]: false };
   }
 }
 
@@ -590,6 +627,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     const { items, truncated } = await ensureTraceEvents(traceId);
     if (seq !== traceEventsReqSeq) return; // 已切到其它链路：丢弃迟到响应，不回写任何状态
     traceEvents.value = items;
+    eventsByTrace.value = { ...eventsByTrace.value, [traceId]: items };
     eventsTruncated.value = truncated;
     syncQuery({ traceId });
     const events = traceEvents.value;
@@ -608,7 +646,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
         instances: Array.from(new Set(events.map((item) => item.instance || "").filter(Boolean))),
       };
     }
-    // 宽屏选中链路后直接呈现首个匹配事件；窄屏保持画布，不自动弹出抽屉。
+    // 预选首个匹配事件，详情仍保持用户当前的展开状态。
     drawerEvent.value = visibleEvents.value[0] ?? null;
     activeEventIndex.value = drawerEvent.value ? 0 : -1;
     drawerIndex.value = drawerEvent.value ? events.indexOf(drawerEvent.value) : -1;
@@ -644,7 +682,8 @@ const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; 
   limit: 50,
 });
 /** 应用下拉选项（来自 /apps 清单） */
-const appOptions = computed(() => apps.value.map((item) => ({ label: item.app ?? "", value: item.app ?? "" })));
+const appOptions = computed(() => Array.from(new Set(apps.value.map((item) => item.app).filter((app): app is string => Boolean(app))))
+  .map((app) => ({ label: app, value: app })));
 
 /** 点「搜索」：草稿提交为查询条件；带 TraceId 时直查该链路，否则按条件拉链路列表 */
 function applyFilters(): void {
@@ -688,11 +727,6 @@ onMounted(async () => {
   } else {
     window.addEventListener("resize", measureWorkspace);
   }
-  try {
-    apps.value = (await fetchApps()) ?? [];
-  } catch {
-    // 错误提示由 http 层统一弹出
-  }
   // 视图形态 / traceId 从 URL 还原（经 history.replaceState 写入，刷新 / 分享可还原）。
   // 宿主壳按 fullPath 重挂载页面组件时 route.query 仍是旧值（replaceState 不触发 router
   // 解析）；壳层还可能把 hash 值加密成 enc1~（键名明文，解密在壳层）——密文不能当
@@ -703,9 +737,13 @@ onMounted(async () => {
   const queryTraceId = [routeTraceId, hashQueryParam("traceId")].find((v) => v && !v.startsWith("enc1~")) ?? "";
   if (queryTraceId) {
     traceSearchModel.value = { ...traceSearchModel.value, traceId: queryTraceId };
-    await selectByTraceId(queryTraceId);
   }
-  await loadTraces();
+  // 应用目录不阻塞列表或 TraceId 直查；所有事件入口仍共享缓存与在途请求。
+  await Promise.allSettled([
+    fetchApps().then((data) => { if (!disposed) apps.value = data ?? []; }),
+    loadTraces(),
+    ...(queryTraceId ? [selectByTraceId(queryTraceId)] : []),
+  ]);
 });
 </script>
 
@@ -752,9 +790,10 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="trace-workspace" :class="{ 'is-compact': compactInspector, 'is-stacked': workspaceWidth < 720 }">
+    <ReSplitLayout :key="layoutMode" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
+    <template #panel="{ activeTab }">
     <!-- 左侧保留三级下钻：链路摘要 → 事件 → 完整字段 -->
-    <section class="logger-card trace-tree-card" aria-label="链路列表">
+    <section v-if="activeTab.id === 'tree'" class="trace-tree-card" aria-label="链路列表">
       <div class="trace-tree-head">
         <span class="trace-tree-title">链路列表</span>
         <span class="trace-tree-count">共 {{ filteredTraces.length }} 条</span>
@@ -765,7 +804,7 @@ onMounted(async () => {
           node-key="id"
           :data="treeData"
           :props="{ children: 'children', label: 'label' }"
-          :indent="16"
+          :indent="20"
           :expand-on-click-node="true"
           highlight-current
           :default-expanded-keys="expandedKeys"
@@ -819,7 +858,7 @@ onMounted(async () => {
     </section>
 
     <!-- 中间分析区：摘要 / 时间轴 / 事件时序图 -->
-    <section v-if="summary" class="logger-card trace-detail" aria-label="链路分析">
+    <section v-else-if="activeTab.id === 'analysis' && summary" class="trace-detail" aria-label="链路分析">
       <div class="trace-detail-head">
         <div class="trace-summary-title">
           <h2 class="trace-detail-title">链路详情</h2>
@@ -855,7 +894,7 @@ onMounted(async () => {
             {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
           </span>
         </span>
-        <el-button v-if="compactInspector" size="small" :disabled="!drawerEvent || detailLoading" @click="drawerVisible = true">事件详情</el-button>
+        <el-button size="small" :disabled="!drawerEvent || detailLoading" :aria-expanded="compactInspector ? drawerVisible : inspectorExpanded" @click="showEventDetail">事件详情</el-button>
         <span class="event-filters">
           <el-select v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
             <el-option label="全部级别" value="all" />
@@ -899,7 +938,7 @@ onMounted(async () => {
         </p>
       </template>
 
-      <!-- 时间轴视图（默认）：点行联动常驻检查器，窄容器改用抽屉 -->
+      <!-- 时间轴视图（默认）：点行展开详情，窄容器改用抽屉 -->
       <template v-else>
         <div v-loading="detailLoading" class="trace-timeline">
           <el-empty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
@@ -932,15 +971,16 @@ onMounted(async () => {
       </div>
       <p class="trace-panel-foot">{{ viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
     </section>
-    <section v-else class="logger-card trace-detail trace-detail-empty" aria-label="链路分析">
+    <section v-else-if="activeTab.id === 'analysis'" class="trace-detail trace-detail-empty" aria-label="链路分析">
       <el-empty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
     </section>
 
-    <!-- 宽屏常驻检查器，不覆盖时间轴；复用原事件详情组件的完整字段 -->
-    <aside v-if="!compactInspector" class="logger-card trace-inspector" aria-label="事件详情">
+    <!-- 详情按需加入第三栏，继续复用完整字段组件 -->
+    <aside v-else-if="activeTab.id === 'inspector'" class="trace-inspector" aria-label="事件详情">
       <div class="trace-inspector-head">
         <h2 class="trace-detail-title">事件详情</h2>
         <span v-if="drawerEvent" class="event-count-hint">第 {{ drawerIndex + 1 }} / {{ traceEvents.length }} 条</span>
+        <el-button size="small" text aria-label="收起事件详情" @click="inspectorExpanded = false">收起</el-button>
       </div>
       <div v-loading="detailLoading" class="trace-inspector-body">
         <TraceEventDetail
@@ -953,9 +993,10 @@ onMounted(async () => {
         <el-empty v-else description="选择时间轴事件、流程图节点或树中事件查看完整字段" :image-size="60" />
       </div>
     </aside>
-    </div>
+    </template>
+    </ReSplitLayout>
 
-    <!-- 窄容器按需打开详情，宽屏只保留常驻检查器 -->
+    <!-- 窄容器按需打开详情 -->
     <el-drawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
       <TraceEventDetail
         v-if="drawerEvent"
@@ -969,7 +1010,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 01 + 04：链路目录 / 事件分析 / 常驻检查器；用容器实宽适配宿主侧栏。 */
+/* 链路目录 / 事件分析 / 按需详情；分栏与拖拽交给 ReSplitLayout。 */
 .trace-view {
   display: flex;
   flex-direction: column;
@@ -980,23 +1021,15 @@ onMounted(async () => {
   container-type: inline-size;
 }
 
-.trace-view > .logger-card,
-.trace-workspace > .logger-card {
+.trace-view > .logger-card {
   border-radius: var(--radius-md);
 }
 
 .trace-workspace {
-  display: grid;
-  grid-template-columns: minmax(248px, 0.9fr) minmax(360px, 1.65fr) minmax(300px, 1fr);
-  gap: 12px;
   flex: 1;
   min-width: 0;
-  min-height: 520px;
-  height: calc(100dvh - 236px);
-}
-
-.trace-workspace.is-compact {
-  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 2fr);
+  min-height: 360px;
+  height: auto;
 }
 
 .trace-tree-card,
@@ -1004,6 +1037,7 @@ onMounted(async () => {
 .trace-inspector {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -1112,6 +1146,11 @@ onMounted(async () => {
 
 .trace-tree-wrap :deep(.el-tree-node__expand-icon) {
   margin-top: 11px;
+}
+
+.trace-tree-wrap :deep(.el-tree-node__children) {
+  margin-left: 10px;
+  border-left: 1px solid var(--border-light);
 }
 
 .trace-tree-wrap :deep(.re-tree__node-label) {
@@ -1648,26 +1687,6 @@ onMounted(async () => {
 .trace-tree-wrap :deep(.mdc-chip .el-tag__content) {
   min-width: 0;
   white-space: normal;
-}
-
-.trace-workspace.is-stacked {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  height: auto;
-}
-
-.trace-workspace.is-stacked .trace-tree-card {
-  max-height: 300px;
-}
-
-.trace-workspace.is-stacked .trace-tree-wrap {
-  min-height: 110px;
-}
-
-.trace-workspace.is-stacked .trace-detail {
-  height: 640px;
-  flex: none;
 }
 
 @container (max-width: 719px) {

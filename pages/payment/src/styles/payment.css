@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 clamp(14px, 2vw, 28px) 28px;
+  padding: 0;
   min-height: 100%;
   box-sizing: border-box;
   background: var(--bg-page);
@@ -248,7 +248,7 @@
 }
 
 @media (max-width: 760px) {
-  .pay-page { gap: 14px; padding: 0 12px 22px; }
+  .pay-page { gap: 14px; padding: 0; }
   .pay-filter { padding: 10px 10px 0; }
   .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }
   .pay-toolbar-tip { max-width: 100%; }

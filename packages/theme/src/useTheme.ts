@@ -27,8 +27,8 @@
 import { ElMessage } from "element-plus";
 import { storeToRefs } from "pinia";
 import { watch } from "vue";
-import { DEFAULT_THEME } from "@repo/config";
-import { applyPrimaryColorVars } from "@repo/utils";
+import { DEFAULT_THEME, getConfig } from "@repo/config";
+import { applyPrimaryColorVars, applyMessageColorVars } from "@repo/utils";
 import { getThemeContext } from "./appContext";
 
 /** 保证全局只注册一次 watch，避免多处 useTheme() 重复监听 */
@@ -111,6 +111,7 @@ export const useTheme = () => {
     html.classList.toggle("aside-inverted", asideInverted.value && !effectiveDark);
     html.classList.toggle("layout-horizontal", layout.value === "horizontal");
     applyPrimaryColorVars(html, themeColor.value || DEFAULT_THEME, effectiveDark);
+    applyMessageColorVars(html, getConfig().other.statusColors, effectiveDark);
   };
 
   /** 灰度与色弱互斥，开启一项时关闭另一项 */
@@ -125,6 +126,7 @@ export const useTheme = () => {
   if (!themeWatcherInitialized) {
     themeWatcherInitialized = true;
     watch([layout, isDark, themeMode, themeColor, asideInverted, headerInverted], applyTheme, { immediate: true });
+    watch(() => getConfig().other.statusColors, applyTheme, { deep: true });
     watch([isGrey, isWeak], applyGreyOrWeak, { immediate: true });
     // auto 模式：监听系统主题变化
     const mql = systemDarkQuery();

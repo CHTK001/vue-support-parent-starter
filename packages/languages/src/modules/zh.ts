@@ -396,6 +396,8 @@ export default {
     sleepingHint: "已休眠（组件已释放，点击重新加载）",
     /** 悬浮提示：内存估算 */
     memoryHint: "估算内存 {size}",
+    memorySampling: "采样中…",
+    memoryNoGrowth: "暂无明显增长",
     /** 右键菜单 */
     sleepNow: "立即休眠",
     /** 悬浮提示：不支持内存采样（非 Chromium） */
@@ -403,7 +405,7 @@ export default {
   },
   themeConfig: {
     title: "主题配置",
-    menuEffect: { label: "菜单激活效果", sample: "工作台", bracket: "包裹边框", soft: "柔和填充", outline: "细线描边", solid: "品牌实色", underline: "轻盈底线" },
+    menuEffect: { label: "菜单激活效果", sample: "工作台", bracket: "包裹边框", soft: "柔和填充", outline: "细线描边", solid: "品牌实色", rail: "品牌侧轨", spotlight: "聚光渐变" },
     tabs: {
       appearance: "外观",
       interface: "界面",
@@ -423,6 +425,10 @@ export default {
       messageNotify: "消息通知",
       homeConfig: "首页配置",
       weatherConfig: "天气配置",
+      navigation: "导航",
+      headerTabs: "顶栏与页签",
+      displayAids: "显示辅助",
+      collapse: "菜单折叠",
     },
     io: {
       export: "导出配置",
@@ -430,6 +436,9 @@ export default {
       exportSuccess: "配置已导出",
       importSuccess: "配置已导入",
       importError: "导入失败：文件格式不正确",
+      syncCloud: "同步到云端",
+      syncSuccess: "用户布局已同步",
+      syncError: "云端同步失败",
     },
     customColor: {
       title: "自定义颜色",
@@ -460,6 +469,19 @@ export default {
       warningToast: "警告提示：请确认操作",
       dangerToast: "危险提示：操作失败",
       infoToast: "信息提示：这是一条消息",
+    },
+    statusUsage: {
+      success: "成功、完成、可用",
+      warning: "提醒、待确认、风险",
+      danger: "失败、删除、危险",
+      info: "说明、处理中、辅助信息",
+      reset: "重置{name}颜色",
+    },
+    search: {
+      title: "顶部搜索",
+      mode: "入口样式",
+      icon: "仅图标",
+      input: "图标与输入框",
     },
     layout: {
       vertical: "纵向",

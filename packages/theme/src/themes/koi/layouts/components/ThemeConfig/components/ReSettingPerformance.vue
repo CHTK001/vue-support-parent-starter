@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { getConfig } from "@repo/config";
 import type { PerformanceConfig } from "@repo/config";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 import { DataLine } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
@@ -86,7 +86,7 @@ const positionOptions = computed(() => [
 
 .perf-sub-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0 12px;
   margin-top: 6px;
 }

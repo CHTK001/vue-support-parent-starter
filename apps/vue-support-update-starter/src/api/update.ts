@@ -53,6 +53,8 @@ export interface TagFields {
   region?: string;
   /** 来源包源标识：registry / npm / maven / pypi / nuget / winget … */
   source?: string;
+  /** 第三方来源提示，由后端源契约或提供商配置提供。 */
+  sourceWarning?: string;
 }
 
 /** 清单中的软件记录 */
@@ -857,6 +859,72 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
     officialSite: "https://syncthing.net/", releasePage: "https://syncthing.net/downloads/", githubRepo: "syncthing/syncthing", format: "zip",
     platform: "windows", category: "software", vendor: "official", region: "intl",
     note: "选择官方 Windows ZIP；官网列出的托盘封装与 Windows 安装器由其他项目维护，不包含在本条官方标记中。",
+  },
+  {
+    name: "winc", group: "开发工具官方源", desc: "WinC 原生代码编辑器",
+    officialSite: "https://winc.si/zh-cn/", releasePage: "https://winc.si/zh-cn/downloads/", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["winc-editor"],
+    note: "官网提供 Windows EXE、MSI 与便携 ZIP；不是 WinMerge。",
+  },
+  {
+    name: "navicat", group: "开发工具官方源", desc: "Navicat Premium 数据库管理工具",
+    officialSite: "https://www.navicat.com.cn/", releasePage: "https://www.navicat.com.cn/download/navicat-premium", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "cn", aliases: ["navicat-premium"],
+    note: "官方试用版；商业授权需自行购买。",
+  },
+  {
+    name: "zed", group: "开发工具官方源", desc: "Zed 代码编辑器",
+    officialSite: "https://zed.dev", releasePage: "https://github.com/zed-industries/zed/releases", githubRepo: "zed-industries/zed", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["zed-editor"],
+  },
+  {
+    name: "magpie", group: "桌面软件官方源", desc: "Magpie 窗口缩放工具",
+    officialSite: "https://github.com/Blinue/Magpie", releasePage: "https://github.com/Blinue/Magpie/releases", githubRepo: "Blinue/Magpie", format: "zip",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["megpie", "magpie-scaler"],
+    note: "按 x64 或 ARM64 选择 ZIP。",
+  },
+  {
+    name: "uu-remote", group: "桌面软件官方源", desc: "网易 UU 远程",
+    officialSite: "https://uuyc.163.com/", releasePage: "https://uuyc.163.com/download/", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "cn", aliases: ["uuremote", "uuyc", "uu远程", "网易UU远程"],
+    note: "官方远程控制客户端；与 UU 加速器不同。",
+  },
+  {
+    name: "bandizip", group: "桌面软件官方源", desc: "Bandizip 压缩工具",
+    officialSite: "https://www.bandisoft.com", releasePage: "https://www.bandisoft.com/bandizip/", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["bindzip", "bandi-zip", "班迪压缩"],
+  },
+  {
+    name: "wechat", group: "桌面软件官方源", desc: "微信 Windows 版",
+    officialSite: "https://weixin.qq.com", releasePage: "https://weixin.qq.com/#wechat", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "cn", aliases: ["weixin", "微信"],
+  },
+  {
+    name: "qq", group: "桌面软件官方源", desc: "腾讯 QQ Windows 版",
+    officialSite: "https://im.qq.com", releasePage: "https://im.qq.com/pcqq", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "cn", aliases: ["tencent-qq", "腾讯QQ"],
+  },
+  {
+    name: "edge", group: "桌面软件官方源", desc: "Microsoft Edge 浏览器",
+    officialSite: "https://www.microsoft.com/edge", releasePage: "https://www.microsoft.com/zh-cn/edge/download", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["microsoft-edge", "msedge"],
+  },
+  {
+    name: "anydesk", group: "桌面软件官方源", desc: "AnyDesk 远程桌面",
+    officialSite: "https://anydesk.com/", releasePage: "https://anydesk.com/en/downloads/windows", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["any-desk"],
+  },
+  {
+    name: "winrar", group: "桌面软件官方源", desc: "WinRAR 压缩工具",
+    officialSite: "https://www.rarlab.com/", releasePage: "https://www.rarlab.com/download.htm", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["rar"],
+    note: "官方试用版；按语言和架构选择。",
+  },
+  {
+    name: "xmind", group: "桌面软件官方源", desc: "Xmind 思维导图",
+    officialSite: "https://xmind.app/", releasePage: "https://xmind.app/download/", format: "exe",
+    platform: "windows", category: "software", vendor: "official", region: "intl", aliases: ["x-mind"],
+    note: "部分能力需商业订阅。",
   },
   // ===== 第三方发行 / 镜像（模板仅作来源参考，不代表后端已验证直链） =====
   {

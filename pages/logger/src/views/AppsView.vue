@@ -2,7 +2,7 @@
 /**
  * 应用实例：GET /v2/logger/apps。
  * errorCount > 0 的实例在应用列挂「异常」标签、错误数红色加粗（行级高亮）；
- * lastSeen 用 ReTime 组件展示（绝对时间 + 中文相对时间），超过 OFFLINE_AFTER_MS 未上报灰显为离线；
+ * lastSeen 用 ReTime 组件展示（绝对时间 + 中文相对时间）；状态只表述近期上报，不推断服务发现在线；
  * 点应用名下钻到日志检索页（有错误的实例预置 level=ERROR）；错误数 > 0 的错误数同样可点下钻；
  * 支持应用/实例关键字过滤、按错误数/日志数/最近上报排序、手动刷新与 30s 可选自动刷新；
  * 无任何应用上报时展示接入指引（SDK 引入 + ingest 上报示例）。
@@ -16,8 +16,8 @@ import { fetchApps, type LoggerAppInfo } from "../api/logger";
 import { goSearch } from "../utils/navigation";
 import IngestGuide from "../components/IngestGuide.vue";
 
-/** 超过该时长未上报视为离线（灰显） */
-const OFFLINE_AFTER_MS = 5 * 60 * 1000;
+/** 超过该时长未上报视为近期无上报（灰显） */
+const RECENT_REPORT_MS = 5 * 60 * 1000;
 
 const rows = ref<LoggerAppInfo[]>([]);
 const loading = ref(false);
@@ -46,8 +46,8 @@ const errorTotal = computed(() => {
   return source.reduce((sum, row) => sum + (Number(row.errorCount) || 0), 0);
 });
 
-/** 在线实例数（未达离线阈值） */
-const onlineCount = computed(() => instanceRows.value.filter((row) => !isOffline(row)).length);
+/** 近期上报数：仅统计时间戳可解析且落在阈值内的实例，不代表服务发现在线。 */
+const recentlyReportedCount = computed(() => instanceRows.value.filter((row) => hasRecentReport(row)).length);
 
 /** 排序：默认保持后端顺序；支持按错误数 / 日志数 / 最近上报降序（本地数据模式，无需后端参数） */
 type SortKey = "default" | "errorCount" | "eventCount" | "lastSeen";
@@ -80,13 +80,9 @@ const sortedRows = computed<LoggerAppInfo[]>(() => {
 
 const router = useRouter();
 
-/** 是否离线：lastSeen 缺失，或距今超过 OFFLINE_AFTER_MS */
-function isOffline(row: LoggerAppInfo): boolean {
-  const raw = row.lastSeen;
-  if (raw === undefined || raw === null || raw === "") return true;
-  const ts = typeof raw === "number" || /^\d+$/.test(String(raw)) ? Number(raw) : Date.parse(String(raw));
-  if (!Number.isFinite(ts)) return false;
-  return Date.now() - ts > OFFLINE_AFTER_MS;
+function hasRecentReport(row: LoggerAppInfo): boolean {
+  const ts = lastSeenMs(row.lastSeen);
+  return ts > 0 && Date.now() - ts <= RECENT_REPORT_MS;
 }
 
 /** 行下钻：跳检索页按该应用/实例查日志；有错误的实例预置 level=ERROR */
@@ -136,21 +132,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="apps-view logger-scope">
-    <div class="logger-card apps-toolbar">
-      <div class="apps-summary">
-        <span>实例 {{ instanceRows.length }}</span>
-        <span>在线 {{ onlineCount }}</span>
-        <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
-        <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
-          <el-option v-for="opt in sortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-        </el-select>
-        <div class="apps-refresh">
-          <el-switch v-model="autoRefresh" size="small" />
-          <span class="refresh-label">30s 自动刷新</span>
-        </div>
-        <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
-      </div>
-    </div>
     <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入 -->
     <IngestGuide v-if="!loading && rows.length === 0" class="apps-guide" />
     <ReTable
@@ -158,9 +139,25 @@ onBeforeUnmount(() => {
       :columns="columns"
       :data="sortedRows"
       :loading="loading"
+      :layout-table="{ minHeight: 0 }"
       :search="{ filters: [{ key: 'keyword', type: 'input', label: '关键字', placeholder: '过滤应用 / 实例' }] }"
       :config="{ pagination: { hideOnSinglePage: true, hideWhenEmpty: true } }"
     >
+      <template #toolbar>
+        <div class="apps-summary">
+          <span>实例 {{ instanceRows.length }}</span>
+          <span :title="`最近 ${RECENT_REPORT_MS / 60000} 分钟有日志上报；不代表服务发现在线`">近期上报 {{ recentlyReportedCount }}</span>
+          <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
+          <el-select v-model="sortKey" size="small" class="apps-sort" aria-label="排序方式">
+            <el-option v-for="opt in sortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+          <span class="apps-refresh">
+            <el-switch v-model="autoRefresh" size="small" aria-label="30 秒自动刷新" />
+            <span class="refresh-label">30s 自动刷新</span>
+          </span>
+          <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>
+        </div>
+      </template>
       <template #col-app="{ row }">
         <span class="app-cell">
           <el-link type="primary" underline="never" class="app-link" @click="drillToSearch(row)">
@@ -170,7 +167,7 @@ onBeforeUnmount(() => {
         </span>
       </template>
       <template #col-instance="{ row }">
-        <span :class="{ 'is-offline': isOffline(row) }">{{ row.instance || "-" }}</span>
+        <span :class="{ 'is-inactive': !hasRecentReport(row) }">{{ row.instance || "-" }}</span>
       </template>
       <template #col-lastSeen="{ row }">
         <ReTime
@@ -178,7 +175,7 @@ onBeforeUnmount(() => {
           format="YYYY-MM-DD HH:mm"
           relative
           placeholder="-"
-          :class="{ 'is-offline': isOffline(row) }"
+          :class="{ 'is-inactive': !hasRecentReport(row) }"
         />
       </template>
       <template #col-errorCount="{ row }">
@@ -198,13 +195,13 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
-.is-offline {
-  color: var(--el-text-color-disabled, #a8abb2);
+.is-inactive {
+  color: var(--el-text-color-disabled);
 }
 
-/* ReTime 主行/相对行各自上色，离线灰显需穿透覆盖到两行 */
-.is-offline :deep(.re-time__main),
-.is-offline :deep(.re-time__relative) {
-  color: var(--el-text-color-disabled, #a8abb2);
+/* ReTime 主行/相对行各自上色，近期无上报时一并灰显。 */
+.is-inactive :deep(.re-time__main),
+.is-inactive :deep(.re-time__relative) {
+  color: var(--el-text-color-disabled);
 }
 </style>

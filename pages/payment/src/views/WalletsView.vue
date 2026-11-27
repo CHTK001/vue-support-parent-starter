@@ -6,7 +6,11 @@
 -->
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
+import ReButton from "@repo/ui/re-button";
+import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import {
   WALLET_ORDER_TYPES,
@@ -103,26 +107,35 @@ const logTotal = ref(0);
 const logPageNum = ref(1);
 const logPageSize = ref(10);
 const logLoading = ref(false);
+const logTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadLogs(page = logPageNum.value): Promise<void> {
+async function loadLogPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<WalletAccountLog>> {
   logLoading.value = true;
   try {
     const result = await fetchWalletLogPage({
       pageNum: page,
-      pageSize: logPageSize.value,
+      pageSize,
       merchantId: logFilters.merchantId ? Number(logFilters.merchantId) : undefined,
       userId: logFilters.userId ? Number(logFilters.userId) : undefined,
       bizType: logFilters.bizType || undefined,
       bizNo: logFilters.bizNo.trim() || undefined,
     });
-    logRows.value = result.data ?? [];
-    logTotal.value = result.total ?? 0;
-    logPageNum.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载钱包流水失败");
+    return { data: [], total: 0 };
   } finally {
     logLoading.value = false;
   }
+}
+
+function onLogsLoaded(result: RePageResult<WalletAccountLog>): void {
+  logRows.value = result.data ?? result.records ?? [];
+  logTotal.value = result.total ?? 0;
+}
+
+async function loadLogs(page = logPageNum.value): Promise<void> {
+  await logTable.value?.goto(page, logPageSize.value);
 }
 
 function resetLogFilters(): void {
@@ -140,26 +153,35 @@ const orderTotal = ref(0);
 const orderPageNum = ref(1);
 const orderPageSize = ref(10);
 const orderLoading = ref(false);
+const orderTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
-async function loadOrders(page = orderPageNum.value): Promise<void> {
+async function loadOrderPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<WalletOrderVO>> {
   orderLoading.value = true;
   try {
     const result = await fetchWalletOrderPage({
       pageNum: page,
-      pageSize: orderPageSize.value,
+      pageSize,
       merchantId: orderFilters.merchantId ? Number(orderFilters.merchantId) : undefined,
       userId: orderFilters.userId ? Number(orderFilters.userId) : undefined,
       orderType: orderFilters.orderType || undefined,
       status: orderFilters.status || undefined,
     });
-    orderRows.value = result.data ?? [];
-    orderTotal.value = result.total ?? 0;
-    orderPageNum.value = page;
+    return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载钱包订单失败");
+    return { data: [], total: 0 };
   } finally {
     orderLoading.value = false;
   }
+}
+
+function onOrdersLoaded(result: RePageResult<WalletOrderVO>): void {
+  orderRows.value = result.data ?? result.records ?? [];
+  orderTotal.value = result.total ?? 0;
+}
+
+async function loadOrders(page = orderPageNum.value): Promise<void> {
+  await orderTable.value?.goto(page, orderPageSize.value);
 }
 
 function resetOrderFilters(): void {
@@ -286,10 +308,6 @@ function orderStatusTag(status: string | null): TagType {
   return WALLET_ORDER_STATUS_TAG[status ?? ""] ?? "info";
 }
 
-onMounted(() => {
-  void loadLogs(1);
-  void loadOrders(1);
-});
 </script>
 
 <template>
@@ -366,7 +384,20 @@ onMounted(() => {
             </el-form-item>
           </el-form>
 
-          <el-table v-loading="logLoading" :data="logRows" class="pay-table" border stripe>
+          <ReTable
+            ref="logTable"
+            :loader="loadLogPage"
+            :loading="logLoading"
+            v-model:page="logPageNum"
+            v-model:page-size="logPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onLogsLoaded"
+          >
             <el-table-column label="业务单号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><span class="pay-no">{{ row.bizNo ?? "-" }}</span></template>
             </el-table-column>
@@ -398,19 +429,7 @@ onMounted(() => {
             <template #empty>
               <div class="pay-empty">暂无钱包流水</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="logPageNum"
-              v-model:page-size="logPageSize"
-              :total="logTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
-              background
-              @current-change="(p: number) => loadLogs(p)"
-              @size-change="(s: number) => { logPageSize = s; loadLogs(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
 
         <!-- 订单 -->
@@ -451,7 +470,20 @@ onMounted(() => {
             </el-form-item>
           </el-form>
 
-          <el-table v-loading="orderLoading" :data="orderRows" class="pay-table" border stripe>
+          <ReTable
+            ref="orderTable"
+            :loader="loadOrderPage"
+            :loading="orderLoading"
+            v-model:page="orderPageNum"
+            v-model:page-size="orderPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="false"
+            :layout-table="{ fill: false, minHeight: 0 }"
+            :config="{ selection: { enable: false } }"
+            @load="onOrdersLoaded"
+          >
             <el-table-column label="钱包订单号" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><span class="pay-no">{{ row.orderNo }}</span></template>
             </el-table-column>
@@ -484,31 +516,19 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="90" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+                <ReButton layout="square" icon="View" tip="详情" @click="openDetail(row)" />
               </template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无钱包订单</div>
             </template>
-          </el-table>
-          <div class="pay-pagination">
-            <el-pagination
-              v-model:current-page="orderPageNum"
-              v-model:page-size="orderPageSize"
-              :total="orderTotal"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
-              background
-              @current-change="(p: number) => loadOrders(p)"
-              @size-change="(s: number) => { orderPageSize = s; loadOrders(1); }"
-            />
-          </div>
+          </ReTable>
         </el-tab-pane>
       </el-tabs>
     </div>
 
     <!-- 账户充值对话框 -->
-    <el-dialog v-model="rechargeVisible" title="钱包账户充值（直接入账）" width="480px" destroy-on-close>
+    <ReDialog v-model="rechargeVisible" title="钱包账户充值（直接入账）" width="480px" destroy-on-close>
       <el-form label-width="110px">
         <el-form-item label="充值金额">
           <el-input v-model="rechargeForm.amount" placeholder="充值金额（元）" style="width: 240px" />
@@ -524,10 +544,10 @@ onMounted(() => {
         <el-button @click="rechargeVisible = false">取消</el-button>
         <el-button type="primary" :loading="rechargeSubmitting" @click="submitRecharge">确认充值</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
 
     <!-- 钱包订单详情 -->
-    <el-drawer v-model="detailVisible" title="钱包订单详情" size="720px" class="pay-drawer" destroy-on-close>
+    <ReDrawer v-model="detailVisible" title="钱包订单详情" size="720px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading" class="pay-detail">
       <el-alert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
       <el-descriptions v-if="detailRow" :column="2" border size="small" class="pay-desc">
@@ -552,10 +572,10 @@ onMounted(() => {
       </div>
       <pre v-if="detailRow?.responsePayload" class="pay-payload">{{ detailRow.responsePayload }}</pre>
       </div>
-    </el-drawer>
+    </ReDrawer>
 
     <!-- 新建钱包订单 -->
-    <el-dialog v-model="createVisible" :title="CREATE_TITLES[createKind]" width="520px" destroy-on-close>
+    <ReDialog v-model="createVisible" :title="CREATE_TITLES[createKind]" width="520px" destroy-on-close>
       <el-form label-width="130px">
         <el-form-item label="商户ID">
           <el-input v-model="createForm.merchantId" placeholder="商户ID" style="width: 240px" />
@@ -591,6 +611,6 @@ onMounted(() => {
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="createSubmitting" @click="submitCreate">确认</el-button>
       </template>
-    </el-dialog>
+    </ReDialog>
   </div>
 </template>

@@ -114,7 +114,7 @@
  */
 import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 import {
   LOADER_ANIMATION_META,
   LOADER_ANIMATION_NONE,

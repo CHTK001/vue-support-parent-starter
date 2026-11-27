@@ -50,7 +50,7 @@ export interface TabsMemoryHandle {
 function readHeap(): number | null {
   if (typeof performance === "undefined") return null;
   const memory = (performance as Performance & { memory?: ChromiumMemory }).memory;
-  if (!memory || typeof memory.usedJSHeapSize !== "number") return null;
+  if (!memory || !Number.isFinite(memory.usedJSHeapSize) || memory.usedJSHeapSize < 0) return null;
   return memory.usedJSHeapSize;
 }
 
@@ -69,6 +69,21 @@ export function useTabsMemory(activePath: Ref<string>, enabled: Ref<boolean>): T
     }
   };
 
+  /** 更新指定页签的峰值，并保留跨次访问的历史最大值。 */
+  const record = (path: string, heap: number) => {
+    const state = samples.get(path);
+    if (!state) {
+      // 首次见到这个页签：当下即基线，估算从 0 起
+      samples.set(path, { base: heap, peak: heap });
+      return;
+    }
+    state.peak = Math.max(state.peak, heap);
+    const delta = Math.max(0, state.peak - state.base);
+    // 低于噪声阈值记为零；重访时保留历史峰值。
+    const estimate = Math.max(memoryMap.value[path] ?? 0, delta >= 64 * 1024 ? delta : 0);
+    memoryMap.value = { ...memoryMap.value, [path]: estimate };
+  };
+
   /** 取一次样：更新当前激活页签的峰值 */
   const sample = () => {
     const heap = readHeap();
@@ -79,21 +94,7 @@ export function useTabsMemory(activePath: Ref<string>, enabled: Ref<boolean>): T
     }
     supported.value = true;
     const path = activePath.value;
-    if (!path) return;
-    const state = samples.get(path);
-    if (!state) {
-      // 首次见到这个页签：当下即基线，估算从 0 起
-      samples.set(path, { base: heap, peak: heap });
-      return;
-    }
-    if (heap > state.peak) {
-      state.peak = heap;
-      const estimate = Math.max(0, state.peak - state.base);
-      // 小于 64KB 的增量是噪声（一次 GC 抖动就能差这么多），不写进 map
-      if (estimate >= 64 * 1024) {
-        memoryMap.value = { ...memoryMap.value, [path]: estimate };
-      }
-    }
+    if (path) record(path, heap);
   };
 
   const restart = () => {
@@ -101,7 +102,7 @@ export function useTabsMemory(activePath: Ref<string>, enabled: Ref<boolean>): T
     if (!enabled.value) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     sample();
-    timer = setInterval(sample, SAMPLE_INTERVAL);
+    if (supported.value) timer = setInterval(sample, SAMPLE_INTERVAL);
   };
 
   const onVisibility = () => {
@@ -119,10 +120,12 @@ export function useTabsMemory(activePath: Ref<string>, enabled: Ref<boolean>): T
   // 切页签：旧页签的估算已经记在 map 里，新页签重新取基线
   watch(
     () => activePath.value,
-    (path) => {
-      if (!path) return;
+    (path, previous) => {
       const heap = readHeap();
-      if (heap != null) samples.set(path, { base: heap, peak: heap });
+      if (previous && heap != null) record(previous, heap);
+      if (previous) samples.delete(previous);
+      if (path) samples.delete(path);
+      restart();
     },
   );
 

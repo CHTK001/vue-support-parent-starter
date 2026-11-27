@@ -11,7 +11,7 @@ import { useI18n } from "vue-i18n";
 defineProps<{ modelValue: string }>();
 defineEmits<{ (e: "update:modelValue", value: string): void }>();
 const { t } = useI18n();
-const effects = ["bracket", "soft", "outline", "solid", "underline"];
+const effects = ["bracket", "soft", "outline", "solid", "rail", "spotlight"];
 </script>
 <style scoped>
 .menu-effect-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -22,6 +22,6 @@ const effects = ["bracket", "soft", "outline", "solid", "underline"];
 .menu-effect__sample--bracket::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 10px; border: 1px solid var(--el-color-primary); border-left-width: 3px; border-right: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .menu-effect__sample--outline { background: transparent; box-shadow: inset 0 0 0 1px var(--el-color-primary); }
 .menu-effect__sample--solid { background: var(--el-color-primary); color: var(--el-color-white); }
-.menu-effect__sample--underline { background: transparent; }
-.menu-effect__sample--underline::after { content: ''; position: absolute; inset: auto 10px 0; height: 3px; border-radius: var(--radius-sm); background: var(--el-color-primary); }
+.menu-effect__sample--rail { background: var(--el-menu-active-bg-color); box-shadow: inset 3px 0 var(--el-color-primary); }
+.menu-effect__sample--spotlight { background: radial-gradient(ellipse at right, var(--el-color-primary-light-7), transparent); box-shadow: inset -3px 0 var(--el-color-primary); }
 </style>

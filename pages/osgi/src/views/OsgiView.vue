@@ -2898,7 +2898,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 模块详情抽屉：基本信息 + 部署来源 + 已注册服务 + Manifest 头 -->
-    <el-drawer v-model="inspectOpen" :title="inspectName || '模块详情'" size="480px" append-to-body @closed="onInspectClosed">
+    <el-drawer v-model="inspectOpen" :title="inspectName || '模块详情'" size="min(480px, 100vw)" append-to-body @closed="onInspectClosed">
       <div v-if="inspectLoading" class="cr-none">详情读取中…</div>
       <template v-else-if="inspectDetail">
         <div class="cr-drawer__actions">
@@ -3018,7 +3018,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 12px 14px 14px;
   background: var(--bg-page);
   color: var(--text-primary);
   min-height: 300px;
@@ -3045,7 +3044,7 @@ onBeforeUnmount(() => {
 
 .cr-grid {
   display: grid;
-  grid-template-columns: 242px minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(220px, 242px) minmax(0, 1fr) minmax(300px, 340px);
   gap: 10px;
   align-items: stretch;
   flex: 1;
@@ -3056,6 +3055,7 @@ onBeforeUnmount(() => {
 .cr-rail,
 .cr-main,
 .cr-log {
+  min-width: 0;
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -3349,11 +3349,17 @@ onBeforeUnmount(() => {
 }
 .cr-ops__btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
 }
 .cr-ops__btns > * {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.cr-ops__btns :deep(.el-button) {
+  width: 100%;
+  margin-left: 0;
 }
 .cr-ops__switch {
   display: flex;
@@ -3365,6 +3371,7 @@ onBeforeUnmount(() => {
 }
 .cr-ops__meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
@@ -3389,6 +3396,9 @@ onBeforeUnmount(() => {
   margin-bottom: 18px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border-subtle);
+}
+.cr-drawer__actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 .cr-kv {
   display: flex;
@@ -3633,6 +3643,9 @@ onBeforeUnmount(() => {
   gap: 7px;
   margin-top: 12px;
 }
+.cr-focus__actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
 .cr-focus__rejected {
   max-height: 96px;
   margin: 10px 0 0;
@@ -3740,6 +3753,7 @@ onBeforeUnmount(() => {
 }
 .cr-batch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
@@ -4023,27 +4037,22 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border-subtle);
 }
 .cr-log__filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .cr-log__search {
-  flex: 1 1 150px;
+  grid-column: 1 / -1;
+  width: 100%;
   min-width: 0;
 }
-.cr-log__level {
-  flex: 0 0 auto;
-  width: 108px;
-}
-.cr-log__action {
-  flex: 1;
-  min-width: 0;
-}
+.cr-log__filters .cr-log__level,
+.cr-log__filters .cr-log__action,
 .cr-log__module {
-  flex: 1;
+  width: 100%;
   min-width: 0;
 }
 .cr-log__only {
@@ -4092,6 +4101,7 @@ onBeforeUnmount(() => {
 }
 .cr-log__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 11px;
@@ -4139,9 +4149,15 @@ onBeforeUnmount(() => {
 }
 .cr-log__foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding: 10px 14px;
   border-top: 1px solid var(--border-subtle);
+}
+.cr-log__foot :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* 详情抽屉：Manifest 清单类头的分组条目（导入 / 导出 / 依赖拆成小片，不再整串糊在一起） */
@@ -4244,7 +4260,7 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 响应式 ===== */
-@media (max-width: 1180px) {
+@media (max-width: 1400px) {
   /* 窄屏退回自然文档流：整页滚动比三舱各自内滚更符合小屏习惯 */
   .cr-page {
     height: auto;
@@ -4257,7 +4273,7 @@ onBeforeUnmount(() => {
     order: 3;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .cr-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4299,8 +4315,29 @@ onBeforeUnmount(() => {
   }
   .cr-sorts {
     margin-left: 0;
-    overflow-x: auto;
+    flex-wrap: wrap;
     max-width: 100%;
+  }
+  .cr-head,
+  .cr-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .cr-head .cr-act {
+    display: none;
+  }
+  .cr-row {
+    height: auto;
+    min-height: 42px;
+    row-gap: 8px;
+    padding-block: 10px;
+  }
+  .cr-row .cr-act {
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+  }
+  .cr-name__text {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

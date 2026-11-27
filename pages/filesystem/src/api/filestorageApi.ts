@@ -400,7 +400,11 @@ export function setServerBase(value: string): void {
  * @return 存储桶名称
  */
 export function getDefaultBucket(): string {
-  return runtimeFileServer?.bucket?.trim()
+  const queryBucket = typeof window !== "undefined"
+    ? (new URLSearchParams(window.location.search).get("bucket") || "").trim()
+    : "";
+  return queryBucket
+    || runtimeFileServer?.bucket?.trim()
     || localStorage.getItem(BUCKET_KEY)
     || appFileStorageConfig().bucket
     || DEFAULT_BUCKET;

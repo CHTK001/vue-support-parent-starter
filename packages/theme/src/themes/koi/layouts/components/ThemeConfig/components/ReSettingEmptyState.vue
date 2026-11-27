@@ -19,7 +19,7 @@ import { computed } from "vue";
 import { getConfig } from "@repo/config";
 import type { EmptyStateConfig } from "@repo/config";
 import { isAdmin } from "@repo/core";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSwitch from "./SettingToggle.vue";
 import ReEmpty from "@repo/ui/re-empty";
 import { HAIRLINE_FIGURE_KEYS, normalizeHairlineFigure } from "@repo/ui/re-empty-figures";
 import { Brush } from "@element-plus/icons-vue";
@@ -86,6 +86,7 @@ function figureLabel(key: string) {
         v-model="emptyState.enable"
       />
 
+      <template v-if="emptyState.enable">
       <div class="layout-picker">
         <span class="layout-picker__label">{{ t("emptyState.layout.title") }}</span>
         <div class="layout-picker__options">
@@ -133,6 +134,7 @@ function figureLabel(key: string) {
       </div>
 
       <p class="layout-tip">{{ t("emptyState.tip") }}</p>
+      </template>
     </div>
   </div>
 </template>

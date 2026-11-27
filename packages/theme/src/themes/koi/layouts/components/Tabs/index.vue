@@ -234,10 +234,11 @@ function getTabTitle(path: string): string {
   if (sleep.isSleeping(path)) parts.push(t("tabs.sleepingHint"));
   if (settings.memoryTip.value) {
     const text = memoryText.value[path];
-    // 支持采样但还没攒到数据时不提示（新页签两秒内就是这种状态）；
-    // 浏览器不支持采样时明确说一句，免得用户以为功能坏了
-    if (text) parts.push(t("tabs.memoryHint", { size: text }));
-    else if (!memory.supported.value) parts.push(t("tabs.memoryUnsupported"));
+    const size = memory.getMemory(path);
+    if (!memory.supported.value) parts.push(t("tabs.memoryUnsupported"));
+    else if (size === null) parts.push(t("tabs.memorySampling"));
+    else if (size === 0) parts.push(t("tabs.memoryNoGrowth"));
+    else if (text) parts.push(t("tabs.memoryHint", { size: text }));
   }
   return parts.filter(Boolean).join(" · ");
 }

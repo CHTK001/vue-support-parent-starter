@@ -74,10 +74,12 @@ const props = withDefaults(
      * 会让「宿主只想给个默认值」也变成负担。
      */
     showMinimap?: boolean;
-    /** 画布平移（空格 + 拖），缺省 true */
+    /** 左键拖动空白区平移，缺省 true */
     panning?: boolean;
-    /** ctrl/meta + 滚轮缩放，缺省 true；不影响工具栏的缩放按钮 */
+    /** 滚轮缩放，缺省 true；是否要求 ctrl/meta 由 wheelZoomRequiresModifier 控制 */
     zoom?: boolean;
+    /** 滚轮缩放是否要求 ctrl/meta，缺省 true。 */
+    wheelZoomRequiresModifier?: boolean;
     /** 节点能否被拖动，缺省 true；`readonly` 仍然一票否决 */
     nodeDraggable?: boolean;
     /**
@@ -125,6 +127,7 @@ const props = withDefaults(
     showMinimap: false,
     panning: true,
     zoom: true,
+    wheelZoomRequiresModifier: true,
     nodeDraggable: true,
     activeEdgeIds: () => [],
     traceOnSelect: false,
@@ -412,6 +415,7 @@ onMounted(async () => {
     grid: true,
     panning: props.panning,
     zoom: props.zoom,
+    wheelZoomRequiresModifier: props.wheelZoomRequiresModifier,
     nodeDraggable: props.nodeDraggable,
     nodeComponent: props.nodeComponent,
     traceOnSelect: props.traceOnSelect,
@@ -519,9 +523,9 @@ watch(
 // 交互开关：prop 变化后引擎可能还没建（首帧），交给 applyInteraction 里的空引用兜住，
 // 真正生效的时机是引擎 onReady 之后 —— 那时构造参数已经带上了最新值，无需再补。
 watch(
-  () => [props.panning, props.zoom, props.nodeDraggable] as const,
-  ([panning, zoom, nodeDraggable]) => {
-    engine.value?.applyInteraction({ panning, zoom, nodeDraggable });
+  () => [props.panning, props.zoom, props.wheelZoomRequiresModifier, props.nodeDraggable] as const,
+  ([panning, zoom, wheelZoomRequiresModifier, nodeDraggable]) => {
+    engine.value?.applyInteraction({ panning, zoom, wheelZoomRequiresModifier, nodeDraggable });
   },
 );
 
@@ -533,7 +537,12 @@ watch(
   () => props.readonly,
   (v) => {
     engine.value?.setReadonly(v);
-    engine.value?.applyInteraction({ panning: props.panning, zoom: props.zoom, nodeDraggable: props.nodeDraggable });
+    engine.value?.applyInteraction({
+      panning: props.panning,
+      zoom: props.zoom,
+      wheelZoomRequiresModifier: props.wheelZoomRequiresModifier,
+      nodeDraggable: props.nodeDraggable,
+    });
   },
 );
 

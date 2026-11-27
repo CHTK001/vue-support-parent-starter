@@ -26,6 +26,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+import type { FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
@@ -149,6 +151,7 @@ const SYSTEM_MANAGER_ROUTE = "/db-manager";
 
 const list = ref<DataSourceInfo[]>([]);
 const loading = ref(false);
+const relationshipListReady = ref(false);
 const types = ref<string[]>([]);
 
 /** 系统数据源伪条目：应用主库（app）不是台账里的行，始终固定在左栏首位 */
@@ -1041,6 +1044,7 @@ const load = async () => {
     message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     loading.value = false;
+    relationshipListReady.value = true;
   }
 };
 
@@ -2552,16 +2556,58 @@ const relationshipLinks = computed(() =>
     federation.memberIndexes.map(sourceIndex => ({
       key: `${federation.item.id ?? federation.item.name}-${sourceIndex}`,
       sourceIndex,
-      sourceY: 46 + sourceIndex * 86 + 35,
       federationIndex: federation.index,
-      federationY: 46 + federation.index * 86 + 35,
     })),
   ),
 );
 
-const relationshipCanvasHeight = computed(() =>
-  50 + Math.max(relationshipSources.value.length, relationshipFederations.value.length, 1) * 86 + 12,
-);
+/** 只适配展示数据；成员规则与连线来源仍以服务端保存的成员 ID 为准。 */
+const relationshipNodeId = (item: DataSourceInfo) => isSystemSource(item) ? "system" : `source-${item.id}`;
+const relationshipNodeTypes = computed<FlowNodeTypeDef[]>(() => [
+  ...Object.entries(TYPE_META).map(([type, meta]) => ({ type, label: meta.label, color: meta.color })),
+  { type: "federation", label: "Calcite 联邦", color: "var(--metric-message)" },
+]);
+const relationshipGraphData = computed<FlowGraphData>(() => ({
+  nodes: [
+    ...relationshipSources.value.map((source, index) => ({
+      id: relationshipNodeId(source), type: source.type, label: source.name,
+      x: 40, y: 40 + index * 100,
+      data: { presentation: {
+        summary: `${sourceTypeChip(source)} · ${formatAddress(source)}`,
+        badges: [isSystemSource(source) ? "内置" : datasourceStatusTextOf(source)],
+      } },
+    })),
+    ...relationshipFederations.value.map(federation => ({
+      id: relationshipNodeId(federation.item), type: "federation", label: federation.item.name,
+      x: 460, y: 40 + federation.index * 100,
+      data: { presentation: {
+        summary: `${federation.memberIds.length} 个已配置成员 · ${federation.memberIndexes.length} 个可见连接`,
+      } },
+    })),
+  ],
+  edges: relationshipLinks.value.map(link => ({
+    id: link.key,
+    from: relationshipNodeId(relationshipSources.value[link.sourceIndex]),
+    to: relationshipNodeId(relationshipFederations.value[link.federationIndex].item),
+    fromPort: "right", toPort: "left", kind: "condition",
+  })),
+}));
+const relationshipGraphRef = ref<{ fit: () => void } | null>(null);
+let relationshipNeedsFit = true;
+const fitInitialRelationshipGraph = async () => {
+  await nextTick();
+  if (!relationshipListReady.value || !relationshipNeedsFit || !relationshipGraphRef.value) return;
+  relationshipGraphRef.value.fit();
+  relationshipNeedsFit = false;
+};
+const onRelationshipReady = () => {
+  relationshipNeedsFit = true;
+  void fitInitialRelationshipGraph();
+};
+const onRelationshipNodeClick = (node: FlowNode) => {
+  const source = [SYSTEM_DATASOURCE, ...list.value].find(item => relationshipNodeId(item) === node.id);
+  if (source) selectSource(source);
+};
 
 /**
  * 左栏滚动分页：全量 filteredList 留在内存，只挂载前 railLimit 条，滚到底或点击
@@ -2724,6 +2770,8 @@ const formatAddress = (item: DataSourceInfo): string => {
   }
   return item.port != null ? `${item.host}:${item.port}` : item.host;
 };
+
+watch([relationshipListReady, relationshipGraphData], () => void fitInitialRelationshipGraph(), { flush: "post" });
 
 /** 概览「连接配置」键值行（地址 / 配置路径 / 用户 / 备注 / 来源类型） */
 const configRows = computed<DatasourceDetailRow[]>(() => {
@@ -3281,7 +3329,7 @@ onMounted(load);
             <div>
               <div class="ds-section-kicker">数据关系</div>
               <h3 id="ds-relations-title" class="ds-relations__title">连接联邦画布</h3>
-              <p class="ds-relations__hint">按已保存成员展示连接关系，点击节点查看连接档案</p>
+              <p class="ds-relations__hint">拖动空白处平移，滚轮缩放，点击节点查看连接档案</p>
             </div>
             <div class="ds-relations__summary" aria-label="联邦关系摘要">
               <span><i class="ds-relations__legend-dot ds-relations__legend-dot--source" />{{ relationshipSources.length }} 个连接</span>
@@ -3294,95 +3342,31 @@ onMounted(load);
 
           <div
             class="ds-relations__canvas"
-            :style="{ height: `${Math.min(330, relationshipCanvasHeight)}px` }"
             role="group"
             aria-label="数据源与联邦关系图"
           >
-            <div class="ds-relations__stage" :style="{ height: `${relationshipCanvasHeight}px` }">
-            <svg
-              class="ds-relations__edges"
-              :viewBox="`0 0 1000 ${relationshipCanvasHeight}`"
-              :style="{ height: `${relationshipCanvasHeight}px` }"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                v-for="link in relationshipLinks"
-                :key="link.key"
-                class="ds-relations__edge"
-                :class="{
-                  'is-active': current === relationshipFederations[link.federationIndex]?.item
-                    || current === relationshipSources[link.sourceIndex],
-                }"
-                :d="`M 320 ${link.sourceY} C 430 ${link.sourceY}, 570 ${link.federationY}, 680 ${link.federationY}`"
-              />
-            </svg>
-
-            <div
-              v-for="(source, index) in relationshipSources"
-              :key="source.id ?? source.name"
-              class="ds-relation-node ds-relation-node--source"
-              :class="{ 'is-active': current === source }"
-              :style="{ top: `${46 + index * 86}px` }"
-            >
-              <button
-                type="button"
-                class="ds-relation-node__button"
-                :aria-pressed="current === source"
-                :aria-label="`查看连接 ${source.name}`"
-                @click="selectSource(source)"
-              >
-                <span class="ds-relation-node__tile" :style="{ '--tile': typeMeta(source.type).color }">
-                  <svg v-if="typeBrand(source.type)" viewBox="0 0 24 24" fill="currentColor" class="ds-brand" aria-hidden="true">
-                    <path :d="typeBrand(source.type)" />
-                  </svg>
-                  <b v-else class="ds-mark">{{ typeMeta(source.type).mark }}</b>
-                </span>
-                <span class="ds-relation-node__body">
-                  <strong>{{ source.name }}</strong>
-                  <span class="ds-relation-node__meta">{{ sourceTypeChip(source) }} · {{ formatAddress(source) }}</span>
-                </span>
-                <span class="ds-relation-node__state" :class="`is-${isSystemSource(source) ? 'online' : datasourceStatusKeyOf(source)}`">
-                  {{ isSystemSource(source) ? "内置" : datasourceStatusTextOf(source) }}
-                </span>
-              </button>
-            </div>
-
-            <div v-if="relationshipFederations.length" class="ds-relation-node__federations">
-              <div
-                v-for="federation in relationshipFederations"
-                :key="federation.item.id ?? `federation-${federation.index}`"
-                class="ds-relation-node ds-relation-node--federation"
-                :class="{ 'is-active': current === federation.item }"
-                :style="{ top: `${46 + federation.index * 86}px` }"
-              >
-                <button
-                  type="button"
-                  class="ds-relation-node__button"
-                  :aria-pressed="current === federation.item"
-                  :aria-label="`查看联邦 ${federation.item.name}`"
-                  @click="selectSource(federation.item)"
-                >
-                  <span class="ds-relation-node__tile" :style="{ '--tile': typeMeta(federation.item.type).color }">
-                    <b class="ds-mark">{{ typeMeta(federation.item.type).mark }}</b>
-                  </span>
-                  <span class="ds-relation-node__body">
-                    <strong>{{ federation.item.name }}</strong>
-                    <span class="ds-relation-node__meta">{{ federation.memberIds.length }} 个已配置成员 · {{ federation.memberIndexes.length }} 个可见连接</span>
-                  </span>
-                  <span class="ds-relation-node__state is-federation">运行时</span>
-                </button>
-              </div>
-            </div>
-            <div v-else class="ds-relations__empty">
+            <ReFlowGraph
+              ref="relationshipGraphRef"
+              :data="relationshipGraphData"
+              :node-types="relationshipNodeTypes"
+              readonly
+              :editable="false"
+              :show-palette="false"
+              :show-properties="false"
+              :menu-items="[]"
+              :wheel-zoom-requires-modifier="false"
+              toolbar-visibility="always"
+              toolbar-position="bottom"
+              height="100%"
+              @ready="onRelationshipReady"
+              @node-click="onRelationshipNodeClick"
+            />
+            <div v-if="!relationshipFederations.length" class="ds-relations__empty">
               <ReIcon name="Connection" :size="18" />
               <span>尚未配置 Calcite 联邦关系</span>
               <button type="button" class="ds-text-action" @click="openMergeDialog">创建联邦关系</button>
             </div>
 
-            <div class="ds-relations__axis ds-relations__axis--source">物理连接</div>
-            <div class="ds-relations__axis ds-relations__axis--federation">运行时关系</div>
-            </div>
           </div>
         </section>
 
@@ -4931,7 +4915,7 @@ onMounted(load);
 /* ---------------- 联邦关系画布 ---------------- */
 /*
  * 这是目录与连接档案之间的上下文层：它不替代详情页，只把真实成员关系
- * 提到当前连接的上方。画布内部可滚动，避免数据源数量增长时把详情页挤出工作面。
+ * 提到当前连接的上方。画布随工作区填满剩余高度，节点数量增长时由画布缩放与平移浏览。
  */
 .ds-relations {
   flex: none;
@@ -4997,151 +4981,16 @@ onMounted(load);
 }
 .ds-relations__canvas {
   position: relative;
-  min-height: 148px;
+  display: flex;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   max-width: 100%;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--bg-container);
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-default) transparent;
 }
-.ds-relations__stage {
-  position: relative;
-  width: 100%;
-  min-width: 760px;
-}
-.ds-relations__edges {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 100%;
-  pointer-events: none;
-  overflow: visible;
-}
-.ds-relations__edge {
-  fill: none;
-  stroke: var(--border-default);
-  stroke-width: 1.4;
-  vector-effect: non-scaling-stroke;
-  transition: stroke var(--duration-fast) var(--ease-out), stroke-width var(--duration-fast) var(--ease-out);
-}
-.ds-relations__edge.is-active {
-  stroke: var(--brand-500);
-  stroke-width: 2;
-}
-.ds-relation-node {
-  position: absolute;
-  z-index: 1;
-  width: 30%;
-}
-/* 节点与 SVG 共用比例坐标：2% + 30% = 32%，右列起点为 68%。 */
-.ds-relation-node--source { left: 2%; }
-.ds-relation-node__federations {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ds-relation-node--federation {
-  right: 2%;
-  left: auto;
-  pointer-events: auto;
-}
-.ds-relation-node__button {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 70px;
-  gap: 10px;
-  padding: 10px 12px;
-  color: var(--text-primary);
-  text-align: left;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-container);
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
-}
-.ds-relation-node__button:hover {
-  border-color: var(--brand-300);
-  background: var(--bg-hover);
-  box-shadow: var(--shadow-md);
-}
-.ds-relation-node.is-active .ds-relation-node__button {
-  border-color: var(--brand-500);
-  background: var(--brand-50);
-  box-shadow: var(--focus-ring), var(--shadow-sm);
-}
-.ds-relation-node__tile {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  --tile: var(--brand-500);
-  color: var(--tile);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--tile) 13%, transparent);
-}
-.ds-relation-node__tile .ds-mark { font-size: 12px; }
-.ds-relation-node__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  gap: 4px;
-}
-.ds-relation-node__body strong {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ds-relation-node__meta {
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-family: var(--font-family-mono, ui-monospace, monospace);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ds-relation-node__state {
-  flex: none;
-  color: var(--text-tertiary);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.ds-relation-node__state::before {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  content: "";
-  vertical-align: 1px;
-}
-.ds-relation-node__state.is-online { color: var(--status-success); }
-.ds-relation-node__state.is-abnormal { color: var(--status-warning); }
-.ds-relation-node__state.is-offline { color: var(--status-error); }
-.ds-relation-node__state.is-federation { color: var(--metric-message); }
-.ds-relations__axis {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  padding: 2px 6px;
-  color: var(--text-tertiary);
-  background: var(--bg-container);
-  font-size: 9px;
-  letter-spacing: .06em;
-  pointer-events: none;
-}
-.ds-relations__axis--source { left: 2%; }
-.ds-relations__axis--federation { right: 2%; }
 .ds-relations__empty {
   position: absolute;
   top: 46px;
@@ -5199,13 +5048,6 @@ onMounted(load);
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ds-relations__edge,
-  .ds-relation-node__button {
-    transition: none;
-  }
 }
 
 /* ---------------- 资源栏：与主机资产页同构 ----------------
@@ -5524,9 +5366,27 @@ onMounted(load);
 }
 .ds-relations {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
   border-bottom: 0;
+}
+.ds-relations__head {
+  flex: none;
+  margin-bottom: 0;
+}
+.ds-relations__empty {
+  top: 16px;
+  right: 16px;
+  width: auto;
+  max-width: 50%;
+  padding: 8px;
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
 }
 .ds-main__status {
   display: flex;
@@ -5690,7 +5550,9 @@ onMounted(load);
 }
 .ds-metric__time-value,
 .ds-metric__time-value :deep(.re-time) {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
@@ -5698,6 +5560,9 @@ onMounted(load);
   white-space: nowrap;
 }
 .ds-metric__time-value :deep(.re-time__relative) {
+  margin-top: 0;
+  font-weight: 400;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
