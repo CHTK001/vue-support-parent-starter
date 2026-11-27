@@ -114,7 +114,7 @@ const returnForm = reactive({ receiverAccount: "", amount: "", reason: "" });
 function openReturn(row: ProfitSharingOrderVO): void {
   returnTarget.value = row;
   returnForm.receiverAccount = "";
-  returnForm.amount = row.sharingAmount ?? "";
+  returnForm.amount = row.sharingAmount == null ? "" : String(row.sharingAmount);
   returnForm.reason = "";
   returnVisible.value = true;
 }

@@ -2562,7 +2562,66 @@ onBeforeUnmount(() => {
 
       <!-- ============ 中舱：模块清单 + 服务总线 ============ -->
       <section class="cr-main">
+        <section class="cr-focus" aria-label="OSGi 实时诊断">
+          <div class="cr-focus__lead">
+            <div class="cr-focus__eyebrow">
+              <span class="cr-kicker">实时诊断</span>
+              <span class="cr-mono">{{ lastRefreshAt ? formatTime(lastRefreshAt) : "等待首轮采样" }}</span>
+            </div>
+            <h1 v-if="failedStarts.size > 0">检测到 {{ failedStarts.size }} 个启动异常</h1>
+            <h1 v-else-if="snapshot?.frameworkActive === false">OSGi 框架未活跃</h1>
+            <h1 v-else>框架运行正常</h1>
+            <p v-if="failedStarts.size > 0">
+              失败模块已在档案清单中标记。点击模块名可打开完整档案，点击失败原因可直接聚焦对应操作记录。
+            </p>
+            <p v-else-if="snapshot?.frameworkActive === false">
+              当前快照显示框架未处于活跃状态，请先检查端点与宿主生命周期。
+            </p>
+            <p v-else>
+              模块、桥接定义与服务登记均来自当前宿主快照；下方清单是可操作的模块档案入口。
+            </p>
+            <div class="cr-focus__actions">
+              <ReButton size="small" icon="Refresh" :loading="loading" :disabled="loading" @click="reloadAll">刷新快照</ReButton>
+              <ReButton size="small" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
+              <ReButton
+                size="small"
+                text
+                :disabled="rejectedCount === 0"
+                @click="rejectOpen = !rejectOpen"
+              >
+                拒绝记录 {{ rejectedCount }}
+              </ReButton>
+            </div>
+            <pre v-if="rejectOpen && rejectedCount > 0" class="cr-focus__rejected cr-mono">{{ rejectedText }}</pre>
+          </div>
+          <div class="cr-focus__signals">
+            <div class="cr-signal cr-signal--primary">
+              <span>模块档案</span>
+              <strong class="cr-mono">{{ stats?.totalBundles ?? rows.length }}</strong>
+              <small>bundle 总数</small>
+            </div>
+            <div class="cr-signal">
+              <span>服务映射</span>
+              <strong class="cr-mono">{{ serviceRows.length }}</strong>
+              <small>当前登记</small>
+            </div>
+            <div class="cr-signal">
+              <span>桥接状态</span>
+              <strong>{{ snapshot?.bridgeAvailable ? "可用" : "—" }}</strong>
+              <small>{{ snapshot?.definitionCount ?? "—" }} 个定义</small>
+            </div>
+            <div class="cr-signal" :class="{ 'is-alert': problemCount > 0 }">
+              <span>操作时间线</span>
+              <strong class="cr-mono">{{ problemCount }}</strong>
+              <small>异常 / 警告</small>
+            </div>
+          </div>
+        </section>
         <div class="cr-toolbar">
+          <div class="cr-toolbar__identity">
+            <span class="cr-kicker">模块档案</span>
+            <strong>Bundle Registry</strong>
+          </div>
           <el-input
             v-model="searchInput"
             placeholder="搜索符号名 / bundleId"
@@ -2959,7 +3018,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 16px;
+  padding: 12px 14px 14px;
   background: var(--bg-page);
   color: var(--text-primary);
   min-height: 300px;
@@ -2986,8 +3045,8 @@ onBeforeUnmount(() => {
 
 .cr-grid {
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr) 316px;
-  gap: 12px;
+  grid-template-columns: 242px minmax(0, 1fr) 340px;
+  gap: 10px;
   align-items: stretch;
   flex: 1;
   min-height: 0;
@@ -3017,10 +3076,10 @@ onBeforeUnmount(() => {
 @keyframes cr-breathe {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(47, 191, 113, 0.35);
+    box-shadow: var(--pulse-online-glow-in);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(47, 191, 113, 0.12);
+    box-shadow: var(--pulse-online-glow-out);
   }
 }
 
@@ -3519,19 +3578,139 @@ onBeforeUnmount(() => {
 .cr-main {
   display: flex;
   flex-direction: column;
-  min-height: 520px;
+  min-height: 0;
   overflow: hidden;
+}
+.cr-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(230px, 0.9fr);
+  gap: 18px;
+  padding: 16px 16px 15px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--brand-500);
+  background: var(--bg-elevated);
+}
+.cr-focus__lead {
+  min-width: 0;
+}
+.cr-focus__eyebrow,
+.cr-toolbar__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.cr-focus__eyebrow .cr-mono {
+  margin-left: auto;
+  font-size: 10px;
+}
+.cr-kicker {
+  color: var(--brand-500);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.cr-focus h1 {
+  margin: 7px 0 5px;
+  color: var(--text-primary);
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.cr-focus p {
+  max-width: 600px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.cr-focus__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.cr-focus__rejected {
+  max-height: 96px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--sev-p1-border);
+  border-radius: var(--radius-sm);
+  background: var(--sev-p1-bg);
+  color: var(--sev-p1-text);
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+.cr-focus__signals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  align-content: center;
+  min-width: 0;
+}
+.cr-signal {
+  display: flex;
+  min-width: 0;
+  min-height: 62px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
+}
+.cr-signal span,
+.cr-signal small {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-signal strong {
+  color: var(--text-primary);
+  font-size: 17px;
+  line-height: 1.1;
+}
+.cr-signal--primary strong {
+  color: var(--brand-500);
+}
+.cr-signal.is-alert {
+  border-color: var(--sev-p2-border);
+  background: var(--sev-p2-bg);
+}
+.cr-signal.is-alert strong {
+  color: var(--sev-p2-text);
 }
 .cr-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--border-subtle);
   flex-wrap: wrap;
 }
+.cr-toolbar__identity {
+  flex: 0 0 auto;
+  align-items: baseline;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 4px;
+}
+.cr-toolbar__identity strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+}
 .cr-search {
-  width: 240px;
+  flex: 1 1 180px;
+  width: auto;
+  min-width: 150px;
 }
 .cr-state {
   width: 128px;
@@ -3734,7 +3913,7 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 .cr-services__body {
-  max-height: 200px;
+  max-height: 178px;
   overflow-y: auto;
   padding: 8px 14px;
   display: flex;
@@ -3812,7 +3991,7 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 520px;
+  min-height: 0;
   overflow: hidden;
 }
 .cr-log__head {
@@ -3876,6 +4055,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .cr-log__list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 10px 14px;
@@ -3883,11 +4063,24 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 10px;
 }
+.cr-log__list::before {
+  position: absolute;
+  top: 15px;
+  bottom: 15px;
+  left: 20px;
+  width: 1px;
+  background: var(--border-subtle);
+  content: "";
+}
 .cr-log__item {
+  position: relative;
+  z-index: 1;
   padding: 8px 10px;
+  margin-left: 7px;
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border-left: 3px solid var(--border-default);
+  box-shadow: var(--shadow-sm);
 }
 .cr-log__item.is-warn {
   border-left-color: var(--status-warning);
@@ -4068,6 +4261,12 @@ onBeforeUnmount(() => {
   .cr-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .cr-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-focus__signals {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .cr-log {
     min-height: 360px;
   }
@@ -4078,6 +4277,30 @@ onBeforeUnmount(() => {
   .cr-id,
   .cr-ver {
     display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .cr-page {
+    padding: 8px;
+  }
+  .cr-focus__signals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cr-focus__eyebrow {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .cr-focus__eyebrow .cr-mono {
+    margin-left: 0;
+  }
+  .cr-toolbar__identity {
+    width: 100%;
+  }
+  .cr-sorts {
+    margin-left: 0;
+    overflow-x: auto;
+    max-width: 100%;
   }
 }
 

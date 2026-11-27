@@ -355,10 +355,6 @@
               </div>
             </div>
 
-            <div class="config-section">
-              <div class="section-header"><el-icon :size="18"><Operation /></el-icon><span class="section-title">{{ t('themeConfig.menuEffect.label') }}</span></div>
-              <MenuActiveStylePicker v-model="globalStore.menuActiveStyle" />
-            </div>
             <div v-if="layout === 'columns'" class="config-section columns-layout-config">
               <ReSwitch
                 layout="card"
@@ -512,6 +508,17 @@
 
           <!-- ============ 界面：界面配置 ============ -->
           <template #interface>
+            <!-- 菜单激活效果独立成区，和加载动画使用相同的标题与卡片层级；归入导航相关的界面设置。 -->
+            <div class="config-section">
+              <div class="section-header">
+                <el-icon :size="18" class="section-icon"><Operation /></el-icon>
+                <span class="section-title">{{ t("themeConfig.menuEffect.label") }}</span>
+              </div>
+              <div class="section-card">
+                <MenuActiveStylePicker v-model="globalStore.menuActiveStyle" />
+              </div>
+            </div>
+
             <div class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><ChatLineRound /></el-icon>
@@ -525,13 +532,19 @@
                     <span>{{ t("themeConfig.interface.routeAnimation.label") }}</span>
                   </div>
                   <el-select :placeholder="t('themeConfig.interface.routeAnimation.placeholder')" v-model="transition" clearable class="config-input">
-                    <el-option :label="t('themeConfig.interface.routeAnimation.none')" value="none" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.default')" value="fade-default" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.fade')" value="fade" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.slide')" value="fade-slide" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.zoomFade')" value="zoom-fade" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.fadeBottom')" value="fade-bottom" />
-                    <el-option :label="t('themeConfig.interface.routeAnimation.fadeScale')" value="fade-scale" />
+                    <el-option
+                      v-for="option in routeAnimationOptions"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    >
+                      <div class="route-animation-option">
+                        <span>{{ option.label }}</span>
+                        <span class="route-animation-preview" :class="`route-animation-preview--${option.value}`" aria-hidden="true">
+                          <span class="route-animation-preview__page"><i /></span>
+                        </span>
+                      </div>
+                    </el-option>
                   </el-select>
                 </div>
 
@@ -540,22 +553,33 @@
                   <ReInputNumber layout="card" :min="200" :max="260" :step="2" suffix="px" v-model="menuWidth" class="config-input" />
                 </div>
 
-                <div class="config-item config-item--tabs-style">
+                <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.tabsStyle.label") }}</div>
                   <TabsStylePicker v-model="tabsStyle" class="config-input" />
                 </div>
 
                 <div class="config-item">
-                  <div class="config-label">{{ t("themeConfig.interface.dimension.label") }}</div>
-                  <el-select
-                    :placeholder="t('themeConfig.interface.dimension.placeholder')"
-                    v-model="dimension"
-                    clearable
+                  <div class="config-label">{{ t("themeConfig.interface.tabsMinWidth.label") }}</div>
+                  <ReInputNumber
+                    layout="card"
+                    :min="TAB_MIN_WIDTH_RANGE.min"
+                    :max="TAB_MIN_WIDTH_RANGE.max"
+                    :step="8"
+                    suffix="px"
+                    v-model="tabsMinWidthModel"
                     class="config-input"
-                    @change="handleDimension"
-                  >
-                    <el-option v-for="item in dimensionList" :key="item.value" :label="item.label" :value="item.value" />
-                  </el-select>
+                  />
+                </div>
+
+                <div class="config-item">
+                  <div class="config-label">{{ t("themeConfig.interface.dimension.label") }}</div>
+                  <el-segmented
+                    :model-value="dimension"
+                    :options="dimensionList"
+                    direction="horizontal"
+                    class="config-input"
+                    @update:model-value="(value: string | number | boolean) => handleDimension(String(value))"
+                  />
                 </div>
 
                 <ReSwitch layout="card"
@@ -626,20 +650,7 @@
                    @update:model-value="tabsBar.setPref('tabsSleepEnabled', $event)"
                  />
 
-                 <div class="config-item">
-                   <div class="config-label">{{ t("themeConfig.interface.tabsMinWidth.label") }}</div>
-                   <ReInputNumber
-                     layout="card"
-                     :min="TAB_MIN_WIDTH_RANGE.min"
-                     :max="TAB_MIN_WIDTH_RANGE.max"
-                     :step="8"
-                     suffix="px"
-                     v-model="tabsMinWidthModel"
-                     class="config-input"
-                   />
-                 </div>
-
-                 <ReSwitch layout="card"
+                  <ReSwitch layout="card"
                    :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
                    :sub="t('themeConfig.switchBlocks.tabsMemoryTip.sub')"
                    :tip="t('themeConfig.switchBlocks.tabsMemoryTip.tip')"
@@ -983,6 +994,17 @@ const themeModeTabs = computed<ReTabItem[]>(() => [
   { name: "light", label: t("themeConfig.themeModeTabs.light"), icon: "Sunny" },
   { name: "dark", label: t("themeConfig.themeModeTabs.dark"), icon: "Moon" },
   { name: "auto", label: t("themeConfig.themeModeTabs.auto"), icon: "Monitor" },
+]);
+
+/** 路由动画选项：悬停时由选项内的微型预览循环演示，不改变当前选择。 */
+const routeAnimationOptions = computed(() => [
+  { value: "none", label: t("themeConfig.interface.routeAnimation.none") },
+  { value: "fade-default", label: t("themeConfig.interface.routeAnimation.default") },
+  { value: "fade", label: t("themeConfig.interface.routeAnimation.fade") },
+  { value: "fade-slide", label: t("themeConfig.interface.routeAnimation.slide") },
+  { value: "zoom-fade", label: t("themeConfig.interface.routeAnimation.zoomFade") },
+  { value: "fade-bottom", label: t("themeConfig.interface.routeAnimation.fadeBottom") },
+  { value: "fade-scale", label: t("themeConfig.interface.routeAnimation.fadeScale") },
 ]);
 
 // ==================== 自定义主题颜色：基色 + 亮度/深浅滑条 ====================
@@ -2911,12 +2933,100 @@ html.dark .koi-layout-double.koi-layout-item {
   flex-direction: column;
   gap: 10px;
 }
-.config-item--tabs-style {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  .config-label { margin-right: 0; }
-  .config-input { width: 100%; }
+.route-animation-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.route-animation-preview {
+  position: relative;
+  display: block;
+  flex: 0 0 44px;
+  height: 24px;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color-light);
+}
+
+.route-animation-preview__page {
+  position: absolute;
+  inset: 3px;
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--el-color-primary);
+  transform-origin: center;
+}
+
+.route-animation-preview__page i {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 45%;
+  height: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--el-color-white);
+  opacity: 0.8;
+}
+
+.route-animation-option:hover .route-animation-preview__page {
+  animation-duration: 900ms;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.route-animation-option:hover .route-animation-preview--fade .route-animation-preview__page {
+  animation-name: route-preview-fade;
+}
+
+.route-animation-option:hover .route-animation-preview--fade-slide .route-animation-preview__page {
+  animation-name: route-preview-slide;
+}
+
+.route-animation-option:hover .route-animation-preview--zoom-fade .route-animation-preview__page {
+  animation-name: route-preview-zoom;
+}
+
+.route-animation-option:hover .route-animation-preview--fade-bottom .route-animation-preview__page {
+  animation-name: route-preview-bottom;
+}
+
+.route-animation-option:hover .route-animation-preview--fade-scale .route-animation-preview__page {
+  animation-name: route-preview-scale;
+}
+
+@keyframes route-preview-fade {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 1; }
+}
+
+@keyframes route-preview-slide {
+  0%, 100% { opacity: 0.2; transform: translateX(-5px); }
+  50% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes route-preview-zoom {
+  0%, 100% { opacity: 0.2; transform: scale(0.78); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes route-preview-bottom {
+  0%, 100% { opacity: 0.2; transform: translateY(5px); }
+  50% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes route-preview-scale {
+  0%, 100% { opacity: 0.2; transform: scale(1.16); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-animation-option:hover .route-animation-preview__page {
+    animation: none !important;
+  }
 }
 
 .config-item {

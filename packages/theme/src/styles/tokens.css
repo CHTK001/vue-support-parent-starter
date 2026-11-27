@@ -44,6 +44,8 @@
    --text-tertiary: #6b7280;
    /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
    --text-inverse: #ffffff;
+   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
+   --text-on-warning: #1f2430;
 
   /* 监控域语义色（cpu/mem/disk 与 --proto-ssh/vnc/rdp 同值，改引用协议色，消除重复字面量——见 docs/tokens-收敛方案.md Step 4） */
   --metric-cpu: var(--proto-ssh);
@@ -279,6 +281,7 @@ html.dark {
   --text-secondary: #9ca0b0;
   --text-tertiary: #6b7080;
   --text-inverse: #ffffff;
+  --text-on-warning: #1f2430;
 
   /* 品牌色（dark 下略微提亮以保证对比度） */
   --brand-50: rgba(109, 93, 252, 0.15);

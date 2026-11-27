@@ -34,6 +34,14 @@ function severityOf(level: string): HeaderAlertItem["severity"] {
 
 /** monitor 告警数据源：未处理（NEW）事件 → 角标快照 */
 export const monitorAlertSource = {
+  /**
+   * 点角标直接进「告警中心」（Vue 页 {@code /alarms}）。
+   *
+   * <p>路由写在数据源里而不是 app.yaml：monitor 未声明 toolbar.items，
+   * 一旦声明就会顶掉整张内置顶栏清单（搜索/刷新/主题/头像等全不渲染），
+   * 为一个跳转目标付这个代价不值。</p>
+   */
+  to: "/alarms",
   async load(limit: number): Promise<HeaderAlertSnapshot> {
     const list = await fetchAlarmEvents();
     const open = (Array.isArray(list) ? list : []).filter(isUnhandled);

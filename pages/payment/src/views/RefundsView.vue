@@ -78,7 +78,7 @@ function openOperate(action: "success" | "fail", row: RefundOrderVO): void {
   opForm.remark = "";
   // 退款金额取自退款单本身，只读展示：金额在申请时已锁定，
   // 由列表侧临时改写会与真实资金流水不符（后端 refundFail 只用 remark 作为失败原因）。
-  opForm.refundAmount = row.refundAmount ?? "";
+  opForm.refundAmount = row.refundAmount == null ? "" : String(row.refundAmount);
   opForm.thirdPartyRefundNo = row.thirdPartyRefundNo ?? "";
   opVisible.value = true;
 }

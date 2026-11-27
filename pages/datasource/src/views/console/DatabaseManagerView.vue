@@ -2433,7 +2433,7 @@ import {
   previewDbDocument,
   type DbDocumentFormat,
 } from "../../api/manageConsoles";
-import { fetchDataSources, type DataSourceInfo } from "@pages/datasource";
+import type { DataSourceInfo } from "@pages/datasource";
 import type { Tab, TabDataSnapshot, DbTableClipboard } from "../../types/dbmTab";
 import type {
   Column,
@@ -2511,6 +2511,7 @@ import { useDbmTableFilters } from "../../composables/useDbmTableFilters";
 import { useDbmPageFind } from "../../composables/useDbmPageFind";
 import { useDbmSqlLibrary } from "../../composables/useDbmSqlLibrary";
 import { useDbmExecutionTimeout } from "../../composables/useDbmExecutionTimeout";
+import { useDbmDatasourceBootstrap } from "../../composables/useDbmDatasourceBootstrap";
 import {
   updateDbCell,
   fetchDbIndexes,
@@ -3763,7 +3764,7 @@ function refreshTableInTree(database?: string): void {
 /** 切换数据源 → 重载树与库列表 */
 watch(currentDatasourceId, () => {
   // 启动 / 内嵌宿主切换时的赋值由 loadDatasources 自己收尾，这里不再重拉一次树
-  if (loadingDatasources) return;
+  if (loadingDatasources.value) return;
   void onDatasourceChange();
 });
 
@@ -6241,83 +6242,13 @@ function resolveDatasourceId(): number {
 }
 
 
-/**
- * 当前是否正在由 {@link loadDatasources} 初始化数据源。
- *
- * <p>初始化时会给 {@code currentDatasourceId} 赋值，而它挂着「切换数据源」的
- * watcher。如果不管，启动时就会把整棵树拉两遍（watcher 一遍、loadDatasources
- * 收尾一遍）—— {@code /databases} 与 {@code /tables} 各多一次。</p>
- */
-let loadingDatasources = false;
-
-/**
- * 首屏是否还在加载（数据源清单 + 第一次拉树）。
- *
- * <p>初值就是 {@code true}：组件挂载到 {@code onMounted} 的异步请求返回之间，
- * 页签必然为 0，而空态的判断只看 {@code tabs.length === 0}，会把这段网络等待
- * 渲染成「已经加载完了，只是没数据」。这里单独提一个状态，让内容区先显示
- * 「正在加载数据源与表结构…」，请求收尾后再切空态。</p>
- */
-const bootLoading = ref(true);
-
-/**
- * 首屏加载失败的原因（空串 = 没失败）。
- *
- * <p>以前 {@code loadDatasources} 失败只打 console，界面照常落到
- * 「从左侧选择表查看数据」的空态 —— 后端挂了与库真的为空长得一模一样，
- * 用户会以为数据没了。失败要给可见出口，并允许原地重试。</p>
- */
-const bootError = ref("");
-
-async function loadDatasources() {
-  loadingDatasources = true;
-  // 切数据源（内嵌宿主）也会走这里：重新进入加载态，避免旧空态闪一下
-  bootLoading.value = true;
-  bootError.value = "";
-  try {
-    const list = await fetchDataSources();
-    // 按「JDBC 家族」过滤，不是只看 type === "jdbc"：ClickHouse / DuckDB 的
-    // 打开表、设计表、查询走的是同一套 JDBC 管线，漏掉它们会让这两个类型
-    // 在管理台里彻底消失，并静默回落到默认 MySQL 主数据源。
-    const jdbc = list.filter(d => isJdbcFamilyType(d.type));
-    datasources.value = [DEFAULT_DATASOURCE, ...jdbc];
-    const requested = resolveDatasourceId();
-    // ⚠ 这里**不能**再回落「上次用的数据源」。
-    // 入口给的 URL 已经表达了用户的选择：裸 `/db-manager` 就是主数据源
-    // （数据源中心里系统数据源/主数据源走的正是这条，见 ScDataSourceView），
-    // 其它数据源一律带 `?datasourceId=X`；F5 刷新时 hash 里的 query 也还在。
-    // 2026-11 实测过的坑：早先这里是 `if (requested <= 0 && lastDatasourceId > 0)`，
-    // 于是「点主数据源 → 打开管理」被上次停留的跨库合并 ACCEPT_MERGE 顶掉，
-    // 明明点的是主数据源，打开的是合并库。URL 是唯一可信的入口语义。
-    if (requested > 0) {
-      if (jdbc.some(d => d.id === requested)) {
-        currentDatasourceId.value = requested;
-      } else {
-        // 内嵌模式不做弹窗：宿主的左栏可能选中了 Redis/Nginx 这类非 JDBC 数据源，
-        // 弹一次「已改用默认主数据源」会把用户从这个页签里推走，体验比留空更差。
-        if (!embedded) {
-          message.warning(`数据源 #${requested} 未登记或不是 JDBC 类型，已改用默认主数据源`);
-        }
-        currentDatasourceId.value = DEFAULT_DATASOURCE.id ?? 0;
-      }
-    }
-  } catch (e) {
-    console.error("加载数据源失败", e);
-    datasources.value = [DEFAULT_DATASOURCE];
-    bootError.value = `加载数据源失败：${String((e as Error)?.message ?? e)}`;
-    message.error(bootError.value);
-  }
-  // 标志要罩住 loadTree 才算数：给 currentDatasourceId 赋值排队的 watcher
-  // 是微任务，若在 finally 里就置 false，它会赶在下面这次 loadTree 之前
-  // 看到 false 并调 onDatasourceChange() —— 整棵树（/databases + /tables）
-  // 白拉两遍。
-  try {
-    await loadTree();
-  } finally {
-    loadingDatasources = false;
-    bootLoading.value = false;
-  }
-}
+const { loadingDatasources, bootLoading, bootError, loadDatasources } = useDbmDatasourceBootstrap({
+  datasources,
+  currentDatasourceId,
+  resolveDatasourceId,
+  loadTree,
+  embedded,
+});
 
 /**
  * 清掉「表已不存在」的每表偏好。
@@ -10096,7 +10027,7 @@ onMounted(() => {
 watch(currentDatasourceId, () => {
   // 启动时那次赋值由 loadDatasources 收尾后统一探一次（见其末尾），
   // 这里再探就是同一秒里的第二个 /tx/status。
-  if (loadingDatasources) return;
+  if (loadingDatasources.value) return;
   if (!txId.value) {
     void adoptOrphanTx();
   }

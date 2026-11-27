@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 日志检索：ReTable 内置 ReSearch 过滤 + /v2/logger/events cursor 分页表格 + 行展开详情 + 空态。
+ * 日志检索：ReTable 内置 ReSearch 过滤 + /v2/logger/events cursor 分页 + 日志视图详情。
  *
  * cursor 分页与 ReTable 的 page 分页映射：
  *   - cursorByPage[page] = 取第 page 页要带的 cursor（第 1 页为空串）；
@@ -45,6 +45,7 @@ const page = ref(1);
 const apps = ref<LoggerAppInfo[]>([]);
 const appsLoaded = ref(false);
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void } | null>(null);
+const expandedRows = ref<Set<string>>(new Set());
 
 const cursorByPage = new Map<number, string>();
 
@@ -88,9 +89,17 @@ async function cursorForPage(targetPage: number, pageSize: number, query: Search
   return cursorByPage.get(targetPage) ?? "";
 }
 
-const loader: ReTableLoader = async ({ page, pageSize }) => {
+const loader: ReTableLoader = async ({ page: requestedPage, pageSize }) => {
   const query = submitted.value;
-  const cursor = await cursorForPage(page, pageSize, query);
+  let targetPage = requestedPage;
+  const cursor = await cursorForPage(requestedPage, pageSize, query);
+  if (requestedPage > 1 && !cursor) {
+    // The saved page may no longer exist after events were cleared or expired.
+    // Return to page 1 instead of showing first-page data under a stale page number.
+    targetPage = 1;
+    page.value = 1;
+    cursorByPage.clear();
+  }
   const resp = await fetchEvents({
     cursor,
     limit: pageSize,
@@ -102,9 +111,9 @@ const loader: ReTableLoader = async ({ page, pageSize }) => {
     startTs: query.range?.[0],
     endTs: query.range?.[1],
   });
-  cursorByPage.set(page + 1, resp.cursor ?? "");
+  cursorByPage.set(targetPage + 1, resp.cursor ?? "");
   const items = resp.items ?? [];
-  const seen = (page - 1) * pageSize + items.length;
+  const seen = (targetPage - 1) * pageSize + items.length;
   // cursor 分页没有总数：还有下一页时把 total 抬高一页，驱动分页器继续
   const total = resp.cursor ? seen + 1 : seen;
   return { total, items };
@@ -132,6 +141,23 @@ function highlightSegments(text: unknown): Array<{ text: string; hit: boolean }>
   return out;
 }
 
+/** 日志视图行身份：同一页内允许相同消息并存，不使用数组下标作为唯一键。 */
+function rowKey(row: Record<string, unknown>): string {
+  return [row.ts, row.level, row.app, row.instance, row.logger, row.message].map((item) => String(item ?? "")).join("|");
+}
+
+function isExpanded(row: Record<string, unknown>): boolean {
+  return expandedRows.value.has(rowKey(row));
+}
+
+function toggleExpanded(row: Record<string, unknown>): void {
+  const key = rowKey(row);
+  const next = new Set(expandedRows.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  expandedRows.value = next;
+}
+
 /** 应用选项（按 app 去重：/apps 同时返回应用行与实例行，同一 app 会重复出现） */
 const appOptions = computed(() =>
   Array.from(new Set(apps.value.map((item) => item.app ?? "").filter(Boolean))).map((app) => ({ label: app, value: app })),
@@ -141,7 +167,11 @@ const appOptions = computed(() =>
 const instanceOptions = computed<string[]>(() => {
   const draftApp = String(searchModel.value.app ?? "");
   const list = draftApp ? apps.value.filter((item) => item.app === draftApp) : apps.value;
-  return Array.from(new Set(list.map((item) => item.instance || "").filter(Boolean)));
+  const options = list.map((item) => item.instance || "").filter(Boolean);
+  // The directory endpoint may expose only app summaries. Keep a URL-preset or
+  // submitted instance selectable even when that instance is absent from it.
+  if (submitted.value.app === draftApp && submitted.value.instance) options.push(submitted.value.instance);
+  return Array.from(new Set(options));
 });
 
 /** 草稿应用变化收窄实例选项：失效实例过滤复位 */
@@ -203,6 +233,7 @@ function snapshot(): void {
     range: Array.isArray(searchModel.value.range) ? ([...searchModel.value.range] as [number, number]) : null,
   };
   cursorByPage.clear();
+  expandedRows.value = new Set();
 }
 
 /** 点「搜索」：快照草稿；不在第一页时先跳回第 1 页重查（第 1 页由 ReTable 的 @search 内部自动重载） */
@@ -344,25 +375,7 @@ onMounted(async () => {
 
 <template>
   <div class="search-view logger-scope">
-    <!-- 时间快捷项 + 复制链接：免手选 datetimerange，条件回写后链接可分享 / 收藏 -->
-    <div class="search-quickbar logger-card">
-      <span class="quickbar-label">时间快捷</span>
-      <el-button
-        v-for="item in quickRanges"
-        :key="item.label"
-        size="small"
-        text
-        type="primary"
-        :class="{ 'quick-item--active': activeQuick === item.label }"
-        @click="applyQuickRange(item)"
-      >
-        {{ item.label }}
-      </el-button>
-      <span class="quickbar-spacer"></span>
-      <span class="quickbar-hint">已提交条件已同步到地址栏，链接可直接分享</span>
-      <CopyButton :text="shareUrl" label="链接" />
-    </div>
-    <!-- 结果表格：过滤条件并入内置 ReSearch 搜索区（无独立筛选卡），cursor 分页 + 行展开 -->
+    <!-- 快捷时间与分享入口放进 ReSearch 标题行，保持单层过滤区 -->
     <ReTable
       ref="tableRef"
       v-model:page="page"
@@ -371,59 +384,86 @@ onMounted(async () => {
       :columns="columns"
       :loader="loader"
       :search="searchFilters"
-      expandable
+      layout="view"
+      :layout-view="{ gap: 6, minHeight: 0, radius: 8, showIndex: false, hoverable: true, background: 'var(--bg-card)' }"
+      :layout-table="{ minHeight: 0 }"
       @search="doSearch"
       @search-reset="resetSearch"
     >
-      <template #col-ts="{ row }">{{ formatTs(row.ts, true) }}</template>
-      <template #col-level="{ row }">
-        <LevelTag :level="row.level" />
+      <template #search-title-extra>
+        <div class="search-inline-tools">
+          <span class="search-inline-label">时间</span>
+          <el-button
+            v-for="item in quickRanges"
+            :key="item.label"
+            size="small"
+            text
+            type="primary"
+            :class="{ 'quick-item--active': activeQuick === item.label }"
+            @click.stop="applyQuickRange(item)"
+          >
+            {{ item.label }}
+          </el-button>
+          <CopyButton :text="shareUrl" label="链接" />
+        </div>
       </template>
-      <!-- 命中高亮：消息 / Logger 列按已提交关键字切片渲染 -->
-      <template #col-logger="{ row }">
-        <span v-for="(seg, i) in highlightSegments(row.logger)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
-      </template>
-      <template #col-message="{ row }">
-        <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
-      </template>
-      <template #expand="{ row }">
-        <div class="expand-detail">
-          <div class="detail-grid">
-            <div class="detail-cell"><label>时间</label><span>{{ formatTs(row.ts, true) }}</span></div>
-            <div class="detail-cell"><label>级别</label><span>{{ row.level || "-" }}</span></div>
-            <div class="detail-cell"><label>应用</label><span>{{ row.app || "-" }}</span></div>
-            <div class="detail-cell"><label>实例</label><span>{{ row.instance || "-" }}</span></div>
-            <div class="detail-cell"><label>线程</label><span>{{ row.thread || "-" }}</span></div>
-            <div class="detail-cell"><label>Logger</label><span>{{ row.logger || "-" }}</span></div>
-            <div class="detail-cell detail-cell--trace">
-              <label>链路 traceId</label>
-              <span class="trace-id">{{ row.traceId || "-" }}</span>
-              <el-link
-                v-if="row.traceId"
-                type="primary"
-                underline="never"
-                class="trace-link"
-                @click="goTrace(String(row.traceId))"
-              >
-                查看链路
-              </el-link>
+
+      <template #view="{ row }">
+        <article class="log-view-row">
+          <div class="log-view-row__head">
+            <LevelTag :level="String(row.level || '')" />
+            <time class="log-view-row__time">{{ formatTs(row.ts as string | number | undefined, true) }}</time>
+            <span class="log-view-row__app" :title="String(row.app || '')">{{ row.app || "-" }}</span>
+            <span v-if="row.instance" class="log-view-row__instance" :title="String(row.instance)">{{ row.instance }}</span>
+            <span class="log-view-row__logger" :title="String(row.logger || '')">
+              <span v-for="(seg, i) in highlightSegments(row.logger)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
+            </span>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              class="log-view-row__toggle"
+              @click.stop="toggleExpanded(row)"
+            >
+              {{ isExpanded(row) ? "收起详情" : "查看详情" }}
+            </el-button>
+          </div>
+          <div class="log-view-row__message">
+            <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
+          </div>
+          <div v-if="isExpanded(row)" class="log-view-row__detail">
+            <div class="detail-grid">
+              <div class="detail-cell"><label>线程</label><span>{{ row.thread || "-" }}</span></div>
+              <div class="detail-cell detail-cell--trace">
+                <label>链路 traceId</label>
+                <span class="trace-id">{{ row.traceId || "-" }}</span>
+                <el-link
+                  v-if="row.traceId"
+                  type="primary"
+                  underline="never"
+                  class="trace-link"
+                  @click.stop="goTrace(String(row.traceId))"
+                >
+                  查看链路
+                </el-link>
+              </div>
+            </div>
+            <div class="detail-block">
+              <label>消息</label>
+              <pre>{{ row.message || "-" }}</pre>
+              <CopyButton :text="String(row.message || '')" label="消息" />
+            </div>
+            <div v-if="row.stacktrace" class="detail-block">
+              <label>堆栈</label>
+              <pre class="detail-stack">{{ row.stacktrace }}</pre>
+              <CopyButton :text="String(row.stacktrace || '')" label="堆栈" />
+            </div>
+            <div v-if="row.mdc && Object.keys(row.mdc).length > 0" class="detail-block">
+              <label>MDC</label>
+              <pre>{{ JSON.stringify(row.mdc, null, 2) }}</pre>
             </div>
           </div>
-          <div class="detail-block">
-            <label>消息</label>
-            <pre>{{ row.message || "-" }}</pre>
-            <CopyButton :text="row.message || ''" label="消息" />
-          </div>
-          <div v-if="row.stacktrace" class="detail-block">
-            <label>堆栈</label>
-            <pre class="detail-stack">{{ row.stacktrace }}</pre>
-            <CopyButton :text="row.stacktrace || ''" label="堆栈" />
-          </div>
-          <div v-if="row.mdc && Object.keys(row.mdc).length > 0" class="detail-block">
-            <label>MDC</label>
-            <pre>{{ JSON.stringify(row.mdc, null, 2) }}</pre>
-          </div>
-        </div>
+        </article>
       </template>
     </ReTable>
   </div>

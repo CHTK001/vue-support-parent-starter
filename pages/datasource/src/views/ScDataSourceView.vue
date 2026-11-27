@@ -36,7 +36,7 @@ import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
 import { loader } from "@repo/ui/re-loader";
-import { formatDuration } from "@repo/ui/re-time";
+import ReTime, { formatDuration } from "@repo/ui/re-time";
 import { costMs, http, unwrapResult } from "@repo/utils";
 import { getConfig } from "@repo/config";
 // 左栏右键菜单：同包内组件，采集台/监控台都能用（不能 import 宿主应用的东西）
@@ -130,6 +130,13 @@ interface StatusFilterItem {
   color: string;
   /** 数量徽标；null 表示该口径无判定来源、不展示徽标（当前四个内置项都有值） */
   count: number | null;
+}
+
+interface DatasourceDetailRow {
+  label: string;
+  value: string;
+  mono: boolean;
+  time?: string | null;
 }
 
 const router = useRouter();
@@ -2510,9 +2517,9 @@ const relationshipLinks = computed(() =>
     federation.memberIndexes.map(sourceIndex => ({
       key: `${federation.item.id ?? federation.item.name}-${sourceIndex}`,
       sourceIndex,
-      sourceY: 46 + sourceIndex * 86 + 36,
+      sourceY: 46 + sourceIndex * 86 + 35,
       federationIndex: federation.index,
-      federationY: 46 + federation.index * 86 + 36,
+      federationY: 46 + federation.index * 86 + 35,
     })),
   ),
 );
@@ -2568,8 +2575,9 @@ const typeFilterOptions = computed(() => {
 });
 
 /** 左栏状态过滤项与计数；三类互斥可加（online + abnormal + offline === all） */
+const sourceCounts = computed(() => statusCounts(list.value));
 const statusFilters = computed<StatusFilterItem[]>(() => {
-  const counts = statusCounts(list.value);
+  const counts = sourceCounts.value;
   return [
     { key: "all", label: "全部", color: "var(--brand-500, var(--el-color-primary))", count: counts.all },
     { key: "online", label: "在线", color: "var(--status-success, var(--el-color-success))", count: counts.online },
@@ -2671,23 +2679,10 @@ const connectLatencyText = computed<string>(() => formatLatency(current.value?.c
 /** 会话延迟卡片值 */
 const sessionLatencyText = computed<string>(() => formatLatency(current.value?.sessionLatencyMs));
 
-/** 趋势面板图例里的「平均 xx ms」：目前后端只回写最近一次探测值，平均即当前值 */
+/** 趋势面板图例里的最近一次延迟：取后端最近回写的真实探测值。 */
 const latencyLegendText = computed<string>(() => {
   const v = current.value?.connectLatencyMs;
   return typeof v === "number" ? `${v}ms` : "-";
-});
-
-/** 最后检测时间卡片文案：取后端回写的测试时间，而不是前端硬编码「刚刚」 */
-const lastTestText = computed<string>(() => {
-  const raw = current.value?.lastTestTime;
-  if (!raw) {
-    return "未测试";
-  }
-  const at = new Date(raw);
-  if (Number.isNaN(at.getTime())) {
-    return "未测试";
-  }
-  return at.toLocaleString("zh-CN", { hour12: false });
 });
 
 /** 地址展示：host(:port)；缺省时回落占位符 */
@@ -2712,7 +2707,7 @@ const formatAddress = (item: DataSourceInfo): string => {
 };
 
 /** 概览「连接配置」键值行（地址 / 配置路径 / 用户 / 备注 / 来源类型） */
-const configRows = computed(() => {
+const configRows = computed<DatasourceDetailRow[]>(() => {
   const item = current.value;
   if (!item) {
     return [];
@@ -2749,7 +2744,7 @@ const configRows = computed(() => {
 });
 
 /** 「连接配置」页签的完整参数行（只用现有字段，不新造接口） */
-const connectionRows = computed(() => {
+const connectionRows = computed<DatasourceDetailRow[]>(() => {
   const item = current.value;
   if (!item) {
     return [];
@@ -2766,8 +2761,8 @@ const connectionRows = computed(() => {
     { label: "驱动类", value: item.driverClassName || "—", mono: true },
     { label: "状态", value: item.status === 0 ? "已停用" : "启用", mono: false },
     { label: "备注", value: item.remark || "—", mono: false },
-    { label: "创建时间", value: item.createTime || "—", mono: true },
-    { label: "更新时间", value: item.updateTime || "—", mono: true },
+    { label: "创建时间", value: item.createTime || "—", mono: true, time: item.createTime },
+    { label: "更新时间", value: item.updateTime || "—", mono: true, time: item.updateTime },
   ];
 });
 
@@ -3011,7 +3006,15 @@ onMounted(load);
       <!-- 左栏：状态过滤 / 搜索 / 数据源列表 / 添加入口 -->
       <aside class="ds-side">
         <div class="ds-side-card">
-          <div class="ds-directory-label"><ReIcon name="Coin" :size="15" />数据源<span>{{ list.length }} 个连接</span></div>
+          <div class="ds-directory-head">
+            <div class="ds-directory-label"><span class="ds-directory-label__icon"><ReIcon name="Coin" :size="15" /></span><span>数据源</span></div>
+            <span class="ds-directory-count"><strong>{{ list.length }}</strong><small>个连接</small></span>
+          </div>
+          <div class="ds-directory-summary" aria-label="数据源状态摘要">
+            <span><i class="is-online" />{{ sourceCounts.online }} 在线</span>
+            <span><i class="is-abnormal" />{{ sourceCounts.abnormal }} 异常</span>
+            <span><i class="is-offline" />{{ sourceCounts.offline }} 离线</span>
+          </div>
           <!-- 状态过滤：一行四段 el-segmented（滑动块选中态）。
               相比原先「纵向四行」的 ul 列表省下一整行高度，数据源列表显示空间更大；
               圆点/计数仍走 #default 插槽自绘，视觉与原先一致。 -->
@@ -3253,78 +3256,8 @@ onMounted(load);
         </template>
       </ReDialog>
 
-      <!-- 右栏：头部 + 页签 + 内容合成一整张卡（白卡片落在浅灰画布上，边界一眼可分）。
-           头部两行：上行面包屑、下行「图标块 + 名称 + 类型徽标 + 状态胶囊」，右侧操作区。 -->
+      <!-- 右栏：关系画布与当前连接档案共用一个工作面。 -->
       <div class="ds-main">
-        <div class="ds-main-card">
-          <div class="ds-head">
-            <div class="ds-head__row">
-              <div class="ds-head__main">
-                <span
-                  v-if="current"
-                  class="ds-head__tile"
-                  :style="{ '--tile': typeMeta(current.type).color }"
-                  aria-hidden="true"
-                >
-                  <svg
-                    v-if="typeBrand(current.type)" viewBox="0 0 24 24" fill="currentColor" class="ds-brand ds-brand--lg"
-                  >
-                    <path :d="typeBrand(current.type)" />
-                  </svg>
-                  <b v-else class="ds-mark ds-mark--lg">{{ typeMeta(current.type).mark }}</b>
-
-                </span>
-                <div class="ds-subject">
-                  <h2 class="ds-detail__name" :title="current?.name">{{ current?.name ?? "数据源中心" }}</h2>
-                  <p v-if="current" class="ds-subject__address">{{ formatAddress(current) }}</p>
-                </div>
-                <template v-if="current">
-                  <span class="ds-detail__chip" :style="{ '--tile': typeMeta(current.type).color }">
-                    {{ sourceTypeChip(current) }}
-                  </span>
-                  <span class="ds-detail__badge" :class="detailBadgeClass">
-                    <span class="ds-detail__badge-dot" />
-                    {{ detailBadgeText }}
-                  </span>
-                </template>
-              </div>
-              <div class="ds-head__actions">
-                <!-- 页头动作一律方形图标钮（文字进 tooltip / aria-label）：
-                     文字按钮会把标题行撑高，长名称一换行头卡就跟着跳。 -->
-                <ReButton icon="Plus" :show-text="false" layout="square" @click="openCreate">新增数据源</ReButton>
-                <template v-if="current && !isSystemSource(current)">
-                  <ReButton icon="Lightning" :show-text="true" :loading="testing === current.id" @click="test(current)">测试连接</ReButton>
-                </template>
-                <template v-if="current && hasManagerPage(current)">
-                  <ReButton icon="View" :show-text="true" type="primary" @click="openManager(current)">打开管理</ReButton>
-                </template>
-                <template v-if="runtimeHubAvailable">
-                  <ReButton icon="Operation" :show-text="false" layout="square" @click="openRuntimeHub">运行时管理</ReButton>
-                </template>
-                <ElDropdown trigger="click" placement="bottom-end" @command="(cmd: string | number | object) => runHeadCommand(cmd as string)">
-                  <!-- 触发器刻意用裸 el-button 而非 ReButton：
-                       ReButton 在 icon + show-text=false 时内部再包一层 ElTooltip，
-                       而 ElDropdown 自身也用 ElOnlyChild 克隆子节点挂 click 监听，
-                       两层 OnlyChild 嵌套会互相干扰，导致下拉点不开。 -->
-                  <el-button class="ds-head__more" text aria-label="更多">
-                    <ReIcon name="MoreFilled" :size="16" />
-                  </el-button>
-                <template #dropdown>
-                  <ElDropdownMenu>
-                    <ElDropdownItem command="refresh"><ReIcon name="RefreshRight" />刷新列表</ElDropdownItem>
-                    <ElDropdownItem command="drivers"><ReIcon name="Box" />驱动库管理</ElDropdownItem>
-                    <template v-if="current && !isSystemSource(current)">
-                      <ElDropdownItem v-if="current.type === 'jdbc'" command="schema" divided><ReIcon name="Grid" />浏览表结构</ElDropdownItem>
-                      <ElDropdownItem v-if="!isCalciteSource(current)" command="edit"><ReIcon name="EditPen" />编辑数据源</ElDropdownItem>
-                      <ElDropdownItem command="delete" divided style="color: var(--el-color-danger)"><ReIcon name="Delete" />删除数据源</ElDropdownItem>
-                    </template>
-                  </ElDropdownMenu>
-                </template>
-            </ElDropdown>
-            </div>
-          </div>
-        </div>
-
         <!-- 关系画布：目录与连接档案之间的联邦上下文。关系只来自台账保存的 Calcite 成员 ID，
              不在前端推断、补造或模拟连线；点击任一节点会复用左栏的选中逻辑。 -->
         <section class="ds-relations" aria-labelledby="ds-relations-title">
@@ -3332,12 +3265,13 @@ onMounted(load);
             <div>
               <div class="ds-section-kicker">数据关系</div>
               <h3 id="ds-relations-title" class="ds-relations__title">连接联邦画布</h3>
-              <p class="ds-relations__hint">物理连接与运行时联邦成员的真实关系</p>
+              <p class="ds-relations__hint">按已保存成员展示连接关系，点击节点查看连接档案</p>
             </div>
             <div class="ds-relations__summary" aria-label="联邦关系摘要">
               <span><i class="ds-relations__legend-dot ds-relations__legend-dot--source" />{{ relationshipSources.length }} 个连接</span>
               <span><i class="ds-relations__legend-dot ds-relations__legend-dot--federation" />{{ relationshipFederations.length }} 个联邦</span>
               <span><i class="ds-relations__legend-line" />{{ relationshipLinks.length }} 条成员关系</span>
+              <ReButton icon="Connection" :show-text="true" size="small" @click="openMergeDialog">创建联邦</ReButton>
               <ReButton v-if="runtimeHubAvailable" icon="Operation" :show-text="true" size="small" @click="openRuntimeHub">运行时管理</ReButton>
             </div>
           </div>
@@ -3348,6 +3282,7 @@ onMounted(load);
             role="group"
             aria-label="数据源与联邦关系图"
           >
+            <div class="ds-relations__stage" :style="{ height: `${relationshipCanvasHeight}px` }">
             <svg
               class="ds-relations__edges"
               :viewBox="`0 0 1000 ${relationshipCanvasHeight}`"
@@ -3417,7 +3352,7 @@ onMounted(load);
                   </span>
                   <span class="ds-relation-node__body">
                     <strong>{{ federation.item.name }}</strong>
-                    <span class="ds-relation-node__meta">{{ federation.memberIndexes.length }} 个成员 · Calcite 联邦</span>
+                    <span class="ds-relation-node__meta">{{ federation.memberIds.length }} 个已配置成员 · {{ federation.memberIndexes.length }} 个可见连接</span>
                   </span>
                   <span class="ds-relation-node__state is-federation">运行时</span>
                 </button>
@@ -3431,8 +3366,40 @@ onMounted(load);
 
             <div class="ds-relations__axis ds-relations__axis--source">物理连接</div>
             <div class="ds-relations__axis ds-relations__axis--federation">运行时关系</div>
+            </div>
           </div>
         </section>
+
+        <div class="ds-selection" role="group" aria-label="当前连接与操作">
+          <div class="ds-selection__subject">
+            <strong :title="current?.name">{{ current?.name ?? "连接档案" }}</strong>
+            <template v-if="current">
+              <span class="ds-detail__chip" :style="{ '--tile': typeMeta(current.type).color }">{{ sourceTypeChip(current) }}</span>
+              <span class="ds-detail__badge" :class="detailBadgeClass">
+                <span class="ds-detail__badge-dot" />{{ detailBadgeText }}
+              </span>
+            </template>
+          </div>
+          <div class="ds-selection__actions">
+            <ReButton v-if="current && !isSystemSource(current)" icon="Lightning" :show-text="true" :loading="testing === current.id" @click="test(current)">测试连接</ReButton>
+            <ReButton v-if="current && hasManagerPage(current)" icon="View" :show-text="true" type="primary" @click="openManager(current)">打开管理</ReButton>
+            <ElDropdown trigger="click" placement="bottom-end" @command="(cmd: string | number | object) => runHeadCommand(cmd as string)">
+              <!-- 裸 el-button 避免 ReButton tooltip 与 ElDropdown 的 OnlyChild 嵌套。 -->
+              <el-button class="ds-head__more" text aria-label="更多连接操作"><ReIcon name="MoreFilled" :size="16" /></el-button>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem command="refresh"><ReIcon name="RefreshRight" />刷新列表</ElDropdownItem>
+                  <ElDropdownItem command="drivers"><ReIcon name="Box" />驱动库管理</ElDropdownItem>
+                  <template v-if="current && !isSystemSource(current)">
+                    <ElDropdownItem v-if="current.type === 'jdbc'" command="schema" divided><ReIcon name="Grid" />浏览表结构</ElDropdownItem>
+                    <ElDropdownItem v-if="!isCalciteSource(current)" command="edit"><ReIcon name="EditPen" />编辑数据源</ElDropdownItem>
+                    <ElDropdownItem command="delete" divided style="color: var(--el-color-danger)"><ReIcon name="Delete" />删除数据源</ElDropdownItem>
+                  </template>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
+          </div>
+        </div>
 
         <template v-if="current && isSystemSource(current)">
           <!-- 系统数据源只读面板：应用主库没有台账 id，概览/监控/日志页签统统按 id 发请求，
@@ -3484,8 +3451,20 @@ onMounted(load);
                 <div class="ds-stats">
                   <div class="ds-metric"><span>连接延迟</span><strong>{{ connectLatencyText }}</strong></div>
                   <div class="ds-metric"><span>会话延迟</span><strong>{{ sessionLatencyText }}</strong></div>
-                  <div class="ds-metric"><span>最后检测</span><strong>{{ lastTestText }}</strong></div>
-                  <div class="ds-metric"><span>运行状态</span><strong>{{ runtimeText }}</strong></div>
+                  <div class="ds-metric ds-metric--time">
+                    <span>最后检测</span>
+                    <strong v-if="current.lastTestTime" class="ds-metric__time-value">
+                      <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" />
+                    </strong>
+                    <strong v-else class="ds-metric__empty">未测试</strong>
+                  </div>
+                  <div class="ds-metric ds-metric--status">
+                    <span>运行状态</span>
+                    <strong class="ds-metric__status-value" :class="detailBadgeClass">
+                      <i class="ds-state-glyph" aria-hidden="true"><b /><b /><b /></i>
+                      {{ runtimeText }}
+                    </strong>
+                  </div>
                 </div>
 
                 <div class="ds-overview-grid">
@@ -3497,7 +3476,7 @@ onMounted(load);
                         <div class="ds-panel__legend">
                           <span class="ds-legend"><i class="ds-legend__dot" />连接延迟</span>
                           <span class="ds-legend ds-legend--count"><i class="ds-legend__dot ds-legend__dot--dashed" />连接数</span>
-                          <span class="ds-legend ds-legend--muted"><i class="ds-legend__dot" />平均 {{ latencyLegendText }}</span>
+                          <span class="ds-legend ds-legend--muted"><i class="ds-legend__dot" />最近 {{ latencyLegendText }}</span>
                         </div>
                       </header>
                       <div class="ds-trend">
@@ -3558,7 +3537,15 @@ onMounted(load);
                 <dl class="ds-kv">
                   <div v-for="row in connectionRows" :key="row.label" class="ds-kv__row">
                     <dt class="ds-kv__label">{{ row.label }}</dt>
-                    <dd class="ds-kv__value" :class="{ mono: row.mono }">{{ row.value }}</dd>
+                    <dd class="ds-kv__value" :class="{ mono: row.mono }">
+                      <ReTime
+                        v-if="row.time !== undefined"
+                        :value="row.time"
+                        format="YYYY-MM-DD HH:mm:ss"
+                        placeholder="—"
+                      />
+                      <template v-else>{{ row.value }}</template>
+                    </dd>
                   </div>
                 </dl>
               </section>
@@ -3705,7 +3692,6 @@ onMounted(load);
         </template>
 
         <ReEmpty v-else description="暂无数据源，点击「新增数据源」创建" :image-size="80" class="ds-main__empty" />
-        </div>
       </div>
     </div>
 
@@ -4339,7 +4325,14 @@ onMounted(load);
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
+  background: var(--bg-container);
+}
+.ds-main :deep(.re-tab-underline__nav) {
+  padding-inline: 32px;
+}
+.ds-main :deep(.re-tab-underline__panel) {
+  padding: 24px 32px;
 }
 
 /* ---------------- 左栏 ---------------- */
@@ -4358,6 +4351,71 @@ onMounted(load);
   box-shadow: var(--shadow-md, 0 4px 12px rgba(15, 18, 33, 0.06));
   transition: background-color var(--el-transition-duration, 0.2s);
 }
+
+/* 左栏目录头：把数量、状态概览和筛选控件拆成清晰的视觉层级。 */
+.ds-directory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ds-directory-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+}
+.ds-directory-label__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--brand-500);
+  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+  border-radius: var(--radius-md, 8px);
+}
+.ds-directory-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.ds-directory-count strong {
+  color: var(--text-primary);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-directory-count small {
+  font-size: 11px;
+}
+.ds-directory-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 0 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.ds-directory-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ds-directory-summary i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.ds-directory-summary i.is-online { background: var(--pulse-online); }
+.ds-directory-summary i.is-abnormal { background: var(--pulse-unknown); }
+.ds-directory-summary i.is-offline { background: var(--pulse-offline); }
 
 /* 状态过滤：一行四段 el-segmented（原「纵向四行」ul 列表改版，省出一整行高度）。
    block + size=small：窄栏（260~340px）里四段横向排布不换行。 */
@@ -4912,7 +4970,8 @@ onMounted(load);
 .ds-relations__canvas {
   position: relative;
   min-height: 148px;
-  min-width: 640px;
+  min-width: 0;
+  max-width: 100%;
   overflow: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -4920,11 +4979,15 @@ onMounted(load);
   scrollbar-width: thin;
   scrollbar-color: var(--border-default) transparent;
 }
+.ds-relations__stage {
+  position: relative;
+  width: 100%;
+  min-width: 760px;
+}
 .ds-relations__edges {
   position: absolute;
   inset: 0 auto auto 0;
   width: 100%;
-  min-width: 640px;
   pointer-events: none;
   overflow: visible;
 }
@@ -4933,7 +4996,7 @@ onMounted(load);
   stroke: var(--border-default);
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
-  transition: stroke var(--el-transition-duration, .2s), stroke-width var(--el-transition-duration, .2s);
+  transition: stroke var(--duration-fast) var(--ease-out), stroke-width var(--duration-fast) var(--ease-out);
 }
 .ds-relations__edge.is-active {
   stroke: var(--brand-500);
@@ -4942,26 +5005,26 @@ onMounted(load);
 .ds-relation-node {
   position: absolute;
   z-index: 1;
-  width: min(30%, 320px);
-  min-width: 200px;
+  width: 30%;
 }
-.ds-relation-node--source { left: 16px; }
+/* 节点与 SVG 共用比例坐标：2% + 30% = 32%，右列起点为 68%。 */
+.ds-relation-node--source { left: 2%; }
 .ds-relation-node__federations {
   position: absolute;
   inset: 0;
-  min-width: 560px;
   pointer-events: none;
 }
 .ds-relation-node--federation {
-  right: 16px;
+  right: 2%;
   left: auto;
   pointer-events: auto;
 }
 .ds-relation-node__button {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 70px;
+  height: 70px;
   gap: 10px;
   padding: 10px 12px;
   color: var(--text-primary);
@@ -4970,13 +5033,13 @@ onMounted(load);
   border-radius: var(--radius-lg);
   background: var(--bg-container);
   box-shadow: var(--shadow-sm);
-  transition: border-color var(--el-transition-duration, .2s), background-color var(--el-transition-duration, .2s), box-shadow var(--el-transition-duration, .2s), transform var(--el-transition-duration, .2s);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 .ds-relation-node__button:hover {
   border-color: var(--brand-300);
   background: var(--bg-hover);
   box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 .ds-relation-node.is-active .ds-relation-node__button {
   border-color: var(--brand-500);
@@ -5049,26 +5112,73 @@ onMounted(load);
   letter-spacing: .06em;
   pointer-events: none;
 }
-.ds-relations__axis--source { left: 24px; }
-.ds-relations__axis--federation { right: 24px; }
+.ds-relations__axis--source { left: 2%; }
+.ds-relations__axis--federation { right: 2%; }
 .ds-relations__empty {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: 46px;
+  right: 2%;
+  width: 30%;
   display: flex;
+  flex-direction: column;
   align-items: center;
+  text-align: center;
   gap: 8px;
   color: var(--text-tertiary);
   font-size: 11px;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
 }
 .ds-text-action {
-  padding: 0;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--brand-600);
   font-size: inherit;
+  cursor: pointer;
 }
 .ds-text-action:hover { text-decoration: underline; }
+
+.ds-selection {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ds-selection__subject {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.ds-selection__subject > strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ds-selection__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-relations__edge,
+  .ds-relation-node__button {
+    transition: none;
+  }
+}
 
 @media (max-width: 720px) {
   .ds-relations {
@@ -5081,52 +5191,8 @@ onMounted(load);
   .ds-relations__summary {
     justify-content: flex-start;
   }
-  .ds-relations__canvas {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    min-height: 0;
-    height: auto !important;
-    padding: 36px 12px 12px;
-    overflow: visible;
-  }
-  .ds-relations__edges {
-    display: none;
-  }
-  .ds-relation-node,
-  .ds-relation-node--federation {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    min-width: 0;
-  }
-  .ds-relation-node__federations {
-    position: relative;
-    inset: auto;
-    display: contents;
-    min-width: 0;
-  }
-  .ds-relation-node__button {
-    min-height: 62px;
-  }
-  .ds-relations__axis {
-    top: 10px;
-  }
-  .ds-relations__axis--source {
-    left: 12px;
-  }
-  .ds-relations__axis--federation {
-    top: 10px;
-    right: 12px;
-  }
-  .ds-relations__empty {
-    position: static;
-    justify-content: center;
-    padding: 18px 8px 8px;
-    transform: none;
-    white-space: normal;
-    text-align: center;
+  .ds-selection {
+    padding-inline: 16px;
   }
 }
 
@@ -5210,6 +5276,78 @@ onMounted(load);
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
+.ds-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 14px 16px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg, 12px);
+}
+.ds-metric > span {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+.ds-metric > strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-metric__time-value,
+.ds-metric__time-value :deep(.re-time) {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-metric__time-value :deep(.re-time__relative) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-metric__empty {
+  color: var(--text-tertiary) !important;
+  font-weight: 500 !important;
+}
+.ds-metric__status-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+}
+.ds-metric__status-value.is-on { color: var(--status-success); }
+.ds-metric__status-value.is-warn { color: var(--status-warning); }
+.ds-metric__status-value.is-off { color: var(--status-error); }
+.ds-state-glyph {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 3px);
+  align-items: end;
+  gap: 2px;
+  width: 13px;
+  height: 14px;
+}
+.ds-state-glyph b {
+  display: block;
+  height: 7px;
+  background: currentColor;
+  border-radius: 2px 2px 1px 1px;
+  opacity: .48;
+}
+.ds-state-glyph b:nth-child(2) { height: 11px; opacity: .72; }
+.ds-state-glyph b:nth-child(3) { height: 14px; opacity: 1; }
 /* 统一卡片规格：白底 + 1px 边框 + 12px 圆角（内部排版由 ReStatCard 决定） */
 .ds-stats :deep(.re-stat-card) {
   background: var(--bg-container, #fff);

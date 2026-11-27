@@ -38,6 +38,14 @@ export interface HeaderAlertSnapshot {
 /** 顶栏告警数据源：应用侧只实现「取数 + 字段归一化」 */
 export interface HeaderAlertSource {
   /**
+   * 可选：点击顶栏铃铛要去的路由（如 monitor 的 {@code /alarms}）。
+   *
+   * <p>业务最清楚自己的告警页在哪，注册时一并声明即可让角标可点；
+   * app.yaml 的 {@code other.toolbar.items[].options.to} 优先级更高，可覆盖它。
+   * 两者都没有时角标只做展示，不劫持点击。</p>
+   */
+  readonly to?: string;
+  /**
    * 拉取告警并归一化。
    *
    * @param limit 建议拉取条数（来自 app.yaml `other.toolbar.items[].options.limit`，默认 50）

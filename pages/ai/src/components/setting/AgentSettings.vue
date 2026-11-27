@@ -1,246 +1,215 @@
 <template>
-  <!--
-    Agent 配置面板 —— 「系统设置 → Agent 配置」（管理员专属）。
-
-    会话底层就是 Agent，所以这一页不是「选个名称」的占位页，而是**所有会话
-    Agent 的运行时基线**：MCP 工具、子代理委派、默认技能、记忆体、规划、
-    工具循环轮数与 Token 预算。每一项都由后端装配会话 Agent 时真实读取
-    （AiChatFacadeServiceImpl#maybeWrapAgent → AgentRuntimeProfile），改完下一轮
-    对话即生效；默认值全部为「不接管」，不动配置时行为与改造前完全一致。
-
-    自绘面板（先例：BrowserSettings / AppearanceSettings）：不经
-    DefaultModelSettings 通用渲染器，直接读 /v2/settings/agent 并把各字段写回
-    全局层；同时用 /api/agents/runtime/* 提供「测试解析」（保存前验证名称能否
-    命中 AgentRegistry）与基线快照。
-  -->
+  <!-- 管理员专属运行时基线。左页展示草稿能力图，右页复用原有配置接口与表单。 -->
   <div class="agent-settings-panel">
-    <!-- 运行状态：当前已保存配置的解析结果 -->
-    <SettingsCard
-      title="运行状态"
-      subtitle="按已保存的唯一名称实时解析 AgentRegistry，并展示当前生效的运行时基线"
-    >
-      <div class="agent-status" :class="`is-${statusState}`">
-        <span class="agent-status__dot" aria-hidden="true" />
-        <div class="agent-status__body">
-          <span class="agent-status__label">{{ statusLabel }}</span>
-          <span v-if="statusDetail" class="agent-status__detail">{{ statusDetail }}</span>
-        </div>
-        <el-button size="small" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
-      </div>
-
-      <!-- 基线摘要：让「现在到底是什么配置」不靠控件也能一眼查到 -->
-      <div class="agent-baseline">
-        <span class="agent-baseline__item" :class="`is-${capabilityTone(baseline.mcp)}`">
-          MCP：{{ capabilityText(baseline.mcp) }}
-        </span>
-        <span class="agent-baseline__item" :class="`is-${capabilityTone(baseline.subAgent)}`">
-          子代理：{{ capabilityText(baseline.subAgent) }}
-        </span>
-        <span class="agent-baseline__item" :class="baseline.memory ? 'is-on' : 'is-off'">
-          记忆体：{{ baseline.memory ? '开启' : '关闭' }}
-        </span>
-        <span class="agent-baseline__item" :class="baseline.planning ? 'is-on' : 'is-off'">
-          规划：{{ baseline.planning ? '允许' : '不允许' }}
-        </span>
-        <span class="agent-baseline__item" :class="baseline.maxToolIterations > 0 ? 'is-on' : 'is-off'">
-          工具轮数：{{ baseline.maxToolIterations > 0 ? baseline.maxToolIterations : '运行时默认' }}
-        </span>
-        <span class="agent-baseline__item" :class="baseline.maxTotalTokens > 0 ? 'is-on' : 'is-off'">
-          Token 预算：{{ baseline.maxTotalTokens > 0 ? baseline.maxTotalTokens : '不限' }}
-        </span>
-        <span
-          class="agent-baseline__item"
-          :class="baseline.requiresAgent ? 'is-on' : 'is-off'"
-          :title="baseline.requiresAgent
-            ? '基线要求了 Agent 能力，会话即使没有工作间也会构建 Agent 运行时'
-            : '基线未要求任何 Agent 能力，纯聊天会直连模型（不加 Agent 开销）'"
+    <div class="agent-workbook">
+      <nav class="agent-bookmarks" aria-label="Agent 配置分组">
+        <button
+          v-for="group in editorGroups"
+          :key="group.id"
+          type="button"
+          class="agent-bookmark"
+          :class="{ 'is-active': activeGroup === group.id }"
+          :aria-pressed="activeGroup === group.id"
+          aria-controls="agent-workbook-editor"
+          @click="activeGroup = group.id"
         >
-          Agent 运行时：{{ baseline.requiresAgent ? '必需' : '按需' }}
-        </span>
-      </div>
-    </SettingsCard>
+          <el-icon aria-hidden="true"><component :is="group.icon" /></el-icon>
+          <span>{{ group.label }}</span>
+          <span v-if="groupChanged(group.keys)" class="agent-change-dot" aria-label="有未保存的改动" />
+        </button>
+      </nav>
 
-    <!-- 唯一名称：下拉选择已注册 Agent + 保存前测试解析 -->
-    <SettingsCard
-      title="运行时 Agent"
-      subtitle="后端按该名称从 AgentRegistry 解析运行时 Agent；保存前可先测试解析"
-    >
-      <SettingsRow
-        label="Agent 名称"
-        description="从已注册 Agent 中选择；也可直接输入新名称，用「测试解析」验证后再保存"
-      >
-        <div class="agent-name-controls">
-          <el-select
-            v-model="form.agentName"
-            class="agent-name-select"
-            filterable
-            allow-create
-            clearable
-            placeholder="选择已注册 Agent"
-            :loading="namesLoading"
-          >
-            <template #empty>
-              <div class="agent-name-empty">尚无已注册 Agent</div>
-            </template>
-            <el-option v-for="item in agentNames" :key="item" :label="item" :value="item" />
-          </el-select>
-          <el-button :disabled="!form.agentName" :loading="testing" @click="testResolve">
-            测试解析
-          </el-button>
-        </div>
-      </SettingsRow>
-
-      <!-- 测试解析结果（就地展示，不发全局提示） -->
-      <div v-if="testResult" class="agent-test" :class="testResult.ok ? 'is-ok' : 'is-fail'">
-        <el-icon :size="14">
-          <component :is="testResult.ok ? CircleCheckFilled : CircleCloseFilled" />
-        </el-icon>
-        <span>{{ testResult.text }}</span>
-      </div>
-    </SettingsCard>
-
-    <!-- Agent 能力基线 -->
-    <SettingsCard
-      title="Agent 能力基线"
-      subtitle="会话 Agent 的默认能力开关；角色/会话已显式配置时以角色为准（平台 OFF 始终优先）"
-    >
-      <SettingsRow
-        label="MCP 工具"
-        description="inherit=沿用角色/会话配置；on=角色未配置时打开；off=强制关闭（角色无法自行打开）"
-      >
-        <el-select v-model="form.mcpMode" class="agent-mode-select">
-          <el-option label="沿用角色配置" value="inherit" />
-          <el-option label="默认打开" value="on" />
-          <el-option label="强制关闭" value="off" />
-        </el-select>
-      </SettingsRow>
-
-      <SettingsRow
-        label="MCP 服务器清单"
-        description="留空=连接全部已启用服务器；填写后作为基线白名单，角色/会话的显式选择仍优先"
-        :disabled="form.mcpMode === 'off'"
-      >
-        <el-select
-          v-model="form.mcpServers"
-          class="agent-wide-select"
-          multiple
-          filterable
-          clearable
-          collapse-tags
-          collapse-tags-tooltip
-          :disabled="form.mcpMode === 'off'"
-          :loading="mcpLoading"
-          placeholder="留空 = 全部已启用服务器"
-        >
-          <template #empty>
-            <div class="agent-name-empty">尚未登记 MCP 服务器</div>
-          </template>
-          <el-option
-            v-for="item in mcpServers"
-            :key="item.id"
-            :label="item.enabled ? item.name : `${item.name}（已停用）`"
-            :value="item.id"
+      <div class="agent-spread">
+        <section class="agent-sheet agent-sheet--map" aria-label="Agent 能力与已保存基线">
+          <AgentCapabilityMap
+            v-model="activeGroup"
+            :agent-name="form.agentName"
+            :identity-changed="groupChanged(['agentName'])"
+            :nodes="capabilityNodes"
           />
-        </el-select>
-      </SettingsRow>
+          <p class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
 
-      <SettingsRow
-        label="子代理委派"
-        description="inherit=沿用角色配置；on=角色未配置时打开（AUTO 路由）；off=强制关闭"
-      >
-        <el-select v-model="form.subAgentMode" class="agent-mode-select">
-          <el-option label="沿用角色配置" value="inherit" />
-          <el-option label="默认打开" value="on" />
-          <el-option label="强制关闭" value="off" />
-        </el-select>
-      </SettingsRow>
+          <div class="agent-saved-state">
+            <p class="agent-section-label">已保存配置 · 注册表解析</p>
+            <div class="agent-status" :class="`is-${statusState}`" role="status" aria-live="polite">
+              <span class="agent-status__dot" aria-hidden="true" />
+              <div class="agent-status__body">
+                <span class="agent-status__label">{{ statusLabel }}</span>
+                <span v-if="statusDetail" class="agent-status__detail">{{ statusDetail }}</span>
+              </div>
+              <el-button size="small" :loading="statusLoading" @click="refreshStatus">重新检测</el-button>
+            </div>
+            <dl class="agent-baseline" aria-label="已保存的运行时基线">
+              <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
+                <dt>{{ item.label }}</dt>
+                <dd>{{ item.value }}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
 
-      <SettingsRow
-        label="默认技能"
-        description="角色未选技能时注入这些技能；角色已选技能时以角色为准（不叠加，避免意外扩权）"
-      >
-        <el-select
-          v-model="form.defaultSkills"
-          class="agent-wide-select"
-          multiple
-          filterable
-          clearable
-          collapse-tags
-          collapse-tags-tooltip
-          :loading="skillsLoading"
-          placeholder="留空 = 不注入默认技能"
-        >
-          <template #empty>
-            <div class="agent-name-empty">尚未安装技能</div>
-          </template>
-          <el-option
-            v-for="item in skills"
-            :key="item.id"
-            :label="item.enabled ? item.name : `${item.name}（已停用）`"
-            :value="item.id"
-          />
-        </el-select>
-      </SettingsRow>
+        <section id="agent-workbook-editor" class="agent-sheet agent-sheet--editor" aria-labelledby="agent-chapter-title">
+          <div class="agent-chapter-intro">
+            <span class="agent-section-label">平台基线 · 管理员专属</span>
+            <div class="agent-chapter-heading">
+              <el-icon aria-hidden="true"><component :is="currentGroup.icon" /></el-icon>
+              <h2 id="agent-chapter-title">{{ currentGroup.label }}</h2>
+            </div>
+            <p>{{ currentGroup.description }}</p>
+          </div>
 
-      <SettingsRow
-        label="记忆体"
-        description="仅 agentscope / langchain4j 运行时生效；opencode 在独立进程内自管会话记忆"
-      >
-        <el-switch v-model="form.memory" />
-      </SettingsRow>
+          <!-- v-show 只切换编辑分组；全部字段持续绑定同一份草稿。 -->
+          <div v-show="activeGroup === 'identity'" class="agent-chapter-fields">
+            <SettingsRow stack label="Agent 名称" description="从已注册 Agent 中选择；也可直接输入新名称，用「测试解析」验证后再保存">
+              <div class="agent-name-controls">
+                <el-select
+                  v-model="form.agentName"
+                  class="agent-name-select"
+                  filterable
+                  allow-create
+                  clearable
+                  aria-label="Agent 名称"
+                  placeholder="选择已注册 Agent"
+                  :loading="namesLoading"
+                >
+                  <template #empty><div class="agent-name-empty">尚无已注册 Agent</div></template>
+                  <el-option v-for="item in agentNames" :key="item" :label="item" :value="item" />
+                </el-select>
+                <el-button :disabled="!form.agentName" :loading="testing" @click="testResolve">测试解析</el-button>
+              </div>
+            </SettingsRow>
+            <div v-if="testResult" class="agent-test" :class="testResult.ok ? 'is-ok' : 'is-fail'" role="status" aria-live="polite">
+              <el-icon :size="14" aria-hidden="true"><component :is="testResult.ok ? CircleCheckFilled : CircleCloseFilled" /></el-icon>
+              <span>{{ testResult.text }}</span>
+            </div>
+          </div>
 
-      <SettingsRow
-        label="允许规划"
-        description="开启后会话可进入只读规划模式：先调研出计划，用户批准后才执行写入类操作"
-      >
-        <el-switch v-model="form.planning" />
-      </SettingsRow>
-    </SettingsCard>
+          <div v-show="activeGroup === 'tools'" class="agent-chapter-fields">
+            <SettingsRow stack label="MCP 工具" description="沿用角色/会话配置；默认打开仅在角色未配置时生效；强制关闭时角色无法自行打开">
+              <el-select v-model="form.mcpMode" class="agent-mode-select" aria-label="MCP 工具">
+                <el-option label="沿用角色配置" value="inherit" />
+                <el-option label="默认打开" value="on" />
+                <el-option label="强制关闭" value="off" />
+              </el-select>
+            </SettingsRow>
+            <SettingsRow
+              stack
+              label="MCP 服务器清单"
+              description="留空=连接全部已启用服务器；填写后作为基线白名单，角色/会话的显式选择仍优先"
+              :disabled="form.mcpMode === 'off'"
+            >
+              <el-select
+                v-model="form.mcpServers"
+                class="agent-wide-select"
+                multiple
+                filterable
+                clearable
+                collapse-tags
+                collapse-tags-tooltip
+                aria-label="MCP 服务器清单"
+                :disabled="form.mcpMode === 'off'"
+                :loading="mcpLoading"
+                placeholder="留空 = 全部已启用服务器"
+              >
+                <template #empty><div class="agent-name-empty">尚未登记 MCP 服务器</div></template>
+                <el-option
+                  v-for="item in mcpServers"
+                  :key="item.id"
+                  :label="item.enabled ? item.name : `${item.name}（已停用）`"
+                  :value="item.id"
+                />
+              </el-select>
+            </SettingsRow>
+            <p v-if="form.mcpMode === 'off'" class="agent-chapter-note">MCP 已强制关闭。服务器清单保留，重新开启后可继续编辑。</p>
+          </div>
 
-    <!-- 执行约束 -->
-    <SettingsCard
-      title="执行约束"
-      subtitle="控制单轮 Agent 的工具循环深度与 Token 消耗上限；0 表示不接管"
-    >
-      <SettingsRow
-        label="工具循环轮数上限"
-        description="0=沿用运行时默认（一般 5 轮）。数值越大单轮可做的工具调用越多，耗时与费用也越高；规划模式固定为 10 轮"
-      >
-        <el-input-number v-model="form.maxToolIterations" :min="0" :max="50" :step="1" controls-position="right" />
-      </SettingsRow>
+          <div v-show="activeGroup === 'collaboration'" class="agent-chapter-fields">
+            <SettingsRow stack label="子代理委派" description="沿用角色配置；默认打开仅在角色未配置时生效（AUTO 路由）；强制关闭时角色无法自行打开">
+              <el-select v-model="form.subAgentMode" class="agent-mode-select" aria-label="子代理委派">
+                <el-option label="沿用角色配置" value="inherit" />
+                <el-option label="默认打开" value="on" />
+                <el-option label="强制关闭" value="off" />
+              </el-select>
+            </SettingsRow>
+            <SettingsRow stack label="默认技能" description="角色未选技能时注入这些技能；角色已选技能时以角色为准，不叠加">
+              <el-select
+                v-model="form.defaultSkills"
+                class="agent-wide-select"
+                multiple
+                filterable
+                clearable
+                collapse-tags
+                collapse-tags-tooltip
+                aria-label="默认技能"
+                :loading="skillsLoading"
+                placeholder="留空 = 不注入默认技能"
+              >
+                <template #empty><div class="agent-name-empty">尚未安装技能</div></template>
+                <el-option
+                  v-for="item in skills"
+                  :key="item.id"
+                  :label="item.enabled ? item.name : `${item.name}（已停用）`"
+                  :value="item.id"
+                />
+              </el-select>
+            </SettingsRow>
+          </div>
 
-      <SettingsRow
-        label="Token 预算上限"
-        description="0=不设预算；超限即熔断收尾。会话目标自带的预算优先于本项"
-      >
-        <el-input-number
-          v-model="form.maxTotalTokens"
-          :min="0"
-          :max="100000000"
-          :step="10000"
-          controls-position="right"
-        />
-      </SettingsRow>
-    </SettingsCard>
+          <div v-show="activeGroup === 'thinking'" class="agent-chapter-fields">
+            <SettingsRow stack label="记忆体" description="仅 agentscope / langchain4j 运行时生效；opencode 在独立进程内自管会话记忆">
+              <div class="agent-switch-control">
+                <el-switch v-model="form.memory" aria-label="记忆体" />
+                <span>{{ form.memory ? '开启' : '关闭' }}</span>
+              </div>
+            </SettingsRow>
+            <SettingsRow stack label="允许规划" description="开启后会话可进入只读规划模式：先调研出计划，用户批准后才执行写入类操作">
+              <div class="agent-switch-control">
+                <el-switch v-model="form.planning" aria-label="允许规划" />
+                <span>{{ form.planning ? '允许' : '不允许' }}</span>
+              </div>
+            </SettingsRow>
+          </div>
 
-    <!-- 保存 -->
-    <div class="agent-actions">
-      <span v-if="dirty" class="agent-actions__hint">有未保存的改动</span>
-      <el-button :disabled="!dirty || saving" @click="resetForm">撤销改动</el-button>
-      <el-button type="primary" :loading="saving" :disabled="!dirty" @click="save">
-        保存配置
-      </el-button>
+          <div v-show="activeGroup === 'limits'" class="agent-chapter-fields">
+            <SettingsRow stack label="工具循环轮数上限" description="0=沿用运行时默认（一般 5 轮）。数值越大，耗时与费用也越高；规划模式固定为 10 轮">
+              <el-input-number v-model="form.maxToolIterations" aria-label="工具循环轮数上限" :min="0" :max="50" :step="1" controls-position="right" />
+            </SettingsRow>
+            <SettingsRow stack label="Token 预算上限" description="0=不设预算；超限即熔断收尾。会话目标自带的预算优先于本项">
+              <el-input-number
+                v-model="form.maxTotalTokens"
+                aria-label="Token 预算上限"
+                :min="0"
+                :max="100000000"
+                :step="10000"
+                controls-position="right"
+              />
+            </SettingsRow>
+          </div>
+
+          <div class="agent-editor-foot">
+            <p class="agent-editor-foot__context">正在编辑平台基线。左页节点随草稿更新，已保存摘要在保存后刷新。</p>
+            <div class="agent-actions" aria-label="保存 Agent 配置">
+              <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
+                {{ dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
+              </span>
+              <el-button :disabled="!dirty || saving" @click="resetForm">撤销改动</el-button>
+              <el-button type="primary" :loading="saving" :disabled="!dirty" @click="save">保存配置</el-button>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import type { Component } from 'vue'
 import { message } from '@repo/core'
-import { CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
+import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Share } from '@element-plus/icons-vue'
 import { agentApi, mcpApi } from '@/services/javaApi'
 import { apiService } from '@/services/ApiService'
-import SettingsCard from './SettingsCard.vue'
+import AgentCapabilityMap from './AgentCapabilityMap.vue'
 import SettingsRow from './SettingsRow.vue'
 
 /**
@@ -394,6 +363,65 @@ const capabilityText = (value: CapabilitySwitch): string =>
 /** 三态能力开关的色调 */
 const capabilityTone = (value: CapabilitySwitch): string =>
   value === 'on' ? 'on' : value === 'off' ? 'off' : 'inherit'
+
+/** 书签与能力图共用定位；只有展示状态，后端配置契约保持在原表单中。 */
+const activeGroup = ref('tools')
+const editorGroups: {
+  id: string
+  label: string
+  description: string
+  icon: Component
+  keys: (keyof AgentForm)[]
+}[] = [
+  { id: 'identity', label: '运行时身份', description: '设置唯一名称，并在保存前验证注册表解析结果。', icon: Cpu, keys: ['agentName'] },
+  { id: 'tools', label: '工具接入', description: '确定 MCP 的默认策略，以及未显式指定服务器时使用的基线清单。', icon: Connection, keys: ['mcpMode', 'mcpServers'] },
+  { id: 'collaboration', label: '协作与技能', description: '配置子代理委派与默认技能；角色已有明确选择时，按对应覆盖规则处理。', icon: Share, keys: ['subAgentMode', 'defaultSkills'] },
+  { id: 'thinking', label: '记忆与规划', description: '控制上下文记忆和只读规划入口，具体能力取决于所用运行时。', icon: Collection, keys: ['memory', 'planning'] },
+  { id: 'limits', label: '执行边界', description: '设置单轮工具循环与 Token 消耗上限，0 表示不接管。', icon: Aim, keys: ['maxToolIterations', 'maxTotalTokens'] },
+]
+const currentGroup = computed(() => editorGroups.find((group) => group.id === activeGroup.value) ?? editorGroups[0]!)
+const groupChanged = (keys: readonly (keyof AgentForm)[]): boolean =>
+  keys.some((key) => JSON.stringify(form[key]) !== JSON.stringify(saved.value[key]))
+const changedCount = computed(() =>
+  (Object.keys(form) as (keyof AgentForm)[]).filter((key) => groupChanged([key])).length,
+)
+
+/** 全部从草稿派生，避免把节点摘要误读为服务端运行状态。 */
+const capabilityNodes = computed(() => {
+  const summaries: Record<string, { value: string; detail: string }> = {
+    tools: {
+      value: capabilityText(form.mcpMode),
+      detail: form.mcpMode === 'off' ? '服务器选择已暂停' : form.mcpServers.length ? `${form.mcpServers.length} 项基线选择` : '全部已启用服务器',
+    },
+    collaboration: {
+      value: capabilityText(form.subAgentMode),
+      detail: form.defaultSkills.length ? `${form.defaultSkills.length} 项默认技能` : '不注入默认技能',
+    },
+    thinking: { value: form.memory ? '记忆开启' : '记忆关闭', detail: form.planning ? '允许只读规划' : '未开启规划' },
+    limits: {
+      value: form.maxToolIterations > 0 ? `工具循环 ${form.maxToolIterations} 轮` : '运行时默认轮数',
+      detail: form.maxTotalTokens > 0 ? `${form.maxTotalTokens.toLocaleString()} Token` : 'Token 预算不限',
+    },
+  }
+  return editorGroups.filter((group) => group.id !== 'identity').map((group) => ({
+    id: group.id,
+    label: group.label,
+    icon: group.icon,
+    ...summaries[group.id]!,
+    changed: groupChanged(group.keys),
+  }))
+})
+
+/** 保留服务端返回的七项基线；不从草稿推断任何生效状态。 */
+const baselineItems = computed(() => [
+  { label: 'MCP', value: capabilityText(baseline.value.mcp), tone: capabilityTone(baseline.value.mcp) },
+  { label: '子代理', value: capabilityText(baseline.value.subAgent), tone: capabilityTone(baseline.value.subAgent) },
+  { label: '记忆体', value: baseline.value.memory ? '开启' : '关闭', tone: baseline.value.memory ? 'on' : 'off' },
+  { label: '规划', value: baseline.value.planning ? '允许' : '不允许', tone: baseline.value.planning ? 'on' : 'off' },
+  { label: '工具轮数', value: baseline.value.maxToolIterations > 0 ? baseline.value.maxToolIterations : '运行时默认', tone: baseline.value.maxToolIterations > 0 ? 'on' : 'off' },
+  { label: 'Token 预算', value: baseline.value.maxTotalTokens > 0 ? baseline.value.maxTotalTokens.toLocaleString() : '不限', tone: baseline.value.maxTotalTokens > 0 ? 'on' : 'off' },
+  { label: 'Agent 运行时', value: baseline.value.requiresAgent ? '必需' : '按需', tone: baseline.value.requiresAgent ? 'on' : 'off' },
+])
 
 /** 取实现类短名（全限定名最后一段），展示更清爽 */
 const shortImpl = (impl: unknown): string => {
@@ -595,28 +623,121 @@ onMounted(async () => {
 
 <style scoped>
 .agent-settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  container: agent-settings / inline-size;
+  min-width: 0;
+  color: var(--text-primary);
 }
 
-/* 状态徽标：四态用 sev-p* 令牌着色（明暗主题各自有定义） */
+.agent-workbook {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+}
+
+.agent-bookmarks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-6);
+}
+
+.agent-bookmark {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 104px;
+  width: 44px;
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid var(--border-default);
+  border-right: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  font: inherit;
+  font-size: var(--font-size-small);
+  writing-mode: vertical-rl;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.agent-bookmark:hover { color: var(--brand-600); background: var(--bg-hover); }
+.agent-bookmark.is-active { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-400); }
+.agent-bookmark:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; z-index: 1; }
+.agent-change-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--status-warning); }
+
+.agent-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-md);
+}
+
+.agent-sheet {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.agent-sheet--map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+}
+
+.agent-map-caption { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.7; }
+.agent-saved-state { display: flex; flex-direction: column; gap: var(--space-3); margin-top: auto; }
+.agent-section-label { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.6; }
+
+.agent-sheet--editor {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-default);
+  min-height: 720px;
+}
+
+.agent-chapter-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) 18px var(--space-4);
+}
+
+.agent-chapter-heading { display: flex; align-items: center; gap: var(--space-3); }
+.agent-chapter-heading > .el-icon { color: var(--brand-600); font-size: var(--font-size-heading); }
+.agent-chapter-heading h2 { margin: 0; font-size: var(--font-size-heading); font-weight: 650; line-height: 1.4; }
+.agent-chapter-intro > p { margin: 0; color: var(--text-secondary); font-size: var(--font-size-small); line-height: 1.8; }
+
+/* SettingsRow 自带行内留白，编辑区不再叠加外层 padding。 */
+.agent-chapter-fields { min-width: 0; }
+.agent-chapter-fields :deep(.set-row-text) { padding-right: 0; }
+.agent-chapter-fields :deep(.set-row-desc) { display: block; overflow: visible; }
+.agent-chapter-fields :deep(.el-input-number) { width: 100%; }
+.agent-chapter-note { margin: var(--space-3) 18px; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
+
+/* 服务端解析状态与草稿节点分开呈现。 */
 .agent-status {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
-  transition:
-    border-color 0.2s var(--ease-out),
-    background 0.2s var(--ease-out);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
 }
 
 .agent-status__dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
   background: var(--text-tertiary);
@@ -625,154 +746,105 @@ onMounted(async () => {
 .agent-status__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  flex: 1;
+  gap: var(--space-1);
+  flex: 1 1 120px;
   min-width: 0;
 }
 
 .agent-status__label {
-  font-size: 13px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .agent-status__detail {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
 }
 
-.agent-status.is-ok {
-  border-color: var(--sev-p3-border);
-  background: var(--sev-p3-bg);
-}
+.agent-status.is-ok { border-color: var(--sev-p3-border); background: var(--sev-p3-bg); }
+.agent-status.is-ok .agent-status__dot { background: var(--status-success); }
+.agent-status.is-unset { border-color: var(--sev-p2-border); background: var(--sev-p2-bg); }
+.agent-status.is-unset .agent-status__dot { background: var(--status-warning); }
+.agent-status.is-missing, .agent-status.is-error { border-color: var(--sev-p0-border); background: var(--sev-p0-bg); }
+.agent-status.is-missing .agent-status__dot, .agent-status.is-error .agent-status__dot { background: var(--status-error); }
 
-.agent-status.is-ok .agent-status__dot {
-  background: var(--status-success);
-  box-shadow: 0 0 0 3px var(--sev-p3-border);
-}
-
-.agent-status.is-unset {
-  border-color: var(--sev-p2-border);
-  background: var(--sev-p2-bg);
-}
-
-.agent-status.is-unset .agent-status__dot {
-  background: var(--status-warning);
-  box-shadow: 0 0 0 3px var(--sev-p2-border);
-}
-
-.agent-status.is-missing {
-  border-color: var(--sev-p0-border);
-  background: var(--sev-p0-bg);
-}
-
-.agent-status.is-missing .agent-status__dot {
-  background: var(--status-error);
-  box-shadow: 0 0 0 3px var(--sev-p0-border);
-}
-
-/* 基线摘要：一行一枚小徽标，状态用 koi 令牌着色 */
 .agent-baseline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding-top: var(--space-3);
 }
 
 .agent-baseline__item {
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.5;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.agent-baseline__item.is-on {
-  color: var(--sev-p3-text);
-  border-color: var(--sev-p3-border);
-  background: var(--sev-p3-bg);
-}
-
-.agent-baseline__item.is-off {
-  color: var(--text-tertiary);
-  border-color: var(--border-subtle);
-  background: var(--bg-elevated);
-}
-
-.agent-baseline__item.is-inherit {
-  color: var(--text-secondary);
-  border-color: var(--border-strong, var(--border-subtle));
-  background: var(--bg-elevated);
-}
-
-/* 名称行控件 */
-.agent-name-controls {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
+.agent-baseline dt { color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.agent-baseline dd { margin: 0; font-size: var(--font-size-small); line-height: 1.6; overflow-wrap: anywhere; }
+.agent-baseline__item.is-on dd { color: var(--sev-p3-text); }
+.agent-baseline__item.is-off dd, .agent-baseline__item.is-inherit dd { color: var(--text-secondary); }
 
-.agent-name-select {
-  width: 220px;
-}
+.agent-name-controls { display: flex; width: 100%; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.agent-name-select { flex: 1 1 170px; min-width: 0; }
+.agent-mode-select, .agent-wide-select { width: 100%; }
+.agent-name-empty { padding: var(--space-3) 0; text-align: center; font-size: var(--font-size-small); color: var(--text-tertiary); }
+.agent-switch-control { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-small); color: var(--text-secondary); }
 
-.agent-mode-select {
-  width: 100%;
-}
-
-.agent-wide-select {
-  width: 100%;
-}
-
-.agent-name-empty {
-  padding: 12px 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-/* 测试解析结果 */
 .agent-test {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 4px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  font-size: 12px;
-}
-
-.agent-test.is-ok {
-  color: var(--sev-p3-text);
-  background: var(--sev-p3-bg);
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-2) 18px;
+  padding: var(--space-3);
   border: 1px solid var(--sev-p3-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-small);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
+.agent-test .el-icon { flex-shrink: 0; margin-top: 3px; }
+.agent-test.is-ok { color: var(--sev-p3-text); background: var(--sev-p3-bg); }
+.agent-test.is-fail { color: var(--sev-p0-text); background: var(--sev-p0-bg); border-color: var(--sev-p0-border); }
 
-.agent-test.is-fail {
-  color: var(--sev-p0-text);
-  background: var(--sev-p0-bg);
-  border: 1px solid var(--sev-p0-border);
-}
-
-/* 底部操作条 */
-.agent-actions {
+.agent-editor-foot {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 4px 2px 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: auto;
+  padding: var(--space-5) 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+.agent-editor-foot__context { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
+.agent-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.agent-actions > .el-button + .el-button { margin-left: 0; }
+.agent-actions__hint { flex-basis: 100%; font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.6; }
+.agent-actions__hint.is-dirty { color: var(--sev-p2-text); }
+
+/* 按设置宿主实际可用宽度折页；窄内容列也能进入单列布局。 */
+@container agent-settings (max-width: 760px) {
+  .agent-workbook { grid-template-columns: minmax(0, 1fr); }
+  .agent-bookmarks { flex-direction: row; flex-wrap: wrap; padding-top: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
+  .agent-bookmark { width: auto; min-width: 44px; min-height: 44px; writing-mode: horizontal-tb; border-right: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .agent-bookmark.is-active { border-color: var(--brand-400); }
+  .agent-spread { grid-template-columns: minmax(0, 1fr); }
+  .agent-sheet--map { border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-4); }
+  .agent-sheet--editor { border-left: 0; border-top: 1px solid var(--border-default); min-height: 480px; }
+  .agent-baseline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.agent-actions__hint {
-  margin-right: auto;
-  font-size: 12px;
-  color: var(--status-warning);
+@container agent-settings (max-width: 380px) {
+  .agent-sheet--map { padding: var(--space-3); }
+  .agent-baseline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-bookmark { transition: none; }
 }
 </style>

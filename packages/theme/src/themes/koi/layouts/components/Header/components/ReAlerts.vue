@@ -56,7 +56,8 @@
  * <ul>
  *   <li>{@code limit}：拉取条数，默认 50</li>
  *   <li>{@code intervalMs}：轮询间隔，默认 60000，下限 15000</li>
- *   <li>{@code to}：点击跳转的路由（如 /hotspot/alerts）；不填则纯展示</li>
+ *   <li>{@code to}：点击跳转的路由（如 /hotspot/alerts）；不填则退回数据源的
+ *       {@code to}（{@code registerHeaderAlertSource} 时声明），两者都没有就是纯展示</li>
  * </ul></p>
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
@@ -68,6 +69,7 @@ import {
   readHeaderAlertSource,
   type HeaderAlertItem,
   type HeaderAlertSnapshot,
+  type HeaderAlertSource,
 } from "./alertSourceRegistry";
 
 const props = defineProps<{
@@ -90,19 +92,30 @@ const intervalMs = computed(() => {
   return Number.isFinite(n) && n >= 15000 ? n : 60000;
 });
 
-/** 点击跳转目标（可选） */
-const to = computed(() => (typeof props.options?.to === "string" ? props.options.to.trim() : ""));
-
 const alerts = ref<ApmAlert[]>([]);
 /** 自定义数据源快照（应用经 registerHeaderAlertSource 注册后走这里） */
 const customSnapshot = ref<HeaderAlertSnapshot | null>(null);
+/** 当前数据源：refresh 时同步，兼容「注册晚于组件挂载」的应用 */
+const sourceRef = ref<HeaderAlertSource | null>(readHeaderAlertSource());
+
+/**
+ * 点击跳转目标（可选）。
+ *
+ * <p>两级来源：app.yaml `items[].options.to` 优先（部署侧可改），
+ * 其次取数据源自带的 {@link HeaderAlertSource.to} —— 业务知道自己的告警页在哪，
+ * 就在注册时一并声明，不必为了「能点」去写一整张 toolbar.items 清单。</p>
+ */
+const to = computed(() => {
+  const fromOptions = typeof props.options?.to === "string" ? props.options.to.trim() : "";
+  return fromOptions || sourceRef.value?.to || "";
+});
 let timer: ReturnType<typeof setInterval> | undefined;
 /** 卸载后不再写状态：请求可能比组件活得久 */
 let disposed = false;
 
 async function refresh(): Promise<void> {
   // 优先消费应用注册的自定义数据源（monitor 告警等）；未注册回落内置 APM 源
-  const source = readHeaderAlertSource();
+  const source = (sourceRef.value = readHeaderAlertSource());
   try {
     if (source) {
       const snap = await source.load(limit.value);

@@ -247,7 +247,7 @@ const useStateIcon = computed<boolean>(
 }
 .rs-btn--primary:hover:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
   background: var(--el-color-primary, #409eff);
-  color: #fff;
+  color: var(--rm-on-primary);
 }
 .rs-btn--danger {
   border-color: var(--el-color-danger, #f56c6c);

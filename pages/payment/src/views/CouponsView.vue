@@ -126,8 +126,8 @@ function openEditTemplate(row: CouponTemplateVO): void {
   templateForm.merchantId = row.merchantId == null ? "" : String(row.merchantId);
   templateForm.name = row.name ?? "";
   templateForm.type = row.type ?? "CASH";
-  templateForm.amount = row.amount ?? "";
-  templateForm.minOrderAmount = row.minOrderAmount ?? "";
+  templateForm.amount = row.amount == null ? "" : String(row.amount);
+  templateForm.minOrderAmount = row.minOrderAmount == null ? "" : String(row.minOrderAmount);
   templateForm.totalCount = row.totalCount == null ? "" : String(row.totalCount);
   templateForm.perUserLimit = row.perUserLimit == null ? "" : String(row.perUserLimit);
   templateForm.validDays = row.validDays == null ? "" : String(row.validDays);

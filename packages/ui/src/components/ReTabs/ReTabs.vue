@@ -574,8 +574,13 @@ function statusClass(status?: string | null): string {
   padding: 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
-  border-start-start-radius: inherit;
-  border-start-end-radius: inherit;
+  /*
+    上方两角跟随宿主卡片收角。默认沿用 inherit（页签条自己就是卡片时才一样圆）；
+    卡片带边框时由宿主传 --re-tabs-radius（外圈半径 - 边框宽），
+    否则页签条会按外圈半径画，角落漏出一道卡片底色。
+  */
+  border-start-start-radius: var(--re-tabs-radius, inherit);
+  border-start-end-radius: var(--re-tabs-radius, inherit);
   overflow: hidden;
 }
 
@@ -699,8 +704,9 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--mini .re-tabs__trigger { padding-left: 7px; }
 
-/* IDEA：普通透明、悬停浅灰、选中浅主色底与边框；三态尺寸保持一致。 */
-.re-tags--idea .re-tabs__bar { padding: 0; }
+/* IDEA：普通透明、悬停浅灰、选中浅主色底与边框；三态尺寸保持一致。
+   左右各留 6px：页签与关闭按钮不能贴到卡片边沿，否则会被圆角切掉一角。 */
+.re-tags--idea .re-tabs__bar { padding-inline: 6px; }
 .re-tags--idea .re-tabs__nav { padding-block: 5px; }
 .re-tags--idea .re-tabs__list { gap: 4px; }
 .re-tags--idea .re-tabs__tab {
@@ -753,8 +759,9 @@ function statusClass(status?: string | null): string {
   border-top: 1px solid var(--el-border-color-lighter);
   border-start-start-radius: 0;
   border-start-end-radius: 0;
-  border-end-start-radius: inherit;
-  border-end-end-radius: inherit;
+  /* 与顶部放法同口径：宿主卡片带边框时按内圈半径收角，避免圆角处漏底色。 */
+  border-end-start-radius: var(--re-tabs-radius, inherit);
+  border-end-end-radius: var(--re-tabs-radius, inherit);
 }
 
 .re-tabs.is-bottom .re-tabs__tab {

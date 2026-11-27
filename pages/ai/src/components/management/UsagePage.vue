@@ -1,21 +1,17 @@
 <template>
   <!--
-    用量管理 —— 侦察时间轴（04）
+    用量管理 —— 经营总览与分区驾驶台
 
-    <p>主干结构是顶部那条 30 天刻度尺：每根竖条是一天的 Token 强度，点某一天
-    整页下钻到该日（区间、读数、构成、趋势、分布、每日模型、延迟、排行、明细
-    全部跟着切），再点同一天或「返回区间」退出并还原原来的筛选。</p>
-
-    <p>版面自下而上收成固定高度的一屏：40 顶栏 / 44 刻度尺 / 64 核心读数 /
-    30 派生读数 / 168 构成 + 趋势 / 156 分布 + 每日模型 + 延迟 / 124 双 Top5 +
-    实时 / 明细（最低 280px，有富余高度时继续长高），长内容各块内部滚动，
-    整体超出视口时整页滚动。</p>
+    <p>摘要常驻，按总览、成本与预算、性能与质量、调用明细组织全部数据。
+    总览并置趋势与预算，并将明细提前；各分区共用同一份筛选与单一明细表实例。
+    刻度尺、今日预算、自然月预测与年度热力图保留各自的固定时间窗口。</p>
 
     <p>业务数据 100% 来自共享 {@link useUsageBoard}（SSE 实时 / 加载 / 图表 /
     明细 / 单位设置），本文件只负责版面与视觉；treemap 的切片直接复用
     {@code modelBoard.items}，颜色与占比和其他图表完全一致。</p>
   -->
   <div v-if="isAdminUser" class="usage-page" data-page="usage">
+    <div class="usage-summary">
     <!-- ── 顶栏：标题 + 区间 + 实时入口 + 时间筛选 + 操作 ── -->
     <header class="usage-head usage-card">
       <div class="usage-head__lead">
@@ -32,7 +28,7 @@
       </div>
 
       <div class="usage-head__tools">
-        <div class="usage-seg" role="tablist" aria-label="时间范围">
+        <div class="usage-seg" role="tablist" aria-label="时间范围" @keydown="onTabKeydown">
           <button
             v-for="f in board.quickFilters"
             :key="f.key"
@@ -118,49 +114,6 @@
       <span v-if="board.refreshing" class="usage-head__scan" aria-hidden="true" />
     </header>
 
-    <!-- ── 刻度尺：近 30 天，一天一根，点某天整页下钻 ── -->
-    <section class="usage-spine usage-card" aria-label="近 30 天用量刻度尺">
-      <div class="usage-spine__side">
-        <span class="usage-spine__cap">近 30 天</span>
-        <span class="usage-spine__sum">{{ board.fmtToken(board.spineTotal) }}</span>
-        <span class="usage-spine__unit">tokens</span>
-      </div>
-
-      <div class="usage-spine__track">
-        <button
-          v-for="(d, i) in board.spineView"
-          :key="d.date"
-          type="button"
-          class="usage-spine__day"
-          :class="{
-            'is-on': board.drillDay === d.date,
-            'is-out': !board.isSpineInRange(d.date),
-            'is-today': d.date === todayKey,
-            'is-empty': !(d.tokens > 0),
-          }"
-          :title="`${d.date} · ${board.fmtToken(d.tokens)} tokens · ${board.formatNumber(d.calls)} 次请求（点击下钻）`"
-          :aria-label="`${d.date}，${board.fmtToken(d.tokens)} tokens`"
-          @click="board.selectSpineDay(d.date)"
-        >
-          <span class="usage-spine__slot">
-            <i class="usage-spine__bar" :style="{ height: spineH(d.tokens) }" />
-          </span>
-          <span class="usage-spine__tick">{{ showTick(i) ? d.date.slice(5) : '' }}</span>
-        </button>
-      </div>
-
-      <button
-        v-if="board.drillDay"
-        type="button"
-        class="usage-spine__back"
-        title="回到下钻前的区间"
-        @click="board.clearDrill()"
-      >返回区间</button>
-      <span v-else class="usage-spine__hint">点某一天下钻</span>
-    </section>
-
-    <!-- 当前区间有用量时铺满整版式；无用量时收敛成一块整页空态（见下方 v-else） -->
-    <template v-if="board.hasAnyUsage">
     <!-- 预算阈值横幅：≥80% 预警 / ≥100% 超支；未启用或未达阈值不出现 -->
     <div
       v-if="board.budgetState.enabled && board.budgetState.pct >= 80"
@@ -199,10 +152,10 @@
         <div class="usage-kpi__sub">{{ card.sub.join(' · ') }}</div>
         <!-- 纯装饰性小图：不承载读数（数值已在上方文字里），对辅助技术隐藏 -->
         <div v-if="card.spark === 'ring'" class="usage-kpi__ring" aria-hidden="true">
-          <ReEcharts :option="board.miniRingOption('input')" height="38px" width="56px" notMerge />
+          <ReEcharts :option="chartOption(board.miniRingOption('input'))" height="38px" width="56px" notMerge />
         </div>
         <div v-else class="usage-kpi__ring usage-kpi__ring--spark" aria-hidden="true">
-          <ReEcharts :option="board.miniSparkOption(card.spark)" height="34px" width="92px" notMerge />
+          <ReEcharts :option="chartOption(board.miniSparkOption(card.spark))" height="34px" width="92px" notMerge />
         </div>
       </article>
     </section>
@@ -219,11 +172,125 @@
       </li>
     </ul>
 
+    <div class="usage-worknav usage-card">
+      <div class="usage-worknav__tabs" role="tablist" aria-label="用量工作区" @keydown="onTabKeydown">
+        <button
+          v-for="tab in workspaceTabs"
+          :id="`usage-tab-${tab.key}`"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          class="usage-worknav__tab"
+          :class="{ 'is-on': activeSection === tab.key }"
+          :aria-selected="activeSection === tab.key"
+          aria-controls="usage-workspace"
+          :tabindex="activeSection === tab.key ? 0 : -1"
+          @click="selectSection(tab.key)"
+        >{{ tab.label }}</button>
+      </div>
+      <div class="usage-live" :class="`is-${board.liveState}`" aria-live="polite">
+        <span class="usage-live__dot" aria-hidden="true" />
+        <span class="usage-live__label">{{ board.liveLabel }}</span>
+        <button
+          type="button"
+          class="usage-live__toggle"
+          :title="board.liveEnabled ? '暂停实时刷新' : '恢复实时刷新'"
+          :aria-label="board.liveEnabled ? '暂停实时刷新' : '恢复实时刷新'"
+          :aria-pressed="board.liveEnabled"
+          @click="board.liveEnabled = !board.liveEnabled"
+        >{{ board.liveEnabled ? 'Ⅱ' : '▶' }}</button>
+      </div>
+    </div>
+    </div>
+
+    <section v-if="!board.hasAnyUsage" class="usage-page__empty usage-card" aria-live="polite">
+      <div class="usage-page__empty-box">
+        <h2 class="usage-page__empty-title">
+          {{ board.refreshing ? '正在加载用量数据…' : board.routeErrors.list || board.routeErrors.statistics ? '用量数据加载失败' : '当前区间暂无用量记录' }}
+        </h2>
+        <p class="usage-page__empty-desc">{{ board.refreshing ? '正在汇总 Token、费用与延迟。' : '可切换时间范围或重新加载；今日预算、自然月预测与近 53 周热力图仍可查看。' }}</p>
+        <div v-if="!board.refreshing" class="usage-page__empty-actions">
+          <el-button size="small" @click="board.refreshAll({ detail: true })">重新加载</el-button>
+          <el-button v-if="board.activeFilter !== 'all'" size="small" type="primary" plain @click="board.setQuickFilter('all')">查看全部区间</el-button>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="usage-workspace"
+      ref="workspaceRef"
+      class="usage-workspace"
+      :class="`is-${activeSection}`"
+      role="tabpanel"
+      :aria-labelledby="`usage-tab-${activeSection}`"
+      tabindex="0"
+    >
+    <p class="usage-scope">{{ sectionHint }} · 当前区间：{{ board.rangeLabel }}</p>
+
+    <!-- 刻度尺独立查询近 30 天；下钻仍同步更新所有区间模块与明细。 -->
+    <section v-show="activeSection === 'overview'" class="usage-spine usage-card" aria-label="近 30 天用量刻度尺">
+      <div class="usage-spine__side">
+        <span class="usage-spine__cap">近 30 天</span>
+        <span class="usage-spine__sum">{{ board.fmtToken(board.spineTotal) }}</span>
+        <span class="usage-spine__unit">tokens</span>
+      </div>
+      <div class="usage-spine__track">
+        <button
+          v-for="(d, i) in board.spineView"
+          :key="d.date"
+          type="button"
+          class="usage-spine__day"
+          :class="{
+            'is-on': board.drillDay === d.date,
+            'is-out': !board.isSpineInRange(d.date),
+            'is-today': d.date === todayKey,
+            'is-empty': !(d.tokens > 0),
+          }"
+          :title="`${d.date} · ${board.fmtToken(d.tokens)} tokens · ${board.formatNumber(d.calls)} 次请求（点击下钻）`"
+          :aria-label="`${d.date}，${board.fmtToken(d.tokens)} tokens，${board.formatNumber(d.calls)} 次请求`"
+          :aria-pressed="board.drillDay === d.date"
+          @click="board.selectSpineDay(d.date)"
+        >
+          <span class="usage-spine__slot"><i class="usage-spine__bar" :style="{ height: spineH(d.tokens) }" /></span>
+          <span class="usage-spine__tick">{{ showTick(i) ? d.date.slice(5) : '' }}</span>
+        </button>
+      </div>
+      <button v-if="board.drillDay" type="button" class="usage-spine__back" title="回到下钻前的区间" @click="board.clearDrill()">返回区间</button>
+      <span v-else class="usage-spine__hint">点某一天下钻</span>
+    </section>
+
+    <!-- 经营总览：趋势为主视野，预算与自然月预测并置在右侧。 -->
+    <article v-show="showCostOverview" class="usage-panel usage-card usage-trend">
+      <header class="usage-panel__head">
+        <div class="usage-panel__title-wrap">
+          <h2 class="usage-panel__title">用量趋势</h2>
+          <span class="usage-panel__meta">{{ trendDesc }}</span>
+        </div>
+        <div class="usage-panel__tools">
+          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="趋势口径" @keydown="onTabKeydown">
+            <button v-for="m in trendMetrics" :key="m.key" type="button" role="tab" class="usage-seg__btn"
+              :class="{ 'is-on': board.trendMetric === m.key }" :aria-selected="board.trendMetric === m.key"
+              @click="board.trendMetric = m.key">{{ m.label }}</button>
+          </div>
+          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="图形类型" @keydown="onTabKeydown">
+            <button type="button" role="tab" class="usage-seg__btn" :class="{ 'is-on': board.trendChartType === 'bar' }"
+              :aria-selected="board.trendChartType === 'bar'" title="柱状图" @click="board.trendChartType = 'bar'">柱</button>
+            <button type="button" role="tab" class="usage-seg__btn" :class="{ 'is-on': board.trendChartType === 'line' }"
+              :aria-selected="board.trendChartType === 'line'" title="折线图" @click="board.trendChartType = 'line'">线</button>
+          </div>
+        </div>
+      </header>
+      <div class="usage-panel__chart" title="点击某天的柱/点，整页下钻到该日">
+        <ReEcharts v-if="showCostOverview && board.trendData.length" :option="chartOption(board.trendOption)" height="260px" notMerge @click="onTrendClick" />
+        <div v-else class="usage-empty"><ReEmpty :text="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'" :image-size="40" /></div>
+      </div>
+    </article>
+
     <!-- ── 预算与预测：今日预算消耗 + 本月费用外推 ── -->
-    <section class="usage-budget" aria-label="今日预算与本月费用预测">
+    <section v-show="showCostOverview" class="usage-budget" aria-label="今日预算与本月费用预测">
       <article class="usage-budget__card usage-card">
         <div class="usage-budget__head">
-          <span class="usage-budget__title">今日预算</span>
+          <span class="usage-budget__title">今日预算 <small>固定今日</small></span>
           <span class="usage-budget__badge" :class="`is-${board.budgetState.tone}`">
             {{ board.budgetState.enabled ? (board.budgetState.pct >= 100 ? '已超支' : board.budgetState.pct >= 80 ? '接近上限' : '正常') : '未启用' }}
           </span>
@@ -231,12 +298,13 @@
         <div
           class="usage-budget__bar"
           role="progressbar"
-          :aria-valuenow="board.budgetState.pct"
+          :aria-valuenow="Math.min(100, Math.max(0, board.budgetState.pct))"
+          :aria-valuetext="board.budgetState.label"
           aria-valuemin="0"
           aria-valuemax="100"
           :aria-label="`今日预算已用 ${board.budgetState.pct}%`"
         >
-          <i class="usage-budget__fill" :class="`is-${board.budgetState.tone}`" :style="{ width: `${board.budgetState.pct}%` }" />
+          <i class="usage-budget__fill" :class="`is-${board.budgetState.tone}`" :style="{ width: `${Math.min(100, Math.max(0, board.budgetState.pct))}%` }" />
         </div>
         <div class="usage-budget__foot">
           <span>{{ board.budgetState.label }}</span>
@@ -246,7 +314,7 @@
 
       <article class="usage-budget__card usage-card">
         <div class="usage-budget__head">
-          <span class="usage-budget__title">本月费用预测</span>
+          <span class="usage-budget__title">本月费用预测 <small>自然月</small></span>
           <span v-if="board.costForecast" class="usage-budget__badge is-info">
             日均 {{ board.currencySymbol }}{{ board.money(board.costForecast.dailyAvg) }}
           </span>
@@ -267,8 +335,13 @@
       </article>
     </section>
 
+    <!-- 明细仅保留一个实例；总览前置，独立分区提供更高的表格工作区。 -->
+    <div v-show="activeSection === 'overview' || activeSection === 'details'" ref="detailWrapRef" class="usage-detail-wrap">
+      <UsageDetailTable :board="board" compact />
+    </div>
+
     <!-- ── 用量构成：按调用类型拆分，工具/记忆各自独立成行 ── -->
-    <section class="usage-calltype usage-card" aria-label="用量构成（按调用类型）">
+    <section v-show="activeSection === 'cost'" class="usage-calltype usage-card" aria-label="用量构成（按调用类型）">
       <header class="usage-calltype__head">
         <div class="usage-panel__title-wrap">
           <h2 class="usage-panel__title">用量构成</h2>
@@ -295,7 +368,7 @@
       </ul>
     </section>
     <!-- ── TopK 速度榜：模型 / 供应商 / Agent 三维切换，按请求数加权 ── -->
-    <section class="usage-speed usage-card" aria-label="TopK 速度榜">
+    <section v-show="activeSection === 'quality'" class="usage-speed usage-card" aria-label="TopK 速度榜">
       <header class="usage-speed__head">
         <div class="usage-panel__title-wrap">
           <h2 class="usage-panel__title">TopK 速度榜</h2>
@@ -348,18 +421,17 @@
       </div>
     </section>
 
-    <!-- ── 构成 + 趋势：面积看分布，曲线看走势 ── -->
-    <section class="usage-mid">
-      <article class="usage-panel usage-card">
+    <!-- 模型构成复用同一份口径与弹窗。 -->
+      <article v-show="showCostOverview" class="usage-panel usage-card usage-models">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">模型构成</h2>
             <span class="usage-panel__meta">
               {{ board.treemapBlocks.total }} 个模型 ·
-              <a class="usage-link" @click="board.onTreemapMore">全部</a>
+              <button type="button" class="usage-link" @click="board.onTreemapMore">全部</button>
             </span>
           </div>
-          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="构成口径">
+          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="构成口径" @keydown="onTabKeydown">
             <button
               v-for="t in board.boardTabs"
               :key="t.key"
@@ -375,9 +447,9 @@
 
         <div class="usage-panel__chart usage-panel__chart--tight">
           <ReEcharts
-            v-if="board.treemapBlocks.blocks.length"
-            :option="treemapOption"
-            height="178px"
+            v-if="showCostOverview && board.treemapBlocks.blocks.length"
+            :option="chartOption(treemapOption)"
+            height="220px"
             notMerge
             @click="board.onTreemapClick"
           />
@@ -390,62 +462,8 @@
         </div>
       </article>
 
-      <article class="usage-panel usage-card">
-        <header class="usage-panel__head">
-          <div class="usage-panel__title-wrap">
-            <h2 class="usage-panel__title">用量趋势</h2>
-            <span class="usage-panel__meta">{{ trendDesc }}</span>
-          </div>
-          <div class="usage-panel__tools">
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="趋势口径">
-              <button
-                v-for="m in trendMetrics"
-                :key="m.key"
-                type="button"
-                role="tab"
-                class="usage-seg__btn"
-                :class="{ 'is-on': board.trendMetric === m.key }"
-                :aria-selected="board.trendMetric === m.key"
-                @click="board.trendMetric = m.key"
-              >{{ m.label }}</button>
-            </div>
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="图形类型">
-              <button
-                type="button"
-                role="tab"
-                class="usage-seg__btn"
-                :class="{ 'is-on': board.trendChartType === 'bar' }"
-                :aria-selected="board.trendChartType === 'bar'"
-                title="柱状图"
-                @click="board.trendChartType = 'bar'"
-              >柱</button>
-              <button
-                type="button"
-                role="tab"
-                class="usage-seg__btn"
-                :class="{ 'is-on': board.trendChartType === 'line' }"
-                :aria-selected="board.trendChartType === 'line'"
-                title="折线图"
-                @click="board.trendChartType = 'line'"
-              >线</button>
-            </div>
-          </div>
-        </header>
-
-        <div class="usage-panel__chart usage-panel__chart--tight" title="点击某天的柱/点，整页下钻到该日">
-          <ReEcharts v-if="board.trendData.length" :option="board.trendOption" height="178px" notMerge @click="onTrendClick" />
-          <div v-else class="usage-empty usage-empty--sm">
-            <ReEmpty
-              :text="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'"
-              :image-size="40"
-            />
-          </div>
-        </div>
-      </article>
-    </section>
-
     <!-- ── 缓存命中率：缓存读取 / 总 Token 的日走势（与趋势图同源，不额外发请求） ── -->
-    <section class="usage-panel usage-card usage-cache" aria-label="缓存命中率">
+    <section v-show="activeSection === 'cost' || activeSection === 'quality'" class="usage-panel usage-card usage-cache" aria-label="缓存命中率">
       <header class="usage-panel__head">
         <div class="usage-panel__title-wrap">
           <h2 class="usage-panel__title">缓存命中率</h2>
@@ -455,23 +473,22 @@
         </div>
       </header>
       <div class="usage-panel__chart usage-panel__chart--tight usage-cache__chart">
-        <ReEcharts v-if="board.trendData.length" :option="board.cacheTrendOption" height="132px" notMerge />
+        <ReEcharts v-if="(activeSection === 'cost' || activeSection === 'quality') && board.trendData.length" :option="chartOption(board.cacheTrendOption)" height="132px" notMerge />
         <div v-else class="usage-empty usage-empty--sm">
           <ReEmpty text="暂无缓存数据" :image-size="40" />
         </div>
       </div>
     </section>
 
-    <!-- ── 分布（占两行） + 每日模型（占两列） + 模型延迟 ── -->
-    <section class="usage-triple usage-triple--dist">
-      <article class="usage-panel usage-card">
+    <!-- 分布、每日模型和延迟各归所属分区，独立布局。 -->
+      <article v-show="activeSection === 'cost'" class="usage-panel usage-card usage-distribution">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">分布</h2>
             <span class="usage-panel__meta">{{ board.distSorted.length }} 项</span>
           </div>
           <div class="usage-panel__tools">
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="分布口径">
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="分布口径" @keydown="onTabKeydown">
               <button
                 v-for="s in board.distScopes"
                 :key="s.key"
@@ -483,7 +500,7 @@
                 @click="board.distScope = s.key"
               >{{ s.label }}</button>
             </div>
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="分布指标">
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="分布指标" @keydown="onTabKeydown">
               <button
                 v-for="t in board.boardTabs"
                 :key="t.key"
@@ -525,13 +542,13 @@
         </ul>
       </article>
 
-      <article class="usage-panel usage-card">
+      <article v-show="activeSection === 'cost'" class="usage-panel usage-card usage-daily">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">每日模型用量</h2>
             <span class="usage-panel__meta">堆叠保留最活跃 8 个</span>
           </div>
-          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="每日模型口径">
+          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="每日模型口径" @keydown="onTabKeydown">
             <button
               v-for="t in board.boardTabs"
               :key="t.key"
@@ -545,14 +562,14 @@
           </div>
         </header>
         <div class="usage-panel__chart usage-panel__chart--tight">
-          <ReEcharts v-if="board.modelBarDates.length" :option="board.modelBarOption" height="168px" notMerge />
+          <ReEcharts v-if="activeSection === 'cost' && board.modelBarDates.length" :option="chartOption(board.modelBarOption)" height="168px" notMerge />
           <div v-else class="usage-empty usage-empty--sm">
             <ReEmpty text="暂无按天模型用量数据" :image-size="40" />
           </div>
         </div>
       </article>
 
-      <article class="usage-panel usage-card">
+      <article v-show="activeSection === 'quality'" class="usage-panel usage-card usage-latency">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">模型延迟</h2>
@@ -561,8 +578,8 @@
         </header>
         <div class="usage-panel__chart usage-panel__chart--tight">
           <ReEcharts
-            v-if="board.latencyDates.length && board.latencyModelCount > 0"
-            :option="board.latencyOption"
+            v-if="activeSection === 'quality' && board.latencyDates.length && board.latencyModelCount > 0"
+            :option="chartOption(board.latencyOption)"
             height="168px"
             notMerge
           />
@@ -571,17 +588,14 @@
           </div>
         </div>
       </article>
-    </section>
-
-    <!-- ── 双 Top5 + 实时用量 ── -->
-    <section class="usage-triple usage-triple--ranks">
-      <article class="usage-panel usage-card">
+    <!-- 模型与应用排行归总览，实时读数同时保留在性能分区。 -->
+      <article v-show="activeSection === 'overview'" class="usage-panel usage-card usage-modelrank">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">模型 Top{{ board.modelTopLimit }}</h2>
           </div>
           <div class="usage-panel__ctrls">
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="榜单长度">
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="榜单长度" @keydown="onTabKeydown">
               <button
                 v-for="n in board.MODEL_TOP_OPTIONS"
                 :key="n"
@@ -593,7 +607,7 @@
                 @click="board.modelTopLimit = n"
               >{{ n }}</button>
             </div>
-            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="排行口径">
+            <div class="usage-seg usage-seg--sm" role="tablist" aria-label="模型排行口径" @keydown="onTabKeydown">
               <button
                 v-for="t in board.boardTabs"
                 :key="t.key"
@@ -610,11 +624,12 @@
         <ol class="usage-ranks__list">
           <li v-for="(r, i) in board.modelRankTop" :key="r.name" class="usage-rank">
             <span class="usage-rank__no" :class="`is-${i + 1}`">{{ i + 1 }}</span>
-            <span
+            <button
+              type="button"
               class="usage-rank__name is-link"
               :title="`${r.name} · ${board.formatNumber(r.requests)} 次调用（点击查看该模型明细）`"
               @click="jumpToDetail(r.name)"
-            >{{ r.name }}</span>
+            >{{ r.name }}</button>
             <span class="usage-rank__bar"><i :style="{ width: board.rankBarWidth(r, board.modelRankTop) }" /></span>
             <span class="usage-rank__value">{{ board.rankValue(r) }}</span>
             <span class="usage-rank__calls">{{ board.formatNumber(r.requests) }}次</span>
@@ -624,12 +639,12 @@
         <div v-if="board.modelRankTop.length === 0" class="usage-ranks__empty">暂无模型用量</div>
       </article>
 
-      <article class="usage-panel usage-card">
+      <article v-show="activeSection === 'overview'" class="usage-panel usage-card usage-apprank">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">应用 Top5</h2>
           </div>
-          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="排行口径">
+          <div class="usage-seg usage-seg--sm" role="tablist" aria-label="应用排行口径" @keydown="onTabKeydown">
             <button
               v-for="t in board.boardTabs"
               :key="t.key"
@@ -654,7 +669,7 @@
         <div v-if="board.appRankTop5.length === 0" class="usage-ranks__empty">暂无应用用量</div>
       </article>
 
-      <article class="usage-panel usage-card usage-livecard">
+      <article v-show="activeSection === 'overview' || activeSection === 'quality'" class="usage-panel usage-card usage-livecard">
         <header class="usage-panel__head">
           <div class="usage-panel__title-wrap">
             <h2 class="usage-panel__title">实时用量</h2>
@@ -666,8 +681,9 @@
               type="button"
               class="usage-live__toggle"
               :title="board.liveEnabled ? '暂停实时刷新' : '恢复实时刷新'"
-              :aria-label="board.liveEnabled ? '暂停实时刷新' : '恢复实时刷新'"
-              @click="board.liveEnabled = !board.liveEnabled"
+               :aria-label="board.liveEnabled ? '暂停实时刷新' : '恢复实时刷新'"
+               :aria-pressed="board.liveEnabled"
+               @click="board.liveEnabled = !board.liveEnabled"
             >
               <svg v-if="board.liveEnabled" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <rect x="7" y="6" width="3.4" height="12" rx="1" />
@@ -695,10 +711,8 @@
         </div>
         <p class="usage-live__hint">SSE 实时推送 · 速率按 60 秒滑窗</p>
       </article>
-    </section>
-
     <!-- ── 失败请求分析：成功/失败按天堆叠 + 失败率走势（右轴） ── -->
-    <section class="usage-panel usage-card usage-fail" aria-label="失败请求分析">
+    <section v-show="activeSection === 'quality'" class="usage-panel usage-card usage-fail" aria-label="失败请求分析">
       <header class="usage-panel__head">
         <div class="usage-panel__title-wrap">
           <h2 class="usage-panel__title">失败请求分析</h2>
@@ -716,7 +730,7 @@
         </span>
       </header>
       <div v-if="board.failurePoints.length" class="usage-panel__chart usage-panel__chart--tight">
-        <ReEcharts :option="board.failureTrendOption" height="168px" notMerge />
+        <ReEcharts v-if="activeSection === 'quality'" :option="chartOption(board.failureTrendOption)" height="168px" notMerge />
       </div>
       <div v-else class="usage-empty usage-empty--sm">
         <ReEmpty
@@ -727,7 +741,7 @@
     </section>
 
     <!-- ── 用量热力图：最近 53 周的每日用量（GitHub 风格，与时间筛选无关） ── -->
-    <section class="usage-panel usage-card usage-heat" aria-label="近 53 周用量热力图">
+    <section v-show="activeSection === 'overview'" class="usage-panel usage-card usage-heat" aria-label="近 53 周用量热力图">
       <header class="usage-panel__head">
         <div class="usage-panel__title-wrap">
           <h2 class="usage-panel__title">用量热力图</h2>
@@ -747,35 +761,10 @@
         </div>
       </header>
       <div v-loading="board.heatmapLoading" class="usage-heat__body">
-        <ReCharts type="heatmap" :option="board.heatmapOption" height="196px" notMerge @click="onHeatmapClick" />
+        <ReCharts v-if="activeSection === 'overview'" type="heatmap" :option="chartOption(board.heatmapOption)" height="196px" notMerge @click="onHeatmapClick" />
       </div>
     </section>
 
-    <!-- ── 明细（默认 9 列，其余在「列」里按需打开，内部滚动） ── -->
-    <div ref="detailWrapRef" class="usage-detail-wrap">
-      <UsageDetailTable :board="board" compact />
-    </div>
-    </template>
-    <section v-else class="usage-page__empty usage-card" aria-live="polite">
-      <div class="usage-page__empty-box">
-        <span class="usage-page__empty-ico" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19V5M4 19h16" />
-            <path d="M7 15l3-4 3 2 4-6" />
-          </svg>
-        </span>
-        <h2 v-if="board.refreshing" class="usage-page__empty-title">正在加载用量数据…</h2>
-        <h2 v-else class="usage-page__empty-title">
-          {{ (board.routeErrors.list || board.routeErrors.statistics) ? '用量数据加载失败' : '当前区间暂无用量记录' }}
-        </h2>
-        <p v-if="board.refreshing" class="usage-page__empty-desc">正在汇总当前区间的 Token、费用与延迟。</p>
-        <p v-else-if="board.routeErrors.list || board.routeErrors.statistics" class="usage-page__empty-desc">点「重新加载」再试一次，或切换时间范围。</p>
-        <p v-else class="usage-page__empty-desc">近 30 天的用量会在这里卷成时间轴；发起一次对话或接口调用后即可看到 Token、费用、模型分布与延迟。</p>
-        <div v-if="!board.refreshing" class="usage-page__empty-actions">
-          <el-button size="small" @click="board.refreshAll({ detail: true })">重新加载</el-button>
-          <el-button v-if="board.activeFilter !== 'all'" size="small" type="primary" plain @click="board.setQuickFilter('all')">查看全部区间</el-button>
-        </div>
-      </div>
     </section>
 
     <!-- treemap click detail dialog: node level for natural blocks, member list for aggregate blocks (6.1) -->
@@ -891,7 +880,7 @@
 </template>
 <script setup lang="ts">
 /**
- * 用量管理 · 侦察时间轴（04）。
+ * 用量管理 · 经营总览与分区驾驶台（01 + 05）。
  *
  * <p>所有业务逻辑来自共享 {@link useUsageBoard}（SSE 实时 / 数据加载 / 图表 /
  * 明细分页 / 格式化 / 单位设置），本文件只负责版面与视觉。</p>
@@ -900,7 +889,7 @@
  * 刻度标签密度）与派生读数文案。构成图仍用 ECharts treemap 画：切片直接取
  * {@code modelBoard.items}，颜色、占比、排序与分布表完全一致。</p>
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import ReEcharts from '@repo/ui/re-echarts'
 import ReCharts from '@repo/ui/re-charts'
@@ -914,6 +903,31 @@ import UsageDetailTable from './UsageDetailTable.vue'
 const isAdminUser = isAdmin()
 
 const board = reactive(useUsageBoard())
+
+const motionQuery = typeof window === 'undefined' ? null : window.matchMedia('(prefers-reduced-motion: reduce)')
+const reduceMotion = ref(motionQuery?.matches ?? false)
+function onMotionChange(event: MediaQueryListEvent) { reduceMotion.value = event.matches }
+onMounted(() => motionQuery?.addEventListener('change', onMotionChange))
+onBeforeUnmount(() => motionQuery?.removeEventListener('change', onMotionChange))
+function chartOption(option: EChartsOption): EChartsOption {
+  return reduceMotion.value ? { ...option, animation: false } : option
+}
+
+const workspaceTabs = [
+  { key: 'overview', label: '总览', hint: '总量、趋势与明细同屏，继续查看模型、应用与长期节奏' },
+  { key: 'cost', label: '成本与预算', hint: '对照趋势、预算、调用类型、模型分布与缓存成本' },
+  { key: 'quality', label: '性能与质量', hint: '比较实测速度、首字延迟、缓存与失败请求' },
+  { key: 'details', label: '调用明细', hint: '保留全部 14 个字段，按模型、分组、服务商与状态筛选' },
+] as const
+type UsageSection = typeof workspaceTabs[number]['key']
+const activeSection = ref<UsageSection>('overview')
+const workspaceRef = ref<HTMLElement | null>(null)
+const showCostOverview = computed(() => activeSection.value === 'overview' || activeSection.value === 'cost')
+const sectionHint = computed(() => workspaceTabs.find((tab) => tab.key === activeSection.value)?.hint ?? '')
+
+function selectSection(section: UsageSection) {
+  activeSection.value = section
+}
 
 /** 导入用量统计：隐藏文件选择器；覆盖更新有风险，选完文件先确认再上传 */
 const importInputRef = ref<HTMLInputElement | null>(null)
@@ -985,10 +999,14 @@ function onHeatmapClick(params: any) {
 }
 
 /** Top5 / 构成 → 明细联动：切明细的模型过滤 + 关闭弹层 + 滚动到明细表 */
-function jumpToDetail(model?: string | null) {
+async function jumpToDetail(model?: string | null) {
   if (model) board.selectDetailModel(String(model))
   if (board.treemapDetailVisible) board.treemapDetailVisible = false
-  detailWrapRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  board.treemapMoreVisible = false
+  selectSection('details')
+  await nextTick()
+  workspaceRef.value?.focus({ preventScroll: true })
+  detailWrapRef.value?.scrollIntoView({ behavior: reduceMotion.value ? 'auto' : 'smooth', block: 'start' })
 }
 
 /** 趋势图的口径（与 composable 的 trendMetric 一一对应）与说明文案 */
@@ -1031,8 +1049,7 @@ const cacheSummary = computed(() => {
 
 /**
  * Tab 键盘导航（WAI-ARIA Tabs 模式）：←/→/Home/End 在 tab 间移动并激活。
- * 只挂在本次新增的 tablist 上；激活通过点击目标按钮复用既有 @click 逻辑，
- * 不改任何既有 tab 的行为、不引入焦点 roving tabindex 状态，纯增量。
+ * 激活通过点击目标按钮复用筛选逻辑；工作区以 roving tabindex 保留单个 Tab 入口。
  */
 function onTabKeydown(e: KeyboardEvent) {
   const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -1091,26 +1108,27 @@ function showTick(i: number): boolean {
 /**
  * 模型构成面积图。
  *
- * <p>只画一层：模型 = 面积。高度压到 128px 后只给占比 ≥ 3% 的块留标签，
+ * <p>只画一层：模型 = 面积。只给占比 ≥ 3% 的块留标签，
  * 其余块保留面积与 tooltip —— 名字挤在一起比没有名字更糟。</p>
  */
 const treemapOption = computed<EChartsOption>(() => {
   const blocks = board.treemapBlocks.blocks
+  const total = blocks.reduce((sum, block) => sum + Number(block.value), 0)
   const metricText = (v: number) =>
     board.modelChartType === 'token' ? board.fmtToken(v) : `${board.currencySymbol}${board.money(v)}`
   return {
     tooltip: {
       trigger: 'item',
       confine: true,
-      backgroundColor: 'rgba(255,255,255,0.98)',
-      borderColor: '#E5E6EB',
+      backgroundColor: board.surfaceBg,
+      borderColor: board.emptyCellBg,
       borderWidth: 1,
-      textStyle: { color: '#1D2129', fontSize: 12 },
-      extraCssText: 'box-shadow:0 6px 20px rgba(15,23,42,.12);border-radius:8px;padding:8px 10px;',
+      textStyle: { color: board.textPrimary, fontSize: 12 },
+      extraCssText: 'box-shadow:var(--shadow-md);border-radius:var(--radius-md);padding:8px 10px;',
       formatter: (p: any) => {
-        const total = blocks.reduce((s, b) => s + Number(b.value), 0)
         const pct = total > 0 ? (Number(p.value) / total) * 100 : 0
-        return `<span style="font-weight:600">${p.name}</span><br/><b>${metricText(p.value)}</b>&nbsp;&nbsp;<span style="opacity:.6">${pct.toFixed(1)}%</span>`
+        const name = String(p.name).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
+        return `<span style="font-weight:600">${name}</span><br/><b>${metricText(p.value)}</b>&nbsp;&nbsp;<span style="opacity:.6">${pct.toFixed(1)}%</span>`
       },
     },
     series: [
@@ -1126,7 +1144,7 @@ const treemapOption = computed<EChartsOption>(() => {
         width: '100%',
         height: '100%',
         itemStyle: {
-          borderColor: 'rgba(255,255,255,0.22)',
+          borderColor: board.surfaceBg,
           borderWidth: 1,
           gapWidth: 2,
           borderRadius: 6,
@@ -1134,19 +1152,18 @@ const treemapOption = computed<EChartsOption>(() => {
         label: {
           show: true,
           formatter: (p: any) => {
-            // 128px 高的小块放不下两行字，面积太小的块不进标签
-            if (Number(p.percent) < 3) return ''
+            if (!(total > 0) || Number(p.value) / total < 0.03) return ''
             const name = String(p.name)
             const cut = name.length > 12 ? `${name.slice(0, 11)}…` : name
             return `{n|${cut}}\n{v|${metricText(p.value)}}`
           },
           rich: {
-            n: { fontSize: 11, fontWeight: 600, lineHeight: 14, color: '#1D2129', padding: [4, 6, 1, 6] },
-            v: { fontSize: 10, lineHeight: 12, color: '#4A5059', padding: [0, 6, 4, 6] },
+            n: { fontSize: 11, fontWeight: 600, lineHeight: 14, color: board.textPrimary, textBorderColor: board.surfaceBg, textBorderWidth: 2, padding: [4, 6, 1, 6] },
+            v: { fontSize: 10, lineHeight: 12, color: board.textPrimary, textBorderColor: board.surfaceBg, textBorderWidth: 2, padding: [0, 6, 4, 6] },
           },
         },
         upperLabel: { show: false },
-        emphasis: { focus: 'self', itemStyle: { borderColor: 'rgba(255,255,255,0.95)', borderWidth: 2 } },
+        emphasis: { focus: 'self', itemStyle: { borderColor: board.textPrimary, borderWidth: 2 } },
         blur: { itemStyle: { opacity: 0.18 } },
         data: blocks.map((b) => ({ name: b.name, value: b.value, itemStyle: { color: b.color } })),
       },
@@ -1239,15 +1256,7 @@ function pctStyle(r: any) {
 </script>
 
 <style scoped>
-/* ============================================================================
-   用量管理 —— 侦察时间轴（04）视觉体系
-   骨架：40 顶栏 / 94 刻度尺 / 114 核心读数 / 80 派生读数 / 218 构成 + 趋势 /
-   206 分布（两行）+ 每日模型（两列）+ 延迟 / 174 双 Top5 + 实时 / 明细（最低 800px + 剩余高度）。
-   全部沿用控制台既有的 --el-* / --u-* 令牌（暗色自动跟随），不新造皮肤。
-
-   <p>2026-11-16：每个卡片块统一长高 50px（原 44/64/30/168/156/124 → 94/114/80/
-   218/206/174），明细块 280 → 400；图表高度同步 +50，否则卡片长高只会多出一条空白。</p>
-   ============================================================================ */
+/* 01 + 05：摘要常驻，四分区流式排布；颜色、圆角与阴影沿用 koi 令牌。 */
 .usage-page {
   height: 100%;
   box-sizing: border-box;
@@ -1256,17 +1265,55 @@ function pctStyle(r: any) {
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 16px 12px;
-  background: var(--el-bg-color-page, var(--u-page));
+  gap: 12px;
+  padding: 0;
+  background: var(--el-bg-color-page);
+  container-type: inline-size;
 }
-/* 固定高度的一屏：子块不参与压缩，超出时整页滚动而不是把图表压成一条线 */
+/* 页面负责滚动，卡片保持内容高度，明细表在自身工作区内滚动。 */
 .usage-page > * { flex-shrink: 0; }
+.usage-page :where(button, [tabindex]):focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
+.usage-summary { display: grid; gap: 10px; min-width: 0; }
+.usage-worknav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.usage-worknav__tabs { display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.usage-worknav__tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  padding: 12px 16px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.usage-worknav__tab:hover { background: var(--el-fill-color-light); color: var(--el-color-primary); }
+.usage-worknav__tab.is-on { color: var(--el-color-primary); border-bottom-color: currentColor; background: var(--el-color-primary-light-9); font-weight: 650; }
+.usage-worknav > .usage-live { margin-inline-end: 10px; }
+.usage-workspace { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-content: start; align-items: start; gap: 12px; min-width: 0; }
+.usage-workspace > * { grid-column: 1 / -1; min-width: 0; }
+.usage-scope { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.usage-workspace .usage-trend { grid-column: span 8; }
+.usage-workspace .usage-budget { grid-column: span 4; }
+.usage-workspace .usage-models,
+.usage-workspace .usage-cache,
+.usage-workspace .usage-distribution,
+.usage-workspace .usage-daily,
+.usage-workspace .usage-latency,
+.usage-workspace .usage-fail { grid-column: span 6; }
+.usage-workspace.is-overview .usage-models { grid-column: span 5; }
+.usage-workspace .usage-modelrank { grid-column: span 7; }
+.usage-workspace .usage-apprank { grid-column: span 8; }
+.usage-workspace .usage-livecard { grid-column: span 4; }
+.usage-workspace.is-quality .usage-livecard { grid-column: 1 / -1; }
+.usage-workspace.is-quality .usage-live__stats { max-width: 640px; }
 
 .usage-card {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--u-radius, 8px);
+  border-radius: var(--radius-md);
 }
 
 /* ── 顶栏 ── */
@@ -1276,9 +1323,9 @@ function pctStyle(r: any) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 40px;
+  min-height: 48px;
+  flex-wrap: wrap;
   padding: 0 12px;
-  overflow: hidden;
 }
 .usage-head__lead { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .usage-title {
@@ -1300,24 +1347,24 @@ function pctStyle(r: any) {
   appearance: none;
   border: 0;
   padding: 3px 9px;
-  border-radius: 6px;
-  background: var(--u-primary-weak, rgba(22, 93, 255, 0.08));
-  color: var(--u-primary, #165dff);
+  border-radius: var(--radius-sm);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  transition: background-color 0.18s var(--ease-out);
 }
-.usage-back:hover { background: color-mix(in srgb, var(--u-primary, #165dff) 16%, transparent); }
-.usage-head__tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.usage-back:hover { background: var(--el-color-primary-light-8); }
+.usage-head__tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .usage-head__scan {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 34%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--u-primary, #165dff), transparent);
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
   animation: usage-scan 1.2s linear infinite;
 }
 @keyframes usage-scan {
@@ -1325,7 +1372,7 @@ function pctStyle(r: any) {
   to { transform: translateX(300%); }
 }
 
-.usage-date { width: 208px; }
+.usage-head__tools :deep(.usage-date) { width: 220px; flex: 0 1 220px; }
 .usage-icon { color: var(--el-text-color-secondary); }
 .usage-icon :deep(.el-icon) { font-size: 15px; }
 .usage-icon svg { width: 15px; height: 15px; }
@@ -1336,7 +1383,7 @@ function pctStyle(r: any) {
   align-items: center;
   gap: 1px;
   padding: 1px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--el-fill-color-light);
   flex-shrink: 0;
 }
@@ -1345,18 +1392,17 @@ function pctStyle(r: any) {
   border: 0;
   cursor: pointer;
   padding: 3px 9px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--el-text-color-secondary);
   background: transparent;
-  transition: color 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)),
-    background-color 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  transition: color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
 }
-.usage-seg__btn:hover { color: var(--u-primary, #165dff); }
-.usage-seg__btn.is-on { background: var(--u-primary, #165dff); color: var(--el-color-white, #fff); font-weight: 600; }
-.usage-seg__btn.is-on:hover { color: var(--el-color-white, #fff); }
+.usage-seg__btn:hover { color: var(--el-color-primary); }
+.usage-seg__btn.is-on { background: var(--el-color-primary); color: var(--text-inverse); font-weight: 600; }
+.usage-seg__btn.is-on:hover { color: var(--text-inverse); }
 .usage-seg--sm .usage-seg__btn { padding: 2px 6px; font-size: 10.5px; }
 
 /* ── 刻度尺（30 天主干） ── */
@@ -1400,25 +1446,25 @@ function pctStyle(r: any) {
   display: flex;
   align-items: flex-end;
   min-height: 0;
-  border-radius: 3px 3px 0 0;
-  background: var(--el-fill-color-lighter, #f5f6f8);
+  border-radius: calc(var(--radius-sm) / 2) calc(var(--radius-sm) / 2) 0 0;
+  background: var(--el-fill-color-lighter);
   overflow: hidden;
 }
 .usage-spine__bar {
   display: block;
   width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: var(--u-primary, #165dff);
+  border-radius: calc(var(--radius-sm) / 2) calc(var(--radius-sm) / 2) 0 0;
+  background: var(--el-color-primary);
   opacity: 0.5;
-  transition: opacity 0.18s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  transition: opacity 0.18s var(--ease-out);
 }
 .usage-spine__day:hover .usage-spine__bar { opacity: 0.9; }
 .usage-spine__day.is-out .usage-spine__bar { opacity: 0.14; }
 .usage-spine__day.is-empty .usage-spine__bar { background: var(--el-text-color-placeholder); opacity: 0.24; }
-.usage-spine__day.is-today .usage-spine__slot { background: var(--u-primary-weak, rgba(22, 93, 255, 0.1)); }
+.usage-spine__day.is-today .usage-spine__slot { background: var(--el-color-primary-light-9); }
 .usage-spine__day.is-on .usage-spine__slot {
-  background: var(--u-primary-weak, rgba(22, 93, 255, 0.14));
-  box-shadow: inset 0 0 0 1px var(--u-primary, #165dff);
+  background: var(--el-color-primary-light-8);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary);
 }
 .usage-spine__day.is-on .usage-spine__bar { opacity: 1; }
 .usage-spine__tick {
@@ -1442,74 +1488,76 @@ function pctStyle(r: any) {
   appearance: none;
   border: 1px solid var(--el-border-color);
   background: var(--el-bg-color);
-  color: var(--u-primary, #165dff);
+  color: var(--el-color-primary);
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.usage-spine__back:hover { border-color: var(--u-primary, #165dff); }
+.usage-spine__back:hover { border-color: var(--el-color-primary); }
 
 /* ── 核心读数（四格） ── */
-.usage-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; height: 114px; }
+.usage-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .usage-kpi {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1px;
-  padding: 5px 12px;
+  gap: 8px;
+  min-height: 112px;
+  padding: 14px;
   overflow: hidden;
 }
-.usage-kpi.is-primary { --usage-tone: var(--u-primary, #165dff); }
-.usage-kpi.is-info { --usage-tone: var(--status-info, #3b82f6); }
-.usage-kpi.is-success { --usage-tone: var(--u-success, #00b42a); }
-.usage-kpi.is-warning { --usage-tone: var(--u-warning, #ff7d00); }
+.usage-kpi.is-primary .usage-kpi__mark { background: var(--el-color-primary); }
+.usage-kpi.is-info .usage-kpi__mark { background: var(--status-info); }
+.usage-kpi.is-success .usage-kpi__mark { background: var(--el-color-success); }
+.usage-kpi.is-warning .usage-kpi__mark { background: var(--el-color-warning); }
 .usage-kpi__head { display: flex; align-items: center; gap: 6px; }
 
 /* ── KPI 环比徽标（当前区间 vs 等长上一窗口） ── */
 .usage-kpi__delta {
   margin-left: auto;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   font-size: 10px;
   line-height: 1.2;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.usage-kpi__delta.is-good { color: var(--u-success, #00b42a); background: color-mix(in srgb, var(--u-success, #00b42a) 14%, transparent); }
-.usage-kpi__delta.is-bad { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 14%, transparent); }
-.usage-kpi__delta.is-neutral { color: var(--el-text-color-secondary, #909399); background: var(--el-fill-color, rgba(144, 147, 153, 0.12)); }
+.usage-kpi__delta.is-good { color: var(--el-color-success); background: var(--el-color-success-light-9); }
+.usage-kpi__delta.is-bad { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.usage-kpi__delta.is-neutral { color: var(--el-text-color-secondary); background: var(--el-fill-color); }
 
 /* ── 预算与费用预测（双卡横带） ── */
-.usage-budget { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.usage-budget__card { padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; }
+.usage-budget { display: grid; gap: 12px; }
+.usage-budget__card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .usage-budget__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .usage-budget__title { font-size: 11px; font-weight: 650; color: var(--el-text-color-primary); }
+.usage-budget__title small { margin-inline-start: 6px; font-size: 10px; font-weight: 400; color: var(--el-text-color-secondary); }
 .usage-budget__badge {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   font-size: 10px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
-  background: var(--el-fill-color, rgba(144, 147, 153, 0.12));
+  background: var(--el-fill-color);
   white-space: nowrap;
 }
-.usage-budget__badge.is-success { color: var(--u-success, #00b42a); background: color-mix(in srgb, var(--u-success, #00b42a) 14%, transparent); }
-.usage-budget__badge.is-warning { color: var(--u-warning, #ff7d00); background: color-mix(in srgb, var(--u-warning, #ff7d00) 16%, transparent); }
-.usage-budget__badge.is-error { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 16%, transparent); }
-.usage-budget__badge.is-info { color: var(--el-color-primary, #165dff); background: var(--el-color-primary-light-9, rgba(22, 93, 255, 0.1)); }
-.usage-budget__bar { height: 6px; border-radius: 999px; background: var(--el-fill-color-light); overflow: hidden; }
+.usage-budget__badge.is-success { color: var(--el-color-success); background: var(--el-color-success-light-9); }
+.usage-budget__badge.is-warning { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
+.usage-budget__badge.is-error { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.usage-budget__badge.is-info { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.usage-budget__bar { height: 6px; border-radius: var(--el-border-radius-round); background: var(--el-fill-color-light); overflow: hidden; }
 .usage-budget__fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: var(--el-color-success, #2fbf71);
-  transition: width 0.35s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  border-radius: var(--el-border-radius-round);
+  background: var(--el-color-success);
+  transition: width 0.35s var(--ease-out);
 }
-.usage-budget__fill.is-warning { background: var(--u-warning, #ff7d00); }
-.usage-budget__fill.is-error { background: var(--u-danger, #f53f3f); }
-.usage-budget__fill.is-info { background: var(--el-fill-color-dark, #909399); }
+.usage-budget__fill.is-warning { background: var(--el-color-warning); }
+.usage-budget__fill.is-error { background: var(--el-color-danger); }
+.usage-budget__fill.is-info { background: var(--el-fill-color-dark); }
 .usage-budget__foot {
   display: flex;
   align-items: baseline;
@@ -1520,7 +1568,7 @@ function pctStyle(r: any) {
   font-variant-numeric: tabular-nums;
 }
 .usage-budget__pct { font-weight: 650; color: var(--el-text-color-primary); }
-.usage-budget__forecast { display: flex; align-items: baseline; gap: 8px; min-height: 6px; }
+.usage-budget__forecast { display: flex; flex-direction: column; gap: 8px; min-height: 6px; }
 .usage-budget__forecast-num {
   font-size: 20px;
   font-weight: 700;
@@ -1528,19 +1576,19 @@ function pctStyle(r: any) {
   color: var(--el-text-color-primary);
   font-variant-numeric: tabular-nums;
 }
-.usage-budget__forecast-hint { font-size: 10.5px; color: var(--el-text-color-placeholder); }
-.usage-budget__windows { display: flex; gap: 16px; font-size: 10.5px; color: var(--el-text-color-secondary); }
+.usage-budget__forecast-hint { font-size: 11px; line-height: 1.6; color: var(--el-text-color-secondary); }
+.usage-budget__windows { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 11px; color: var(--el-text-color-secondary); }
 .usage-budget__windows b { font-weight: 650; color: var(--el-text-color-primary); }
 
 /* 预算阈值横幅：页内提示条，随预算档位变色（≥80% 预警 / ≥100% 超支） */
 .usage-budget-banner {
   display: flex; align-items: center; gap: 8px;
-  padding: 7px 14px; margin-bottom: 8px;
-  border-radius: var(--el-border-radius-base, 6px); font-size: 12px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm); font-size: 12px;
 }
-.usage-budget-banner.is-warning { color: var(--u-warning, #ff7d00); background: color-mix(in srgb, var(--u-warning, #ff7d00) 12%, transparent); border: 1px solid color-mix(in srgb, var(--u-warning, #ff7d00) 35%, transparent); }
-.usage-budget-banner.is-error { color: var(--u-danger, #f53f3f); background: color-mix(in srgb, var(--u-danger, #f53f3f) 12%, transparent); border: 1px solid color-mix(in srgb, var(--u-danger, #f53f3f) 35%, transparent); }
-.usage-budget-banner__dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.usage-budget-banner.is-warning { color: var(--el-color-warning); background: var(--el-color-warning-light-9); border: 1px solid var(--el-color-warning-light-5); }
+.usage-budget-banner.is-error { color: var(--el-color-danger); background: var(--el-color-danger-light-9); border: 1px solid var(--el-color-danger-light-5); }
+.usage-budget-banner__dot { flex: none; width: 6px; height: 6px; border-radius: var(--el-border-radius-circle); background: currentColor; }
 .usage-budget-banner__text { font-weight: 600; }
 
 /* ── 失败请求分析 ── */
@@ -1552,12 +1600,12 @@ function pctStyle(r: any) {
 }
 
 /* ── Top5 → 明细联动：模型名可点 ── */
-.usage-rank__name.is-link { cursor: pointer; }
-.usage-rank__name.is-link:hover { text-decoration: underline; color: var(--u-primary, #165dff); }
-.usage-kpi__mark { width: 6px; height: 6px; flex-shrink: 0; border-radius: 2px; background: var(--usage-tone); }
+.usage-rank__name.is-link { appearance: none; border: 0; padding: 6px 0; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.usage-rank__name.is-link:hover { text-decoration: underline; color: var(--el-color-primary); }
+.usage-kpi__mark { width: 6px; height: 6px; flex-shrink: 0; border-radius: calc(var(--radius-sm) / 3); }
 .usage-kpi__label { font-size: 11px; font-weight: 500; color: var(--el-text-color-secondary); white-space: nowrap; }
 .usage-kpi__value {
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -1589,7 +1637,7 @@ function pctStyle(r: any) {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
-  height: 80px;
+  min-height: 76px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1597,10 +1645,11 @@ function pctStyle(r: any) {
 }
 .usage-deriv__item {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 5px;
   min-width: 0;
-  padding: 0 10px;
+  padding: 12px;
   border-left: 1px solid var(--el-border-color-lighter);
 }
 .usage-deriv__item:first-child { border-left: 0; }
@@ -1613,8 +1662,8 @@ function pctStyle(r: any) {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.usage-deriv__value.is-good { color: var(--u-success, #00b42a); }
-.usage-deriv__value.is-warn { color: var(--u-warning, #ff7d00); }
+.usage-deriv__value.is-good { color: var(--el-color-success); }
+.usage-deriv__value.is-warn { color: var(--el-color-warning); }
 .usage-deriv__hint {
   font-size: 9.5px;
   color: var(--el-text-color-placeholder);
@@ -1625,7 +1674,7 @@ function pctStyle(r: any) {
 }
 
 /* ── 用量构成（按调用类型：对话 / 工具 / 记忆 / 外部） ── */
-.usage-calltype { padding: 8px 12px 10px; }
+.usage-calltype { padding: 12px; overflow-x: auto; }
 .usage-calltype__head {
   display: flex;
   align-items: center;
@@ -1650,31 +1699,32 @@ function pctStyle(r: any) {
   grid-template-columns: 8px 44px minmax(60px, 1fr) 52px 84px 68px 84px;
   align-items: center;
   gap: 8px;
-  height: 24px;
+  min-height: 32px;
+  min-width: 580px;
   font-size: 11px;
   color: var(--el-text-color-regular);
   font-variant-numeric: tabular-nums;
 }
-.usage-calltype__dot { width: 8px; height: 8px; border-radius: 2px; }
+.usage-calltype__dot { width: 8px; height: 8px; border-radius: calc(var(--radius-sm) / 3); }
 .usage-calltype__name { font-weight: 600; color: var(--el-text-color-primary); }
 .usage-calltype__bar {
   position: relative;
   height: 6px;
-  border-radius: 3px;
+  border-radius: calc(var(--radius-sm) / 2);
   background: var(--el-fill-color-light);
   overflow: hidden;
 }
 .usage-calltype__bar i {
   display: block;
   height: 100%;
-  border-radius: 3px;
-  transition: width 0.3s ease;
+  border-radius: calc(var(--radius-sm) / 2);
+  transition: width 0.3s var(--ease-out);
 }
 .usage-calltype__pct { text-align: right; color: var(--el-text-color-secondary); }
 .usage-calltype__num { text-align: right; white-space: nowrap; }
 
 /* ── TopK 速度榜：模型 / 供应商 / Agent ── */
-.usage-speed { padding: 6px 10px 8px; }
+.usage-speed { padding: 12px; }
 .usage-speed__head {
   display: flex;
   align-items: center;
@@ -1699,8 +1749,8 @@ function pctStyle(r: any) {
   position: relative;
   overflow: hidden;
   padding: 5px 8px;
-  border-radius: 6px;
-  transition: background-color 0.15s ease;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.15s var(--ease-out);
 }
 .usage-speed__row:hover { background: var(--el-fill-color-light); }
 /* 相对速度条：贴在行底的低透明度底衬，宽度=本行速度/榜首。
@@ -1711,15 +1761,15 @@ function pctStyle(r: any) {
   bottom: 0;
   height: 3px;
   opacity: 0.32;
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 calc(var(--radius-sm) / 3) calc(var(--radius-sm) / 3) 0;
   pointer-events: none;
-  transition: width 0.25s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)), opacity 0.15s ease;
+  transition: width 0.25s var(--ease-out), opacity 0.15s var(--ease-out);
 }
 .usage-speed__row:hover .usage-speed__bar { opacity: 0.55; }
 .usage-speed__dot,
 .usage-speed__main,
 .usage-speed__rank { position: relative; z-index: 1; }
-.usage-speed__dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.usage-speed__dot { width: 8px; height: 8px; border-radius: calc(var(--radius-sm) / 3); flex-shrink: 0; }
 .usage-speed__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .usage-speed__title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .usage-speed__name {
@@ -1733,7 +1783,7 @@ function pctStyle(r: any) {
 .usage-speed__rate {
   font-size: 12px;
   font-weight: 650;
-  color: var(--u-primary, #165dff);
+  color: var(--el-color-primary);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
@@ -1742,9 +1792,8 @@ function pctStyle(r: any) {
   font-size: 10.5px;
   color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .usage-speed__na { color: var(--el-text-color-placeholder); cursor: help; }
 .usage-speed__rank {
@@ -1757,7 +1806,7 @@ function pctStyle(r: any) {
   font-variant-numeric: tabular-nums;
 }
 /* 前三名名次用主色点亮，强化「榜」的语义 */
-.usage-speed__row:nth-child(-n+3) .usage-speed__rank { color: var(--u-primary, #165dff); }
+.usage-speed__row:nth-child(-n+3) .usage-speed__rank { color: var(--el-color-primary); }
 .usage-speed__empty {
   display: flex;
   align-items: center;
@@ -1768,19 +1817,19 @@ function pctStyle(r: any) {
 }
 
 /* ── 用量热力图 ── */
-.usage-heat__body { padding: 0 8px 8px; min-height: 204px; }
+.usage-heat__body { min-height: 204px; overflow-x: auto; }
+.usage-heat__body > :deep(*) { min-width: 680px; }
 
 /* 缓存率图：空态 el-empty 与 132px 图表两态等高，数据异步到达时不跳版。
    只作用于本面板（子 .usage-empty--sm 已有 height:100% 会填满），
    不改共用的 --tight 规则、不波及既有图表。 */
 .usage-cache__chart { min-height: 140px; }
 
-/* 新增区块的动效降级：全局 tokens.css 只收敛 animation-*，这里补齐 transition-*。
-   仅作用于本次新增的 speed/heat/cache 面板，不改动既有区块与全局规则。 */
+/* 页面内所有 CSS 动画与过渡都尊重减少动画偏好。 */
 @media (prefers-reduced-motion: reduce) {
-  .usage-speed__row,
-  .usage-speed__bar,
-  .usage-seg__btn { transition: none; }
+  .usage-page :deep(*),
+  .usage-page :deep(*::before),
+  .usage-page :deep(*::after) { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
 /* ── 面板通用 ── */
@@ -1790,10 +1839,11 @@ function pctStyle(r: any) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 26px;
-  padding: 5px 10px 3px;
+  min-height: 44px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
 }
-.usage-panel__title-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.usage-panel__title-wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .usage-panel__title {
   margin: 0;
   font-size: 13px;
@@ -1805,9 +1855,8 @@ function pctStyle(r: any) {
 .usage-panel__meta {
   font-size: 10px;
   color: var(--el-text-color-placeholder);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 .usage-panel__ctrls {
@@ -1816,21 +1865,18 @@ function pctStyle(r: any) {
   gap: 6px;
   flex-shrink: 0;
 }
-.usage-panel__tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.usage-panel__chart { min-width: 0; padding: 0 8px 6px; }
-.usage-panel__chart--tight { padding: 0 6px 4px; }
-.usage-link { color: var(--u-primary, #165dff); cursor: pointer; }
+.usage-panel__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.usage-panel__chart { min-width: 0; }
+.usage-link { appearance: none; border: 0; padding: 4px; background: transparent; font: inherit; color: var(--el-color-primary); cursor: pointer; }
 .usage-link:hover { text-decoration: underline; }
 .usage-empty { display: flex; align-items: center; justify-content: center; min-height: 120px; }
-.usage-empty--sm { min-height: 0; height: 100%; }
+.usage-empty--sm { min-height: 132px; height: 100%; }
 .usage-empty--sm :deep(.el-empty) { padding: 0; }
 .usage-empty--sm :deep(.el-empty__image) { width: 40px; }
 .usage-empty--sm :deep(.el-empty__description p) { margin: 4px 0 0; font-size: 11px; }
 
-/* ── 整页空态：当前区间没有用量时，不铺一整面 0 和空图，收敛成一块引导面板 ── */
+/* 空态提示独立于工作区，不会销毁固定窗口图表或明细。 */
 .usage-page > .usage-page__empty {
-  flex: 1 1 auto;
-  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1844,17 +1890,6 @@ function pctStyle(r: any) {
   gap: 8px;
   max-width: 420px;
 }
-.usage-page__empty-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  color: var(--u-primary, #165dff);
-  background: var(--u-primary-weak, rgba(22, 93, 255, 0.1));
-}
-.usage-page__empty-ico svg { width: 26px; height: 26px; }
 .usage-page__empty-title {
   margin: 2px 0 0;
   font-size: 15px;
@@ -1876,61 +1911,16 @@ function pctStyle(r: any) {
   margin-top: 8px;
 }
 
-/* ── 构成 + 趋势 ── */
-.usage-mid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr); gap: 8px; height: 218px; }
-
-/* ── 分布 + 每日模型 + 延迟 ── */
-.usage-triple {
-  display: grid;
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr) minmax(0, 0.94fr);
-  gap: 8px;
-  height: 206px;
-}
-/*
- * 分布占左列两行，每日模型横跨右侧两列，延迟落在右下、同样横跨两列：
- * 分布是逐项列表（项数多、要滚动），给它整列高度才看得全；
- * 每日模型是堆叠柱，横向越宽日期越不挤。
- * 两行等高（202px），正好容纳 27 抬头 + 168 图表 + 4 内边距 + 余量。
- */
-.usage-triple--dist {
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr) minmax(0, 0.98fr);
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  height: 412px;
-}
-.usage-triple--dist > :nth-child(1) { grid-column: 1; grid-row: 1 / span 2; }
-.usage-triple--dist > :nth-child(2) { grid-column: 2 / span 2; grid-row: 1; }
-.usage-triple--dist > :nth-child(3) { grid-column: 2 / span 2; grid-row: 2; }
-/*
- * 窄屏降级：三列时分布卡只剩 ~285px，扣掉固定的四列数字（44+50+58+64）后
- * 名称列不足一个字，模型名被截成 "n…"。视口 1460px 以下改为
- * 「分布横跨两列占第一行 + 每日模型/延迟在第二行各占一列」，
- * 分布拿回整行宽度，两张图仍等分下方。行高沿用 206px，与左侧单卡等高。
- */
-@media (max-width: 1460px) {
-  .usage-triple--dist {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 206px 206px;
-    height: auto;
-  }
-  .usage-triple--dist > :nth-child(1) { grid-column: 1 / span 2; grid-row: 1; }
-  .usage-triple--dist > :nth-child(2) { grid-column: 1; grid-row: 2; }
-  .usage-triple--dist > :nth-child(3) { grid-column: 2; grid-row: 2; }
-}
-.usage-triple--ranks {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.84fr);
-  height: 174px;
-}
-
 .usage-dist__headrow,
 .usage-dist__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 50px 58px 64px;
+  grid-template-columns: minmax(80px, 1fr) 52px 62px 70px 64px;
   align-items: center;
   gap: 4px;
   padding: 0 10px;
 }
 .usage-dist__headrow {
-  height: 16px;
+  min-height: 28px;
   font-size: 9.5px;
   color: var(--el-text-color-placeholder);
   text-align: right;
@@ -1945,15 +1935,16 @@ function pctStyle(r: any) {
   padding: 0;
   list-style: none;
   overflow-y: auto;
+  max-height: 360px;
 }
 .usage-dist__row {
-  height: 19px;
+  min-height: 32px;
   font-size: 11px;
-  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f3f5);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
 }
 .usage-dist__row:hover { background: var(--el-fill-color-light); }
 .usage-dist__c-name { display: flex; align-items: center; gap: 5px; min-width: 0; text-align: left; }
-.usage-dist__dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 2px; }
+.usage-dist__dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: calc(var(--radius-sm) / 3); }
 .usage-dist__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--el-text-color-primary); }
 .usage-dist__num {
   text-align: right;
@@ -1965,11 +1956,11 @@ function pctStyle(r: any) {
 .usage-dist__track {
   flex: 0 1 24px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   background: var(--el-fill-color);
   overflow: hidden;
 }
-.usage-dist__fill { display: block; height: 100%; border-radius: 999px; }
+.usage-dist__fill { display: block; height: 100%; border-radius: var(--el-border-radius-round); }
 .usage-dist__c-pct b {
   min-width: 30px;
   text-align: right;
@@ -1990,8 +1981,9 @@ function pctStyle(r: any) {
   gap: 3px;
   min-height: 0;
   overflow-y: auto;
+  max-height: 340px;
 }
-.usage-rank { display: flex; align-items: center; gap: 6px; height: 16px; font-size: 11px; }
+.usage-rank { display: flex; align-items: center; gap: 6px; min-height: 32px; flex-shrink: 0; font-size: 11px; }
 .usage-rank__no {
   width: 14px;
   height: 14px;
@@ -1999,15 +1991,15 @@ function pctStyle(r: any) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 9px;
   font-weight: 700;
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
 }
-.usage-rank__no.is-1 { color: var(--el-color-white, #fff); background: var(--u-rank-gold); }
-.usage-rank__no.is-2 { color: var(--el-color-white, #fff); background: var(--u-rank-silver); }
-.usage-rank__no.is-3 { color: var(--el-color-white, #fff); background: var(--u-rank-bronze); }
+.usage-rank__no.is-1 { color: var(--text-inverse); background: var(--u-rank-gold); }
+.usage-rank__no.is-2 { color: var(--text-inverse); background: var(--u-rank-silver); }
+.usage-rank__no.is-3 { color: var(--text-inverse); background: var(--u-rank-bronze); }
 .usage-rank__name {
   flex: 0 0 30%;
   min-width: 0;
@@ -2020,16 +2012,16 @@ function pctStyle(r: any) {
   flex: 1 1 auto;
   min-width: 30px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   background: var(--el-fill-color-light);
   overflow: hidden;
 }
 .usage-rank__bar > i {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: var(--u-primary, #165dff);
-  transition: width 0.25s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  border-radius: var(--el-border-radius-round);
+  background: var(--el-color-primary);
+  transition: width 0.25s var(--ease-out);
 }
 .usage-rank__value {
   flex: 0 0 auto;
@@ -2064,7 +2056,7 @@ function pctStyle(r: any) {
   gap: 4px;
   height: 20px;
   padding: 0 2px 0 7px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   background: var(--el-fill-color-light);
   font-size: 10.5px;
   color: var(--el-text-color-regular);
@@ -2073,12 +2065,12 @@ function pctStyle(r: any) {
   width: 6px;
   height: 6px;
   flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--u-success, #00b42a);
+  border-radius: var(--el-border-radius-circle);
+  background: var(--el-color-success);
 }
-.usage-live.is-connecting .usage-live__dot { background: var(--u-warning, #ff7d00); animation: usage-blink 1.1s ease-in-out infinite; }
+.usage-live.is-connecting .usage-live__dot { background: var(--el-color-warning); animation: usage-blink 1.1s var(--ease-out) infinite; }
 .usage-live.is-paused .usage-live__dot { background: var(--el-text-color-placeholder); }
-.usage-live.is-error .usage-live__dot { background: var(--u-danger, #f53f3f); }
+.usage-live.is-error .usage-live__dot { background: var(--el-color-danger); }
 .usage-live__label { white-space: nowrap; }
 .usage-live__toggle {
   display: inline-flex;
@@ -2088,18 +2080,18 @@ function pctStyle(r: any) {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--el-border-radius-circle);
   background: transparent;
   color: var(--el-text-color-secondary);
   cursor: pointer;
 }
-.usage-live__toggle:hover { background: var(--el-fill-color); color: var(--u-primary, #165dff); }
+.usage-live__toggle:hover { background: var(--el-fill-color); color: var(--el-color-primary); }
 .usage-live__toggle svg { width: 11px; height: 11px; }
 @keyframes usage-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
-.usage-live__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 2px 10px 0; }
+.usage-live__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 12px; }
 .usage-live__stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .usage-live__k { font-size: 9.5px; color: var(--el-text-color-placeholder); }
 .usage-live__v {
@@ -2112,32 +2104,89 @@ function pctStyle(r: any) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.usage-live__v.is-rate { color: var(--u-primary, #165dff); }
-.usage-live__hint { margin: 4px 10px 0; font-size: 9.5px; color: var(--el-text-color-placeholder); }
+.usage-live__v.is-rate { color: var(--el-color-primary); }
+.usage-live__hint { margin: 0; padding: 0 12px 12px; font-size: 11px; color: var(--el-text-color-secondary); }
 
-/* ── 明细：最低 800px（表头 + 十余行 + 分页条都在卡片内），父级有富余时继续长高；
-      表体内部滚动 ── */
-.usage-detail-wrap { display: flex; flex: 1 1 800px; min-height: 800px; min-width: 0; }
+/* 单一明细实例：总览提供紧凑预览，调用明细分区提供更高的表体。 */
+.usage-detail-wrap { display: flex; height: 480px; min-width: 0; scroll-margin-block-start: 12px; }
+.usage-workspace.is-details .usage-detail-wrap { height: clamp(520px, 72vh, 1000px); }
 .usage-detail-wrap > * { flex: 1 1 auto; min-width: 0; }
-.usage-detail-wrap :deep(.ud-head) { padding: 5px 10px 3px; }
-.usage-detail-wrap :deep(.ud-title) { font-size: 13px; }
-.usage-detail-wrap :deep(.ud-hint) { font-size: 10px; }
-.usage-detail-wrap :deep(.ud-filter) { width: 140px; }
-.usage-detail-wrap :deep(.ud-body) {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 0 0 2px;
-}
-.usage-detail-wrap :deep(.ud-body > *) { flex: 1 1 auto; min-height: 0; }
+.usage-detail-wrap :deep(.ud-head) { flex-wrap: wrap; flex-shrink: 0; }
+.usage-detail-wrap :deep(.ud-actions) { flex: 1 1 560px; min-width: 0; justify-content: flex-end; }
 
-/* 窄屏：派生读数只留标签与值，刻度尺右侧提示让位给刻度 */
-@media (max-width: 1180px) {
-  .usage-deriv__hint { display: none; }
-  .usage-spine__side { width: 70px; }
+/* 容器断点适配侧栏展开后的实际工作区宽度，数字与字段均保留。 */
+@container (max-width: 1050px) {
+  .usage-head { padding-block: 10px; }
   .usage-head__tools { gap: 6px; }
+  .usage-workspace .usage-trend { grid-column: 1 / -1; }
+  .usage-workspace .usage-budget { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-workspace.is-overview .usage-models,
+  .usage-workspace .usage-modelrank,
+  .usage-workspace .usage-apprank,
+  .usage-workspace .usage-livecard { grid-column: span 6; }
+  .usage-workspace .usage-distribution { grid-column: 1 / -1; }
+  .usage-deriv { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .usage-deriv__item:nth-child(4) { border-left: 0; }
+  .usage-deriv__item { overflow-wrap: anywhere; }
+  .usage-deriv__hint { max-width: 100%; }
   .usage-speed__list { grid-template-columns: 1fr; }
+  .usage-speed__head { flex-wrap: wrap; }
+}
+@container (max-width: 720px) {
+  .usage-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-kpi__head { flex-wrap: wrap; }
+  .usage-kpi__value { font-size: 23px; white-space: normal; overflow-wrap: anywhere; }
+  .usage-kpi__sub { white-space: normal; overflow-wrap: anywhere; }
+  .usage-kpi.has-ring .usage-kpi__sub,
+  .usage-kpi.has-spark .usage-kpi__sub { padding-right: 0; }
+  .usage-kpi__ring { position: static; align-self: flex-end; }
+  .usage-deriv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-deriv__item { border-left: 0; }
+  .usage-deriv__item:nth-child(even) { border-left: 1px solid var(--el-border-color-lighter); }
+  .usage-workspace[class] > :not(.usage-budget) { grid-column: 1 / -1; }
+  .usage-workspace .usage-budget { grid-template-columns: 1fr; }
+  .usage-worknav__tabs { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-worknav > .usage-live { margin: 0 10px 8px; }
+  .usage-head__lead { flex-wrap: wrap; }
+  .usage-range { white-space: normal; overflow-wrap: anywhere; }
+  .usage-head__tools { width: 100%; }
+  .usage-head__tools :deep(.usage-date) { flex: 1 1 220px; min-width: 0; max-width: 100%; }
+  .usage-panel__ctrls { flex-wrap: wrap; flex-shrink: 1; }
+  .usage-speed__title { flex-wrap: wrap; }
+  .usage-calltype__head { flex-wrap: wrap; }
+  .usage-calltype__hint { white-space: normal; }
+  .usage-spine { flex-wrap: wrap; height: auto; }
+  .usage-spine__track { flex-basis: 100%; height: 84px; overflow-x: auto; }
+  .usage-spine__day { min-width: 24px; }
+  .usage-spine__side { width: auto; flex-direction: row; align-items: baseline; gap: 6px; }
+  .usage-rank__bar { display: none; }
+  .usage-rank__name { flex: 1 1 auto; }
+  .usage-dist__headrow, .usage-dist__row { grid-template-columns: minmax(70px, 1fr) 44px 50px 58px 48px; padding-inline: 8px; gap: 3px; }
+  .usage-dist__track { display: none; }
+  .usage-detail-wrap { height: 600px; }
+  .usage-workspace.is-details .usage-detail-wrap { height: max(640px, 80vh); }
+  .usage-detail-wrap :deep(.usage-detail.is-compact .ud-actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-detail-wrap :deep(.usage-detail.is-compact .ud-filter) { width: auto; min-width: 0; }
+  .usage-detail-wrap :deep(.ud-title-wrap) { flex-wrap: wrap; }
+  .usage-detail-wrap :deep(.ud-hint) { white-space: normal; }
+  .usage-detail-wrap :deep(.usage-detail.is-compact .ud-cost-toggle) { margin-left: 0; }
+  .usage-page > .usage-page__empty { padding: 16px; }
+  .usage-page__empty-actions { flex-wrap: wrap; justify-content: center; }
+  .usage-treemap-all__name-text { max-width: 160px; }
+}
+@media (pointer: coarse) {
+  .usage-seg__btn,
+  .usage-seg--sm .usage-seg__btn,
+  .usage-live__toggle,
+  .usage-back,
+  .usage-spine__back { min-width: 44px; min-height: 44px; }
+  .usage-live { height: auto; }
+  .usage-rank__name.is-link { min-height: 44px; }
+  .usage-head__tools :deep(.el-button) { min-width: 44px; min-height: 44px; }
+  .usage-detail-wrap :deep(.ud-actions .el-button),
+  .usage-detail-wrap :deep(.ud-actions .el-input__wrapper),
+  .usage-detail-wrap :deep(.ud-actions .el-select__wrapper) { min-height: 44px; }
+  .usage-panel { overflow: visible; }
 }
 /* ── 色块详情弹窗：模型级指标或汇总块的成员名单 ── */
 .usage-treemap-detail { padding: 4px 0 0; }
@@ -2188,13 +2237,13 @@ function pctStyle(r: any) {
   padding: 8px 10px;
   margin-bottom: 10px;
   background: var(--el-fill-color-light);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .usage-treemap-detail__cost-label { font-size: 11.5px; color: var(--el-text-color-placeholder); }
 .usage-treemap-detail__cost-value {
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-color-danger, #cf3a2a);
+  color: var(--el-color-danger);
   font-variant-numeric: tabular-nums;
 }
 .usage-treemap-detail__members { max-height: 260px; overflow-y: auto; }
@@ -2212,7 +2261,7 @@ function pctStyle(r: any) {
   padding: 5px 2px;
   font-size: 12px;
   line-height: 1.5;
-  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f3f5);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
 }
 .usage-treemap-detail__member:last-child { border-bottom: 0; }
 .usage-treemap-detail__member-name {
@@ -2248,7 +2297,7 @@ function pctStyle(r: any) {
 }
 .usage-treemap-all__table tbody td {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f3f5);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
   color: var(--el-text-color-primary);
 }
 .usage-treemap-all__table tbody tr:hover td { background: var(--el-fill-color-light); }
@@ -2258,7 +2307,7 @@ function pctStyle(r: any) {
   width: 7px;
   height: 7px;
   margin-right: 6px;
-  border-radius: 2px;
+  border-radius: calc(var(--radius-sm) / 3);
   vertical-align: middle;
 }
 .usage-treemap-all__name-text {
@@ -2279,12 +2328,12 @@ function pctStyle(r: any) {
   width: 40px;
   height: 4px;
   margin-right: 6px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   background: var(--el-fill-color);
   overflow: hidden;
   vertical-align: middle;
 }
-.usage-treemap-all__table .usage-pct__fill { display: block; height: 100%; border-radius: 999px; }
+.usage-treemap-all__table .usage-pct__fill { display: block; height: 100%; border-radius: var(--el-border-radius-round); }
 .usage-treemap-all--empty { padding: 24px 0; }
 
 /* 复合占比条（明细里的小格子沿用原有观感） */
@@ -2293,15 +2342,15 @@ function pctStyle(r: any) {
   flex: 1 1 auto;
   min-width: 30px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--el-border-radius-round);
   background: var(--el-fill-color);
   overflow: hidden;
 }
 .usage-pct__fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  transition: width 0.35s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+  border-radius: var(--el-border-radius-round);
+  transition: width 0.35s var(--ease-out);
 }
 .usage-pct__text {
   flex: 0 0 auto;

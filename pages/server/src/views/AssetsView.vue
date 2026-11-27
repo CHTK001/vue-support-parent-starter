@@ -4633,6 +4633,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 .as-work {
+  /* 卡片圆角只在这里定义一次；页签条按「内圈半径 = 外圈 - 1px 边框」收角，
+     否则圆角处会漏出一道卡片底色（深色主题下尤其明显）。 */
+  --as-work-radius: var(--el-radius-xl, 16px);
+  --re-tabs-radius: calc(var(--as-work-radius) - 1px);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -4641,7 +4645,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   overflow: hidden;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xl, 16px);
+  border-radius: var(--as-work-radius);
   box-shadow: var(--el-box-shadow-light, var(--shadow-sm));
 }
 
@@ -4656,7 +4660,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   flex-wrap: nowrap;
   gap: 8px;
   min-width: 0;
-  padding-right: 6px;
+  /* 右侧多留一点：Dock 开关 32px 高，底部条实际高度 38px 左右，
+     按钮下沿离卡片底边只有 3px —— 6px 的留白会正好落进 16px 圆角的弧线里，
+     右下角被裁掉一块。12px 才能让按钮整体退到弧线之外。 */
+  padding-right: 12px;
   background: var(--el-bg-color);
   border-top: 1px solid var(--el-border-color-lighter);
   container-type: inline-size;

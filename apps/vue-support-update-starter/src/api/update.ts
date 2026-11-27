@@ -19,6 +19,8 @@ export interface UpdateStatus {
 export interface UpdateSettings {
   /** 软件目录（可编辑，保存后后端热切换，无需重启进程） */
   softwareDir?: string | null;
+  /** 是否按本地软件名和版本统一重命名安装包文件 */
+  packageRenameEnabled?: boolean;
   connectTimeoutSeconds?: number | null;
   requestTimeoutSeconds?: number | null;
   downloadTimeoutSeconds?: number | null;
@@ -223,6 +225,18 @@ export interface SettingsSnapshot {
   settings: UpdateSettings;
 }
 
+/** 保存设置结果；开启包名重命名时同时返回本次处理统计。 */
+export interface SettingsSaveResult {
+  settings: UpdateSettings;
+  rename?: {
+    scanned: number;
+    renamed: number;
+    skipped: number;
+    failed: number;
+    lines?: string[];
+  } | null;
+}
+
 /** 目录初始化结果（POST /api/init） */
 export interface InitResult {
   configs: unknown[];
@@ -335,7 +349,7 @@ export const selectVersion = (name: string, version?: string | null) =>
   });
 
 export const saveSettings = (data: UpdateSettings) =>
-  http.post<unknown, unknown>("/settings", data);
+  http.post<unknown, SettingsSaveResult>("/settings", data);
 
 // ---------- 实时任务流（SSE，GET /api/jobs/stream） ----------
 

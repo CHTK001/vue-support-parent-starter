@@ -232,7 +232,7 @@ const completeForm = reactive({ totalAmount: "", finishType: "", reason: "", end
 
 function openComplete(row: WechatPayScoreOrderVO): void {
   completeTarget.value = row;
-  completeForm.totalAmount = row.totalAmount ?? "";
+  completeForm.totalAmount = row.totalAmount == null ? "" : String(row.totalAmount);
   completeForm.finishType = row.finishType ?? "";
   completeForm.reason = "";
   completeForm.endTime = "";

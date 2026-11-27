@@ -471,7 +471,7 @@
   font-size: 13px;
   color: var(--el-text-color-primary, inherit);
 }
-.rm-empty span {
+.rm-empty > span {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--el-text-color-placeholder, #9aa3af);

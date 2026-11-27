@@ -970,6 +970,12 @@ function tabCtx(name: string): ServiceTab | undefined {
   }
 }
 
+html.dark .svm-facet-option.on,
+html.dark .svm-facet-option.on b,
+html.dark .svm-facet-option.on .svm-protocol-mark {
+  color: var(--brand-300);
+}
+
 .svm-facet-option .svm-kpi__dot {
   margin-top: 0;
 }
@@ -1213,6 +1219,11 @@ function tabCtx(name: string): ServiceTab | undefined {
   justify-content: center;
   gap: 6px;
   padding: 24px 10px;
+}
+
+.svm :deep(.el-button--primary:not(.is-text):not(.is-plain):not(.is-link)) {
+  background: var(--brand-600);
+  color: var(--text-inverse);
 }
 
 .svm-mono {

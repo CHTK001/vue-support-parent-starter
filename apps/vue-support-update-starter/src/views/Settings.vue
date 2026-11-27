@@ -64,6 +64,10 @@
                     />
                     <span class="up-meta">保存后立即生效并持久化，无需重启服务</span>
                   </el-form-item>
+                  <el-form-item label="包名统一重命名">
+                    <el-switch v-model="form.packageRenameEnabled" />
+                    <span class="up-meta">开启后按本地软件名和版本统一重命名安装包，目标冲突时不覆盖</span>
+                  </el-form-item>
                 </template>
                 <template v-else-if="s.id === 'sec-timeout'">
                   <el-form-item label="连接超时（秒）">
@@ -155,6 +159,7 @@ const loading = ref(false);
 
 const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "autoCheckEnabled">> & {
   softwareDir: string;
+  packageRenameEnabled: boolean;
   connectTimeoutSeconds: number;
   requestTimeoutSeconds: number;
   downloadTimeoutSeconds: number;
@@ -168,6 +173,7 @@ const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "au
   autoCheckIntervalMinutes: number;
 }>({
   softwareDir: "",
+  packageRenameEnabled: false,
   connectTimeoutSeconds: 0,
   requestTimeoutSeconds: 0,
   downloadTimeoutSeconds: 0,
@@ -235,6 +241,7 @@ async function reload() {
     const s = await getSettings();
     const c = s.settings || {};
     form.softwareDir = s.dir || c.softwareDir || "";
+    form.packageRenameEnabled = !!c.packageRenameEnabled;
     form.connectTimeoutSeconds = c.connectTimeoutSeconds ?? 0;
     form.requestTimeoutSeconds = c.requestTimeoutSeconds ?? 0;
     form.downloadTimeoutSeconds = c.downloadTimeoutSeconds ?? 0;
@@ -268,6 +275,7 @@ async function save() {
   }
   const body: UpdateSettings = {
     softwareDir: dir,
+    packageRenameEnabled: !!form.packageRenameEnabled,
     connectTimeoutSeconds: +form.connectTimeoutSeconds,
     requestTimeoutSeconds: +form.requestTimeoutSeconds,
     downloadTimeoutSeconds: +form.downloadTimeoutSeconds,
@@ -284,8 +292,11 @@ async function save() {
   };
   saving.value = true;
   try {
-    await saveSettings(body);
-    sMsg.value = "设置已保存并生效";
+    const result = await saveSettings(body);
+    const rename = result?.rename;
+    sMsg.value = rename
+      ? `设置已保存，${rename.renamed} 个本地包已统一命名`
+      : "设置已保存并生效";
     msgCls.value = "ok";
     ElMessage.success("设置已保存并生效");
     await reload();

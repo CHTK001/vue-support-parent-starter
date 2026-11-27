@@ -164,7 +164,7 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
 .rm-btn--primary {
   background: var(--rm-primary);
   border-color: transparent;
-  color: var(--rm-text-white);
+  color: var(--rm-on-primary);
   box-shadow: none;
 }
 .rm-btn--primary:hover:not(.is-disabled):not(:disabled) {
@@ -210,7 +210,7 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
 }
 .rm-btn--plain.rm-btn--primary:hover:not(.is-disabled):not(:disabled) {
   background: var(--rm-primary);
-  color: var(--rm-text-white);
+  color: var(--rm-on-primary);
 }
 .rm-btn--plain.rm-btn--success { background: var(--rm-success-light); color: var(--rm-success); box-shadow: none; }
 .rm-btn--plain.rm-btn--success:hover:not(.is-disabled):not(:disabled) { background: var(--rm-success); color: var(--rm-text-white); }

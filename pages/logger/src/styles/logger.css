@@ -395,13 +395,125 @@ body.logger-standalone {
   min-height: 320px;
 }
 
+/* 日志阅读视图：一条日志是一张轻量阅读行，不再把长消息压进多列表格。 */
+.log-view-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.log-view-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.log-view-row__time,
+.log-view-row__app,
+.log-view-row__instance,
+.log-view-row__logger {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-view-row__time {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-view-row__app {
+  flex: 0 1 170px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.log-view-row__instance {
+  flex: 0 1 150px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.log-view-row__logger {
+  flex: 1 1 220px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.log-view-row__toggle {
+  flex: none;
+  margin-left: auto;
+}
+
+.log-view-row__message {
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-view-row__detail {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-light);
+  background: var(--bg-sunken);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.search-inline-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.search-inline-label {
+  margin-right: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.search-inline-tools .quick-item--active {
+  background: var(--brand-50);
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .log-view-row__head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .log-view-row__toggle {
+    margin-left: 0;
+  }
+
+  .search-inline-tools {
+    justify-content: flex-start;
+  }
+}
+
 /* 内置搜索区里的 TraceId 输入框用等宽字体（原独立筛选卡 .trace-id-input 的口径随迁移保留） */
 .logger-mono-input .el-input__inner {
   font-family: var(--font-mono);
-}
-
-.expand-detail {
-  padding: 4px 6px;
 }
 
 /* ========== 应用实例 ========== */
@@ -763,38 +875,6 @@ body.logger-standalone {
 .trace-link {
   margin-left: 4px;
   font-size: 12px;
-}
-
-/* ========== 增强：Search 时间快捷项 + 复制链接 ========== */
-.search-quickbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.quickbar-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-right: 2px;
-}
-
-.quickbar-spacer {
-  flex: 1;
-}
-
-.quickbar-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-/* 快捷项激活态：点中的时间范围高亮；手动改时间 / 重置后自动取消 */
-.search-quickbar .quick-item--active {
-  background: var(--brand-50);
-  font-weight: 700;
 }
 
 /* 检索关键字命中高亮：纯文本切片渲染（不用 v-html），仅上底色不改文字颜色，明暗主题通用 */

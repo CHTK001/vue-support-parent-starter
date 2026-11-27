@@ -122,10 +122,12 @@ function openOperate(action: OrderAction, row: OrderVO): void {
   opRow.value = row;
   opForm.operator = "admin";
   opForm.remark = "";
-  opForm.paidAmount = row.paidAmount ?? row.orderAmount ?? "";
+  opForm.paidAmount = row.paidAmount != null ? String(row.paidAmount) : row.orderAmount != null ? String(row.orderAmount) : "";
   opForm.thirdPartyOrderNo = "";
   opForm.refund = true;
-  opForm.refundAmount = row.refundAmount && Number(row.refundAmount) > 0 ? row.refundAmount : (row.paidAmount ?? "");
+  opForm.refundAmount = row.refundAmount && Number(row.refundAmount) > 0
+    ? String(row.refundAmount)
+    : row.paidAmount != null ? String(row.paidAmount) : "";
   opForm.refundReason = "";
   opVisible.value = true;
 }

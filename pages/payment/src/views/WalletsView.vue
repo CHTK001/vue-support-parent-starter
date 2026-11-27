@@ -350,8 +350,8 @@ onMounted(() => {
           <PaymentSummary scope="匹配流水为分页总数 · 变动总额与方向计数仅统计本页，不代表净额" :loading="logLoading" :items="[
             { label: '匹配流水', value: logTotal, unit: '条' },
             { label: '本页变动总额', value: sumDecimalStrings(logRows.map((row: WalletAccountLog) => row.changeAmount)), unit: '元', tone: 'brand' },
-            { label: '本页借记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'DEBIT').length, unit: '条' },
-            { label: '本页贷记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'CREDIT').length, unit: '条', tone: 'success' },
+            { label: '本页借记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'OUT').length, unit: '条' },
+            { label: '本页贷记', value: logRows.filter((row: WalletAccountLog) => row.changeType === 'IN').length, unit: '条', tone: 'success' },
           ]" />
           <el-form inline :model="logFilters" @submit.prevent>
             <el-form-item label="商户ID">
@@ -386,7 +386,7 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="变动金额" width="120" align="right">
               <template #default="{ row }">
-                <span class="pay-amount" :class="row.changeType === 'DEBIT' ? 'pay-amount--out' : 'pay-amount--in'">
+                <span class="pay-amount" :class="row.changeType === 'OUT' ? 'pay-amount--out' : 'pay-amount--in'">
                   {{ fmtAmount(row.changeAmount) }}
                 </span>
               </template>

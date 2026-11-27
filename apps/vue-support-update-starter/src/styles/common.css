@@ -109,7 +109,6 @@ button.up-stat-btn:hover {
 }
 
 .up-page .koi-search__topbar-right {
-  width: 100%;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -136,15 +135,17 @@ button.up-stat-btn:hover {
 
 /* Keep provider filters visible and wrapped instead of collapsing against changing scrollbar width. */
 .up-page .koi-search.up-provider-search .koi-search__fields {
+  flex: 1 0 100%;
   grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+}
+
+.up-page .koi-search.up-provider-search .koi-search__actions {
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .up-page .koi-search.up-provider-search .koi-search__field--hidden {
   display: flex;
-}
-
-.up-page .koi-search.up-provider-search .koi-search__topbar {
-  display: none;
 }
 
 .up-page .koi-search__field-label {
@@ -240,8 +241,9 @@ button.up-stat-btn:hover {
 }
 
 /* 模板下拉：与工具栏按钮同高，宽度按内容自适应但不超过一屏窄屏 */
-.up-tpl-pick {
+.up-page .up-tpl-pick {
   width: 240px;
+  max-width: 100%;
 }
 
 /* ---------- 工具条 / 消息 / 计数 ---------- */

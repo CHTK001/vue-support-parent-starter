@@ -45,7 +45,7 @@ import {
 } from "./payCommon";
 
 // ==================== 商户列表 ====================
-const mFilters = reactive({ merchantName: "", status: "" });
+const mFilters = reactive({ merchantName: "", status: "" as string | number | null | undefined });
 const merchants = ref<MerchantVO[]>([]);
 const mTotal = ref(0);
 const mPage = ref(1);
@@ -59,7 +59,9 @@ async function loadMerchants(page = mPage.value): Promise<void> {
       page,
       size: mSize.value,
       merchantName: mFilters.merchantName.trim() || undefined,
-      status: mFilters.status === "" ? undefined : Number(mFilters.status),
+      status: mFilters.status === "" || mFilters.status === null || mFilters.status === undefined
+        ? undefined
+        : Number(mFilters.status),
     });
     merchants.value = result.data ?? [];
     mTotal.value = result.total ?? 0;

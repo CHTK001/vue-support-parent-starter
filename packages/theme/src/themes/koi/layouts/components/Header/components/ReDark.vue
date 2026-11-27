@@ -23,7 +23,7 @@
         :key="opt.value"
         class="dark-mode-option"
         :class="{ active: themeMode === opt.value, disabled: themeMode === opt.value }"
-        @click="themeMode !== opt.value && selectMode(opt.value, $event)"
+        @click="themeMode !== opt.value && selectMode(opt.value)"
       >
         <el-icon :size="16"><component :is="opt.icon" /></el-icon>
         <span class="dark-mode-option__text">{{ opt.label }}</span>
@@ -54,10 +54,7 @@ const modeOptions = computed(() => [
   { value: "auto" as const, icon: Monitor, label: t("header.autoMode") },
 ]);
 
-const selectMode = async (mode: "light" | "dark" | "auto", event: MouseEvent) => {
-  const x = event.clientX;
-  const y = event.clientY;
-  const endRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+const selectMode = async (mode: "light" | "dark" | "auto") => {
   const effectiveDark = mode === "dark" ? true : mode === "light" ? false : window.matchMedia("(prefers-color-scheme: dark)").matches;
 
   // @ts-ignore
@@ -69,14 +66,20 @@ const selectMode = async (mode: "light" | "dark" | "auto", event: MouseEvent) =>
       changeThemeMode(mode);
     });
     await transition.ready;
-    const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`];
+    const collapsedAtTopRight = "polygon(100% 0, 100% 0, 100% 0, 100% 0)";
+    const collapsedAtBottomLeft = "polygon(0 100%, 0 100%, 0 100%, 0 100%)";
+    const sweepToBottomLeft = "polygon(100% 0, 100% 100%, 0 100%, 0 100%)";
+    const sweepToTopRight = "polygon(0 100%, 0 0, 100% 0, 0 100%)";
+    const fullViewport = "polygon(0 0, 100% 0, 100% 100%, 0 100%)";
     document.documentElement.animate(
       {
-        clipPath: effectiveDark ? clipPath : [...clipPath].reverse()
+        clipPath: effectiveDark
+          ? [collapsedAtTopRight, sweepToBottomLeft, fullViewport]
+          : [fullViewport, sweepToTopRight, collapsedAtBottomLeft]
       },
       {
         duration: 300,
-        easing: "ease-in",
+        easing: "ease-in-out",
         fill: "both",
         pseudoElement: effectiveDark ? "::view-transition-new(root)" : "::view-transition-old(root)"
       }

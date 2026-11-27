@@ -1,11 +1,8 @@
 /**
  * 用量管理 · 业务逻辑组合式函数
  *
- * <p>「用量管理 UI 重构」探索期的产物：把 {@code UsagePage.vue} 里 <script setup>
- * 的全部业务逻辑（数据加载 / SSE 实时 / 图表 option / 明细分页 / 格式化 / 单位设置）
- * 抽成这里一份，三个设计变体文件各自 <script setup> 里只 import 组件 + 调用本函数，
- * 模板绑定由本函数 {@link useUsageBoard} 的返回值提供。业务功能因此只有一份真源，
- * 变体间切换/落地时不会把逻辑改分叉。</p>
+ * <p>集中维护数据加载、SSE 实时、图表 option、明细分页、格式化与单位设置。
+ * 经营总览与各工作分区共用同一份状态，布局切换不重建筛选与明细。</p>
  *
  * <p>约定：本函数在 setup 上下文调用（SSE 连接、主题观察、count-up 动画等都依赖
  * {@code onMounted}/{@code onBeforeUnmount}/{@code watch} 的宿主钩子）。</p>
@@ -337,20 +334,10 @@ export function useUsageBoard() {
     return out;
   });
 
-  // 时间筛选：默认「今天」，首屏取数必须带上时间边界——
-  // ReTable 的首批取数跑在 setup 期、parent 的 onMounted 之前，
-  // 此时 timeParams 还是 {}，会先发出一笔未筛选查询（120 万条全量 COUNT），
-  // 晚来的旧响应又正好会覆盖掉 filter 后的 total。
-  const activeFilter = ref("today");
+  // 全范围展示：setup 期与挂载首查统一使用「全部」，避免明细和摘要时间口径错位。
+  const activeFilter = ref("all");
   const customRange = ref<[string, string] | null>(null);
-
-  /** 「今天」的时间边界，给 ReTable 的首批取数用（避免首笔发未筛选查询） */
-  function defaultTimeParams(): { startTime: string; endTime: string } {
-    const now = new Date();
-    const d = fmtDate(now);
-    return { startTime: `${d} 00:00:00`, endTime: `${d} 23:59:59` };
-  }
-  const timeParams = ref<{ startTime?: string; endTime?: string }>(defaultTimeParams());
+  const timeParams = ref<{ startTime?: string; endTime?: string }>({});
 
   const quickFilters = [
     { key: "today", label: "今天" },
@@ -1751,7 +1738,7 @@ export function useUsageBoard() {
       if (liveEnabled.value) openLiveStream();
     });
     loadUnits();
-    setQuickFilter("today");
+    refreshAll();
   });
   onBeforeUnmount(() => {
     themeObserver?.disconnect();
@@ -3178,8 +3165,8 @@ export function useUsageBoard() {
   /**
    * 当前区间是否真的有用量数据。
    *
-   * <p>三个口径任一非零即认为有数据：KPI 统计快照、明细总数、刻度尺总量。
-   * 全为 0 时页面不再铺满一整面 0 和空图，而是收敛成一块整页空态。</p>
+   * <p>当前区间的 KPI 统计快照或明细总数非零即认为有数据。
+   * 全为 0 时显示独立空态提示，固定窗口模块与明细仍保持挂载。</p>
    */
   const hasAnyUsage = computed(
     () =>
@@ -3190,6 +3177,7 @@ export function useUsageBoard() {
   );
 
   return {
+    surfaceBg, emptyCellBg, textPrimary,
     stats, statCards, animatedTokens, animatedCalls,
     activeFilter, customRange, timeParams, quickFilters, rangeLabel,
     setQuickFilter, onCustomRange, refreshAll, refreshing, handleExport, exporting,
