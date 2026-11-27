@@ -22,7 +22,7 @@ import { useAuthStore } from "@repo/pinia";
 import { collectRoutes, collectWidgets, registerCollectKeepAlive } from "@pages/collect";
 import { jobRoutes } from "@pages/job";
 import { osgiRoutes } from "@pages/osgi";
-// 数据中台随 collectRoutes 归入数据采集，命令入口也只由采集宿主注册。
+// 投递配置随 collectRoutes 保留隐藏兼容路由，命令打开采集器的资源配置。
 import installDatalakeCommands from "@pages/datalake/src/install";
 import { defineWidgetContribution } from "@repo/theme/koi/views/home/registry";
 // channel / datasource / ai 三个 pages 模块的 home widget 均不在本应用接线：

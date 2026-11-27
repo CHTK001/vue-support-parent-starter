@@ -55,6 +55,6 @@ export interface DatalakeSubscriber {
 export interface DatalakeSink {
   /** Sink 类型（如 statistic / jdbc / realtime） */
   type: string;
-  /** 是否绑定了数据源 */
+  /** Sink 是否提供可查询的 EngineDataSource；不代表写入连接已配置或健康 */
   hasDataSource: boolean;
 }
