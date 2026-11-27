@@ -67,8 +67,23 @@ examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts' })
 set('ReRouterTopology', {
   height: '440px', motion: { enabled: true, duration: 7 },
   data: {
-    nodes: [{ id: 'web', kind: 'client', label: 'Web 客户端', status: 'active' }, { id: 'app', kind: 'client', label: 'App 客户端', status: 'active' }, { id: 'router', kind: 'router', label: '路由分组', status: 'active' }, { id: 'provider', kind: 'provider', label: '模型提供商', status: 'active', children: [{ id: 'model-a', label: '模型 A', status: 'active' }, { id: 'model-b', label: '模型 B', status: 'idle' }, { id: 'model-c', label: '模型 C', status: 'idle' }] }],
-    edges: [{ from: 'web', to: 'router', active: true }, { from: 'app', to: 'router', active: true }, { from: 'router', to: 'model-a', active: true }, { from: 'router', to: 'model-b' }, { from: 'router', to: 'model-c' }],
+    nodes: [
+      { id: 'web', kind: 'client', label: 'Web 客户端', detail: '/chat', status: 'active' },
+      { id: 'app', kind: 'client', label: 'App 客户端', detail: '/m', status: 'active' },
+      { id: 'router', kind: 'router', label: '路由分组', detail: 'default', status: 'active' },
+      { id: 'provider', kind: 'provider', label: '模型提供商', detail: 'OpenAI 兼容', status: 'active' },
+      { id: 'model-a', kind: 'model', label: '模型 A', status: 'active' },
+      { id: 'model-b', kind: 'model', label: '模型 B', status: 'idle' },
+      { id: 'model-c', kind: 'model', label: '模型 C', status: 'limited' },
+    ],
+    edges: [
+      { from: 'web', to: 'router', active: true },
+      { from: 'app', to: 'router', active: true },
+      { from: 'router', to: 'provider', active: true, label: '权重 0.7' },
+      { from: 'provider', to: 'model-a', active: true },
+      { from: 'provider', to: 'model-b', label: '备用' },
+      { from: 'provider', to: 'model-c', label: '限流' },
+    ],
   },
 })
 categories.set('ReRouterTopology', '图表与三维'); categories.set('ReCharts', '图表与三维')

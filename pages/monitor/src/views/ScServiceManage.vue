@@ -151,8 +151,9 @@ function onRowClick(row: Record<string, unknown>): void {
 /** 首屏或删除后默认选择当前结果的第一项，在右侧展示详情。 */
 async function loadServicePage(params: Parameters<typeof vm.loadPage>[0]) {
   const result = await vm.loadPage(params);
-  if (params.page <= 1 && result.records.length && !result.records.some(row => rowOf(row).id === selectedId.value)) {
-    const first = rowOf(result.records[0]);
+  const records = result.records ?? [];
+  if (params.page <= 1 && records.length && !records.some(row => rowOf(row).id === selectedId.value)) {
+    const first = rowOf(records[0]);
     selectedId.value = first.id;
     openOverview(first);
   }

@@ -842,7 +842,7 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
    / --border-subtle / --brand-* / --shadow-card / --transition-base），而那份 tokens.css
    只有 :root、没有暗色变体，暗色模式下这些值全部停留在亮色。已统一改走 EP 语义令牌。 */
 .server-form,
-.filter-page {
+.server-workbench {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1099,8 +1099,7 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   background: var(--el-border-color-lighter);
   flex-shrink: 0;
 }
-.form-actions,
-.filter-page-bar {
+.form-actions {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1109,10 +1108,6 @@ async function toggleLive(draftIndex: number, enabled: boolean) {
   border-top: 1px solid var(--el-border-color-lighter);
   min-width: 0;
 }
-.filter-page-bar .dim {
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 860px) {
   .picker {
     grid-template-columns: minmax(0, 1fr);

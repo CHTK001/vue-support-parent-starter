@@ -14,9 +14,30 @@
 import { reactive } from "vue";
 import { getConfig } from "@repo/config";
 import { getFrameworkStorage, getUserInfo } from "@repo/utils";
+import { HEADER_FLAG_KEYS } from "./components/headerKeys";
 
 /** 本地偏好键（版本化，改结构时换 v2 自动回落默认） */
 const KEY = "koi:toolbar:prefs:v1";
+const TOOLBAR_PREF_KEYS = new Set<string>([
+  ...HEADER_FLAG_KEYS,
+  "timer",
+  "breadcrumb",
+  "breadcrumbDropdown",
+  "breadcrumbIcon",
+  "tabIcon",
+  "logo",
+  "quickNoteConfirm",
+  "quickNoteHoverPeek",
+]);
+
+function normalizePrefs(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, boolean> = {};
+  for (const [key, enabled] of Object.entries(value)) {
+    if (TOOLBAR_PREF_KEYS.has(key) && typeof enabled === "boolean") out[key] = enabled;
+  }
+  return out;
+}
 
 function currentUserId(): string {
   const info = getUserInfo<{ userId?: string | number; sysUserId?: string | number }>();
@@ -33,13 +54,7 @@ function readPrefs(userId: string): Record<string, boolean> {
     const legacy = userId === "anonymous" ? window.localStorage?.getItem(KEY) : null;
     const oldValue = legacy ? JSON.parse(legacy) : undefined;
     const value = parsed ?? oldValue;
-    if (!value || typeof value !== "object") return {};
-    const source = value as Record<string, unknown>;
-    const out: Record<string, boolean> = {};
-    for (const [key, enabled] of Object.entries(source)) {
-      if (typeof enabled === "boolean") out[key] = enabled;
-    }
-    return out;
+    return normalizePrefs(value);
   } catch {
     return {};
   }
@@ -98,7 +113,7 @@ export function isToolbarUserEnabled(key: string): boolean {
 /** 当前账号的可同步偏好快照。 */
 export function getToolbarPrefsSnapshot(): Record<string, boolean> {
   syncCurrentUser();
-  return { ...toolbarPrefs };
+  return normalizePrefs(toolbarPrefs);
 }
 
 /**
@@ -118,6 +133,7 @@ export function isToolbarVisible(key: string): boolean {
  * @param value 是否显示
  */
 export function setToolbarUserPref(key: string, value: boolean): void {
+  if (!TOOLBAR_PREF_KEYS.has(key)) return;
   syncCurrentUser();
   toolbarPrefs[key] = value;
   persist();
