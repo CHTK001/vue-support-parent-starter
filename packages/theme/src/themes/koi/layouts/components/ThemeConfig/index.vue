@@ -34,7 +34,7 @@
               </div>
 
               <div class="section-card">
-<ReSwitch
+                <ReSwitch
                 :title="t('header.timer.enableTitle')"
                 :sub="t('header.timer.enableSub')"
                 :tip="t('header.timer.enableTip')"
@@ -897,7 +897,7 @@ import {
 import { useI18n } from "vue-i18n";
 import { getConfig, setConfig, defaultAppConfig } from "@repo/config";
 import { useSearchMode } from "@repo/theme/koi/layouts/components/Header/searchPreferences";
-import { getToolbarPrefsSnapshot, isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref, toolbarPrefs } from "../Header/toolbarPrefs";
+import { getToolbarPrefsSnapshot, isToolbarDeployed, isToolbarUserEnabled, setToolbarUserPref } from "../Header/toolbarPrefs";
 import type { MessageConfig, AppConfig } from "@repo/config";
 
 import ReTab, { type ReTabItem } from "@repo/ui/re-tab";

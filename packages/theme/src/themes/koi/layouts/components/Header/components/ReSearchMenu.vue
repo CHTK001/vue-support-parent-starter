@@ -8,6 +8,7 @@
       top="10vh"
       append-to-body
       destroy-on-close
+      @opened="focusSearchInput"
     >
       <div class="search-menu">
         <div class="search-menu__search">
@@ -394,6 +395,7 @@ async function queryPaletteSources(kw: string): Promise<void> {
   // 壳内静态结果（菜单/动作/最近）由 watch(keyword) 的 debounce 重建；
   // 这里等它先落一次再追加业务源，避免再次双份渲染
   await Promise.resolve();
+  if (!isShowSearch.value || seq !== sourceRequestSeq) return;
   const sources = paletteSources.value;
   if (sources.length === 0) return;
   isSearchingSources.value = true;
@@ -409,7 +411,7 @@ async function queryPaletteSources(kw: string): Promise<void> {
         return sourceItemsFrom(source.key, source.groupLabel, source.icon, limited.items);
       }),
     );
-    if (seq !== sourceRequestSeq) return; // 已有更新的输入，丢弃本次结果
+    if (!isShowSearch.value || seq !== sourceRequestSeq) return;
     const merged = settled
       .filter((r): r is PromiseFulfilledResult<PaletteItem[]> => r.status === "fulfilled")
       .flatMap((r) => r.value);
@@ -457,6 +459,7 @@ function sourceItemsFrom(
 
 /** 结果组装：菜单 → 动作 → 最近；空输入时只给「动作 + 最近」 */
 function buildResults(): void {
+  if (!isShowSearch.value) return;
   const kw = keyword.value.trim().toLowerCase();
   const withGroup = (items: PaletteItem[], label: string): PaletteItem[] =>
     items.map((item, i) => (i === 0 ? { ...item, groupLabel: label } : item));
@@ -507,6 +510,11 @@ function buildResults(): void {
 const debouncedBuild = useDebounceFn(buildResults, 150);
 
 watch(keyword, () => {
+  sourceRequestSeq++;
+  sourceItems.value = [];
+  truncatedGroups.value = [];
+  isSearchingSources.value = false;
+  if (!isShowSearch.value) return;
   debouncedBuild();
   scrollListToTop();
 });
@@ -519,9 +527,6 @@ watch(isShowSearch, (val) => {
   if (val) {
     buildResults();
     document.addEventListener("keydown", keyboardOperation);
-    nextTick(() => {
-      setTimeout(() => menuInputRef.value?.focus(), 50);
-    });
   } else {
     document.removeEventListener("keydown", keyboardOperation);
     sourceRequestSeq++; // 面板已关闭，作废仍在途的业务请求
@@ -533,6 +538,10 @@ watch(isShowSearch, (val) => {
     activeId.value = "";
   }
 });
+
+function focusSearchInput(): void {
+  if (isShowSearch.value) menuInputRef.value?.focus();
+}
 
 const scrollActiveIntoView = () => {
   nextTick(() => {
@@ -610,13 +619,6 @@ const keyboardOperation = (event: KeyboardEvent) => {
   } else if (event.key === "Escape") {
     event.preventDefault();
     isShowSearch.value = false;
-  } else if (event.key === "Tab") {
-    // 焦点陷阱：面板打开期间 Tab 不把焦点带出对话框；焦点已漂移到面板外时拉回输入框
-    event.preventDefault();
-    nextTick(() => {
-      const dialog = menuListRef.value?.closest(".el-dialog");
-      if (!dialog || !dialog.contains(document.activeElement)) menuInputRef.value?.focus();
-    });
   }
 };
 
@@ -672,6 +674,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 // 冒泡至 window 后再处理，让文件列表等局部 F2（重命名）优先消费事件。
 onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
 onBeforeUnmount(() => {
+  sourceRequestSeq++;
   window.removeEventListener("keydown", onGlobalKeydown);
   isShowSearch.value = false;
   document.removeEventListener("keydown", keyboardOperation);

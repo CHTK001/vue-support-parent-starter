@@ -59,7 +59,6 @@ const route = useRoute();
 /** ReTable 实例：动作后重取当前批（滚动模式下 reload 会重置回第 1 批） */
 const tableRef = ref<{
   reload?: () => Promise<unknown>;
-  openRowMenu?: (row: Record<string, unknown>, event?: MouseEvent) => void;
 } | null>(null);
 
 /** 搜索框生效值：输入 320ms 后才进查询条件，避免每敲一个字打一次请求 */
@@ -507,9 +506,8 @@ function onContextMenuSelect(item: ReTableContextMenuItem, ctx: ReTableContextMe
     case 'delete': {
       // 只有真正删成功才摘页签：vm.remove 内含确认框，取消时不会刷新、total 不变。
       // 若像早年那样在点击处无条件 dropTabsOf，用户点「取消」也会丢掉正在调的配置页。
-      const totalBefore = vm.summary.total;
-      void vm.remove(node).then(() => {
-        if (vm.summary.total < totalBefore) {
+      void vm.remove(node).then(removed => {
+        if (removed) {
           dropTabsOf(node.id);
           if (selectedId.value === node.id) {
             selectedId.value = null;
@@ -654,7 +652,7 @@ function tabCtx(name: string): ServiceTab | undefined {
             :columns="columns"
             :context-menu="buildContextMenu"
             :settings="{ highlightCurrentRow: true, compact: true }"
-             :config="{ toolbar: { enable: false }, search: false, selection: { enable: false }, pagination: { pageSize: 20, mode: 'scroll', modePersist: false } }"
+            :config="{ toolbar: { enable: false }, search: false, selection: { enable: false }, pagination: { pageSize: 20, mode: 'scroll', modePersist: false } }"
             :layout-table="{ showHeader: false, fill: true }"
             row-key="id"
             empty-text="没有命中条件的服务"

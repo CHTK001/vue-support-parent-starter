@@ -29,6 +29,8 @@ pnpm --dir apps/vue-support-template-starter dev
 
 文档目录以 `src/uiAll.ts` 为准，按需加载真实组件；API 从源码提取 Props、默认值、必填标记、注释、Events 与 Slots，在开发时随源文件变更刷新。已实现 TypeScript 宏、相对类型声明和少量 Options API 的解析，第三方继承或透传属性不伪装成已完整提取。`ReKit` 作为插件说明，带服务契约的业务组件展示接入要求。
 
+覆盖率口径：`packages/ui/src/install.ts` 的 `componentLoaders` 是唯一事实来源（当前 98 项），`src/uiAll.ts` 必须与其逐项一致，缺一个组件安装契约就少一个可安装组件。`src/demos.ts` 的分组示例目前 101 条，多出的 3 条是 ReKit 组合件（`ReFormItem` / `ReRadio` / `ReRadioGroup`）——它们不是 install 键，只作为组合写法示例。`ReOption`、`RePageKit` 有独立目录但不是 install 键，不列入 `uiAll.ts`；`ReCharts`、`ReRouterTopology` 无独立目录但仍是 install 键（loader 在 `ReChart` 目录内），照常登记。组件实现目录中缺失的条目以 `install.ts` 为准，不以目录名推断。
+
 `src/views/docs/catalog.ts` 维护本地示例数据。参数直接绑定真实组件，代码由当前示例参数生成；重置示例、JSON 校验、加载失败、深链接、异步切换均有独立处理。Dialog / Drawer / FilePicker 提供打开入口，加载遮罩可限时展示。新增组件需在 `src/uiAll.ts` 登记，并补充合理的非零尺寸、必要数据与插槽。
 
 `/template/style` 展示 ReDialog（标准 / Modern / Koi）、ReDrawer（标准 / Koi）、

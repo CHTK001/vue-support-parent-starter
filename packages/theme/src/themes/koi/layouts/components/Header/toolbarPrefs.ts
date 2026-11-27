@@ -58,7 +58,7 @@ function syncCurrentUser(): string {
   return userId;
 }
 
-function persist(userId: string): void {
+function persist(): void {
   if (typeof window === "undefined") return;
   try {
     getFrameworkStorage().set(KEY, { ...toolbarPrefs });
@@ -118,7 +118,7 @@ export function isToolbarVisible(key: string): boolean {
  * @param value 是否显示
  */
 export function setToolbarUserPref(key: string, value: boolean): void {
-  const userId = syncCurrentUser();
+  syncCurrentUser();
   toolbarPrefs[key] = value;
-  persist(userId);
+  persist();
 }

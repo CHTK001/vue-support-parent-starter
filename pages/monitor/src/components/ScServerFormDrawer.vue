@@ -378,16 +378,18 @@ function addFilter(meta: FilterTypeMeta) {
 function removeFilter(index: number) {
   commitActiveFilterDraft();
   const target = form.value.filters[index];
-  const wasActive = index === activeIndex.value;
+  const previousActiveIndex = activeIndex.value;
+  const wasActive = index === previousActiveIndex;
   form.value.filters.splice(index, 1);
   if (!form.value.filters.length) {
     activeIndex.value = 0;
     filterParams.value = {};
     workspaceTab.value = 'protocol';
   } else {
-    if (index < activeIndex.value) activeIndex.value -= 1;
-    if (activeIndex.value >= form.value.filters.length) activeIndex.value = form.value.filters.length - 1;
-    if (wasActive || index < activeIndex.value) {
+    if (index < previousActiveIndex) {
+      activeIndex.value = previousActiveIndex - 1;
+    } else if (wasActive) {
+      activeIndex.value = Math.min(index, form.value.filters.length - 1);
       filterParams.value = { ...(form.value.filters[activeIndex.value]?.params || {}) };
     }
   }
@@ -452,8 +454,8 @@ const activeMeta = computed<FilterTypeMeta | null>(() =>
   props.filterTypes.find(f => f.type === activeFilterType.value) || null,
 );
 
-/** 返回编辑视图（回写参数草稿） */
-function backToEdit(commit = true) {
+/** 返回协议参数工作区（回写参数草稿） */
+function showProtocolWorkspace(commit = true) {
   if (commit) {
     const f = form.value.filters[activeIndex.value];
     if (f) f.params = { ...filterParams.value };
@@ -488,14 +490,14 @@ async function applyFilterParams() {
   if (f) f.params = { ...filterParams.value };
   if (!node) {
     message.info('服务尚未创建，参数将随创建一并提交');
-    backToEdit(false);
+    showProtocolWorkspace(false);
     return;
   }
   const index = liveFilterIndex(f);
   if (index < 0) {
     // 新挂载、尚未保存到服务上的插件：线上链里没有它，热更新无处可打
     message.info('该插件尚未保存到服务，参数将随「保存」一并提交');
-    backToEdit(false);
+    showProtocolWorkspace(false);
     return;
   }
   applying.value = true;
@@ -503,7 +505,7 @@ async function applyFilterParams() {
     await updateServerFilterParams(node.id, index, filterParams.value);
     message.success('过滤器参数已热更新，服务未中断');
     emit('saved');
-    backToEdit(false);
+    showProtocolWorkspace(false);
   } catch (e) {
     message.error((e as Error).message);
   } finally {

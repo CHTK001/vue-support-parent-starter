@@ -115,7 +115,6 @@ import type { BucketConfig, CapabilitiesResponse, OneTimeLinkItem, StorageObject
 import { createFileCollab } from "../api/filestorageApi";
 import {
   apiOrigin,
-  clearConnectionOverride,
   getApiBase,
   getPageQueryParameter,
   getServerOverride,
@@ -687,6 +686,9 @@ const connTesting = ref(false);
 const connSaving = ref(false);
 /** 最近一次连接测试结果 */
 const connProbe = ref<ConnectionProbeResult | null>(null);
+/** 服务目录打开的文件管理页通过 query 临时覆盖服务和桶，不能把这些值写成用户默认项。 */
+const pageScopedServer = computed(() => Boolean(getPageQueryParameter("server")));
+const pageScopedBucket = computed(() => Boolean(getPageQueryParameter("bucket")));
 
 /**
  * 当前生效的后端主机（工具栏/弹框展示用）。
@@ -752,8 +754,8 @@ async function saveConnection(): Promise<void> {
   connSaving.value = true;
   try {
     setApiBase(api);
-    setServerOverride(srv);
-    setDefaultBucket(connBucket.value.trim() || getAppDefaultBucket());
+    if (!pageScopedServer.value) setServerOverride(srv);
+    if (!pageScopedBucket.value) setDefaultBucket(connBucket.value.trim() || getAppDefaultBucket());
     await applyConnectionAndReload();
     refreshConnHost();
     connVisible.value = false;
@@ -769,8 +771,10 @@ async function saveConnection(): Promise<void> {
 async function resetConnection(): Promise<void> {
   connSaving.value = true;
   try {
-    clearConnectionOverride();
-    setDefaultBucket(getAppDefaultBucket());
+    // 页面级地址/桶由路由 query 提供；恢复默认只清全局配置，不得抹掉用户保存的其他默认值。
+    setApiBase("");
+    if (!pageScopedServer.value) setServerOverride("");
+    if (!pageScopedBucket.value) setDefaultBucket(getAppDefaultBucket());
     connApiBase.value = "";
     connServer.value = "";
     connProbe.value = null;
@@ -7032,6 +7036,7 @@ onUnmounted(() => {
       <div class="fs-conn" data-testid="fs-conn-dialog">
         <p class="fs-conn__tip">
           文件列表、上传下载、访问链接与协同推送共用这里的地址。留空表示跟随默认行为（同源代理 / 后端下发）。
+          <template v-if="pageScopedServer || pageScopedBucket">当前服务或存储桶由服务目录临时指定，不会覆盖个人默认设置。</template>
         </p>
         <el-form label-width="88px" @submit.prevent>
           <el-form-item label="后端接口">
@@ -7049,6 +7054,7 @@ onUnmounted(() => {
               data-testid="fs-conn-server"
               placeholder="留空 = 使用后端下发地址"
               clearable
+              :disabled="pageScopedServer"
               @keyup.enter="testConnection"
             />
           </el-form-item>
@@ -7058,6 +7064,7 @@ onUnmounted(() => {
               data-testid="fs-conn-bucket"
               placeholder="如 local"
               clearable
+              :disabled="pageScopedBucket"
             />
           </el-form-item>
         </el-form>

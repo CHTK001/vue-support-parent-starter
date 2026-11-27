@@ -108,7 +108,7 @@ export interface ServiceNodesVm {
   start: (node: ServerNodeView) => Promise<void>
   stop: (node: ServerNodeView) => Promise<void>
   restart: (node: ServerNodeView) => Promise<void>
-  remove: (node: ServerNodeView) => Promise<void>
+  remove: (node: ServerNodeView) => Promise<boolean>
   openDetailPage: (node: ServerNodeView, index: number) => void
 }
 
@@ -532,6 +532,7 @@ export function useServiceNodes(): ServiceNodesVm {
      * reject(false)，直接 await 会让取消变成一个未捕获的 rejection。</p>
      *
      * @param node 节点
+     * @returns 是否确认且删除成功
      */
     remove: async (node: ServerNodeView) => {
       const confirmed = await confirmThen(
@@ -539,8 +540,19 @@ export function useServiceNodes(): ServiceNodesVm {
         `确认删除服务「${node.name}」？运行中的实例会先被停止。`,
         '删除服务',
       )
-      if (!confirmed) return
-      await act(node, () => deleteServerNode(node.id), '已删除')
+      if (!confirmed) return false
+      actingId.value = node.id
+      try {
+        await deleteServerNode(node.id)
+        message.success('已删除')
+        await refresh()
+        return true
+      } catch (e) {
+        message.error(reasonText(e))
+        return false
+      } finally {
+        actingId.value = null
+      }
     },
     openDetailPage,
   })
