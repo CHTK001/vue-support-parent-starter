@@ -8,7 +8,7 @@
  *
  * <p>信息结构按「请求怎么穿过插件」组织：
  *   ① 头部：状态与启停动作；
- *   ② 请求编排：请求 → 各环 → 上游，点选某一环即就地展开该环参数；
+ *   ② 请求编排：请求 → 各插件 → 上游，按真实链路顺序只读展示；
  *   ③ 规格带：监听 / 访问 / 引擎 / 自动启用 / 备注（原来占满一张描述表）；
  *   ④ 协议配置：默认收起，展开是参数 chips；
  *   ⑤ 插件配置页：保持原入口，按分区卡片编排参数。</p>
@@ -35,18 +35,22 @@ const props = withDefaults(
     acting?: boolean;
     /** 插件元数据 */
     filterTypes: FilterTypeMeta[];
-    /** 当前视图：详情 / 单个插件配置 */
-    view: 'detail' | 'filter';
+    /** 当前独立标签视图。 */
+    view: 'detail' | 'orchestration' | 'plugins' | 'filter';
     /** 当前配置的插件下标 */
     activeIndex: number;
     /** 嵌入 ReTabs 工作区时为 true */
     embedded?: boolean;
+    /** 成功保存参数后递增；只在成功后重置参数草稿。 */
+    paramsSaved?: number;
+    /** 最近一次刷新失败，提供行内提示而不卸载正文。 */
+    refreshError?: string;
   }>(),
   { loading: false, acting: false, embedded: false },
 );
 
 const emit = defineEmits<{
-  (e: 'update:view', value: 'detail' | 'filter'): void;
+  (e: 'update:view', value: 'detail' | 'orchestration' | 'plugins' | 'filter'): void;
   (e: 'update:activeIndex', value: number): void;
   /** 重新拉取节点状态 */
   (e: 'refresh'): void;
@@ -61,7 +65,13 @@ const emit = defineEmits<{
   /** 从过滤器链移除 */
   (e: 'remove-filter', index: number): void;
   /** 热更新当前插件参数 */
-  (e: 'apply', index: number, params: Record<string, string>): void;
+  (e: 'apply', index: number, params: Record<string, string>, baseline: Record<string, string>): void;
+  (e: 'add-filter', type: string): void;
+  (e: 'move-filter', index: number, delta: number): void;
+  (e: 'firewall', enabled: boolean): void;
+  (e: 'open-config', node: ServerNodeView, index: number): void;
+  (e: 'open-overview', node: ServerNodeView): void;
+  (e: 'open-workspace', node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void;
   /** 打开插件深度查看页 */
   (e: 'open-detail-page', node: ServerNodeView, index: number): void;
 }>();
@@ -108,7 +118,7 @@ const orchestration = computed<FlowGraphData>(() => {
       id: `filter-${index}`,
       type: filter.enabled === false ? 'server-filter-bypassed' : 'server-filter-enabled',
       label: filter.name || filter.type || `过滤器 ${index + 1}`,
-      x: (index + 1) * 240,
+      x: (index + 1) * 300,
       y: 72,
       data: {
         presentation: {
@@ -117,12 +127,14 @@ const orchestration = computed<FlowGraphData>(() => {
         },
       },
     })),
-    { id: 'upstream-exit', type: 'upstream-exit', label: '上游', x: (filters.value.length + 1) * 240, y: 72 },
+    { id: 'upstream-exit', type: 'upstream-exit', label: '上游', x: (filters.value.length + 1) * 300, y: 72 },
   ];
   const edges: FlowGraphData['edges'] = nodes.slice(1).map((node, index) => ({
     id: `pipeline-${index}`,
     from: nodes[index].id,
     to: node.id,
+    fromPort: 'right',
+    toPort: 'left',
     kind: 'normal',
     transfer: true,
   }));
@@ -147,7 +159,7 @@ function onOrchestrationNodeClick(node: { id: string }): void {
   const match = /^filter-(\d+)$/.exec(node.id);
   if (!match) return;
   const index = Number(match[1]);
-  if (filters.value[index]) selected.value = index;
+  if (filters.value[index] && props.node) openConfig(props.node, index);
 }
 
 watch(selected, index => {
@@ -223,14 +235,31 @@ const urlOpenable = computed(() => {
 
 // ===== 插件配置页 =====
 
-/** 参数草稿（只在配置页内使用） */
+/** 参数草稿按插件身份保活，不能因整行状态刷新被覆盖。 */
 const filterParams = ref<Record<string, string>>({});
+const filterBaseline = ref<Record<string, string>>({});
+const selectedAddType = ref('');
+const customFilterType = ref('');
+const addingType = computed(() => selectedAddType.value === 'ServerFilter 全限定类名' ? customFilterType.value.trim() : selectedAddType.value);
+const draftIdentity = computed(() => {
+  const f = activeFilter.value;
+  return `${f?.name ?? ''}\u0000${f?.type || f?.name || ''}`;
+});
+const remoteParamsChanged = ref(false);
+const firewallIndices = computed(() => filters.value.flatMap((filter, index) =>
+  (filter.type || filter.name).toLowerCase() === 'firewall' ? [index] : []));
+const firewallEnabled = computed(() => firewallIndices.value.length > 0 &&
+  firewallIndices.value.every(index => filters.value[index].enabled !== false));
 
 /** 进入某个插件的配置页 */
 function openConfig(index: number) {
   emit('update:activeIndex', index);
-  filterParams.value = { ...(filters.value[index]?.params || {}) };
-  emit('update:view', 'filter');
+  const filter = filters.value[index];
+  if (!filter || !props.node) return;
+  filterParams.value = { ...(filter.params || {}) };
+  filterBaseline.value = { ...filterParams.value };
+  remoteParamsChanged.value = false;
+  emit('open-config', props.node, index);
 }
 
 /** 回到详情视图 */
@@ -238,18 +267,30 @@ function backToDetail() {
   emit('update:view', 'detail');
 }
 
-/** 节点刷新后把草稿对齐到最新参数（例如热更新成功后） */
-watch(
-  () => [props.node, props.activeIndex, props.view] as const,
-  () => {
-    if (props.view !== 'filter') return;
-    filterParams.value = { ...(activeFilter.value?.params || {}) };
-  },
-);
+/** 只有插件身份变化或明确成功保存时才初始化草稿；SSE 刷新不触碰用户输入。 */
+watch([draftIdentity, () => props.paramsSaved], ([identity, saved], previous) => {
+  if (props.view !== 'filter' || !activeFilter.value) return;
+  if (identity !== previous?.[0] || saved !== previous?.[1]) {
+    filterParams.value = { ...(activeFilter.value.params || {}) };
+    filterBaseline.value = { ...filterParams.value };
+    remoteParamsChanged.value = false;
+  }
+}, { immediate: true });
+
+/** 后台参数变化仅提示；未提交草稿继续保留。 */
+watch(() => activeFilter.value?.params, remote => {
+  if (props.view !== 'filter' || !remote) return;
+  const keys = new Set([...Object.keys(remote), ...Object.keys(filterBaseline.value)]);
+  remoteParamsChanged.value = [...keys].some(key => String(remote[key] ?? '') !== String(filterBaseline.value[key] ?? ''));
+}, { deep: true });
 
 /** 提交热更新：把草稿交给父组件发请求 */
 function onApply() {
-  emit('apply', props.activeIndex, { ...filterParams.value });
+  if (remoteParamsChanged.value) {
+    message.warning('服务端参数已变化；草稿已保留，请先重新载入再保存');
+    return;
+  }
+  emit('apply', props.activeIndex, { ...filterParams.value }, { ...filterBaseline.value });
 }
 
 /**
@@ -280,154 +321,30 @@ function openUrl(url: string): void {
 
 <template>
   <div class="sdb" :class="{ 'is-embedded': embedded }">
-    <ReSkeleton :loading="loading" :rows="6" :count="1" animated>
+    <ReSkeleton :loading="loading && !node" :rows="6" :count="1" animated>
       <template v-if="node">
-        <!-- ============ 详情：请求编排 ============ -->
+        <header class="sdb-head">
+          <div class="sdb-who">
+            <span class="sdb-dot" :class="node.status === 'RUNNING' ? 'is-up' : node.status === 'ERROR' ? 'is-err' : 'is-down'" aria-hidden="true" />
+            <div class="sdb-who-text">
+              <div class="sdb-name">{{ node.name }} <span class="sdb-id">#{{ node.id }}</span></div>
+              <div class="sdb-sub"><span :class="{ 'is-err-text': node.status === 'ERROR' }">{{ statusText[node.status] || node.status }}</span><i>·</i><span>{{ node.protocolDesc || node.protocol }} · {{ node.engine || '-' }}</span><i>·</i><span>{{ filters.length }} 个插件</span></div>
+            </div>
+          </div>
+          <div class="sdb-head-ops">
+            <ReButton layout="square" icon="Refresh" tip="刷新状态" :loading="loading" @click="emit('refresh')" />
+            <ReButton layout="square" icon="Connection" tip="请求编排" @click="emit('open-workspace', node, 'orchestration')" />
+            <ReButton layout="square" icon="Grid" tip="插件管理" @click="emit('open-workspace', node, 'plugins')" />
+            <ReButton v-if="node.status === 'ERROR'" layout="square" icon="Refresh" type="warning" tip="重启服务" :loading="acting" @click="emit('restart')" />
+            <ReButton v-else-if="node.status === 'RUNNING'" layout="square" icon="VideoPause" type="warning" tip="停止服务" :loading="acting" @click="emit('stop')" />
+            <ReButton v-else layout="square" icon="VideoPlay" type="success" tip="启动服务" :loading="acting" @click="emit('start')" />
+            <ReButton layout="square" icon="Document" tip="操作日志" @click="emit('open-workspace', node, 'log')" />
+          </div>
+        </header>
+        <div v-if="refreshError" class="sdb-refresh-error" role="status">实时状态刷新失败，当前仍显示最近一次成功数据。<ReButton layout="square" icon="Refresh" tip="重试刷新" @click="emit('refresh')" /></div>
+
+        <!-- ============ 详情 ============ -->
         <template v-if="view === 'detail'">
-          <!-- 头部：状态 + 启停动作 -->
-          <header class="sdb-head">
-            <div class="sdb-who">
-              <span
-                class="sdb-dot"
-                :class="node.status === 'RUNNING' ? 'is-up' : node.status === 'ERROR' ? 'is-err' : 'is-down'"
-                aria-hidden="true"
-              />
-              <div class="sdb-who-text">
-                <div class="sdb-name">
-                  {{ node.name }}
-                  <span class="sdb-id">#{{ node.id }}</span>
-                </div>
-                <div class="sdb-sub">
-                  <span :class="{ 'is-err-text': node.status === 'ERROR' }">{{ statusText[node.status] || node.status }}</span>
-                  <i aria-hidden="true">·</i>
-                  <span>{{ node.protocolDesc || node.protocol }}</span>
-                  <i aria-hidden="true">·</i>
-                  <span>{{ node.engine || '-' }}</span>
-                  <i aria-hidden="true">·</i>
-                  <span>{{ filters.length }} 个插件</span>
-                </div>
-              </div>
-            </div>
-            <div class="sdb-head-ops">
-              <ReButton show-text icon="Refresh" @click="emit('refresh')">刷新</ReButton>
-              <ReButton
-                v-if="node.status === 'ERROR'"
-                show-text
-                icon="Refresh"
-                type="warning"
-                :loading="acting"
-                @click="emit('restart')"
-              >重启服务</ReButton>
-              <ReButton
-                v-else-if="node.status === 'RUNNING'"
-                show-text
-                icon="VideoPause"
-                type="warning"
-                :loading="acting"
-                @click="emit('stop')"
-              >停止服务</ReButton>
-              <ReButton
-                v-else
-                show-text
-                icon="VideoPlay"
-                type="success"
-                :loading="acting"
-                @click="emit('start')"
-              >启动服务</ReButton>
-            </div>
-          </header>
-
-          <!-- 请求编排 -->
-          <section class="sdb-card sdb-orchestration">
-            <div class="sdb-sec">
-              <span class="sdb-sec-title">请求编排</span>
-              <span class="sdb-hint">按服务当前过滤器顺序执行 · 点击节点查看参数</span>
-              <ReButton class="sdb-fit" icon="FullScreen" @click="fitOrchestration">适应画布</ReButton>
-            </div>
-
-            <div class="sdb-orchestration__canvas">
-              <ReFlowGraph
-                ref="flowGraph"
-                :data="orchestration"
-                :node-types="flowNodeTypes"
-                :height="228"
-                :show-toolbar="false"
-                :editable="false"
-                :node-draggable="false"
-                :show-minimap="false"
-                :trace-on-select="true"
-                :menu-items="[]"
-                @ready="onOrchestrationReady"
-                @node-click="onOrchestrationNodeClick"
-              />
-            </div>
-            <div v-if="filters.length" class="sdb-orchestration__a11y" role="group" aria-label="键盘选择过滤器">
-              <button
-                v-for="(filter, index) in filters"
-                :key="`filter-${index}`"
-                type="button"
-                :aria-pressed="selected === index"
-                @click="selected = index"
-              >
-                第 {{ index + 1 }} 环：{{ filter.name || filter.type || `过滤器 ${index + 1}` }}
-              </button>
-            </div>
-            <div v-if="!filters.length" class="sdb-empty sdb-orchestration__empty">
-              当前没有挂载过滤器；请求将直接转发至上游。
-            </div>
-
-            <!-- 选中环参数：点击图中节点后就地展开 -->
-            <div v-if="selectedFilter" class="sdb-stage">
-              <div class="sdb-stage-head">
-                <span class="sdb-hint">第 {{ selected + 1 }} 环</span>
-                <span class="sdb-stage-name">{{ selectedFilter.name }}</span>
-                <ReTag v-if="selectedFilter.type && selectedFilter.type !== selectedFilter.name" type="info">
-                  {{ selectedFilter.type }}
-                </ReTag>
-                <ReTag v-if="metaOf(selected)?.spi" type="success">SPI</ReTag>
-                <ReTag v-if="metaOf(selected)?.group">{{ metaOf(selected)?.group }}</ReTag>
-                <span class="sdb-stage-ops">
-                  <ReSwitch
-                    :model-value="selectedFilter.enabled !== false"
-                    :disabled="!isLive || acting"
-                    :aria-label="`${selectedFilter.name}启用状态`"
-                    @change="(v: string | number | boolean) => emit('toggle-filter', selected, Boolean(v))"
-                  />
-                  <ReButton text type="primary" @click="openConfig(selected)">配置参数</ReButton>
-                  <ReButton
-                    v-if="hasDetail(selected)"
-                    icon="TopRight"
-                    layout="square"
-                    type="success"
-                    :tip="metaOf(selected)?.detailLabel || '查看详情'"
-                    @click="node && emit('open-detail-page', node, selected)"
-                  />
-                  <ReButton
-                    icon="Delete"
-                    layout="square"
-                    type="danger"
-                    tip="从链上移除"
-                    @click="emit('remove-filter', selected)"
-                  />
-                </span>
-              </div>
-              <div class="sdb-stage-desc">
-                {{ metaOf(selected)?.desc || '未找到该插件的元数据' }}
-              </div>
-              <div v-if="metaOf(selected)?.require" class="sdb-stage-require">
-                前提：{{ metaOf(selected)?.require }}
-              </div>
-              <div v-if="paramEntries(selected).length" class="sdb-params">
-                <div v-for="p in paramEntries(selected)" :key="p.key" class="sdb-param">
-                  <span class="sdb-param-k">{{ p.key }}</span>
-                  <span class="sdb-param-v" :title="p.value">{{ p.value }}</span>
-                </div>
-              </div>
-              <div v-else class="sdb-hint">该环未配置参数，进入「配置参数」补齐</div>
-            </div>
-          </section>
-
-          <!-- 规格带：原来占满整张描述表的字段 -->
           <div class="sdb-spec">
             <div class="sdb-spec-item">
               <span>监听</span>
@@ -486,7 +403,10 @@ function openUrl(url: string): void {
             </div>
           </div>
 
-          <!-- 协议配置：默认收起 -->
+          <section class="sdb-card sdb-firewall">
+            <div><strong>服务防火墙</strong><span class="sdb-hint">复用 firewall ServerFilter，状态由服务端配置决定</span></div>
+            <ReSwitch :model-value="firewallEnabled" :disabled="acting || !isLive" aria-label="服务防火墙" @change="(v: string | number | boolean) => emit('firewall', Boolean(v))" />
+          </section>
           <details class="sdb-card sdb-proto">
             <summary>
               协议配置
@@ -500,26 +420,47 @@ function openUrl(url: string): void {
             <div v-else class="sdb-hint">未配置协议专属参数</div>
           </details>
 
-          <div class="sdb-foot">
-            <span class="sdb-hint">插件启停与参数调整均热生效，服务不中断</span>
-          </div>
         </template>
 
-        <!-- ============ 单个插件配置页 ============ -->
+        <!-- ============ 请求编排标签 ============ -->
+        <section v-else-if="view === 'orchestration'" class="sdb-card sdb-orchestration">
+          <div class="sdb-sec"><span class="sdb-sec-title">请求编排</span><span class="sdb-hint">根据当前服务过滤器顺序生成 · 点击节点打开参数标签</span><ReButton class="sdb-fit" layout="square" icon="FullScreen" tip="适应画布" @click="fitOrchestration" /></div>
+          <div class="sdb-orchestration__canvas"><ReFlowGraph ref="flowGraph" :data="orchestration" :node-types="flowNodeTypes" :height="228" :show-toolbar="false" :editable="false" :node-draggable="false" :show-minimap="false" :trace-on-select="true" :menu-items="[]" @ready="onOrchestrationReady" @node-click="onOrchestrationNodeClick" /></div>
+          <div v-if="filters.length" class="sdb-stage-list">
+            <article v-for="(filter, index) in filters" :key="`${filter.name}:${filter.type}`" class="sdb-stage">
+              <div class="sdb-stage-head"><span class="sdb-stage-order">{{ String(index + 1).padStart(2, '0') }}</span><span class="sdb-stage-name">{{ filter.name }}</span><ReTag v-if="filter.enabled === false" type="info">旁路</ReTag><ReTag v-else type="success">启用</ReTag><span class="sdb-hint">{{ filter.type || filter.name }} · {{ paramCount(index) }} 个参数</span><ReButton layout="square" icon="Setting" tip="打开该插件参数" @click="node && openConfig(node, index)" /></div>
+            </article>
+          </div>
+          <div v-else class="sdb-empty">当前没有挂载过滤器；请求将直接转发至上游。</div>
+        </section>
+
+        <!-- ============ 插件管理标签 ============ -->
+        <section v-else-if="view === 'plugins'" class="sdb-card sdb-plugin-manager">
+          <div class="sdb-sec"><span class="sdb-sec-title">插件管理</span><span class="sdb-hint">启停和配置通过服务端真实接口完成</span></div>
+          <div class="sdb-plugin-add"><select v-model="selectedAddType" aria-label="选择要添加的插件"><option value="">选择可用插件</option><option v-for="meta in filterTypes" :key="meta.type" :value="meta.type">{{ meta.type }} · {{ meta.desc }}</option></select><input v-if="selectedAddType === 'ServerFilter 全限定类名'" v-model="customFilterType" aria-label="自定义插件全限定类名" placeholder="com.example.MyServerFilter" /><ReButton layout="square" icon="Plus" type="primary" tip="添加插件" :disabled="!addingType" :loading="acting" @click="emit('add-filter', addingType)" /></div>
+          <div v-if="filters.length" class="sdb-plugin-list">
+            <article v-for="(filter, index) in filters" :key="`${filter.name}:${filter.type}`" class="sdb-plugin-row">
+              <div class="sdb-plugin-copy"><strong>{{ filter.name }}</strong><span>{{ filter.type || filter.name }} · {{ paramCount(index) }} 个参数</span><small>{{ metaOf(index)?.desc || '暂无插件说明' }}</small></div>
+              <ReSwitch :model-value="filter.enabled !== false" :disabled="!isLive || acting" :aria-label="`${filter.name}启用状态`" @change="(v: string | number | boolean) => emit('toggle-filter', index, Boolean(v))" />
+              <ReButton layout="square" icon="Top" tip="上移" :disabled="index === 0 || acting" @click="emit('move-filter', index, -1)" />
+              <ReButton layout="square" icon="Bottom" tip="下移" :disabled="index === filters.length - 1 || acting" @click="emit('move-filter', index, 1)" />
+              <ReButton layout="square" icon="Setting" tip="参数配置" @click="node && openConfig(node, index)" />
+              <ReButton v-if="hasDetail(index)" layout="square" icon="TopRight" :tip="metaOf(index)?.detailLabel || '查看详情'" @click="node && emit('open-detail-page', node, index)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="移除插件" :disabled="acting" @click="emit('remove-filter', index)" />
+            </article>
+          </div>
+          <div v-else class="sdb-empty">暂无插件。选取后添加到服务请求链。</div>
+        </section>
+
+        <!-- ============ 插件参数标签 ============ -->
         <template v-else>
           <div class="sdb-filter-bar">
-            <ReButton show-text icon="ArrowLeft" @click="backToDetail">返回详情</ReButton>
-            <span class="sdb-hint">第 {{ activeIndex + 1 }} 环 · {{ activeFilter?.name }}</span>
+            <span class="sdb-hint">{{ activeFilter?.name }} · {{ activeFilterType }}</span>
+            <ReButton layout="square" icon="ArrowLeft" tip="返回服务详情" @click="backToDetail" />
           </div>
-          <ScFilterConfigPanel
-            v-model="filterParams"
-            :meta="activeMeta"
-            :filter-type="activeFilterType"
-            :live="isLive"
-            :applying="acting"
-            @apply="onApply"
-            @open-detail-page="node && emit('open-detail-page', node, activeIndex)"
-          />
+          <div v-if="remoteParamsChanged" class="sdb-refresh-error" role="alert">服务端参数已更新；本地未提交草稿保留，禁止覆盖新值。请检查后刷新参数。</div>
+          <div v-if="activeFilter" :inert="acting" :aria-busy="acting"><ScFilterConfigPanel v-model="filterParams" :meta="activeMeta" :filter-type="activeFilterType" :live="isLive" :applying="acting" @apply="onApply" @open-detail-page="node && emit('open-detail-page', node, activeIndex)" /></div>
+          <div v-else class="sdb-empty">该插件已被移除，无法编辑参数。<ReButton layout="square" icon="Grid" tip="打开插件管理" @click="emit('open-workspace', node, 'plugins')" /></div>
         </template>
       </template>
     </ReSkeleton>

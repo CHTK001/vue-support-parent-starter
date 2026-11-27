@@ -10,6 +10,7 @@ const direction = ref(directions.find(d => d.id === params.get('style'))?.id || 
 const surface = ref<Surface>(surfaces.find(s => s.id === params.get('page'))?.id || 'chat')
 const current = computed(() => directions.find(d => d.id === direction.value)!)
 const currentSurface = computed(() => surfaces.find(s => s.id === surface.value)!)
+const relatedSurfaces = computed(() => surfaces.filter(s => s.id !== surface.value))
 const dark = ref(params.get('theme') === 'dark')
 const menuOpen = ref(false)
 const historyOpen = ref(false)
@@ -108,14 +109,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', keyboard); clearTi
           <div class="object-heading"><strong>{{ currentSurface.label }}</strong></div>
           <p class="object-description">{{ currentSurface.description }}</p>
           <div class="list-label">当前工作</div><button class="object-current" @click="notify('已位于' + currentSurface.label + '设计视图')"><Icon :name="currentSurface.icon" />{{ currentSurface.label }}</button>
-          <div class="list-label">相关能力</div><button v-for="s in surfaces.filter(s => s.id !== surface)" :key="s.id" class="object-related" @click="navigate(s.id)"><Icon :name="s.icon" />{{ s.label }}</button>
+          <div class="list-label">相关能力</div><button v-for="s in relatedSurfaces" :key="s.id" class="object-related" @click="navigate(s.id)"><Icon :name="s.icon" />{{ s.label }}</button>
           <div class="object-spacer"></div><span class="prototype-label">布局预览 · 非生产数据</span>
         </template>
       </aside>
 
       <main id="workspace-content" class="workspace-content" tabindex="-1">
         <header class="workspace-header"><div class="header-title"><button class="icon-button mobile-menu" aria-label="打开导航" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="menu" /></button><span class="breadcrumb">个人空间</span><Icon name="chevron" /><strong>{{ surface === 'chat' ? (activeSession || '新会话') : currentSurface.label }}</strong></div><div class="header-tools"><button v-if="surface === 'chat'" class="text-button history-toggle" :aria-pressed="historyOpen" @click="historyOpen = !historyOpen"><Icon name="chat" />历史会话</button><span class="example-indicator">示例内容</span><button class="icon-button" aria-label="页面功能说明" @click="showInfo(currentSurface.label + ' · 功能保留', '当前是可交互的独立设计稿，用来比较版式、密度、导航与响应式。正式实现会保留真实业务接口、权限、数据字段、分页、确认框与错误反馈。')"><Icon name="more" /></button></div></header>
-        <ChatSurface v-if="surface === 'chat'" :key="activeSession" :fresh="!activeSession" @notify="notify" @info="showInfo" />
+        <ChatSurface v-if="surface === 'chat'" :key="activeSession" :direction="direction" :fresh="!activeSession" @notify="notify" @info="showInfo" />
         <ManagementSurface v-else :surface="surface" @notify="notify" @info="showInfo" />
       </main>
       <button v-if="menuOpen" class="mobile-backdrop" aria-label="收起导航" @click="menuOpen = false"></button>

@@ -142,7 +142,7 @@ const emptyAgent = computed(() => agentCount.value === 0);
   padding: 0 6px;
   border-radius: 999px;
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--text-inverse);
   font-size: 11px;
   font-weight: 700;
 }

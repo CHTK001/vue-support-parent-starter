@@ -1,6 +1,6 @@
 <!-- 采集工作台：服务端分页清单与当前对象详情，复用已有流程、调度和排查能力。 -->
 <script setup lang="ts">
-import { computed, onActivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { getRouter, msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -193,7 +193,9 @@ watch(selected, async current => {
   finally { if (requestId === detailRequest) detailLoading.value = false; }
 });
 const detail = computed(() => fullDetail.value ?? selected.value);
+let viewActive = true;
 function applyDeepLink(): void {
+  if (!viewActive) return;
   const route = getRouter().currentRoute.value;
   if (!["CollectCollector", "CollectDesignAlias", "CollectVariableAlias", "CollectFunctionAlias", "CollectNoticeAlias"].includes(String(route.name))) return;
   const query = route.query;
@@ -202,8 +204,9 @@ function applyDeepLink(): void {
   else if (query.panel) openConfig(String(query.panel));
 }
 let firstActivate = true;
-onActivated(() => { if (firstActivate) firstActivate = false; else reload(); });
-watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate: true });
+onActivated(() => { viewActive = true; if (firstActivate) firstActivate = false; else reload(); applyDeepLink(); });
+onDeactivated(() => { viewActive = false; configVisible.value = false; });
+watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate: true, flush: "post" });
 </script>
 
 <template>

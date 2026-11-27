@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '../Icon.vue'
 
-defineProps<{ fresh: boolean }>()
+const props = defineProps<{ fresh: boolean; direction: string }>()
 const emit = defineEmits<{ notify: [message: string]; info: [title: string, description: string] }>()
 const input = ref('')
 const panel = ref<'files' | 'tasks' | 'trace'>('tasks')
-const workspaceVisible = ref(true)
+const workspaceVisible = ref(window.innerWidth > 800 && props.direction !== 'focus')
+watch(() => props.direction, value => { workspaceVisible.value = window.innerWidth > 800 && value !== 'focus' })
 const sentMessages = ref<string[]>([])
 const tasks = ref([{ label: '确认需求与范围', done: true }, { label: '梳理关键变更', done: true }, { label: '整理发布说明', done: false }])
 const doneCount = computed(() => tasks.value.filter(t => t.done).length)
