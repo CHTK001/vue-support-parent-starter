@@ -35,6 +35,7 @@ import { costMs, statusTagType, statusText, triggerTagType, triggerText } from "
 import { COLLECT_FLOW_GROUP, type JobLog, type JobLogContent, type JobSummary } from "../types/job";
 import { confirmAction, errText } from "../composables/useCollectView";
 import { fmtMs } from "../utils/time";
+import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 
 defineOptions({ name: "CollectJobLog" });
 
@@ -569,6 +570,7 @@ onActivated(() => {
 
 <template>
   <div class="collect-page job-log ">
+    <SchedulerNavigation />
     <div class="collect-stats">
       <ReStatCard
         size="compact"

@@ -82,20 +82,21 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', keyboard); clearTi
       <header class="horizon-header">
         <div class="wordmark"><span class="brand-mark">A<small>i</small></span><strong>AI 工作台</strong></div>
         <nav aria-label="顶部导航"><button v-for="s in surfaces" :key="s.id" :aria-current="surface === s.id ? 'page' : undefined" @click="navigate(s.id)">{{ s.label }}</button></nav>
+        <div class="horizon-global-actions"><button class="icon-button" aria-label="新建会话" @click="newSession"><Icon name="plus" /></button><button class="icon-button" aria-label="全部能力" @click="openOverlay('capabilities')"><Icon name="grid" /></button></div>
         <button class="icon-button" aria-label="全局搜索" @click="openOverlay('search')"><Icon name="search" /></button>
         <button class="avatar" aria-label="用户资料" @click="showInfo('用户资料', '设计稿中的示例账号：林。真实实现复用框架鉴权、个人资料、退出登录与角色权限，不另建登录链路。')">林</button>
       </header>
 
       <aside class="primary-nav" aria-label="主导航">
         <div class="sidebar-brand"><span class="brand-mark">A<small>i</small></span><div><strong>AI 工作台</strong><span>把想法变成进展</span></div></div>
-        <button class="new-session primary-button" @click="newSession"><Icon name="plus" /><span>新建会话</span><kbd>↵</kbd></button>
+        <button class="new-session primary-button" aria-label="新建会话" @click="newSession"><Icon name="plus" /><span>新建会话</span><kbd>↵</kbd></button>
         <button class="sidebar-search" @click="openOverlay('search')"><Icon name="search" /><span>搜索与快速跳转</span><kbd>⌘ K</kbd></button>
         <div class="nav-section-label">工作空间</div>
         <nav class="main-nav">
           <button v-for="s in surfaces" :key="s.id" :aria-current="surface === s.id ? 'page' : undefined" :title="s.label" @click="navigate(s.id)"><Icon :name="s.icon" /><span>{{ s.label }}</span><Icon name="chevron" class="nav-arrow" /></button>
           <button title="全部能力" @click="openOverlay('capabilities')"><Icon name="grid" /><span>全部能力</span><Icon name="chevron" class="nav-arrow" /></button>
         </nav>
-        <div class="sidebar-bottom"><div class="workspace-note"><Icon name="shield" /><span>个人空间<small>工作内容由你掌控</small></span></div><button class="account-button" @click="showInfo('个人空间', '选定方向后保留现有个人中心、账号安全、主题、语言、通知与退出入口；管理功能继续由后端权限裁定。')"><span class="avatar">林</span><span>林的工作空间<small>个人账号</small></span><Icon name="more" /></button></div>
+        <div class="sidebar-bottom"><div class="workspace-note"><Icon name="shield" /><span>个人空间<small>工作内容由你掌控</small></span></div><button class="account-button" aria-label="个人空间" @click="showInfo('个人空间', '选定方向后保留现有个人中心、账号安全、主题、语言、通知与退出入口；管理功能继续由后端权限裁定。')"><span class="avatar">林</span><span>林的工作空间<small>个人账号</small></span><Icon name="more" /></button></div>
       </aside>
 
       <aside class="object-nav" :class="{ 'object-nav--history': surface === 'chat' }" aria-label="当前领域对象">

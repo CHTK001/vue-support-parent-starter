@@ -11,10 +11,9 @@
  * 各过滤器的专属表单在 components/filters/ 下，新增插件 = 新增一个面板 + 注册表加一行，
  * 不再往本文件里加 if/else 分支（原先 file-storage 与 service-discovery 是硬编码在此）。
  *
- * props / emits 契约保持不变，调用方（ScServerFormDrawer、ScServerDetailDrawer）无需改动。
+ * 参数草稿由独立标签持有，保存结果由统一动作层处理。
  */
 import { computed } from 'vue';
-import { message } from '@repo/core';
 import type { FilterTypeMeta } from '../api';
 import { hasFilterDetail } from '../utils/filterDetail';
 import { resolveFilterPanel } from './filters';
@@ -68,13 +67,9 @@ const configuredPercent = computed(() => {
   return Math.round((configuredCount.value / total) * 100);
 });
 
-/** 热更新：未运行时提示随下次启动生效，不发请求 */
+/** 运行中热更新，停止时同样通过后端接口保存。 */
 function onApply() {
-  if (!props.live) {
-    message.info('服务未运行，参数将随下次启动生效');
-    return;
-  }
-  emit('apply');
+  if (!props.applying) emit('apply');
 }
 </script>
 
@@ -120,12 +115,15 @@ function onApply() {
       <div class="fc-bar-ops">
         <span class="dim">运行中就地生效，服务不中断；未运行时随下次启动生效</span>
         <ReButton
-          show-text
+          layout="square"
           icon="Lightning"
           type="primary"
+          :tip="live ? '热更新参数' : '保存参数，下次启动生效'"
+          :aria-label="live ? '热更新参数' : '保存参数'"
+          :disabled="applying"
           :loading="applying"
           @click="onApply"
-        >热更新参数</ReButton>
+        />
       </div>
     </div>
 

@@ -2,26 +2,22 @@
 /**
  * 服务管理 —— 协议服务器节点（Server 接口 + ServerFilter 插件）
  *
- * <p>版式：<b>服务工作台</b>。左侧服务清单与新增入口，右侧常驻显示所选服务详情或过滤器配置。</p>
+ * <p>版式：<b>服务工作台</b>。左侧独立滚动的服务清单与筛选，右侧以标签承载详情和管理功能。</p>
  * <ul>
  *   <li><b>左栏</b>：新增入口、搜索、状态/协议筛选和独立滚动分页服务清单。</li>
- *   <li><b>右侧</b>：点击服务后默认显示详情；右键仍弹出原动作菜单。</li>
- *   <li><b>右键「配置 ▸」二级菜单</b>：列出<b>该服务实际挂载</b>的 ServerFilter
- *       （来自行数据 {@code filters[]}），点一个就在右侧开一个该过滤器的配置 Tab。</li>
- *   <li><b>工作区</b>：ReTabs 多标签工作区，复用详情与过滤器配置视图。</li>
+ *   <li><b>右侧</b>：点击服务后默认显示详情；右键提供服务操作菜单。</li>
+ *   <li><b>右键「配置 ▸」二级菜单</b>：列出该服务实际挂载的 ServerFilter，按插件身份打开独立参数标签。</li>
+ *   <li><b>工作区</b>：ReTags 分别承载详情、请求编排、插件管理、操作日志与参数配置。</li>
  * </ul>
  *
  * <p><b>每个 ServerFilter 的 UI 不是换色</b>：{@link ScFilterConfigPanel} 按
  * {@code components/filters} 注册表分派 —— file-storage 分区开关墙 / service-discovery
  * 路由表 / firewall·ip 名单与限流 / 映射表 / 通用 schema 表单，字段全部来自
- * {@code /server/filters} 下发的 params schema。参数热更新走
- * {@code POST /filters/{i}/params}，由抽屉动作层统一发起，服务不中断。</p>
+ * {@code /server/filters} 下发的 params schema。插件动作由详情动作层统一发起。</p>
  *
  * <p><b>真实链路保持不变</b>：取数与启停删改仍只走 {@link useServiceNodes} 门面；
- * 详情 / 配置的所有动作（启停重启、插件热启停、参数热更新、移除插件、复制地址、
- * 深度查看）仍由 {@link ScServerDetailDrawer} 的 embedded 模式承担，本页面只做
- * 「目录 → 详情」的编排，不重造动作层。保留 `/server/page`、`/server/summary`、
- * 全局 POST SSE 状态推送与降级提示、P2P 房间深链、操作日志。</p>
+ * 详情、插件参数与编排动作由 {@link ScServerDetailDrawer} 统一处理；本页面负责目录、标签导航、
+ * 服务级菜单以及操作日志。服务状态仍复用单一全局 POST SSE。</p>
  *
  * @author CH
  * @since 4.0.0
@@ -102,7 +98,7 @@ function listenText(node: ServerNodeView): string {
 }
 
 /**
- * 异常节点的错误首行：直接挂在服务卡上，排障不必先开详情再翻。
+ * 异常节点的错误首行：直接显示在服务清单，完整内容仍可进入详情查看。
  *
  * <p>只做一行摘要（取第一个非空行，超长截断）；完整报错仍以节点详情为准，
  * 由 title 带全文。非 ERROR 状态恒为空串，模板侧无需再判状态。</p>
@@ -205,9 +201,9 @@ function onRowClick(node: ServerNodeView): void {
   openOverview(node);
 }
 
-/* ==================== 右侧 ReTabs 工作区 ==================== */
+/* ==================== 右侧 ReTags 工作区 ==================== */
 
-/** 页签业务类型（比 ReTabsItem 多带服务 / 过滤器上下文） */
+/** 页签业务类型，携带服务与插件身份。 */
 type TabKind = 'overview' | 'orchestration' | 'plugins' | 'log' | 'filter';
 interface ServiceTab extends ReTagsItem {
   kind: TabKind;
@@ -221,7 +217,7 @@ interface ServiceTab extends ReTagsItem {
   filterType?: string;
 }
 
-/** 页签名：概览按服务、配置按「服务 + 过滤器下标」去重 */
+/** 页签名：概览按服务、参数按「服务 + 插件身份」去重 */
 function overviewTabName(nodeId: number): string {
   return `svc:${nodeId}:overview`;
 }
@@ -305,7 +301,7 @@ function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' 
 /**
  * 打开 / 切到某个 ServerFilter 的「配置」Tab。
  *
- * <p>右键「配置 ▸」的子项都落到这里；同名（同服务 + 同过滤器下标）只开一次，
+ * <p>右键「配置 ▸」的子项都落到这里；同身份（同服务 + 插件名称/类型）只开一次，
  * 重复点是切过去而不是开副本。</p>
  *
  * @param node   目标服务
@@ -341,7 +337,7 @@ function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilter
   activeTab.value = name;
 }
 
-/** 关闭单个页签（概览不可关） */
+/** 关闭单个页签。 */
 function closeTab(name: string): void {
   const idx = openTabs.value.findIndex(t => t.name === name);
   if (idx < 0 || !openTabs.value[idx].closable) return;
@@ -358,7 +354,7 @@ watch(activeTab, name => {
   selectedId.value = tab?.nodeId ?? null;
 });
 
-/** 关闭全部：保留每个服务的概览底页？——按「清空」处理，回到空态引导 */
+/** 关闭全部后回到工作区空态。 */
 function closeAllTabs(): void {
   openTabs.value = [];
   activeTab.value = '';
@@ -650,7 +646,7 @@ function onChanged(): void {
   void vm.refresh();
 }
 
-/** 按页签名回查业务字段（ReTabsItem 回传的对象不带 nodeId / filterIndex） */
+/** 按页签名回查业务字段（ReTagsItem 回传对象不带 nodeId / filterIndex） */
 function tabCtx(name: string): ServiceTab | undefined {
   return openTabs.value.find(t => t.name === name);
 }
@@ -805,7 +801,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
       v-model="vm.formVisible"
       :node="vm.editingNode?.id === 0 ? null : vm.editingNode"
       :protocols="vm.protocols"
-      :filter-types="vm.filterTypes"
       :existing-names="vm.existingNames"
       :clone-source="vm.editingNode?.id === 0 ? vm.editingNode : null"
       @saved="vm.refresh()"
@@ -847,251 +842,11 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(208px, 232px) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(260px, var(--svm-rail-width, 320px)) 11px minmax(0, 1fr);
+  gap: 0;
 }
 
-/* ===== 左侧筛选导航 ===== */
-.svm-facets {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.svm-facets__head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.svm-facet-group {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 12px 10px 10px;
-}
-
-.svm-facet-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 4px 5px;
-  font-size: 11px;
-  line-height: 1.4;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-
-  span {
-    min-width: 18px;
-    text-align: center;
-    font-size: 10px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-  }
-}
-
-.svm-facet-option {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 36px;
-  justify-content: flex-start;
-  padding: 0 9px;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-
-  .svm-facet-option__label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  b {
-    flex: none;
-    min-width: 22px;
-    text-align: right;
-    font-size: 11px;
-    font-weight: 550;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.svm-facet-option .svm-kpi__dot {
-  margin-top: 0;
-}
-
-.svm-protocol-group {
-  flex: 1;
-  min-height: 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.svm-protocol-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.svm-protocol-mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 23px;
-  height: 23px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-container);
-  color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.svm-facet-option.on .svm-protocol-mark {
-  border-color: var(--brand-100);
-  background: var(--bg-container);
-  color: var(--el-color-primary);
-}
-
-.svm-protocol-empty {
-  margin: 8px 4px;
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-
-.svm-facets__foot {
-  flex: none;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border-subtle);
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-/* ===== 主区清单 ===== */
-.svm-listing {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.svm-listing__head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 66px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.svm-listing__title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-
-  h1 {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 15px;
-    font-weight: 650;
-    line-height: 1.3;
-    white-space: nowrap;
-  }
-}
-
-.svm-total {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 23px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.svm-listing__meta {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-
-.svm-listing__tools {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
-}
-
-.svm-listing__search {
-  width: clamp(180px, 24vw, 290px);
-  min-width: 0;
-}
-
-.svm-sort {
-  width: 130px;
-  flex: none;
-}
-
-.svm-table-wrap {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.directory-service {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  min-height: 42px;
-
-  > .svm-kpi__dot { margin-top: 0; }
-
-  &.is-selected b { color: var(--brand-600); }
-}
+/* ===== 服务清单 ===== */
 
 .directory-service__text {
   display: flex;
@@ -1117,77 +872,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   white-space: nowrap;
 }
 
-.directory-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--text-secondary);
-  .svm-kpi__dot { margin-top: 0; }
-
-  &.is-success { color: var(--status-success); }
-  &.is-danger { color: var(--status-error-text); }
-  &.is-info { color: var(--text-secondary); }
-}
-
-.directory-protocol {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.directory-address {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.directory-filter-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.directory-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
-}
-
-/* 空态：图形 + 一颗行动按钮（无服务 → 新建；有条件没命中 → 清空筛选） */
-.svm-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 24px 10px;
-}
-
-.svm :deep(.el-button--primary:not(.is-text):not(.is-plain):not(.is-link)) {
-  background: var(--brand-600);
-  color: var(--text-inverse);
-}
-
 .svm-mono {
   font-family: ui-monospace, Consolas, monospace;
   font-variant-numeric: tabular-nums;
@@ -1201,7 +885,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   margin-top: 5px;
   border-radius: 50%;
   background: var(--pulse-offline);
-  &.is-all { background: var(--brand-500); }
   &.is-run { background: var(--pulse-online); animation: svm-breathe 1.6s ease-in-out infinite; }
   &.is-err { background: var(--pulse-alarm); animation: svm-blink 0.8s step-start infinite; }
 }
@@ -1212,36 +895,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 }
 @keyframes svm-blink { 50% { opacity: 0.35; } }
 
-.svm-drawer-work {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* ReDrawer 自带内容区留白；工作区本身只占满空间，不再增加第二层 padding。 */
-.svm-drawer-work :deep(.re-tabs),
-.svm-drawer-work :deep(.re-tabs__panels),
-.svm-drawer-work :deep(.re-tabs__panel) {
-  min-width: 0;
-  min-height: 0;
-}
-
-.svm-drawer-work :deep(.re-tabs) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.svm-drawer-work :deep(.re-tabs__panels),
-.svm-drawer-work :deep(.re-tabs__panel) {
-  flex: 1;
-  overflow: hidden;
-}
-
 /* 每个 Tab 的面板沿用详情组件自身的留白与滚动。 */
 .svm-panel {
   flex: 1;
@@ -1250,42 +903,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.svm-operlog {
-  display: flex;
-  flex-direction: column;
-  height: 520px;
-  min-height: 0;
-}
-
-/* ===== 窄屏 ===== */
-@media (max-width: 1100px) {
-  .svm-directory { grid-template-columns: minmax(184px, 210px) minmax(0, 1fr); gap: 8px; }
-  .svm-listing__head { align-items: flex-start; flex-direction: column; }
-  .svm-listing__tools { width: 100%; }
-  .svm-listing__search { flex: 1; width: auto; }
-}
-
-@media (max-width: 760px) {
-  .svm-directory { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .svm-facets { max-height: 220px; }
-  .svm-facet-group { padding: 8px 10px; }
-  .svm-protocol-group { flex: 1; }
-  .svm-protocol-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .svm-facets__foot { display: none; }
-  .svm-listing__head { padding: 10px 12px; }
-  .svm-listing__tools { flex-wrap: wrap; gap: 6px; }
-  .svm-sort { width: 118px; }
-  .svm-listing__meta { display: none; }
-  .svm-table-wrap { overflow: auto; }
-  .svm-table-wrap :deep(.vxe-table) { min-width: 820px; }
-}
-
-/* 左侧服务清单 + 右侧常驻详情工作区。 */
-.svm-directory {
-  grid-template-columns: minmax(260px, var(--svm-rail-width, 320px)) 11px minmax(0, 1fr);
-  gap: 0;
 }
 
 .svm-rail,
@@ -1334,8 +951,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   }
 }
 
-.svm-rail__create { width: 100%; }
-
 .svm-rail__search {
   display: flex;
   align-items: center;
@@ -1354,21 +969,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   display: flex;
   gap: 6px;
   > :deep(*) { flex: 1; min-width: 0; }
-}
-
-.svm-work__head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 58px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  span { color: var(--text-tertiary); font-size: 10px; }
-  strong { overflow: hidden; color: var(--text-primary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-  small { color: var(--text-tertiary); font-size: 10px; text-align: right; }
 }
 
 .svm-work > :deep(.re-tabs) {
@@ -1390,7 +990,10 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 }
 
 .directory-service {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
   width: 100%;
   border: 0;
   background: transparent;
@@ -1437,22 +1040,15 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
-@media (max-width: 1100px) {
-  .svm-work__head small { display: none; }
-}
-
 @media (max-width: 760px) {
   .svm-directory { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(190px, 36%) minmax(0, 1fr); gap: 8px; }
   .svm-split { display: none; }
   .svm-rail__head { gap: 7px; padding: 9px; }
-  .svm-work__head { min-height: 48px; padding: 8px 10px; }
-  .svm-table-wrap :deep(.vxe-table) { min-width: 0; }
   .svm-rail,
   .svm-work { border-radius: var(--radius-md); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .svm-facet-option { transition: none; }
   .svm-kpi__dot.is-run,
   .svm-kpi__dot.is-err { animation: none; }
 }

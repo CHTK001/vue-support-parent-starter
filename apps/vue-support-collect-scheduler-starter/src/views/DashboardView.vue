@@ -22,6 +22,7 @@ import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import ReStatCard from "@repo/ui/re-stat-card";
+import SchedulerNavigation from "../../../../pages/job/src/components/SchedulerNavigation.vue";
 import {
   fetchRuntime,
   listFunctions,
@@ -29,12 +30,12 @@ import {
   listVariables,
   pageFlows,
   pageTasks,
-} from "@pages/collect";
-import { getSummary, pageJobs } from "@pages/job";
-import { costMs, statusTagType, statusText, triggerText } from "@pages/collect";
-import { COLLECT_FLOW_GROUP, type JobRuntime, type JobSummary } from "@pages/job";
-import { useCollectView } from "@pages/collect";
-import { fmtMs } from "@pages/collect";
+} from "../../../../pages/collect/src/api/collectApi";
+import { getSummary, pageJobs } from "../../../../pages/job/src/api/jobApi";
+import { costMs, statusTagType, statusText, triggerText } from "../../../../pages/collect/src/constants/taskStatus";
+import { COLLECT_FLOW_GROUP, type JobRuntime, type JobSummary } from "../../../../pages/job/src/types/job";
+import { useCollectView } from "../../../../pages/collect/src/composables/useCollectView";
+import { fmtMs } from "../../../../pages/collect/src/utils/time";
 import type { ReTableColumn } from "@repo/ui/re-table";
 // 数据源台账已统一到 @pages/datasource（后端数据源中心），本页按其字段口径统计
 import { fetchDataSources, type DataSourceInfo } from "@pages/datasource";
@@ -45,7 +46,7 @@ import type {
   CollectRuntime,
   CollectTask,
   CollectVariable,
-} from "@pages/collect";
+} from "../../../../pages/collect/src/types/collect";
 
 defineOptions({ name: "CollectDashboard" });
 
@@ -329,6 +330,7 @@ function shortTime(value: unknown): string {
 
 <template>
   <div class="collect-page">
+    <SchedulerNavigation />
     <div class="collect-stats">
       <ReStatCard
         size="compact"

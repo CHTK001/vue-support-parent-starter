@@ -23,6 +23,7 @@ import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import FireCountdown from "../components/FireCountdown.vue";
+import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 import OvSpark from "../components/OvSpark.vue";
 import {
   getJobDurationStats,
@@ -711,6 +712,7 @@ function go(path: string): void {
 
 <template>
   <div v-loading="loading && !!summary" class="collect-page sched-center ov-page">
+    <SchedulerNavigation />
     <!-- 首屏骨架：summary 未回时以结构化骨架替代整页转圈；刷新（已有数据）仍走 v-loading 遮罩 -->
     <ReSkeleton v-if="loading && !summary" :rows="9" animated loading class="ov-boot"/>
     <div v-else class="ov-body">

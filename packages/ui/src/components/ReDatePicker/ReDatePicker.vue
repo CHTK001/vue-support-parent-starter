@@ -51,7 +51,18 @@ withDefaults(
     size?: "large" | "default" | "small";
     rangeSeparator?: string;
     disabledDate?: (date: Date) => boolean;
-    shortcuts?: Array<{ text: string; value: Date | (() => Date) }>;
+    /**
+     * 快捷选项。
+     *
+     * <p>value 的返回值既可能是单个 Date（date/datetime），也可能是「起止」元组
+     * （daterange/datetimerange）——两种都是 el-date-picker 的合法契约，所以这里
+     * 必须与运行时一致地同时接受，不能只声明单值分支（否则区间快捷项在类型层
+     * 被拒，而运行时完全正常）。</p>
+     */
+    shortcuts?: Array<{
+      text: string;
+      value: Date | (() => Date) | [Date, Date] | (() => [Date, Date]);
+    }>;
   }>(),
   {
     type: undefined,

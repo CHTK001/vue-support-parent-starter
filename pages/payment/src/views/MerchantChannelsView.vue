@@ -101,11 +101,6 @@ const merchantForm = reactive({
   contactName: "",
   contactPhone: "",
   contactEmail: "",
-  defaultNotifyUrl: "",
-  defaultReturnUrl: "",
-  paymentWalletEnabled: true,
-  paymentAutoCloseEnabled: false,
-  paymentAutoCloseMinutes: 30,
   remark: "",
 });
 
@@ -116,11 +111,6 @@ function openMerchantCreate(): void {
     contactName: "",
     contactPhone: "",
     contactEmail: "",
-    defaultNotifyUrl: "",
-    defaultReturnUrl: "",
-    paymentWalletEnabled: true,
-    paymentAutoCloseEnabled: false,
-    paymentAutoCloseMinutes: 30,
     remark: "",
   });
   merchantVisible.value = true;
@@ -133,11 +123,6 @@ function openMerchantEdit(row: MerchantVO): void {
     contactName: row.contactName ?? "",
     contactPhone: row.contactPhone ?? "",
     contactEmail: row.contactEmail ?? "",
-    defaultNotifyUrl: row.defaultNotifyUrl ?? "",
-    defaultReturnUrl: row.defaultReturnUrl ?? "",
-    paymentWalletEnabled: row.paymentWalletEnabled ?? false,
-    paymentAutoCloseEnabled: row.paymentAutoCloseEnabled ?? false,
-    paymentAutoCloseMinutes: row.paymentAutoCloseMinutes ?? 30,
     remark: row.remark ?? "",
   });
   merchantVisible.value = true;
@@ -153,11 +138,18 @@ async function submitMerchant(): Promise<void> {
     contactName: merchantForm.contactName || undefined,
     contactPhone: merchantForm.contactPhone || undefined,
     contactEmail: merchantForm.contactEmail || undefined,
-    defaultNotifyUrl: merchantForm.defaultNotifyUrl || undefined,
-    defaultReturnUrl: merchantForm.defaultReturnUrl || undefined,
-    paymentWalletEnabled: merchantForm.paymentWalletEnabled,
-    paymentAutoCloseEnabled: merchantForm.paymentAutoCloseEnabled,
-    paymentAutoCloseMinutes: merchantForm.paymentAutoCloseMinutes,
+    ...(merchantEditing.value ? {
+      businessLicense: merchantEditing.value.businessLicense ?? undefined,
+      legalPerson: merchantEditing.value.legalPerson ?? undefined,
+      defaultNotifyUrl: merchantEditing.value.defaultNotifyUrl ?? undefined,
+      defaultReturnUrl: merchantEditing.value.defaultReturnUrl ?? undefined,
+      paymentWalletEnabled: merchantEditing.value.paymentWalletEnabled ?? false,
+      paymentAutoCloseEnabled: merchantEditing.value.paymentAutoCloseEnabled ?? false,
+      paymentAutoCloseMinutes: merchantEditing.value.paymentAutoCloseMinutes ?? 30,
+      paymentSplitTableEnabled: merchantEditing.value.paymentSplitTableEnabled ?? false,
+      paymentProfitSharingEnabled: merchantEditing.value.paymentProfitSharingEnabled ?? false,
+      paymentCouponEnabled: merchantEditing.value.paymentCouponEnabled ?? false,
+    } : {}),
     remark: merchantForm.remark || undefined,
   };
   merchantSubmitting.value = true;
@@ -215,10 +207,20 @@ async function onMerchantDelete(row: MerchantVO): Promise<void> {
   }
 }
 
-// ---------- 商户支付配置 ----------
-const payCfgVisible = ref(false);
+// ---------- 商户统一配置 ----------
+const merchantConfigVisible = ref(false);
+const merchantConfigMerchant = ref<MerchantVO | null>(null);
+const merchantConfigSubmitting = ref(false);
+const merchantConfigForm = reactive({
+  defaultNotifyUrl: "",
+  defaultReturnUrl: "",
+  paymentWalletEnabled: false,
+});
 const payCfgMerchant = ref<MerchantVO | null>(null);
 const payCfgSubmitting = ref(false);
+const payCfgLoading = ref(false);
+const payCfgLoaded = ref(false);
+let payCfgLoadVersion = 0;
 const payCfgForm = reactive({
   orderReusable: false,
   orderTimeoutMinutes: 30,
@@ -226,28 +228,87 @@ const payCfgForm = reactive({
   autoCancelTimeoutOrder: false,
 });
 
-async function openPayConfig(row: MerchantVO): Promise<void> {
+async function openMerchantConfig(row: MerchantVO): Promise<void> {
+  const loadVersion = ++payCfgLoadVersion;
+  merchantConfigMerchant.value = row;
+  Object.assign(merchantConfigForm, {
+    defaultNotifyUrl: row.defaultNotifyUrl ?? "",
+    defaultReturnUrl: row.defaultReturnUrl ?? "",
+    paymentWalletEnabled: row.paymentWalletEnabled ?? false,
+  });
   payCfgMerchant.value = row;
-  payCfgVisible.value = true;
+  Object.assign(payCfgForm, {
+    orderReusable: false,
+    orderTimeoutMinutes: 30,
+    pendingOrderLimit: 0,
+    autoCancelTimeoutOrder: false,
+  });
+  merchantConfigVisible.value = true;
+  payCfgLoading.value = true;
+  payCfgLoaded.value = false;
   try {
     const cfg: MerchantPaymentConfigVO = await fetchMerchantPaymentConfig(row.id);
+    if (loadVersion !== payCfgLoadVersion) return;
     payCfgForm.orderReusable = cfg.orderReusable ?? false;
     payCfgForm.orderTimeoutMinutes = cfg.orderTimeoutMinutes ?? 30;
     payCfgForm.pendingOrderLimit = cfg.pendingOrderLimit ?? 0;
     payCfgForm.autoCancelTimeoutOrder = cfg.autoCancelTimeoutOrder ?? false;
+    payCfgLoaded.value = true;
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "读取商户支付配置失败");
+    if (loadVersion === payCfgLoadVersion) {
+      ElMessage.error(error instanceof Error ? error.message : "读取商户支付配置失败");
+    }
+  } finally {
+    if (loadVersion === payCfgLoadVersion) payCfgLoading.value = false;
   }
+}
+
+async function submitMerchantConfig(): Promise<void> {
+  const merchant = merchantConfigMerchant.value;
+  if (!merchant) return;
+  merchantConfigSubmitting.value = true;
+  try {
+    const updatedMerchant = await updateMerchant(merchant.id, {
+      merchantName: merchant.merchantName,
+      contactName: merchant.contactName ?? undefined,
+      contactPhone: merchant.contactPhone ?? undefined,
+      contactEmail: merchant.contactEmail ?? undefined,
+      businessLicense: merchant.businessLicense ?? undefined,
+      legalPerson: merchant.legalPerson ?? undefined,
+      defaultNotifyUrl: merchantConfigForm.defaultNotifyUrl.trim(),
+      defaultReturnUrl: merchantConfigForm.defaultReturnUrl.trim(),
+      paymentWalletEnabled: merchantConfigForm.paymentWalletEnabled,
+      paymentAutoCloseEnabled: merchant.paymentAutoCloseEnabled ?? false,
+      paymentAutoCloseMinutes: merchant.paymentAutoCloseMinutes ?? 30,
+      paymentSplitTableEnabled: merchant.paymentSplitTableEnabled ?? false,
+      paymentProfitSharingEnabled: merchant.paymentProfitSharingEnabled ?? false,
+      paymentCouponEnabled: merchant.paymentCouponEnabled ?? false,
+      remark: merchant.remark ?? undefined,
+    });
+    merchantConfigMerchant.value = updatedMerchant;
+    ElMessage.success("商户配置已保存");
+    await loadMerchants();
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "保存商户配置失败");
+  } finally {
+    merchantConfigSubmitting.value = false;
+  }
+}
+
+function openMerchantChannels(): void {
+  const merchant = merchantConfigMerchant.value;
+  if (!merchant) return;
+  merchantConfigVisible.value = false;
+  openChannels(merchant);
 }
 
 async function submitPayConfig(): Promise<void> {
   const merchant = payCfgMerchant.value;
-  if (!merchant) return;
+  if (!merchant || !payCfgLoaded.value || payCfgLoading.value) return;
   payCfgSubmitting.value = true;
   try {
     await saveMerchantPaymentConfig(merchant.id, { ...payCfgForm });
     ElMessage.success("支付配置已保存");
-    payCfgVisible.value = false;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存支付配置失败");
   } finally {
@@ -505,7 +566,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="pay-page">
+  <div class="pay-page pay-page--merchant">
     <PaymentSummary scope="商户目录与渠道查询 · 两个查询区独立生效" :items="[
       { label: '匹配商户', value: mLoading ? null : mTotal, unit: '家' },
       { label: '本页已激活', value: mLoading ? null : merchants.filter((row: MerchantVO) => row.status === 1).length, unit: '家', tone: 'success' },
@@ -513,7 +574,7 @@ onMounted(() => {
       { label: '结果中已启用', value: cLoading ? null : channels.filter((row: MerchantChannelVO) => row.status === 1).length, unit: '条' },
     ]" />
     <!-- 商户列表 -->
-    <div class="pay-card">
+    <div class="pay-card pay-card--merchant">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">商户管理</span>
         <ReButton type="primary" @click="openMerchantCreate">新建商户</ReButton>
@@ -543,7 +604,7 @@ onMounted(() => {
         engine="element"
         class="pay-table"
         :toolbar="false"
-        :layout-table="{ fill: false, minHeight: 0 }"
+        :layout-table="{ fill: true }"
         :config="{ selection: { enable: false } }"
         @load="onMerchantsLoaded"
       >
@@ -580,11 +641,10 @@ onMounted(() => {
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="330" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <ReButton layout="square" icon="Edit" tip="编辑商户" @click="openMerchantEdit(row)" />
-            <ReButton layout="square" icon="Setting" tip="支付配置" @click="openPayConfig(row)" />
-            <ReButton layout="square" icon="Wallet" tip="钱包限额" @click="openWalletLimit(row)" />
+            <ReButton layout="square" icon="Setting" tip="商户配置" @click="openMerchantConfig(row)" />
             <ReButton layout="square" icon="CreditCard" tip="查看渠道" @click="openChannels(row)" />
             <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
             <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
@@ -598,7 +658,7 @@ onMounted(() => {
     </div>
 
     <!-- 渠道列表 -->
-    <ReDrawer v-model="channelsVisible" title="商户支付渠道" size="900px" class="pay-drawer" destroy-on-close close-only>
+    <ReDrawer v-model="channelsVisible" title="商户支付渠道" size="900px" class="pay-drawer" destroy-on-close close-only footer-hidden>
     <div class="pay-card pay-card--drawer">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付渠道</span>
@@ -715,26 +775,6 @@ onMounted(() => {
         <ReFormItem label="联系邮箱">
           <el-input v-model="merchantForm.contactEmail" placeholder="联系邮箱" style="width: 320px" />
         </ReFormItem>
-        <ReFormItem label="默认回调地址">
-          <el-input v-model="merchantForm.defaultNotifyUrl" placeholder="https://" style="width: 320px" />
-        </ReFormItem>
-        <ReFormItem label="默认回跳地址">
-          <el-input v-model="merchantForm.defaultReturnUrl" placeholder="https://" style="width: 320px" />
-        </ReFormItem>
-        <ReFormItem label="开启钱包支付">
-          <el-switch v-model="merchantForm.paymentWalletEnabled" />
-        </ReFormItem>
-        <ReFormItem label="订单自动关闭">
-          <el-switch v-model="merchantForm.paymentAutoCloseEnabled" />
-          <el-input-number
-            v-model="merchantForm.paymentAutoCloseMinutes"
-            :min="1"
-            :max="1440"
-            size="small"
-            style="margin-left: 4px; width: 120px"
-          />
-          <span class="pay-form-tip" style="margin-left: 4px">分钟</span>
-        </ReFormItem>
         <ReFormItem label="备注">
           <el-input v-model="merchantForm.remark" placeholder="备注" style="width: 320px" />
         </ReFormItem>
@@ -745,32 +785,72 @@ onMounted(() => {
       </template>
     </ReDialog>
 
-    <!-- 商户支付配置 -->
-    <ReDialog
-      v-model="payCfgVisible"
-      :title="`商户支付配置${payCfgMerchant ? '：' + payCfgMerchant.merchantName : ''}`"
-      width="520px"
+    <!-- 按商户集中配置回调、订单策略、钱包与支付方式 -->
+    <ReDrawer
+      v-model="merchantConfigVisible"
+      :title="`商户配置${merchantConfigMerchant ? '：' + merchantConfigMerchant.merchantName : ''}`"
+      size="620px"
+      class="pay-drawer"
       destroy-on-close
+      close-only
+      footer-hidden
     >
-      <el-form label-width="170px">
-        <ReFormItem label="订单可重复支付">
-          <el-switch v-model="payCfgForm.orderReusable" />
-        </ReFormItem>
-        <ReFormItem label="订单超时时间（分钟）">
-          <el-input-number v-model="payCfgForm.orderTimeoutMinutes" :min="1" :max="1440" style="width: 160px" />
-        </ReFormItem>
-        <ReFormItem label="待支付订单上限">
-          <el-input-number v-model="payCfgForm.pendingOrderLimit" :min="0" :max="9999" style="width: 160px" />
-        </ReFormItem>
-        <ReFormItem label="超时订单自动取消">
-          <el-switch v-model="payCfgForm.autoCancelTimeoutOrder" />
-        </ReFormItem>
-      </el-form>
-      <template #footer>
-        <ReButton @click="payCfgVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="payCfgSubmitting" @click="submitPayConfig">保存</ReButton>
-      </template>
-    </ReDialog>
+      <div class="pay-config-stack">
+        <section class="pay-config-section">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">商户默认回调</span>
+          </div>
+          <p class="pay-config-hint">渠道可覆盖商户默认地址。通知地址留空时由全局回调模板补全；回跳地址留空时沿用订单请求地址。</p>
+          <el-form label-width="120px">
+            <ReFormItem label="默认通知地址">
+              <el-input v-model="merchantConfigForm.defaultNotifyUrl" placeholder="留空时由支付全局回调模板补全" />
+            </ReFormItem>
+            <ReFormItem label="默认回跳地址">
+              <el-input v-model="merchantConfigForm.defaultReturnUrl" placeholder="留空时由订单请求决定" />
+            </ReFormItem>
+            <ReFormItem label="启用商户钱包">
+              <el-switch v-model="merchantConfigForm.paymentWalletEnabled" />
+            </ReFormItem>
+          </el-form>
+          <div class="pay-config-actions">
+            <ReButton type="primary" :loading="merchantConfigSubmitting" @click="submitMerchantConfig">保存商户配置</ReButton>
+            <ReButton @click="merchantConfigMerchant && openWalletLimit(merchantConfigMerchant)">钱包限额</ReButton>
+          </div>
+        </section>
+
+        <section class="pay-config-section">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">订单支付策略</span>
+          </div>
+          <el-form label-width="150px">
+            <ReFormItem label="订单可重复支付">
+              <el-switch v-model="payCfgForm.orderReusable" :disabled="!payCfgLoaded" />
+            </ReFormItem>
+            <ReFormItem label="订单超时时间（分钟）">
+              <el-input-number v-model="payCfgForm.orderTimeoutMinutes" :min="1" :max="1440" :disabled="!payCfgLoaded" />
+            </ReFormItem>
+            <ReFormItem label="待支付订单上限">
+              <el-input-number v-model="payCfgForm.pendingOrderLimit" :min="0" :max="9999" :disabled="!payCfgLoaded" />
+            </ReFormItem>
+            <ReFormItem label="超时订单自动取消">
+              <el-switch v-model="payCfgForm.autoCancelTimeoutOrder" :disabled="!payCfgLoaded" />
+            </ReFormItem>
+          </el-form>
+          <p v-if="!payCfgLoading && !payCfgLoaded" class="pay-config-hint" role="alert">订单策略读取失败，请关闭抽屉后重新打开；读取成功前不能保存。</p>
+          <div class="pay-config-actions">
+            <ReButton type="primary" :loading="payCfgSubmitting || payCfgLoading" :disabled="!payCfgLoaded" @click="submitPayConfig">保存订单策略</ReButton>
+          </div>
+        </section>
+
+        <section class="pay-config-section pay-config-section--channels">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">支付方式</span>
+            <ReButton type="primary" @click="openMerchantChannels">管理支付方式</ReButton>
+          </div>
+          <p class="pay-config-hint">为该商户开通多种支付渠道；通知地址依次使用订单请求、渠道、商户默认值，最后回退到支付全局模板。回跳地址依次使用订单请求、渠道、商户默认值。</p>
+        </section>
+      </div>
+    </ReDrawer>
 
     <!-- 商户钱包限额 -->
     <ReDialog
@@ -831,10 +911,12 @@ onMounted(() => {
           <el-switch v-model="channelForm.sandboxMode" />
         </ReFormItem>
         <ReFormItem label="回调地址">
-          <el-input v-model="channelForm.notifyUrl" placeholder="https://" style="width: 320px" />
+          <el-input v-model="channelForm.notifyUrl" placeholder="留空时继承商户默认或支付全局模板" style="width: 320px" />
+          <span class="pay-form-tip">优先级：订单请求 → 渠道 → 商户默认 → 全局模板</span>
         </ReFormItem>
         <ReFormItem label="回跳地址">
-          <el-input v-model="channelForm.returnUrl" placeholder="https://" style="width: 320px" />
+          <el-input v-model="channelForm.returnUrl" placeholder="留空时继承商户默认或使用订单请求地址" style="width: 320px" />
+          <span class="pay-form-tip">优先级：订单请求 → 渠道 → 商户默认</span>
         </ReFormItem>
         <ReFormItem label="状态">
           <ReRadioGroup v-model="channelForm.status" layout="el">

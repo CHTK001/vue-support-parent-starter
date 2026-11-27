@@ -55,6 +55,10 @@ function set(name: string, value: string) {
 
 /** 可选发现协议 */
 const discoveryProtocols = ref<string[]>([]);
+const discoveryProtocolOptions = computed(() => discoveryProtocols.value.map((protocol: string) => ({
+  label: protocol,
+  value: protocol,
+})));
 /** 查询协议 */
 const discoveryProtocol = ref('');
 /** 查询服务标识 */
@@ -174,7 +178,7 @@ watch(
           aria-label="发现协议"
           placeholder="发现协议"
           clearable
-          :data="discoveryProtocols.map(p => ({ label: p, value: p }))"
+          :data="discoveryProtocolOptions"
         />
         <ReInput
           v-model="discoveryUriSpec"

@@ -14,7 +14,7 @@
  * 左栏为<b>滚动触底追加</b>（无底部页码条），前端不持有全量数组。状态是<b>运行时状态</b>
  * 而不是库列，所以过滤 / 排序 / 切片都在后端装配完视图之后完成（见后端 {@code ServerNodePager}）。因此：</p>
  * <ul>
- *   <li>表格的行由 {@link ServiceNodesVm.loadPage} 按页取，交给 ReTable 的 loader，触底追加下一批；</li>
+ *   <li>服务清单由 {@link ServiceNodesVm.loadPage} 按页取，滚动触底后追加下一批；</li>
  *   <li>左栏计数与新建表单的重名校验需要「全量」，改由 {@code /server/summary} 一份
  *       轻量摘要提供 —— 不能拿已加载的那批去算，否则滚动加载首批时总数会变成 20；</li>
  *   <li>启停 / 删除 / 改配置之后，摘要与列表首批都要重取。</li>
@@ -107,11 +107,11 @@ export interface ServiceNodesVm {
   editingNode: ServerNodeView | null
   existingNames: string[]
   // ---- 动作 ----
-  /** ReTable 的远程 loader：按页取节点（后端分页） */
+  /** 服务清单后端分页查询 */
   loadPage: (params: ServicePageQuery) => Promise<{ records: ServerNodeView[]; total: number }>
   /** 重取摘要 + 列表首批（silent 用于 SSE 推送 / 重连补拉，不弹 toast、不点亮按钮） */
   refresh: (silent?: boolean) => Promise<void>
-  /** 宿主注册「重取列表首批」的回调（ReTable 的 reload，滚动模式下回到第 1 批），摘要是本层自己刷 */
+  /** 宿主注册「重取列表首批」的回调；摘要由本层单独刷新 */
   setRowRefresher: (fn: (() => void) | null) => void
   openCreate: () => void
   openEdit: (node: ServerNodeView) => void
@@ -259,7 +259,7 @@ export function useServiceNodes(): ServiceNodesVm {
    */
   const metaLoaded = ref(false)
 
-  /** 宿主注册的「重取列表首批」回调（ReTable.reload，滚动模式回到第 1 批），启停 / 删除后要一起刷 */
+  /** 宿主注册的「重取列表首批」回调；启停 / 删除后同步刷新服务清单 */
   let rowRefresher: (() => void) | null = null
 
   const stats = computed<NodeStats>(() => ({
@@ -298,12 +298,12 @@ export function useServiceNodes(): ServiceNodesVm {
   }
 
   /**
-   * ReTable 的远程 loader：按页取节点。
+   * 服务清单分页取数。
    *
-   * <p>组件会把 {@code page / pageSize} 写回 {@code params}，这里只做参数搬运；
+   * <p>页面提供 {@code page / size} 与当前筛选条件，这里只做参数搬运；
    * 过滤与排序在后端完成，前端不再二次筛选（否则总数与行数会对不上）。</p>
    *
-   * @param params ReTable 传入的分页 + 查询参数
+   * @param params 服务清单的分页与查询参数
    */
   async function loadPage(params: ServicePageQuery): Promise<{ records: ServerNodeView[]; total: number }> {
     const res = await pageServerNodes(params)
@@ -363,7 +363,7 @@ export function useServiceNodes(): ServiceNodesVm {
     try {
       rowRefresher?.()
     } catch {
-      // 表格还没挂载或正在销毁：下一轮刷新会补上，不打断摘要刷新
+      // 清单还没挂载或正在销毁：下一轮刷新会补上，不打断摘要刷新
     }
   }
 

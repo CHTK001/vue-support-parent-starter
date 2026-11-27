@@ -16,13 +16,14 @@
  * <p>所有接口调用与业务行为保持原样：插件热启停、参数热更新、移除插件、深度查看、
  * 复制访问地址、启动/停止/重启节点，仍由父组件发起，本组件只发意图。</p>
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReFlowGraph from '@repo/ui/re-flow-graph';
 import type { FlowGraphData, FlowGraphEngine, FlowNodeTypeDef } from '@repo/ui/re-flow-graph';
 import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api';
 import ScFilterConfigPanel from './ScFilterConfigPanel.vue';
 import { hasFilterDetail } from '../utils/filterDetail';
+import { sameFilterParams } from '../utils/filterParams';
 import { copyText } from '../utils/clipboard';
 
 const props = withDefaults(
@@ -41,8 +42,8 @@ const props = withDefaults(
     activeIndex: number;
     /** 嵌入 ReTabs 工作区时为 true */
     embedded?: boolean;
-    /** 成功保存参数后递增；只在成功后重置参数草稿。 */
-    paramsSaved?: number;
+    /** 最近一次成功保存的插件身份与参数；绝不重置当前其它插件的草稿。 */
+    paramsSaved?: { identity: string; params: Record<string, string> } | null;
     /** 最近一次刷新失败，提供行内提示而不卸载正文。 */
     refreshError?: string;
   }>(),
@@ -84,22 +85,6 @@ const isLive = computed(() => props.node?.status === 'RUNNING');
 
 /** 过滤器链 */
 const filters = computed<ServerFilterDescriptor[]>(() => props.node?.filters ?? []);
-
-/**
- * 流水线上被选中的环（与「配置页」的 activeIndex 是两个概念）。
- * 默认选中第一环；节点刷新后下标越界时回落到最后一环。
- */
-const selected = ref(0);
-watch(
-  () => filters.value.length,
-  len => {
-    if (!len) selected.value = 0;
-    else if (selected.value > len - 1) selected.value = len - 1;
-  },
-);
-
-/** 当前选中的过滤器 */
-const selectedFilter = computed<ServerFilterDescriptor | null>(() => filters.value[selected.value] ?? null);
 
 /** 编排画布只呈现后端当前过滤器顺序，不提供拖拽改序，避免制造未接入 API 的假编辑能力。 */
 const flowGraph = ref<{ fit: () => void; engine?: FlowGraphEngine | null } | null>(null);
@@ -159,13 +144,8 @@ function onOrchestrationNodeClick(node: { id: string }): void {
   const match = /^filter-(\d+)$/.exec(node.id);
   if (!match) return;
   const index = Number(match[1]);
-  if (filters.value[index] && props.node) openConfig(props.node, index);
+  openConfig(index);
 }
-
-watch(selected, index => {
-  if (!filters.value[index]) return;
-  nextTick(() => flowGraph.value?.engine?.selectNode(`filter-${index}`));
-});
 
 watch(
   () => filters.value.map(filter => `${filter.name}:${filter.type}:${filter.enabled !== false}`).join('|'),
@@ -236,53 +216,91 @@ const urlOpenable = computed(() => {
 // ===== 插件配置页 =====
 
 /** 参数草稿按插件身份保活，不能因整行状态刷新被覆盖。 */
-const filterParams = ref<Record<string, string>>({});
-const filterBaseline = ref<Record<string, string>>({});
+const drafts = reactive(new Map<string, { params: Record<string, string>; baseline: Record<string, string> }>());
 const selectedAddType = ref('');
 const customFilterType = ref('');
-const addingType = computed(() => selectedAddType.value === 'ServerFilter 全限定类名' ? customFilterType.value.trim() : selectedAddType.value);
+const customSelected = computed(() => props.filterTypes.find(meta => meta.type === selectedAddType.value)?.group === 'custom');
+const filterTypeOptions = computed(() => props.filterTypes.map((meta: FilterTypeMeta) => ({
+  label: `${meta.type} · ${meta.desc}`,
+  value: meta.type,
+})));
+const addingType = computed(() => customSelected.value ? customFilterType.value.trim() : selectedAddType.value);
 const draftIdentity = computed(() => {
   const f = activeFilter.value;
-  return `${f?.name ?? ''}\u0000${f?.type || f?.name || ''}`;
+  return JSON.stringify([props.node?.id, f?.name, f?.type || f?.name]);
 });
-const remoteParamsChanged = ref(false);
+const activeDraft = computed(() => drafts.get(draftIdentity.value));
+const filterParams = computed({
+  get: () => activeDraft.value?.params ?? {},
+  set: (params: Record<string, string>) => { if (activeDraft.value) activeDraft.value.params = params; },
+});
+const filterBaseline = computed(() => activeDraft.value?.baseline ?? {});
+const remoteParamsChanged = computed(() => {
+  const remote = activeFilter.value?.params ?? {};
+  return !sameFilterParams(remote, filterBaseline.value);
+});
 const firewallIndices = computed(() => filters.value.flatMap((filter, index) =>
   (filter.type || filter.name).toLowerCase() === 'firewall' ? [index] : []));
 const firewallEnabled = computed(() => firewallIndices.value.length > 0 &&
   firewallIndices.value.every(index => filters.value[index].enabled !== false));
+const firewallAvailable = computed(() => props.filterTypes.some(meta => meta.type.toLowerCase() === 'firewall'));
 
-/** 进入某个插件的配置页 */
+/** 已打开的参数标签只切换导航，草稿由标签实例持有。 */
 function openConfig(index: number) {
-  emit('update:activeIndex', index);
-  const filter = filters.value[index];
-  if (!filter || !props.node) return;
-  filterParams.value = { ...(filter.params || {}) };
-  filterBaseline.value = { ...filterParams.value };
-  remoteParamsChanged.value = false;
+  if (!filters.value[index] || !props.node) return;
   emit('open-config', props.node, index);
 }
 
 /** 回到详情视图 */
 function backToDetail() {
-  emit('update:view', 'detail');
+  if (props.node) emit('open-overview', props.node);
 }
 
-/** 只有插件身份变化或明确成功保存时才初始化草稿；SSE 刷新不触碰用户输入。 */
-watch([draftIdentity, () => props.paramsSaved], ([identity, saved], previous) => {
-  if (props.view !== 'filter' || !activeFilter.value) return;
-  if (identity !== previous?.[0] || saved !== previous?.[1]) {
-    filterParams.value = { ...(activeFilter.value.params || {}) };
-    filterBaseline.value = { ...filterParams.value };
-    remoteParamsChanged.value = false;
+/** 只有用户明确放弃草稿，才重新载入当前服务端参数。 */
+async function reloadParams() {
+  if (!activeFilter.value || props.acting) return;
+  const identity = draftIdentity.value;
+  try { await message.confirm('重新载入会放弃当前未保存的参数，是否继续？', '重新载入参数'); }
+  catch { return; }
+  if (draftIdentity.value !== identity || !activeFilter.value) return;
+  resetDraft();
+}
+
+function resetDraft() {
+  const params = { ...(activeFilter.value?.params ?? {}) };
+  drafts.set(draftIdentity.value, { params, baseline: { ...params } });
+}
+
+/** 保存结果仅回写其所属插件身份；切换页签不会重复应用旧保存结果。 */
+watch(() => props.paramsSaved, saved => {
+  if (saved) {
+    const params = { ...saved.params };
+    drafts.set(saved.identity, { params, baseline: { ...params } });
   }
 }, { immediate: true });
 
-/** 后台参数变化仅提示；未提交草稿继续保留。 */
-watch(() => activeFilter.value?.params, remote => {
-  if (props.view !== 'filter' || !remote) return;
-  const keys = new Set([...Object.keys(remote), ...Object.keys(filterBaseline.value)]);
-  remoteParamsChanged.value = [...keys].some(key => String(remote[key] ?? '') !== String(filterBaseline.value[key] ?? ''));
-}, { deep: true });
+/** 首次进入某个插件参数页时初始化；SSE 刷新不触碰已存在的草稿。 */
+watch(draftIdentity, identity => {
+  if (activeFilter.value && !drafts.has(identity)) resetDraft();
+}, { immediate: true });
+
+watch(() => filters.value.map(filter => JSON.stringify([
+  props.node?.id,
+  filter.name,
+  filter.type || filter.name,
+])).sort().join('\u0001'), () => {
+  const currentNodeId = props.node?.id;
+  if (currentNodeId == null) return;
+  const identities = new Set(filters.value.map(filter => JSON.stringify([
+    currentNodeId,
+    filter.name,
+    filter.type || filter.name,
+  ])));
+  for (const identity of drafts.keys()) {
+    const [nodeId] = JSON.parse(identity) as [number | undefined];
+    if (nodeId === currentNodeId && !identities.has(identity)) drafts.delete(identity);
+  }
+});
 
 /** 提交热更新：把草稿交给父组件发请求 */
 function onApply() {
@@ -302,7 +320,7 @@ function onApply() {
 async function copyWithToast(text: string, label: string): Promise<void> {
   if (!text) return;
   try {
-    await copyText(text);
+    if (!await copyText(text)) throw new Error('请手动复制');
     message.success(`${label}已复制`);
   } catch (e) {
     message.error(`复制失败：${(e as Error).message}`);
@@ -404,8 +422,8 @@ function openUrl(url: string): void {
           </div>
 
           <section class="sdb-card sdb-firewall">
-            <div><strong>服务防火墙</strong><span class="sdb-hint">复用 firewall ServerFilter，状态由服务端配置决定</span></div>
-            <ReSwitch :model-value="firewallEnabled" :disabled="acting || !isLive" aria-label="服务防火墙" @change="(v: string | number | boolean) => emit('firewall', Boolean(v))" />
+            <div><strong>服务防火墙</strong><span class="sdb-hint">{{ firewallAvailable || firewallIndices.length ? (isLive ? '修改后立即生效' : '修改后随下次启动生效') : '后端未提供防火墙能力' }}</span></div>
+            <ReSwitch :model-value="firewallEnabled" :disabled="acting || (!firewallAvailable && !firewallIndices.length)" aria-label="服务防火墙" @change="(v: string | number | boolean) => emit('firewall', Boolean(v))" />
           </section>
           <details class="sdb-card sdb-proto">
             <summary>
@@ -428,7 +446,10 @@ function openUrl(url: string): void {
           <div class="sdb-orchestration__canvas"><ReFlowGraph ref="flowGraph" :data="orchestration" :node-types="flowNodeTypes" :height="228" :show-toolbar="false" :editable="false" :node-draggable="false" :show-minimap="false" :trace-on-select="true" :menu-items="[]" @ready="onOrchestrationReady" @node-click="onOrchestrationNodeClick" /></div>
           <div v-if="filters.length" class="sdb-stage-list">
             <article v-for="(filter, index) in filters" :key="`${filter.name}:${filter.type}`" class="sdb-stage">
-              <div class="sdb-stage-head"><span class="sdb-stage-order">{{ String(index + 1).padStart(2, '0') }}</span><span class="sdb-stage-name">{{ filter.name }}</span><ReTag v-if="filter.enabled === false" type="info">旁路</ReTag><ReTag v-else type="success">启用</ReTag><span class="sdb-hint">{{ filter.type || filter.name }} · {{ paramCount(index) }} 个参数</span><ReButton layout="square" icon="Setting" tip="打开该插件参数" @click="node && openConfig(node, index)" /></div>
+              <div class="sdb-stage-head"><span class="sdb-stage-order">{{ String(index + 1).padStart(2, '0') }}</span><span class="sdb-stage-name">{{ filter.name }}</span><ReTag :type="filter.enabled === false ? 'info' : 'success'">{{ filter.enabled === false ? '旁路' : '启用' }}</ReTag><ReButton layout="square" icon="Setting" :tip="`配置 ${filter.name}`" @click="openConfig(index)" /></div>
+              <div class="sdb-stage-desc">{{ metaOf(index)?.desc || filter.type || filter.name }}</div>
+              <div v-if="paramCount(index)" class="sdb-params"><div v-for="param in paramEntries(index)" :key="param.key" class="sdb-param"><span class="sdb-param-k" :title="param.key">{{ param.key }}</span><span class="sdb-param-v" :title="param.value">{{ param.value }}</span></div></div>
+              <div v-else class="sdb-hint">未配置参数</div>
             </article>
           </div>
           <div v-else class="sdb-empty">当前没有挂载过滤器；请求将直接转发至上游。</div>
@@ -436,15 +457,15 @@ function openUrl(url: string): void {
 
         <!-- ============ 插件管理标签 ============ -->
         <section v-else-if="view === 'plugins'" class="sdb-card sdb-plugin-manager">
-          <div class="sdb-sec"><span class="sdb-sec-title">插件管理</span><span class="sdb-hint">启停和配置通过服务端真实接口完成</span></div>
-          <div class="sdb-plugin-add"><select v-model="selectedAddType" aria-label="选择要添加的插件"><option value="">选择可用插件</option><option v-for="meta in filterTypes" :key="meta.type" :value="meta.type">{{ meta.type }} · {{ meta.desc }}</option></select><input v-if="selectedAddType === 'ServerFilter 全限定类名'" v-model="customFilterType" aria-label="自定义插件全限定类名" placeholder="com.example.MyServerFilter" /><ReButton layout="square" icon="Plus" type="primary" tip="添加插件" :disabled="!addingType" :loading="acting" @click="emit('add-filter', addingType)" /></div>
+          <div class="sdb-sec"><span class="sdb-sec-title">插件管理</span><span class="sdb-hint">{{ isLive ? '调整后立即更新请求处理链' : '调整后随下次启动生效' }}</span></div>
+          <div class="sdb-plugin-add"><ReSelect v-model="selectedAddType" :data="filterTypeOptions" placeholder="选择可用插件" aria-label="选择要添加的插件" :disabled="acting" /><ReInput v-if="customSelected" v-model="customFilterType" aria-label="自定义插件全限定类名" placeholder="com.example.MyServerFilter" :disabled="acting" /><ReButton layout="square" icon="Plus" type="primary" tip="添加插件" :disabled="!addingType || acting" :loading="acting" @click="emit('add-filter', addingType)" /></div>
           <div v-if="filters.length" class="sdb-plugin-list">
             <article v-for="(filter, index) in filters" :key="`${filter.name}:${filter.type}`" class="sdb-plugin-row">
               <div class="sdb-plugin-copy"><strong>{{ filter.name }}</strong><span>{{ filter.type || filter.name }} · {{ paramCount(index) }} 个参数</span><small>{{ metaOf(index)?.desc || '暂无插件说明' }}</small></div>
-              <ReSwitch :model-value="filter.enabled !== false" :disabled="!isLive || acting" :aria-label="`${filter.name}启用状态`" @change="(v: string | number | boolean) => emit('toggle-filter', index, Boolean(v))" />
+              <ReSwitch :model-value="filter.enabled !== false" :disabled="acting" :aria-label="`${filter.name}启用状态`" @change="(v: string | number | boolean) => emit('toggle-filter', index, Boolean(v))" />
               <ReButton layout="square" icon="Top" tip="上移" :disabled="index === 0 || acting" @click="emit('move-filter', index, -1)" />
               <ReButton layout="square" icon="Bottom" tip="下移" :disabled="index === filters.length - 1 || acting" @click="emit('move-filter', index, 1)" />
-              <ReButton layout="square" icon="Setting" tip="参数配置" @click="node && openConfig(node, index)" />
+              <ReButton layout="square" icon="Setting" tip="参数配置" @click="openConfig(index)" />
               <ReButton v-if="hasDetail(index)" layout="square" icon="TopRight" :tip="metaOf(index)?.detailLabel || '查看详情'" @click="node && emit('open-detail-page', node, index)" />
               <ReButton layout="square" type="danger" icon="Delete" tip="移除插件" :disabled="acting" @click="emit('remove-filter', index)" />
             </article>
@@ -457,8 +478,9 @@ function openUrl(url: string): void {
           <div class="sdb-filter-bar">
             <span class="sdb-hint">{{ activeFilter?.name }} · {{ activeFilterType }}</span>
             <ReButton layout="square" icon="ArrowLeft" tip="返回服务详情" @click="backToDetail" />
+            <ReButton layout="square" icon="RefreshLeft" tip="重新载入参数并放弃草稿" :disabled="!activeFilter || acting || loading" @click="reloadParams" />
           </div>
-          <div v-if="remoteParamsChanged" class="sdb-refresh-error" role="alert">服务端参数已更新；本地未提交草稿保留，禁止覆盖新值。请检查后刷新参数。</div>
+          <div v-if="activeFilter && remoteParamsChanged" class="sdb-refresh-error" role="alert">服务端参数已更新，本地草稿已保留。核对后可点击「重新载入参数」。</div>
           <div v-if="activeFilter" :inert="acting" :aria-busy="acting"><ScFilterConfigPanel v-model="filterParams" :meta="activeMeta" :filter-type="activeFilterType" :live="isLive" :applying="acting" @apply="onApply" @open-detail-page="node && emit('open-detail-page', node, activeIndex)" /></div>
           <div v-else class="sdb-empty">该插件已被移除，无法编辑参数。<ReButton layout="square" icon="Grid" tip="打开插件管理" @click="emit('open-workspace', node, 'plugins')" /></div>
         </template>
@@ -550,6 +572,7 @@ function openUrl(url: string): void {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 /* ---------- 通用卡片 ---------- */
@@ -600,6 +623,35 @@ function openUrl(url: string): void {
   border-radius: var(--el-radius-md, 8px);
 }
 
+.sdb-refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.sdb-firewall {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  strong { color: var(--el-text-color-primary); font-size: 12px; }
+}
+
 /* ---------- 请求编排图 ---------- */
 .sdb-orchestration {
   min-width: 0;
@@ -618,52 +670,18 @@ function openUrl(url: string): void {
   border-radius: var(--radius-md);
   background: var(--bg-page);
 }
-.sdb-orchestration__empty {
-  margin-top: 8px;
-}
-.sdb-orchestration__a11y {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.sdb-orchestration__a11y:focus-within {
-  position: static;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: auto;
-  height: auto;
-  margin: 8px 0 0;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-}
-.sdb-orchestration__a11y button {
-  padding: 4px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-container);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-.sdb-orchestration__a11y button:focus-visible {
-  outline: 2px solid var(--brand-500);
-  outline-offset: 2px;
-}
-
-/* 选中环参数面板 */
+/* 插件配置卡片。 */
 .sdb-stage {
-  margin-top: 10px;
   padding: 10px 12px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-md, 8px);
   background: var(--el-fill-color-blank);
+}
+.sdb-stage-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+  margin-top: 10px;
 }
 .sdb-stage-head {
   display: flex;
@@ -672,27 +690,23 @@ function openUrl(url: string): void {
   flex-wrap: wrap;
 }
 .sdb-stage-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
-.sdb-stage-ops {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
+.sdb-stage-order {
+  color: var(--el-text-color-placeholder);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .sdb-stage-desc {
   margin-top: 3px;
   font-size: 11px;
   color: var(--el-text-color-secondary);
   line-height: 1.6;
-}
-.sdb-stage-require {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--el-color-warning-dark-2);
 }
 .sdb-params {
   display: grid;
@@ -823,21 +837,50 @@ function openUrl(url: string): void {
     color: var(--el-text-color-primary);
   }
 }
-.sdb-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 2px 2px 0;
-}
-
 /* ---------- 插件配置页 ---------- */
 .sdb-filter-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.sdb-plugin-manager { min-width: 0; }
+.sdb-plugin-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 10px;
+  > :first-child { flex: 1 1 220px; min-width: 150px; }
+  :deep(.re-input) { flex: 1 1 260px; min-width: 180px; }
+}
+.sdb-plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sdb-plugin-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-fill-color-blank);
+}
+.sdb-plugin-copy {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  strong, span, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  strong { color: var(--el-text-color-primary); font-size: 12px; font-weight: 600; }
+  span { color: var(--el-text-color-secondary); font-size: 11px; }
+  small { color: var(--el-text-color-placeholder); font-size: 10px; }
 }
 
 /* 窄屏：编排图保持画布平移/缩放交互，规格带改两列 */
@@ -847,6 +890,10 @@ function openUrl(url: string): void {
   }
   .sdb-spec-item {
     flex: 1 1 45%;
+  }
+  .sdb-plugin-add {
+    flex-wrap: wrap;
+    > :first-child, :deep(.re-input) { flex-basis: calc(100% - 42px); }
   }
 }
 

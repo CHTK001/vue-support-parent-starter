@@ -1041,11 +1041,11 @@ const load = async () => {
     list.value = data ?? [];
     types.value = typeList ?? ["jdbc", "redis", "influxdb", "neo4j", "nacos", "zookeeper", "kafka", "elasticsearch"];
     syncSelection(list.value);
+    relationshipListReady.value = true;
   } catch (e) {
     message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     loading.value = false;
-    relationshipListReady.value = true;
   }
 };
 

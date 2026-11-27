@@ -6,11 +6,13 @@
 -->
 <script setup lang="ts">
 import { computed, onActivated, ref } from "vue";
+import { useRoute } from "vue-router";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReTable from "@repo/ui/re-table";
+import ResultNavigation from "../components/ResultNavigation.vue";
 import { deleteRecord, listFlows, rebuildSearchIndex, searchRecords } from "../api/collectApi";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
@@ -32,11 +34,12 @@ const rebuilding = ref(false);
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void } | null>(null);
 
 const query = ref<{ page: number; pageSize: number }>({ page: 1, pageSize: 20 });
+const route = useRoute();
 /** 内置搜索区的草稿值，点「查询」时由 ReTable 合并进 loader 的 params */
 const searchModel = ref<Record<string, unknown>>({
   keyword: "",
-  collectRecordFlowId: "",
-  collectRecordTaskId: "",
+  collectRecordFlowId: typeof route.query.flowId === "string" ? route.query.flowId : "",
+  collectRecordTaskId: typeof route.query.taskId === "string" ? route.query.taskId : "",
 });
 
 const { reload: reloadFlows } = useCollectView(async () => {
@@ -169,6 +172,7 @@ async function rebuild(): Promise<void> {
 
 <template>
   <div class="collect-page search-page">
+    <ResultNavigation />
     <!--
       页面只有一张表：没有页头，也没有统计卡。
       表格是 ref 受控的 ReTable（v-model:search-model / loader），筛选走内置 ReSearch，

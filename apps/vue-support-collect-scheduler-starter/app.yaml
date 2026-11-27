@@ -32,10 +32,10 @@ urlConfig:
   me: "/v2/user/me"
 
 # 路由：静态路由（路由树即菜单树，由 .routes() 注入）
-# homePath 指向本应用的总览页；它已在菜单树里，框架就不再注入「主控台/工作台」分组
+# 登录直达采集任务；平台概览收进调度运维的页内导航。
 routeConfig:
   mode: static
-  homePath: /collect/dashboard
+  homePath: /collect/collector
 
 # API 基础路径：采集模块接口统一挂在 /collect/api 下
 httpConfig:

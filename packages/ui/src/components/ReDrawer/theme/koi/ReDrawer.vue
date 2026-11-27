@@ -28,6 +28,9 @@ const props = withDefaults(
     confirmText?: string;
     cancelText?: string;
     direction?: "ltr" | "rtl" | "ttb" | "btt";
+    /** 脱离宿主布局的层叠上下文，与 default 主题保持一致。 */
+    appendToBody?: boolean;
+    zIndex?: number;
     loading?: boolean;
     footerHidden?: boolean;
     showWindowShell?: boolean;
@@ -52,6 +55,7 @@ const props = withDefaults(
     confirmText: "",
     cancelText: "",
     direction: "rtl",
+    appendToBody: false,
     loading: false,
     footerHidden: false,
     showWindowShell: true,
@@ -162,6 +166,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :title="title"
     :size="mergedDrawerSize"
     :direction="direction"
+    :append-to-body="appendToBody"
+    :z-index="zIndex"
     :close-on-click-modal="closeOnClickModal"
     :destroy-on-close="destroyOnClose"
     :before-close="koiClose"

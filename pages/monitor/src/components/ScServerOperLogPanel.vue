@@ -188,7 +188,7 @@ defineExpose({ reload });
         {{ nodeName ? `${nodeName} · ` : '' }}共 {{ total }} 条
       </span>
       <span class="sv-oplog__spacer" />
-      <ReButton icon="Refresh" :loading="loading" tip="刷新" @click="reload" />
+      <ReButton layout="square" icon="Refresh" :loading="loading" tip="刷新操作日志" @click="reload" />
     </div>
 
     <p v-if="error" class="sv-oplog__error">{{ error }}</p>

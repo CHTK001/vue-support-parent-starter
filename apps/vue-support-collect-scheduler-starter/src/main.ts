@@ -2,8 +2,8 @@
  * 采集调度一体化平台前端入口（薄壳）。
  *
  * 结构对齐后端：一个「采集调度系统」承载部署，能力由两个平级模块提供——
- *   采集侧 @pages/collect（平台总览 + 数据采集分组）
- *   调度侧 @pages/job   （调度中心分组）
+ *   采集侧 @pages/collect（任务、运行、结果）
+ *   调度侧 @pages/job   （作业、监控、派发日志、执行节点）
  * 本入口只做装配：拼路由树、在挂载后登记 keep-alive 与静态菜单。
  * 视图、API、样式都在各自 pages 包内，这里不写业务代码。
  *
@@ -19,17 +19,19 @@
 import { createContextApp } from "@repo/app";
 import { getAccessToken } from "@repo/utils";
 import { useAuthStore } from "@repo/pinia";
-import { collectRoutes, collectWidgets, registerCollectKeepAlive } from "@pages/collect";
-import { jobRoutes } from "@pages/job";
-import { osgiRoutes } from "@pages/osgi";
+import { collectWidgets, registerCollectKeepAlive } from "@pages/collect";
+import "@pages/job";
+import "@pages/osgi";
 // 投递配置随 collectRoutes 保留隐藏兼容路由，命令打开采集器的资源配置。
 import installDatalakeCommands from "@pages/datalake/src/install";
 import { defineWidgetContribution } from "@repo/theme/koi/views/home/registry";
 // channel / datasource / ai 三个 pages 模块的 home widget 均不在本应用接线：
-// app.yaml 的 routeConfig.homePath 指向 /collect/dashboard（平台总览），
+// app.yaml 的 routeConfig.homePath 指向 /collect/collector（采集任务），
 // koi widget 主页（/#/home）在本应用不可达，接了也是死码。这些 widget 统一
 // 由 system 应用承载（见 apps/vue-support-system-starter/src/main.ts 的登记）。
 import { hostRoutes } from "./routes";
+import { collectNavigationCommands } from "./navigation";
+import { definePageCommandsContribution } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
 /** 应用标识：与目录名、app.yaml 的托管路径一致，改动需三处同步 */
 const APP_NAME = "vue-support-collect-scheduler-starter";
@@ -38,10 +40,9 @@ const APP_NAME = "vue-support-collect-scheduler-starter";
 const APP_TITLE = "采集调度一体化平台";
 
 /**
- * 拼装路由树：宿主层（平台总览等跨系统视图）+ 采集侧 + 调度侧。
- * 三个来源各自维护自己的路由，这里只做合并。
+ * 各模块维护原始路由，宿主 routes.ts 统一组织菜单与隐藏入口。
  */
-const routes = [...hostRoutes, ...collectRoutes, ...jobRoutes, ...osgiRoutes];
+const routes = hostRoutes;
 
 /**
  * 启动流程整体包在 async IIFE 里，刻意**不用顶层 await**。
@@ -81,7 +82,7 @@ void (async () => {
     .routes(routes as never)
     // 各 pages 模块向 home 仪表板贡献的 widget。与 .routes() 同构：
     // 在 mount() 阶段完成注册，早于首页首次渲染，贡献方无需关心时序。
-    .widgets([defineWidgetContribution(collectWidgets), installDatalakeCommands])
+    .widgets([defineWidgetContribution(collectWidgets), definePageCommandsContribution([collectNavigationCommands]), installDatalakeCommands])
     .mount("#app");
 
   // keep-alive 白名单按路由 name 登记，不能依赖标签页流程（见 @pages/collect 的 useCollectKeepAlive）

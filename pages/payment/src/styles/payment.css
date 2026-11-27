@@ -8,7 +8,7 @@
 .pay-page {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 12px;
   padding: 0;
   width: 100%;
   min-height: 100%;
@@ -46,14 +46,31 @@
   overflow: hidden;
 }
 
+.pay-page--merchant {
+  height: 100%;
+  min-height: 0;
+}
+
+.pay-card--merchant {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pay-card--merchant > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
 .pay-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 8px;
   min-height: 32px;
   margin: 0;
-  padding: 4px 8px;
+  padding: 8px 16px;
 }
 
 .pay-toolbar-title {
@@ -73,33 +90,69 @@
 
 .pay-card > .pay-table { border-radius: 0; }
 .pay-card > .pay-toolbar + .pay-table { border-top: 1px solid var(--border-subtle); }
-.pay-card > .pay-pagination { padding: 4px 6px; border-top: 1px solid var(--border-subtle); }
+.pay-card > .pay-pagination { padding: 8px 12px; border-top: 1px solid var(--border-subtle); }
 .pay-card > .pay-toolbar + .el-tabs { padding: 0 6px; }
 .pay-card > .el-tabs { padding: 0 6px; }
 .pay-card .el-tabs__header { margin-bottom: 4px; }
-.pay-card > .el-form { padding: 4px 6px 0; }
+.pay-card > .el-form { padding: 8px 16px 0; }
 .pay-card .el-tabs .pay-toolbar { padding-right: 0; padding-left: 0; }
 .pay-card > .pay-toolbar:last-child { justify-content: flex-start; flex-wrap: wrap; }
 
 /* 清算摘要与队列切换；所有值由当前接口响应提供。 */
 .pay-summary { background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
-.pay-summary__scope { padding: 4px 8px 0; color: var(--text-tertiary); font-size: 12px; }
+.pay-summary__scope { padding: 8px 16px 0; color: var(--text-tertiary); font-size: 12px; }
 .pay-summary__items { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0; }
-.pay-summary__item { padding: 4px 8px 8px; min-width: 0; }
+.pay-summary__item { padding: 8px 16px 12px; min-width: 0; }
 .pay-summary__item dt { color: var(--text-secondary); font-size: 12px; }
 .pay-summary__item dd { margin: 4px 0 0; font: 600 20px var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 .pay-summary__item small { margin-left: 4px; font: 400 12px var(--font-family); color: var(--text-tertiary); }
-.pay-queue { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--border-subtle); }
+.pay-queue { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
 .pay-queue button { appearance: none; cursor: pointer; border: 0; border-radius: var(--radius-md); padding: 4px 8px; font: inherit; font-size: 13px; background: var(--bg-fill); color: var(--text-secondary); }
 .pay-queue button[aria-pressed="true"] { background: var(--el-color-primary-light-9); color: var(--brand-500); font-weight: 600; }
 .pay-queue button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .pay-section-title { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .pay-form .pay-section-title { border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; }
-.pay-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: start; }
+.pay-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .pay-workspace > * { min-width: 0; }
 .pay-drawer { max-width: 100%; }
 .pay-drawer .el-drawer__header { color: var(--text-primary); margin-bottom: 4px; }
 .pay-drawer .el-descriptions__cell { overflow-wrap: anywhere; }
+
+.pay-config-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pay-config-section {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  overflow: hidden;
+}
+
+.pay-config-section > .el-form { padding: 8px 16px 0; }
+
+.pay-config-section .el-input,
+.pay-config-section .el-input-number { max-width: 100%; }
+
+.pay-config-hint {
+  margin: 0;
+  padding: 0 16px 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pay-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px 12px;
+}
 
 /* ---------- 分页 ---------- */
 .pay-pagination {
@@ -133,7 +186,7 @@
 .pay-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 4px;
+  gap: 12px;
 }
 
 .pay-stat {
@@ -249,13 +302,18 @@
 }
 
 @media (max-width: 760px) {
-  .pay-page { gap: 4px; padding: 0; }
-  .pay-filter { padding: 4px 4px 0; }
+  .pay-page { gap: 8px; }
+  .pay-filter { padding: 8px 12px 0; }
   .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }
   .pay-toolbar-tip { max-width: 100%; }
   .pay-workspace { grid-template-columns: minmax(0, 1fr); }
   .pay-summary__items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pay-form .el-input, .pay-form .el-textarea { max-width: 100%; }
   .pay-card > .el-tabs,
-  .pay-card > .pay-toolbar + .el-tabs { padding: 0 4px; }
+  .pay-card > .pay-toolbar + .el-tabs { padding: 0 8px; }
+  .pay-page--merchant { height: auto; min-height: 100%; }
+  .pay-card--merchant { flex: 0 0 auto; min-height: 500px; }
+  .pay-config-section > .el-form { padding-right: 8px; padding-left: 8px; }
+  .pay-config-hint { padding-right: 12px; padding-left: 12px; }
+  .pay-config-actions { padding-right: 12px; padding-left: 12px; }
 }

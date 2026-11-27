@@ -74,6 +74,7 @@ import {
 } from "../types/job";
 import type { CollectFlow } from "@pages/collect";
 import FireCountdown from "../components/FireCountdown.vue";
+import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 import FireTrail from "../components/FireTrail.vue";
 import ScriptSourceField from "../components/ScriptSourceField.vue";
 import JobDetailDialog from "../components/JobDetailDialog.vue";
@@ -1199,6 +1200,7 @@ watch(formVisible, (visible) => {
 
 <template>
   <div class="collect-page job-page">
+    <SchedulerNavigation />
       <ReTable
         ref="tableRef"
         class="job-table"
