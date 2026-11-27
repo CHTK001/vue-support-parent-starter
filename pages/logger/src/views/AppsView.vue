@@ -69,10 +69,10 @@ const sortedRows = computed<LoggerAppInfo[]>(() => {
   const sortKey = String(searchModel.value.sort ?? "default") as SortKey;
   if (sortKey === "default") return filteredRows.value;
   const list = [...filteredRows.value];
-  if (sortKey.value === "lastSeen") {
+  if (sortKey === "lastSeen") {
     list.sort((a, b) => lastSeenMs(b.lastSeen) - lastSeenMs(a.lastSeen));
   } else {
-    const key = sortKey.value;
+    const key = sortKey;
     list.sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0));
   }
   return list;

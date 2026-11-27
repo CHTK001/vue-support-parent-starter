@@ -588,8 +588,14 @@ function createParticles(): THREE.Points {
 // ─── 动画循环 ─────────────────────────────────────────────────────
 
 function animate() {
+  // 异步 initScene 可能在组件卸载（destroyScene 已把 clock 置空）之后才完成并回调 startAnimation，
+  // 此时必须直接停下，否则 rAF 会每帧对 null 解引用（Cannot read properties of null reading 'getElapsedTime'）。
+  if (!clock) {
+    animationId = null;
+    return;
+  }
   animationId = requestAnimationFrame(animate);
-  const elapsed = clock!.getElapsedTime();
+  const elapsed = clock.getElapsedTime();
 
   // 浮动
   if (characterGroup) {

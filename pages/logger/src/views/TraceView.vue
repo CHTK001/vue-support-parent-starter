@@ -624,7 +624,9 @@ let traceEventsReqSeq = 0;
 
 async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
+  const loadingKey = `t:${traceId}`;
   detailLoading.value = true;
+  traceLoading.value = { ...traceLoading.value, [loadingKey]: true };
   // 保留跟随开关意图；新链路加载成功前不接收旧链路事件，也不显示旧详情。
   stopFollow?.();
   stopFollow = null;
@@ -668,6 +670,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     // 错误提示由 http 层统一弹出
   } finally {
     if (seq === traceEventsReqSeq) detailLoading.value = false;
+    traceLoading.value = { ...traceLoading.value, [loadingKey]: false };
   }
 }
 
@@ -1251,29 +1254,29 @@ onMounted(async () => {
   }
 }
 
-/* 窄目录内分层呈现摘要，TraceId 可完整换行。 */
+/* 左侧链路根保持单行摘要，过窄时由整行省略而不是展开成事件层级。 */
 .trace-row-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 9px 6px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
   font-size: 12px;
   line-height: 20px;
-  padding: 12px 10px 12px 0;
+  padding: 9px 10px 9px 0;
+  overflow: hidden;
 }
 
 .trace-row-line .trace-id {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  flex: 1 1 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .trace-node-metrics {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  display: inline-flex;
   gap: 5px;
 }
 
@@ -1294,18 +1297,17 @@ onMounted(async () => {
 }
 
 .trace-time {
-  grid-column: 1 / -1;
+  flex: none;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .trace-node-tags {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 180px;
+  display: inline-flex;
+  overflow: hidden;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -1382,6 +1384,48 @@ onMounted(async () => {
   max-width: 100%;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
+}
+
+.trace-event-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.trace-event-tree :deep(.el-tree-node__content) {
+  height: auto;
+  min-height: 38px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border-light);
+  border-radius: 0;
+}
+
+.trace-event-tree :deep(.re-tree__node-label) {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow: hidden;
+}
+
+.trace-event-tree :deep(.detail-item) {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.trace-icon-action {
+  flex: none;
+}
+
+.trace-icon-action :deep(svg) {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .trace-placeholder {

@@ -247,7 +247,7 @@ onMounted(async () => {
 
 <template>
   <div class="stats-view logger-scope">
-    <div class="stats-toolbar">
+    <div class="stats-toolbar logger-card">
       <div class="stats-filters">
         <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
           <el-option v-for="app in appOptions" :key="app" :label="app" :value="app" />
