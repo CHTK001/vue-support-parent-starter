@@ -368,7 +368,7 @@ function statusTag(status: string): TagType {
         <el-descriptions-item label="备注" :span="2">{{ detailRow.remark ?? "-" }}</el-descriptions-item>
       </el-descriptions>
 
-      <div class="pay-toolbar" style="margin-top: 16px">
+      <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">状态日志</span>
       </div>
       <div v-loading="detailLoading">
@@ -381,9 +381,9 @@ function statusTag(status: string): TagType {
           >
             <div>
               <el-tag size="small" type="info">{{ log.fromState ?? "-" }}</el-tag>
-              <span style="margin: 0 6px">→</span>
+              <span style="margin: 0 4px">→</span>
               <el-tag size="small">{{ log.toState ?? "-" }}</el-tag>
-              <span style="margin-left: 8px; color: var(--text-secondary)">{{ log.event ?? "" }}</span>
+              <span style="margin-left: 4px; color: var(--text-secondary)">{{ log.event ?? "" }}</span>
             </div>
             <div class="pay-form-tip">
               {{ log.operator ?? "-" }}<template v-if="log.remark"> · {{ log.remark }}</template>
@@ -414,7 +414,7 @@ function statusTag(status: string): TagType {
         </el-form-item>
         <el-form-item v-if="opAction === 'cancel'" label="已支付先退款">
           <el-switch v-model="opForm.refund" />
-          <span class="pay-form-tip" style="margin-left: 8px">开启后已支付订单将先退款再取消</span>
+          <span class="pay-form-tip" style="margin-left: 4px">开启后已支付订单将先退款再取消</span>
         </el-form-item>
         <el-form-item v-if="opAction === 'refund'" label="退款金额">
           <el-input v-model="opForm.refundAmount" placeholder="退款金额（元）" style="width: 260px" />

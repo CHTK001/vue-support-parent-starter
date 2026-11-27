@@ -10,5 +10,23 @@ app:
 configConfig:
   enable: false
 
+# 文档站没有当前用户服务，空地址关闭框架的启动资料刷新。
+urlConfig:
+  me: ""
+
 routeConfig:
   homePath: /template/docs
+
+other:
+  capabilities:
+    weather: false
+    location: false
+    typhoon: false
+    ipLookup: false
+    holiday: false
+  toolbar:
+    weather: false
+    user: false
+    message: false
+  weather:
+    enable: false

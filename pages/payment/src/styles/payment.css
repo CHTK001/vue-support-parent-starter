@@ -105,7 +105,7 @@
 .pay-pagination {
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: 4px;
 }
 
 /* ---------- 金额与单号 ---------- */

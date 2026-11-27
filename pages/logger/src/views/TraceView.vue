@@ -11,15 +11,12 @@
  *   （列表从 ReTable 换为 ReTree 后，不再有 ReTable 内置搜索区）；「仅看含错误链路」
  *   按摘要 errorCount 前端过滤（/traces 无该服务端参数）。
  *
- * 实现说明：ReTree 走本地数组模式（:data），懒加载在 node-expand 里经 ensureTraceEvents
- * fetch 后写入 eventsByTrace，由 computed 重建整棵树；重赋 data 会重建 el-tree 节点，
- * 展开态 / 高亮靠响应式 default-expanded-keys（expandedKeys）与 current-node-key 恢复。
- * 未加载的 trace 根挂一个「加载中」占位子节点以显示展开箭头；每个事件节点挂一个
- * 详情子节点，点击事件行（expand-on-click-node）即展开内联详情。
+ * 实现说明：ReTree 走本地数组模式（:data）。左侧只渲染链路摘要根节点；选中根节点后，
+ * 右侧分析区复用同一份真实事件数据展示事件树、时间轴和流程图。事件树的每个事件节点
+ * 挂一个详情子节点，点击事件行（expand-on-click-node）即展开内联详情。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { Loading } from "@element-plus/icons-vue";
 import ReTree from "@repo/ui/re-tree";
 import type { ReTreeItem } from "@repo/ui/re-tree";
 import ReSplitLayout from "@repo/ui/re-split-layout";
@@ -77,10 +74,10 @@ function measureWorkspace(): void {
   workspaceWidth.value = viewRoot.value?.clientWidth ?? 0;
 }
 
-/** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 / 懒加载占位节点 */
+/** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 */
 type TraceNode = ReTreeItem & {
   key: string;
-  kind: "trace" | "event" | "detail" | "placeholder";
+  kind: "trace" | "event" | "detail";
   traceId: string;
   /** trace 根字段 */
   count?: number;
@@ -227,8 +224,7 @@ function startFollowing(): void {
         for (const item of next) followedKeys.add(eventKey(item));
       }
       traceEvents.value = next;
-      eventsByTrace.value = { ...eventsByTrace.value, [traceId]: next };
-      cacheTraceEvents(traceId, next, eventsTruncated.value);
+       cacheTraceEvents(traceId, next, eventsTruncated.value);
     },
     onOpen: () => {
       liveConnected.value = true;
@@ -401,11 +397,6 @@ function onFlowNodeClick(node: FlowNode): void {
 
 /* ==================== 链路树（ReTree 本地数组模式） ==================== */
 
-/** 懒加载中的 trace 根（按节点 key 标记，行内显示转圈） */
-const traceLoading = ref<Record<string, boolean>>({});
-/** 已懒加载的链路事件（按 traceId）：computed 据此给 trace 根挂事件子节点 */
-const eventsByTrace = ref<Record<string, LoggerEvent[]>>({});
-
 /** 模板里把插槽给的节点数据还原成链路树节点类型 */
 function tn(node: unknown): TraceNode {
   return node as TraceNode;
@@ -456,12 +447,6 @@ function toDetailNode(eventKey: string, traceId: string, event: LoggerEvent): Tr
   return { id: key, key, label: "详情", kind: "detail", traceId, event };
 }
 
-/** 懒加载占位节点：未加载的 trace 根挂它以显示展开箭头，展开后触发加载并替换 */
-function toPlaceholderNode(traceNode: TraceNode): TraceNode {
-  const key = `p:${traceNode.key}`;
-  return { id: key, key, label: "加载事件中…", kind: "placeholder", traceId: traceNode.traceId };
-}
-
 /** 仅看含错误链路：按摘要 errorCount 前端过滤（/traces 暂无该服务端参数） */
 const filteredTraces = computed<LoggerTraceSummary[]>(() =>
   errorOnly.value ? traces.value.filter((item) => Number(item.errorCount ?? 0) > 0) : traces.value,
@@ -479,17 +464,6 @@ const eventTreeData = computed<TraceNode[]>(() => {
   const traceId = summary.value?.traceId ?? "";
   return visibleEvents.value.map((event, index) => toEventNode(traceId, event, index));
 });
-
-const treeRef = ref<InstanceType<typeof ReTree> | null>(null);
-
-/**
- * 展开态自持：懒加载完成后整体重赋 :data，el-tree 会重建全部节点（store.setData → Node.initialize），
- * 展开态只在 Node.initialize 里按 defaultExpandedKeys 恢复——因此每一层（trace 根 / 事件行）的
- * 展开 key 都要记录进 expandedKeys，重建后才能保持展开不丢。
- */
-const expandedKeys = ref<string[]>([]);
-/** 当前高亮节点 key：数据重建后 el-tree 按 currentNodeKey 恢复高亮 */
-const currentNodeKey = ref("");
 
 /**
  * 链路事件统一取数：缓存 → 在途请求 → 真实 fetch。
@@ -533,7 +507,6 @@ async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
     return;
   }
   if (node.kind !== "trace" || !node.traceId) return;
-  currentNodeKey.value = node.key;
   selected.value = {
     traceId: node.traceId,
     count: Number(node.count ?? 0),
@@ -545,34 +518,6 @@ async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
     instances: Array.isArray(node.instances) ? (node.instances as string[]) : [],
   };
   void loadTraceEvents(node.traceId);
-}
-
-/** 节点展开：记录展开 key；trace 根首次展开时懒加载该链路的事件列表（缓存 / 在途请求命中直接用） */
-async function onTreeNodeExpand(data: ReTreeItem): Promise<void> {
-  const node = data as TraceNode;
-  if (disposed || !node?.key) return;
-  if (!expandedKeys.value.includes(node.key)) expandedKeys.value = [...expandedKeys.value, node.key];
-  if (node.kind !== "trace" || !node.traceId) return;
-  if (eventsByTrace.value[node.traceId] || traceLoading.value[node.key]) return;
-  traceLoading.value = { ...traceLoading.value, [node.key]: true };
-  try {
-    const { items } = await ensureTraceEvents(node.traceId);
-    if (disposed) return;
-    eventsByTrace.value = { ...eventsByTrace.value, [node.traceId]: items };
-  } catch {
-    // 失败不写入 eventsByTrace：空数组会被 treeData 视为「已加载」（children=[]），
-    // 且 onTreeNodeExpand 的已加载短路会让该链路后续展开不再发请求——失败链路将永久无法重试。
-    // 保持 undefined 走 placeholder 节点，收起再展开即可重新拉取。
-  } finally {
-    if (!disposed) traceLoading.value = { ...traceLoading.value, [node.key]: false };
-  }
-}
-
-/** 节点收起：移除展开 key（数据重建后该节点回到收起态） */
-function onTreeNodeCollapse(data: ReTreeItem): void {
-  const node = data as TraceNode;
-  if (!node?.key) return;
-  expandedKeys.value = expandedKeys.value.filter((key) => key !== node.key);
 }
 
 function formatDuration(ms?: number): string {
@@ -613,9 +558,6 @@ async function selectByTraceId(traceId?: string): Promise<void> {
   const id = (traceId ?? String(traceSearchModel.value.traceId ?? "")).trim();
   if (!id) return;
   selected.value = { traceId: id };
-  // 树中存在该链路时高亮当前节点（不存在则静默跳过）；同步 currentNodeKey 供数据重建后恢复高亮
-  currentNodeKey.value = `t:${id}`;
-  void nextTick().then(() => treeRef.value?.setCurrentKey(`t:${id}`));
   await loadTraceEvents(id);
 }
 
@@ -624,9 +566,7 @@ let traceEventsReqSeq = 0;
 
 async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
-  const loadingKey = `t:${traceId}`;
   detailLoading.value = true;
-  traceLoading.value = { ...traceLoading.value, [loadingKey]: true };
   // 保留跟随开关意图；新链路加载成功前不接收旧链路事件，也不显示旧详情。
   stopFollow?.();
   stopFollow = null;
@@ -641,7 +581,6 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     const { items, truncated } = await ensureTraceEvents(traceId);
     if (seq !== traceEventsReqSeq) return; // 已切到其它链路：丢弃迟到响应，不回写任何状态
     traceEvents.value = items;
-    eventsByTrace.value = { ...eventsByTrace.value, [traceId]: items };
     eventsTruncated.value = truncated;
     syncQuery({ traceId });
     const events = traceEvents.value;
@@ -670,7 +609,6 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     // 错误提示由 http 层统一弹出
   } finally {
     if (seq === traceEventsReqSeq) detailLoading.value = false;
-    traceLoading.value = { ...traceLoading.value, [loadingKey]: false };
   }
 }
 
@@ -816,14 +754,12 @@ onMounted(async () => {
       </div>
       <div v-loading="loading" class="trace-tree-wrap">
         <ReTree
-          ref="treeRef"
           node-key="id"
           :data="treeData"
           :props="{ children: 'children', label: 'label' }"
           :indent="20"
-          :expand-on-click-node="true"
+          :expand-on-click-node="false"
           highlight-current
-           :current-node-key="currentNodeKey"
           :empty-text="loading ? '链路加载中…' : '暂无链路'"
           @node-click="onTreeNodeClick"
         >
@@ -831,7 +767,6 @@ onMounted(async () => {
              <!-- trace 根行：单行展示 traceId、事件口径与应用 / 实例标签 -->
             <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
               <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
-              <el-icon v-if="traceLoading[tn(node).key]" class="caret-spin"><Loading /></el-icon>
               <span class="trace-node-metrics">
                 <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
                 <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
@@ -845,26 +780,8 @@ onMounted(async () => {
                 <span v-for="a in (tn(node).apps ?? []).slice(0, 2)" :key="`a-${a}`" class="node-chip">{{ a }}</span>
                 <span v-for="inst in (tn(node).instances ?? []).slice(0, 2)" :key="`i-${inst}`" class="node-chip node-chip--muted">{{ inst }}</span>
               </span>
-            </span>
-             <!-- 事件节点（右侧事件树使用） -->
-            <span v-else-if="tn(node).kind === 'event'" class="event-row-line">
-              <LevelTag :level="tn(node).level" />
-              <span class="event-ts">{{ formatTs(tn(node).ts, true) }}</span>
-              <span class="event-app" :title="`${tn(node).app || '-'} / ${tn(node).instance || '-'}`">
-                {{ tn(node).app || "-" }}<template v-if="tn(node).instance"> / {{ tn(node).instance }}</template>
-              </span>
-              <span class="event-msg" :title="tn(node).message">{{ tn(node).logger || "-" }} · {{ tn(node).message || "-" }}</span>
-            </span>
-            <!-- 事件详情子节点：完整字段 + 消息 / 堆栈 / MDC（与时间轴抽屉 / 流程图节点详情共用组件） -->
-            <span v-else-if="tn(node).kind === 'detail'" class="event-detail">
-              <TraceEventDetail :event="tn(node).event" :trace-id="tn(node).traceId" />
-            </span>
-            <!-- 懒加载占位：展开未加载的 trace 根时显示 -->
-            <span v-else class="trace-placeholder">
-              <el-icon class="caret-spin"><Loading /></el-icon>
-              <span>加载事件中…</span>
-            </span>
-          </template>
+             </span>
+           </template>
         </ReTree>
       </div>
        <p class="trace-panel-foot">选择链路后，在右侧事件树、时间轴或流程图中查看事件</p>
@@ -943,10 +860,7 @@ onMounted(async () => {
             :props="{ children: 'children', label: 'label' }"
             :indent="18"
             :expand-on-click-node="true"
-            :default-expanded-keys="expandedKeys"
             @node-click="onTreeNodeClick"
-            @node-expand="onTreeNodeExpand"
-            @node-collapse="onTreeNodeCollapse"
           >
             <template #label="{ node }">
               <span v-if="tn(node).kind === 'event'" class="event-row-line">
@@ -1426,14 +1340,6 @@ onMounted(async () => {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.trace-placeholder {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 
 /* ==================== 链路详情区（时间轴 / 流程图 / 跟随） ==================== */

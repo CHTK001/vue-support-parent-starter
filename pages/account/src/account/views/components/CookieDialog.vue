@@ -9,22 +9,22 @@
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" class="ck-form">
       <div class="form-grid">
-        <el-form-item label="名称" prop="name">
+        <ReFormItem label="名称" prop="name">
           <el-input v-model="form.name" placeholder="如 trae-web" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="来源">
+        </ReFormItem>
+        <ReFormItem label="来源">
           <el-input v-model="form.source" placeholder="trae / duckduckgo / manual" maxlength="64" />
-        </el-form-item>
+        </ReFormItem>
       </div>
       <div class="form-grid">
-        <el-form-item label="域名" prop="domain">
+        <ReFormItem label="域名" prop="domain">
           <el-input v-model="form.domain" placeholder=".example.com 或 www.example.com" maxlength="255" />
-        </el-form-item>
-        <el-form-item label="路径">
+        </ReFormItem>
+        <ReFormItem label="路径">
           <el-input v-model="form.path" placeholder="/" maxlength="255" />
-        </el-form-item>
+        </ReFormItem>
       </div>
-      <el-form-item label="Cookie 值" prop="cookieValue">
+      <ReFormItem label="Cookie 值" prop="cookieValue">
         <el-input
           v-model="form.cookieValue"
           type="textarea"
@@ -33,10 +33,10 @@
           spellcheck="false"
         />
         <span class="form-hint">{{ secretHint }}</span>
-      </el-form-item>
+      </ReFormItem>
       <div class="form-grid">
-        <el-form-item label="过期时间">
-          <el-date-picker
+        <ReFormItem label="过期时间">
+          <ReDatePicker
             v-model="expireAt"
             type="datetime"
             value-format="x"
@@ -44,20 +44,20 @@
             clearable
             class="w-full"
           />
-        </el-form-item>
-        <el-form-item v-if="isEdit" label="状态">
-          <el-radio-group v-model="form.status">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">停用</el-radio>
-          </el-radio-group>
-        </el-form-item>
+        </ReFormItem>
+        <ReFormItem v-if="isEdit" label="状态">
+          <ReRadioGroup v-model="form.status" layout="el">
+            <ReRadio :value="1">启用</ReRadio>
+            <ReRadio :value="0">停用</ReRadio>
+          </ReRadioGroup>
+        </ReFormItem>
       </div>
-      <el-form-item label="归属">
+      <ReFormItem label="归属">
         <span class="form-static">{{ ownerText }}</span>
-      </el-form-item>
-      <el-form-item label="备注">
+      </ReFormItem>
+      <ReFormItem label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="用途说明" maxlength="255" />
-      </el-form-item>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
@@ -79,6 +79,8 @@ import { computed, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReDialog from '@repo/ui/re-dialog';
+import { ReFormItem, ReRadioGroup, ReRadio } from '@repo/ui/re-kit';
+import ReDatePicker from '@repo/ui/re-date-picker';
 
 import {
   createAccountCookie,

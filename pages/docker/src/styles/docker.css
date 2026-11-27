@@ -510,6 +510,10 @@
   text-align: center;
   color: var(--text-tertiary);
 }
+/* 空态独占滚动容器时撑满父高，由自身 flex 居中（否则贴顶、下方留大片空白） */
+.dk-pane-body > .dk-empty:only-child {
+  min-height: 100%;
+}
 .dk-empty b {
   font-size: 13px;
   color: var(--text-primary);

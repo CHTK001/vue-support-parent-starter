@@ -363,7 +363,7 @@ export interface UrlConfig {
   login: string;
   /** 登出接口 */
   logout: string;
-  /** 当前用户信息接口 */
+  /** 当前用户信息接口；空字符串关闭启动时的用户资料刷新 */
   me: string;
   /** 刷新 token 接口 */
   refreshToken: string;

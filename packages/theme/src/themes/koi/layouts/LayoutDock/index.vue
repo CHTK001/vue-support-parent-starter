@@ -165,6 +165,7 @@ import { getMenuLanguage } from "@repo/languages";
 import { HOME_URL, resolveMenuDefaultIcon } from "@repo/config";
 import { msgWarning } from "@repo/core";
 import { Menu, Fold, Setting } from "@element-plus/icons-vue";
+import type { Placement } from "element-plus";
 
 const route = useRoute();
 const router = useRouter();
@@ -511,7 +512,7 @@ const cardTooltipPlacement = computed(() => (globalStore.dockPosition === "right
 
 /** 配置 popover 弹出方向：朝页面空白侧（底坞向上、顶坞向下、左右坞朝页心） */
 const configPopoverPlacement = computed(() => {
-  const map: Record<string, string> = { bottom: "top", top: "bottom", left: "right", right: "left" };
+  const map: Record<string, Placement> = { bottom: "top", top: "bottom", left: "right", right: "left" };
   return map[globalStore.dockPosition] || "top";
 });
 

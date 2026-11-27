@@ -567,7 +567,7 @@ function orderStatusTag(status: string | null): TagType {
         <el-descriptions-item label="完成时间">{{ fmtTime(detailRow.completedAt) }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detailRow.remark ?? "-" }}</el-descriptions-item>
       </el-descriptions>
-      <div v-if="detailRow?.responsePayload" class="pay-toolbar" style="margin-top: 12px">
+      <div v-if="detailRow?.responsePayload" class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">渠道响应</span>
       </div>
       <pre v-if="detailRow?.responsePayload" class="pay-payload">{{ detailRow.responsePayload }}</pre>

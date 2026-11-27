@@ -293,7 +293,7 @@ onMounted(() => {
               <span class="pay-toolbar-title">回调入口审计</span>
               <span class="pay-toolbar-tip">共 {{ callbackAudits.length }} 项</span>
             </div>
-            <ReTable :data="callbackAudits" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+            <ReTable :data="callbackAudits" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="callbackType" label="回调类型" min-width="130" show-overflow-tooltip />
               <el-table-column prop="callbackName" label="名称" min-width="150" show-overflow-tooltip />
               <el-table-column prop="recommendedPattern" label="推荐匹配" min-width="200" show-overflow-tooltip />
@@ -312,11 +312,11 @@ onMounted(() => {
               </template>
             </ReTable>
 
-            <div class="pay-toolbar" style="margin-top: 16px">
+            <div class="pay-toolbar" style="margin-top: 4px">
               <span class="pay-toolbar-title">订单号生成策略</span>
               <span class="pay-toolbar-tip">共 {{ orderNumberStrategies.length }} 项</span>
             </div>
-            <ReTable :data="orderNumberStrategies" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+            <ReTable :data="orderNumberStrategies" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="businessType" label="业务类型" min-width="140" show-overflow-tooltip />
               <el-table-column prop="fieldName" label="字段" min-width="120" show-overflow-tooltip />
               <el-table-column prop="generationRule" label="生成规则" min-width="220" show-overflow-tooltip />
@@ -602,12 +602,12 @@ onMounted(() => {
         </el-descriptions-item>
       </el-descriptions>
 
-      <div class="pay-toolbar" style="margin-top: 16px">
+      <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">请求报文</span>
       </div>
       <pre class="pay-payload">{{ logDetail?.requestHeaders || "（无请求头）" }}</pre>
-      <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestBody || "（无请求体）" }}</pre>
-      <pre class="pay-payload" style="margin-top: 8px">{{ logDetail?.requestParams || "（无请求参数）" }}</pre>
+      <pre class="pay-payload" style="margin-top: 4px">{{ logDetail?.requestBody || "（无请求体）" }}</pre>
+      <pre class="pay-payload" style="margin-top: 4px">{{ logDetail?.requestParams || "（无请求参数）" }}</pre>
     </ReDrawer>
 
     <!-- 失败回调详情 -->
@@ -638,11 +638,11 @@ onMounted(() => {
         <el-descriptions-item label="备注" :span="2">{{ errorDetail.remark ?? "-" }}</el-descriptions-item>
       </el-descriptions>
 
-      <div class="pay-toolbar" style="margin-top: 16px">
+      <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">请求数据</span>
       </div>
       <pre class="pay-payload">{{ errorDetail?.requestData || "（无请求数据）" }}</pre>
-      <div class="pay-toolbar" style="margin-top: 16px">
+      <div class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">错误堆栈</span>
       </div>
       <pre class="pay-payload">{{ errorDetail?.errorStack || "（无堆栈）" }}</pre>

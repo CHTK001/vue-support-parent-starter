@@ -18,6 +18,9 @@ import {
   type VNode,
 } from "vue";
 import { demoGroups, type DemoNode } from "../demos";
+// 需要宿主服务的组件在文档页与分组示例页统一改为「接入说明」文案：本应用无后端，
+// 直接挂载会只留下 404 与空壳，既误导读者又污染控制台。两份页面共用同一份文案。
+import { requirements } from "./docs/catalog";
 
 const props = defineProps<{ groupKey?: string }>();
 
@@ -80,7 +83,10 @@ const ErrorBoundary = defineComponent({
           <span v-if="item.note" class="tpl-demo-note">{{ item.note }}</span>
         </header>
         <div class="tpl-demo-body">
-          <ErrorBoundary>
+          <p v-if="requirements[item.name]" class="tpl-demo-requirement">
+            {{ requirements[item.name] }}
+          </p>
+          <ErrorBoundary v-else>
             <NodeRenderer :node="item" />
           </ErrorBoundary>
         </div>

@@ -27,7 +27,7 @@
           class="absolute top-2 left-2 w-28"
           @update:model-value="(v: number) => emit('channelChange', { index: i-1, value: v })"
         >
-          <el-option
+          <ReOption
             v-for="ch in channelList"
             :key="ch.deviceChannelId || ch.deviceChannelNo"
             :label="ch.deviceChannelName || `通道 ${ch.deviceChannelNo}`"
@@ -43,7 +43,7 @@
 import ReVideo from './ReVideo.vue'
 import type { DeviceChannel } from '../types/device'
 import type { RtspGateway } from '../utils/streamProtocol'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ReRadioGroup, ReRadioButton, ReOption } from "@repo/ui/re-kit";
 
 
 import ReDialog from "@repo/ui/re-dialog";defineProps<{

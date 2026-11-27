@@ -598,7 +598,7 @@ async function onCancel(row: WechatPayScoreOrderVO): Promise<void> {
         <el-descriptions-item label="当前状态">{{ completeTarget.state ?? "未知" }}</el-descriptions-item>
         <el-descriptions-item label="订单金额">{{ fmtAmount(completeTarget.totalAmount) }}</el-descriptions-item>
       </el-descriptions>
-      <el-form label-width="110px" style="margin-top: 12px">
+      <el-form label-width="110px" style="margin-top: 4px">
         <el-form-item label="完结金额">
           <el-input v-model="completeForm.totalAmount" placeholder="实际结算金额（元）" style="width: 220px" />
         </el-form-item>

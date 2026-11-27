@@ -86,7 +86,6 @@ import installActuatorCommands from "@pages/actuator/src/install";
 import installApmCommands from "@pages/apm/src/install";
 import installChannelCommands from "@pages/channel/src/install";
 import installControlCommands from "@pages/control/src/install";
-import installDatalakeCommands from "@pages/datalake/src/install";
 import installDatasourceCommands from "@pages/datasource/src/install";
 import installDatasourceHubCommands from "@pages/datasource-hub/src/install";
 import installDebugCommands from "@pages/debug/src/install";
@@ -131,7 +130,6 @@ const app = await createContextApp({
     installApmCommands,
     installChannelCommands,
     installControlCommands,
-    installDatalakeCommands,
     installDatasourceCommands,
     installDatasourceHubCommands,
     installDebugCommands,

@@ -4,7 +4,7 @@
  * UI 组件模板应用：全量接入 @repo/ui 的 Re* 组件与 koi 主题配置，
  * 纯前端展示（无后端依赖），不配置业务代理。
  *
- * 端口 8795：避开既有 app（8848 / 15689 / 19092 / 19093 / 19096 / 8095 / 8096 / 8890 / 8790）。
+ * 端口仅为应用默认配置；本机启动须遵守工作区当前服务策略。
  */
 import { createVite } from "../../turbo/vite/createVite.ts";
 import { componentDocsPlugin } from './docs.plugin';
@@ -19,20 +19,36 @@ const config = createVite({
     // 视图 / API / 路由同源在页面包内，宿主只挂路由（与 monitor 壳同款接法：
     // alias 指向页面根，业务侧统一写 @pages/bigscreen/src/... 深路径）。
     "@pages/bigscreen": "pages/screen",
+    "@pages/datasource": "pages/datasource",
   },
   server: {
     port: 8795,
     strictPort: true,
     host: "0.0.0.0",
   },
-  preview: {
-    port: 8795,
-    strictPort: true,
-    host: "0.0.0.0",
+  config: {
+    preview: {
+      port: 8795,
+      strictPort: true,
+      host: "0.0.0.0",
+    },
   },
 });
 
 // 文档会按需导入跨 packages 的组件；所有组件必须共用同一个 Vue 运行时。
 config.resolve = { ...config.resolve, dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity'] };
-config.optimizeDeps = { ...config.optimizeDeps, include: ['vue', 'vue-router', 'element-plus', '@element-plus/icons-vue', '@repo/core', '@repo/utils', '@repo/ui > cropperjs', '@repo/ui > viewerjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard'] };
+// 工作区包包含配置、路由及主题注册表，必须沿源码图共享同一份实例。
+// 将 core/utils 整包预构建会把这些注册表复制到优化产物，导致主题基础路由丢失。
+config.optimizeDeps = {
+  ...config.optimizeDeps,
+  // 公共 HTML 在请求时生成，依赖扫描需显式从真实 Vue 入口开始。
+  entries: ['src/main.ts'],
+  exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui'],
+  include: [
+    'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue',
+    '@repo/core > nprogress', '@repo/core > secure-render-text', '@repo/core > socket.io-client',
+    '@repo/utils > dexie', '@repo/utils > mitt', '@repo/pinia > pinia-plugin-persistedstate', '@repo/theme > qrcode',
+    '@repo/ui > cropperjs', '@repo/ui > viewerjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard',
+  ],
+};
 export default config;

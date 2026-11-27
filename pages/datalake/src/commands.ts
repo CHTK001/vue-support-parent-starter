@@ -6,7 +6,7 @@
  * {@code definePageCommandsContribution([...])} 注册，按 matchPaths 匹配当前路由展示。
  * path 一律为本包真实路由路径，禁止臆造死链。</p>
  *
- * <p>monitor 壳展开 {@code datalakeRoutes}（/grp-datalake 分组 + 单叶子）；
+ * <p>采集宿主在数据采集分组展开 {@code datalakeRoutes}，同时注册本命令；
  * 后端能力随 datalake.enabled 装配，未启用时页面有空态兜底。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";

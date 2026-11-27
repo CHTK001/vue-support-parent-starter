@@ -20,7 +20,7 @@
  * @author CH
  * @since 4.0.0.44
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { message } from "@repo/core";
 import { ReFormItem } from "@repo/ui/re-kit";
@@ -56,7 +56,7 @@ const route = useRoute();
 const router = useRouter();
 
 /** 工作区页签嵌入：hostId 表示当前主机上下文（账号页本身是全量账本 + 按主机筛选，页签场景保持全量） */
-defineProps<{ hostId?: number }>();
+const props = defineProps<{ hostId?: number }>();
 
 /* ==================== 原始行 ==================== */
 
@@ -95,6 +95,14 @@ const hosts = ref<HaHost[]>([]);
 /** 绑定关系缓存：identityId → hostId[]（按主机接口逐个查，一次并发） */
 const bindCache = ref<Record<number, number[]>>({});
 const loading = ref(false);
+const loadErrors = ref<string[]>([]);
+const unknownHostIds = ref<number[]>([]);
+const bindingPending = ref(new Set<string>());
+let loadSequence = 0;
+onBeforeUnmount(() => { loadSequence += 1; });
+
+/** 嵌入页提供当前主机入口，仍可查看全部凭据。 */
+const contextHost = computed(() => hosts.value.find((h) => h.id === props.hostId) ?? null);
 
 /* ==================== 分段 / 版式 ==================== */
 
@@ -150,8 +158,6 @@ function setMode(key: ModeKey): void {
 }
 
 /** 当前版式的一句话说明 */
-const modeDesc = computed(() => MODES.find((m) => m.key === mode.value)?.desc ?? "");
-
 /** 主机过滤命中时显示的主机（用于页头的条件胶囊） */
 const hostFilterHost = computed<HaHost | null>(() =>
   hostFilterId.value != null ? hostById.value[hostFilterId.value] ?? null : null,
@@ -166,16 +172,22 @@ const hostFilterHost = computed<HaHost | null>(() =>
  * {@code identityId → hostId[]}，避免每渲染一行就发一次请求。</p>
  */
 async function load(): Promise<void> {
+  const sequence = ++loadSequence;
   loading.value = true;
+  loadErrors.value = [];
   try {
-    const [idList, keyList, hostList] = await Promise.all([
+    const [idResult, keyResult, hostResult] = await Promise.allSettled([
       getIdentities(),
-      getKeys().catch(() => [] as KeyRow[]),
-      queryHosts().catch(() => [] as HostRow[]),
+      getKeys(),
+      queryHosts(),
     ]);
-    identities.value = (idList ?? []) as IdentityRow[];
-    keys.value = (keyList ?? []) as KeyRow[];
-    hosts.value = ((hostList ?? []) as HostRow[]).map((h) => ({
+    if (sequence !== loadSequence) return;
+    const failures: string[] = [];
+    if (idResult.status === "fulfilled") identities.value = (idResult.value ?? []) as IdentityRow[];
+    else failures.push(`账号读取失败：${String(idResult.reason?.message ?? idResult.reason)}`);
+    if (keyResult.status === "fulfilled") keys.value = (keyResult.value ?? []) as KeyRow[];
+    else failures.push(`密钥读取失败：${String(keyResult.reason?.message ?? keyResult.reason)}`);
+    if (hostResult.status === "fulfilled") hosts.value = ((hostResult.value ?? []) as HostRow[]).map((h) => ({
       id: h.id,
       name: h.serverHostName ?? `#${h.id}`,
       address: h.serverHostAddress ?? "",
@@ -183,30 +195,40 @@ async function load(): Promise<void> {
       online: h.serverHostOnline === 1,
       osType: h.serverHostOsType ?? "",
     }));
-    await loadBinds();
+    else {
+      unknownHostIds.value = hosts.value.map((h) => h.id);
+      failures.push(`主机读取失败：${String(hostResult.reason?.message ?? hostResult.reason)}`);
+    }
+    loadErrors.value = failures;
+    if (hostResult.status === "fulfilled") await loadBinds(sequence);
+    if (sequence !== loadSequence) return;
+    selectedIds.value = selectedIds.value.filter((id) => identities.value.some((a) => a.id === id));
     // 从主机资产右键「主机账号」进来时带 hostId：落地只显示这台机器的账号
     const qid = Number(route.query.hostId ?? 0);
     if (qid && hosts.value.some((h) => h.id === qid)) hostFilterId.value = qid;
   } catch (e) {
     message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 }
 
 /** 重新聚合全部绑定关系 */
-async function loadBinds(): Promise<void> {
+async function loadBinds(sequence = loadSequence): Promise<void> {
   const map: Record<number, number[]> = {};
   const results = await Promise.all(
     hosts.value.map(async (h) => {
       try {
         const ids = ((await listBoundIdentities(h.id)) ?? []) as number[];
-        return { hostId: h.id, identityIds: ids };
+        return { hostId: h.id, identityIds: ids, failed: false };
       } catch {
-        return { hostId: h.id, identityIds: [] as number[] };
+        return { hostId: h.id, identityIds: [] as number[], failed: true };
       }
     }),
   );
+  if (sequence !== loadSequence) return;
+  unknownHostIds.value = results.filter((r) => r.failed).map((r) => r.hostId);
+  if (unknownHostIds.value.length) loadErrors.value.push(`${unknownHostIds.value.length} 台主机的绑定关系读取失败，请刷新后再操作。`);
   for (const r of results) {
     for (const id of r.identityIds) (map[id] ??= []).push(r.hostId);
   }
@@ -256,6 +278,12 @@ const accounts = computed<HaAccount[]>(() =>
 function boundHostsOf(a: HaAccount): HaHost[] {
   return a.hostIds.map((id) => hostById.value[id]).filter(Boolean);
 }
+
+function boundHostNames(a: HaAccount): string {
+  return boundHostsOf(a).map((h) => h.name).join('、');
+}
+
+const rsaKeyCount = computed(() => keys.value.filter((k) => (k.serverKeyType ?? 'RSA') === 'RSA').length);
 
 /** 聚合口径 */
 const stats = computed(() => {
@@ -400,17 +428,22 @@ function toggleSelectAll(): void {
  * @param bind      true 绑定，false 解绑
  */
 async function setBind(accountId: number, hostId: number, bind: boolean): Promise<void> {
+  const pendingKey = `${accountId}:${hostId}`;
+  if (loading.value || bindingPending.value.has(pendingKey) || unknownHostIds.value.includes(hostId)) return;
+  bindingPending.value.add(pendingKey);
   try {
     if (bind) await bindIdentity(hostId, accountId);
     else await unbindIdentity(hostId, accountId);
     const cur = bindCache.value[accountId] ?? [];
     bindCache.value = {
       ...bindCache.value,
-      [accountId]: bind ? [...cur, hostId] : cur.filter((id) => id !== hostId),
+      [accountId]: bind ? [...new Set([...cur, hostId])] : cur.filter((id) => id !== hostId),
     };
     message.success(bind ? "已绑定" : "已解绑");
   } catch (e) {
     message.error(String((e as Error)?.message ?? e));
+  } finally {
+    bindingPending.value.delete(pendingKey);
   }
 }
 
@@ -449,7 +482,8 @@ function openHost(h: HaHost): void {
  * @param a 账号
  */
 async function remove(a: HaAccount): Promise<void> {
-  await message.confirm(`删除账号「${a.name}」？绑定关系会一并解除`, "删除确认", "确定", "取消", "warning");
+  try { await message.confirm(`删除账号「${a.name}」？绑定关系会一并解除`, "删除确认", "确定", "取消", "warning"); }
+  catch { return; }
   try {
     await delIdentity(a.id);
     message.success("已删除");
@@ -463,7 +497,8 @@ async function remove(a: HaAccount): Promise<void> {
 async function batchDelete(): Promise<void> {
   const ids = selectedIds.value.slice();
   if (!ids.length) return;
-  await message.confirm(`删除选中的 ${ids.length} 个账号？`, "批量删除", "确定", "取消", "warning");
+  try { await message.confirm(`删除选中的 ${ids.length} 个账号？`, "批量删除", "确定", "取消", "warning"); }
+  catch { return; }
   let ok = 0;
   for (const id of ids) {
     try {
@@ -545,6 +580,20 @@ const keyOptions = computed(() =>
   keys.value.map((k) => ({ label: `${k.serverKeyName}（${k.serverKeyType ?? "RSA"}）`, value: k.id })),
 );
 
+/** 表单只表达接口已有的凭据字段，类型约束由服务端判定。 */
+const secretLabel = computed(() => {
+  switch (normAuth(form.value.serverIdentityAuthType)) {
+    case "PUBLIC_KEY":
+    case "NONE": return "";
+    case "MAILBOX": return "IMAP 授权码";
+    case "TOKEN": return "Token";
+    case "API_KEY": return "API Key";
+    case "OAUTH2": return "OAuth 凭据";
+    case "COOKIE": return "Cookie";
+    default: return "登录密码 / 凭据";
+  }
+});
+
 /** 打开新增弹窗 */
 function openAdd(): void {
   editingId.value = null;
@@ -606,15 +655,24 @@ async function submitForm(): Promise<void> {
 /* ==================== 绑定弹窗 ==================== */
 
 const bindVisible = ref(false);
+const bindKeyword = ref("");
 useDialogPrerender(bindVisible);
 const bindTarget = ref<HaAccount | null>(null);
 
 /** 绑定弹窗：已绑 / 可绑两组 */
-const bindBound = computed<HaHost[]>(() => (bindTarget.value ? boundHostsOf(bindTarget.value) : []));
+const bindBound = computed<HaHost[]>(() => (bindTarget.value ? boundHostsOf(bindTarget.value).filter(matchesBindHost) : []));
 const bindAvailable = computed<HaHost[]>(() => {
-  const bound = new Set(bindBound.value.map((h) => h.id));
-  return hosts.value.filter((h) => !bound.has(h.id));
+  const bound = new Set(bindTarget.value?.hostIds ?? []);
+  return hosts.value.filter((h) => !bound.has(h.id) && matchesBindHost(h));
 });
+
+function matchesBindHost(h: HaHost): boolean {
+  return `${h.name} ${h.address} ${h.osType}`.toLowerCase().includes(bindKeyword.value.trim().toLowerCase());
+}
+
+function bindBusy(accountId: number, hostId: number): boolean {
+  return loading.value || unknownHostIds.value.includes(hostId) || bindingPending.value.has(`${accountId}:${hostId}`);
+}
 
 /**
  * 打开绑定弹窗。
@@ -623,6 +681,7 @@ const bindAvailable = computed<HaHost[]>(() => {
  */
 function openBind(a: HaAccount): void {
   bindTarget.value = a;
+  bindKeyword.value = "";
   bindVisible.value = true;
 }
 
@@ -743,6 +802,37 @@ const KEY_TYPE_OPTIONS = [
   { label: "ECDSA (P-256)", value: "ECDSA" },
 ];
 
+const keyKeyword = ref("");
+const pickedKeyId = ref<number | null>(null);
+const filteredKeys = computed(() => keys.value.filter((k) =>
+  `${k.serverKeyName} ${k.serverKeyType ?? "RSA"} ${k.serverKeyRemark ?? ""}`.toLowerCase().includes(keyKeyword.value.trim().toLowerCase()),
+));
+const pickedKey = computed(() => filteredKeys.value.find((k) => k.id === pickedKeyId.value) ?? filteredKeys.value[0] ?? null);
+const pickedKeyAccounts = computed(() => accounts.value.filter((a) => a.keyId === pickedKey.value?.id));
+
+function revealAccount(a: HaAccount): void {
+  keyword.value = "";
+  groupFilter.value = "";
+  unboundOnly.value = false;
+  hostFilterId.value = null;
+  pickedId.value = a.id;
+  setMode("roster");
+  tab.value = "account";
+}
+
+function authIcon(type: string): string {
+  if (authGroupOf(type) === "key") return "Key";
+  if (normAuth(type) === "MAILBOX") return "Message";
+  return authGroupOf(type) === "password" ? "Lock" : "Ticket";
+}
+
+function clearFilters(): void {
+  keyword.value = "";
+  groupFilter.value = "";
+  unboundOnly.value = false;
+  hostFilterId.value = null;
+}
+
 /** 密钥空表单 */
 function emptyKeyForm(): typeof keyForm.value {
   return {
@@ -846,15 +936,15 @@ async function generateKey(): Promise<void> {
  */
 async function removeKey(k: KeyRow): Promise<void> {
   const refs = keyRefCountOf(k.id);
-  await message.confirm(
+  try { await message.confirm(
     refs
-      ? `删除密钥「${k.serverKeyName}」？有 ${refs} 个账号引用它，删除后这些账号将无法用公钥登录`
+      ? `有 ${refs} 个账号引用密钥「${k.serverKeyName}」。服务端会校验引用关系，仍尝试删除？`
       : `删除密钥「${k.serverKeyName}」？`,
     "删除确认",
     "确定",
     "取消",
     "warning",
-  );
+  ); } catch { return; }
   try {
     await delKey(k.id);
     message.success("已删除");
@@ -909,7 +999,7 @@ function isMailbox(a: HaAccount): boolean {
 </script>
 
 <template>
-  <div class="ha">
+  <div class="ha" :class="{ 'ha--embedded': props.hostId != null }" :aria-busy="loading">
     <!-- ==================== 页头：分段 + 版式 + 操作 ==================== -->
     <div class="ha-head">
       <div class="ha-seg">
@@ -919,7 +1009,7 @@ function isMailbox(a: HaAccount): boolean {
           :class="{ 'is-active': tab === 'account' }"
           @click="tab = 'account'"
         >
-          主机账号<span class="ha-seg__n">{{ stats.total }}</span>
+          <ReIcon name="User" :size="14" />主机账号<span class="ha-seg__n">{{ stats.total }}</span>
         </button>
         <button
           type="button"
@@ -927,7 +1017,7 @@ function isMailbox(a: HaAccount): boolean {
           :class="{ 'is-active': tab === 'key' }"
           @click="tab = 'key'"
         >
-          SSH 密钥库<span class="ha-seg__n">{{ stats.keys }}</span>
+          <ReIcon name="Key" :size="14" />SSH 密钥库<span class="ha-seg__n">{{ stats.keys }}</span>
         </button>
       </div>
 
@@ -945,8 +1035,6 @@ function isMailbox(a: HaAccount): boolean {
         </button>
       </div>
 
-      <span class="ha-head__desc">{{ tab === 'account' ? modeDesc : '公钥登录账号引用这里的密钥，私钥与口令不出库' }}</span>
-
       <!-- 从主机资产右键带 hostId 进来：明确写出「只看这台机器的账号」，可一键清掉 -->
       <button
         v-if="hostFilterHost"
@@ -962,15 +1050,33 @@ function isMailbox(a: HaAccount): boolean {
 
       <div class="ha-acts">
         <template v-if="tab === 'account'">
-          <ReButton icon="Plus" layout="square" type="primary" tip="新增账号" @click="openAdd" />
-          <ReButton icon="Download" layout="square" tip="导出当前筛选结果" @click="exportCsv" />
+          <ReButton icon="Plus" layout="square" type="primary" tip="新增账号" aria-label="新增账号" @click="openAdd" />
+          <ReButton icon="Download" layout="square" tip="导出当前筛选结果" aria-label="导出当前筛选结果" @click="exportCsv" />
         </template>
         <template v-else>
-          <ReButton icon="MagicStick" layout="square" tip="生成密钥对" @click="openKeyGenerate" />
-          <ReButton icon="Plus" layout="square" type="primary" tip="手工录入密钥" @click="openKeyManual" />
+          <ReButton icon="MagicStick" layout="square" tip="生成密钥对" aria-label="生成密钥对" @click="openKeyGenerate" />
+          <ReButton icon="Plus" layout="square" type="primary" tip="手工录入密钥" aria-label="手工录入密钥" @click="openKeyManual" />
         </template>
-        <ReButton icon="RefreshRight" layout="square" tip="刷新" :loading="loading" @click="load" />
+        <ReButton icon="RefreshRight" layout="square" tip="刷新" aria-label="刷新主机账号" :loading="loading" @click="load" />
       </div>
+    </div>
+
+    <div v-if="loadErrors.length" class="ha-error" role="alert">
+      <ReIcon name="Warning" :size="16" />
+      <span>{{ loadErrors.join('；') }}</span>
+      <ReButton layout="square" icon="RefreshRight" tip="重新读取账号资料" :loading="loading" @click="load" />
+    </div>
+
+    <div v-if="tab === 'account'" class="ha-filters">
+      <ReInput v-model="keyword" aria-label="筛选主机账号" placeholder="搜索名称、用户、密钥、主机" clearable class="ha-filter-search" />
+      <div class="ha-filter-types" aria-label="认证方式筛选">
+        <button type="button" class="ha-chip" :class="{ 'is-active': !groupFilter }" @click="groupFilter = ''">全部 {{ stats.total }}</button>
+        <button v-for="g in (['password', 'key', 'generic'] as const)" :key="g" type="button" class="ha-chip" :class="{ 'is-active': groupFilter === g }" @click="groupFilter = groupFilter === g ? '' : g">
+          {{ AUTH_GROUP_LABEL[g] }} <b>{{ groupCounts[g] }}</b>
+        </button>
+      </div>
+      <button type="button" class="ha-chip" :class="{ 'is-active': unboundOnly }" :disabled="unknownHostIds.length > 0" @click="unboundOnly = !unboundOnly">{{ unknownHostIds.length ? '未绑定 · 待确认' : `未绑定 ${stats.unbound}` }}</button>
+      <button v-if="contextHost" type="button" class="ha-chip" :class="{ 'is-active': hostFilterId === contextHost.id }" :disabled="unknownHostIds.includes(contextHost.id)" @click="hostFilterId = hostFilterId === contextHost.id ? null : contextHost.id"><ReIcon name="Monitor" :size="12" />当前主机</button>
     </div>
 
     <!-- ==================== 聚合条 ==================== -->
@@ -981,7 +1087,7 @@ function isMailbox(a: HaAccount): boolean {
       </div>
       <div class="ha-stat a-info">
         <span class="ha-stat__v">{{ stats.hostLogin }}</span>
-        <span class="ha-stat__k">主机登录 <b>口令 {{ stats.hostLogin - stats.publicKey }}</b></span>
+        <span class="ha-stat__k">主机登录 <b>密码 / 免密 {{ stats.hostLogin - stats.publicKey }}</b></span>
       </div>
       <div class="ha-stat a-warn">
         <span class="ha-stat__v">{{ stats.publicKey }}</span>
@@ -993,11 +1099,11 @@ function isMailbox(a: HaAccount): boolean {
       </div>
       <div class="ha-stat a-ok">
         <span class="ha-stat__v">{{ stats.bound }}</span>
-        <span class="ha-stat__k">已绑定主机</span>
+        <span class="ha-stat__k">已绑定凭据{{ unknownHostIds.length ? '（已知）' : '' }}</span>
       </div>
       <div class="ha-stat" :class="stats.unbound ? 'a-bad' : 'a-mute'">
-        <span class="ha-stat__v">{{ stats.unbound }}</span>
-        <span class="ha-stat__k">未绑定</span>
+        <span class="ha-stat__v">{{ unknownHostIds.length ? '—' : stats.unbound }}</span>
+        <span class="ha-stat__k">{{ unknownHostIds.length ? '绑定待确认' : '未绑定' }}</span>
       </div>
     </div>
     <div v-else class="ha-stats">
@@ -1006,11 +1112,11 @@ function isMailbox(a: HaAccount): boolean {
         <span class="ha-stat__k">密钥总数</span>
       </div>
       <div class="ha-stat a-warn">
-        <span class="ha-stat__v">{{ keys.filter((k) => (k.serverKeyType ?? 'RSA') === 'RSA').length }}</span>
+        <span class="ha-stat__v">{{ rsaKeyCount }}</span>
         <span class="ha-stat__k">RSA</span>
       </div>
       <div class="ha-stat a-info">
-        <span class="ha-stat__v">{{ keys.filter((k) => (k.serverKeyType ?? 'RSA') !== 'RSA').length }}</span>
+        <span class="ha-stat__v">{{ keys.length - rsaKeyCount }}</span>
         <span class="ha-stat__k">其他类型</span>
       </div>
       <div class="ha-stat a-ok">
@@ -1026,13 +1132,14 @@ function isMailbox(a: HaAccount): boolean {
       <!-- ---------- 版式 A：名册（左列表 + 右凭证卡） ---------- -->
       <div v-else-if="mode === 'roster'" class="ha-a">
         <aside class="ha-a__rail">
-          <div class="ha-a__search">
-            <ReInput v-model="keyword" placeholder="搜索账号 / 用户 / 主机" clearable />
+          <div class="ha-a__search ha-list-heading">
+            <ReIcon name="Notebook" :size="15" /><b>登录凭据</b><span>{{ filtered.length }} 条</span>
           </div>
           <div class="ha-a__list">
             <div v-if="!filtered.length" class="ha-empty">
               <b>没有匹配的账号</b>
               <span>换个关键词，或点右上角「+」新增。</span>
+              <ReButton @click="clearFilters">清空筛选</ReButton>
             </div>
             <template v-for="g in rosterGroups" :key="g.key">
               <div class="ha-a__ghead" :class="g.tone">
@@ -1043,24 +1150,30 @@ function isMailbox(a: HaAccount): boolean {
                 :key="a.id"
                 type="button"
                 class="ha-a__row"
-                :class="{ 'is-active': picked?.id === a.id }"
+                :class="[authToneOf(a.authType), { 'is-active': picked?.id === a.id }]"
+                :aria-pressed="picked?.id === a.id"
                 @click="pick(a)"
               >
+                <span class="ha-account-icon"><ReIcon :name="authIcon(a.authType)" :size="17" /></span>
                 <span class="ha-a__row-main">
                   <span class="ha-a__row-name">{{ a.name }}</span>
                   <span class="ha-a__row-sub">{{ a.username || "未填登录用户" }}</span>
                 </span>
-                <span class="ha-a__row-n" :class="{ 'is-zero': !a.hostIds.length }">{{ a.hostIds.length }}</span>
+                <span class="ha-a__row-n" :class="{ 'is-zero': !a.hostIds.length }">{{ unknownHostIds.length ? '—' : a.hostIds.length }}<small>{{ unknownHostIds.length ? '待确认' : '主机' }}</small></span>
               </button>
             </template>
           </div>
+          <div class="ha-foot"><span>{{ filtered.length }} / {{ stats.total }} 个账号</span><span>按认证方式分组</span></div>
         </aside>
 
         <div class="ha-a__main">
           <div v-if="!picked" class="ha-panel" style="flex: 1">
-            <div class="ha-empty">
-              <b>先选一个账号</b>
-              <span>左侧按认证方式分组列出全部账号，选中后这里显示凭证与它能登的机器。</span>
+            <div class="ha-empty ha-empty--workspace">
+              <span class="ha-empty-icon"><ReIcon name="Lock" :size="38" /></span>
+              <b>{{ accounts.length ? '当前筛选下没有凭据' : '建立主机的登录凭据' }}</b>
+              <span>集中维护登录用户与认证方式，再将凭据绑定到对应主机。</span>
+              <div class="ha-empty-steps"><span><ReIcon name="User" :size="15" />创建凭据</span><ReIcon name="ArrowRight" :size="13" /><span><ReIcon name="Key" :size="15" />选择认证方式</span><ReIcon name="ArrowRight" :size="13" /><span><ReIcon name="Monitor" :size="15" />绑定主机</span></div>
+              <ReButton type="primary" icon="Plus" :show-text="true" @click="openAdd">新增账号</ReButton>
             </div>
           </div>
 
@@ -1069,35 +1182,26 @@ function isMailbox(a: HaAccount): boolean {
             <section class="ha-cred" :class="authToneOf(picked.authType)">
               <div class="ha-cred__band" />
               <div class="ha-cred__top">
+                <span class="ha-cred__identity"><ReIcon :name="authIcon(picked.authType)" :size="25" /></span>
                 <div style="flex: 1; min-width: 0">
                   <div class="ha-cred__name">{{ picked.name }}</div>
                   <div class="ha-cred__meta">
                     <span class="ha-pill">{{ picked.authLabel }}</span>
                     <span class="ha-pill ha-pill--plain">{{ picked.hostIds.length }} 台主机</span>
-                    <span v-if="!picked.hostIds.length" class="ha-pill ha-pill--plain">未绑定</span>
+                    <span v-if="!picked.hostIds.length" class="ha-pill ha-pill--plain">{{ unknownHostIds.length ? '绑定待确认' : '未绑定' }}</span>
                   </div>
                 </div>
                 <div class="ha-acts">
-                  <button type="button" class="ha-btn" @click="copyUsername(picked)">
-                    <ReIcon name="CopyDocument" :size="11" />复制用户
-                  </button>
-                  <button v-if="isMailbox(picked)" type="button" class="ha-btn" @click="openMail(picked)">
-                    <ReIcon name="Message" :size="11" />收件箱
-                  </button>
-                  <button type="button" class="ha-btn" @click="openBind(picked)">
-                    <ReIcon name="Connection" :size="11" />绑定主机
-                  </button>
-                  <button type="button" class="ha-btn is-primary" @click="openEdit(picked)">
-                    <ReIcon name="EditPen" :size="11" />编辑
-                  </button>
-                  <button type="button" class="ha-btn is-bad" @click="remove(picked)">
-                    <ReIcon name="Delete" :size="11" />删除
-                  </button>
+                  <ReButton layout="square" icon="CopyDocument" tip="复制登录用户名" aria-label="复制登录用户名" @click="copyUsername(picked)" />
+                  <ReButton v-if="isMailbox(picked)" layout="square" icon="Message" tip="打开收件箱" aria-label="打开收件箱" @click="openMail(picked)" />
+                  <ReButton layout="square" icon="Connection" tip="管理主机绑定" aria-label="管理主机绑定" @click="openBind(picked)" />
+                  <ReButton layout="square" icon="EditPen" type="primary" tip="编辑当前账号" aria-label="编辑当前账号" @click="openEdit(picked)" />
+                  <ReButton layout="square" icon="Delete" type="danger" tip="删除当前账号" aria-label="删除当前账号" @click="remove(picked)" />
                 </div>
               </div>
 
               <div class="ha-cred__user">
-                <span class="ha-cred__user-label">LOGIN AS</span>
+                <ReIcon name="User" :size="17" /><span class="ha-cred__user-label">登录用户</span>
                 <span class="ha-cred__user-val">{{ picked.username || "—" }}</span>
               </div>
 
@@ -1107,7 +1211,7 @@ function isMailbox(a: HaAccount): boolean {
                   <span class="ha-cred__v">{{ picked.authLabel }}（{{ picked.authType }}）</span>
                 </div>
                 <div class="ha-cred__cell">
-                  <span class="ha-cred__k">引用密钥</span>
+                  <span class="ha-cred__k">引用密钥 · 公钥内容摘要</span>
                   <span v-if="picked.keyName" class="ha-cred__v">
                     {{ picked.keyName }}<span class="ha-dim"> · {{ picked.keyType || "RSA" }}</span>
                     <span v-if="picked.keyFp" class="ha-cred__fp ha-mono">{{ picked.keyFp }}</span>
@@ -1128,7 +1232,7 @@ function isMailbox(a: HaAccount): boolean {
             <!-- 能登哪些机器 -->
             <section class="ha-panel" style="flex: 1">
               <div class="ha-panel__head">
-                可登录主机 <b>{{ picked.hostIds.length }}</b>
+                <ReIcon name="Connection" :size="15" />已绑定主机 <b>{{ picked.hostIds.length }}</b>
                 <span class="ha-spacer" />
                 <button type="button" class="ha-btn" @click="openBind(picked)">
                   <ReIcon name="Plus" :size="11" />追加绑定
@@ -1136,32 +1240,27 @@ function isMailbox(a: HaAccount): boolean {
               </div>
               <div class="ha-panel__body">
                 <div v-if="!picked.hostIds.length" class="ha-empty">
-                  <b>这个账号还没绑定主机</b>
-                  <span>绑定后，连接弹窗的「已绑定」分组里就能直接选到它。</span>
+                  <b>{{ unknownHostIds.length ? '绑定关系尚未确认' : '这个账号还没绑定主机' }}</b>
+                  <span>{{ unknownHostIds.length ? '部分主机读取失败，请刷新后查看完整绑定关系。' : '绑定后，连接弹窗的「已绑定」分组里就能直接选到它。' }}</span>
                 </div>
                 <div v-else class="ha-hosts">
                   <div
                     v-for="h in boundHostsOf(picked)"
                     :key="h.id"
                     class="ha-host"
-                    :title="`${h.address}:${h.port} · 点击查看主机详情`"
-                    @click="openHost(h)"
                   >
                     <i class="ha-host__dot" :class="h.online ? 'is-on' : 'is-off'" />
-                    <b>{{ h.name }}</b>
+                    <button type="button" class="ha-host__link" :title="`查看 ${h.name} 主机详情`" @click="openHost(h)">{{ h.name }}</button>
                     <span class="ha-mono ha-dim">{{ h.address }}:{{ h.port }}</span>
-                    <span class="ha-host__os">{{ h.osType || "—" }}</span>
-                    <button
-                      type="button"
-                      class="ha-btn is-bad"
-                      title="解除绑定"
+                    <span class="ha-host__os">{{ h.online ? '在线' : '离线' }} · {{ h.osType || "未知系统" }}</span>
+                    <ReButton layout="square" type="danger" icon="Close" :tip="`解除与 ${h.name} 的绑定`" :aria-label="`解除与 ${h.name} 的绑定`"
+                      :disabled="bindBusy(picked.id, h.id)"
                       @click.stop="setBind(picked.id, h.id, false)"
-                    >
-                      <ReIcon name="Close" :size="11" />解绑
-                    </button>
+                    />
                   </div>
                 </div>
               </div>
+              <div class="ha-foot"><span><ReIcon name="Lock" :size="12" />口令与私钥不回显</span><span>账号 #{{ picked.id }}</span></div>
             </section>
           </template>
         </div>
@@ -1208,10 +1307,13 @@ function isMailbox(a: HaAccount): boolean {
                 type="button"
                 class="ha-b__cell"
                 :class="[authToneOf(a.authType), { 'is-bound': a.hostIds.includes(h.id) }]"
+                :disabled="bindBusy(a.id, h.id)"
+                :aria-pressed="a.hostIds.includes(h.id)"
                 :title="`${a.name} ${a.hostIds.includes(h.id) ? '已绑定' : '未绑定'} ${h.name}，点击${a.hostIds.includes(h.id) ? '解绑' : '绑定'}`"
                 @click="toggleBindCell(a, h)"
               >
-                <ReIcon v-if="a.hostIds.includes(h.id)" name="Check" :size="12" />
+                <span v-if="unknownHostIds.includes(h.id)">?</span>
+                <ReIcon v-else-if="a.hostIds.includes(h.id)" name="Check" :size="12" />
                 <span v-else>·</span>
               </button>
             </template>
@@ -1259,7 +1361,7 @@ function isMailbox(a: HaAccount): boolean {
                 <span v-if="a.hostIds.length > 4" class="ha-av ha-av--more">+{{ a.hostIds.length - 4 }}</span>
                 <span class="ha-dim" style="margin-left: 2px">{{ a.hostIds.length }} 台</span>
               </template>
-              <span v-else class="ha-dim">未绑定主机</span>
+              <span v-else class="ha-dim">{{ unknownHostIds.length ? '绑定待确认' : '未绑定主机' }}</span>
             </div>
             <div class="ha-card__remark" :title="a.remark">{{ a.remark || "无备注" }}</div>
             <div class="ha-card__foot">
@@ -1287,33 +1389,7 @@ function isMailbox(a: HaAccount): boolean {
       <!-- ---------- 版式 D：台账 ---------- -->
       <div v-else class="ha-d">
         <div class="ha-d__bar">
-          <ReInput v-model="keyword" placeholder="搜索账号 / 用户 / 备注 / 主机" clearable class="ha-d__search" />
-          <button
-            type="button"
-            class="ha-chip"
-            :class="{ 'is-active': groupFilter === '' }"
-            @click="groupFilter = ''"
-          >
-            全部 <b>{{ stats.total }}</b>
-          </button>
-          <button
-            v-for="g in (['password', 'key', 'generic'] as const)"
-            :key="g"
-            type="button"
-            class="ha-chip"
-            :class="{ 'is-active': groupFilter === g }"
-            @click="groupFilter = groupFilter === g ? '' : g"
-          >
-            {{ AUTH_GROUP_LABEL[g] }} <b>{{ groupCounts[g] }}</b>
-          </button>
-          <button
-            type="button"
-            class="ha-chip"
-            :class="{ 'is-active': unboundOnly }"
-            @click="unboundOnly = !unboundOnly"
-          >
-            只看未绑定 <b>{{ stats.unbound }}</b>
-          </button>
+          <ReIcon name="Tickets" :size="15" /><b>账号台账</b><span class="ha-dim">勾选账号可批量删除</span>
           <span class="ha-d__count">{{ filtered.length }} / {{ stats.total }} 条</span>
         </div>
 
@@ -1376,12 +1452,12 @@ function isMailbox(a: HaAccount): boolean {
             </span>
             <span class="ha-d__hosts">
               <template v-if="a.hostIds.length">
-                <span class="ha-pill ha-pill--plain" :title="boundHostsOf(a).map((h) => h.name).join('、')">
+                <span class="ha-pill ha-pill--plain" :title="boundHostNames(a)">
                   <span>{{ a.hostIds.length }} 台 · {{ boundHostsOf(a)[0]?.name }}</span>
                 </span>
                 <span v-if="a.hostIds.length > 1" class="ha-dim">+{{ a.hostIds.length - 1 }}</span>
               </template>
-              <span v-else class="ha-dim">未绑定</span>
+              <span v-else class="ha-dim">{{ unknownHostIds.length ? '绑定待确认' : '未绑定' }}</span>
             </span>
             <span class="ha-d__acts" @click.stop>
               <button type="button" class="ha-btn" title="编辑" @click="openEdit(a)">
@@ -1417,45 +1493,50 @@ function isMailbox(a: HaAccount): boolean {
 
     <!-- ==================== 分段二：SSH 密钥库 ==================== -->
     <template v-else>
-      <div class="ha-k">
-        <div v-if="!keys.length" class="ha-empty">
-          <b>密钥库还是空的</b>
-          <span>「生成密钥对」由服务端生成 RSA / ED25519 / ECDSA 并直接入库；也可以手工粘贴已有密钥。</span>
-        </div>
-        <div v-else class="ha-k__grid">
-          <article v-for="k in keys" :key="k.id" class="ha-key" :class="(k.serverKeyType ?? 'RSA') === 'RSA' ? 'a-warn' : 'a-info'">
-            <div class="ha-key__top">
-              <ReIcon name="Key" :size="13" />
-              <span class="ha-key__name" :title="k.serverKeyName">{{ k.serverKeyName }}</span>
-              <span class="ha-pill">{{ k.serverKeyType ?? "RSA" }}</span>
-            </div>
-            <div class="ha-key__fp">{{ keyFingerprint(k.serverKeyPublicKey) || "（未录入公钥内容）" }}</div>
-            <div class="ha-key__meta">
-              <ReIcon name="Connection" :size="11" />
-              <span v-if="keyRefCountOf(k.id)">{{ keyRefCountOf(k.id) }} 个账号引用</span>
-              <span v-else>暂无账号引用</span>
-              <span v-if="k.serverKeyRemark" class="ha-dim">· {{ k.serverKeyRemark }}</span>
-            </div>
-            <div class="ha-key__foot">
-              <button type="button" class="ha-btn" title="编辑" @click="openKeyEdit(k)">
-                <ReIcon name="EditPen" :size="11" />编辑
-              </button>
-              <button type="button" class="ha-btn" title="下载公钥" :disabled="!k.serverKeyPublicKey" @click="downloadPublicKey(k)">
-                <ReIcon name="Download" :size="11" />公钥
-              </button>
-              <span class="ha-spacer" />
-              <button type="button" class="ha-btn is-bad" title="删除" @click="removeKey(k)">
-                <ReIcon name="Delete" :size="11" />
-              </button>
-            </div>
-          </article>
+      <div class="ha-k ha-a">
+        <aside class="ha-a__rail">
+          <ReInput v-model="keyKeyword" aria-label="筛选SSH密钥" placeholder="搜索密钥、算法、备注" clearable />
+          <div class="ha-a__list">
+            <button v-for="k in filteredKeys" :key="k.id" type="button" class="ha-a__row a-warn" :class="{ 'is-active': pickedKey?.id === k.id }" :aria-pressed="pickedKey?.id === k.id" @click="pickedKeyId = k.id">
+              <span class="ha-account-icon"><ReIcon name="Key" :size="18" /></span>
+              <span class="ha-a__row-main"><span class="ha-a__row-name">{{ k.serverKeyName }}</span><span class="ha-a__row-sub">{{ k.serverKeyType || 'RSA' }} · {{ keyRefCountOf(k.id) }} 个账号引用</span></span>
+              <ReIcon name="ArrowRight" :size="12" />
+            </button>
+            <div v-if="!filteredKeys.length" class="ha-empty"><b>{{ keys.length ? '没有匹配的密钥' : '尚未录入密钥' }}</b><span>生成密钥对或导入已有密钥。</span></div>
+          </div>
+          <div class="ha-foot"><span>{{ filteredKeys.length }} / {{ keys.length }} 把密钥</span><span>SSH 密钥库</span></div>
+        </aside>
+        <div class="ha-a__main">
+          <template v-if="pickedKey">
+            <section class="ha-cred a-warn">
+              <div class="ha-cred__band" />
+              <div class="ha-cred__top">
+                <span class="ha-cred__identity"><ReIcon name="Key" :size="25" /></span>
+                <div class="ha-key-heading"><div class="ha-cred__name">{{ pickedKey.serverKeyName }}</div><div class="ha-cred__meta"><span class="ha-pill">{{ pickedKey.serverKeyType || 'RSA' }}</span><span class="ha-pill ha-pill--plain">{{ keyRefCountOf(pickedKey.id) }} 个引用</span></div></div>
+                <div class="ha-acts">
+                  <ReButton layout="square" icon="Download" tip="下载当前公钥" aria-label="下载当前公钥" :disabled="!pickedKey.serverKeyPublicKey" @click="downloadPublicKey(pickedKey)" />
+                  <ReButton layout="square" icon="EditPen" type="primary" tip="编辑当前密钥" aria-label="编辑当前密钥" @click="openKeyEdit(pickedKey)" />
+                  <ReButton layout="square" icon="Delete" type="danger" tip="删除当前密钥" aria-label="删除当前密钥" @click="removeKey(pickedKey)" />
+                </div>
+              </div>
+              <div class="ha-cred__grid"><div class="ha-cred__cell"><span class="ha-cred__k">公钥内容摘要 · 非校验指纹</span><span class="ha-cred__v ha-mono">{{ keyFingerprint(pickedKey.serverKeyPublicKey) || '暂无公钥内容' }}</span></div><div class="ha-cred__cell"><span class="ha-cred__k">备注</span><span class="ha-cred__v">{{ pickedKey.serverKeyRemark || '—' }}</span></div></div>
+              <div class="ha-public"><span><ReIcon name="Key" :size="13" />公钥</span><pre>{{ pickedKey.serverKeyPublicKey || '未录入公钥内容' }}</pre></div>
+            </section>
+            <section class="ha-panel ha-key-refs">
+              <div class="ha-panel__head"><ReIcon name="Connection" :size="15" />引用此密钥的账号 <b>{{ pickedKeyAccounts.length }}</b></div>
+              <div class="ha-panel__body"><button v-for="a in pickedKeyAccounts" :key="a.id" type="button" class="ha-key-ref" @click="revealAccount(a)"><ReIcon name="User" :size="17" /><span><b>{{ a.name }}</b><small>{{ a.username }} · {{ a.hostIds.length }} 台主机</small></span><ReIcon name="ArrowRight" :size="13" /></button><div v-if="!pickedKeyAccounts.length" class="ha-empty"><b>暂无账号引用</b><span>在账号中选择公钥登录，并引用这把密钥。</span></div></div>
+              <div class="ha-foot"><span><ReIcon name="Lock" :size="12" />私钥与口令不回显</span><span>密钥 #{{ pickedKey.id }}</span></div>
+            </section>
+          </template>
+          <div v-else class="ha-panel ha-key-refs"><div class="ha-empty ha-empty--workspace"><span class="ha-empty-icon"><ReIcon name="Key" :size="38" /></span><b>把主机密钥集中管理</b><span>支持 RSA、ED25519、ECDSA；生成后可在公钥登录账号中引用。</span><div class="ha-acts"><ReButton icon="MagicStick" type="primary" :show-text="true" @click="openKeyGenerate">生成密钥对</ReButton><ReButton icon="Plus" :show-text="true" @click="openKeyManual">导入已有密钥</ReButton></div></div></div>
         </div>
       </div>
     </template>
 
     <!-- ==================== 账号表单 ==================== -->
     <ReDialog v-model="formVisible" :title="editingId != null ? '编辑账号' : '新增账号'" width="520px" :close-on-click-modal="false">
-      <ReForm :model="form" label-position="top">
+      <div class="ha-form-intro"><ReIcon :name="authIcon(form.serverIdentityAuthType)" :size="25" /><span><b>{{ editingId != null ? '更新登录凭据' : '添加登录凭据' }}</b><small>填写认证信息，保存后可绑定到主机。</small></span><span class="ha-pill a-brand">{{ authLabelOf(form.serverIdentityAuthType) }}</span></div>
+      <ReForm :model="form" label-position="top" class="ha-form-grid">
         <ReFormItem label="账号名称">
           <ReInput v-model="form.serverIdentityName" placeholder="如 root-prod / 跳板机运维" style="width: 100%" />
         </ReFormItem>
@@ -1473,7 +1554,7 @@ function isMailbox(a: HaAccount): boolean {
         <ReFormItem label="登录用户名">
           <ReInput v-model="form.serverIdentityUsername" placeholder="如 root / ubuntu / Administrator" style="width: 100%" />
         </ReFormItem>
-        <ReFormItem v-if="normAuth(form.serverIdentityAuthType) === 'PASSWORD'" label="登录密码">
+        <ReFormItem v-if="secretLabel" :label="secretLabel">
           <ReInput
             v-model="form.serverIdentityPassword"
             type="password"
@@ -1482,7 +1563,7 @@ function isMailbox(a: HaAccount): boolean {
             style="width: 100%"
           />
         </ReFormItem>
-        <ReFormItem v-if="form.serverIdentityAuthType === 'PUBLIC_KEY'" label="引用密钥">
+        <ReFormItem v-if="normAuth(form.serverIdentityAuthType) === 'PUBLIC_KEY'" label="引用密钥">
           <ReSelect
             v-model="form.serverIdentityKeyId"
             style="width: 100%"
@@ -1508,18 +1589,18 @@ function isMailbox(a: HaAccount): boolean {
 
     <!-- ==================== 绑定主机 ==================== -->
     <ReDialog v-model="bindVisible" :title="`绑定主机：${bindTarget?.name ?? ''}`" width="640px" :close-on-click-modal="false">
+      <div class="ha-form-intro"><ReIcon name="Connection" :size="24" /><span><b>{{ bindTarget?.username }} · {{ bindTarget?.authLabel }}</b><small>操作即时保存到主机绑定关系。</small></span></div>
+      <ReInput v-model="bindKeyword" aria-label="筛选可绑定主机" placeholder="搜索主机名称、地址、系统" clearable />
       <div class="ha-bindrow__sec">已绑定（{{ bindBound.length }}）</div>
       <div v-if="bindBound.length" class="ha-bindlist">
         <div v-for="h in bindBound" :key="h.id" class="ha-bindrow">
           <i class="ha-host__dot" :class="h.online ? 'is-on' : 'is-off'" />
           <b>{{ h.name }}</b>
           <span class="ha-mono ha-dim">{{ h.address }}:{{ h.port }}</span>
-          <button type="button" class="ha-btn is-bad" @click="bindInDialog(h, false)">
-            <ReIcon name="Close" :size="11" />解绑
-          </button>
+          <ReButton layout="square" type="danger" icon="Close" :tip="`解绑 ${h.name}`" :aria-label="`解绑 ${h.name}`" :disabled="!bindTarget || bindBusy(bindTarget.id, h.id)" @click="bindInDialog(h, false)" />
         </div>
       </div>
-      <div v-else class="ha-dim" style="padding: 6px 0; font-size: 12px">这个账号还没绑定任何主机</div>
+      <div v-else class="ha-dim" style="padding: 6px 0; font-size: 12px">{{ unknownHostIds.length ? '绑定关系读取不完整，请刷新后确认' : '这个账号还没绑定任何主机' }}</div>
 
       <div class="ha-bindrow__sec">可绑定（{{ bindAvailable.length }}）</div>
       <div v-if="bindAvailable.length" class="ha-bindlist">
@@ -1527,9 +1608,7 @@ function isMailbox(a: HaAccount): boolean {
           <i class="ha-host__dot" :class="h.online ? 'is-on' : 'is-off'" />
           <b>{{ h.name }}</b>
           <span class="ha-mono ha-dim">{{ h.address }}:{{ h.port }}</span>
-          <button type="button" class="ha-btn is-primary" @click="bindInDialog(h, true)">
-            <ReIcon name="Link" :size="11" />绑定
-          </button>
+          <ReButton layout="square" type="primary" icon="Link" :tip="unknownHostIds.includes(h.id) ? '绑定关系未知，请刷新' : `绑定 ${h.name}`" :aria-label="`绑定 ${h.name}`" :disabled="!bindTarget || bindBusy(bindTarget.id, h.id)" @click="bindInDialog(h, true)" />
         </div>
       </div>
       <div v-else class="ha-dim" style="padding: 6px 0; font-size: 12px">全部主机都已绑定</div>
@@ -1542,7 +1621,8 @@ function isMailbox(a: HaAccount): boolean {
       width="560px"
       :close-on-click-modal="false"
     >
-      <ReForm :model="keyForm" label-position="top">
+      <div class="ha-form-intro"><ReIcon name="Key" :size="25" /><span><b>{{ isGenerate ? '生成并保存到密钥库' : editingKeyId != null ? '维护密钥资料' : '导入已有密钥' }}</b><small>{{ editingKeyId != null ? '私钥与口令不回显，留空保持原值。' : '保存后可供主机登录账号引用。' }}</small></span></div>
+      <ReForm :model="keyForm" label-position="top" class="ha-form-grid ha-form-grid--key">
         <ReFormItem label="密钥名称">
           <ReInput v-model="keyForm.serverKeyName" placeholder="如 prod-rsa-2026" style="width: 100%" />
         </ReFormItem>
@@ -1574,12 +1654,12 @@ function isMailbox(a: HaAccount): boolean {
             />
           </ReFormItem>
         </template>
-        <ReFormItem v-if="isGenerate" label="私钥口令">
+        <ReFormItem label="私钥口令">
           <ReInput
             v-model="keyForm.serverKeyPassword"
             type="password"
             show-password
-            placeholder="私钥加密口令（可空）"
+            :placeholder="editingKeyId != null ? '留空保持不变' : '私钥加密口令（可空）'"
             style="width: 100%"
           />
         </ReFormItem>
@@ -1665,10 +1745,10 @@ function isMailbox(a: HaAccount): boolean {
   display: block;
   font-size: 12px;
   line-height: 1.7;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light, #f5f7fa);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   padding: 8px 10px;
 }
 </style>

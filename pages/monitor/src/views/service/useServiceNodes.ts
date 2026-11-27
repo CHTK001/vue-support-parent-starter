@@ -26,7 +26,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { message } from '@repo/core'
 import { useRouter } from 'vue-router'
-import type { RePageResult, ReTableLoadParams } from '@repo/ui/re-table'
 import { usePersistentFilters } from '@repo/utils'
 import type { SseClient } from '@repo/utils'
 import {
@@ -54,6 +53,16 @@ export type ServiceStatusFilter = '' | 'RUNNING' | 'STOPPED' | 'ERROR'
 
 /** 排序口径：名称 / 端口 / 状态 */
 export type ServiceSort = 'name' | 'port' | 'status'
+
+/** 服务清单的后端分页参数，与展示组件无关。 */
+export interface ServicePageQuery {
+  keyword: string
+  protocol: string
+  status: string
+  sort: string
+  page: number
+  size: number
+}
 
 /** 持久化的筛选字段（localStorage：koi:filters:monitor.service-manage） */
 interface ServiceFilters {
@@ -89,6 +98,8 @@ export interface ServiceNodesVm {
   resetFilters: () => void
   // ---- 状态 ----
   loading: boolean
+  /** 统一刷新信号：首屏、操作完成、SSE 变化及重连共用。 */
+  revision: number
   actingId: number | null
   notice: MetaLoadNotice
   // ---- 抽屉 ----
@@ -97,7 +108,7 @@ export interface ServiceNodesVm {
   existingNames: string[]
   // ---- 动作 ----
   /** ReTable 的远程 loader：按页取节点（后端分页） */
-  loadPage: (params: ReTableLoadParams) => Promise<RePageResult>
+  loadPage: (params: ServicePageQuery) => Promise<{ records: ServerNodeView[]; total: number }>
   /** 重取摘要 + 列表首批（silent 用于 SSE 推送 / 重连补拉，不弹 toast、不点亮按钮） */
   refresh: (silent?: boolean) => Promise<void>
   /** 宿主注册「重取列表首批」的回调（ReTable 的 reload，滚动模式下回到第 1 批），摘要是本层自己刷 */
@@ -200,6 +211,7 @@ export function useServiceNodes(): ServiceNodesVm {
   const protocols = ref<ProtocolMeta[]>([])
   const filterTypes = ref<FilterTypeMeta[]>([])
   const loading = ref(false)
+  const revision = ref(0)
   const actingId = ref<number | null>(null)
 
   const formVisible = ref(false)
@@ -293,26 +305,9 @@ export function useServiceNodes(): ServiceNodesVm {
    *
    * @param params ReTable 传入的分页 + 查询参数
    */
-  async function loadPage(params: ReTableLoadParams): Promise<RePageResult> {
-    const q = (params.params ?? {}) as Record<string, unknown>
-    try {
-      const res = await pageServerNodes({
-        keyword: typeof q.keyword === 'string' ? q.keyword : '',
-        protocol: typeof q.protocol === 'string' ? q.protocol : '',
-        status: typeof q.status === 'string' ? q.status : '',
-        sort: typeof q.sort === 'string' ? q.sort : '',
-        page: params.page,
-        size: params.pageSize,
-      })
-      return {
-        // ServerNodeView 是接口类型，没有索引签名，转成 RePageResult 期望的行类型
-        records: (res?.records ?? []) as unknown as Array<Record<string, unknown>>,
-        total: Number(res?.total ?? 0),
-      }
-    } catch (e) {
-      message.error(reasonText(e))
-      return { records: [], total: 0 }
-    }
+  async function loadPage(params: ServicePageQuery): Promise<{ records: ServerNodeView[]; total: number }> {
+    const res = await pageServerNodes(params)
+    return { records: res?.records ?? [], total: Number(res?.total ?? 0) }
   }
 
   /**
@@ -363,7 +358,8 @@ export function useServiceNodes(): ServiceNodesVm {
     } finally {
       if (!silent) loading.value = false
     }
-    // 列表首批跟着重取：启停 / 删除后状态与过滤器链都会变（滚动模式回第 1 批）
+    revision.value += 1
+    // 清单和已打开的详情共用这一刷新入口。
     try {
       rowRefresher?.()
     } catch {
@@ -484,6 +480,7 @@ export function useServiceNodes(): ServiceNodesVm {
     filtered,
     resetFilters,
     loading,
+    revision,
     actingId,
     notice,
     formVisible,

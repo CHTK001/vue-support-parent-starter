@@ -507,7 +507,7 @@ function resetDiffFilters(): void {
           {{ detailStatement.statusDesc ?? detailStatement.status }}
         </el-descriptions-item>
       </el-descriptions>
-      <ReTable :data="detailRows" :loading="detailLoading" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" style="margin-top: 4px">
+      <ReTable :data="detailRows" :loading="detailLoading" engine="element" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" style="margin-top: 4px">
         <el-table-column label="差异类型" width="140">
           <template #default="{ row }">
             <el-tag :type="diffTag(row.diffType)" size="small">
@@ -589,7 +589,7 @@ function resetDiffFilters(): void {
           </el-descriptions-item>
         </el-descriptions>
 
-        <div class="pay-toolbar" style="margin-top: 12px">
+        <div class="pay-toolbar" style="margin-top: 4px">
           <span class="pay-toolbar-title">差异明细</span>
           <ReButton
             v-if="statementDiffs.length"
@@ -601,7 +601,7 @@ function resetDiffFilters(): void {
         </div>
       </div>
       <el-alert v-if="statementDiffsError" :title="statementDiffsError" type="error" show-icon :closable="false" />
-        <ReTable :data="statementDiffs" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+        <ReTable :data="statementDiffs" engine="element" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
           <el-table-column label="差异类型" width="140">
             <template #default="{ row }">
               <el-tag :type="diffTag(row.diffType)" size="small">

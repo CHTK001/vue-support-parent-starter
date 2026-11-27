@@ -181,6 +181,13 @@
   line-height: inherit;
   padding: 0 16px;
   height: 100%;
+  /* 与 vxe 引擎同一口径（见 ReTable.vue 的 .vxe-table--empty-content 注释）：
+     .el-table__empty-block 的 flex 居中只作用于这一层，内容盒自己吃满 100% 后
+     空块那层居中失效 → 必须在这里再居中一次，否则 fill 模式下插图贴在顶部。 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 .re-table .el-table__body-wrapper .el-table__empty-text > .re-empty__figure {
   /* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例），

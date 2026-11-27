@@ -622,7 +622,7 @@ onMounted(() => {
         </el-form-item>
       </el-form>
 
-      <ReTable :data="channels" :loading="cLoading" class="pay-table" :toolbar="false" :page-sizes="[10, 20, 50]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+      <ReTable :data="channels" :loading="cLoading" engine="element" class="pay-table" :toolbar="false" :page-sizes="[10, 20, 50]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="渠道ID" width="80" align="center">
           <template #default="{ row }">{{ row.id }}</template>
         </el-table-column>
@@ -673,10 +673,10 @@ onMounted(() => {
       </ReTable>
 
       <!-- 渠道开通指南（来自 /channel/catalog） -->
-      <div v-if="catalog.length" class="pay-toolbar" style="margin-top: 16px">
+      <div v-if="catalog.length" class="pay-toolbar" style="margin-top: 4px">
         <span class="pay-toolbar-title">渠道开通指南</span>
       </div>
-      <ReTable v-if="catalog.length" :data="catalog" class="pay-table" :toolbar="false" size="small" :page-sizes="[5, 10, 20]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+      <ReTable v-if="catalog.length" :data="catalog" engine="element" class="pay-table" :toolbar="false" size="small" :page-sizes="[5, 10, 20]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="渠道" width="110">
           <template #default="{ row }">{{ enumLabel(CHANNEL_TYPES, row.channelType) }}</template>
         </el-table-column>
@@ -729,9 +729,9 @@ onMounted(() => {
             :min="1"
             :max="1440"
             size="small"
-            style="margin-left: 12px; width: 120px"
+            style="margin-left: 4px; width: 120px"
           />
-          <span class="pay-form-tip" style="margin-left: 8px">分钟</span>
+          <span class="pay-form-tip" style="margin-left: 4px">分钟</span>
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="merchantForm.remark" placeholder="备注" style="width: 320px" />

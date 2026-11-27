@@ -9,7 +9,7 @@
  * 菜单结构：采集侧只贡献「一个分组 + 一个顶级项」。
  *
  *   平台总览                （宿主层 @repo/app 入口）
- *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果 / 结果检索
+ *   数据采集  ▸ 采集器管理 / 运行记录 / 采集结果 / 结果检索 / 数据中台
  *   数据源                    ← 顶级，不进「数据采集」组
  *   调度中心  ▸ 调度作业 / 远程节点 / 作业日志   （@pages/job）
  *
@@ -26,6 +26,7 @@
  *   /collect/variable?panel=variable  打开采集器管理的「变量」配置页签
  */
 import type { RouteConfigsTable } from "@repo/core";
+import { datalakeRoutes } from "@pages/datalake/src/routes";
 
 /** 采集侧路由树（数据采集分组 + 顶级数据源 + 旧路径别名） */
 export const collectRoutes: RouteConfigsTable[] = [
@@ -62,6 +63,7 @@ export const collectRoutes: RouteConfigsTable[] = [
         component: () => import("../views/SearchView.vue"),
         meta: { title: "结果检索", icon: "Search", showLink: true, keepAlive: true, rank: 4, isVisible: "1" },
       },
+      ...datalakeRoutes,
     ],
   },
 

@@ -53,19 +53,15 @@ import StateIcon from "../ReStateIcon/StateIcon.vue";
 const RE_RADIO_STATE_KEY: InjectionKey<unknown> = Symbol("reRadioState");
 
 /* ==================== ReOption ==================== */
-const ReOption = defineComponent({
-  name: "ReOption",
-  inheritAttrs: true,
-  props: {
-    value: { type: [String, Number, Boolean, Object] },
-    label: { type: [String, Number] },
-    disabled: { type: Boolean, default: false },
-  },
-  setup(props, { attrs, slots }) {
-    return () =>
-      h(ElOption, { ...attrs, value: props.value, label: props.label, disabled: props.disabled } as any, slots.default);
-  },
-});
+/**
+ * 直接复用 ElOption 本体，不做 defineComponent 包装。
+ *
+ * element-plus 的 `ElOptions` 用 `(vnode.type || {}).name === "ElOption"` 收集
+ * `states.optionValues`（`select/src/options.mjs`）：包装后组件名变成 "ReOption"，
+ * 会被静默跳过。虽然该集合只在「筛选无匹配」文案判定里用到、缺省还会回退全量列表，
+ * 但保留同名能让「el-option 换成 ReOption」在行为上与原生完全一致，没有理由留差异。
+ */
+const ReOption = ElOption;
 
 /* ==================== ReFormItem ==================== */
 const ReFormItem = defineComponent({
@@ -725,9 +721,11 @@ const ReDescriptions = defineComponent({
   name: "ReDescriptions",
   inheritAttrs: true,
   props: {
-    column: { type: Number, default: 2 },
-    border: { type: Boolean, default: true },
-    size: { type: String, default: "small" },
+    // 默认值与 Element Plus 的 el-descriptions 对齐（column=3 / border=false / size 不设默认），
+    // 便于页面把 el-descriptions 直接替换为 ReDescriptions 而不改变既有视觉。
+    column: { type: Number, default: 3 },
+    border: { type: Boolean, default: false },
+    size: { type: String },
     title: { type: String, default: "" },
     direction: { type: String, default: "horizontal" },
     labelStyle: { type: Object, default: () => ({}) },
@@ -763,7 +761,8 @@ const ReAlert = defineComponent({
     type: { type: String, default: "info" },
     closable: { type: Boolean, default: true },
     closeText: { type: String, default: "" },
-    showIcon: { type: Boolean, default: true },
+    // 与 el-alert 保持一致：默认不显示图标（EP 的 showIcon 默认 false）
+    showIcon: { type: Boolean, default: false },
     center: { type: Boolean, default: false },
   },
   emits: ["close"],
@@ -799,13 +798,12 @@ const ReDivider = defineComponent({
     direction: { type: String, default: "horizontal" },
     contentPosition: { type: String, default: "center" },
     borderStyle: { type: String, default: "solid" },
-    plain: { type: Boolean, default: true },
   },
   setup(props, { attrs, slots }) {
     return () =>
       h(
         ElDivider,
-        { ...attrs, direction: props.direction, contentPosition: props.contentPosition, borderStyle: props.borderStyle, plain: props.plain, class: ["re-divider", (attrs as any).class] } as any,
+        { ...attrs, direction: props.direction, contentPosition: props.contentPosition, borderStyle: props.borderStyle, class: ["re-divider", (attrs as any).class] } as any,
         slots.default,
       );
   },
@@ -816,11 +814,12 @@ const ReLink = defineComponent({
   name: "ReLink",
   inheritAttrs: true,
   props: {
-    type: { type: String, default: "default" },
-    underline: { type: Boolean, default: true },
+    // 与 el-link 默认值对齐：type 无默认（交由 EP 判断）、underline 默认 hover、target 默认 _self
+    type: { type: String },
+    underline: { type: [Boolean, String], default: "hover" },
     disabled: { type: Boolean, default: false },
     href: { type: String },
-    target: { type: String, default: "_blank" },
+    target: { type: String, default: "_self" },
   },
   setup(props, { attrs, slots }) {
     return () =>

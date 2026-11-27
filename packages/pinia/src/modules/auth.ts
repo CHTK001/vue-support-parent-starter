@@ -96,6 +96,8 @@ const authStore = defineStore("auth", {
     },
     /** loading=false 时静默刷新（不触发顶部进度条） */
     async getLoginUserInfo(loading = true) {
+      // 无身份服务的独立应用可显式留空；不向页面根地址发送无意义请求。
+      if (!getConfig().url.me?.trim()) return;
       try {
         const res = await getMe(loading);
         const data = res?.data as any;

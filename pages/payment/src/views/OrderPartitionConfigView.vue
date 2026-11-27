@@ -216,7 +216,7 @@ onMounted(() => {
           共 {{ rows.length }} 个业务 · 建表/迁移由后端定时任务与手动触发共同驱动
         </span>
       </div>
-      <ReTable :data="rows" :loading="loading" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+      <ReTable :data="rows" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
         <el-table-column label="业务类型" width="150" fixed="left">
           <template #default="{ row }">
             <el-tag size="small" type="info">{{ row.businessType }}</el-tag>
@@ -346,11 +346,11 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="保留源数据">
           <el-switch v-model="editForm.keepSourceData" />
-          <span class="pay-form-tip" style="margin-left: 8px">迁移后是否在源表保留原行</span>
+          <span class="pay-form-tip" style="margin-left: 4px">迁移后是否在源表保留原行</span>
         </el-form-item>
         <el-form-item label="迁移演练模式">
           <el-switch v-model="editForm.migrationDryRun" />
-          <span class="pay-form-tip" style="margin-left: 8px">关闭后迁移会真实搬数据</span>
+          <span class="pay-form-tip" style="margin-left: 4px">关闭后迁移会真实搬数据</span>
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="editForm.remark" type="textarea" :rows="2" style="width: 340px" />

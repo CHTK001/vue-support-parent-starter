@@ -22,11 +22,8 @@ import { useAuthStore } from "@repo/pinia";
 import { collectRoutes, collectWidgets, registerCollectKeepAlive } from "@pages/collect";
 import { jobRoutes } from "@pages/job";
 import { osgiRoutes } from "@pages/osgi";
-// 数据中台（@pages/datalake）：管线配置 CRUD + 运行统计 + 订阅器/Sink 清单。
-// 2026-11 起归属采集台（数据管线是采集域的能力）；后端接口在 collect 宿主自身
-// （spring-support-datalake-starter，/v2/datalake/**，datalake.enabled 时装配）。
-// 深导入 src/routes：包根有顶层副作用，本入口只需要路由常量。
-import { datalakeRoutes } from "@pages/datalake/src/routes";
+// 数据中台随 collectRoutes 归入数据采集，命令入口也只由采集宿主注册。
+import installDatalakeCommands from "@pages/datalake/src/install";
 import { defineWidgetContribution } from "@repo/theme/koi/views/home/registry";
 // channel / datasource / ai 三个 pages 模块的 home widget 均不在本应用接线：
 // app.yaml 的 routeConfig.homePath 指向 /collect/dashboard（平台总览），
@@ -44,7 +41,7 @@ const APP_TITLE = "采集调度一体化平台";
  * 拼装路由树：宿主层（平台总览等跨系统视图）+ 采集侧 + 调度侧。
  * 三个来源各自维护自己的路由，这里只做合并。
  */
-const routes = [...hostRoutes, ...collectRoutes, ...jobRoutes, ...osgiRoutes, ...datalakeRoutes];
+const routes = [...hostRoutes, ...collectRoutes, ...jobRoutes, ...osgiRoutes];
 
 /**
  * 启动流程整体包在 async IIFE 里，刻意**不用顶层 await**。
@@ -84,7 +81,7 @@ void (async () => {
     .routes(routes as never)
     // 各 pages 模块向 home 仪表板贡献的 widget。与 .routes() 同构：
     // 在 mount() 阶段完成注册，早于首页首次渲染，贡献方无需关心时序。
-    .widgets([defineWidgetContribution(collectWidgets)])
+    .widgets([defineWidgetContribution(collectWidgets), installDatalakeCommands])
     .mount("#app");
 
   // keep-alive 白名单按路由 name 登记，不能依赖标签页流程（见 @pages/collect 的 useCollectKeepAlive）

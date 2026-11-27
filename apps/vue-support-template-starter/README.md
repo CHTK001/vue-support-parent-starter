@@ -25,7 +25,9 @@ pnpm --dir apps/vue-support-template-starter dev
 
 访问本项目 Vite 服务的根地址即可进入 `/#/template/docs`，例如 `/#/template/docs?component=ReTable` 可直接定位表格并在刷新后保留。松鼠配置为 `/#/template/squirrel`，通用拓扑为 `/#/template/charts`。不要通过其它应用的 `/@fs` 访问源码来代替正常应用入口。
 
-组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。`app.yaml` 关闭鉴权和远程配置拉取，不依赖业务后端。
+组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。`app.yaml` 关闭鉴权、远程配置、天气等后台能力，并留空 `urlConfig.me` 关闭启动时的用户资料刷新，不依赖业务后端。
+
+开发依赖预构建只处理第三方库。`@repo/core` / `@repo/utils` / `@repo/theme` 等工作区包沿源码图加载，共用配置、主题与路由注册表；不要将它们加入 `optimizeDeps.include`，否则会复制单例，造成基础路由缺失。
 
 文档目录以 `src/uiAll.ts` 为准，按需加载真实组件；API 从源码提取 Props、默认值、必填标记、注释、Events 与 Slots，在开发时随源文件变更刷新。已实现 TypeScript 宏、相对类型声明和少量 Options API 的解析，第三方继承或透传属性不伪装成已完整提取。`ReKit` 作为插件说明，带服务契约的业务组件展示接入要求。
 

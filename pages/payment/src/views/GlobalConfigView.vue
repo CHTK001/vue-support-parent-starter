@@ -197,7 +197,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="优惠券抵扣金额可提现">
           <el-switch v-model="form.couponDeductWithdrawable" />
-          <span class="pay-form-tip" style="margin-left: 12px">
+          <span class="pay-form-tip" style="margin-left: 4px">
             开启后，订单中由优惠券抵扣的部分也计入可提现余额
           </span>
         </el-form-item>
@@ -216,7 +216,7 @@ onMounted(() => {
         </el-form-item>
       </el-form>
 
-      <div class="pay-toolbar" style="margin-top: 8px">
+      <div class="pay-toolbar" style="margin-top: 4px">
         <el-button type="primary" :loading="saving" @click="submit">保存配置</el-button>
         <el-button :disabled="loading || !dirty" @click="revertToBackend">撤销改动</el-button>
         <el-button :disabled="loading" @click="reloadWithConfirm">重新读取</el-button>

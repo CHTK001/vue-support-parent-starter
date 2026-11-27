@@ -61,6 +61,7 @@ export interface StatsStreamHandlers {
   app?: string;
   instance?: string;
   onSnapshot: (stats: LoggerStats) => void;
+  onStatsError?: (message: string) => void;
   onOpen?: () => void;
   onHeartbeat?: () => void;
   onError?: () => void;
@@ -148,6 +149,9 @@ export function openStatsStream(handlers: StatsStreamHandlers): () => void {
     } catch {
       // 单帧坏数据直接忽略，不打断自动重连
     }
+  });
+  source.addEventListener("stats-error", (event) => {
+    handlers.onStatsError?.((event as MessageEvent<string>).data || "统计快照暂不可用");
   });
   source.addEventListener("error", () => handlers.onError?.());
   return () => source.close();

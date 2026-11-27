@@ -19,6 +19,7 @@ const appInfos = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const instanceFilter = ref("");
 const statsStreamConnected = ref(false);
+const statsStreamError = ref("");
 let stopStatsStream: (() => void) | null = null;
 let statsReqSeq = 0;
 
@@ -206,12 +207,19 @@ function stopStream(): void {
 
 function restartStatsStream(): void {
   stopStream();
+  statsStreamError.value = "";
   stopStatsStream = openStatsStream({
     app: appFilter.value || undefined,
     instance: instanceFilter.value || undefined,
     onSnapshot: (next) => {
+      // Invalidate an older in-flight /stats response so it cannot replace this newer snapshot.
+      statsReqSeq++;
       stats.value = next;
       loading.value = false;
+      statsStreamError.value = "";
+    },
+    onStatsError: (message) => {
+      statsStreamError.value = message || "统计快照暂不可用";
     },
     onOpen: () => { statsStreamConnected.value = true; },
     onHeartbeat: () => { statsStreamConnected.value = true; },
@@ -255,9 +263,9 @@ onMounted(async () => {
         <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
           <el-option v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
         </el-select>
-        <span class="stats-stream-state" :class="{ 'is-live': statsStreamConnected }" title="统计概要来自日志中心服务端快照 SSE">
+        <span class="stats-stream-state" :class="{ 'is-live': statsStreamConnected, 'is-error': statsStreamError }" :title="statsStreamError || '统计概要来自日志中心服务端快照 SSE'">
           <span class="stats-stream-dot"></span>
-          {{ statsStreamConnected ? "实时统计" : "统计连接中…" }}
+          {{ statsStreamError ? "统计快照重试中…" : statsStreamConnected ? "实时统计" : "统计连接中…" }}
         </span>
       </div>
       <el-button size="small" plain :loading="loading" @click="load">刷新</el-button>

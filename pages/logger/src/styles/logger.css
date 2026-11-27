@@ -697,6 +697,14 @@ body.logger-standalone {
   box-shadow: 0 0 0 3px var(--pulse-online-glow-out);
 }
 
+.stats-stream-state.is-error {
+  color: var(--log-level-error);
+}
+
+.stats-stream-state.is-error .stats-stream-dot {
+  background: var(--log-level-error);
+}
+
 .kpi-card {
   display: flex;
   flex-direction: column;

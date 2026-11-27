@@ -8228,6 +8228,18 @@ const iconSelect = Select;
 .re-table .vxe-table--body-wrapper .vxe-table--empty-block > .vxe-table--empty-content {
   width: 100%;
   height: 100%;
+  /* ⚠ 空块自身虽然是 display:flex + 双向居中，但内容盒 width/height 都是 100%，
+     把空块吃满 → 空块那层居中等于没生效。真正决定位置的是内容盒自己的排布：
+       · 只靠 ReEmpty 的 margin-inline:auto 只能解决**横向**；
+       · 纵向仍是 display:block 的「贴顶」，fill 模式空块高度 = 整张表剩余高度，
+         实测 700px 高的空块里 336×269 的插图吊在最上面，下面空出 400 多像素——
+         用户看到的就是「空状态没在中间」（2026-11-27 /installed 反馈的偏位）。
+     所以内容盒必须自己也居中一次；#empty 插槽传自定义内容（图标 + 文案 + 按钮）时
+     同样受益，否则那一坨会贴左上角。 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 .re-table .vxe-table--body-wrapper .vxe-table--empty-block > .vxe-table--empty-content > .re-empty__figure {
   /* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例），

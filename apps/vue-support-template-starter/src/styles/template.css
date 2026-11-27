@@ -139,6 +139,17 @@
   line-height: 1.5;
 }
 
+.tpl-demo-requirement {
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-secondary, #909399);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* ── 组合示例内部样式（轮播子项 / 分栏 / 无缝滚动行） ── */
 .tpl-carousel-pane {
   height: 140px;

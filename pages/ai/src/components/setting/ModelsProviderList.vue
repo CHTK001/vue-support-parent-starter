@@ -66,7 +66,7 @@
       <div v-if="items.length === 0" class="grid-empty grid-empty-cta">
         <p class="ge-title">还没有已添加的供应商</p>
         <p class="ge-desc">从下方模板一键添加，或点击模板卡片完成配置</p>
-        <el-button size="small" type="primary" plain @click="scrollToTemplates">去添加供应商</el-button>
+        <ReButton size="small" type="primary" plain @click="scrollToTemplates">去添加供应商</ReButton>
       </div>
       <div v-else-if="filteredItems.length === 0" class="grid-empty">未找到匹配的供应商</div>
     </div>
@@ -113,9 +113,10 @@
 import ProviderLogo from '@/components/models/ProviderLogo.vue'
 import { EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled } from '@vicons/material'
 import { Search } from '@element-plus/icons-vue'
+import ReButton from '@repo/ui/re-button';
 
 export default {
-  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled, Search },
+  components: { ProviderLogo, EditOutlined, DeleteOutlineOutlined, AddOutlined, ArrowForwardIosFilled, Search , ReButton},
   props: {
     items: {
       type: Array,

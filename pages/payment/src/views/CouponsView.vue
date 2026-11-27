@@ -651,7 +651,7 @@ function resetCouponFilters(): void {
             placeholder="开始时间"
             style="width: 180px"
           />
-          <span style="margin: 0 6px">~</span>
+          <span style="margin: 0 4px">~</span>
           <el-date-picker
             v-model="templateForm.validEndAt"
             type="datetime"
@@ -693,7 +693,7 @@ function resetCouponFilters(): void {
           {{ issueTemplate.totalCount ? Math.max(issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0), 0) : "不限" }}
         </el-descriptions-item>
       </el-descriptions>
-      <el-form label-width="100px" style="margin-top: 12px">
+      <el-form label-width="100px" style="margin-top: 4px">
         <el-form-item label="用户ID" required>
           <el-input
             v-model="issueForm.userIds"

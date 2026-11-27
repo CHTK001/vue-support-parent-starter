@@ -668,7 +668,7 @@
 
                   <div v-if="tabsBar.sleepEnabled.value" class="config-item">
                     <div class="config-label">{{ t('themeConfig.tabsSleepDelay') }}</div>
-                    <ReInputNumber :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
+                    <ReInputNumber :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null | undefined) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
                   </div>
                    <ReSwitch
                      :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
