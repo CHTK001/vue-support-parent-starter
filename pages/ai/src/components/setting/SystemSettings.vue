@@ -57,7 +57,7 @@
 
         <!-- 内容区 -->
         <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <PageHeader v-if="currentTabValue !== 'agent-config'">
+            <PageHeader v-if="!['agent-config', 'services'].includes(currentTabValue)">
                 <template #title>
                     <span class="text-sm text-gray-400 dark:text-gray-500">{{ t('settings.system.title') }}</span>
                     <span class="text-sm text-gray-300 dark:text-gray-600 mx-1.5">·</span>
@@ -190,15 +190,6 @@
                         <template v-else-if="currentTabValue === 'browser'">
                             <BrowserSettings />
                         </template>
-                        <template v-else-if="currentTabValue === 'providers'">
-                            <ModelsProviderList
-                                :items="providerItems"
-                                :templates="providerTemplates"
-                                @item-click="gotoModels"
-                                @item-edit="gotoModels"
-                                @item-delete="gotoModels"
-                                @template-click="gotoModels" />
-                        </template>
                         <template v-else-if="currentTabValue === 'about'">
                             <AboutPanel />
                         </template>
@@ -238,24 +229,14 @@
                             <TimeWheelSettings />
                         </template>
                         <template v-else-if="currentTabValue === 'agent-config'">
-                            <!-- Agent 配置：运行时 Agent 的唯一名称，
-                                 后端按名称经 AgentRegistry 解析 Agent。全局层配置，仅管理员。 -->
+                            <!-- 每个 managed Agent 独立配置，仅管理员可维护。 -->
                             <AgentSettings />
                         </template>
                         <template v-else-if="currentTabValue === 'skills-source'">
                             <SkillsSourceSettings />
                         </template>
                         <template v-else-if="currentTabValue === 'services'">
-                            <ServiceManagementPage />
-                        </template>
-                        <template v-else-if="currentTabValue === 'protocol-server'">
-                            <!-- 聚合协议服务：只暴露后端真正读取的两个字段
-                                 （runtime.protocol_server_enabled / _port）。
-                                 原先的 protocol-server 分组是无人读取的重复定义，已从后端删除。 -->
-                            <ProtocolServerSettings />
-                        </template>
-                        <template v-else-if="currentTabValue === 'service-tokens'">
-                            <ServiceTokensPage />
+                            <ServiceConfiguration />
                         </template>
                         <!--
                           渠道管理（channels）已提到 ScrollContainer 之外，
@@ -290,16 +271,8 @@
                         <template v-else-if="currentTabValue === 'reid-library'">
                             <ReidLibraryPage embedded />
                         </template>
-                        <!--
-                          告警规则：AppKey 用量 / 费用 / 异常阈值告警的规则管理（/v2/alerts）。
-                          后端全接口 @Permission("admin")，入口同标 adminOnly ——
-                          普通用户由 ScrollContainer 上方的统一守卫拦截，URL 直达也进不来。
-                        -->
-                        <template v-else-if="currentTabValue === 'alert-rules'">
-                            <AlertRulesSettings />
-                        </template>
                         <template v-else-if="currentTabValue === 'platform-keys'">
-                            <!-- 平台访问密钥（ONNX / Web 推理 AppKey）：platform 分组，仅管理员可配可看 -->
+                            <!-- 本地模型访问密钥：ONNX / Web 推理，仅管理员可配可看。 -->
                             <PlatformKeySettings />
                         </template>
                         </template>
@@ -319,7 +292,6 @@ import GeneralSettings from './GeneralSettings.vue'
 import AppearanceSettings from './AppearanceSettings.vue'
 import SearchSettings from './SearchSettings.vue'
 import BrowserSettings from './BrowserSettings.vue'
-import ModelsProviderList from './ModelsProviderList.vue'
 import AboutPanel from '../plugins/AboutPanel.vue'
 import SessionGroupManage from './SessionGroupManage.vue'
 import ArchivedSessions from './ArchivedSessions.vue'
@@ -330,8 +302,7 @@ import TimeWheelSettings from './TimeWheelSettings.vue'
 import AgentSettings from './AgentSettings.vue'
 import UsageConfigSettings from './UsageConfigSettings.vue'
 import SkillsSourceSettings from './SkillsSourceSettings.vue'
-import ServiceManagementPage from '../management/ServiceManagementPage.vue'
-import ServiceTokensPage from '../management/ServiceTokensPage.vue'
+import ServiceConfiguration from './ServiceConfiguration.vue'
 // 异步面板加载骨架：渠道管理等 defineAsyncComponent 的 loadingComponent
 import SettingsPanelSkeleton from './SettingsPanelSkeleton.vue'
 // 渠道管理：动态加载。ChannelManagementPage 拖着 vxe-table + xlsx 等重依赖
@@ -357,8 +328,6 @@ import ImageLibraryPage from '../library/ImageLibraryPage.vue'
 // 识别仍在外侧「人脸识别」页，这里只管底库）
 import FaceLibraryPage from '../library/FaceLibraryPage.vue'
 import ReidLibraryPage from '../library/ReidLibraryPage.vue'
-// 告警规则管理面板（/v2/alerts，管理员专属）
-import AlertRulesSettings from './AlertRulesSettings.vue'
 // 平台访问密钥（ONNX / Web 浏览器推理的 AppKey，platform 分组，管理员专属）
 import PlatformKeySettings from './PlatformKeySettings.vue'
 // AI 检测配置面板（detect 分组：开关/阈值/大小上限，不依赖模型）
@@ -381,14 +350,12 @@ import {
     DataUsage24Regular,
     PuzzlePiece24Regular,
     Server24Regular,
-    PlugConnected24Regular,
     Person20Regular,
     DesktopSpeaker24Regular,
     DocumentText24Regular,
     AppsListDetail20Regular,
     Fingerprint24Regular,
     BrainCircuit20Regular,
-    Alert24Regular,
     Key24Regular,
     History24Regular,
     Bot24Regular,
@@ -398,16 +365,12 @@ import { ArrowBackIosNewTwotone, VerifiedUserOutlined } from '@vicons/material'
 
 import SessionConfigSettings from './SessionConfigSettings.vue'
 import ReidConfigSettings from './ReidConfigSettings.vue'
-import ProtocolServerSettings from './ProtocolServerSettings.vue'
 import DisplaySettings from './DisplaySettings.vue'
 import { useAuthStore } from '../../stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { isAdmin } from '@repo/core'
-import { adminApi } from '@/framework/context'
-import { mapProvider } from '@/components/models/model.utils'
-import { PROVIDER_TEMPLATES } from '@/components/models/model.constants'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -449,25 +412,13 @@ const groupMap = computed<Record<string, string>>(() => ({
     'model-metrics': t('settings.system.groups.dataManagement'),
     // 时间轮：定时同步调度配置（指标 + 资讯），与模型指标采集同归「数据管理」
     'timewheel': t('settings.system.groups.dataManagement'),
-    // Agent 配置：会话 Agent 的运行时基线（唯一名称 + MCP/子代理/默认技能/记忆体/
-    // 规划/工具轮数/Token 预算），由后端装配会话 Agent 时真实读取，平台级配置归「系统」
-    'agent-config': t('settings.system.groups.system'),
+    'agent-config': t('settings.system.groups.modelConfig'),
     'skills-source': t('settings.system.groups.dataManagement'),
     usage: t('settings.system.groups.dataManagement'),
     security: t('settings.system.groups.account'),
     services: t('settings.system.groups.system'),
-    // 聚合协议服务（OpenAI/Claude/Gemini 三协议统一入口）：
-    // 原混在「默认模型」页里，但它是服务级参数（开关/端口/绑定地址），与模型选择无关；
-    // 收进「系统」分组，与「服务配置」相邻。仅管理员可改（写的是全局层）。
-    'protocol-server': t('settings.system.groups.system'),
-    'service-tokens': t('settings.system.groups.system'),
-    // 供应商面板：模型供应商卡片总览（/api/providers + 内置模板），归「系统」分组
-    'providers': t('settings.system.groups.system'),
     'menu-manage': t('settings.system.groups.system'),
-    // 告警规则：写的是全局告警配置，归「系统」分组（仅管理员）
-    'alert-rules': t('settings.system.groups.system'),
-    // 平台访问密钥：ONNX / Web 推理的 AppKey（platform 分组，仅管理员）
-    'platform-keys': t('settings.system.groups.system'),
+    'platform-keys': t('settings.system.groups.modelConfig'),
     // 底库：图像底库与人脸底库归到同一个分组。
     // 原先图像底库挂在「系统」组、人脸库挂在外侧主导航，两个同类功能分处两地；
     // 收进同一个「底库」分组后，入口位置与语义一致。
@@ -713,10 +664,7 @@ const sidebarItems = computed(() => [
         adminOnly: true,
     },
     {
-        // Agent 配置：会话底层就是 Agent，这一页配置的是所有会话 Agent 的运行时基线
-        // （唯一名称 + MCP / 子代理 / 默认技能 / 记忆体 / 规划 / 工具轮数 / Token 预算），
-        // 由后端装配会话 Agent 时真实读取。全局层平台配置，仅管理员（agent 分组
-        // 全部字段 adminOnly，服务端读写双双把关）。
+        // 每个 Agent 的 MCP、技能、能力与预算独立保存，服务端限制管理员读写。
         label: 'Agent 配置',
         path: 'agent-config',
         icon: Bot24Regular,
@@ -743,27 +691,6 @@ const sidebarItems = computed(() => [
         adminOnly: true,
     },
     {
-        // 供应商面板：模型供应商卡片总览（/api/providers + 内置模板，含停用行）。
-        // 此前只在 EXTRA_TABS 里、侧栏无入口，直接访问 /setting/providers 才能看到。
-        // 增删改/一键添加落在「模型管理」页，这里只做总览与跳转；
-        // 与服务配置同口径：平台级管理面，仅管理员。
-        label: '供应商面板',
-        path: 'providers',
-        icon: Cloud24Regular,
-        roles: ['primary'],
-        adminOnly: true,
-    },
-    {
-        // 协议服务：聚合协议服务（OpenAI / Claude / Gemini 三协议统一入口）的
-        // 开关、端口与绑定地址。原在「默认模型」页里，与服务配置同类却分处两地；
-        // 独立成页后归「系统」分组。写的是全局层，故仅管理员。
-        label: '协议服务',
-        path: 'protocol-server',
-        icon: PlugConnected24Regular,
-        roles: ['primary'],
-        adminOnly: true,
-    },
-    {
         // 菜单管理：侧栏菜单的显示 / 隐藏（唯一维护点）。
         // 清单与侧栏同源（config/sidebarMenu.ts），写的是本地显示偏好，改完即时生效。
         // 与通用页原来的「菜单显示控制」重复，已删掉那一份；sys_menu 的增删改不在本应用。
@@ -774,30 +701,10 @@ const sidebarItems = computed(() => [
         adminOnly: true,
     },
     {
-        // 告警规则：AppKey 用量 / 费用 / 异常的阈值告警（/v2/alerts）。
-        // 与「服务配置」同口径：规则是全局层，后端全接口 @Permission("admin")，
-        // 入口也只给管理员。后端能力早已就绪而前端零引用，这里补上管理入口。
-        label: '告警规则',
-        path: 'alert-rules',
-        icon: Alert24Regular,
-        roles: ['primary'],
-        adminOnly: true,
-    },
-    {
         // 平台访问密钥：ONNX / Web 浏览器推理平台的 AppKey（platform 分组）。
         // 密钥是全局凭据且字段 adminOnly（非管理员读被剔除、写被拒），入口同标 adminOnly。
-        label: '平台访问密钥',
+        label: '本地模型访问密钥',
         path: 'platform-keys',
-        icon: Key24Regular,
-        roles: ['primary'],
-        adminOnly: true,
-    },
-    {
-        // Key 台账：服务令牌 / API Key 的台账页（service-tokens 分组）。
-        // 此前同样只在 EXTRA_TABS 里、侧栏无入口。与「平台访问密钥」同类：
-        // 全局凭据台账，仅管理员可见。
-        label: 'Key 台账',
-        path: 'service-tokens',
         icon: Key24Regular,
         roles: ['primary'],
         adminOnly: true,
@@ -923,37 +830,6 @@ const getDefaultTabPath = () => {
 
 const currentTabValue = ref(getDefaultTabPath())
 
-// providers tab 的数据：原实现把 <ModelsProviderList /> 当自取数组件用，但它其实
-// 只吃 items/templates 两个 props，于是这个 tab 恒为空。这里按模型管理页同一接口
-// （/api/providers + PROVIDER_TEMPLATES）取数，去掉已添加的模板，复用 mapProvider
-// 保证与 /models 的字段口径一致（models[] / enabled 数量同源）。
-const providerItems = ref<any[]>([])
-const providerTemplates = ref<any[]>([])
-const providerLoaded = ref(false)
-let providerLoading = false
-
-const loadProviderPanel = async () => {
-    if (providerLoading) return
-    providerLoading = true
-    try {
-        // 管理面板要看到全部模型行（含停用），与模型管理页同口径，显式取全量
-        const body = await adminApi.get('/api/providers?enabled_only=0')
-        const rawList = Array.isArray(body) ? body : body?.data || []
-        const list = rawList.map(mapProvider)
-        providerItems.value = list
-        const added = new Set(list.map((p: any) => p.provider))
-        providerTemplates.value = PROVIDER_TEMPLATES.filter((tpl: any) => !added.has(tpl.id))
-        providerLoaded.value = true
-    } catch (e) {
-        console.warn('加载供应商面板失败:', e)
-    } finally {
-        providerLoading = false
-    }
-}
-
-// 面板卡片的增删改/一键添加实际落在模型管理页，这里只做入口跳转
-const gotoModels = () => router.push({ name: 'Models' })
-
 /*
  * 右侧内容区宽度：宽表格类 tab（服务配置 / 令牌 / 供应商 / 模型指标）不吃满宽会挤成横向滚动条，
  * 这些页签放开 max-w 限制；其余页签跟随「设置 → 显示」的窄屏/满屏设置
@@ -966,7 +842,7 @@ const gotoModels = () => router.push({ name: 'Models' })
  * 注意这里必须用 var() 的 **回退值** 写法：满屏时 MainLayout 会把
  * --content-max-width 定义为 none，那时整条 max-width 失效 = 撑满，与原来一致。
  */
-const WIDE_TABS = ['services', 'service-tokens', 'providers', 'model-metrics', 'channels', 'models', 'image-library']
+const WIDE_TABS = ['services', 'model-metrics', 'channels', 'models', 'image-library']
 const contentMaxWidthStyle = computed(() =>
     WIDE_TABS.includes(currentTabValue.value)
         ? {}
@@ -983,7 +859,6 @@ const isFullHeightTab = computed(
 
 // 当前标签标题
 const currentTabLabel = computed(() => {
-    if (currentTabValue.value === 'service-tokens') return 'Key 台账'
     if (currentTabValue.value === 'channels') return t('settings.system.tabs.channels')
     if (currentTabValue.value === 'models') return t('settings.models.title')
     const item = filteredSidebarItems.value.find(i => i.path === currentTabValue.value)
@@ -1015,7 +890,7 @@ const goBack = () => {
  * 保持同一份清单，否则会被当成未知页签。
  */
 const EXTRA_TABS = [
-    'services', 'service-tokens', 'models', 'model-metrics', 'providers', 'channels',
+    'services', 'models', 'model-metrics', 'channels',
 ]
 
 /**
@@ -1025,6 +900,10 @@ const EXTRA_TABS = [
  * 右侧只剩「系统设置 · 设置」标题，看起来像空壳。真实页签是 <code>session-groups</code>。</p>
  */
 const TAB_ALIASES: Record<string, string> = {
+    providers: 'models',
+    'service-tokens': 'services',
+    'protocol-server': 'services',
+    'alert-rules': 'services',
     groups: 'session-groups',
     group: 'session-groups',
     'session-group': 'session-groups',
@@ -1073,14 +952,17 @@ watch(() => route.params.tab, (newPath) => {
         currentTabValue.value = tab
     }
     // 别名/未知页签改写成有效 URL；resolveTab 对有效值返回 false，不会自我循环
-    if (redirected) router.replace({ name: 'SystemSettings', params: { tab } })
+    if (redirected) redirectTab(tabPath, tab)
 })
 
-
-// 进入 providers tab 才拉供应商面板数据（该 tab 数据与设置主表无关，懒加载）
-watch(currentTabValue, (v) => {
-    if (v === 'providers') loadProviderPanel()
-}, { immediate: true })
+// 旧地址保留其服务内落点，普通用户依然经过 services 的管理员守卫。
+function redirectTab(raw: string | undefined, tab: string) {
+    const legacyPanel: Record<string, string> = {
+        'service-tokens': 'keys', 'protocol-server': 'protocol', 'alert-rules': 'alerts',
+    }
+    const panel = raw ? legacyPanel[raw] : undefined
+    router.replace({ name: 'SystemSettings', params: { tab }, query: { ...route.query, ...(panel ? { panel } : {}) } })
+}
 
 onMounted(() => {
     const raw = Array.isArray(route.params.tab) ? route.params.tab[0] : (route.params.tab as string | undefined)
@@ -1088,7 +970,7 @@ onMounted(() => {
     currentTabValue.value = resolved.tab
     if (resolved.redirected) {
         // 未知/别名页签统一改写 URL，避免停在空壳上
-        router.replace({ name: 'SystemSettings', params: { tab: resolved.tab } })
+        redirectTab(raw, resolved.tab)
     }
     // 等待 DOM 提交完成后再启用 Teleport，避免刷新时目标尚未插入 document
     nextTick(() => {

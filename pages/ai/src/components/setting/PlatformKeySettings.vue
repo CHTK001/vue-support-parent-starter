@@ -1,8 +1,8 @@
 <template>
   <div class="flex-1">
     <SettingsCard
-      title="平台访问密钥"
-      subtitle="ONNX 与 Web 浏览器推理平台的访问凭据（AppKey），仅管理员可配置与查看">
+      title="本地模型访问密钥"
+      subtitle="控制 ONNX 与 Web 浏览器本地推理的访问，仅管理员可配置与查看">
       <!--
         两个平台的密钥都是「留空 = 不启用校验」：不配置时任何用户都能使用该平台；
         配置后，非管理员必须携带匹配密钥才能拉取对应平台模型目录 / 发起对话

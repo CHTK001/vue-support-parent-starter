@@ -2,7 +2,7 @@
   <div class="svc" data-page="service" :class="{ 'is-focus': focusConsole }">
     <!-- ==================== 00 页头 ==================== -->
     <!-- 统一用 RePageHead（全站共用一份页面头实现） -->
-    <RePageHead title="服务管理">
+    <RePageHead v-if="!embedded" title="服务管理">
       <template #sub>
         <b>{{ instances.length }}</b> 个实例 · <b>{{ runningCount }}</b> 个运行中
         <template v-if="downCount > 0"> · <b class="svc-sub-warn">{{ downCount }}</b> 个启动失败</template>
@@ -29,6 +29,15 @@
         </el-button>
       </template>
     </RePageHead>
+    <div v-else class="svc-embedded-actions">
+      <el-select v-model.number="statsWindowHours" class="svc-select svc-select--fixed" aria-label="统计窗口">
+        <el-option label="近 24 小时" :value="24" />
+        <el-option label="近 7 天" :value="168" />
+        <el-option label="近 30 天" :value="720" />
+      </el-select>
+      <el-button @click="loadAll" :loading="instLoading">全部刷新</el-button>
+      <el-button type="primary" @click="showCreateDialog = true">新建服务实例</el-button>
+    </div>
 
     <!-- ==================== 三联屏：左指标与实例 / 中日志 / 右台账 ==================== -->
     <div class="svc-tri">
@@ -527,6 +536,7 @@ import ReNumberInput from '@/components/ui/ReNumberInput.vue'
 import RePageHead from '@/components/ui/RePageHead.vue'
 import ServiceKeyLedger from './ServiceKeyLedger.vue'
 import ServiceGroupLedger from './ServiceGroupLedger.vue'
+defineProps<{ embedded?: boolean }>()
 import {
   Play20Regular, Stop20Regular, Delete20Regular,
   ArrowMaximize20Regular, ArrowMinimize20Regular,
@@ -788,6 +798,7 @@ const sheet = ref<'' | 'keys' | 'groups'>('')
 function openSheet(which: 'keys' | 'groups') {
   sheet.value = which
 }
+defineExpose({ openSheet })
 function closeSheet() {
   sheet.value = ''
 }
@@ -1646,6 +1657,7 @@ onUnmounted(() => {
    仅保留两条 scoped 兜底：内联错误条的外边距，与骨架行的栅格。 */
 .svc-alert { margin: 0 0 10px; }
 .svc-tablewrap .svc-alert { margin: 10px 16px; }
+.svc-embedded-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .svc-skelrows {
   display: flex; flex-direction: column; gap: 10px;
   padding: 12px 16px;
