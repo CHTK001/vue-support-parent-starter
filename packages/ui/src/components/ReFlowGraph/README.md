@@ -34,8 +34,8 @@
 | 项            | 官方                          | 本组件                       | 理由                                                                                       |
 | ------------- | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | 方向约束      | `validateMagnet` 禁 top 磁吸  | `validateConnection` 调纯函数 | 官方靠 `anchor:'center'` 让连线不落端口，照抄会禁掉 `bottom→top` 的正常落点                 |
-| 平移手势      | `panning.eventTypes:左键`     | `modifiers: 'space'`         | 左键已被框选占用，改左键会与 Selection 橡皮筋冲突                                          |
-| 框选修饰键    | `rubberband.modifiers:'shift'` | 不加修饰键                   | 左键唯一职责就是框选，再叠一层 shift 等于把基础操作变成隐藏手势                             |
+| 平移手势      | `panning.eventTypes:左键`     | 左键拖动空白区               | 不按修饰键即可平移，Shift 框选时平移让位                                                   |
+| 框选修饰键    | `rubberband.modifiers:'shift'` | `modifiers: 'shift'`，只读关闭 | 编辑时 Shift＋左键拖动框选，与普通左键平移互斥                                             |
 | 连线连接器    | 自定义贝塞尔 `algo-connector`  | `orth` + `rounded`           | 业务流程编排的通行观感是正交折线（对齐 spider-flow / 宜搭 / 云效），多分支时曲线明显更难读 |
 | 端口组        | 只有 top / bottom             | 四向                          | 持久化数据里 `fromPort` / `toPort` 可能是 left / right，砍掉会让已存流程端点落空             |
 
@@ -118,8 +118,9 @@ interface FlowNodeTypeDef {
 | `showPalette`      | `boolean`           | `true`        | 左侧调色板                               |
 | `showProperties`   | `boolean`           | `true`        | 右侧属性停靠区，只读视图可关掉           |
 | `showMinimap`      | `boolean`           | `false`       | 缩略图初值；prop 后续变更也会跟随         |
-| `panning`          | `boolean`           | `true`        | 空格 + 拖动平移画布                      |
-| `zoom`             | `boolean`           | `true`        | ctrl/meta + 滚轮缩放；**不含工具栏缩放按钮** |
+| `panning`          | `boolean`           | `true`        | 左键拖动空白区平移画布                    |
+| `zoom`             | `boolean`           | `true`        | 滚轮缩放；**不含工具栏缩放按钮**           |
+| `wheelZoomRequiresModifier` | `boolean`  | `true`        | 缺省要求 ctrl/meta；false 时普通滚轮即可缩放 |
 | `nodeDraggable`    | `boolean`           | `true`        | 节点能否拖动；`readonly` 仍然一票否决      |
 | `activeEdgeIds`    | `string[]`          | `[]`          | 当前推进的连线 id；命中项播放流动虚线，空数组清除 |
 | `startType`        | `string`            | `"start"`     | 结构预检用的开始类型名                   |

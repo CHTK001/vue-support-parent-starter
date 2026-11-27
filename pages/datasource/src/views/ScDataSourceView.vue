@@ -5378,6 +5378,7 @@ onMounted(load);
 .ds-relations__head {
   flex: none;
   margin-bottom: 0;
+  padding: 18px 20px 0;
 }
 .ds-relations__empty {
   top: 16px;
@@ -5427,11 +5428,12 @@ onMounted(load);
 
 @media (max-width: 720px) {
   .ds-relations {
-    padding: 16px;
+    padding: 0;
   }
   .ds-relations__head {
     flex-direction: column;
     gap: 10px;
+    padding: 16px 16px 0;
   }
   .ds-relations__summary {
     justify-content: flex-start;

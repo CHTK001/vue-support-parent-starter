@@ -11,7 +11,7 @@
  *
  * 画布交互基于 X6 官方 DAG 示例（https://x6.antv.antgroup.com/examples/showcase/practices/#dag），
  * 并按数据中心等只读场景调整：空白处左键拖动用于平移，节点拖动由独立开关控制，
- * 普通滚轮缩放可按需允许；空白拖动时 X6 Selection 会让位给平移插件。
+ * 普通滚轮缩放可按需允许；编辑时按 Shift 拖动框选，只读时关闭框选。
  *
  * 有意偏离官方的一处连接校验，理由如下：
  *
@@ -688,7 +688,9 @@ export class FlowGraphEngine {
     this.selection = new Selection({
       enabled: true,
       multiple: true,
-      rubberband: true,
+      rubberband: !readonly,
+      // 无修饰键的左键拖动留给平移；Shift 框选时 X6 平移管理器会让位。
+      modifiers: "shift",
       // 官方 DAG 同款：框选时把节点/连线一起纳入选区
       rubberNode: true,
       rubberEdge: true,
@@ -947,6 +949,7 @@ export class FlowGraphEngine {
       return;
     }
     this.opts.readonly = readonly;
+    this.selection.toggleRubberband(!readonly);
     this.syncInteracting();
   }
 

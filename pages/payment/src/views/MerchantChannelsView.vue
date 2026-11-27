@@ -7,7 +7,7 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { reactive, ref } from "vue";
+import { nextTick, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -315,26 +315,39 @@ const channels = ref<MerchantChannelVO[]>([]);
 const cLoading = ref(false);
 const catalog = ref<PaymentMethodGuideVO[]>([]);
 const channelsVisible = ref(false);
+const channelTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
 function openChannels(row?: MerchantVO): void {
   if (row) cFilters.merchantId = String(row.id);
   channelsVisible.value = true;
-  void loadChannels();
 }
 
-async function loadChannels(): Promise<void> {
+async function loadChannelPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<MerchantChannelVO>> {
   cLoading.value = true;
   try {
-    channels.value = await fetchChannelList({
+    const result = await fetchChannelList({
+      pageNum: page,
+      pageSize,
       merchantId: cFilters.merchantId ? Number(cFilters.merchantId) : undefined,
       channelType: cFilters.channelType || undefined,
       status: cFilters.status === "" ? undefined : Number(cFilters.status),
     });
+    return { data: result.data ?? [], total: result.total ?? result.data?.length ?? 0 };
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载渠道失败");
+    return { data: [], total: 0 };
   } finally {
     cLoading.value = false;
   }
+}
+
+function onChannelsLoaded(result: RePageResult<MerchantChannelVO>): void {
+  channels.value = result.data ?? result.records ?? [];
+}
+
+async function loadChannels(page = 1): Promise<void> {
+  await nextTick();
+  await channelTable.value?.goto(page);
 }
 
 async function loadCatalog(): Promise<void> {
@@ -498,7 +511,6 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
 }
 
 onMounted(() => {
-  void loadChannels();
   void loadCatalog();
 });
 </script>
