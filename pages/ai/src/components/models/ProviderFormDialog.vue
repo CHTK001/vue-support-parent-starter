@@ -67,24 +67,52 @@ function detectRowState(row: { ok: boolean; message: string }): 'ok' | 'na' | 'b
 const DETECT_STATE_LABEL: Record<'ok' | 'na' | 'bad', string> = { ok: '可用', na: '不支持', bad: '连不上' }
 
 /**
- * 余额查询类型选项（extra.credit_kind）：由后端按「该供应商已实现的查询口径」
- * 动态给出（GET /api/providers/credit-kinds）——「自定义」（余额接口地址 +
- * 字段映射 + 余额密钥）恒在首位作为默认，其余类型（厂商官方 / 各厂商专属 /
- * OpenAI 兼容计费探测、账号密码登录等）只有后端真的实现才出现。
- * 接口不可用时只回退「自定义」，保证表单可填；后端未实现的类型
- * （含「账号密码登录」）不得由前端兜底显示。
+ * 余额查询类型规格（后端 GET /api/providers/credit-kinds 返回，单对象）。
+ *
+ * <p>查询类型**不可选择**：由后端按该供应商实际支持情况固定下发主类型，
+ * 前端只做只读展示（主类型 + 有序回落链）。链为空时后端不下发主类型
+ * （kind / label 为 null），前端降级提示「保存后确定」。</p>
  */
-interface CreditKindOption {
-  value: string
-  label: string
+interface CreditKindSpec {
+  /** 主类型（候选链首），链为空时为 null */
+  kind: string | null
+  /** 主类型展示文案，链为空时为 null */
+  label: string | null
+  /** 有序回落链（含主类型） */
+  chain: string[]
+  /** 链上各类型的展示文案 */
+  chainLabels: string[]
+  /** 厂商官方口径、类型固定（AK/SK 签名族等），前端据此保留「厂商官方」文案 */
+  locked: boolean
   /** 是否支持「账号密码登录」截获令牌（true 时表单显示登录按钮与自动续期） */
-  login?: boolean
+  canLogin: boolean
+  /** 分级：official / openai / uncovered / relay / manual / none */
+  level: string
 }
 
-const FALLBACK_CREDIT_KINDS: CreditKindOption[] = [
-  { value: 'custom', label: '自定义' },
-]
-const creditKindOptions = ref<CreditKindOption[]>(FALLBACK_CREDIT_KINDS)
+/** 空规格：接口不可用 / 链为空时的兜底，保证表单可填 */
+const EMPTY_CREDIT_KIND_SPEC: CreditKindSpec = {
+  kind: null,
+  label: null,
+  chain: [],
+  chainLabels: [],
+  locked: false,
+  canLogin: false,
+  level: 'none',
+}
+const creditKindSpec = ref<CreditKindSpec>({ ...EMPTY_CREDIT_KIND_SPEC })
+
+/** 主类型展示文案（链为空时为空串，模板据此降级为「保存后确定」） */
+const creditKindLabel = computed(() => creditKindSpec.value.label || '')
+/** 回落链展示文案（过滤掉空项） */
+const creditKindChainLabels = computed(() =>
+  (creditKindSpec.value.chainLabels || []).filter(Boolean))
+/** 是否支持账密登录（决定「门户登录」区块与自动续期的展示） */
+const canLogin = computed(() => !!creditKindSpec.value.canLogin)
+/** 主类型之后的回落链文案（不含主类型本身；无回落时为空数组） */
+const creditKindFallbackLabels = computed(() => creditKindChainLabels.value.slice(1))
+/** 候选链是否含「自定义」实现（决定自定义接口地址 / 字段映射的说明文案） */
+const customAvailable = computed(() => (creditKindSpec.value.chain || []).includes('custom'))
 
 /**
  * 自定义映射左侧的下拉项：后端组装余额读数需要的字段。
@@ -233,11 +261,12 @@ const rowsFromLegacyExpression = (text: string): CreditMappingRow[] => {
 }
 
 /**
- * 历史 credit_kind → 表单分类。旧版整条表达式（expression）并入「自定义」，
- * 登记表口径（registry）并入「厂商官方」；未配置（auto / 空）按默认「自定义」
- * 展示——保存时若没填自定义参数会删键，后端仍走自动候选链，不会因为默认值
- * 改变查询行为。其余标识（含 account-login）原样回显，回显值不在当前清单里时
- * 由 loadCreditKinds 回落为 custom。
+ * 历史 credit_kind → 表单分类。**查询类型不可选择**：表单只做只读展示，
+ * 该函数仅用于编辑时承接历史已落库的 credit_kind 作兼容回显，不再驱动任何
+ * 下拉或选中态。旧版整条表达式（expression）并入「自定义」，登记表口径
+ * （registry）并入「厂商官方」；未配置（auto / 空）按默认「自定义」回显——
+ * 保存时若没填自定义参数会删键，后端仍走自动候选链，不会因为默认值改变
+ * 查询行为。其余标识（含 account-login）原样回显。
  */
 const creditTypeFromKind = (kind: unknown): string => {
   const k = String(kind || '').trim().toLowerCase()
@@ -285,9 +314,13 @@ const form = reactive({
   passthroughResp: '',
   // 用量/指标接口（extra.metrics_url）：拉价格、延迟等指标数据的端点
   metricsUrl: '',
-  // 余额查询口径（extra.credit_kind / credit_url / credit_mapping
-  // / credit_ua / credit_headers）：默认「自定义」（余额地址 + 字段映射 + 余额密钥），
-  // 可选值由后端 credit-kinds 接口按供应商动态给出。余额密钥不放在 form 里，
+  // 余额查询口径：查询类型**不可选择**，由后端按供应商实际支持情况固定下发
+  // （GET /api/providers/credit-kinds 返回主类型 + 有序回落链，见 creditKindSpec，
+  // 表单只做只读展示）。creditType 仅承接「显式 custom 保存判定」（配了
+  // 余额地址 / 字段映射 / 余额密钥才落 extra.credit_kind=custom）与历史
+  // credit_kind 的兼容回显，不再驱动任何下拉。其余口径字段：
+  // credit_url / credit_mapping / credit_ua / credit_headers / credit_access_key
+  // / credit_secret_key，余额密钥不放在 form 里，
   // 独立维护 creditKeyList，保存时现算（见 creditKeysText）
   creditType: 'custom',
   creditUrl: '',
@@ -446,11 +479,8 @@ const advancedSummary = computed(() => {
   if (splitList(form.passthroughResp).length) parts.push('透传响应头')
   if (splitList(form.passthroughReq).length) parts.push('透传请求头')
   if (form.metricsUrl.trim()) parts.push('用量接口')
-  if (creditKindLocked.value) parts.push('余额 官方')
-  else if (form.creditType && form.creditType !== 'custom') {
-    const hit = creditKindOptions.value.find((k) => k.value === form.creditType)
-    parts.push(`余额 ${hit ? hit.label : form.creditType}`)
-  }
+  if (creditKindSpec.value.locked) parts.push('余额 官方')
+  else if (creditKindLabel.value) parts.push(`余额 ${creditKindLabel.value}`)
   if (creditKeyCount.value === 1) parts.push('余额密钥')
   else if (creditKeyCount.value > 1) parts.push(`余额密钥×${creditKeyCount.value}`)
   if (proxyMode.value === 'custom') parts.push('自定义代理')
@@ -520,30 +550,34 @@ const buildExtra = () => {
   const metricsUrl = form.metricsUrl.trim()
   if (metricsUrl) extra.metrics_url = metricsUrl
   else delete extra.metrics_url
-  // 余额查询口径：按表单选中的类型落 extra.credit_kind（可选值来自后端
-  // credit-kinds 接口）。「自定义」是默认口径：只有真的配了自定义参数
-  // （接口地址 / 字段映射 / 余额密钥）才落 custom；什么都没填就删键，
-  // 后端继续走自动候选链（登记表 / 站点指纹 / 通用探测），避免空配置顶掉自动识别。
-  if (creditKindLocked.value) {
-    // 绑死官方：AK/SK 签名族类型唯一，不落 credit_kind——运行时由后端自动候选链
-    // 决定读数口径（如火山 = 订阅聚合 volc-plan 失败回落纯余额 host），显式类型
-    // 反而会顶掉回落链；历史残留的 credit_kind 一并清除
+  // 余额查询口径：查询类型不可选择，由后端固定下发（见 creditKindSpec）。
+  // credit_kind 只在两种情况下显式落库，其余一律删键走后端自动候选链
+  // （登记表 / 站点指纹 / 通用探测），避免空配置或默认值顶掉自动识别：
+  // 1) 显式自定义：配了余额地址 / 字段映射才落 custom（只填余额密钥不算——
+  //    没有接口地址，自定义口径无从生效）；
+  // 2) 账密登录：需要保存登录令牌（「登录」按钮截获回填的令牌非空）时落
+  //    account-login，让后端固定走登录令牌口径。
+  if (creditKindSpec.value.locked) {
+    // 厂商官方口径（AK/SK 签名族）类型唯一，不落 credit_kind——运行时由后端
+    // 自动候选链决定读数口径（如火山 = 订阅聚合 volc-plan 失败回落纯余额
+    // host），显式类型会顶掉回落链；历史残留的 credit_kind 一并清除
     delete extra.credit_kind
   } else if (form.creditType === 'custom') {
     const hasCustomCredit = Boolean(form.creditUrl.trim())
       || creditMappingRows.value.some((r) => r.expression.trim())
-      || Boolean(creditKeysText())
     if (hasCustomCredit) extra.credit_kind = 'custom'
     else delete extra.credit_kind
+  } else if (form.creditType === 'account-login' && canLogin.value && !!creditKeysText()) {
+    extra.credit_kind = 'account-login'
   } else {
-    extra.credit_kind = form.creditType
+    delete extra.credit_kind
   }
   // 余额专用密钥：Moss 这类「查询令牌 ≠ 渠道 Key」的上游用它。
   // 清空时必须落空串而不是删键：删键与「历史数据未配置」无法区分，
   // 后端会把渠道 API Key 再次回填成余额密钥，导致「删了又回来」。
   // 账密登录例外：密钥由「登录」按钮截获回填，表单留空时保留库里的令牌，
   // 避免一次保存把刚回填的令牌抹成空串（「不再查询」）
-  extra.credit_key = form.creditType === 'account-login'
+  extra.credit_key = canLogin.value
     ? (creditKeysText() || String(origExtra.value.credit_key || ''))
     : creditKeysText()
   // 账密登录：账号密码不落库（只出现在弹出的登录窗口里），历史残留的键一并清掉
@@ -568,7 +602,7 @@ const buildExtra = () => {
   else delete extra.credit_warn_receivers
   // 余额令牌自动续期：仅账密登录口径参与；开关「关」落 false，「开」删键走后端默认。
   // 提前量 / 保活周期仅在填写正数时落库，否则删键走后端缺省（30 / 720 分钟）
-  if (form.creditType === 'account-login' && !form.creditRenewEnabled) extra.credit_renew_enabled = false
+  if (canLogin.value && !form.creditRenewEnabled) extra.credit_renew_enabled = false
   else delete extra.credit_renew_enabled
   const renewAhead = Number(form.creditRenewAhead)
   if (form.creditRenewAhead != null && Number.isFinite(renewAhead) && renewAhead > 0) {
@@ -703,19 +737,22 @@ const creditAkSk = computed(() => {
 })
 
 /**
- * 余额查询类型绑死官方：AK/SK 签名族（火山 / 百炼 / 百度 / 七牛）的余额口径
- * 只有「厂商官方」一种，表单不出「查询类型」下拉，只提供专门参数（AK/SK）。
- * 落库时不写 extra.credit_kind，运行时由后端自动候选链决定读数口径
- * （如火山 = 订阅聚合 volc-plan 失败回落纯余额 host），显式类型会顶掉回落链。
+ * 余额查询类型是否为「厂商官方固定口径」：以后端 credit-kinds 接口下发的
+ * locked 标记为准（AK/SK 签名族等）；本地再叠加 AK/SK 已填的兜底——新建行
+ * 接口异常时仍能按实际填写正确展示。表单不出「查询类型」下拉，只提供专门
+ * 参数（AK/SK）；落库不写 extra.credit_kind，运行时由后端自动候选链决定
+ * 读数口径（如火山 = 订阅聚合 volc-plan 失败回落纯余额 host），显式类型
+ * 会顶掉回落链。
  */
-const creditKindLocked = computed(() => !!creditAkSk.value)
+const creditKindLocked = computed(() => !!creditKindSpec.value.locked || !!creditAkSk.value)
 
 /**
- * 拉取当前供应商可用的余额查询类型（后端已实现口径）。
+ * 拉取当前供应商的余额查询类型规格（后端已实现口径）。
  *
  * <p>已保存的行按 provider_id 查；新建 / 模板行按平台 + 上游地址查（后端据此
- * 判断登记表与站点指纹，不发起真实余额查询）。失败静默回落到最小清单，
- * 不阻塞表单填写。</p>
+ * 判断登记表与站点指纹，不发起真实余额查询）。查询类型**不可选择**，后端
+ * 返回单对象（主类型 + 有序回落链），前端只做只读展示；接口异常时静默回落
+ * 空规格（模板降级为「保存后确定」），不阻塞表单填写。</p>
  */
 const loadCreditKinds = async () => {
   try {
@@ -727,20 +764,19 @@ const loadCreditKinds = async () => {
     }
     const res: any = await adminApi.get(`/api/providers/credit-kinds?${params.toString()}`)
     const data = res?.data ?? res
-    if (Array.isArray(data) && data.length) {
-      creditKindOptions.value = data
-      // 当前选中值被后端判为不可用时回落「自定义」，避免残留下拉里没有的值
-      if (!data.some((k: CreditKindOption) => k?.value === form.creditType)) {
-        form.creditType = 'custom'
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      creditKindSpec.value = {
+        kind: data.kind ?? null,
+        label: data.label ?? null,
+        chain: Array.isArray(data.chain) ? data.chain : [],
+        chainLabels: Array.isArray(data.chainLabels) ? data.chainLabels : [],
+        locked: !!data.locked,
+        canLogin: !!data.canLogin,
+        level: String(data.level || 'none'),
       }
     }
   } catch {
-    creditKindOptions.value = FALLBACK_CREDIT_KINDS
-    // 回退清单里没有的残值（如后端未实现的账号密码登录）一并回落「自定义」，
-    // 与成功路径的口径一致，避免下拉出现清单外选项
-    if (!FALLBACK_CREDIT_KINDS.some((k) => k.value === form.creditType)) {
-      form.creditType = 'custom'
-    }
+    creditKindSpec.value = { ...EMPTY_CREDIT_KIND_SPEC }
   }
 }
 
@@ -785,6 +821,8 @@ const resetForm = () => {
   testResult.value = null
   // 上一家的试查结论不带进新表单
   creditTestResult.value = null
+  // 上一家的余额查询口径也不能带进新表单：新规格返回前按「保存后确定」展示
+  creditKindSpec.value = { ...EMPTY_CREDIT_KIND_SPEC }
   showKey.value = {}
   selectedTemplate.value = null
   activeVariantId.value = ''
@@ -1346,7 +1384,7 @@ const handleTestCreditKeys = async () => {
     && !!String(form.creditSecretKey || '').trim()
   // 账密登录：密钥框留空也放行（令牌来自「登录」按钮截获回填，不手填）；
   // 尚未登录时后端会随结果提示先登录
-  if (!keys.length && !akskReady && form.creditType !== 'account-login') {
+  if (!keys.length && !akskReady && !canLogin.value) {
     creditTestResult.value = { ok: false, lines: [creditAkSk.value ? '请先填写余额密钥，或配齐 AccessKey / SecretKey 再测试' : '请先填写余额密钥再测试'] }
     return
   }
@@ -2123,7 +2161,8 @@ const protocolOptions = [
           </div>
           </template>
 
-          <!-- 余额：独立分类。查询类型三选一；Moss 这类「查询令牌 ≠ 渠道 Key」的上游另配余额密钥 -->
+          <!-- 余额：独立分类。查询类型由后端按供应商实际支持情况固定（不可选）；
+               Moss 这类「查询令牌 ≠ 渠道 Key」的上游另配余额密钥 -->
           <button type="button" class="pf-section" :class="{ 'is-open': sectionOpen.balance }" :aria-expanded="sectionOpen.balance" @click="toggleSection('balance')">
             <span>余额</span>
             <!-- 摘要徽章：折叠时也能一眼看到这家配了几个余额密钥；未配置时引导展开填写 -->
@@ -2133,28 +2172,30 @@ const protocolOptions = [
             <el-icon :size="12" class="pf-section-arrow"><ChevronDown24Regular /></el-icon>
           </button>
           <template v-if="sectionOpen.balance">
-          <!-- 绑死官方：AK/SK 签名族（火山 / 百炼等）类型唯一，不出下拉，只给专门参数 -->
-          <div v-if="creditKindLocked" class="pf-line">
+          <!-- 查询类型：只读展示后端固定下发的主类型 + 有序回落链，用户不可选择 -->
+          <div class="pf-line">
             <span class="pf-line-label">查询类型</span>
             <div class="pf-line-ctrl">
-              <p class="pf-note">厂商官方口径（账户级 AK/SK 签名余额接口），类型固定无需选择；在下方填入 AccessKey / SecretKey 即可查询。</p>
-            </div>
-          </div>
-          <div v-if="!creditKindLocked" class="pf-line">
-            <span class="pf-line-label">查询类型</span>
-            <div class="pf-line-ctrl">
-              <ReSelect v-model="form.creditType" class="w-full" layout="default" placeholder="自定义">
-                <ReOption v-for="k in creditKindOptions" :key="k.value" :label="k.label" :value="k.value" />
-              </ReSelect>
+              <div class="pf-credit-kind">
+                <span class="pf-credit-kind__main" :class="{ 'is-pending': !creditKindLabel }">
+                  {{ creditKindLabel || '保存后确定' }}
+                </span>
+                <span v-if="creditKindLocked" class="pf-credit-kind__tag">厂商官方口径</span>
+              </div>
+              <div v-if="creditKindFallbackLabels.length" class="pf-credit-chain">
+                <span class="pf-credit-chain__label">失败依次回落</span>
+                <span v-for="(label, i) in creditKindFallbackLabels" :key="i" class="pf-credit-chain__item">{{ label }}</span>
+              </div>
               <p class="pf-note">
-                决定「提供商详情 → 余额与用量」怎么查：每个 Key 单独查一次，前一段算剩余、后一段算已用，总量是两者之和。
-                可选项由后端按这家供应商已实现的口径给出。
+                查询口径由后端按这家供应商已实现的能力固定（不可选）：每个 Key 单独查一次，
+                前一段算剩余、后一段算已用，总量是两者之和。
+                <template v-if="!creditKindLabel">保存后按平台与上游地址确定。</template>
               </p>
-              <p v-if="form.creditType === 'custom'" class="pf-note">
+              <p v-if="customAvailable" class="pf-note">
                 自定义：填下方「接口地址」（billingUrl）与「字段映射」，用「密钥」行的专用余额密钥查询；
                 只填密钥也行（后端按登记表与站点指纹自动识别口径）；什么都没填则完全走自动识别。
               </p>
-              <p v-if="form.creditType === 'account-login'" class="pf-note">
+              <p v-if="canLogin" class="pf-note">
                 账密登录：点下方「登录」按钮会在页面内打开登录画面（服务端无头浏览器推流），
                 在画面里输入上游门户的账号密码完成登录；会话令牌自动截获并追加为余额密钥
                 （多账号），账号密码不落库。登记表没收录的上游可在扩展配置里补登录页与
@@ -2163,7 +2204,7 @@ const protocolOptions = [
             </div>
           </div>
           <!-- 账密登录：点「登录」弹出内嵌浏览器窗口，用户手动登录上游门户，后端截获会话令牌回填 -->
-          <div v-if="form.creditType === 'account-login'" class="pf-line">
+          <div v-if="canLogin" class="pf-line">
             <span class="pf-line-label">门户登录</span>
             <div class="pf-line-ctrl">
               <div class="pf-inline">
@@ -2240,7 +2281,7 @@ const protocolOptions = [
                 专用于查余额的令牌，支持多账号：每行一个，逐个查询、分别展示并汇总；
                 Moss 填门户 Cookie 里 moss_studio_prod_access_token 的值；留空则不查询余额（不再自动沿用 API Key）。
               </p>
-              <p v-if="form.creditType === 'account-login'" class="pf-note">
+              <p v-if="canLogin" class="pf-note">
                 账密登录模式下这里无需手填：「登录」按钮截获的会话令牌由后端自动回填，并直接用于余额查询。
               </p>
               <p v-if="creditAkSk" class="pf-note">
@@ -2323,7 +2364,7 @@ const protocolOptions = [
             </div>
           </div>
           <!-- 自定义 / 账密登录都可显式配置取数出口：登记表没收录的上游必配接口地址与字段映射 -->
-          <template v-if="form.creditType === 'custom' || form.creditType === 'account-login'">
+          <template v-if="customAvailable || canLogin">
             <div class="pf-line">
               <span class="pf-line-label">接口地址</span>
               <div class="pf-line-ctrl">
@@ -2910,6 +2951,49 @@ const protocolOptions = [
   background: var(--el-color-danger-light-9);
   color: var(--el-color-danger-dark-2);
   border-color: color-mix(in srgb, var(--el-color-danger) 30%, transparent);
+}
+
+/* 查询类型只读展示：主类型 + 官方标记 + 有序回落链（类型由后端固定，用户不可选） */
+.pf-credit-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pf-credit-kind__main {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--el-text-color-primary);
+}
+.pf-credit-kind__main.is-pending {
+  font-weight: 400;
+  color: var(--el-text-color-placeholder);
+}
+.pf-credit-kind__tag {
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+}
+.pf-credit-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.pf-credit-chain__label { color: var(--el-text-color-secondary); }
+.pf-credit-chain__item {
+  padding: 0 7px;
+  border-radius: 4px;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
 }
 
 /* 账密登录实时画面弹层：iframe 内嵌服务端推流的无头浏览器画面 */
