@@ -386,21 +386,15 @@
       </template>
     </ReDialog>
 
-    <!-- 右键菜单：模板行的便捷操作（与账号 / 密钥页同一套视觉） -->
-    <div v-if="ctxMenu" class="ctx-layer" @click="ctxMenu = null" @contextmenu.prevent="ctxMenu = null">
-      <ul class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }" @click.stop>
-        <li
-          v-for="m in ctxItems"
-          :key="m.key"
-          class="ctx-item"
-          :class="{ 'is-divided': m.divided }"
-          @click="runCtx(m.key)"
-        >
-          <ReIcon :name="m.icon" :size="13" />
-          <span>{{ m.label }}</span>
-        </li>
-      </ul>
-    </div>
+    <!-- 右键菜单：菜单外观、定位、键盘交互统一由公共组件处理 -->
+    <ReContextMenu
+      :visible="!!ctxMenu"
+      :x="ctxMenu?.x ?? 0"
+      :y="ctxMenu?.y ?? 0"
+      :items="contextMenuItems"
+      @select="runCtx"
+      @update:visible="!$event && (ctxMenu = null)"
+    />
   </div>
 </template>
 
@@ -421,6 +415,8 @@ import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
+import ReContextMenu from '@repo/ui/re-context-menu'
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu'
 import ReIcon from '@repo/ui/re-icon'
 import ReInput from '@repo/ui/re-input'
 import ReSelect from '@repo/ui/re-select'
@@ -854,7 +850,7 @@ async function removeSelected(): Promise<void> {
 }
 
 // ==================== 左栏条目右键菜单 ====================
-interface CtxItem { key: string; label: string; icon: string; divided?: boolean }
+interface CtxItem { key: string; label: string; icon: string; separator?: boolean }
 
 /** 右键菜单（坐标 + 目标模板） */
 const ctxMenu = ref<{ x: number; y: number; item: TplItem } | null>(null)
@@ -874,10 +870,17 @@ const ctxItems = computed<CtxItem[]>(() => {
   ]
   if (item.source === 'hiprint') rows.push({ key: 'design', label: '进入设计器', icon: 'MagicStick' })
   if (item.source === 'message' && !item.isDefault) rows.push({ key: 'default', label: '设为默认', icon: 'Star' })
-  rows.push({ key: 'copy', label: '复制模板编码', icon: 'CopyDocument', divided: true })
-  rows.push({ key: 'delete', label: '删除模板', icon: 'Delete', divided: true })
+  rows.push({ key: 'copy', label: '复制模板编码', icon: 'CopyDocument', separator: true })
+  rows.push({ key: 'delete', label: '删除模板', icon: 'Delete', separator: true })
   return rows
 })
+
+const contextMenuItems = computed<ReContextMenuItem[]>(() =>
+  ctxItems.value.flatMap((item, index) => [
+    ...(item.separator && index > 0 ? [{ separator: true }] : []),
+    { label: item.label, icon: item.icon, command: item.key },
+  ]),
+)
 
 /** 打开右键菜单：同时选中该行，右栏详情跟着走 */
 function openCtx(event: MouseEvent, item: TplItem): void {

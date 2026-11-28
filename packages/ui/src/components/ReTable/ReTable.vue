@@ -1096,8 +1096,8 @@ function onSelectionChange(rows: Record<string, unknown>[]): void {
       currentPageKeys.add(key);
     }
   }
-  // 移除当前页中未选中的行（从 dataList 中获取当前页所有 key）
-  for (const row of dataList.value ?? []) {
+  // 只移除本次实际渲染页中取消的选择，前端分页尚未展示的行仍需跨页保留。
+  for (const row of pagedRows.value ?? []) {
     const key = String(row[props.rowKey] ?? "");
     if (key && !currentPageKeys.has(key) && selectedRowsMap.value[key]) {
       delete selectedRowsMap.value[key];
@@ -1772,6 +1772,8 @@ const scrollLastBatchCount = ref(0);
 const scrollExhausted = ref(false);
 /** 追加中标志：与 dataLoading 分开——追加不该闪全表 loading 遮罩 */
 const scrollLoadingMore = ref(false);
+/** 重置期间忽略旧滚动位置派发的触底事件，避免刷新后直接跳过首批。 */
+const scrollResetting = ref(false);
 /** 代际号：reset 时 +1，让在飞追加的响应作废 */
 let scrollGeneration = 0;
 
@@ -1832,12 +1834,22 @@ const hasMoreInScroll = computed<boolean>(() => {
 
 /** 滚动分页回到起点（重置 = 清追加 + 回第 1 批 + 作废在飞请求） */
 function resetScrollPaging(): void {
-  scrollGeneration++;
+  const gen = ++scrollGeneration;
+  scrollResetting.value = true;
   scrollPage.value = 1;
   scrollAppendedRows.value = [];
   scrollLastBatchCount.value = 0;
   scrollExhausted.value = false;
   scrollLoadingMore.value = false;
+  void nextTick(async () => {
+    if (gen !== scrollGeneration) return;
+    const table = vxeTableRef.value as unknown as { scrollTo?: (left: number, top: number) => unknown } | null;
+    await table?.scrollTo?.(0, 0);
+    mainRef.value?.querySelectorAll<HTMLElement>(".re-table__card-grid, .re-table__view-list")
+      .forEach(el => { el.scrollTop = 0; });
+    await yieldToMain();
+    if (gen === scrollGeneration) scrollResetting.value = false;
+  });
 }
 
 /**
@@ -2768,7 +2780,7 @@ async function restoreSelection(): Promise<void> {
   // 之前只看 batchSelectActive，导致「常驻选择列 + 跨页记住勾选」的表格翻页后不恢复。
   if (!batchSelectActive.value && !selectionEnabled.value) return;
   await nextTick();
-  const data = dataList.value ?? [];
+  const data = pagedRows.value ?? [];
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
     const key = String(row[props.rowKey] ?? "");
@@ -3248,7 +3260,19 @@ function onVxeResizableChange(params: {
   const col = params?.column;
   if (!col?.field) return;
   const w = typeof col.resizeWidth === "number" ? col.resizeWidth : Number(col.width);
-  if (Number.isFinite(w)) persistColumnWidth(col.field, w);
+  if (!Number.isFinite(w)) return;
+
+  // vxe 在按下手柄的瞬间就会调用一次 updateEvent；即使光标没有移动，
+  // mouseup 也会把当前 renderWidth 写进 resizeWidth。这样一来原本无 width
+  // 的列会被错误地从 remainList 变成 resizeList，后续容器变宽时就不再填充。
+  // 无实际位移时恢复 vxe 的自适应状态，不把这次空操作写入列宽存档。
+  const startWidth = vxeResizeStartWidth;
+  clearVxeResizeStart();
+  if (startWidth !== null && Math.abs(w - startWidth) <= 1) {
+    clearVxeColumnWidth(col.field);
+    return;
+  }
+  persistColumnWidth(col.field, w);
 }
 
 /**
@@ -3327,6 +3351,25 @@ const resizeTipRef = ref<HTMLElement | null>(null);
  * 为 null 表示当前不在拖宽 —— 三个 document 监听器都靠它早退，常态开销为一次空返回。
  */
 let colResizeTipStart: { clientX: number; width: number; invert: boolean } | null = null;
+
+/** vxe 触发 resizable-change 前的起始宽度；用于识别「只按下后松开」的空拖拽。 */
+let vxeResizeStartWidth: number | null = null;
+let vxeResizeStartClearTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearVxeResizeStart(): void {
+  vxeResizeStartWidth = null;
+  if (vxeResizeStartClearTimer) {
+    clearTimeout(vxeResizeStartClearTimer);
+    vxeResizeStartClearTimer = null;
+  }
+}
+
+function deferClearVxeResizeStart(): void {
+  if (vxeResizeStartClearTimer) clearTimeout(vxeResizeStartClearTimer);
+  // vxe 的 resizable-change 在 recalculate() 的 Promise 链中派发，不能在
+  // document mouseup 捕获阶段立即清掉起始宽度。
+  vxeResizeStartClearTimer = setTimeout(clearVxeResizeStart, 2000);
+}
 
 /**
  * 写出提示（只做 transform + textContent，无任何布局读取）。
@@ -3417,6 +3460,8 @@ function onDocMousedownResizeTip(e: MouseEvent): void {
     // 右侧固定列是反向拖的：往左拖变宽
     invert: Boolean(handle.closest(".vxe-table--fixed-right-wrapper")),
   };
+  vxeResizeStartWidth = width;
+  deferClearVxeResizeStart();
 }
 
 /** 拖拽中：宽度 = 起始宽度 ± 光标位移，位置跟随光标 */
@@ -3433,6 +3478,7 @@ function onDocMousemoveResizeTip(e: MouseEvent): void {
 /** 松开 / 失焦：收起提示 */
 function onDocMouseupResizeTip(): void {
   hideResizeTip();
+  if (vxeResizeStartWidth !== null) deferClearVxeResizeStart();
 }
 
 onMounted(() => {
@@ -3447,6 +3493,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("mousemove", onDocMousemoveResizeTip, true);
   document.removeEventListener("mouseup", onDocMouseupResizeTip, true);
   window.removeEventListener("blur", onDocMouseupResizeTip);
+  clearVxeResizeStart();
   hideResizeTip();
 });
 
@@ -3648,6 +3695,24 @@ function clearVxeColumnWidths(): void {
   };
   walk(getFullColumns.call(inst) ?? []);
   if (!touched) return;
+  inst.analyColumnWidth();
+  if (typeof inst.refreshColumn === "function") {
+    void inst.refreshColumn();
+  } else {
+    recalculateVxe();
+  }
+}
+
+/** 清掉单列的残留 resizeWidth，让它重新回到 vxe 的自适应列集合。 */
+function clearVxeColumnWidth(prop: string): void {
+  const inst = vxeTableRef.value as unknown as VxeWidthApi | null;
+  const getColumnByField = inst?.getColumnByField;
+  if (!inst || !prop || typeof getColumnByField !== "function" || typeof inst.analyColumnWidth !== "function") {
+    return;
+  }
+  const column = getColumnByField.call(inst, prop);
+  if (!column || !column.resizeWidth) return;
+  column.resizeWidth = 0;
   inst.analyColumnWidth();
   if (typeof inst.refreshColumn === "function") {
     void inst.refreshColumn();
@@ -4170,6 +4235,8 @@ function buildRemoteSource(): ReDataSource<Array<Record<string, unknown>>> {
 async function loadMoreForScroll(): Promise<void> {
   if (
     !isScrollPaging.value ||
+    scrollResetting.value ||
+    props.loading ||
     scrollLoadingMore.value ||
     dataLoading.value ||
     !hasMoreInScroll.value
@@ -4179,7 +4246,15 @@ async function loadMoreForScroll(): Promise<void> {
 
   // 本地模式：不用取数，直接放出下一批切片
   if (!isRemote.value) {
-    scrollPage.value += 1;
+    const gen = scrollGeneration;
+    scrollLoadingMore.value = true;
+    try {
+      scrollPage.value += 1;
+      await nextTick();
+      await restoreSelection();
+    } finally {
+      if (gen === scrollGeneration) scrollLoadingMore.value = false;
+    }
     return;
   }
 
@@ -4240,9 +4315,9 @@ watch(dataList, () => {
   // 新一批数据落地后恢复勾选：跨页记住的勾选状态要落到新行上。
   // 放在这里而不是各个 reload 入口，是为了让「刷新 / 翻页 / 改查询条件」共用一条路径。
   void restoreSelection();
-  // 不分页 = 当前数据集就是全集：数据变了就得把已不存在的行从选中集里摘掉，
-  // 否则批量条计数会包含页面上看不到的行（跨页分页模式不能这么做，那是另一回事）。
-  if (!paginationCfg.value.enable) {
+  // 本地数组或不分页时，数据集就是全集：按全集移除失效选择。
+  // 远程分页只拿到当前页，不能据此清理其他页的选择。
+  if (!isRemote.value || !paginationCfg.value.enable) {
     pruneSelection((dataList.value ?? []).map((row) => String(row[props.rowKey] ?? "")).filter(Boolean));
   }
 });
@@ -5316,6 +5391,7 @@ watch(activeLayout, () =>
   nextTick(() => {
     measureFillHeight();
     startFillObserver();
+    void restoreSelection();
   }),
 );
 
@@ -6702,6 +6778,7 @@ const iconSelect = Select;
       :highlight-current-row="localSettings.highlightCurrentRow ?? false"
       :stripe="localSettings.stripe ?? false"
       :border="localSettings.border ?? true"
+      :fit="true"
       :size="elementTableSize"
       :row-key="rowKey"
       :show-header="layoutTable?.showHeader ?? true"
@@ -6876,6 +6953,7 @@ const iconSelect = Select;
       :loading="loading || dataLoading"
       :border="localSettings.border ?? true"
       :stripe="localSettings.stripe ?? false"
+      :fit="true"
       :size="vxeTableSize"
       :height="resolvedHeight"
       :max-height="resolvedMaxHeight"
@@ -7115,6 +7193,7 @@ const iconSelect = Select;
       @row-click="(row: Record<string, unknown>) => emit('row-click', row)"
       @selection-change="onSelectionChange"
       @context-menu="showCtxMenu"
+      @scroll-bottom="loadMoreForScroll"
     >
       <template v-if="$slots.view" #view="slotProps">
         <slot name="view" v-bind="slotProps" />
@@ -7129,11 +7208,13 @@ const iconSelect = Select;
       :layout="layoutCard ?? {}"
       :row-key="rowKey"
       :selectable="batchSelectActive || batchActionEnabled"
+      :selected-row-keys="Object.keys(selectedRowsMap)"
       :context-menu="ctxMenuStaticItems"
       :empty-text="emptyText"
       @row-click="(row: Record<string, unknown>) => emit('row-click', row)"
       @selection-change="onSelectionChange"
       @context-menu="showCtxMenu"
+      @scroll-bottom="loadMoreForScroll"
     >
       <template v-if="$slots.card" #card="slotProps">
         <slot name="card" v-bind="slotProps" />

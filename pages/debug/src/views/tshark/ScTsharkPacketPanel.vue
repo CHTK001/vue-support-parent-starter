@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { Connection, Document } from '@element-plus/icons-vue'
+import { Connection, Document } from "@element-plus/icons-vue"
 import type { ReTableColumn, ReTableContextMenuContext, ReTableContextMenuItem } from '@repo/ui/re-table'
 import type { TsharkPacket } from './types'
 

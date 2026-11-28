@@ -49,9 +49,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from "vue"
 import { readChartTheme } from './chartTheme'
-import { useEchart } from './useEchart'
+import { useEchart } from '@repo/ui/hooks/useEchart'
 import type { TsharkFlow } from './types'
 
 const props = defineProps<{

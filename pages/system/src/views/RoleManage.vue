@@ -1021,10 +1021,10 @@ onMounted(() => {
           <ReInputNumber layout="modern" v-model="form.sysRoleSort" :min="0" class="!w-full" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="form.sysRoleStatus" :options="roleStatusOptions" />
+          <ReSegmented v-model="form.sysRoleStatus" :options="roleStatusOptions" />
         </ReFormItem>
         <ReFormItem label="只读角色">
-          <el-segmented v-model="form.sysRoleReadonly" :options="[
+          <ReSegmented v-model="form.sysRoleReadonly" :options="[
             { label: '普通角色', value: 0 },
             { label: '只读角色', value: 1 }
           ]" />

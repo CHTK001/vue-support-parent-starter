@@ -64,6 +64,7 @@ const REPO_ALIAS: Record<string, string> = {
   // 否则会被下面的 "@repo/ui" 前缀改写成 src/re-empty-figures）。
   "@repo/ui/re-empty-figures": "packages/ui/src/components/ReEmpty/figures.ts",
   "@repo/ui/re-empty-resolve": "packages/ui/src/components/ReEmpty/resolve.ts",
+  "@repo/ui/re-segmented": "packages/ui/src/components/ReSegmented/index.ts",
   "@repo/app": "turbo/app/src",
   "@repo/template": "turbo/template",
   "@repo/assets": "packages/assets/src",
@@ -82,6 +83,7 @@ const REPO_ALIAS: Record<string, string> = {
   "@pages/tunnel": "pages/tunnel/src",
   "@pages/channel": "pages/channel/src",
   "@pages/cdp": "pages/cdp/src",
+  "@pages/debug": "pages/debug",
   // 数据湖控制台（@pages/datalake）：main.ts 深导入 src/routes（路由常量）。
   // exports 子路径 dev 不参与 node 解析，深路径必须先于裸名前缀显式登记。
   "@pages/datalake/src/routes": "pages/datalake/src/routes",

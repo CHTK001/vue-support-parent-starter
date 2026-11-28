@@ -1691,7 +1691,7 @@ const protocolOptions = [
       <div v-if="!isLocalProvider" class="pf-line">
         <span class="pf-line-label"><span class="pf-req">*</span>{{ t('settings.models.protocol') }}</span>
         <div class="pf-line-ctrl">
-          <el-segmented v-model="form.protocol" :options="protocolOptions" block class="pf-seg">
+          <ReSegmented v-model="form.protocol" :options="protocolOptions" block class="pf-seg">
             <template #default="{ item }">
               <el-tooltip :content="item.label" placement="top" :show-after="120">
                 <span class="pf-proto-icon">
@@ -1706,7 +1706,7 @@ const protocolOptions = [
                 </span>
               </el-tooltip>
             </template>
-          </el-segmented>
+          </ReSegmented>
         </div>
       </div>
 

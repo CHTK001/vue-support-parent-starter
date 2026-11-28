@@ -1,0 +1,31 @@
+.re-segmented--icon .el-segmented__item {
+  padding: 0;
+}
+
+.re-segmented--icon .re-segmented__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.re-segmented--icon .re-segmented__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.re-segmented--icon .re-segmented__glyph > svg {
+  width: var(--re-segmented-icon-size);
+  height: var(--re-segmented-icon-size);
+}
+
+.re-segmented__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

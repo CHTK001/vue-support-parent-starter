@@ -84,7 +84,7 @@
               <DockDisplaySettings />
               <div class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.interface.dockPosition.label") }}</span>
-                <el-segmented
+                 <ReSegmented
                   v-model="dockPositionModel"
                   size="small"
                   :options="[
@@ -97,7 +97,7 @@
               </div>
               <div v-if="dockMode === 'existing'" class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.interface.dockTileStyle.label") }}</span>
-                <el-segmented
+                 <ReSegmented
                   v-model="dockTileStyleModel"
                   size="small"
                   :options="[
@@ -108,7 +108,7 @@
               </div>
               <div class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.switchBlocks.dockHoverOpen.title") }}</span>
-                <el-segmented
+                 <ReSegmented
                   v-model="dockHoverOpenModel"
                   size="small"
                   :options="[
@@ -119,7 +119,7 @@
               </div>
               <div class="dock-config-row">
                 <span class="dock-config-label">{{ t("themeConfig.switchBlocks.dockHoverPeek.title") }}</span>
-                <el-segmented
+                 <ReSegmented
                   v-model="dockHoverPeekModel"
                   size="small"
                   :options="[

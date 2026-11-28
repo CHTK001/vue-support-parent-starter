@@ -35,14 +35,13 @@ import {
   ElRadioButton,
   ElRadioGroup,
   ElRow,
-  ElSegmented,
   ElTableColumn,
   ElTreeSelect,
 } from "element-plus";
 import StateIcon from "../ReStateIcon/StateIcon.vue";
-// ReRadioGroup 在渲染函数中使用 ElSegmented，模板按需插件不会为它补入样式。
+// ReRadioGroup 在渲染函数中使用 ReSegmented，模板按需插件不会为它补入样式。
 // 在组件入口自带依赖，保证直接打开任意表单时选项布局与隐藏的原生 radio 一致。
-import "element-plus/es/components/segmented/style/css";
+import ReSegmented from "../ReSegmented";
 
 /**
  * ReRadioGroup 向下提供当前选中值（computed ref），供 ReRadio / ReRadioButton 判断激活态。
@@ -358,7 +357,7 @@ const ReRadioGroup = defineComponent({
 
       const options = readRadioItems(slots.default).map(toRadioOption);
       return h(
-        ElSegmented,
+        ReSegmented,
         {
           ...attrs,
           modelValue: props.modelValue,

@@ -2,7 +2,7 @@
   <div class="dock-display-settings">
     <div class="dock-display-row">
       <span>{{ t("themeConfig.interface.dockMode.label") }}</span>
-      <el-segmented
+      <ReSegmented
         v-model="mode"
         :aria-label="t('themeConfig.interface.dockMode.label')"
         size="small"

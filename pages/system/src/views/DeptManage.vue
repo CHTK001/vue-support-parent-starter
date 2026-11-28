@@ -621,7 +621,7 @@ onMounted(loadList);
           <ReInputNumber layout="modern" v-model="form.sysDeptSort" :min="0" class="!w-full" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="form.sysDeptStatus" :options="deptStatusOptions" />
+          <ReSegmented v-model="form.sysDeptStatus" :options="deptStatusOptions" />
         </ReFormItem>
         <ReFormItem label="数据权限">
           <ReSelect

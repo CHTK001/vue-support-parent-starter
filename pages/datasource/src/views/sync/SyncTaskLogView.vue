@@ -33,7 +33,7 @@
         :options="taskOptions"
         @change="applyFilters"
       />
-      <el-segmented v-model="filters.status" :options="STATUS_SEGMENTS" class="flow-seg" @change="applyFilters" />
+      <ReSegmented v-model="filters.status" :options="STATUS_SEGMENTS" class="flow-seg" @change="applyFilters" />
       <ReSelect
         v-model="filters.trigger"
         class="flow-filter-trigger"

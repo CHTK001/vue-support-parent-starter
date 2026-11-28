@@ -1,0 +1,63 @@
+import { defineComponent, h, mergeProps, ref, type ComponentPublicInstance, type PropType } from "vue";
+import { ElSegmented, ElTooltip, segmentedEmits, segmentedProps } from "element-plus";
+import ReIcon from "../ReIcon";
+import type { ReSegmentedOption, ReSegmentedProps } from "./types";
+import "element-plus/es/components/segmented/style/css";
+import "element-plus/es/components/tooltip/style/css";
+import "./style.css";
+
+/** 保持原生根节点、选项对象与事件语义，默认插槽仍收到原始 item。 */
+export default defineComponent({
+  name: "ReSegmented",
+  inheritAttrs: false,
+  props: {
+    ...segmentedProps,
+    layout: { type: String as PropType<ReSegmentedProps["layout"]>, default: "el" },
+    iconSize: { type: [Number, String], default: 18 },
+    tooltipProps: { type: Object as PropType<ReSegmentedProps["tooltipProps"]>, default: () => ({}) },
+  },
+  emits: segmentedEmits,
+  setup(props, { attrs, slots, emit, expose }) {
+    const segmentedRef = ref<ComponentPublicInstance | null>(null);
+    expose({ segmentedRef });
+
+    function renderIconOption({ item }: { item: ReSegmentedOption }) {
+      const option = typeof item === "object" && item !== null ? item : undefined;
+      const label = String(option ? option[props.props.label ?? "label"] ?? option[props.props.value ?? "value"] ?? "" : item);
+      const tip = String(option?.tip ?? label);
+      const icon = option?.icon;
+      const scope = { item };
+      const content = slots.default?.(scope) ?? slots.icon?.(scope) ?? (
+        typeof icon === "string"
+          ? h(ReIcon, { name: icon, size: props.iconSize, "aria-hidden": "true" })
+          : icon ? h(icon, { "aria-hidden": "true" }) : label
+      );
+      return h(ElTooltip, {
+         placement: "top",
+         showAfter: 120,
+         ...props.tooltipProps,
+         content: tip,
+        disabled: Boolean(props.tooltipProps?.disabled) || (!tip && !slots.tip),
+      }, {
+        default: () => h("span", {
+          class: "re-segmented__icon",
+          style: { "--re-segmented-icon-size": typeof props.iconSize === "number" ? `${props.iconSize}px` : props.iconSize },
+        }, [
+          h("span", { class: "re-segmented__glyph", "aria-hidden": "true" }, content),
+          h("span", { class: "re-segmented__sr-only" }, label || tip),
+        ]),
+        ...(slots.tip ? { content: () => slots.tip!(scope) } : {}),
+      });
+    }
+
+    return () => {
+      const { layout, iconSize, tooltipProps, ...nativeProps } = props;
+      return h(ElSegmented, mergeProps(attrs, nativeProps, {
+        ref: segmentedRef,
+        class: ["re-segmented", `re-segmented--${layout}`],
+        "onUpdate:modelValue": (value: string | number | boolean) => emit("update:modelValue", value),
+        onChange: (value: string | number | boolean) => emit("change", value),
+      }), layout === "icon" ? { ...slots, default: renderIconOption } : slots);
+    };
+  },
+});

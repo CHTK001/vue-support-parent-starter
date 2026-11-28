@@ -7,8 +7,8 @@
  * path 一律为真实路由路径，禁止臆造死链。</p>
  *
  * <p>monitor 壳经 {@code createMonitorRoutes()} / {@code createMonitorManageRoutes()}
- * 挂载服务管理组与隐藏管理页；告警 / 概览 / 抓包等监控侧页面由宿主路由表内联声明。
- * matchPaths 里 /tshark 前缀同时覆盖 /tshark-pcap（按「前缀 + /」判定）。</p>
+ * 挂载服务管理组与隐藏管理页；告警 / 概览由宿主路由表声明。
+ * 抓包与 PCAP 分析命令由 {@code @pages/debug} 提供。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
@@ -26,7 +26,6 @@ export const monitorCommands: PageCommandsConfig = {
     "/alarms",
     "/alarm-policies",
     "/workbench",
-    "/tshark",
   ],
   commands: [
     { id: "services", title: "服务管理", titleKey: "pageCommands.monitor.services", path: "/services", icon: "Link" },
@@ -36,8 +35,6 @@ export const monitorCommands: PageCommandsConfig = {
     { id: "alarms", title: "告警中心", titleKey: "pageCommands.monitor.alarms", path: "/alarms", icon: "Bell" },
     { id: "alarm-policies", title: "告警策略", titleKey: "pageCommands.monitor.alarm-policies", path: "/alarm-policies", icon: "Operation" },
     { id: "workbench", title: "监控概览", titleKey: "pageCommands.monitor.workbench", path: "/workbench", icon: "DataBoard" },
-    { id: "tshark", title: "抓包分析", titleKey: "pageCommands.monitor.tshark", path: "/tshark", icon: "Aim" },
-    { id: "tshark-pcap", title: "PCAP 分析", titleKey: "pageCommands.monitor.tshark-pcap", path: "/tshark-pcap", icon: "Document" },
   ],
 };
 

@@ -1,13 +1,14 @@
 <template>
-  <el-segmented :model-value="modelValue" :options="options" block direction="horizontal" :aria-label="t('themeConfig.interface.tabsStyle.label')" class="tabs-style-picker" @update:model-value="(v: string | number | boolean) => $emit('update:modelValue', String(v))">
+  <ReSegmented :model-value="modelValue" :options="options" block direction="horizontal" :aria-label="t('themeConfig.interface.tabsStyle.label')" class="tabs-style-picker" @update:model-value="(v: string | number | boolean) => $emit('update:modelValue', String(v))">
     <template #default="{ item }">
       <el-tooltip :content="item.label" :show-after="200">
         <span class="tabs-style-picker__option" :aria-label="item.label"><ReIcon :name="item.icon" size="18" /></span>
       </el-tooltip>
     </template>
-  </el-segmented>
+  </ReSegmented>
 </template>
 <script setup lang="ts">
+import ReSegmented from "@repo/ui/re-segmented";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 defineProps<{ modelValue: string }>();

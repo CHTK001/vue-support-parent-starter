@@ -35,6 +35,10 @@
       "types": "./src/components/ReSelect/index.ts",
       "default": "./src/components/ReSelect/index.ts"
     },
+    "./re-segmented": {
+      "types": "./src/components/ReSegmented/index.ts",
+      "default": "./src/components/ReSegmented/index.ts"
+    },
     "./re-date-picker": {
       "types": "./src/components/ReDatePicker/index.ts",
       "default": "./src/components/ReDatePicker/index.ts"

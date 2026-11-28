@@ -1,5 +1,5 @@
 /**
- * 图表取色
+ * Tshark 图表取色
  *
  * <p>原实现把 `var(--metric-cpu)` 这样的 CSS 变量字符串直接塞进 ECharts 的
  * `itemStyle.color`。ECharts 画的是 canvas，浏览器不会在 canvas 里解析 CSS 变量，

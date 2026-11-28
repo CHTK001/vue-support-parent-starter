@@ -75,7 +75,7 @@ const currentTitle = computed(() => (props.modelValue ? props.onLabel : props.of
 
 <template>
   <!-- 文字分段（默认） -->
-  <el-segmented
+  <ReSegmented
     v-if="variant === 'segmented'"
     :model-value="selected"
     :options="options"

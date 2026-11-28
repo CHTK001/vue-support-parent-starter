@@ -60,7 +60,7 @@ export interface ImportEntry {
   skip?: string
 }
 
-/** 导入来源目录（el-segmented 选项与说明文案） */
+/** 导入来源目录（ReSegmented 选项与说明文案） */
 export interface ImportSourceMeta {
   /** 来源标识（SPI 扩展名） */
   value: ImportSource
@@ -72,7 +72,7 @@ export interface ImportSourceMeta {
   files: string
 }
 
-/** 支持的配置来源（顺序即 el-segmented 展示顺序） */
+/** 支持的配置来源（顺序即 ReSegmented 展示顺序） */
 export const IMPORT_SOURCES: ImportSourceMeta[] = [
   {
     value: 'opencode',

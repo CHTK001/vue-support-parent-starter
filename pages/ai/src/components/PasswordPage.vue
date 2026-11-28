@@ -229,7 +229,6 @@ import {
     ElForm,
     ElFormItem,
     ElInput,
-    ElSegmented,
     ElIcon,
     ElButton,
     ElResult

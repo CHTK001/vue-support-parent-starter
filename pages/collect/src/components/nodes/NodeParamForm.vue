@@ -332,7 +332,7 @@ const linkFormat = computed({
           <span class="label-tip"><ReIcon name="InfoFilled" :size="13" /></span>
         </el-tooltip>
       </div>
-      <el-segmented
+      <ReSegmented
         v-model="entryFormat"
         class="format-seg"
         :options="ENTRY_FORMAT_OPTIONS"
@@ -348,7 +348,7 @@ const linkFormat = computed({
           <span class="label-tip"><ReIcon name="InfoFilled" :size="13" /></span>
         </el-tooltip>
       </div>
-      <el-segmented
+      <ReSegmented
         v-model="linkFormat"
         class="format-seg"
         :options="LINK_FORMAT_OPTIONS"

@@ -8,8 +8,8 @@
         <span class="text-xs text-el-text-secondary">{{ devices.length }} 台设备 · 第 {{ page + 1 }} / {{ pageCount }} 页</span>
       </div>
       <div class="flex items-center gap-3">
-        <el-segmented v-model="layout" :options="layoutSegments" size="small" />
-        <el-segmented v-model="protocol" :options="protocolSegments" size="small" />
+        <ReSegmented v-model="layout" :options="layoutSegments" size="small" />
+        <ReSegmented v-model="protocol" :options="protocolSegments" size="small" />
         <ReButton size="small" :disabled="page <= 0" @click="page--">上一页</ReButton>
         <ReButton size="small" :disabled="page >= pageCount - 1" @click="page++">下一页</ReButton>
         <ReButton size="small" :plain="rotate" type="primary" :disabled="!devices.length" @click="toggleRotate">
@@ -68,7 +68,7 @@
           >
             CH{{ n }}
           </ReButton>
-          <el-segmented
+          <ReSegmented
             :model-value="streamFor(device)"
             :options="STREAM_SEGMENTS"
             size="small"
@@ -116,10 +116,10 @@
           </div>
         </ReFormItem>
         <ReFormItem label="码流">
-          <el-segmented v-model="repairForm.stream" :options="STREAM_SEGMENTS" />
+          <ReSegmented v-model="repairForm.stream" :options="STREAM_SEGMENTS" />
         </ReFormItem>
         <ReFormItem label="取流协议">
-          <el-segmented v-model="repairForm.protocol" :options="protocolSegments" />
+          <ReSegmented v-model="repairForm.protocol" :options="protocolSegments" />
         </ReFormItem>
         <ReFormItem label="自定义流地址（兜底）">
           <ReInput v-model="repairForm.url" placeholder="留空则用平台返回的地址；取流失败时填一路自己的地址" clearable />

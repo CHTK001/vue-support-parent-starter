@@ -27,7 +27,7 @@ import {
 } from "../api/monitorApi";
 import { fetchAiStatus, aiAnalyzeHost, type AiAnalyzeResult } from "../api/aiAnalyze";
 import { getAlarmSummary, getAlarmTrend } from "../api/index";
-import { getTsharkStatus, type TsharkRuntimeStatus } from "../api";
+import { getTsharkStatus, type TsharkRuntimeStatus } from "@pages/debug/src/api";
 import { serverNodeSummary, subscribeServerStream, type ServerNodeSummary } from "../api/serviceManage";
 import { confirmThen } from "../utils/confirmThen";
 import { metricLabel, statusOf } from "./alarm/alarmView";

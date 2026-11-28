@@ -40,6 +40,7 @@
       "@repo/ui/re-button": ["../../packages/ui/src/components/ReButton/index.ts"],
       "@repo/ui/re-tag": ["../../packages/ui/src/components/ReTag/index.ts"],
       "@repo/ui/re-table": ["../../packages/ui/src/components/ReTable/index.ts"],
+      "@repo/ui/hooks/*": ["../../packages/ui/src/hooks/*"],
       // P2P 房间（@pages/room）：不占菜单也不占路由，由「服务管理」页内嵌 RoomView。
       // paths 保留给类型解析（monitor 与宿主都可能 import 本包）。
       "@pages/room/*": ["../../pages/room/*"],
@@ -52,7 +53,7 @@
       // 路由入口 = @pages/datasource-hub/src/routes（深导入口径，同 datasource）。
       "@pages/datasource-hub/*": ["../../pages/datasource-hub/*"],
       "@pages/datasource-hub": ["../../pages/datasource-hub/src/index.ts"],
-      // 调试中心（CDP）：并进「分析管理」菜单 -> /debug，视图 + API + 路由同源
+      // 调试中心与网络抓包（CDP / TShark）：视图、API、路由与命令同源
       "@pages/debug/*": ["../../pages/debug/*"],
       "@pages/debug": ["../../pages/debug/src/index.ts"],
       // 日志中心（@pages/logger）：分组「日志中心」+ /logger/* 四叶，

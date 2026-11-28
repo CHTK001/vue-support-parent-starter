@@ -154,6 +154,36 @@
   padding: 8px 16px 12px;
 }
 
+/* 支付方式卡片沿用 koi 色彩与组件留白。 */
+.pay-methods, .pay-method-card { display: flex; flex-direction: column; gap: 16px; }
+.pay-methods-context, .pay-method-card__head, .pay-method-unconfigured,
+.pay-method-channel__name, .pay-method-channel__actions, .pay-channel-context {
+  display: flex; align-items: center; gap: 8px;
+}
+.pay-methods-context, .pay-method-unconfigured { justify-content: space-between; }
+.pay-methods-context > div, .pay-method-card__heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pay-method-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pay-method-card { min-width: 0; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
+.pay-method-card__heading { flex: 1; }
+.pay-method-card > .el-button { align-self: flex-start; }
+.pay-method-logo { display: inline-flex; width: 36px; height: 36px; flex: 0 0 36px; align-items: center; justify-content: center; color: var(--el-color-primary); }
+.pay-method-logo svg { width: 28px; height: 28px; }
+.pay-method-channel { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.pay-method-channel__name { flex-wrap: wrap; overflow-wrap: anywhere; }
+.pay-method-channel__actions .el-segmented { margin-right: auto; }
+.pay-method-channel__actions { flex-wrap: wrap; }
+.pay-channel-context { margin-bottom: 16px; color: var(--text-primary); }
+.pay-channel-form .el-select { flex: 1; min-width: 0; }
+.pay-channel-form .el-form-item__content { gap: 6px; }
+.pay-channel-form .pay-form-tip { margin-top: 0; }
+.pay-merchant-form .el-input { width: 100%; max-width: 320px; }
+.pay-input-tip { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); padding: 3px; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 14px; }
+.pay-input-tip:hover { color: var(--brand-500); }
+.pay-input-tip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.pay-textarea-tip { position: relative; width: 100%; min-width: 0; }
+.pay-textarea-tip > .pay-input-tip { position: absolute; top: 6px; right: 8px; }
+.pay-textarea-tip .el-textarea__inner { padding-right: 38px; }
+
 /* ---------- 分页 ---------- */
 .pay-pagination {
   display: flex;
@@ -302,6 +332,7 @@
 }
 
 @media (max-width: 760px) {
+  .pay-method-grid { grid-template-columns: minmax(0, 1fr); }
   .pay-page { gap: 8px; }
   .pay-filter { padding: 8px 12px 0; }
   .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }

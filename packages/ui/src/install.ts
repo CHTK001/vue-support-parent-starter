@@ -34,6 +34,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReInput: () => import("./components/ReInput"),
   ReInputNumber: () => import("./components/ReInputNumber"),
   ReSelect: () => import("./components/ReSelect"),
+  ReSegmented: () => import("./components/ReSegmented"),
   ReDatePicker: () => import("./components/ReDatePicker"),
   ReForm: () => import("./components/ReForm"),
   ReTree: () => import("./components/ReTree"),

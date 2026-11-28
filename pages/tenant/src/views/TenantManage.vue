@@ -1147,7 +1147,7 @@ onUnmounted(() => {
           </ReCol>
           <ReCol :span="12">
             <ReFormItem label="状态">
-              <el-segmented v-model="form.sysTenantStatus" :options="tenantStatusOptions" />
+              <ReSegmented v-model="form.sysTenantStatus" :options="tenantStatusOptions" />
             </ReFormItem>
           </ReCol>
         </ReRow>

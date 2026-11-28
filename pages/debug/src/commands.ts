@@ -6,7 +6,7 @@
  * {@code definePageCommandsContribution([...])} 注册，按 matchPaths 匹配当前路由展示。
  * path 一律为本包真实路由路径，禁止臆造死链。</p>
  *
- * <p>monitor 壳把本包的 /debug 并进「分析管理」分组（与抓包分析 / PCAP 分析并列）。</p>
+ * <p>monitor 壳把本包的浏览器调试、抓包与 PCAP 分析并进「分析管理」分组。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
@@ -16,7 +16,7 @@ export const debugCommands: PageCommandsConfig = {
   groupLabel: "调试中心",
   groupLabelKey: "pageCommands.debug.groupLabel",
   icon: "Tools",
-  matchPaths: ["/debug"],
+  matchPaths: ["/debug", "/tshark", "/tshark-pcap"],
   commands: [
     {
       id: "debug",
@@ -26,6 +26,8 @@ export const debugCommands: PageCommandsConfig = {
       hint: "元素 / 控制台 / 网络 / 应用 / 截屏",
       icon: "Tools",
     },
+    { id: "tshark", title: "抓包分析", titleKey: "pageCommands.monitor.tshark", path: "/tshark", icon: "Aim" },
+    { id: "tshark-pcap", title: "PCAP 分析", titleKey: "pageCommands.monitor.tshark-pcap", path: "/tshark-pcap", icon: "Document" },
   ],
 };
 

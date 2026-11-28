@@ -851,7 +851,7 @@ onMounted(async () => {
         </div>
       </div>
       <div class="trace-detail-controls">
-        <el-segmented
+        <ReSegmented
           :model-value="viewMode"
           :options="VIEW_MODES"
           size="small"

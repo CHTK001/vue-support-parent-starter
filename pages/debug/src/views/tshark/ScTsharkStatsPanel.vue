@@ -87,11 +87,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from "vue"
 import { Collection, DataLine, TrendCharts } from '@element-plus/icons-vue'
 import { buildProtoColors, readChartTheme } from './chartTheme'
 import { fmtSize } from './tsharkFormat'
-import { useEchart } from './useEchart'
+import { useEchart } from '@repo/ui/hooks/useEchart'
 import type { TsharkFlow, TsharkProtocolStat, TsharkTimelinePoint } from './types'
 
 /** 时间轴聚合粒度（秒）：1 秒看突发，30 秒看整体走势 */

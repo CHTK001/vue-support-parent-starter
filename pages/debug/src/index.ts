@@ -1,5 +1,5 @@
 /**
- * @pages/debug —— 浏览器式 CDP 工作台（浏览器 + CDP）
+ * @pages/debug —— 浏览器调试、实时抓包与 PCAP 分析
  *
  * <p>本包是 CDP 能力的<b>宿主壳</b>：顶部为浏览器地址栏与生命周期控件
  * （启动 / 重启 / 停止 / 新建页面 / sw8 注入开关），下方装配
@@ -8,7 +8,8 @@
  * 性能火焰图 / 应用存储 / 截屏 / 求值抽屉 / 变化监视 / 实时代理会话）。</p>
  *
  * <p>CDP 的客户端通道与 UI 组件已下沉到 {@code @pages/cdp}，本包不再自带
- * CDP 实现；路由与菜单由 {@link createCdpRoutes} 工厂产出，宿主只需展开：</p>
+ * CDP 实现；浏览器路由由 {@link createCdpRoutes} 工厂产出，抓包路由由
+ * {@link createTsharkRoutes} 产出，宿主按需展开：</p>
  * <pre>{@code
  * ...createCdpRoutes({ showLink: true })
  * }</pre>
@@ -20,4 +21,4 @@ import "./styles/debug.css";
 
 export { default as BrowserWorkbench } from "./views/BrowserWorkbench.vue";
 
-export { createCdpRoutes } from "./routes";
+export { createCdpRoutes, createTsharkRoutes } from "./routes";

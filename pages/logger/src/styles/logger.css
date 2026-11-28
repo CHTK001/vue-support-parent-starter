@@ -685,6 +685,31 @@ body.logger-standalone {
   font-size: 11px;
 }
 
+.log-view-row__meta {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 210px;
+  min-width: 0;
+  gap: 7px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.log-view-row__thread,
+.log-view-row__trace {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-view-row__trace {
+  color: var(--text-secondary);
+}
+
 .log-view-row__origin {
   flex: 0 1 190px;
   color: var(--text-muted);
@@ -759,6 +784,11 @@ body.logger-standalone {
 
   .log-view-row__logger {
     flex-basis: auto;
+  }
+
+  .log-view-row__meta {
+    flex: 1 1 auto;
+    padding-left: 25px;
   }
 }
 

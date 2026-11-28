@@ -18,6 +18,7 @@
     "@element-plus/icons-vue": "catalog:",
     "@pages/room": "workspace:*",
     "@pages/server": "workspace:*",
+    "@pages/debug": "workspace:*",
     "@repo/app": "workspace:*",
     "@repo/assets": "workspace:*",
     "@repo/core": "workspace:*",

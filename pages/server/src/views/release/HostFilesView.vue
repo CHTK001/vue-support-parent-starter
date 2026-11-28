@@ -21,7 +21,7 @@
  * @author CH
  * @since 4.0.0.62
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { message } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
@@ -97,7 +97,8 @@ function setView(nextView: string): void {
   if (nextView === "list" || nextView === "grid") view.value = nextView;
 }
 
-const items = ref<ReleaseHostFileItem[]>([]);
+// 目录快照整体替换，条目无需逐层代理；展示分页由 ReTable 按每批 50 项管理。
+const items = shallowRef<ReleaseHostFileItem[]>([]);
 const total = ref(0);
 const truncated = ref(false);
 const loading = ref(false);
@@ -1176,7 +1177,7 @@ onBeforeUnmount(() => {
           :view="view"
           @sort="changeSort"
           @selection-change="onSelectionChange"
-          @open="item => (item.directory ? navigate(item.key) : openDetail(item))"
+          @open="(item: ReleaseHostFileItem) => (item.directory ? navigate(item.key) : openDetail(item))"
           @menu-select="onMenuSelect"
           @drop-files="onDropFiles"
         />
@@ -1210,7 +1211,7 @@ onBeforeUnmount(() => {
         :local="config.local"
         @close="detailKey = ''"
         @rename="openRename"
-        @remove="item => removeItems([item])"
+        @remove="(item: ReleaseHostFileItem) => removeItems([item])"
       />
     </div>
 

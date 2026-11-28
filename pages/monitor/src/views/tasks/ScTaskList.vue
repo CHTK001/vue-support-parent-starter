@@ -134,7 +134,7 @@ import { CronExpressionParser } from 'cron-parser'
 import { message } from '@repo/core'
 import { usePersistentFilters } from '@repo/utils'
 import { getTasks, saveTask, delTask, getMonitors, setTaskEnabled, triggerCollect } from '../../api'
-import { useEchart } from '../tshark/useEchart'
+import { useEchart } from '@repo/ui/hooks/useEchart'
 
 const tasks = ref<any[]>([])
 const monitors = ref<any[]>([])
@@ -181,7 +181,7 @@ const drawTaskBars = (chart: import('echarts').ECharts) => {
   const counts: Record<string, number> = {}
   tasks.value.forEach(t => { counts[t.taskType || 'CUSTOM'] = (counts[t.taskType || 'CUSTOM'] || 0) + 1 })
   const entries = Object.entries(counts)
-  // echarts 画的是 canvas，读不了 CSS 变量；渲染前解析成真实色值（模式同 tshark/chartTheme.ts）
+  // echarts 画的是 canvas，读不了 CSS 变量；渲染前解析成真实色值。
   const css = getComputedStyle(document.documentElement)
   const tokenColor = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
   const typeColor: Record<string, string> = {

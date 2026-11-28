@@ -26,7 +26,7 @@
           @change="fetchChannels"
         />
       </div>
-      <el-segmented v-model="filters.status" :options="statusSegments" class="dcv-seg" />
+      <ReSegmented v-model="filters.status" :options="statusSegments" class="dcv-seg" />
       <div class="dcv-field dcv-field--search">
         <ReInput v-model="filters.keyword" placeholder="搜索通道名称 / 通道号" clearable prefix-icon="Search" />
       </div>
@@ -126,7 +126,7 @@
           <ReInputNumber v-model="form.deviceChannelSort" :min="0" :max="9999" style="width: 100%" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="form.deviceChannelStatus" :options="STATUS_SEGMENTS" />
+      <ReSegmented v-model="form.deviceChannelStatus" :options="STATUS_SEGMENTS" />
         </ReFormItem>
       </el-form>
       <template #footer>

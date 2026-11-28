@@ -22,6 +22,7 @@ export const UI_ALL_COMPONENTS: string[] = [
   "ReInput",
   "ReInputNumber",
   "ReSelect",
+  "ReSegmented",
   "ReDatePicker",
   "ReForm",
   "ReTree",

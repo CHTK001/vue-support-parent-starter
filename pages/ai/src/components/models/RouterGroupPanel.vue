@@ -130,19 +130,19 @@
       <div class="rg-cfg-grid">
         <label class="rg-field">
           <span class="rg-label">路由策略</span>
-          <el-segmented v-model="draft.strategy" :options="STRATEGY_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
+          <ReSegmented v-model="draft.strategy" :options="STRATEGY_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
           <span class="rg-hint">{{ activeStrategyHint }}</span>
         </label>
 
         <label class="rg-field">
           <span class="rg-label">被限流时</span>
-          <el-segmented v-model="draft.on_rate_limit" :options="RATE_LIMIT_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
+          <ReSegmented v-model="draft.on_rate_limit" :options="RATE_LIMIT_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
           <span class="rg-hint">成员被上游限流后怎么排：保持原位不变，或排到顺序末尾。</span>
         </label>
 
         <label class="rg-field">
           <span class="rg-label">延迟不出字</span>
-          <el-segmented v-model="draft.on_slow" :options="SLOW_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
+          <ReSegmented v-model="draft.on_slow" :options="SLOW_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
           <span v-if="draft.on_slow === 'custom'" class="rg-inline">
             <el-input-number v-model="draftSlowSeconds" :min="5" :step="5" :disabled="!canWrite" controls-position="right" />
             <span class="rg-unit">秒</span>
@@ -152,13 +152,13 @@
 
         <label class="rg-field">
           <span class="rg-label">成员全都忙</span>
-          <el-segmented v-model="draft.on_busy" :options="BUSY_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
+          <ReSegmented v-model="draft.on_busy" :options="BUSY_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
           <span class="rg-hint">所有成员都在冷却时的等待时长，等不到就全部放行。</span>
         </label>
 
         <label class="rg-field">
           <span class="rg-label">上下文</span>
-          <el-segmented v-model="draft.on_context" :options="CONTEXT_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
+          <ReSegmented v-model="draft.on_context" :options="CONTEXT_OPTIONS" :disabled="!canWrite" block class="rg-segmented" />
           <span v-if="draft.on_context === 'custom'" class="rg-inline">
             <el-input-number v-model="draftContext" :min="1024" :step="1024" :disabled="!canWrite" controls-position="right" />
             <span class="rg-unit">token</span>

@@ -3712,7 +3712,7 @@ onMounted(load);
       <div class="ds-create">
         <!-- 顶部：数据源模式分栏（新增态可选「自定义 / 系统」；编辑态只面向自定义数据源，不显示） -->
         <div v-if="!editing" class="ds-create__mode-row">
-          <el-segmented
+          <ReSegmented
             v-model="createMode"
             :options="CREATE_MODE_OPTIONS"
             block

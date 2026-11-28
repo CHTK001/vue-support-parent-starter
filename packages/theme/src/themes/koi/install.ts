@@ -65,6 +65,7 @@ import { install as installReIcon } from "@repo/ui/re-icon";
 import { install as installReScrollNav } from "@repo/ui/re-scroll-nav";
 import { install as installReDrawer } from "@repo/ui/re-drawer";
 import { install as installReDialog } from "@repo/ui/re-dialog";
+import { install as installReSegmented } from "@repo/ui/re-segmented";
 import { installForcedLogin } from "./forcedLogin";
 
 export interface InstallKoiOptions {
@@ -148,6 +149,7 @@ async function installUiComponents(app: App): Promise<void> {
     installReScrollNav.install(app),
     installReDrawer.install(app),
     installReDialog.install(app),
+    installReSegmented.install(app),
   ]);
 }
 

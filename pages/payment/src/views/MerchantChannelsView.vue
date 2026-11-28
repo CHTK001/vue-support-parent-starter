@@ -7,16 +7,17 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
+import { InfoFilled } from "@element-plus/icons-vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
-import { ReFormItem, ReOption, ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
+import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import PaymentMethodLogo from "../components/PaymentMethodLogo.vue";
 import {
-  CHANNEL_TYPES,
   MERCHANT_STATUSES,
   type ChannelConfigDTO,
   type MerchantChannelVO,
@@ -375,19 +376,28 @@ let channelLoadVersion = 0;
 const catalog = ref<PaymentMethodGuideVO[]>([]);
 const channelsVisible = ref(false);
 const channelOperating = ref<number | null>(null);
-const methodCards = computed(() => CHANNEL_TYPES.map(method => ({
-  ...method,
-  channels: channels.value.filter(channel => channel.channelType === method.value),
-  guides: catalog.value.filter(guide => guide.channelType === method.value),
-})));
+const BOOLEAN_OPTIONS = [{ label: "关闭", value: false }, { label: "开启", value: true }];
+const STATUS_OPTIONS = [{ label: "禁用", value: 0 }, { label: "启用", value: 1 }];
+const PAYMENT_METHODS = [
+  { value: "WECHAT", label: "微信支付", channelType: "WECHAT", subTypes: ["NATIVE", "JSAPI", "APP"], description: "扫码、公众号与应用内收款" },
+  { value: "MINI_PROGRAM", label: "小程序支付", channelType: "WECHAT", subTypes: ["MINI_PROGRAM"], description: "微信小程序内发起支付" },
+  { value: "WALLET", label: "钱包支付", channelType: "WALLET", subTypes: ["BALANCE"], description: "使用当前商户的站内钱包余额" },
+  { value: "ALIPAY", label: "支付宝支付", channelType: "ALIPAY", subTypes: ["FACE_TO_FACE", "APP", "SANDBOX"], description: "当面扫码与应用内收款" },
+  { value: "WECHAT_WEB", label: "微信Web支付", channelType: "WECHAT", subTypes: ["H5"], description: "手机浏览器 H5 支付" },
+  { value: "ALIPAY_WEB", label: "支付宝Web支付", channelType: "ALIPAY", subTypes: ["WEB", "WAP"], description: "电脑网站与手机网站收款" },
+];
+type PaymentMethod = typeof PAYMENT_METHODS[number];
 
-const METHOD_DESCRIPTIONS: Record<string, string> = {
-  WECHAT: "公众号、小程序、H5、APP 与扫码收款",
-  ALIPAY: "电脑网站、手机网站、APP 与当面付",
-  EPAY: "通过易支付网关接入收款",
-  COMPOSITE: "将支付请求路由到已有渠道",
-  WALLET: "使用商户的站内钱包余额支付",
-};
+function channelMethod(channel: Pick<MerchantChannelVO, "channelType" | "channelSubType">): PaymentMethod | undefined {
+  return PAYMENT_METHODS.find(method => method.channelType === channel.channelType && method.subTypes.includes(channel.channelSubType ?? ""))
+    ?? (!channel.channelSubType ? PAYMENT_METHODS.find(method => method.channelType === channel.channelType) : undefined);
+}
+
+const methodCards = computed(() => PAYMENT_METHODS.map(method => ({
+  ...method,
+  channels: channels.value.filter(channel => channelMethod(channel)?.value === method.value),
+  guides: catalog.value.filter(guide => guide.channelType === method.channelType && method.subTypes.includes(guide.channelSubType ?? "")),
+})));
 
 function openChannels(row: MerchantVO): void {
   channelMerchant.value = row;
@@ -444,19 +454,20 @@ const channelForm = reactive({
   extConfig: "",
   merchantSerialNumber: "",
   serverUrl: "",
-  targetChannelId: null as number | null,
 });
-const channelGuides = computed(() => catalog.value.filter(guide => guide.channelType === channelForm.channelType));
+const editingMethod = ref<PaymentMethod>(PAYMENT_METHODS[0]!);
+const channelGuides = computed(() => catalog.value.filter(guide => guide.channelType === editingMethod.value.channelType
+  && editingMethod.value.subTypes.includes(guide.channelSubType ?? "")));
 const selectedGuide = computed(() => channelGuides.value.find(guide => guide.channelSubType === channelForm.channelSubType));
-const routeTargets = computed(() => channels.value.filter(channel => channel.channelType !== "COMPOSITE"));
 
-function openChannelCreate(type: string): void {
+function openChannelCreate(method: PaymentMethod): void {
   if (!channelMerchant.value || !cLoaded.value) return;
   channelEditing.value = null;
+  editingMethod.value = method;
   Object.assign(channelForm, {
-    channelType: type,
-    channelSubType: type === "COMPOSITE" ? "AGGREGATE_ROUTE" : catalog.value.find(guide => guide.channelType === type)?.channelSubType ?? "",
-    channelName: enumLabel(CHANNEL_TYPES, type),
+    channelType: method.channelType,
+    channelSubType: method.subTypes[0],
+    channelName: method.label,
     appId: "",
     merchantNo: "",
     apiKey: "",
@@ -470,12 +481,14 @@ function openChannelCreate(type: string): void {
     extConfig: "",
     merchantSerialNumber: "",
     serverUrl: "",
-    targetChannelId: null,
   });
   channelVisible.value = true;
 }
 
 function openChannelEdit(row: MerchantChannelVO): void {
+  const method = channelMethod(row);
+  if (!method) return;
+  editingMethod.value = method;
   channelEditing.value = row;
   Object.assign(channelForm, {
     channelType: row.channelType,
@@ -494,13 +507,11 @@ function openChannelEdit(row: MerchantChannelVO): void {
     extConfig: row.extConfig ?? "",
     merchantSerialNumber: "",
     serverUrl: "",
-    targetChannelId: null,
   });
   try {
     const ext = JSON.parse(row.extConfig || "{}");
     channelForm.merchantSerialNumber = String(ext.merchantSerialNumber ?? "");
     channelForm.serverUrl = String(ext.serverUrl ?? "");
-    channelForm.targetChannelId = ext.targetChannelId ?? ext.defaultChannelId ?? null;
   } catch { /* 原始 JSON 保留在高级配置中，由提交校验给出提示。 */ }
   channelVisible.value = true;
 }
@@ -519,10 +530,6 @@ async function submitChannel(): Promise<void> {
   }
   if (channelForm.channelType === "WECHAT") ext.merchantSerialNumber = channelForm.merchantSerialNumber.trim();
   if (channelForm.channelType === "ALIPAY") ext.serverUrl = channelForm.serverUrl.trim();
-  if (channelForm.channelType === "COMPOSITE") {
-    delete ext.defaultChannelId;
-    ext.targetChannelId = channelForm.targetChannelId;
-  }
   const body: ChannelConfigDTO = {
     merchantId: merchant.id,
     channelType: channelForm.channelType,
@@ -677,11 +684,11 @@ onMounted(() => {
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="370" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <ReButton icon="Edit" size="small" @click="openMerchantEdit(row)">编辑</ReButton>
-            <ReButton icon="Setting" size="small" @click="openMerchantConfig(row)">设置</ReButton>
-            <ReButton icon="CreditCard" size="small" @click="openChannels(row)">支付方式</ReButton>
+            <ReButton layout="square" icon="Edit" tip="编辑商户" @click="openMerchantEdit(row)" />
+            <ReButton layout="square" icon="Setting" tip="商户设置" @click="openMerchantConfig(row)" />
+            <ReButton layout="square" icon="CreditCard" tip="支付方式" @click="openChannels(row)" />
             <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
             <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
             <ReButton layout="square" icon="Delete" type="danger" tip="删除商户" @click="onMerchantDelete(row)" />
@@ -693,102 +700,38 @@ onMounted(() => {
       </ReTable>
     </div>
 
-    <!-- 渠道列表 -->
-    <ReDrawer v-model="channelsVisible" title="商户支付渠道" size="900px" class="pay-drawer" destroy-on-close close-only footer-hidden>
-    <div class="pay-card pay-card--drawer">
-      <div class="pay-toolbar">
-        <span class="pay-toolbar-title">支付渠道</span>
-        <ReButton type="primary" @click="openChannelCreate">新建渠道</ReButton>
+    <!-- 支付方式始终归属于当前商户，不提供可修改的商户 ID。 -->
+    <ReDrawer v-model="channelsVisible" :title="`支付方式：${channelMerchant?.merchantName ?? ''}`" size="900px" destroy-on-close close-only footer-hidden>
+      <div class="pay-methods" :aria-busy="cLoading">
+        <div class="pay-methods-context">
+          <div><strong>{{ channelMerchant?.merchantName }}</strong><span class="pay-form-tip">选择支付方式配置收款参数，再启用渠道。</span></div>
+          <ReButton icon="Refresh" :loading="cLoading" @click="loadChannels">刷新</ReButton>
+        </div>
+        <p v-if="!cLoading && !cLoaded" role="alert" class="pay-form-tip">支付方式读取失败，请刷新后重试。</p>
+        <div class="pay-method-grid">
+          <section v-for="method in methodCards" :key="method.value" class="pay-method-card" :data-method="method.value">
+            <div class="pay-method-card__head">
+              <PaymentMethodLogo :type="method.channelType" :label="method.label" />
+              <div class="pay-method-card__heading"><strong>{{ method.label }}</strong><span class="pay-form-tip">{{ method.description }}</span></div>
+              <ReButton v-if="method.guides.length" layout="square" icon="InfoFilled" :aria-label="`${method.label}配置提示`" :tip="method.guides.map(guide => guide.summary).filter(Boolean).join('；')" />
+            </div>
+            <template v-if="cLoaded">
+              <div v-for="channel in method.channels" :key="channel.id" class="pay-method-channel" :data-channel-id="channel.id">
+                <div class="pay-method-channel__name"><strong>{{ channel.channelName || method.label }}</strong><ReTag v-if="channel.sandboxMode === 1" type="warning" size="small">沙箱</ReTag></div>
+                <span class="pay-form-tip">{{ channel.channelSubType || '默认场景' }} · {{ channel.status === 1 ? '已启用' : '已禁用' }}</span>
+                <div class="pay-method-channel__actions">
+                  <ReSegmented :model-value="channel.status" :options="STATUS_OPTIONS" :aria-label="`${channel.channelName || method.label}状态`" :disabled="channelOperating !== null || cLoading" @change="(value: string | number | boolean) => onChannelOperate(channel, value === 1 ? 'enable' : 'disable')" />
+                  <ReButton layout="square" icon="Edit" :tip="`编辑${channel.channelName || method.label}`" @click="openChannelEdit(channel)" />
+                  <ReButton layout="square" icon="Delete" type="danger" :tip="`删除${channel.channelName || method.label}`" @click="onChannelDelete(channel)" />
+                </div>
+              </div>
+              <div v-if="!method.channels.length" class="pay-method-unconfigured"><span class="pay-form-tip">未配置</span><ReSegmented :model-value="0" :options="STATUS_OPTIONS" disabled :aria-label="`${method.label}状态，请先配置`" /></div>
+            </template>
+            <p v-else class="pay-form-tip">{{ cLoading ? '读取配置中…' : '配置未读取' }}</p>
+            <ReButton type="primary" plain :disabled="!cLoaded || cLoading" @click="openChannelCreate(method)">{{ method.channels.length ? '添加配置' : '配置' }}{{ method.label }}</ReButton>
+          </section>
+        </div>
       </div>
-      <el-form inline :model="cFilters" @submit.prevent>
-        <ReFormItem label="商户ID">
-          <el-input v-model="cFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadChannels" />
-        </ReFormItem>
-        <ReFormItem label="渠道类型">
-          <el-select v-model="cFilters.channelType" placeholder="全部" clearable style="width: 150px">
-            <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
-          </el-select>
-        </ReFormItem>
-        <ReFormItem label="状态">
-          <el-select v-model="cFilters.status" placeholder="全部" clearable style="width: 130px">
-            <ReOption v-for="s in CHANNEL_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
-          </el-select>
-        </ReFormItem>
-        <ReFormItem>
-          <ReButton type="primary" :loading="cLoading" @click="loadChannels">查询</ReButton>
-          <ReButton @click="cFilters.merchantId = ''; cFilters.channelType = ''; cFilters.status = ''; loadChannels()">重置</ReButton>
-        </ReFormItem>
-      </el-form>
-
-      <ReTable :data="channels" :loading="cLoading" engine="element" class="pay-table" :toolbar="false" :page-sizes="[10, 20, 50]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
-        <el-table-column label="渠道ID" width="80" align="center">
-          <template #default="{ row }">{{ row.id }}</template>
-        </el-table-column>
-        <el-table-column label="商户" width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.merchantName ?? row.merchantId }}</template>
-        </el-table-column>
-        <el-table-column label="渠道类型" width="110">
-          <template #default="{ row }">
-            <ReTag :type="CHANNEL_TYPE_TAG[row.channelType] ?? 'info'" size="small">
-              {{ enumLabel(CHANNEL_TYPES, row.channelType) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="channelName" label="渠道名称" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.channelName ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="AppID" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }"><span class="pay-no">{{ row.appId ?? "-" }}</span></template>
-        </el-table-column>
-        <el-table-column label="沙箱" width="70" align="center">
-          <template #default="{ row }">
-            <ReTag :type="row.sandboxMode ? 'warning' : 'info'" size="small">{{ row.sandboxMode ? "是" : "否" }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="凭据" min-width="170">
-          <template #default="{ row }">
-            <span class="pay-form-tip">
-              {{ [row.apiKeyConfigured ? "Key" : null, row.privateKeyConfigured ? "私钥" : null, row.publicKeyConfigured ? "公钥" : null, row.certConfigured ? "证书" : null].filter(Boolean).join(" / ") || "未配置" }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <ReTag :type="channelStatusTag(row.status)" size="small">{{ row.status === 1 ? "启用" : "禁用" }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
-          <template #default="{ row }">
-          <ReButton layout="square" icon="Edit" tip="编辑渠道" @click="openChannelEdit(row)" />
-          <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="启用渠道" @click="onChannelOperate(row, 'enable')" />
-          <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="禁用渠道" @click="onChannelOperate(row, 'disable')" />
-          <ReButton layout="square" icon="Delete" type="danger" tip="删除渠道" @click="onChannelDelete(row)" />
-          </template>
-        </el-table-column>
-        <template #empty>
-          <div class="pay-empty">暂无渠道</div>
-        </template>
-      </ReTable>
-
-      <!-- 渠道开通指南（来自 /channel/catalog） -->
-      <div v-if="catalog.length" class="pay-toolbar" style="margin-top: 4px">
-        <span class="pay-toolbar-title">渠道开通指南</span>
-      </div>
-      <ReTable v-if="catalog.length" :data="catalog" engine="element" class="pay-table" :toolbar="false" size="small" :page-sizes="[5, 10, 20]" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
-        <el-table-column label="渠道" width="110">
-          <template #default="{ row }">{{ enumLabel(CHANNEL_TYPES, row.channelType) }}</template>
-        </el-table-column>
-        <el-table-column prop="title" label="名称" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.title ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="说明" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.summary ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="申请入口" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }"><span class="pay-no">{{ row.applyUrl ?? row.officialUrl ?? "-" }}</span></template>
-        </el-table-column>
-      </ReTable>
-    </div>
     </ReDrawer>
 
     <!-- 商户新建/编辑 -->
@@ -798,21 +741,21 @@ onMounted(() => {
       width="640px"
       destroy-on-close
     >
-      <el-form label-width="150px">
+      <el-form label-width="110px" class="pay-merchant-form" @submit.prevent>
         <ReFormItem label="商户名称" required>
-          <el-input v-model="merchantForm.merchantName" placeholder="商户名称" style="width: 320px" />
+          <el-input v-model="merchantForm.merchantName" placeholder="商户名称" />
         </ReFormItem>
         <ReFormItem label="联系人">
-          <el-input v-model="merchantForm.contactName" placeholder="联系人" style="width: 320px" />
+          <el-input v-model="merchantForm.contactName" placeholder="联系人" />
         </ReFormItem>
         <ReFormItem label="联系电话">
-          <el-input v-model="merchantForm.contactPhone" placeholder="联系电话" style="width: 320px" />
+          <el-input v-model="merchantForm.contactPhone" placeholder="联系电话" />
         </ReFormItem>
         <ReFormItem label="联系邮箱">
-          <el-input v-model="merchantForm.contactEmail" placeholder="联系邮箱" style="width: 320px" />
+          <el-input v-model="merchantForm.contactEmail" placeholder="联系邮箱" />
         </ReFormItem>
         <ReFormItem label="备注">
-          <el-input v-model="merchantForm.remark" placeholder="备注" style="width: 320px" />
+          <el-input v-model="merchantForm.remark" placeholder="备注" />
         </ReFormItem>
       </el-form>
       <template #footer>
@@ -836,16 +779,19 @@ onMounted(() => {
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">商户默认回调</span>
           </div>
-          <p class="pay-config-hint">渠道可覆盖商户默认地址。通知地址留空时由全局回调模板补全；回跳地址留空时沿用订单请求地址。</p>
           <el-form label-width="120px">
             <ReFormItem label="默认通知地址">
-              <el-input v-model="merchantConfigForm.defaultNotifyUrl" placeholder="留空时由支付全局回调模板补全" />
+              <el-input v-model="merchantConfigForm.defaultNotifyUrl" placeholder="通知地址">
+                <template #suffix><el-tooltip content="通知地址优先级：订单请求 → 渠道 → 商户默认 → 全局回调模板。留空时回退到全局模板。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="默认通知地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+              </el-input>
             </ReFormItem>
             <ReFormItem label="默认回跳地址">
-              <el-input v-model="merchantConfigForm.defaultReturnUrl" placeholder="留空时由订单请求决定" />
+              <el-input v-model="merchantConfigForm.defaultReturnUrl" placeholder="回跳地址">
+                <template #suffix><el-tooltip content="回跳地址优先级：订单请求 → 渠道 → 商户默认。留空时不设置商户默认地址。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="默认回跳地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+              </el-input>
             </ReFormItem>
             <ReFormItem label="启用商户钱包">
-              <el-switch v-model="merchantConfigForm.paymentWalletEnabled" />
+              <ReSegmented v-model="merchantConfigForm.paymentWalletEnabled" :options="BOOLEAN_OPTIONS" aria-label="启用商户钱包" />
             </ReFormItem>
           </el-form>
           <div class="pay-config-actions">
@@ -860,7 +806,7 @@ onMounted(() => {
           </div>
           <el-form label-width="150px">
             <ReFormItem label="订单可重复支付">
-              <el-switch v-model="payCfgForm.orderReusable" :disabled="!payCfgLoaded" />
+              <ReSegmented v-model="payCfgForm.orderReusable" :options="BOOLEAN_OPTIONS" :disabled="!payCfgLoaded" aria-label="订单可重复支付" />
             </ReFormItem>
             <ReFormItem label="订单超时时间（分钟）">
               <el-input-number v-model="payCfgForm.orderTimeoutMinutes" :min="1" :max="1440" :disabled="!payCfgLoaded" />
@@ -869,7 +815,7 @@ onMounted(() => {
               <el-input-number v-model="payCfgForm.pendingOrderLimit" :min="0" :max="9999" :disabled="!payCfgLoaded" />
             </ReFormItem>
             <ReFormItem label="超时订单自动取消">
-              <el-switch v-model="payCfgForm.autoCancelTimeoutOrder" :disabled="!payCfgLoaded" />
+              <ReSegmented v-model="payCfgForm.autoCancelTimeoutOrder" :options="BOOLEAN_OPTIONS" :disabled="!payCfgLoaded" aria-label="超时订单自动取消" />
             </ReFormItem>
           </el-form>
           <p v-if="!payCfgLoading && !payCfgLoaded" class="pay-config-hint" role="alert">订单策略读取失败，请关闭抽屉后重新打开；读取成功前不能保存。</p>
@@ -895,9 +841,11 @@ onMounted(() => {
       width="560px"
       destroy-on-close
     >
-      <el-form label-width="150px">
+      <el-form label-width="130px" class="pay-merchant-form" @submit.prevent>
         <ReFormItem v-for="f in LIMIT_FIELDS" :key="f.key" :label="f.label">
-          <el-input v-model="limitForm[f.key]" placeholder="金额（元），留空为不限" style="width: 240px" />
+          <el-input v-model="limitForm[f.key]" placeholder="金额（元）">
+            <template #suffix><el-tooltip content="金额单位为元，留空表示不限额。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" :aria-label="`${f.label}说明`"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
         </ReFormItem>
       </el-form>
       <template #footer>
@@ -909,60 +857,82 @@ onMounted(() => {
     <!-- 渠道新建/编辑 -->
     <ReDialog
       v-model="channelVisible"
-      :title="channelEditing ? `编辑渠道：${channelEditing.channelName ?? channelEditing.channelType}` : '新建渠道'"
+      :title="`${channelEditing ? '编辑' : '配置'}${editingMethod.label}`"
       width="680px"
       destroy-on-close
     >
-      <el-form label-width="150px">
-        <ReFormItem label="商户ID" required>
-          <el-input v-model="channelForm.merchantId" placeholder="商户ID" style="width: 240px" />
-        </ReFormItem>
-        <ReFormItem label="渠道类型" required>
-          <el-select v-model="channelForm.channelType" style="width: 240px">
-            <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+      <div class="pay-channel-context"><PaymentMethodLogo :type="channelForm.channelType" :label="editingMethod.label" /><span>{{ channelMerchant?.merchantName }}</span></div>
+      <el-form label-width="140px" class="pay-channel-form" @submit.prevent>
+        <ReFormItem v-if="channelGuides.length" label="支付场景">
+          <el-select v-model="channelForm.channelSubType" placeholder="选择支付场景" :disabled="!!channelEditing">
+            <ReOption v-if="channelForm.channelSubType && !channelGuides.some(guide => guide.channelSubType === channelForm.channelSubType)" :label="channelForm.channelSubType" :value="channelForm.channelSubType" />
+            <ReOption v-for="guide in channelGuides" :key="guide.channelSubType ?? ''" :label="guide.title ?? guide.channelSubType ?? '默认场景'" :value="guide.channelSubType ?? ''" />
           </el-select>
+          <ReButton v-if="selectedGuide" layout="square" icon="InfoFilled" aria-label="支付场景配置提示" :tip="[selectedGuide.summary, ...(selectedGuide.tips ?? []), ...(selectedGuide.requiredMaterials ?? [])].filter(Boolean).join('；')" />
         </ReFormItem>
         <ReFormItem label="渠道名称">
-          <el-input v-model="channelForm.channelName" placeholder="渠道名称" style="width: 240px" />
+          <el-input v-model="channelForm.channelName" placeholder="渠道名称">
+            <template #suffix><el-tooltip content="用于区分当前商户下同一支付方式的不同配置。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道名称说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
         </ReFormItem>
-        <ReFormItem label="AppID">
-          <el-input v-model="channelForm.appId" placeholder="应用 AppID" style="width: 240px" />
+        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'ALIPAY' ? '支付宝应用 ID' : '应用 AppID'">
+          <el-input v-model="channelForm.appId" placeholder="支付平台分配的应用 ID" />
         </ReFormItem>
-        <ReFormItem label="商户号">
-          <el-input v-model="channelForm.merchantNo" placeholder="渠道商户号" style="width: 240px" />
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="渠道商户号">
+          <el-input v-model="channelForm.merchantNo" placeholder="支付平台分配的商户号" />
         </ReFormItem>
-        <ReFormItem label="API Key">
-          <el-input v-model="channelForm.apiKey" placeholder="留空保持原凭据不变" style="width: 240px" show-password />
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="APIv3 密钥">
+          <el-input v-model="channelForm.apiKey" placeholder="填写支付平台密钥" show-password autocomplete="new-password">
+            <template #suffix><el-tooltip :content="channelEditing ? '已配置的密钥不会回显；留空保持原凭据不变。' : '填写微信商户平台的 APIv3 密钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="APIv3密钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
         </ReFormItem>
-        <ReFormItem label="私钥">
-          <el-input v-model="channelForm.privateKey" type="textarea" :rows="2" placeholder="留空保持原凭据不变" style="width: 320px" />
+        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'WECHAT' ? '商户私钥' : '应用私钥'">
+          <div class="pay-textarea-tip">
+            <el-input v-model="channelForm.privateKey" type="textarea" :rows="3" placeholder="填写应用或商户私钥" />
+            <el-tooltip :content="channelEditing ? '已配置的私钥不会回显；留空保持原凭据不变。' : '填写支付平台要求的应用或商户私钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="私钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+          </div>
         </ReFormItem>
-        <ReFormItem label="公钥">
-          <el-input v-model="channelForm.publicKey" type="textarea" :rows="2" placeholder="留空保持原凭据不变" style="width: 320px" />
+        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝公钥">
+          <div class="pay-textarea-tip">
+            <el-input v-model="channelForm.publicKey" type="textarea" :rows="3" placeholder="填写支付宝公钥" />
+            <el-tooltip :content="channelEditing ? '已配置的公钥不会回显；留空保持原凭据不变。' : '填写支付宝平台公钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝公钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+          </div>
         </ReFormItem>
-        <ReFormItem label="证书路径">
-          <el-input v-model="channelForm.certPath" placeholder="证书路径" style="width: 240px" />
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="商户证书序列号">
+          <el-input v-model="channelForm.merchantSerialNumber" placeholder="微信商户 API 证书序列号" />
         </ReFormItem>
-        <ReFormItem label="沙箱模式">
-          <el-switch v-model="channelForm.sandboxMode" />
+        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝网关">
+          <el-input v-model="channelForm.serverUrl" placeholder="支付宝网关地址">
+            <template #suffix><el-tooltip content="留空使用生产或沙箱环境的默认网关，由沙箱模式决定。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝网关说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
         </ReFormItem>
-        <ReFormItem label="回调地址">
-          <el-input v-model="channelForm.notifyUrl" placeholder="留空时继承商户默认或支付全局模板" style="width: 320px" />
-          <span class="pay-form-tip">优先级：订单请求 → 渠道 → 商户默认 → 全局模板</span>
+        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="沙箱模式">
+          <ReSegmented v-model="channelForm.sandboxMode" :options="BOOLEAN_OPTIONS" aria-label="沙箱模式" />
         </ReFormItem>
-        <ReFormItem label="回跳地址">
-          <el-input v-model="channelForm.returnUrl" placeholder="留空时继承商户默认或使用订单请求地址" style="width: 320px" />
-          <span class="pay-form-tip">优先级：订单请求 → 渠道 → 商户默认</span>
+        <p v-if="channelForm.channelType === 'WALLET'" class="pay-form-tip">钱包支付无需第三方密钥。请同时在商户设置中开启钱包，并配置钱包限额。</p>
+        <ReFormItem v-if="channelForm.channelType !== 'WALLET'" label="回调地址">
+          <el-input v-model="channelForm.notifyUrl" placeholder="回调地址">
+            <template #suffix><el-tooltip content="优先级：订单请求 → 渠道 → 商户默认 → 全局模板。留空时继承商户默认或全局模板。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道回调地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
+        </ReFormItem>
+        <ReFormItem v-if="channelForm.channelType !== 'WALLET'" label="回跳地址">
+          <el-input v-model="channelForm.returnUrl" placeholder="回跳地址">
+            <template #suffix><el-tooltip content="优先级：订单请求 → 渠道 → 商户默认。留空时不设置渠道回跳地址。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道回跳地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          </el-input>
         </ReFormItem>
         <ReFormItem label="状态">
-          <ReRadioGroup v-model="channelForm.status" layout="el">
-            <ReRadio :value="1">启用</ReRadio>
-            <ReRadio :value="0">禁用</ReRadio>
-          </ReRadioGroup>
+          <ReSegmented v-model="channelForm.status" :options="STATUS_OPTIONS" aria-label="渠道状态" />
         </ReFormItem>
-        <ReFormItem label="扩展配置(JSON)">
-          <el-input v-model="channelForm.extConfig" type="textarea" :rows="2" placeholder='{"key":"value"}' style="width: 320px" />
-        </ReFormItem>
+        <el-collapse>
+          <el-collapse-item title="高级配置" name="advanced">
+            <ReFormItem label="扩展配置 JSON">
+              <div class="pay-textarea-tip">
+                <el-input v-model="channelForm.extConfig" type="textarea" :rows="3" placeholder="JSON 对象" />
+                <el-tooltip content="补充配置须为 JSON 对象；上方专用字段优先，其他已有字段会保留。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="扩展配置说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+              </div>
+            </ReFormItem>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
         <ReButton @click="channelVisible = false">取消</ReButton>

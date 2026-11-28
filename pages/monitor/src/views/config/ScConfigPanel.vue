@@ -52,8 +52,6 @@ const cfg = reactive<any>({
   'monitor.collect.interval.ms': 10000,
   'monitor.collect.concurrency': 50,
   'monitor.local.skip.macos': 0,
-  'monitor.redis.allowDelete': 1,
-  'monitor.redis.scan.count': 100,
   'monitor.data.retention.days': 30,
   'monitor.prometheus.enabled': 0,
   'monitor.prometheus.package.url': '',
@@ -72,14 +70,6 @@ const sections = ref([
       { key: 'monitor.collect.interval.ms', label: '采集节流间隔 (毫秒)', type: 'number' as const, min: 1000, max: 600000, desc: 'MonitorScheduler.tick 的最小触发粒度' },
       { key: 'monitor.collect.concurrency', label: '最大并发采集数', type: 'number' as const, min: 1, max: 200, desc: '同一时刻允许并发执行的最大采集任务数' },
       { key: 'monitor.local.skip.macos', label: 'macOS 跳过本机采集', type: 'switch' as const, desc: '开发机为 macOS 时避免无效 LOCAL 采集' },
-    ],
-  },
-  {
-    name: 'Redis 操作',
-    icon: 'RedDot',
-    fields: [
-      { key: 'monitor.redis.scan.count', label: 'SCAN COUNT', type: 'number' as const, min: 10, max: 10000, desc: '每次扫描期望返回的 key 数量' },
-      { key: 'monitor.redis.allowDelete', label: '允许删除 Key', type: 'switch' as const, desc: '是否允许通过 API 删除 Redis key' },
     ],
   },
   {

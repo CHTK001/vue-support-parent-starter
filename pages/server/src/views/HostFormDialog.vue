@@ -791,7 +791,7 @@ watch(() => props.modelValue, (v) => {
   >
     <!-- 顶部模式：正常输入 / 解析。解析页只放粘贴框，识别成功自动跳回表单 -->
     <div class="form-mode">
-      <el-segmented v-model="formMode" :options="FORM_MODE_OPTIONS" />
+      <ReSegmented v-model="formMode" :options="FORM_MODE_OPTIONS" />
       <span class="form-mode__hint">
         {{ formMode === "parse" ? "粘贴运维给的 ssh 命令，识别后自动填进表单" : "逐项填写主机信息" }}
       </span>

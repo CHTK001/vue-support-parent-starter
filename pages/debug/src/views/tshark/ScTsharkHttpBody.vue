@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref } from "vue"
 import { message } from '@repo/core'
 import { formatBytes as formatBytesBase } from '@repo/utils'
 import ReButton from '@repo/ui/re-button'

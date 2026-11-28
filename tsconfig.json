@@ -25,6 +25,7 @@
       "@repo/pinia/*": ["packages/pinia/src/*"],
       "@repo/ui": ["packages/ui/src"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
+      "@repo/ui/hooks/*": ["packages/ui/src/hooks/*"],
       // @repo/ui/re-* 子入口（packages/ui/package.json 的 exports 里有 87 个）。
       //
       // 这一段由 `node scripts/gen-ui-entry-paths.mjs` 生成，勿手改；
@@ -114,6 +115,7 @@
       "@repo/ui/re-search": ["packages/ui/src/components/ReSearch/index.ts"],
       "@repo/ui/re-section-head": ["packages/ui/src/components/ReSectionHead/index.d.ts", "packages/ui/src/components/ReSectionHead/index.ts"],
       "@repo/ui/re-select": ["packages/ui/src/components/ReSelect/index.ts"],
+      "@repo/ui/re-segmented": ["packages/ui/src/components/ReSegmented/index.ts"],
       "@repo/ui/re-skeleton": ["packages/ui/src/components/ReSkeleton/index.ts"],
       "@repo/ui/re-split-layout": ["packages/ui/src/components/ReSplitLayout/index.ts"],
       "@repo/ui/re-stat": ["packages/ui/src/components/ReStat/index.ts"],
@@ -204,6 +206,8 @@
       /* CDP 实时页面组件（账号登录弹窗）：已从 pages/ai 抽离为独立包 @pages/cdp */
       "@pages/cdp": ["pages/cdp/src"],
       "@pages/cdp/*": ["pages/cdp/src/*"],
+      "@pages/debug": ["pages/debug/src/index.ts"],
+      "@pages/debug/*": ["pages/debug/*"],
       /* 支付管理控制台（@pages/payment）：订单/流水/退款/提现/钱包/商户渠道/全局配置/对账 */
       "@pages/payment": ["pages/payment/src"],
       "@pages/payment/*": ["pages/payment/src/*"],

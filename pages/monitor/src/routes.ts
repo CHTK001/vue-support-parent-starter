@@ -11,8 +11,8 @@
  * 各类管理页（隐藏路由，由列表页「打开管理」进入）。</p>
  *
  * <p><strong>边界</strong>：本包只管「监控侧」的能力（服务管理 / 在线节点 / 抓包 / 告警 /
- * 指标 / Redis 等）。主机资产、远控、ACME 属于 {@code @pages/server}；
- * 数据源台账与管理页属于 {@code @pages/datasource}。各归各家，宿主只做拼装。</p>
+ * 时序指标等）。主机资产、远控、ACME 属于 {@code @pages/server}；
+ * 数据源台账、数据库管理、备份与数据同步属于 {@code @pages/datasource}，宿主只做拼装。</p>
  *
  * @author CH
  * @since 4.0.0.44

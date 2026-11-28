@@ -13,7 +13,7 @@
         </div>
         <div class="preview-dropdown"><small>横向 / 折叠导航下拉</small><button v-for="(item,index) in secondary" :key="item" type="button" class="koi-nav-item" :class="{'is-active': index === active}" @click="active = index"><ReIcon name="ri:layout-grid-line" size="16" />{{ item }}<span>↗</span></button></div>
       </section>
-      <section class="preview-weather"><div class="section-caption"><h3>天气实况</h3><span>插画随天气变化</span></div><el-segmented v-model="weather" :options="weatherOptions" block size="small" /><WeatherHero :code="weather" location="杭州 · 西湖" :description="weatherDescription" :temp="18" :feels-like="17" :humidity="62" :wind-speed="9" wind-dir="东北风" :temp-min="12" :temp-max="21" :precip="0" /><small class="preview-note">设计样例数据；产品实况继续使用原天气接口。</small></section>
+      <section class="preview-weather"><div class="section-caption"><h3>天气实况</h3><span>插画随天气变化</span></div><ReSegmented v-model="weather" :options="weatherOptions" block size="small" /><WeatherHero :code="weather" location="杭州 · 西湖" :description="weatherDescription" :temp="18" :feels-like="17" :humidity="62" :wind-speed="9" wind-dir="东北风" :temp-min="12" :temp-max="21" :precip="0" /><small class="preview-note">设计样例数据；产品实况继续使用原天气接口。</small></section>
     </main>
     <section class="login-comparison"><div class="section-caption"><h3>登录页 · 保留左右布局</h3><span>品牌图、登录操作和移动端收敛到独立组件</span></div><div class="mini-login"><div class="mini-login__brand"><span class="brand-mark">K</span><b>后台管理系统</b><div class="mini-login__art"><span></span><span></span><span></span><i>▥</i></div><h2>欢迎登录</h2><p>系统管理平台</p><small>高效管理　·　现代设计　·　安全可靠</small></div><form class="mini-login__form" @submit.prevent><small>欢迎回来</small><h2>账号密码登录</h2><p>输入账号，继续你的工作</p><label>账号<input placeholder="请输入用户名" /></label><label>密码<input placeholder="请输入密码" type="password" /></label><button type="submit">登录</button><span>第三方登录　⊙</span></form></div></section>
     <footer class="exploration__footer">方案预览只展示交互与样式。实际配置：主题配置 → 外观 → 菜单激活效果；页签：界面 → 标签页风格。</footer>
@@ -21,6 +21,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import ReSegmented from '@repo/ui/re-segmented';
 import WeatherHero from '../../../packages/theme/src/themes/koi/layouts/components/Header/components/weather/WeatherHero.vue';
 const variants = [
  {value:'bracket', name:'清晰包裹', signature:'三边框强调当前位置', description:'沿用你认可的左侧、左上和左下包裹效果。保留双栏尺寸，用圆角与清晰边缘建立秩序。', choices:'中等密度 · 标题半粗 · 白色卡片 · 轻微颜色过渡'},

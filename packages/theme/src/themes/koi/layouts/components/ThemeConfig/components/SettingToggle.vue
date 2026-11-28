@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ElSegmented, ElTooltip } from "element-plus";
+import { ElTooltip } from "element-plus";
+import ReSegmented from "@repo/ui/re-segmented";
 import { useI18n } from "vue-i18n";
 
 defineOptions({ inheritAttrs: false });
@@ -26,7 +27,7 @@ function update(value: string | number | boolean) {
         <button type="button" class="setting-toggle__help" :aria-label="tip || description || sub">?</button>
       </ElTooltip>
     </div>
-    <ElSegmented :model-value="modelValue" :options="options" :disabled="disabled" :aria-label="title" size="small" @update:model-value="update" />
+    <ReSegmented :model-value="modelValue" :options="options" :disabled="disabled" :aria-label="title" size="small" @update:model-value="update" />
     <p v-if="description || sub" class="setting-toggle__description">{{ description || sub }}</p>
   </div>
 </template>

@@ -15,6 +15,8 @@ export interface ReContextMenuItem {
   command?: string;
   /** 是否危险操作（红色文字） */
   danger?: boolean;
+  /** 是否为警告操作（强调色提示，不代表危险删除） */
+  warning?: boolean;
   /** 是否禁用（灰显、点了没反应）；禁用项无 command 时也不会触发 select */
   disabled?: boolean;
   /** 是否显示（false 则隐藏） */
@@ -30,6 +32,8 @@ export interface ReContextMenuItem {
    * 需要「点击后才生效的提示」请别放这里 —— 说明文字不可点。</p>
    */
   hint?: string;
+  /** 右侧快捷键提示，例如 Ctrl+C */
+  shortcut?: string;
   /**
    * 勾选态。
    *

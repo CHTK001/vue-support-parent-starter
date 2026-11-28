@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed } from "vue"
 import { Connection, Document } from '@element-plus/icons-vue'
 import { message } from '@repo/core'
 import ScTsharkHttpInfo from './ScTsharkHttpInfo.vue'

@@ -460,7 +460,7 @@ onUnmounted(() => {
           clearable
           :prefix-icon="Search"
         />
-        <el-segmented
+        <ReSegmented
           v-model="statusFilter"
           :options="statusFilterOptions"
           size="small"
@@ -679,7 +679,7 @@ onUnmounted(() => {
           <ReInputNumber layout="modern" v-model="dictForm.sysDictSort" :min="0" class="!w-full" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="dictForm.sysDictStatus" :options="statusOptions" />
+          <ReSegmented v-model="dictForm.sysDictStatus" :options="statusOptions" />
         </ReFormItem>
         <ReFormItem label="备注">
           <ReInput
@@ -723,7 +723,7 @@ onUnmounted(() => {
           <ReInputNumber layout="modern" v-model="itemForm.sysDictItemSort" :min="0" class="!w-full" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="itemForm.sysDictItemStatus" :options="statusOptions" />
+          <ReSegmented v-model="itemForm.sysDictItemStatus" :options="statusOptions" />
         </ReFormItem>
         <ReFormItem label="备注">
           <ReInput
@@ -1229,4 +1229,3 @@ onUnmounted(() => {
   }
 }
 </style>
-

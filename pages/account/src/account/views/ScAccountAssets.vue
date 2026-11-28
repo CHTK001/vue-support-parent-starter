@@ -887,20 +887,14 @@
       </section>
 
       <!-- 右键菜单（索引行与表格共用一套动作） -->
-      <div v-if="ctxMenu" class="ctx-layer" @click="ctxMenu = null" @contextmenu.prevent="ctxMenu = null">
-        <ul class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }" @click.stop>
-          <li
-            v-for="item in ctxMenu.items"
-            :key="item.key"
-            class="ctx-item"
-            :class="{ 'is-divided': item.divided, 'is-disabled': item.disabled }"
-            @click="runCtx(item)"
-          >
-            <ReIcon v-if="item.icon" :name="ctxIcon(item.icon)" :size="13" />
-            <span>{{ item.label }}</span>
-          </li>
-        </ul>
-      </div>
+      <ReContextMenu
+        :visible="!!ctxMenu"
+        :x="ctxMenu?.x ?? 0"
+        :y="ctxMenu?.y ?? 0"
+        :items="ctxMenuItems"
+        @select="runCtx"
+        @update:visible="!$event && (ctxMenu = null)"
+      />
 
     </div>
     </div>
@@ -953,6 +947,7 @@ import {
 import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReDialog from '@repo/ui/re-dialog';
+import ReContextMenu from '@repo/ui/re-context-menu';
 import ReEmpty from '@repo/ui/re-empty';
 import ReIcon from '@repo/ui/re-icon';
 import ReTag from '@repo/ui/re-tag';
@@ -2504,6 +2499,20 @@ const ctxMenu = ref<{
   items: Array<{ key: string; label: string; icon?: string; divided?: boolean; disabled?: boolean }>;
 } | null>(null);
 
+/** 将页面动作项转换为公共菜单契约，并保留原有分隔线位置。 */
+const ctxMenuItems = computed(() => {
+  const source = ctxMenu.value?.items ?? [];
+  return source.flatMap((item, index) => [
+    ...(item.divided && index > 0 ? [{ separator: true as const }] : []),
+    {
+      label: item.label,
+      icon: item.icon,
+      command: item.key,
+      disabled: item.disabled,
+    },
+  ]);
+});
+
 /**
  * 定位到某一行：只切右侧详情，不动批量勾选。
  *
@@ -2657,44 +2666,44 @@ function ctxIcon(name: string): string {
  *
  * @param item 菜单项
  */
-function runCtx(item: { key: string; disabled?: boolean }): void {
+function runCtx(key: string): void {
   const menu = ctxMenu.value;
   ctxMenu.value = null;
-  if (!menu || item.disabled) return;
+  if (!menu) return;
   const { group, row } = menu;
   if (group.key === 'APPKEY') {
     const target = appKeyList.value.find(entry => entry.appKeyId === row.id);
     if (!target) return;
-    if (item.key === 'copy-key') void copyKey(target);
-    else if (item.key === 'rotate-key') void rotateKey(target);
-    else if (item.key === 'edit') openEditKey(target);
-    else if (item.key === 'status') void toggleKeyStatus(target);
-    else if (item.key === 'delete') void removeKey(target);
+    if (key === 'copy-key') void copyKey(target);
+    else if (key === 'rotate-key') void rotateKey(target);
+    else if (key === 'edit') openEditKey(target);
+    else if (key === 'status') void toggleKeyStatus(target);
+    else if (key === 'delete') void removeKey(target);
     return;
   }
   if (group.key === 'COOKIE') {
     const target = cookieList.value.find(entry => entry.cookieId === row.id);
     if (!target) return;
-    if (item.key === 'edit') openEditCookie(target);
-    else if (item.key === 'status') void toggleCookieStatus(target);
-    else if (item.key === 'delete') void removeCookie(target);
+    if (key === 'edit') openEditCookie(target);
+    else if (key === 'status') void toggleCookieStatus(target);
+    else if (key === 'delete') void removeCookie(target);
     return;
   }
   const target = accountList.value.find(entry => entry.accountId === row.id);
   if (!target) return;
-  if (item.key === 'batch-select') toggleBatchSelect(target.accountId);
-  else if (item.key === 'edit') openEdit(target);
-  else if (item.key === 'verify') void onVerify(target);
-  else if (item.key === 'collect-secret') void collectSecretOf(target);
-  else if (item.key === 'open-console') openConsole(target);
-  else if (item.key === 'sync-sms-templates') void syncSmsTemplatesOf(target);
-  else if (item.key === 'copy-address') void copyAddress(target);
-  else if (item.key === 'destroy-temp') void (isTempPhone(target) ? destroyPhone(target) : destroyTemp(target));
-  else if (item.key === 'copy-code') void copyCode(target);
-  else if (item.key === 'duplicate') duplicateAccount(target);
-  else if (item.key === 'default') void setDefault(target);
-  else if (item.key === 'status') void toggleStatus(target);
-  else if (item.key === 'delete') void remove(target);
+  if (key === 'batch-select') toggleBatchSelect(target.accountId);
+  else if (key === 'edit') openEdit(target);
+  else if (key === 'verify') void onVerify(target);
+  else if (key === 'collect-secret') void collectSecretOf(target);
+  else if (key === 'open-console') openConsole(target);
+  else if (key === 'sync-sms-templates') void syncSmsTemplatesOf(target);
+  else if (key === 'copy-address') void copyAddress(target);
+  else if (key === 'destroy-temp') void (isTempPhone(target) ? destroyPhone(target) : destroyTemp(target));
+  else if (key === 'copy-code') void copyCode(target);
+  else if (key === 'duplicate') duplicateAccount(target);
+  else if (key === 'default') void setDefault(target);
+  else if (key === 'status') void toggleStatus(target);
+  else if (key === 'delete') void remove(target);
 }
 
 // ==================== 批量操作 ====================

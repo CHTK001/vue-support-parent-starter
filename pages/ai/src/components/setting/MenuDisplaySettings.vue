@@ -28,7 +28,7 @@
           </div>
           <div class="md-row-ctrl">
             <span v-if="row.alwaysShow || !row.showKey" class="md-fixed-hint">固定显示</span>
-            <el-segmented
+            <ReSegmented
               v-else
               :model-value="visibleOf(row.showKey)"
               :options="segmentOptions"
@@ -44,7 +44,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElSegmented } from 'element-plus'
+import ReSegmented from '@repo/ui/re-segmented'
 import { useModelConfigStore } from '../../stores/modelConfig'
 import {
   createSidebarMenuItems, readMenuSettings, setMenuVisible, menuDisplayVersion,
@@ -116,7 +116,7 @@ function findParentSection(items: SidebarMenuItem[], childKey: string): string {
 }
 
 /**
- * 菜单显示状态的分段选项（el-segmented：显示 / 隐藏）。
+ * 菜单显示状态的分段选项（ReSegmented：显示 / 隐藏）。
  *
  * value 取布尔值，与 {@link visibleOf} / {@link toggle} 的 Boolean 口径一致。
  */

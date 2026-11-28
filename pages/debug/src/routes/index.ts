@@ -1,13 +1,10 @@
 /**
  * 调试中心路由（@pages/debug）
  *
- * <p>一条叶子路由 {@code /debug}：面板内部用页签区分元素 / 控制台 / 网络 /
- * 应用 / 截屏，不需要为了一个页拆成五个路由。</p>
+ * <p>浏览器调试、实时抓包与 PCAP 分析的叶子路由统一由本包提供。</p>
  *
  * <p>产出的是**扁平叶子路由**（不建自己的分组），由宿主决定挂到哪个分组下。
- * monitor 侧现在把它并入「分析管理」（{@code /grp-capture}），与
- * 「抓包分析」「PCAP 分析」并列 —— 三者都是分析工具，没必要为调试中心单开一个
- * 「运维管理」一级菜单。</p>
+ * monitor 壳将这些入口并入「分析管理」（{@code /grp-capture}）。</p>
  *
  * @author CH
  * @since 4.0.0.51
@@ -22,6 +19,27 @@ export interface CdpRoutesOptions {
   activeMenu?: string;
   /** 菜单排序（默认 3，须在宿主分组内唯一） */
   rank?: number;
+}
+
+/** 生成实时抓包与 PCAP 分析路由，保持既有路径和菜单排序。 */
+export function createTsharkRoutes(options: CdpRoutesOptions = {}): RouteConfigsTable[] {
+  const showLink = options.showLink ?? true;
+  const rank = options.rank ?? 1;
+  const activeMenu = options.activeMenu ? { activeMenu: options.activeMenu } : {};
+  return [
+    {
+      path: "/tshark",
+      name: "Tshark",
+      component: () => import("../views/tshark/ScTsharkCapture.vue"),
+      meta: { title: "抓包分析", icon: "Search", showLink, rank, ...activeMenu },
+    },
+    {
+      path: "/tshark-pcap",
+      name: "TsharkPcap",
+      component: () => import("../views/tshark/ScTsharkPcapAnalysis.vue"),
+      meta: { title: "PCAP 分析", icon: "Files", showLink, rank: rank + 1, ...activeMenu },
+    },
+  ];
 }
 
 /**

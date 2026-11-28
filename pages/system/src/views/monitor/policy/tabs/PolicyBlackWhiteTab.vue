@@ -573,7 +573,7 @@ defineExpose({ reload });
           <ReInput v-model="ipForm.sysIpIp" layout="modern" maxlength="64" placeholder="192.168.1.0/24" aria-label="IP / CIDR" />
         </ReFormItem>
         <ReFormItem :label="t('policy.common.listType')">
-          <el-segmented
+          <ReSegmented
             v-model="ipForm.sysIpType"
             :options="[
               { label: t('policy.common.whitelist'), value: 0 },
@@ -582,7 +582,7 @@ defineExpose({ reload });
           />
         </ReFormItem>
         <ReFormItem :label="t('policy.common.status')">
-          <el-segmented
+          <ReSegmented
             v-model="ipForm.sysIpStatus"
             :options="[
               { label: t('policy.common.enable'), value: 0 },
@@ -613,7 +613,7 @@ defineExpose({ reload });
           <ReInput v-model="accForm.account" layout="modern" maxlength="100" :placeholder="t('policy.rate.meta.account.target')" :aria-label="t('policy.common.account')" />
         </ReFormItem>
         <ReFormItem :label="t('policy.common.listType')">
-          <el-segmented
+          <ReSegmented
             v-model="accForm.type"
             :options="[
               { label: t('policy.common.blacklist'), value: 1 },
@@ -622,7 +622,7 @@ defineExpose({ reload });
           />
         </ReFormItem>
         <ReFormItem :label="t('policy.common.status')">
-          <el-segmented
+          <ReSegmented
             v-model="accForm.status"
             :options="[
               { label: t('policy.common.enable'), value: 1 },

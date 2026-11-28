@@ -242,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from "vue"
 import { message } from '@repo/core'
 import { uploadTsharkTlsKeylog } from '../../api'
 import { useTshark } from './useTshark'

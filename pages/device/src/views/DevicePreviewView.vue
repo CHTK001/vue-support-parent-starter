@@ -54,7 +54,7 @@
           </div>
         </header>
 
-        <el-segmented v-model="filters.online" :options="onlineSegments" size="small" class="dpv-side__seg" />
+        <ReSegmented v-model="filters.online" :options="onlineSegments" size="small" class="dpv-side__seg" />
         <ReInput
           v-model="keyword"
           class="dpv-side__search"
@@ -114,16 +114,16 @@
           <span>预览墙</span>
           <span class="dpv-panel__count">{{ wall.length }} / {{ layoutSize }}</span>
           <div class="dpv-panel__ops">
-            <el-segmented v-model="protocol" :options="protocolSegments" size="small" @change="onProtocolChange" />
+            <ReSegmented v-model="protocol" :options="protocolSegments" size="small" @change="onProtocolChange" />
             <span
               v-if="protocol === 'rtsp' && !hasRtspGateway()"
               class="dpv-rtsp-hint"
               title="RTSP 没有后端转流服务，需服务端转成 FLV / HLS / MP4 后播放"
               >RTSP 需转流</span
             >
-            <el-segmented v-model="layout" :options="layoutSegments" size="small" />
+            <ReSegmented v-model="layout" :options="layoutSegments" size="small" />
             <ReButton icon="RefreshRight" layout="square" tip="重载全部画面" :disabled="!wall.length" :loading="reloading" @click="reloadAll" />
-            <el-segmented v-model="viewMode" :options="viewModeSegments" size="small" />
+            <ReSegmented v-model="viewMode" :options="viewModeSegments" size="small" />
             <ReButton
               v-if="!standalone"
               icon="TopRight"
@@ -192,7 +192,7 @@
 
             <!-- 每路单独切主/副码流与通道 -->
             <footer class="dpv-tile__foot">
-              <el-segmented
+              <ReSegmented
                 :model-value="tile.stream"
                 :options="STREAM_SEGMENTS"
                 size="small"
@@ -253,10 +253,10 @@
           </div>
         </ReFormItem>
         <ReFormItem label="码流">
-          <el-segmented v-model="repairForm.stream" :options="STREAM_SEGMENTS" />
+          <ReSegmented v-model="repairForm.stream" :options="STREAM_SEGMENTS" />
         </ReFormItem>
         <ReFormItem label="取流协议">
-          <el-segmented v-model="repairForm.protocol" :options="protocolSegments" />
+          <ReSegmented v-model="repairForm.protocol" :options="protocolSegments" />
         </ReFormItem>
         <ReFormItem label="自定义流地址（兜底）">
           <ReInput

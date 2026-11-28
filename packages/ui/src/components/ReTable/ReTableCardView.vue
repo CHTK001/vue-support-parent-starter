@@ -39,6 +39,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  /** 由 ReTable 维护的跨批次选择；单独使用本组件时仍可内部维护。 */
+  selectedRowKeys: {
+    type: Array as PropType<string[]>,
+    default: undefined,
+  },
   /** 右键菜单项 */
   contextMenu: {
     type: Array as PropType<ReTableContextMenuItem[]>,
@@ -60,22 +65,26 @@ const emit = defineEmits<{
 
 /** 选中行 key 集合 */
 const selectedKeys = ref<Set<string>>(new Set());
+const effectiveSelectedKeys = computed(() =>
+  props.selectedRowKeys ? new Set(props.selectedRowKeys) : selectedKeys.value,
+);
 
 /** 全选状态 */
 const isAllSelected = computed(() => {
   if (props.rows.length === 0) return false;
-  return props.rows.every((row) => selectedKeys.value.has(String(row[props.rowKey] ?? "")));
+  return props.rows.every((row) => effectiveSelectedKeys.value.has(String(row[props.rowKey] ?? "")));
 });
 
 /** 半选状态 */
 const isIndeterminate = computed(() => {
   if (props.rows.length === 0) return false;
-  const count = props.rows.filter((row) => selectedKeys.value.has(String(row[props.rowKey] ?? ""))).length;
+  const count = props.rows.filter((row) => effectiveSelectedKeys.value.has(String(row[props.rowKey] ?? ""))).length;
   return count > 0 && count < props.rows.length;
 });
 
 /** 切换全选 */
 function onToggleAll(val: boolean): void {
+  selectedKeys.value = new Set(effectiveSelectedKeys.value);
   if (val) {
     for (const row of props.rows) {
       selectedKeys.value.add(String(row[props.rowKey] ?? ""));
@@ -88,6 +97,7 @@ function onToggleAll(val: boolean): void {
 
 /** 切换单行选中 */
 function onToggleRow(row: Record<string, unknown>): void {
+  selectedKeys.value = new Set(effectiveSelectedKeys.value);
   const key = String(row[props.rowKey] ?? "");
   if (selectedKeys.value.has(key)) {
     selectedKeys.value.delete(key);
@@ -99,7 +109,7 @@ function onToggleRow(row: Record<string, unknown>): void {
 
 /** 判断行是否选中 */
 function isRowSelected(row: Record<string, unknown>): boolean {
-  return selectedKeys.value.has(String(row[props.rowKey] ?? ""));
+  return effectiveSelectedKeys.value.has(String(row[props.rowKey] ?? ""));
 }
 
 /** 发射选中变化 */
@@ -175,7 +185,7 @@ const bodyFields = computed<ReCardField[]>(() =>
 /** 卡片容器样式 */
 const containerStyle = computed(() => ({
   display: "grid",
-  gridTemplateColumns: `repeat(${props.layout.columns ?? 3}, minmax(${props.layout.minWidth ?? 240}px, 1fr))`,
+  gridTemplateColumns: `repeat(${props.layout.columns === "auto" ? "auto-fill" : props.layout.columns ?? 3}, minmax(${props.layout.minWidth ?? 240}px, 1fr))`,
   gap: `${props.layout.gap ?? 12}px`,
   alignItems: "start",
 }));
@@ -259,7 +269,7 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
     <div v-else class="re-table__card-grid" :style="containerStyle" @scroll="onGridScroll">
       <div
         v-for="(row, idx) in rows"
-        :key="idx"
+        :key="String(row[rowKey] ?? idx)"
         :class="['re-table__card', { 're-table__card--selected': isRowSelected(row) }]"
         :style="cardStyle()"
         @click="onCardClick(row)"
@@ -283,7 +293,9 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
           }"
         />
 
-        <div class="re-table__card-body">
+        <div class="re-table__card-body" :class="{ 're-table__card-body--custom': $slots.card }">
+          <slot v-if="$slots.card" name="card" :row="row" />
+          <template v-else>
           <!-- 标题（显式 title 或兜底首个字段） -->
           <div v-if="titleField" class="re-table__card-title">
             {{ renderValue(row, titleField) }}
@@ -313,7 +325,7 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
 
           <!-- 自定义插槽 -->
           <slot :name="`card-${idx}`" :row="row" />
-          <slot name="card" :row="row" />
+          </template>
         </div>
       </div>
     </div>
@@ -335,6 +347,8 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
 /* 滚动落在网格上而不是根节点：全选栏要留在视口内固定，不能跟着卡片一起滚走
    （与 .re-table__view-list 的处理一致）。 */
 .re-table__card-grid {
+  /* 固定高度容器中保持卡片内容高度，追加后由网格滚动，不能压扁所有隐式行。 */
+  grid-auto-rows: max-content;
   flex: 1 1 auto;
   overflow: auto;
   min-height: 0;
@@ -407,6 +421,7 @@ function onCardContextmenu(row: Record<string, unknown>, index: number, event: M
   padding: 12px 14px 14px;
   position: relative;
 }
+.re-table__card-body--custom { padding: 0; }
 .re-table__card-title {
   font-size: 15px;
   font-weight: 600;

@@ -647,8 +647,10 @@ function downloadableVersions(row: AggregatedSoftwareRow): VersionInfo[] {
   const local = new Set(
     [...row.localVersions, row.activeVersion || ""].filter(Boolean).map(normalizedVersion),
   );
+  const sourceBacked = !!row.source && row.source !== "registry";
   return (versionCache.value[versionKey(row)] || []).filter(
-    (version) => !local.has(normalizedVersion(version.version)),
+    (version) => !local.has(normalizedVersion(version.version))
+      && (sourceBacked || !!version.downloadUrl),
   );
 }
 

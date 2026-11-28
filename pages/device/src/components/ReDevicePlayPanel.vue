@@ -22,9 +22,9 @@
         >
           <ReOption v-for="ch in channelOptions" :key="ch.no" :label="ch.name" :value="ch.no" />
         </el-select>
-        <el-segmented v-model="streamType" :options="streamSegments" size="small" @change="reload" />
-        <el-segmented v-model="protocol" :options="protocolSegments" size="small" @change="reload" />
-        <el-segmented v-model="layout" :options="layoutSegments" size="small" />
+        <ReSegmented v-model="streamType" :options="streamSegments" size="small" @change="reload" />
+        <ReSegmented v-model="protocol" :options="protocolSegments" size="small" @change="reload" />
+        <ReSegmented v-model="layout" :options="layoutSegments" size="small" />
         <ReButton icon="RefreshRight" layout="square" tip="重载当前画面" :loading="loading" :disabled="!canReload" @click="reload" />
         <ReButton
           icon="Grid"

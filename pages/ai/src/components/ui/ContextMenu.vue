@@ -1,33 +1,8 @@
-<template>
-  <Teleport to="body">
-    <!-- 菜单面板 -->
-    <div
-      v-if="visible"
-      ref="menuRef"
-      class="fixed z-[99999] bg-(--color-surface) dark:bg-gray-800 rounded-lg shadow-lg border border-(--color-surface-border) py-1 min-w-40"
-      :style="{ left: adjustedX + 'px', top: adjustedY + 'px' }"
-      @click.stop
-      @contextmenu.prevent
-    >
-      <div
-        v-for="(item, index) in items"
-        :key="index"
-        class="px-4 py-2 text-sm text-gray-700 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-[#2a2c30] cursor-pointer flex items-center gap-2"
-        :class="{ 'border-t border-gray-100 dark:border-gray-800': item.divider }"
-        @click="handleItemClick(item)"
-      >
-        <el-icon v-if="item.icon" size="16">
-          <component :is="item.icon" />
-        </el-icon>
-        <span>{{ item.label }}</span>
-      </div>
-    </div>
-  </Teleport>
-</template>
-
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue'
-import type { Component } from 'vue'
+/** AI 页面菜单项适配层；实际浮层统一使用 @repo/ui 的 ReContextMenu。 */
+import { computed, type Component } from 'vue'
+import ReContextMenu from '@repo/ui/re-context-menu'
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu'
 
 export interface ContextMenuItem {
   label: string
@@ -48,67 +23,32 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const menuRef = ref<HTMLElement | null>(null)
-const adjustedX = ref(props.x)
-const adjustedY = ref(props.y)
-
-function close() {
-  emit('close')
-}
-
-function handleItemClick(item: ContextMenuItem) {
-  if (item.disabled) return
-  item.onClick()
-  close()
-}
-
-// 左键点击文档任意处 → 关闭菜单并消费事件，阻止透传到底层（如输入框聚焦）
-function onDocumentMouseDown(e: MouseEvent) {
-  if (!menuRef.value) return
-  // 点击在菜单内部 → 不拦截
-  if (menuRef.value.contains(e.target as Node)) return
-  e.stopPropagation()
-  e.preventDefault()
-  close()
-}
-
-// 右键点击文档任意处 → 关闭当前菜单，让原生事件自然透传到底层
-function onDocumentContextMenu(e: MouseEvent) {
-  if (!menuRef.value) return
-  // 点击在菜单内部 → 不关闭
-  if (menuRef.value.contains(e.target as Node)) return
-  close()
-}
-
-watch(() => props.visible, (val) => {
-  if (val) {
-    adjustedX.value = props.x
-    adjustedY.value = props.y
-    document.addEventListener('mousedown', onDocumentMouseDown, { capture: true })
-    document.addEventListener('contextmenu', onDocumentContextMenu, { capture: true })
-    document.addEventListener('keydown', onDocumentKeydown)
-    // 超出视口偏移
-    requestAnimationFrame(() => {
-      if (!menuRef.value) return
-      const rect = menuRef.value.getBoundingClientRect()
-      const { innerWidth, innerHeight } = window
-      if (rect.right > innerWidth) adjustedX.value = props.x - (rect.right - innerWidth) - 4
-      if (rect.bottom > innerHeight) adjustedY.value = props.y - (rect.bottom - innerHeight) - 4
+const menuItems = computed<ReContextMenuItem[]>(() => {
+  const result: ReContextMenuItem[] = []
+  props.items.forEach((item, index) => {
+    if (item.divider && index > 0) result.push({ separator: true })
+    result.push({
+      label: item.label,
+      icon: item.icon as Component | undefined,
+      command: String(index),
+      disabled: item.disabled,
     })
-  } else {
-    document.removeEventListener('mousedown', onDocumentMouseDown, { capture: true })
-    document.removeEventListener('contextmenu', onDocumentContextMenu, { capture: true })
-    document.removeEventListener('keydown', onDocumentKeydown)
-  }
+  })
+  return result
 })
 
-function onDocumentKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') close()
+function onSelect(command: string): void {
+  props.items[Number(command)]?.onClick()
 }
-
-onUnmounted(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, { capture: true })
-  document.removeEventListener('contextmenu', onDocumentContextMenu, { capture: true })
-  document.removeEventListener('keydown', onDocumentKeydown)
-})
 </script>
+
+<template>
+  <ReContextMenu
+    :visible="visible"
+    :x="x"
+    :y="y"
+    :items="menuItems"
+    @select="onSelect"
+    @close="emit('close')"
+  />
+</template>

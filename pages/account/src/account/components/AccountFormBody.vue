@@ -60,7 +60,7 @@
       </ReCol>
       <ReCol v-if="form.kind !== 'EMAIL' && form.kind !== 'TEMP_PHONE' && form.kind !== 'PHONE'" :span="24">
         <ReFormItem label="密钥来源">
-          <el-segmented v-model="form.keyMode" :options="KEY_SOURCE_OPTIONS" size="small" />
+          <ReSegmented v-model="form.keyMode" :options="KEY_SOURCE_OPTIONS" size="small" />
         </ReFormItem>
       </ReCol>
       <ReCol v-if="useKeyRef" :span="24">
@@ -110,7 +110,7 @@
     <ReRow :gutter="16">
       <ReCol v-if="form.kind === 'EMAIL' || form.kind === 'SMS'" :span="24">
         <ReFormItem label="账号来源">
-          <el-segmented v-model="form.sourceMode" :options="SOURCE_OPTIONS" size="small" />
+          <ReSegmented v-model="form.sourceMode" :options="SOURCE_OPTIONS" size="small" />
           <div class="field-hint">
             {{
               form.sourceMode === 'temp'
@@ -184,7 +184,7 @@
           <ReRow :gutter="16">
             <ReCol :span="8">
               <ReFormItem label="接入方式">
-                <el-segmented v-model="form.inboxMode" :options="INBOX_MODE_OPTIONS" size="small" />
+                <ReSegmented v-model="form.inboxMode" :options="INBOX_MODE_OPTIONS" size="small" />
                 <div class="field-hint">IMAP：可看文件夹、标已读、删除邮件；POP3：仅收取，不回写标记。</div>
               </ReFormItem>
             </ReCol>

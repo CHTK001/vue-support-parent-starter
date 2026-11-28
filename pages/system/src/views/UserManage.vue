@@ -1371,13 +1371,13 @@ onUnmounted(() => {
               <ReInput layout="modern" v-model="form.sysUserEmail" placeholder="电子邮箱" maxlength="255" show-word-limit />
             </ReFormItem>
             <ReFormItem label="性别">
-              <el-segmented v-model="form.sysUserSex" :options="userSexOptions" />
+              <ReSegmented v-model="form.sysUserSex" :options="userSexOptions" />
             </ReFormItem>
             <ReFormItem label="身份证">
               <ReInput layout="modern" v-model="form.sysUserIdCard" placeholder="身份证号" maxlength="18" show-word-limit @change="onIdCardChange" />
             </ReFormItem>
             <ReFormItem label="状态">
-              <el-segmented v-model="form.sysUserStatus" :options="userStatusOptions" />
+              <ReSegmented v-model="form.sysUserStatus" :options="userStatusOptions" />
             </ReFormItem>
             <ReFormItem label="部门">
               <ReTreeSelect

@@ -23,71 +23,94 @@
         <!-- 纯说明行：不可点、不响应悬停 -->
         <div v-else-if="item.note" class="re-ctx-note">{{ item.note }}</div>
         <!-- 叶子节点：直接点击 -->
-        <div
+        <button
           v-else-if="!item.children"
+          type="button"
           v-show="item.visible !== false"
           class="re-ctx-item"
           :class="{
             'is-danger': item.danger,
+            'is-warning': item.warning,
             'is-disabled': item.disabled,
             'is-checked': !!item.checked,
             'is-kbd-active': isKbdActive(item),
           }"
+          role="menuitem"
+          :aria-disabled="item.disabled ? 'true' : undefined"
+          tabindex="-1"
           @click="handleSelect(item)"
         >
           <span v-if="item.checked !== undefined" class="re-ctx-check">{{ item.checked ? "✓" : "" }}</span>
           <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" />
           <component :is="item.icon" v-else-if="item.icon" />
           <span>{{ item.label }}</span>
+          <kbd v-if="item.shortcut" class="re-ctx-shortcut">{{ item.shortcut }}</kbd>
           <span v-if="item.hint" class="re-ctx-hint">{{ item.hint }}</span>
-        </div>
+        </button>
         <!-- 分组节点：hover 展开子菜单 -->
         <div
           v-else
           v-show="item.visible !== false"
-          class="re-ctx-item has-sub"
-          :class="{
-            'is-open': openSubKey === subKey(item, index),
-            'is-disabled': item.disabled,
-            'is-kbd-active': isKbdActive(item),
-          }"
-          @click="toggleSub(item, index)"
+          class="re-ctx-sub-wrap"
           @mouseenter="openSub(item, index)"
+          @mouseleave="leaveSub()"
         >
-          <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" />
-          <component :is="item.icon" v-else-if="item.icon" />
-          <span>{{ item.label }}</span>
-          <span v-if="item.hint" class="re-ctx-hint">{{ item.hint }}</span>
-          <ReIcon name="ArrowRight" class="re-ctx-arrow" />
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            :aria-expanded="openSubKey === subKey(item, index)"
+            :aria-disabled="item.disabled ? 'true' : undefined"
+            tabindex="-1"
+            class="re-ctx-item has-sub"
+            :class="{
+              'is-open': openSubKey === subKey(item, index),
+              'is-disabled': item.disabled,
+              'is-kbd-active': isKbdActive(item),
+            }"
+            @click="toggleSub(item, index)"
+          >
+            <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" />
+            <component :is="item.icon" v-else-if="item.icon" />
+            <span>{{ item.label }}</span>
+            <kbd v-if="item.shortcut" class="re-ctx-shortcut">{{ item.shortcut }}</kbd>
+            <span v-if="item.hint" class="re-ctx-hint">{{ item.hint }}</span>
+            <ReIcon name="ArrowRight" class="re-ctx-arrow" />
+          </button>
           <div
             v-if="openSubKey === subKey(item, index)"
             class="re-ctx-sub"
             :class="{ 'is-flip-v': subFlip.v, 'is-flip-h': subFlip.h }"
-            @mouseenter="openSub(item, index)"
-            @mouseleave="leaveSub()"
+            role="menu"
           >
             <template v-for="(child, ci) in item.children" :key="ci">
               <div v-if="child.separator" class="re-ctx-sep" />
               <div v-else-if="child.group" class="re-ctx-group">{{ child.group }}</div>
               <div v-else-if="child.note" class="re-ctx-note">{{ child.note }}</div>
-              <div
+              <button
+                type="button"
                 v-else
                 v-show="child.visible !== false"
                 class="re-ctx-item"
                 :class="{
                   'is-danger': child.danger,
+                  'is-warning': child.warning,
                   'is-disabled': child.disabled,
                   'is-checked': !!child.checked,
                   'is-kbd-active': isKbdActive(child),
                 }"
+                role="menuitem"
+                :aria-disabled="child.disabled ? 'true' : undefined"
+                tabindex="-1"
                 @click.stop="handleSelect(child)"
               >
                 <span v-if="child.checked !== undefined" class="re-ctx-check">{{ child.checked ? "✓" : "" }}</span>
                 <ReIcon v-if="typeof child.icon === 'string'" :name="child.icon" />
                 <component :is="child.icon" v-else-if="child.icon" />
                 <span>{{ child.label }}</span>
+                <kbd v-if="child.shortcut" class="re-ctx-shortcut">{{ child.shortcut }}</kbd>
                 <span v-if="child.hint" class="re-ctx-hint">{{ child.hint }}</span>
-              </div>
+              </button>
             </template>
           </div>
         </div>
@@ -124,18 +147,23 @@ const props = withDefaults(
     minWidth?: number;
     /** 最大宽度（px）。label 过长时按此截断 */
     maxWidth?: number;
+    /** 可选受控显隐与坐标，供业务页面以声明式方式复用 */
+    visible?: boolean;
+    x?: number;
+    y?: number;
   }>(),
   {
     title: "",
     subtitle: "",
-    minWidth: 176,
-    maxWidth: 240,
+    minWidth: 204,
+    maxWidth: 320,
   },
 );
 
 const emit = defineEmits<{
   (e: "select", command: string): void;
   (e: "close"): void;
+  (e: "update:visible", value: boolean): void;
 }>();
 
 /** 是否可见 */
@@ -172,6 +200,10 @@ function open(x: number, y: number): void {
   ctxX.value = Math.max(8, x);
   ctxY.value = Math.max(8, y);
   visible.value = true;
+  placeMenu(x, y);
+}
+
+function placeMenu(x: number, y: number): void {
   nextTick(() => {
     const el = menuEl.value;
     if (!el) return;
@@ -186,13 +218,37 @@ function open(x: number, y: number): void {
   });
 }
 
+watch(
+  () => props.visible,
+  value => {
+    if (value === undefined) return;
+    if (value) {
+      if (!visible.value || props.x !== undefined || props.y !== undefined) {
+        open(props.x ?? ctxX.value, props.y ?? ctxY.value);
+      }
+    } else if (visible.value) {
+      close();
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [props.x, props.y] as const,
+  ([x, y]) => {
+    if (props.visible && visible.value && x !== undefined && y !== undefined) placeMenu(x, y);
+  },
+);
+
 /** 关闭菜单 */
 function close(): void {
+  if (!visible.value) return;
   visible.value = false;
   openSubKey.value = null;
   kbdIndex.value = -1;
   subFlip.v = false;
   subFlip.h = false;
+  emit("update:visible", false);
   emit("close");
 }
 
@@ -455,26 +511,34 @@ defineExpose({ open, close });
 .re-ctx-menu {
   position: fixed;
   z-index: 2991;
-  min-width: 176px;
-  max-width: 240px;
-  padding: 5px;
-  background: var(--el-bg-color-overlay, #fff);
-  border: 1px solid var(--el-border-color-lighter, #e6e8eb);
-  border-radius: var(--el-border-radius-base, 8px);
-  box-shadow: var(--el-box-shadow-light, 0 8px 24px rgba(15, 23, 42, 0.12));
+  min-width: 204px;
+  max-width: 320px;
+  padding: 4px;
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--el-box-shadow-light);
+  color: var(--el-text-color-regular);
+  user-select: none;
 }
 .re-ctx-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 32px;
-  padding: 0 9px;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
   font-size: 13px;
-  color: var(--el-text-color-regular, #4b5563);
-  border-radius: var(--el-border-radius-small, 6px);
+  line-height: 1;
+  text-align: left;
+  color: var(--el-text-color-regular);
+  border-radius: var(--el-border-radius-small);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--duration-fast, 150ms) var(--ease-out), color var(--duration-fast, 150ms) var(--ease-out);
 }
 .re-ctx-item .re-icon,
 .re-ctx-item svg {
@@ -517,51 +581,71 @@ defineExpose({ open, close });
   font-size: 13px;
 }
 .re-ctx-item.is-disabled {
-  color: var(--el-text-color-disabled, #c0c4cc);
+  color: var(--el-text-color-disabled);
   background: none;
   cursor: not-allowed;
 }
 .re-ctx-item.is-disabled:hover {
-  color: var(--el-text-color-disabled, #c0c4cc);
+  color: var(--el-text-color-disabled);
   background: none;
 }
-.re-ctx-item:hover {
-  background: var(--el-fill-color-light, #f3f4f6);
-  color: var(--el-color-primary, #409eff);
+.re-ctx-item:hover:not(.is-disabled),
+.re-ctx-item:focus-visible,
+.re-ctx-item.is-kbd-active {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+  outline: none;
+}
+.re-ctx-item:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--el-color-primary);
 }
 /* 键盘焦点项：与 hover 同底色，↑/↓ 选中项肉眼可辨；危险项保持红字只垫底色 */
-.re-ctx-item.is-kbd-active {
-  background: var(--el-fill-color-light, #f3f4f6);
-}
 .re-ctx-item.is-kbd-active:not(.is-danger) {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 .re-ctx-item.is-danger {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--el-color-danger);
 }
 .re-ctx-item.is-danger:hover {
-  background: var(--el-color-danger-light-9, #fef0f0);
-  color: var(--el-color-danger, #f56c6c);
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+.re-ctx-item.is-warning {
+  color: var(--el-color-warning);
+}
+.re-ctx-item.is-warning:hover {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
 }
 /* 带子菜单的条目 */
-.re-ctx-item.has-sub {
+.re-ctx-sub-wrap {
   position: relative;
 }
+.re-ctx-item.has-sub { justify-content: flex-start; }
 .re-ctx-item.has-sub:hover .re-icon,
 .re-ctx-item.has-sub:hover svg,
 .re-ctx-item.has-sub.is-open .re-icon,
 .re-ctx-item.has-open .re-icon,
 .re-ctx-item.has-sub.is-open svg {
-  color: var(--el-text-color-regular, #4b5563);
+  color: var(--el-text-color-regular);
 }
 .re-ctx-item.has-sub .re-ctx-arrow {
   margin-left: auto;
   font-size: 12px;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
+}
+.re-ctx-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-placeholder);
+  font: inherit;
+  font-size: 11px;
 }
 .re-ctx-item.has-sub.is-open {
-  color: var(--el-color-primary, #409eff);
-  background: var(--el-fill-color-light, #f3f4f6);
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
 }
 /* 子菜单浮层 */
 .re-ctx-sub {
@@ -571,12 +655,12 @@ defineExpose({ open, close });
   z-index: 3000;
   display: flex;
   flex-direction: column;
-  min-width: 178px;
-  padding: 5px;
-  background: var(--el-bg-color-overlay, #fff);
-  border: 1px solid var(--el-border-color-lighter, #e6e8eb);
-  border-radius: var(--el-border-radius-base, 8px);
-  box-shadow: var(--el-box-shadow-light, 0 8px 24px rgba(15, 23, 42, 0.16));
+  min-width: 204px;
+  padding: 4px;
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--el-box-shadow-light);
 }
 /* 上下翻转 */
 .re-ctx-sub.is-flip-v {
@@ -589,7 +673,7 @@ defineExpose({ open, close });
   right: calc(100% + 2px);
 }
 .re-ctx-sub .re-ctx-item {
-  height: 31px;
+  height: 28px;
   font-size: 13px;
 }
 .re-ctx-sub .re-ctx-item .re-icon,
@@ -599,7 +683,7 @@ defineExpose({ open, close });
 .re-ctx-sep {
   height: 1px;
   margin: 5px 7px;
-  background: var(--el-border-color-lighter, #eceef1);
+  background: var(--el-border-color-lighter);
 }
 /* 头部 */
 .re-ctx-head {
@@ -608,7 +692,7 @@ defineExpose({ open, close });
   gap: 2px;
   padding: 7px 9px 8px;
   margin-bottom: 2px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #eceef1);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .re-ctx-head b {
   font-size: 13px;

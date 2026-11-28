@@ -253,21 +253,15 @@
       </section>
     </div>
 
-    <!-- 右键菜单：密钥行的便捷操作（与账号页同一套视觉） -->
-    <div v-if="ctxMenu" class="ctx-layer" @click="ctxMenu = null" @contextmenu.prevent="ctxMenu = null">
-      <ul class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }" @click.stop>
-        <li
-          v-for="item in ctxItems"
-          :key="item.key"
-          class="ctx-item"
-          :class="{ 'is-divided': item.divided }"
-          @click="runCtx(item.key)"
-        >
-          <ReIcon :name="item.icon" :size="13" />
-          <span>{{ item.label }}</span>
-        </li>
-      </ul>
-    </div>
+    <!-- 右键菜单：菜单外观、定位、键盘交互统一由公共组件处理 -->
+    <ReContextMenu
+      :visible="!!ctxMenu"
+      :x="ctxMenu?.x ?? 0"
+      :y="ctxMenu?.y ?? 0"
+      :items="contextMenuItems"
+      @select="runCtx"
+      @update:visible="!$event && (ctxMenu = null)"
+    />
 
     <!-- 新建 / 编辑弹窗 -->
     <SecretDialog v-model="formVisible" :secret="editing" @saved="onSaved" />
@@ -287,6 +281,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
+import ReContextMenu from '@repo/ui/re-context-menu'
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu'
 import ReIcon from '@repo/ui/re-icon'
 import ReInput from '@repo/ui/re-input'
 import ReTag from '@repo/ui/re-tag'
@@ -375,6 +371,13 @@ const ctxItems = computed(() => {
     { key: 'delete', label: '删除密钥', icon: 'Delete', divided: true },
   ]
 })
+
+const contextMenuItems = computed<ReContextMenuItem[]>(() =>
+  ctxItems.value.flatMap((item, index) => [
+    ...(item.divided && index > 0 ? [{ separator: true }] : []),
+    { label: item.label, icon: item.icon, command: item.key },
+  ]),
+)
 
 /** 打开右键菜单 */
 function openCtx(event: MouseEvent, item: SysAccountSecret): void {

@@ -38,6 +38,7 @@ export const CORE_PRESET: UiPreset = [
   "ReInput",
   "ReInputNumber",
   "ReSelect",
+  "ReSegmented",
   "ReDatePicker",
   "ReDialog",
   "ReProgressDialog",

@@ -374,7 +374,7 @@
               <div class="section-card">
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.optimumHeaderStyle.label") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     v-model="optimumHeaderStyle"
                     class="config-input"
                     :options="[
@@ -395,7 +395,7 @@
                 <!-- 是否显示悬浮导航：关闭后隐藏悬浮坞及其二级弹层 -->
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockShown.title") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     v-model="dockShown"
                     class="config-input"
                     size="small"
@@ -431,7 +431,7 @@
                 <!-- 折叠收缩：缩为边缘角落小圆钮，悬停临时展开、点击恢复常驻 -->
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockCollapsed.title") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     v-model="dockCollapsed"
                     class="config-input"
                     size="small"
@@ -445,7 +445,7 @@
                 <!-- 鼠标经过一级磁贴自动展开二级菜单（默认开启） -->
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockHoverOpen.title") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     v-model="dockHoverOpen"
                     class="config-input"
                     size="small"
@@ -459,7 +459,7 @@
                 <!-- 折叠悬停预览：折叠后鼠标经过把手临时显出导航预览（仅预览不可点击，点把手恢复） -->
                 <div v-if="dockCollapsed" class="config-item">
                   <div class="config-label">{{ t("themeConfig.switchBlocks.dockHoverPeek.title") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     v-model="dockHoverPeek"
                     class="config-input"
                     size="small"
@@ -575,7 +575,7 @@
 
                 <div class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.dimension.label") }}</div>
-                  <el-segmented
+                   <ReSegmented
                     :model-value="dimension"
                     :options="dimensionList"
                     direction="horizontal"
@@ -798,7 +798,7 @@
                 />
                 <div v-if="isToolbarUserEnabled('searchMenu')" class="config-item">
                   <div class="config-label">{{ t('themeConfig.search.mode') }}</div>
-                  <el-segmented v-model="searchMode" :options="[{ label: t('themeConfig.search.icon'), value: 'icon' }, { label: t('themeConfig.search.input'), value: 'input' }]" :aria-label="t('themeConfig.search.mode')" />
+                   <ReSegmented v-model="searchMode" :options="[{ label: t('themeConfig.search.icon'), value: 'icon' }, { label: t('themeConfig.search.input'), value: 'input' }]" :aria-label="t('themeConfig.search.mode')" />
                 </div>
               </div>
             </div>

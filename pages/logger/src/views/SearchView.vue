@@ -239,6 +239,12 @@ function originLabel(row: Record<string, unknown>): string {
   return instance ? `${app} / ${instance}` : app;
 }
 
+function shortTraceId(value: unknown): string {
+  const traceId = String(value ?? "");
+  if (traceId.length <= 14) return traceId;
+  return `${traceId.slice(0, 8)}…${traceId.slice(-4)}`;
+}
+
 onMounted(async () => {
   try {
     apps.value = (await fetchApps()) ?? [];
@@ -539,6 +545,10 @@ presetFromRoute();
                   <span class="log-view-row__message" :title="String(row.message || '')">
                     <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
                   </span>
+                </span>
+                <span v-if="row.thread || row.traceId" class="log-view-row__meta" :aria-label="`元数据：${row.thread || ''}${row.traceId ? `，TraceId ${row.traceId}` : ''}`">
+                  <span v-if="row.thread" class="log-view-row__thread" :title="`线程：${row.thread}`">{{ row.thread }}</span>
+                  <span v-if="row.traceId" class="log-view-row__trace" :title="`TraceId：${row.traceId}`">#{{ shortTraceId(row.traceId) }}</span>
                 </span>
                 <ReButton
                   link

@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus"
 import type { TsharkTabKey } from './types'
 import type { SessionView } from './sessionView'
 

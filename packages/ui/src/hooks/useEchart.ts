@@ -13,8 +13,8 @@
  * 打开路径上，实测该菜单 2.9s 里 2.6s 是在等 echarts。
  * 改成第一次真正要画图时才 import，菜单打开只剩业务模块。</p>
  */
-import { onBeforeUnmount, onMounted } from 'vue'
-import type { Ref } from 'vue'
+import { onBeforeUnmount, onMounted } from "vue"
+import type { Ref } from "vue"
 
 /** 模块级共享同一个加载 Promise，多个图表不会各拉一次 */
 let echartsPromise: Promise<typeof import('echarts')> | null = null

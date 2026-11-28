@@ -11,31 +11,30 @@
  * 删除仅允许清理备份目录内 database-* 与 manifest.json（白名单由后端把关），
  * 前端删除时只传相对路径（backupPath 去掉 backupDir 前缀）。</p>
  *
- * <p>视觉：KPI 4 卡（紧凑档横排）+ 配置/操作条 + 任务进度面板 + 历史表（吃满剩余高度）。
- * 样式只用 koi/Element Plus 变量（--el-*、--brand-*、--metric-*），不写死品牌色；
- * 根类名避开 UnoCSS 工具类（不能叫 px，见 ProxyView 同款注释）。</p>
+ * <p>视觉：左侧目标选择与备份控制，右侧任务进度与历史表；目标切换会联动配置、历史、备份、
+ * 恢复与预检请求。样式只用 koi/Element Plus 变量（--el-*、--brand-*、--metric-*），
+ * 不写死品牌色；根类名避开 UnoCSS 工具类（不能叫 px，见 ProxyView 同款注释）。</p>
  *
  * @author CH
  * @since 4.0.0
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import type { Component } from "vue";
-import { Coin, Files, Monitor, Timer } from "@element-plus/icons-vue";
 import { formatBytes, formatDateTime } from "@repo/utils";
 import { message } from "@repo/core";
-import ReStatCard from "@repo/ui/re-stat-card";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInput from "@repo/ui/re-input";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import {
+  APP_DATABASE_BACKUP,
   deleteDatabaseBackupFiles,
   fetchBackupConfig,
   fetchBackupHistory,
+  fetchBackupTargets,
   fetchBackupStatus,
   preflightDatabaseRestore,
   subscribeBackupStream,
@@ -49,6 +48,7 @@ import type {
   BackupPreflightResult,
   BackupProgressEvent,
   BackupStatus,
+  BackupTarget,
   BackupVerifyResult,
 } from "../../api/databaseBackupApi";
 
@@ -56,10 +56,33 @@ import type {
 
 const loaded = ref(false);
 const loading = ref(false);
+const refreshingAll = ref(false);
 const starting = ref(false);
+const targets = ref<BackupTarget[]>([]);
+const selectedTargetId = ref<string>(APP_DATABASE_BACKUP);
 const config = ref<BackupConfig>({});
 const status = ref<BackupStatus>({});
 const history = ref<BackupHistoryRow[]>([]);
+const BOOLEAN_OPTIONS = [
+  { label: "开", value: true },
+  { label: "关", value: false },
+];
+
+const selectedTarget = computed(
+  () => targets.value.find((target) => target.id === selectedTargetId.value) ?? null,
+);
+const selectedDatasourceId = computed(() => selectedTarget.value?.datasourceId ?? null);
+const selectedTargetAvailable = computed(
+  () => !!selectedTarget.value && selectedTarget.value.available !== false,
+);
+const historyScopeAvailable = computed(
+  () => (selectedDatasourceId.value ?? 0) > 0 || !!(config.value.dbName || selectedTarget.value?.dbName),
+);
+
+/** 返回指定目标标识的显示名称。 */
+function targetName(targetId: string): string {
+  return targets.value.find((target: BackupTarget) => target.id === targetId)?.name || "—";
+}
 
 /** SSE 连接态：connecting → connected / reconnecting → closed */
 const sseState = ref<"connecting" | "connected" | "reconnecting" | "closed">("connecting");
@@ -72,7 +95,37 @@ const lastEvent = ref<BackupProgressEvent | null>(null);
  * 进度视图：SSE 最新帧优先，其次落到 GET /status 的末次事件快照
  * （页面刚加载、或 SSE 断线期间，快照保证进度面板不失明）。
  */
-const progress = computed<BackupProgressEvent>(() => ({ ...status.value, ...(lastEvent.value ?? {}) }));
+function progressTime(event?: BackupProgressEvent | null): number {
+  if (!event?.time) return Number.NaN;
+  const parsed = Date.parse(event.time.replace(" ", "T"));
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+/**
+ * 合并 SSE 与状态快照时以服务端时间为准。
+ *
+ * <p>终态事件广播时任务仍可能暂时带有 {@code running=true}，而随后
+ * {@code /status} 会在 {@code finishTask()} 后返回 {@code running=false}。
+ * 若无条件让 SSE 覆盖快照，页面会在任务已结束后继续显示「进行中」。</p>
+ */
+const progress = computed<BackupProgressEvent>(() => {
+  const snapshot = status.value;
+  const event = lastEvent.value;
+  if (!event) return { ...snapshot };
+
+  const snapshotTime = progressTime(snapshot);
+  const eventTime = progressTime(event);
+  if (Number.isFinite(snapshotTime) && Number.isFinite(eventTime)) {
+    if (snapshotTime > eventTime) return { ...snapshot };
+    if (snapshotTime === eventTime && snapshot.phase === event.phase) {
+      return { ...event, ...snapshot };
+    }
+  }
+  if (snapshot.phase === event.phase && snapshot.running === false) {
+    return { ...event, ...snapshot };
+  }
+  return { ...snapshot, ...event };
+});
 
 /** 是否有备份/恢复任务在执行 */
 const running = computed(() => progress.value.running === true);
@@ -106,18 +159,6 @@ function phaseText(phase?: string): string {
 function isSuccess(row: BackupHistoryRow): boolean {
   return (row.success as unknown) === 1 || (row.success as unknown) === true;
 }
-
-/** 历史表中成功的次数（KPI 卡描述） */
-const successCount = computed(() => history.value.filter(isSuccess).length);
-
-/** 最近一次成功备份的开始时间（KPI 卡描述） */
-const lastSuccessAt = computed(() => {
-  let best = "";
-  for (const r of history.value) {
-    if (isSuccess(r) && (r.startTime || "") > best) best = r.startTime || "";
-  }
-  return best;
-});
 
 // ==================== 历史筛选 / 排序 / 导出 ====================
 
@@ -288,62 +329,6 @@ function deriveScriptFile(row: BackupHistoryRow): string {
   return `${dir}/database-${db}-${ts}.sql`;
 }
 
-// ==================== KPI ====================
-
-interface BackupKpi {
-  key: string;
-  title: string;
-  value: string | number;
-  desc: string;
-  icon: Component;
-  iconColor: string;
-}
-
-const kpis = computed<BackupKpi[]>(() => [
-  {
-    key: "state",
-    title: "运行状态",
-    value: running.value ? "执行中" : config.value.enabled ? "空闲" : "未启用",
-    desc: running.value
-      ? `${TYPE_TEXT[progress.value.type ?? ""] ?? "任务"} · ${phaseText(progress.value.phase)}`
-      : config.value.enabled
-        ? "可发起备份 / 恢复"
-        : "备份开关未开启",
-    icon: Monitor,
-    iconColor: running.value
-      ? "var(--el-color-primary)"
-      : config.value.enabled
-        ? "var(--el-color-success)"
-        : "var(--el-color-warning)",
-  },
-  {
-    key: "db",
-    title: "目标数据库",
-    value: config.value.dbName || "—",
-    desc: config.value.jdbcUrl || "连接信息未解析",
-    icon: Coin,
-    iconColor: "var(--brand-500, var(--el-color-primary))",
-  },
-  {
-    key: "retention",
-    title: "保留策略",
-    value: config.value.retentionDays != null ? `${config.value.retentionDays} 天` : "—",
-    desc: `已留 ${history.value.length < 50 ? history.value.length : "50+"} 份${
-      config.value.maxBackupCount != null ? ` · 上限 ${config.value.maxBackupCount} 份` : " · 按保留天数清理"
-    }`,
-    icon: Timer,
-    iconColor: "var(--metric-disk, var(--el-color-warning))",
-  },
-  {
-    key: "history",
-    title: "历史备份",
-    value: history.value.length,
-    desc: `成功 ${successCount.value} 次${lastSuccessAt.value ? ` · 最近 ${formatDateTime(lastSuccessAt.value)}` : ""}`,
-    icon: Files,
-    iconColor: "var(--metric-cpu, var(--el-color-primary))",
-  },
-]);
-
 // ==================== 进度面板 ====================
 
 /** 进度条百分比：备份按表数、恢复按文件数推进；终态直接 100/异常 */
@@ -417,15 +402,6 @@ function updateEta(p: BackupProgressEvent): void {
 
 // ==================== 数据加载 ====================
 
-/** 拉取配置（含 running 快照） */
-async function loadConfig(): Promise<void> {
-  try {
-    config.value = (await fetchBackupConfig()) ?? {};
-  } catch (e) {
-    message.error(`加载备份配置失败: ${errText(e)}`);
-  }
-}
-
 /** 拉取任务状态快照（末次事件 + SSE 订阅数） */
 async function loadStatus(): Promise<void> {
   try {
@@ -435,22 +411,97 @@ async function loadStatus(): Promise<void> {
   }
 }
 
-/** 拉取备份历史 */
-async function loadHistory(): Promise<void> {
+/** 按当前目标加载配置与历史；历史契约以 dbName 精确过滤，不假设历史表有 datasource_id 列。 */
+async function loadTargetData(): Promise<void> {
+  const requestTargetId = selectedTargetId.value;
+  const target = selectedTarget.value;
+  const datasourceId = target?.datasourceId ?? null;
+  const requestId = ++targetRequestId;
+  config.value = {};
+  history.value = [];
   loading.value = true;
   try {
-    history.value = (await fetchBackupHistory(50)) ?? [];
+    const nextConfig = (await fetchBackupConfig(datasourceId)) ?? {};
+    if (requestId !== targetRequestId || requestTargetId !== selectedTargetId.value) return;
+    config.value = nextConfig;
+    const dbName = nextConfig.dbName || target?.dbName;
+    // 默认数据源没有 datasourceId；库名也未解析时，不能请求无筛选的全量历史。
+    if (!(datasourceId != null && datasourceId > 0) && !dbName) return;
+    const rows = await fetchBackupHistory({
+      limit: 50,
+      datasourceId,
+      dbName: dbName || undefined,
+    });
+    if (requestId === targetRequestId && requestTargetId === selectedTargetId.value) {
+      history.value = rows ?? [];
+    }
   } catch (e) {
-    message.error(`加载备份历史失败: ${errText(e)}`);
+    if (requestId === targetRequestId) message.error(`加载目标配置与备份历史失败: ${errText(e)}`);
   } finally {
-    loading.value = false;
+    if (requestId === targetRequestId) loading.value = false;
   }
 }
 
+let targetRequestId = 0;
+let historyRequestId = 0;
+
 /** 刷新全部（刷新按钮） */
 async function refreshAll(): Promise<void> {
-  await Promise.all([loadConfig(), loadStatus(), loadHistory()]);
-  loaded.value = true;
+  if (refreshingAll.value) return;
+  refreshingAll.value = true;
+  try {
+    try {
+      targets.value = (await fetchBackupTargets()) ?? [];
+      if (!targets.value.some((target) => target.id === selectedTargetId.value)) {
+        selectedTargetId.value =
+          targets.value.find((target) => target.defaultTarget)?.id ??
+          targets.value[0]?.id ??
+          APP_DATABASE_BACKUP;
+      }
+    } catch (e) {
+      message.error(`加载备份目标失败: ${errText(e)}`);
+    }
+    await Promise.all([loadTargetData(), loadStatus()]);
+    loaded.value = true;
+  } finally {
+    refreshingAll.value = false;
+  }
+}
+
+/** SSE 终态后刷新当前目标历史。 */
+async function loadHistory(): Promise<void> {
+  const requestTargetId = selectedTargetId.value;
+  const requestVersion = targetRequestId;
+  const requestId = ++historyRequestId;
+  const target = selectedTarget.value;
+  const datasourceId = target?.datasourceId ?? null;
+  const dbName = config.value.dbName || target?.dbName;
+  if (!(datasourceId != null && datasourceId > 0) && !dbName) {
+    history.value = [];
+    return;
+  }
+  try {
+    const rows = await fetchBackupHistory({
+      limit: 50,
+      datasourceId,
+      dbName: dbName || undefined,
+    });
+    if (
+      requestId === historyRequestId &&
+      requestVersion === targetRequestId &&
+      requestTargetId === selectedTargetId.value
+    ) {
+      history.value = rows ?? [];
+    }
+  } catch (e) {
+    if (
+      requestId === historyRequestId &&
+      requestVersion === targetRequestId &&
+      requestTargetId === selectedTargetId.value
+    ) {
+      message.error(`加载备份历史失败: ${errText(e)}`);
+    }
+  }
 }
 
 // ==================== SSE ====================
@@ -486,6 +537,7 @@ function onProgressEvent(e: BackupProgressEvent): void {
 
 /** SSE 断线且任务在跑时，轮询 /status 兜底刷新进度；重连成功后自动停止 */
 let statusPollTimer: ReturnType<typeof setInterval> | null = null;
+let viewAlive = false;
 
 function syncStatusPolling(): void {
   const need = running.value && sseState.value !== "connected";
@@ -516,9 +568,10 @@ watch(running, (v) => {
 
 /** 立即备份（后端单任务锁，并发触发会报「已有任务在执行中」） */
 async function startBackup(): Promise<void> {
+  if (refreshingAll.value || !selectedTargetAvailable.value || !config.value.enabled || running.value) return;
   starting.value = true;
   try {
-    await triggerDatabaseBackup();
+    await triggerDatabaseBackup(selectedDatasourceId.value);
     message.success("备份任务已提交，进度见下方进度面板");
     await loadStatus();
   } catch (e) {
@@ -532,6 +585,8 @@ async function startBackup(): Promise<void> {
 
 const restoreVisible = ref(false);
 const restoring = ref(false);
+const restoreTargetId = ref(APP_DATABASE_BACKUP);
+const restoreDatasourceId = ref<number | null>(null);
 const restoreForm = reactive({
   scriptFile: "",
   dropBeforeCreate: false,
@@ -547,6 +602,9 @@ const restoreForm = reactive({
  * @param scriptFile 恢复脚本路径
  */
 function openRestoreWithScript(scriptFile: string): void {
+  if (refreshingAll.value || !selectedTargetAvailable.value) return;
+  restoreTargetId.value = selectedTargetId.value;
+  restoreDatasourceId.value = selectedDatasourceId.value;
   restoreForm.scriptFile = scriptFile;
   restoreForm.dropBeforeCreate = false;
   restoreForm.continueOnError = false;
@@ -569,6 +627,10 @@ const restoreExtremeRisk = computed(() => restoreForm.dropBeforeCreate && restor
 
 /** 提交恢复（confirm 必须为 true，后端才接受） */
 async function submitRestore(): Promise<void> {
+  if (restoreTargetId.value !== selectedTargetId.value) {
+    message.warning("备份目标已变化，请关闭恢复窗口后重新打开");
+    return;
+  }
   if (!restoreForm.scriptFile.trim()) {
     message.warning("请填写待恢复的脚本文件路径（.sql 或 .zip）");
     return;
@@ -586,6 +648,7 @@ async function submitRestore(): Promise<void> {
       skipEmptyCheck: restoreForm.skipEmptyCheck,
       verifyChecksum: restoreForm.verifyChecksum,
       confirm: true,
+      datasourceId: restoreDatasourceId.value,
     });
     message.success("恢复任务已提交，进度见上方进度面板");
     restoreVisible.value = false;
@@ -601,6 +664,8 @@ async function submitRestore(): Promise<void> {
 
 const preflightVisible = ref(false);
 const preflighting = ref(false);
+const preflightTargetId = ref(APP_DATABASE_BACKUP);
+const preflightDatasourceId = ref<number | null>(null);
 const preflightForm = reactive({
   scriptFile: "",
   /** true=试运行（事务内执行后回滚）；false=只读预检 */
@@ -614,6 +679,9 @@ const preflightResult = ref<BackupPreflightResult | null>(null);
  * @param row 历史行
  */
 function openPreflight(row: BackupHistoryRow): void {
+  if (refreshingAll.value || !selectedTargetAvailable.value) return;
+  preflightTargetId.value = selectedTargetId.value;
+  preflightDatasourceId.value = selectedDatasourceId.value;
   preflightForm.scriptFile = deriveScriptFile(row);
   preflightForm.dryRun = false;
   preflightForm.verifyChecksum = true;
@@ -623,6 +691,10 @@ function openPreflight(row: BackupHistoryRow): void {
 
 /** 提交预检（不写库；dryRun 时后端在事务内执行后回滚） */
 async function submitPreflight(): Promise<void> {
+  if (preflightTargetId.value !== selectedTargetId.value) {
+    message.warning("备份目标已变化，请关闭预检窗口后重新打开");
+    return;
+  }
   if (!preflightForm.scriptFile.trim()) {
     message.warning("请填写待预检的脚本文件路径（.sql 或 .zip）");
     return;
@@ -633,6 +705,7 @@ async function submitPreflight(): Promise<void> {
       scriptFile: preflightForm.scriptFile.trim(),
       dryRun: preflightForm.dryRun,
       verifyChecksum: preflightForm.verifyChecksum,
+      datasourceId: preflightDatasourceId.value,
     });
   } catch (e) {
     message.error(`预检失败: ${errText(e)}`);
@@ -655,6 +728,7 @@ function carryToRestore(): void {
 const verifyVisible = ref(false);
 const verifyTarget = ref("");
 const verifyResult = ref<BackupVerifyResult | null>(null);
+let verifyRequestId = 0;
 
 /**
  * 校验该行备份产物（按 manifest 核对字节数与 SHA-256），结果落弹窗面板可追查
@@ -662,11 +736,14 @@ const verifyResult = ref<BackupVerifyResult | null>(null);
  */
 async function verifyRow(row: BackupHistoryRow): Promise<void> {
   const target = relTarget(row);
+  const requestTargetId = selectedTargetId.value;
+  const requestId = ++verifyRequestId;
   verifyTarget.value = target;
   verifyResult.value = null;
   verifyVisible.value = true;
   try {
     const r = await verifyDatabaseBackup(target);
+    if (requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
     verifyResult.value = r;
     if (r.success) {
       message.success(`校验通过：${r.filesChecked ?? 0} 个文件与清单一致`);
@@ -674,6 +751,7 @@ async function verifyRow(row: BackupHistoryRow): Promise<void> {
       message.error(`校验未通过（${r.filesChecked ?? 0} 个文件），详见结果面板`);
     }
   } catch (e) {
+    if (requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
     verifyVisible.value = false;
     message.error(`校验失败: ${errText(e)}`);
   }
@@ -702,7 +780,9 @@ async function removeRow(row: BackupHistoryRow): Promise<void> {
 // ==================== 生命周期 ====================
 
 onMounted(async () => {
+  viewAlive = true;
   await refreshAll();
+  if (!viewAlive) return;
   // 进度实时流：建连后由 ready 帧确认通道，进度帧事件名 progress
   sseClient = subscribeBackupStream({
     onProgress: onProgressEvent,
@@ -719,6 +799,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  viewAlive = false;
+  ++targetRequestId;
+  ++historyRequestId;
+  ++verifyRequestId;
   sseClient?.close();
   sseClient = null;
   if (statusPollTimer != null) {
@@ -742,196 +826,257 @@ onBeforeUnmount(() => {
       description="请在后端配置中开启 database-backup 开关后重启服务；本页仅展示配置与历史。"
     />
 
-    <!-- KPI 4 卡：状态 / 数据库 / 保留策略 / 历史 -->
-    <section class="dbb-kpis">
-      <ReStatCard
-        v-for="k in kpis"
-        :key="k.key"
-        size="compact"
-        :title="k.title"
-        :value="k.value"
-        :desc="k.desc"
-        :icon="k.icon"
-        :icon-color="k.iconColor"
-      />
-    </section>
+    <div class="dbb-workspace">
+      <aside class="dbb-panel dbb-control" aria-label="备份目标与操作">
+        <div class="dbb-control__head">
+          <div>
+            <span class="dbb-control__eyebrow">DATABASE BACKUP</span>
+            <h2 class="dbb-control__title">备份控制</h2>
+          </div>
+          <ReTag size="small" :type="running ? 'warning' : config.enabled ? 'success' : 'info'">
+            {{ running ? "任务执行中" : config.enabled ? "可用" : "未启用" }}
+          </ReTag>
+        </div>
 
-    <!-- 配置与操作条：目录 / 实例（脱敏） + 能力开关徽标 + SSE 连接态 + 立即备份 -->
-    <section class="dbb-panel dbb-config">
-      <div class="dbb-config__info">
-        <div class="dbb-config__row">
-          <span class="dbb-config__label">备份目录</span>
-          <span class="dbb-mono">{{ config.backupDir || "—" }}</span>
+        <div class="dbb-control__field">
+          <label class="dbb-form__label" for="dbb-target">备份目标数据源</label>
+          <el-select
+            id="dbb-target"
+            v-model="selectedTargetId"
+            class="dbb-target-select"
+            aria-label="备份目标数据源"
+            :loading="!loaded && !targets.length"
+            :disabled="refreshingAll || restoreVisible || preflightVisible"
+            @change="loadTargetData"
+          >
+            <ReOption
+              v-for="target in targets"
+              :key="target.id"
+              :label="`${target.name}${target.dbName ? ` · ${target.dbName}` : ''}`"
+              :value="target.id"
+              :disabled="target.available === false"
+            />
+          </el-select>
         </div>
-        <div class="dbb-config__row">
-          <span class="dbb-config__label">目标实例</span>
-          <span class="dbb-mono">{{ config.jdbcUrl || "—" }}</span>
+
+        <ReAlert
+          v-if="selectedTarget && !selectedTargetAvailable"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="当前目标不可用"
+          description="该数据源没有可解析的 JDBC 连接，备份、恢复和预检操作已禁用。"
+        />
+
+        <div class="dbb-control__details">
+          <div class="dbb-control__detail">
+            <span class="dbb-control__label">数据库</span>
+            <strong>{{ config.dbName || selectedTarget?.dbName || "未解析" }}</strong>
+          </div>
+          <div class="dbb-control__detail">
+            <span class="dbb-control__label">目标实例</span>
+            <span class="dbb-mono" :title="config.jdbcUrl || selectedTarget?.jdbcUrl || ''">
+              {{ config.jdbcUrl || selectedTarget?.jdbcUrl || "连接信息未解析" }}
+            </span>
+          </div>
+          <div class="dbb-control__detail">
+            <span class="dbb-control__label">备份目录</span>
+            <span class="dbb-mono" :title="config.backupDir || ''">{{ config.backupDir || "—" }}</span>
+          </div>
         </div>
-        <div class="dbb-config__badges">
+
+        <div class="dbb-control__badges">
           <ReTag size="small" effect="plain" :type="config.consistentSnapshot ? 'success' : 'info'">
-            一致性快照：{{ config.consistentSnapshot ? "开" : "关" }}
+            一致性快照 {{ config.consistentSnapshot ? "开" : "关" }}
           </ReTag>
           <ReTag size="small" effect="plain" :type="config.writeManifest ? 'success' : 'info'">
-            manifest 清单：{{ config.writeManifest ? "开" : "关" }}
+            manifest {{ config.writeManifest ? "开" : "关" }}
           </ReTag>
-          <ReTag size="small" effect="plain" type="info">保留 {{ config.retentionDays ?? "—" }} 天</ReTag>
+          <ReTag size="small" effect="plain" type="info">
+            保留 {{ config.retentionDays ?? "—" }} 天
+            <template v-if="config.maxBackupCount != null">· 上限 {{ config.maxBackupCount }} 份</template>
+          </ReTag>
         </div>
-      </div>
-      <div class="dbb-config__ops">
-        <span class="dbb-sse" :class="`is-${sseState}`">
-          <i class="dbb-sse__dot"></i>{{ sseText }}<template v-if="sseSubscribers > 0">&nbsp;· {{ sseSubscribers }} 订阅</template>
+
+        <div class="dbb-control__actions">
+          <ReButton
+            icon="RefreshRight"
+            layout="square"
+            title="刷新目标、配置与历史"
+            aria-label="刷新目标、配置与历史"
+            :loading="loading || refreshingAll"
+            :disabled="refreshingAll || restoreVisible || preflightVisible"
+            @click="refreshAll"
+          />
+          <ReButton
+            icon="VideoPlay"
+            type="primary"
+            :loading="starting"
+            :disabled="refreshingAll || !config.enabled || running || !selectedTargetAvailable"
+            @click="startBackup"
+          >立即备份</ReButton>
+        </div>
+        <span class="dbb-sse" :class="`is-${sseState}`" role="status" aria-live="polite">
+          <i class="dbb-sse__dot"></i>
+          {{ sseText }}<template v-if="sseSubscribers > 0"> · {{ sseSubscribers }} 个订阅</template>
         </span>
-        <ReButton icon="RefreshRight" layout="square" title="刷新配置与历史" :loading="loading" @click="refreshAll" />
-        <ReButton
-          icon="VideoPlay"
-          type="primary"
-          :loading="starting"
-          :disabled="!config.enabled || running"
-          @click="startBackup"
-        >立即备份</ReButton>
-      </div>
-    </section>
+      </aside>
 
-    <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
-    <section v-if="progress.phase" class="dbb-panel dbb-progress">
-      <div class="dbb-progress__head">
-        <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
-          {{ TYPE_TEXT[progress.type ?? ""] || "任务" }}{{ running ? "进行中" : "· 最近一次" }}
-        </ReTag>
-        <span class="dbb-progress__phase">{{ phaseText(progress.phase) }}</span>
-        <span class="dbb-progress__pct dbb-mono">{{ progressPercent }}%</span>
-        <span v-if="etaText" class="dbb-progress__eta">{{ etaText }}</span>
-        <span class="dbb-progress__time">{{ progress.time || "" }}</span>
-      </div>
-      <el-progress
-        class="dbb-progress__bar"
-        :percentage="progressPercent"
-        :stroke-width="8"
-        :status="progressStatus"
-      />
-      <div class="dbb-progress__detail">{{ progressDetail }}</div>
-      <p v-if="progress.message" class="dbb-progress__msg">{{ progress.message }}</p>
-      <p v-if="progress.errorMessage" class="dbb-error">{{ progress.errorMessage }}</p>
-    </section>
-
-    <!-- 备份历史表 -->
-    <section class="dbb-panel dbb-table-card">
-      <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
-      <div v-if="history.length" class="dbb-toolbar">
-        <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small">
-          <ReOption label="全部状态" value="all" />
-          <ReOption label="仅成功" value="success" />
-          <ReOption label="仅失败" value="failure" />
-        </el-select>
-        <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small">
-          <ReOption label="最新优先" value="timeDesc" />
-          <ReOption label="最久优先" value="timeAsc" />
-          <ReOption label="耗时最长" value="costDesc" />
-        </el-select>
-        <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
-        <span class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
-        <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
-      </div>
-      <div v-if="!filteredHistory.length && !loading" class="dbb-table-empty">
-        <ReEmpty
-          :description="history.length ? '没有符合筛选条件的备份记录' : '暂无备份历史，点击「立即备份」生成一次逻辑备份'"
-          :image-size="80"
-        />
-      </div>
-      <ReTable
-        v-else
-        :data="filteredHistory"
-        :loading="loading"
-        :columns="[
-          { prop: 'success', label: '状态', width: 90, slot: 'success' },
-          { prop: 'dbName', label: '数据库', width: 140 },
-          { prop: 'backupPath', label: '备份目录', minWidth: 220, slot: 'backupPath' },
-          { prop: 'fileCount', label: '文件数', width: 90 },
-          { prop: 'totalSizeBytes', label: '大小', width: 110, slot: 'size' },
-          { prop: 'durationMillis', label: '耗时', width: 110, slot: 'duration' },
-          { prop: 'startTime', label: '开始时间', width: 170, slot: 'startTime' },
-          { prop: 'errorMessage', label: '错误', minWidth: 160, slot: 'error' },
-          { prop: 'actions', label: '操作', width: 230, slot: 'actions' },
-        ]"
-        size="default"
-        :border="false"
-        :stripe="false"
-        table-id="db-backup-history"
-        class="dbb-table"
-      >
-        <template #col-success="{ row }">
-          <ReTag size="small" :type="isSuccess(row) ? 'success' : 'danger'" effect="plain">
-            {{ isSuccess(row) ? "成功" : "失败" }}
-          </ReTag>
-        </template>
-        <template #col-backupPath="{ row }">
-          <span
-            class="dbb-mono dbb-path"
-            :title="`${row.backupPath || ''}（点击复制完整路径）`"
-            @click="copyRowPath(row)"
-          >{{ relTarget(row) }}</span>
-        </template>
-        <template #col-size="{ row }">
-          <span>{{ formatBytes(row.totalSizeBytes) }}</span>
-        </template>
-        <template #col-duration="{ row }">
-          <span>{{ durationText(row.durationMillis) }}</span>
-        </template>
-        <template #col-startTime="{ row }">
-          <div class="dbb-time">
-            <span class="dbb-mono">{{ row.startTime ? formatDateTime(row.startTime) : "—" }}</span>
-            <span v-if="relativeTime(row.startTime)" class="dbb-time__rel">{{ relativeTime(row.startTime) }}</span>
+      <div class="dbb-main" role="region" aria-label="备份任务与历史">
+        <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
+        <section v-if="progress.phase" class="dbb-panel dbb-progress">
+          <div class="dbb-progress__head">
+            <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
+              {{ TYPE_TEXT[progress.type ?? ""] || "任务" }}{{ running ? "进行中" : "· 最近一次" }}
+            </ReTag>
+            <span class="dbb-progress__phase">{{ phaseText(progress.phase) }}</span>
+            <span class="dbb-progress__pct dbb-mono">{{ progressPercent }}%</span>
+            <span v-if="etaText" class="dbb-progress__eta">{{ etaText }}</span>
+            <span class="dbb-progress__time">{{ progress.time || "" }}</span>
           </div>
-        </template>
-        <template #col-error="{ row }">
-          <span v-if="row.errorMessage" class="dbb-error dbb-error--cell" :title="row.errorMessage">{{ row.errorMessage }}</span>
-          <span v-else class="dbb-dash">—</span>
-        </template>
-        <template #col-actions="{ row }">
-          <div class="dbb-ops">
-            <ReButton icon="Document" layout="square" title="校验产物（SHA-256）" class="dbb-op" @click="verifyRow(row)" />
-            <ReButton icon="Search" layout="square" title="恢复预检" class="dbb-op" @click="openPreflight(row)" />
-            <ReButton icon="RefreshLeft" layout="square" title="恢复" class="dbb-op" @click="openRestore(row)" />
-            <ReButton
-              v-if="!isSuccess(row)"
-              icon="RefreshRight"
-              layout="square"
-              type="primary"
-              title="重试备份（重新发起一次备份任务）"
-              class="dbb-op"
-              :disabled="!config.enabled || running"
-              @click="startBackup"
+          <el-progress
+            class="dbb-progress__bar"
+            :percentage="progressPercent"
+            :stroke-width="8"
+            :status="progressStatus"
+          />
+          <div class="dbb-progress__detail">{{ progressDetail }}</div>
+          <p v-if="progress.message" class="dbb-progress__msg">{{ progress.message }}</p>
+          <p v-if="progress.errorMessage" class="dbb-error">{{ progress.errorMessage }}</p>
+        </section>
+
+        <!-- 备份历史表 -->
+        <section class="dbb-panel dbb-table-card">
+          <div class="dbb-table-head">
+            <div>
+              <h2 class="dbb-table-head__title">备份历史</h2>
+              <p class="dbb-table-head__desc">
+                {{ selectedTarget?.name || "当前目标" }} · {{ config.dbName || selectedTarget?.dbName || "数据库名未解析" }}
+              </p>
+            </div>
+            <span class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+          </div>
+          <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
+          <div v-if="history.length" class="dbb-toolbar">
+            <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选">
+              <ReOption label="全部状态" value="all" />
+              <ReOption label="仅成功" value="success" />
+              <ReOption label="仅失败" value="failure" />
+            </el-select>
+            <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small" aria-label="备份历史排序">
+              <ReOption label="最新优先" value="timeDesc" />
+              <ReOption label="最久优先" value="timeAsc" />
+              <ReOption label="耗时最长" value="costDesc" />
+            </el-select>
+            <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
+            <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
+          </div>
+          <div v-if="!filteredHistory.length && !loading" class="dbb-table-empty">
+            <ReEmpty
+              :description="!historyScopeAvailable
+                ? '未解析目标库名，无法安全筛选该目标的历史记录'
+                : history.length ? '没有符合筛选条件的备份记录' : '暂无备份历史，点击「立即备份」生成一次逻辑备份'"
+              :image-size="80"
             />
-            <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" class="dbb-op" @click="removeRow(row)" />
           </div>
-        </template>
-      </ReTable>
-    </section>
+          <ReTable
+            v-else
+            :data="filteredHistory"
+            :loading="loading"
+            :columns="[
+              { prop: 'success', label: '状态', width: 90, slot: 'success' },
+              { prop: 'dbName', label: '数据库', width: 140 },
+              { prop: 'backupPath', label: '备份目录', minWidth: 220, slot: 'backupPath' },
+              { prop: 'fileCount', label: '文件数', width: 90 },
+              { prop: 'totalSizeBytes', label: '大小', width: 110, slot: 'size' },
+              { prop: 'durationMillis', label: '耗时', width: 110, slot: 'duration' },
+              { prop: 'startTime', label: '开始时间', width: 170, slot: 'startTime' },
+              { prop: 'errorMessage', label: '错误', minWidth: 160, slot: 'error' },
+              { prop: 'actions', label: '操作', width: 230, slot: 'actions' },
+            ]"
+            size="default"
+            :border="false"
+            :stripe="false"
+            table-id="db-backup-history"
+            class="dbb-table"
+          >
+            <template #col-success="{ row }">
+              <ReTag size="small" :type="isSuccess(row) ? 'success' : 'danger'" effect="plain">
+                {{ isSuccess(row) ? "成功" : "失败" }}
+              </ReTag>
+            </template>
+            <template #col-backupPath="{ row }">
+              <span
+                class="dbb-mono dbb-path"
+                :title="`${row.backupPath || ''}（点击复制完整路径）`"
+                @click="copyRowPath(row)"
+              >{{ relTarget(row) }}</span>
+            </template>
+            <template #col-size="{ row }">
+              <span>{{ formatBytes(row.totalSizeBytes) }}</span>
+            </template>
+            <template #col-duration="{ row }">
+              <span>{{ durationText(row.durationMillis) }}</span>
+            </template>
+            <template #col-startTime="{ row }">
+              <div class="dbb-time">
+                <span class="dbb-mono">{{ row.startTime ? formatDateTime(row.startTime) : "—" }}</span>
+                <span v-if="relativeTime(row.startTime)" class="dbb-time__rel">{{ relativeTime(row.startTime) }}</span>
+              </div>
+            </template>
+            <template #col-error="{ row }">
+              <span v-if="row.errorMessage" class="dbb-error dbb-error--cell" :title="row.errorMessage">{{ row.errorMessage }}</span>
+              <span v-else class="dbb-dash">—</span>
+            </template>
+            <template #col-actions="{ row }">
+              <div class="dbb-ops">
+                <ReButton icon="Document" layout="square" title="校验产物（SHA-256）" aria-label="校验产物（SHA-256）" class="dbb-op" :disabled="refreshingAll" @click="verifyRow(row)" />
+                <ReButton icon="Search" layout="square" title="恢复预检" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !selectedTargetAvailable" @click="openPreflight(row)" />
+                <ReButton icon="RefreshLeft" layout="square" title="恢复" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !selectedTargetAvailable" @click="openRestore(row)" />
+                <ReButton
+                  v-if="!isSuccess(row)"
+                  icon="RefreshRight"
+                  layout="square"
+                  type="primary"
+                  title="重试备份（重新发起一次备份任务）"
+                  aria-label="重试备份"
+                  class="dbb-op"
+                  :disabled="refreshingAll || !config.enabled || running || !selectedTargetAvailable"
+                  @click="startBackup"
+                />
+                <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" aria-label="删除产物文件" class="dbb-op" :disabled="refreshingAll" @click="removeRow(row)" />
+              </div>
+            </template>
+          </ReTable>
+        </section>
+      </div>
+    </div>
 
     <!-- 恢复弹窗：危险操作，必须勾选风险确认（confirm=true） -->
     <ReDialog v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
+        <p class="dbb-target-note">目标数据源：{{ targetName(restoreTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
           <ReInput v-model="restoreForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" clearable />
         </div>
         <div class="dbb-form__switches">
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="restoreForm.dropBeforeCreate" />
+          <div class="dbb-switch-line">
             <span>恢复前先 DROP 同名表（dropBeforeCreate）</span>
-          </label>
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="restoreForm.continueOnError" />
+            <ReSegmented v-model="restoreForm.dropBeforeCreate" :options="BOOLEAN_OPTIONS" size="small" aria-label="恢复前先 DROP 同名表" />
+          </div>
+          <div class="dbb-switch-line">
             <span>单条语句失败后继续（continueOnError）</span>
-          </label>
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="restoreForm.skipEmptyCheck" />
+            <ReSegmented v-model="restoreForm.continueOnError" :options="BOOLEAN_OPTIONS" size="small" aria-label="单条语句失败后继续" />
+          </div>
+          <div class="dbb-switch-line">
             <span>跳过「目标库非空」检查（skipEmptyCheck）</span>
-          </label>
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="restoreForm.verifyChecksum" />
+            <ReSegmented v-model="restoreForm.skipEmptyCheck" :options="BOOLEAN_OPTIONS" size="small" aria-label="跳过目标库非空检查" />
+          </div>
+          <div class="dbb-switch-line">
             <span>校验 manifest SHA-256（verifyChecksum）</span>
-          </label>
+            <ReSegmented v-model="restoreForm.verifyChecksum" :options="BOOLEAN_OPTIONS" size="small" aria-label="校验 manifest SHA-256" />
+          </div>
         </div>
         <ReAlert
           :type="restoreExtremeRisk ? 'error' : 'warning'"
@@ -947,26 +1092,27 @@ onBeforeUnmount(() => {
       </div>
       <template #footer>
         <ReButton @click="restoreVisible = false">取消</ReButton>
-        <ReButton type="danger" :loading="restoring" :disabled="!restoreForm.confirmAck" @click="submitRestore">确认恢复</ReButton>
+        <ReButton type="danger" :loading="restoring" :disabled="!restoreForm.confirmAck || !selectedTargetAvailable" @click="submitRestore">确认恢复</ReButton>
       </template>
     </ReDialog>
 
     <!-- 预检弹窗：只读预检 / 试运行，不写库 -->
     <ReDialog v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
+        <p class="dbb-target-note">目标数据源：{{ targetName(preflightTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
           <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" clearable />
         </div>
         <div class="dbb-form__switches">
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="preflightForm.dryRun" />
+          <div class="dbb-switch-line">
             <span>试运行（事务内执行后回滚，dryRun）</span>
-          </label>
-          <label class="dbb-switch-line">
-            <ReSwitch v-model="preflightForm.verifyChecksum" />
+            <ReSegmented v-model="preflightForm.dryRun" :options="BOOLEAN_OPTIONS" size="small" aria-label="试运行（事务内执行后回滚）" />
+          </div>
+          <div class="dbb-switch-line">
             <span>校验 manifest SHA-256（verifyChecksum）</span>
-          </label>
+            <ReSegmented v-model="preflightForm.verifyChecksum" :options="BOOLEAN_OPTIONS" size="small" aria-label="校验 manifest SHA-256" />
+          </div>
         </div>
         <div v-if="preflightResult" class="dbb-preflight">
           <div class="dbb-preflight__head">
@@ -991,7 +1137,7 @@ onBeforeUnmount(() => {
       <template #footer>
         <ReButton @click="preflightVisible = false">关闭</ReButton>
         <ReButton v-if="preflightResult?.success" icon="Position" @click="carryToRestore">带入恢复</ReButton>
-        <ReButton type="primary" :loading="preflighting" @click="submitPreflight">开始预检</ReButton>
+        <ReButton type="primary" :loading="preflighting" :disabled="!selectedTargetAvailable" @click="submitPreflight">开始预检</ReButton>
       </template>
     </ReDialog>
 
@@ -1040,7 +1186,7 @@ onBeforeUnmount(() => {
 <style scoped>
 /* ============================================================
    数据库备份中心样式
-   布局：整页 flex 列（KPI / 配置条 / 进度 固定高，表格卡 flex:1 吃满剩余高度）
+   布局：左侧目标与操作控制，右侧进度与历史表；表格卡吃满剩余高度。
    ============================================================ */
 /*
  * 根容器：注意类名**不能**叫 `dbb` 以外的 UnoCSS 工具类名（尤其禁用 `px`），
@@ -1060,12 +1206,12 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
-/* ---------- KPI 卡（ReStatCard 紧凑档横排） ---------- */
-.dbb-kpis {
-  flex: none;
+.dbb-workspace {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 14px;
 }
 
 /* ---------- 通用面板 ---------- */
@@ -1076,50 +1222,90 @@ onBeforeUnmount(() => {
   box-shadow: var(--el-box-shadow-light, var(--shadow-sm));
 }
 
-/* ---------- 配置与操作条 ---------- */
-.dbb-config {
-  flex: none;
+/* ---------- 左侧数据源与备份控制 ---------- */
+.dbb-control {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px;
+}
+.dbb-control__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-}
-.dbb-config__info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
 }
-.dbb-config__row {
+.dbb-control__eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.dbb-control__title,
+.dbb-table-head__title {
+  margin: 0;
+  color: var(--el-text-color-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+.dbb-control__field {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
+}
+.dbb-target-select {
+  width: 100%;
+}
+.dbb-control__details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.dbb-control__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
   font-size: 13px;
 }
-.dbb-config__label {
-  flex: none;
-  width: 60px;
-  color: var(--el-text-color-secondary);
+.dbb-control__detail strong {
+  font-weight: 600;
 }
-.dbb-config__row .dbb-mono {
+.dbb-control__detail .dbb-mono {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dbb-config__badges {
+.dbb-control__label {
+  color: var(--el-text-color-secondary);
+}
+.dbb-control__badges {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
 }
-.dbb-config__ops {
+.dbb-control__actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-left: 12px;
-  border-left: 1px solid var(--el-border-color-lighter);
+  gap: 8px;
+}
+.dbb-control__actions > *:last-child {
+  flex: 1;
+}
+.dbb-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* SSE 连接态徽标（圆点 + 文案，颜色走 koi 语义色） */
@@ -1197,6 +1383,19 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   padding: 6px 8px 8px;
+}
+.dbb-table-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px;
+}
+.dbb-table-head__desc {
+  margin: 4px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .dbb-table-empty {
   flex: 1;
@@ -1285,6 +1484,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 14px;
 }
+.dbb-target-note {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12.5px;
+}
 .dbb-form__item {
   display: flex;
   flex-direction: column;
@@ -1302,10 +1506,10 @@ onBeforeUnmount(() => {
 .dbb-switch-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 13px;
   color: var(--el-text-color-regular);
-  cursor: pointer;
 }
 .dbb-risk {
   display: block;
@@ -1384,9 +1588,17 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .dbb-config__ops {
-    padding-left: 0;
-    border-left: none;
+  .dbb-page {
+    height: auto;
+    min-height: 100%;
+  }
+  .dbb-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(400px, 1fr);
+  }
+  .dbb-control__badges {
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 }
 </style>

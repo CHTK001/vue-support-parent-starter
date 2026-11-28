@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 主机文件浏览区 —— ReTable 版（列表）+ 图标视图。
+ * 主机文件浏览区 —— 列表与图标视图共用 ReTable 的前端滚动分页。
  *
  * <p>列表视图统一走 ReTable：真表头排序、勾选列、右键菜单都是组件内建行为，
  * 这里只做字段映射与插槽渲染；数据拉取与写操作仍在页面壳，浏览器组件只发意图。</p>
@@ -221,23 +221,30 @@ function onDrop(event: DragEvent): void {
       <span>把文件拖进来，或点右上角「上传」</span>
     </div>
 
-    <!-- 列表视图：ReTable -->
+    <!-- 同一数据源与分页状态，默认每批 50 项；两种视图都不再全量渲染。 -->
     <ReTable
-      v-else-if="view === 'list'"
+      v-else
       ref="tableRef"
       :data="items as unknown as Array<Record<string, unknown>>"
       :columns="columns"
       :loading="loading"
       row-key="key"
       :show-selection="true"
-      :pagination="false"
+      :pagination="true"
+      pagination-mode="scroll"
+      :page-size="50"
+      :page-sizes="[50]"
+      :layout="view === 'list' ? 'table' : 'card'"
+      :layout-persist="false"
+      :layout-card="{ columns: 'auto', minWidth: 132, gap: 8, hoverable: false }"
       :virtual-scroll="true"
-      :virtual-scroll-gt="80"
+      :virtual-scroll-gt="0"
       :row-height="48"
       :layout-table="{ fill: true }"
       :toolbar="false"
       :context-menu="contextMenu"
-      :settings="{ border: true, highlightCurrentRow: false }"
+      :settings="{ border: true, highlightCurrentRow: false, pageCache: false }"
+      :toolbar-config="{ refresh: false }"
       class="hfb-table"
       @selection-change="onSelectionChange"
       @row-click="onRowClick"
@@ -312,24 +319,16 @@ function onDrop(event: DragEvent): void {
           </template>
         </div>
       </template>
+      <template #card="{ row }">
+        <button type="button" class="hfb-cell" :disabled="loading" @click.stop="emit('open', row as unknown as ReleaseHostFileItem)">
+          <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
+            <ReIcon :name="row.directory ? 'Folder' : kindIcon(row.kind)" :size="28" />
+          </span>
+          <span class="hfb-cell-name" :title="row.name">{{ row.name }}</span>
+          <span class="hfb-cell-meta">{{ row.directory ? "目录" : formatSize(row.size) }}</span>
+        </button>
+      </template>
     </ReTable>
-
-    <!-- 图标视图（自绘大图标，供大目录速览） -->
-    <div v-else class="hfb-grid" :inert="loading || undefined" :aria-busy="loading">
-      <button
-        v-for="item in items"
-        :key="item.key"
-        type="button"
-        class="hfb-cell"
-        @click="emit('open', item)"
-      >
-        <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${item.directory ? 'folder' : kindTone(item.kind)}`" aria-hidden="true">
-          <ReIcon :name="item.directory ? 'Folder' : kindIcon(item.kind)" :size="28" />
-        </span>
-        <span class="hfb-cell-name" :title="item.name">{{ item.name }}</span>
-        <span class="hfb-cell-meta">{{ item.directory ? "目录" : formatSize(item.size) }}</span>
-      </button>
-    </div>
 
     <div v-if="loading && items.length && view === 'grid'" class="hfb-loading" role="status">
       正在读取目录…
@@ -484,25 +483,24 @@ function onDrop(event: DragEvent): void {
 }
 
 /* ---------- 图标视图 ---------- */
-.hfb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 8px;
-  padding: 12px;
-}
+.hfb-table :deep(.re-table__card-grid) { align-content: start; }
+.hfb-table :deep(.re-table__card) { box-shadow: none; border-radius: var(--radius-md); }
+.hfb-table :deep(.re-table__card:hover) { transform: none; }
 .hfb-cell {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   padding: 12px 8px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
   text-align: center;
 }
 .hfb-cell:hover { background: var(--bg-fill); }
+.hfb-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .hfb-cell-tile {
   width: 46px;
   height: 46px;

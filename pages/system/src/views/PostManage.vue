@@ -238,7 +238,7 @@ onMounted(() => {
           <ReInputNumber layout="modern" v-model="form.sysPostSort" :min="0" class="!w-full" />
         </ReFormItem>
         <ReFormItem label="状态">
-          <el-segmented v-model="form.sysPostStatus" :options="postStatusOptions" />
+          <ReSegmented v-model="form.sysPostStatus" :options="postStatusOptions" />
         </ReFormItem>
         <ReFormItem label="备注">
           <ReInput layout="modern" v-model="form.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />

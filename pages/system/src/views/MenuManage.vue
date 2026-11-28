@@ -37,6 +37,8 @@ import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { ReDescriptions, ReDescriptionsItem, ReRow, ReCol, ReFormItem, ReTreeSelect, ReRadioGroup, ReRadio, ReRadioButton, ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
+import ReContextMenu from "@repo/ui/re-context-menu";
+import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 
@@ -1169,14 +1171,16 @@ function onNodeContextmenu(e: Event, data: MenuVM) {
   contextMenuX.value = pt.clientX;
   contextMenuY.value = pt.clientY;
   contextMenuVisible.value = true;
-  // 节点靠树底部时，固定定位的右键菜单会溢出视口（克隆/删除点不到）；渲染后按实测尺寸收回视口内
-  void nextTick().then(() => {
-    const el = document.querySelector<HTMLElement>(".menu-context-menu");
-    if (!el) return;
-    contextMenuX.value = Math.max(4, Math.min(pt.clientX, window.innerWidth - el.offsetWidth - 4));
-    contextMenuY.value = Math.max(4, Math.min(pt.clientY, window.innerHeight - el.offsetHeight - 4));
-  });
 }
+
+const contextMenuItems: ReContextMenuItem[] = [
+  { label: "新增", icon: "Plus", command: "add" },
+  { label: "编辑", icon: "Edit", command: "update" },
+  { label: "克隆", icon: "CopyDocument", command: "clone" },
+  { label: "删除", icon: "Delete", command: "delete", danger: true },
+  { separator: true },
+  { label: "刷新", icon: "Refresh", command: "refresh" },
+];
 
 function onContextMenuSelect(action: string) {
   contextMenuVisible.value = false;
@@ -1409,68 +1413,15 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 树节点右键菜单 -->
-        <teleport to="body">
-          <div
-            v-if="contextMenuVisible"
-            class="menu-context-menu"
-            :style="{ left: contextMenuX + 'px', top: contextMenuY + 'px' }"
-            @click.stop
-          >
-            <!-- 右键菜单项是 div 模拟按钮：补 role / tabindex / 回车空格，键盘也能用 -->
-            <div
-              class="menu-context-menu__item"
-              role="menuitem"
-              tabindex="0"
-              @click="onContextMenuSelect('add')"
-              @keydown.enter="onContextMenuSelect('add')"
-              @keydown.space.prevent="onContextMenuSelect('add')"
-            >
-              <el-icon><Plus /></el-icon><span>新增</span>
-            </div>
-            <div
-              class="menu-context-menu__item"
-              role="menuitem"
-              tabindex="0"
-              @click="onContextMenuSelect('update')"
-              @keydown.enter="onContextMenuSelect('update')"
-              @keydown.space.prevent="onContextMenuSelect('update')"
-            >
-              <el-icon><Edit /></el-icon><span>编辑</span>
-            </div>
-            <div
-              class="menu-context-menu__item"
-              role="menuitem"
-              tabindex="0"
-              @click="onContextMenuSelect('clone')"
-              @keydown.enter="onContextMenuSelect('clone')"
-              @keydown.space.prevent="onContextMenuSelect('clone')"
-            >
-              <el-icon><CopyDocument /></el-icon><span>克隆</span>
-            </div>
-            <div
-              class="menu-context-menu__item menu-context-menu__item--danger"
-              role="menuitem"
-              tabindex="0"
-              @click="onContextMenuSelect('delete')"
-              @keydown.enter="onContextMenuSelect('delete')"
-              @keydown.space.prevent="onContextMenuSelect('delete')"
-            >
-              <el-icon><Delete /></el-icon><span>删除</span>
-            </div>
-            <div class="menu-context-menu__divider" />
-            <div
-              class="menu-context-menu__item"
-              role="menuitem"
-              tabindex="0"
-              @click="onContextMenuSelect('refresh')"
-              @keydown.enter="onContextMenuSelect('refresh')"
-              @keydown.space.prevent="onContextMenuSelect('refresh')"
-            >
-              <el-icon><Refresh /></el-icon><span>刷新</span>
-            </div>
-          </div>
-        </teleport>
+        <!-- 树节点右键菜单：统一使用公共上下文菜单 -->
+        <ReContextMenu
+          :visible="contextMenuVisible"
+          :x="contextMenuX"
+          :y="contextMenuY"
+          :items="contextMenuItems"
+          @select="onContextMenuSelect"
+          @update:visible="contextMenuVisible = $event"
+        />
       </div>
     </div>
 

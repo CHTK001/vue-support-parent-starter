@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed } from "vue"
 import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ScTsharkHttpBody from './ScTsharkHttpBody.vue'

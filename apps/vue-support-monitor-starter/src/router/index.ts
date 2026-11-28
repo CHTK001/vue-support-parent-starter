@@ -54,7 +54,7 @@ import { createBigScreenRoutes } from "@pages/bigscreen/src/routes";
 // （与 collect-scheduler 同款接法，见 vite.config.ts 的 alias 说明）。
 import { osgiRoutes } from "@pages/osgi/src/routes";
 // 调试中心（CDP）：并进「分析管理」分组的叶子页（不再单开「运维管理」）。
-import { createCdpRoutes } from "@pages/debug/src/routes";
+import { createCdpRoutes, createTsharkRoutes } from "@pages/debug/src/routes";
 // 日志中心（@pages/logger）：实时控制台 / 日志检索 / 应用实例 / 统计概览，
 // 分组「日志中心」+ /logger/* 四叶；后端 = monitor 进程内 logger-starter（/v2/logger）。
 import { createLoggerRoutes } from "@pages/logger/src/routes";
@@ -155,8 +155,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
   //   「抓包分析」= 网卡实时抓包（起会话、管 BPF、边抓边看）
   //   「PCAP 分析」= 导入既有 pcap（上传、解析入库、原件下载）
   //   「调试中心」= 基于 Chrome DevTools Protocol 的浏览器现场分析（元素 / 控制台 / 网络）
-  // 三者共用报文/请求这层「现场取证」语义，所以归在一个分组下；原先调试中心单独占
-  // 一个「运维管理」一级菜单，只有一个子页，纯属多一层点击，已并入这里。
+   // 三者共用现场分析语义，因此归在一个分组下。
   //
   // 分组名从「抓包分析」改成「分析管理」：加了导入这一路之后，「抓包分析」既当分组名
   // 又当子页名（菜单上会出现两条一模一样的「抓包分析」），且盖不住「导入文件」这种
@@ -166,20 +165,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
     name: "GroupCapture",
     meta: { title: "分析管理", icon: "DataAnalysis", showLink: true, rank: 6 },
     children: [
-      {
-        path: "/tshark",
-        name: "Tshark",
-        component: () => import("@pages/monitor/src/views/tshark/ScTsharkCapture.vue"),
-        meta: { title: "抓包分析", icon: "Search", showLink: true, rank: 1 },
-      },
-      {
-        path: "/tshark-pcap",
-        name: "TsharkPcap",
-        component: () => import("@pages/monitor/src/views/tshark/ScTsharkPcapAnalysis.vue"),
-        meta: { title: "PCAP 分析", icon: "Files", showLink: true, rank: 2 },
-      },
-      // 调试中心：@pages/debug 的 createCdpRoutes 现在只产出扁平的 /debug 叶子路由
-      // （不自建分组），这里直接展开到「分析管理」下，排在两条抓包页之后。
+      ...createTsharkRoutes({ showLink: true, rank: 1 }),
+      // 调试中心路由也由 @pages/debug 提供，排在两条抓包页之后。
       ...createCdpRoutes({ showLink: true, rank: 3 }),
     ],
   },

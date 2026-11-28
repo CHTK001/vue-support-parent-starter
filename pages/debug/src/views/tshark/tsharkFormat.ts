@@ -7,7 +7,7 @@
  * （表格说「已解析」、详情说「解析中」是最容易被用户抓到的 bug）。所以抽到这里，
  * 谁要显示谁 import。</p>
  */
-import type { TsharkSession } from './types'
+import type { TsharkSession } from "./types"
 
 /** 会话显示名：没起名字的（导入时留空且后端也没拿到文件名）退回 id */
 export function sessionName(s: TsharkSession): string {

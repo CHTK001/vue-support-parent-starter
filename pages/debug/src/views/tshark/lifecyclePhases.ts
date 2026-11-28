@@ -16,7 +16,7 @@
  *
  * <p>全部计算在已拉取的报文上做，不额外请求后端；纯函数，便于单测。</p>
  */
-import type { TsharkStep } from './types'
+import type { TsharkStep } from "./types"
 
 /** 阶段标识 */
 export type LifecyclePhaseKey = 'connect' | 'tls' | 'request' | 'wait' | 'transfer' | 'close'

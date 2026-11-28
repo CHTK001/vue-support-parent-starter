@@ -32,7 +32,8 @@ import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
 import ReSkeleton from "@repo/ui/re-skeleton";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
+import { ElTooltip } from "element-plus";
 import {
   createTunnel,
   deleteTunnel,
@@ -53,7 +54,7 @@ const MODE_LABELS: Record<string, string> = {
   http: "HTTP 转发",
   tcp: "TCP 转发",
   tls: "TLS 隧道",
-  quick: "Quick Tunnel（免账号）",
+  quick: "临时隧道（Quick · 免账号）",
   named: "Named Tunnel（需 Token）",
 };
 
@@ -1095,6 +1096,9 @@ const showAuthtoken = computed(() => form.value.provider === "ngrok");
 /** Cloudflare 命名隧道 Token */
 const showToken = computed(() => form.value.provider === "cloudflared" && form.value.mode === "named");
 
+/** 临时隧道无需凭据，由 Cloudflare 分配随机公网地址。 */
+const isQuickTunnel = computed(() => form.value.provider === "cloudflared" && form.value.mode === "quick");
+
 /** Tailscale 设备就绪状态（来自提供方 capabilities） */
 const tailscaleCaps = computed(() => {
   const caps = activeProvider.value?.capabilities ?? {};
@@ -1127,6 +1131,12 @@ function openCreateFor(provider: string) {
     form.value.mode = info.defaultMode || info.modes[0] || "";
   }
   visible.value = true;
+}
+
+/** 直接创建 Cloudflare 临时隧道。 */
+function openQuickTunnel() {
+  openCreateFor("cloudflared");
+  form.value.mode = "quick";
 }
 
 /**
@@ -1175,7 +1185,7 @@ function validate(): string | null {
   if (showRemoteAddress.value && !form.value.remoteAddress.trim()) {
     return "tcp 模式必须填写远程地址";
   }
-  if (showToken.value && !form.value.token.trim()) {
+  if (showToken.value && !form.value.token.trim() && !activeProvider.value?.capabilities?.tokenConfigured) {
     return "named 模式必须填写 Cloudflare 隧道 Token";
   }
   if (showBasicAuth.value && form.value.basicAuth.trim()) {
@@ -1193,7 +1203,8 @@ function validate(): string | null {
 }
 
 /** 保存（新增或更新） */
-async function save() {
+async function save(startNow = false) {
+  if (saving.value) return;
   const invalid = validate();
   if (invalid) {
     msgError(invalid);
@@ -1205,11 +1216,11 @@ async function save() {
     name: form.value.name.trim(),
     localPort: Number(form.value.localPort),
     mode: form.value.mode as TunnelMode,
-    domain: form.value.domain.trim(),
+    domain: showDomain.value ? form.value.domain.trim() : "",
     remoteAddress: form.value.remoteAddress.trim(),
     basicAuth: form.value.basicAuth.trim(),
     authtoken: form.value.authtoken.trim(),
-    token: form.value.token.trim(),
+    token: showToken.value ? form.value.token.trim() : "",
     metadata: editing.value?.metadata ?? "",
     autoStart: form.value.autoStart,
     enabled: form.value.enabled,
@@ -1224,9 +1235,27 @@ async function save() {
       msgSuccess("已保存");
       pushEvent(`保存映射「${payload.name || payload.localPort}」`, "plain");
     } else {
-      await createTunnel(payload);
-      msgSuccess("已新增");
+      const created = await createTunnel(payload);
       pushEvent(`新增映射「${payload.name || payload.localPort}」`, "plain");
+      // 创建已经落库；启动失败时保留记录，避免重试保存产生重复映射。
+      visible.value = false;
+      if (startNow) {
+        pendingId.value = created.id;
+        try {
+          await reload();
+          selectedId.value = created.id;
+          await startTunnel(created.id);
+          msgSuccess("临时隧道已启动");
+          pushEvent(`${payload.name || created.id} 启动成功`, "ok");
+        } catch (e) {
+          msgError(`映射已创建，启动失败：${errText(e)}，可在列表重试启动`);
+          pushEvent(`${payload.name || created.id} 启动失败：${errText(e)}`, "err");
+        } finally {
+          pendingId.value = null;
+        }
+      } else {
+        msgSuccess("已新增");
+      }
     }
     visible.value = false;
     await reload();
@@ -1255,6 +1284,12 @@ async function save() {
       <span class="tunnel-page__bar-grow"></span>
       <ReButtonGroup v-model="filter" :options="filters" ariaLabel="按状态筛选" density="compact" />
       <ReButton layout="square" icon="Refresh" :loading="loading" title="刷新" @click="reload" />
+      <ReButton
+        v-if="providers.some((item) => item.name === 'cloudflared')"
+        :disabled="!providers.some((item) => item.name === 'cloudflared' && item.available)"
+        icon="Link"
+        @click="openQuickTunnel"
+      >创建临时隧道</ReButton>
       <ReButton type="primary" icon="Plus" @click="openCreate">新增映射</ReButton>
     </div>
 
@@ -1610,7 +1645,7 @@ async function save() {
 
         <div class="tunnel-form__item">
           <span class="tunnel-form__label"><i class="req">*</i>提供方</span>
-          <el-segmented
+          <ReSegmented
             v-model="form.provider"
             :options="providerOptions"
             :disabled="Boolean(editing)"
@@ -1629,8 +1664,13 @@ async function save() {
         <div class="tunnel-form__row">
           <div class="tunnel-form__item">
             <span class="tunnel-form__label"><i class="req">*</i>本地端口</span>
-            <ReInput v-model="form.localPort" type="number" placeholder="如 8080" />
-            <span class="tunnel-form__hint">映射到 127.0.0.1 的这个端口</span>
+            <ReInput v-model="form.localPort" type="number" placeholder="如 8080">
+              <template #suffix>
+                <ElTooltip content="映射到后端所在主机 127.0.0.1 的这个端口" trigger="click">
+                  <ReButton layout="square" icon="QuestionFilled" title="回源端口说明" aria-label="回源端口说明" />
+                </ElTooltip>
+              </template>
+            </ReInput>
           </div>
 
           <div class="tunnel-form__item">
@@ -1639,6 +1679,10 @@ async function save() {
             <span class="tunnel-form__hint">模式决定下面要填哪些参数</span>
           </div>
         </div>
+
+        <p v-if="isQuickTunnel" class="tunnel-form__hint">
+          无需账号、Token 或自有域名。启动后分配 https://*.trycloudflare.com 临时地址，停止后不可访问，再次启动会更换地址。
+        </p>
 
         <div v-if="showDomain || showRemoteAddress || showBasicAuth || showAuthtoken || showToken || form.provider === 'tailscale'" class="tunnel-form__section">
           连接
@@ -1665,8 +1709,8 @@ async function save() {
         </div>
 
         <div v-if="showToken" class="tunnel-form__item">
-          <span class="tunnel-form__label"><i class="req">*</i>隧道 Token</span>
-          <ReInput v-model="form.token" placeholder="Cloudflare Zero Trust 隧道 Token" />
+          <span class="tunnel-form__label">隧道 Token</span>
+          <ReInput v-model="form.token" type="password" show-password :placeholder="activeProvider?.capabilities?.tokenConfigured ? '已配置全局 Token，可留空' : 'Cloudflare Zero Trust 隧道 Token（必填）'" />
         </div>
 
         <div v-if="form.provider === 'tailscale'" class="tunnel-form__item tunnel-form__item--stack">
@@ -1686,13 +1730,13 @@ async function save() {
         <div class="tunnel-form__row">
           <div class="tunnel-form__item tunnel-form__item--inline">
             <span class="tunnel-form__label">自动启动</span>
-            <ReSwitch v-model="form.autoStart" />
+            <ReSegmented v-model="form.autoStart" :options="[{ label: '开启', value: true }, { label: '关闭', value: false }]" />
             <span class="tunnel-form__hint">应用启动时自动拉起</span>
           </div>
 
           <div class="tunnel-form__item tunnel-form__item--inline">
             <span class="tunnel-form__label">启用</span>
-            <ReSwitch v-model="form.enabled" />
+            <ReSegmented v-model="form.enabled" :options="[{ label: '启用', value: true }, { label: '禁用', value: false }]" />
             <span class="tunnel-form__hint">关闭后不允许启动</span>
           </div>
         </div>
@@ -1704,8 +1748,9 @@ async function save() {
       </div>
 
       <template #footer="{ cancel }">
-        <ReButton @click="cancel">取消</ReButton>
-        <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
+        <ReButton :disabled="saving" @click="cancel">取消</ReButton>
+        <ReButton :loading="saving" @click="save()">保存</ReButton>
+        <ReButton v-if="isQuickTunnel && !editing" type="primary" :disabled="!form.enabled" :loading="saving" @click="save(true)">创建并启动</ReButton>
       </template>
     </ReDialog>
   </div>

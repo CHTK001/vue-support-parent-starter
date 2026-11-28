@@ -269,8 +269,8 @@ export interface ReCardField {
 
 /** 卡片模式专属属性（CSS 类名前缀 layout-card） */
 export interface ReCardLayoutProps {
-  /** 卡片栅格列数（1-6），默认 3 */
-  columns?: number;
+  /** 卡片栅格列数（1-6），默认 3；auto 按 minWidth 自适应容器。 */
+  columns?: number | "auto";
   /** 卡片最小宽度（px），瀑布流布局生效 */
   minWidth?: number;
   /** 卡片间距（px） */
