@@ -5756,9 +5756,14 @@ const vxeVirtualYConfig = computed(() => {
 // vxe 4.22 不监听 virtualYConfig：同一数组下从普通渲染切到虚拟渲染（或关闭）
 // 必须经公开 loadData 重算窗口。数组本身变更时交给原生 data watcher，避免重复加载。
 watch(
-  () => [Boolean(vxeVirtualYConfig.value?.enabled), vxeVirtualYConfig.value?.gt, tableRows.value] as const,
-  async ([enabled, gt, rows], previous) => {
-    if (!previous || rows !== previous[2] || (enabled === previous[0] && gt === previous[1])) return;
+  () => {
+    const config = vxeVirtualYConfig.value;
+    const gt = config?.gt ?? 0;
+    const active = Boolean(config?.enabled && gt >= 0 && (gt === 0 || tableRows.value.length > gt));
+    return [active, tableRows.value] as const;
+  },
+  async ([active, rows], previous) => {
+    if (!previous || rows !== previous[1] || active === previous[0]) return;
     await nextTick();
     if (!useVxe.value || activeLayout.value !== "table") return;
     await vxeTableRef.value?.loadData(tableRows.value);

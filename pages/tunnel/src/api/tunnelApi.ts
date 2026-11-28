@@ -27,6 +27,9 @@ import type { TunnelProvider, TunnelProviderInfo, TunnelRecord, TunnelView } fro
 /** 后端统一接口根路径 */
 const B = "/ms/tunnel";
 
+/** 启动及配置重启需覆盖提供方默认 40 秒建连与退出清理，避免 30 秒提前误报失败。 */
+const TUNNEL_START_TIMEOUT_MS = 90_000;
+
 /* ==================== 类型转发 ==================== */
 
 /** Provider 标识 */
@@ -134,7 +137,11 @@ export const getTunnel = (id: string) =>
  * @returns 保存后的映射
  */
 export const createTunnel = (draft: TunnelRecord) =>
-  http().post(B).data(draft as unknown as Record<string, unknown>).then((r) => unwrapResult<TunnelView>(r));
+  http()
+    .post(B)
+    .data(draft as unknown as Record<string, unknown>)
+    .timeout(TUNNEL_START_TIMEOUT_MS)
+    .then((r) => unwrapResult<TunnelView>(r));
 
 /**
  * 更新映射。
@@ -147,6 +154,7 @@ export const updateTunnel = (id: string, draft: TunnelRecord) =>
   http()
     .put(`${B}/${id}`)
     .data(draft as unknown as Record<string, unknown>)
+    .timeout(TUNNEL_START_TIMEOUT_MS)
     .then((r) => unwrapResult<TunnelView>(r));
 
 /**
@@ -165,7 +173,7 @@ export const deleteTunnel = (id: string) =>
  * @returns 启动后的映射
  */
 export const startTunnel = (id: string) =>
-  http().post(`${B}/${id}/start`).then((r) => unwrapResult<TunnelView>(r));
+  http().post(`${B}/${id}/start`).timeout(TUNNEL_START_TIMEOUT_MS).then((r) => unwrapResult<TunnelView>(r));
 
 /**
  * 停止映射。

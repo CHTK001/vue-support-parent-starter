@@ -159,6 +159,12 @@ const tableRef = ref<{
 
 const busyKey = ref("");
 
+/** 取数状态与表格数据分开：失败不代表空台账，刷新失败时继续展示上次成功结果。 */
+const jobsLoading = ref(true);
+const jobsError = ref("");
+const jobsLastLoadedAt = ref<number | null>(null);
+let jobsLoadGeneration = 0;
+
 /** 两个自取数的弹层组件：详情自己拉 /detail，预览自己算 cron 后续时间 */
 const detailRef = ref<InstanceType<typeof JobDetailDialog> | null>(null);
 const fireTimesRef = ref<InstanceType<typeof JobFireTimesDialog> | null>(null);
@@ -281,18 +287,38 @@ function remoteIdleFor(job: JobRuntime): boolean {
 }
 
 async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
-  const result = await pageJobs({
-    pageNum: page,
-    pageSize,
-    keyword: params.keyword as string | undefined,
-    // 按钮式筛选的「全部」是空串占位，过筛等价于不带该条件
-    status: (params.status === "" ? undefined : params.status) as number | undefined,
-    dispatchMode: (params.dispatchMode === "" ? undefined : params.dispatchMode) as string | undefined,
-  });
-  const rows = Array.isArray(result?.data) ? result.data : [];
-  // 启用优先：同一页内后端激活的行排在前面，停用行靠后，方便一眼看到当前可跑的作业
-  rows.sort((a, b) => Number(b.enabled === true) - Number(a.enabled === true));
-  return { total: Number(result?.total ?? 0), data: rows as unknown as Record<string, unknown>[] };
+  const generation = ++jobsLoadGeneration;
+  jobsLoading.value = true;
+  try {
+    const result = await pageJobs({
+      pageNum: page,
+      pageSize,
+      keyword: params.keyword as string | undefined,
+      // 按钮式筛选的「全部」是空串占位，过筛等价于不带该条件
+      status: (params.status === "" ? undefined : params.status) as number | undefined,
+      dispatchMode: (params.dispatchMode === "" ? undefined : params.dispatchMode) as string | undefined,
+    });
+    if (!result || !Array.isArray(result.data) || !Number.isFinite(result.total) || result.total < 0) {
+      throw new Error("调度作业返回的数据格式异常，请重试");
+    }
+    // 启用优先：同一页内后端激活的行排在前面，停用行靠后，方便一眼看到当前可跑的作业
+    const rows = [...result.data].sort((a, b) => Number(b.enabled === true) - Number(a.enabled === true));
+    return { total: result.total, data: rows as unknown as Record<string, unknown>[] };
+  } catch (error) {
+    if (generation === jobsLoadGeneration) {
+      jobsError.value = errText(error);
+      jobsLoading.value = false;
+    }
+    // 让 ReTable 上报失败并保留上一份行数据与总数，不能返回伪造的空分页。
+    throw error;
+  }
+}
+
+/** ReTable 接受最新响应并写入总数后才记成功，避免首屏先露出默认的 0 条。 */
+function onJobsLoaded(): void {
+  jobsError.value = "";
+  jobsLastLoadedAt.value = Date.now();
+  jobsLoading.value = false;
 }
 
 /** 行状态类：停用行灰底；启用且最近一次执行失败时红底（最近执行结果由后端 /page 批量回填） */
@@ -329,6 +355,28 @@ const filteredEmpty = computed<boolean>(() => {
   const m = searchModel.value;
   const picked = (v: unknown) => v !== undefined && v !== null && v !== "";
   return picked(m.keyword) || picked(m.status) || picked(m.dispatchMode);
+});
+
+const jobsEmptyState = computed(() => {
+  if (jobsLoading.value) {
+    return { title: "正在加载调度作业", description: "正在读取任务与总数，请稍候。", icon: "Refresh" };
+  }
+  if (jobsError.value) {
+    return {
+      title: "调度作业加载失败",
+      description: jobsLastLoadedAt.value
+        ? "当前保留上次成功加载的结果，本次任务与总数尚未更新。"
+        : "尚未获取任务与总数，请重试。",
+      icon: "Warning",
+    };
+  }
+  return {
+    title: filteredEmpty.value ? "没有符合当前条件的任务" : "还没有调度作业",
+    description: filteredEmpty.value
+      ? "换个关键字或状态，或点搜索区的「重置」看全部。"
+      : "调度作业由调度中心按 cron 派发；新建一个任务，或在流程设计页给流程配 cron 后会出现在这里。",
+    icon: "AlarmClock",
+  };
 });
 
 /** 一次只让一行在飞，避免连点把台账状态打乱 */
@@ -1201,6 +1249,28 @@ watch(formVisible, (visible) => {
 <template>
   <div class="collect-page job-page">
     <SchedulerNavigation />
+    <div
+      v-if="jobsLoading || jobsError"
+      class="job-load-state"
+      :class="{ 'job-load-state--error': jobsError && !jobsLoading }"
+      role="status"
+      aria-live="polite"
+      :aria-busy="jobsLoading"
+    >
+      <div class="job-load-state__content">
+        <strong>{{ jobsLoading ? '正在加载调度作业' : '调度作业加载失败' }}</strong>
+        <span v-if="jobsLastLoadedAt">
+          当前列表与总数保留自
+          <ReTime :value="jobsLastLoadedAt" format="YYYY-MM-DD HH:mm:ss" />
+          的成功结果，本次查询尚未更新。
+        </span>
+        <span v-else>{{ jobsLoading ? '正在读取任务与总数，请稍候。' : '尚未获取任务与总数，请重试。' }}</span>
+        <span v-if="jobsError && !jobsLoading" class="job-load-state__reason">{{ jobsError }}</span>
+      </div>
+      <ReButton v-if="jobsError" icon="Refresh" :loading="jobsLoading" :disabled="jobsLoading" @click="reloadJobs">
+        {{ jobsLoading ? '正在重试' : '重试' }}
+      </ReButton>
+    </div>
       <ReTable
         ref="tableRef"
         class="job-table"
@@ -1212,14 +1282,16 @@ watch(formVisible, (visible) => {
         :row-class-name="jobRowClassName"
         show-selection
         :layout-switch="false"
+        @load="onJobsLoaded"
         @selection-change="onSelectionChange"
         v-model:page="query.page"
         v-model:page-size="query.pageSize"
         v-model:search-model="searchModel"
         :search="SEARCH"
         auto-refresh
+        :config="{ pagination: { hideWhenEmpty: jobsLastLoadedAt === null } }"
         :page-sizes="[10, 20, 50, 100]"
-        :empty-text="filteredEmpty ? '没有符合当前条件的任务，换个条件或点「重置」' : '台账里还没有任务，用工具栏的「新建任务」登记一个，或在流程设计页保存带 cron 的流程'"
+        :empty-text="jobsEmptyState.description"
         @search="query.page !== 1 && tableRef?.goto(1)"
         @search-reset="tableRef?.goto(1)"
       >
@@ -1239,26 +1311,18 @@ watch(formVisible, (visible) => {
 
         <!--
           可操作空态：默认的 el-empty 只能看不能做。
-          台账空有两种成因，话必须分开说：带着筛选条件查不到 ≠ 台账真的没任务，
-          所以沿用已有的 filteredEmpty 区分文案与动作（带条件时空态不再给「新建任务」，
-          否则会把「筛太严」误导成「台账空了」）。empty-text 属性保留不动，
-          它仍是 #empty 插槽 description 的回退值。
+          先区分加载、失败和成功，再区分筛选为空与台账为空；只有成功读取为空时
+          才给新建引导。empty-text 与插槽共用文案，避免不同表格引擎显示不同结论。
           本页的 page-empty 样式在下方 scoped 里自带一份，原因见那段注释。
         -->
         <template #empty>
           <div class="page-empty">
-            <span class="page-empty__icon"><ReIcon name="AlarmClock" :size="22" /></span>
-            <span class="page-empty__title">
-              {{ filteredEmpty ? '没有符合当前条件的任务' : '还没有调度作业' }}
-            </span>
-            <span class="page-empty__desc">
-              {{ filteredEmpty
-                ? '换个关键字或状态，或点搜索区的「重置」看全部。'
-                : '调度作业由调度中心按 cron 派发；新建一个任务，或在流程设计页给流程配 cron 后会出现在这里。' }}
-            </span>
-            <span class="page-empty__actions">
-              <ReButton v-if="!filteredEmpty" type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
-              <ReButton icon="Refresh" @click="reloadJobs">刷新</ReButton>
+            <span class="page-empty__icon" aria-hidden="true"><ReIcon :name="jobsEmptyState.icon" :size="22" /></span>
+            <span class="page-empty__title">{{ jobsEmptyState.title }}</span>
+            <span class="page-empty__desc">{{ jobsEmptyState.description }}</span>
+            <span v-if="!jobsLoading" class="page-empty__actions">
+              <ReButton v-if="!jobsError && !filteredEmpty" type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
+              <ReButton icon="Refresh" @click="reloadJobs">{{ jobsError ? '重试' : '刷新' }}</ReButton>
             </span>
           </div>
         </template>
@@ -1789,6 +1853,37 @@ watch(formVisible, (visible) => {
  */
 .job-page .job-table {
   background: transparent;
+}
+
+.job-load-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.job-load-state__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 240px;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.job-load-state__content strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.job-load-state--error .job-load-state__content strong,
+.job-load-state__reason {
+  color: var(--status-error-text);
 }
 
 /* 状态行底色：vxe 默认引擎；element 引擎的兼容分支也一并覆盖。
