@@ -1729,6 +1729,7 @@ interface TableInstanceHandle {
   // vxe 引擎
   clearCheckboxRow: () => unknown;
   setCheckboxRow: (row: unknown, checked: boolean) => unknown;
+  loadData: (rows: Array<Record<string, unknown>>) => unknown;
   // element 引擎
   clearSelection: () => unknown;
   toggleRowSelection: (row: unknown, selected?: boolean) => unknown;
@@ -5752,6 +5753,19 @@ const vxeVirtualYConfig = computed(() => {
   return Object.keys(base).length > 0 ? base : undefined;
 });
 
+// vxe 4.22 不监听 virtualYConfig：同一数组下从普通渲染切到虚拟渲染（或关闭）
+// 必须经公开 loadData 重算窗口。数组本身变更时交给原生 data watcher，避免重复加载。
+watch(
+  () => [Boolean(vxeVirtualYConfig.value?.enabled), vxeVirtualYConfig.value?.gt, tableRows.value] as const,
+  async ([enabled, gt, rows], previous) => {
+    if (!previous || rows !== previous[2] || (enabled === previous[0] && gt === previous[1])) return;
+    await nextTick();
+    if (!useVxe.value || activeLayout.value !== "table") return;
+    await vxeTableRef.value?.loadData(tableRows.value);
+    await restoreSelection();
+  },
+);
+
 /**
  * vxe 横向（列）虚拟滚动配置。
  *
@@ -5809,13 +5823,13 @@ const vxeVirtualXConfig = computed(() => {
  * （见 {@link vxeShowOverflow} 的实测数据，3832ms）。所有列都声明溢出方式后
  * {@code isAllOverflow} 恒真，量高整段跳过。</p>
  *
- * <p><b>自动行高的纵向虚拟滚动不能开启</b>：纵向虚拟滚动按每行的真实高度累加
+ * <p><b>自定义多行内容不能自动压成单行</b>：纵向虚拟滚动按每行的真实高度累加
  * {@code oTop} 定位行（{@code handleVirtualYVisible} / {@code updateRowOffsetTop}），
  * 行高被压成单行后，多行内容（自定义插槽里排两行的块级节点）会让偏移量算错。
  * 横向虚拟滚动只关心「列区间切片」，与行高无关，所以那一档安全。
  * 普通文本列没有插槽、编辑、合并等变高内容时可自动走单行快路径。
  * 显式 {@code rowHeight} 则已约定统一高度，应让 vxe 按该高度裁切，避免固定行高
- * 仍逐格量高（主机文件 362 项实测一次重建阻塞 7～9 秒）。不传行高的页面保持原行为。</p>
+ * 仍逐格量高（主机文件 362 项实测一次重建阻塞 7～9 秒）。未约定固定高度的自定义内容保持原行为。</p>
  */
 const forceCellEllipsis = computed(() => {
   if (Number.isFinite(props.rowHeight) && (props.rowHeight ?? 0) > 0) {

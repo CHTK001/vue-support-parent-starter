@@ -40,6 +40,7 @@ import type {
 export type { FlowEngineHandlers, FlowEngineOptions, FlowInteractionPatch } from "./engine-types";
 import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
 import { flowLayers } from "./layout";
+import { createCourierTrackId, createSquirrelCourier, observeCourierVisibility } from "./squirrelCourier";
 import {
   DEFAULT_DIAMOND_TYPES,
   DEFAULT_NODE_COLOR,
@@ -441,6 +442,9 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
    * 用 {@code querySelector} 反查要么扫全图、要么在连线被删后留下孤儿。
    */
   private edgeBirds = new Map<string, SVGGElement>();
+  private edgeSquirrels = new Map<string, SVGGElement>();
+  private squirrelAnimation = false;
+  private courierVisibility?: ReturnType<typeof observeCourierVisibility>;
   private types: FlowNodeTypeDef[];
   /**
    * 本实例建节点用的形状名。
@@ -480,6 +484,7 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
     this.nodeShape = ensureFlowRegistered(options.nodeComponent);
     this.diamondTypes = options.diamondTypes ?? DEFAULT_DIAMOND_TYPES;
     this.opts = options;
+    this.squirrelAnimation = options.squirrelAnimation ?? false;
     this.types = options.nodeTypes ?? [];
     this.traceOn = options.traceOnSelect ?? false;
 
@@ -605,6 +610,7 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
             magnetConnectable: true,
           },
     });
+    this.courierVisibility = observeCourierVisibility(options.container, () => this.graph.container?.querySelector("svg") ?? null);
 
     // 留一份底，供 setReadonly 退出只读时恢复；未显式设过的键不写进去，走 X6 默认
     if (!readonly) {
@@ -727,6 +733,12 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
     };
     this.graph.on("cell:added", fire);
     this.graph.on("cell:removed", fire);
+    this.graph.on("edge:removed", ({ edge }) => {
+      this.edgeBirds.get(edge.id)?.remove();
+      this.edgeBirds.delete(edge.id);
+      this.edgeSquirrels.get(edge.id)?.remove();
+      this.edgeSquirrels.delete(edge.id);
+    });
     this.graph.on("cell:changed", fire);
     this.graph.on("node:moved", fire);
     // 批量操作（batchUpdate）里 cell:changed 在 batch:stop 之前触发，
@@ -1299,7 +1311,46 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
     // 可视路径在 X6 默认 markup 里没有 class（markup 只在声明了 className 时才加），
     // 这里补打一个标记，供 CSS 与小鸟定位使用（判定依据见 linePathOf）。
     this.linePathOf(container)?.classList.add("flow-edge-line");
-    this.syncEdgeBird(container, id, active);
+    this.syncEdgeBird(container, id, active && !this.squirrelAnimation);
+    this.syncEdgeSquirrel(container, id, active && this.squirrelAnimation);
+  }
+
+  setSquirrelAnimation(enabled: boolean): void {
+    if (this.squirrelAnimation === enabled) return;
+    this.squirrelAnimation = enabled;
+    this.graph.getEdges().forEach((edge) => {
+      const container = this.edgeViewContainer(edge.id);
+      if (!container) return;
+      this.linePathOf(container)?.classList.add("flow-edge-line");
+      const active = container.classList.contains("flow-edge-active");
+      this.syncEdgeBird(container, edge.id, active && !enabled);
+      this.syncEdgeSquirrel(container, edge.id, active && enabled);
+    });
+  }
+
+  private syncEdgeSquirrel(container: SVGGElement, id: string, active: boolean): void {
+    const current = this.edgeSquirrels.get(id);
+    if (!active || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      current?.remove();
+      this.edgeSquirrels.delete(id);
+      return;
+    }
+    for (const [key, element] of this.edgeSquirrels) {
+      if (!element.isConnected || !this.graph.getCellById(key)?.isEdge()) {
+        element.remove();
+        this.edgeSquirrels.delete(key);
+      }
+    }
+    if (current?.isConnected) return;
+    const track = this.linePathOf(container);
+    if (!track) return;
+    // SVG fragment ids are document-global; allocate a unique one per mounted graph.
+    track.id = createCourierTrackId();
+    const squirrel = createSquirrelCourier(track.id, id);
+    squirrel.dataset.edge = id;
+    (this.fxLayer() ?? container).appendChild(squirrel);
+    this.edgeSquirrels.set(id, squirrel);
+    this.courierVisibility?.apply();
   }
 
   /** 连线 view 的容器（`<g class="x6-edge">`）；边不存在或还没渲染出 view 时返回 null */
@@ -1407,6 +1458,7 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
       layer.setAttribute("aria-hidden", "true");
       // 新建说明画布被整体重绘过，旧元素全部失效
       this.edgeBirds.clear();
+      this.edgeSquirrels.clear();
     }
     // 每次调用都移到末尾：X6 新建 cell 时会追加到后面，不重新置顶就会被盖住
     viewport.appendChild(layer);
@@ -1459,7 +1511,7 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
       return;
     }
     if (!track.id) {
-      track.id = `flow-edge-track-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+      track.id = createCourierTrackId();
     }
     const bird = buildEdgeBird(track.id, id, pointsLeftward(track));
     bird.dataset.edge = id;
@@ -2042,6 +2094,11 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
 
   /** 卸载画布：解绑快捷键并释放 X6 全部内部资源 */
   dispose() {
+    this.courierVisibility?.disconnect();
+    this.edgeBirds.forEach((element) => element.remove());
+    this.edgeBirds.clear();
+    this.edgeSquirrels.forEach((element) => element.remove());
+    this.edgeSquirrels.clear();
     this.graph.clearKeys?.();
     this.graph.dispose();
   }

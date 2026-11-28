@@ -1,15 +1,38 @@
 import {
   body,
-  closedEye,
   head,
-  openMouth,
   poses,
+  runFrameSeconds,
   tail,
   type Mark,
   type Pose,
 } from "../../ReChart/topology/squirrel/artwork";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+let nextTrackId = 0;
+
+/** Unique across graph instances, including edges with the same business id. */
+export function createCourierTrackId(): string {
+  return `flow-courier-track-${++nextTrackId}`;
+}
+
+export function observeCourierVisibility(host: Element, getSvg: () => SVGSVGElement | null) {
+  let visible = true;
+  const apply = () => {
+    const svg = getSvg();
+    if (!svg) return;
+    if (visible) svg.unpauseAnimations();
+    else svg.pauseAnimations();
+  };
+  const observer = typeof IntersectionObserver === "undefined"
+    ? null
+    : new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        apply();
+      });
+  observer?.observe(host);
+  return { apply, disconnect: () => observer?.disconnect() };
+}
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG_NS, tag);
@@ -39,11 +62,6 @@ function definePose(defs: SVGDefsElement, id: string, pose: Pose): void {
   bodyGroup.appendChild(el("use", { href: `#${id}-body` }));
   const headGroup = el("g", { transform: `rotate(${pose.head} 185 126)` });
   headGroup.appendChild(el("use", { href: `#${id}-head` }));
-  if (pose.mouth !== "closed") headGroup.appendChild(el("use", { href: `#${id}-open-mouth` }));
-  if (pose.blink) {
-    headGroup.appendChild(el("ellipse", { cx: 218, cy: 107, rx: 7, ry: 9, fill: "var(--critter-squirrel-light)" }));
-    headGroup.appendChild(el("use", { href: `#${id}-closed-eye` }));
-  }
   bodyGroup.appendChild(headGroup);
   pose.legs.slice(2).forEach((leg, index) => {
     const group = el("g", { class: "flow-squirrel-leg", "data-limb": index === 0 ? "rear-near" : "front-near" });
@@ -60,34 +78,36 @@ export function createSquirrelCourier(trackId: string, seed: string): SVGGElemen
   for (let index = 0; index < seed.length; index += 1) hash = (hash * 31 + seed.charCodeAt(index)) % 1000;
   const begin = `-${((hash % 360) / 100).toFixed(2)}s`;
   const id = `flow-squirrel-${trackId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-  const root = el("g", { class: "flow-edge-squirrel", "aria-hidden": "true", transform: "translate(-20 -14) scale(.15)" });
+  const root = el("g", { class: "flow-edge-squirrel", "aria-hidden": "true", "pointer-events": "none" });
   const defs = el("defs");
   definePart(defs, `${id}-body`, body);
   definePart(defs, `${id}-tail`, tail);
   definePart(defs, `${id}-head`, head);
-  definePart(defs, `${id}-open-mouth`, openMouth);
-  definePart(defs, `${id}-closed-eye`, closedEye);
-  poses.forEach((pose) => definePose(defs, id, pose));
+  const runPoses = poses.filter((pose) => pose.name.startsWith("run-"));
+  runPoses.forEach((pose) => definePose(defs, id, pose));
   root.appendChild(defs);
 
   const motion = el("animateMotion", { dur: "3.2s", begin, rotate: "auto", repeatCount: "indefinite" });
   motion.appendChild(el("mpath", { href: `#${trackId}` }));
   root.appendChild(motion);
-  poses.slice(0, 8).forEach((pose, index) => {
+  // Keep artwork scaling inside the motion carrier so travel uses graph coordinates.
+  const visual = el("g", { transform: "scale(.15) translate(-128 -100)" });
+  root.appendChild(visual);
+  runPoses.forEach((pose, index) => {
     const frame = el("use", { href: `#${id}-${pose.name}`, opacity: index === 0 ? 1 : 0, "data-frame": pose.name });
-    const start = index / 8;
-    const end = (index + 1) / 8;
+    const start = index / runPoses.length;
+    const end = (index + 1) / runPoses.length;
     const times = [...new Set([0, start, end, 1])].sort((a, b) => a - b);
     frame.appendChild(el("animate", {
       attributeName: "opacity",
-      values: times.map((time) => (time >= start && time < end ? 1 : 0)).join(";"),
+      values: times.map((time) => ((time === 1 ? index === 0 : time >= start && time < end) ? 1 : 0)).join(";"),
       keyTimes: times.join(";"),
       calcMode: "discrete",
-      dur: "0.6s",
+      dur: `${runFrameSeconds * runPoses.length}s`,
       begin,
       repeatCount: "indefinite",
     }));
-    root.appendChild(frame);
+    visual.appendChild(frame);
   });
   return root;
 }

@@ -1248,43 +1248,6 @@ function onContextMenuSelect(command: string): void {
   flex-wrap: wrap;
   gap: 4px 14px;
 }
-/* 行右键菜单（Teleport 到 body，随位置钉住） */
-.pf-ctx {
-  position: fixed;
-  z-index: 9999;
-  min-width: 160px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: var(--radius-lg);
-  padding: var(--space-1);
-  box-shadow: var(--shadow-lg);
-}
-.pf-ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: var(--control-height-md);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-.pf-ctx-item:hover { background: var(--el-fill-color); }
-.pf-ctx-item.danger { color: var(--el-color-danger); }
-.pf-ctx-item.disabled { opacity: .35; cursor: default; }
-.pf-ctx-item.disabled:hover { background: transparent; }
-.pf-ctx-item__label { flex: 1; min-width: 0; }
-/* 键位提示只做「这里还可以怎么点」的说明，不拦截键盘 */
-.pf-ctx-item__hint {
-  flex: none;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-.pf-ctx-sep {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--border-subtle);
-}
 .proc-main {
   display: grid;
   grid-template-columns: 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px);

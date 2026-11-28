@@ -125,6 +125,7 @@ interface FlowNodeTypeDef {
 | `wheelZoomRequiresModifier` | `boolean`  | `true`        | 缺省要求 ctrl/meta；false 时普通滚轮即可缩放 |
 | `nodeDraggable`    | `boolean`           | `true`        | 节点能否拖动；`readonly` 仍然一票否决      |
 | `activeEdgeIds`    | `string[]`          | `[]`          | 当前推进的连线 id；命中项显示流动虚线，空数组清除 |
+| `squirrelAnimation` | `boolean`         | `false`       | 松鼠路径动画初始值；后续变更同步工具栏，用户也可在工具栏切换 |
 | `startType`        | `string`            | `"start"`     | 结构预检用的开始类型名                   |
 | `endType`          | `string`            | `"end"`       | 结构预检用的结束类型名                   |
 | `propertiesTitle`  | `string`            | `"属性"`      | 停靠区标题                               |
@@ -132,6 +133,8 @@ interface FlowNodeTypeDef {
 | `nodeComponent`    | `Component \| null` | `null`        | 自定义节点体组件，替代内置卡片；仅 X6 使用，2.5D 忽略 |
 | `traceOnSelect`    | `boolean`           | `false`       | 选中节点/连线时自动高亮上下游链路（上游蓝、下游青、其余压暗） |
 | `canConnect`       | `(ctx) => boolean`  | 未限制         | 设计期连线校验；两种内核共用，返回 `false` 即拒绝 |
+
+工具栏提供“路径动画”分段选项：默认使用常规轨迹；切到“松鼠”后，松鼠会沿当前执行连线移动。系统启用减少动态效果时不播放装饰动画。
 
 ### 引擎选择与运行时切换
 

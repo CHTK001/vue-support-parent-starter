@@ -20,6 +20,7 @@ import {
   shallowRef,
   watch } from "vue";
 import ReButton from "../../../ReButton/ReButton.vue";
+import ReSegmented from "../../../ReSegmented";
 import { FlowGraphEngine as X6FlowGraphEngine } from "../../internals/engine";
 import type {
   FlowEngineOptions,
@@ -95,6 +96,8 @@ const props = withDefaults(
      * 宿主不需要自己碰 X6 view / class。
      */
     activeEdgeIds?: string[];
+    /** 松鼠路径动画初始值，后续 prop 变化会同步到工具栏。 */
+    squirrelAnimation?: boolean;
     /**
      * 右键菜单项，缺省为内置的「重命名 / 定位 / 复制 / 删除」四项。
      *
@@ -139,6 +142,7 @@ const props = withDefaults(
     wheelZoomRequiresModifier: true,
     nodeDraggable: true,
     activeEdgeIds: () => [],
+    squirrelAnimation: false,
     traceOnSelect: false,
   },
 );
@@ -186,6 +190,7 @@ const ui = reactive({
   canRedo: false,
   nodes: 0,
   edges: 0,
+  squirrelAnimation: props.squirrelAnimation,
 });
 const selection = ref<FlowSelection>(null);
 /** 当前框选中的节点数；≥2 时显示对齐/分布工具条（引擎 onSelect 回调里同步） */
@@ -460,6 +465,7 @@ async function mountEngine(kind: FlowGraphEngineKind): Promise<void> {
     nodeDraggable: props.nodeDraggable,
     nodeComponent: props.nodeComponent,
     traceOnSelect: props.traceOnSelect,
+    squirrelAnimation: ui.squirrelAnimation,
     canConnect: props.canConnect,
     handlers: {
       onScale: (scale: number) => { if (isLive()) ui.scale = scale; },
@@ -628,6 +634,9 @@ watch(
   () => scheduleActiveEdges(),
   { deep: true },
 );
+
+watch(() => props.squirrelAnimation, (enabled) => { ui.squirrelAnimation = enabled; });
+watch(() => ui.squirrelAnimation, (enabled) => engine.value?.setSquirrelAnimation(enabled));
 
 // 交互开关：prop 变化后引擎可能还没建（首帧），交给 applyInteraction 里的空引用兜住，
 // 真正生效的时机是引擎 onReady 之后 —— 那时构造参数已经带上了最新值，无需再补。
@@ -1039,6 +1048,10 @@ defineExpose({
       <div class="flow-tb-group">
         <ReButton layout="square" icon="Grid" :type="ui.grid ? 'primary' : ''" @click="toggleGrid">网格</ReButton>
         <ReButton layout="square" icon="Histogram" :type="ui.minimap ? 'primary' : ''" @click="ui.minimap = !ui.minimap">缩略图</ReButton>
+        <div class="flow-squirrel-setting">
+          <span>路径动画</span>
+          <ReSegmented v-model="ui.squirrelAnimation" :options="[{ label: '常规', value: false }, { label: '松鼠', value: true }]" size="small" aria-label="执行路径动画" />
+        </div>
         <ReButton v-if="!readonly" layout="square" icon="CircleCheck" @click="runCheck">结构校验</ReButton>
       </div>
       <i class="flow-tb-sep" />
@@ -1303,6 +1316,7 @@ defineExpose({
   overflow-x: auto;
 }
 .flow-tb-group { display: flex; flex: none; align-items: center; gap: 4px; }
+.flow-squirrel-setting { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .flow-tb-sep { width: 1px; flex: none; height: 18px; margin: 0 4px; background: var(--border-default); }
 .flow-tb-spacer { flex: 1; }
 .flow-tb-stat { display: flex; flex: none; gap: 6px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
@@ -1800,6 +1814,7 @@ defineExpose({
  * view-box 定位原点，直接写 -2px -1px 会让翅膀绕着画布左上角甩，整只鸟看着在抽搐。
  */
 :deep(.flow-edge-bird) { pointer-events: none; }
+:deep(.flow-edge-squirrel) { pointer-events: none; }
 
 :deep(.flow-bird-body) { fill: var(--el-color-primary); }
 :deep(.flow-bird-torso),

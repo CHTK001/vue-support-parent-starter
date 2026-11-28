@@ -79,6 +79,7 @@ export interface ApiResult<T = unknown> {
 
 /** 登录返回结构 */
 export interface LoginResult {
+  bindToken?: string;
   userInfo?: Record<string, unknown>;
   accessToken?: string;
   refreshToken?: string;
@@ -183,12 +184,19 @@ export function getDefaultSetting() {
     .then<ApiResult<SettingItem[]>>((r) => r.data);
 }
 
+/** 服务端验证码有效期与重发策略（秒）。 */
+export interface VerifyCodeSentResult {
+  maskedTarget: string;
+  expireSeconds: number;
+  intervalSeconds: number;
+}
+
 /** 发送短信验证码（body: { phone, bizType }） */
 export function sendSmsCode(data: Record<string, unknown>) {
   return getApiHttp()
     .post(getConfig().url.smsSend)
     .data(data)
-    .then<ApiResult<unknown>>((r) => r.data);
+    .then<ApiResult<VerifyCodeSentResult>>((r) => r.data);
 }
 
 /** 短信验证码登录（body: { phone, code }） */

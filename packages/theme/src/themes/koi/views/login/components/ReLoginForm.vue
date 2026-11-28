@@ -328,8 +328,8 @@
           </div>
         </el-form-item>
 
-        <!-- 自动注册提示：短信验证通过后，未注册手机号会自动创建账号并登录 -->
-        <div class="login-sms-hint">未注册手机号验证通过后将自动注册账号</div>
+        <!-- 未绑定手机号验证后，由后端配置决定注册或绑定已有账号。 -->
+        <div class="login-sms-hint">手机号验证后登录，未绑定时按系统设置注册或绑定已有账号</div>
 
         <el-form-item class="m-b-0">
           <el-button
@@ -501,12 +501,13 @@ const stopSmsCountdown = () => {
   }
 };
 
-/** 60s 重发倒计时：只为防连点触发服务端限流，与验证码 5 分钟有效期无关 */
-const startSmsCountdown = (seconds = 60) => {
+/** 按服务端重发间隔倒计时，后台标签页恢复时也按实际时间计算。 */
+const startSmsCountdown = (seconds: number) => {
   stopSmsCountdown();
-  smsCountdown.value = seconds;
+  const deadline = Date.now() + seconds * 1000;
+  smsCountdown.value = Math.ceil(seconds);
   smsCountdownTimer = setInterval(() => {
-    smsCountdown.value -= 1;
+    smsCountdown.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     if (smsCountdown.value <= 0) stopSmsCountdown();
   }, 1000);
 };
@@ -560,7 +561,7 @@ const handleSmsSliderSuccess = async () => {
   await doSendSmsCode(pendingSmsPhone.value || smsForm.phone.trim());
 };
 
-/** 真正发送短信验证码（60s 重发倒计时由 startSmsCountdown 与服务端限流共同保证） */
+/** 真正发送短信验证码，倒计时采用本次响应的重发间隔。 */
 const doSendSmsCode = async (phone: string) => {
   if (!SMS_PHONE_PATTERN.test(phone)) {
     msgWarning("请输入正确的手机号");
@@ -572,12 +573,13 @@ const doSendSmsCode = async (phone: string) => {
     // 验证码签在所选入口的后端上：登录请求必须发往同一地址，否则校验必然失败
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
     const res = await sendSmsCode({ phone, bizType: "login" });
-    if (res?.data === false) {
+    const seconds = res?.data?.intervalSeconds;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
       msgError(res?.msg || "验证码发送失败");
       return;
     }
     msgSuccess("验证码已发送，请查收");
-    startSmsCountdown();
+    startSmsCountdown(seconds);
   } catch (error) {
     msgError((error as Error)?.message || "验证码发送失败");
   } finally {
@@ -610,6 +612,11 @@ const handleSmsLogin = async () => {
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
     const res = await smsLogin({ phone, code });
     const result = res?.data;
+    if (result?.bindToken) {
+      smsForm.code = "";
+      await enterBindMode(result.bindToken, "");
+      return;
+    }
     if (!result?.accessToken) {
       // 登录失败：撤销入口地址，避免停在一个连不通的站点上反复重试
       resetActiveBaseUrl();
@@ -922,6 +929,7 @@ const BIND_PLATFORM_LABELS: Record<string, string> = {
   google: "Google",
   oidc: "OIDC",
   wechat: "微信",
+  phone: "手机号",
 };
 const bindPlatformLabel = computed(
   () => BIND_PLATFORM_LABELS[bindInfo.thirdPartyType?.toLowerCase()] || bindInfo.thirdPartyType || "第三方"

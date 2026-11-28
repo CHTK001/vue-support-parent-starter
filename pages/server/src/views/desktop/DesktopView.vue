@@ -1100,7 +1100,7 @@ function placeDeskMenu(x: number, y: number, w: DesktopWindow | null): void {
   };
 }
 
-/** 关闭右键菜单 */
+/** 桌面和窗口操作共用公共菜单。 */
 const deskContextMenuItems = computed<ReContextMenuItem[]>(() => {
   const win = deskMenu.value.win;
   if (win) return [
@@ -1111,7 +1111,7 @@ const deskContextMenuItems = computed<ReContextMenuItem[]>(() => {
     { label: "关闭窗口", icon: "Close", command: "win:close", danger: true },
   ];
   return [
-    ...dockApps.value.map(app => ({ label: app.label, icon: app.icon, command: `app:${app.key}`, hint: app.off ? app.offReason : app.hint })),
+    ...dockApps.value.map(app => ({ label: app.label, icon: app.icon, command: `app:${app.key}`, hint: app.off ? app.offReason : app.hint, muted: app.off })),
     { separator: true },
     { label: "刷新主机状态", icon: "RefreshRight", command: "refresh" },
     { label: "关闭所有窗口", icon: "CircleClose", command: "close-all", danger: true, disabled: !windows.value.length },
@@ -1125,6 +1125,7 @@ function onDeskContextMenuSelect(command: string): void {
   else if (command === "close-all") menuCloseAll();
 }
 
+/** 关闭右键菜单。 */
 function closeDeskMenu(): void {
   if (deskMenu.value.open) deskMenu.value.open = false;
   deskMenu.value.win = null;
@@ -2142,100 +2143,4 @@ onBeforeUnmount(() => {
   }
 }
 
-/* ---------- 桌面右键菜单（替代浏览器原生菜单） ---------- */
-.dctx-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-}
-
-.dctx {
-  position: fixed;
-  z-index: 3001;
-  min-width: 176px;
-  max-width: 260px;
-  padding: 5px;
-  color: #efeaf7;
-  background: rgba(30, 13, 26, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(18px);
-}
-
-.dctx__head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 6px 8px 7px;
-  margin: -5px -5px 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.dctx__head b {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dctx__head .mono {
-  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.dctx__item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  padding: 6px 8px;
-  font-size: 12px;
-  color: #efeaf7;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: 5px;
-}
-
-.dctx__item:hover {
-  background: rgba(233, 84, 32, 0.32);
-}
-
-.dctx__item:disabled {
-  color: rgba(255, 255, 255, 0.35);
-  cursor: not-allowed;
-  background: transparent;
-}
-
-.dctx__item.is-danger {
-  color: #ff8e8e;
-}
-
-.dctx__item.is-off {
-  color: rgba(255, 255, 255, 0.45);
-}
-
-.dctx__item span {
-  flex: none;
-}
-
-.dctx__off {
-  margin-left: auto;
-  overflow: hidden;
-  font-size: 10.5px;
-  font-style: normal;
-  color: rgba(255, 255, 255, 0.4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dctx__sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: rgba(255, 255, 255, 0.1);
-}
 </style>

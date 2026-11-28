@@ -43,8 +43,9 @@ function button(index: number): HTMLButtonElement | undefined {
 }
 function focusIndex(index: number): void {
   activeIndex.value = index;
-  button(index)?.focus({ preventScroll: true });
-  button(index)?.scrollIntoView({ block: "nearest" });
+  const target = button(index);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function focus(edge?: "first" | "last"): void {
   if (!edge) { root.value?.focus({ preventScroll: true }); return; }
@@ -108,7 +109,22 @@ function onKeydown(event: KeyboardEvent): void {
   if (openIndex.value !== entries[next].index) openIndex.value = -1;
   focusIndex(entries[next].index);
 }
-watch(() => [props.x, props.y, props.items] as const, () => {
+watch(items, (current, previous) => {
+  const hadFocus = contains(document.activeElement);
+  const activeItem = previous[activeIndex.value];
+  const entry = navigable.value.find(({ item }) => item === activeItem || (item.command && item.command === activeItem?.command)) ?? navigable.value[0];
+  activeIndex.value = entry?.index ?? -1;
+  openIndex.value = -1;
+  void nextTick(() => {
+    place();
+    // 异步探测或权限变化会移除原按钮；焦点仍属于本菜单时才接续到有效项。
+    if (hadFocus && (document.activeElement === document.body || contains(document.activeElement))) {
+      if (entry && current[entry.index]) focusIndex(entry.index);
+      else focus();
+    }
+  });
+}, { deep: true });
+watch(() => [props.x, props.y, props.title, props.subtitle, props.minWidth, props.maxWidth] as const, () => {
   openIndex.value = -1;
   void nextTick(place);
 });
@@ -149,12 +165,12 @@ defineExpose({ id: panelId, focus, contains });
 </template>
 
 <style>
-.re-ctx-menu { box-sizing: border-box; position: fixed; width: max-content; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-border-radius-base); background: var(--el-bg-color-overlay); box-shadow: var(--el-box-shadow-light); color: var(--el-text-color-regular); user-select: none; outline: none; }
-.re-ctx-item { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--el-border-radius-small); background: transparent; color: inherit; font-family: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.re-ctx-menu { box-sizing: border-box; position: fixed; width: max-content; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-lg); color: var(--text-primary); user-select: none; outline: none; }
+.re-ctx-item { box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; font-family: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .re-ctx-item > svg, .re-ctx-item > .re-icon, .re-ctx-item > .el-icon { flex: none; width: 15px; height: 15px; font-size: 15px; }
 .re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.re-ctx-item:hover:not(.is-disabled), .re-ctx-item:focus-visible, .re-ctx-item.is-open { background: var(--el-fill-color-light); color: var(--el-color-primary); }
-.re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--el-color-primary); }
+.re-ctx-item:hover:not(.is-disabled), .re-ctx-item:focus-visible, .re-ctx-item.is-open { background: var(--bg-elevated); color: var(--brand-700); }
+.re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--brand-500), var(--focus-ring); }
 .re-ctx-item.is-danger { color: var(--el-color-danger); }
 .re-ctx-item.is-danger:hover:not(.is-disabled) { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
 .re-ctx-item.is-warning { color: var(--el-color-warning); }
@@ -165,11 +181,14 @@ defineExpose({ id: panelId, focus, contains });
 .re-ctx-hint { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 .re-ctx-arrow { margin-left: auto; color: var(--el-text-color-placeholder); }
 .re-ctx-check { flex: none; width: 12px; color: var(--el-color-primary); }
-.re-ctx-sep { height: 1px; margin: 5px 7px; background: var(--el-border-color-lighter); }
-.re-ctx-head { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.re-ctx-sep { height: 1px; margin: 6px 8px; background: var(--border-subtle); }
+.re-ctx-head { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 9px; margin-bottom: 3px; border-bottom: 1px solid var(--border-subtle); }
 .re-ctx-head b, .re-ctx-head span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .re-ctx-head b { color: var(--el-text-color-primary); font-size: 13px; }
 .re-ctx-head span, .re-ctx-group, .re-ctx-note { color: var(--el-text-color-placeholder); }
 .re-ctx-group { padding: 5px 9px 3px; font-size: 11px; font-weight: 600; }
 .re-ctx-note { padding: 5px 9px; font-size: 12px; line-height: 1.5; white-space: normal; }
+@media (prefers-reduced-motion: reduce) {
+  .re-ctx-item { transition: none; }
+}
 </style>

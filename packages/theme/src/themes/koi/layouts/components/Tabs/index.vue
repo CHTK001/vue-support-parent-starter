@@ -6,6 +6,14 @@
     :style="{ '--tab-min-width': `${settings.minWidth.value}px` }"
     @contextmenu.prevent="handleTabsMenuParent($event)"
     @wheel.capture="handleWheel"
+    @mouseover="showHoverCard"
+    @mouseleave="scheduleHideHoverCard"
+    @focusin="showHoverCard"
+    @focusout="scheduleHideHoverCard"
+    @pointerdown.capture="startHoverCardInteraction"
+    @dragstart.capture="startHoverCardInteraction"
+    @contextmenu.capture="hideHoverCard"
+    @keydown.esc="hideHoverCard"
   >
     <ReTags
       v-if="tabsStyle === 'editor'"
@@ -71,7 +79,6 @@
           role="tab"
           :tabindex="activeTab === item.path ? 0 : -1"
           :aria-selected="activeTab === item.path"
-          :title="getTabTitle(item.path)"
           @click="handleTabClick(item.path)"
           @contextmenu.stop.prevent="handleTabsMenuChildren(item.path, $event)"
         >
@@ -117,12 +124,24 @@
       </div>
     </ReScrollNav>
     <ReTabMenu ref="tabMenuRef" />
+    <TabHoverCard
+      v-if="settings.memoryTip.value && hoverCardVisible && hoverCardReference"
+      :visible="hoverCardVisible"
+      :reference="hoverCardReference"
+      :title="hoverCardTitle"
+      :path="hoverCardPath"
+      :icon="hoveredTab?.icon"
+      :memory="hoverCardMemory"
+      @enter="keepHoverCardOpen"
+      @leave="scheduleHideHoverCard"
+      @close="hideHoverCard"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { Close } from "@element-plus/icons-vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, provide, ref, Teleport, watch } from "vue";
 import { storeToRefs } from "pinia";
 import ReTabMenu from "@repo/theme/koi/layouts/components/Tabs/components/ReTabMenu.vue";
 import type { ReScrollNavExpose } from "@repo/ui/re-scroll-nav";
@@ -132,8 +151,20 @@ import { useLayoutTabs } from "@repo/theme/koi/layouts/components/Tabs/useLayout
 import { useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings.ts";
 import { useTabsSleep, TABS_SLEEP_KEY } from "@repo/theme/koi/layouts/components/Tabs/useTabsSleep.ts";
 import { useTabsMemory } from "@repo/theme/koi/layouts/components/Tabs/useTabsMemory.ts";
+import { useTabsHoverCard } from "./useTabsHoverCard";
 import useGlobalStore from "@repo/pinia/modules/global";
 import { isToolbarVisible } from "../Header/toolbarPrefs";
+
+// 第一次悬停或聚焦页签时才加载浮层与仪表图标。
+const TabHoverCard = defineAsyncComponent({
+  loader: () => import("./components/TabHoverCard.vue"),
+  loadingComponent: () => renderHoverCardFeedback("正在加载页签信息…", "status"),
+  errorComponent: () => renderHoverCardFeedback("页签信息加载失败，请重新悬停或聚焦重试", "alert"),
+  delay: 150,
+  timeout: 15000,
+  suspensible: false,
+  onError: (_error, retry, fail, attempts) => attempts < 2 ? retry() : fail(),
+});
 
 const globalStore = useGlobalStore();
 const { tabsStyle } = storeToRefs(globalStore);
@@ -211,42 +242,56 @@ const memory = useTabsMemory(
   computed(() => settings.memoryTip.value),
 );
 
-/**
- * 页签 title 属性：休眠中 / 有内存数据时说明一句，没有就只给标题。
- *
- * <p>原生 title 是这里唯一不需要自建浮层的提示方式 —— 页签数量多、
- * 切换频繁，自建 popover 会在拖拽换序、滚动时留下残影。</p>
- */
-const memoryText = computed<Record<string, string>>(() => {
-  if (!settings.memoryTip.value) return {};
-  const map: Record<string, string> = {};
-  for (const item of tabList.value ?? []) {
-    const text = memory.formatMemory(item.path);
-    if (text) map[item.path] = text;
-  }
-  return map;
+// 用一个虚拟锚点浮层承载所有页签的信息，滚动或换序时统一关闭。
+const {
+  visible: hoverCardVisible,
+  path: hoverCardPath,
+  reference: hoverCardReference,
+  showFromEvent: showHoverCard,
+  hide: hideHoverCard,
+  scheduleHide: scheduleHideHoverCard,
+  keepOpen: keepHoverCardOpen,
+  startInteraction: startHoverCardInteraction,
+} = useTabsHoverCard(rootRef, computed(() => settings.memoryTip.value));
+
+function renderHoverCardFeedback(text: string, role: "status" | "alert") {
+  const reference = hoverCardReference.value;
+  if (!hoverCardVisible.value || !reference?.isConnected) return null;
+  const rect = reference.getBoundingClientRect();
+  return h(Teleport, { to: "body" }, h("div", {
+    role,
+    style: {
+      position: "fixed", top: `${rect.bottom + 8}px`,
+      left: `${Math.max(12, Math.min(rect.left, window.innerWidth - 292))}px`,
+      width: "280px", maxWidth: "calc(100vw - 24px)", boxSizing: "border-box",
+      padding: "12px", borderRadius: "var(--radius-lg)", boxShadow: "var(--shadow-lg)",
+      background: "var(--el-bg-color-overlay)", color: "var(--el-text-color-secondary)",
+      zIndex: "var(--el-index-popper, 2000)",
+    },
+    onMouseenter: keepHoverCardOpen,
+    onMouseleave: scheduleHideHoverCard,
+  }, text));
+}
+
+const hoveredTab = computed(() => tabList.value.find(item => item.path === hoverCardPath.value));
+const hoverCardTitle = computed(() => getMenuLanguage(hoveredTab.value?.title) || hoverCardPath.value);
+const hoverCardMemory = computed(() => {
+  // 休眠页签的旧峰值不是当前用量，不在已释放组件旁继续展示历史估算。
+  if (sleep.isSleeping(hoverCardPath.value)) return t("tabs.sleepingHint");
+  if (!memory.supported.value) return t("tabs.memoryUnsupported");
+  const size = memory.getMemory(hoverCardPath.value);
+  if (size === null) return t("tabs.memorySampling");
+  if (size === 0) return t("tabs.memoryNoGrowth");
+  return t("tabs.memoryHint", { size: memory.formatMemory(hoverCardPath.value) });
 });
 
-function getTabTitle(path: string): string {
-  const item = (tabList.value ?? []).find((tab) => tab.path === path);
-  const title = getMenuLanguage(item?.title) || String(item?.title ?? "");
-  const parts = [title];
-  if (sleep.isSleeping(path)) parts.push(t("tabs.sleepingHint"));
-  if (settings.memoryTip.value) {
-    const text = memoryText.value[path];
-    const size = memory.getMemory(path);
-    if (!memory.supported.value) parts.push(t("tabs.memoryUnsupported"));
-    else if (size === null) parts.push(t("tabs.memorySampling"));
-    else if (size === 0) parts.push(t("tabs.memoryNoGrowth"));
-    else if (text) parts.push(t("tabs.memoryHint", { size: text }));
-  }
-  return parts.filter(Boolean).join(" · ");
-}
+watch([activeTab, tabsStyle, () => tabList.value.map(item => item.path).join("|")], hideHoverCard);
 
 const ideaTabs = computed<ReTagsItem[]>(() => (tabList.value ?? []).map(item => ({
   name: item.path,
   label: getMenuLanguage(item.title),
-  title: getTabTitle(item.path),
+  // ReTabs 的缺省 title 会回退到 label；显式空串禁用原生提示。
+  title: "",
   icon: tabIcon.value ? item.icon : undefined,
   closable: getClosable(item),
 })));
@@ -273,6 +318,7 @@ const WHEEL_COOLDOWN = 220;
 let lastWheelAt = 0;
 
 function handleWheel(event: WheelEvent): void {
+  hideHoverCard();
   if (!settings.wheelSwitch.value) return;
   if (event.deltaY === 0) return;
   const list = tabList.value ?? [];

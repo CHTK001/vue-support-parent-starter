@@ -19,8 +19,8 @@
  * @since 4.0.0
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { formatBytes, formatDateTime } from "@repo/utils";
-import { message } from "@repo/core";
+import { formatBytes, formatDateTime } from "@repo/utils/modules/format";
+import { message } from "@repo/core/msg";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
@@ -28,7 +28,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInput from "@repo/ui/re-input";
 import ReSegmented from "@repo/ui/re-segmented";
-import ReTable from "@repo/ui/re-table";
+import BackupHistoryTable from "./BackupHistoryTable.vue";
 import {
   APP_DATABASE_BACKUP,
   deleteDatabaseBackupFiles,
@@ -52,10 +52,18 @@ import type {
   BackupVerifyResult,
 } from "../../api/databaseBackupApi";
 
+// ReTable / ReDialog 的公共入口已是异步外壳，模板按数据与弹窗可见性触发重组件加载。
+
 // ==================== 状态 ====================
 
-const loaded = ref(false);
-const loading = ref(false);
+const loading = ref(true);
+const configReady = ref(false);
+const configError = ref("");
+const historyLoading = ref(true);
+const historyError = ref("");
+const statusLoading = ref(true);
+const statusError = ref("");
+let statusPending: Promise<void> | null = null;
 const refreshingAll = ref(false);
 const starting = ref(false);
 const targets = ref<BackupTarget[]>([]);
@@ -117,6 +125,7 @@ const progress = computed<BackupProgressEvent>(() => {
   const eventTime = progressTime(event);
   if (Number.isFinite(snapshotTime) && Number.isFinite(eventTime)) {
     if (snapshotTime > eventTime) return { ...snapshot };
+    if (eventTime > snapshotTime) return { ...snapshot, ...event };
     if (snapshotTime === eventTime && snapshot.phase === event.phase) {
       return { ...event, ...snapshot };
     }
@@ -403,11 +412,29 @@ function updateEta(p: BackupProgressEvent): void {
 // ==================== 数据加载 ====================
 
 /** 拉取任务状态快照（末次事件 + SSE 订阅数） */
-async function loadStatus(): Promise<void> {
+async function loadStatus(fresh = false): Promise<void> {
+  if (statusPending) {
+    await statusPending;
+    // 终态与提交回读必须发生在旧请求完成后；轮询则复用在途请求。
+    if (!fresh || !viewAlive) return;
+  }
+  if (!viewAlive) return;
+  if (statusPending) return statusPending;
+  statusPending = fetchStatusSnapshot().finally(() => { statusPending = null; });
+  return statusPending;
+}
+
+async function fetchStatusSnapshot(): Promise<void> {
+  const requestId = ++statusRequestId;
+  statusLoading.value = true;
+  statusError.value = "";
   try {
-    status.value = (await fetchBackupStatus()) ?? {};
+    const snapshot = (await fetchBackupStatus()) ?? {};
+    if (viewAlive && requestId === statusRequestId) status.value = snapshot;
   } catch (e) {
-    message.error(`加载任务状态失败: ${errText(e)}`);
+    if (viewAlive && requestId === statusRequestId) statusError.value = `加载任务状态失败: ${errText(e)}`;
+  } finally {
+    if (viewAlive && requestId === statusRequestId) statusLoading.value = false;
   }
 }
 
@@ -417,41 +444,54 @@ async function loadTargetData(): Promise<void> {
   const target = selectedTarget.value;
   const datasourceId = target?.datasourceId ?? null;
   const requestId = ++targetRequestId;
+  ++verifyRequestId;
+  verifyVisible.value = false;
   config.value = {};
+  configReady.value = false;
+  configError.value = "";
   history.value = [];
+  historyError.value = "";
+  historyLoading.value = true;
   loading.value = true;
   try {
     const nextConfig = (await fetchBackupConfig(datasourceId)) ?? {};
-    if (requestId !== targetRequestId || requestTargetId !== selectedTargetId.value) return;
+    if (!viewAlive || requestId !== targetRequestId || requestTargetId !== selectedTargetId.value) return;
     config.value = nextConfig;
-    const dbName = nextConfig.dbName || target?.dbName;
-    // 默认数据源没有 datasourceId；库名也未解析时，不能请求无筛选的全量历史。
-    if (!(datasourceId != null && datasourceId > 0) && !dbName) return;
-    const rows = await fetchBackupHistory({
-      limit: 50,
-      datasourceId,
-      dbName: dbName || undefined,
-    });
-    if (requestId === targetRequestId && requestTargetId === selectedTargetId.value) {
-      history.value = rows ?? [];
-    }
+    configReady.value = true;
+    // 历史依赖目标配置，但不再拖住配置区和备份操作区的显示。
+    void loadHistory();
   } catch (e) {
-    if (requestId === targetRequestId) message.error(`加载目标配置与备份历史失败: ${errText(e)}`);
+    if (viewAlive && requestId === targetRequestId) {
+      configError.value = `加载目标配置失败: ${errText(e)}`;
+      historyError.value = "目标配置尚未加载，请重试加载目标";
+      historyLoading.value = false;
+    }
   } finally {
-    if (requestId === targetRequestId) loading.value = false;
+    if (viewAlive && requestId === targetRequestId) loading.value = false;
   }
 }
 
 let targetRequestId = 0;
 let historyRequestId = 0;
+let statusRequestId = 0;
 
 /** 刷新全部（刷新按钮） */
 async function refreshAll(): Promise<void> {
   if (refreshingAll.value) return;
   refreshingAll.value = true;
+  configReady.value = false;
+  configError.value = "";
+  loading.value = true;
+  historyLoading.value = true;
+  historyError.value = "";
+  ++targetRequestId;
+  ++historyRequestId;
+  void loadStatus();
   try {
     try {
-      targets.value = (await fetchBackupTargets()) ?? [];
+      const nextTargets = (await fetchBackupTargets()) ?? [];
+      if (!viewAlive) return;
+      targets.value = nextTargets;
       if (!targets.value.some((target) => target.id === selectedTargetId.value)) {
         selectedTargetId.value =
           targets.value.find((target) => target.defaultTarget)?.id ??
@@ -459,10 +499,14 @@ async function refreshAll(): Promise<void> {
           APP_DATABASE_BACKUP;
       }
     } catch (e) {
-      message.error(`加载备份目标失败: ${errText(e)}`);
+      if (!viewAlive) return;
+      configError.value = `加载备份目标失败: ${errText(e)}`;
+      loading.value = false;
+      historyLoading.value = false;
+      historyError.value = "备份目标尚未加载，请重试加载目标";
+      return;
     }
-    await Promise.all([loadTargetData(), loadStatus()]);
-    loaded.value = true;
+    await loadTargetData();
   } finally {
     refreshingAll.value = false;
   }
@@ -470,14 +514,19 @@ async function refreshAll(): Promise<void> {
 
 /** SSE 终态后刷新当前目标历史。 */
 async function loadHistory(): Promise<void> {
+  // SSE 终态可能早于配置响应；等配置确定范围后再查历史。
+  if (!viewAlive || !configReady.value) return;
   const requestTargetId = selectedTargetId.value;
   const requestVersion = targetRequestId;
   const requestId = ++historyRequestId;
   const target = selectedTarget.value;
   const datasourceId = target?.datasourceId ?? null;
   const dbName = config.value.dbName || target?.dbName;
+  historyLoading.value = true;
+  historyError.value = "";
   if (!(datasourceId != null && datasourceId > 0) && !dbName) {
     history.value = [];
+    historyLoading.value = false;
     return;
   }
   try {
@@ -487,7 +536,7 @@ async function loadHistory(): Promise<void> {
       dbName: dbName || undefined,
     });
     if (
-      requestId === historyRequestId &&
+      viewAlive && requestId === historyRequestId &&
       requestVersion === targetRequestId &&
       requestTargetId === selectedTargetId.value
     ) {
@@ -495,12 +544,14 @@ async function loadHistory(): Promise<void> {
     }
   } catch (e) {
     if (
-      requestId === historyRequestId &&
+      viewAlive && requestId === historyRequestId &&
       requestVersion === targetRequestId &&
       requestTargetId === selectedTargetId.value
     ) {
-      message.error(`加载备份历史失败: ${errText(e)}`);
+      historyError.value = `加载备份历史失败: ${errText(e)}`;
     }
+  } finally {
+    if (viewAlive && requestId === historyRequestId && requestVersion === targetRequestId) historyLoading.value = false;
   }
 }
 
@@ -511,6 +562,7 @@ async function loadHistory(): Promise<void> {
  * @param e 进度载荷
  */
 function onProgressEvent(e: BackupProgressEvent): void {
+  if (!viewAlive) return;
   lastEvent.value = e;
   updateEta(e);
   if (e.phase !== "SUCCESS" && e.phase !== "FAILURE") return;
@@ -530,17 +582,18 @@ function onProgressEvent(e: BackupProgressEvent): void {
     }
   }
   void loadHistory();
-  void loadStatus();
+  void loadStatus(true);
 }
 
 // ==================== 断线兜底与离开提醒 ====================
 
-/** SSE 断线且任务在跑时，轮询 /status 兜底刷新进度；重连成功后自动停止 */
+/** 断线时补查进度；终态仍标记运行时继续回读，直到服务端释放任务锁。 */
 let statusPollTimer: ReturnType<typeof setInterval> | null = null;
 let viewAlive = false;
 
 function syncStatusPolling(): void {
-  const need = running.value && sseState.value !== "connected";
+  const terminal = progress.value.phase === "SUCCESS" || progress.value.phase === "FAILURE";
+  const need = viewAlive && running.value && (sseState.value !== "connected" || terminal);
   if (need && statusPollTimer == null) {
     statusPollTimer = setInterval(() => void loadStatus(), 3000);
   } else if (!need && statusPollTimer != null) {
@@ -549,7 +602,7 @@ function syncStatusPolling(): void {
   }
 }
 
-watch([running, sseState], syncStatusPolling, { immediate: true });
+watch([running, sseState, () => progress.value.phase], syncStatusPolling, { immediate: true });
 
 /** 任务进行中提醒勿刷新/关闭页面（服务端任务不受影响，保护前端观测窗口） */
 function onBeforeUnload(e: BeforeUnloadEvent): void {
@@ -568,14 +621,15 @@ watch(running, (v) => {
 
 /** 立即备份（后端单任务锁，并发触发会报「已有任务在执行中」） */
 async function startBackup(): Promise<void> {
-  if (refreshingAll.value || !selectedTargetAvailable.value || !config.value.enabled || running.value) return;
+  if (starting.value || loading.value || refreshingAll.value || !configReady.value || statusLoading.value || statusError.value || !selectedTargetAvailable.value || !config.value.enabled || running.value) return;
   starting.value = true;
   try {
     await triggerDatabaseBackup(selectedDatasourceId.value);
+    if (!viewAlive) return;
     message.success("备份任务已提交，进度见下方进度面板");
-    await loadStatus();
+    await loadStatus(true);
   } catch (e) {
-    message.error(`发起备份失败: ${errText(e)}`);
+    if (viewAlive) message.error(`发起备份失败: ${errText(e)}`);
   } finally {
     starting.value = false;
   }
@@ -627,6 +681,7 @@ const restoreExtremeRisk = computed(() => restoreForm.dropBeforeCreate && restor
 
 /** 提交恢复（confirm 必须为 true，后端才接受） */
 async function submitRestore(): Promise<void> {
+  if (restoring.value) return;
   if (restoreTargetId.value !== selectedTargetId.value) {
     message.warning("备份目标已变化，请关闭恢复窗口后重新打开");
     return;
@@ -650,11 +705,12 @@ async function submitRestore(): Promise<void> {
       confirm: true,
       datasourceId: restoreDatasourceId.value,
     });
+    if (!viewAlive) return;
     message.success("恢复任务已提交，进度见上方进度面板");
     restoreVisible.value = false;
-    await loadStatus();
+    await loadStatus(true);
   } catch (e) {
-    message.error(`发起恢复失败: ${errText(e)}`);
+    if (viewAlive) message.error(`发起恢复失败: ${errText(e)}`);
   } finally {
     restoring.value = false;
   }
@@ -673,6 +729,15 @@ const preflightForm = reactive({
   verifyChecksum: true,
 });
 const preflightResult = ref<BackupPreflightResult | null>(null);
+let preflightRequestId = 0;
+
+watch(preflightForm, () => { preflightResult.value = null; }, { flush: "sync" });
+
+watch(preflightVisible, (visible) => {
+  if (!visible) {
+    ++preflightRequestId;
+  }
+}, { flush: "sync" });
 
 /**
  * 打开预检弹窗
@@ -691,6 +756,7 @@ function openPreflight(row: BackupHistoryRow): void {
 
 /** 提交预检（不写库；dryRun 时后端在事务内执行后回滚） */
 async function submitPreflight(): Promise<void> {
+  if (preflighting.value) return;
   if (preflightTargetId.value !== selectedTargetId.value) {
     message.warning("备份目标已变化，请关闭预检窗口后重新打开");
     return;
@@ -700,17 +766,25 @@ async function submitPreflight(): Promise<void> {
     return;
   }
   preflighting.value = true;
+  const requestId = ++preflightRequestId;
+  const requestTargetId = selectedTargetId.value;
+  preflightResult.value = null;
   try {
-    preflightResult.value = await preflightDatabaseRestore({
+    const result = await preflightDatabaseRestore({
       scriptFile: preflightForm.scriptFile.trim(),
       dryRun: preflightForm.dryRun,
       verifyChecksum: preflightForm.verifyChecksum,
       datasourceId: preflightDatasourceId.value,
     });
+    if (viewAlive && requestId === preflightRequestId && requestTargetId === selectedTargetId.value) {
+      preflightResult.value = result;
+    }
   } catch (e) {
-    message.error(`预检失败: ${errText(e)}`);
+    if (viewAlive && requestId === preflightRequestId && requestTargetId === selectedTargetId.value) {
+      message.error(`预检失败: ${errText(e)}`);
+    }
   } finally {
-    preflighting.value = false;
+    if (viewAlive) preflighting.value = false;
   }
 }
 
@@ -730,6 +804,10 @@ const verifyTarget = ref("");
 const verifyResult = ref<BackupVerifyResult | null>(null);
 let verifyRequestId = 0;
 
+watch(verifyVisible, (visible) => {
+  if (!visible) ++verifyRequestId;
+}, { flush: "sync" });
+
 /**
  * 校验该行备份产物（按 manifest 核对字节数与 SHA-256），结果落弹窗面板可追查
  * @param row 历史行
@@ -743,7 +821,7 @@ async function verifyRow(row: BackupHistoryRow): Promise<void> {
   verifyVisible.value = true;
   try {
     const r = await verifyDatabaseBackup(target);
-    if (requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
+    if (!viewAlive || requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
     verifyResult.value = r;
     if (r.success) {
       message.success(`校验通过：${r.filesChecked ?? 0} 个文件与清单一致`);
@@ -751,7 +829,7 @@ async function verifyRow(row: BackupHistoryRow): Promise<void> {
       message.error(`校验未通过（${r.filesChecked ?? 0} 个文件），详见结果面板`);
     }
   } catch (e) {
-    if (requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
+    if (!viewAlive || requestId !== verifyRequestId || requestTargetId !== selectedTargetId.value) return;
     verifyVisible.value = false;
     message.error(`校验失败: ${errText(e)}`);
   }
@@ -761,33 +839,42 @@ async function verifyRow(row: BackupHistoryRow): Promise<void> {
  * 删除该行备份目录下的全部产物文件（后端白名单：database-* 与 manifest.json）
  * @param row 历史行
  */
+const deleting = ref(false);
+
 async function removeRow(row: BackupHistoryRow): Promise<void> {
+  if (deleting.value) return;
+  deleting.value = true;
   const target = relTarget(row);
   try {
-    await message.confirm(`删除备份「${target}」目录下的全部产物文件？该操作不可恢复`, "删除确认");
-  } catch {
-    return;
-  }
-  try {
+    try {
+      await message.confirm(`删除备份「${target}」目录下的全部产物文件？该操作不可恢复`, "删除确认");
+    } catch {
+      return;
+    }
+    if (!viewAlive) return;
     const removed = await deleteDatabaseBackupFiles(target);
+    if (!viewAlive) return;
     message.success(`已删除 ${removed ?? 0} 个文件`);
     await loadHistory();
   } catch (e) {
-    message.error(`删除失败: ${errText(e)}`);
+    if (viewAlive) message.error(`删除失败: ${errText(e)}`);
+  } finally {
+    deleting.value = false;
   }
 }
 
 // ==================== 生命周期 ====================
 
-onMounted(async () => {
+onMounted(() => {
   viewAlive = true;
-  await refreshAll();
-  if (!viewAlive) return;
+  void refreshAll();
   // 进度实时流：建连后由 ready 帧确认通道，进度帧事件名 progress
   sseClient = subscribeBackupStream({
     onProgress: onProgressEvent,
     onOpen: () => {
+      if (!viewAlive) return;
       sseState.value = "connected";
+      void loadStatus(true);
     },
     onError: () => {
       if (sseState.value !== "closed") sseState.value = "reconnecting";
@@ -803,6 +890,8 @@ onBeforeUnmount(() => {
   ++targetRequestId;
   ++historyRequestId;
   ++verifyRequestId;
+  ++preflightRequestId;
+  ++statusRequestId;
   sseClient?.close();
   sseClient = null;
   if (statusPollTimer != null) {
@@ -817,7 +906,7 @@ onBeforeUnmount(() => {
   <div class="dbb-page">
     <!-- 未启用提示：后端 enabled=false 时整页只读，操作按钮全部禁用 -->
     <ReAlert
-      v-if="loaded && !config.enabled"
+      v-if="configReady && !config.enabled"
       class="dbb-disabled"
       type="warning"
       :closable="false"
@@ -835,7 +924,7 @@ onBeforeUnmount(() => {
             v-model="selectedTargetId"
             class="dbb-target-select"
             aria-label="备份目标数据源"
-            :loading="!loaded && !targets.length"
+            :loading="refreshingAll && !targets.length"
             :disabled="refreshingAll || restoreVisible || preflightVisible"
             @change="loadTargetData"
           >
@@ -858,24 +947,28 @@ onBeforeUnmount(() => {
           description="该数据源没有可解析的 JDBC 连接，备份、恢复和预检操作已禁用。"
         />
 
-        <div class="dbb-control__details">
+        <div v-if="configError" role="alert">
+          <p class="dbb-error">{{ configError }}</p>
+          <ReButton @click="refreshAll">重试加载目标</ReButton>
+        </div>
+        <div class="dbb-control__details" :aria-busy="loading">
           <div class="dbb-control__detail">
             <span class="dbb-control__label">数据库</span>
-            <strong>{{ config.dbName || selectedTarget?.dbName || "未解析" }}</strong>
+            <strong :class="{ 'dbb-loading': loading }">{{ loading ? "正在加载…" : configReady ? config.dbName || selectedTarget?.dbName || "未解析" : "—" }}</strong>
           </div>
           <div class="dbb-control__detail">
             <span class="dbb-control__label">目标实例</span>
-            <span class="dbb-mono" :title="config.jdbcUrl || selectedTarget?.jdbcUrl || ''">
-              {{ config.jdbcUrl || selectedTarget?.jdbcUrl || "连接信息未解析" }}
+            <span class="dbb-mono" :class="{ 'dbb-loading': loading }" :title="configReady ? config.jdbcUrl || selectedTarget?.jdbcUrl || '' : ''">
+              {{ loading ? "正在加载…" : configReady ? config.jdbcUrl || selectedTarget?.jdbcUrl || "连接信息未解析" : "—" }}
             </span>
           </div>
           <div class="dbb-control__detail">
             <span class="dbb-control__label">备份目录</span>
-            <span class="dbb-mono" :title="config.backupDir || ''">{{ config.backupDir || "—" }}</span>
+            <span class="dbb-mono" :class="{ 'dbb-loading': loading }" :title="configReady ? config.backupDir || '' : ''">{{ loading ? "正在加载…" : configReady ? config.backupDir || "—" : "—" }}</span>
           </div>
         </div>
 
-        <div class="dbb-control__badges">
+        <div v-if="configReady" class="dbb-control__badges">
           <ReTag size="small" effect="plain" :type="config.consistentSnapshot ? 'success' : 'info'">
             一致性快照 {{ config.consistentSnapshot ? "开" : "关" }}
           </ReTag>
@@ -902,7 +995,7 @@ onBeforeUnmount(() => {
             icon="VideoPlay"
             type="primary"
             :loading="starting"
-            :disabled="refreshingAll || !config.enabled || running || !selectedTargetAvailable"
+            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable"
             @click="startBackup"
           >立即备份</ReButton>
         </div>
@@ -914,6 +1007,11 @@ onBeforeUnmount(() => {
 
       <div class="dbb-main" role="region" aria-label="备份任务与历史">
         <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
+        <div v-if="statusLoading && !progress.phase" class="dbb-loading" role="status" aria-busy="true">正在加载任务状态…</div>
+        <div v-else-if="statusError" role="alert">
+          <p class="dbb-error">{{ statusError }}</p>
+          <ReButton @click="loadStatus()">重试任务状态</ReButton>
+        </div>
         <section v-if="progress.phase" class="dbb-panel dbb-progress">
           <div class="dbb-progress__head">
             <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
@@ -941,13 +1039,13 @@ onBeforeUnmount(() => {
             <div>
               <h2 class="dbb-table-head__title">备份历史</h2>
               <p class="dbb-table-head__desc">
-                {{ selectedTarget?.name || "当前目标" }} · {{ config.dbName || selectedTarget?.dbName || "数据库名未解析" }}
+                {{ selectedTarget?.name || "当前目标" }} · {{ loading ? "正在加载数据库信息…" : config.dbName || selectedTarget?.dbName || "数据库名未解析" }}
               </p>
             </div>
-            <span class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+            <span v-if="!historyLoading && !historyError" class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
           </div>
           <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
-          <div v-if="history.length" class="dbb-toolbar">
+          <div v-if="!historyLoading && !historyError && history.length" class="dbb-toolbar">
             <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选">
               <ReOption label="全部状态" value="all" />
               <ReOption label="仅成功" value="success" />
@@ -961,7 +1059,12 @@ onBeforeUnmount(() => {
             <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
             <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
           </div>
-          <div v-if="!filteredHistory.length && !loading" class="dbb-table-empty">
+          <div v-if="historyLoading" class="dbb-table-empty dbb-loading" role="status" aria-busy="true">正在加载备份历史…</div>
+          <div v-else-if="historyError" class="dbb-table-empty" role="alert">
+            <p class="dbb-error">{{ historyError }}</p>
+            <ReButton @click="configReady ? loadHistory() : refreshAll()">重试加载历史</ReButton>
+          </div>
+          <div v-else-if="!filteredHistory.length" class="dbb-table-empty">
             <ReEmpty
               :description="!historyScopeAvailable
                 ? '未解析目标库名，无法安全筛选该目标的历史记录'
@@ -969,10 +1072,10 @@ onBeforeUnmount(() => {
               :image-size="80"
             />
           </div>
-          <ReTable
+          <BackupHistoryTable
             v-else
             :data="filteredHistory"
-            :loading="loading"
+            :loading="historyLoading"
             :columns="[
               { prop: 'success', label: '状态', width: 90, slot: 'success' },
               { prop: 'dbName', label: '数据库', width: 140 },
@@ -1031,19 +1134,19 @@ onBeforeUnmount(() => {
                   title="重试备份（重新发起一次备份任务）"
                   aria-label="重试备份"
                   class="dbb-op"
-                  :disabled="refreshingAll || !config.enabled || running || !selectedTargetAvailable"
+                  :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable"
                   @click="startBackup"
                 />
-                <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" aria-label="删除产物文件" class="dbb-op" :disabled="refreshingAll" @click="removeRow(row)" />
+                 <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" aria-label="删除产物文件" class="dbb-op" :disabled="refreshingAll || deleting" @click="removeRow(row)" />
               </div>
             </template>
-          </ReTable>
+          </BackupHistoryTable>
         </section>
       </div>
     </div>
 
     <!-- 恢复弹窗：危险操作，必须勾选风险确认（confirm=true） -->
-    <ReDialog v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false">
+    <ReDialog v-if="restoreVisible" v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false" :close-on-press-escape="!restoring" :show-close="!restoring">
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetName(restoreTargetId) }}</p>
         <div class="dbb-form__item">
@@ -1081,30 +1184,31 @@ onBeforeUnmount(() => {
         </label>
       </div>
       <template #footer>
-        <ReButton @click="restoreVisible = false">取消</ReButton>
+        <ReButton :disabled="restoring" @click="restoreVisible = false">取消</ReButton>
         <ReButton type="danger" :loading="restoring" :disabled="!restoreForm.confirmAck || !selectedTargetAvailable" @click="submitRestore">确认恢复</ReButton>
       </template>
     </ReDialog>
 
     <!-- 预检弹窗：只读预检 / 试运行，不写库 -->
-    <ReDialog v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
+    <ReDialog v-if="preflightVisible" v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetName(preflightTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
-          <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" clearable />
+          <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" :disabled="preflighting" clearable />
         </div>
         <div class="dbb-form__switches">
           <div class="dbb-switch-line">
             <span>试运行（事务内执行后回滚，dryRun）</span>
-            <ReSegmented v-model="preflightForm.dryRun" :options="BOOLEAN_OPTIONS" size="small" aria-label="试运行（事务内执行后回滚）" />
+            <ReSegmented v-model="preflightForm.dryRun" :options="BOOLEAN_OPTIONS" :disabled="preflighting" size="small" aria-label="试运行（事务内执行后回滚）" />
           </div>
           <div class="dbb-switch-line">
             <span>校验 manifest SHA-256（verifyChecksum）</span>
-            <ReSegmented v-model="preflightForm.verifyChecksum" :options="BOOLEAN_OPTIONS" size="small" aria-label="校验 manifest SHA-256" />
+            <ReSegmented v-model="preflightForm.verifyChecksum" :options="BOOLEAN_OPTIONS" :disabled="preflighting" size="small" aria-label="校验 manifest SHA-256" />
           </div>
         </div>
-        <div v-if="preflightResult" class="dbb-preflight">
+        <p v-if="preflighting" class="dbb-loading" role="status" aria-busy="true">正在预检…</p>
+        <div v-else-if="preflightResult" class="dbb-preflight">
           <div class="dbb-preflight__head">
             <ReTag size="small" :type="preflightResult.success ? 'success' : 'danger'">
               {{ preflightResult.success ? "预检通过" : "预检未通过" }}
@@ -1132,7 +1236,7 @@ onBeforeUnmount(() => {
     </ReDialog>
 
     <!-- 校验结果弹窗：核对数 / 错误 / 警告面板化，便于追查 -->
-    <ReDialog v-model="verifyVisible" title="产物校验结果" width="min(520px, 92vw)">
+    <ReDialog v-if="verifyVisible" v-model="verifyVisible" title="产物校验结果" width="min(520px, 92vw)">
       <div class="dbb-verify">
         <p class="dbb-muted dbb-verify__target">目标：{{ verifyTarget }}</p>
         <template v-if="verifyResult">
@@ -1164,7 +1268,7 @@ onBeforeUnmount(() => {
             全部产物与 manifest 清单一致（字节数与 SHA-256），无警告。
           </p>
         </template>
-        <p v-else class="dbb-muted">正在校验…</p>
+        <p v-else class="dbb-loading" role="status" aria-busy="true">正在校验…</p>
       </div>
       <template #footer>
         <ReButton @click="verifyVisible = false">关闭</ReButton>
@@ -1194,6 +1298,18 @@ onBeforeUnmount(() => {
 
 .dbb-disabled {
   flex: none;
+}
+
+.dbb-loading {
+  color: var(--el-text-color-secondary);
+  animation: dbb-loading-pulse 1.4s var(--ease-out) infinite alternate;
+}
+@keyframes dbb-loading-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dbb-loading { animation: none; }
 }
 
 .dbb-workspace {

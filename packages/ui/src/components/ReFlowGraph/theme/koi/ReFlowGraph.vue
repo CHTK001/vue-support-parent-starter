@@ -55,6 +55,8 @@ const props = withDefaults(
     nodeDraggable?: boolean;
     /** 当前推进的连线 id；命中的连线显示流动虚线 */
     activeEdgeIds?: string[];
+    /** 松鼠路径动画初始值，缺省关闭。 */
+    squirrelAnimation?: boolean;
     /** 右键菜单项，缺省为内置四项 */
     menuItems?: FlowMenuItem[];
     /** 自定义节点体组件，仅 X6 使用；2.5D 使用内置卡片。 */
@@ -81,6 +83,7 @@ const props = withDefaults(
     wheelZoomRequiresModifier: true,
     nodeDraggable: true,
     activeEdgeIds: () => [],
+    squirrelAnimation: false,
     traceOnSelect: false,
   },
 );
@@ -142,6 +145,7 @@ defineExpose({
     :wheel-zoom-requires-modifier="wheelZoomRequiresModifier"
     :node-draggable="nodeDraggable"
     :active-edge-ids="activeEdgeIds"
+    :squirrel-animation="squirrelAnimation"
     :trace-on-select="traceOnSelect"
     :can-connect="canConnect"
     :menu-items="menuItems"

@@ -1146,47 +1146,6 @@ onMounted(load)
   color: var(--text-tertiary);
 }
 
-/* ---------- 右键菜单（与账号资产页同一套） ---------- */
-.ctx-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-}
-
-.ctx-menu {
-  position: fixed;
-  min-width: 172px;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  background: var(--bg-elevated, var(--bg-container));
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 12%));
-}
-
-.ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
-  font-size: 12px;
-  color: var(--text-primary);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--bg-fill);
-  }
-
-  &.is-divided {
-    margin-top: 4px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border-subtle, var(--border-default));
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-  }
-}
-
 /* 窄屏降为上下结构，收起左右分栏手柄 */
 @media (max-width: 940px) {
   .body {

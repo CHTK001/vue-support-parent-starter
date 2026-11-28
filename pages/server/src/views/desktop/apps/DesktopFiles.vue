@@ -790,7 +790,7 @@ function openCtx(ev: MouseEvent, entry: FsEntry | null): void {
   };
 }
 
-/** 关闭右键菜单 */
+/** 文件条目与空白处共用公共菜单。 */
 const contextMenuItems = computed<ReContextMenuItem[]>(() => {
   const entry = ctx.value.entry;
   return entry ? [
@@ -813,6 +813,7 @@ function onContextMenuSelect(command: string): void {
   actions[command]?.();
 }
 
+/** 关闭右键菜单。 */
 function closeCtx(): void {
   ctx.value.open = false;
   ctx.value.entry = null;
@@ -1631,82 +1632,6 @@ watch(
 
 .df__pv-text.is-readonly {
   color: #b9b4c2;
-}
-
-/* ---------- 右键菜单 ---------- */
-.dctx-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-}
-
-.dctx {
-  position: fixed;
-  z-index: 3001;
-  min-width: 178px;
-  max-width: 260px;
-  padding: 5px;
-  color: #efeaf7;
-  background: rgba(30, 21, 30, 0.98);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(18px);
-}
-
-.dctx__head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px 7px;
-  margin: -5px -5px 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.dctx__head b {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dctx__head .mono {
-  overflow: hidden;
-  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.45);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dctx__item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  padding: 6px 8px;
-  font-size: 12px;
-  color: #efeaf7;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: 5px;
-}
-
-.dctx__item:hover {
-  background: rgba(233, 84, 32, 0.32);
-}
-
-.dctx__item.is-danger {
-  color: #ff8e8e;
-}
-
-.dctx__sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: rgba(255, 255, 255, 0.1);
 }
 
 .df__file {

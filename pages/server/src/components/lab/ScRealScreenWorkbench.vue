@@ -1310,66 +1310,6 @@ const currentHostLabel = computed(() => {
   border-color: transparent;
 }
 
-/* ==================== 右键菜单 ==================== */
-.scr-ctx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-}
-.scr-ctx {
-  position: fixed;
-  z-index: 2001;
-  display: flex;
-  flex-direction: column;
-  min-width: 220px;
-  max-height: 340px;
-  overflow: auto;
-  padding: 6px;
-  background: var(--el-bg-color-overlay, #1f2228);
-  border: 1px solid var(--el-border-color, #2d3038);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
-}
-.scr-ctx__label {
-  padding: 6px 10px 8px;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--el-text-color-placeholder, #6b7280);
-}
-.scr-ctx__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  &:hover { background: var(--el-fill-color, rgba(255, 255, 255, 0.06)); }
-}
-.scr-ctx__item-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--el-text-color-secondary, #8a909c);
-}
-.scr-ctx__item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.scr-ctx__item-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-primary, #e8eaf0);
-}
-.scr-ctx__item-addr { font-size: 11px; color: var(--el-text-color-placeholder, #6b7280); }
-.scr-ctx__item--danger {
-  &:hover { background: color-mix(in srgb, var(--el-color-danger, #ef4444) 10%, transparent); }
-  .scr-ctx__item-icon, .scr-ctx__item-name { color: var(--el-color-danger, #ef4444); }
-}
-.scr-ctx__empty {
-  padding: 12px;
-  font-size: 12px;
-  text-align: center;
-  color: var(--el-text-color-placeholder, #6b7280);
-}
-
 /* ==================== 共享弹框 ==================== */
 .scr-share {
   display: flex;

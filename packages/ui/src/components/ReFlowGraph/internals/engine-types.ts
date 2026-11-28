@@ -151,6 +151,8 @@ export interface FlowEngineOptions {
    * 宿主类型标识不叫 condition/branch/judge/decision 时用这个覆盖。
    */
   diamondTypes?: readonly string[];
+  /** 在执行路径上显示松鼠动画，默认关闭。 */
+  squirrelAnimation?: boolean;
   /** 选中节点/连线时自动高亮上下游链路。 */
   traceOnSelect?: boolean;
   /** 设计期连线校验钩子；返回 false 时拒绝本次连线。 */

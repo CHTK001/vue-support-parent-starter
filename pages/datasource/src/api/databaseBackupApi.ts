@@ -23,7 +23,7 @@
  * @author CH
  * @since 4.0.0
  */
-import { http, unwrapResult } from "@repo/utils";
+import { http, unwrapResult } from "@repo/utils/http";
 
 const unwrap = <T>(res: any): T => unwrapResult<T>(res);
 
@@ -398,4 +398,3 @@ export const subscribeBackupStream = (
         }
       },
     });
-

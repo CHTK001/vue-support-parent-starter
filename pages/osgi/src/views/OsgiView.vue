@@ -1269,7 +1269,8 @@ async function removeJar(jar: OsgiJar): Promise<void> {
       "warning",
     );
   } catch {
-    return;
+    // 「直接删除」= 跳过备份继续删除（取消入口在下一步删除确认），此处不能直接 return
+    backup = false;
   }
   if (backup) {
     try {

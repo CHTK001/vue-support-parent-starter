@@ -4733,47 +4733,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-/* ---------- 右键菜单 ---------- */
-.ctx-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-}
-.ctx-menu {
-  position: fixed;
-  min-width: 172px;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  background: var(--bg-elevated, var(--bg-container));
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 12%));
-}
-.ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.ctx-item:hover {
-  background: var(--bg-fill);
-}
-.ctx-item.is-divided {
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-}
-.ctx-item.is-disabled {
-  color: var(--text-tertiary);
-  cursor: not-allowed;
-}
-
 .search {
   flex: 1;
   min-width: 170px;
@@ -4954,8 +4913,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .idx-row,
   .main-tab,
-  .icon-btn,
-  .ctx-item {
+  .icon-btn {
     transition: none;
   }
 }

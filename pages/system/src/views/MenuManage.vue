@@ -2184,49 +2184,6 @@ export default defineComponent({
   margin-left: 0;
 }
 
-.menu-context-menu {
-  position: fixed;
-  z-index: 3000;
-  min-width: 120px;
-  padding: 4px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  /* 原 8px 魔法值 → --el-radius-md */
-  border-radius: var(--el-radius-md, 8px);
-  /* 原 rgba(0, 0, 0, 0.12) → --el-box-shadow-light：跟随主题的浮层阴影，
-     暗色下不会变成一团黑。这是浮层（popover）不是卡片，属于允许的浮起反馈。 */
-  box-shadow: var(--el-box-shadow-light);
-}
-.menu-context-menu__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--el-text-color-primary);
-  /* 原 6px 魔法值 → --el-radius-sm */
-  border-radius: var(--el-radius-sm, 6px);
-  cursor: pointer;
-  outline: none;
-  transition: background var(--el-transition-duration-fast, 0.2s);
-}
-.menu-context-menu__item:hover {
-  background: var(--el-fill-color-light);
-}
-/* 键盘可达：右键菜单项也能用 Tab 走到并看清焦点 */
-.menu-context-menu__item:focus-visible {
-  background: var(--el-fill-color-light);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-.menu-context-menu__item--danger {
-  color: var(--el-color-danger);
-}
-.menu-context-menu__divider {
-  height: 1px;
-  margin: 4px 8px;
-  background: var(--el-border-color-lighter);
-}
-
 /* ==================== 菜单树 ==================== */
 .menu-tree-toolbar {
   display: flex;
@@ -2786,7 +2743,6 @@ export default defineComponent({
 
 /* 尊重系统「减少动态效果」偏好：把本页新增/沿用的过渡一并关掉 */
 @media (prefers-reduced-motion: reduce) {
-  .menu-context-menu__item,
   .menu-button-table.re-table,
   .menu-tree :deep(.el-tree-node__content) {
     transition: none;

@@ -15,6 +15,7 @@ import type {
   FlowInteractionPatch,
 } from "./engine-types";
 import { flowLayers } from "./layout";
+import { createCourierTrackId, createSquirrelCourier, observeCourierVisibility } from "./squirrelCourier";
 import { DEFAULT_FLOW_ICON, resolveFlowIcon } from "./icons";
 import {
   DEFAULT_DIAMOND_TYPES,
@@ -171,6 +172,10 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private traceEnabled = false;
   private traced = { up: new Set<string>(), down: new Set<string>() };
   private activeEdges = new Set<string>();
+  private squirrelAnimation = false;
+  private squirrelLayer: SVGSVGElement | null = null;
+  private squirrelTracks = new Map<string, SVGPathElement>();
+  private courierVisibility?: ReturnType<typeof observeCourierVisibility>;
   private renderFrame = 0;
   private disposed = false;
   private pointerDownHit?: EntityHit;
@@ -186,6 +191,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.diamondTypes = options.diamondTypes ?? DEFAULT_DIAMOND_TYPES;
     this.readonlyMode = !!options.readonly;
     this.traceEnabled = !!options.traceOnSelect;
+    this.squirrelAnimation = options.squirrelAnimation ?? false;
     this.gridVisible = options.grid !== false;
     this.interaction.panning = options.panning !== false;
     this.interaction.zoom = options.zoom !== false;
@@ -203,6 +209,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       this.renderer.domElement.tabIndex = 0;
       Object.assign(this.renderer.domElement.style, { display: "block", width: "100%", height: "100%", touchAction: "none" });
       this.container.appendChild(this.renderer.domElement);
+      this.courierVisibility = observeCourierVisibility(this.container, () => this.squirrelLayer);
       this.selectionRect.className = "flow-25d-selection";
       Object.assign(this.selectionRect.style, {
         display: "none", position: "absolute", zIndex: "2", pointerEvents: "none",
@@ -437,6 +444,12 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     if (!this.edges.has(id) || this.activeEdges.has(id) === active) return;
     active ? this.activeEdges.add(id) : this.activeEdges.delete(id);
     this.rebuildEdges();
+  }
+
+  setSquirrelAnimation(enabled: boolean): void {
+    if (this.squirrelAnimation === enabled) return;
+    this.squirrelAnimation = enabled;
+    this.render();
   }
 
   setTraceEnabled(on: boolean): void {
@@ -753,6 +766,10 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.selectionRect.remove();
+    this.squirrelLayer?.remove();
+    this.squirrelLayer = null;
+    this.squirrelTracks.clear();
+    this.courierVisibility?.disconnect();
     this.listeners.clear();
     this.imageCache.forEach((image) => {
       image.onload = null;
@@ -1277,7 +1294,70 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private render(): void {
     if (this.disposed) return;
     this.renderer.render(this.scene, this.camera);
+    this.syncSquirrelOverlay();
     this.drawMinimap();
+  }
+
+  /** Keep a lightweight SVG courier overlay aligned with the active Three.js edge geometry. */
+  private syncSquirrelOverlay(): void {
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!this.squirrelAnimation || reduceMotion || !this.activeEdges.size) {
+      this.squirrelLayer?.remove();
+      this.squirrelLayer = null;
+      this.squirrelTracks.clear();
+      return;
+    }
+    if (!this.squirrelLayer) {
+      const layer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      layer.setAttribute("class", "flow-25d-squirrel-layer");
+      layer.setAttribute("aria-hidden", "true");
+      Object.assign(layer.style, {
+        position: "absolute", inset: "0", width: "100%", height: "100%",
+        overflow: "visible", pointerEvents: "none", zIndex: "1",
+      });
+      this.container.appendChild(layer);
+      this.squirrelLayer = layer;
+      this.courierVisibility?.apply();
+    }
+    const layer = this.squirrelLayer;
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    layer.setAttribute("width", String(width));
+    layer.setAttribute("height", String(height));
+    this.squirrelTracks.forEach((track, id) => {
+      if (!this.activeEdges.has(id) || !this.edgeViews.has(id)) {
+        track.parentElement?.remove();
+        this.squirrelTracks.delete(id);
+      }
+    });
+    this.activeEdges.forEach((id) => {
+      const view = this.edgeViews.get(id);
+      const positions = (view?.activeLine ?? view?.line)?.geometry.getAttribute("position");
+      if (!positions || positions.count < 2) return;
+      let track = this.squirrelTracks.get(id);
+      if (!track) {
+        const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        const trackId = createCourierTrackId();
+        track = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        track.setAttribute("id", trackId);
+        track.setAttribute("fill", "none");
+        track.setAttribute("stroke", "none");
+        group.appendChild(track);
+        group.appendChild(createSquirrelCourier(trackId, id));
+        group.setAttribute("data-edge", id);
+        layer.appendChild(group);
+        this.squirrelTracks.set(id, track);
+      }
+      const points: string[] = [];
+      for (let index = 0; index < positions.count; index += 1) {
+        const point = new THREE.Vector3(positions.getX(index), positions.getY(index), positions.getZ(index)).project(this.camera);
+        const x = (point.x + 1) * width / 2;
+        const y = (1 - point.y) * height / 2;
+        points.push(`${index === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
+      }
+      const path = points.join(" ");
+      if (track.getAttribute("d") !== path) track.setAttribute("d", path);
+    });
   }
 
   private drawMinimap(): void {
