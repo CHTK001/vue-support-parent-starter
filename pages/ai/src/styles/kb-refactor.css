@@ -4722,10 +4722,9 @@
 
 .kb-ask .kb-ask__quick .re-button.re-button--default:not(.is-link):hover {
   transform: none;
-  border-color: transparent;
-  border-bottom-color: var(--kb-line);
-  background: none;
-  color: var(--kb-accent);
+  border-color: var(--border-default);
+  background: var(--bg-hover);
+  color: var(--text-primary);
   box-shadow: none;
 }
 

@@ -149,8 +149,10 @@ const jarLoading = ref(false);
 const jarBusy = ref("");
 /** 回收站清单（删除时移入部署目录 .recycle 的 jar） */
 const recycleItems = ref<OsgiRecycleItem[]>([]);
-/** 回收站面板是否展开 */
+/** 回收站弹窗是否打开 */
 const recycleOpen = ref(false);
+/** 回收站清单读取中 */
+const recycleLoading = ref(false);
 /** 回收站操作进行中的文件名（"" 空闲） */
 const recycleBusy = ref("");
 /** 车辆段筛选：all / installed（在框架中）/ only（仅文件） */
@@ -213,6 +215,10 @@ const installStart = computed({
 const inspectName = ref("");
 /** 详情抽屉是否打开 */
 const inspectOpen = ref(false);
+/** 开发说明抽屉是否打开 */
+const guideOpen = ref(false);
+/** 示例插件下载地址：随前端静态资源分发，下载后可直接「上传安装」 */
+const demoJarHref = `${import.meta.env.BASE_URL}demo/demo.jar`;
 /** 详情读取中 */
 const inspectLoading = ref(false);
 /** bundle 详情（基本信息 + Manifest 头 + 已注册服务类型） */
@@ -301,6 +307,8 @@ function focusModuleLogs(symbolicName: string): void {
   logAction.value = "all";
   logModule.value = symbolicName;
   logOnlyProblem.value = false;
+  // 联动的前提是日志舱可见：折叠态先展开，再滚动过去
+  logOpen.value = true;
   void nextTick(() => {
     logSection.value?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
@@ -562,6 +570,59 @@ const actionBars = computed(() => {
 
 /** 服务总线展开区开关（中舱底部） */
 const servicesOpen = ref(false);
+/** 服务总线展开区高度下限 / 上限（px） */
+const SVC_HEIGHT_MIN = 96;
+const SVC_HEIGHT_MAX = 520;
+/** 服务总线展开区默认高度（px）：双击分隔条复位用 */
+const SVC_HEIGHT_DEFAULT = 178;
+/** 服务总线展开区高度（px，可拖拽调整，状态持久化） */
+const svcHeight = computed({
+  get: () => filters.svcHeight,
+  set: value => {
+    filters.svcHeight = Math.min(SVC_HEIGHT_MAX, Math.max(SVC_HEIGHT_MIN, Math.round(value)));
+  },
+});
+/** 服务总线拖拽起点（null = 未在拖拽） */
+let svcDragStart: { y: number; height: number } | null = null;
+
+/**
+ * 服务总线分隔条按下：记录起点并挂上 window 级指针监听。
+ *
+ * <p>指针可能在拖拽中移出分隔条，所以监听挂在 window 上而不是元素上。</p>
+ *
+ * @param event 指针事件
+ */
+function onSvcResizeStart(event: PointerEvent): void {
+  if (!servicesOpen.value) {
+    return;
+  }
+  event.preventDefault();
+  svcDragStart = { y: event.clientY, height: svcHeight.value };
+  window.addEventListener("pointermove", onSvcResizeMove);
+  window.addEventListener("pointerup", onSvcResizeEnd);
+  window.addEventListener("pointercancel", onSvcResizeEnd);
+}
+
+/** 拖拽中：分隔条在展开区上方，向上拖增大高度 */
+function onSvcResizeMove(event: PointerEvent): void {
+  if (!svcDragStart) {
+    return;
+  }
+  svcHeight.value = svcDragStart.height + (svcDragStart.y - event.clientY);
+}
+
+/** 拖拽结束：摘掉 window 级监听 */
+function onSvcResizeEnd(): void {
+  svcDragStart = null;
+  window.removeEventListener("pointermove", onSvcResizeMove);
+  window.removeEventListener("pointerup", onSvcResizeEnd);
+  window.removeEventListener("pointercancel", onSvcResizeEnd);
+}
+
+/** 双击分隔条：高度复位到默认值 */
+function resetSvcHeight(): void {
+  svcHeight.value = SVC_HEIGHT_DEFAULT;
+}
 
 /** 筛选项定义（V02 线路徽章） */
 const lineFilters: Array<{ key: string; label: string }> = [
@@ -1410,19 +1471,20 @@ async function deleteReportedJars(): Promise<void> {
  * 后端未启用回收站时清单为空。</p>
  */
 async function loadRecycleJars(): Promise<void> {
+  recycleLoading.value = true;
   try {
     recycleItems.value = (await listRecycleJars()) ?? [];
   } catch (error) {
     msgError(`回收站清单读取失败：${errText(error)}`);
+  } finally {
+    recycleLoading.value = false;
   }
 }
 
-/** 展开或收起回收站面板（展开时拉取最新清单） */
+/** 打开回收站弹窗（每次打开拉取最新清单；关闭由 v-model 负责） */
 async function toggleRecycle(): Promise<void> {
-  recycleOpen.value = !recycleOpen.value;
-  if (recycleOpen.value) {
-    await loadRecycleJars();
-  }
+  recycleOpen.value = true;
+  await loadRecycleJars();
 }
 
 /**
@@ -2262,7 +2324,11 @@ function onPageVisibilityChange(): void {
  */
 function onGlobalKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
-    if (batchReportOpen.value) {
+    if (guideOpen.value) {
+      guideOpen.value = false;
+    } else if (recycleOpen.value) {
+      recycleOpen.value = false;
+    } else if (batchReportOpen.value) {
       batchReportOpen.value = false;
     } else if (inspectOpen.value) {
       inspectOpen.value = false;
@@ -2301,6 +2367,7 @@ onBeforeUnmount(() => {
     window.clearInterval(refreshTimer);
     refreshTimer = undefined;
   }
+  onSvcResizeEnd();
   window.clearTimeout(searchTimer);
   window.clearTimeout(changedTimer);
   document.removeEventListener("visibilitychange", onPageVisibilityChange);
@@ -2326,7 +2393,7 @@ onBeforeUnmount(() => {
       <span>{{ loadError || "OSGi 管理端点不可用，请确认后端已开启 plugin.osgi.endpoint.enabled=true" }}</span>
     </div>
 
-    <div class="cr-grid">
+    <div class="cr-grid" :class="{ 'is-log-collapsed': !logOpen }">
       <!-- ============ 左舱：框架体征 + 车辆段 ============ -->
       <aside class="cr-rail">
         <div class="cr-frame">
@@ -2467,6 +2534,7 @@ onBeforeUnmount(() => {
               框架 Refresh
             </ReButton>
             <ReButton icon="Upload" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
+            <ReButton icon="Guide" @click="guideOpen = true">开发说明</ReButton>
           </div>
         </div>
 
@@ -2535,41 +2603,6 @@ onBeforeUnmount(() => {
               />
             </li>
           </ul>
-          <div v-if="recycleOpen" class="cr-recycle">
-            <div class="cr-recycle__head">
-              <span class="cr-recycle__title">回收站 · .recycle（{{ recycleItems.length }}）</span>
-              <span class="cr-recycle__hint">恢复后 jar 重新进入热部署扫描；彻底删除不可恢复</span>
-            </div>
-            <div v-if="recycleItems.length === 0" class="cr-none">回收站是空的</div>
-            <ul v-else class="cr-recycle__list">
-              <li v-for="item in recycleItems" :key="item.fileName" class="cr-recycle__item">
-                <i class="cr-led" :style="{ background: 'var(--status-warning)' }"></i>
-                <span class="cr-jar__name cr-mono" :title="item.fileName">{{ item.originalName }}</span>
-                <span class="cr-jar__size cr-mono">{{ formatSize(item.size) }}</span>
-                <span class="cr-recycle__meta">
-                  <span v-if="item.symbolicName" class="cr-mono">{{ item.symbolicName }}{{ item.version ? ` ${item.version}` : "" }}</span>
-                  <span>{{ formatTime(item.deletedAt) }} 删除</span>
-                </span>
-                <ReButton
-                  layout="square"
-                  size="mini"
-                  icon="RefreshLeft"
-                  tip="恢复到部署目录"
-                  :disabled="recycleBusy !== ''"
-                  @click="restoreRecycleItem(item)"
-                />
-                <ReButton
-                  layout="square"
-                  size="mini"
-                  icon="Delete"
-                  type="danger"
-                  tip="彻底删除（不可恢复）"
-                  :disabled="recycleBusy !== ''"
-                  @click="purgeRecycleItem(item)"
-                />
-              </li>
-            </ul>
-          </div>
         </div>
       </aside>
 
@@ -2804,7 +2837,17 @@ onBeforeUnmount(() => {
             <span>服务总线 · {{ serviceRows.length }} 条登记</span>
             <i class="cr-services__arrow" :class="{ 'is-open': servicesOpen }" aria-hidden="true">▾</i>
           </button>
-          <div v-if="servicesOpen" class="cr-services__body">
+          <div
+            v-if="servicesOpen"
+            class="cr-services__resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖拽调整服务总线高度，双击复位"
+            :title="`拖拽调整高度（当前 ${svcHeight}px，双击复位）`"
+            @pointerdown="onSvcResizeStart"
+            @dblclick="resetSvcHeight"
+          ></div>
+          <div v-if="servicesOpen" class="cr-services__body" :style="{ height: `${svcHeight}px` }">
             <div v-if="serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
             <div
               v-for="item in serviceRows"
@@ -2829,84 +2872,120 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- ============ 右舱：实时操作日志 ============ -->
-      <aside ref="logSection" class="cr-log">
-        <div v-if="logChannelConnected === false" class="cr-log__offline" role="alert">
-          日志通道已断开，正在尝试重连；断开期间的新日志暂无法接收
-        </div>
-        <div class="cr-log__head">
-          <span class="cr-log__title">操作日志</span>
-          <span class="cr-log__count cr-mono">
-            {{ visibleLogs.length }} 条
-            <template v-if="problemCount > 0">
-              · <b class="cr-log__problem">{{ problemCount }} 异常</b>
-            </template>
+      <!-- ============ 右舱：实时操作日志（默认折叠，可展开） ============ -->
+      <aside ref="logSection" class="cr-log" :class="{ 'is-collapsed': !logOpen }">
+        <!-- 折叠态：右侧竖向窄条，整条可点开；条数与异常在折叠态也能看见 -->
+        <button
+          v-if="!logOpen"
+          type="button"
+          class="cr-log__rail"
+          title="展开操作日志"
+          aria-label="展开操作日志"
+          :aria-expanded="false"
+          @click="logOpen = true"
+        >
+          <span class="cr-log__rail-caret" aria-hidden="true"><Expand /></span>
+          <span class="cr-log__rail-title">操作日志</span>
+          <span class="cr-log__rail-count cr-mono" :title="`${visibleLogs.length} 条日志`">{{ visibleLogs.length }}</span>
+          <span v-if="problemCount > 0" class="cr-log__rail-problem cr-mono" :title="`${problemCount} 条异常`">
+            {{ problemCount }}
           </span>
-        </div>
-        <div class="cr-log__filters">
-          <el-input
-            ref="logSearchInput"
-            v-model="logSearch"
-            size="small"
-            class="cr-log__search"
-            placeholder="搜索内容 / 模块（按 / 聚焦）"
-            clearable
-            :prefix-icon="Search"
-          />
-          <el-select v-model="logLevel" size="small" class="cr-log__level" aria-label="日志级别筛选">
-            <ReOption label="全部级别" value="all" />
-            <ReOption label="ERROR" value="ERROR" />
-            <ReOption label="WARN" value="WARN" />
-            <ReOption label="INFO" value="INFO" />
-          </el-select>
-          <el-select v-model="logAction" size="small" class="cr-log__action">
-            <ReOption label="全部操作" value="all" />
-            <ReOption v-for="a in logActions" :key="a" :label="a" :value="a" />
-          </el-select>
-          <el-select v-model="logModule" size="small" class="cr-log__module" filterable>
-            <ReOption label="全部模块" value="all" />
-            <ReOption v-for="m in logModules" :key="m" :label="m" :value="m" />
-          </el-select>
-          <label class="cr-log__only">
-            <el-switch v-model="logOnlyProblem" size="small" />
-            <span>仅异常</span>
-          </label>
-        </div>
-        <div ref="logBox" class="cr-log__list" @scroll="onLogScroll">
-          <div
-            v-for="(l, i) in visibleLogs"
-            :key="`${l.startedAt}-${i}`"
-            class="cr-log__item"
-            :class="[`is-${l.level.toLowerCase()}`, { 'is-open': expandedLogs.has(l) }]"
-          >
-            <div class="cr-log__meta">
-              <span class="cr-log__time cr-mono">{{ logTime(l.startedAt) }}</span>
-              <span class="cr-log__level">{{ l.level }}</span>
-              <span class="cr-log__action">{{ l.action }}</span>
-              <span v-if="l.duration" class="cr-log__dur cr-mono">{{ l.duration }}ms</span>
+          <i
+            v-if="logChannelConnected === false"
+            class="cr-led cr-log__rail-offline"
+            title="日志通道已断开，正在尝试重连"
+            aria-label="日志通道已断开"
+            style="background: var(--status-error)"
+          ></i>
+        </button>
+        <template v-else>
+          <div v-if="logChannelConnected === false" class="cr-log__offline" role="alert">
+            日志通道已断开，正在尝试重连；断开期间的新日志暂无法接收
+          </div>
+          <div class="cr-log__head">
+            <span class="cr-log__title">操作日志</span>
+            <span class="cr-log__head-right">
+              <span class="cr-log__count cr-mono">
+                {{ visibleLogs.length }} 条
+                <template v-if="problemCount > 0">
+                  · <b class="cr-log__problem">{{ problemCount }} 异常</b>
+                </template>
+              </span>
               <ReButton
-                class="cr-log__copy"
+                class="cr-log__fold"
                 layout="square"
                 size="mini"
-                icon="CopyDocument"
-                tip="复制这条日志全文"
-                @click="copyLogEntry(l)"
+                :icon="Fold"
+                tip="折叠操作日志"
+                @click="logOpen = false"
               />
-            </div>
-            <div class="cr-log__msg" title="点击展开或收起全文" @click="toggleLogExpand(l)">
-              {{ l.symbolicName ? `${l.symbolicName} — ` : "" }}{{ l.message }}
-            </div>
+            </span>
           </div>
-          <div v-if="visibleLogs.length === 0" class="cr-empty">暂无匹配日志</div>
-        </div>
-        <button v-if="!logFollow && logUnseen > 0" type="button" class="cr-log__jump" @click="resumeLogFollow">
-          ↓ {{ logUnseen }} 条新日志
-        </button>
-        <div class="cr-log__foot">
-          <ReButton size="small" icon="Download" @click="exportLogsCsv">导出 CSV</ReButton>
-          <ReButton size="small" icon="Download" @click="exportLogsJson">导出 JSON</ReButton>
-          <ReButton size="small" icon="Delete" type="danger" text @click="clearLogs()">清空</ReButton>
-        </div>
+          <div class="cr-log__filters">
+            <el-input
+              ref="logSearchInput"
+              v-model="logSearch"
+              size="small"
+              class="cr-log__search"
+              placeholder="搜索内容 / 模块（按 / 聚焦）"
+              clearable
+              :prefix-icon="Search"
+            />
+            <el-select v-model="logLevel" size="small" class="cr-log__level" aria-label="日志级别筛选">
+              <ReOption label="全部级别" value="all" />
+              <ReOption label="ERROR" value="ERROR" />
+              <ReOption label="WARN" value="WARN" />
+              <ReOption label="INFO" value="INFO" />
+            </el-select>
+            <el-select v-model="logAction" size="small" class="cr-log__action">
+              <ReOption label="全部操作" value="all" />
+              <ReOption v-for="a in logActions" :key="a" :label="a" :value="a" />
+            </el-select>
+            <el-select v-model="logModule" size="small" class="cr-log__module" filterable>
+              <ReOption label="全部模块" value="all" />
+              <ReOption v-for="m in logModules" :key="m" :label="m" :value="m" />
+            </el-select>
+            <label class="cr-log__only">
+              <el-switch v-model="logOnlyProblem" size="small" />
+              <span>仅异常</span>
+            </label>
+          </div>
+          <div ref="logBox" class="cr-log__list" @scroll="onLogScroll">
+            <div
+              v-for="(l, i) in visibleLogs"
+              :key="`${l.startedAt}-${i}`"
+              class="cr-log__item"
+              :class="[`is-${l.level.toLowerCase()}`, { 'is-open': expandedLogs.has(l) }]"
+            >
+              <div class="cr-log__meta">
+                <span class="cr-log__time cr-mono">{{ logTime(l.startedAt) }}</span>
+                <span class="cr-log__level">{{ l.level }}</span>
+                <span class="cr-log__action">{{ l.action }}</span>
+                <span v-if="l.duration" class="cr-log__dur cr-mono">{{ l.duration }}ms</span>
+                <ReButton
+                  class="cr-log__copy"
+                  layout="square"
+                  size="mini"
+                  icon="CopyDocument"
+                  tip="复制这条日志全文"
+                  @click="copyLogEntry(l)"
+                />
+              </div>
+              <div class="cr-log__msg" title="点击展开或收起全文" @click="toggleLogExpand(l)">
+                {{ l.symbolicName ? `${l.symbolicName} — ` : "" }}{{ l.message }}
+              </div>
+            </div>
+            <div v-if="visibleLogs.length === 0" class="cr-empty">暂无匹配日志</div>
+          </div>
+          <button v-if="!logFollow && logUnseen > 0" type="button" class="cr-log__jump" @click="resumeLogFollow">
+            ↓ {{ logUnseen }} 条新日志
+          </button>
+          <div class="cr-log__foot">
+            <ReButton size="small" icon="Download" @click="exportLogsCsv">导出 CSV</ReButton>
+            <ReButton size="small" icon="Download" @click="exportLogsJson">导出 JSON</ReButton>
+            <ReButton size="small" icon="Delete" type="danger" text @click="clearLogs()">清空</ReButton>
+          </div>
+        </template>
       </aside>
     </div>
 
@@ -3019,6 +3098,188 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
 
+    <!-- 回收站：从车辆段按钮弹出（左舱太窄，挪到弹窗里才好读文件名与删除时间） -->
+    <ReDialog
+      v-model="recycleOpen"
+      title="回收站 · .recycle"
+      width="680px"
+      :footer-hidden="true"
+      destroy-on-close
+    >
+      <div class="cr-recycle">
+        <div class="cr-recycle__head">
+          <span class="cr-recycle__title">已删除的 jar（{{ recycleItems.length }}）</span>
+          <span class="cr-recycle__hint">恢复后重新进入热部署扫描；彻底删除不可恢复</span>
+          <ReButton
+            size="mini"
+            icon="Refresh"
+            :loading="recycleLoading"
+            :disabled="recycleLoading || recycleBusy !== ''"
+            @click="loadRecycleJars"
+          >
+            刷新
+          </ReButton>
+        </div>
+        <div v-if="recycleLoading && recycleItems.length === 0" class="cr-recycle__loading">
+          <i v-for="n in 3" :key="n" class="cr-skel" style="height: 34px"></i>
+        </div>
+        <div v-else-if="recycleItems.length === 0" class="cr-none">
+          回收站是空的。删除部署目录里的 jar 时会先移入 .recycle，可在这里恢复。
+        </div>
+        <ul v-else class="cr-recycle__list">
+          <li v-for="item in recycleItems" :key="item.fileName" class="cr-recycle__item">
+            <i class="cr-led" :style="{ background: 'var(--status-warning)' }"></i>
+            <span class="cr-jar__name cr-mono" :title="item.fileName">{{ item.originalName }}</span>
+            <span class="cr-jar__size cr-mono">{{ formatSize(item.size) }}</span>
+            <span class="cr-recycle__meta">
+              <span v-if="item.symbolicName" class="cr-mono">
+                {{ item.symbolicName }}{{ item.version ? ` ${item.version}` : "" }}
+              </span>
+              <span>{{ formatTime(item.deletedAt) }} 删除</span>
+            </span>
+            <ReButton
+              size="mini"
+              icon="RefreshLeft"
+              tip="恢复到部署目录"
+              :disabled="recycleBusy !== ''"
+              @click="restoreRecycleItem(item)"
+            >
+              恢复
+            </ReButton>
+            <ReButton
+              size="mini"
+              icon="Delete"
+              type="danger"
+              tip="彻底删除（不可恢复）"
+              :disabled="recycleBusy !== ''"
+              @click="purgeRecycleItem(item)"
+            >
+              彻底删除
+            </ReButton>
+          </li>
+        </ul>
+      </div>
+    </ReDialog>
+
+    <!-- 开发说明：插件实现四步 + 示例 jar，抽屉比弹窗更适合放长文档与代码块 -->
+    <ReDrawer
+      v-model="guideOpen"
+      title="插件开发说明"
+      size="720px"
+      footer-hidden
+    >
+      <div class="cr-guide">
+        <div class="cr-guide__lead">
+          <p>
+            一个插件就是一个标准 OSGi bundle：打包成 jar 丢进部署目录（或点「上传安装」）即可被发现。
+            下面是最小可用插件的完整四步，跟着做就能得到一个能被本页识别的插件。
+          </p>
+          <div class="cr-guide__demo">
+            <span>
+              不想从零写？先下载示例 jar（<code class="cr-mono">demo.jar</code>），点「上传安装」装进来，
+              看它出现在模块档案里、服务登记里多一条 <code class="cr-mono">GreetingService</code>。
+            </span>
+            <a class="cr-guide__dl" :href="demoJarHref" download="demo.jar">
+              <ReButton size="small" icon="Download">下载 demo.jar</ReButton>
+            </a>
+          </div>
+        </div>
+
+        <section class="cr-guide__step">
+          <h3>① 定义服务接口（放在契约包，bundle 内不携带）</h3>
+          <p>
+            接口包由宿主经 <code class="cr-mono">org.osgi.framework.system.packages.extra</code> 导出进框架类空间。
+            要引用 chua 契约类型时依赖 <code class="cr-mono">com.chua:utils-support-osgi-bundle-starter</code>（
+            <code class="cr-mono">provided</code> 作用域），<b>不要</b>依赖
+            <code class="cr-mono">spring-support-osgi-starter</code> 或
+            <code class="cr-mono">utils-support-osgi-starter</code>，否则 Felix、SSHD、Spring 装配会被整包拖进插件。
+          </p>
+          <pre class="cr-guide__code cr-mono">package demo.api;
+
+public interface GreetingService {
+    String greet(String name);
+}</pre>
+        </section>
+
+        <section class="cr-guide__step">
+          <h3>② 写 Activator：start 注册服务，stop 注销</h3>
+          <p>
+            <code class="cr-mono">service.ranking</code> 决定宿主按类型取服务时取谁（取最高者）。
+            <code class="cr-mono">stop</code> 里必须注销，否则卸载后框架里会残留失效服务。
+          </p>
+          <pre class="cr-guide__code cr-mono">package demo.impl;
+
+import demo.api.GreetingService;
+import org.osgi.framework.BundleActivator;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
+
+import java.util.Map;
+
+public class DemoActivator implements BundleActivator {
+
+    private ServiceRegistration&lt;GreetingService&gt; registration;
+
+    @Override
+    public void start(BundleContext context) {
+        registration = context.registerService(
+                GreetingService.class,
+                name -&gt; "你好，" + name + "，这是 demo 插件",
+                Map.of("service.ranking", 100));
+    }
+
+    @Override
+    public void stop(BundleContext context) {
+        if (registration != null) {
+            registration.unregister();
+            registration = null;
+        }
+    }
+}</pre>
+        </section>
+
+        <section class="cr-guide__step">
+          <h3>③ 写 MANIFEST.MF：四个头缺一不可</h3>
+          <p>
+            <code class="cr-mono">Bundle-SymbolicName</code> 与
+            <code class="cr-mono">Bundle-Version</code> 决定模块在档案里的身份，
+            <code class="cr-mono">Bundle-Activator</code> 是启动入口，
+            <code class="cr-mono">Import-Package</code> 声明要借用的宿主包（缺了接口包就会解析失败）。
+          </p>
+          <pre class="cr-guide__code cr-mono">Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-SymbolicName: demo.greeting;singleton:=true
+Bundle-Version: 1.0.0
+Bundle-Name: Demo Greeting Plugin
+Bundle-Activator: demo.impl.DemoActivator
+Import-Package: demo.api,org.osgi.framework
+Require-Capability: osgi.ee;filter:="(&amp;(osgi.ee=JavaSE)(version=17))"</pre>
+        </section>
+
+        <section class="cr-guide__step">
+          <h3>④ 打包并安装</h3>
+          <p>
+            用 <code class="cr-mono">jar --create --file demo.jar --manifest MANIFEST.MF -C classes .</code>
+            打包，然后回到本页点「上传安装」或直接把 jar 拖到「车辆段 · 部署目录」区域。
+            装好后模块档案里会多出 <code class="cr-mono">demo.greeting</code>，
+            服务总线里会多一条 <code class="cr-mono">demo.api.GreetingService</code> 登记。
+          </p>
+        </section>
+
+        <section class="cr-guide__step">
+          <h3>可选：让宿主按 @Spi 索引发现插件实现</h3>
+          <p>
+            除 OSGi 服务外，插件还可以按 chua 的 <code class="cr-mono">@Spi</code> 扩展点被宿主发现：
+            实现类标 <code class="cr-mono">@Spi("名字")</code>，并在 jar 内加一行索引
+            <code class="cr-mono">META-INF/extensions/&lt;接口全限定名&gt;</code>，内容是实现类的全限定名。
+            <b>不标 @Spi 时索引照读、实现被静默丢弃</b>，这是最常见的「bundle 已 ACTIVE 但注册表里没有」的原因。
+          </p>
+          <pre class="cr-guide__code cr-mono">META-INF/extensions/demo.api.GreetingService
+demo.impl.DefaultGreetingService</pre>
+        </section>
+      </div>
+    </ReDrawer>
+
     <!-- 隐藏文件入口：安装 / 升级共用（拖拽安装走同一处理链） -->
     <input ref="installInput" type="file" accept=".jar" hidden @change="onInstallFile" />
     <input ref="upgradeInput" type="file" accept=".jar" hidden @change="onUpgradeFile" />
@@ -3062,6 +3323,10 @@ onBeforeUnmount(() => {
   align-items: stretch;
   flex: 1;
   min-height: 0;
+}
+/* 日志舱折叠：右列收成窄条，中舱自动吃掉空间 */
+.cr-grid.is-log-collapsed {
+  grid-template-columns: minmax(220px, 242px) minmax(0, 1fr) 44px;
 }
 
 /* 三舱共同的面板底 */
@@ -3539,22 +3804,19 @@ onBeforeUnmount(() => {
   border-color: var(--sev-p1-border);
 }
 
-/* 车辆段回收站面板（.recycle 内的已删 jar） */
+/* 回收站弹窗（.recycle 内的已删 jar） */
 .cr-recycle {
-  margin-top: 8px;
-  padding: 8px;
-  border: 1px dashed var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .cr-recycle__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
 }
 .cr-recycle__title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -3564,8 +3826,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
+}
+.cr-recycle__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .cr-recycle__list {
   list-style: none;
@@ -3574,17 +3841,21 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 180px;
+  max-height: 52vh;
   overflow-y: auto;
 }
 .cr-recycle__item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 6px;
+  gap: 8px;
+  padding: 7px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
+}
+.cr-recycle__item .cr-jar__name {
+  flex: 1;
+  min-width: 0;
 }
 .cr-recycle__meta {
   flex-shrink: 0;
@@ -3595,6 +3866,72 @@ onBeforeUnmount(() => {
   font-size: 10px;
   line-height: 1.2;
   color: var(--text-tertiary);
+}
+
+/* 开发说明抽屉 */
+.cr-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 24px 28px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.cr-guide__lead {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cr-guide p {
+  margin: 0;
+}
+.cr-guide__demo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+.cr-guide__demo > span {
+  flex: 1;
+  min-width: 0;
+}
+.cr-guide__dl {
+  flex-shrink: 0;
+  text-decoration: none;
+}
+.cr-guide__step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cr-guide__step h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.cr-guide code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.cr-guide__code {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
 }
 
 /* ===== 中舱 ===== */
@@ -3940,12 +4277,26 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 .cr-services__body {
-  max-height: 178px;
+  height: 178px;
   overflow-y: auto;
   padding: 8px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+/* 服务总线高度分隔条：向上拖增大展开区，双击复位 */
+.cr-services__resizer {
+  height: 6px;
+  margin: 0 14px;
+  border-radius: 3px;
+  background: var(--border-subtle);
+  cursor: ns-resize;
+  touch-action: none;
+  transition: background 0.15s var(--ease-out);
+}
+.cr-services__resizer:hover,
+.cr-services__resizer:active {
+  background: var(--brand-500);
 }
 .cr-svc {
   border: 1px solid var(--border-subtle);
@@ -4021,12 +4372,68 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
 }
+/* 折叠态：右舱收成约 44px 的竖向窄条 */
+.cr-log.is-collapsed {
+  padding: 0;
+}
+.cr-log__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.cr-log__rail:hover {
+  color: var(--brand-500);
+  background: var(--bg-fill);
+}
+.cr-log__rail:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: -2px;
+}
+.cr-log__rail-caret {
+  display: inline-flex;
+  font-size: 14px;
+}
+.cr-log__rail-caret svg {
+  width: 1em;
+  height: 1em;
+}
+.cr-log__rail-title {
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cr-log__rail-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.cr-log__rail-problem {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--status-error);
+}
+.cr-log__rail-offline {
+  margin-top: auto;
+}
 .cr-log__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border-subtle);
+}
+.cr-log__head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .cr-log__title {
   font-size: 14px;
@@ -4281,6 +4688,9 @@ onBeforeUnmount(() => {
   .cr-grid {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
+  .cr-grid.is-log-collapsed {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
   .cr-rail {
     grid-column: 1 / -1;
     order: 3;
@@ -4288,6 +4698,9 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 900px) {
   .cr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-grid.is-log-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
   .cr-focus {
@@ -4298,6 +4711,23 @@ onBeforeUnmount(() => {
   }
   .cr-log {
     min-height: 360px;
+  }
+  /* 单列下折叠态是一条横条，不必撑到 360px */
+  .cr-log.is-collapsed {
+    min-height: 0;
+  }
+  .cr-log__rail {
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .cr-log__rail-title {
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+  }
+  .cr-log__rail-offline {
+    margin-top: 0;
   }
   .cr-head,
   .cr-row {

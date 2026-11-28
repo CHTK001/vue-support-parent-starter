@@ -1472,7 +1472,7 @@ function fileTypeMeta(fileName: string): { ext: string; cls: string } {
 }
 
 /* ===== 存储桶信息弹窗 ===== */
-.ut-bucket-dialog :deep(.el-dialog__body) {
+:global(.ut-bucket-dialog.el-dialog > .el-dialog__body) {
   padding: 4px 4px 0;
 }
 .bucket-dialog-head {

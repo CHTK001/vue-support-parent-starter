@@ -31,7 +31,7 @@ import "../shared/overlay-shell.css";
 /** Modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
 
-defineOptions({ name: "ReDialog", inheritAttrs: true });
+defineOptions({ name: "ReDialog", inheritAttrs: false });
 
 const visible = defineModel<boolean>({ default: false });
 
@@ -47,6 +47,8 @@ const props = withDefaults(
     appendToBody?: boolean;
     closeOnClickModal?: boolean;
     closeOnPressEscape?: boolean;
+    /** 自定义遮罩 class；组件会保留自己的隔离 class。 */
+    modalClass?: string;
     showClose?: boolean;
     beforeClose?: (done: () => void) => void;
     destroyOnClose?: boolean;
@@ -109,6 +111,7 @@ const props = withDefaults(
     appendToBody: true,
     closeOnClickModal: true,
     closeOnPressEscape: true,
+    modalClass: undefined,
     showClose: true,
     beforeClose: undefined,
     destroyOnClose: false,
@@ -403,6 +406,7 @@ const showCloseFab = computed(() => props.headless);
     :before-close="beforeClose"
     :destroy-on-close="destroyOnClose"
     :modal="modal"
+    :modal-class="['re-dialog-modal', modalClass]"
     :draggable="draggable && !isFullscreen"
     :overflow="effectiveOverflow"
     :style="fullscreenStyle"
@@ -516,10 +520,10 @@ const showCloseFab = computed(() => props.headless);
   max-height: 94vh;
 }
 .el-dialog.re-dialog.is-fullscreen { max-height: 100vh; }
-.re-dialog .el-dialog__header,
-.re-dialog .el-dialog__footer { flex: none; }
+.re-dialog > .el-dialog__header,
+.re-dialog > .el-dialog__footer { flex: none; }
 
-.re-dialog .el-dialog__header {
+.re-dialog > .el-dialog__header {
   cursor: default;
   /* 标题与正文共享水平对齐轴。 */
   padding: 20px 24px 12px !important;
@@ -527,9 +531,9 @@ const showCloseFab = computed(() => props.headless);
   border: 0;
   background: transparent;
 }
-.re-dialog .el-dialog__body { padding: var(--el-dialog-body-padding); min-height: 0; }
+.re-dialog > .el-dialog__body { padding: var(--el-dialog-body-padding); min-height: 0; }
 /* 可拖拽时 header 是原生手柄，给出 move 光标（原生 draggable 自身不设样式） */
-.re-dialog--draggable:not(.re-dialog--fullscreen) .el-dialog__header {
+.re-dialog--draggable:not(.re-dialog--fullscreen) > .el-dialog__header {
   cursor: move;
   user-select: none;
 }
@@ -537,19 +541,18 @@ const showCloseFab = computed(() => props.headless);
 /**
  * 关闭按钮垂直居中。
  *
- * <p>Element 把 headerbtn 放在 .el-dialog__header 里，但 top 用的是
- * --el-dialog-header-padding-top（16~18px），而本组件把 header 上下压到 2px/6px，
- * 于是按钮中心比标题栏中心低约 9px（实测：43px 双行 header，按钮中心 61 vs 53）。</p>
+ * <p>Element 把 headerbtn 放在 .el-dialog__header 里，但默认 top 不是按
+ * 自定义标题栏中线计算；本组件的 header 使用 20px/12px 留白，因此统一按 header
+ * 中线定位，避免单行和双行标题的关闭按钮发生垂直偏移。</p>
  *
  * <p>根因是 header 原为 static，按钮的定位包含块其实是 .el-dialog。这里把 header
- * 设为包含块，按钮按 header 中线对齐；right 归 0（header 右缘 = 原来的 dialog
- * 内容右缘），横向位置不变。</p>
+ * 设为包含块，按钮按 header 中线对齐，并保留 20px 的右侧留白。</p>
  */
-.el-dialog.re-dialog .el-dialog__header {
+.el-dialog.re-dialog > .el-dialog__header {
   position: relative;
 }
 
-.el-dialog.re-dialog .el-dialog__headerbtn {
+.el-dialog.re-dialog > .el-dialog__header > .el-dialog__headerbtn {
   top: 50%;
   right: 20px;
   transform: translateY(-50%);
@@ -558,28 +561,28 @@ const showCloseFab = computed(() => props.headless);
 /**
  * 正文在窗口约束内滚动，避免长内容挤出底栏。
  */
-.re-dialog:not(.re-dialog--fullscreen) .el-dialog__body {
+.re-dialog:not(.re-dialog--fullscreen) > .el-dialog__body {
   max-height: calc(88vh - 88px);
   overflow-y: auto;
 }
-.re-dialog--fullscreen .el-dialog__body {
+.re-dialog--fullscreen > .el-dialog__body {
   flex: 1 1 auto;
   height: auto;
   overflow: auto;
 }
 
 /* footer 使用浅底分区，不增加叠加描边。 */
-.re-dialog .el-dialog__footer {
+.re-dialog > .el-dialog__footer {
   padding: 16px 24px;
   background: var(--rm-bg-subtle);
   border: 0;
 }
 .el-dialog.re-dialog--compact { --el-dialog-body-padding: var(--rm-compact-body-padding); }
-.re-dialog--compact .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
-.re-dialog--compact .el-dialog__footer { padding: var(--rm-compact-footer-padding); }
+.re-dialog--compact > .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
+.re-dialog--compact > .el-dialog__footer { padding: var(--rm-compact-footer-padding); }
 
 /* compact 模式下 footer 按钮进一步缩小（使用共享令牌） */
-.re-dialog--compact .el-dialog__footer .el-button {
+.re-dialog--compact > .el-dialog__footer .el-button {
   height: var(--rm-compact-btn-height);
   padding: var(--rm-compact-btn-padding);
   font-size: var(--rm-compact-btn-font-size);
@@ -587,10 +590,10 @@ const showCloseFab = computed(() => props.headless);
 
 /* ===== headless ===== */
 /* headless 不显示原生 header，但留出 body 顶部留白，避免被 CloseFab 挡住 */
-.re-dialog--headless .el-dialog__header {
+.re-dialog--headless > .el-dialog__header {
   display: none;
 }
-.re-dialog--headless .el-dialog__body {
+.re-dialog--headless > .el-dialog__body {
   padding-top: 24px;
 }
 /* headless + draggable：把 header 恢复成一条悬浮于顶部的 44px 透明拖拽热区。
@@ -600,7 +603,7 @@ const showCloseFab = computed(() => props.headless);
 .re-dialog--headless.re-dialog--draggable {
   position: relative;
 }
-.re-dialog--headless.re-dialog--draggable .el-dialog__header {
+.re-dialog--headless.re-dialog--draggable > .el-dialog__header {
   position: absolute;
   top: 0;
   left: 0;
@@ -612,13 +615,13 @@ const showCloseFab = computed(() => props.headless);
   overflow: hidden;
   z-index: 6;
 }
-.re-dialog--headless.re-dialog--draggable .re-dialog__drag-strip {
+.re-dialog--headless.re-dialog--draggable > .el-dialog__header > .re-dialog__drag-strip {
   display: block;
   width: 100%;
   height: 44px;
 }
 /* 热区悬浮在内容上方、不占高度，body 顶部不再留白（避免内容被往下推） */
-.re-dialog--headless.re-dialog--draggable .el-dialog__body {
+.re-dialog--headless.re-dialog--draggable > .el-dialog__body {
   padding-top: 0;
 }
 </style>

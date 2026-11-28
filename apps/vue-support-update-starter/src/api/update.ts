@@ -222,6 +222,73 @@ export interface JobCancelResult {
   cancelled: boolean;
 }
 
+export interface JobDeleteResult {
+  deleted: boolean;
+  message: string;
+}
+
+export interface JobClearResult {
+  cleared: number;
+  message: string;
+}
+
+// ---------- 动态库管理 ----------
+
+export interface LibraryFile {
+  relativePath: string;
+  size: number;
+  sha256: string;
+  backedUp: boolean;
+}
+
+export interface LibraryRecord {
+  id: string;
+  name: string;
+  version?: string;
+  source?: string;
+  targetDir: string;
+  installedAt: string;
+  status: "INSTALLED" | "MISSING" | "MODIFIED" | string;
+  message: string;
+  files: LibraryFile[];
+}
+
+export interface LibrarySearchResult {
+  name: string;
+  path: string;
+  size: number;
+  lastModified: number;
+  extension: string;
+  directory: boolean;
+}
+
+export interface LibrarySnapshot {
+  records: LibraryRecord[];
+  engine: Record<string, unknown>;
+  targets: Array<{ id: string; label: string; path: string }>;
+}
+
+export const getLibraries = () => http.get<unknown, LibrarySnapshot>("/libraries");
+
+export const searchLibraries = (pattern: string, root = "", limit = 100) =>
+  http.get<unknown, { engine: Record<string, unknown>; items: LibrarySearchResult[] }>("/libraries/search", {
+    params: { pattern, root, limit },
+  });
+
+export const installLibrary = (data: {
+  name: string;
+  version?: string;
+  source?: string;
+  targetDir: string;
+  flatten?: boolean;
+}) => http.post<unknown, Job>("/libraries/install", data);
+
+export const repairLibrary = (id: string) =>
+  http.post<unknown, Job>("/libraries/repair", { id });
+
+export const removeLibrary = (id: string) =>
+  http.post<unknown, { removed: boolean; message: string }>("/libraries/remove", { id });
+
 /** 系统配置快照（GET /api/settings）：当前生效目录 + 配置本体 */
 export interface SettingsSnapshot {
   /** 当前生效的软件目录（后端 volatile dir，可热切换） */
@@ -326,7 +393,7 @@ export const syncInstalled = () =>
   http.post<unknown, InstalledSyncResult>("/installed/sync");
 
 export interface JobCreateBody {
-  type: "check" | "update" | "download" | "installed-check";
+  type: "check" | "update" | "download" | "installed-check" | "library-install" | "library-repair";
   only?: string;
   dryRun?: boolean;
   name?: string;
@@ -337,6 +404,11 @@ export interface JobCreateBody {
   installArgs?: string;
   /** 包源标识：npm / maven / pypi / nuget / winget …（决定下载与安装方式） */
   source?: string;
+  /** 动态库部署目录与归档展开方式。 */
+  targetDir?: string;
+  flatten?: boolean;
+  /** 动态库修复记录 ID。 */
+  id?: string;
 }
 
 export const createJob = (data: JobCreateBody) =>
@@ -344,6 +416,12 @@ export const createJob = (data: JobCreateBody) =>
 
 export const cancelJob = (id: string) =>
   http.post<unknown, JobCancelResult>("/jobs/cancel", null, { params: { id } });
+
+export const deleteJob = (id: string) =>
+  http.post<unknown, JobDeleteResult>("/jobs/delete", null, { params: { id } });
+
+export const clearJobs = () =>
+  http.post<unknown, JobClearResult>("/jobs/clear");
 
 /** 多版本切换：把目录内该软件的指定版本标记为「当前使用」，并刷新 .updater/current 硬链接 */
 export const selectVersion = (name: string, version?: string | null) =>

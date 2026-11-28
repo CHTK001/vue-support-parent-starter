@@ -1,5 +1,11 @@
-export type { FlowEngineHandlers, FlowEngineOptions, FlowInteractionPatch } from "./engine-types";
-export type { FlowEngineGraph } from "./engine-types";
+export type {
+  FlowEngineGraph,
+  FlowEngineHandlers,
+  FlowEngineOptions,
+  FlowGraphEngine as FlowGraphEngineContract,
+  FlowGraphEngineKind,
+  FlowInteractionPatch,
+} from "./engine-types";
 export { FlowGraphEngine } from "./engine";
 export {
   DEFAULT_NODE_COLOR,

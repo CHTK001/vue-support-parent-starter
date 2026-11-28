@@ -154,7 +154,7 @@ export default {
     deleteSessionConfirm: 'Are you sure you want to delete session "{title}"?',
     deleteWarning: 'Warning: This action cannot be undone. All messages in this session will be permanently deleted.',
     deleteWorkspace: 'Also delete the default working directory',
-    deleteWorkspaceDesc: 'Only deletes the system-created default working directory (data/workspace/{sessionId}). Custom working directories will not be deleted. Please back up important data!',
+    deleteWorkspaceDesc: 'Only deletes the system-created default session directory under your account. Custom working directories are preserved. Please back up important data!',
     confirmDelete: 'Confirm Delete',
     importantWarning: 'Important Warning',
     selectGroup: 'Select a target group',

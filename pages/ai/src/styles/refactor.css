@@ -652,41 +652,41 @@ html.dark *::-webkit-scrollbar-thumb:hover {
 }
 
 /* ---------- 对话框 / 抽屉 / 消息框 ---------- */
-.el-overlay {
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal) {
   background-color: var(--el-mask-color);
   backdrop-filter: blur(3px);
 }
-.el-dialog {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   border-radius: var(--r-dialog);
   overflow: hidden;
   box-shadow: var(--shadow-pop);
   background: var(--color-dialog-bg);
 }
-.el-dialog__header {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header {
   margin: 0;
   padding: 20px 24px 16px;
   border-bottom: 1px solid var(--color-surface-border);
 }
-.el-dialog__title {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) .el-dialog__title {
   font-size: 16.5px;
   font-weight: 800;
   color: var(--color-text);
 }
-.el-dialog__headerbtn {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header > .el-dialog__headerbtn {
   width: 32px;
   height: 32px;
   top: 18px;
   right: 18px;
   border-radius: var(--r-sm);
 }
-.el-dialog__headerbtn:hover {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header > .el-dialog__headerbtn:hover {
   background: var(--color-surface-hover);
 }
-.el-dialog__body {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__body {
   padding: 22px 24px;
   color: var(--color-text-gray);
 }
-.el-dialog__footer {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__footer {
   padding: 16px 24px 20px;
   border-top: 1px solid var(--color-surface-border);
 }
@@ -1141,4 +1141,3 @@ html:not(.dark):not([data-theme]):not(.wallpaper-loaded) {
      class="re-surface re-surface--dense"          （密集列表条目，不上浮）
    统计卡片本体（图标圆 + 数值/标题/描述）直接用 <ReStatCard>，不要手搓。
    ========================================================================== */
-

@@ -54,37 +54,8 @@ const modeOptions = computed(() => [
   { value: "auto" as const, icon: Monitor, label: t("header.autoMode") },
 ]);
 
-const selectMode = async (mode: "light" | "dark" | "auto") => {
-  const effectiveDark = mode === "dark" ? true : mode === "light" ? false : window.matchMedia("(prefers-color-scheme: dark)").matches;
-
-  // @ts-ignore
-  if (document.startViewTransition == undefined) {
-    changeThemeMode(mode);
-  } else {
-    // @ts-ignore
-    const transition = document.startViewTransition(() => {
-      changeThemeMode(mode);
-    });
-    await transition.ready;
-    const collapsedAtTopRight = "polygon(100% 0, 100% 0, 100% 0, 100% 0)";
-    const collapsedAtBottomLeft = "polygon(0 100%, 0 100%, 0 100%, 0 100%)";
-    const sweepToBottomLeft = "polygon(100% 0, 100% 100%, 0 100%, 0 100%)";
-    const sweepToTopRight = "polygon(0 100%, 0 0, 100% 0, 0 100%)";
-    const fullViewport = "polygon(0 0, 100% 0, 100% 100%, 0 100%)";
-    document.documentElement.animate(
-      {
-        clipPath: effectiveDark
-          ? [collapsedAtTopRight, sweepToBottomLeft, fullViewport]
-          : [fullViewport, sweepToTopRight, collapsedAtBottomLeft]
-      },
-      {
-        duration: 300,
-        easing: "ease-in-out",
-        fill: "both",
-        pseudoElement: effectiveDark ? "::view-transition-new(root)" : "::view-transition-old(root)"
-      }
-    );
-  }
+const selectMode = (mode: "light" | "dark" | "auto") => {
+  changeThemeMode(mode);
 };
 </script>
 
@@ -245,21 +216,4 @@ html.dark .el-popper.koi-dark-popover {
     0 2px 8px rgba(0, 0, 0, 0.3) !important;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation: none;
-}
-::view-transition-old(root) {
-  z-index: 9999;
-}
-::view-transition-new(root) {
-  z-index: 1;
-}
-.dark::view-transition-old(root) {
-  z-index: 1;
-}
-.dark::view-transition-new(root) {
-  z-index: 9999;
-}
 </style>

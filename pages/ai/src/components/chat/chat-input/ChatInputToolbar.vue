@@ -1,11 +1,12 @@
 <template>
-  <div class="-mb-4 pb-5 pt-2 px-2 w-full flex justify-start gap-1 bg-(--color-secondary-surface) rounded-t-(--size-rounded-radius)">
+  <div class="chat-input-toolbar" role="group" :aria-label="t('chat.welcome.contextSummary')">
     <!-- 工作目录按钮 -->
-    <ReButton ref="workspaceButtonRef" class="workspace-btn mr-0.5" @click.stop="openWorkspaceDialog" text>
+    <ReButton ref="workspaceButtonRef" class="workspace-btn" :aria-expanded="workspacePopoverVisible"
+      :title="config?.workspacePath || displayWorkspacePath" @click.stop="openWorkspaceDialog" text>
       <el-icon size="18">
         <FolderOpen24Regular />
       </el-icon>
-      <span class="text-xs font-medium">
+      <span class="workspace-btn__label text-xs font-medium">
         {{ t('chat.toolbar.workspace', { path: displayWorkspacePath }) }}
       </span>
       <el-icon size="16" class="ml-0.5">
@@ -14,7 +15,7 @@
     </ReButton>
 
     <!-- 分组选择按钮 -->
-    <ReButton ref="groupButtonRef" class="workspace-btn mr-0.5" @click.stop="openGroupSelector" text>
+    <ReButton ref="groupButtonRef" class="workspace-btn" :aria-expanded="groupSelectorVisible" @click.stop="openGroupSelector" text>
       <span class="text-xs font-medium">
         {{ t('chat.toolbar.group', { name: selectedGroupName }) }}
       </span>
@@ -37,8 +38,8 @@
   <CustomPopover :show="groupSelectorVisible" @update:show="groupSelectorVisible = $event" :width="280"
     :anchor-el="groupButtonRef?.$el" :max-height="400">
     <div class="flex flex-col gap-0.5">
-      <div v-for="g in groupSelectorOptions" :key="g.value"
-        class="flex items-center gap-1.25 px-2 py-1 rounded-(--size-dialog-rounded-radius) cursor-pointer transition-all duration-150"
+      <button v-for="g in groupSelectorOptions" :key="g.value" type="button" :aria-pressed="selectedGroupId === g.value"
+        class="group-option flex items-center gap-1.25 px-2 py-1 rounded-(--size-dialog-rounded-radius) cursor-pointer transition-all duration-150"
         :class="selectedGroupId === g.value
           ? 'bg-(--color-sidebar-bg-active) hover:bg-(--color-sidebar-bg-active)'
           : 'hover:bg-(--color-sidebar-bg-hover)'"
@@ -46,11 +47,11 @@
         <el-icon size="18" class="shrink-0 text-(--color-text-gray) dark:text-(--color-text-disabled)">
           <Folder20Regular />
         </el-icon>
-        <span class="flex-1 text-sm font-medium text-(--color-text) dark:text-gray-100">{{ g.label }}</span>
+        <span class="flex-1 text-sm font-medium text-(--color-text)">{{ g.label }}</span>
         <el-icon v-if="selectedGroupId === g.value" size="14" class="shrink-0 text-(--el-color-primary)">
           <Checkmark16Filled />
         </el-icon>
-      </div>
+      </button>
     </div>
   </CustomPopover>
 
@@ -165,19 +166,60 @@ const handleWorkspaceSelect = (workspacePath: string | null) => {
 </script>
 
 <style scoped>
+.chat-input-toolbar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 .workspace-btn {
-  color: var(--color-text);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-secondary);
   cursor: pointer;
   font-size: 14px;
-  height: 26px;
+  min-height: 32px;
+  height: auto;
   padding: 0 8px;
   display: flex;
   align-items: center;
-  transition: all 0.2s;
-  border-radius: var(--size-dialog-rounded-radius);
+  transition: color 0.16s var(--ease-out), background-color 0.16s var(--ease-out);
+  border-radius: var(--radius-md);
 }
 
 .workspace-btn:hover {
-  color: var(--color-text);
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.workspace-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-option {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+
+.workspace-btn:focus-visible,
+.group-option:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .workspace-btn,
+  .group-option {
+    min-height: 44px;
+  }
 }
 </style>

@@ -64,7 +64,7 @@
  * 需要定制时按实例/局部设置 --el-dialog-border-radius 变量即可覆盖（更高特异度选择器或内联 style）。
  * 全屏态（.el-dialog.is-fullscreen，element 直接 border-radius:0）不受影响。
  */
-.el-dialog.el-dialog {
+.el-dialog.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   --el-dialog-border-radius: var(--el-radius-xl, 16px);
 }
 

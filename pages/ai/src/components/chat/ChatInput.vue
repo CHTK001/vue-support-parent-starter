@@ -194,6 +194,7 @@
             <LTooltip :content="modelInfoTooltip" placement="top">
               <button ref="modelButtonRef" @click.stop="openModelPanel" class="model-chip__name"
                 :class="{ 'is-open': modelButtonExpanded }" :style="{ width: modelButtonWidth }"
+                :disabled="!modelsLoaded && !modelsLoadFailed" :aria-busy="!modelsLoaded && !modelsLoadFailed"
                 :aria-label="t('chat.input.selectModel')">
                 <!-- 模型图标：按「模型自身 → 上游通道 → 聚合供应商」取品牌，
                      与模型选择器/模型管理卡同一口径；取不到品牌时才落回四角星字形。 -->
@@ -1118,14 +1119,14 @@ const currentModel = computed(() => {
 const currentModelIsFrontend = computed(() => isFrontendModel(currentModel.value, providers.value));
 
 /**
- * 是否「一个可用对话模型都没有」（列表已加载完且为空）。
+ * 当前是否还没有已确认可用的对话模型（目录未就绪，或加载完成且为空）。
  *
- * <p>发送按钮只在真的没有模型可用时禁用。旧条件里带有 `!props.config?.modelId`，
+ * <p>模型目录尚未就绪或确实没有可用模型时禁用发送。旧条件里带有 `!props.config?.modelId`，
  * 于是新会话 chip 明明写着「自动」（后端 {@code ChatStreamOrchestrator#prepare} 在
  * 没有 modelId 时会走 `getDefaultModel()`），按钮却是灰的、Enter 只弹模型面板，
  * 用户看到的是「写着自动、按了没反应」（2026-11-19 实测 G7）。</p>
  */
-const noModelAvailable = computed(() => modelsLoaded.value && models.value.length === 0);
+const noModelAvailable = computed(() => !modelsLoaded.value || models.value.length === 0);
 
 // 根据模型特性动态控制按钮显示
 watch(() => currentModel.value?.config, (config) => {
@@ -1256,9 +1257,10 @@ const handleThinkingEffortChange = (effort: string) => {
 };
 
 const currentModelNameOnly = computed(() => {
-  // 如果没有模型，显示"+添加模型"
+  // 尚未拿到目录不等于没有模型：展示真实加载/失败状态，避免引导重复添加。
   if (!models.value || models.value.length === 0) {
-    return '+ 添加模型';
+    if (!modelsLoaded.value) return modelsLoadFailed.value ? t('common.error.loadFailed') : t('common.loading');
+    return `+ ${t('chat.input.addModel')}`;
   }
   // 如果没有选中模型，显示"自动"
   const model = currentModel.value;
@@ -2485,6 +2487,7 @@ const extractSendContent = (): { text: string; skillNames: string[] } => {
 const suggestionDismissSignal = ref(0);
 
 const sendMessage = async () => {
+  if (props.readonly || noModelAvailable.value) return;
   const { text: content, skillNames } = extractSendContent();
   if (!content.trim() && uploadFiles.value.length === 0) {
     return;

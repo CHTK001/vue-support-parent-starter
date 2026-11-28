@@ -847,9 +847,9 @@ export default createVite({
         target: apmTarget,
         changeOrigin: true,
       },
-      // 与上面的 ACME 前缀共用同一个目标：这里曾硬编码 http://127.0.0.1:19180，
-      // 而 ACME 后端实际跑在 101.200.205.64:19170，dev 下 /monitor/api/** 全部
-      // ECONNREFUSED → 页面拿到 502，ACME 账户/证书一律显示 0 条（看起来像数据丢了）。
+      // ACME 已并入主后端 8082（spring-api-support-monitor-starter），因此 /monitor/api
+      // 与其它业务接口共用 acmeTarget；只有单独部署 ACME 时才用 ACME_API_TARGET 覆盖。
+      // 历史上这里曾硬编码 19180，而后端实际在 19170，导致 dev 下全部 ECONNREFUSED。
       "/monitor/api": {
         target: acmeTarget,
         changeOrigin: true,

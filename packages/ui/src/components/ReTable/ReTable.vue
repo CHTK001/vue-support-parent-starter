@@ -274,7 +274,7 @@ const props = withDefaults(
     stripe?: boolean;
     /** 行 key 字段 */
     rowKey?: string;
-    /** vxe 表格可选固定行高；不传时保持原有自动测量行为。 */
+    /** vxe 表格可选固定行高；虚拟滚动时按此高度裁切溢出内容，跳过逐格量高。 */
     rowHeight?: number;
     /** 空数据文案 */
     emptyText?: string;
@@ -553,7 +553,7 @@ const props = withDefaults(
      *
      * <p><b>副作用</b>：启用后非 tooltip 列统一按「单行省略」渲染（vxe 需要据此
      * 跳过逐格量高，见 {@link vxeShowOverflow}）；与纵向虚拟滚动同时开启时
-     * 退回逐格量高，不强压单行。</p>
+     * 未指定固定 {@code rowHeight} 时退回逐格量高，不强压单行。</p>
      */
     virtualScrollX?: boolean;
     /** 横向虚拟滚动阈值：可见列数超过该值才启用（默认 0 = 总是启用） */
@@ -2589,9 +2589,8 @@ function vxeFixed(col: ReTableColumn): "left" | "right" | "" {
  * <b>3832ms，占总 profile 41%</b>，比不开虚拟滚动的整段还慢。改为「非 tooltip 列一律
  * 给 {@code ellipsis}」后 {@code isAllOverflow} 恒真，vxe 整段跳过逐格量高。</p>
  *
- * <p>只在 {@link forceCellEllipsis} 为真（横向虚拟滚动已开、且没有纵向虚拟滚动）时
- * 才这么给：纵向虚拟滚动要靠真实行高算 {@code oTop} 偏移量，压成单行会让长列表滚到
- * 中段时行错位，那一档必须留着逐格量高。</p>
+ * <p>仅在 {@link forceCellEllipsis} 为真时统一裁切：横向虚拟滚动，或调用方显式指定
+ * 固定行高。自动行高的纵向虚拟滚动仍保留测量，以免多行内容使滚动偏移错位。</p>
  */
 function vxeShowOverflow(col: ReTableColumn): "tooltip" | "ellipsis" | false {
   if (col.showOverflowTooltip) return "tooltip";
@@ -5721,12 +5720,17 @@ const vxeVirtualXConfig = computed(() => {
  * （见 {@link vxeShowOverflow} 的实测数据，3832ms）。所有列都声明溢出方式后
  * {@code isAllOverflow} 恒真，量高整段跳过。</p>
  *
- * <p><b>为什么放开纵向虚拟滚动时不敢开</b>：纵向虚拟滚动按每行的真实高度累加
+ * <p><b>自动行高的纵向虚拟滚动不能开启</b>：纵向虚拟滚动按每行的真实高度累加
  * {@code oTop} 定位行（{@code handleVirtualYVisible} / {@code updateRowOffsetTop}），
  * 行高被压成单行后，多行内容（自定义插槽里排两行的块级节点）会让偏移量算错。
- * 横向虚拟滚动只关心「列区间切片」，与行高无关，所以那一档安全。</p>
+ * 横向虚拟滚动只关心「列区间切片」，与行高无关，所以那一档安全。
+ * 显式 {@code rowHeight} 则已约定统一高度，应让 vxe 按该高度裁切，避免固定行高
+ * 仍逐格量高（主机文件 362 项实测一次重建阻塞 7～9 秒）。不传行高的页面保持原行为。</p>
  */
 const forceCellEllipsis = computed(() => {
+  if (Number.isFinite(props.rowHeight) && (props.rowHeight ?? 0) > 0) {
+    return Boolean(vxeVirtualYConfig.value?.enabled || vxeVirtualXConfig.value?.enabled);
+  }
   if (!vxeVirtualXConfig.value) return false;
   if (vxeVirtualYConfig.value?.enabled) return false;
   return true;

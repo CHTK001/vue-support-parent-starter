@@ -57,6 +57,8 @@ const props = withDefaults(
     overflow?: boolean;
     height?: number;
     closeOnClickModal?: boolean;
+    /** 自定义遮罩 class；组件会保留自己的隔离 class。 */
+    modalClass?: string;
     /**
      * 是否按 Esc 关闭（对齐 el-dialog，默认 true）。
      *
@@ -142,6 +144,7 @@ const props = withDefaults(
     center: true,
     alignCenter: true,
     closeOnClickModal: false,
+    modalClass: undefined,
     closeOnPressEscape: true,
     confirmText: "",
     cancelText: "",
@@ -586,7 +589,7 @@ const shellStyle = computed<CSSProperties | undefined>(() => {
 /** 内容区：自由尺寸下放开 height 上限，让中间剩余空间自己撑开并内部滚动 */
 const contentWrapperStyle = computed<CSSProperties>(() => {
   if (freeRect.value && !dialogFullscreen.value) return { maxHeight: "none" };
-  return dialogFullscreen.value || !height ? { height: "auto" } : { maxHeight: height + "px" };
+  return dialogFullscreen.value || !height.value ? { height: "auto" } : { maxHeight: `${height.value}px` };
 });
 
 function handleResize() {
@@ -696,7 +699,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :close-on-click-modal="closeOnClickModal"
     :close-on-press-escape="closeOnPressEscape"
     append-to-body
-    modal-class="koi-dialog-modal"
+    :modal-class="['koi-dialog-modal', modalClass]"
     :draggable="draggable"
     :overflow="effectiveOverflow"
     :destroy-on-close="destroyOnClose"
@@ -753,6 +756,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     />
     <div
       class="dialog-content-wrapper"
+      :class="{ 'dialog-content-wrapper--headless': headless }"
       :style="contentWrapperStyle"
     >
       <slot name="content">
@@ -874,10 +878,6 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   flex: 1 1 auto;
   min-height: 0;
 
-  & > * {
-    padding-right: 4px;
-  }
-
   &--headless {
     padding-top: 16px;
   }
@@ -889,20 +889,20 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 
 /* compact 模式（使用共享令牌） */
-.koi-dialog-compact .koi-dialog-custom-header {
+.koi-dialog-compact > .el-dialog__header > .koi-dialog-custom-header {
   padding-bottom: var(--rm-compact-koi-header-padding-bottom);
 }
-.koi-dialog-compact .koi-dialog-header-icon-wrap {
+.koi-dialog-compact > .el-dialog__header > .koi-dialog-custom-header > .koi-dialog-header-left > .koi-dialog-header-icon-wrap {
   width: var(--rm-compact-koi-icon-size);
   height: var(--rm-compact-koi-icon-size);
 }
-.koi-dialog-compact .koi-dialog-header-icon {
+.koi-dialog-compact > .el-dialog__header > .koi-dialog-custom-header > .koi-dialog-header-left > .koi-dialog-header-icon-wrap > .koi-dialog-header-icon {
   font-size: var(--rm-compact-koi-icon-font-size);
 }
-.koi-dialog-compact .el-dialog__title {
+.koi-dialog-compact > .el-dialog__header .el-dialog__title {
   font-size: var(--rm-compact-title-font-size);
 }
-.koi-dialog-compact .dialog-footer .koi-btn-borderless {
+.koi-dialog-compact > .el-dialog__footer > .dialog-footer > .koi-btn-borderless {
   height: var(--rm-compact-btn-height);
   padding: var(--rm-compact-btn-padding);
   font-size: var(--rm-compact-btn-font-size);
@@ -925,42 +925,38 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   padding: 0 !important;
 }
 
-.koi-dialog-shell .el-dialog__header {
+.koi-dialog-shell > .el-dialog__header {
   margin-right: 0;
   /* 标题与正文共享水平对齐轴。 */
   padding: 20px 24px 12px !important;
   /* 头部保持透明，用字号与留白组织层级。 */
-  background: transparent !important;
+  background: var(--rm-bg) !important;
   margin-bottom: 0;
 }
 
 /**
  * 关闭按钮垂直居中（自定义 header 场景）。
  *
- * <p>Element 把 headerbtn 放在 header 里，但 top 取
- * --el-dialog-header-padding-top（16px），而弹窗壳的 header 是上下 8px，
- * 按钮因此比标题栏中心低约 8px。</p>
- *
- * <p>header 原本是 static，按钮实际以 .el-dialog 为包含块；设为 relative 后
- * 按 header 中线对齐，横向仍贴 header 右缘（right:0 = 原来的 dialog 内容右缘）。</p>
+ * <p>Element 把 headerbtn 放在 header 里。以 header 为定位包含块，
+ * 按钮按标题栏中线对齐，右侧保留 20px，与标题栏留白协调。</p>
  */
-.koi-dialog-shell .el-dialog__header {
+.koi-dialog-shell > .el-dialog__header {
   position: relative;
 }
 
-.koi-dialog-shell .el-dialog__headerbtn {
+.koi-dialog-shell > .el-dialog__header > .el-dialog__headerbtn {
   top: 50%;
   right: 20px;
   transform: translateY(-50%);
 }
 
 /* 主题层与组件层读取同一正文变量。 */
-.koi-dialog-shell .el-dialog__body {
+.koi-dialog-shell > .el-dialog__body {
   padding: var(--el-dialog-body-padding) !important;
 }
 
 /* 全屏时内容区放开最大高度，允许铺满整个屏幕 */
-.koi-dialog-shell.is-fullscreen .dialog-content-wrapper {
+.koi-dialog-shell.is-fullscreen > .el-dialog__body > .dialog-content-wrapper {
   max-height: none;
 }
 
@@ -971,16 +967,16 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   flex-direction: column;
   max-height: 94vh;
 }
-.koi-dialog-shell .el-dialog__header {
+.koi-dialog-shell > .el-dialog__header {
   flex: 0 0 auto;
 }
-.koi-dialog-shell .el-dialog__body {
+.koi-dialog-shell > .el-dialog__body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.koi-dialog-shell .el-dialog__footer {
+.koi-dialog-shell > .el-dialog__footer {
   flex: 0 0 auto;
 }
 /* 全屏时铺满，不受 94vh 限制 */
@@ -989,14 +985,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 
 /* 底栏使用浅底分区，compact 保留独立密度。 */
-.koi-dialog-shell .el-dialog__footer {
+.koi-dialog-shell > .el-dialog__footer {
   padding: 16px 24px !important;
   background: var(--rm-bg-subtle);
   border: 0;
 }
 
 /* footer 内按钮与标准控件使用相同高度和圆角。 */
-.koi-dialog-shell .el-dialog__footer .el-button {
+.koi-dialog-shell > .el-dialog__footer .el-button {
   height: var(--rm-height);
   min-height: var(--rm-height);
   min-width: 80px;
@@ -1008,17 +1004,43 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 /* compact 模式：进一步缩小 body 内边距 */
 .el-dialog.koi-dialog-shell.koi-dialog-compact { --el-dialog-body-padding: var(--rm-compact-body-padding); }
-.koi-dialog-shell.koi-dialog-compact .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
-.koi-dialog-shell.koi-dialog-compact .el-dialog__footer { padding: var(--rm-compact-footer-padding) !important; }
-.koi-dialog-shell.koi-dialog-compact .el-dialog__footer .el-button { height: var(--rm-compact-btn-height); min-height: var(--rm-compact-btn-height); }
-
-.koi-dialog-shell--headless .el-dialog__header {
-  display: none;
-}
+.koi-dialog-shell.koi-dialog-compact > .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
+.koi-dialog-shell.koi-dialog-compact > .el-dialog__footer { padding: var(--rm-compact-footer-padding) !important; }
+.koi-dialog-shell.koi-dialog-compact > .el-dialog__footer .el-button { height: var(--rm-compact-btn-height); min-height: var(--rm-compact-btn-height); }
 
 /* 弹窗遮罩：纯色扁平遮罩 */
 .koi-dialog-modal {
   background-color: var(--rm-overlay);
+}
+
+/* Koi 弹窗自己的表面样式：不依赖 pages/server 的全局样式。 */
+.el-overlay.koi-dialog-modal {
+  -webkit-backdrop-filter: saturate(150%) blur(2px);
+  backdrop-filter: saturate(150%) blur(2px);
+}
+.el-dialog.koi-dialog-shell {
+  background: var(--rm-bg);
+  box-shadow:
+    var(--rm-shadow-lg),
+    0 0 0 1px color-mix(in srgb, var(--rm-bg) 6%, transparent);
+}
+.koi-dialog-shell > .el-dialog__header,
+.koi-dialog-shell > .el-dialog__body {
+  background: var(--rm-bg);
+}
+.koi-dialog-shell > .el-dialog__header {
+  border-bottom: 1px solid var(--rm-border-light);
+}
+
+.koi-dialog-shell > .el-dialog__body > .dialog-content-wrapper {
+  animation: koi-dialog-in 0.2s var(--rm-ease) both;
+}
+@keyframes koi-dialog-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .koi-dialog-shell > .el-dialog__body > .dialog-content-wrapper { animation: none; }
 }
 
 /* headless：隐藏标题内容，仅保留一条悬浮于顶部的拖拽热区条（不占内容高度，可拖动），CloseFab 浮于右上角 */
@@ -1027,7 +1049,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 
 /* 拖拽热区：44px 透明条覆盖在 body 顶部，扩大可拖拽范围 */
-.koi-dialog-shell.is-headless .el-dialog__header {
+.koi-dialog-shell.is-headless > .el-dialog__header {
   position: absolute;
   top: 0;
   left: 0;
@@ -1036,22 +1058,24 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   padding: 0 !important;
   height: 44px;
   overflow: hidden;
+  background: transparent !important;
+  border-bottom: 0;
   z-index: 6;
 }
 
-.koi-dialog-shell.is-headless .koi-dialog-custom-header.is-empty {
+.koi-dialog-shell.is-headless > .el-dialog__header > .koi-dialog-custom-header.is-empty {
   height: 44px;
   padding: 0;
 }
 
-.koi-dialog-shell.is-headless .koi-dialog-header-drag {
+.koi-dialog-shell.is-headless > .el-dialog__header > .koi-dialog-custom-header > .koi-dialog-header-drag {
   display: block;
   width: 100%;
   height: 44px;
 }
 
-.koi-dialog-shell.is-headless .el-dialog__body {
-  padding-top: 0;
+.koi-dialog-shell.is-headless > .el-dialog__body {
+  padding-top: 0 !important;
 }
 
 /* 弹窗本体：加大圆角（保持不透明白色背景） */

@@ -1,9 +1,9 @@
 /**
  * ReFlowGraph —— 可视化流程设计器（按主题加载）
  *
- * 基于 @antv/x6，交互对齐 X6 官方 DAG 示例
+ * 支持 X6 与 Three.js 2.5D 两种可运行时切换的渲染内核
  * （https://x6.antv.antgroup.com/examples/showcase/practices/#dag）：
- *   - 180×36 横向卡片节点（白底 + 左侧主色竖条 + 图标 + 标签），节点体由 Vue 组件
+ *   - 216×64 横向卡片节点（白底 + 左侧主色竖条 + 图标 + 标签），节点体由 Vue 组件
  *     经 `@antv/x6-vue-shape` 渲染，与官方用 `@antv/x6-react-shape` 的做法对应
  *   - 四向磁吸端口，连线按语义着色：正常绿 / 异常红 / 条件蓝 / 其余灰，不传递变量转虚线
  *   - 左侧调色板（点击或 HTML5 拖拽入板）、右侧可拖宽停靠属性面板（表单由插槽提供）
@@ -28,7 +28,14 @@ export const component = themed.component;
 export { themed as install };
 export default component;
 
-export type { FlowGraphEngine } from "./internals/engine";
+export type {
+  FlowEngineGraph,
+  FlowEngineHandlers,
+  FlowEngineOptions,
+  FlowGraphEngine,
+  FlowGraphEngineKind,
+  FlowInteractionPatch,
+} from "./internals/engine-types";
 export type {
   FlowEdge,
   FlowEdgeKind,

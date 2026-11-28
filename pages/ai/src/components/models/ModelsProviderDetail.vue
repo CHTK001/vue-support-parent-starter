@@ -715,9 +715,7 @@
       :refresh-tick="props.refreshTick ?? 0"
       @edit-provider="emit('edit-provider', $event)"
     />
-    <!-- 余额密钥未配置的引导：A 方案下没配密钥就不渲染余额面板，
-         但「静默消失」会让人找不到余额去哪了，给一行提示 + 去配置入口
-         （打开供应商表单，在余额密钥段补 credit_key）。 -->
+    <!-- 未配置余额密钥且没有账密登录入口时，显示补充密钥的引导。 -->
     <div v-else-if="creditHintVisible && provider?.providerId" class="credit-missing-hint">
       <span>未配置余额密钥，暂不能查询余额</span>
       <ReButton size="small" type="primary" link @click="emit('edit-provider', { focusSection: 'balance' })">去配置</ReButton>
@@ -860,6 +858,7 @@ import {
 import { Timer, Download, CopyDocument, Key, DataAnalysis } from '@element-plus/icons-vue'
 import ModelRadarDialog from './ModelRadarDialog.vue'
 import { apiService } from '../../services/ApiService'
+import { adminApi } from '@/framework/context'
 import { modelApi } from '@/services/javaApi'
 import { usePopup } from '../../composables/usePopup'
 import {
@@ -1299,9 +1298,8 @@ const website = computed<string>(() => {
 /**
  * 余额密钥是否显式配置（extra.credit_key）。
  *
- * <p>后端 resolveCreditKeys 已是同一口径：只认显式配置的余额密钥，不再静默沿用
- * 渠道 API Key。前端展示必须与之一致 —— 没配余额密钥就不渲染余额栏，
- * 避免「没配余额密钥却显示余额」的误导，也避免一个点「刷新」必然落空的假入口。</p>
+ * <p>后端 resolveCreditKeys 已是同一口径：只认显式配置的余额密钥，不再静默沿用渠道 API Key。
+ * 无余额密钥时仍允许账密登录面板渲染，以支持首次获取令牌；不支持登录的供应商则提示去配置。</p>
  */
 const hasCreditKey = computed(() => {
   const raw: any = props.provider?.extra?.credit_key
@@ -1309,19 +1307,49 @@ const hasCreditKey = computed(() => {
   return String(raw ?? '').trim() !== ''
 })
 
+/** 账密登录能力由后端规格接口判定；没有余额密钥时也要挂载面板提供首次登录入口。 */
+const creditLoginAvailable = ref(false)
+const creditLoginAvailabilityLoading = ref(false)
+let creditLoginRequest = 0
+const loadCreditLoginAvailability = async () => {
+  const requestId = ++creditLoginRequest
+  const providerId = String(props.provider?.providerId || '').trim()
+  creditLoginAvailable.value = false
+  if (!providerId || !canWrite.value) {
+    creditLoginAvailabilityLoading.value = false
+    return
+  }
+  creditLoginAvailabilityLoading.value = true
+  try {
+    const res: any = await adminApi.get(`/api/providers/credit-kinds?provider_id=${encodeURIComponent(providerId)}`)
+    if (requestId !== creditLoginRequest) return
+    const data = res?.data ?? res
+    creditLoginAvailable.value = !!data?.canLogin
+  } catch {
+    if (requestId === creditLoginRequest) creditLoginAvailable.value = false
+  } finally {
+    if (requestId === creditLoginRequest) creditLoginAvailabilityLoading.value = false
+  }
+}
+watch(
+  () => [props.provider?.providerId, props.refreshTick],
+  () => { void loadCreditLoginAvailability() },
+  { immediate: true },
+)
+
 const showCreditPanel = computed(
   () => canWrite.value && !isOnnx.value && !isRouterGroup.value
     && (!!String(props.provider?.apiUrl || '').trim()
       || !!String(props.provider?.extra?.credit_url || '').trim())
-    && hasCreditKey.value,
+    && (hasCreditKey.value || creditLoginAvailable.value),
 )
 
-/** 有上游地址但没配余额密钥：余额面板不渲染（A 方案），但不静默消失——给「去配置」引导 */
+/** 有上游地址、没有余额密钥且不支持账密登录时，仅显示「去配置」引导。 */
 const creditHintVisible = computed(
   () => canWrite.value && !isOnnx.value && !isRouterGroup.value
     && (!!String(props.provider?.apiUrl || '').trim()
       || !!String(props.provider?.extra?.credit_url || '').trim())
-    && !hasCreditKey.value,
+    && !hasCreditKey.value && !creditLoginAvailable.value && !creditLoginAvailabilityLoading.value,
 )
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets.ROUTER_GROUP_PLATFORM 一致） */

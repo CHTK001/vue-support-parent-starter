@@ -11,7 +11,7 @@
    detail 拿不到 dsl（脏数据）时直接拒绝保存，不把用户的流程内容覆盖成空。
 -->
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
@@ -37,6 +37,12 @@ const emit = defineEmits<{
 
 const loading = ref(false);
 const saving = ref(false);
+const loadError = ref("");
+const saveError = ref("");
+const busy = computed(() => loading.value || saving.value);
+
+/** 关闭、切换采集器或卸载后，旧请求不得再回填当前表单。 */
+let requestSequence = 0;
 
 /** ReCron 回报非法（且表达式非空）时拦截保存：留空是「不定时调度」，不算错 */
 const cronBroken = ref(false);
@@ -45,6 +51,7 @@ const categoryOptions = ref<CollectOption[]>([]);
 
 /** detail 取回的原样 dsl：保存时原样拼回，画布零改动 */
 const detailDsl = ref<CollectDsl | null>(null);
+const formDisabled = computed(() => busy.value || !detailDsl.value || Boolean(loadError.value));
 
 const form = reactive({
   name: "",
@@ -64,32 +71,57 @@ const categorySelectOptions = computed<ReOption[]>(() => [
 /** 打开即取详情与分类选项；两次请求并行，互不依赖 */
 watch(
   () => [props.modelValue, props.flowId] as const,
-  async ([visible, flowId]) => {
+  ([visible, flowId]) => {
+    requestSequence += 1;
+    loading.value = false;
+    saving.value = false;
+    loadError.value = "";
+    saveError.value = "";
+    detailDsl.value = null;
+    categoryOptions.value = [];
+    Object.assign(form, { name: "", code: "", categoryId: 0, cron: "", concurrency: 1, threadCount: 4, remark: "" });
+    cronBroken.value = false;
     if (!visible || !flowId) {
       return;
     }
-    cronBroken.value = false;
-    loading.value = true;
-    try {
-      const [flow, options] = await Promise.all([
-        getFlow(flowId),
-        fetchCategoryOptions(),
-      ]);
-      categoryOptions.value = options ?? [];
-      if (!flow) {
-        msgError("没有取到这个采集器，可能已被删除");
-        emit("update:modelValue", false);
-        return;
-      }
-      applyFlow(flow);
-    } catch (error) {
-      msgError(errText(error));
-    } finally {
-      loading.value = false;
-    }
+    void load();
   },
-  { immediate: true },
+  { immediate: true, flush: "sync" },
 );
+
+/** 只重试读取，不自动重试保存；失败状态留在弹窗内供用户处理。 */
+async function load(): Promise<void> {
+  const flowId = props.flowId;
+  if (!props.modelValue || !flowId || busy.value) {
+    return;
+  }
+  const sequence = ++requestSequence;
+  detailDsl.value = null;
+  loadError.value = "";
+  loading.value = true;
+  try {
+    const [flow, options] = await Promise.all([getFlow(flowId), fetchCategoryOptions()]);
+    if (!isCurrentRequest(sequence, flowId)) return;
+    if (!flow) {
+      throw new Error("没有取到这个采集器，可能已被删除");
+    }
+    if (!flow.dsl) {
+      throw new Error("这个采集器的流程数据缺失，请关闭弹窗后用「流程设计」打开保存一次");
+    }
+    categoryOptions.value = options ?? [];
+    applyFlow(flow);
+  } catch (error) {
+    if (isCurrentRequest(sequence, flowId)) loadError.value = errText(error);
+  } finally {
+    if (isCurrentRequest(sequence, flowId)) loading.value = false;
+  }
+}
+
+function isCurrentRequest(sequence: number, flowId: number): boolean {
+  return sequence === requestSequence && props.modelValue && props.flowId === flowId;
+}
+
+onBeforeUnmount(() => { requestSequence += 1; });
 
 function applyFlow(flow: CollectFlow): void {
   detailDsl.value = flow.dsl;
@@ -108,6 +140,10 @@ function onCronChange(expression: string, valid: boolean): void {
 }
 
 async function save(): Promise<void> {
+  const flowId = props.flowId;
+  if (!props.modelValue || !flowId || busy.value || loadError.value) {
+    return;
+  }
   if (!form.name.trim()) {
     msgWarning("请填写采集器名称");
     return;
@@ -120,10 +156,12 @@ async function save(): Promise<void> {
     msgError("这个采集器的流程数据缺失（可能是脏数据），请改用「流程设计」打开保存一次");
     return;
   }
+  const sequence = requestSequence;
+  saveError.value = "";
   saving.value = true;
   try {
     const saved = await updateFlow({
-      collectFlowId: props.flowId,
+      collectFlowId: flowId,
       collectFlowName: form.name.trim(),
       collectFlowCategoryId: form.categoryId || 0,
       collectFlowCode: form.code.trim() || null,
@@ -133,13 +171,14 @@ async function save(): Promise<void> {
       collectFlowRemark: form.remark || null,
       dsl: detailDsl.value,
     });
+    if (!isCurrentRequest(sequence, flowId)) return;
     emit("saved", saved.collectFlowId);
     msgSuccess(`已保存（ID ${saved.collectFlowId}）`);
     emit("update:modelValue", false);
   } catch (error) {
-    msgError(errText(error));
+    if (isCurrentRequest(sequence, flowId)) saveError.value = errText(error);
   } finally {
-    saving.value = false;
+    if (sequence === requestSequence) saving.value = false;
   }
 }
 </script>
@@ -150,26 +189,32 @@ async function save(): Promise<void> {
     title="编辑采集器"
     :width="620"
     :close-on-click-modal="false"
-    :loading="loading"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="collect-form">
+    <p v-if="loading" class="flow-edit-state" role="status">正在读取采集器属性…</p>
+    <div v-else-if="loadError" class="flow-edit-state is-error" role="alert">
+      <span>属性加载失败：{{ loadError }}</span>
+      <ReButton icon="RefreshRight" :disabled="busy" @click="load">重试</ReButton>
+    </div>
+    <p v-if="saveError" class="flow-edit-state is-error" role="alert">保存失败：{{ saveError }}。输入已保留，可再次保存。</p>
+    <fieldset class="collect-form flow-edit-form" :disabled="formDisabled" :inert="formDisabled" :aria-busy="busy" aria-label="采集器属性">
       <div class="collect-form__item">
         <span class="collect-form__label"><i class="req">*</i>采集器名称</span>
-        <ReInput v-model="form.name" maxlength="128" placeholder="必填，不超过 128 字" />
+        <ReInput v-model="form.name" :disabled="formDisabled" maxlength="128" placeholder="必填，不超过 128 字" />
       </div>
       <div class="collect-form__item">
         <span class="collect-form__label">采集器编码</span>
-        <ReInput v-model="form.code" maxlength="64" placeholder="留空保持不变" />
+        <ReInput v-model="form.code" :disabled="formDisabled" maxlength="64" placeholder="留空保持不变" />
       </div>
       <div class="collect-form__item">
         <span class="collect-form__label">分类</span>
-        <ReSelect v-model="form.categoryId" style="width: 100%" :options="categorySelectOptions" />
+        <ReSelect v-model="form.categoryId" :disabled="formDisabled" style="width: 100%" :options="categorySelectOptions" />
       </div>
       <div class="collect-form__item collect-form__item--stack">
         <span class="collect-form__label">自动调度</span>
         <ReCron
           v-model="form.cron"
+          :disabled="formDisabled"
           :preview-count="5"
           placeholder="6 段表达式，留空表示不定时调度"
           @change="onCronChange"
@@ -177,21 +222,41 @@ async function save(): Promise<void> {
       </div>
       <div class="collect-form__item">
         <span class="collect-form__label">并发数</span>
-        <ReInputNumber v-model="form.concurrency" :min="1" :max="32" controls-position="right" />
+        <ReInputNumber v-model="form.concurrency" :disabled="formDisabled" :min="1" :max="32" controls-position="right" />
         <span class="collect-hint collect-hint--muted">同一流程在途任务上限，超出时本次触发跳过</span>
       </div>
       <div class="collect-form__item">
         <span class="collect-form__label">线程数</span>
-        <ReInputNumber v-model="form.threadCount" :min="1" :max="64" controls-position="right" />
+        <ReInputNumber v-model="form.threadCount" :disabled="formDisabled" :min="1" :max="64" controls-position="right" />
         <span class="collect-hint collect-hint--muted">流程内节点并行执行线程数</span>
       </div>
       <div class="collect-form__item collect-form__item--stack">
         <span class="collect-form__label">备注</span>
-        <ReInput v-model="form.remark" type="textarea" :rows="2" />
+        <ReInput v-model="form.remark" :disabled="formDisabled" type="textarea" :rows="2" />
       </div>
-    </div>
+    </fieldset>
     <template #footer>
-      <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
+      <ReButton type="primary" :disabled="formDisabled" :loading="saving" @click="save">保存</ReButton>
     </template>
   </ReDialog>
 </template>
+
+<style scoped>
+.flow-edit-form {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flow-edit-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+.flow-edit-state.is-error {
+  color: var(--status-error-text);
+}
+</style>

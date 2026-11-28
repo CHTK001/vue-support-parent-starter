@@ -28,6 +28,30 @@
   transition-timing-function: ease-in;
 }
 
+/* 明暗切换的 View Transition 图层。主题模式可从顶栏、主题配置或命令面板切换，
+ * 因此放在主题公共过渡样式中，不能依赖某一个 Header 子组件是否挂载。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+::view-transition-old(root) {
+  z-index: 9999;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+}
+
+html.dark::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.dark::view-transition-new(root) {
+  z-index: 9999;
+}
+
 .fade-default-leave-active {
   transition: none;
 }

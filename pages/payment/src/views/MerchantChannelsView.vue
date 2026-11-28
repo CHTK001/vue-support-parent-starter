@@ -1,5 +1,5 @@
 <!--
-  商户渠道配置页。
+  商户配置页。
 
   <p>真实对接 /api/merchant/*（page/size 分页、payment-config、wallet-limit）
   与 /api/channel/*（列表、新建、编辑、启停、删除）。商户与渠道的业务规则
@@ -7,13 +7,14 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import { ReFormItem, ReOption, ReRadioGroup, ReRadio } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
+import PaymentMethodLogo from "../components/PaymentMethodLogo.vue";
 import {
   CHANNEL_TYPES,
   MERCHANT_STATUSES,
@@ -41,8 +42,6 @@ import {
   updateMerchant,
 } from "../api/paymentApi";
 import {
-  CHANNEL_STATUSES,
-  CHANNEL_TYPE_TAG,
   MERCHANT_STATUS_TAG,
   type TagType,
   enumLabel,
@@ -367,31 +366,52 @@ async function submitWalletLimit(): Promise<void> {
   }
 }
 
-// ==================== 渠道列表 ====================
-const cFilters = reactive({ merchantId: "", channelType: "", status: "" });
+// ==================== 当前商户的支付方式 ====================
+const channelMerchant = ref<MerchantVO | null>(null);
 const channels = ref<MerchantChannelVO[]>([]);
 const cLoading = ref(false);
+const cLoaded = ref(false);
+let channelLoadVersion = 0;
 const catalog = ref<PaymentMethodGuideVO[]>([]);
 const channelsVisible = ref(false);
+const channelOperating = ref<number | null>(null);
+const methodCards = computed(() => CHANNEL_TYPES.map(method => ({
+  ...method,
+  channels: channels.value.filter(channel => channel.channelType === method.value),
+  guides: catalog.value.filter(guide => guide.channelType === method.value),
+})));
 
-function openChannels(row?: MerchantVO): void {
-  if (row) cFilters.merchantId = String(row.id);
+const METHOD_DESCRIPTIONS: Record<string, string> = {
+  WECHAT: "公众号、小程序、H5、APP 与扫码收款",
+  ALIPAY: "电脑网站、手机网站、APP 与当面付",
+  EPAY: "通过易支付网关接入收款",
+  COMPOSITE: "将支付请求路由到已有渠道",
+  WALLET: "使用商户的站内钱包余额支付",
+};
+
+function openChannels(row: MerchantVO): void {
+  channelMerchant.value = row;
+  channels.value = [];
+  cLoaded.value = false;
   channelsVisible.value = true;
   void loadChannels();
 }
 
 async function loadChannels(): Promise<void> {
+  const merchant = channelMerchant.value;
+  if (!merchant) return;
+  const version = ++channelLoadVersion;
   cLoading.value = true;
+  cLoaded.value = false;
   try {
-    channels.value = await fetchChannelList({
-      merchantId: cFilters.merchantId ? Number(cFilters.merchantId) : undefined,
-      channelType: cFilters.channelType || undefined,
-      status: cFilters.status === "" ? undefined : Number(cFilters.status),
-    });
+    const result = await fetchChannelList({ merchantId: merchant.id });
+    if (version !== channelLoadVersion) return;
+    channels.value = result;
+    cLoaded.value = true;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载渠道失败");
   } finally {
-    cLoading.value = false;
+    if (version === channelLoadVersion) cLoading.value = false;
   }
 }
 
@@ -403,18 +423,11 @@ async function loadCatalog(): Promise<void> {
   }
 }
 
-function channelStatusTag(status: number): TagType {
-  if (status === 1) return "success";
-  if (status === 0) return "danger";
-  return "info";
-}
-
 // ---------- 渠道新建 / 编辑 ----------
 const channelVisible = ref(false);
 const channelEditing = ref<MerchantChannelVO | null>(null);
 const channelSubmitting = ref(false);
 const channelForm = reactive({
-  merchantId: "",
   channelType: "WECHAT",
   channelSubType: "",
   channelName: "",
@@ -427,17 +440,23 @@ const channelForm = reactive({
   sandboxMode: false,
   notifyUrl: "",
   returnUrl: "",
-  status: 1,
+  status: 0,
   extConfig: "",
+  merchantSerialNumber: "",
+  serverUrl: "",
+  targetChannelId: null as number | null,
 });
+const channelGuides = computed(() => catalog.value.filter(guide => guide.channelType === channelForm.channelType));
+const selectedGuide = computed(() => channelGuides.value.find(guide => guide.channelSubType === channelForm.channelSubType));
+const routeTargets = computed(() => channels.value.filter(channel => channel.channelType !== "COMPOSITE"));
 
-function openChannelCreate(): void {
+function openChannelCreate(type: string): void {
+  if (!channelMerchant.value || !cLoaded.value) return;
   channelEditing.value = null;
   Object.assign(channelForm, {
-    merchantId: cFilters.merchantId || "",
-    channelType: "WECHAT",
-    channelSubType: "",
-    channelName: "",
+    channelType: type,
+    channelSubType: type === "COMPOSITE" ? "AGGREGATE_ROUTE" : catalog.value.find(guide => guide.channelType === type)?.channelSubType ?? "",
+    channelName: enumLabel(CHANNEL_TYPES, type),
     appId: "",
     merchantNo: "",
     apiKey: "",
@@ -447,8 +466,11 @@ function openChannelCreate(): void {
     sandboxMode: false,
     notifyUrl: "",
     returnUrl: "",
-    status: 1,
+    status: 0,
     extConfig: "",
+    merchantSerialNumber: "",
+    serverUrl: "",
+    targetChannelId: null,
   });
   channelVisible.value = true;
 }
@@ -456,7 +478,6 @@ function openChannelCreate(): void {
 function openChannelEdit(row: MerchantChannelVO): void {
   channelEditing.value = row;
   Object.assign(channelForm, {
-    merchantId: String(row.merchantId),
     channelType: row.channelType,
     channelSubType: row.channelSubType ?? "",
     channelName: row.channelName ?? "",
@@ -466,23 +487,44 @@ function openChannelEdit(row: MerchantChannelVO): void {
     privateKey: "",
     publicKey: "",
     certPath: "",
-    sandboxMode: row.sandboxMode ?? false,
+    sandboxMode: row.sandboxMode === 1,
     notifyUrl: row.notifyUrl ?? "",
     returnUrl: row.returnUrl ?? "",
     status: row.status,
     extConfig: row.extConfig ?? "",
+    merchantSerialNumber: "",
+    serverUrl: "",
+    targetChannelId: null,
   });
+  try {
+    const ext = JSON.parse(row.extConfig || "{}");
+    channelForm.merchantSerialNumber = String(ext.merchantSerialNumber ?? "");
+    channelForm.serverUrl = String(ext.serverUrl ?? "");
+    channelForm.targetChannelId = ext.targetChannelId ?? ext.defaultChannelId ?? null;
+  } catch { /* 原始 JSON 保留在高级配置中，由提交校验给出提示。 */ }
   channelVisible.value = true;
 }
 
 async function submitChannel(): Promise<void> {
-  const merchantId = Number(channelForm.merchantId);
-  if (!merchantId) {
-    ElMessage.warning("请填写商户ID");
+  const merchant = channelMerchant.value;
+  if (!merchant) return;
+  let ext: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(channelForm.extConfig || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    ext = parsed as Record<string, unknown>;
+  } catch {
+    ElMessage.warning("扩展配置须为 JSON 对象");
     return;
   }
+  if (channelForm.channelType === "WECHAT") ext.merchantSerialNumber = channelForm.merchantSerialNumber.trim();
+  if (channelForm.channelType === "ALIPAY") ext.serverUrl = channelForm.serverUrl.trim();
+  if (channelForm.channelType === "COMPOSITE") {
+    delete ext.defaultChannelId;
+    ext.targetChannelId = channelForm.targetChannelId;
+  }
   const body: ChannelConfigDTO = {
-    merchantId,
+    merchantId: merchant.id,
     channelType: channelForm.channelType,
     channelSubType: channelForm.channelSubType || undefined,
     channelName: channelForm.channelName || undefined,
@@ -492,11 +534,11 @@ async function submitChannel(): Promise<void> {
     privateKey: channelForm.privateKey || undefined,
     publicKey: channelForm.publicKey || undefined,
     certPath: channelForm.certPath || undefined,
-    sandboxMode: channelForm.sandboxMode,
+    sandboxMode: channelForm.sandboxMode ? 1 : 0,
     notifyUrl: channelForm.notifyUrl || undefined,
     returnUrl: channelForm.returnUrl || undefined,
     status: channelForm.status,
-    extConfig: channelForm.extConfig || undefined,
+    extConfig: JSON.stringify(ext),
   };
   channelSubmitting.value = true;
   try {
@@ -509,6 +551,7 @@ async function submitChannel(): Promise<void> {
     }
     channelVisible.value = false;
     await loadChannels();
+    await loadMerchants();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存渠道失败");
   } finally {
@@ -518,6 +561,7 @@ async function submitChannel(): Promise<void> {
 
 /** 渠道启停 */
 async function onChannelOperate(row: MerchantChannelVO, action: "enable" | "disable"): Promise<void> {
+  if (channelOperating.value !== null) return;
   const label = action === "enable" ? "启用" : "禁用";
   try {
     await ElMessageBox.confirm(`确认${label}渠道「${row.channelName ?? row.channelType}」？`, `${label}渠道`, {
@@ -526,12 +570,15 @@ async function onChannelOperate(row: MerchantChannelVO, action: "enable" | "disa
   } catch {
     return; // 用户取消
   }
+  channelOperating.value = row.id;
   try {
     await operateChannel(row.id, action);
     ElMessage.success(`渠道已${label}`);
     await loadChannels();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : `${label}渠道失败`);
+  } finally {
+    channelOperating.value = null;
   }
 }
 
@@ -550,6 +597,7 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
     await deleteChannel(row.id);
     ElMessage.success("渠道已删除");
     await loadChannels();
+    await loadMerchants();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "删除渠道失败");
   }

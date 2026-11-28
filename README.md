@@ -493,7 +493,6 @@ setRemoteChatHandler(async ({ modelId, messages }) => {
 | `vue-support-eduai-starter` | 教育 AI 平台 | eduai / collect（tiptap 富文本） |
 | `vue-support-filestorage-starter` | 文件存储平台 | filesystem |
 | `vue-support-hotspot-starter` | 热点分析平台 | hotsport（关系图 relation-graph、echarts） |
-| `vue-support-video-starter` | 视频平台 | 自含 views（hls.js） |
 | `vue-support-geo-starter` | 地理空间数据下载工具 | 自含 views（Leaflet） |
 | `vue-support-software-starter` | 预留占位（暂无源码） | — |
 

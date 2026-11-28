@@ -1,7 +1,8 @@
 // src/composables/usePopup.ts
 import { message } from "@repo/core";
-import { ref, h, type VNode } from 'vue'
-import { ElMessageBox, ElNotification, ElButton, type ElMessageBoxOptions } from 'element-plus';
+import { h, type VNode } from 'vue'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
+import { Loading } from '@element-plus/icons-vue';
 import { t } from '@/locales'
 
 /**
@@ -105,7 +106,10 @@ export function usePopup(): UsePopupReturn {
         } = options
 
         return message
-            .confirm(content, title, confirmText, cancelText, type)
+            .confirm(content, title, confirmText, cancelText, type, {
+                closeOnClickModal: false,
+                confirmButtonClass: type === 'error' ? 're-feedback-danger' : '',
+            })
             .then(() => true)
             .catch(() => false)
     }
@@ -143,8 +147,15 @@ export function usePopup(): UsePopupReturn {
                 cancelButtonText: cancelText,
                 inputPlaceholder: placeholder,
                 inputValue: defaultValue,
-                dangerouslyUseHTMLString: true,
-                distinguishCancelAndClose: true
+                dangerouslyUseHTMLString: false,
+                closeOnClickModal: false,
+                distinguishCancelAndClose: true,
+                inputValidator: (value: string) => {
+                    const inputValue = value.trim()
+                    if (required && !inputValue) return t('session.popup.contentRequired')
+                    if (validation && !validation(inputValue)) return false
+                    return true
+                },
             }).then(({ value }) => {
                 const inputValue = value.trim()
 
@@ -178,30 +189,19 @@ export function usePopup(): UsePopupReturn {
             rows = 6
         } = options
 
-        // 使用 Element Plus 的 VNode 方式创建自定义内容
+        let draft = defaultValue
+        // 保持输入值在本弹窗闭包内，避免查询其它弹窗的 DOM。
         const container: VNode = h('div', {
-            style: {
-                width: '100%',
-                padding: '12px 0'
-            }
+            class: 're-feedback-editor-wrap',
         }, [
             h('textarea', {
                 value: defaultValue,
                 placeholder,
-                style: {
-                    width: '100%',
-                    minHeight: `${rows * 24}px`,
-                    padding: '12px',
-                    border: '1px solid #dcdfe6',
-                    borderRadius: '4px',
-                    fontSize: '14px',
-                    resize: 'vertical',
-                    fontFamily: 'inherit',
-                    boxSizing: 'border-box'
-                },
+                rows,
+                class: 're-feedback-editor',
+                'aria-label': title,
                 onInput: (e: Event) => {
-                    // 注意：这里我们无法直接访问 textarea 元素
-                    // 在 beforeClose 回调中仍然需要通过 DOM 查询获取值
+                    draft = (e.target as HTMLTextAreaElement).value
                 }
             })
         ])
@@ -214,12 +214,10 @@ export function usePopup(): UsePopupReturn {
                 cancelButtonText: cancelText,
                 showCancelButton: true,
                 distinguishCancelAndClose: true,
-                customClass: 'w-full',
-                beforeClose: (action, instance: any, done) => {
+                closeOnClickModal: false,
+                beforeClose: (action, _instance, done) => {
                     if (action === 'confirm') {
-                        // 通过查询 DOM 获取 textarea 的值
-                        const textarea = instance.message?.el?.querySelector('textarea')
-                        const value = textarea ? textarea.value.trim() : ''
+                        const value = draft.trim()
 
                         if (required && !value) {
                             message.error(t('session.popup.contentRequired'))
@@ -288,16 +286,15 @@ export function usePopup(): UsePopupReturn {
         },
 
         loading: (content: string, duration: number = 0) => {
-            // message.loading 不在 Element Plus 类型定义中，但运行时可用
-            const messageFn = ElMessage as typeof ElMessage & {
-                loading(opts: Record<string, unknown>): unknown
-            };
-            // 同上：ElMessage.loading 接受 { message, duration }，
-            // 但为与 @repo/core 保持一致，这里走原生 ElMessage，文案仍是第一个参数。
-            return messageFn.loading({
-                message: content,
-                duration
+            const handle = ElMessage({
+                message: h('span', { role: 'status', 'aria-live': 'polite' }, content),
+                type: 'info',
+                icon: Loading,
+                customClass: 're-feedback-loading',
+                duration,
+                showClose: false,
             })
+            return () => handle.close()
         }
     }
 
@@ -369,7 +366,7 @@ export function usePopup(): UsePopupReturn {
      */
     const closeAll = (): void => {
         message.closeAll()
-        // ElMessageBox 没有 closeAll 方法
+        ElNotification.closeAll()
     }
 
     return {

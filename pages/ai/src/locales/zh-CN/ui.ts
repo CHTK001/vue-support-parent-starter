@@ -154,7 +154,7 @@ export default {
     deleteSessionConfirm: '确定要删除会话 "{title}" 吗？',
     deleteWarning: '注意：此操作不可撤销，会话中的所有消息将被永久删除。',
     deleteWorkspace: '同时删除默认工作目录',
-    deleteWorkspaceDesc: '仅删除系统自动创建的默认工作目录（data/workspace/{sessionId}），自定义工作目录不会被删除。请务必备份重要数据！',
+    deleteWorkspaceDesc: '仅删除当前账号下系统自动创建的会话默认工作目录，自定义工作目录会保留。请务必备份重要数据！',
     confirmDelete: '确定删除',
     importantWarning: '重要警告',
     selectGroup: '请选择目标分组',

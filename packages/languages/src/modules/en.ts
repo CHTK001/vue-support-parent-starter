@@ -1384,7 +1384,7 @@ export default {
     },
     osgi: {
       groupLabel: "Plugin Center",
-      osgi: "OSGi Plugins",
+      osgi: "Plugin Management",
     },
   },
   msg: {

@@ -1,8 +1,8 @@
 <template>
   <ReDialog :close-on-click-modal="false" v-model="dialogVisible" :title="isEdit ? t('scheduler.edit.editTitle') : t('scheduler.edit.createTitle')" width="775px" align-center
     destroy-on-close class="dialog-with-scroll" style="max-height: 70vh;">
-    <div class="dialog-content">
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="left" label-width="100px" size="default">
+    <div class="dialog-content" v-loading="initializing" :aria-busy="initializing">
+      <el-form ref="formRef" :model="form" :rules="rules" :disabled="initializing" label-position="left" label-width="100px" size="default">
         <!-- 基本信息 -->
         <ReFormItem :label="t('scheduler.edit.nameLabel')" prop="name">
           <el-input v-model="form.name" :placeholder="t('scheduler.edit.namePlaceholder')" clearable />
@@ -136,7 +136,7 @@
     <template #footer>
       <div class="dialog-footer flex justify-end gap-2">
         <ReButton @click="dialogVisible = false">{{ t('common.cancel') }}</ReButton>
-        <ReButton type="primary" @click="handleSubmit" :loading="submitting">{{ t('scheduler.edit.save') }}</ReButton>
+        <ReButton type="primary" @click="handleSubmit" :loading="submitting" :disabled="initializing">{{ t('scheduler.edit.save') }}</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -185,6 +185,8 @@ const dialogVisible = computed({
 
 const formRef = ref<any>(null)
 const submitting = ref(false)
+const initializing = ref(false)
+let initializationVersion = 0
 
 // 时间模式
 const timeMode = ref<TimeMode>('preset')
@@ -384,11 +386,17 @@ const rules = computed(() => ({
 
 // 监听弹窗打开，初始化表单
 watch(() => props.modelValue, (val) => {
+  const version = ++initializationVersion
   if (val) {
+    initializing.value = true
     Promise.all([loadAgents(), loadModels()]).finally(() => {
+      if (version !== initializationVersion || !props.modelValue) return
       initForm()
       nextTick(() => formRef.value?.clearValidate())
+      initializing.value = false
     })
+  } else {
+    initializing.value = false
   }
 })
 

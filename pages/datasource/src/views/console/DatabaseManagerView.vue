@@ -7326,14 +7326,10 @@ async function doDocumentExport() {
  * 数据中心主页同一条 {@code previewDbDocument} 管线。
  *
  * <p>与库级 {@link openDocumentPreview} 的区别只在粒度：库级带 {@code database}
- * 参数采集单个库，这里是整条连接（DocumentParser("database") 会遍历其全部库）。
- * 展示走同一个 doc 预览弹窗（markdown → HTML iframe），状态与文案复用。</p>
+ * 参数采集单个库，这里采集连接默认 catalog/schema，应用主库使用 datasourceId=0。
+ * 展示走同一个 HTML 预览弹窗，状态与文案复用。</p>
  */
 async function openDatasourceDocument() {
-  if (currentDatasourceId.value <= 0) {
-    message.warning("请先连接一个数据源");
-    return;
-  }
   docPreviewDatabase.value = "";
   docPreviewLoading.value = true;
   docPreviewError.value = "";

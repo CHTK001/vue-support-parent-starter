@@ -9082,28 +9082,28 @@ onUnmounted(() => {
 }
 
 /* ===== Element Plus 弹窗对齐 koi 圆角 ===== */
-.fs-app :deep(.el-dialog) {
+.fs-app :deep(.el-dialog:not(.re-dialog):not(.koi-dialog-shell)) {
   border-radius: var(--el-radius-xl, 16px);
   overflow: hidden;
 }
 
-.fs-app :deep(.el-dialog__header) {
+.fs-app :deep(.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header) {
   padding: 14px 18px;
   margin-right: 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.fs-app :deep(.el-dialog__title) {
+.fs-app :deep(.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header .el-dialog__title) {
   font-size: 15px;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
 
-.fs-app :deep(.el-dialog__body) {
+.fs-app :deep(.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__body) {
   padding: 16px 18px;
 }
 
-.fs-app :deep(.el-dialog__footer) {
+.fs-app :deep(.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__footer) {
   padding: 10px 18px 14px;
   border-top: 1px solid var(--el-border-color-extra-light, var(--el-border-color-lighter));
 }
@@ -9829,26 +9829,26 @@ onUnmounted(() => {
 
 /* 手机：标题栏不挤成一列，侧栏与设置项改为单列滚动 */
 @media (max-width: 640px) {
-  .fs-admin-dialog.el-dialog {
+  :global(.fs-admin-dialog.el-dialog) {
     width: calc(100vw - 16px) !important;
     max-width: calc(100vw - 16px);
     margin: 8px auto;
   }
 
-  .fs-admin-dialog .el-dialog__header {
+  :global(.fs-admin-dialog.el-dialog > .el-dialog__header) {
     padding: 14px 16px 12px;
   }
 
-  .fs-admin-dialog .el-dialog__headerbtn {
+  :global(.fs-admin-dialog.el-dialog > .el-dialog__header > .el-dialog__headerbtn) {
     top: 10px;
     right: 10px;
   }
 
-  .fs-admin-dialog .el-dialog__body {
+  :global(.fs-admin-dialog.el-dialog > .el-dialog__body) {
     padding: 12px 16px 4px;
   }
 
-  .fs-admin-dialog .el-dialog__footer {
+  :global(.fs-admin-dialog.el-dialog > .el-dialog__footer) {
     padding: 10px 16px 14px;
   }
 
@@ -9913,7 +9913,7 @@ onUnmounted(() => {
     justify-content: flex-end;
   }
 
-  .fs-admin-dialog .el-dialog__footer .el-button {
+  :global(.fs-admin-dialog.el-dialog > .el-dialog__footer .el-button) {
     height: 34px;
     padding: 0 16px;
   }
@@ -10721,7 +10721,7 @@ onUnmounted(() => {
 
 /* Element 在 .el-dialog 元素上本地定义 --el-dialog-border-radius（屏蔽 :root 令牌），
  * 与框架一致用双类加权写组件类上；message-box 单独给 lg 圆角（KodExplorer 弹窗观感） */
-.el-dialog.el-dialog {
+.el-dialog.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   --el-dialog-border-radius: var(--el-radius-xl, 16px);
 }
 .el-message-box {
@@ -10758,7 +10758,7 @@ onUnmounted(() => {
 }
 
 /* body 必须能伸缩，否则子面板的 flex:1 拿不到有界高度 */
-.fs-preview-dlg .el-dialog__body {
+.fs-preview-dlg.el-dialog > .el-dialog__body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -10791,40 +10791,40 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-.fs-admin-dialog .el-dialog__header {
+.fs-admin-dialog.el-dialog > .el-dialog__header {
   padding: 20px 26px 16px;
   margin-right: 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.fs-admin-dialog .el-dialog__headerbtn {
+.fs-admin-dialog.el-dialog > .el-dialog__header > .el-dialog__headerbtn {
   top: 20px;
   right: 20px;
   width: 34px;
   height: 34px;
 }
 
-.fs-admin-dialog .el-dialog__headerbtn .el-dialog__close {
+.fs-admin-dialog.el-dialog > .el-dialog__header > .el-dialog__headerbtn > .el-dialog__close {
   font-size: 20px;
   color: var(--el-text-color-secondary);
 }
 
-.fs-admin-dialog .el-dialog__body {
+.fs-admin-dialog.el-dialog > .el-dialog__body {
   padding: 18px 26px 4px;
 }
 
-.fs-admin-dialog .el-dialog__footer {
+.fs-admin-dialog.el-dialog > .el-dialog__footer {
   padding: 14px 26px 20px;
   border-top: 1px solid var(--el-border-color-lighter);
 }
 
-.fs-admin-dialog .el-dialog__footer .el-button {
+.fs-admin-dialog.el-dialog > .el-dialog__footer .el-button {
   height: 40px;
   padding: 0 24px;
   border-radius: var(--el-radius-full, 9999px);
 }
 
-.fs-admin-dialog .el-dialog__footer .el-button--primary {
+.fs-admin-dialog.el-dialog > .el-dialog__footer .el-button--primary {
   border: none;
   background: linear-gradient(135deg,
     var(--el-color-primary),
@@ -10832,7 +10832,7 @@ onUnmounted(() => {
   box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
 }
 
-.fs-admin-dialog .el-dialog__footer .el-button--primary:hover {
+.fs-admin-dialog.el-dialog > .el-dialog__footer .el-button--primary:hover {
   background: linear-gradient(135deg, var(--el-color-primary-light-3), var(--el-color-primary));
 }
 
@@ -10941,7 +10941,7 @@ onUnmounted(() => {
 }
 
 /* 属性弹窗 */
-.fs-props-dialog .el-dialog__body {
+.fs-props-dialog.el-dialog > .el-dialog__body {
   padding: 18px 22px;
 }
 

@@ -31,6 +31,16 @@ import { DEFAULT_THEME, getConfig } from "@repo/config";
 import { applyPrimaryColorVars, applyMessageColorVars } from "@repo/utils";
 import { getThemeContext } from "./appContext";
 
+type ThemeModeValue = "light" | "dark" | "auto";
+
+interface ViewTransitionLike {
+  ready: Promise<void>;
+}
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => ViewTransitionLike;
+};
+
 /** 保证全局只注册一次 watch，避免多处 useTheme() 重复监听 */
 let themeWatcherInitialized = false;
 
@@ -155,19 +165,73 @@ export const useTheme = () => {
     applyPrimaryColorVars(document.documentElement, val, resolveDarkByMode(themeMode.value, isDark.value));
   };
 
-  /** 设置主题模式（light / dark / auto） */
-  const changeThemeMode = (mode: "light" | "dark" | "auto") => {
-    setGlobalState("themeMode", mode);
-    // 同步 isDark 状态，确保与 themeMode 一致
-    if (mode === "dark") {
-      setGlobalState("isDark", true);
-    } else if (mode === "light") {
-      setGlobalState("isDark", false);
-    } else {
-      // auto: 根据系统偏好设置
-      setGlobalState("isDark", systemDarkQuery()?.matches ?? false);
+  /**
+   * 设置主题模式（light / dark / auto），并统一驱动明暗切换动画。
+   *
+   * 主题模式不只从顶栏切换：主题配置面板和命令面板也会调用这里。
+   * 动画放在公共入口：黑暗从右上向左下铺开，明亮按相反方向揭开。
+   */
+  const changeThemeMode = (mode: ThemeModeValue) => {
+    const updateTheme = () => {
+      setGlobalState("themeMode", mode);
+      // 同步 isDark 状态，确保与 themeMode 一致
+      if (mode === "dark") {
+        setGlobalState("isDark", true);
+      } else if (mode === "light") {
+        setGlobalState("isDark", false);
+      } else {
+        // auto: 根据系统偏好设置
+        setGlobalState("isDark", systemDarkQuery()?.matches ?? false);
+      }
+      applyTheme();
+    };
+
+    const doc = typeof document === "undefined" ? undefined : (document as ViewTransitionDocument);
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!doc?.startViewTransition || reducedMotion) {
+      updateTheme();
+      return;
     }
-    applyTheme();
+
+    const effectiveDark = mode === "dark"
+      ? true
+      : mode === "light"
+        ? false
+        : systemDarkQuery()?.matches ?? false;
+    let transition: ViewTransitionLike;
+    try {
+      transition = doc.startViewTransition(updateTheme);
+    } catch {
+      // View Transition API 可能被策略或旧实现拒绝，主题切换不能因此失败。
+      updateTheme();
+      return;
+    }
+
+    void transition.ready.then(() => {
+      const darkClipPath = [
+        "polygon(100% 0, 100% 0, 100% 0, 100% 0)",
+        "polygon(100% 0, 100% 100%, 0 100%, 0 100%)",
+        "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
+      ];
+      const lightClipPath = [
+        "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
+        "polygon(0 0, 0 0, 100% 0, 0 100%)",
+        "polygon(0 100%, 0 100%, 0 100%, 0 100%)",
+      ];
+      document.documentElement.animate(
+        { clipPath: effectiveDark ? darkClipPath : lightClipPath },
+        {
+          duration: 300,
+          easing: "ease-in-out",
+          fill: "both",
+          pseudoElement: effectiveDark ? "::view-transition-new(root)" : "::view-transition-old(root)",
+        },
+      );
+    }).catch(() => {
+      // ready 被取消时 DOM 已按 updateTheme 更新，无需回滚主题状态。
+    });
   };
 
   /** App.vue 挂载时调用，与 watch immediate 效果重叠，保留以兼容显式初始化 */

@@ -943,17 +943,17 @@ onBeforeUnmount(() => {
 
 <style lang="scss">
 .search-menu-dialog {
-  .el-dialog {
+  &.el-dialog {
     overflow: hidden;
     border-radius: 12px;
     box-shadow: 0 12px 40px rgb(0 0 0 / 12%);
   }
 
-  .el-dialog__header {
+  &.el-dialog > .el-dialog__header {
     display: none;
   }
 
-  .el-dialog__body {
+  &.el-dialog > .el-dialog__body {
     padding: 0;
   }
 }

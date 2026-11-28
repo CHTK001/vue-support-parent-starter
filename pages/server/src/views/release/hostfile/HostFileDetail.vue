@@ -21,6 +21,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { message } from "@repo/core";
 import ReIcon from "@repo/ui/re-icon";
+import "./hostFileIcons.css";
 import type { ReleaseHostFileItem } from "../../../api/releaseHostFile";
 import {
   downloadReleaseHostFile,
@@ -224,13 +225,13 @@ function previewImage(): void {
     <!-- ============ 归档卡头部 ============ -->
     <header class="hfd-head">
       <div class="hfd-head-top">
-        <span class="hfd-tile" :class="`hfd-tile--${kindTone(kind)}`">
+        <span class="host-file-mark hfd-tile" :class="`host-file-type--${kindTone(kind)}`" aria-hidden="true">
           <ReIcon :name="kindIcon(kind)" :size="20" />
         </span>
         <div class="hfd-title">
           <b class="hfd-name" :title="item.name">{{ item.name }}</b>
           <div class="hfd-sub">
-            <b class="hfd-badge" :class="`hfd-badge--${kindTone(kind)}`">{{ badgeOf(item) }}</b>
+            <b class="host-file-badge hfd-badge" :class="`host-file-type--${kindTone(kind)}`">{{ badgeOf(item) }}</b>
             <span class="hfd-subtext">{{ kindLabel(kind) }}<template v-if="item.ext"> · {{ item.ext }}</template></span>
           </div>
         </div>
@@ -392,25 +393,10 @@ function previewImage(): void {
   min-width: 0;
 }
 .hfd-tile {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  color: #fff;
-  background: var(--text-tertiary);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-lg);
 }
-.hfd-tile--folder { background: linear-gradient(135deg, #f5b04c, #e8890c); }
-.hfd-tile--package { background: linear-gradient(135deg, #7a89f8, #4a5ce0); }
-.hfd-tile--archive { background: linear-gradient(135deg, #a47cf5, #7c4ddb); }
-.hfd-tile--image { background: linear-gradient(135deg, #2ad3bd, #0f9e8c); }
-.hfd-tile--text { background: linear-gradient(135deg, #8491a8, #5c6b84); }
-.hfd-tile--code { background: linear-gradient(135deg, #38bdf8, #0d8ad9); }
-.hfd-tile--media { background: linear-gradient(135deg, #f075b3, #db2f82); }
-.hfd-tile--other { background: linear-gradient(135deg, #9aa3b2, #75808f); }
 
 .hfd-title {
   display: flex;
@@ -438,20 +424,11 @@ function previewImage(): void {
   flex: none;
   display: inline-block;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.4px;
-  color: var(--text-secondary);
-  background: var(--bg-fill);
-  border: 1px solid var(--border-subtle);
 }
-.hfd-badge--folder { color: #b06a00; background: #fff6e5; border-color: #ffe0a8; }
-.hfd-badge--package { color: #3846c9; background: #eceefe; border-color: #cfd4fb; }
-.hfd-badge--archive { color: #6d28d9; background: #f3ecff; border-color: #ddccfb; }
-.hfd-badge--image { color: #0f766e; background: #e6fbf7; border-color: #bfeee7; }
-.hfd-badge--code { color: #0369a1; background: #e8f6ff; border-color: #c2e6fa; }
-.hfd-badge--media { color: #9d174d; background: #fdecf4; border-color: #facfdf; }
 .hfd-subtext {
   font-size: 11.5px;
   color: var(--text-tertiary);

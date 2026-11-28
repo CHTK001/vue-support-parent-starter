@@ -8,10 +8,11 @@ export function createCollectProxy(options: {
   apiStripPrefix?: boolean;
   hubKeepsPrefix?: boolean;
 } = {}): Record<string, ProxyOptions> {
-  const apiTarget = options.apiTarget ?? process.env.COLLECT_API_TARGET ?? "http://172.16.9.194:18190";
-  const schedulerTarget = options.schedulerTarget ?? process.env.COLLECT_SCHEDULER_TARGET ?? "http://172.16.9.194:18191";
-  const hubTarget = options.hubTarget ?? process.env.COLLECT_HUB_TARGET ?? "http://172.16.9.194:8081";
-  const apiStripPrefix = options.apiStripPrefix ?? process.env.COLLECT_API_STRIP_PREFIX === "1";
+  const apiTarget = options.apiTarget ?? process.env.COLLECT_API_TARGET ?? "http://172.16.9.194:8082";
+  const schedulerTarget = options.schedulerTarget ?? process.env.COLLECT_SCHEDULER_TARGET ?? apiTarget;
+  const hubTarget = options.hubTarget ?? process.env.COLLECT_HUB_TARGET ?? apiTarget;
+  const apiStripPrefix = options.apiStripPrefix ?? (process.env.COLLECT_API_STRIP_PREFIX
+    ? process.env.COLLECT_API_STRIP_PREFIX === "1" : !apiTarget.includes(":18190"));
   const hubKeepsPrefix = options.hubKeepsPrefix ?? (process.env.COLLECT_HUB_KEEP_PREFIX === "1" || hubTarget.includes(":18190"));
   const stripPrefix = (path: string) => path.replace(/^\/collect\/api/, "");
   const proxyTo = (target: string, strip = false): ProxyOptions => ({
@@ -28,7 +29,7 @@ export function createCollectProxy(options: {
     },
   });
   return {
-    "/collect/api/v2/scheduler": proxyTo(schedulerTarget),
+    "/collect/api/v2/scheduler": proxyTo(schedulerTarget, !schedulerTarget.includes(":18190") && !schedulerTarget.includes(":18191")),
     // 应用主库的结构与写入同属采集节点，必须先于通用 /ms 匹配。
     ...Object.fromEntries(["ddl", "tables", "table-infos", "table-exists", "columns", "mapping/resolve"]
       .map(path => [`/collect/api/ms/datasource/${path}`, proxyTo(apiTarget, apiStripPrefix)])),

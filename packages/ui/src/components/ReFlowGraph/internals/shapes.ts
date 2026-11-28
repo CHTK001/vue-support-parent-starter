@@ -101,7 +101,7 @@ export const DIAMOND_SIZE = 96;
 /**
  * 默认走菱形的节点类型。
  *
- * <p>判断类节点在多数流程工具里都是菱形，这个组件此前对所有类型一律用 180×36 卡片，
+ * <p>判断类节点在多数流程工具里都是菱形，这个组件此前对所有类型一律用横向卡片，
  * 判断节点看起来和「抓取」一样，靠外形分不出「这里要选一条路走」。
  * 宿主可用引擎选项 `diamondTypes` 覆盖这份名单。</p>
  */
@@ -381,7 +381,7 @@ export function buildFlowNodeMetadata(input: {
   image?: string;
   /** 图形名，缺省内置卡片；自定义节点体由引擎把自己的形状名传进来 */
   shape?: string;
-  /** 节点宽高，缺省 180×36；菱形由引擎按 96×96 传 */
+  /** 节点宽高，缺省 216×64；菱形由引擎按 96×96 传 */
   width?: number;
   height?: number;
   /** 是否菱形：决定要不要给 SVG text 两行标签（卡片走 Vue 组件，不吃 attrs） */
@@ -475,9 +475,9 @@ export interface FlowPortPickOptions {
   toType?: string;
   /** 覆盖菱形类型名单，缺省用 {@link DEFAULT_DIAMOND_TYPES} */
   diamondTypes?: readonly string[];
-  /** 源节点尺寸，缺省按卡片 180×36 */
+  /** 源节点尺寸，缺省按卡片 216×64 */
   fromSize?: { width: number; height: number };
-  /** 目标节点尺寸，缺省按卡片 180×36 */
+  /** 目标节点尺寸，缺省按卡片 216×64 */
   toSize?: { width: number; height: number };
 }
 

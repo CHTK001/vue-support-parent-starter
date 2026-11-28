@@ -32,7 +32,12 @@ import { Clipboard } from "@antv/x6-plugin-clipboard";
 import { History } from "@antv/x6-plugin-history";
 import { MiniMap } from "@antv/x6-plugin-minimap";
 import { Export } from "@antv/x6-plugin-export";
-import type { Component } from "vue";
+import type {
+  FlowEngineOptions,
+  FlowGraphEngine as FlowGraphEngineContract,
+  FlowInteractionPatch,
+} from "./engine-types";
+export type { FlowEngineHandlers, FlowEngineOptions, FlowInteractionPatch } from "./engine-types";
 import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
 import { flowLayers } from "./layout";
 import {
@@ -132,87 +137,6 @@ function readFlowEdge(cell: X6Edge): FlowEdge {
     transfer: data.flowTransfer !== false,
     data: data.flowData ?? {},
   };
-}
-
-export interface FlowEngineHandlers {
-  onReady?: (engine: FlowGraphEngine) => void;
-  /** 任意来源的画布缩放（滚轮、工具栏、适配、外部引擎调用）。 */
-  onScale?: (scale: number) => void;
-  onSelect?: (selection: FlowSelection) => void;
-  onChange?: (data: FlowGraphData) => void;
-  onNodeClick?: (node: FlowNode, e: MouseEvent) => void;
-  onNodeDblClick?: (node: FlowNode, e: MouseEvent) => void;
-  onNodeContextMenu?: (node: FlowNode, e: MouseEvent) => void;
-  onEdgeClick?: (edge: FlowEdge, e: MouseEvent) => void;
-  onEdgeContextMenu?: (edge: FlowEdge, e: MouseEvent) => void;
-  onBlankContextMenu?: (e: MouseEvent) => void;
-  onEdgeConnected?: (edge: FlowEdge) => void;
-  onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
-}
-
-export interface FlowEngineOptions {
-  container: HTMLElement;
-  minimapContainer?: HTMLElement | null;
-  nodeTypes?: FlowNodeTypeDef[];
-  readonly?: boolean;
-  /** 网格背景 */
-  grid?: boolean;
-  /** 左键拖动空白区平移，缺省 true */
-  panning?: boolean;
-  /** 滚轮缩放，缺省 true */
-  zoom?: boolean;
-  /** 缩放是否需要 ctrl/meta，缺省 true；独立关系视图可关闭修饰键要求。 */
-  wheelZoomRequiresModifier?: boolean;
-  /**
-   * 节点能否被拖动，缺省 true。
-   *
-   * 与 `readonly` 分开是因为真实需求里有「只读但允许挪位置看布局」这一档，
-   * 而 `readonly` 是一刀切关掉节点拖动 / 边拖动 / 折点增删七项，粒度太粗。
-   */
-  nodeDraggable?: boolean;
-  /** 宿主自定义节点体组件；给了则所有节点用它渲染 */
-  nodeComponent?: Component | null;
-  /**
-   * 走菱形的节点类型名单，缺省见 shapes.ts 的 DEFAULT_DIAMOND_TYPES。
-   * 宿主类型标识不叫 condition/branch/judge/decision 时用这个覆盖。
-   */
-  diamondTypes?: readonly string[];
-  /**
-   * 业务连线校验钩子（设计期拦截，优于「连上再删」）。
-   *
-   * 内置规则（端口方向、菱形出边名额、禁自环/重边）通过后调用；
-   * 返回 `false` 即拒绝本次连线——X6 会把预览线收回，不会产生 `edge:connected`。
-   * 拒绝提示由宿主自理（在钩子里弹 message 即可），引擎不代管通知。
-   *
-   * 注意这是**纯判断**：不要在钩子里改图、弹同步框阻塞拖拽。
-   */
-  canConnect?: (ctx: {
-    /** 源节点 */
-    from: FlowNode;
-    /** 目标节点 */
-    to: FlowNode;
-    /** 源端口（落在节点本体时为 undefined） */
-    fromPort?: string;
-    /** 目标端口（落在节点本体时为 undefined） */
-    toPort?: string;
-  }) => boolean;
-  /**
-   * 选中节点/连线时自动高亮其上下游链路（链路追踪）。
-   *
-   * 打开后：单选一个节点 → 上游连线染主蓝、下游连线染青、其余连线压暗；
-   * 单选一条连线 → 该边与两侧链路同法高亮。多选/清空选中即恢复。
-   * 视觉通道走 view class（与 {@link setEdgeActive} 同路），不进撤销栈、不触发 change。
-   */
-  traceOnSelect?: boolean;
-  handlers?: FlowEngineHandlers;
-}
-
-/** 交互开关的补丁，供运行时改 prop 用 */
-export interface FlowInteractionPatch {
-  panning?: boolean;
-  zoom?: boolean;
-  wheelZoomRequiresModifier?: boolean;
-  nodeDraggable?: boolean;
 }
 
 /**
@@ -505,7 +429,7 @@ function fade(values: string, keyTimes: string, dur: string, begin: string): SVG
   });
 }
 
-export class FlowGraphEngine {
+export class FlowGraphEngine implements FlowGraphEngineContract {
   graph: Graph;
   private opts: FlowEngineOptions;
   /** setData 期间抑制 change 事件，避免上层拿到半成品 */
@@ -1107,7 +1031,7 @@ export class FlowGraphEngine {
     const same = this.graph
       .getNodes()
       .filter((n) => (n.getData() as { flowType?: string })?.flowType === type).length;
-    // 落点由鼠标给出时按节点中心对齐，X6 的 x/y 是左上角：180×36 的卡片不居中的话
+    // 落点由鼠标给出时按节点中心对齐，X6 的 x/y 是左上角：216×64 的卡片不居中的话
     // 光标会明显偏在左上（原来 40×40 时偏差看不出来）。菱形 96×96 用同一套逻辑。
     const spec = this.shapeSpec(type);
     const at = x == null || y == null
@@ -1171,15 +1095,14 @@ export class FlowGraphEngine {
   /**
    * 从视口中心向外一圈圈找空位，连续点击调色板时节点不会叠成一堆。
    *
-   * 环形步长与重叠判据都跟着节点尺寸走：节点从 40×40 变成 180×36 之后，
-   * 沿用原来的 180/120 步长会让同环的卡片横向压在一起（180 宽的卡片配 180 步长，
-   * 相邻两张刚好首尾相接，看起来像连成一条），而 170/120 的重叠判据对 180 宽的卡片
+   * 环形步长与重叠判据都跟着节点尺寸走：节点从 40×40 变成 216×64 之后，
+   * 沿用原来的 180/120 步长会让同环的卡片横向压在一起，而 170/120 的重叠判据
    * 形同虚设。所以这里按尺寸推导，不再写死魔法数。
    *
-   * <p>两种尺寸并存（卡片 180×36 / 菱形 96×96）后判据必须用「两个节点各自的半宽之和」：
+   * <p>两种尺寸并存（卡片 216×64 / 菱形 96×96）后判据必须用「两个节点各自的半宽之和」：
    * 仍按卡片尺寸算的话，96 宽的菱形会被判成「不重叠」而压在卡片上。</p>
    *
-   * @param size 待放入节点的尺寸，缺省按卡片 180×36
+   * @param size 待放入节点的尺寸，缺省按卡片 216×64
    * @returns 一个不与现有节点重叠的画布局部坐标；8 圈都找不到时退回视口中心
    */
   private cascadeSpot(size?: { width: number; height: number }): { x: number; y: number } {

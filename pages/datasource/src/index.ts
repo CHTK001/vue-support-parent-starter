@@ -75,7 +75,35 @@ export {
   SHARED_MANAGER_ROUTE_PATHS,
   createSyncTaskRoutes,
   createSyncTaskLogRoutes,
+  createBackupRoutes,
 } from "./routes";
+
+export {
+  APP_DATABASE_BACKUP,
+  fetchBackupTargets,
+  fetchBackupConfig,
+  fetchBackupStatus,
+  fetchBackupHistory,
+  triggerDatabaseBackup,
+  triggerDatabaseRestore,
+  preflightDatabaseRestore,
+  verifyDatabaseBackup,
+  deleteDatabaseBackupFiles,
+  subscribeBackupStream,
+} from "./api/databaseBackupApi";
+export type {
+  BackupTarget,
+  BackupConfig,
+  BackupStatus,
+  BackupHistoryRow,
+  BackupRestoreRequest,
+  BackupPreflightRequest,
+  BackupPreflightResult,
+  BackupVerifyResult,
+  BackupProgressEvent,
+  BackupStreamHandle,
+  SubscribeBackupStreamOptions,
+} from "./api/databaseBackupApi";
 export type { DatasourceManageRoutesOptions } from "./routes";
 
 // 共享组件：他模块直接 import 这几个就能拿到「选数据源 / 选表 / 选字段 / 建表」

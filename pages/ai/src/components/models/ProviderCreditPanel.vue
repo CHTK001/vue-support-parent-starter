@@ -913,6 +913,8 @@ const loading = ref(false)
 const error = ref('')
 const meta = ref<{
   kind?: string
+  /** 有可用的账密登录入口时由后端返回登录页地址 */
+  login_url?: string | null
   /** 本次实际尝试的实现标识（后端 candidates），全部查不到时显示出来 */
   candidates?: string[]
   /** 余额口径分级（official / openai / uncovered / relay / manual / none） */
@@ -1341,9 +1343,9 @@ const kindLabel = computed(() => {
 })
 const pinned = computed(() => rows.value.length > 1)/** 全部 Key 都没查到数：此时把「已尝试链路」显示出来，方便判断该换哪条口径 */
 const anyOk = computed(() => rows.value.some((row) => row.ok))
-/** 账密登录（extra.credit_kind = account-login）：余额令牌来自「登录」按钮，不手填 */
-const accountLogin = computed(() => String(meta.value.kind || '') === 'account-login')
-/** 需要登录：账密登录且没拿到任何成功读数（还没登录被拦，或会话令牌失效全失败） */
+/** 账密登录入口与余额查询类型无关：以后端实际可打开的登录页为准 */
+const accountLogin = computed(() => !!String(meta.value.login_url || '').trim())
+/** 需要登录：存在账密登录入口且没拿到任何成功读数（尚未登录或会话令牌失效） */
 const needLogin = computed(() => accountLogin.value && !loading.value && !anyOk.value)
 const loginLoading = ref(false)
 const loginOk = ref(false)

@@ -123,6 +123,9 @@ import "nprogress/nprogress.css";
 import "@repo/ui/surface";
 // 焦点样式全站移除：必须最后引入，才能压过各组件 scoped 的 :focus-visible 规则
 import "./styles/focus-reset.css";
+import { enableFeedbackTheme } from "@repo/ui/components/shared/feedback.ts";
+
+enableFeedbackTheme();
 
 import { apiService } from "@/services/ApiService";
 import { bootstrapFramework, currentToken } from "@/framework/context";

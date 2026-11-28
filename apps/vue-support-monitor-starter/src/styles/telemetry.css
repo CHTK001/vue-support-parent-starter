@@ -329,13 +329,13 @@ html.dark {
    第四部分：弹窗 / 浮层 / 下拉（全局，teleport 到 body）
    ============================================================ */
 
-/* 遮罩层 */
-.el-overlay {
+/* 遮罩层：ReDialog 使用自己的 modal-class，不能被宿主的全局遮罩覆盖。 */
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal) {
   background-color: var(--el-mask-color);
 }
 
 /* ---- 弹窗美化（统一后台样式规范） ---- */
-.el-dialog {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   border-radius: var(--radius-dialog, 8px);
   box-shadow: var(--shadow-lg);
   background: var(--el-bg-color);
@@ -343,36 +343,36 @@ html.dark {
   border: 1px solid var(--border-subtle);
   overflow: hidden;
 }
-.el-dialog__header {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header {
   position: relative;
   padding: 8px 24px 8px !important;
   margin-right: 0 !important;
   margin-bottom: 8px !important;
   background: var(--bg-fill);
 }
-.el-dialog__title {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) .el-dialog__title {
   color: var(--text-primary);
   font-weight: 600;
   font-size: 14px;
 }
-.el-dialog__headerbtn {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header > .el-dialog__headerbtn {
   top: 8px;
   right: 20px;
 }
-.el-dialog__headerbtn .el-dialog__close {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header > .el-dialog__headerbtn .el-dialog__close {
   color: var(--text-tertiary);
   font-size: 16px;
 }
-.el-dialog__headerbtn:hover .el-dialog__close {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header > .el-dialog__headerbtn:hover .el-dialog__close {
   color: var(--text-primary);
 }
-.el-dialog {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   max-height: 85vh;
   margin-top: 7vh !important;
   display: flex;
   flex-direction: column;
 }
-.el-dialog__body {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__body {
   /* 弹窗内容内边距统一归零，由各弹窗内部组件自行控制间距 */
   padding: 0 !important;
   color: var(--text-primary);
@@ -380,26 +380,11 @@ html.dark {
   overflow-y: auto;
   overflow-x: hidden;
 }
-.el-dialog__footer {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__footer {
   position: relative;
   padding: 6px 24px 8px !important;
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
-}
-
-/* koi 弹窗壳（ReDialog koi 主题） */
-.koi-dialog-shell {
-  border-radius: var(--radius-dialog, 8px) !important;
-}
-.koi-dialog-shell .el-dialog__header {
-  background: var(--bg-fill);
-}
-.koi-dialog-shell .koi-dialog-custom-header .el-dialog__title {
-  color: var(--text-primary);
-}
-.koi-dialog-shell .koi-dialog-header-icon-wrap {
-  border-color: var(--border-default);
-  background: var(--bg-container);
 }
 
 /* 弹窗入场动画已移除（勿再加回）

@@ -38,7 +38,7 @@ import type { RouteConfigsTable } from "@repo/core";
 import { collectManagementRoutes } from "./collect";
 // 深导入 src/routes 而不是从包根导入 —— 包根 index.ts 有 registerMenuViewModules
 // 顶层副作用，会把整个 api/组件桶拖进主 chunk；本文件只需要路由工厂。
-import { createDatasourceManageRoutes } from "@pages/datasource/src/routes";
+import { createDatasourceManageRoutes, createBackupRoutes } from "@pages/datasource/src/routes";
 // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表规则的
 // 运行期页面配置（保存即重建数据源、不重启生效），与台账页互补。
 import { createDatasourceHubRoutes } from "@pages/datasource-hub/src/routes";
@@ -216,6 +216,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
         component: () => import("@pages/datasource/src/views/sync/SyncTaskLogView.vue"),
         meta: { title: "同步日志", icon: "Tickets", showLink: true, rank: 3 },
       },
+      // 备份中心：视图 / API / 路由均由 @pages/datasource 声明
+      // （后端 DatabaseBackupController 已归 spring-support-datapool-starter）。
+      ...createBackupRoutes(),
     ],
   },
 

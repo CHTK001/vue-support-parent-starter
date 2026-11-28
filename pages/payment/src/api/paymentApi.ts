@@ -337,7 +337,7 @@ export interface MerchantChannelVO {
   privateKeyConfigured: boolean | null;
   publicKeyConfigured: boolean | null;
   certConfigured: boolean | null;
-  sandboxMode: boolean | null;
+  sandboxMode: 0 | 1 | null;
   notifyUrl: string | null;
   returnUrl: string | null;
   status: number;
@@ -554,7 +554,7 @@ export interface ChannelConfigDTO {
   privateKey?: string;
   publicKey?: string;
   certPath?: string;
-  sandboxMode?: boolean;
+  sandboxMode?: 0 | 1;
   notifyUrl?: string;
   returnUrl?: string;
   status?: number;

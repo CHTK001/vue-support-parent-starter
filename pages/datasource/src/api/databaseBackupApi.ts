@@ -1,0 +1,401 @@
+/**
+ * 数据库备份中心 API（@pages/datasource）
+ *
+ * 对接后端 {@code DatabaseBackupController}（{@code spring-support-datapool-starter}）：
+ *
+ *   1) GET    /targets   — 可备份目标（宿主默认主数据源 + 数据源中心已启用 JDBC 数据源）
+ *   2) GET    /config    — 备份配置（连接密码脱敏，可按数据源切换）
+ *   3) GET    /status    — 当前任务状态（末次事件快照 + SSE 订阅数）
+ *   4) GET    /history   — 备份历史（按落库时间倒序，可按数据源/库名过滤）
+ *   5) POST   /run       — 触发备份（异步，进度走 /stream）
+ *   6) POST   /restore   — 触发恢复（危险操作，必须 confirm=true）
+ *   7) POST   /preflight — 恢复前预检 / 试运行
+ *   8) POST   /verify    — 离线校验备份产物（按清单核对字节数与 SHA-256）
+ *   9) DELETE /files     — 删除备份产物（后端白名单：备份目录内 database-* 与 manifest）
+ *  10) GET    /stream    — 备份/恢复进度实时流（SSE，事件名 progress）
+ *
+ * <p>恢复与删除是危险操作：恢复必须由调用方显式传 {@code confirm=true}；删除只传相对备份根目录
+ * 的路径（视图侧把 backupPath 去掉 backupDir 前缀）。</p>
+ *
+ * <p>函数名与 {@code @pages/datasource} 包根契约（见 src/index.ts）一致：视图与外部调用方
+ * 一律用 {@code fetchXxx}（查询）与 {@code triggerXxx}（命令）命名，本文件不保留第二套旧名。</p>
+ *
+ * @author CH
+ * @since 4.0.0
+ */
+import { http, unwrapResult } from "@repo/utils";
+
+const unwrap = <T>(res: any): T => unwrapResult<T>(res);
+
+/**
+ * 宿主默认主数据源在备份目标中的标识。
+ *
+ * <p>后端 {@code BackupTarget.id}：宿主默认库恒为 {@code "default"}（{@code datasourceId=null}），
+ * 数据源中心的数据源则用数据源 ID 的字符串形式。用于把「宿主自身主库」与数据源目标区分开。</p>
+ */
+export const APP_DATABASE_BACKUP = "default";
+
+/** 备份中心接口根路径（后端同时兼容历史路径 /ms/monitor/database-backup） */
+const B = "/ms/datasource/database-backup";
+
+// ==================== 类型 ====================
+
+/** 可备份目标（宿主默认主数据源 + 数据源中心已启用 JDBC 数据源） */
+export interface BackupTarget {
+  /** 目标标识：宿主默认库为 "default"，数据源目标为数据源 ID 字符串 */
+  id: string;
+  /** 数据源中心 ID；宿主默认库为 null */
+  datasourceId?: number | null;
+  /** 显示名 */
+  name: string;
+  /** 类型：default / jdbc 等 */
+  type?: string;
+  /** 目标数据库名 */
+  dbName?: string;
+  /** 脱敏后的 JDBC 连接串 */
+  jdbcUrl?: string;
+  /** 是否为宿主默认主数据源 */
+  defaultTarget?: boolean;
+  /** 连接信息是否可解析 */
+  available?: boolean;
+  /** 备注 */
+  remark?: string;
+  [key: string]: unknown;
+}
+
+/** 备份配置视图（连接密码不外泄，jdbcUrl 已脱敏） */
+export interface BackupConfig {
+  /** 备份中心是否启用 */
+  enabled?: boolean;
+  /** 备份根目录（绝对路径） */
+  backupDir?: string;
+  /** 历史保留天数 */
+  retentionDays?: number;
+  /** 目录最多保留份数 */
+  maxBackupCount?: number;
+  /** 是否一致性快照导出 */
+  consistentSnapshot?: boolean;
+  /** 是否写入 manifest.json 清单 */
+  writeManifest?: boolean;
+  /** 脱敏后的 JDBC 连接串 */
+  jdbcUrl?: string;
+  /** 目标数据库名 */
+  dbName?: string;
+  /** 是否有备份/恢复任务在执行 */
+  running?: boolean;
+  [key: string]: unknown;
+}
+
+/**
+ * 备份/恢复进度事件载荷（扁平 JSON）。
+ *
+ * <p>触发即发 phase=SUBMITTED；备份走 START/TABLE/SUCCESS/FAILURE，
+ * 恢复走 START/PROGRESS/SUCCESS/FAILURE。终态帧追加 success 与结果字段。每帧都带 running。</p>
+ */
+export interface BackupProgressEvent {
+  /** 事件类型：backup / restore */
+  type?: string;
+  /** 阶段：SUBMITTED / START / TABLE / PROGRESS / SUCCESS / FAILURE */
+  phase?: string;
+  /** 事件时间 */
+  time?: string;
+  /** 是否仍有任务在执行 */
+  running?: boolean;
+  /** 备份：当前导出的表 */
+  table?: string;
+  /** 备份：当前表行数 */
+  tableRows?: number;
+  /** 备份：累计行数 */
+  totalRows?: number;
+  /** 备份：表总数 */
+  totalTables?: number;
+  /** 备份：已完成表数 */
+  finishedTables?: number;
+  /** 恢复：当前执行的脚本文件 */
+  currentFile?: string;
+  /** 恢复：脚本文件总数 */
+  filesTotal?: number;
+  /** 恢复：已完成文件数 */
+  filesDone?: number;
+  /** 恢复：已处理语句数 */
+  statementsProcessed?: number;
+  /** 恢复：已执行语句数 */
+  statementsExecuted?: number;
+  /** 恢复：已跳过语句数 */
+  statementsSkipped?: number;
+  /** 恢复：是否试运行（事务内回滚） */
+  dryRun?: boolean;
+  /** 过程说明 */
+  message?: string;
+  /** 过程/结果错误信息 */
+  errorMessage?: string;
+  /** 终态：是否成功 */
+  success?: boolean;
+  /** 备份终态：备份目录 */
+  backupPath?: string;
+  /** 备份终态：文件数 */
+  fileCount?: number;
+  /** 备份终态：总字节数 */
+  totalSize?: number;
+  /** 备份终态：耗时毫秒 */
+  durationMillis?: number;
+  /** 恢复终态：执行语句数 */
+  statements?: number;
+  /** 恢复终态：跳过语句数 */
+  skippedStatements?: number;
+  /** 恢复终态：删除表数 */
+  droppedTables?: number;
+  /** 恢复终态：耗时毫秒 */
+  durationMs?: number;
+  [key: string]: unknown;
+}
+
+/** 任务状态：末次事件快照（扁平）+ SSE 订阅数，供轮询兜底 */
+export interface BackupStatus extends BackupProgressEvent {
+  /** 当前 SSE 订阅连接数 */
+  sseSubscribers?: number;
+}
+
+/** 备份历史行（ms_backup_history，按落库时间倒序） */
+export interface BackupHistoryRow {
+  id: number;
+  /** utils 侧备份记录 id */
+  recordId?: string;
+  /** 目标数据库名 */
+  dbName?: string;
+  /** 1=成功 0=失败 */
+  success?: number;
+  /** 备份目录（绝对路径，指向日期目录） */
+  backupPath?: string;
+  /** manifest.json 路径 */
+  manifestPath?: string;
+  /** 产物文件数 */
+  fileCount?: number;
+  /** 产物总字节数 */
+  totalSizeBytes?: number;
+  /** 备份耗时毫秒 */
+  durationMillis?: number;
+  startTime?: string;
+  endTime?: string;
+  errorMessage?: string;
+  createTime?: string;
+  [key: string]: unknown;
+}
+
+/** 恢复参数（confirm 必须显式 true，否则后端拒绝） */
+export interface BackupRestoreRequest {
+  /** 待恢复的 .sql 脚本或 .zip 归档路径 */
+  scriptFile: string;
+  /** 恢复前对 CREATE TABLE 先执行 DROP TABLE IF EXISTS */
+  dropBeforeCreate?: boolean;
+  /** 单条语句失败是否继续 */
+  continueOnError?: boolean;
+  /** 跳过「目标库非空拒绝恢复」检查 */
+  skipEmptyCheck?: boolean;
+  /** 恢复前校验 manifest.json 的 SHA-256 */
+  verifyChecksum?: boolean;
+  /** 显式确认（必须 true） */
+  confirm?: boolean;
+  /** 目标数据源 ID（可选，为空回落宿主默认库） */
+  datasourceId?: number | null;
+  [key: string]: unknown;
+}
+
+/** 预检参数 */
+export interface BackupPreflightRequest {
+  /** 待预检的 .sql 脚本或 .zip 归档路径 */
+  scriptFile: string;
+  /** true=试运行（事务内执行后回滚）；false=只读预检 */
+  dryRun?: boolean;
+  /** 是否校验 SHA-256 清单 */
+  verifyChecksum?: boolean;
+  /** 目标数据源 ID（可选，为空回落宿主默认库） */
+  datasourceId?: number | null;
+  [key: string]: unknown;
+}
+
+/** 预检单项结论 */
+export interface BackupPreflightCheck {
+  name: string;
+  passed: boolean;
+  message?: string;
+}
+
+/** 预检/试运行结果 */
+export interface BackupPreflightResult {
+  success: boolean;
+  /** 执行模式（read=只读预检 / dry-run=试运行回滚，以后端为准） */
+  mode?: string;
+  statementCount?: number;
+  filesChecked?: number;
+  checks?: BackupPreflightCheck[];
+  durationMillis?: number;
+  errorMessage?: string;
+  [key: string]: unknown;
+}
+
+/** 产物校验结果（按清单核对字节数与 SHA-256） */
+export interface BackupVerifyResult {
+  success: boolean;
+  filesChecked: number;
+  errors?: string[];
+  warnings?: string[];
+  [key: string]: unknown;
+}
+
+/** SSE 进度流句柄：调用 close() 断开 */
+export interface BackupStreamHandle {
+  close: () => void;
+}
+
+/** SSE 进度流回调 */
+export interface SubscribeBackupStreamOptions {
+  /** 收到一条进度帧（事件名 progress） */
+  onProgress?: (payload: BackupProgressEvent) => void;
+  /** 通道建立（含重连成功） */
+  onOpen?: () => void;
+  /** 连接错误 */
+  onError?: (e: Error) => void;
+  /** 通道关闭 */
+  onClose?: () => void;
+}
+
+/** 历史查询过滤条件 */
+export interface BackupHistoryQuery {
+  /** 最多返回条数（1~500，默认 50） */
+  limit?: number;
+  /** 数据源中心 ID（可选） */
+  datasourceId?: number | null;
+  /** 数据库名（可选，后端优先于 datasourceId） */
+  dbName?: string;
+}
+
+// ==================== 查询 ====================
+
+/**
+ * 可备份目标列表。
+ *
+ * <p>首项恒为宿主默认主数据源（id=default，datasourceId=null），其后是数据源中心
+ * 已启用且可解析连接的 JDBC 数据源。</p>
+ *
+ * @returns 目标列表
+ */
+export const fetchBackupTargets = () =>
+  http().get(`${B}/targets`).then(r => unwrap<BackupTarget[]>(r));
+
+/**
+ * 备份配置（连接密码脱敏）。
+ *
+ * @param datasourceId 数据源中心 ID（可选，为空回落宿主默认库）
+ * @returns 配置字段表
+ */
+export const fetchBackupConfig = (datasourceId?: number | null) =>
+  http()
+    .get(`${B}/config${datasourceId != null ? `?datasourceId=${datasourceId}` : ""}`)
+    .then(r => unwrap<BackupConfig>(r));
+
+/**
+ * 当前任务状态（末次事件快照 + SSE 订阅数）。
+ *
+ * @returns 状态快照
+ */
+export const fetchBackupStatus = () =>
+  http().get(`${B}/status`).then(r => unwrap<BackupStatus>(r));
+
+/**
+ * 备份历史（按落库时间倒序）。
+ *
+ * @param query 条数上限与可选过滤（数据源 ID / 库名）
+ * @returns 历史记录列表
+ */
+export const fetchBackupHistory = (query: number | BackupHistoryQuery = 50) => {
+  const q: BackupHistoryQuery = typeof query === "number" ? { limit: query } : query;
+  const limit = q.limit ?? 50;
+  const params = [`limit=${limit}`];
+  if (q.datasourceId != null) params.push(`datasourceId=${q.datasourceId}`);
+  if (q.dbName) params.push(`dbName=${encodeURIComponent(q.dbName)}`);
+  return http().get(`${B}/history?${params.join("&")}`).then(r => unwrap<BackupHistoryRow[]>(r));
+};
+
+// ==================== 命令 ====================
+
+/**
+ * 触发一次数据库备份（异步执行，进度经 /stream 推送）。
+ *
+ * @param datasourceId 数据源中心 ID（可选，为空回落宿主默认库）
+ * @returns 是否受理
+ */
+export const triggerDatabaseBackup = (datasourceId?: number | null) =>
+  http()
+    .post(`${B}/run${datasourceId != null ? `?datasourceId=${datasourceId}` : ""}`)
+    .then(r => unwrap<boolean>(r));
+
+/**
+ * 触发一次数据库恢复（危险操作：params.confirm 必须为 true）。
+ *
+ * @param params 恢复参数
+ * @returns 是否受理
+ */
+export const triggerDatabaseRestore = (params: BackupRestoreRequest) =>
+  http().post(`${B}/restore`).data(params).then(r => unwrap<boolean>(r));
+
+/**
+ * 恢复前预检 / 试运行（只读或事务内回滚，不落业务数据）。
+ *
+ * @param params 预检参数
+ * @returns 预检结果
+ */
+export const preflightDatabaseRestore = (params: BackupPreflightRequest) =>
+  http().post(`${B}/preflight`).data(params).then(r => unwrap<BackupPreflightResult>(r));
+
+/**
+ * 离线校验备份产物（按清单核对字节数与 SHA-256）。
+ *
+ * @param target 备份目录、.sql 脚本或 .zip 归档路径
+ * @returns 校验结果
+ */
+export const verifyDatabaseBackup = (target: string) =>
+  http()
+    .post(`${B}/verify?target=${encodeURIComponent(target)}`)
+    .then(r => unwrap<BackupVerifyResult>(r));
+
+/**
+ * 删除备份产物（仅限备份目录内 database-* 与 manifest.json）。
+ *
+ * @param target 相对备份根目录的路径
+ * @returns 删除的文件数
+ */
+export const deleteDatabaseBackupFiles = (target: string) =>
+  http()
+    .delete(`${B}/files?target=${encodeURIComponent(target)}`)
+    .then(r => unwrap<number>(r));
+
+// ==================== SSE ====================
+
+/**
+ * 订阅备份/恢复进度实时流（SSE）。
+ *
+ * <p>建连立即回 {@code ready} 帧（只表示通道就绪）；进度帧事件名为 {@code progress}，
+ * 备份与恢复共用（用 type 字段区分）。终态帧 phase=SUCCESS/FAILURE，收到后应刷新历史与状态。</p>
+ *
+ * @param options 事件回调
+ * @returns SSE 客户端句柄，调用 close() 断开
+ */
+export const subscribeBackupStream = (
+  options: SubscribeBackupStreamOptions = {},
+): BackupStreamHandle =>
+  http()
+    .get(`${B}/stream`)
+    .sse<BackupProgressEvent | string>({
+      reconnect: true,
+      maxReconnectAttempts: 5,
+      onOpen: () => options.onOpen?.(),
+      onError: (e) => options.onError?.(e as Error),
+      onClose: () => options.onClose?.(),
+      onMessage: (e) => {
+        if (e.event === "progress" && e.data && typeof e.data === "object") {
+          options.onProgress?.(e.data as BackupProgressEvent);
+        }
+      },
+    });
+

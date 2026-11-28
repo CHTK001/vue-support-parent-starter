@@ -33,6 +33,7 @@
       @reset="applySearch"
     >
       <template #actions>
+        <el-button type="danger" :loading="clearing" :disabled="!jobs.length || deletingId !== ''" @click="clearTasks">清空</el-button>
         <el-button :loading="checkSubmitting" @click="createCheck">检查更新</el-button>
       </template>
       <template #footer>
@@ -45,16 +46,21 @@
         <div class="up-object-list__head"><span>执行记录</span><span>{{ filteredJobs.length }}</span></div>
         <div v-if="!filteredJobs.length" class="up-inline-empty">{{ loading ? "正在读取任务…" : "暂无匹配任务，检查与下载进度会在此显示。" }}</div>
         <div v-else class="up-object-list__items">
-          <button v-for="job in filteredJobs" :key="job.id" type="button" class="up-object-item"
-            :class="{ 'is-active': current?.id === job.id }" :aria-pressed="current?.id === job.id" @click="selectJob(job.id)">
-            <span class="up-logo-fallback">{{ typeText(job.type).charAt(0) }}</span>
-            <span class="up-object-item__body">
-              <span class="up-object-item__title">{{ job.title }}</span>
-              <span class="up-object-item__meta">{{ jobStateText(job.state) }} · {{ progressText(job) }}</span>
-              <span class="up-object-item__meta">{{ job.message || fmtTime(job.createdAt) }}</span>
-            </span>
-            <i class="up-dot" :class="jobStateDot(job.state)" />
-          </button>
+          <div v-for="job in filteredJobs" :key="job.id" class="up-job-row">
+            <button type="button" class="up-object-item up-job-row__select"
+              :class="{ 'is-active': current?.id === job.id }" :aria-pressed="current?.id === job.id" @click="selectJob(job.id)">
+              <span class="up-logo-fallback">{{ typeText(job.type).charAt(0) }}</span>
+              <span class="up-object-item__body">
+                <span class="up-object-item__title">{{ job.title }}</span>
+                <span class="up-object-item__meta">{{ jobStateText(job.state) }} · {{ progressText(job) }}</span>
+                <span class="up-object-item__meta">{{ job.message || fmtTime(job.createdAt) }}</span>
+              </span>
+              <i class="up-dot" :class="jobStateDot(job.state)" />
+            </button>
+            <el-button class="up-job-row__delete" type="danger" text size="small"
+              :loading="deletingId === job.id" :disabled="clearing || (deletingId !== '' && deletingId !== job.id)"
+              :aria-label="'删除任务 ' + job.title" @click.stop="removeJob(job)">删除</el-button>
+          </div>
         </div>
       </section>
       <el-card shadow="never" class="up-data-card up-detail-card">
@@ -96,20 +102,25 @@
  * 指标为任务列表的真实状态计数；状态以圆点 + 中文文案呈现。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { ElMessageBox } from "element-plus";
 import {
   getJob,
   cancelJob,
+  clearJobs,
+  deleteJob,
   openJobsStream,
   type Job,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
 import { jobCancellable, jobStateDot, jobStateText, fmtTime } from "@/utils/tags";
-import { acceptJobsSnapshot, fetchJobsSnapshot, rememberJob, submitJob, taskState } from "@/utils/jobs";
+import { acceptJobsSnapshot, clearJobSnapshot, fetchJobsSnapshot, forgetJob, rememberJob, submitJob, taskState } from "@/utils/jobs";
 import ReSearch from "@repo/ui/re-search";
 
 const jobs = computed(() => taskState.jobs);
 const selectedId = ref(taskState.lastCreatedId);
 const cancelling = ref("");
+const deletingId = ref("");
+const clearing = ref(false);
 const retrying = ref(false);
 const loading = ref(false);
 const checkSubmitting = ref(false);
@@ -175,6 +186,8 @@ const searchFilters = [
       { label: "下载全部更新", value: "update" },
       { label: "下载软件", value: "download" },
       { label: "已安装检查", value: "installed-check" },
+      { label: "动态库部署", value: "library-install" },
+      { label: "动态库修复", value: "library-repair" },
     ],
   },
 ];
@@ -205,6 +218,8 @@ const TYPE_TEXT: Record<string, string> = {
   update: "下载全部更新",
   download: "下载软件",
   "installed-check": "已安装检查",
+  "library-install": "动态库部署",
+  "library-repair": "动态库修复",
 };
 
 function typeText(t: string): string {
@@ -313,19 +328,88 @@ async function cancel(id: string) {
   }
 }
 
+/** 删除单条任务；运行中 / 排队任务由后端先请求取消再摘除。 */
+async function removeJob(job: Job) {
+  if (deletingId.value || clearing.value) return;
+  deletingId.value = job.id;
+  try {
+    await ElMessageBox.confirm(
+      jobCancellable(job.state)
+        ? `任务“${job.title}”正在运行或排队，删除会先请求取消，再移除任务记录。确定删除吗？`
+        : `确定删除任务“${job.title}”吗？`,
+      "删除任务",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+    const result = await deleteJob(job.id);
+    if (result.deleted) {
+      forgetJob(job.id);
+      if (selectedId.value === job.id) selectedId.value = "";
+    }
+    jobMsg.value = result.message;
+    msgCls.value = result.deleted ? "ok" : "err";
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    jobMsg.value = "删除失败: " + errMsg(e);
+    msgCls.value = "err";
+  } finally {
+    deletingId.value = "";
+  }
+}
+
+/** 清空全部任务；存在运行中 / 排队任务时，确认文案明确取消语义。 */
+async function clearTasks() {
+  if (!jobs.value.length || clearing.value || deletingId.value) return;
+  clearing.value = true;
+  try {
+    const hasCancellable = jobs.value.some((job) => jobCancellable(job.state));
+    await ElMessageBox.confirm(
+      hasCancellable
+        ? "清空任务会先请求取消运行中或排队中的任务，并移除全部任务记录。确定清空吗？"
+        : "确定清空全部任务记录吗？此操作不可恢复。",
+      "清空任务",
+      { confirmButtonText: "清空", cancelButtonText: "取消", type: "warning" },
+    );
+    const result = await clearJobs();
+    clearJobSnapshot();
+    selectedId.value = "";
+    jobMsg.value = result.message;
+    msgCls.value = "ok";
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    jobMsg.value = "清空失败: " + errMsg(e);
+    msgCls.value = "err";
+  } finally {
+    clearing.value = false;
+  }
+}
+
 /** 失败任务可按类型重试（download 需原始 name/version 参数，任务快照里没有，不提供重试） */
 function canRetry(j: Job): boolean {
   if (j.state !== "FAILED") return false;
-  return j.type === "check" || j.type === "update" || j.type === "installed-check";
+  return j.type === "check" || j.type === "update" || j.type === "installed-check"
+    || j.type === "library-install" || j.type === "library-repair";
 }
 
-/** 重试：按原任务类型重新提交一个新任务 */
+/** 重试：按原任务类型与真实参数快照重新提交一个新任务 */
 async function retryJob(j: Job) {
-  const type = j.type as "check" | "update" | "installed-check";
   if (!canRetry(j) || retrying.value) return;
   retrying.value = true;
   try {
-    const nj = await submitJob({ type, only: j.params?.only, dryRun: j.params?.dryRun === "true" });
+    const nj = await submitJob(j.type === "library-install" ? {
+      type: "library-install",
+      name: j.params?.name,
+      version: j.params?.version || undefined,
+      source: j.params?.source || undefined,
+      targetDir: j.params?.targetDir,
+      flatten: j.params?.flatten === "true",
+    } : j.type === "library-repair" ? {
+      type: "library-repair",
+      id: j.params?.id,
+    } : {
+      type: j.type as "check" | "update" | "installed-check",
+      only: j.params?.only,
+      dryRun: j.params?.dryRun === "true",
+    });
     selectedId.value = nj.id;
     jobMsg.value = "已重新提交任务 " + nj.id + "：" + nj.title;
     msgCls.value = "ok";
@@ -352,3 +436,23 @@ onUnmounted(() => {
   detailRequest++;
 });
 </script>
+
+<style scoped>
+.up-job-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.up-job-row__delete {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.up-job-row:hover .up-job-row__delete,
+.up-job-row:focus-within .up-job-row__delete {
+  opacity: 1;
+  pointer-events: auto;
+}
+</style>

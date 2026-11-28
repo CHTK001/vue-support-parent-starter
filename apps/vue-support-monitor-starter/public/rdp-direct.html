@@ -219,7 +219,7 @@
         if (!ws || ws.readyState !== 1) return;
         var t = ++pingSeq;
         pingSentAt[t] = Date.now();
-        send({ c: 'ping', t: t });
+        send({ type: 'ping', t: t });
       }
 
       /** 收到心跳回包：往返耗时即链路延迟（保留最近 5 次做均值） */
@@ -248,7 +248,8 @@
           fbHeight: canvas.height || 0,
           displayWidth: canvas.clientWidth || 0,
           displayHeight: canvas.clientHeight || 0,
-          connected: firstFrame
+          connected: firstFrame && ws && ws.readyState === WebSocket.OPEN && !errored,
+          connectionState: errored ? 'failed' : (ws && ws.readyState === WebSocket.CLOSED ? 'closed' : (firstFrame ? 'connected' : 'connecting'))
         };
       }
 
@@ -261,14 +262,14 @@
         var stride = view.getInt32(8, true);
         var top = view.getInt32(20, true);
         var rows = view.getInt32(28, true);
-        if (w <= 0 || h <= 0 || stride <= 0 || rows <= 0) return;
+        if (w <= 0 || h <= 0 || stride < w * 4 || rows <= 0 || top < 0 || top + rows > h) return false;
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
           fitCanvas();
         }
         var need = rows * stride;
-        if (buffer.byteLength < 32 + need) return;
+        if (buffer.byteLength < 32 + need) return false;
         var raw = new Uint8ClampedArray(buffer, 32, need);
         var image;
         if (stride === w * 4) {
@@ -282,6 +283,7 @@
         }
         ctx.putImageData(image, 0, top);
         recordFrame();
+        return true;
       }
 
       /* ============ WebSocket ============ */
@@ -296,7 +298,7 @@
 
       var errored = false;
       ws.onopen = function () {
-        statusEl.textContent = '已连接（RDP 直连）';
+        statusEl.textContent = '通道已建立，等待远端画面…';
         canvas.focus();
       };
       ws.onmessage = function (event) {
@@ -323,15 +325,19 @@
         }
       };
       ws.onerror = function () {
-        if (!errored) statusEl.textContent = '连接异常';
+        if (!errored) {
+          errored = true;
+          statusEl.textContent = '连接异常';
+          loadingError('远程通道连接异常，请检查服务状态后重新连接');
+        }
       };
 
       /* 首帧到达后再收起加载层，避免看到黑屏以为已连上 */
       var firstFrame = false;
       var origDraw = drawFrame;
       drawFrame = function (buffer) {
-        origDraw(buffer);
-        if (!firstFrame) {
+        var rendered = origDraw(buffer);
+        if (rendered && !firstFrame) {
           firstFrame = true;
           hideLoading();
           statusEl.textContent = '已连接（RDP 直连）';

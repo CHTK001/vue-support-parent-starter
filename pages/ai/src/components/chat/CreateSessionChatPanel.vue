@@ -10,7 +10,7 @@
     :class="isFull ? 'justify-end pb-6' : 'justify-center mb-20'">
     <div class="welcome-intro" :style="{ maxWidth: 'var(--content-max-width, 48rem)' }">
       <div class="welcome-mark">
-        <img :src="bannerPath" alt="" @error="handleBannerLogoError" />
+        <img :src="bannerPath" :alt="t('chat.welcome.workbenchLabel')" width="64" height="64" />
       </div>
       <div class="welcome-copy">
         <div class="welcome-eyebrow">{{ t('chat.welcome.workbenchLabel') }}</div>
@@ -62,11 +62,13 @@
           <span class="task-context-label">{{ t('chat.welcome.attachments', { count: selectedAttachmentCount }) }}</span>
         </span>
       </div>
-      <ChatInputToolbar :config="chatInputConfig" @config-change="handleConfigChange" />
-      <div class="w-full relative z-30">
-        <ChatInput v-model:value="inputMessage.content" :config="chatInputConfig" mode="create"
-          :character-id="currentSession.characterId != null ? String(currentSession.characterId) : ''" @config-change="handleConfigChange"
-          :buttons="chatInputButtons" v-model:files="inputMessage.files" :streaming="false" @send="sendMessage" />
+      <div class="session-composer">
+        <ChatInputToolbar :config="chatInputConfig" @config-change="handleConfigChange" />
+        <div class="w-full relative z-30">
+          <ChatInput v-model:value="inputMessage.content" :config="chatInputConfig" mode="create"
+            :character-id="currentSession.characterId != null ? String(currentSession.characterId) : ''" @config-change="handleConfigChange"
+            :buttons="chatInputButtons" v-model:files="inputMessage.files" :streaming="false" @send="sendMessage" />
+        </div>
       </div>
 
     </div>
@@ -91,7 +93,9 @@ import { usePopup } from "../../composables/usePopup";
 import { useTitle } from "../../composables/useTitle";
 import { useRouter, useRoute } from 'vue-router';
 import { resolveBrandLogoLarge } from '@/utils/branding'
+import { onConfigChange } from '@repo/config'
 import { fixFrontendAssetUrl } from '@/utils/url'
+import builtinBannerPath from '@/assets/guada-logo.png?inline'
 import { useWorkspaceStore } from '@/stores/workspace';
 import { usePrefillInput } from '@/composables/usePrefillInput';
 import { useSelectedCharacter } from '@/composables/useSelectedCharacter';
@@ -123,16 +127,22 @@ const isFull = computed(() => askWidth.value === 'full');
 // 响应式数据 - 类型化
 const title = useTitle();
 
-// 计算属性：Banner 图（取自 app.yaml 的 app.logoLargeUrl，内部已适配 Electron 资源前缀）
-const bannerPath = computed(() => resolveBrandLogoLarge())
-
-/** 远程品牌 Logo 不可用时回退到 AI 应用内置品牌图，避免欢迎页留下空白图框。 */
-const handleBannerLogoError = (event: Event): void => {
-  const image = event.currentTarget as HTMLImageElement | null
-  if (!image || image.dataset.logoFallback === 'true') return
-  image.dataset.logoFallback = 'true'
-  image.src = fixFrontendAssetUrl('/images/guada_logo.png')
-}
+// 内置图先显示；配置图加载完成后再替换，避免 404 或挂起请求留下空白图框。
+const bannerPath = ref(builtinBannerPath)
+const brandingRevision = ref(0)
+const stopBrandingSubscription = onConfigChange(() => { brandingRevision.value++ })
+watch(() => {
+  void brandingRevision.value
+  return resolveBrandLogoLarge()
+}, (candidate, _previous, onCleanup) => {
+  bannerPath.value = builtinBannerPath
+  // 框架通用 favicon 并非本应用的 public 资源，配置缺省时直接保留内置图。
+  if (candidate === fixFrontendAssetUrl('/favicon.ico') || candidate === builtinBannerPath) return
+  const image = new Image()
+  image.onload = () => { bannerPath.value = candidate }
+  image.src = candidate
+  onCleanup(() => { image.onload = null })
+}, { immediate: true })
 
 // 角色数据
 const characters = ref<any[]>([]);
@@ -194,6 +204,11 @@ let typeTimer: ReturnType<typeof setTimeout> | null = null;
  * 逐字显示文本，完成后启动光标闪烁
  */
 const startTypewriter = (): void => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    displayedText.value = fullText;
+    isTypingComplete.value = true;
+    return;
+  }
   let index = 0;
   displayedText.value = '';
   isTypingComplete.value = false;
@@ -716,6 +731,7 @@ watch(() => route.query.groupId, (newGroupId) => {
 
 onUnmounted(() => {
   clearTypewriterTimer();
+  stopBrandingSubscription();
 });
 
 const autoTitle = (content?: string): string => {
@@ -769,14 +785,11 @@ const sendMessage = async (payload?: any): Promise<void> => {
 
 .welcome-mark {
   display: grid;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 4rem;
+  height: 4rem;
   flex: none;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-container);
 }
 
 .welcome-mark img {
@@ -794,8 +807,6 @@ const sendMessage = async (payload?: any): Promise<void> => {
   color: var(--brand-500);
   font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .welcome-title {
@@ -804,6 +815,7 @@ const sendMessage = async (payload?: any): Promise<void> => {
   font-size: clamp(1.5rem, 2.8vw, 2rem);
   font-weight: 650;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .welcome-subtitle {
@@ -815,11 +827,15 @@ const sendMessage = async (payload?: any): Promise<void> => {
 
 .character-choice-row {
   flex-wrap: wrap;
-  margin-left: 0.25rem;
+  min-height: 2rem;
+  margin-bottom: 0.75rem;
 }
 
 .character-chip {
   font: inherit;
+  min-height: 2rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--radius-md);
 }
 
 .character-chip:focus-visible {
@@ -849,7 +865,7 @@ const sendMessage = async (payload?: any): Promise<void> => {
 }
 
 .task-context-label {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .task-context-value {
@@ -861,6 +877,32 @@ const sendMessage = async (payload?: any): Promise<void> => {
   white-space: nowrap;
 }
 
+.session-composer {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+:deep(.session-composer .input-area) {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: none;
+}
+
+:deep(.session-composer .input-area:focus-within) {
+  border-color: var(--brand-500);
+  box-shadow: var(--focus-ring);
+}
+
+/* 输入卡已提供聚焦边框，编辑器内部不重复画全局矩形焦点环。 */
+:deep(.session-composer .ProseMirror:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 @media (max-width: 640px) {
   .welcome-intro {
     align-items: flex-start;
@@ -868,20 +910,13 @@ const sendMessage = async (payload?: any): Promise<void> => {
   }
 
   .welcome-mark {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 3rem;
+    height: 3rem;
   }
 
   .task-context-chip {
     padding-inline: 0.5rem;
   }
-}
-
-/* 创建会话页：输入区域不透明，消除与工具栏负边距重叠时的半透明穿透 */
-:deep(.input-area) {
-  background: var(--color-input-bg) !important;
-  backdrop-filter: none !important;
-  backdrop-saturate: unset !important;
 }
 
 /* 打字机光标样式 */
@@ -900,6 +935,12 @@ const sendMessage = async (payload?: any): Promise<void> => {
 /* 光标闪烁动画 */
 .cursor-blink {
   animation: blink 1s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typewriter-cursor {
+    animation: none;
+  }
 }
 
 @keyframes blink {

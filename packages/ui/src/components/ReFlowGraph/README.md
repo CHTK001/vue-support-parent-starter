@@ -1,25 +1,26 @@
-# ReFlowGraph 流程设计器组件（基于 AntV X6）
+# ReFlowGraph 流程设计器组件（X6 / Three.js 2.5D）
 
-面向"设计器"而非"查看器"的流程编排组件，交互对齐
-[X6 官方 DAG 实践](https://x6.antv.antgroup.com/examples/showcase/practices/#dag)：
-180×36 横向卡片节点 + 正交彩色连线，节点/连线的业务参数全部由页面通过插槽提供，
-组件本身不认识任何业务字段。
+面向"设计器"而非"查看器"的流程编排组件，业务数据与交互由 `FlowGraphData` 和统一 API 驱动，
+组件本身不认识行业业务字段。节点采用 216×64 横向卡片（判断类节点为 96×96 菱形），
+连线按语义着色并正交布线；X6 与 Three.js 2.5D 共用这些数据与规则。
 
-- 内核：`FlowGraphEngine`（`internals/engine.ts`），封装 `@antv/x6` 及其 snapline / selection /
-  keyboard / clipboard / history / minimap / export 插件。
-- 节点：走 `@antv/x6-vue-shape` 的 `register()`，节点体是 Vue 组件 `internals/FlowNodeCard.vue`
-  （官方用 React 侧的 `@antv/x6-react-shape`，这里是它对应的 Vue 版）。
-  **节点的一切变化都落在 data 上**（`flowLabel` / `flowColor` / `flowIcon` / `flowTypeLabel`），
-  往 `attrs.label` / `attrs.badge` / `attrs.icon` 写不报错也不生效 —— 卡片节点没有这几个选择器。
-- 连线：`internals/shapes.ts` 注册 `flow-edge` 一个图形，业务差异只体现在 attrs
-  （语义色、`6 4` 虚线）与 data 上，**新增连线语义无需注册新图形**。
+- 内核可由 `engine="x6" | "25d"` 选择，默认 `x6`。X6 实现在 `internals/engine.ts`，
+  Three.js 2.5D 实现在 `internals/engine-25d.ts`；两者通过同一 `FlowGraphEngine` 契约提供画布能力。
+  2.5D 内核在选择后才动态加载，不增加默认 X6 页面启动时的 Three.js 模块负担。
+  若 2.5D 模块加载或 WebGL 初始化失败，保留现有内核；首次启动时回退到 X6，并触发 `engine-error` 事件。
+- 节点：X6 使用 `@antv/x6-vue-shape` 与 `internals/FlowNodeCard.vue`；2.5D 使用内置 Canvas 卡片，
+  不依赖 X6 的 Vue 节点渲染。两者都从 `FlowNode` 与 `nodeTypes` 取得共享数据。
+- 连线：X6 注册 `flow-edge` 图形，2.5D 使用 Three.js 几何体；两者共用连线数据、语义颜色、
+  传递状态和端口规则，新增连线语义无需新增图形类型。
 - 图标：`internals/icons.ts` 收录采集/调度平台常用语义图标，未命中的 type 走 `DEFAULT_FLOW_ICON`。
 - 方向规则：`internals/dagRules.ts` 的 `isDagTerminalAllowed` 是零 X6 依赖的纯函数
   （top 只作入边、bottom 只作出边），`engine.ts` 只做接线，便于脱离画布单测。
 
-## 与官方 DAG 实践的差异
+## X6 内核与官方 DAG 实践的差异
 
-对齐的部分：节点走框架组件渲染 + `ports.groups`、180×36 卡片、`mousewheel` 缩放区间
+以下表格说明 X6 的对应实现方式；2.5D 以 Three.js 实现相同的常用交互，不依赖 X6 的端口组、连接器或框选插件。
+
+对齐的部分：节点走框架组件渲染 + `ports.groups`、216×64 卡片、`mousewheel` 缩放区间
 （0.5–1.5）、`connecting.snap`、拖拽中虚线预览边、`magnetAdsorbed` 高亮
 （青色 4px 描边 + 补 fill）、`Selection` 的 `rubberNode` / `rubberEdge`。
 
@@ -35,7 +36,7 @@
 | ------------- | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | 方向约束      | `validateMagnet` 禁 top 磁吸  | `validateConnection` 调纯函数 | 官方靠 `anchor:'center'` 让连线不落端口，照抄会禁掉 `bottom→top` 的正常落点                 |
 | 平移手势      | `panning.eventTypes:左键`     | 左键拖动空白区               | 不按修饰键即可平移，Shift 框选时平移让位                                                   |
-| 框选修饰键    | `rubberband.modifiers:'shift'` | `modifiers: 'shift'`，只读关闭 | 编辑时 Shift＋左键拖动框选，与普通左键平移互斥                                             |
+| 框选修饰键    | `rubberband.modifiers:'shift'` | Shift＋左键拖动框选，只读关闭 | 编辑时 Shift＋左键拖动框选节点与连线，与普通左键平移互斥                                             |
 | 连线连接器    | 自定义贝塞尔 `algo-connector`  | `orth` + `rounded`           | 业务流程编排的通行观感是正交折线（对齐 spider-flow / 宜搭 / 云效），多分支时曲线明显更难读 |
 | 端口组        | 只有 top / bottom             | 四向                          | 持久化数据里 `fromPort` / `toPort` 可能是 left / right，砍掉会让已存流程端点落空             |
 
@@ -109,6 +110,7 @@ interface FlowNodeTypeDef {
 | 字段               | 类型                | 默认值        | 说明                                     |
 | ------------------ | ------------------- | ------------- | ---------------------------------------- |
 | `data`             | `FlowGraphData`     | 空图          | 整图数据；结构签名变化时才回灌，避免自激 |
+| `engine`           | `"x6" \| "25d"`  | `"x6"`       | 渲染内核；运行时切换保留当前 `FlowGraphData`，并重建画布实例 |
 | `nodeTypes`        | `FlowNodeTypeDef[]` | `[]`          | 调色板节点类型，一般由后端 metas 驱动     |
 | `readonly`         | `boolean`           | `false`       | 只读（禁拖拽、禁连线、禁编辑），**运行中可切** |
 | `height` / `width` | `string \| number`  | `"100%"`      | 容器尺寸，数字按 px                      |
@@ -122,13 +124,32 @@ interface FlowNodeTypeDef {
 | `zoom`             | `boolean`           | `true`        | 滚轮缩放；**不含工具栏缩放按钮**           |
 | `wheelZoomRequiresModifier` | `boolean`  | `true`        | 缺省要求 ctrl/meta；false 时普通滚轮即可缩放 |
 | `nodeDraggable`    | `boolean`           | `true`        | 节点能否拖动；`readonly` 仍然一票否决      |
-| `activeEdgeIds`    | `string[]`          | `[]`          | 当前推进的连线 id；命中项播放流动虚线，空数组清除 |
+| `activeEdgeIds`    | `string[]`          | `[]`          | 当前推进的连线 id；命中项显示流动虚线，空数组清除 |
 | `startType`        | `string`            | `"start"`     | 结构预检用的开始类型名                   |
 | `endType`          | `string`            | `"end"`       | 结构预检用的结束类型名                   |
 | `propertiesTitle`  | `string`            | `"属性"`      | 停靠区标题                               |
 | `menuItems`        | `FlowMenuItem[]`    | 内置四项      | 右键菜单项；`[]` 即关掉右键菜单          |
-| `nodeComponent`    | `Component \| null` | `null`        | 自定义节点体组件，替代内置卡片            |
+| `nodeComponent`    | `Component \| null` | `null`        | 自定义节点体组件，替代内置卡片；仅 X6 使用，2.5D 忽略 |
 | `traceOnSelect`    | `boolean`           | `false`       | 选中节点/连线时自动高亮上下游链路（上游蓝、下游青、其余压暗） |
+| `canConnect`       | `(ctx) => boolean`  | 未限制         | 设计期连线校验；两种内核共用，返回 `false` 即拒绝 |
+
+### 引擎选择与运行时切换
+
+```vue
+<ReFlowGraph v-model:data="graphData" engine="25d" />
+```
+
+```ts
+const activeEngine = ref<"x6" | "25d">("x6");
+// 切换时保留当前画布的节点、连线和业务 data；撤销历史与当前选区随实例重建。
+activeEngine.value = activeEngine.value === "x6" ? "25d" : "x6";
+```
+
+两个引擎共用节点尺寸、类型元信息、端口方向、DAG 检查、拓扑排版与 `FlowGraphData`。
+`nodeComponent` 只由 X6 渲染；2.5D 使用内置卡片。2.5D 的 `toJSON()` / `fromJSON()`
+使用稳定的 `{ nodes, edges }` 业务数据格式，X6 的原生 JSON 仍是 X6 图形快照，不能跨引擎复用；
+跨引擎持久化请使用 `getData()` / `setData()`。2.5D 是轻量 2.5D 视图，不提供 X6 的 Vue
+foreignObject 节点、自定义 X6 工具组或 X6 原生 JSON 能力。
 
 ### 预览操作栏
 
@@ -201,13 +222,14 @@ provide / inject 都不跨应用**。需要内容就靠 `node.getData()` 读业�
 | 事件                | 载荷                                  | 触发时机                         |
 | ------------------- | ------------------------------------- | -------------------------------- |
 | `ready`             | `engine: FlowGraphEngine`             | 内核创建并灌入初始 `data` 之后   |
+| `engine-error`      | `(engine: "x6" \| "25d", error: unknown)` | 内核加载 / 初始化失败；2.5D 首次启动会回退 X6 |
 | `change`            | `data: FlowGraphData`                 | 任何图元增删改、移动、setData 后 |
 | `select`            | `selection: FlowSelection \| null`    | 选中节点/连线/清空               |
 | `node-click`        | `(node, MouseEvent)`                  | 单击节点                         |
 | `node-dblclick`     | `(node, MouseEvent)`                  | 双击节点（外壳默认转成就地改名） |
 | `node-contextmenu`  | `(node, MouseEvent)`                  | 右键节点，外壳自带菜单           |
-| `edge-click`        | `(edge, MouseEvent)`                  | 单击连线并挂出端点工具           |
-| `edge-connected`    | `edge: FlowEdge`                      | 新连线建立后（此处做环路拦截）   |
+| `edge-click`        | `(edge, MouseEvent)`                  | 单击连线并发出事件；X6 可挂端点工具 |
+| `edge-connected`    | `edge: FlowEdge`                      | 新连线建立后（方向、重边等事前规则已通过） |
 | `history-change`    | `{ canUndo, canRedo }`                | 撤销栈状态变化                   |
 
 ## Slots
@@ -225,7 +247,7 @@ provide / inject 都不跨应用**。需要内容就靠 `node.getData()` 读业�
 ## FlowGraphEngine API
 
 ```ts
-graph                      // 原生 X6 Graph，需要精细控制时直接用
+graph                      // FlowEngineGraph 通用适配接口；具体内核的原生图 API 不属于共享契约
 setData(data) addNode(type, x?, y?) getData()
 updateNode(id, { label?, data?, color?, iconPath? })
 updateEdge(id, { kind?, label?, transfer?, data? })
@@ -241,19 +263,24 @@ checkStructure(startType?, endType?)   // 前端预检，后端仍是最终裁�
 dispose()
 ```
 
+`engine.graph.on(...)` 的事件载荷并非跨内核完全一致：X6 保持其原生对象与事件语义，2.5D
+为常用事件提供轻量载荷（节点对象适配 `id` / `getData()` / `getPosition()` / `setPosition()`，
+边事件传 `FlowEdge` 业务数据）。需要跨内核稳定使用时，优先监听组件事件或调用 `FlowGraphEngine` 方法。
+
 ### 连线校验钩子（`canConnect`）
 
+```vue
+<ReFlowGraph :can-connect="canConnect" />
+```
+
 ```ts
-new FlowGraphEngine({
-  // ...
-  canConnect: ({ from, to, fromPort, toPort }) => {
-    return from.id !== to.id; // 业务规则自己定，返回 false 即拒绝
-  },
-});
+const canConnect = ({ from, to, fromPort, toPort }) => {
+  return from.id !== to.id; // 返回 false 即拒绝
+};
 ```
 
 内置规则（DAG 端口方向、菱形出边名额、禁自环/重边）全部通过后才会调用；
-返回 `false` 时 X6 把预览线收回，不会产生 `edge:connected`。拒绝提示由宿主自理。
+返回 `false` 时内核收回预览线，不会产生 `edge:connected`。拒绝提示由宿主自理。
 
 ## 快捷键
 
@@ -303,6 +330,7 @@ function onSelect(sel: FlowSelection | null) {
 </template>
 ```
 
-写入内核后必然伴随一次 `change`，用它区分"程序灌图"与"用户编辑"（例如加载后首个 change
+初始数据灌入后会发出一次 `change`，用它区分"程序灌图"与"用户编辑"（例如加载后首个 change
 只清标记、不置脏），可避免刚打开就被标记为未保存。轮询刷新状态这类非用户操作，
-用 `graph.disableHistory()` + `setAttrs` + `enableHistory()` 包住，别污染撤销栈。
+可用 `graph.disableHistory()` + `enableHistory()` 包住，别污染撤销栈；直接调用 `setAttrs`
+属于 X6 专用操作，2.5D 请使用 `updateNode()` / `updateEdge()`。

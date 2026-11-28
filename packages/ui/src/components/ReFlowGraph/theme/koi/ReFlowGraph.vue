@@ -8,7 +8,7 @@
 import { computed, ref } from "vue";
 import type { Component } from "vue";
 import FlowShell from "../default/ReFlowGraph.vue";
-import type { FlowGraphEngine } from "../../internals/engine";
+import type { FlowGraphEngine, FlowGraphEngineKind } from "../../internals/engine-types";
 import type {
   FlowEdge,
   FlowGraphData,
@@ -25,6 +25,8 @@ defineOptions({ name: "ReFlowGraph" });
 
 const props = withDefaults(
   defineProps<{
+    /** 渲染内核；运行时切换会保留当前 FlowGraphData。 */
+    engine?: FlowGraphEngineKind;
     data?: FlowGraphData;
     nodeTypes?: FlowNodeTypeDef[];
     height?: string | number;
@@ -55,13 +57,16 @@ const props = withDefaults(
     activeEdgeIds?: string[];
     /** 右键菜单项，缺省为内置四项 */
     menuItems?: FlowMenuItem[];
-    /** 自定义节点体组件 */
+    /** 自定义节点体组件，仅 X6 使用；2.5D 使用内置卡片。 */
     nodeComponent?: Component | null;
     /** 选中节点/连线时自动高亮上下游链路，缺省关 */
     traceOnSelect?: boolean;
+    /** 设计期连线校验钩子；返回 false 时拒绝本次连线。 */
+    canConnect?: (ctx: { from: FlowNode; to: FlowNode; fromPort?: string; toPort?: string }) => boolean;
   }>(),
   {
     data: () => ({ nodes: [], edges: [] }),
+    engine: "x6",
     nodeTypes: () => [],
     height: "100%",
     width: "100%",
@@ -82,6 +87,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: "ready", engine: FlowGraphEngine): void;
+  (e: "engine-error", engine: FlowGraphEngineKind, error: unknown): void;
   (e: "change", data: FlowGraphData): void;
   (e: "select", selection: FlowSelection): void;
   (e: "node-click", node: FlowNode, ev: MouseEvent): void;
@@ -105,7 +111,7 @@ defineExpose({
   /**
    * 缩放到能看全（面板空态「全览流程节点」用）。
    *
-    * <p>复用外壳的适配操作；工具条倍率由引擎缩放事件统一同步。</p>
+   * <p>复用外壳的适配操作；工具条倍率由引擎缩放事件统一同步。</p>
    */
   fit: () => shell.value?.fit(),
   /** 按拓扑分层重排（工具条「整理布局」）。 */
@@ -116,6 +122,7 @@ defineExpose({
 <template>
   <FlowShell
     ref="shell"
+    :engine="engine"
     :data="shellData"
     :node-types="nodeTypes"
     :height="height"
@@ -136,9 +143,11 @@ defineExpose({
     :node-draggable="nodeDraggable"
     :active-edge-ids="activeEdgeIds"
     :trace-on-select="traceOnSelect"
+    :can-connect="canConnect"
     :menu-items="menuItems"
     :node-component="nodeComponent"
     @ready="(e: FlowGraphEngine) => emit('ready', e)"
+    @engine-error="(kind: FlowGraphEngineKind, error: unknown) => emit('engine-error', kind, error)"
     @change="(d: FlowGraphData) => emit('change', d)"
     @select="(s: FlowSelection) => emit('select', s)"
     @node-click="(n: FlowNode, ev: MouseEvent) => emit('node-click', n, ev)"

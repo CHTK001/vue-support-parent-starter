@@ -13,7 +13,7 @@ import "../../shared/modern-vars.css";
 
 const ReDialogCloseFab = defineAsyncComponent(() => import("../CloseFab.vue"));
 
-defineOptions({ name: "ReDialogModern", inheritAttrs: true });
+defineOptions({ name: "ReDialogModern", inheritAttrs: false });
 
 const visible = defineModel<boolean>({ default: false });
 

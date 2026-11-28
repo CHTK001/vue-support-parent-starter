@@ -42,7 +42,7 @@ import "../../../pages/job/src/styles/scheduler.css";
 //   - tokens.css  定义包级 CSS 变量色板（侧边栏/卡片/表格的 --el-* 覆盖），
 //                 供两个包的所有 .vue 的 <style> 使用，必须全局可用；
 //   - page.css    主机资产管理等页面的通用版式类（只读全局类，不 scoped）；
-//   - dialog.css  主机表单 / 详情弹窗的统一视觉（变量驱动，不 scoped）；
+//   - dialog.css  server 抽屉的专属遮罩增强（ReDialog 通用视觉由组件自身管理）；
 //   - system-page.css 系统日志 / 登录日志页面的空态 & 页头布局类（只读全局类，不 scoped）。
 // 唯一归属在壳、不归 pages 的理由：样式的「消费方」是壳整体装配出的应用，
 // 页面只声明依赖、由应用入口统一收集，避免每页重复 import 造成重复打包。

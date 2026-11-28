@@ -16,6 +16,13 @@
       <span>正在加载榜单…</span>
     </div>
 
+    <div v-else-if="loadError" class="mcap-empty" role="alert">
+      <el-icon :size="36"><WarningFilled /></el-icon>
+      <p>能力榜单加载失败</p>
+      <span>{{ loadError }}</span>
+      <ReButton @click="open(lastLimit)">重试</ReButton>
+    </div>
+
     <div v-else-if="rows.length === 0" class="mcap-empty">
       <el-icon :size="36" style="opacity: 0.4"><TrendCharts /></el-icon>
       <p>暂无参与排序的模型</p>
@@ -65,15 +72,16 @@
     </div>
 
     <template #footer>
-      <span class="mcap-foot-note">共 {{ rows.length }} 个模型参与排序</span>
+      <span class="mcap-foot-note">{{ loadError ? '榜单暂不可用' : `共 ${rows.length} 个模型参与排序` }}</span>
     </template>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { DataAnalysis, Loading, TrendCharts } from '@element-plus/icons-vue'
+import { DataAnalysis, Loading, TrendCharts, WarningFilled } from '@element-plus/icons-vue'
 import { modelMetricsApi } from '@/services/javaApi'
+import ReButton from '@repo/ui/re-button'
 
 /**
  * 模型能力 TOP 榜抽屉。
@@ -86,6 +94,8 @@ const emit = defineEmits<{ radar: [row: any] }>()
 const visible = ref(false)
 const loading = ref(false)
 const rows = ref<any[]>([])
+const loadError = ref('')
+const lastLimit = ref(20)
 
 /** 六维列（key 与后端维度标识一致，label 为展示短名） */
 const DIM_COLS = [
@@ -100,16 +110,25 @@ const DIM_COLS = [
 const open = async (limit = 20) => {
   visible.value = true
   loading.value = true
+  loadError.value = ''
+  lastLimit.value = limit
   rows.value = []
   try {
     const res: any = await modelMetricsApi.capabilityRanking(limit)
-    // apiHttp 不拆信封：res.data = ApiResult{success,data}，榜单在 data.data
-    const body = res?.data ?? res
-    if (body?.success === false) throw new Error(body?.message || '查询失败')
-    rows.value = Array.isArray(body?.data) ? body.data : []
+    let body = res
+    while (body && typeof body === 'object' && !Array.isArray(body)) {
+      if (body.success === false || body.ok === false) {
+        throw new Error(body.message || body.msg || body.error || '查询失败')
+      }
+      if (!('data' in body)) break
+      body = body.data
+    }
+    if (!Array.isArray(body)) throw new Error('服务未返回有效榜单，请重试')
+    rows.value = body
   } catch (error) {
     console.error('加载能力榜单失败:', error)
     rows.value = []
+    loadError.value = error instanceof Error ? error.message : '查询失败，请重试'
   } finally {
     loading.value = false
   }

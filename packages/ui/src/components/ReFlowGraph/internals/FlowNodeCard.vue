@@ -5,7 +5,7 @@
  * 对应 X6 官方 DAG 示例（https://x6.antv.antgroup.com/examples/showcase/practices/#dag ，
  * 源码 site/examples/showcase/practices/demo/dag.tsx）里的 `AlgoNode`：官方用
  * `@antv/x6-react-shape` 把节点体交给 React 组件渲染，本组件用 Vue 侧的对应物
- * `@antv/x6-vue-shape` 注册，视觉同样是一张 180×36 的横向卡片 —— 白底、1px 描边、
+ * `@antv/x6-vue-shape` 注册，视觉同样是一张 216×64 的横向卡片 —— 白底、1px 描边、
  * 左侧 4px 主色竖条、20×20 图标 + 文本标签。
  *
  * 之所以自己订阅 `change:data` 而不等 vue-shape 重渲：`x6-vue-shape` 是用
@@ -152,7 +152,7 @@ watch(() => props.node, sync);
 <template>
   <!--
     官方 CSS 是 `.node`；这里用 `flow-node-card` 以免与宿主页面样式串味。
-    宽度/高度必须写死成 100%：foreignObject 内的根元素要铺满 X6 给的 180×36 盒子。
+    宽度/高度必须写死成 100%：foreignObject 内的根元素要铺满 X6 给的 216×64 盒子。
   -->
   <div class="flow-node-card" :class="{ 'flow-node-card--looping': state.looping }" :style="cardStyle">
     <span class="flow-node-icon" :style="{ background: state.color }">
@@ -194,7 +194,7 @@ watch(() => props.node, sync);
 
 <style scoped>
 /*
- * 尺寸刻意不写 180/36，而是 100%：X6 会按 register 时给的 width/height 建 foreignObject，
+ * 尺寸刻意不写固定数值，而是 100%：X6 会按 register 时给的 width/height 建 foreignObject，
  * 卡片跟着走，以后调 shapes.ts 里的 NODE_WIDTH/NODE_HEIGHT 不必再回来改这里。
  */
 .flow-node-card {

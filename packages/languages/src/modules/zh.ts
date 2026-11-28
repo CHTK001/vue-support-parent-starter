@@ -1393,7 +1393,7 @@ export default {
     },
     osgi: {
       groupLabel: "插件中心",
-      osgi: "OSGi 插件",
+      osgi: "插件管理",
     },
   },
   msg: {

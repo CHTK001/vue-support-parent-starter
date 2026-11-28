@@ -19,6 +19,10 @@ appConfig:
 routeConfig:
   mode: static
 
+# 嵌入现有监控后端，调度使用 job 模块原生管理员接口。
+urlConfig:
+  jobApi: /v2/job
+
 # API 基础路径
 httpConfig:
   baseUrl: /

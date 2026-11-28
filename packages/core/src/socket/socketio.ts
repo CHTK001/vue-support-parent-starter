@@ -94,6 +94,8 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
   const eventListeners = new Map<string, Set<(data: unknown) => void>>();
   /** socket.io-client 动态加载 / 建连在途标记：看门狗与多个订阅方同时触发时只走一次 */
   let connecting = false;
+  /** 使断开/重建前启动的动态加载回调失效，避免旧地址抢先复活。 */
+  let connectionGeneration = 0;
   /** 主动断开后置位：阻止在途的异步加载回调复活连接 */
   let closed = false;
   const autoConnect = config.autoConnect ?? true;
@@ -153,24 +155,30 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     // disconnect 的僵尸会话，导致新实例永远收不到 CONNECT_ACK（详见
     // clearSocketSessionCookie 注释）
     clearSocketSessionCookie();
+    const generation = ++connectionGeneration;
     connecting = true;
 
     // socket.io-client 动态加载：首次真正建连时才拉取（见 loadSocketIOClient 注释）。
     // on() 登记的监听由 eventListeners 保存；实例就绪或强制重建后统一补挂。
     void loadSocketIOClient()
       .then((io) => {
-        connecting = false;
+        if (generation === connectionGeneration) {
+          connecting = false;
+        }
         // 加载期间可能已被 disconnect / forceRebuild 处理：不要用旧地址复活连接
-        if (closed || socketInstance) {
+        if (generation !== connectionGeneration || closed || socketInstance) {
           return;
         }
         const latestToken = getSocketToken();
         if (!latestToken) {
           return;
         }
-        openConnection(io, url, latestToken);
+        openConnection(io, url, latestToken, generation);
       })
       .catch((error: unknown) => {
+        if (generation !== connectionGeneration) {
+          return;
+        }
         connecting = false;
         // 加载失败：降级该地址，交给看门狗下一轮重试（loadSocketIOClient 已清缓存）
         selector.markFailure(url);
@@ -184,8 +192,14 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
    * @param io socket.io-client 的 io 工厂（动态加载产物）
    * @param url 本次连接的目标地址
    * @param token 握手鉴权令牌（通过消息头与查询参数传递）
+   * @param generation 本次连接代次
    */
-  function openConnection(io: IoFactory, url: string, token: string): void {
+  function openConnection(
+    io: IoFactory,
+    url: string,
+    token: string,
+    generation: number,
+  ): void {
     const socket = io(url, {
       path: config.context || "/socket.io",
       // 每个服务实例独占 Manager，避免 Socket.IO 的全局 multiplex 缓存复用旧 query/header
@@ -212,8 +226,11 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
       },
     });
     socketInstance = socket;
+    const isCurrentConnection = () =>
+      generation === connectionGeneration && socketInstance === socket && !closed;
 
     socket.on("connect", () => {
+      if (!isCurrentConnection()) return;
       isConnected.value = true;
       downSince = 0;
       // 连接成功：恢复该地址健康状态
@@ -221,34 +238,38 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     });
 
     socket.on("disconnect", () => {
+      if (!isCurrentConnection()) return;
       isConnected.value = false;
       if (!downSince) downSince = Date.now();
     });
 
     // 重连次数耗尽（理论上 Infinity 不触发，兜底）：强制整体重建
     socket.io.on("reconnect_failed", () => {
+      if (!isCurrentConnection()) return;
       forceRebuild("reconnect_failed");
     });
 
     // 令牌可能在首次连接后刷新；socket.io 的重连默认复用旧 options，
     // 这里在每次重连尝试前同步 header/query，避免旧令牌导致握手持续失败。
     socket.io.on("reconnect_attempt", () => {
+      if (!isCurrentConnection()) return;
       if (!refreshCredentials(socket)) {
         socket.disconnect();
       }
     });
 
     socket.on("connect_error", (error) => {
+      if (!isCurrentConnection()) return;
       log.error(`[Socket.IO] 连接错误 ${url}:`, error);
       // 连接失败：降级该地址（进入黑名单）
       selector.markFailure(url);
       if (selector.availableCount() > 0) {
         // 多地址且仍有健康地址：销毁当前连接，重建到下一地址
-        if (socketInstance) {
-          socketInstance.removeAllListeners();
-          socketInstance.disconnect();
+        if (socketInstance === socket) {
           socketInstance = null;
           isConnected.value = false;
+          socket.removeAllListeners();
+          socket.disconnect();
         }
         connect();
       }
@@ -258,6 +279,7 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
 
     // message 事件分发（必须在 socketInstance 创建后注册）
     socket.on("message", (raw: unknown) => {
+      if (!isCurrentConnection()) return;
       try {
         const parsed = parseSocketMessage(raw);
         const msg = (
@@ -318,6 +340,8 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
    */
   function forceRebuild(reason: string): void {
     log.warn(`[Socket.IO] 强制重建连接（${reason}）`);
+    connectionGeneration += 1;
+    connecting = false;
     try {
       socketInstance?.removeAllListeners();
       socketInstance?.disconnect();
@@ -363,13 +387,16 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
 
   const disconnect = () => {
     closed = true;
+    connectionGeneration += 1;
     connecting = false;
     stopWatchdog();
     if (socketInstance) {
-      socketInstance.disconnect();
+      const socket = socketInstance;
       socketInstance = null;
       isConnected.value = false;
       downSince = 0;
+      socket.removeAllListeners();
+      socket.disconnect();
     }
     // eventListeners 保留至 close()，供后续显式 connect() 或看门狗重建时恢复。
     // 主动拆除时同步清掉会话 cookie，避免后续新建连接复用僵尸会话
@@ -431,6 +458,7 @@ export function createSocketIOService(config: SocketIOConfig): SocketTemplate {
     stopWatchdog();
     disconnect();
     eventListeners.clear();
+    subscribeHandlers.clear();
   };
 
   const subscribeHandlers = new Map<string, Set<(msg: WsMessage) => void>>();

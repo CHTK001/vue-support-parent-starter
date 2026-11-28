@@ -1,8 +1,8 @@
 /**
  * ReFlowGraph 图引擎共享接口
  *
- * 内核是插拔式的：`internals/engine.ts` 是 X6 内核（默认），`internals/engine-logicflow.ts`
- * 是 LogicFlow 内核（用户标识为 `flyflow`）。两种内核都必须完整实现本文件里的协定——
+ * 内核是插拔式的：`internals/engine.ts` 是 X6 内核（默认），`internals/engine-25d.ts`
+ * 是 Three.js 2.5D 内核。两种内核都必须完整实现本文件里的协定——
  * 主题组件与宿主页面只写一份代码，不感知内核是哪家。
  *
  * 标准分为三层：
@@ -10,10 +10,8 @@
  * 1. `FlowGraphEngine`：引擎对外暴露的全部能力。两种内核都叫 `FlowGraphEngine`，
  *    宿主用一份类型，`import type { FlowGraphEngine } from "@repo/ui/re-flow-graph"`
  *    的页面不需要因为换内核改一行代码。
- * 2. `FlowEngineGraph`：引擎的 `graph` 属性，即"图面"。X6 内核直接暴露自己的 `Graph`
- *    （与 `FlowEngineGraph` 交叉后实现），LogicFlow 内核暴露一份包装，
- *    两者的 `on`/`showGrid`/`hideGrid`/`disableHistory`/`enableHistory` 在行为与
- *    参数上必须一致。
+ * 2. `FlowEngineGraph`：引擎的 `graph` 属性，即跨内核图面操作接口。X6 内核仍持有
+ *    原生 `Graph`，2.5D 内核暴露轻量事件适配对象；公开契约只保证这里声明的通用方法。
  * 3. `FlowEngineOptions` / `FlowEngineHandlers` / `FlowInteractionPatch`：建图参数、
  *    事件回调与交互补丁，两种内核接受同一份结构。
  */
@@ -30,7 +28,10 @@ import type {
   FlowStructureIssue,
 } from "./types";
 
-/** 画布事件回调：两种内核传回的对象都作为 `any` 传递，注册方随意解构 */
+/** 可在运行时切换的图引擎标识。 */
+export type FlowGraphEngineKind = "x6" | "25d";
+
+/** 画布事件回调；事件载荷由具体事件名决定。 */
 export type FlowEngineHandler = (...args: any[]) => void;
 
 /** `updateNode` 接受的业务参数 patch */
@@ -59,37 +60,33 @@ export interface FlowEdgeUpdatePatch {
 /**
  * 图面
  *
- * 两种内核的 `graph` 属性必须同时满足本接口：
- * - X6 写龙江的图（`Graph`）按 X6 自己的 API 实现它，插件 augmentation 补齐
- *   `showGrid`/`hideGrid`/`disableHistory`/`enableHistory`/`cleanHistory`；
- * - LogicFlow 写逻辑模型，抽象出一个包装对象来承担这份接口的全部方法，
- *   血统上它是唯一应该有的那一份（见 `FlowEngineOptions` 的 `container`）。
- *
- * 顶层命名规则：X6 的事件名（`node:click` 等）是"原生"的；LogicFlow 的事件名
- * 来自 `node:drag`/`node:drop`/`node:properties-change` 等，由内核向上收敛到同一份
- * 协议事件（见 `on` 文档的协议名称列表）。
+ * 两种内核的 `graph` 属性必须同时满足本接口。该接口不承诺把 X6 的全部原生 Graph API
+ * 映射到 2.5D；2.5D 仅提供这里列出的常用事件名与链式方法。跨内核代码应优先使用
+ * ReFlowGraph 组件事件和 `FlowGraphEngine` 方法，不依赖具体内核的专有图对象。
  */
 export interface FlowEngineGraph {
   /**
    * 绑定画布事件。
    *
-   * 支持任意事件名与参数——X6 与 LogicFlow 的事件名各自成体系，内核负责把
-   * 逻辑琉璃事件收敛为协议事件抛给宿主。
+   * 支持 X6 原生事件，以及 2.5D 内核实现的通用事件名。
    *
-   * 宿主使用的协议事件清单（Irrespective of the kernel）：
+   * 2.5D 通用事件及载荷：
    *
-   * - `node:click` / `node:dblclick` / `node:contextmenu`：节点点击/双击/右键
-   * - `node:moved`：节点移动完成（拖拽松手、`setPosition`、 شوند/纠正回录、
-   *   重排）
-   * - `node:change:position`（⚠ 逻辑琉璃内核必须合成）：节点位置发生变化时
-   *   持续触发；参数为 `{ node, model, e, position, deltaX, deltaY }`，
-   *   其中 `node` 是 `{ getData, id, getPosition, setPosition, getLabel }`
-   *   的窄化版，`node.setPosition(x, y)` 会后触发（禁止重复调用）
-   * - `edge:click` / `edge:contextmenu` / `edge:connected` / `edge:changed`
-   * - `blank:click` / `blank:contextmenu`：画布空白处点击/右键
-   * - `selection:changed`：选中态变化，参数 `{ selected }`
-   * - `cell:added` / `cell:removed` / `cell:changed`：所有单元格变化
-   * - `history:change`：撤销/重做栈变化，参数 `{ undos, redos, undoAble, redoAble }`
+   * - `node:click` / `node:dblclick` / `node:contextmenu`：载荷 `{ node, e }`；`node`
+   *   是适配器，提供 `id`、`getData()`、`getPosition()`、`setPosition()`、`getLabel()`。
+   * - `node:change:position`：载荷 `{ node, model, e, position, deltaX, deltaY }`；
+   *   位置回调里的 `node` / `model` 是适配器，同步调用 `setPosition(x, y)` 可修正位置。
+   * - `node:moved`：位置变化完成时触发；2.5D 包含拖拽、程序化改位、撤销/重做与重排。
+   * - `edge:click` / `edge:contextmenu`：载荷 `{ edge, e }`；`edge` 是 `FlowEdge` 业务数据。
+   * - `edge:connected`：载荷 `{ edge, isNew: true }`；`edge` 是 `FlowEdge` 业务数据。
+   * - `edge:changed`：载荷 `{ edge }`；`edge` 是 `FlowEdge` 业务数据。
+   * - `blank:click` / `blank:contextmenu`：载荷 `{ e }`。
+   * - `selection:changed`：载荷 `{ selected }`，其中是选中的业务数据数组。
+   * - `cell:added` / `cell:removed` / `cell:changed`：单元格载荷；具体字段随操作而异。
+   * - `history:change`：载荷包含 `undos`、`redos`、`undoAble`、`redoAble`。
+   *
+   * X6 下这些事件仍是 X6 原生载荷（例如节点/边对象）；上述 2.5D 载荷形状不构成
+   * 对 X6 原生对象 API 的模拟保证。需要跨引擎稳定的业务数据时使用组件事件或引擎方法。
    *
    * @returns this，支持链式调用
    */
@@ -97,7 +94,6 @@ export interface FlowEngineGraph {
 
   /**
    * 取消事件绑定。`handler` 缺省则取消该事件名上的全部注册。
-   * LogicFlow 的 `off` 支持以逗号分隔多个事件名。
    * @returns this，支持链式调用
    */
   off(name?: string, handler?: FlowEngineHandler): FlowEngineGraph;
@@ -118,7 +114,7 @@ export interface FlowEngineGraph {
   cleanHistory(): FlowEngineGraph;
 }
 
-/** 两种内核都接受的建图参数（厚度） */
+/** 两种内核都接受的建图参数。 */
 export interface FlowEngineOptions {
   /** 挂载画布的 DOM 节点 */
   container: HTMLElement;
@@ -146,8 +142,8 @@ export interface FlowEngineOptions {
   /**
    * 宿主自定义节点体组件；给了则所有节点用它渲染。
    *
-   * ⚠ 只使用于 X6 内核（`@antv/x6-vue-shape`，框架节点体系）；LogicFlow 内核
-   * 下它注册的 Preact 图形没有这个能力，届时内核会忽略并用内置卡片节点代替。
+   * ⚠ 只使用于 X6 内核（`@antv/x6-vue-shape`，框架节点体系）；2.5D 内核
+   * 忽略此项并使用内置卡片节点。
    */
   nodeComponent?: Component | null;
   /**
@@ -155,6 +151,15 @@ export interface FlowEngineOptions {
    * 宿主类型标识不叫 condition/branch/judge/decision 时用这个覆盖。
    */
   diamondTypes?: readonly string[];
+  /** 选中节点/连线时自动高亮上下游链路。 */
+  traceOnSelect?: boolean;
+  /** 设计期连线校验钩子；返回 false 时拒绝本次连线。 */
+  canConnect?: (ctx: {
+    from: FlowNode;
+    to: FlowNode;
+    fromPort?: string;
+    toPort?: string;
+  }) => boolean;
   /** 事件回调 */
   handlers?: FlowEngineHandlers;
 }
@@ -190,8 +195,7 @@ export interface FlowEngineHandlers {
 /**
  * 交互开关的补丁，供运行时改 prop 用。
  *
- * 三种开关各有各的内核入口（逻辑琉璃的 `switch`/`zoom` 与 X6 的
- * `togglePanning`/`toggleMouseWheel`/`interacting` 不同），按实现落地。
+ * 各内核按自身 API 落地这些交互开关，主题与宿主只依赖本契约。
  */
 export interface FlowInteractionPatch {
   panning?: boolean;
@@ -205,9 +209,7 @@ export interface FlowInteractionPatch {
  *
  * “图面”由 `graph` 暴露，其余全部是图引擎式的调度操作。两种内核：
  * - X6 内核把 `this.graph` 拼上层 `FlowEngineGraph` 后使用
- * - LogicFlow 内核用 `FlowEngineGraph` 包装逻辑模型（`graphModel`）：
- *   节点坐标读 `Properties`、置标读 `Properties`、事件读 `eventCenter`、
- *   撤销读 `History`、网格读 `graphModel.grid`。
+ * - 2.5D 内核使用自身的轻量事件适配对象，不暴露 Three.js 场景内部结构。
  *
  * 宿主（主题/页面）通过它使用两种内核。
  */
@@ -218,7 +220,7 @@ export interface FlowGraphEngine {
   /** 运行时改交互开关（`props` 变化时由主题调用） */
   applyInteraction(patch: FlowInteractionPatch): void;
 
-  /** 置 \pe 只读/可编辑（内核会把整个交互状态换掉再恢复） */
+  /** 切换只读/可编辑状态。 */
   setReadonly(readonly: boolean): void;
 
   /** 用业务数据整体覆盖画布 */
@@ -259,6 +261,18 @@ export interface FlowGraphEngine {
 
   /** 选中一个节点 */
   selectNode(id: string): void;
+
+  /** 当前选中的节点 id；多选时返回所有节点。 */
+  getSelectedNodeIds(): string[];
+
+  /** 清空选区。 */
+  clearSelection(): void;
+
+  /** 对齐或等距分布当前选中的节点。 */
+  alignSelected(mode: import("./types").FlowAlignMode): void;
+
+  /** 开关选中节点上下游链路高亮。 */
+  setTraceEnabled(enabled: boolean): void;
 
   /** 缩放画布让节点居于视口中心 */
   focusNode(id: string): void;
@@ -305,10 +319,10 @@ export interface FlowGraphEngine {
   /** 重做栈是否可用 */
   canRedo(): boolean;
 
-  /** 导出 X6 原生 JSON（含图形名与 attrs，不是跨版本稳定的持久化格式） */
+  /** 导出当前内核 JSON；跨内核持久化请使用 getData()。 */
   toJSON(): Record<string, unknown>;
 
-  /** 用 X6 原生 JSON 覆盖画布并清空撤销栈 */
+  /** 用当前内核对应的 JSON 覆盖画布并清空撤销栈。 */
   fromJSON(json: unknown): void;
 
   /** 导出 PNG 并触发下载 */

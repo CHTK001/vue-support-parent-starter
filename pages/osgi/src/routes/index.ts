@@ -18,7 +18,7 @@ export const osgiRoutes: RouteConfigsTable[] = [
         name: "OsgiManage",
         component: () => import("../views/OsgiView.vue"),
         meta: {
-          title: "OSGi 插件",
+          title: "插件管理",
           icon: "Connection",
           showLink: true,
           keepAlive: true,

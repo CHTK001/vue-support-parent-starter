@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * ReFlowGraph —— 可视化流程设计器（X6 内核，对齐官方 DAG 实践）
+ * ReFlowGraph —— 可视化流程设计器（X6 / Three.js 2.5D 内核）
  *
  * 一个页面内完成整条流程：左侧调色板（点击或拖拽入板）→ 画布连磁吸出正交彩线 →
  * 点节点/连线后右侧停靠面板直接编辑参数（表单由 #properties 插槽提供，组件不猜业务）。
  *
- * 节点是 180×36 的横向卡片，节点体由 Vue 组件渲染（`@antv/x6-vue-shape`），
- * 与 X6 官方 DAG 示例用 `@antv/x6-react-shape` 的做法一一对应。
+ * 节点是 216×64 的横向卡片：X6 由 Vue 组件渲染，Three.js 2.5D 由内置 Canvas 卡片绘制。
  *
  * 提供能力：撤销重做、框选、复制粘贴、辅助线、就地改名、右键菜单、结构预检、
  * 缩放/适配/网格/小地图、PNG 导出、JSON 导入导出。
@@ -21,7 +20,12 @@ import {
   shallowRef,
   watch } from "vue";
 import ReButton from "../../../ReButton/ReButton.vue";
-import { FlowGraphEngine } from "../../internals/engine";
+import { FlowGraphEngine as X6FlowGraphEngine } from "../../internals/engine";
+import type {
+  FlowEngineOptions,
+  FlowGraphEngine as FlowGraphEngineContract,
+  FlowGraphEngineKind,
+} from "../../internals/engine-types";
 import { resolveFlowIcon } from "../../internals/icons";
 import type {
   FlowAlignMode,
@@ -42,6 +46,8 @@ defineOptions({ name: "ReFlowGraph" });
 
 const props = withDefaults(
   defineProps<{
+    /** 渲染内核；运行时切换会保留当前 FlowGraphData。 */
+    engine?: FlowGraphEngineKind;
     /** 整图数据 */
     data?: FlowGraphData;
     /** 调色板节点类型（一般由后端 metas 驱动） */
@@ -110,10 +116,13 @@ const props = withDefaults(
      * 打开后：单选节点 → 上游连线染蓝、下游连线染青、其余压暗；
      * 多选或清空选中即恢复。只改视觉（view class），不进撤销栈、不触发 change。
      */
-    traceOnSelect?: boolean;
+     traceOnSelect?: boolean;
+    /** 设计期连线校验钩子；返回 false 时拒绝本次连线。 */
+    canConnect?: (ctx: { from: FlowNode; to: FlowNode; fromPort?: string; toPort?: string }) => boolean;
   }>(),
   {
     data: () => ({ nodes: [], edges: [] }),
+    engine: "x6",
     nodeTypes: () => [],
     readonly: false,
     height: "100%",
@@ -135,7 +144,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  (e: "ready", engine: FlowGraphEngine): void;
+  (e: "ready", engine: FlowGraphEngineContract): void;
+  (e: "engine-error", engine: FlowGraphEngineKind, error: unknown): void;
   (e: "change", data: FlowGraphData): void;
   (e: "select", selection: FlowSelection): void;
   (e: "node-click", node: FlowNode, ev: MouseEvent): void;
@@ -151,7 +161,7 @@ const emit = defineEmits<{
 const canvasRef = ref<HTMLDivElement | null>(null);
 const minimapRef = ref<HTMLDivElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
-const engine = shallowRef<FlowGraphEngine | null>(null);
+const engine = shallowRef<FlowGraphEngineContract | null>(null);
 
 const ui = reactive({
   // 缩略图的显示态。prop 是「源」、这里是被工具栏按钮和 v-show 消费的值，
@@ -361,7 +371,7 @@ function sigOf(d: FlowGraphData): string {
  *
  * @param eng 目标引擎；缺省用外壳持有的那个
  */
-function syncStat(eng: FlowGraphEngine | null = engine.value) {
+function syncStat(eng: FlowGraphEngineContract | null = engine.value) {
   if (!eng) return;
   const d = eng.getData();
   ui.nodes = d.nodes.length;
@@ -376,7 +386,7 @@ let activeEdgeTimer: number | null = null;
  *
  * @param eng 目标引擎；缺省用外壳持有的实例
  */
-function applyActiveEdges(eng: FlowGraphEngine | null = engine.value): void {
+function applyActiveEdges(eng: FlowGraphEngineContract | null = engine.value): void {
   if (!eng) return;
   const active = new Set(props.activeEdgeIds ?? []);
   // 有边在推进时给画布挂聚焦类：其余连线压暗，焦点自己浮出来
@@ -392,7 +402,7 @@ function applyActiveEdges(eng: FlowGraphEngine | null = engine.value): void {
  *
  * @param eng 目标引擎；缺省用外壳持有的实例
  */
-function scheduleActiveEdges(eng: FlowGraphEngine | null = engine.value): void {
+function scheduleActiveEdges(eng: FlowGraphEngineContract | null = engine.value): void {
   applyActiveEdges(eng);
   if (!eng || !(props.activeEdgeIds?.length)) return;
   if (activeEdgeTimer != null) {
@@ -404,90 +414,186 @@ function scheduleActiveEdges(eng: FlowGraphEngine | null = engine.value): void {
   }, 0);
 }
 
-onMounted(async () => {
-  await nextTick();
-  if (!canvasRef.value) return;
-  engine.value = new FlowGraphEngine({
-    container: canvasRef.value,
-    minimapContainer: minimapRef.value,
+let engineGeneration = 0;
+let mounted = false;
+
+async function mountEngine(kind: FlowGraphEngineKind): Promise<void> {
+  const generation = ++engineGeneration;
+  let Engine25D: typeof import("../../internals/engine-25d").FlowGraphEngine25D | undefined;
+  let loadError: unknown;
+  if (kind === "25d") {
+    try {
+      ({ FlowGraphEngine25D: Engine25D } = await import("../../internals/engine-25d"));
+    } catch (error) {
+      loadError = error;
+    }
+  }
+  if (generation !== engineGeneration || !canvasRef.value) return;
+  if (loadError && engine.value) {
+    emit("engine-error", kind, loadError);
+    return;
+  }
+
+  const initialData = engine.value?.getData() ?? props.data ?? { nodes: [], edges: [] };
+  const createStage = (host: HTMLElement | null, className = ""): HTMLDivElement => {
+    const element = document.createElement("div");
+    element.className = className;
+    Object.assign(element.style, { position: "absolute", inset: "0", visibility: "hidden", pointerEvents: "none" });
+    host?.appendChild(element);
+    return element;
+  };
+  let stage = createStage(canvasRef.value, "flow-engine-stage");
+  let minimapStage = createStage(minimapRef.value);
+
+  let instance: FlowGraphEngineContract | null = null;
+  // 候选画布初始化时保持静默；旧画布在新实例提交前仍可正常响应。
+  const isLive = () => instance != null && engine.value === instance;
+  const options: FlowEngineOptions = {
+    container: stage,
+    minimapContainer: minimapStage,
     nodeTypes: props.nodeTypes,
     readonly: props.readonly,
-    grid: true,
+    grid: ui.grid,
     panning: props.panning,
     zoom: props.zoom,
     wheelZoomRequiresModifier: props.wheelZoomRequiresModifier,
     nodeDraggable: props.nodeDraggable,
     nodeComponent: props.nodeComponent,
     traceOnSelect: props.traceOnSelect,
+    canConnect: props.canConnect,
     handlers: {
-      onScale: (scale) => {
-        ui.scale = scale;
-      },
-      onReady: (eng) => {
-        eng.setData(props.data ?? { nodes: [], edges: [] });
-        applied = sigOf(props.data ?? { nodes: [], edges: [] });
-        syncStat(eng);
-        emit("ready", eng);
-        // ready 监听方通常会同步调用 engine.setData 灌图（FlowDesigner.onReady → load），
-        // 那条路走的是引擎直写、不会再触发 data prop 监听的 syncStat，
-        // 于是「节点/连线」计数会停在灌图前的旧值（实测：画布 4 个节点、计数 0）。
-        // emit 是同步的，这里显式传 eng 再统计一次就能拿到灌图后的真实数量。
-        syncStat(eng);
-        // ready 监听方可能刚灌完图，等边 view 建好后再套一次动画。
-        scheduleActiveEdges(eng);
-      },
-      onSelect: (sel) => {
+      onScale: (scale: number) => { if (isLive()) ui.scale = scale; },
+      onSelect: (sel: FlowSelection) => {
+        if (!isLive()) return;
         selection.value = sel;
-        // ≥2 个节点被框选时浮出对齐/分布工具条；单选或清空自然收回
-        alignCount.value = engine.value?.getSelectedNodeIds().length ?? 0;
+        alignCount.value = instance?.getSelectedNodeIds().length ?? 0;
         emit("select", sel);
       },
-      onChange: (data) => {
-        syncStat();
+      onChange: (data: FlowGraphData) => {
+        if (!isLive()) return;
+        applied = sigOf(data);
+        ui.nodes = data.nodes.length;
+        ui.edges = data.edges.length;
         emit("change", data);
       },
-      onNodeClick: (node, ev) => emit("node-click", node, ev),
-      onNodeDblClick: (node) => startRename(node.id),
-      onNodeContextMenu: (node, ev) => {
-        menu.visible = true;
-        menu.x = ev.clientX;
-        menu.y = ev.clientY;
-        menu.node = node;
-        menu.edge = null;
-        // 存下原始事件：菜单项被点时是另一个 click 事件，要靠它给 onClick 透传坐标
-        menu.event = ev;
+      onNodeClick: (node: FlowNode, ev: MouseEvent) => { if (isLive()) emit("node-click", node, ev); },
+      onNodeDblClick: (node: FlowNode, ev: MouseEvent) => {
+        if (!isLive()) return;
+        emit("node-dblclick", node, ev);
+        startRename(node.id);
+      },
+      onNodeContextMenu: (node: FlowNode, ev: MouseEvent) => {
+        if (!isLive()) return;
+        menu.visible = true; menu.x = ev.clientX; menu.y = ev.clientY;
+        menu.node = node; menu.edge = null; menu.event = ev;
         emit("node-contextmenu", node, ev);
       },
-      onEdgeContextMenu: (edge, ev) => {
-        menu.visible = true;
-        menu.x = ev.clientX;
-        menu.y = ev.clientY;
-        menu.edge = edge;
-        menu.node = null;
-        menu.event = ev;
+      onEdgeContextMenu: (edge: FlowEdge, ev: MouseEvent) => {
+        if (!isLive()) return;
+        menu.visible = true; menu.x = ev.clientX; menu.y = ev.clientY;
+        menu.edge = edge; menu.node = null; menu.event = ev;
         emit("edge-contextmenu", edge, ev);
       },
-      onBlankContextMenu: (ev) => {
-        menu.visible = true;
-        menu.x = ev.clientX;
-        menu.y = ev.clientY;
-        menu.node = null;
-        menu.edge = null;
-        menu.event = ev;
+      onBlankContextMenu: (ev: MouseEvent) => {
+        if (!isLive()) return;
+        menu.visible = true; menu.x = ev.clientX; menu.y = ev.clientY;
+        menu.node = null; menu.edge = null; menu.event = ev;
         emit("blank-contextmenu", ev);
       },
-      onEdgeClick: (edge, ev) => emit("edge-click", edge, ev),
-      onEdgeConnected: (edge) => emit("edge-connected", edge),
-      onHistoryChange: (state) => {
-        ui.canUndo = state.canUndo;
-        ui.canRedo = state.canRedo;
+      onEdgeClick: (edge: FlowEdge, ev: MouseEvent) => { if (isLive()) emit("edge-click", edge, ev); },
+      onEdgeConnected: (edge: FlowEdge) => { if (isLive()) emit("edge-connected", edge); },
+      onHistoryChange: (state: { canUndo: boolean; canRedo: boolean }) => {
+        if (!isLive()) return;
+        ui.canUndo = state.canUndo; ui.canRedo = state.canRedo;
         emit("history-change", state);
       },
     },
-  });
+  };
+
+  if (loadError) emit("engine-error", kind, loadError);
+  if (generation !== engineGeneration || !canvasRef.value) {
+    stage.remove();
+    minimapStage.remove();
+    return;
+  }
+  try {
+    instance = Engine25D ? new Engine25D(options) : new X6FlowGraphEngine(options);
+    instance.setData(initialData);
+  } catch (error) {
+    instance?.dispose();
+    instance = null;
+    stage.remove();
+    minimapStage.remove();
+    emit("engine-error", Engine25D ? "25d" : "x6", error);
+    if (generation !== engineGeneration || !canvasRef.value) return;
+    if (Engine25D && !engine.value) {
+      stage = createStage(canvasRef.value, "flow-engine-stage");
+      minimapStage = createStage(minimapRef.value);
+      try {
+        instance = new X6FlowGraphEngine({ ...options, container: stage, minimapContainer: minimapStage });
+        instance.setData(initialData);
+      } catch (fallbackError) {
+        instance?.dispose();
+        stage.remove();
+        minimapStage.remove();
+        emit("engine-error", "x6", fallbackError);
+        return;
+      }
+    } else {
+      return;
+    }
+  }
+  if (generation !== engineGeneration || !canvasRef.value || !instance) {
+    instance?.dispose();
+    stage.remove();
+    minimapStage.remove();
+    return;
+  }
+  const previous = engine.value;
+  engine.value = instance;
+  previous?.dispose();
+  canvasRef.value.replaceChildren(stage);
+  minimapRef.value?.replaceChildren(minimapStage);
+  stage.style.visibility = "visible";
+  stage.style.pointerEvents = "auto";
+  minimapStage.style.visibility = "visible";
+  minimapStage.style.pointerEvents = "auto";
+  selection.value = null;
+  alignCount.value = 0;
+  menu.visible = false;
+  menu.node = null;
+  menu.edge = null;
+  menu.event = null;
+  rename.visible = false;
+  ui.popup = false;
+  ui.canUndo = false;
+  ui.canRedo = false;
+  ui.scale = instance.getScale();
+  issues.value = [];
+  applied = sigOf(initialData);
+  syncStat(instance);
+  emit("select", null);
+  emit("history-change", { canUndo: false, canRedo: false });
+  emit("change", instance.getData());
+  emit("ready", instance);
+  // ready 监听方可能同步灌入数据；重新统计并在下一帧补套运行态边高亮。
+  syncStat(instance);
+  scheduleActiveEdges(instance);
+}
+
+onMounted(async () => {
+  await nextTick();
+  mounted = true;
+  void mountEngine(props.engine);
+});
+
+watch(() => props.engine, (kind) => {
+  if (mounted) void mountEngine(kind);
 });
 
 onBeforeUnmount(() => {
+  mounted = false;
+  engineGeneration += 1;
   if (activeEdgeTimer != null) {
     window.clearTimeout(activeEdgeTimer);
     activeEdgeTimer = null;
@@ -661,10 +767,10 @@ function alignSelected(mode: FlowAlignMode) {
 }
 
 /**
- * 导出 X6 原生 JSON 并触发下载。
+ * 导出当前引擎 JSON 并触发下载。
  *
- * 注意这是 {@link FlowGraphEngine.toJSON | toJSON} 的图形快照（含 shape 名与 attrs），
- * **不是跨版本稳定的持久化格式**；业务持久化应走 `getData()` 的 FlowGraphData。
+ * 格式依引擎而异：X6 是图形快照，2.5D 是 `{ nodes, edges }` 业务数据。
+ * 需要跨引擎持久化时应走 `getData()` 的 FlowGraphData。
  */
 function exportJson() {
   const data = engine.value?.toJSON();
@@ -938,7 +1044,7 @@ defineExpose({
       <i class="flow-tb-sep" />
       <div class="flow-tb-group">
         <ReButton layout="square" icon="Download" tip="把当前画布导出为 PNG 图片" @click="engine?.exportPNG()">导出 PNG</ReButton>
-        <ReButton layout="square" icon="Download" tip="导出 X6 原生 JSON 快照（含图形属性，非业务持久化格式）" @click="exportJson">导出 JSON</ReButton>
+        <ReButton layout="square" icon="Download" tip="导出当前引擎 JSON；跨引擎持久化请使用 FlowGraphData" @click="exportJson">导出 JSON</ReButton>
       </div>
       <div class="flow-tb-spacer" />
       <div class="flow-tb-stat">
@@ -1665,7 +1771,7 @@ defineExpose({
  *
  * 之前只有 `opacity: 0` 没有任何一条规则把它放回 1，等于端口全程不可见 ——
  * 注释写着「hover 时由 CSS 淡入」，但那条规则从来没写。40×40 徽章时代端口贴在
- * 节点四边中点、用户摸得到；换成 180×36 卡片后 left/right 端口在长边中点，
+ * 节点四边中点、用户摸得到；换成 216×64 卡片后 left/right 端口在长边中点，
  * 更需要显形，否则用户根本不知道从哪往外拉线。
  */
 :deep(.x6-port-body) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }

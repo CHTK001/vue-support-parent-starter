@@ -66,7 +66,7 @@ export const paymentRoutes: RouteConfigsTable[] = [
       path: "/merchant-channels",
       name: "PaymentMerchantChannels",
       component: MerchantChannelsView,
-      meta: { title: "商户渠道配置", icon: "Shop", showLink: true, rank: 7 },
+      meta: { title: "商户配置", icon: "Shop", showLink: true, rank: 7 },
     },
     {
       path: "/reconciliation",

@@ -71,23 +71,6 @@ export function createMonitorRoutes(options: MonitorRoutesOptions = {}): RouteCo
       ],
     },
 
-    // ==================== 备份中心 ====================
-    // 数据库逻辑备份 / 恢复 / 校验（DatabaseBackupController，/ms/monitor/database-backup/*）。
-    // 备份产物默认落 {user.home}/monitor-backup/database，恢复是危险操作（confirm=true）。
-    {
-      path: "/grp-backup",
-      name: "GroupBackup",
-      meta: { title: "备份中心", icon: "Box", showLink: true, rank: 16 },
-      children: [
-        {
-          path: "/database-backup",
-          name: "DatabaseBackup",
-          component: () => import("./views/DatabaseBackupView.vue"),
-          meta: { title: "备份中心", icon: "Box", showLink: true, rank: 16 },
-        },
-      ],
-    },
-
     // ==================== 模板管理（已并入账号管理） ====================
     // 模板库（hiprint 绘制/消息/组卷模板）不再是独立菜单：它是「账号管理」页里的
     // 一个视图（账号资产 / 模板管理 / 消息模板），页面与路由都由 @pages/account 提供。

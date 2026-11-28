@@ -55,7 +55,7 @@ const props = withDefaults(
     confirmText: "",
     cancelText: "",
     direction: "rtl",
-    appendToBody: false,
+    appendToBody: true,
     loading: false,
     footerHidden: false,
     showWindowShell: true,

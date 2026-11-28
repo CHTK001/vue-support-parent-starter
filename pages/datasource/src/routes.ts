@@ -307,6 +307,26 @@ export function createSyncTaskRoutes(): RouteConfigsTable[] {
 }
 
 /**
+ * 备份中心页的叶子路由。
+ *
+ * <p>数据库逻辑备份、恢复、预检、完整性校验与产物清理的视图与 API 均已归口
+ * {@code @pages/datasource}（视图 {@code views/backup/DatabaseBackupView.vue}，API
+ * {@code api/databaseBackupApi.ts}），路由由本包声明并由宿主并入「数据中心」分组。</p>
+ *
+ * @returns 可直接展开进宿主路由树的数组（单叶）
+ */
+export function createBackupRoutes(): RouteConfigsTable[] {
+  return [
+    {
+      path: "/database-backup",
+      name: "DatabaseBackup",
+      component: () => import("./views/backup/DatabaseBackupView.vue"),
+      meta: { title: "备份中心", icon: "Box", showLink: true, rank: 4 },
+    },
+  ];
+}
+
+/**
  * 同步日志页的叶子路由。
  *
  * <p>「同步日志」= 跨任务汇总每一次数据同步执行的旅程与过程日志（落库

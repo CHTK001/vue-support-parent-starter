@@ -24,7 +24,8 @@ const props = withDefaults(
     title?: string;
     size?: string | number;
     direction?: "ltr" | "rtl" | "ttb" | "btt";
-    appendToBody?: boolean;
+     /** 默认挂到 body，避免被页面 isolation / transform 层叠上下文限制。 */
+     appendToBody?: boolean;
     closeOnClickModal?: boolean;
     destroyOnClose?: boolean;
     beforeClose?: (done: () => void) => void;
@@ -54,6 +55,7 @@ const props = withDefaults(
     footerHidden?: boolean;
   }>(),
   {
+    appendToBody: true,
     confirmText: "确定",
     cancelText: "取消",
     confirmLoading: false,

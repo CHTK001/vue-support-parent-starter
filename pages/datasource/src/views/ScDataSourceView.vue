@@ -1525,6 +1525,7 @@ const ctxMenuItems = computed(() => {
       ...pageActions,
       { key: "manage", label: "打开管理", icon: "View", divided: true },
       { key: "manage-full", label: "打开管理（新标签）", icon: "View" },
+      { key: "docs", label: "查看数据库文档", icon: "Document" },
     ];
   }
   // Calcite 合并数据源：编辑/置顶由合并动作独占语义排除（后端同样拒绝），
@@ -1643,7 +1644,7 @@ const dbDocSource = ref<DataSourceInfo | null>(null);
 
 /** 打开「查看数据库文档」弹窗并渲染 HTML */
 const openDbDocument = async (item: DataSourceInfo) => {
-  if (item.id == null) {
+  if (item.id == null && !isSystemSource(item)) {
     message.warning("数据源缺少 ID，无法查看数据库文档");
     return;
   }
@@ -1653,7 +1654,7 @@ const openDbDocument = async (item: DataSourceInfo) => {
   dbDocVisible.value = true;
   dbDocLoading.value = true;
   try {
-    const html = await fetchDbDocumentHtml({ datasourceId: item.id });
+    const html = await fetchDbDocumentHtml({ datasourceId: isSystemSource(item) ? 0 : item.id! });
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     dbDocUrl.value = URL.createObjectURL(blob);
   } catch (e) {

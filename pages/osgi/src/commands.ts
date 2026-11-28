@@ -21,7 +21,7 @@ export const osgiCommands: PageCommandsConfig = {
   commands: [
     {
       id: "osgi",
-      title: "OSGi 插件",
+      title: "插件管理",
       titleKey: "pageCommands.osgi.osgi",
       path: "/collect/osgi",
       hint: "插件安装 / 启停 / 卸载 / Gogo shell",

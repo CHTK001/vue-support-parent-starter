@@ -629,6 +629,108 @@ button.up-stat-btn:hover {
   gap: 4px;
 }
 
+/* 目录行：主选择按钮与版本展开按钮平级，避免 button 嵌套。 */
+.up-catalog-row {
+  min-width: 0;
+}
+
+.up-object-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.up-object-main:focus-visible {
+  outline: 2px solid var(--brand-400);
+  outline-offset: 2px;
+}
+
+.up-expand-button {
+  flex: none;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--brand-500);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.up-expand-button:hover {
+  background: var(--bg-hover);
+}
+
+.up-expand-button:focus-visible {
+  outline: 2px solid var(--brand-400);
+  outline-offset: 2px;
+}
+
+.up-catalog-row .up-version-list {
+  min-height: 0;
+  margin-left: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.up-software-layout .up-object-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.up-software-layout .up-object-list__items {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.up-left-toolbar {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.up-left-toolbar .up-msg {
+  flex-basis: 100%;
+}
+
+.up-library-modes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px 8px;
+}
+
+.up-library-modes button {
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.up-library-modes button.active {
+  color: var(--brand-600);
+  background: var(--brand-50);
+  border-color: var(--brand-300);
+}
+
 .up-detail-card {
   overflow: auto;
 }

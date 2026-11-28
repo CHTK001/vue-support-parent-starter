@@ -22,13 +22,7 @@ export const updateRoutes: RouteConfigsTable[] = [
         path: "/software",
         name: "SoftwareList",
         component: () => import("./views/SoftwareList.vue"),
-        meta: { title: "软件更新", icon: "Box", showLink: true, rank: 1 },
-      },
-      {
-        path: "/search",
-        name: "SearchDownload",
-        component: () => import("./views/SearchDownload.vue"),
-        meta: { title: "搜索 / 下载 / 版本", icon: "Search", showLink: true, rank: 2 },
+        meta: { title: "软件目录", icon: "Box", showLink: true, rank: 1 },
       },
       {
         path: "/installed",
@@ -39,13 +33,29 @@ export const updateRoutes: RouteConfigsTable[] = [
     ],
   },
 
+  // ==================== 动态库 ====================
+  // 独立分组：本机快速检索、在线下载、部署到操作系统、缺失修复与卸载管理。
+  {
+    path: "/grp-library",
+    name: "GroupLibrary",
+    meta: { title: "动态库", icon: "Coin", showLink: true, rank: 2 },
+    children: [
+      {
+        path: "/library",
+        name: "LibraryList",
+        component: () => import("./views/LibraryList.vue"),
+        meta: { title: "下载与修复", icon: "Download", showLink: true, rank: 1 },
+      },
+    ],
+  },
+
   // ==================== 系统运维 ====================
   // 提供商（下载源）、任务列表、系统设置，都是控制台自身的运维配置。
   // 定时自动检查属于「参数」而非「任务」，已随系统设置统一收口。
   {
     path: "/grp-ops",
     name: "GroupOps",
-    meta: { title: "系统运维", icon: "Setting", showLink: true, rank: 2 },
+    meta: { title: "系统运维", icon: "Setting", showLink: true, rank: 3 },
     children: [
       {
         path: "/providers",

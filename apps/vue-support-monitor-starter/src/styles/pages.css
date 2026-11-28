@@ -415,26 +415,26 @@
    的 animation-duration 被压成 0s，computed transform 恒为 none，
    于是「气旋不动」看起来像代码没写，实际是这条兜底规则误伤。
    故改为：只掐掉开合动画，.el-dialog__body / 内容容器里的动画一律放行。 */
-.el-overlay,
-.el-dialog {
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal),
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   transition-duration: 0s !important;
   animation-duration: 0s !important;
 }
-.el-overlay-fade-enter-active,
-.el-overlay-fade-leave-active,
-.dialog-fade-enter-active,
-.dialog-fade-leave-active,
-.el-dialog-fade-enter-active,
-.el-dialog-fade-leave-active {
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-overlay-fade-enter-active,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-overlay-fade-leave-active,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).dialog-fade-enter-active,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).dialog-fade-leave-active,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-dialog-fade-enter-active,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-dialog-fade-leave-active {
   transition: none !important;
   animation: none !important;
 }
-.el-overlay-fade-enter-from,
-.el-overlay-fade-leave-to,
-.dialog-fade-enter-from,
-.dialog-fade-leave-to,
-.el-dialog-fade-enter-from,
-.el-dialog-fade-leave-to {
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-overlay-fade-enter-from,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-overlay-fade-leave-to,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).dialog-fade-enter-from,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).dialog-fade-leave-to,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-dialog-fade-enter-from,
+.el-overlay:not(.re-dialog-modal):not(.koi-dialog-modal).el-dialog-fade-leave-to {
   opacity: 1 !important;
 }
 
@@ -530,32 +530,32 @@
 }
 
 /* --- 对话框统一 --- */
-.el-dialog {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   border-radius: 16px !important;
   overflow: hidden;
 }
-.el-dialog__header {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header {
   margin-right: 0 !important;
   padding: 8px 24px 0 !important;
 }
-.el-dialog__title {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) .el-dialog__title {
   font-size: 14px !important;
   font-weight: 600 !important;
 }
-.el-dialog {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) {
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.el-dialog__body {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__body {
   /* 弹窗内容内边距统一归零，由各弹窗内部组件自行控制间距 */
   padding: 0 !important;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
 }
-.el-dialog__footer {
+.el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__footer {
   flex-shrink: 0;
 }
 

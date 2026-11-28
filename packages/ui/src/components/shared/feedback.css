@@ -1,0 +1,241 @@
+/* Opt-in feedback surfaces. Element Plus owns focus, stacking and dismissal. */
+html[data-feedback-style="quiet"] .el-message {
+  width: max-content;
+  min-width: min(280px, calc(100vw - 32px));
+  max-width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+  align-items: flex-start;
+}
+
+html[data-feedback-style="quiet"] .el-message .el-message__icon {
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  font-size: 20px;
+}
+
+html[data-feedback-style="quiet"] .el-message .el-message__content {
+  min-width: 0;
+  padding: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+html[data-feedback-style="quiet"] .el-message.is-closable .el-message__content {
+  padding-right: 28px;
+}
+
+html[data-feedback-style="quiet"] .el-message .el-message__closeBtn {
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  transform: none;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+html[data-feedback-style="quiet"] .el-message--success .el-message__icon { color: var(--el-color-success); }
+html[data-feedback-style="quiet"] .el-message--warning .el-message__icon { color: var(--el-color-warning); }
+html[data-feedback-style="quiet"] .el-message--error .el-message__icon { color: var(--el-color-danger); }
+html[data-feedback-style="quiet"] .el-message--info .el-message__icon { color: var(--el-color-primary); }
+
+html[data-feedback-style="quiet"] .el-message-box {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  padding: 0;
+  display: inline-flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__header {
+  flex: 0 0 auto;
+  padding: 24px 56px 12px 24px;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__title {
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__headerbtn {
+  top: 20px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__headerbtn .el-message-box__close {
+  color: var(--text-secondary);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__content {
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow: auto;
+  color: var(--text-secondary);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__container {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__status {
+  position: static;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 8px;
+  transform: none;
+  font-size: 20px;
+  border-radius: var(--radius-md);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__status.el-message-box-icon--warning {
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
+}
+html[data-feedback-style="quiet"] .el-message-box__status.el-message-box-icon--error {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+}
+html[data-feedback-style="quiet"] .el-message-box__status.el-message-box-icon--success {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+}
+html[data-feedback-style="quiet"] .el-message-box__status.el-message-box-icon--info {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__message {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__message p { margin: 0; }
+html[data-feedback-style="quiet"] .el-message-box__input { padding-top: 8px; }
+html[data-feedback-style="quiet"] .el-message-box__errormsg {
+  min-height: 0;
+  padding-top: 6px;
+  color: var(--status-error-text);
+  line-height: 1.5;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__btns {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+html[data-feedback-style="quiet"] .el-message-box__btns .el-button {
+  min-width: 80px;
+  height: 36px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+html[data-feedback-style="quiet"] .el-message-box__btns .el-button--primary:not(.re-feedback-danger) {
+  --el-button-text-color: var(--el-color-white);
+  --el-button-bg-color: var(--el-color-primary-dark-2);
+  --el-button-border-color: var(--el-color-primary-dark-2);
+  --el-button-hover-text-color: var(--el-color-white);
+  --el-button-hover-bg-color: var(--el-color-primary-dark-2);
+  --el-button-hover-border-color: var(--el-color-primary-dark-2);
+  --el-button-active-text-color: var(--el-color-white);
+  --el-button-active-bg-color: var(--el-color-primary-dark-2);
+  --el-button-active-border-color: var(--el-color-primary-dark-2);
+}
+
+html[data-feedback-style="quiet"] .re-feedback-danger {
+  --el-button-bg-color: var(--el-color-danger);
+  --el-button-border-color: var(--el-color-danger);
+  --el-button-text-color: var(--bg-container);
+  --el-button-hover-bg-color: var(--el-color-danger-dark-2);
+  --el-button-hover-border-color: var(--el-color-danger-dark-2);
+  --el-button-hover-text-color: var(--bg-container);
+  --el-button-active-bg-color: var(--el-color-danger-dark-2);
+  --el-button-active-border-color: var(--el-color-danger-dark-2);
+  --el-button-active-text-color: var(--bg-container);
+}
+
+html[data-feedback-style="quiet"] .re-feedback-editor {
+  display: block;
+  width: 100%;
+  max-height: 45dvh;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+html[data-feedback-style="quiet"] .re-feedback-editor::placeholder { color: var(--text-tertiary); }
+html[data-feedback-style="quiet"] .el-notification {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+html[data-feedback-style="quiet"] .el-notification__title { padding-right: 24px; color: var(--text-primary); font-size: 14px; line-height: 1.5; }
+html[data-feedback-style="quiet"] .el-notification__content { margin-top: 6px; color: var(--text-secondary); font-size: 13px; line-height: 1.65; text-align: left; overflow-wrap: anywhere; }
+html[data-feedback-style="quiet"] .el-notification__closeBtn { top: 12px; right: 12px; width: 28px; height: 28px; border-radius: var(--radius-sm); color: var(--text-secondary); }
+html[data-feedback-style="quiet"] :is(.el-message__closeBtn, .el-message-box__headerbtn, .el-notification__closeBtn):hover { background: var(--bg-hover); color: var(--text-primary); }
+
+@media (max-width: 480px) {
+  html[data-feedback-style="quiet"] .el-message-box__header { padding: 20px 52px 10px 20px; }
+  html[data-feedback-style="quiet"] .el-message-box__content { padding: 0 20px 20px; }
+  html[data-feedback-style="quiet"] .el-message-box__btns { padding: 14px 20px; }
+  html[data-feedback-style="quiet"] .el-message-box__btns .el-button { min-height: 44px; flex: 1; }
+  html[data-feedback-style="quiet"] :is(.el-message__closeBtn, .el-notification__closeBtn) { width: 32px; height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-feedback-style="quiet"] :is(.el-message, .el-message-box, .el-notification) { transition: none; animation: none; }
+}

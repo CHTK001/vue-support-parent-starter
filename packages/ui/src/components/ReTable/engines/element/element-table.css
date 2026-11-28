@@ -25,6 +25,12 @@
   font-size: 13.5px;
   border-radius: calc(var(--rt-radius) + 2px);
 }
+/* Element Plus 的 border 模式只用四个伪元素画外框，圆角处会被裁成断线。
+   补真实边框，让四个角由 border-radius 绘制，同时保留单元格网格线。
+   必须限定在 .el-table--border，避免覆盖表格设置里的「关闭边框」。 */
+.re-table .el-table.el-table--border {
+  border: 1px solid var(--el-table-border-color);
+}
 .re-table .el-table__header-wrapper th.el-table__cell {
   padding-top: 9px !important;
   padding-bottom: 9px !important;

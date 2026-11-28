@@ -479,13 +479,13 @@
 }
 
 /* ---------- 底部统计（与 el-dialog 的 footer 按钮同行） ---------- */
-.fs-up-dlg .el-dialog__footer {
+.fs-up-dlg.el-dialog > .el-dialog__footer {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.fs-up-dlg .el-dialog__footer .el-button + .el-button {
+.fs-up-dlg.el-dialog > .el-dialog__footer .el-button + .el-button {
   margin-left: 0;
 }
 

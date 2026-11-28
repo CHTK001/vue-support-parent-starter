@@ -1,5 +1,5 @@
 <template>
-  <div class="flex relative overflow-hidden h-full">
+  <div class="sidebar-layout flex relative overflow-hidden h-full">
     <!-- 遮罩层：仅在移动端且 sidebarVisible 时显示 -->
     <div v-if="isMobile && sidebarVisible" class="absolute inset-0 bg-black opacity-40 z-19"
       @click="$emit('update:sidebarVisible', false)"></div>
@@ -12,14 +12,22 @@
           minWidth: sidebarContainerWidth,
           zIndex: zIndex
         }">
-      <div class="absolute right-0 h-full"
-        :style="{ width: (sidebarWidth ?? 278) < 0 ? '100vw' : `${sidebarWidth ?? 278}px` }">
+      <div class="sidebar-layout-panel absolute right-0 h-full"
+        :inert="sidebarVisible === false"
+        :aria-hidden="sidebarVisible === false ? 'true' : undefined"
+        :style="{
+          width: (sidebarWidth ?? 278) < 0 ? '100vw' : `${sidebarWidth ?? 278}px`,
+          opacity: sidebarVisible === false ? 0 : 1,
+          visibility: sidebarVisible === false ? 'hidden' : 'visible',
+          pointerEvents: sidebarVisible === false ? 'none' : undefined
+        }">
         <slot name="sidebar" :sidebar-visible="sidebarVisible" />
       </div>
 
       <!-- 折叠展开按钮 -->
       <button v-if="showToggleButton || isMobile" @click="$emit('update:sidebarVisible', !sidebarVisible)"
-        class="absolute  top-1/2 right-0 transition-all transform -translate-y-1/2 w-4 h-16 flex items-center justify-center bg-white dark:bg-gray-800 shadow-sm hover:bg-gray-50 focus:outline-none z-10  border-gray-200 dark:border-gray-800 dark:hover:bg-gray-600"
+        class="sidebar-layout-toggle absolute top-1/2 right-0 transition-all transform -translate-y-1/2 w-4 h-16 flex items-center justify-center bg-white dark:bg-gray-800 shadow-sm hover:bg-gray-50 focus:outline-none z-10 border-gray-200 dark:border-gray-800 dark:hover:bg-gray-600"
+        :aria-expanded="sidebarVisible !== false"
         :title="sidebarVisible ? '折叠侧边栏' : '展开侧边栏'"
         :class="sidebarVisible ? 'translate-x-1/2 rounded-lg border' : 'translate-x-full rounded-lg border'">
         <slot name="toggle-icon" :sidebar-visible="sidebarVisible">

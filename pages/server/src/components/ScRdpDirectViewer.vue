@@ -48,6 +48,8 @@ interface ViewerMetrics {
   displayHeight: number;
   /** 是否已收到首帧 */
   connected: boolean;
+  /** 远程通道真实状态，失败与尚未收到画面分别呈现。 */
+  connectionState: 'connecting' | 'connected' | 'failed' | 'closed';
 }
 
 /** 指标默认值（未连接 / 未收到回传） */
@@ -60,6 +62,7 @@ function emptyMetrics(): ViewerMetrics {
     displayWidth: 0,
     displayHeight: 0,
     connected: false,
+    connectionState: 'connecting',
   };
 }
 
@@ -118,6 +121,9 @@ const remoteSize = computed(() => metrics.value.connected && metrics.value.fbWid
   ? `${metrics.value.fbWidth} × ${metrics.value.fbHeight}` : '等待远端画面');
 const viewportSize = computed(() => metrics.value.displayWidth > 0 && metrics.value.displayHeight > 0
   ? `${metrics.value.displayWidth} × ${metrics.value.displayHeight}` : '—');
+const connectionLabel = computed(() => metrics.value.connectionState === 'failed' ? '连接失败'
+  : metrics.value.connectionState === 'closed' ? '已断开'
+    : metrics.value.connected ? '已收到画面' : '等待画面');
 
 /** iframe 地址：只带定位信息与申请分辨率，凭据由后端按主机台账解析 */
 const iframeSrc = computed(() => {
@@ -141,7 +147,7 @@ const iframeSrc = computed(() => {
 <template>
   <div class="rdp-wrap">
     <ScRemoteSessionBar v-if="connection" :host-name="connection.hostName" protocol="rdp" hint="点击远程画面后使用键盘鼠标">
-      <template #status><span class="rdp-state" :class="{ 'is-connected': metrics.connected }"><i />{{ metrics.connected ? '已收到画面' : '等待画面' }}</span></template>
+      <template #status><span class="rdp-state" :class="{ 'is-connected': metrics.connected, 'is-failed': metrics.connectionState === 'failed' }" role="status"><i />{{ connectionLabel }}</span></template>
       <template #actions>
         <ElPopover placement="bottom-end" trigger="click" :width="320" popper-class="rdp-display-popover">
           <template #reference><ReButton layout="square" icon="FullScreen" size="small" title="查看 RDP 显示信息" tip="查看 RDP 显示信息" /></template>
@@ -182,6 +188,8 @@ const iframeSrc = computed(() => {
 .rdp-state i { width: 6px; height: 6px; background: var(--pulse-unknown); border-radius: var(--radius-sm); }
 .rdp-state.is-connected { color: var(--sev-p3-text); }
 .rdp-state.is-connected i { background: var(--pulse-online); }
+.rdp-state.is-failed { color: var(--status-error); }
+.rdp-state.is-failed i { background: var(--status-error); }
 .rdp-display { display: flex; flex-direction: column; gap: var(--space-4); color: var(--text-primary); }
 .rdp-display__title { display: flex; align-items: center; gap: var(--space-2); }
 .rdp-display__title svg { width: 16px; height: 16px; color: var(--brand-500); }

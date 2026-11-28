@@ -64,7 +64,7 @@
      也绕开第 2 条的 box-shadow 清零；现代浏览器 outline 会跟随 border-radius。
    - 本条源顺序在全文件最后，与第 1 条同特异性，按源顺序压过 outline: none。
    - 颜色用运行时派生的品牌色 --brand-500（暗色下自动提亮一档）。 */
-:focus-visible:not(body):not(html):not(input):not(textarea):not(select):not(.el-input__wrapper):not(.el-select__wrapper):not(.el-range-editor):not(.rm-input-wrap):not(.rm-number) {
+:focus-visible:not(body):not(html):not(input):not(textarea):not(select):not(.ProseMirror):not(.el-input__wrapper):not(.el-select__wrapper):not(.el-range-editor):not(.rm-input-wrap):not(.rm-number) {
   outline: 2px solid var(--brand-500, #3b82f6) !important;
   outline-offset: 2px;
 }

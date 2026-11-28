@@ -1,0 +1,25 @@
+/* 文件类型标记共用于列表、图标视图和详情，跟随 koi 明暗设计令牌。 */
+.host-file-mark,
+.host-file-badge {
+  color: var(--text-secondary);
+  background: color-mix(in srgb, currentColor 10%, var(--bg-container));
+  border: 1px solid color-mix(in srgb, currentColor 22%, var(--border-subtle));
+}
+
+.host-file-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+}
+
+.host-file-type--folder { color: var(--sev-p2-text); }
+.host-file-type--package { color: var(--el-color-primary); }
+.host-file-type--archive { color: var(--proto-vnc); }
+.host-file-type--image { color: var(--sev-p3-text); }
+.host-file-type--text { color: var(--text-secondary); }
+.host-file-type--code { color: var(--metric-db); }
+.host-file-type--media { color: var(--el-color-danger); }
+.host-file-type--other { color: var(--text-secondary); }

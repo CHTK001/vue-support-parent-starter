@@ -46,26 +46,28 @@
                   :disabled="isEditMode"
                 />
                 
-                <el-tooltip content="从提供商获取模型列表" placement="top">
-                  <ReButton
-                    v-if="!isEditMode"
-                    type="primary"
-                    :loading="fetching"
-                    :icon="CloudDownloadOutlined"
-                    circle
-                    @click="emit('request-fetch')"
-                  />
-                </el-tooltip>
-                <el-tooltip content="按模型名自动获取指标参数（上下文/能力/思考档位等）" placement="top">
-                  <ReButton
-                    type="success"
-                    :loading="autoFetching"
-                    :icon="AutoFixHighOutlined"
-                    circle
-                    :disabled="!form.modelName?.trim()"
-                    @click="handleAutoFetch"
-                  />
-                </el-tooltip>
+                <ReButton
+                  v-if="!isEditMode"
+                  type="primary"
+                  :loading="fetching"
+                  :icon="CloudDownloadOutlined"
+                  :icon-size="32"
+                  :show-text="false"
+                  tip="从提供商获取模型列表"
+                  circle
+                  @click="emit('request-fetch')"
+                />
+                <ReButton
+                  type="success"
+                  :loading="autoFetching"
+                  :icon="AutoFixHighOutlined"
+                  :icon-size="32"
+                  :show-text="false"
+                  tip="按模型名自动获取指标参数（上下文、能力、思考档位等）"
+                  circle
+                  :disabled="!form.modelName?.trim()"
+                  @click="handleAutoFetch"
+                />
               </div>
               <div v-if="!isEditMode && matchedPreset" class="preset-hint" @click="applyPreset(matchedPreset)">
                 <el-icon class="mr-1"><AutoFixHighOutlined /></el-icon>
@@ -1195,7 +1197,10 @@ const handleSave = async () => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--el-text-color-placeholder);
 }
-.api-key-input-wrapper { display: flex; gap: 8px; width: 100%; }
+.api-key-input-wrapper { display: flex; align-items: center; gap: 8px; width: 100%; }
+.api-key-input-wrapper > :deep(.el-input) { flex: 1; min-width: 0; }
+.api-key-input-wrapper > :deep(.re-button__tip-wrap) { flex: 0 0 auto; }
+.api-key-input-wrapper :deep(.el-button) { flex-shrink: 0; margin: 0; }
 
 /* 圆角控件 */
 .me-body :deep(.el-form-item) { margin-bottom: 15px; }

@@ -11,10 +11,11 @@ function toDayjs(ts: string | number | undefined | null) {
 }
 
 /** 格式化事件时间；withDate=false 时只显示时分秒（实时流场景） */
-export function formatTs(ts: string | number | undefined, withDate = false): string {
+export function formatTs(ts: string | number | undefined, withDate = false, withMilliseconds = false): string {
   const d = toDayjs(ts);
   if (!d) return ts === undefined || ts === null || ts === "" ? "-" : String(ts);
-  return withDate ? d.format("YYYY-MM-DD HH:mm:ss") : d.format("HH:mm:ss");
+  const pattern = withDate ? "YYYY-MM-DD HH:mm:ss" : "HH:mm:ss";
+  return d.format(withMilliseconds ? `${pattern}.SSS` : pattern);
 }
 
 /** 相对时间（应用实例「最近上报」）：x 秒/分钟/小时/天前 */

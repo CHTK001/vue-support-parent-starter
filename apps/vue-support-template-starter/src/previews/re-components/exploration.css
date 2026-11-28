@@ -241,23 +241,23 @@ html[data-re-exploration] .explore-dialog { border-radius: var(--radius-lg); max
 html[data-re-exploration] .explore-dialog.el-dialog { padding: 0; }
 html[data-re-exploration] .explore-dialog.rm-dialog--fullscreen,
 html[data-re-exploration] .explore-dialog.is-fullscreen { border-radius: 0; max-width: 100vw; }
-html[data-re-exploration] .explore-dialog .rm-dialog__header,
-html[data-re-exploration] .explore-dialog .el-dialog__header { padding: 22px 26px 18px; margin: 0; border: 0; background: transparent; }
-html[data-re-exploration] .explore-dialog .rm-dialog__title,
-html[data-re-exploration] .explore-dialog .el-dialog__title,
+html[data-re-exploration] .explore-dialog > .rm-dialog__header,
+html[data-re-exploration] .explore-dialog > .el-dialog__header { padding: 22px 26px 18px; margin: 0; border: 0; background: transparent; }
+html[data-re-exploration] .explore-dialog > .rm-dialog__header > .rm-dialog__title,
+html[data-re-exploration] .explore-dialog > .el-dialog__header .el-dialog__title,
 html[data-re-exploration] .explore-drawer .el-drawer__title { font-size: 15px; font-weight: 600; letter-spacing: 0; }
-html[data-re-exploration] .explore-dialog .rm-dialog__body,
-html[data-re-exploration] .explore-dialog .el-dialog__body { padding: 4px 26px 30px; }
-html[data-re-exploration] .explore-dialog .rm-dialog__footer,
-html[data-re-exploration] .explore-dialog .el-dialog__footer { padding: 16px 26px; background: var(--bg-elevated); border: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-html[data-re-exploration] .explore-dialog .rm-dialog__btn { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md); font-size: 12px; box-shadow: none; }
-html[data-re-exploration] .explore-dialog .rm-dialog__btn--cancel { color: var(--text-primary); background: var(--bg-fill); }
-html[data-re-exploration] .explore-dialog .rm-dialog__btn--ok { color: var(--text-inverse); background: var(--brand-500); }
-html[data-re-exploration] .explore-dialog .rm-dialog__close,
-html[data-re-exploration] .explore-dialog .rm-dialog__header-btn,
+html[data-re-exploration] .explore-dialog > .rm-dialog__body,
+html[data-re-exploration] .explore-dialog > .el-dialog__body { padding: 4px 26px 30px; }
+html[data-re-exploration] .explore-dialog > .rm-dialog__footer,
+html[data-re-exploration] .explore-dialog > .el-dialog__footer { padding: 16px 26px; background: var(--bg-elevated); border: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+html[data-re-exploration] .explore-dialog > .rm-dialog__footer > .rm-dialog__btn { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md); font-size: 12px; box-shadow: none; }
+html[data-re-exploration] .explore-dialog > .rm-dialog__footer > .rm-dialog__btn--cancel { color: var(--text-primary); background: var(--bg-fill); }
+html[data-re-exploration] .explore-dialog > .rm-dialog__footer > .rm-dialog__btn--ok { color: var(--text-inverse); background: var(--brand-500); }
+html[data-re-exploration] .explore-dialog > .rm-dialog__header > .rm-dialog__header-actions > .rm-dialog__close,
+html[data-re-exploration] .explore-dialog > .rm-dialog__header > .rm-dialog__header-actions > .rm-dialog__header-btn,
 html[data-re-exploration] .explore-drawer .koi-toolbar-btn { color: var(--text-secondary); background: transparent; border: 0; box-shadow: none; border-radius: var(--radius-md); width: 30px; height: 30px; }
-html[data-re-exploration] .explore-dialog .rm-dialog__close:hover,
-html[data-re-exploration] .explore-dialog .rm-dialog__header-btn:hover,
+html[data-re-exploration] .explore-dialog > .rm-dialog__header > .rm-dialog__header-actions > .rm-dialog__close:hover,
+html[data-re-exploration] .explore-dialog > .rm-dialog__header > .rm-dialog__header-actions > .rm-dialog__header-btn:hover,
 html[data-re-exploration] .explore-drawer .koi-toolbar-btn:hover { background: var(--bg-fill); color: var(--text-primary); }
 html[data-re-exploration] .explore-drawer.el-drawer { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
 html[data-re-exploration] .explore-drawer .el-drawer__header { padding: 22px 26px 18px; margin: 0; }
@@ -294,26 +294,26 @@ html[data-re-exploration] .explore-drawer .re-timeline__time,
 html[data-re-exploration] .explore-drawer .re-timeline__description { font-size: 11px; color: var(--text-tertiary); }
 html[data-re-exploration] .explore-drawer .re-timeline__dot { width: 7px; height: 7px; box-shadow: none; }
 html[data-re-exploration="soft"] .overlay-fields { padding: 20px; border-radius: var(--radius-lg); background: var(--bg-elevated); }
-html[data-re-exploration="compact"] .explore-dialog .rm-dialog__header,
+html[data-re-exploration="compact"] .explore-dialog > .rm-dialog__header,
 html[data-re-exploration="compact"] .explore-drawer .el-drawer__header { padding-top: 16px; padding-bottom: 14px; }
 html[data-re-exploration="compact"] .overlay-intro h3 { font-size: 19px; }
 html[data-re-exploration="rows"] .overlay-fields .field { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; gap: 12px; }
 html[data-re-exploration="rows"] .overlay-fields .field small { grid-column: 2; }
-html[data-re-exploration="split"] .explore-dialog .rm-dialog__header,
+html[data-re-exploration="split"] .explore-dialog > .rm-dialog__header,
 html[data-re-exploration="split"] .explore-drawer .el-drawer__header { background: var(--bg-elevated); }
-html[data-re-exploration] .koi-dialog-shell.el-dialog { padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-lg); color: var(--text-primary); max-width: calc(100vw - 32px); }
-html[data-re-exploration] .koi-dialog-shell .el-dialog__header { padding: 22px 26px 18px; margin: 0; border: 0; }
-html[data-re-exploration] .koi-dialog-shell .el-dialog__body { padding: 4px 26px 30px; }
-html[data-re-exploration] .koi-dialog-shell .el-dialog__footer { padding: 16px 26px; border: 0; background: var(--bg-elevated); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-html[data-re-exploration] .koi-dialog-shell .el-dialog__title { font-size: 15px; font-weight: 600; }
-html[data-re-exploration] .koi-dialog-shell .koi-dialog-header-icon-wrap { border: 0; background: var(--bg-fill); }
-html[data-re-exploration] .koi-dialog-shell .rm-input-wrap { min-height: 38px; border: 0; border-radius: var(--radius-md); background: var(--bg-fill); box-shadow: none; }
-html[data-re-exploration] .koi-dialog-shell .rm-input-wrap:focus-within { box-shadow: none; }
-html[data-re-exploration] .koi-dialog-shell .rm-btn { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md); box-shadow: none; transform: none; font-size: 12px; }
-html[data-re-exploration] .koi-dialog-shell .rm-btn--default { color: var(--text-primary); background: var(--bg-fill); }
-html[data-re-exploration] .koi-dialog-shell .rm-btn--primary { color: var(--text-inverse); background: var(--brand-500); }
-html[data-re-exploration] .koi-dialog-shell .koi-toolbar-btn { background: transparent; box-shadow: none; border: 0; border-radius: var(--radius-md); }
-html[data-re-exploration] .koi-dialog-shell.is-fullscreen { max-width: 100vw; border-radius: 0; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell.el-dialog { padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-lg); color: var(--text-primary); max-width: calc(100vw - 32px); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__header { padding: 22px 26px 18px; margin: 0; border: 0; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body { padding: 4px 26px 30px; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__footer { padding: 16px 26px; border: 0; background: var(--bg-elevated); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__header .el-dialog__title { font-size: 15px; font-weight: 600; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__header .koi-dialog-header-icon-wrap { border: 0; background: var(--bg-fill); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .rm-input-wrap { min-height: 38px; border: 0; border-radius: var(--radius-md); background: var(--bg-fill); box-shadow: none; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .rm-input-wrap:focus-within { box-shadow: none; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .rm-btn { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md); box-shadow: none; transform: none; font-size: 12px; }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .rm-btn--default { color: var(--text-primary); background: var(--bg-fill); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .rm-btn--primary { color: var(--text-inverse); background: var(--brand-500); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell > .el-dialog__body .koi-toolbar-btn { background: transparent; box-shadow: none; border: 0; border-radius: var(--radius-md); }
+html[data-re-exploration] .explore-dialog.koi-dialog-shell.is-fullscreen { max-width: 100vw; border-radius: 0; }
 /* 旧渲染器内部使用 !important；预览中只覆盖输入容器的表面，不压焦点/错误语义。 */
 html[data-re-exploration] .exploration .sample .el-select__wrapper,
 html[data-re-exploration] .exploration .sample .el-input__wrapper { background: var(--bg-fill) !important; border-color: transparent !important; box-shadow: none !important; }
@@ -489,11 +489,11 @@ html[data-re-exploration="split"] .exploration .sample--form .el-input__wrapper 
   [data-direction="soft"] .sample, [data-direction="split"] .sample--buttons, [data-direction="split"] .sample--form, [data-direction="compact"] .sample--form { padding: 20px; }
   [data-direction] .feedback-grid { grid-template-columns: 1fr; gap: 24px; }
   .overlay-launchers { grid-template-columns: 1fr; gap: 16px; }
-  html[data-re-exploration] .explore-dialog .rm-dialog__header,
-  html[data-re-exploration] .explore-dialog .el-dialog__header,
+  html[data-re-exploration] .explore-dialog > .rm-dialog__header,
+  html[data-re-exploration] .explore-dialog > .el-dialog__header,
   html[data-re-exploration] .explore-drawer .el-drawer__header { padding-left: 20px; padding-right: 20px; }
-  html[data-re-exploration] .explore-dialog .rm-dialog__body,
-  html[data-re-exploration] .explore-dialog .el-dialog__body,
+  html[data-re-exploration] .explore-dialog > .rm-dialog__body,
+  html[data-re-exploration] .explore-dialog > .el-dialog__body,
   html[data-re-exploration] .explore-drawer .koi-drawer-body > .body { padding-left: 20px; padding-right: 20px; }
   [data-direction="rows"] .field { grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
   .form-actions { flex-wrap: wrap; }
@@ -509,5 +509,5 @@ html[data-re-exploration="split"] .exploration .sample--form .el-input__wrapper 
   .exploration .rm-btn { min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .exploration *, .explore-dialog *, .explore-drawer *, html[data-re-exploration] .koi-dialog-shell *, .exploration *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  .exploration *, .explore-dialog *, .explore-drawer *, .exploration *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

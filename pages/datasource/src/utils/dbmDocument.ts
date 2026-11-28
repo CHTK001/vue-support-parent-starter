@@ -11,9 +11,8 @@
 /**
  * 文档导出/预览失败的友好文案。
  *
- * <p>后端对「主数据源（datasourceId=0）」一律抛
- * {@code 本操作必须显式指定数据源}，HTTP 层再包一层 500/409 + JSON。
- * 原样抛给用户就是一段看不懂的报文，这里翻成一句可执行的提示。</p>
+ * <p>旧版后端可能仍拒绝应用主库（datasourceId=0），这里提示更新后端。
+ * 当前后端已通过主库连接池支持文档采集，其余错误保留原始原因。</p>
  *
  * @param e 异常
  * @returns 可直接展示的文案
@@ -21,7 +20,7 @@
 export function documentErrorMessage(e: unknown): string {
   const raw = String((e as Error)?.message ?? e);
   if (raw.includes("必须显式指定数据源")) {
-    return "主数据源不支持文档导出/预览，请从数据源中心的具体数据源进入后再试";
+    return "当前后端尚未支持应用主库文档，请更新后端后重试";
   }
   return raw;
 }

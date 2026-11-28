@@ -14,9 +14,11 @@
 import { computed, ref } from "vue";
 import ReTable from "@repo/ui/components/ReTable/ReTable.vue";
 import ReButton from "@repo/ui/re-button";
+import ReIcon from "@repo/ui/re-icon";
 import type { ReTableColumn, ReTableContextMenuItem } from "@repo/ui/re-table";
 import type { ReleaseHostFileItem, ReleaseHostFileOrder, ReleaseHostFileSort } from "../../../api/releaseHostFile";
-import { badgeOf, formatSize, kindLabel, kindTone, relativeTime, sizePercent } from "../../../utils/hostFileUi";
+import { badgeOf, formatSize, kindIcon, kindLabel, kindTone, relativeTime, sizePercent } from "../../../utils/hostFileUi";
+import "./hostFileIcons.css";
 
 interface Props {
   /** 当前目录条目 */
@@ -207,7 +209,8 @@ function onDrop(event: DragEvent): void {
     @dragleave="onDragLeave"
     @drop.prevent="onDrop"
   >
-    <div v-if="loading" class="hfb-state">正在读取目录…</div>
+    <!-- 已有目录刷新时由表格自身显示 loading，保留实例、滚动位置与勾选状态。 -->
+    <div v-if="loading && !items.length" class="hfb-state">正在读取目录…</div>
     <div v-else-if="error" class="hfb-state hfb-state--error">
       <ReButton icon="WarningFilled" type="danger" text @click="$emit('drop-files', [])" />
       <span>{{ error }}</span>
@@ -228,6 +231,10 @@ function onDrop(event: DragEvent): void {
       row-key="key"
       :show-selection="true"
       :pagination="false"
+      :virtual-scroll="true"
+      :virtual-scroll-gt="80"
+      :row-height="48"
+      :layout-table="{ fill: true }"
       :toolbar="false"
       :context-menu="contextMenu"
       :settings="{ border: true, highlightCurrentRow: false }"
@@ -239,8 +246,8 @@ function onDrop(event: DragEvent): void {
     >
       <template #col-name="{ row }">
         <div class="hfb-name">
-          <span class="hfb-tile" :class="`hfb-tile--${kindTone(row.kind)}`">
-            <ReButton :icon="row.directory ? 'Folder' : 'Document'" layout="square" size="mini" decorative />
+          <span class="host-file-mark hfb-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
+            <ReIcon :name="row.directory ? 'Folder' : kindIcon(row.kind)" :size="18" />
           </span>
           <div class="hfb-name-text">
             <span class="hfb-name-main" :title="row.key">
@@ -257,7 +264,7 @@ function onDrop(event: DragEvent): void {
       </template>
 
       <template #col-kind="{ row }">
-        <b class="hfb-badge" :class="`hfb-badge--${kindTone(row.kind)}`">{{ badgeOf(row) }}</b>
+        <b class="host-file-badge hfb-badge" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`">{{ badgeOf(row) }}</b>
       </template>
 
       <template #col-md5="{ row }">
@@ -274,6 +281,7 @@ function onDrop(event: DragEvent): void {
             layout="square"
             size="mini"
             tip="进入目录"
+              aria-label="进入目录"
             @click="emit('open', row as unknown as ReleaseHostFileItem)"
           />
           <template v-else>
@@ -282,6 +290,7 @@ function onDrop(event: DragEvent): void {
               layout="square"
               size="mini"
               tip="详情"
+              aria-label="详情"
               @click="emit('open', row as unknown as ReleaseHostFileItem)"
             />
             <ReButton
@@ -289,6 +298,7 @@ function onDrop(event: DragEvent): void {
               layout="square"
               size="mini"
               tip="上传项目"
+              aria-label="上传项目"
               @click="emit('menu-select', 'push', row as unknown as ReleaseHostFileItem)"
             />
             <ReButton
@@ -296,6 +306,7 @@ function onDrop(event: DragEvent): void {
               layout="square"
               size="mini"
               tip="更多"
+              aria-label="更多"
               @click="(evt: MouseEvent) => openRowMore(row, evt)"
             />
           </template>
@@ -304,7 +315,7 @@ function onDrop(event: DragEvent): void {
     </ReTable>
 
     <!-- 图标视图（自绘大图标，供大目录速览） -->
-    <div v-else class="hfb-grid">
+    <div v-else class="hfb-grid" :inert="loading || undefined" :aria-busy="loading">
       <button
         v-for="item in items"
         :key="item.key"
@@ -312,12 +323,16 @@ function onDrop(event: DragEvent): void {
         class="hfb-cell"
         @click="emit('open', item)"
       >
-        <span class="hfb-cell-tile" :class="`hfb-tile--${kindTone(item.kind)}`">
-          <ReButton :icon="item.directory ? 'Folder' : 'Document'" layout="square" size="mini" decorative />
+        <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${item.directory ? 'folder' : kindTone(item.kind)}`" aria-hidden="true">
+          <ReIcon :name="item.directory ? 'Folder' : kindIcon(item.kind)" :size="28" />
         </span>
         <span class="hfb-cell-name" :title="item.name">{{ item.name }}</span>
         <span class="hfb-cell-meta">{{ item.directory ? "目录" : formatSize(item.size) }}</span>
       </button>
+    </div>
+
+    <div v-if="loading && items.length && view === 'grid'" class="hfb-loading" role="status">
+      正在读取目录…
     </div>
 
     <div v-if="truncated" class="hfb-note">
@@ -361,6 +376,16 @@ function onDrop(event: DragEvent): void {
 .hfb-state b { color: var(--text-primary); font-size: 14px; }
 .hfb-state--error { color: var(--status-error); flex-direction: row; gap: 8px; }
 .hfb-state--empty :deep(.re-button__tip-wrap) { color: var(--text-tertiary); opacity: 0.5; }
+.hfb-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg-container) 85%, transparent);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
 
 /* ---------- ReTable 容器 ---------- */
 .hfb-table {
@@ -383,24 +408,9 @@ function onDrop(event: DragEvent): void {
   min-width: 0;
 }
 .hfb-tile {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  color: #fff;
-  background: var(--text-tertiary);
 }
-.hfb-tile--folder { background: #f0a020; }
-.hfb-tile--package { background: #5b6ef5; }
-.hfb-tile--archive { background: #8b5cf6; }
-.hfb-tile--image { background: #14b8a6; }
-.hfb-tile--text { background: #64748b; }
-.hfb-tile--code { background: #0ea5e9; }
-.hfb-tile--media { background: #ec4899; }
-.hfb-tile--other { background: #8792a2; }
 
 .hfb-name-text {
   display: flex;
@@ -450,20 +460,11 @@ function onDrop(event: DragEvent): void {
 .hfb-badge {
   display: inline-block;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.3px;
-  color: var(--text-secondary);
-  background: var(--bg-fill);
-  border: 1px solid var(--border-subtle);
 }
-.hfb-badge--folder { color: #b06a00; background: #fff6e5; border-color: #ffe0a8; }
-.hfb-badge--package { color: #3846c9; background: #eceefe; border-color: #cfd4fb; }
-.hfb-badge--archive { color: #6d28d9; background: #f3ecff; border-color: #ddccfb; }
-.hfb-badge--image { color: #0f766e; background: #e6fbf7; border-color: #bfeee7; }
-.hfb-badge--code { color: #0369a1; background: #e8f6ff; border-color: #c2e6fa; }
-.hfb-badge--media { color: #9d174d; background: #fdecf4; border-color: #facfdf; }
 
 .hfb-md5 {
   font-size: 11px;
@@ -503,14 +504,9 @@ function onDrop(event: DragEvent): void {
 }
 .hfb-cell:hover { background: var(--bg-fill); }
 .hfb-cell-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 46px;
   height: 46px;
-  border-radius: 12px;
-  color: #fff;
-  background: var(--text-tertiary);
+  border-radius: var(--radius-lg);
 }
 .hfb-cell-name {
   width: 100%;
