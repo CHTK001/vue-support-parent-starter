@@ -81,6 +81,11 @@ const userStore = defineStore("user", {
       if (!result) {
         throw new Error(res?.msg || "账号或密码错误");
       }
+      // 挑战只交还当前登录页面，不能进入持久化 store 或触发认证后请求。
+      if (result.secondFactor || result.bindToken) return result;
+      if (typeof result.accessToken !== "string" || !result.accessToken.trim()) {
+        throw new Error(res?.msg || "登录未返回有效令牌");
+      }
       this.setToken(result);
       if (result.roles?.length) setUserRoles(result.roles);
       if (result.perms?.length) setUserPerms(result.perms);

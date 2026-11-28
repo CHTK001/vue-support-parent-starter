@@ -61,10 +61,15 @@ const ENABLED_OPTIONS: ReOption[] = [
 ];
 
 const loading = ref(false);
+const loadingNodes = ref(false);
 const saving = ref(false);
+const fieldsReady = ref(false);
+const loadError = ref("");
 const nodes = ref<CollectNode[]>([]);
 const selectedNode = ref("");
 const fields = ref<EditableField[]>([]);
+let fieldsRequestId = 0;
+let nodesRequestId = 0;
 
 /** nodeId 为空是流程级字段，和具体节点字段分开维护 */
 const nodeOptions = computed<ReOption[]>(() => [
@@ -92,19 +97,38 @@ function toEditable(field: CollectFieldDef, index: number): EditableField {
 }
 
 async function loadFields(): Promise<void> {
-  if (!props.flowId) {
-    fields.value = [];
+  const requestId = ++fieldsRequestId;
+  const flowId = props.flowId;
+  const nodeId = selectedNode.value;
+  const isCurrent = () => requestId === fieldsRequestId && props.modelValue
+    && props.flowId === flowId && selectedNode.value === nodeId;
+  fields.value = [];
+  fieldsReady.value = false;
+  loadError.value = "";
+  if (!props.modelValue || !flowId) {
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
-    const rows = await fetchFields(props.flowId, selectedNode.value || undefined);
-    fields.value = (rows ?? []).map(toEditable);
+    const rows = await fetchFields(flowId, nodeId || undefined);
+    if (!isCurrent()) {
+      return;
+    }
+    // 不传节点时契约返回全流程字段；编辑器仅显示当前保存范围。
+    fields.value = (rows ?? [])
+      .filter(field => (field.collectFieldNodeId ?? "") === nodeId)
+      .map(toEditable);
+    fieldsReady.value = true;
   } catch (error) {
-    fields.value = [];
-    msgError(errText(error));
+    if (isCurrent()) {
+      loadError.value = errText(error);
+      msgError(loadError.value);
+    }
   } finally {
-    loading.value = false;
+    if (isCurrent()) {
+      loading.value = false;
+    }
   }
 }
 
@@ -112,34 +136,43 @@ async function loadFields(): Promise<void> {
 watch(
   () => [props.modelValue, props.flowId] as const,
   async ([visible, flowId]) => {
+    const requestId = ++nodesRequestId;
+    nodes.value = [];
+    selectedNode.value = "";
     if (!visible || !flowId) {
+      loadingNodes.value = false;
       return;
     }
-    selectedNode.value = "";
-    loading.value = true;
+    loadingNodes.value = true;
     try {
       const flow = await getFlow(flowId);
-      nodes.value = flow.dsl?.nodes ?? [];
-      await loadFields();
+      if (requestId === nodesRequestId && props.modelValue && props.flowId === flowId) {
+        nodes.value = flow.dsl?.nodes ?? [];
+      }
     } catch (error) {
-      nodes.value = [];
-      fields.value = [];
-      msgError(errText(error));
+      if (requestId === nodesRequestId && props.modelValue && props.flowId === flowId) {
+        msgError(errText(error));
+      }
     } finally {
-      loading.value = false;
+      if (requestId === nodesRequestId) {
+        loadingNodes.value = false;
+      }
     }
   },
   { immediate: true },
 );
 
 /** 切节点只换当前编辑集合，不自动保存，避免误删另一个节点的字段 */
-watch(selectedNode, () => {
-  if (props.modelValue) {
-    void loadFields();
-  }
-});
+watch(
+  () => [props.modelValue, props.flowId, selectedNode.value] as const,
+  () => void loadFields(),
+  { immediate: true },
+);
 
 function addField(): void {
+  if (!fieldsReady.value || saving.value) {
+    return;
+  }
   fields.value.push({
     collectFieldName: "",
     collectFieldLabel: "",
@@ -152,19 +185,26 @@ function addField(): void {
 }
 
 async function removeField(index: number): Promise<void> {
+  if (!fieldsReady.value || saving.value) {
+    return;
+  }
   const field = fields.value[index];
   const label = field?.collectFieldLabel || field?.collectFieldName || `第 ${index + 1} 个字段`;
   const ok = await confirmAction(`删除字段「${label}」？确认后从清单移除，保存后提交到后端。`, "删除字段");
-  if (!ok) {
+  if (!ok || fields.value[index] !== field) {
     return;
   }
   fields.value.splice(index, 1);
 }
 
 async function save(): Promise<void> {
-  if (!props.flowId) {
+  if (!props.flowId || !fieldsReady.value || loading.value || saving.value) {
     return;
   }
+  const flowId = props.flowId;
+  const nodeId = selectedNode.value;
+  const nodeLabel = selectedNodeLabel.value;
+  const requestId = fieldsRequestId;
   const names = new Set<string>();
   for (const field of fields.value) {
     const name = field.collectFieldName.trim();
@@ -181,8 +221,8 @@ async function save(): Promise<void> {
   saving.value = true;
   try {
     await replaceFields({
-      collectFlowId: props.flowId,
-      collectNodeId: selectedNode.value || null,
+      collectFlowId: flowId,
+      collectNodeId: nodeId || null,
       fields: fields.value.map((field) => ({
         collectFieldName: field.collectFieldName.trim(),
         collectFieldLabel: field.collectFieldLabel.trim() || null,
@@ -193,9 +233,12 @@ async function save(): Promise<void> {
         collectFieldEnabled: field.collectFieldEnabled ? 1 : 0,
       })),
     });
-    msgSuccess(`已保存「${selectedNodeLabel.value}」的字段定义`);
+    msgSuccess(`已保存「${nodeLabel}」的字段定义`);
     emit("saved");
-    emit("update:modelValue", false);
+    if (requestId === fieldsRequestId && props.modelValue
+      && props.flowId === flowId && selectedNode.value === nodeId) {
+      emit("update:modelValue", false);
+    }
   } catch (error) {
     msgError(errText(error));
   } finally {
@@ -210,7 +253,7 @@ async function save(): Promise<void> {
     title="字段定义"
     :width="980"
     :close-on-click-modal="false"
-    :loading="loading"
+    :loading="loading || saving"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="field-def">
@@ -220,6 +263,7 @@ async function save(): Promise<void> {
           v-model="selectedNode"
           style="width: 340px"
           :options="nodeOptions"
+          :disabled="loadingNodes || saving"
           filterable
           placeholder="选择要维护的节点"
         />
@@ -227,10 +271,21 @@ async function save(): Promise<void> {
           保存会整体替换该节点的字段定义；切换节点不会自动保存。
         </span>
         <span class="field-def__spacer" />
-        <ReButton icon="Plus" layout="square" size="small" tip="新增字段" @click="addField" />
+        <ReButton
+          icon="Plus"
+          layout="square"
+          size="small"
+          tip="新增字段"
+          :disabled="!fieldsReady || saving"
+          @click="addField"
+        />
       </div>
 
-      <div v-if="fields.length" class="field-def__table-wrap">
+      <div v-if="loadError" class="field-def__empty" role="alert">
+        <span>{{ loadError }}</span>
+        <ReButton size="small" @click="loadFields">重试</ReButton>
+      </div>
+      <div v-else-if="fields.length" class="field-def__table-wrap">
         <table class="field-def__table">
           <thead>
             <tr>
@@ -293,7 +348,7 @@ async function save(): Promise<void> {
           </tbody>
         </table>
       </div>
-      <div v-else class="field-def__empty">
+      <div v-else-if="fieldsReady" class="field-def__empty">
         当前节点还没有字段定义。可从节点执行结果自动登记，也可以点右上角「新增字段」手工补。
       </div>
 
@@ -302,7 +357,9 @@ async function save(): Promise<void> {
       </p>
     </div>
     <template #footer>
-      <ReButton type="primary" :loading="saving" @click="save">保存</ReButton>
+      <ReButton type="primary" :loading="saving" :disabled="!fieldsReady || loading" @click="save">
+        保存
+      </ReButton>
     </template>
   </ReDialog>
 </template>
@@ -311,13 +368,13 @@ async function save(): Promise<void> {
 .field-def {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-md, 12px);
+  gap: var(--space-3);
 }
 
 .field-def__toolbar {
   display: flex;
   align-items: center;
-  gap: var(--gap-sm, 8px);
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -337,8 +394,8 @@ async function save(): Promise<void> {
 
 .field-def__table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--border-color, #e4e7ed);
-  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
 }
 
 .field-def__table {
@@ -350,7 +407,7 @@ async function save(): Promise<void> {
 .field-def__table th,
 .field-def__table td {
   padding: 8px;
-  border-bottom: 1px solid var(--border-color, #e4e7ed);
+  border-bottom: 1px solid var(--border-default);
   text-align: left;
   vertical-align: middle;
 }
@@ -359,7 +416,7 @@ async function save(): Promise<void> {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-  background: var(--fill-color-light, #f7f8fa);
+  background: var(--bg-fill);
 }
 
 .field-def__table tbody tr:last-child td {
@@ -398,11 +455,15 @@ async function save(): Promise<void> {
 }
 
 .field-def__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
   padding: 28px 12px;
   color: var(--text-secondary);
   text-align: center;
-  border: 1px dashed var(--border-color, #e4e7ed);
-  border-radius: var(--radius-md, 8px);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
 }
 
 .field-def__tip {

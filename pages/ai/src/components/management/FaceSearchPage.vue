@@ -240,7 +240,13 @@
                 :key="'c' + sec.index + '-' + item.id"
                 class="fs-card"
                 :class="{ 'is-picked': pickedKey === sec.index + ':' + item.id }"
+                role="button"
+                tabindex="0"
+                :aria-label="`选择 ${item.name || item.id}，相似度 ${percent(item.score)}%`"
+                :aria-pressed="pickedKey === sec.index + ':' + item.id"
                 @click="pickedKey = sec.index + ':' + item.id"
+                @keydown.enter.prevent="pickedKey = sec.index + ':' + item.id"
+                @keydown.space.prevent="pickedKey = sec.index + ':' + item.id"
               >
                 <div class="fs-card-face">
                   <img v-if="item.thumb" :src="item.thumb" :alt="item.name" class="fs-card-img" />
@@ -1387,47 +1393,19 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ============================================================================
-   令牌口径（与本应用其余已改组件统一）：
-   1. 结构色由 --color-* 收敛到 refactor.css 已映射好的 --el-*：
-        --color-bg            → --el-bg-color
-        --color-surface       → --el-bg-color
-        --color-text          → --el-text-color-primary
-        --color-text-gray     → --el-text-color-secondary
-        --color-surface-border→ --el-border-color-lighter
-        --color-surface-hover → --el-fill-color-light
-   2. 品牌色（橙 + 青）是本页的**身份标识**：人脸框、关键点、相似度环、目录图标
-      都靠「主橙 / 辅青」这一组固定色相被识别（且与 SVG 的 stroke 一致），
-      换成语义色会和主题主色混成一片、失去「检测标记」的中性含义，
-      故 --fs-brand / --fs-accent 系列**刻意保留色值**，
-      亮暗两套取值在下方 :global(html.dark) 分支里各自固定。
-   3. 卡片 / 容器不加投影。原 --fs-shadow（--mp-shadow-pop）只挂在三处，
-      全部是「浮起来」的元素（悬空角标 / 右侧面板 / 右缘悬浮条），属 koi
-      允许的第二类投影，只把色源从写死 rgba 换成随模式派生。
-   4. 圆角、过渡统一取 --el-radius-* / --el-transition-duration-fast 令牌。
-   ============================================================================ */
+/* 颜色与浮层效果跟随系统 koi 主题；页面不单独维护明暗色板。 */
 .fs-root {
-  --fs-brand: #f97316;
-  --fs-brand-2: #fb923c;
-  --fs-accent: #06b6d4;
-  --fs-accent-2: #14b8a6;
-
-  /* ---- 身份色的两种用途必须分开 ----
-     --fs-brand / --fs-accent 是**装饰色**：边框、描边、进度环、色块、光晕。
-     这类用法对比度门槛是 3:1（非文本图形），亮橙/亮青本身就够。
-     但它们当**文字色**时（页签选中态、卡片名、命中徽标、幽灵按钮）
-     白底上只有 #f97316 = 2.80、#06b6d4 = 2.43，远低于 AA 4.5:1。
-     故另立两个「墨色」令牌专供文字，装饰色一个都不动，身份色不变。 */
-  --fs-brand-ink: #c2410c;   /* 压白 5.18 / 压凹槽 #f3f6fb 4.78 */
-  --fs-accent-ink: #0e7490;  /* 压白 5.36 */
-  /* 承载文字的实底（CTA 胶囊 / 开关选中态）：原渐变 #14b8a6→#06b6d4
-     白字只有 2.49→2.43。压深到同色系的 700 档后 5.47→5.36，白字成立。
-     装饰用的 --fs-accent/--fs-accent-2 不受影响。 */
-  --fs-cta-from: #0f766e;
-  --fs-cta-to: #0e7490;
-  --fs-cta-brand-from: #c2410c;
-  --fs-cta-brand-to: #9a3412;
-  --fs-on-cta: #ffffff;
+  --fs-brand: var(--el-color-primary);
+  --fs-brand-2: var(--el-color-primary-light-3);
+  --fs-accent: var(--el-color-success);
+  --fs-accent-2: var(--el-color-success-light-3);
+  --fs-brand-ink: var(--el-text-color-primary);
+  --fs-accent-ink: var(--el-text-color-primary);
+  --fs-cta-from: var(--el-color-primary);
+  --fs-cta-to: var(--el-color-primary);
+  --fs-cta-brand-from: var(--el-color-primary);
+  --fs-cta-brand-to: var(--el-color-primary);
+  --fs-on-cta: var(--el-color-white);
 
   --fs-bg: var(--el-bg-color);
   --fs-card: var(--el-bg-color);
@@ -1442,40 +1420,13 @@ onBeforeUnmount(() => {
   /* 原值 var(--mp-radius, 11px) —— 同上，一直取兜底 11px；11 距 sm(6px)/md(8px)/
      lg(12px) 中 lg 更近，取 lg 档 */
   --fs-radius-sm: var(--el-radius-lg, 12px);
-  /* 悬浮层投影：原值 --mp-shadow-pop（同样未被引入，实际吃兜底 0 10px 30px -10px
-     rgba(16,24,40,.22)）。改从正文色派生，深色模式下自动变暗，不会糊成黑块 */
-  --fs-shadow: 0 10px 30px -10px color-mix(in srgb, var(--el-text-color-primary) 22%, transparent);
+  --fs-shadow: var(--shadow-lg);
 
   position: relative;
   height: 100%;
   overflow: hidden;
   background: var(--fs-bg);
   color: var(--fs-text);
-}
-
-/* 深色覆盖。
-   注意不能写 `:global(html.dark) .fs-root` —— Vue SFC 编译后只剩裸 `html.dark`，
-   后面那段 `.fs-root` 会被整段吞掉（实测 probe-fs-selector.json：规则选择器就是
-   `html.dark`），于是深色令牌从未生效。scoped 下直接写 `html.dark .fs-root`
-   会编译成 `html.dark .fs-root[data-v-xxx]`，既能命中又保持 scoped。 */
-html.dark .fs-root {
-  --fs-brand: #fb923c;
-  --fs-brand-2: #fdba74;
-  --fs-accent: #22d3ee;
-  --fs-accent-2: #2dd4bf;
-  /* 深色下装饰色被提亮，当文字反而够（#fb923c 压 #161c27 = 7.55，
-     #22d3ee 压 #161c27 = 9.45），墨色令牌直接复用装饰色。 */
-  --fs-brand-ink: #fb923c;
-  --fs-accent-ink: #22d3ee;
-  /* 深色下 CTA 底色是亮青/亮橙，白字只有 1.6~2.0，必须换近黑字 */
-  --fs-cta-from: #2dd4bf;
-  --fs-cta-to: #22d3ee;
-  --fs-cta-brand-from: #fdba74;
-  --fs-cta-brand-to: #fb923c;
-  --fs-on-cta: #0b1220;
-  /* 深色下原值 0 14px 36px -10px rgba(0,0,0,.6) 的黑色投影在深底上完全不可见，
-     改从正文色（此时是浅色）派生才能继续表达「浮起」 */
-  --fs-shadow: 0 14px 36px -10px color-mix(in srgb, var(--el-text-color-primary) 22%, transparent);
 }
 
 .fs-body {
@@ -2010,11 +1961,12 @@ html.dark .fs-root {
 /* 结果网格 */
 .fs-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .fs-card {
+  min-width: 0;
   padding: 10px;
   border-radius: var(--fs-radius-sm);
   border: 1px solid var(--fs-border);
@@ -2314,6 +2266,21 @@ html.dark .fs-root {
 }
 
 .fs-hidden { display: none; }
+
+@media (max-width: 1100px) {
+  .fs-root { overflow-y: auto; }
+  .fs-body { height: auto; min-height: 100%; flex-direction: column; gap: 16px; padding: 16px; }
+  .fs-stage { min-height: 440px; }
+  .fs-canvas { flex: none; height: clamp(280px, 48vh, 560px); }
+  .fs-panel { width: 100%; flex: none; padding: 16px; overflow-y: visible; }
+  .fs-grid { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+  .fs-rail { right: 26px; top: 140px; transform: none; }
+  .fs-group { flex-wrap: wrap; }
+  .fs-group-select { flex: 1 1 160px; min-width: 0; }
+  .fs-group-hint { flex-basis: 100%; }
+  .fs-tabs { flex-wrap: wrap; border-radius: var(--radius-lg); }
+  .fs-tab { flex-basis: 56px; }
+}
 
 /* 尊重系统「减少动态效果」偏好。
    ReLoader 的动画变体内部已自行降级（保留旋转/摆动但放慢，避免"看着没动"），

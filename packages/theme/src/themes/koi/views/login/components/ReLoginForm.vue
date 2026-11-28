@@ -21,7 +21,7 @@
     </div>
 
     <!-- 标题：默认显示；页面自带标题时传 showHeader=false 避免重复 -->
-    <div v-if="!systemUnavailable && showHeader && !bindMode" class="form-header text-center m-b-32px">
+    <div v-if="!systemUnavailable && showHeader && !bindMode && !secondFactor" class="form-header text-center m-b-32px">
       <h3 class="text-24px font-700 m-b-8px text-[--el-text-color-primary]">{{ $t("menu.login.account") }}</h3>
       <p class="text-14px text-[--el-text-color-regular]">
         {{ $t("menu.login.form.loginName") }} / {{ $t("menu.login.form.password") }}
@@ -30,7 +30,39 @@
 
     <!-- 三方账号绑定视图：回调带回 bindToken（三方账号未绑定本地用户）时展示，
          用户输入本地账密核验通过后，服务端一次性完成「落绑定 + 签发登录态」 -->
-    <el-form v-if="!systemUnavailable && bindMode" ref="bindFormRef" :model="bindForm" :rules="bindRules" class="login-form">
+    <el-form v-if="!systemUnavailable && secondFactor" class="login-form" @submit.prevent="handleSecondFactorComplete">
+      <div class="form-header text-center m-b-24px">
+        <h3 class="text-24px font-700 m-b-8px text-[--el-text-color-primary]">二次认证</h3>
+        <p class="text-14px text-[--el-text-color-regular]" aria-live="polite">
+          {{ secondFactorExpired ? "认证已过期，请返回重新登录" : `请验证已绑定手机号 ${secondFactor.maskedTarget}` }}
+        </p>
+      </div>
+      <p v-if="secondFactorError" role="alert">{{ secondFactorError }}</p>
+      <el-form-item>
+        <div class="login-sms-code">
+          <el-input ref="secondFactorInput" v-model="secondFactorCode" aria-label="二次认证短信验证码" autocomplete="one-time-code"
+            inputmode="numeric" maxlength="6" placeholder="请输入短信验证码" size="large"
+            class="login-input login-sms-code__input" :disabled="secondFactorExpired || verifyingSecondFactor"
+            @keydown.enter.prevent="handleSecondFactorComplete">
+            <template #prefix><el-icon :size="16"><Message /></el-icon></template>
+          </el-input>
+          <el-button size="large" class="login-sms-code__send" :loading="sendingSecondFactor"
+            :disabled="secondFactorExpired || secondFactorCountdown > 0 || verifyingSecondFactor"
+            @click="handleSecondFactorSend">
+            {{ secondFactorCountdown > 0 ? `${secondFactorCountdown}s` : "获取验证码" }}
+          </el-button>
+        </div>
+      </el-form-item>
+      <el-form-item class="m-b-0">
+        <el-button type="primary" size="large" class="login-btn w-100%" :loading="verifyingSecondFactor"
+          :disabled="secondFactorExpired || sendingSecondFactor" @click="handleSecondFactorComplete">验证并登录</el-button>
+      </el-form-item>
+      <div class="flex flex-justify-center m-t-12px">
+        <el-button text :disabled="verifyingSecondFactor" @click="cancelSecondFactor">返回登录</el-button>
+      </div>
+    </el-form>
+
+    <el-form v-else-if="!systemUnavailable && bindMode" ref="bindFormRef" :model="bindForm" :rules="bindRules" class="login-form">
       <div class="form-header text-center m-b-24px">
         <h3 class="text-24px font-700 m-b-8px text-[--el-text-color-primary]">绑定本地账号</h3>
         <p class="text-14px text-[--el-text-color-regular]">
@@ -368,7 +400,7 @@
       </el-dialog>
 
       <!-- 第三方登录（与个人中心绑定面板共用 /v2/setting/sso/providers 配置源） -->
-      <ReThirdLogin @callback="handlePopupThirdCallback" />
+      <ReThirdLogin :disabled="loading" :key="activeLoginType" @callback="handlePopupThirdCallback" @result="handleMiniLoginResult" />
     </el-form>
   </div>
 </template>
@@ -378,8 +410,8 @@ import { User, Lock, Postcard, WarningFilled, OfficeBuilding, Iphone, Message } 
 import { ref, reactive, toRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
 import type { LoginTypeConfig } from "@repo/config";
-import { msgWarning, msgError, msgSuccess, getCaptcha, thirdLoginExchange, thirdBindPending, thirdBindComplete, takeThirdCallbackParams, clearThirdCallbackSearchParams, setUserRoles, setUserPerms, refreshDefaultSetting, setActiveBaseUrl, applyActiveBaseUrl, resetActiveBaseUrl, sendSmsCode, smsLogin } from "@repo/core";
-import type { ThirdBindPendingInfo, ThirdCallbackParams } from "@repo/core";
+import { msgWarning, msgError, msgSuccess, login, getCaptcha, thirdLoginExchange, thirdBindPending, thirdBindComplete, takeThirdCallbackParams, clearThirdCallbackSearchParams, setUserRoles, setUserPerms, refreshDefaultSetting, setActiveBaseUrl, applyActiveBaseUrl, resetActiveBaseUrl, sendSmsCode, smsLogin, sendSecondFactorCode, completeSecondFactor } from "@repo/core";
+import type { LoginResult, SecondFactorChallenge, ThirdBindPendingInfo, ThirdCallbackParams } from "@repo/core";
 import {
   readRememberedLogin,
   saveRememberedLogin,
@@ -390,7 +422,7 @@ import { useRouter } from "vue-router";
 import useUserStore from "@repo/pinia/modules/user";
 import useAuthStore from "@repo/pinia/modules/auth";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
-import { HOME_URL, LOGIN_URL, getConfig } from "@repo/config";
+import { HOME_URL, getConfig } from "@repo/config";
 import { initAuthRouter, resetRouter } from "@repo/pinia";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import { resolveAssetUrl } from "@repo/assets";
@@ -617,32 +649,13 @@ const handleSmsLogin = async () => {
       await enterBindMode(result.bindToken, "");
       return;
     }
-    if (!result?.accessToken) {
+    if (!result?.accessToken && !result?.secondFactor) {
       // 登录失败：撤销入口地址，避免停在一个连不通的站点上反复重试
       resetActiveBaseUrl();
       msgError(res?.msg || "短信登录失败，请检查验证码");
       return;
     }
-    applyActiveBaseUrl();
-    userStore.setToken(result);
-    if (result.roles?.length) setUserRoles(result.roles);
-    if (result.perms?.length) setUserPerms(result.perms);
-    // 令牌就绪后补拉后端配置（能力开关等），失败静默降级为本地配置
-    void refreshDefaultSetting();
-    const username =
-      (typeof result.username === "string" && result.username) ||
-      ((result.userInfo as Record<string, unknown> | undefined)?.sysUserUsername as string) ||
-      phone;
-    tabsStore.$reset();
-    userStore.setLoginName(username);
-    keepAliveStore.$reset();
-    await nextTick();
-    await initAuthRouter(router);
-    if (props.forced) {
-      emit("success");
-    } else {
-      await router.replace(HOME_URL);
-    }
+    await acceptLoginResult(result, { username: phone });
   } catch (error) {
     resetActiveBaseUrl();
     msgError((error as Error)?.message || "短信登录失败，请重试");
@@ -670,6 +683,163 @@ const otpDialogRef = ref<InstanceType<typeof ReOtpDialog>>();
 const OTP_REQUIRED_MESSAGE = "请输入动态验证码";
 const sliderPassed = ref(false);
 const loading = ref(false);
+
+interface LoginContinuation {
+  username?: string;
+  redirect?: string;
+  credential?: { username: string; password: string };
+}
+
+// 挑战与首次口令只留在本组件内，刷新、返回或卸载即丢弃。
+const secondFactor = ref<SecondFactorChallenge | null>(null);
+const secondFactorCode = ref("");
+const secondFactorError = ref("");
+const secondFactorInput = ref<{ focus(): void }>();
+const sendingSecondFactor = ref(false);
+const verifyingSecondFactor = ref(false);
+const secondFactorCountdown = ref(0);
+const secondFactorClock = ref(Date.now());
+const secondFactorExpired = computed(() => !!secondFactor.value && secondFactor.value.expiresAt <= secondFactorClock.value);
+let secondFactorTimer: ReturnType<typeof setInterval> | undefined;
+let continuation: LoginContinuation = {};
+let disposed = false;
+
+function clearSecondFactor() {
+  if (secondFactorTimer) clearInterval(secondFactorTimer);
+  secondFactorTimer = undefined;
+  secondFactor.value = null;
+  secondFactorCode.value = "";
+  secondFactorError.value = "";
+  secondFactorCountdown.value = 0;
+  sendingSecondFactor.value = false;
+  verifyingSecondFactor.value = false;
+  continuation = {};
+}
+
+async function cancelSecondFactor() {
+  clearSecondFactor();
+  loginForm.password = "";
+  bindForm.password = "";
+  resetActiveBaseUrl();
+  await stripThirdCallbackQuery();
+}
+
+/** 所有入口仅由此处建立正式登录态。挑战响应不触发权限或路由请求。 */
+async function acceptLoginResult(result: LoginResult | undefined, context: LoginContinuation = {}) {
+  if (disposed) return;
+  if (result?.secondFactor) {
+    const challenge = result.secondFactor;
+    if (!challenge.challengeToken || challenge.channel !== "SMS" || !Number.isFinite(challenge.expiresAt) || challenge.expiresAt <= Date.now()) {
+      throw new Error("二次认证挑战无效，请重新登录");
+    }
+    clearSecondFactor();
+    continuation = context;
+    secondFactor.value = { ...challenge };
+    secondFactorClock.value = Date.now();
+    secondFactorTimer = setInterval(() => { secondFactorClock.value = Date.now(); }, 1000);
+    bindMode.value = false;
+    bindToken.value = "";
+    bindForm.password = "";
+    loginForm.password = "";
+    smsForm.code = "";
+    await stripThirdCallbackQuery();
+    await nextTick();
+    secondFactorInput.value?.focus();
+    return;
+  }
+  if (result?.bindToken) {
+    await enterBindMode(result.bindToken, context.redirect || "");
+    return;
+  }
+  if (typeof result?.accessToken !== "string" || !result.accessToken.trim()) {
+    throw new Error("登录未返回有效令牌，请重新登录");
+  }
+  clearSecondFactor();
+  applyActiveBaseUrl();
+  authStore.$reset();
+  resetRouter();
+  userStore.setToken(result);
+  setUserRoles(result.roles || []);
+  setUserPerms(result.perms || []);
+  void refreshDefaultSetting();
+  const username = result.username || (result.userInfo?.sysUserUsername as string) || context.username || "";
+  if (userStore.loginName !== username) tabsStore.$reset();
+  if (username) userStore.setLoginName(username);
+  keepAliveStore.$reset();
+  if (context.credential) persistLoginCredential(context.credential.username, context.credential.password);
+  clearThirdCallbackSearchParams();
+  await nextTick();
+  await initAuthRouter(router);
+  if (disposed) return;
+  if (props.forced) emit("success");
+  else await router.replace(context.redirect || HOME_URL);
+}
+
+async function handleSecondFactorSend() {
+  const challenge = secondFactor.value;
+  if (!challenge || Date.now() >= challenge.expiresAt || sendingSecondFactor.value || verifyingSecondFactor.value || secondFactorCountdown.value > 0) return;
+  sendingSecondFactor.value = true;
+  secondFactorError.value = "";
+  try {
+    const response = await sendSecondFactorCode(challenge.challengeToken);
+    if (disposed || secondFactor.value !== challenge) return;
+    const seconds = response.data?.intervalSeconds;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) throw new Error(response.msg || "验证码发送失败");
+    const deadline = Date.now() + seconds * 1000;
+    if (secondFactorTimer) clearInterval(secondFactorTimer);
+    const tick = () => {
+      secondFactorClock.value = Date.now();
+      secondFactorCountdown.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    };
+    tick();
+    secondFactorTimer = setInterval(tick, 1000);
+    msgSuccess("验证码已发送，请查收");
+    secondFactorInput.value?.focus();
+  } catch (error) {
+    if (!disposed && secondFactor.value === challenge) secondFactorError.value = (error as Error).message || "验证码发送失败";
+  } finally {
+    if (secondFactor.value === challenge) sendingSecondFactor.value = false;
+  }
+}
+
+async function handleSecondFactorComplete() {
+  const challenge = secondFactor.value;
+  if (!challenge || Date.now() >= challenge.expiresAt || verifyingSecondFactor.value || sendingSecondFactor.value) return;
+  if (!SMS_CODE_PATTERN.test(secondFactorCode.value.trim())) {
+    secondFactorError.value = "请输入4至6位短信验证码";
+    secondFactorInput.value?.focus();
+    return;
+  }
+  verifyingSecondFactor.value = true;
+  secondFactorError.value = "";
+  try {
+    const response = await completeSecondFactor(challenge.challengeToken, secondFactorCode.value.trim());
+    if (disposed || secondFactor.value !== challenge) return;
+    if (!response.data?.accessToken || response.data.secondFactor || response.data.bindToken) throw new Error(response.msg || "二次认证未通过，请重新登录或重试验证码");
+    await acceptLoginResult(response.data, continuation);
+  } catch (error) {
+    if (!disposed && secondFactor.value === challenge) secondFactorError.value = (error as Error).message || "二次认证失败";
+  } finally {
+    if (secondFactor.value === challenge) verifyingSecondFactor.value = false;
+  }
+}
+
+async function handleMiniLoginResult(result: LoginResult) {
+  if (loading.value || secondFactor.value) return;
+  loading.value = true;
+  try {
+    await acceptLoginResult(result);
+  } catch (error) {
+    msgError((error as Error).message || "小程序登录失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+onBeforeUnmount(() => {
+  disposed = true;
+  clearSecondFactor();
+});
 
 interface ILoginUser {
   loginName: string;
@@ -796,6 +966,11 @@ const handleCaptcha = async () => {
 
 /** 切换登录类型＝换一个后端：旧验证码在新站点上无效，清空并重新拉取 */
 watch(activeLoginType, () => {
+  clearSecondFactor();
+  setActiveBaseUrl(activeLoginEntry.value.baseUrl);
+  smsForm.code = "";
+  stopSmsCountdown();
+  smsCountdown.value = 0;
   loginForm.loginName = "";
   loginForm.password = "";
   loginForm.tenantCode = "";
@@ -864,33 +1039,13 @@ const consumeThirdLogin = async (redirectParam: string, redirect: string) => {
     loading.value = true;
     const res = await thirdLoginExchange({ redirectParam });
     const result = res?.data;
-    if (!result?.accessToken) {
+    if (!result?.accessToken && !result?.secondFactor && !result?.bindToken) {
       // 凭证为一次性（服务端先核销后解密），失败无法重试：提示后剥参留在登录页
       msgError(res?.msg || "三方登录失败，请重试");
       await stripThirdCallbackQuery();
       return;
     }
-    authStore.$reset();
-    resetRouter();
-    userStore.setToken(result);
-    if (result.roles?.length) setUserRoles(result.roles);
-    if (result.perms?.length) setUserPerms(result.perms);
-    // 令牌就绪后补拉后端配置（能力开关等），失败静默降级为本地配置
-    void refreshDefaultSetting();
-    const username =
-      (typeof result.username === "string" && result.username) ||
-      ((result.userInfo as Record<string, unknown> | undefined)?.sysUserUsername as string) ||
-      "";
-    if (username) {
-      tabsStore.$reset();
-      userStore.setLoginName(username);
-    }
-    keepAliveStore.$reset();
-    await nextTick();
-    await initAuthRouter(router);
-    await router.replace(redirect || HOME_URL);
-    // 成功登录后剥离地址栏残留的一次性凭证（hash 路由 replace 不会清 search 串）
-    clearThirdCallbackSearchParams();
+    await acceptLoginResult(result, { redirect });
   } catch (error) {
     msgError((error as Error)?.message || "三方登录失败，请重试");
     await stripThirdCallbackQuery();
@@ -968,6 +1123,7 @@ const enterBindMode = async (token: string, redirect: string) => {
 const handlePopupThirdCallback = async (
   callback: Pick<ThirdCallbackParams, "redirectParam" | "bindToken" | "thirdMsg" | "redirect">,
 ) => {
+  if (loading.value || bindLoading.value || secondFactor.value || disposed) return;
   if (callback.redirectParam) {
     await consumeThirdLogin(callback.redirectParam, callback.redirect);
     return;
@@ -1005,6 +1161,7 @@ const handleBindComplete = () => {
  * 业务失败即失效：回登录视图让用户重新发起三方登录。</p>
  */
 const submitBind = async () => {
+  if (bindLoading.value) return;
   try {
     bindLoading.value = true;
     const res = await thirdBindComplete({
@@ -1013,35 +1170,14 @@ const submitBind = async () => {
       password: bindForm.password,
     });
     const result = res?.data;
-    if (!result?.accessToken) {
+    if (!result?.accessToken && !result?.secondFactor) {
       msgError(res?.msg || "绑定失败，请检查账号密码");
       bindMode.value = false;
       bindToken.value = "";
       await stripThirdCallbackQuery();
       return;
     }
-    msgSuccess("绑定成功，正在进入系统");
-    authStore.$reset();
-    resetRouter();
-    userStore.setToken(result);
-    if (result.roles?.length) setUserRoles(result.roles);
-    if (result.perms?.length) setUserPerms(result.perms);
-    // 令牌就绪后补拉后端配置（能力开关等），失败静默降级为本地配置
-    void refreshDefaultSetting();
-    const username =
-      (typeof result.username === "string" && result.username) ||
-      ((result.userInfo as Record<string, unknown> | undefined)?.sysUserUsername as string) ||
-      bindForm.username.trim();
-    if (username) {
-      tabsStore.$reset();
-      userStore.setLoginName(username);
-    }
-    keepAliveStore.$reset();
-    await nextTick();
-    await initAuthRouter(router);
-    await router.replace(bindRedirect.value || HOME_URL);
-    // 绑定成功同样剥离地址栏残留凭证
-    clearThirdCallbackSearchParams();
+    await acceptLoginResult(result, { username: bindForm.username.trim(), redirect: bindRedirect.value });
   } catch (error) {
     // 网络类异常：凭证可能仍在有效期，留在绑定视图可重试
     msgError((error as Error)?.message || "绑定失败，请重试");
@@ -1052,8 +1188,10 @@ const submitBind = async () => {
 
 /** 放弃绑定：回登录视图并剥掉 bindToken，防止刷新重放 */
 const cancelBind = async () => {
+  if (bindLoading.value) return;
   bindMode.value = false;
   bindToken.value = "";
+  bindForm.password = "";
   await stripThirdCallbackQuery();
 };
 
@@ -1116,6 +1254,7 @@ const handleOtpConfirm = async (code: string) => {
 
 /** 执行登录请求 */
 const submitLogin = async (otpCode: string) => {
+  if (loading.value || disposed || secondFactor.value) return;
   const loginName = loginForm.loginName;
   const password = loginForm.password;
   const securityCode = loginForm.securityCode;
@@ -1130,7 +1269,7 @@ const submitLogin = async (otpCode: string) => {
     // 入口地址必须在发请求前落定：先用它签出令牌，登录成功后再写进全局配置，
     // 保证之后 refreshDefaultSetting / initAuthRouter 拉数据时打的是同一个后端
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
-    await userStore.loginByUsername({
+    const response = await login({
       username: loginName,
       password: String(password),
       codeKey,
@@ -1141,44 +1280,11 @@ const submitLogin = async (otpCode: string) => {
       ...(tenantCode ? { tenantCode } : {}),
       ...(otpCode ? { otpCode } : {}),
     });
-    applyActiveBaseUrl();
-
-    if (userStore?.token) {
-      // 登录已成功：按勾选状态记住 / 清除本机凭据（验证码、OTP 不落盘）
-      persistLoginCredential(loginName, String(password));
-      try {
-        await initAuthRouter(router);
-      } catch (e) {
-        // 原来这里是空 return：初始化失败时页面既不跳转、也不给任何提示，
-        // 表现就是「点了登录没反应、还停在登录页」，完全无从排查。
-        // 登录本身已成功（token 已拿到），这里只提示路由初始化失败并留在登录页。
-        msgError(`登录后初始化路由失败：${(e as Error)?.message || e}`);
-        return;
-      }
-    } else {
-      msgWarning(t("msg.logIn"));
-      router.replace(LOGIN_URL);
-      return;
-    }
-
-    if (userStore.loginName) {
-      if (userStore.loginName !== loginName) {
-        tabsStore.$reset();
-        userStore.setLoginName(loginName);
-      }
-    } else {
-      tabsStore.$reset();
-      userStore.setLoginName(loginName);
-    }
-
-    keepAliveStore.$reset();
-    await nextTick();
-    // 强制登录（弹窗接管）时不跳首页，把控制权交还给弹窗宿主；正常登录页跳首页
-    if (props.forced) {
-      emit("success");
-    } else {
-      await router.replace(HOME_URL);
-    }
+    if (!response.data) throw new Error(response.msg || "账号或密码错误");
+    await acceptLoginResult(response.data, {
+      username: loginName,
+      credential: { username: loginName, password: String(password) },
+    });
   } catch (error: any) {
     sliderPassed.value = false;
     sliderRef.value?.reset();

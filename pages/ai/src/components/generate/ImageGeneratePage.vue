@@ -603,7 +603,7 @@
                     <ReDropdown
                       v-if="stageRow.task.type === 'image'"
                       trigger="click"
-                      @command="(cmd) => stageItem && onMoreCommand(cmd, stageItem, stageRow!)"
+                      @command="(cmd: string) => stageItem && onMoreCommand(cmd, stageItem, stageRow!)"
                     >
                       <button
                         type="button"
@@ -1228,7 +1228,7 @@
                           <ReDropdown
                             v-if="row.task.type === 'image'"
                             trigger="click"
-                            @command="(cmd) => onMoreCommand(cmd, entry, row)"
+                            @command="(cmd: string) => onMoreCommand(cmd, entry, row)"
                           >
                             <button
                               type="button"
@@ -1568,7 +1568,7 @@
           -->
           <template #leading>
             <span class="wg-rail-group">
-              <PickerPopover v-model:show="modelOpen" :width="340" @update:show="(v) => { modelOpen = v; if (!v) modelKeyword = '' }">
+              <PickerPopover v-model:show="modelOpen" :width="340" @update:show="(v: boolean) => { modelOpen = v; if (!v) modelKeyword = '' }">
               <template #trigger="{ toggle }">
                 <button type="button" class="wg-chip is-strong is-toolbar" title="创作模型" @click="toggle">
                   <img v-if="modelLogo(model)" :src="modelLogo(model)!" alt="" class="wg-logo" />
@@ -2486,6 +2486,8 @@ const viewerOptions = {
 const mediaType = ref<'image' | 'video'>('image')
 const models = ref<GenerateModel[]>([])
 const model = ref('')
+let modelChosenExplicitly = false
+let modelsLoadVersion = 0
 const prompt = ref('')
 const size = ref('')
 const count = ref(1)
@@ -2890,6 +2892,7 @@ const restoreDraft = (): boolean => {
     // 模型名可能已下架：先原样恢复，提交时的 loadModels + 后端校验会给出明确报错
     if (draft.model) {
       model.value = draft.model
+      modelChosenExplicitly = true
     }
     if (draft.size) {
       size.value = draft.size
@@ -3981,6 +3984,7 @@ const pickModel = (value: string) => {
   // 切走前把当前模型的现场存档，选完恢复新模型的记忆
   saveParamSnapshot(mediaType.value, model.value)
   model.value = value
+  modelChosenExplicitly = true
   const cfg = models.value.find((item) => item.model === value)?.config
   const list = cfg?.sizes
   if (list?.length && !list.includes(size.value)) {
@@ -4120,6 +4124,7 @@ const switchMedia = (value: 'image' | 'video') => {
   // 切类型前把当前「类型|模型」的现场存档；新类型的默认模型定下来后再恢复它的记忆
   saveParamSnapshot(mediaType.value, model.value)
   mediaType.value = value
+  modelChosenExplicitly = false
   model.value = ''
   size.value = ''
   duration.value = undefined
@@ -5695,11 +5700,27 @@ const closeCompare = () => {
 }
 
 const loadModels = async () => {
+  const version = ++modelsLoadVersion
+  const type = mediaType.value
   try {
-    const list = await apiService.fetchGenerateModels(mediaType.value)
+    const [list, mergedResponse] = await Promise.all([
+      apiService.fetchGenerateModels(type),
+      apiService.fetchMergedGroupSettings('generate').catch(() => null),
+    ])
+    if (version !== modelsLoadVersion || type !== mediaType.value) return
+    let merged: any = mergedResponse
+    while (merged && !Array.isArray(merged) && typeof merged === 'object' && 'data' in merged) {
+      merged = merged.data
+    }
+    const field = type === 'video' ? 'video_model' : 'image_model'
+    const configured = Array.isArray(merged)
+      ? String(merged.find((item: any) => item.field === field)?.value ?? '')
+      : ''
     models.value = list
     const keep = list.find((item) => item.model === model.value)
-    const next = keep ?? list[0]
+    const preferred = list.find((item) => configured === item.model
+      || configured === `${item.providerId}:${item.model}`)
+    const next = modelChosenExplicitly ? (keep ?? preferred ?? list[0]) : (preferred ?? keep ?? list[0])
     if (next) {
       model.value = next.model
       const configSizes = next.config?.sizes ?? []
@@ -5711,6 +5732,7 @@ const loadModels = async () => {
       }
     }
   } catch {
+    if (version !== modelsLoadVersion || type !== mediaType.value) return
     models.value = []
     model.value = ''
   }
@@ -6253,13 +6275,14 @@ onMounted(async () => {
  * 这里补一次刷新，保证历史与模型是最新的。
  */
 onActivated(async () => {
+  await loadModels()
   if (!tasks.value.length) {
-    await loadModels()
     await loadHistory()
   }
 })
 
 onUnmounted(() => {
+  modelsLoadVersion += 1
   pollTimers.forEach((timer) => clearTimeout(timer))
   pollTimers.clear()
   // 停止「已用时」时钟：组件卸载后它没有消费者，留着就是每秒空转

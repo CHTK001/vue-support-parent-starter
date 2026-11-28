@@ -11,7 +11,7 @@
         :key="p"
         circle
         :title="providerLabel(p)"
-        :disabled="loadingProvider === p"
+        :disabled="disabled || !!loadingProvider"
         class="third-login__btn"
         @click="handleLogin(p)"
       >
@@ -40,7 +40,6 @@
       align-center
       append-to-body
       class="third-login__mini-dialog"
-      @closed="closeMiniLogin"
     >
       <div class="third-login__mini">
         <div v-if="miniLoading" class="third-login__mini-placeholder">
@@ -66,7 +65,7 @@
  * 除微信小程序外，点击后都是「取授权 URL → 整页跳转」；微信小程序是
  * 「出小程序码 → 轮询扫码状态 → 用 scene 一次性换票」，因为小程序没有可跳转的授权页。</p>
  */
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Loading } from "@element-plus/icons-vue";
 import {
   msgError,
@@ -75,21 +74,13 @@ import {
   wechatMiniQrCode,
   wechatMiniQrExchange,
   wechatMiniQrState,
-  setUserRoles,
-  setUserPerms,
-  refreshDefaultSetting,
   THIRD_PARTY_POPUP_CHANNEL_PREFIX,
   THIRD_PARTY_POPUP_CALLBACK_EVENT,
 } from "@repo/core";
 import type { LoginResult, WechatMiniQrCode } from "@repo/core";
 import type { ThirdCallbackParams } from "@repo/core";
-import { useRouter } from "vue-router";
-import useUserStore from "@repo/pinia/modules/user";
-import useAuthStore from "@repo/pinia/modules/auth";
-import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
-import useTabsStore from "@repo/pinia/modules/tabs";
-import { initAuthRouter, resetRouter } from "@repo/pinia";
-import { HOME_URL } from "@repo/config";
+
+const props = defineProps<{ disabled?: boolean }>();
 
 /** 平台展示名（与后端 sso 开关名语义对齐） */
 const LABELS: Record<string, string> = {
@@ -180,14 +171,12 @@ let miniTimer: ReturnType<typeof setInterval> | undefined;
 /** 轮询互斥：上一次还在途时不叠加请求 */
 let miniPolling = false;
 
-const router = useRouter();
-const userStore = useUserStore();
-const authStore = useAuthStore();
-const tabsStore = useTabsStore();
-const keepAliveStore = useKeepAliveStore();
+let miniGeneration = 0;
+let disposed = false;
 
 const emit = defineEmits<{
   (event: "callback", params: PopupCallbackMessage["callback"]): void;
+  (event: "result", result: LoginResult): void;
 }>();
 
 function providerLabel(p: string): string {
@@ -209,35 +198,6 @@ async function loadProviders(): Promise<void> {
   }
 }
 
-/**
- * 登录成功后的统一收尾。
- *
- * <p>与登录页账号密码登录保持同一套语义：
- * setToken → roles/perms → refreshDefaultSetting → initAuthRouter → 首页。</p>
- *
- * @param result 后端登录结果
- */
-async function applyLoginResult(result: LoginResult): Promise<void> {
-  authStore.$reset();
-  resetRouter();
-  userStore.setToken(result);
-  if (result.roles?.length) setUserRoles(result.roles);
-  if (result.perms?.length) setUserPerms(result.perms);
-  // 令牌就绪后补拉后端配置（能力开关等），失败静默降级为本地配置
-  void refreshDefaultSetting();
-  const username =
-    (typeof result.username === "string" && result.username) ||
-    ((result.userInfo as Record<string, unknown> | undefined)?.sysUserUsername as string) ||
-    "";
-  if (username) {
-    tabsStore.$reset();
-    userStore.setLoginName(username);
-  }
-  keepAliveStore.$reset();
-  await initAuthRouter(router);
-  await router.replace(HOME_URL);
-}
-
 /** 停掉扫码轮询（关面板 / 换码 / 过期 / 组件卸载都要调） */
 function stopMiniPolling(): void {
   if (miniTimer) {
@@ -248,10 +208,23 @@ function stopMiniPolling(): void {
 
 /** 关闭面板时复位，避免下次打开看到上一张已失效的码 */
 function closeMiniLogin(): void {
+  miniGeneration++;
   stopMiniPolling();
   miniQr.value = null;
   miniError.value = "";
   miniLoading.value = false;
+}
+
+watch(miniVisible, (visible) => { if (!visible) closeMiniLogin(); }, { flush: "sync" });
+watch(() => props.disabled, (disabled) => {
+  if (disabled) {
+    miniVisible.value = false;
+    clearPopupSessions();
+  }
+});
+
+function miniCurrent(generation: number): boolean {
+  return !disposed && miniVisible.value && generation === miniGeneration && !props.disabled;
 }
 
 /**
@@ -259,21 +232,22 @@ function closeMiniLogin(): void {
  *
  * @param scene 小程序码场景值
  */
-async function exchangeMini(scene: string): Promise<void> {
+async function exchangeMini(scene: string, generation: number): Promise<void> {
   try {
     miniLoading.value = true;
     const res = await wechatMiniQrExchange(scene);
+    if (!miniCurrent(generation)) return;
     const result = res?.data;
-    if (!result?.accessToken) {
+    if (!result?.accessToken && !result?.secondFactor && !result?.bindToken) {
       miniError.value = res?.msg || "小程序登录失败，请刷新二维码重试";
       return;
     }
     miniVisible.value = false;
-    await applyLoginResult(result);
+    emit("result", result);
   } catch (e) {
-    miniError.value = (e as Error)?.message || "小程序登录失败，请重试";
+    if (miniCurrent(generation)) miniError.value = (e as Error)?.message || "小程序登录失败，请重试";
   } finally {
-    miniLoading.value = false;
+    if (miniCurrent(generation)) miniLoading.value = false;
   }
 }
 
@@ -283,11 +257,11 @@ async function exchangeMini(scene: string): Promise<void> {
  * @param scene         场景值
  * @param expireSeconds 二维码有效期（秒），用于本地兜底判定过期
  */
-function startMiniPolling(scene: string, expireSeconds: number): void {
+function startMiniPolling(scene: string, expireSeconds: number, generation: number): void {
   stopMiniPolling();
   const deadline = Date.now() + Math.max(30, expireSeconds || 300) * 1000;
   miniTimer = setInterval(async () => {
-    if (miniPolling) return;
+    if (miniPolling || !miniCurrent(generation)) return;
     miniPolling = true;
     try {
       if (Date.now() > deadline) {
@@ -297,10 +271,11 @@ function startMiniPolling(scene: string, expireSeconds: number): void {
         return;
       }
       const res = await wechatMiniQrState(scene);
+      if (!miniCurrent(generation)) return;
       const status = res?.data?.status;
       if (status === "CONFIRMED") {
         stopMiniPolling();
-        await exchangeMini(scene);
+        await exchangeMini(scene, generation);
       } else if (status === "EXPIRED") {
         stopMiniPolling();
         miniQr.value = null;
@@ -316,12 +291,15 @@ function startMiniPolling(scene: string, expireSeconds: number): void {
 
 /** 取小程序码并开始轮询 */
 async function loadMiniQr(): Promise<void> {
+  if (props.disabled || disposed || !miniVisible.value) return;
+  const generation = ++miniGeneration;
   stopMiniPolling();
   miniQr.value = null;
   miniError.value = "";
   miniLoading.value = true;
   try {
     const res = await wechatMiniQrCode();
+    if (!miniCurrent(generation)) return;
     const data = res?.data;
     if (!data?.image || !data?.scene) {
       // 未配置小程序 AppID/Secret 时后端在这里给可读文案
@@ -329,11 +307,11 @@ async function loadMiniQr(): Promise<void> {
       return;
     }
     miniQr.value = data;
-    startMiniPolling(data.scene, data.expireSeconds ?? 300);
+    startMiniPolling(data.scene, data.expireSeconds ?? 300, generation);
   } catch (e) {
-    miniError.value = (e as Error)?.message || "获取小程序码失败，请稍后重试";
+    if (miniCurrent(generation)) miniError.value = (e as Error)?.message || "获取小程序码失败，请稍后重试";
   } finally {
-    miniLoading.value = false;
+    if (miniCurrent(generation)) miniLoading.value = false;
   }
 }
 
@@ -345,6 +323,7 @@ async function openMiniLogin(): Promise<void> {
 
 /** 授权弹窗回传；BroadcastChannel 保证同源，流程 ID 隔离并发授权窗口。 */
 function acceptPopupCallback(popupId: string, rawCallback: unknown): void {
+  if (disposed || props.disabled) return;
   const session = popupSessions.get(popupId);
   if (!session || !rawCallback || typeof rawCallback !== "object") return;
   const callback = rawCallback as PopupCallbackMessage["callback"];
@@ -406,6 +385,7 @@ function createPopupId(): string {
 
 /** 取授权 URL 后在新窗口完成 OAuth，回调由同源 postMessage 交还登录页。 */
 async function handleLogin(loginType: string): Promise<void> {
+  if (props.disabled || disposed || loadingProvider.value) return;
   if (loginType === WECHAT_MINI) {
     await openMiniLogin();
     return;
@@ -447,6 +427,7 @@ async function handleLogin(loginType: string): Promise<void> {
     callbackUrl.searchParams.set("oauthPopupId", popupId);
     const callback = callbackUrl.toString();
     const res = await thirdLoginCode({ loginType, thirdType: "1", loginCode: "", callback });
+    if (disposed || props.disabled || !popupSessions.has(popupId)) return;
     const url = (res as unknown as { data?: unknown })?.data ?? (res as unknown as string);
     if (typeof url === "string" && url) {
       if (!popup.closed) popup.location.assign(url);
@@ -469,7 +450,8 @@ async function handleLogin(loginType: string): Promise<void> {
 }
 
 onBeforeUnmount(() => {
-  stopMiniPolling();
+  disposed = true;
+  closeMiniLogin();
   window.removeEventListener("message", handlePopupMessage);
   clearPopupSessions();
 });

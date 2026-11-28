@@ -60,7 +60,20 @@ export interface UserInfo {
  * 兼容 core 包的 LoginResult 字段：accessToken / refreshToken / userInfo /
  * expires / roles / perms 等。后端返回的其它字段透传保留。
  */
+export interface SecondFactorChallenge {
+  /** 一次性挑战凭证，禁止作为访问令牌持久化。 */
+  challengeToken: string;
+  channel: string;
+  maskedTarget: string;
+  /** Unix 毫秒。 */
+  expiresAt: number;
+}
+
 export interface LoginResult {
+  /** 未绑定身份，须先完成本地账号绑定。 */
+  bindToken?: string;
+  /** 首次身份校验通过后仍需完成二次认证。 */
+  secondFactor?: SecondFactorChallenge;
   /** 访问令牌 */
   accessToken?: string;
   /** 刷新令牌 */

@@ -80,6 +80,7 @@ export interface ApiResult<T = unknown> {
 /** 登录返回结构 */
 export interface LoginResult {
   bindToken?: string;
+  secondFactor?: SecondFactorChallenge;
   userInfo?: Record<string, unknown>;
   accessToken?: string;
   refreshToken?: string;
@@ -91,6 +92,15 @@ export interface LoginResult {
   username?: string;
   nickname?: string;
   [key: string]: unknown;
+}
+
+/** 首次身份校验通过后的短期挑战，不是正式登录态。 */
+export interface SecondFactorChallenge {
+  challengeToken: string;
+  channel: string;
+  maskedTarget: string;
+  /** Unix 毫秒。 */
+  expiresAt: number;
 }
 
 /** 验证码返回结构 */
@@ -193,7 +203,7 @@ export interface VerifyCodeSentResult {
 
 /** 发送短信验证码（body: { phone, bizType }） */
 export function sendSmsCode(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post(getConfig().url.smsSend)
     .data(data)
     .then<ApiResult<VerifyCodeSentResult>>((r) => r.data);
@@ -201,7 +211,7 @@ export function sendSmsCode(data: Record<string, unknown>) {
 
 /** 短信验证码登录（body: { phone, code }） */
 export function smsLogin(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post(getConfig().url.smsLogin)
     .data(data)
     .then<ApiResult<LoginResult>>((r) => r.data);
@@ -209,7 +219,7 @@ export function smsLogin(data: Record<string, unknown>) {
 
 /** 发送邮箱验证码（body: { email, bizType }） */
 export function sendEmailCode(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post(getConfig().url.emailSend)
     .data(data)
     .then<ApiResult<unknown>>((r) => r.data);
@@ -217,15 +227,29 @@ export function sendEmailCode(data: Record<string, unknown>) {
 
 /** 邮箱验证码登录（body: { email, code }） */
 export function emailLogin(data: Record<string,unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post(getConfig().url.emailLogin)
     .data(data)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
+/** 投递目标由服务端挑战确定，调用方只能提供挑战凭证。 */
+export function sendSecondFactorCode(challengeToken: string) {
+  return loginHttp().post("/v2/user/login/second-factor/send")
+    .data({ challengeToken }).retry(false)
+    .then<ApiResult<VerifyCodeSentResult>>((r) => r.data);
+}
+
+/** 验证成功后才返回正式令牌；一次性操作禁止自动重试。 */
+export function completeSecondFactor(challengeToken: string, code: string) {
+  return loginHttp().post("/v2/user/login/second-factor/complete")
+    .data({ challengeToken, code }).retry(false)
+    .then<ApiResult<LoginResult>>((r) => r.data);
+}
+
 /** 已开启的三方登录来源（登录页与绑定面板共用同一配置源，未登录可调） */
 export function getThirdPartyProviders() {
-  return getApiHttp()
+  return loginHttp()
     .get("/v2/setting/sso/providers")
     .timeout(3000)
     .retry(false)
@@ -234,7 +258,7 @@ export function getThirdPartyProviders() {
 
 /** 三方登录取授权 URL（body: { loginType, thirdType, loginCode, callback }） */
 export function thirdLoginCode(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post("/v2/user/third/login/code")
     .data(data)
     .then<ApiResult<string>>((r) => r.data);
@@ -265,7 +289,7 @@ export function thirdUnbind(data: Record<string, unknown>) {
 
 /** 三方登录换票（body: { redirectParam }）：用回调回跳携带的一次性加密凭证换取登录态，免 @TokenForIgnore */
 export function thirdLoginExchange(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post("/v2/user/third/login/exchange")
     .data(data)
     .then<ApiResult<LoginResult>>((r) => r.data);
@@ -287,7 +311,7 @@ export interface ThirdBindPendingInfo {
 
 /** 三方待绑定身份查询（body: { bindToken }）：回调未绑定时回显三方身份，免 @TokenForIgnore */
 export function thirdBindPending(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post("/v2/user/third/bind/pending")
     .data(data)
     .then<ApiResult<ThirdBindPendingInfo>>((r) => r.data);
@@ -295,7 +319,7 @@ export function thirdBindPending(data: Record<string, unknown>) {
 
 /** 三方绑定完成（body: { bindToken, username, password }）：核验本地账密完成绑定并签发登录态 */
 export function thirdBindComplete(data: Record<string, unknown>) {
-  return getApiHttp()
+  return loginHttp()
     .post("/v2/user/third/bind/complete")
     .data(data)
     .then<ApiResult<LoginResult>>((r) => r.data);
@@ -317,7 +341,7 @@ export interface WechatMiniQrCode {
 
 /** 取小程序登录码（服务端调微信 wxa/getwxacodeunlimit，未配置凭据时回错误文案） */
 export function wechatMiniQrCode() {
-  return getApiHttp()
+  return loginHttp()
     .get("/v2/user/third/wechat_mini/qrcode")
     .timeout(8000)
     .retry(false)
@@ -326,7 +350,7 @@ export function wechatMiniQrCode() {
 
 /** 轮询小程序扫码状态：WAITING / CONFIRMED / EXPIRED */
 export function wechatMiniQrState(scene: string) {
-  return getApiHttp()
+  return loginHttp()
     .get("/v2/user/third/wechat_mini/qrcode/state")
     .query({ scene })
     .timeout(5000)
@@ -336,7 +360,7 @@ export function wechatMiniQrState(scene: string) {
 
 /** 小程序扫码换票：scene 一次性使用，成功后返回系统登录结果（后端按 @RequestParam 取参） */
 export function wechatMiniQrExchange(scene: string) {
-  return getApiHttp()
+  return loginHttp()
     .post("/v2/user/third/wechat_mini/qrcode/exchange")
     .query({ scene })
     .then<ApiResult<LoginResult>>((r) => r.data);
