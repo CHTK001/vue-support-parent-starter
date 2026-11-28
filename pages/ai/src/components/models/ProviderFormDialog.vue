@@ -260,21 +260,6 @@ const rowsFromLegacyExpression = (text: string): CreditMappingRow[] => {
   return rows.length ? rows : [{ field: 'remain', expression: '' }]
 }
 
-/**
- * 历史 credit_kind → 表单分类。**查询类型不可选择**：表单只做只读展示，
- * 该函数仅用于编辑时承接历史已落库的 credit_kind 作兼容回显，不再驱动任何
- * 下拉或选中态。旧版整条表达式（expression）并入「自定义」，登记表口径
- * （registry）并入「厂商官方」；未配置（auto / 空）按默认「自定义」回显——
- * 保存时若没填自定义参数会删键，后端仍走自动候选链，不会因为默认值改变
- * 查询行为。其余标识（含 account-login）原样回显。
- */
-const creditTypeFromKind = (kind: unknown): string => {
-  const k = String(kind || '').trim().toLowerCase()
-  if (!k || k === 'auto' || k === 'expression') return 'custom'
-  if (k === 'registry') return 'host'
-  return k
-}
-
 /** 本地推理提供商（ONNX）：apikey 语义是本地模型路径，而非远程密钥 */
 const isLocalProvider = computed(() => (providerType.value || '').toLowerCase().includes('onnx'))
 /** Web 浏览器推理提供商：没有上游地址与 Key，模型脚本由前端动态加载、浏览器里推理 */
@@ -316,13 +301,12 @@ const form = reactive({
   metricsUrl: '',
   // 余额查询口径：查询类型**不可选择**，由后端按供应商实际支持情况固定下发
   // （GET /api/providers/credit-kinds 返回主类型 + 有序回落链，见 creditKindSpec，
-  // 表单只做只读展示）。creditType 仅承接「显式 custom 保存判定」（配了
-  // 余额地址 / 字段映射 / 余额密钥才落 extra.credit_kind=custom）与历史
-  // credit_kind 的兼容回显，不再驱动任何下拉。其余口径字段：
-  // credit_url / credit_mapping / credit_ua / credit_headers / credit_access_key
-  // / credit_secret_key，余额密钥不放在 form 里，
-  // 独立维护 creditKeyList，保存时现算（见 creditKeysText）
-  creditType: 'custom',
+  // 表单只做只读展示，也没有对应的 form 字段）。这里只有「自定义取数」需要的
+  // 参数：credit_url / credit_mapping / credit_ua / credit_headers /
+  // credit_access_key / credit_secret_key；余额密钥不放在 form 里，
+  // 独立维护 creditKeyList，保存时现算（见 creditKeysText）。
+  // 保存一律不写 extra.credit_kind（含历史值清理），运行时永远走后端自动
+  // 候选链，显式类型会顶掉回落链。
   creditUrl: '',
   // 余额查询透传：User-Agent 覆盖与额外请求头（"名称: 值" 每行一个）
   creditUa: '',
@@ -550,28 +534,12 @@ const buildExtra = () => {
   const metricsUrl = form.metricsUrl.trim()
   if (metricsUrl) extra.metrics_url = metricsUrl
   else delete extra.metrics_url
-  // 余额查询口径：查询类型不可选择，由后端固定下发（见 creditKindSpec）。
-  // credit_kind 只在两种情况下显式落库，其余一律删键走后端自动候选链
-  // （登记表 / 站点指纹 / 通用探测），避免空配置或默认值顶掉自动识别：
-  // 1) 显式自定义：配了余额地址 / 字段映射才落 custom（只填余额密钥不算——
-  //    没有接口地址，自定义口径无从生效）；
-  // 2) 账密登录：需要保存登录令牌（「登录」按钮截获回填的令牌非空）时落
-  //    account-login，让后端固定走登录令牌口径。
-  if (creditKindSpec.value.locked) {
-    // 厂商官方口径（AK/SK 签名族）类型唯一，不落 credit_kind——运行时由后端
-    // 自动候选链决定读数口径（如火山 = 订阅聚合 volc-plan 失败回落纯余额
-    // host），显式类型会顶掉回落链；历史残留的 credit_kind 一并清除
-    delete extra.credit_kind
-  } else if (form.creditType === 'custom') {
-    const hasCustomCredit = Boolean(form.creditUrl.trim())
-      || creditMappingRows.value.some((r) => r.expression.trim())
-    if (hasCustomCredit) extra.credit_kind = 'custom'
-    else delete extra.credit_kind
-  } else if (form.creditType === 'account-login' && canLogin.value && !!creditKeysText()) {
-    extra.credit_kind = 'account-login'
-  } else {
-    delete extra.credit_kind
-  }
+  // 余额查询类型：**保存一律不写 extra.credit_kind**。类型由后端按供应商实际
+  // 支持情况固定下发（见 creditKindSpec），运行时走后端自动候选链（登记表 /
+  // 站点指纹 / 通用探测），链内自带有序回落。任何显式值（custom / host /
+  // account-login …）都会把 candidateKinds 收窄成单值、顶掉回落链，历史残留
+  // 的 credit_kind 也在保存时一并清除。
+  delete extra.credit_kind
   // 余额专用密钥：Moss 这类「查询令牌 ≠ 渠道 Key」的上游用它。
   // 清空时必须落空串而不是删键：删键与「历史数据未配置」无法区分，
   // 后端会把渠道 API Key 再次回填成余额密钥，导致「删了又回来」。
@@ -802,7 +770,7 @@ const resetForm = () => {
     extraBodyText: '', passthroughReq: '', passthroughResp: '',
     maxConcurrency: null, maxAccounts: null, rpm: null,
     metricsUrl: '',
-    creditType: 'custom', creditUrl: '',
+    creditUrl: '',
     creditUa: '', creditHeadersText: '',
     creditAccessKey: '', creditSecretKey: '', creditWarnThreshold: '', creditWarnReceivers: [],
     creditRenewEnabled: true, creditRenewAhead: null, creditRenewInterval: null,
@@ -916,9 +884,8 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   form.passthroughReq = listToText(origExtra.value.passthrough_request_headers)
   form.passthroughResp = listToText(origExtra.value.passthrough_response_headers)
   form.metricsUrl = String(origExtra.value.metrics_url || '')
-  // 余额口径回填：registry / host / openai → 官方 API；custom / expression → 自定义映射；
-  // billing 与自动回落重合，按「自动获取」处理
-  form.creditType = creditTypeFromKind(origExtra.value.credit_kind)
+  // 余额口径回填：历史 credit_kind 不再回填成可编辑类型（表单无类型字段，
+  // 保存时统一清除该键）；只回填自定义取数真正需要的参数
   // 余额密钥多行回显：按后端 splitCreditKeys 同口径拆分（换行 / 逗号 / 分号，含全角）
   const creditKeys = String(origExtra.value.credit_key || '')
     .split(/[\r\n,;，；]+/).map((s) => s.trim()).filter(Boolean)
