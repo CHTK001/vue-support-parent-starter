@@ -60,33 +60,37 @@ function select(command: string): void {
   close();
 }
 
-function forwardContextMenu(event: MouseEvent): void {
-  const { clientX, clientY, screenX, screenY, button, buttons, ctrlKey, shiftKey, altKey, metaKey } = event;
-  close();
-  void nextTick(() => {
-    const target = document.elementsFromPoint(clientX, clientY).find(el => !el.closest(".re-ctx-backdrop, .re-ctx-menu"));
-    target?.dispatchEvent(new MouseEvent("contextmenu", {
-      clientX, clientY, screenX, screenY, button, buttons, ctrlKey, shiftKey, altKey, metaKey,
-      bubbles: true, cancelable: true, composed: true,
-    }));
-  });
+function onOutsidePointerDown(event: PointerEvent): void {
+  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) close();
+}
+
+function onOutsideContextMenu(event: MouseEvent): void {
+  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) close();
 }
 
 function onScroll(event: Event): void {
   if (!(event.target instanceof Element) || !event.target.closest(".re-ctx-menu")) close();
 }
 
-watch(() => [props.visible, props.x, props.y] as const, ([shown, x, y]) => {
+watch(() => [props.visible, props.x, props.y, props.items] as const, ([shown, x, y], previous) => {
   if (shown === undefined) return;
-  if (shown) open(x ?? ctxX.value, y ?? ctxY.value);
+  if (shown) {
+    if (!visible.value || previous?.[0] !== shown || previous?.[1] !== x || previous?.[2] !== y) {
+      open(x ?? ctxX.value, y ?? ctxY.value);
+    }
+  }
   else close();
 }, { immediate: true });
 
 onMounted(() => {
+  window.addEventListener("pointerdown", onOutsidePointerDown, true);
+  window.addEventListener("contextmenu", onOutsideContextMenu, true);
   window.addEventListener("resize", close);
   window.addEventListener("scroll", onScroll, true);
 });
 onBeforeUnmount(() => {
+  window.removeEventListener("pointerdown", onOutsidePointerDown, true);
+  window.removeEventListener("contextmenu", onOutsideContextMenu, true);
   window.removeEventListener("resize", close);
   window.removeEventListener("scroll", onScroll, true);
 });
@@ -96,7 +100,6 @@ defineExpose({ open, close });
 
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="re-ctx-backdrop" @mousedown.left="close" @contextmenu.prevent.stop="forwardContextMenu" />
     <ReContextMenuPanel
       v-if="visible" :key="epoch" ref="panel" :items="items" :title="title" :subtitle="subtitle"
       :x="ctxX" :y="ctxY" :min-width="minWidth" :max-width="maxWidth"
@@ -104,7 +107,3 @@ defineExpose({ open, close });
     />
   </Teleport>
 </template>
-
-<style>
-.re-ctx-backdrop { position: fixed; inset: 0; z-index: 2990; background: transparent; }
-</style>

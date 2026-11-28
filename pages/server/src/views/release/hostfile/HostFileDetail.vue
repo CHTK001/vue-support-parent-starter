@@ -21,6 +21,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { message } from "@repo/core";
 import ReIcon from "@repo/ui/re-icon";
+import ReFileIcon from "@repo/ui/components/ReFileIcon/ReFileIcon.vue";
 import "./hostFileIcons.css";
 import type { ReleaseHostFileItem } from "../../../api/releaseHostFile";
 import {
@@ -34,7 +35,6 @@ import {
   badgeOf,
   formatDateTime,
   formatSize,
-  kindIcon,
   kindLabel,
   kindTone,
 } from "../../../utils/hostFileUi";
@@ -226,7 +226,7 @@ function previewImage(): void {
     <header class="hfd-head">
       <div class="hfd-head-top">
         <span class="host-file-mark hfd-tile" :class="`host-file-type--${kindTone(kind)}`" aria-hidden="true">
-          <ReIcon :name="kindIcon(kind)" :size="20" />
+          <ReFileIcon :name="item.name" :ext="item.ext" :directory="item.directory" :kind="kind" :size="40" />
         </span>
         <div class="hfd-title">
           <b class="hfd-name" :title="item.name">{{ item.name }}</b>

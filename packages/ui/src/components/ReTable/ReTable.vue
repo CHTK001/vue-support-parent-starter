@@ -5713,12 +5713,14 @@ const vxeColumnConfig = computed(() => ({
  */
 const AUTO_VIRTUAL_SCROLL_GT = 80;
 const autoVirtualScrollGt = computed(() => {
-  const height = Number.parseFloat(String(resolvedHeight.value ?? resolvedMaxHeight.value ?? ""));
+  const rawHeight = resolvedHeight.value ?? resolvedMaxHeight.value;
+  const height = typeof rawHeight === "number" ? rawHeight :
+    /^\d+(\.\d+)?(px)?$/.test(String(rawHeight)) ? Number.parseFloat(String(rawHeight)) : Number.NaN;
   const rowHeight = props.rowHeight;
-  if (!Number.isFinite(height) || !Number.isFinite(rowHeight) || (rowHeight ?? 0) <= 0) {
+  if (!Number.isFinite(height) || typeof rowHeight !== "number" || !Number.isFinite(rowHeight) || rowHeight <= 0) {
     return AUTO_VIRTUAL_SCROLL_GT;
   }
-  return Math.min(AUTO_VIRTUAL_SCROLL_GT, Math.max(20, Math.ceil(height / rowHeight!) * 2));
+  return Math.min(AUTO_VIRTUAL_SCROLL_GT, Math.max(20, Math.ceil(height / rowHeight) * 2));
 });
 const autoVirtualHinted = { value: false };
 const autoVirtualScroll = computed(() => {

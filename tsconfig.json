@@ -83,6 +83,7 @@
       "@repo/ui/re-flow-graph": ["packages/ui/src/components/ReFlowGraph/index.ts"],
       "@repo/ui/re-form": ["packages/ui/src/components/ReForm/index.ts"],
       "@repo/ui/re-icon": ["packages/ui/src/components/ReIcon/index.ts"],
+      "@repo/ui/re-file-icon": ["packages/ui/src/components/ReFileIcon/index.ts"],
       "@repo/ui/re-icon-select": ["packages/ui/src/components/ReIconSelect/index.ts"],
       "@repo/ui/re-image": ["packages/ui/src/components/ReImage/index.ts"],
       "@repo/ui/re-image-compare": ["packages/ui/src/components/ReImageCompare/index.ts"],

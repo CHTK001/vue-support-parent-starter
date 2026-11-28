@@ -244,6 +244,9 @@ export interface FlowGraphEngine {
   /** 点亮/熄灭一条连线的执行轨迹 */
   setEdgeActive(id: string | null, active?: boolean): void;
 
+  /** 显示或隐藏沿执行路径移动的松鼠动画。 */
+  setSquirrelAnimation(enabled: boolean): void;
+
   /** 按 ids 一次删节点，返回实际删除数 */
   removeNodes(ids: string[]): number;
 

@@ -79,6 +79,10 @@
       "types": "./src/components/ReIcon/index.ts",
       "default": "./src/components/ReIcon/index.ts"
     },
+    "./re-file-icon": {
+      "types": "./src/components/ReFileIcon/index.ts",
+      "default": "./src/components/ReFileIcon/index.ts"
+    },
     "./re-ip": {
       "types": "./src/components/ReIp/index.ts",
       "default": "./src/components/ReIp/index.ts"

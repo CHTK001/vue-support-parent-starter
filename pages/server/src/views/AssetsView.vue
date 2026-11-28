@@ -12,7 +12,7 @@
  * @author CH
  * @since 4.0.0
  */
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, reactive, watch, defineAsyncComponent } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, reactive, watch, defineAsyncComponent } from "vue";
 import type { Component } from "vue";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { useRoute, useRouter } from "vue-router";

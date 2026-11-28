@@ -14,10 +14,10 @@
 import { computed, ref } from "vue";
 import ReTable from "@repo/ui/components/ReTable/ReTable.vue";
 import ReButton from "@repo/ui/re-button";
-import ReIcon from "@repo/ui/re-icon";
+import ReFileIcon from "@repo/ui/components/ReFileIcon/ReFileIcon.vue";
 import type { ReTableColumn, ReTableContextMenuItem } from "@repo/ui/re-table";
 import type { ReleaseHostFileItem, ReleaseHostFileOrder, ReleaseHostFileSort } from "../../../api/releaseHostFile";
-import { badgeOf, formatSize, kindIcon, kindLabel, kindTone, relativeTime, sizePercent } from "../../../utils/hostFileUi";
+import { badgeOf, formatSize, kindLabel, kindTone, relativeTime, sizePercent } from "../../../utils/hostFileUi";
 import "./hostFileIcons.css";
 
 interface Props {
@@ -252,7 +252,7 @@ function onDrop(event: DragEvent): void {
       <template #col-name="{ row }">
         <div class="hfb-name">
           <span class="host-file-mark hfb-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
-            <ReIcon :name="row.directory ? 'Folder' : kindIcon(row.kind)" :size="18" />
+            <ReFileIcon :name="row.name" :ext="row.ext" :directory="row.directory" :kind="row.kind" :size="28" />
           </span>
           <div class="hfb-name-text">
             <span class="hfb-name-main" :title="row.key">
@@ -320,7 +320,7 @@ function onDrop(event: DragEvent): void {
       <template #card="{ row }">
         <button type="button" class="hfb-cell" :disabled="loading" @click.stop="emit('open', row as unknown as ReleaseHostFileItem)">
           <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
-            <ReIcon :name="row.directory ? 'Folder' : kindIcon(row.kind)" :size="28" />
+            <ReFileIcon :name="row.name" :ext="row.ext" :directory="row.directory" :kind="row.kind" :size="46" />
           </span>
           <span class="hfb-cell-name" :title="row.name">{{ row.name }}</span>
           <span class="hfb-cell-meta">{{ row.directory ? "目录" : formatSize(row.size) }}</span>
