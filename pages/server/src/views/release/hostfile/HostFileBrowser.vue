@@ -237,8 +237,6 @@ function onDrop(event: DragEvent): void {
       :layout="view === 'list' ? 'table' : 'card'"
       :layout-persist="false"
       :layout-card="{ columns: 'auto', minWidth: 132, gap: 8, hoverable: false }"
-      :virtual-scroll="true"
-      :virtual-scroll-gt="0"
       :row-height="48"
       :layout-table="{ fill: true }"
       :toolbar="false"

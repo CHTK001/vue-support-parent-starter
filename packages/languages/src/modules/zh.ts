@@ -1225,11 +1225,6 @@ export default {
       "upload-tasks": "文件管理",
       "file-collabs": "协同管理",
     },
-    achievement: {
-      groupLabel: "成果管理",
-      manage: "成果管理",
-      mine: "我的成果",
-    },
     eduai: {
       groupLabel: "教育平台",
       overview: "教育概览",

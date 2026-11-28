@@ -15,7 +15,13 @@ import axios, {
   InternalAxiosRequestConfig,
 } from "axios";
 import type { CryptoModule } from "./crypto/types";
-import { encodeRequestBody, decodeCodecResponse, getAccessToken, clearAllAuthData } from "@repo/utils";
+import {
+  encodeRequestBody,
+  decodeCodecResponse,
+  firstPartyHeaders,
+  getAccessToken,
+  clearAllAuthData,
+} from "@repo/utils";
 import type { HttpRequestCodecConfig } from "@repo/config";
 import { getHttpCodecRuntime, isCodecRequestExcluded } from "./httpCodecRuntime";
 import { attachSniffTicket, captureSniffTicket, solveAndReplaySniff } from "./botSniff";
@@ -127,8 +133,15 @@ function newTraceId(): string {
 }
 
 /** 分片上传/拉取共用的直连请求头（绕过 axios 拦截器，手动带凭据与 codec 标记） */
-function traceHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { [CODEC_KEY_HEADER]: "1" };
+function traceHeaders(
+  config: InternalAxiosRequestConfig,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const requestTraceId = config.headers.get("X-Trace-Id");
+  const headers: Record<string, string> = {
+    ...firstPartyHeaders(typeof requestTraceId === "string" ? requestTraceId : undefined),
+    [CODEC_KEY_HEADER]: "1",
+  };
   const token = getAccessToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
   const xsrfToken = readCookie(CSRF_COOKIE_NAME);
@@ -159,7 +172,7 @@ async function uploadTraceChunk(
 ): Promise<void> {
   const res = await fetch(traceUrl(config), {
     method: (config.method ?? "post").toUpperCase(),
-    headers: traceHeaders({
+    headers: traceHeaders(config, {
       [TRACE_ID_HEADER]: traceId,
       [TRACE_INDEX_HEADER]: String(index),
       [TRACE_TOTAL_HEADER]: String(total),
@@ -182,7 +195,7 @@ async function pullTraceChunks(
   for (let i = 0; i < total; i++) {
     const res = await fetch(traceUrl(config), {
       method: "GET",
-      headers: traceHeaders({
+      headers: traceHeaders(config, {
         [TRACE_ID_HEADER]: traceId,
         [TRACE_INDEX_HEADER]: String(i),
         [TRACE_TOTAL_HEADER]: String(total),

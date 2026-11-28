@@ -17,7 +17,6 @@
     "@pages/apm": "workspace:*",
     "@pages/cdp": "workspace:*",
     "@pages/filesystem": "workspace:*",
-    "@pages/hotsport": "workspace:*",
     "@pages/job": "workspace:*",
     "@pages/system": "workspace:*",
     "@pages/tenant": "workspace:*",

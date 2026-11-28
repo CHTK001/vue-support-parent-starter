@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 递归菜单面板；每层独立定位并管理键盘焦点，业务页面不再维护浮层。 */
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import ReIcon from "../ReIcon";
 import type { ReContextMenuItem } from "./types";
 
@@ -16,7 +16,8 @@ const props = withDefaults(defineProps<{
   anchorLeft?: number;
 }>(), { depth: 0 });
 const emit = defineEmits<{ select: [command: string]; dismiss: []; back: [] }>();
-interface PanelHandle { focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
+const panelId = useId();
+interface PanelHandle { id: string; focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
 const root = ref<HTMLElement | null>(null);
 const childPanel = ref<PanelHandle | null>(null);
 const openIndex = ref(-1);
@@ -34,7 +35,7 @@ const items = computed(() => {
   if (result[result.length - 1]?.separator) result.pop();
   return result;
 });
-const navigable = computed(() => items.value.map((item, index) => ({ item, index })).filter(({ item }) => !item.separator && !item.group && !item.note));
+const navigable = computed(() => items.value.map((item, index) => ({ item, index })).filter(({ item }) => !item.separator && !item.group && !item.note && !item.disabled));
 const expandedItem = computed(() => items.value[openIndex.value]);
 
 function button(index: number): HTMLButtonElement | undefined {
@@ -64,7 +65,7 @@ function place(): void {
 }
 function expand(index: number, moveFocus = false): void {
   const item = items.value[index];
-  if (item.disabled || !item.children?.length) return;
+  if (!item || item.disabled || !item.children?.length) return;
   const rect = button(index)?.getBoundingClientRect();
   if (!rect) return;
   childAnchor.value = { x: rect.right - 2, y: rect.top - 4, left: rect.left };
@@ -72,12 +73,13 @@ function expand(index: number, moveFocus = false): void {
   if (moveFocus) void nextTick(() => childPanel.value?.focus("first"));
 }
 function hover(index: number): void {
+  if (openIndex.value !== index && childPanel.value?.contains(document.activeElement)) focusIndex(index);
   if (openIndex.value !== index) openIndex.value = -1;
   if (items.value[index].children?.length) expand(index);
 }
 function activate(index: number): void {
   const item = items.value[index];
-  if (item.disabled) return;
+  if (!item || item.disabled) return;
   if (item.children?.length) expand(index, true);
   else if (item.command) emit("select", item.command);
 }
@@ -87,9 +89,10 @@ function back(): void {
   focusIndex(parentIndex);
 }
 function onKeydown(event: KeyboardEvent): void {
+  // 菜单内的 Delete / F2 等按键不能冒泡到业务列表的快捷键处理器。
+  event.stopPropagation();
   const key = event.key;
   if (!["Escape", "Tab", "ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " "].includes(key)) return;
-  event.stopPropagation();
   if (key === "Tab") { emit("dismiss"); return; }
   event.preventDefault();
   if (key === "Escape") { emit("dismiss"); return; }
@@ -110,23 +113,23 @@ watch(() => [props.x, props.y, props.items] as const, () => {
   void nextTick(place);
 });
 onMounted(place);
-defineExpose({ focus, contains });
+defineExpose({ id: panelId, focus, contains });
 </script>
 
 <template>
-  <div ref="root" class="re-ctx-menu" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
-    :style="{ left: `${left}px`, top: `${top}px`, minWidth: `${minWidth}px`, maxWidth: `${maxWidth}px`, zIndex: 2991 + depth }"
-    @keydown="onKeydown" @pointerdown.stop @mousedown.stop @click.stop @contextmenu.prevent.stop>
-    <div v-if="title || subtitle" class="re-ctx-head"><b v-if="title">{{ title }}</b><span v-if="subtitle">{{ subtitle }}</span></div>
+  <div :id="panelId" ref="root" class="re-ctx-menu" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
+    :style="{ left: `${left}px`, top: `${top}px`, minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth: `min(${maxWidth}px, calc(100vw - 16px))`, zIndex: 2991 + depth }"
+    @keydown="onKeydown" @scroll="openIndex = -1" @pointerdown.stop @mousedown.stop @click.stop @contextmenu.prevent.stop>
+    <div v-if="title || subtitle" class="re-ctx-head"><b v-if="title" :title="title">{{ title }}</b><span v-if="subtitle" :title="subtitle">{{ subtitle }}</span></div>
     <template v-for="(item, index) in items" :key="item.command ?? index">
       <div v-if="item.separator" class="re-ctx-sep" role="separator" />
       <div v-else-if="item.group" class="re-ctx-group">{{ item.group }}</div>
       <div v-else-if="item.note" class="re-ctx-note">{{ item.note }}</div>
       <button v-else type="button" class="re-ctx-item" :data-index="index" :data-command="item.command" :data-action="item.command"
-        :class="{ 'is-danger': item.danger, 'is-warning': item.warning, 'is-disabled': item.disabled, 'is-open': openIndex === index }"
+        :title="item.title" :class="{ 'is-danger': item.danger, 'is-warning': item.warning, 'is-disabled': item.disabled, 'is-muted': item.muted, 'is-open': openIndex === index }"
         :role="item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'" :aria-checked="item.checked"
-        :aria-disabled="item.disabled || undefined" :aria-haspopup="item.children?.length ? 'menu' : undefined"
-        :aria-expanded="item.children?.length ? openIndex === index : undefined" :tabindex="activeIndex === index ? 0 : -1"
+        :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-haspopup="item.children?.length ? 'menu' : undefined"
+        :aria-expanded="item.children?.length ? openIndex === index : undefined" :aria-controls="openIndex === index ? childPanel?.id : undefined" :tabindex="activeIndex === index ? 0 : -1"
         @focus="activeIndex = index" @mouseenter="hover(index)" @click="activate(index)">
         <span v-if="item.checked !== undefined" class="re-ctx-check" aria-hidden="true">{{ item.checked ? '✓' : '' }}</span>
         <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" aria-hidden="true" />
@@ -137,14 +140,16 @@ defineExpose({ focus, contains });
         <ReIcon v-if="item.children?.length" name="ArrowRight" class="re-ctx-arrow" aria-hidden="true" />
       </button>
     </template>
-    <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="openIndex" ref="childPanel" :items="expandedItem.children"
-      :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
-      @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
+    <Teleport to="body">
+      <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label"
+        :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
+        @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
+    </Teleport>
   </div>
 </template>
 
 <style>
-.re-ctx-menu { box-sizing: border-box; position: fixed; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-border-radius-base); background: var(--el-bg-color-overlay); box-shadow: var(--el-box-shadow-light); color: var(--el-text-color-regular); user-select: none; outline: none; }
+.re-ctx-menu { box-sizing: border-box; position: fixed; width: max-content; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-border-radius-base); background: var(--el-bg-color-overlay); box-shadow: var(--el-box-shadow-light); color: var(--el-text-color-regular); user-select: none; outline: none; }
 .re-ctx-item { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--el-border-radius-small); background: transparent; color: inherit; font-family: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
 .re-ctx-item > svg, .re-ctx-item > .re-icon, .re-ctx-item > .el-icon { flex: none; width: 15px; height: 15px; font-size: 15px; }
 .re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -155,6 +160,7 @@ defineExpose({ focus, contains });
 .re-ctx-item.is-warning { color: var(--el-color-warning); }
 .re-ctx-item.is-warning:hover:not(.is-disabled) { background: var(--el-color-warning-light-9); color: var(--el-color-warning); }
 .re-ctx-item.is-disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
+.re-ctx-item.is-muted { color: var(--el-text-color-disabled); }
 .re-ctx-shortcut, .re-ctx-hint { flex: none; padding-left: 12px; border: 0; background: transparent; color: var(--el-text-color-placeholder); font: inherit; font-size: 11px; }
 .re-ctx-hint { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 .re-ctx-arrow { margin-left: auto; color: var(--el-text-color-placeholder); }

@@ -1216,11 +1216,6 @@ export default {
       "upload-tasks": "File Management",
       "file-collabs": "Collaboration",
     },
-    achievement: {
-      groupLabel: "Achievements",
-      manage: "Achievement Management",
-      mine: "My Achievements",
-    },
     eduai: {
       groupLabel: "Education Platform",
       overview: "Education Overview",

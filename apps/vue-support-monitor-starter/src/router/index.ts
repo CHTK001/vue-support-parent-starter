@@ -490,11 +490,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // ==================== APM 观测 ====================
   // 一套按 SkyWalking 语义组织的观测台（总览 / 服务 / 端点 / 链路 / 拓扑 / 3D 基础设施 /
   // 多实体对比 / 指标 / 剖析 / 告警 / 告警分析 / 日志），
-  // 路由由 @pages/apm 的 apmRoutes 产出（视图、API、路由同源）。
-  //
-  // 与「系统指标（/hotsport）」分开成组是刻意的：那套读的是自研 agent 的进程内数据，
-  // 这套读的是统一 APM 接口（可能来自 SkyWalking OAP，也可能来自 hotspot agent）。
-  // 两套并存时，用户能一眼看出「这台机器到底接了哪个 APM」——正是 @pages/apm 的 ApmGate 在回答的问题。
+  // 路由由 @pages/apm 的 apmRoutes 产出（视图、API、路由同源），只消费统一 APM 契约；
+  // SkyWalking / hotspot / OpenTelemetry 等引擎由后端 ApmProvider 选择，前端不感知。
   //
   // showLink 用 getter 而不是字面量：本模块在 main.ts 顶部被 import，那一刻 app.yaml 还没加载，
   // 求值会永远拿到默认值 true。菜单是在 mount 之后由 buildMenuFromRoutes 展开的，

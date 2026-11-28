@@ -804,7 +804,7 @@ onMounted(() => {
             <div class="pay-method-card__head">
               <PaymentMethodLogo :type="method.channelType" :label="method.label" />
               <div class="pay-method-card__heading"><strong>{{ method.label }}</strong><span class="pay-form-tip">{{ method.description }}</span></div>
-              <ReButton v-if="method.guides.length" layout="square" icon="InfoFilled" :aria-label="`${method.label}配置提示`" :tip="method.guides.map(guide => guide.summary).filter(Boolean).join('；')" />
+              <ReButton v-if="method.guides.length" layout="square" icon="InfoFilled" :aria-label="`${method.label}配置提示`" :tip="method.guides.map((guide: PaymentMethodGuideVO) => guide.summary).filter(Boolean).join('；')" />
             </div>
             <template v-if="cLoaded">
               <div v-for="channel in method.channels" :key="channel.id" class="pay-method-channel" :data-channel-id="channel.id">
@@ -956,7 +956,7 @@ onMounted(() => {
       <el-form label-width="140px" class="pay-channel-form" @submit.prevent>
         <ReFormItem v-if="channelGuides.length" label="支付场景">
           <el-select v-model="channelForm.channelSubType" placeholder="选择支付场景" :disabled="!!channelEditing">
-            <ReOption v-if="channelForm.channelSubType && !channelGuides.some(guide => guide.channelSubType === channelForm.channelSubType)" :label="channelForm.channelSubType" :value="channelForm.channelSubType" />
+            <ReOption v-if="channelForm.channelSubType && !channelGuides.some((guide: PaymentMethodGuideVO) => guide.channelSubType === channelForm.channelSubType)" :label="channelForm.channelSubType" :value="channelForm.channelSubType" />
             <ReOption v-for="guide in channelGuides" :key="guide.channelSubType ?? ''" :label="guide.title ?? guide.channelSubType ?? '默认场景'" :value="guide.channelSubType ?? ''" />
           </el-select>
           <ReButton v-if="selectedGuide" layout="square" icon="InfoFilled" aria-label="支付场景配置提示" :tip="[selectedGuide.summary, ...(selectedGuide.tips ?? []), ...(selectedGuide.requiredMaterials ?? [])].filter(Boolean).join('；')" />

@@ -715,6 +715,7 @@ function mapInstance(r: any) {
     id: r.instanceId ?? r.id,
     name: r.instanceName ?? r.name,
     port: r.port,
+    endpoint: typeof r.endpoint === 'string' ? r.endpoint : '',
     enableGpt: toBool(r.openaiEnabled ?? r.enableGpt),
     enableCc: toBool(r.ccEnabled ?? r.enableCc),
     enableGemini: toBool(r.geminiEnabled ?? r.enableGemini),
@@ -1384,11 +1385,15 @@ function onGlobalKey(e: KeyboardEvent) {
 // 数据加载
 // ============================================================================
 
+let instancesLoadVersion = 0
+
 async function loadInstances() {
+  const version = ++instancesLoadVersion
   instLoading.value = true
   instError.value = ''
   try {
     const res = await http.get('/service/instances', { params: { hours: statsWindowHours.value } })
+    if (version !== instancesLoadVersion) return
     const list = asList(res.data, 'instances').map(mapInstance)
     instances.value = list
     const hours = Number(res.data?.statsWindowHours)
@@ -1404,10 +1409,11 @@ async function loadInstances() {
       logs.value = []
     }
   } catch (e: any) {
+    if (version !== instancesLoadVersion) return
     // 旧数据不清空：实例瓦片继续可读，只在区块内加错误条
     instError.value = e?.message || String(e)
   } finally {
-    instLoading.value = false
+    if (version === instancesLoadVersion) instLoading.value = false
   }
 }
 
@@ -1455,34 +1461,34 @@ function selectInstance(id: any) {
 // 实例操作（R5：必须检查 ok === false，否则会显示「已启动」但其实没启动）
 // ============================================================================
 
-let calibrateTimer: ReturnType<typeof setTimeout> | null = null
-
 async function toggleInstance(t: any) {
   const key = String(t.id)
   if (busy.value[key]) return
   const wasRunning = t.running === true
   const nextRunning = !wasRunning
 
-  // 乐观更新：先让瓦片竖条与徽标即时变色
+  // 作废操作前的轮询，避免旧响应把刚确认的状态覆盖回去。
+  ++instancesLoadVersion
   busy.value[key] = true
-  t.running = nextRunning
-  if (nextRunning) t.enabled = true
 
   try {
     const res = await http.post(`/service/instances/${t.id}/${wasRunning ? 'stop' : 'start'}`)
     const d = res.data || {}
     if (d.ok === false) {
-      t.running = wasRunning      // 回滚乐观更新
       message.error(d.error || '操作失败')
+      await loadInstances()
       return
     }
+    const current = instances.value.find((item) => String(item.id) === key)
+    if (current) {
+      current.running = nextRunning
+      current.enabled = nextRunning
+    }
+    await loadInstances()
     message.success(`${nextRunning ? '已启动' : '已停止'} :${t.port}`)
-    // 6s 后静默校准（不弹任何提示）
-    if (calibrateTimer) clearTimeout(calibrateTimer)
-    calibrateTimer = setTimeout(() => { calibrateTimer = null; loadInstances() }, 6000)
   } catch (e: any) {
-    t.running = wasRunning          // 回滚乐观更新
     message.error('操作失败: ' + (e?.message || e))
+    await loadInstances()
   } finally {
     busy.value[key] = false
   }
@@ -1576,8 +1582,11 @@ function openTokens(t: any) {
  * @param t 实例
  */
 async function copyEndpoint(t: any) {
-  const host = (typeof window !== 'undefined' && window.location?.hostname) || '127.0.0.1'
-  const url = `http://${host}:${t.port}/v1`
+  const url = t.endpoint
+  if (!url) {
+    message.warning('服务端尚未提供接入地址，请刷新实例列表或升级服务端')
+    return
+  }
   try {
     await navigator.clipboard.writeText(url)
     message.success(`已复制接入地址 ${url}`)
@@ -1643,7 +1652,6 @@ onUnmounted(() => {
   logTableResizeObserver = null
   if (runtimeTimer) clearInterval(runtimeTimer)
   if (serviceTimer) clearInterval(serviceTimer)
-  if (calibrateTimer) clearTimeout(calibrateTimer)
   if (kwTimer) clearTimeout(kwTimer)
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange)

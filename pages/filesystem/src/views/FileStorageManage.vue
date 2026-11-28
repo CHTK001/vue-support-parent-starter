@@ -29,6 +29,7 @@
 import "../styles/upload.css";
 import { message } from "@repo/core";
 import ReButtonGroup from "@repo/ui/re-button-group";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -1105,39 +1106,8 @@ watch(filterActive, () => {
 /** 当前右键菜单 */
 const ctxMenu = ref<{ visible: boolean; x: number; y: number; row: StorageObject | null; path: string | null }>({ visible: false, x: 0, y: 0, row: null, path: null });
 
-/**
- * 右键菜单元素引用
- *
- * <p>用于把菜单位置**收拢进视口**：菜单是 {@code position:fixed} 且贴着鼠标点渲染，
- * 在**底部/右侧**右键时会溢出视口，下半截/右半截看不见（实测：列表底部的文件右键，
- * 菜单部分落在可视区之外）。故先按原始点渲染，再测量真实尺寸并夹到视口内。</p>
- */
-const ctxMenuRef = ref<HTMLElement | null>(null);
-
-/**
- * 打开右键菜单，并把位置收拢进视口
- *
- * <p>不能直接用 {@code clientX/clientY}：菜单高度随内容变化（文件菜单与空白菜单项数不同），
- * 只有在渲染后测量才知道真实尺寸，所以这里 {@code nextTick} 后再夹一次。
- * 夹取时留 8px 边距，避免菜单贴边。</p>
- *
- * @param e   鼠标事件（取 clientX/clientY）
- * @param row 目标对象；空白处右键传 null
- * @param path 右键空白时所在的目录路径（分栏目录列空白为列路径，其余为当前目录；null 表示未指定）
- */
-async function openMenuAt(e: MouseEvent, row: StorageObject | null, path: string | null = null): Promise<void> {
+function openMenuAt(e: MouseEvent, row: StorageObject | null, path: string | null = null): void {
   ctxMenu.value = { visible: true, x: e.clientX, y: e.clientY, row, path };
-  await nextTick();
-  const el = ctxMenuRef.value;
-  if (!el) {
-    return;
-  }
-  const rect = el.getBoundingClientRect();
-  const margin = 8;
-  const maxX = window.innerWidth - rect.width - margin;
-  const maxY = window.innerHeight - rect.height - margin;
-  ctxMenu.value.x = Math.max(margin, Math.min(ctxMenu.value.x, Math.max(margin, maxX)));
-  ctxMenu.value.y = Math.max(margin, Math.min(ctxMenu.value.y, Math.max(margin, maxY)));
 }
 /** 存储桶公开配置（?config） */
 const bucketConfig = ref<BucketConfig | null>(null);
@@ -4019,7 +3989,42 @@ function ctxAction(action: string) {
   }
 }
 
-document.addEventListener("click", closeContextMenu);
+const contextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const row = ctxMenu.value.row;
+  if (row) {
+    const items: ReContextMenuItem[] = [];
+    if (row.directory || allowPreview.value) items.push({ label: row.directory ? "打开" : "预览", icon: "View", command: row.directory ? "open" : "preview" });
+    if (!row.directory && allowPreview.value) items.push({ label: "预览（新窗口）", icon: "TopRight", command: "previewNew" });
+    if (allowDownload.value) items.push({ label: "下载", icon: "Download", command: "download" });
+    if (DISTRIBUTE_ENABLED && !row.directory) items.push({ label: "分发到服务器", icon: "Promotion", command: "distribute" });
+    if (!row.directory && isCollabFile(row.name)) items.push({ label: "创建协同", icon: "Connection", command: "createCollab" });
+    if (!row.directory) {
+      items.push({ label: "创建链接", icon: "Link", command: "onetime" });
+      items.push({ label: "生成限时链接（自定义过期）", icon: "Clock", command: "expiryLink" });
+    }
+    items.push(
+      { separator: true },
+      { label: "重命名", icon: "EditPen", command: "rename", shortcut: "F2" },
+      { label: "重命名（对话框）…", icon: "EditPen", command: "renameDialog" },
+      { label: "复制", icon: "CopyDocument", command: "copy", shortcut: "Ctrl+C" },
+      { label: "剪切", icon: "Scissor", command: "cut", shortcut: "Ctrl+X" },
+      { label: "属性", icon: "InfoFilled", command: "properties" },
+      { separator: true },
+      { label: "删除", icon: "Delete", command: "delete", danger: true },
+    );
+    return items;
+  }
+  const hasClipboard = !!clipboard.value?.keys.length;
+  return [
+    ...(hasClipboard ? [{ label: "粘贴", icon: "CopyDocument", command: "paste", shortcut: "Ctrl+V" }, { separator: true }] : []),
+    { label: "新建 text", icon: "Document", command: "mktext" },
+    { separator: true },
+    { label: "刷新", icon: "Refresh", command: "refresh" },
+    { label: "新建目录（多级）", icon: "FolderAdd", command: "mkdir" },
+    { separator: true },
+    { label: "上传", icon: "Upload", command: "upload" },
+  ];
+});
 
 /* ================== 协同（创建协同文档） ================== */
 
@@ -5703,7 +5708,6 @@ watch([sortedObjects, configStamp, viewMode], () => {
 
 onUnmounted(() => {
   unbindDragEvents();
-  document.removeEventListener("click", closeContextMenu);
   document.removeEventListener("keydown", onFileKeydown);
 });
 </script>
@@ -6445,166 +6449,8 @@ onUnmounted(() => {
     </div>
 
     <!-- ===== 右键菜单 ===== -->
-    <Teleport to="body">
-      <div
-        v-if="ctxMenu.visible"
-        ref="ctxMenuRef"
-        class="fs-ctx"
-        :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
-        role="menu"
-        :aria-label="'文件操作'"
-        @click.stop
-      >
-        <template v-if="ctxMenu.row">
-          <button
-            v-if="ctxMenu.row!.directory || allowPreview"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction(ctxMenu.row!.directory ? 'open' : 'preview')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            {{ ctxMenu.row!.directory ? '打开' : '预览' }}
-          </button>
-          <!--
-            需求 3：新标签全窗口预览。**必须紧跟在「预览」之后** —— e2e 用
-            hasText:"预览" + .first() 取主预览项，排在前面会让它先命中本项。
-          -->
-          <button
-            v-if="!ctxMenu.row!.directory && allowPreview"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('previewNew')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            预览（新窗口）
-          </button>
-          <!-- 需求 4：文件直下、目录打包，合并为一条「下载」，统一走 smartDownload（单机走直链，多文件/目录走 zip） -->
-          <button
-            v-if="allowDownload"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('download')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            下载
-          </button>
-          <button
-            v-if="DISTRIBUTE_ENABLED && !ctxMenu.row!.directory"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('distribute')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
-            分发到服务器
-          </button>
-          <button
-            v-if="!ctxMenu.row!.directory && isCollabFile(ctxMenu.row!.name)"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('createCollab')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-            创建协同
-          </button>
-          <button
-            v-if="!ctxMenu.row!.directory"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('onetime')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-            创建链接
-          </button>
-          <button
-            v-if="!ctxMenu.row!.directory"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('expiryLink')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-            生成限时链接（自定义过期）
-          </button>
-          <div class="fs-ctx__sep" aria-hidden="true" />
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('rename')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><EditPen /></el-icon>
-            <span class="fs-ctx__label">重命名</span>
-            <kbd class="fs-ctx__kbd">F2</kbd>
-          </button>
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('renameDialog')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><EditPen /></el-icon>
-            <span class="fs-ctx__label">重命名（对话框）…</span>
-          </button>
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('copy')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><CopyDocument /></el-icon>
-            <span class="fs-ctx__label">复制</span>
-            <kbd class="fs-ctx__kbd">Ctrl+C</kbd>
-          </button>
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('cut')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><Scissor /></el-icon>
-            <span class="fs-ctx__label">剪切</span>
-            <kbd class="fs-ctx__kbd">Ctrl+X</kbd>
-          </button>
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('properties')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><InfoFilled /></el-icon>
-            <span class="fs-ctx__label">属性</span>
-          </button>
-          <div class="fs-ctx__sep" aria-hidden="true" />
-          <button
-            type="button"
-            class="fs-ctx__item fs-ctx__item--danger"
-            role="menuitem"
-            @click="ctxAction('delete')"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            删除
-          </button>
-        </template>
-        <template v-else>
-          <button
-            v-if="clipboard && clipboard.keys.length"
-            type="button"
-            class="fs-ctx__item"
-            role="menuitem"
-            @click="ctxAction('paste')"
-          >
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><CopyDocument /></el-icon>
-            粘贴
-            <kbd class="fs-ctx__kbd">Ctrl+V</kbd>
-          </button>
-          <div v-if="clipboard && clipboard.keys.length" class="fs-ctx__sep" aria-hidden="true" />
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('mktext')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><Document /></el-icon>
-            新建 text
-          </button>
-          <!--
-            需求：文件资产的空白处右键**只保留「新建 text」**。
-            「新建 docx / 新建 xlsx」已从本页移除（协同管理页自己仍有 excel/word 新建入口，
-            那里才是产出 xlsx/docx 的地方），避免在资产目录里出现与协同重复的入口。
-          -->
-          <div class="fs-ctx__sep" aria-hidden="true" />
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('refresh')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><Refresh /></el-icon>
-            刷新
-          </button>
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('mkdir')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><FolderAdd /></el-icon>
-            新建目录（多级）
-          </button>
-          <div class="fs-ctx__sep" aria-hidden="true" />
-          <button type="button" class="fs-ctx__item" role="menuitem" @click="ctxAction('upload')">
-            <el-icon class="fs-ctx__icon" aria-hidden="true"><Upload /></el-icon>
-            上传
-          </button>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu :visible="ctxMenu.visible" :x="ctxMenu.x" :y="ctxMenu.y" title="文件操作"
+      :items="contextMenuItems" @select="ctxAction" @update:visible="!$event && closeContextMenu()" />
 
     <!-- ===== 系统配置对话框
           入口按钮在侧栏底部，**不挂 v-admin**：该指令用 display:none 隐藏元素，而它
@@ -8828,62 +8674,6 @@ onUnmounted(() => {
   background: var(--el-color-primary-light-9) !important;
 }
 
-/* ===== 右键菜单 ===== */
-.fs-ctx {
-  position: fixed;
-  z-index: 100000;
-  min-width: 168px;
-  padding: 6px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-lg, 12px);
-  background: var(--el-bg-color-overlay, #fff);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 12%);
-  font-size: 13px;
-}
-
-.fs-ctx__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: none;
-  border-radius: var(--el-radius-md, 8px);
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  font-family: inherit;
-  transition: background var(--el-transition-duration, 0.2s), color var(--el-transition-duration, 0.2s);
-}
-
-.fs-ctx__item:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
-}
-
-.fs-ctx__item svg,
-.fs-ctx__item .el-icon {
-  flex-shrink: 0;
-  color: var(--el-text-color-secondary);
-}
-
-.fs-ctx__item--danger {
-  color: var(--el-color-danger);
-}
-
-.fs-ctx__item--danger:hover {
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-}
-
-.fs-ctx__sep {
-  height: 1px;
-  margin: 5px 8px;
-  background: var(--el-border-color-extra-light, var(--el-border-color-lighter));
-}
-
 /* ===== 预览 ===== */
 /* 内容外壳只负责裁剪结构。刻意不给 cursor: move —— 拖拽手柄是 header，
    这里的 move 光标会让人以为内容区也能拖，白按一场。 */
@@ -10884,26 +10674,6 @@ onUnmounted(() => {
   margin-left: 8px;
   color: var(--el-text-color-secondary);
   line-height: 1;
-}
-
-/* 右键菜单快捷键标注 */
-.fs-ctx__label {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.fs-ctx__kbd {
-  margin-left: auto;
-  padding: 2px 5px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-sm, 6px);
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
 }
 
 /* 行内重命名：把名称 span 切成编辑框，各视图用原有 className 保持布局 */

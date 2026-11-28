@@ -6,11 +6,10 @@
  * 而是靠「app.yaml 的 other.toolbar.items 显式列出 alerts」作开关——
  * 应用写了就说明它的后端确实有 APM，不写则连请求都不会发。</p>
  *
- * <p>路径与返回结构对齐 {@code pages/hotsport/src/api/apmApi.ts}：
- * {@code GET /api/apm/alerts?limit=N} → {@code { code, msg, data: ApmAlert[] }}。
- * 那套客户端是 axios 实例 + 页面级配置源（可指向独立观测服务），
- * 顶栏只需要"当前同源后端的最新告警"，故在此用框架 http 重写一份最小实现，
- * 避免 theme 反向依赖 pages。</p>
+ * <p>路径与返回结构对齐 {@code pages/apm/src/api/apmApi.ts} 的统一 APM 契约：
+ * {@code GET /api/apm/v1/alerts?limit=N} → {@code { code, msg, data: ApmAlarm[] }}。
+ * 页面层客户端带独立观测服务配置，顶栏只需要"当前同源后端的最新告警"，
+ * 故在此用框架 http 重写最小实现并归一化，避免 theme 反向依赖 pages。</p>
  *
  * @since 4.0.0.43
  */
@@ -18,7 +17,7 @@ import { http } from "./index";
 import type { ApiResult } from "./index";
 
 /** 后端 APM 前缀（与页面层 APM_PREFIX 保持一致） */
-export const APM_PREFIX = "/api/apm";
+export const APM_PREFIX = "/api/apm/v1";
 
 /** 告警事件列表路径 */
 export const APM_ALERTS_PATH = `${APM_PREFIX}/alerts`;
@@ -29,22 +28,31 @@ export type ApmAlertStatus = "OPEN" | "ACKNOWLEDGED" | "MUTED" | "IGNORED";
 /** 告警级别 */
 export type ApmAlertSeverity = "WARNING" | "CRITICAL";
 
-/** 一条告警事件（与后端 ApmQueryService 返回结构对齐） */
+/** 一条告警事件（归一化后的顶栏模型） */
 export interface ApmAlert {
-  id: number;
+  id: string | number;
   /** 触发时间戳（毫秒） */
   ts: number;
-  /** 指标名（如 heap.usage / error.rate） */
-  metric: string;
-  /** 当前值 */
-  current: number;
-  /** 阈值 */
-  threshold: number;
-  severity: ApmAlertSeverity;
+  /** 实体/指标名（统一 APM 接口可能只给 name） */
+  metric?: string;
+  /** 当前值（统一 APM 接口未提供时省略） */
+  current?: number;
+  /** 阈值（统一 APM 接口未提供时省略） */
+  threshold?: number;
+  severity?: ApmAlertSeverity;
   message: string;
-  /** 状态机；后端未返回时按 OPEN 处理 */
+  /** 状态机；统一 APM 接口未返回时按 OPEN 处理 */
   status?: ApmAlertStatus;
   statusTs?: number;
+}
+
+/** 统一 APM 接口的原始告警结构（与 pages/apm 的 ApmAlarm 对齐） */
+interface ApmAlarmPayload {
+  id: string | number;
+  name?: string;
+  message?: string | null;
+  startTime?: number;
+  tags?: Array<{ key?: string; value?: string | number | null }>;
 }
 
 /**
@@ -63,9 +71,19 @@ export async function getApmAlerts(limit = 50): Promise<ApmAlert[]> {
       .query({ limit })
       // 后端未引入 APM 时是 404，属预期情况，不要弹全局提示
       .noToast(true)
-      .then<ApiResult<ApmAlert[]>>((r) => r.data);
+      .then<ApiResult<ApmAlarmPayload[]>>((r) => r.data);
     const data = res?.data;
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) return [];
+    return data.map((alarm) => {
+      const severity = alarm.tags?.find((tag) => tag.key === "severity")?.value;
+      return {
+        id: alarm.id,
+        ts: Number(alarm.startTime),
+        metric: alarm.name,
+        severity: String(severity ?? "").toUpperCase() === "CRITICAL" ? "CRITICAL" : undefined,
+        message: alarm.message?.trim() || alarm.name || "APM 告警",
+      };
+    });
   } catch {
     return [];
   }

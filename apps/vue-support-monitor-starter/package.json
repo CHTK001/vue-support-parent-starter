@@ -33,7 +33,6 @@
     "@pages/device": "workspace:*",
     "@pages/docker": "workspace:*",
     "@pages/filesystem": "workspace:*",
-    "@pages/hotsport": "workspace:*",
     "@pages/job": "workspace:*",
     "@pages/logger": "workspace:*",
     "@pages/monitor": "workspace:*",

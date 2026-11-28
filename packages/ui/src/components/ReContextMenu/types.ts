@@ -4,6 +4,8 @@ import type { Component } from "vue";
 export interface ReContextMenuItem {
   /** 显示文本（分隔线条目可省略） */
   label?: string;
+  /** 完整说明，显示为原生悬停提示。 */
+  title?: string;
   /**
    * 图标。
    *
@@ -19,6 +21,8 @@ export interface ReContextMenuItem {
   warning?: boolean;
   /** 是否禁用（灰显、点了没反应）；禁用项无 command 时也不会触发 select */
   disabled?: boolean;
+  /** 灰显但保留点击，让业务处理器说明受限原因。 */
+  muted?: boolean;
   /** 是否显示（false 则隐藏） */
   visible?: boolean;
   /** 是否渲染为分隔线 */

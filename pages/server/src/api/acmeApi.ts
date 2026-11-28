@@ -3,14 +3,14 @@ import { http, unwrapResult } from "@repo/utils";
 /**
  * ACME 证书管理 API
  *
- * 独立 ACME 后端（spring-api-support-monitor-starter）默认上下文 /monitor/api。
- * 页面通过 vite 代理 /monitor/api/* 转发，生产环境由部署网关做同样的前缀转发。
+ * 业务由 spring-support-server-starter 提供，统一使用原生 /v1/cert 路径。
+ * 开发环境通过宿主 Vite 代理转发到主后端。
  *
  * @author CH
  * @since 4.0.0.42
  */
 
-const BASE = "/monitor/api/v1/cert";
+const BASE = "/v1/cert";
 
 const unwrap = <T>(res: unknown): T => unwrapResult<T>(res);
 

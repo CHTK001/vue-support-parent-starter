@@ -37,18 +37,20 @@ function open(x: number, y: number): void {
   ctxY.value = y;
   epoch.value++;
   visible.value = true;
-  void nextTick(() => panel.value?.focus());
+  emit("update:visible", true);
+  void nextTick(() => panel.value?.focus("first"));
 }
 
 function close(): void {
   if (!visible.value) return;
   const hadFocus = panel.value?.contains(document.activeElement) ?? false;
+  const previousTrigger = trigger;
   visible.value = false;
   emit("update:visible", false);
   emit("close");
   void nextTick(() => {
     // 业务动作可能已打开对话框；只有焦点仍在原菜单时才归还触发元素。
-    if (hadFocus && document.activeElement === document.body && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (!visible.value && hadFocus && document.activeElement === document.body && previousTrigger?.isConnected) previousTrigger.focus({ preventScroll: true });
   });
 }
 

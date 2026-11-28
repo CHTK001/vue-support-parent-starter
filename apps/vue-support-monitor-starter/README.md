@@ -9,7 +9,7 @@
 | 监控与大屏 | `@pages/monitor`（监控大屏）、`@pages/bigscreen`、`@pages/apm`（应用性能）、`@pages/actuator`（Spring Boot Actuator） |
 | 基础设施 | `@pages/datasource`（数据源）、`@pages/docker`（容器）、`@pages/server`（主机资产）、`@pages/control`（控制台） |
 | 网络与接入 | `@pages/tunnel`（隧道）、`@pages/room`（服务管理页签 / P2P 房间）、`@pages/remote`（远控，guacamole-common-js） |
-| 管理面 | `@pages/system`、`@pages/account`、`@pages/channel`、`@pages/cdp`、`@pages/device`、`@pages/filesystem`、`@pages/osgi`、`@pages/debug`、`@pages/hotsport` |
+| 管理面 | `@pages/system`、`@pages/account`、`@pages/channel`、`@pages/cdp`、`@pages/device`、`@pages/filesystem`、`@pages/osgi`、`@pages/debug` |
 
 ## 技术栈
 

@@ -527,11 +527,12 @@ const props = withDefaults(
     /** 展开列宽度（默认 48） */
     expandWidth?: string | number;
     /**
-     * 是否开启纵向虚拟滚动（**仅 vxe 引擎生效**）。
+     * 纵向虚拟滚动：缺省自动优化，true 强制启用，false 显式关闭（仅 vxe）。
      *
      * <p>虚拟滚动必须有确定高度：配合 {@code layout-table} 的 {@code height} / {@code maxHeight}
      * 使用。适合 {@code :pagination="false"} 的大数据静态列表（此时组件渲染全量行），
-     * 或较大的 {@code pageSize}。开启后行高由 vxe 统一固定，不再支持动态行高。</p>
+     * 或较大的 {@code pageSize}。缺省根据可用高度、行高和当前渲染数量判断；
+     * 合并、展开和树表不自动开启。自定义单元格保留动态行高测量。</p>
      *
      * <p>element 引擎没有等价能力：开启后忽略，并在 dev 下提示。</p>
      */
@@ -763,7 +764,7 @@ const props = withDefaults(
     showSummary: false,
     expandable: false,
     expandWidth: 48,
-    virtualScroll: false,
+    virtualScroll: undefined,
     virtualScrollGt: 0,
     virtualScrollX: undefined,
     virtualScrollXGt: 0,
@@ -5706,29 +5707,39 @@ const vxeColumnConfig = computed(() => ({
  * 依赖 vxe 原生 scroll-boundary 判断（threshold 单独设置不会打开虚拟滚动）。
  * 两者可并存，scroll 模式不会擅自把用户没开的虚拟滚动打开。</p>
  *
- * <p><b>行数阈值自动启用</b>：页面没显式传 {@code virtualScroll} 且当前渲染行数
- * 超过 {@link AUTO_VIRTUAL_SCROLL_GT} 时自动打开（仅 vxe），避免大数据量表
- * 全量铺 DOM 卡死 —— 虚拟滚动下 vxe 只渲染可视区行，对半透明效果与行高无副作用。
- * 自动启用会在 dev 下提示一次，便于定位「行数没那么多怎么也开了」的疑问。</p>
+ * <p>缺省只在表体有确定高度时自动启用。已知固定行高时，以两屏为阈值；
+ * 其余表格以 80 行为阈值。显式 false、合并、展开与树表保留原渲染方式。
+ * 判断使用当前分页切片，不因数据源总数很大而对小页启用虚拟滚动。</p>
  */
-const AUTO_VIRTUAL_SCROLL_GT = 500;
+const AUTO_VIRTUAL_SCROLL_GT = 80;
+const autoVirtualScrollGt = computed(() => {
+  const height = Number.parseFloat(String(resolvedHeight.value ?? resolvedMaxHeight.value ?? ""));
+  const rowHeight = props.rowHeight;
+  if (!Number.isFinite(height) || !Number.isFinite(rowHeight) || (rowHeight ?? 0) <= 0) {
+    return AUTO_VIRTUAL_SCROLL_GT;
+  }
+  return Math.min(AUTO_VIRTUAL_SCROLL_GT, Math.max(20, Math.ceil(height / rowHeight!) * 2));
+});
 const autoVirtualHinted = { value: false };
 const autoVirtualScroll = computed(() => {
-  if (props.virtualScroll || !useVxe.value) return false;
-  // 虚拟滚动的收益只与「实际渲染的行数」有关，看 pagedRows（本地切片 / 远程当前批）
-  return (pagedRows.value?.length ?? 0) > AUTO_VIRTUAL_SCROLL_GT;
+  if (props.virtualScroll !== undefined || !useVxe.value || activeLayout.value !== "table") return false;
+  if (props.spanMethod || props.expandable || vxeTreeConfig.value) return false;
+  if (!resolvedHeight.value && !resolvedMaxHeight.value) return false;
+  return (pagedRows.value?.length ?? 0) > autoVirtualScrollGt.value;
 });
 
 const vxeVirtualYConfig = computed(() => {
   let base: { enabled?: boolean; gt?: number } = {};
-  if (props.virtualScroll) {
+  if (props.virtualScroll === false) {
+    base = { enabled: false };
+  } else if (props.virtualScroll) {
     base = { enabled: true, gt: Math.max(0, props.virtualScrollGt) };
   } else if (autoVirtualScroll.value) {
-    base = { enabled: true, gt: AUTO_VIRTUAL_SCROLL_GT };
+    base = { enabled: true, gt: autoVirtualScrollGt.value };
     if (import.meta.env.DEV && !autoVirtualHinted.value) {
       autoVirtualHinted.value = true;
       console.info(
-        `[ReTable] 当前渲染行数超过 ${AUTO_VIRTUAL_SCROLL_GT}，已自动启用 vxe 虚拟滚动（virtualScroll 未显式配置）。` +
+        `[ReTable] 当前渲染行数超过 ${autoVirtualScrollGt.value}，已自动启用 vxe 虚拟滚动。` +
           `如需固定行为请显式传 :virtual-scroll="true" 或 "false"。`,
       );
     }
@@ -5800,6 +5811,7 @@ const vxeVirtualXConfig = computed(() => {
  * {@code oTop} 定位行（{@code handleVirtualYVisible} / {@code updateRowOffsetTop}），
  * 行高被压成单行后，多行内容（自定义插槽里排两行的块级节点）会让偏移量算错。
  * 横向虚拟滚动只关心「列区间切片」，与行高无关，所以那一档安全。
+ * 普通文本列没有插槽、编辑、合并等变高内容时可自动走单行快路径。
  * 显式 {@code rowHeight} 则已约定统一高度，应让 vxe 按该高度裁切，避免固定行高
  * 仍逐格量高（主机文件 362 项实测一次重建阻塞 7～9 秒）。不传行高的页面保持原行为。</p>
  */
@@ -5807,8 +5819,11 @@ const forceCellEllipsis = computed(() => {
   if (Number.isFinite(props.rowHeight) && (props.rowHeight ?? 0) > 0) {
     return Boolean(vxeVirtualYConfig.value?.enabled || vxeVirtualXConfig.value?.enabled);
   }
+  if (vxeVirtualYConfig.value?.enabled) {
+    return !props.editable && !props.expandable && !props.spanMethod && !vxeTreeConfig.value &&
+      !parentSlots.default && !visibleColumns.value.some(col => hasColSlot(col) || col.editable);
+  }
   if (!vxeVirtualXConfig.value) return false;
-  if (vxeVirtualYConfig.value?.enabled) return false;
   return true;
 });
 

@@ -297,28 +297,8 @@
     </div>
 
     <!-- 右键菜单 -->
-    <Teleport to="body">
-      <div
-        v-if="menu.visible"
-        ref="menuEl"
-        class="we-menu"
-        :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
-        @click.stop
-      >
-        <template v-for="(item, i) in menu.items" :key="i">
-          <div v-if="item.divider" class="we-menu-divider" />
-          <div
-            v-else
-            class="we-menu-item"
-            :class="{ danger: item.danger }"
-            @click="item.action"
-          >
-            <el-icon><component :is="item.icon" /></el-icon>
-            <span>{{ item.label }}</span>
-          </div>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu :visible="menu.visible" :x="menu.x" :y="menu.y" :items="contextMenuItems" title="文件操作"
+      @select="onMenuSelect" @update:visible="!$event && closeMenu()" />
 
     <!-- 新建文件夹 -->
     <ReDialog
@@ -503,6 +483,7 @@
 <script setup lang="ts">
 import { message } from "@repo/core";
 import ReButtonGroup from "@repo/ui/re-button-group";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -684,28 +665,9 @@ interface MenuItem {
 const menu = ref<{ visible: boolean; x: number; y: number; items: MenuItem[] }>({
   visible: false, x: 0, y: 0, items: [],
 });
-const menuEl = ref<HTMLElement>();
-/** 打开菜单：先按鼠标位置渲染，再按视口钳位，防止菜单溢出屏幕（右侧/底部翻转） */
+/** 公共菜单组件负责视口钳位；保留原动作闭包，避免改动业务派发顺序。 */
 function showMenuAt(e: MouseEvent, items: MenuItem[]) {
-  const x = e.clientX;
-  const y = e.clientY;
-  menu.value = { visible: true, x, y, items };
-  void nextTick(() => {
-    const el = menuEl.value;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const maxX = Math.max(8, window.innerWidth - r.width - 8);
-    const maxY = Math.max(8, window.innerHeight - r.height - 8);
-    menu.value.x = Math.min(x, maxX);
-    menu.value.y = Math.min(y, maxY);
-  });
-}
-/** 右键菜单已 teleport 到 body，组件外（左栏/命令栏/弹窗外）的左键点击也要能关闭 */
-function onDocPointerDown(e: MouseEvent) {
-  if (!menu.value.visible) return;
-  const t = e.target as HTMLElement | null;
-  if (t && t.closest && t.closest(".we-menu")) return; // 点在菜单内：交给菜单项
-  menu.value.visible = false;
+  menu.value = { visible: true, x: e.clientX, y: e.clientY, items };
 }
 /**
  * 全局键盘快捷键：
@@ -757,18 +719,11 @@ function onDocKeydown(e: KeyboardEvent) {
     if (f) { e.preventDefault(); onOpen(f); }
   }
 }
-function onDocScroll() { if (menu.value.visible) menu.value.visible = false; }
 onMounted(() => {
-  document.addEventListener("mousedown", onDocPointerDown, true);
   document.addEventListener("keydown", onDocKeydown);
-  window.addEventListener("resize", closeMenu);
-  document.addEventListener("scroll", onDocScroll, true);
 });
 onBeforeUnmount(() => {
-  document.removeEventListener("mousedown", onDocPointerDown, true);
   document.removeEventListener("keydown", onDocKeydown);
-  window.removeEventListener("resize", closeMenu);
-  document.removeEventListener("scroll", onDocScroll, true);
 });
 
 const mkdirVisible = ref(false);
@@ -1672,6 +1627,12 @@ function stateText(state: string) {
 
 /* ---------- 右键菜单 ---------- */
 function closeMenu() { menu.value.visible = false; }
+const contextMenuItems = computed<ReContextMenuItem[]>(() => menu.value.items.map((item, index) => item.divider
+  ? { separator: true }
+  : { label: item.label, icon: item.icon, command: String(index), danger: item.danger }));
+function onMenuSelect(command: string): void {
+  menu.value.items[Number(command)]?.action?.();
+}
 function onFileContextMenu(e: MouseEvent, file: HostFileItem) {
   const full = () => join(currentPath.value, file.name);
   const items: MenuItem[] = [
@@ -1999,20 +1960,6 @@ loadDrives();
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; color: var(--el-color-primary); z-index: 20;
 }
-
-/* 右键菜单 */
-.we-menu {
-  position: fixed; z-index: 9999; min-width: 172px;
-  background: var(--el-bg-color-overlay); border: 1px solid var(--el-border-color-light);
-  border-radius: 8px; padding: 5px; box-shadow: var(--el-box-shadow);
-}
-.we-menu-item {
-  display: flex; align-items: center; gap: 9px; padding: 7px 10px;
-  border-radius: 6px; font-size: 13px; cursor: pointer;
-}
-.we-menu-item:hover { background: var(--el-fill-color); }
-.we-menu-item.danger { color: var(--el-color-danger); }
-.we-menu-divider { height: 1px; margin: 4px 6px; background: var(--el-border-color-lighter); }
 
 .we-editor-area :deep(textarea) {
   font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;

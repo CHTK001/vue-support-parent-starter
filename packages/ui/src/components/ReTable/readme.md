@@ -61,6 +61,12 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 `modeSwitch` 开启可切换页码 / 滚动；`modePersist: false` 关闭选择的持久化，默认会随 tableId 保存。
 实时交互示例在模板 `/template/style` 的「分页与滚动追加」，含本地数组和本地 loader 契约演示。
 
+## 自动渲染优化
+
+`virtualScroll` 不传时，具有确定高度（`fill`、`height` 或 `maxHeight`）的普通表格会自动判断：当前显示超过80行时启用纵向虚拟滚动；指定 `rowHeight` 时以两屏行数为阈值，阈值限定在20～80行。判断依据是当前分页切片，默认每页50条的小表不会因为源数组很大而自动渲染整个数组。
+
+纯文本列自动使用省略方式跳过逐格量高；自定义单元格和编辑内容保留动态高度，只有显式指定 `rowHeight` 才按固定高度裁切。合并、展开行、树表和无确定高度的表格不自动开启。`virtualScroll: true` 保留手动启用及 `virtualScrollGt` 阈值；`false` 明确关闭，不会被自动策略覆盖。横向虚拟滚动继续按列数判断，Element引擎保留页码分页。
+
 ## 固定列与样式约束
 
 vxe 的主表体、左固定列、右固定列分别渲染。行高、单元格内联 `height/min-height`、偏移和滚动条补偿必须来自引擎的同一份测量结果。

@@ -77,18 +77,22 @@ function firstPartyRequestedWith(): string {
   return `XMLHttpRequest${FIRST_PARTY_MARKER}`;
 }
 
-/**
- * 造一个「看起来正常」的 X-Trace-Id 取值
- *
- * <p>32 位十六进制 + 标记，形态与真实链路追踪 id 一致，不引人注意。</p>
- *
- * @returns 形如 `3f2a9c1b8e7d4056a2c1b9f3e8d70561-7f3a` 的取值
- */
-function firstPartyTraceId(): string {
-  let hex = "";
-  for (let i = 0; i < 32; i++) {
-    hex += Math.floor(Math.random() * 16).toString(16);
+/** 生成 32 位十六进制请求 ID，并保留现有第一方标记后缀。 */
+export function createFirstPartyTraceId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) {
+    return `${cryptoApi.randomUUID().replace(/-/g, "")}${FIRST_PARTY_MARKER}`;
   }
+
+  const bytes = new Uint8Array(16);
+  if (cryptoApi?.getRandomValues) {
+    cryptoApi.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
   return `${hex}${FIRST_PARTY_MARKER}`;
 }
 
@@ -109,9 +113,9 @@ function firstPartyTraceId(): string {
  *
  * @returns 带两个标识字段的请求头
  */
-export function firstPartyHeaders(): Record<string, string> {
+export function firstPartyHeaders(traceId?: string): Record<string, string> {
   return {
-    [FIRST_PARTY_HEADER_A]: firstPartyTraceId(),
+    [FIRST_PARTY_HEADER_A]: traceId || createFirstPartyTraceId(),
     [FIRST_PARTY_HEADER_B]: firstPartyRequestedWith(),
   };
 }

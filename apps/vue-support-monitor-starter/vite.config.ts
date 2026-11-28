@@ -260,11 +260,6 @@ function deriveSocketTarget(api: string): string {
 }
 
 const socketTarget = process.env.MS_SOCKET_TARGET ?? deriveSocketTarget(apiTarget);
-/** ACME 证书：已并入主后端进程（monitor 后端依赖 spring-api-support-monitor-starter），
- *  /monitor/api/** 默认与其它接口共用同一个 apiTarget；
- *  只有把 ACME 单独部署时才用 ACME_API_TARGET 覆盖。 */
-const acmeTarget = process.env.ACME_API_TARGET ?? apiTarget;
-
 /** APM 观测后端地址：跟着 API 走（APM 就在同一套后端进程里，8582 无监听） */
 const apmTarget = process.env.APM_TARGET ?? apiTarget;
 
@@ -672,11 +667,6 @@ export default createVite({
           });
         },
       },
-      // 独立 ACME 后端：/monitor/api/**（ACME 证书管理）
-      "/monitor/api": {
-        target: acmeTarget,
-        changeOrigin: true,
-      },
       // 远程控制（spring-support-control-starter）：会话/屏幕/配置 REST。
       // 信令 WebSocket 不走代理，浏览器直连 ws://<host>:10000/webrtc。
       "/control": {
@@ -827,31 +817,14 @@ export default createVite({
         target: apiTarget,
         changeOrigin: true,
       },
-      // APM 观测后端（/api/apm 与 /agent 共用）。
-      //
-      // 实测（2026-10-02）：**8582 上没有任何进程监听**，所以这个缺省是死端口 ——
-      // 请求会直接连接失败好在能看见。
-      // 同时该主机上不存在 APM 观测后端：逐个探测 8086/8582/9848/9849/19180-19185/
-      // 19380/19390，只有 8086 有响应，而那是 influxd（对任意路径返回 200 + 它的
-      // HTML 落地页，响应头带 X-Influxdb-Build: OSS）。
-      // 因此这里**不**把缺省改成任何远端地址：填 8086 会拿到 200 + HTML 这种
-      // 垃圾数据，比死端口更难排查。改为显式可覆盖：
-      //   APM_TARGET=http://<apm-host>:<port> pnpm dev
-      // 待办：部署真实 APM 后端或确认该功能已下线，然后与 hotspot 应用统一该缺省
-      // （hotspot 的 /api/apm 缺省是 8082→已改为可覆盖，两边数字本来就不一致）。
+      // APM 观测后端统一走 monitor 8082；独立部署时可用 APM_TARGET 覆盖。
       "/api/apm": {
         target: apmTarget,
         changeOrigin: true,
       },
-      "/agent": {
-        target: apmTarget,
-        changeOrigin: true,
-      },
-      // ACME 已并入主后端 8082（spring-api-support-monitor-starter），因此 /monitor/api
-      // 与其它业务接口共用 acmeTarget；只有单独部署 ACME 时才用 ACME_API_TARGET 覆盖。
-      // 历史上这里曾硬编码 19180，而后端实际在 19170，导致 dev 下全部 ECONNREFUSED。
-      "/monitor/api": {
-        target: acmeTarget,
+      // ACME 由 server starter 提供，原生路径直接转发到主后端。
+      "/v1/cert": {
+        target: apiTarget,
         changeOrigin: true,
       },
       // 统一账号（/api/accounts，spring-support-account-starter）在 monitor 后端自身。

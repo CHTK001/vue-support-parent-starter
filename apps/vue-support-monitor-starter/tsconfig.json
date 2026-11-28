@@ -117,7 +117,6 @@
     "../../packages/theme/src/**/*.d.ts",
     "../../pages/server/src/**/*.d.ts",
     "../../pages/message/src/**/*.d.ts",
-    "../../pages/hotsport/src/**/*.d.ts",
     "../../pages/filesystem/src/**/*.d.ts",
     "../../pages/datasource/src/**/*.d.ts",
     "../../pages/docker/src/**/*.d.ts",

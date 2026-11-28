@@ -1,10 +1,9 @@
 /**
  * @pages/apm 地址与路由前缀。
  *
- * <p><strong>为什么前缀是 {@code /api/apm/v1}</strong>：老的观测栈
- * （{@code spring-support-hotsport-starter} + {@code @pages/hotsport}）已经占住
- * {@code /api/apm/**}；新的统一 APM 接口（{@code spring-support-apm-starter}）挂在
- * {@code /api/apm/v1/**}，两套并存互不影响，前端换模块不需要改网关。</p>
+ * <p><strong>为什么前缀是 {@code /api/apm/v1}</strong>：统一 APM 接口
+ * （{@code spring-support-apm-starter}）固定挂在 {@code /api/apm/v1/**}，
+ * 页面只消费该契约，SkyWalking / hotspot / OpenTelemetry 等引擎由后端选择。</p>
  *
  * <p>默认值与后端 {@code ApmProperties#path} 一致，部署侧可以在 app.yaml 的
  * {@code apmConfig.baseUrl} 里覆盖（例如网关给 APM 单独开了一个域名前缀）；

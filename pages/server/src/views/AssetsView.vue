@@ -14,6 +14,7 @@
  */
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, reactive, watch, defineAsyncComponent } from "vue";
 import type { Component } from "vue";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { useRoute, useRouter } from "vue-router";
 import { queryHosts, saveHost, delHost, switchHost, getGroups, getIdentities, listBoundIdentities, bindIdentity, unbindIdentity, scanPorts } from "../api";/**
  * 以下几屏只在「工作区页签」里按需出现，经 defineAsyncComponent 懒加载：
@@ -1237,108 +1238,10 @@ const ctxMenu = reactive<{ visible: boolean; x: number; y: number; host: Host | 
   host: null,
 });
 
-/** 菜单估算尺寸（仅在菜单尚未挂载、量不到真实高度时兜底） */
-const CTX_MENU_W = 214;
-const CTX_MENU_H = 430;
-
-/** 菜单根节点：挂载后按真实尺寸贴边翻转，比估算值可靠 */
-const ctxMenuEl = ref<HTMLElement | null>(null);
-
-/**
- * 当前展开的二级菜单。
- *
- * <p>菜单原来一口气摊了三十多条，用户找不到东西；现在按「打开 / 运维 / 配置」分组：
- * 画像七个分区、工作台五个面板、运维台四页、主机管理九项、系统三项、
- * 复制三项各自收进一个二级菜单，顶层只剩十来个高频动作。</p>
- */
-const ctxSub = ref<string | null>(null);
-
-/** 二级菜单分组标识：工作台 / 画像 / 运维台 / 主机管理 / 系统 / 复制 */
-type CtxSubKey = "profile" | "workspace" | "workbench" | "manage" | "system" | "copy";
-
-/**
- * 二级菜单（hover 弹出浮层）。
- *
- * <p>经典右键交互：鼠标悬停到「工作台 / 主机画像 / 运维台」上，子菜单
- * 在右侧弹出浮层；移开光标时子菜单跟随收起。点击分组项本身只是展开/收起，
- * 不触发任何命令（命令在子项上）。</p>
- *
- * @param key 分组标识
- */
-function toggleCtxSub(key: CtxSubKey): void {
-  ctxSub.value = ctxSub.value === key ? null : key;
-}
-
-/** hover 进入分组项：立即展开该分组（并收起其它分组） */
-function hoverCtxSub(key: CtxSubKey): void {
-  ctxSub.value = key;
-}
-
-/** hover 离开分组项：若没有进入子菜单则收起 */
-function leaveCtxSub(key: CtxSubKey): void {
-  if (ctxSub.value === key) ctxSub.value = null;
-}
-
-/** 浮层与视口边缘的最小间距 */
-const CTX_EDGE = 8;
-
-/**
- * 把当前展开的二级菜单按实测坐标贴进视口。
- *
- * <p>子菜单向上还是向下、向左还是向右，不能按「第几个分组」写死：右键菜单本身
- * 已经被主定位逻辑翻转过，同一个分组在不同屏幕 / 不同主机名宽度下会处在完全
- * 不同的位置。这里统一按真实 rect 判断——右侧放不下就翻到左侧，底部放不下就
- * 整体上移，最后用 max-height 兜底，保证任何一项都不会跑到 DOM 视口外面。</p>
- */
-function fitCtxSub(): void {
-  const menu = ctxMenuEl.value;
-  if (!menu) return;
-  const item = menu.querySelector<HTMLElement>(".host-ctx-item.has-sub.is-open");
-  const sub = item?.querySelector<HTMLElement>(".host-ctx-sub");
-  if (!item || !sub) return;
-
-  // 清掉上一轮写入的内联值，回到 CSS 默认位置重新测量
-  sub.style.left = "";
-  sub.style.right = "";
-  sub.style.top = "";
-  sub.style.bottom = "";
-  sub.style.maxHeight = "";
-
-  const ir = item.getBoundingClientRect();
-  const sw = sub.offsetWidth;
-  const sh = sub.offsetHeight;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  // 横向：默认贴分组项右侧；右边放不下就翻到左边，两边都紧张时贴右边缘收口
-  let left = ir.right + 2;
-  if (left + sw > vw - CTX_EDGE) {
-    const flipped = ir.left - sw - 2;
-    left = flipped >= CTX_EDGE ? flipped : Math.max(CTX_EDGE, vw - sw - CTX_EDGE);
-  }
-
-  // 纵向：与分组项顶端对齐（-6px 视觉贴合），越界则整体上移到视口内
-  let top = ir.top - 6;
-  if (top + sh > vh - CTX_EDGE) top = vh - CTX_EDGE - sh;
-  if (top < CTX_EDGE) top = CTX_EDGE;
-
-  sub.style.left = `${left - ir.left}px`;
-  sub.style.top = `${top - ir.top}px`;
-  sub.style.maxHeight = `${vh - CTX_EDGE * 2}px`;
-}
-
-// 展开哪个分组由 hover / 点击决定，渲染完成后再量真实尺寸回填位置
-watch(ctxSub, async () => {
-  await nextTick();
-  fitCtxSub();
-});
-
 /**
  * 打开主机右键菜单。
  *
- * <p>菜单位置要等挂载后才能算准：条目数随「是否 Agent 模式 / 是否已装 Agent」
- * 变化，用固定估算值会在小屏上把「删除主机」顶出视口。所以先按鼠标点落下位，
- * 下一帧量真实宽高再翻转。</p>
+ * <p>条目与业务目标留在页面，视口定位与子菜单交给公共组件。</p>
  *
  * @param event 原生右键事件
  * @param h 目标主机
@@ -1346,23 +1249,11 @@ watch(ctxSub, async () => {
 async function openCtxMenuAt(x: number, y: number, h: Host): Promise<void> {
   // 右键/按钮同时选中：用户接下来要操作的机器，底部状态条也该跟着它
   selectHost(h);
-  ctxSub.value = null;
   ctxMenu.host = h;
   ctxMenu.x = Math.max(8, x);
   ctxMenu.y = Math.max(8, y);
   ctxMenu.visible = true;
 
-  await nextTick();
-  const el = ctxMenuEl.value;
-  if (!el) return;
-  const w = el.offsetWidth || CTX_MENU_W;
-  const ht = el.offsetHeight || CTX_MENU_H;
-  let nx = x;
-  let ny = y;
-  if (nx + w > window.innerWidth - 8) nx = window.innerWidth - w - 8;
-  if (ny + ht > window.innerHeight - 8) ny = window.innerHeight - ht - 8;
-  ctxMenu.x = Math.max(8, nx);
-  ctxMenu.y = Math.max(8, ny);
 }
 
 async function openCtxMenu(event: MouseEvent, h: Host): Promise<void> {
@@ -1391,7 +1282,103 @@ async function openCtxMenuFromButton(event: MouseEvent, h: Host): Promise<void> 
 function closeCtxMenu(): void {
   ctxMenu.visible = false;
   ctxMenu.host = null;
-  ctxSub.value = null;
+}
+
+const hostMenuItems = computed<ReContextMenuItem[]>(() => {
+  const h = ctxMenu.host;
+  if (!h) return [];
+  const remoteReason = remoteBlockReason(h);
+  const hostReason = hostBlockReason(h);
+  const remote = { muted: !!remoteReason, title: remoteReason ?? "" };
+  const reachable = { muted: !!hostReason, title: hostReason ?? "" };
+  const notice: ReContextMenuItem[] = hostDisabled(h)
+    ? [{ note: "主机已禁用：不采集、不探活，连接类入口不可用" }]
+    : remoteOff(h) ? [{ note: "远控入口已停用：远程控制不可用" }] : [];
+  if (isControl.value) return [
+    ...notice,
+    { label: "远程控制", icon: "Position", command: "tab-remote", ...remote },
+    { label: "编辑主机", icon: "EditPen", command: "edit" },
+    { label: "复制地址", icon: "Link", command: "copy-address" },
+    { separator: true },
+    { label: "关闭该主机全部页签", icon: "CircleClose", command: "close-host-tabs" },
+  ];
+  return [
+    ...notice,
+    { label: "远程控制", icon: "Position", command: "tab-remote", ...remote },
+    { label: "虚拟桌面", icon: "FullScreen", command: "desktop", ...remote },
+    { label: "文件管理", icon: "FolderOpened", command: "tab-files", ...reachable },
+    { label: "指标监控", icon: "TrendCharts", command: "tab-metrics" },
+    { label: "编辑主机", icon: "EditPen", command: "edit" },
+    { label: "主机配置", icon: "Setting", command: "tab-sysconfig", ...reachable },
+    { group: "主机工作区" },
+    { label: "工作台", icon: "Box", ...reachable, children: [
+      { label: "分屏终端", icon: "Monitor", command: "tab-workbench" },
+      { label: "Docker", icon: "Box", command: "tab-docker" },
+      { label: "K8s", icon: "Coin", command: "tab-k8s" },
+      { label: "隧道", icon: "Connection", command: "tab-tunnel" },
+      { label: "反向隧道", icon: "RefreshLeft", command: "tab-tunnel-reverse" },
+    ] },
+    { label: "主机画像", icon: "Grid", children: [
+      { label: "监听端口", icon: "Connection", command: "tab-ports" },
+      { label: "进程", icon: "Cpu", command: "tab-processes" },
+      { label: "服务", icon: "SetUp", command: "tab-services" },
+      { label: "磁盘", icon: "Coin", command: "tab-disks" },
+      { label: "挂载盘", icon: "Files", command: "tab-mounts" },
+      { label: "网络", icon: "Share", command: "tab-network" },
+      { label: "环境变量", icon: "Document", command: "tab-env" },
+      { label: "防火墙", icon: "Lock", command: "tab-firewall" },
+      { separator: true },
+      { label: "已删除文件", icon: "Delete", command: "tab-deleted" },
+      { separator: true },
+      { label: "一次全部展开", icon: "Files", command: "open-all-profile" },
+    ] },
+    { label: "运维台", icon: "Operation", children: [
+      { label: "会话审计", icon: "Document", command: "ops-sessions" },
+      { label: "批量作业", icon: "Promotion", command: "ops-exec" },
+      { label: "片段管理", icon: "DocumentCopy", command: "ops-snippets" },
+      { label: "维护计划", icon: "Clock", command: "ops-maintenance" },
+    ] },
+    { label: "主机管理", icon: "Management", children: [
+      { group: "凭据与计划" },
+      { label: "主机账号", icon: "User", command: "host-accounts" },
+      { label: "告警策略", icon: "Bell", command: "alarm-policy" },
+      { label: "调度信息", icon: "Clock", command: "schedule" },
+      { separator: true },
+      { group: "巡检与软件" },
+      { label: "端口扫描", icon: "Aim", command: "scan" },
+      { label: "软件管理", icon: "Box", command: "software" },
+      { label: "软件实例", icon: "Cpu", command: "software-instance" },
+      { separator: true },
+      { group: "改配与远控" },
+      { label: "编辑主机", icon: "EditPen", command: "edit" },
+      { label: "克隆主机", icon: "CopyDocument", command: "clone" },
+      { label: h.serverHostRemoteEnabled === 1 ? "停用远控入口" : "启用远控入口", icon: "SwitchButton", command: "toggle-remote" },
+      { label: h.serverHostStatus === 1 ? "禁用主机" : "启用主机", icon: h.serverHostStatus === 1 ? "CircleClose" : "CircleCheck", command: "toggle-enabled", danger: h.serverHostStatus === 1 },
+    ] },
+    { label: "系统", icon: "Setting", children: [
+      { label: "系统日志", icon: "Tickets", command: "open-sys-log" },
+      { label: "登录日志", icon: "Unlock", command: "open-user-log" },
+      { separator: true },
+      { label: "系统设置", icon: "Setting", command: "system-settings" },
+    ] },
+    { label: "复制", icon: "DocumentCopy", children: [
+      { label: "复制地址", icon: "Link", command: "copy-address" },
+      { label: "复制主机名", icon: "Document", command: "copy-name" },
+      { label: "复制详情链接", icon: "Share", command: "copy-link" },
+    ] },
+    { separator: true },
+    { label: "关闭该主机全部页签", icon: "CircleClose", command: "close-host-tabs" },
+    { label: "删除主机", icon: "Delete", command: "delete", danger: true },
+  ];
+});
+
+function onHostMenuSelect(command: string): void {
+  switch (command) {
+    case "ops-sessions": case "ops-exec": case "ops-snippets": case "ops-maintenance":
+    case "host-accounts": case "alarm-policy": ctxOpenTab(command); break;
+    case "system-settings": openSystemSettings(); break;
+    default: void ctxCommand(command);
+  }
 }
 
 /**
@@ -3350,282 +3337,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     <!-- 远控配置已并入主机编辑弹窗（HostFormDialog 的「远控配置」区块） -->
 
     <!-- 主机右键菜单：左侧主机列表的唯一功能总入口 -->
-    <Teleport to="body">
-      <div v-if="ctxMenu.visible" class="host-ctx-backdrop" @mousedown="closeCtxMenu" @contextmenu.prevent="closeCtxMenu" />
-      <div
-        v-if="ctxMenu.visible && ctxMenu.host"
-        ref="ctxMenuEl"
-        class="host-ctx-menu"
-        :class="{ 'host-ctx-menu--workspace': !isControl }"
-        :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
-        role="menu"
-        @contextmenu.prevent
-      >
-        <div class="host-ctx-head">
-          <span class="host-ctx-head-row">
-            <b :title="ctxMenu.host.serverHostName">{{ ctxMenu.host.serverHostName }}</b>
-            <i v-if="hostDisabled(ctxMenu.host)" class="host-ctx-off">已禁用</i>
-          </span>
-          <span class="mono">{{ ctxMenu.host.serverHostAddress }}</span>
-        </div>
-        <!-- 启停联动：连接类入口随之置灰，点了也会给出具体原因 -->
-        <div v-if="hostDisabled(ctxMenu.host)" class="host-ctx-notice">
-          <ReIcon name="Warning" /><span>主机已禁用：不采集、不探活，连接类入口不可用</span>
-        </div>
-        <div v-else-if="remoteOff(ctxMenu.host)" class="host-ctx-notice is-soft">
-          <ReIcon name="InfoFilled" /><span>远控入口已停用：远程控制不可用</span>
-        </div>
-
-        <!-- 控制管理：右键只保留远控相关的少量动作 -->
-        <template v-if="isControl">
-          <div class="host-ctx-item" :class="{ 'is-blocked': !!remoteBlockReason(ctxMenu.host) }" :title="remoteBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-remote')">
-            <ReIcon name="Position" /><span>远程控制</span>
-          </div>
-          <div class="host-ctx-item" @click="ctxCommand('edit')">
-            <ReIcon name="EditPen" /><span>编辑主机</span>
-          </div>
-          <div class="host-ctx-item" @click="ctxCommand('copy-address')">
-            <ReIcon name="Link" /><span>复制地址</span>
-          </div>
-          <div class="host-ctx-sep" />
-          <div class="host-ctx-item" @click="ctxCommand('close-host-tabs')">
-            <ReIcon name="CircleClose" /><span>关闭该主机全部页签</span>
-          </div>
-        </template>
-        <template v-else>
-        <div class="host-ctx-quick">
-        <div class="host-ctx-item" :class="{ 'is-blocked': !!remoteBlockReason(ctxMenu.host) }" :title="remoteBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-remote')">
-          <ReIcon name="Position" /><span>远程控制</span>
-        </div>
-        <!-- 虚拟桌面：这台主机的桌面壳（SSH 终端 / 文件 / 监控 / 命令），应用内页签打开 -->
-        <div class="host-ctx-item" :class="{ 'is-blocked': !!remoteBlockReason(ctxMenu.host) }" :title="remoteBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('desktop')">
-          <ReIcon name="FullScreen" /><span>虚拟桌面</span>
-        </div>
-        <div class="host-ctx-item" :class="{ 'is-blocked': !!hostBlockReason(ctxMenu.host) }" :title="hostBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-files')">
-          <ReIcon name="FolderOpened" /><span>文件管理</span>
-        </div>
-        <div class="host-ctx-item" @click="ctxCommand('tab-metrics')">
-          <ReIcon name="TrendCharts" /><span>指标监控</span>
-        </div>
-        <!-- 编辑主机是最高频的改配动作：不再藏进「主机管理」二级菜单 -->
-        <div class="host-ctx-item" @click="ctxCommand('edit')">
-          <ReIcon name="EditPen" /><span>编辑主机</span>
-        </div>
-        <!-- 主机配置：随平台变化的系统参数（Linux sysctl/limits、Windows 注册表），独立顶层入口 -->
-        <div class="host-ctx-item" :class="{ 'is-blocked': !!hostBlockReason(ctxMenu.host) }" :title="hostBlockReason(ctxMenu.host) ?? ''" @click="ctxCommand('tab-sysconfig')">
-          <ReIcon name="Setting" /><span>主机配置</span>
-        </div>
-        </div>
-        <div class="host-ctx-label">主机工作区</div>
-
-        <!-- 主机工作台：分屏 / K8s / 隧道 / 反向隧道（分屏工具条的 Docker 按钮走 /docker 独立页） -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'workbench', 'is-blocked': !!hostBlockReason(ctxMenu.host) }"
-          :title="hostBlockReason(ctxMenu.host) ?? ''"
-          @click="toggleCtxSub('workbench')"
-          @mouseenter="hoverCtxSub('workbench')"
-        >
-          <ReIcon name="Box" /><span>工作台</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'workbench'" class="host-ctx-sub" @mouseenter="hoverCtxSub('workbench')" @mouseleave="leaveCtxSub('workbench')">
-            <div class="host-ctx-item" @click="ctxCommand('tab-workbench')">
-              <ReIcon name="Monitor" /><span>分屏终端</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-docker')">
-              <ReIcon name="Box" /><span>Docker</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-k8s')">
-              <ReIcon name="Coin" /><span>K8s</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-tunnel')">
-              <ReIcon name="Connection" /><span>隧道</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-tunnel-reverse')">
-              <ReIcon name="RefreshLeft" /><span>反向隧道</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 主机画像：七个分区收进二级菜单，顶层只留一个入口 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'profile' }"
-          @click="toggleCtxSub('profile')"
-          @mouseenter="hoverCtxSub('profile')"
-        >
-          <ReIcon name="Grid" /><span>主机画像</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'profile'" class="host-ctx-sub" @mouseenter="hoverCtxSub('profile')" @mouseleave="leaveCtxSub('profile')">
-            <div class="host-ctx-item" @click="ctxCommand('tab-ports')">
-              <ReIcon name="Connection" /><span>监听端口</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-processes')">
-              <ReIcon name="Cpu" /><span>进程</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-services')">
-              <ReIcon name="SetUp" /><span>服务</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-disks')">
-              <ReIcon name="Coin" /><span>磁盘</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-mounts')">
-              <ReIcon name="Files" /><span>挂载盘</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-network')">
-              <ReIcon name="Share" /><span>网络</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-env')">
-              <ReIcon name="Document" /><span>环境变量</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('tab-firewall')">
-              <ReIcon name="Lock" /><span>防火墙</span>
-            </div>
-            <div class="host-ctx-sep" />
-            <div class="host-ctx-item" @click="ctxCommand('tab-deleted')">
-              <ReIcon name="Delete" /><span>已删除文件</span>
-            </div>
-            <div class="host-ctx-sep" />
-            <div class="host-ctx-item" @click="ctxCommand('open-all-profile')">
-              <ReIcon name="Files" /><span>一次全部展开</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 运维台：会话审计 / 批量作业 / 片段管理 / 维护计划，同样收进二级菜单 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'workspace' }"
-          @click="toggleCtxSub('workspace')"
-          @mouseenter="hoverCtxSub('workspace')"
-        >
-          <ReIcon name="Operation" /><span>运维台</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'workspace'" class="host-ctx-sub" @mouseenter="hoverCtxSub('workspace')" @mouseleave="leaveCtxSub('workspace')">
-            <div class="host-ctx-item" @click="ctxOpenTab('ops-sessions')">
-              <ReIcon name="Document" /><span>会话审计</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxOpenTab('ops-exec')">
-              <ReIcon name="Promotion" /><span>批量作业</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxOpenTab('ops-snippets')">
-              <ReIcon name="DocumentCopy" /><span>片段管理</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxOpenTab('ops-maintenance')">
-              <ReIcon name="Clock" /><span>维护计划</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 主机管理：账号 / 计划 / 巡检 / 改配 —— 低频配置类动作收一组，
-             顶层不再为「改个端口」「看一眼账号」各占一行。 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'manage' }"
-          @click="toggleCtxSub('manage')"
-          @mouseenter="hoverCtxSub('manage')"
-        >
-          <ReIcon name="Management" /><span>主机管理</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'manage'" class="host-ctx-sub" @mouseenter="hoverCtxSub('manage')" @mouseleave="leaveCtxSub('manage')">
-            <div class="host-ctx-label">凭据与计划</div>
-            <div class="host-ctx-item" @click="ctxOpenTab('host-accounts')">
-              <ReIcon name="User" /><span>主机账号</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxOpenTab('alarm-policy')">
-              <ReIcon name="Bell" /><span>告警策略</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('schedule')">
-              <ReIcon name="Clock" /><span>调度信息</span>
-            </div>
-            <div class="host-ctx-sep" />
-            <div class="host-ctx-label">巡检与软件</div>
-            <div class="host-ctx-item" @click="ctxCommand('scan')">
-              <ReIcon name="Aim" /><span>端口扫描</span>
-            </div>
-            <!-- 软件管理：系统包管理器安装 / 卸载 / 升级 / 检索 -->
-            <div class="host-ctx-item" @click="ctxCommand('software')">
-              <ReIcon name="Box" /><span>软件管理</span>
-            </div>
-            <!-- 软件实例：运行中的进程级实例，与指标监控页的「软件实例」同一份数据 -->
-            <div class="host-ctx-item" @click="ctxCommand('software-instance')">
-              <ReIcon name="Cpu" /><span>软件实例</span>
-            </div>
-            <div class="host-ctx-sep" />
-            <div class="host-ctx-label">改配与远控</div>
-            <div class="host-ctx-item" @click="ctxCommand('edit')">
-              <ReIcon name="EditPen" /><span>编辑主机</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('clone')">
-              <ReIcon name="CopyDocument" /><span>克隆主机</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('toggle-remote')">
-              <ReIcon name="SwitchButton" />
-              <span>{{ ctxMenu.host.serverHostRemoteEnabled === 1 ? '停用远控入口' : '启用远控入口' }}</span>
-            </div>
-            <!-- 主机启停：与「远控入口」分开，这才是整台主机在平台侧的启用/禁用 -->
-            <div class="host-ctx-item" :class="{ 'is-danger': ctxMenu.host.serverHostStatus === 1 }" @click="ctxCommand('toggle-enabled')">
-              <ReIcon :name="ctxMenu.host.serverHostStatus === 1 ? 'CircleClose' : 'CircleCheck'" />
-              <span>{{ ctxMenu.host.serverHostStatus === 1 ? '禁用主机' : '启用主机' }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 系统：平台侧日志与设置，跟「这台主机的运维」不是一类事 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'system' }"
-          @click="toggleCtxSub('system')"
-          @mouseenter="hoverCtxSub('system')"
-        >
-          <ReIcon name="Setting" /><span>系统</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'system'" class="host-ctx-sub" @mouseenter="hoverCtxSub('system')" @mouseleave="leaveCtxSub('system')">
-            <div class="host-ctx-item" @click="ctxCommand('open-sys-log')">
-              <ReIcon name="Tickets" /><span>系统日志</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('open-user-log')">
-              <ReIcon name="Unlock" /><span>登录日志</span>
-            </div>
-            <div class="host-ctx-sep" />
-            <div class="host-ctx-item" @click="openSystemSettings()">
-              <ReIcon name="Setting" /><span>系统设置</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 复制：三个复制动作单独收口，避免和「删除」这类危险项混在一起 -->
-        <div
-          class="host-ctx-item has-sub"
-          :class="{ 'is-open': ctxSub === 'copy' }"
-          @click="toggleCtxSub('copy')"
-          @mouseenter="hoverCtxSub('copy')"
-        >
-          <ReIcon name="DocumentCopy" /><span>复制</span>
-          <ReIcon name="ArrowRight" class="host-ctx-arrow" />
-          <div v-if="ctxSub === 'copy'" class="host-ctx-sub" @mouseenter="hoverCtxSub('copy')" @mouseleave="leaveCtxSub('copy')">
-            <div class="host-ctx-item" @click="ctxCommand('copy-address')">
-              <ReIcon name="Link" /><span>复制地址</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('copy-name')">
-              <ReIcon name="Document" /><span>复制主机名</span>
-            </div>
-            <div class="host-ctx-item" @click="ctxCommand('copy-link')">
-              <ReIcon name="Share" /><span>复制详情链接</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="host-ctx-sep" />
-        <div class="host-ctx-item" @click="ctxCommand('close-host-tabs')">
-          <ReIcon name="CircleClose" /><span>关闭该主机全部页签</span>
-        </div>
-        <div class="host-ctx-item is-danger" @click="ctxCommand('delete')">
-          <ReIcon name="Delete" /><span>删除主机</span>
-        </div>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu
+      :visible="ctxMenu.visible" :x="ctxMenu.x" :y="ctxMenu.y"
+      :title="ctxMenu.host?.serverHostName" :subtitle="ctxMenu.host?.serverHostAddress"
+      :items="hostMenuItems" @select="onHostMenuSelect" @update:visible="!$event && closeCtxMenu()"
+    />
 
     <!-- 命令面板（Ctrl+K / 连按两次 Shift） -->
     <HostCommandPalette v-model="paletteOpen" :items="paletteItems" @select="onPaletteSelect" />
@@ -4857,233 +4573,4 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   font-size: 12px;
   color: var(--text-tertiary);
 }
-.host-ctx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2990;
-  background: transparent;
-}
-.host-ctx-menu {
-  position: fixed;
-  z-index: 2991;
-  /* 宽度按内容收缩但必须封顶：position: fixed 的元素是 shrink-to-fit，
-     长主机名（尤其 ibssh_xxx@ssh.instabox.sh 这类地址）会把整张菜单撑宽。
-     显式 width: max-content + max-width 后，头部与菜单项的省略号才能真正生效。 */
-  width: max-content;
-  min-width: 176px;
-  max-width: min(260px, calc(100vw - 24px));
-  padding: 5px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-.host-ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 32px;
-  padding: 0 9px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-/* 菜单宽度封顶后，文案超出时按省略号收口；图标不参与收缩 */
-.host-ctx-item > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.host-ctx-item .re-icon,
-.host-ctx-item svg {
-  font-size: 15px;
-  flex-shrink: 0;
-}
-.host-ctx-item:hover {
-  background: var(--brand-50);
-  color: var(--brand-600);
-}
-.host-ctx-item.is-danger {
-  color: var(--status-error-text);
-}
-.host-ctx-item.is-danger:hover {
-  background: var(--status-error-bg);
-  color: var(--status-error-text);
-}
-/* 主机禁用联动：连接类项灰掉；点击由 ctxCommand 统一提示原因，不静默失败 */
-.host-ctx-item.is-blocked,
-.host-ctx-item.is-blocked .re-icon {
-  color: var(--el-text-color-disabled);
-}
-.host-ctx-item.is-blocked:hover {
-  background: var(--bg-fill);
-  color: var(--el-text-color-disabled);
-}
-/* 带二级菜单的条目：右侧一个箭头，hover 展开 */
-.host-ctx-item.has-sub {
-  position: relative;
-}
-/* 二级菜单对应的一级菜单图标：hover 时保持默认色，不随整行变主题蓝。
-   图标是分组入口的「静态记号」，子菜单展开已足够提示可交互，变色反而分神。 */
-.host-ctx-item.has-sub:hover .re-icon,
-.host-ctx-item.has-sub:hover svg,
-.host-ctx-item.has-sub.is-open .re-icon,
-.host-ctx-item.has-sub.is-open svg {
-  color: var(--text-secondary);
-}
-.host-ctx-item.has-sub .host-ctx-arrow {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-.host-ctx-item.has-sub.is-open {
-  color: var(--brand-600);
-  background: var(--brand-50);
-}
-/* 二级菜单对应的一级菜单箭头：无论 hover / 展开都保持原样。
-   箭头只是「有子菜单」的静态记号，旋转与变色都是多余动效。 */
-/* hover 弹出浮层：子菜单固定在分组项右侧（经典右键交互），与内嵌缩进不同 */
-.host-ctx-sub {
-  position: absolute;
-  left: calc(100% + 2px);
-  top: -6px;
-  z-index: 3000;
-  display: flex;
-  flex-direction: column;
-  min-width: 178px;
-  padding: 5px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-.host-ctx-sub .host-ctx-item {
-  height: 31px;
-  font-size: 12.5px;
-}
-.host-ctx-sub .host-ctx-item .re-icon,
-.host-ctx-sub .host-ctx-item svg {
-  font-size: 13.5px;
-}
-/* 二级菜单的上下/左右不再按分组硬编码：
-   位置由 fitCtxSub() 在展开后按真实 rect 回填（left/top 内联值），
-   这里只留兜底上限，超高时菜单内部滚动而不是撑出视口。 */
-.host-ctx-sub {
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.host-ctx-sep {
-  height: 1px;
-  margin: 5px 7px;
-  background: var(--border-default);
-}
-/* 菜单头：被右键的那台主机是谁。菜单项有十几条，没有头部时用户
-   很容易在「编辑」和「删除」之间忘了自己在操作哪台机器。
-   主机名可能很长：截断到菜单宽度，title 提示保持完整文本。 */
-.host-ctx-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px 8px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--border-default);
-}
-.host-ctx-head b {
-  font-size: 13px;
-  color: var(--text-primary);
-  /* 不要撑鼓菜单的宽度：限制可用宽度 + 截断 + title 提示（右键菜单里的 tip） */
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.host-ctx-head span {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  color: var(--text-tertiary);
-}
-/* 主机名 + 状态徽标同一行：徽标不参与截断，长主机名先省略 */
-.host-ctx-head .host-ctx-head-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.host-ctx-head .host-ctx-head-row b {
-  flex: 1;
-  min-width: 0;
-}
-.host-ctx-off {
-  flex-shrink: 0;
-  padding: 0 4px;
-  font-size: 10.5px;
-  font-style: normal;
-  line-height: 15px;
-  color: var(--status-error-text);
-  background: var(--status-error-bg);
-  border-radius: var(--radius-sm);
-}
-/* 启停联动提示：主机禁用 / 远控入口停用时在菜单顶部亮一条，省得逐条去试 */
-.host-ctx-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 2px 6px 4px;
-  padding: 6px 8px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--sev-p2-text);
-  background: var(--sev-p2-bg);
-  border-radius: var(--radius-sm);
-}
-.host-ctx-notice.is-soft {
-  color: var(--text-secondary);
-  background: var(--bg-fill);
-}
-.host-ctx-notice .re-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-  font-size: 13px;
-}
-.host-ctx-notice > span {
-  min-width: 0;
-}
-/* 分组标题：把十几条菜单项切成「打开 / 画像分区 / 运维 / 主机」四段 */
-.host-ctx-label {
-  padding: 6px 9px 3px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-}
-/* 菜单项数量有限（顶层十几条），右键定位已做视口翻转；
-   overflow 必须可见，否则 hover 浮层子菜单会被菜单容器裁掉 */
-.host-ctx-menu {
-  max-height: calc(100vh - 24px);
-  /* 菜单整体限宽：主机名太长时不再被撑开（见上方 .host-ctx-head b 的截断） */
-  max-width: min(260px, calc(100vw - 24px));
-  overflow: visible;
-}
-.host-ctx-menu--workspace { width: 284px; max-width: min(300px, calc(100vw - var(--space-6))); padding: var(--space-2); }
-.host-ctx-menu--workspace .host-ctx-head { gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-2); }
-.host-ctx-menu--workspace .host-ctx-head b { font-size: var(--font-size-body); font-weight: 600; }
-.host-ctx-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); padding-block: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
-.host-ctx-quick .host-ctx-item { flex-direction: column; justify-content: center; gap: var(--space-2); height: 64px; padding: var(--space-2) var(--space-1); font-size: var(--font-size-caption); background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.host-ctx-quick .host-ctx-item:hover { background: var(--brand-50); border-color: var(--brand-100); }
-.host-ctx-quick .host-ctx-item .re-icon { font-size: var(--font-size-title); }
-.host-ctx-menu--workspace > .host-ctx-item { height: var(--control-height-md); padding-inline: var(--space-3); }
-.host-ctx-menu--workspace .host-ctx-label { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--font-size-caption); font-weight: 400; letter-spacing: 0; }
-.host-ctx-menu--workspace .host-ctx-sub { min-width: 220px; padding: var(--space-2); }
-.host-ctx-menu--workspace .host-ctx-sub .host-ctx-item { height: var(--control-height-md); padding-inline: var(--space-3); font-size: var(--font-size-small); }
-@media (max-height: 700px) { .host-ctx-menu--workspace > .host-ctx-item { height: var(--control-height-sm); } .host-ctx-quick .host-ctx-item { height: 52px; } .host-ctx-menu--workspace .host-ctx-head { padding-block: var(--space-2); } }
-@media (prefers-reduced-motion: reduce) { .host-ctx-item { transition: none; } }
 </style>

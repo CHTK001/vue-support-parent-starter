@@ -145,191 +145,14 @@
       </div>
     </section>
 
-    <!-- ===== 空白处右键菜单：新建 / 上传 / 搜索 / 刷新（顶部工具栏已移除） ===== -->
-    <teleport to="body">
-      <div
-        v-if="blankMenu.visible"
-        ref="blankMenuRef"
-        class="cm-ctx"
-        :style="{ left: blankMenu.x + 'px', top: blankMenu.y + 'px' }"
-        @contextmenu.prevent
-      >
-        <!-- 新建 / 上传 / 建目录 / 归档只在「全部文件」视图出现：
-             归档视图与回收桶是「整理旧文档」的场景，混进新建入口会让人以为建到了桶里 -->
-        <template v-if="viewMode === 'all'">
-          <div class="cm-ctx-item" @click="blankAction('excel')"><el-icon><Plus /></el-icon>新建表格（Excel）</div>
-          <div class="cm-ctx-item" @click="blankAction('word')"><el-icon><Plus /></el-icon>新建文档（Word）</div>
-          <div class="cm-ctx-item" @click="blankAction('text')"><el-icon><Plus /></el-icon>新建文本（Text）</div>
-          <div class="cm-ctx-sep" />
-          <div class="cm-ctx-item" data-action="new-dir" @click="blankAction('newDir')">
-            <el-icon><FolderAdd /></el-icon>新建目录
-          </div>
-          <div class="cm-ctx-sep" />
-          <div class="cm-ctx-item" @click="blankAction('upload')"><el-icon><Upload /></el-icon>上传为协同</div>
-          <div class="cm-ctx-sep" />
-          <div
-            class="cm-ctx-item"
-            :class="{ 'is-disabled': selectedIds.length === 0 }"
-            data-action="archive-selected"
-            @click="blankAction('archiveSelected')"
-          >
-            <el-icon><Box /></el-icon>归档选中项{{ selectedIds.length > 0 ? `（${selectedIds.length}）` : "" }}
-          </div>
-          <div class="cm-ctx-sep" />
-        </template>
-        <div class="cm-ctx-item" @click="blankAction('search')">
-          <el-icon><Search /></el-icon>搜索文件名（{{ currentPath || "全部文件" }}）
-        </div>
-        <div class="cm-ctx-item" @click="blankAction('searchAll')"><el-icon><Search /></el-icon>全局搜索文件名</div>
-        <div class="cm-ctx-sep" />
-        <div class="cm-ctx-item" :class="{ 'is-disabled': listLoading }" @click="blankAction('refresh')">
-          <el-icon><Refresh /></el-icon>{{ listLoading ? "刷新中…" : "刷新列表" }}
-        </div>
-        <template v-if="filterActive">
-          <div class="cm-ctx-sep" />
-          <div class="cm-ctx-item" @click="blankAction('clear')"><el-icon><Close /></el-icon>清除筛选</div>
-        </template>
-      </div>
-    </teleport>
-
-    <!-- ===== 左侧目录树右键菜单 ===== -->
-    <teleport to="body">
-      <div
-        v-if="treeMenu.visible"
-        ref="treeMenuRef"
-        class="cm-ctx"
-        :style="{ left: treeMenu.x + 'px', top: treeMenu.y + 'px' }"
-        @contextmenu.prevent
-      >
-        <div class="cm-ctx-title">{{ treeMenu.path ? `目录：${treeMenu.path}` : "根目录" }}</div>
-        <div class="cm-ctx-item" data-action="tree-new-dir" @click="treeAction('newDir')">
-          <el-icon><FolderAdd /></el-icon>{{ treeMenu.path ? "新建子目录" : "新建目录" }}
-        </div>
-        <template v-if="treeMenu.path">
-          <div class="cm-ctx-sep" />
-          <div class="cm-ctx-item is-danger" data-action="tree-delete-dir" @click="treeAction('deleteDir')">
-            <el-icon><Delete /></el-icon>删除目录
-          </div>
-        </template>
-        <div class="cm-ctx-note">删除目录只允许空目录；目录内还有文档时请先移走它们</div>
-      </div>
-    </teleport>
-
-    <!-- ===== 卡片右键菜单（多选时为批量菜单） ===== -->
-    <teleport to="body">
-      <div
-        v-if="ctxMenu.visible"
-        ref="ctxMenuRef"
-        class="cm-ctx"
-        :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
-        @contextmenu.prevent
-      >
-        <!-- 批量：选中的卡片被右键时，作用对象是整批 -->
-        <template v-if="ctxMenu.batch">
-          <div class="cm-ctx-title">已选 {{ selectedIds.length }} 个</div>
-          <template v-if="viewMode === 'trash'">
-            <div class="cm-ctx-item" data-action="batchRestore" @click="menuAction('batchRestore')">
-              <el-icon><Refresh /></el-icon>批量恢复
-            </div>
-            <div class="cm-ctx-item is-danger" data-action="batchPurge" @click="menuAction('batchPurge')">
-              <el-icon><Delete /></el-icon>批量彻底删除
-            </div>
-            <div class="cm-ctx-sep" />
-            <div class="cm-ctx-item" @click="menuAction('batchClear')"><el-icon><Close /></el-icon>取消选择</div>
-          </template>
-          <template v-else-if="viewMode === 'archived'">
-            <div class="cm-ctx-item" data-action="batchUnarchive" @click="menuAction('batchUnarchive')">
-              <el-icon><Refresh /></el-icon>批量取消归档
-            </div>
-            <div class="cm-ctx-sep" />
-            <div class="cm-ctx-item" @click="menuAction('batchClear')"><el-icon><Close /></el-icon>取消选择</div>
-          </template>
-          <template v-else>
-            <div class="cm-ctx-item" @click="menuAction('batchOpen')"><el-icon><View /></el-icon>打开第一个</div>
-            <div class="cm-ctx-item" @click="menuAction('batchDownload')"><el-icon><Download /></el-icon>批量下载</div>
-            <div class="cm-ctx-sep" />
-            <div class="cm-ctx-item" @click="menuAction('batchPublic')"><el-icon><Lock /></el-icon>批量设为公开</div>
-            <div class="cm-ctx-item" @click="menuAction('batchPrivate')"><el-icon><Lock /></el-icon>批量设为私有</div>
-            <div class="cm-ctx-sep" />
-            <div class="cm-ctx-item" data-action="batchArchive" @click="menuAction('batchArchive')">
-              <el-icon><Box /></el-icon>批量归档
-            </div>
-            <div class="cm-ctx-item is-danger" data-action="batchDelete" @click="menuAction('batchDelete')">
-              <el-icon><Delete /></el-icon>批量删除（移入回收桶）
-            </div>
-            <div class="cm-ctx-sep" />
-            <div class="cm-ctx-item" @click="menuAction('batchClear')"><el-icon><Close /></el-icon>取消选择</div>
-          </template>
-        </template>
-        <template v-else>
-          <!-- 无写权限时不给「全屏编辑」入口：进去也只能只读，不如直接标成只读预览 -->
-          <div v-if="canWriteDoc(ctxMenu.row)" class="cm-ctx-item" @click="menuAction('open')"><el-icon><View /></el-icon>打开（全屏编辑）</div>
-          <div class="cm-ctx-item" @click="menuAction('preview')"><el-icon><View /></el-icon>{{ canWriteDoc(ctxMenu.row) ? "打开（弹框预览）" : "打开（只读预览）" }}</div>
-          <div class="cm-ctx-sep" />
-          <div
-            v-if="canWriteDoc(ctxMenu.row)"
-            class="cm-ctx-item"
-            @click="menuAction('rename')"
-          ><el-icon><EditPen /></el-icon>重命名</div>
-          <div v-if="canWriteDoc(ctxMenu.row)" class="cm-ctx-item" @click="menuAction('copy')"><el-icon><CopyDocument /></el-icon>复制</div>
-          <div class="cm-ctx-item" @click="menuAction('download')"><el-icon><Download /></el-icon>下载</div>
-          <div class="cm-ctx-sep" />
-          <div class="cm-ctx-item" @click="menuAction('share')"><el-icon><Link /></el-icon>分享连接</div>
-          <div class="cm-ctx-item" @click="menuAction('history')"><el-icon><Clock /></el-icon>历史记录</div>
-          <div class="cm-ctx-sep" />
-          <!-- 归档 / 恢复 / 彻底删除：按当前视图给对应动作，避免出现「在回收桶里点归档」这种无效入口 -->
-          <template v-if="viewMode === 'all'">
-            <div
-              v-if="canWriteDoc(ctxMenu.row)"
-              class="cm-ctx-item"
-              data-action="archive"
-              @click="menuAction('archive')"
-            ><el-icon><Box /></el-icon>归档</div>
-          </template>
-          <template v-else-if="viewMode === 'archived'">
-            <div
-              v-if="canWriteDoc(ctxMenu.row)"
-              class="cm-ctx-item"
-              data-action="unarchive"
-              @click="menuAction('unarchive')"
-            ><el-icon><Refresh /></el-icon>取消归档</div>
-          </template>
-          <template v-else-if="viewMode === 'trash'">
-            <div
-              v-if="isOwnerDoc(ctxMenu.row)"
-              class="cm-ctx-item"
-              data-action="restore"
-              @click="menuAction('restore')"
-            ><el-icon><Refresh /></el-icon>恢复</div>
-            <div
-              v-if="isOwnerDoc(ctxMenu.row)"
-              class="cm-ctx-item is-danger"
-              data-action="purge"
-              @click="menuAction('purge')"
-            ><el-icon><Delete /></el-icon>彻底删除</div>
-          </template>
-          <template v-if="viewMode === 'all'">
-            <div class="cm-ctx-sep" />
-            <!-- 权限与删除只对创建者开放：与终端共享「仅发起者可改权限 / 取消共享」一致 -->
-            <div
-              v-if="isOwnerDoc(ctxMenu.row)"
-              class="cm-ctx-item"
-              @click="menuAction('access')"
-            ><el-icon><Lock /></el-icon>权限</div>
-            <div
-              v-if="isOwnerDoc(ctxMenu.row)"
-              class="cm-ctx-item is-danger"
-              data-action="delete"
-              @click="menuAction('delete')"
-            ><el-icon><Delete /></el-icon>删除（移入回收桶）</div>
-          </template>
-          <div
-            v-if="!canWriteDoc(ctxMenu.row)"
-            class="cm-ctx-note"
-          >只读：当前账号未被授权编辑该协同文档</div>
-        </template>
-      </div>
-    </teleport>
+    <ReContextMenu :visible="blankMenu.visible" :x="blankMenu.x" :y="blankMenu.y" :items="blankMenuItems"
+      @select="blankAction" @update:visible="!$event && (blankMenu.visible = false)" />
+    <ReContextMenu :visible="treeMenu.visible" :x="treeMenu.x" :y="treeMenu.y"
+      :title="treeMenu.path ? `目录：${treeMenu.path}` : '根目录'" :items="treeMenuItems"
+      @select="treeAction" @update:visible="!$event && (treeMenu.visible = false)" />
+    <ReContextMenu :visible="ctxMenu.visible" :x="ctxMenu.x" :y="ctxMenu.y"
+      :title="ctxMenu.batch ? `已选 ${selectedIds.length} 个` : ''" :items="cardMenuItems"
+      @select="menuAction" @update:visible="!$event && (ctxMenu.visible = false)" />
 
     <!-- ===== 新建协同弹窗 ===== -->
     <el-dialog v-model="createVisible" :title="createDialogTitle" width="540px" append-to-body>
@@ -610,6 +433,7 @@ import {
 import { listUsersForPicker } from "./collabUserApi";
 import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 
 /* ==================== 基础状态 ==================== */
 
@@ -1261,7 +1085,6 @@ const ctxMenu = ref<{
   /** 是否批量菜单（右键落在多选集合内时为 true） */
   batch: boolean;
 }>({ visible: false, x: 0, y: 0, row: null, batch: false });
-const ctxMenuRef = ref<HTMLElement | null>(null);
 
 /* ==================== 左侧目录树右键菜单 ==================== */
 
@@ -1269,7 +1092,6 @@ const ctxMenuRef = ref<HTMLElement | null>(null);
 const treeMenu = ref<{ visible: boolean; x: number; y: number; path: string }>({
   visible: false, x: 0, y: 0, path: "",
 });
-const treeMenuRef = ref<HTMLElement | null>(null);
 
 /**
  * 在左侧目录树上打开右键菜单
@@ -1282,14 +1104,6 @@ function openTreeMenu(e: MouseEvent, path: string): void {
   ctxMenu.value.visible = false;
   blankMenu.value.visible = false;
   treeMenu.value = { visible: true, x: e.clientX, y: e.clientY, path };
-  void nextTick().then(() => {
-    const el = treeMenuRef.value;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const margin = 8;
-    treeMenu.value.x = Math.max(margin, Math.min(treeMenu.value.x, window.innerWidth - rect.width - margin));
-    treeMenu.value.y = Math.max(margin, Math.min(treeMenu.value.y, window.innerHeight - rect.height - margin));
-  });
 }
 
 /**
@@ -1425,20 +1239,13 @@ function isOwnerDoc(c: FileCollabInfo | null): boolean {
 function openMenuAt(e: MouseEvent, c: FileCollabInfo, index = -1): void {
   // 与空白处菜单互斥：先关掉另一个，避免两个右键菜单叠在一起
   blankMenu.value.visible = false;
+  treeMenu.value.visible = false;
   if (!isSelected(c)) {
     selectedIds.value = [c.id];
     selectAnchor = index;
   }
   const batch = selectedIds.value.length > 1;
   ctxMenu.value = { visible: true, x: e.clientX, y: e.clientY, row: c, batch };
-  void nextTick().then(() => {
-    const el = ctxMenuRef.value;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const margin = 8;
-    ctxMenu.value.x = Math.max(margin, Math.min(ctxMenu.value.x, window.innerWidth - rect.width - margin));
-    ctxMenu.value.y = Math.max(margin, Math.min(ctxMenu.value.y, window.innerHeight - rect.height - margin));
-  });
 }
 
 async function menuAction(action: string): Promise<void> {
@@ -1830,7 +1637,6 @@ async function batchPurge(): Promise<void> {
 
 /** 空白处右键菜单状态 */
 const blankMenu = ref<{ visible: boolean; x: number; y: number }>({ visible: false, x: 0, y: 0 });
-const blankMenuRef = ref<HTMLElement | null>(null);
 
 /**
  * 在空白处打开操作菜单
@@ -1842,14 +1648,6 @@ function openBlankMenu(e: MouseEvent): void {
   ctxMenu.value.visible = false;
   treeMenu.value.visible = false;
   blankMenu.value = { visible: true, x: e.clientX, y: e.clientY };
-  void nextTick().then(() => {
-    const el = blankMenuRef.value;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const margin = 8;
-    blankMenu.value.x = Math.max(margin, Math.min(blankMenu.value.x, window.innerWidth - rect.width - margin));
-    blankMenu.value.y = Math.max(margin, Math.min(blankMenu.value.y, window.innerHeight - rect.height - margin));
-  });
 }
 
 /**
@@ -1892,6 +1690,82 @@ async function blankAction(action: string): Promise<void> {
       break;
   }
 }
+
+const blankMenuItems = computed<ReContextMenuItem[]>(() => [
+  ...(viewMode.value === "all" ? [
+    { label: "新建表格（Excel）", icon: "Plus", command: "excel" },
+    { label: "新建文档（Word）", icon: "Plus", command: "word" },
+    { label: "新建文本（Text）", icon: "Plus", command: "text" },
+    { separator: true },
+    { label: "新建目录", icon: "FolderAdd", command: "newDir" },
+    { separator: true },
+    { label: "上传为协同", icon: "Upload", command: "upload" },
+    { separator: true },
+    { label: `归档选中项${selectedIds.value.length ? `（${selectedIds.value.length}）` : ""}`, icon: "Box", command: "archiveSelected", disabled: !selectedIds.value.length },
+    { separator: true },
+  ] : []),
+  { label: `搜索文件名（${currentPath.value || "全部文件"}）`, icon: "Search", command: "search" },
+  { label: "全局搜索文件名", icon: "Search", command: "searchAll" },
+  { separator: true },
+  { label: listLoading.value ? "刷新中…" : "刷新列表", icon: "Refresh", command: "refresh", disabled: listLoading.value },
+  ...(filterActive.value ? [{ separator: true }, { label: "清除筛选", icon: "Close", command: "clear" }] : []),
+]);
+
+const treeMenuItems = computed<ReContextMenuItem[]>(() => [
+  { label: treeMenu.value.path ? "新建子目录" : "新建目录", icon: "FolderAdd", command: "newDir" },
+  ...(treeMenu.value.path ? [{ separator: true }, { label: "删除目录", icon: "Delete", command: "deleteDir", danger: true }] : []),
+  { note: "删除目录只允许空目录；目录内还有文档时请先移走它们" },
+]);
+
+const cardMenuItems = computed<ReContextMenuItem[]>(() => {
+  const clear: ReContextMenuItem[] = [{ separator: true }, { label: "取消选择", icon: "Close", command: "batchClear" }];
+  if (ctxMenu.value.batch) {
+    if (viewMode.value === "trash") return [
+      { label: "批量恢复", icon: "Refresh", command: "batchRestore" },
+      { label: "批量彻底删除", icon: "Delete", command: "batchPurge", danger: true },
+      ...clear,
+    ];
+    if (viewMode.value === "archived") return [
+      { label: "批量取消归档", icon: "Refresh", command: "batchUnarchive" },
+      ...clear,
+    ];
+    return [
+      { label: "打开第一个", icon: "View", command: "batchOpen" },
+      { label: "批量下载", icon: "Download", command: "batchDownload" },
+      { separator: true },
+      { label: "批量设为公开", icon: "Lock", command: "batchPublic" },
+      { label: "批量设为私有", icon: "Lock", command: "batchPrivate" },
+      { separator: true },
+      { label: "批量归档", icon: "Box", command: "batchArchive" },
+      { label: "批量删除（移入回收桶）", icon: "Delete", command: "batchDelete", danger: true },
+      ...clear,
+    ];
+  }
+  const writable = canWriteDoc(ctxMenu.value.row);
+  const owner = isOwnerDoc(ctxMenu.value.row);
+  return [
+    { label: "打开（全屏编辑）", icon: "View", command: "open", visible: writable },
+    { label: writable ? "打开（弹框预览）" : "打开（只读预览）", icon: "View", command: "preview" },
+    { separator: true },
+    { label: "重命名", icon: "EditPen", command: "rename", visible: writable },
+    { label: "复制", icon: "CopyDocument", command: "copy", visible: writable },
+    { label: "下载", icon: "Download", command: "download" },
+    { separator: true },
+    { label: "分享连接", icon: "Link", command: "share" },
+    { label: "历史记录", icon: "Clock", command: "history" },
+    { separator: true },
+    { label: "归档", icon: "Box", command: "archive", visible: viewMode.value === "all" && writable },
+    { label: "取消归档", icon: "Refresh", command: "unarchive", visible: viewMode.value === "archived" && writable },
+    { label: "恢复", icon: "Refresh", command: "restore", visible: viewMode.value === "trash" && owner },
+    { label: "彻底删除", icon: "Delete", command: "purge", danger: true, visible: viewMode.value === "trash" && owner },
+    ...(viewMode.value === "all" ? [
+      { separator: true },
+      { label: "权限", icon: "Lock", command: "access", visible: owner },
+      { label: "删除（移入回收桶）", icon: "Delete", command: "delete", danger: true, visible: owner },
+    ] : []),
+    ...(!writable ? [{ note: "只读：当前账号未被授权编辑该协同文档" }] : []),
+  ];
+});
 
 /* ==================== 快捷键（工具栏删掉后的效率补位） ==================== */
 
@@ -1973,13 +1847,6 @@ function onKeydown(e: KeyboardEvent): void {
   }
 }
 
-/** 点页面任意处收起三套右键菜单（卸载时摘掉，避免重复注册） */
-function onGlobalClick(): void {
-  ctxMenu.value.visible = false;
-  blankMenu.value.visible = false;
-  treeMenu.value.visible = false;
-}
-window.addEventListener("click", onGlobalClick);
 window.addEventListener("keydown", onKeydown);
 
 /* ==================== 重命名 ==================== */
@@ -2311,7 +2178,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("click", onGlobalClick);
   window.removeEventListener("keydown", onKeydown);
 });
 </script>
@@ -2617,55 +2483,6 @@ onBeforeUnmount(() => {
   color: var(--text-secondary, var(--el-text-color-secondary, #909399));
   margin-top: 2px;
 }
-
-/* 右键菜单 */
-.cm-ctx {
-  position: fixed;
-  z-index: 3200;
-  min-width: 150px;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--el-bg-color-overlay, var(--el-bg-color, #fff));
-  border: 1px solid var(--el-border-color-lighter, #e8ebf0);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
-  user-select: none;
-}
-.cm-ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: var(--text-primary, var(--el-text-color-primary, #303133));
-  border-radius: 6px;
-  cursor: pointer;
-}
-.cm-ctx-item:hover { background: var(--brand-50, var(--el-fill-color-light, #f5f7fa)); }
-.cm-ctx-item.is-danger { color: var(--status-error, #f56c6c); }
-.cm-ctx-item.is-danger:hover { background: var(--el-color-danger-light-9, #fef0f0); }
-/* 刷新中：置灰但保留文案，避免「点了没反应」 */
-.cm-ctx-item.is-disabled {
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
-  cursor: default;
-  pointer-events: none;
-}
-/* 批量菜单头：说明作用对象是整批，不是光标下那一个 */
-.cm-ctx-title {
-  padding: 6px 10px 4px;
-  font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
-  font-variant-numeric: tabular-nums;
-}
-/* 无写权限时的只读提示：菜单项被裁掉了，得说明为什么少了 */
-.cm-ctx-note {
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
-  border-top: 1px solid var(--el-border-color-lighter, #e8ebf0);
-  margin-top: 4px;
-}
-.cm-ctx-sep { height: 1px; background: var(--el-border-color-lighter, #e8ebf0); margin: 4px 6px; }
 
 /* 空态 */
 .cm-empty {
