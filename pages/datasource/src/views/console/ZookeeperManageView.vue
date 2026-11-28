@@ -284,23 +284,15 @@
     </ReDialog>
   </div>
 
-  <!-- 节点右键菜单 -->
-  <div
-    v-if="nodeContextMenu.visible"
-    class="zk-context-menu"
-    :style="{ left: nodeContextMenu.x + 'px', top: nodeContextMenu.y + 'px' }"
-  >
-    <div class="zkm-item" @click="menuSelect('detail')"><ReIcon name="View" size="14" />查看详情</div>
-    <div class="zkm-item" @click="menuSelect('copy')"><ReIcon name="Copy" size="14" />复制路径</div>
-    <div class="zkm-item" @click="menuSelect('edit')"><ReIcon name="Edit" size="14" />编辑数据</div>
-    <div class="zkm-item" @click="menuSelect('child')"><ReIcon name="Plus" size="14" />新建子节点</div>
-    <div class="zkm-item" @click="menuSelect('export')"><ReIcon name="Download" size="14" />导出节点</div>
-    <div class="zkm-divider"></div>
-    <div class="zkm-item zkm-danger" @click="menuSelect('delete')"><ReIcon name="Delete" size="14" />删除节点</div>
-    <div class="zkm-item zkm-warning" @click="menuSelect('delete-tree')"><ReIcon name="Delete" size="14" />递归删除（含子节点）</div>
-    <div class="zkm-divider"></div>
-    <div class="zkm-item" @click="menuSelect('refresh')"><ReIcon name="Refresh" size="14" />刷新</div>
-  </div>
+  <!-- 节点右键菜单：统一使用公共上下文菜单 -->
+  <ReContextMenu
+    :visible="nodeContextMenu.visible"
+    :x="nodeContextMenu.x"
+    :y="nodeContextMenu.y"
+    :items="nodeContextMenuItems"
+    @select="menuSelect"
+    @update:visible="nodeContextMenu.visible = $event"
+  />
 </template>
 
 <script setup lang="ts">
@@ -316,6 +308,8 @@
 import { message } from "@repo/core";
 import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
+import ReContextMenu from "@repo/ui/re-context-menu";
+import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
@@ -938,6 +932,19 @@ async function exportNode(path: string) {
 // ==================== 右键菜单 ====================
 const nodeContextMenu = reactive({ visible: false, x: 0, y: 0, path: "" });
 
+const nodeContextMenuItems: ReContextMenuItem[] = [
+  { label: "查看详情", icon: "View", command: "detail" },
+  { label: "复制路径", icon: "Copy", command: "copy" },
+  { label: "编辑数据", icon: "Edit", command: "edit" },
+  { label: "新建子节点", icon: "Plus", command: "child" },
+  { label: "导出节点", icon: "Download", command: "export" },
+  { separator: true },
+  { label: "删除节点", icon: "Delete", command: "delete", danger: true },
+  { label: "递归删除（含子节点）", icon: "Delete", command: "delete-tree", warning: true },
+  { separator: true },
+  { label: "刷新", icon: "Refresh", command: "refresh" },
+];
+
 /**
  * 打开右键菜单
  * @param event 原生事件
@@ -968,7 +975,7 @@ function copyRowPath(path: string) {
  * 菜单动作分发
  * @param action 动作键
  */
-function menuSelect(action: "detail" | "copy" | "edit" | "child" | "export" | "delete" | "delete-tree" | "refresh") {
+function menuSelect(action: string) {
   const path = nodeContextMenu.path;
   closeMenu();
   if (!path) return;

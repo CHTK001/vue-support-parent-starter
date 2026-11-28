@@ -1440,56 +1440,16 @@
       @done="onAgentDone"
     />
 
-    <!-- 项目右键菜单：与「更多」下拉同一套命令 -->
-    <Teleport to="body">
-      <template v-if="ctxMenu.visible">
-        <div class="pj-ctx-mask" @click="closeContextMenu" @contextmenu.prevent="closeContextMenu"></div>
-        <div class="pj-ctx" :class="{ 'is-flip': ctxMenu.flip }" :style="{ left: `${ctxMenu.x}px`, top: `${ctxMenu.y}px` }" @contextmenu.prevent>
-          <div class="pj-ctx__head">
-            <ReIcon name="Files" :size="13" />
-            <span :title="ctxMenu.item?.projectName">{{ ctxMenu.item?.projectName }}</span>
-          </div>
-          <div
-            v-for="c in ctxCommands"
-            :key="c.command"
-            class="pj-ctx__item"
-            :class="{ 'is-danger': c.danger, 'is-divided': c.divided, 'has-sub': !!c.children?.length }"
-            @click="c.children?.length ? undefined : onCtxCommand(c.command)"
-          >
-            <ReIcon :name="c.icon" :size="14" />
-            <span>{{ c.label }}</span>
-            <ReIcon v-if="c.children?.length" name="ArrowRight" :size="12" class="pj-ctx__arrow" />
-            <!-- 二级菜单：打开 / 观测与诊断 / 发布与运维 等分组收在这里，右键不再一长条；
-                 观测与诊断下再分 Actuator / APM / Arthas 三档（三级菜单） -->
-            <div v-if="c.children?.length" class="pj-ctx__sub">
-              <div
-                v-for="k in c.children"
-                :key="k.command"
-                class="pj-ctx__item"
-                :class="{ 'is-danger': k.danger, 'has-sub': !!k.children?.length }"
-                @click.stop="k.children?.length ? undefined : onCtxCommand(k.command)"
-              >
-                <ReIcon :name="k.icon" :size="14" />
-                <span>{{ k.label }}</span>
-                <ReIcon v-if="k.children?.length" name="ArrowRight" :size="12" class="pj-ctx__arrow" />
-                <div v-if="k.children?.length" class="pj-ctx__sub is-third">
-                  <div
-                    v-for="g in k.children"
-                    :key="g.command"
-                    class="pj-ctx__item"
-                    :class="{ 'is-danger': g.danger }"
-                    @click.stop="onCtxCommand(g.command)"
-                  >
-                    <ReIcon :name="g.icon" :size="14" />
-                    <span>{{ g.label }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
-    </Teleport>
+    <!-- 项目右键与「更多」共用命令树及公共菜单 -->
+    <ReContextMenu
+      :visible="ctxMenu.visible"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :title="ctxMenu.item?.projectName ?? ''"
+      :items="contextMenuItems"
+      @select="onCtxCommand"
+      @update:visible="ctxMenu.visible = $event"
+    />
 
     <!-- 操作失败详情：给出后端原因 + 最近日志，而不是一句「操作触发失败」 -->
     <ReDialog v-model="failureVisible" title="操作失败详情" width="640px">
@@ -1546,6 +1506,8 @@ import GitRepositoryDialog from '../../components/GitRepositoryDialog.vue';
 import AgentArtifactDialog from '../../components/AgentArtifactDialog.vue';
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
+import ReContextMenu from '@repo/ui/re-context-menu';
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu';
 import ReTag from '@repo/ui/re-tag';
 import ReScrollbar from '@repo/ui/re-scrollbar';
 import ReDatePicker from '@repo/ui/re-date-picker';
@@ -3154,9 +3116,6 @@ const ctxMenu = reactive<{ visible: boolean; x: number; y: number; item: Project
 });
 
 /** 菜单宽度 / 行高（用于贴边翻转，元素未渲染前先按此估算） */
-const CTX_MENU_WIDTH = 196;
-const CTX_ROW_HEIGHT = 32;
-const CTX_HEAD_HEIGHT = 38;
 /**
  * 某个项目在右键菜单里的命令列表（条件与「更多」下拉一致）。
  *
@@ -3277,6 +3236,20 @@ function ctxCommandsFor(item: Project): CtxCommandItem[] {
 /** 当前菜单项对应的命令列表 */
 const ctxCommands = computed<CtxCommandItem[]>(() => (ctxMenu.item ? ctxCommandsFor(ctxMenu.item) : []));
 
+function toContextMenuItems(items: CtxCommandItem[]): ReContextMenuItem[] {
+  return items.flatMap(item => [
+    ...(item.divided ? [{ separator: true }] : []),
+    {
+      label: item.label,
+      icon: item.icon,
+      command: item.command,
+      danger: item.danger,
+      children: item.children ? toContextMenuItems(item.children) : undefined,
+    },
+  ]);
+}
+const contextMenuItems = computed(() => toContextMenuItems(ctxCommands.value));
+
 /**
  * 打开项目右键菜单（贴边时自动翻转，保证菜单完整可见）。
  *
@@ -3290,15 +3263,9 @@ function openContextMenu(item: Project, event: MouseEvent) {
   if (item.javaProcess && item.enabled !== false && !endpointCache[item.id] && !probingIds[item.id]) {
     void ensureEndpoint(item);
   }
-  const commands = ctxCommandsFor(item);
-  const menuHeight = CTX_HEAD_HEIGHT + commands.length * CTX_ROW_HEIGHT + 8;
-  const maxX = Math.max(8, window.innerWidth - CTX_MENU_WIDTH - 8);
-  const maxY = Math.max(8, window.innerHeight - menuHeight - 8);
   ctxMenu.item = item;
-  ctxMenu.x = Math.min(Math.max(8, event.clientX), maxX);
-  ctxMenu.y = Math.min(Math.max(8, event.clientY), maxY);
-  // 二级菜单默认向右展开；贴着右边缘时整组向左翻
-  ctxMenu.flip = ctxMenu.x + CTX_MENU_WIDTH + 200 > window.innerWidth;
+  ctxMenu.x = Math.max(8, event.clientX);
+  ctxMenu.y = Math.max(8, event.clientY);
   ctxMenu.visible = true;
 }
 
@@ -3336,11 +3303,6 @@ function onCtxCommand(command: string) {
   const item = ctxMenu.item;
   closeContextMenu();
   if (item) onMoreCommand(item, command);
-}
-
-/** 菜单打开时按 Esc 关闭 */
-function onCtxKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && ctxMenu.visible) closeContextMenu();
 }
 
 // ---- 操作失败详情 ----
@@ -5943,7 +5905,6 @@ onMounted(() => {
   loadHostOs();
   nowTs.value = Date.now();
   runtimeTimer = setInterval(() => { nowTs.value = Date.now(); }, 1000);
-  window.addEventListener('keydown', onCtxKeydown);
 });
 
 onBeforeUnmount(() => {
@@ -5953,7 +5914,6 @@ onBeforeUnmount(() => {
   unsubReleaseStatus?.();
   releaseSse.close();
   closeContextMenu();
-  window.removeEventListener('keydown', onCtxKeydown);
   stopArthasPoll();
   if (runtimeTimer) { clearInterval(runtimeTimer); runtimeTimer = null; }
 });

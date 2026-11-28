@@ -1,0 +1,169 @@
+<script setup lang="ts">
+/** 递归菜单面板；每层独立定位并管理键盘焦点，业务页面不再维护浮层。 */
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import ReIcon from "../ReIcon";
+import type { ReContextMenuItem } from "./types";
+
+const props = withDefaults(defineProps<{
+  items: ReContextMenuItem[];
+  title?: string;
+  subtitle?: string;
+  x: number;
+  y: number;
+  minWidth: number;
+  maxWidth: number;
+  depth?: number;
+  anchorLeft?: number;
+}>(), { depth: 0 });
+const emit = defineEmits<{ select: [command: string]; dismiss: []; back: [] }>();
+interface PanelHandle { focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
+const root = ref<HTMLElement | null>(null);
+const childPanel = ref<PanelHandle | null>(null);
+const openIndex = ref(-1);
+const activeIndex = ref(-1);
+const left = ref(props.x);
+const top = ref(props.y);
+const childAnchor = ref({ x: 0, y: 0, left: 0 });
+const items = computed(() => {
+  const result: ReContextMenuItem[] = [];
+  for (const item of props.items) {
+    if (item.visible === false) continue;
+    if (item.separator && (!result.length || result[result.length - 1].separator)) continue;
+    result.push(item);
+  }
+  if (result[result.length - 1]?.separator) result.pop();
+  return result;
+});
+const navigable = computed(() => items.value.map((item, index) => ({ item, index })).filter(({ item }) => !item.separator && !item.group && !item.note));
+const expandedItem = computed(() => items.value[openIndex.value]);
+
+function button(index: number): HTMLButtonElement | undefined {
+  return Array.from(root.value?.querySelectorAll<HTMLButtonElement>(":scope > .re-ctx-item") ?? []).find(el => Number(el.dataset.index) === index);
+}
+function focusIndex(index: number): void {
+  activeIndex.value = index;
+  button(index)?.focus({ preventScroll: true });
+  button(index)?.scrollIntoView({ block: "nearest" });
+}
+function focus(edge?: "first" | "last"): void {
+  if (!edge) { root.value?.focus({ preventScroll: true }); return; }
+  const entry = edge === "first" ? navigable.value[0] : navigable.value[navigable.value.length - 1];
+  if (entry) focusIndex(entry.index);
+  else root.value?.focus({ preventScroll: true });
+}
+function contains(node: Node | null): boolean {
+  return !!node && (!!root.value?.contains(node) || !!childPanel.value?.contains(node));
+}
+function place(): void {
+  const el = root.value;
+  if (!el) return;
+  const x = props.anchorLeft !== undefined && props.x + el.offsetWidth > window.innerWidth - 8
+    ? props.anchorLeft - el.offsetWidth + 2 : props.x;
+  left.value = Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8));
+  top.value = Math.max(8, Math.min(props.y, window.innerHeight - el.offsetHeight - 8));
+}
+function expand(index: number, moveFocus = false): void {
+  const item = items.value[index];
+  if (item.disabled || !item.children?.length) return;
+  const rect = button(index)?.getBoundingClientRect();
+  if (!rect) return;
+  childAnchor.value = { x: rect.right - 2, y: rect.top - 4, left: rect.left };
+  openIndex.value = index;
+  if (moveFocus) void nextTick(() => childPanel.value?.focus("first"));
+}
+function hover(index: number): void {
+  if (openIndex.value !== index) openIndex.value = -1;
+  if (items.value[index].children?.length) expand(index);
+}
+function activate(index: number): void {
+  const item = items.value[index];
+  if (item.disabled) return;
+  if (item.children?.length) expand(index, true);
+  else if (item.command) emit("select", item.command);
+}
+function back(): void {
+  const parentIndex = openIndex.value;
+  openIndex.value = -1;
+  focusIndex(parentIndex);
+}
+function onKeydown(event: KeyboardEvent): void {
+  const key = event.key;
+  if (!["Escape", "Tab", "ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " "].includes(key)) return;
+  event.stopPropagation();
+  if (key === "Tab") { emit("dismiss"); return; }
+  event.preventDefault();
+  if (key === "Escape") { emit("dismiss"); return; }
+  if (key === "ArrowLeft") { if (props.depth) emit("back"); return; }
+  if (key === "ArrowRight") { if (activeIndex.value >= 0) expand(activeIndex.value, true); return; }
+  if (key === "Enter" || key === " ") { if (activeIndex.value >= 0) activate(activeIndex.value); return; }
+  const entries = navigable.value;
+  if (!entries.length) return;
+  const current = entries.findIndex(entry => entry.index === activeIndex.value);
+  const next = key === "Home" ? 0 : key === "End" ? entries.length - 1
+    : current < 0 ? (key === "ArrowUp" ? entries.length - 1 : 0)
+    : (current + (key === "ArrowUp" ? -1 : 1) + entries.length) % entries.length;
+  if (openIndex.value !== entries[next].index) openIndex.value = -1;
+  focusIndex(entries[next].index);
+}
+watch(() => [props.x, props.y, props.items] as const, () => {
+  openIndex.value = -1;
+  void nextTick(place);
+});
+onMounted(place);
+defineExpose({ focus, contains });
+</script>
+
+<template>
+  <div ref="root" class="re-ctx-menu" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
+    :style="{ left: `${left}px`, top: `${top}px`, minWidth: `${minWidth}px`, maxWidth: `${maxWidth}px`, zIndex: 2991 + depth }"
+    @keydown="onKeydown" @pointerdown.stop @mousedown.stop @click.stop @contextmenu.prevent.stop>
+    <div v-if="title || subtitle" class="re-ctx-head"><b v-if="title">{{ title }}</b><span v-if="subtitle">{{ subtitle }}</span></div>
+    <template v-for="(item, index) in items" :key="item.command ?? index">
+      <div v-if="item.separator" class="re-ctx-sep" role="separator" />
+      <div v-else-if="item.group" class="re-ctx-group">{{ item.group }}</div>
+      <div v-else-if="item.note" class="re-ctx-note">{{ item.note }}</div>
+      <button v-else type="button" class="re-ctx-item" :data-index="index" :data-command="item.command" :data-action="item.command"
+        :class="{ 'is-danger': item.danger, 'is-warning': item.warning, 'is-disabled': item.disabled, 'is-open': openIndex === index }"
+        :role="item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'" :aria-checked="item.checked"
+        :aria-disabled="item.disabled || undefined" :aria-haspopup="item.children?.length ? 'menu' : undefined"
+        :aria-expanded="item.children?.length ? openIndex === index : undefined" :tabindex="activeIndex === index ? 0 : -1"
+        @focus="activeIndex = index" @mouseenter="hover(index)" @click="activate(index)">
+        <span v-if="item.checked !== undefined" class="re-ctx-check" aria-hidden="true">{{ item.checked ? '✓' : '' }}</span>
+        <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" aria-hidden="true" />
+        <component :is="item.icon" v-else-if="item.icon" aria-hidden="true" />
+        <span class="re-ctx-label">{{ item.label }}</span>
+        <kbd v-if="item.shortcut" class="re-ctx-shortcut">{{ item.shortcut }}</kbd>
+        <span v-if="item.hint" class="re-ctx-hint">{{ item.hint }}</span>
+        <ReIcon v-if="item.children?.length" name="ArrowRight" class="re-ctx-arrow" aria-hidden="true" />
+      </button>
+    </template>
+    <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="openIndex" ref="childPanel" :items="expandedItem.children"
+      :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
+      @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
+  </div>
+</template>
+
+<style>
+.re-ctx-menu { box-sizing: border-box; position: fixed; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-border-radius-base); background: var(--el-bg-color-overlay); box-shadow: var(--el-box-shadow-light); color: var(--el-text-color-regular); user-select: none; outline: none; }
+.re-ctx-item { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--el-border-radius-small); background: transparent; color: inherit; font-family: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.re-ctx-item > svg, .re-ctx-item > .re-icon, .re-ctx-item > .el-icon { flex: none; width: 15px; height: 15px; font-size: 15px; }
+.re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.re-ctx-item:hover:not(.is-disabled), .re-ctx-item:focus-visible, .re-ctx-item.is-open { background: var(--el-fill-color-light); color: var(--el-color-primary); }
+.re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--el-color-primary); }
+.re-ctx-item.is-danger { color: var(--el-color-danger); }
+.re-ctx-item.is-danger:hover:not(.is-disabled) { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
+.re-ctx-item.is-warning { color: var(--el-color-warning); }
+.re-ctx-item.is-warning:hover:not(.is-disabled) { background: var(--el-color-warning-light-9); color: var(--el-color-warning); }
+.re-ctx-item.is-disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
+.re-ctx-shortcut, .re-ctx-hint { flex: none; padding-left: 12px; border: 0; background: transparent; color: var(--el-text-color-placeholder); font: inherit; font-size: 11px; }
+.re-ctx-hint { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.re-ctx-arrow { margin-left: auto; color: var(--el-text-color-placeholder); }
+.re-ctx-check { flex: none; width: 12px; color: var(--el-color-primary); }
+.re-ctx-sep { height: 1px; margin: 5px 7px; background: var(--el-border-color-lighter); }
+.re-ctx-head { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.re-ctx-head b, .re-ctx-head span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.re-ctx-head b { color: var(--el-text-color-primary); font-size: 13px; }
+.re-ctx-head span, .re-ctx-group, .re-ctx-note { color: var(--el-text-color-placeholder); }
+.re-ctx-group { padding: 5px 9px 3px; font-size: 11px; font-weight: 600; }
+.re-ctx-note { padding: 5px 9px; font-size: 12px; line-height: 1.5; white-space: normal; }
+</style>

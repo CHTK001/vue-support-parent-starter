@@ -286,64 +286,13 @@
       </section>
     </template>
 
-    <!--
-      桌面右键菜单：接管浏览器原生菜单。
-      为什么必须自己画：浏览器原生菜单会把桌面壳当成普通网页（出现「另存为 / 检查」），
-      用户右键想找的是「开着台机器能做什么」。
-    -->
-    <Teleport to="body">
-      <div v-if="deskMenu.open" class="dctx-mask" @pointerdown="closeDeskMenu" @contextmenu.prevent="closeDeskMenu" />
-      <div
-        v-if="deskMenu.open"
-        class="dctx"
-        :style="{ left: `${deskMenu.x}px`, top: `${deskMenu.y}px` }"
-        role="menu"
-        @contextmenu.prevent
-      >
-        <div class="dctx__head">
-          <b>{{ deskMenu.win ? deskMenu.win.title : activeHost?.serverHostName || "虚拟桌面" }}</b>
-          <span v-if="!deskMenu.win && activeHost" class="mono">{{ activeHost.serverHostAddress }}</span>
-        </div>
-
-        <template v-if="deskMenu.win">
-          <button type="button" class="dctx__item" @click="menuWin('min')">
-            <ReIcon name="Minus" :size="13" /><span>最小化</span>
-          </button>
-          <button type="button" class="dctx__item" @click="menuWin('max')">
-            <ReIcon name="FullScreen" :size="13" /><span>{{ deskMenu.win.max ? "还原" : "最大化" }}</span>
-          </button>
-          <button type="button" class="dctx__item" @click="menuWin('pop')">
-            <ReIcon name="TopRight" :size="13" /><span>在新标签页打开</span>
-          </button>
-          <div class="dctx__sep" />
-          <button type="button" class="dctx__item is-danger" @click="menuWin('close')">
-            <ReIcon name="Close" :size="13" /><span>关闭窗口</span>
-          </button>
-        </template>
-
-        <template v-else>
-          <button
-            v-for="a in dockApps"
-            :key="a.key"
-            type="button"
-            class="dctx__item"
-            :class="{ 'is-off': a.off }"
-            :title="a.off ? a.offReason : a.hint"
-            @click="menuApp(a.key)"
-          >
-            <ReIcon :name="a.icon" :size="13" /><span>{{ a.label }}</span>
-            <em v-if="a.off" class="dctx__off">{{ a.offReason }}</em>
-          </button>
-          <div class="dctx__sep" />
-          <button type="button" class="dctx__item" @click="menuRefresh">
-            <ReIcon name="RefreshRight" :size="13" /><span>刷新主机状态</span>
-          </button>
-          <button type="button" class="dctx__item is-danger" :disabled="!windows.length" @click="menuCloseAll">
-            <ReIcon name="CircleClose" :size="13" /><span>关闭所有窗口</span>
-          </button>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu
+      :visible="deskMenu.open" :x="deskMenu.x" :y="deskMenu.y"
+      :title="deskMenu.win?.title ?? activeHost?.serverHostName ?? '虚拟桌面'"
+      :subtitle="!deskMenu.win ? activeHost?.serverHostAddress ?? '' : ''"
+      :items="deskContextMenuItems" @select="onDeskContextMenuSelect"
+      @update:visible="!$event && closeDeskMenu()"
+    />
   </div>
 </template>
 
@@ -351,6 +300,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import { getHost } from "../../api";
 import type { DesktopAppDef, DesktopAppKey, DesktopHost, DesktopWindow } from "./types";
@@ -1142,17 +1092,39 @@ function openWinMenu(e: MouseEvent, w: DesktopWindow): void {
  * @param w 目标窗口；空表示桌面菜单
  */
 function placeDeskMenu(x: number, y: number, w: DesktopWindow | null): void {
-  const W = 186;
-  const H = w ? 150 : 220;
   deskMenu.value = {
     open: true,
     win: w,
-    x: Math.max(8, Math.min(x, window.innerWidth - W - 8)),
-    y: Math.max(8, Math.min(y, window.innerHeight - H - 8)),
+    x,
+    y,
   };
 }
 
 /** 关闭右键菜单 */
+const deskContextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const win = deskMenu.value.win;
+  if (win) return [
+    { label: "最小化", icon: "Minus", command: "win:min" },
+    { label: win.max ? "还原" : "最大化", icon: "FullScreen", command: "win:max" },
+    { label: "在新标签页打开", icon: "TopRight", command: "win:pop" },
+    { separator: true },
+    { label: "关闭窗口", icon: "Close", command: "win:close", danger: true },
+  ];
+  return [
+    ...dockApps.value.map(app => ({ label: app.label, icon: app.icon, command: `app:${app.key}`, hint: app.off ? app.offReason : app.hint })),
+    { separator: true },
+    { label: "刷新主机状态", icon: "RefreshRight", command: "refresh" },
+    { label: "关闭所有窗口", icon: "CircleClose", command: "close-all", danger: true, disabled: !windows.value.length },
+  ];
+});
+
+function onDeskContextMenuSelect(command: string): void {
+  if (command.startsWith("win:")) menuWin(command.slice(4) as "min" | "max" | "pop" | "close");
+  else if (command.startsWith("app:")) menuApp(command.slice(4) as DesktopAppKey);
+  else if (command === "refresh") menuRefresh();
+  else if (command === "close-all") menuCloseAll();
+}
+
 function closeDeskMenu(): void {
   if (deskMenu.value.open) deskMenu.value.open = false;
   deskMenu.value.win = null;

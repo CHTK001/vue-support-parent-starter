@@ -20,6 +20,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import { message } from "@repo/core";
 import ReSkeleton from "@repo/ui/re-skeleton";
+import ReContextMenu from "@repo/ui/re-context-menu";
+import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 // 自带样式：路由工厂可能被宿主直接深导入（不经过包根 index.ts），
 // 因此把 CSS 挂在页面组件上，保证任何挂载方式都有一份样式。
 import "../styles/docker.css";
@@ -443,6 +445,37 @@ function closeMenu(): void {
 /** 菜单项是否可用 */
 function isRunning(c: DockerContainer | null): boolean {
   return c?.state === "running";
+}
+
+const contextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const c = menu.value.container;
+  if (!c) return [];
+  return [
+    { label: "启动", icon: "VideoPlay", command: "start", disabled: isRunning(c) },
+    { label: "停止", icon: "VideoPause", command: "stop", disabled: !isRunning(c) },
+    { label: "重启", icon: "RefreshRight", command: "restart", disabled: !isRunning(c) },
+    { separator: true },
+    { label: "概览", icon: "InfoFilled", command: "open:overview" },
+    { label: "实时日志", icon: "Tickets", command: "open:logs" },
+    { label: "终端", icon: "Monitor", command: "open:terminal" },
+    { label: "环境变量", icon: "Memo", command: "open:env" },
+    { label: "挂载", icon: "Folder", command: "open:mounts" },
+    { separator: true },
+    { label: "复制容器名", icon: "CopyDocument", command: "copy:name" },
+    { label: "复制容器 ID", icon: "DocumentCopy", command: "copy:id" },
+    { separator: true },
+    { label: "删除容器", icon: "Delete", command: "remove", danger: true },
+  ];
+});
+
+function onContextMenuSelect(command: string): void {
+  if (command.startsWith("open:")) {
+    menuOpen(command.slice(5) as WorkspaceTab);
+  } else if (command.startsWith("copy:")) {
+    menuCopy(command.slice(5) as "name" | "id");
+  } else {
+    void menuAction(command as "start" | "stop" | "restart" | "pause" | "unpause" | "remove");
+  }
 }
 
 /** 菜单动作（启停类直接调接口，删除交给右栏复用 SSE 确认流程） */
@@ -1223,52 +1256,15 @@ onBeforeUnmount(() => {
     <!-- 模板页签 -->
     <TemplateWorkbench v-else :host-id="hostId" @run="(tpl) => openInstall({ template: tpl })" />
 
-    <!-- 容器右键菜单（fixed + Teleport，避免被 pane 的 overflow 裁掉） -->
-    <Teleport to="body">
-      <div
-        v-if="menu.open && menu.container"
-        class="dk-menu"
-        :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
-        @click.stop
-      >
-        <button type="button" @click="menuAction('start')" :disabled="isRunning(menu.container)">
-          <ReIcon name="VideoPlay" :size="13" /> 启动
-        </button>
-        <button type="button" @click="menuAction('stop')" :disabled="!isRunning(menu.container)">
-          <ReIcon name="VideoPause" :size="13" /> 停止
-        </button>
-        <button type="button" @click="menuAction('restart')" :disabled="!isRunning(menu.container)">
-          <ReIcon name="RefreshRight" :size="13" /> 重启
-        </button>
-        <span class="dk-menu-sep" />
-        <button type="button" @click="menuOpen('overview')">
-          <ReIcon name="InfoFilled" :size="13" /> 概览
-        </button>
-        <button type="button" @click="menuOpen('logs')">
-          <ReIcon name="Tickets" :size="13" /> 实时日志
-        </button>
-        <button type="button" @click="menuOpen('terminal')">
-          <ReIcon name="Monitor" :size="13" /> 终端
-        </button>
-        <button type="button" @click="menuOpen('env')">
-          <ReIcon name="Memo" :size="13" /> 环境变量
-        </button>
-        <button type="button" @click="menuOpen('mounts')">
-          <ReIcon name="Folder" :size="13" /> 挂载
-        </button>
-        <span class="dk-menu-sep" />
-        <button type="button" @click="menuCopy('name')">
-          <ReIcon name="CopyDocument" :size="13" /> 复制容器名
-        </button>
-        <button type="button" @click="menuCopy('id')">
-          <ReIcon name="DocumentCopy" :size="13" /> 复制容器 ID
-        </button>
-        <span class="dk-menu-sep" />
-        <button type="button" class="is-danger" @click="menuAction('remove')">
-          <ReIcon name="Delete" :size="13" /> 删除容器
-        </button>
-      </div>
-    </Teleport>
+    <!-- 容器右键菜单：菜单外观、定位、键盘交互统一由公共组件处理 -->
+    <ReContextMenu
+      :visible="menu.open && !!menu.container"
+      :x="menu.x"
+      :y="menu.y"
+      :items="contextMenuItems"
+      @select="onContextMenuSelect"
+      @update:visible="menu.open = $event"
+    />
 
     <!-- 创建网络 -->
     <div v-if="netCreateOpen" class="dk-mask" @click.self="!netCreateLoading && (netCreateOpen = false)">

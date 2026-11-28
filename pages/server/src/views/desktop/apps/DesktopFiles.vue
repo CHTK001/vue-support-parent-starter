@@ -261,57 +261,9 @@
     </div>
 
     <!-- 行右键菜单（接管浏览器原生菜单） -->
-    <Teleport to="body">
-      <div
-        v-if="ctx.open"
-        class="dctx-mask"
-        @pointerdown="closeCtx"
-        @contextmenu.prevent="closeCtx"
-      />
-      <div
-        v-if="ctx.open"
-        class="dctx"
-        :style="{ left: `${ctx.x}px`, top: `${ctx.y}px` }"
-        role="menu"
-        @contextmenu.prevent
-      >
-        <div class="dctx__head">
-          <b>{{ ctx.entry ? ctx.entry.name : current || "/" }}</b>
-          <span v-if="ctx.entry" class="mono">{{ ctx.entry.path }}</span>
-        </div>
-        <template v-if="ctx.entry">
-          <button type="button" class="dctx__item" @click="ctxEnter">
-            <ReIcon :name="ctx.entry.directory ? 'FolderOpened' : 'Document'" :size="13" />
-            <span>{{ ctx.entry.directory ? "打开文件夹" : "打开 / 下载" }}</span>
-          </button>
-          <button v-if="!ctx.entry.directory" type="button" class="dctx__item" @click="ctxPreview">
-            <ReIcon name="View" :size="13" /><span>预览文本</span>
-          </button>
-          <button type="button" class="dctx__item" @click="ctxRename">
-            <ReIcon name="EditPen" :size="13" /><span>重命名</span>
-          </button>
-          <button type="button" class="dctx__item" @click="ctxCopy">
-            <ReIcon name="CopyDocument" :size="13" /><span>复制完整路径</span>
-          </button>
-          <div class="dctx__sep" />
-          <button type="button" class="dctx__item is-danger" @click="ctxDelete">
-            <ReIcon name="Delete" :size="13" /><span>删除</span>
-          </button>
-        </template>
-        <template v-else>
-          <button type="button" class="dctx__item" @click="ctxMkdir">
-            <ReIcon name="FolderAdd" :size="13" /><span>新建文件夹</span>
-          </button>
-          <button type="button" class="dctx__item" @click="ctxUpload">
-            <ReIcon name="Upload" :size="13" /><span>上传到此处</span>
-          </button>
-          <div class="dctx__sep" />
-          <button type="button" class="dctx__item" @click="ctxRefresh">
-            <ReIcon name="RefreshRight" :size="13" /><span>刷新</span>
-          </button>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu :visible="ctx.open" :x="ctx.x" :y="ctx.y"
+      :title="ctx.entry?.name ?? (current || '/')" :subtitle="ctx.entry?.path ?? ''"
+      :items="contextMenuItems" @select="onContextMenuSelect" @update:visible="!$event && closeCtx()" />
 
     <input ref="uploadRef" class="df__file" type="file" multiple @change="onPicked" />
   </div>
@@ -322,6 +274,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import ReButtonGroup from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { sftpDelete, sftpList, sftpMkdir, sftpReadContent, sftpRename, sftpUpload, sftpWriteContent, sftpDownloadUrl } from "../../../api";
 
 interface FsEntry {
@@ -829,17 +782,37 @@ function closePreview(): void {
  */
 function openCtx(ev: MouseEvent, entry: FsEntry | null): void {
   if (entry) selected.value = [entry.path];
-  const W = 210;
-  const H = entry ? 210 : 160;
   ctx.value = {
     open: true,
     entry,
-    x: Math.max(8, Math.min(ev.clientX, window.innerWidth - W - 8)),
-    y: Math.max(8, Math.min(ev.clientY, window.innerHeight - H - 8)),
+    x: ev.clientX,
+    y: ev.clientY,
   };
 }
 
 /** 关闭右键菜单 */
+const contextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const entry = ctx.value.entry;
+  return entry ? [
+    { label: entry.directory ? "打开文件夹" : "打开 / 下载", icon: entry.directory ? "FolderOpened" : "Document", command: "enter" },
+    { label: "预览文本", icon: "View", command: "preview", visible: !entry.directory },
+    { label: "重命名", icon: "EditPen", command: "rename" },
+    { label: "复制完整路径", icon: "CopyDocument", command: "copy" },
+    { separator: true },
+    { label: "删除", icon: "Delete", command: "delete", danger: true },
+  ] : [
+    { label: "新建文件夹", icon: "FolderAdd", command: "mkdir" },
+    { label: "上传到此处", icon: "Upload", command: "upload" },
+    { separator: true },
+    { label: "刷新", icon: "RefreshRight", command: "refresh" },
+  ];
+});
+
+function onContextMenuSelect(command: string): void {
+  const actions: Record<string, () => void> = { enter: ctxEnter, preview: ctxPreview, rename: ctxRename, copy: ctxCopy, delete: ctxDelete, mkdir: ctxMkdir, upload: ctxUpload, refresh: ctxRefresh };
+  actions[command]?.();
+}
+
 function closeCtx(): void {
   ctx.value.open = false;
   ctx.value.entry = null;

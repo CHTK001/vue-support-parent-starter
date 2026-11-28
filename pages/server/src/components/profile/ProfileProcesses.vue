@@ -13,6 +13,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from "vue";
 import { message } from "@repo/core";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import {
   fmt1,
   fmtMemory,
@@ -477,7 +478,6 @@ const ctxMenu = reactive<{ visible: boolean; x: number; y: number; row: Record<s
   y: 0,
   row: null,
 });
-const contextMenuEl = ref<HTMLElement | null>(null);
 
 /** 菜单项：label 为空表示分隔线 */
 interface CtxItem {
@@ -551,12 +551,6 @@ function onRowContextMenu(e: MouseEvent, p: ProcView): void {
   ctxMenu.x = e.clientX;
   ctxMenu.y = e.clientY;
   ctxMenu.row = p.raw;
-  void nextTick(() => {
-    const rect = contextMenuEl.value?.getBoundingClientRect();
-    if (!rect) return;
-    ctxMenu.x = Math.max(8, Math.min(ctxMenu.x, window.innerWidth - rect.width - 8));
-    ctxMenu.y = Math.max(8, Math.min(ctxMenu.y, window.innerHeight - rect.height - 8));
-  });
 }
 
 type RowCommand = "restart" | "kill" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command";
@@ -598,22 +592,13 @@ function rowCommand(cmd: RowCommand): void {
 }
 
 
-/** 菜单已 teleport 到 body，组件外的左键点击与 ESC 也要能关闭 */
-function onDocPointerDown(e: MouseEvent) {
-  if (!ctxMenu.visible) return;
-  const t = e.target as HTMLElement | null;
-  if (t && t.closest && t.closest(".pf-ctx")) return; // 点在菜单内：交给菜单项
-  closeRowContextMenu();
+const contextMenuItems = computed<ReContextMenuItem[]>(() => ctxItems.value.map((item, index) => ({
+  label: item.label, icon: item.icon, danger: item.danger, disabled: item.disabled,
+  hint: item.hint, separator: !item.label, command: String(index),
+})));
+function onContextMenuSelect(command: string): void {
+  ctxItems.value[Number(command)]?.action();
 }
-function onDocKeydown(e: KeyboardEvent) { if (e.key === "Escape") closeRowContextMenu(); }
-onMounted(() => {
-  document.addEventListener("mousedown", onDocPointerDown, true);
-  document.addEventListener("keydown", onDocKeydown);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener("mousedown", onDocPointerDown, true);
-  document.removeEventListener("keydown", onDocKeydown);
-});
 </script>
 
 <template>
@@ -886,32 +871,8 @@ onBeforeUnmount(() => {
     </div>
   </ProfileSectionShell>
     <!-- 行右键菜单：Teleport 到 body，避免被细节区裁切 -->
-    <Teleport to="body">
-      <div
-        v-if="ctxMenu.visible"
-        ref="contextMenuEl"
-        class="pf-ctx"
-        :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
-        @click.stop
-        @contextmenu.prevent
-      >
-        <template v-for="(item, i) in ctxItems" :key="i">
-          <div v-if="!item.label" class="pf-ctx-sep" role="separator"></div>
-          <div
-            v-else
-            class="pf-ctx-item"
-            :class="{ danger: item.danger, disabled: item.disabled }"
-            role="menuitem"
-            :aria-disabled="item.disabled ? 'true' : 'false'"
-            @click="!item.disabled && item.action()"
-          >
-            <ReIcon v-if="item.icon" :name="item.icon" :size="16" />
-            <span class="pf-ctx-item__label">{{ item.label }}</span>
-            <span v-if="item.hint" class="pf-ctx-item__hint">{{ item.hint }}</span>
-          </div>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu :visible="ctxMenu.visible" :x="ctxMenu.x" :y="ctxMenu.y" :items="contextMenuItems"
+      @select="onContextMenuSelect" @update:visible="!$event && closeRowContextMenu()" />
 
     <!-- 进程属性：5 个可采集页签，见 ProfileProcessProperties.vue -->
     <ProfileProcessProperties

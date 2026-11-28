@@ -22,7 +22,7 @@
 
     </section>
 
-    <!-- 筛选卡片：任务 / 状态 / 触发 / 关键词 一行 -->
+    <!-- 筛选卡片：任务 / 状态 / 触发 / 关键词横向排列，空间不足时换行 -->
     <section class="flow-filters">
       <ReSelect
         v-model="filters.taskId"
@@ -840,17 +840,17 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   padding: 10px 14px;
   background: var(--bg-container);
   border: 1px solid var(--border-default);
   border-radius: 12px;
   box-shadow: var(--shadow-sm);
-  overflow-x: auto;
+  overflow: visible;
 }
-.flow-filter-task { width: 200px; flex: none; }
-.flow-filter-trigger { width: 160px; flex: none; }
-.flow-filter-keyword { width: 260px; flex: none; }
+.flow-filter-task { width: 200px; min-width: 160px; flex: 0 1 200px; }
+.flow-filter-trigger { width: 160px; min-width: 140px; flex: 0 1 160px; }
+.flow-filter-keyword { width: 260px; min-width: 220px; flex: 1 1 260px; }
 .flow-filter-search-btn { height: 100%; }
 .flow-seg { flex: none; }
 .flow-filters-hint { margin-left: auto; flex: none; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
@@ -982,8 +982,10 @@ onMounted(async () => {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 720px) {
-  .flow-filters { flex-wrap: wrap; overflow-x: visible; }
-  .flow-filter-task, .flow-filter-trigger, .flow-filter-keyword { width: 100%; }
+  .flow-filters { padding-inline: 14px; }
+  .flow-filter-task, .flow-filter-trigger, .flow-filter-keyword { width: auto; min-width: 0; flex: 1 1 calc(50% - 5px); }
+  .flow-seg { flex: 1 1 calc(50% - 5px); }
+  .flow-filters-hint { flex-basis: 100%; }
   .flow-filters-hint { margin-left: 0; }
   .flow-health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flow-line-row { flex-wrap: wrap; row-gap: 1px; }

@@ -828,16 +828,6 @@ onBeforeUnmount(() => {
 
     <div class="dbb-workspace">
       <aside class="dbb-panel dbb-control" aria-label="备份目标与操作">
-        <div class="dbb-control__head">
-          <div>
-            <span class="dbb-control__eyebrow">DATABASE BACKUP</span>
-            <h2 class="dbb-control__title">备份控制</h2>
-          </div>
-          <ReTag size="small" :type="running ? 'warning' : config.enabled ? 'success' : 'info'">
-            {{ running ? "任务执行中" : config.enabled ? "可用" : "未启用" }}
-          </ReTag>
-        </div>
-
         <div class="dbb-control__field">
           <label class="dbb-form__label" for="dbb-target">备份目标数据源</label>
           <el-select
@@ -1231,21 +1221,6 @@ onBeforeUnmount(() => {
   gap: 16px;
   padding: 16px;
 }
-.dbb-control__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-}
-.dbb-control__eyebrow {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  font-weight: 600;
-}
-.dbb-control__title,
 .dbb-table-head__title {
   margin: 0;
   color: var(--el-text-color-primary);

@@ -396,7 +396,7 @@ function channelMethod(channel: Pick<MerchantChannelVO, "channelType" | "channel
 const methodCards = computed(() => PAYMENT_METHODS.map(method => ({
   ...method,
   channels: channels.value.filter(channel => channelMethod(channel)?.value === method.value),
-  guides: catalog.value.filter(guide => guide.channelType === method.channelType && method.subTypes.includes(guide.channelSubType ?? "")),
+  guides: catalog.value.filter((guide: PaymentMethodGuideVO) => guide.channelType === method.channelType && method.subTypes.includes(guide.channelSubType ?? "")),
 })));
 
 function openChannels(row: MerchantVO): void {
@@ -454,9 +454,79 @@ const channelForm = reactive({
   extConfig: "",
   merchantSerialNumber: "",
   serverUrl: "",
+  refundNotifyUrl: "",
+  h5Type: "",
+  appName: "",
+  appUrl: "",
+  charset: "",
+  format: "",
+  signType: "",
 });
 const editingMethod = ref<PaymentMethod>(PAYMENT_METHODS[0]!);
-const channelGuides = computed(() => catalog.value.filter(guide => guide.channelType === editingMethod.value.channelType
+// 仅保存本页各入口的展开状态，不影响渠道启停，也不清空收起的配置。
+const advancedOpen = reactive<Record<string, boolean>>({});
+const channelAdvancedOpen = computed({
+  get: () => advancedOpen[editingMethod.value.value] ?? false,
+  set: (value: boolean) => { advancedOpen[editingMethod.value.value] = value; },
+});
+const channelEnabled = computed(() => channelForm.status === 1);
+type RequiredChannelField = "appId" | "merchantNo" | "apiKey" | "privateKey" | "publicKey" | "merchantSerialNumber";
+const requiredChannelFields = computed<RequiredChannelField[]>(() => channelForm.channelType === "WECHAT"
+  ? ["appId", "merchantNo", "apiKey", "privateKey", "merchantSerialNumber"]
+  : channelForm.channelType === "ALIPAY" ? ["appId", "privateKey", "publicKey"] : []);
+function isSecretConfigured(field: "apiKey" | "privateKey" | "publicKey"): boolean {
+  if (!channelEditing.value) return false;
+  if (field === "apiKey") return channelEditing.value.apiKeyConfigured === true;
+  if (field === "privateKey") return channelEditing.value.privateKeyConfigured === true;
+  return channelEditing.value.publicKeyConfigured === true;
+}
+function channelFieldRequired(field: RequiredChannelField): boolean {
+  if (!channelEnabled.value || !requiredChannelFields.value.includes(field)) return false;
+  return field === "apiKey" || field === "privateKey" || field === "publicKey"
+    ? !isSecretConfigured(field)
+    : true;
+}
+function credentialTip(field: "apiKey" | "privateKey" | "publicKey"): string {
+  if (isSecretConfigured(field)) return "已配置的凭据不会回显；留空保持原凭据不变。";
+  if (channelEnabled.value) return "渠道启用时必填，请填写平台提供的凭据。";
+  return "凭据不会回显；启用渠道前请填写平台提供的凭据。";
+}
+type AdvancedFieldKey = "refundNotifyUrl" | "h5Type" | "appName" | "appUrl" | "serverUrl" | "charset" | "format" | "signType";
+interface AdvancedField {
+  key: AdvancedFieldKey;
+  label: string;
+  placeholder: string;
+  tip: string;
+}
+const WECHAT_ADVANCED_FIELDS: AdvancedField[] = [
+  { key: "refundNotifyUrl", label: "退款通知地址", placeholder: "留空使用退款链路默认地址", tip: "优先使用此地址；留空时使用退款请求解析后的通知地址，再回退到渠道通知地址。" },
+];
+const H5_ADVANCED_FIELDS: AdvancedField[] = [
+  { key: "h5Type", label: "H5 场景类型", placeholder: "留空使用 Wap", tip: "填写微信 H5 支付的网站场景类型；留空时使用 Wap。" },
+  { key: "appName", label: "网站名称", placeholder: "留空使用 payment-console", tip: "用于微信 H5 支付的网站名称；留空时使用 payment-console。" },
+  { key: "appUrl", label: "网站地址", placeholder: "微信 H5 支付的网站地址", tip: "用于微信 H5 支付；支付请求中的有效回跳地址优先于此配置，留空时不补充网站地址。" },
+];
+const ALIPAY_ADVANCED_FIELDS: AdvancedField[] = [
+  { key: "serverUrl", label: "支付宝网关", placeholder: "留空使用默认网关", tip: "留空使用生产或沙箱环境的默认网关，由沙箱模式决定。" },
+  { key: "charset", label: "字符编码", placeholder: "留空使用 UTF-8", tip: "填写支付宝请求的字符编码；留空时使用 UTF-8。" },
+  { key: "format", label: "数据格式", placeholder: "留空使用 json", tip: "填写支付宝请求的数据格式；留空时使用 json。" },
+  { key: "signType", label: "签名类型", placeholder: "留空使用 RSA2", tip: "填写与支付宝应用密钥匹配的签名类型；留空时使用 RSA2。" },
+];
+const channelAdvancedFields = computed(() => {
+  switch (editingMethod.value.value) {
+    case "WECHAT":
+    case "MINI_PROGRAM":
+      return WECHAT_ADVANCED_FIELDS;
+    case "WECHAT_WEB":
+      return [...WECHAT_ADVANCED_FIELDS, ...H5_ADVANCED_FIELDS];
+    case "ALIPAY":
+    case "ALIPAY_WEB":
+      return ALIPAY_ADVANCED_FIELDS;
+    default:
+      return [];
+  }
+});
+const channelGuides = computed(() => catalog.value.filter((guide: PaymentMethodGuideVO) => guide.channelType === editingMethod.value.channelType
   && editingMethod.value.subTypes.includes(guide.channelSubType ?? "")));
 const selectedGuide = computed(() => channelGuides.value.find(guide => guide.channelSubType === channelForm.channelSubType));
 
@@ -481,6 +551,13 @@ function openChannelCreate(method: PaymentMethod): void {
     extConfig: "",
     merchantSerialNumber: "",
     serverUrl: "",
+    refundNotifyUrl: "",
+    h5Type: "",
+    appName: "",
+    appUrl: "",
+    charset: "",
+    format: "",
+    signType: "",
   });
   channelVisible.value = true;
 }
@@ -507,11 +584,22 @@ function openChannelEdit(row: MerchantChannelVO): void {
     extConfig: row.extConfig ?? "",
     merchantSerialNumber: "",
     serverUrl: "",
+    refundNotifyUrl: "",
+    h5Type: "",
+    appName: "",
+    appUrl: "",
+    charset: "",
+    format: "",
+    signType: "",
   });
   try {
-    const ext = JSON.parse(row.extConfig || "{}");
-    channelForm.merchantSerialNumber = String(ext.merchantSerialNumber ?? "");
-    channelForm.serverUrl = String(ext.serverUrl ?? "");
+    const ext: unknown = JSON.parse(row.extConfig || "{}");
+    if (!ext || typeof ext !== "object" || Array.isArray(ext)) throw new Error();
+    const values = ext as Record<string, unknown>;
+    channelForm.merchantSerialNumber = String(values.merchantSerialNumber ?? "");
+    for (const field of channelAdvancedFields.value) {
+      channelForm[field.key] = String(values[field.key] ?? "");
+    }
   } catch { /* 原始 JSON 保留在高级配置中，由提交校验给出提示。 */ }
   channelVisible.value = true;
 }
@@ -529,7 +617,10 @@ async function submitChannel(): Promise<void> {
     return;
   }
   if (channelForm.channelType === "WECHAT") ext.merchantSerialNumber = channelForm.merchantSerialNumber.trim();
-  if (channelForm.channelType === "ALIPAY") ext.serverUrl = channelForm.serverUrl.trim();
+  for (const field of channelAdvancedFields.value) {
+    const value = channelForm[field.key].trim();
+    if (value || Object.hasOwn(ext, field.key)) ext[field.key] = value;
+  }
   const body: ChannelConfigDTO = {
     merchantId: merchant.id,
     channelType: channelForm.channelType,
@@ -875,36 +966,31 @@ onMounted(() => {
             <template #suffix><el-tooltip content="用于区分当前商户下同一支付方式的不同配置。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道名称说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
           </el-input>
         </ReFormItem>
-        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'ALIPAY' ? '支付宝应用 ID' : '应用 AppID'">
+        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'ALIPAY' ? '支付宝应用 ID' : '应用 AppID'" :required="channelFieldRequired('appId')">
           <el-input v-model="channelForm.appId" placeholder="支付平台分配的应用 ID" />
         </ReFormItem>
-        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="渠道商户号">
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="渠道商户号" :required="channelFieldRequired('merchantNo')">
           <el-input v-model="channelForm.merchantNo" placeholder="支付平台分配的商户号" />
         </ReFormItem>
-        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="APIv3 密钥">
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="APIv3 密钥" :required="channelFieldRequired('apiKey')">
           <el-input v-model="channelForm.apiKey" placeholder="填写支付平台密钥" show-password autocomplete="new-password">
-            <template #suffix><el-tooltip :content="channelEditing ? '已配置的密钥不会回显；留空保持原凭据不变。' : '填写微信商户平台的 APIv3 密钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="APIv3密钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+            <template #suffix><el-tooltip :content="credentialTip('apiKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="APIv3密钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
           </el-input>
         </ReFormItem>
-        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'WECHAT' ? '商户私钥' : '应用私钥'">
+        <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'WECHAT' ? '商户私钥' : '应用私钥'" :required="channelFieldRequired('privateKey')">
           <div class="pay-textarea-tip">
             <el-input v-model="channelForm.privateKey" type="textarea" :rows="3" placeholder="填写应用或商户私钥" />
-            <el-tooltip :content="channelEditing ? '已配置的私钥不会回显；留空保持原凭据不变。' : '填写支付平台要求的应用或商户私钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="私钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+            <el-tooltip :content="credentialTip('privateKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="私钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
           </div>
         </ReFormItem>
-        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝公钥">
+        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝公钥" :required="channelFieldRequired('publicKey')">
           <div class="pay-textarea-tip">
             <el-input v-model="channelForm.publicKey" type="textarea" :rows="3" placeholder="填写支付宝公钥" />
-            <el-tooltip :content="channelEditing ? '已配置的公钥不会回显；留空保持原凭据不变。' : '填写支付宝平台公钥。'" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝公钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+            <el-tooltip :content="credentialTip('publicKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝公钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
           </div>
         </ReFormItem>
-        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="商户证书序列号">
+        <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="商户证书序列号" :required="channelFieldRequired('merchantSerialNumber')">
           <el-input v-model="channelForm.merchantSerialNumber" placeholder="微信商户 API 证书序列号" />
-        </ReFormItem>
-        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝网关">
-          <el-input v-model="channelForm.serverUrl" placeholder="支付宝网关地址">
-            <template #suffix><el-tooltip content="留空使用生产或沙箱环境的默认网关，由沙箱模式决定。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝网关说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
-          </el-input>
         </ReFormItem>
         <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="沙箱模式">
           <ReSegmented v-model="channelForm.sandboxMode" :options="BOOLEAN_OPTIONS" aria-label="沙箱模式" />
@@ -923,16 +1009,25 @@ onMounted(() => {
         <ReFormItem label="状态">
           <ReSegmented v-model="channelForm.status" :options="STATUS_OPTIONS" aria-label="渠道状态" />
         </ReFormItem>
-        <el-collapse>
-          <el-collapse-item title="高级配置" name="advanced">
+        <p v-if="channelEnabled" class="pay-form-tip pay-channel-required-hint">启用时，带星号字段按平台规则必填；已配置的密钥不会回显，留空保留原凭据。</p>
+        <section class="pay-advanced-config" :data-advanced-method="editingMethod.value">
+          <ReFormItem label="高级配置">
+            <ReSegmented v-model="channelAdvancedOpen" :options="BOOLEAN_OPTIONS" :aria-label="`${editingMethod.label}高级配置`" />
+          </ReFormItem>
+          <div v-if="channelAdvancedOpen" class="pay-advanced-config__fields">
+            <ReFormItem v-for="field in channelAdvancedFields" :key="field.key" :label="field.label">
+              <el-input v-model="channelForm[field.key]" :placeholder="field.placeholder">
+                <template #suffix><el-tooltip :content="field.tip" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" :aria-label="`${field.label}说明`"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+              </el-input>
+            </ReFormItem>
             <ReFormItem label="扩展配置 JSON">
               <div class="pay-textarea-tip">
                 <el-input v-model="channelForm.extConfig" type="textarea" :rows="3" placeholder="JSON 对象" />
                 <el-tooltip content="补充配置须为 JSON 对象；上方专用字段优先，其他已有字段会保留。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="扩展配置说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
               </div>
             </ReFormItem>
-          </el-collapse-item>
-        </el-collapse>
+          </div>
+        </section>
       </el-form>
       <template #footer>
         <ReButton @click="channelVisible = false">取消</ReButton>

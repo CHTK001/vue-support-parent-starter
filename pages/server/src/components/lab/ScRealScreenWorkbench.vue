@@ -43,6 +43,7 @@ import ScGuacViewer from "../ScGuacViewer.vue";
 import ScSftpPanel from "../ScSftpPanel.vue";
 import ScTerminalSidePanel from "../ScTerminalSidePanel.vue";
 import ReEmpty from "@repo/ui/re-empty";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 
 /** 主机（与 TerminalView 相同的字段口径） */
 interface Host {
@@ -766,12 +767,34 @@ const ctx = ref<{
   panelId: string | null;
 }>({ x: 0, y: 0, visible: false, tabId: null, panelId: null });
 
-/** 右键菜单坐标（截断避免溢出视口） */
-function ctxStyle(): { left: string; top: string } {
-  const { x, y } = ctx.value;
-  const top = Math.min(y, Math.max(0, window.innerHeight - 320));
-  const left = Math.min(x, Math.max(0, window.innerWidth - 240));
-  return { left: `${left}px`, top: `${top}px` };
+const contextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const tabId = ctx.value.tabId;
+  if (tabId) return [
+    { label: sessionOf(tabId)?.share ? "共享权限 / 邀请用户协同" : "共享该终端（邀请用户协同）", icon: "Share", command: "share" },
+    { label: "同主机再开一屏（右侧分栏）", icon: "CopyDocument", command: "split" },
+    { label: "关闭其它终端", icon: "CircleClose", command: "close-others" },
+    { label: "关闭该终端", icon: "Delete", command: "close", danger: true },
+  ];
+  return [
+    ...ctxHosts.value.slice(0, 10).map(host => ({ label: host.serverHostName, icon: "Monitor", command: `host:${host.id}`, hint: `${host.serverHostAddress} · ${host.serverHostOnline === 1 ? "在线" : "离线"}` })),
+    ...(!ctxHosts.value.length ? [{ label: "还没有可用主机", disabled: true }] : []),
+    { label: "加入别人共享的终端", icon: "Share", command: "join" },
+    { label: "刷新主机列表", icon: "RefreshRight", command: "refresh" },
+  ];
+});
+
+function onContextMenuSelect(command: string): void {
+  const tabId = ctx.value.tabId;
+  if (command === "share" && tabId) openShare(tabId);
+  else if (command === "split" && tabId) splitSameHost(tabId);
+  else if (command === "close-others" && tabId) closeOtherSessions(tabId);
+  else if (command === "close" && tabId) closeSession(tabId);
+  else if (command === "join") void joinSharedTerminal();
+  else if (command === "refresh") { void loadHosts(); closeCtx(); }
+  else if (command.startsWith("host:")) {
+    const host = ctxHosts.value.find(host => String(host.id) === command.slice(5));
+    if (host) addHostSession(host);
+  }
 }
 
 /**
@@ -970,60 +993,9 @@ const currentHostLabel = computed(() => {
       </template>
     </ReDrawer>
 
-    <!-- 右键菜单 -->
-    <Teleport to="body">
-      <div v-if="ctx.visible" class="scr-ctx-backdrop" @mousedown="closeCtx" @contextmenu.prevent="closeCtx" />
-      <div v-if="ctx.visible" class="scr-ctx" :style="ctxStyle()" @contextmenu.prevent>
-        <!-- 页签上右键 -->
-        <template v-if="ctx.tabId">
-          <div class="scr-ctx__label">{{ sessionOf(ctx.tabId)?.hostName ?? "终端" }}</div>
-          <div class="scr-ctx__item" @click="openShare(ctx.tabId!)">
-            <span class="scr-ctx__item-icon"><ReIcon name="Share" :size="14" /></span>
-            <span class="scr-ctx__item-name">{{ sessionOf(ctx.tabId!)?.share ? "共享权限 / 邀请用户" : "共享该终端（邀请用户协同）" }}</span>
-          </div>
-          <div class="scr-ctx__item" @click="splitSameHost(ctx.tabId!)">
-            <span class="scr-ctx__item-icon"><ReIcon name="CopyDocument" :size="14" /></span>
-            <span class="scr-ctx__item-name">同主机再开一屏（右侧分栏）</span>
-          </div>
-          <div class="scr-ctx__item" @click="closeOtherSessions(ctx.tabId!)">
-            <span class="scr-ctx__item-icon"><ReIcon name="CircleClose" :size="14" /></span>
-            <span class="scr-ctx__item-name">关闭其它终端</span>
-          </div>
-          <div class="scr-ctx__item scr-ctx__item--danger" @click="closeSession(ctx.tabId!)">
-            <span class="scr-ctx__item-icon"><ReIcon name="Delete" :size="14" /></span>
-            <span class="scr-ctx__item-name">关闭该终端</span>
-          </div>
-        </template>
-
-        <!-- 空白 / 面板右键：新增主机 -->
-        <template v-else>
-          <div class="scr-ctx__label">新增终端</div>
-          <template v-if="ctxHosts.length">
-            <div
-              v-for="h in ctxHosts.slice(0, 10)"
-              :key="h.id"
-              class="scr-ctx__item"
-              @click="addHostSession(h)"
-            >
-              <span class="scr-ctx__item-icon"><ReIcon name="Monitor" :size="14" /></span>
-              <div class="scr-ctx__item-info">
-                <span class="scr-ctx__item-name">{{ h.serverHostName }}</span>
-                <span class="scr-ctx__item-addr">{{ h.serverHostAddress }} · {{ h.serverHostOnline === 1 ? "在线" : "离线" }}</span>
-              </div>
-            </div>
-          </template>
-          <div v-else class="scr-ctx__empty">还没有可用主机</div>
-          <div class="scr-ctx__item" @click="joinSharedTerminal()">
-            <span class="scr-ctx__item-icon"><ReIcon name="Share" :size="14" /></span>
-            <span class="scr-ctx__item-name">加入别人共享的终端</span>
-          </div>
-          <div class="scr-ctx__item" @click="loadHosts(); closeCtx()">
-            <span class="scr-ctx__item-icon"><ReIcon name="RefreshRight" :size="14" /></span>
-            <span class="scr-ctx__item-name">刷新主机列表</span>
-          </div>
-        </template>
-      </div>
-    </Teleport>
+    <ReContextMenu :visible="ctx.visible" :x="ctx.x" :y="ctx.y"
+      :title="ctx.tabId ? (sessionOf(ctx.tabId)?.hostName ?? '终端') : '新增终端'"
+      :items="contextMenuItems" @select="onContextMenuSelect" @update:visible="!$event && closeCtx()" />
 
     <!-- 共享终端：邀请用户协同操作（口径与文件协同一致：公开 / 私有 + 授权用户） -->
     <ReDialog

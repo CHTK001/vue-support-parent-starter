@@ -22,6 +22,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ElMessage } from "element-plus";
 import { message } from "@repo/core";
 import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
+import ReContextMenu from "@repo/ui/re-context-menu";
+import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import {
   cdpCloseProxySession,
   cdpCloseTarget,
@@ -2173,6 +2175,14 @@ function openNetMenu(event: MouseEvent, entry: NetEntry) {
 function closeNetMenu() {
   netMenu.value.open = false;
 }
+
+const netContextMenuItems = computed<ReContextMenuItem[]>(() => [
+  { label: "复制为 cURL", command: "curl" },
+  { label: "复制为 fetch", command: "fetch" },
+  { separator: true },
+  { label: "重放请求", command: "replay", hint: "在页面上下文里重发（带 Cookie / 会话）" },
+  { label: "屏蔽该 URL", command: "block", danger: true, hint: "加入屏蔽规则并开启拦截" },
+]);
 
 /** 重放 / 复制时不该原样带走的头（长度、主机、连接由浏览器自己算） */
 const REPLAY_SKIP_HEADERS = new Set(["content-length", "host", "connection", "origin", "referer"]);
@@ -4478,6 +4488,26 @@ function openContextMenu(event: MouseEvent, node: DomTreeNode) {
 function closeContextMenu() {
   contextMenu.value.open = false;
 }
+
+const domContextMenuItems = computed<ReContextMenuItem[]>(() => {
+  const element = contextMenu.value.node?.nodeType === 1;
+  return [
+    { label: "编辑 HTML", command: "edit", disabled: !element, shortcut: "F2" },
+    { label: "复制 outerHTML", command: "copy" },
+    { label: "复制选择器", command: "copySelector", disabled: !element },
+    { label: "检查样式", command: "style", disabled: !element },
+    { separator: true },
+    { label: "展开子树", command: "expand" },
+    { label: "折叠子树", command: "collapse" },
+    { label: "滚动到视图", command: "scroll", disabled: !element },
+    { label: "截取节点", command: "screenshot", disabled: !element },
+    { separator: true },
+    { label: "隐藏元素", command: "hide", disabled: !element },
+    { label: "删除节点", command: "delete", danger: true },
+    { separator: true },
+    { label: "刷新 DOM 树", command: "refresh" },
+  ];
+});
 
 /** 菜单动作：按 action 分派，统一收口，菜单点击后关闭 */
 async function runContextAction(action: string) {
@@ -8599,45 +8629,26 @@ defineExpose({
     </div>
 
     <!-- 元素树右键菜单（对齐 F12 Elements） -->
-    <div
-      v-if="contextMenu.open"
-      class="debug-ctxmenu"
-      :style="{ left: contextMenu.x + 'px', top: contextMenu.y + 'px' }"
-      @click.stop
-    >
-      <div class="debug-ctxmenu__hd">&lt;{{ contextMenu.node ? nodeLabel(contextMenu.node) : "" }}&gt;</div>
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('edit')">编辑 HTML <kbd>F2</kbd></button>
-      <button class="debug-ctxmenu__item" @click="runContextAction('copy')">复制 outerHTML</button>
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('copySelector')">复制选择器</button>
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('style')">检查样式</button>
-      <div class="debug-ctxmenu__sep" />
-      <button class="debug-ctxmenu__item" @click="runContextAction('expand')">展开子树</button>
-      <button class="debug-ctxmenu__item" @click="runContextAction('collapse')">折叠子树</button>
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('scroll')">滚动到视图</button>
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('screenshot')">截取节点</button>
-      <div class="debug-ctxmenu__sep" />
-      <button class="debug-ctxmenu__item" :disabled="contextMenu.node?.nodeType !== 1" @click="runContextAction('hide')">隐藏元素</button>
-      <button class="debug-ctxmenu__item debug-ctxmenu__item--danger" @click="runContextAction('delete')">删除节点</button>
-      <div class="debug-ctxmenu__sep" />
-      <button class="debug-ctxmenu__item" @click="runContextAction('refresh')">刷新 DOM 树</button>
-    </div>
+    <ReContextMenu
+      :visible="contextMenu.open"
+      :x="contextMenu.x"
+      :y="contextMenu.y"
+      :title="contextMenu.node ? `<${nodeLabel(contextMenu.node)}>` : ''"
+      :items="domContextMenuItems"
+      @select="runContextAction"
+      @update:visible="contextMenu.open = $event"
+    />
 
     <!-- 网络行右键菜单（复制 cURL / fetch、重放、屏蔽入口） -->
-    <div
-      v-if="netMenu.open"
-      class="debug-ctxmenu"
-      :style="{ left: netMenu.x + 'px', top: netMenu.y + 'px' }"
-      @click.stop
-    >
-      <div class="debug-ctxmenu__hd" :title="netMenu.entry?.url">
-        {{ netMenu.entry ? `${netMenu.entry.method || "GET"} ${urlName(netMenu.entry.url)}` : "" }}
-      </div>
-      <button class="debug-ctxmenu__item" @click="runNetAction('curl')">复制为 cURL</button>
-      <button class="debug-ctxmenu__item" @click="runNetAction('fetch')">复制为 fetch</button>
-      <div class="debug-ctxmenu__sep" />
-      <button class="debug-ctxmenu__item" title="在页面上下文里用 fetch 重发（带页面 Cookie / 会话）" @click="runNetAction('replay')">重放请求</button>
-      <button class="debug-ctxmenu__item debug-ctxmenu__item--danger" title="加入屏蔽规则并开启拦截" @click="runNetAction('block')">屏蔽该 URL</button>
-    </div>
+    <ReContextMenu
+      :visible="netMenu.open"
+      :x="netMenu.x"
+      :y="netMenu.y"
+      :title="netMenu.entry ? `${netMenu.entry.method || 'GET'} ${urlName(netMenu.entry.url)}` : ''"
+      :items="netContextMenuItems"
+      @select="runNetAction"
+      @update:visible="netMenu.open = $event"
+    />
 
     <!-- 命令面板（Ctrl+K）：页签 / 截屏 / 导出 / 采样 / 节流等一键直达 -->
     <div v-if="cmdOpen" class="debug-cmdk" @click.self="closeCmdPalette">
