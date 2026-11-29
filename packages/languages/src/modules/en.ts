@@ -1148,9 +1148,7 @@ export default {
   pageCommands: {
     monitor: {
       groupLabel: "Monitoring",
-      services: "Services",
       agents: "Agents",
-      discovery: "Service Discovery",
       "online-nodes": "Online Nodes",
       alarms: "Alarms",
       "alarm-policies": "Alarm Policies",
@@ -1160,6 +1158,8 @@ export default {
     },
     server: {
       groupLabel: "Host Management",
+      services: "Services",
+      discovery: "Service Discovery",
       assets: "Hosts",
       "host-control": "Control",
       terminal: "Terminal",

@@ -1,6 +1,11 @@
 import { fileViewerRenderers } from "@file-viewer/vite-plugin";
-import { createVite, SHARED_PUBLIC_DIR } from "../../turbo/vite/createVite.ts";
-import type { PluginOption, ProxyOptions } from "vite";
+import { createVite, SHARED_PUBLIC_DIR, type CreateViteOptions } from "../../turbo/vite/createVite.ts";
+import type { PluginOption } from "vite";
+
+type ProxyOptions = Exclude<
+  NonNullable<NonNullable<CreateViteOptions["server"]>["proxy"]>[string],
+  string
+>;
 
 const sharedPublicDir = SHARED_PUBLIC_DIR.replace(/\\/g, "/").replace(/\/+$/, "");
 

@@ -1,5 +1,5 @@
 /**
- * 日志控制台路由：hash 模式（/console 实时、/search 检索、/apps 应用实例、/trace 链路、/stats 统计）。
+ * 日志控制台路由：hash 模式（/console 实时、/search 检索、/apps 应用实例、/trace 链路、/stats 统计、/blocked 封锁管理）。
  * 视图懒加载，首屏只带实时控制台。
  */
 import { createRouter, createWebHashHistory } from "vue-router";
@@ -37,6 +37,12 @@ export const router = createRouter({
       name: "stats",
       component: () => import("../views/StatsView.vue"),
       meta: { title: "统计概览" },
+    },
+    {
+      path: "/blocked",
+      name: "blocked",
+      component: () => import("../views/BlockedView.vue"),
+      meta: { title: "SDK 封锁管理" },
     },
     { path: "/:pathMatch(.*)*", redirect: "/console" },
   ],

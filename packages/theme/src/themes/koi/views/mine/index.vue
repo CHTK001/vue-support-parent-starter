@@ -155,7 +155,7 @@
                 </el-row>
               </el-form>
 
-              <ReDialog v-model="emailDialogVisible" title="邮箱验证" width="440px" @closed="resetEmailVerify">
+              <ReDialog v-model="emailDialogVisible" title="邮箱验证" width="440px">
                 <div class="flex flex-column gap-10px">
                   <div class="text-13px text-[--el-text-color-regular]">
                     验证码将发送至
@@ -166,12 +166,16 @@
                     <el-input
                       v-model="emailCode"
                       class="flex-1"
-                      placeholder="请输入验证码"
-                      maxlength="8"
+                      :placeholder="`请输入 ${emailCodeLength} 位验证码`"
+                      :maxlength="emailCodeLength"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                      aria-label="邮箱验证码"
+                      :disabled="emailSending || emailVerifying"
                       clearable
                       @keyup.enter="handleEmailVerifyConfirm"
                     />
-                    <el-button type="primary" plain :loading="emailSending" :disabled="emailCountdown > 0" @click="handleSendEmailCode">
+                    <el-button type="primary" plain :loading="emailSending" :disabled="emailCountdown > 0 || emailVerifying" @click="handleSendEmailCode">
                       {{ emailCountdown > 0 ? `${emailCountdown}s` : emailSent ? "重新发送" : "获取验证码" }}
                     </el-button>
                   </div>
@@ -181,7 +185,7 @@
                 </div>
                 <template #footer>
                   <el-button @click="emailDialogVisible = false">取消</el-button>
-                  <el-button type="primary" :loading="emailVerifying" :disabled="!emailCode" @click="handleEmailVerifyConfirm">
+                  <el-button type="primary" :loading="emailVerifying" :disabled="!emailCode || emailSending" @click="handleEmailVerifyConfirm">
                     确认验证
                   </el-button>
                 </template>
@@ -509,6 +513,7 @@
 import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent } from "vue";
 import { UserFilled, User, Iphone, Message, Collection, Lock, Key, Picture, PictureFilled, Document, MagicStick, Star } from "@element-plus/icons-vue";
 import { msgError, msgSuccess, msgBox } from "@repo/core";
+import type { VerifyCodeSentResult } from "@repo/core";
 import { getUserInfo, getAccessToken, normalizeUrl, resolveUserDisplayInfo, Http, sha256Hex } from "@repo/utils";
 import { getConfig } from "@repo/config";
 import { defaultAvatarUrl } from "@repo/assets";
@@ -814,6 +819,7 @@ const handleMineSave = () => {
 const emailVerifyEnabled = computed(() => getConfig()?.other?.emailVerify?.enable === true);
 const emailDialogVisible = ref(false);
 const emailCode = ref("");
+const emailCodeLength = ref(6);
 const emailSending = ref(false);
 const emailVerifying = ref(false);
 const emailSent = ref(false);
@@ -822,6 +828,12 @@ const emailCountdown = ref(0);
 const emailExpireCountdown = ref(0);
 let emailCountdownTimer: ReturnType<typeof setInterval> | undefined;
 let emailExpireTimer: ReturnType<typeof setInterval> | undefined;
+let emailGeneration = 0;
+let emailDisposed = false;
+
+function emailCurrent(generation: number): boolean {
+  return !emailDisposed && emailDialogVisible.value && generation === emailGeneration;
+}
 
 /** 表单邮箱与已保存邮箱不一致时，验证入口尚不可用，提示先保存 */
 const emailPendingTip = computed(() => {
@@ -847,17 +859,25 @@ function clearEmailTimers(): void {
   emailExpireTimer = undefined;
 }
 
-/** 关闭弹窗后重置一次性状态（倒计时随 @closed 清理，避免泄漏定时器） */
+/** 关闭时立即隔离旧请求，避免迟到响应重新启动倒计时。 */
 function resetEmailVerify(): void {
+  emailGeneration++;
   clearEmailTimers();
   emailCode.value = "";
+  emailCodeLength.value = 6;
+  emailSending.value = false;
+  emailVerifying.value = false;
   emailSent.value = false;
   maskedEmailTarget.value = "";
   emailCountdown.value = 0;
   emailExpireCountdown.value = 0;
 }
 
+watch(emailDialogVisible, (visible) => { if (!visible) resetEmailVerify(); }, { flush: "sync" });
+watch(() => mine.value.email, () => { emailDialogVisible.value = false; }, { flush: "sync" });
+
 function openEmailVerifyDialog(): void {
+  if (emailDisposed || emailDialogVisible.value) return;
   if (!mine.value.email) {
     msgError("请先在基本资料中填写邮箱并保存");
     return;
@@ -867,74 +887,103 @@ function openEmailVerifyDialog(): void {
 
 /** 发送验证码：投递地址由后端取本人档案，前端不传邮箱 */
 async function handleSendEmailCode(): Promise<void> {
-  if (emailCountdown.value > 0 || emailSending.value) return;
+  if (!emailCurrent(emailGeneration) || emailVerifying.value || emailCountdown.value > 0 || emailSending.value) return;
+  const generation = emailGeneration;
+  const startedAt = Date.now();
   emailSending.value = true;
   try {
     const { getApiHttp } = await import("@repo/core");
+    if (!emailCurrent(generation)) return;
     const res = await getApiHttp()
       .post("/v2/user/verify-code/send")
       .data({ channel: "EMAIL" })
+      .retry(false)
       .then<{
         msg?: string;
         success?: boolean;
-        data?: { maskedTarget?: string; expireSeconds?: number; intervalSeconds?: number };
+        data?: VerifyCodeSentResult;
       }>((r) => r.data);
+    if (!emailCurrent(generation)) return;
     if (Http.isSuccessful(res)) {
+      const policy = res.data;
+      if (!policy || !Number.isInteger(policy.codeLength) || policy.codeLength < 4 || policy.codeLength > 6
+          || !Number.isInteger(policy.intervalSeconds) || policy.intervalSeconds < 1 || policy.intervalSeconds > 86400
+          || !Number.isInteger(policy.expireSeconds) || policy.expireSeconds < 1 || policy.expireSeconds > 86400) {
+        throw new Error("验证码策略响应无效，请重新获取");
+      }
+      emailCode.value = "";
+      emailCodeLength.value = policy.codeLength;
       emailSent.value = true;
-      maskedEmailTarget.value = res.data?.maskedTarget || "";
-      const interval = res.data?.intervalSeconds ?? 60;
-      const expire = res.data?.expireSeconds ?? 300;
+      maskedEmailTarget.value = policy.maskedTarget || "";
+      const resendAt = startedAt + policy.intervalSeconds * 1000;
+      const expiresAt = startedAt + policy.expireSeconds * 1000;
       clearEmailTimers();
-      emailCountdown.value = interval;
-      emailExpireCountdown.value = expire;
-      emailCountdownTimer = setInterval(() => {
-        emailCountdown.value = emailCountdown.value > 0 ? emailCountdown.value - 1 : 0;
-        if (emailCountdown.value === 0 && emailCountdownTimer) clearInterval(emailCountdownTimer);
-      }, 1000);
-      emailExpireTimer = setInterval(() => {
-        emailExpireCountdown.value = emailExpireCountdown.value > 0 ? emailExpireCountdown.value - 1 : 0;
-        if (emailExpireCountdown.value === 0 && emailExpireTimer) clearInterval(emailExpireTimer);
-      }, 1000);
-      msgSuccess("验证码已发送");
+      const tick = () => {
+        if (!emailCurrent(generation)) return;
+        emailCountdown.value = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+        emailExpireCountdown.value = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+        if (emailCountdown.value === 0 && emailExpireCountdown.value === 0) clearEmailTimers();
+      };
+      tick();
+      if (emailCountdown.value > 0 || emailExpireCountdown.value > 0) emailCountdownTimer = setInterval(tick, 1000);
+      if (emailExpireCountdown.value > 0) msgSuccess("验证码已发送");
+      else msgError("验证码已过期，请重新获取");
     } else {
       msgError(res?.msg || "验证码发送失败");
     }
   } catch (e) {
+    if (!emailCurrent(generation)) return;
     msgError("验证码发送失败：" + ((e as Error)?.message || "网络异常"));
   } finally {
-    emailSending.value = false;
+    if (emailCurrent(generation)) emailSending.value = false;
   }
 }
 
 /** 校验验证码：通过后后端已把结论写入 sys_user，重新拉取 /me 以刷新标签 */
 async function handleEmailVerifyConfirm(): Promise<void> {
-  if (!emailCode.value) {
-    msgError("请输入验证码");
+  if (!emailCurrent(emailGeneration) || emailSending.value || emailVerifying.value) return;
+  const code = emailCode.value.trim();
+  const codePattern = emailSent.value ? new RegExp(`^\\d{${emailCodeLength.value}}$`) : /^\d{4,6}$/;
+  if (!codePattern.test(code)) {
+    msgError(emailSent.value ? `请输入 ${emailCodeLength.value} 位数字验证码` : "请输入 4–6 位数字验证码");
     return;
   }
+  if (emailSent.value && emailExpireCountdown.value <= 0) {
+    msgError("验证码已过期，请重新获取");
+    return;
+  }
+  const generation = emailGeneration;
   emailVerifying.value = true;
   try {
     const { getApiHttp } = await import("@repo/core");
+    if (!emailCurrent(generation)) return;
     const res = await getApiHttp()
       .post("/v2/user/verify-code/verify")
-      .data({ channel: "EMAIL", code: emailCode.value })
+      .data({ channel: "EMAIL", code })
+      .retry(false)
       .then<{ msg?: string; success?: boolean; data?: boolean }>((r) => r.data);
+    if (!emailCurrent(generation)) return;
     if (Http.isSuccessful(res) && res.data === true) {
       msgSuccess("邮箱验证成功");
-      emailDialogVisible.value = false;
       await authStore.getLoginUserInfo();
+      if (!emailCurrent(generation)) return;
       refreshMine();
+      emailDialogVisible.value = false;
     } else {
       msgError(res?.msg || "验证码错误或已过期");
     }
   } catch (e) {
+    if (!emailCurrent(generation)) return;
     msgError("验证失败：" + ((e as Error)?.message || "网络异常"));
   } finally {
-    emailVerifying.value = false;
+    if (emailCurrent(generation)) emailVerifying.value = false;
   }
 }
 
-onUnmounted(() => clearEmailTimers());
+onUnmounted(() => {
+  emailDisposed = true;
+  resetEmailVerify();
+});
 /** 邮箱验证 End */
 
 /** 修改密码 Begin */

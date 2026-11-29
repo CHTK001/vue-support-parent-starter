@@ -14,6 +14,8 @@
 | 计划 | 目标文件 | 内容 |
 |---|---|---|
 | 采集调度页增强-实施计划.md | `pages/monitor/src/views/tasks/ScTaskList.vue` | collectConfig 字段断裂修复、JSON/Cron 校验+下次执行预览、触发结果闭环（最近执行列+触发后刷新）、3D 图改 2D echarts+令牌配色+空态、统计口径修正 |
-| 服务插件移除确认框-实施计划.md | `pages/monitor/src/components/ScServerDetailDrawer.vue` | 从过滤器链移除插件前加 message.confirm |
+| 服务插件移除确认框-实施计划.md | `pages/server/src/components/ScServerDetailDrawer.vue` | 从过滤器链移除插件前加 message.confirm |
 | 移除monitor死代码TemplateManageView-实施计划.md | `pages/monitor/src/views/TemplateManageView.vue` | git rm 1090 行死代码（路由已摘除） |
 | 打印机管理组件修复-实施计划.md | `pages/account/src/template/components/RePrinter.vue` | 双重刷新收敛、表单校验+重入保护、默认角标定位 |
+| 数据库管理控制台主题文字令牌化-实施计划.md | `pages/datasource/src/views/console/DatabaseManagerView.vue` | 将运行时可见的强调按钮白色文字改用 koi 令牌 |
+| 数据库管理控制台异步竞态与未保存状态-实施计划.md | `pages/datasource/src/views/console/DatabaseManagerView.vue`、`pages/datasource/src/types/dbmTab.ts`（按需） | SQL 结果按页签隔离、对象定义未保存守卫、数据源树过期响应保护 |

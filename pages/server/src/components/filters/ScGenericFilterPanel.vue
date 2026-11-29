@@ -7,7 +7,7 @@
  * 因此新增插件无需改前端（在 filters/index.ts 注册专用组件才会走专属页面）。
  */
 import { computed } from 'vue';
-import type { FilterParamSchema, FilterTypeMeta } from '../../api';
+import type { FilterParamSchema, FilterTypeMeta } from '../../api/serviceManage';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

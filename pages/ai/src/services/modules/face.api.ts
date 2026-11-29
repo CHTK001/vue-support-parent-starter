@@ -5,7 +5,7 @@ import { authHeaders } from "@/utils/token-origin";
 /**
  * 人脸识别 API（后端 {@code /v2/face}）。
  *
- * <p>全部端点都是 {@code admin} 权限，参数走 multipart（{@code file}），
+ * <p>配置管理端点要求管理员；业务与本人运行期配置要求登录。图片参数走 multipart（{@code file}），
  * 因此不能用 {@code _request} 的 JSON 通道，统一走 {@code this.client}。
  * 返回体是统一的 {@code ReturnResult} 信封（{@code {code,data,msg}}），
  * 这里统一拆出 {@code data}，调用方不必再判信封。</p>
@@ -65,6 +65,15 @@ export interface FaceSettingItem {
   valueType?: string;
   description?: string;
   sort?: number;
+}
+
+/** 后端解析出的建库维度；前端不按模型名称推断。 */
+export interface FaceRuntimeConfig {
+  model: string;
+  declaredDimension: number;
+  configuredDimension: number;
+  effectiveDimension: number;
+  source: "MODEL" | "CONFIG";
 }
 
 /** 人脸库一条已登记条目（服务端权威列表项；metadata 里是登记时传入的档案字段）。 */
@@ -139,6 +148,8 @@ export interface FaceApi {
   getFaceSettings(): Promise<Record<string, unknown>>;
   /** 可用模型目录，按能力分组（detector / feature / liveness / ...） */
   getFaceModels(): Promise<Record<string, string[]>>;
+  /** 本人当前模型与向量库的实际维度契约。 */
+  getFaceRuntimeConfig(): Promise<FaceRuntimeConfig>;
   /** 当前账号人脸库已登记条目（服务端权威：跨浏览器/跨账号以它为准） */
   listFaces(params?: FaceListParams): Promise<FaceListPage>;
   /** 从当前账号人脸库删除一条（后端同步删向量索引与快照） */
@@ -333,6 +344,10 @@ export const faceApi: FaceApi = {
   async getFaceModels(this: ApiContext) {
     const res = await this.client.get("/face/config/models");
     return unwrap<Record<string, string[]>>(res) ?? {};
+  },
+
+  async getFaceRuntimeConfig(this: ApiContext) {
+    return unwrap<FaceRuntimeConfig>(await this._request("/face/runtime-config"));
   },
 
   async listFaces(this: ApiContext, params?: FaceListParams) {

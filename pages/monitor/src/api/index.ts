@@ -489,10 +489,6 @@ export const getAgentList = () =>
 export const getAgentConfig = (monitorId: number) =>
   http().get(`${B}/agent/config/${monitorId}`).then(r => unwrap<{ collectIntervalMs: number; tasks: { taskName: string; taskType: string; taskCron: string }[] }>(r));
 
-// ===== 服务管理（协议服务器节点 Server + ServerFilter）=====
-// 实现见 serviceManage.ts，统一从本文件转出。
-export * from './serviceManage';
-
 // ===== AI 智能分析 =====
 // 实现见 aiAnalyze.ts，统一从本文件转出。
 export * from './aiAnalyze';

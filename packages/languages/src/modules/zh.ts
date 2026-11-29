@@ -1157,9 +1157,7 @@ export default {
   pageCommands: {
     monitor: {
       groupLabel: "监控管理",
-      services: "服务管理",
       agents: "Agent 探针",
-      discovery: "服务发现",
       "online-nodes": "在线节点",
       alarms: "告警中心",
       "alarm-policies": "告警策略",
@@ -1169,6 +1167,8 @@ export default {
     },
     server: {
       groupLabel: "主机管理",
+      services: "服务管理",
+      discovery: "服务发现",
       assets: "主机资产",
       "host-control": "控制管理",
       terminal: "远程控制",

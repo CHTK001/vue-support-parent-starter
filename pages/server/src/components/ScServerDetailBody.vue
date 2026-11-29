@@ -20,11 +20,11 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReFlowGraph from '@repo/ui/re-flow-graph';
 import type { FlowGraphData, FlowGraphEngine, FlowNodeTypeDef } from '@repo/ui/re-flow-graph';
-import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api';
+import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api/serviceManage';
 import ScFilterConfigPanel from './ScFilterConfigPanel.vue';
 import { hasFilterDetail } from '../utils/filterDetail';
 import { sameFilterParams } from '../utils/filterParams';
-import { copyText } from '../utils/clipboard';
+import { copyText } from '@repo/utils';
 
 const props = withDefaults(
   defineProps<{

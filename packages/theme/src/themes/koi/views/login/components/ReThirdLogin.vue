@@ -1,32 +1,39 @@
 <template>
-  <div v-if="providers.length" class="third-login">
+  <div v-if="providers.length || providersError" class="third-login">
     <div class="third-login__divider">
       <span class="third-login__line"></span>
       <span class="third-login__text">第三方登录</span>
       <span class="third-login__line"></span>
     </div>
     <div class="third-login__list">
-      <el-button
-        v-for="p in providers"
-        :key="p"
-        circle
-        :title="providerLabel(p)"
-        :disabled="disabled || !!loadingProvider"
-        class="third-login__btn"
-        @click="handleLogin(p)"
-      >
-        <!-- 加载中只显示 spinner（不再与图标/文字同显）；平时显示平台官方品牌图标，无图形的平台回退两字缩写 -->
-        <el-icon v-if="loadingProvider === p" class="is-loading" :size="16"><Loading /></el-icon>
-        <svg
-          v-else-if="BRAND_ICONS[p]"
-          class="third-login__icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
+      <template v-if="providersError">
+        <span role="alert">第三方登录入口加载失败</span>
+        <el-button text :loading="providersLoading" :disabled="disabled" @click="loadProviders">重试</el-button>
+      </template>
+      <template v-else>
+        <el-button
+          v-for="p in providers"
+          :key="p"
+          circle
+          :title="providerLabel(p)"
+          :aria-label="`${providerLabel(p)}登录`"
+          :disabled="disabled || !!loadingProvider"
+          class="third-login__btn"
+          @click="handleLogin(p)"
         >
-          <path :d="BRAND_ICONS[p] ?? ''" fill="currentColor" />
-        </svg>
-        <span v-else class="third-login__abbr">{{ providerAbbr(p) }}</span>
-      </el-button>
+          <!-- 加载中只显示 spinner（不再与图标/文字同显）；平时显示平台官方品牌图标，无图形的平台回退两字缩写 -->
+          <el-icon v-if="loadingProvider === p" class="is-loading" :size="16"><Loading /></el-icon>
+          <svg
+            v-else-if="BRAND_ICONS[p]"
+            class="third-login__icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path :d="BRAND_ICONS[p] ?? ''" fill="currentColor" />
+          </svg>
+          <span v-else class="third-login__abbr">{{ providerAbbr(p) }}</span>
+        </el-button>
+      </template>
     </div>
 
     <!--
@@ -42,16 +49,19 @@
       class="third-login__mini-dialog"
     >
       <div class="third-login__mini">
-        <div v-if="miniLoading" class="third-login__mini-placeholder">
+        <div v-if="miniLoading" class="third-login__mini-placeholder" role="status" aria-live="polite">
           <el-icon class="is-loading" :size="24"><Loading /></el-icon>
           <span>正在获取小程序码…</span>
         </div>
         <template v-else-if="miniQr?.image">
           <img class="third-login__mini-img" :src="miniQr.image" alt="微信小程序登录码" />
           <p class="third-login__mini-tip">请使用微信扫一扫，扫码后在小程序中确认登录</p>
-          <el-button text size="small" @click="loadMiniQr">刷新二维码</el-button>
+          <el-button text size="small" :disabled="disabled || miniLoading" @click="loadMiniQr">刷新二维码</el-button>
         </template>
-        <p v-else class="third-login__mini-error">{{ miniError }}</p>
+        <template v-else>
+          <p class="third-login__mini-error" role="alert">{{ miniError }}</p>
+          <el-button :disabled="disabled || miniLoading" @click="loadMiniQr">重新获取二维码</el-button>
+        </template>
       </div>
     </el-dialog>
   </div>
@@ -62,7 +72,7 @@
  * 第三方登录入口（登录页底部）
  *
  * <p>来源是后端 {@code /v2/setting/sso/providers}：只有已开启的平台会出现。
- * 除微信小程序外，点击后都是「取授权 URL → 整页跳转」；微信小程序是
+ * 除微信小程序外，点击后都是「取授权 URL → 授权弹窗」；微信小程序是
  * 「出小程序码 → 轮询扫码状态 → 用 scene 一次性换票」，因为小程序没有可跳转的授权页。</p>
  */
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -147,6 +157,8 @@ const MINI_POLL_INTERVAL = 2000;
 
 const providers = ref<string[]>([]);
 const loadingProvider = ref("");
+const providersLoading = ref(false);
+const providersError = ref(false);
 
 interface PopupSession {
   popup: Window;
@@ -168,8 +180,10 @@ const miniLoading = ref(false);
 const miniError = ref("");
 const miniQr = ref<WechatMiniQrCode | null>(null);
 let miniTimer: ReturnType<typeof setInterval> | undefined;
-/** 轮询互斥：上一次还在途时不叠加请求 */
-let miniPolling = false;
+let miniExpiryTimer: ReturnType<typeof setTimeout> | undefined;
+/** 轮询按二维码代次互斥，旧码的请求不能阻塞新码轮询。 */
+let miniPollingGeneration: number | null = null;
+let miniPollFailures = 0;
 
 let miniGeneration = 0;
 let disposed = false;
@@ -189,12 +203,21 @@ function providerAbbr(p: string): string {
 }
 
 async function loadProviders(): Promise<void> {
+  if (disposed || providersLoading.value) return;
+  providersLoading.value = true;
   try {
     const res = await getThirdPartyProviders();
+    if (disposed) return;
     const data = (res as unknown as { data?: unknown })?.data ?? (res as unknown as string[]);
-    providers.value = Array.isArray(data) ? (data as string[]) : [];
+    if (!Array.isArray(data) || data.some((item) => typeof item !== "string")) throw new Error("登录入口响应无效");
+    providers.value = data as string[];
+    providersError.value = false;
   } catch {
+    if (disposed) return;
     providers.value = [];
+    providersError.value = true;
+  } finally {
+    if (!disposed) providersLoading.value = false;
   }
 }
 
@@ -204,11 +227,17 @@ function stopMiniPolling(): void {
     clearInterval(miniTimer);
     miniTimer = undefined;
   }
+  if (miniExpiryTimer) {
+    clearTimeout(miniExpiryTimer);
+    miniExpiryTimer = undefined;
+  }
 }
 
 /** 关闭面板时复位，避免下次打开看到上一张已失效的码 */
 function closeMiniLogin(): void {
   miniGeneration++;
+  miniPollingGeneration = null;
+  miniPollFailures = 0;
   stopMiniPolling();
   miniQr.value = null;
   miniError.value = "";
@@ -233,6 +262,7 @@ function miniCurrent(generation: number): boolean {
  * @param scene 小程序码场景值
  */
 async function exchangeMini(scene: string, generation: number): Promise<void> {
+  miniQr.value = null;
   try {
     miniLoading.value = true;
     const res = await wechatMiniQrExchange(scene);
@@ -255,23 +285,34 @@ async function exchangeMini(scene: string, generation: number): Promise<void> {
  * 轮询扫码状态。
  *
  * @param scene         场景值
- * @param expireSeconds 二维码有效期（秒），用于本地兜底判定过期
+ * @param deadline      二维码本地过期时间（毫秒）
  */
-function startMiniPolling(scene: string, expireSeconds: number, generation: number): void {
+function startMiniPolling(scene: string, deadline: number, generation: number): void {
   stopMiniPolling();
-  const deadline = Date.now() + Math.max(30, expireSeconds || 300) * 1000;
+  miniPollFailures = 0;
+  const expire = () => {
+    if (!miniCurrent(generation)) return;
+    stopMiniPolling();
+    miniGeneration++;
+    miniPollingGeneration = null;
+    miniQr.value = null;
+    miniError.value = "二维码已过期，请刷新后重新扫码";
+  };
+  miniExpiryTimer = setTimeout(expire, Math.max(0, deadline - Date.now()));
   miniTimer = setInterval(async () => {
-    if (miniPolling || !miniCurrent(generation)) return;
-    miniPolling = true;
+    if (miniPollingGeneration === generation || !miniCurrent(generation)) return;
+    miniPollingGeneration = generation;
     try {
-      if (Date.now() > deadline) {
-        stopMiniPolling();
-        miniQr.value = null;
-        miniError.value = "二维码已过期，请刷新后重新扫码";
+      if (Date.now() >= deadline) {
+        expire();
         return;
       }
       const res = await wechatMiniQrState(scene);
       if (!miniCurrent(generation)) return;
+      if (Date.now() >= deadline) {
+        expire();
+        return;
+      }
       const status = res?.data?.status;
       if (status === "CONFIRMED") {
         stopMiniPolling();
@@ -280,19 +321,32 @@ function startMiniPolling(scene: string, expireSeconds: number, generation: numb
         stopMiniPolling();
         miniQr.value = null;
         miniError.value = "二维码已过期，请刷新后重新扫码";
+      } else if (status !== "WAITING" && status !== "SCANNED") {
+        stopMiniPolling();
+        miniQr.value = null;
+        miniError.value = "扫码状态暂不可用，请重新获取二维码";
+      } else {
+        miniPollFailures = 0;
       }
     } catch {
-      // 单次轮询失败（网络抖动）不打断，交给下一次
+      if (!miniCurrent(generation)) return;
+      miniPollFailures++;
+      if (miniPollFailures >= 3) {
+        stopMiniPolling();
+        miniQr.value = null;
+        miniError.value = "扫码状态连续获取失败，请重新获取二维码";
+      }
     } finally {
-      miniPolling = false;
+      if (miniPollingGeneration === generation) miniPollingGeneration = null;
     }
   }, MINI_POLL_INTERVAL);
 }
 
 /** 取小程序码并开始轮询 */
 async function loadMiniQr(): Promise<void> {
-  if (props.disabled || disposed || !miniVisible.value) return;
+  if (props.disabled || disposed || !miniVisible.value || miniLoading.value) return;
   const generation = ++miniGeneration;
+  const requestedAt = Date.now();
   stopMiniPolling();
   miniQr.value = null;
   miniError.value = "";
@@ -301,13 +355,18 @@ async function loadMiniQr(): Promise<void> {
     const res = await wechatMiniQrCode();
     if (!miniCurrent(generation)) return;
     const data = res?.data;
-    if (!data?.image || !data?.scene) {
+    if (!data?.image || !data?.scene || !Number.isFinite(data.expireSeconds) || data.expireSeconds <= 0) {
       // 未配置小程序 AppID/Secret 时后端在这里给可读文案
       miniError.value = res?.msg || "小程序登录暂不可用，请联系管理员";
       return;
     }
+    const deadline = requestedAt + data.expireSeconds * 1000;
+    if (!Number.isSafeInteger(deadline) || deadline <= Date.now() || deadline - Date.now() > 2_147_483_647) {
+      miniError.value = "二维码有效期无效或已过期，请重新获取";
+      return;
+    }
     miniQr.value = data;
-    startMiniPolling(data.scene, data.expireSeconds ?? 300, generation);
+    startMiniPolling(data.scene, deadline, generation);
   } catch (e) {
     if (miniCurrent(generation)) miniError.value = (e as Error)?.message || "获取小程序码失败，请稍后重试";
   } finally {
@@ -317,6 +376,7 @@ async function loadMiniQr(): Promise<void> {
 
 /** 打开小程序扫码面板 */
 async function openMiniLogin(): Promise<void> {
+  if (props.disabled || disposed || miniVisible.value) return;
   miniVisible.value = true;
   await loadMiniQr();
 }
@@ -372,6 +432,7 @@ function clearPopupSessions(): void {
     }
     popupSessions.delete(popupId);
   }
+  loadingProvider.value = "";
 }
 
 function createPopupId(): string {
@@ -440,12 +501,19 @@ async function handleLogin(loginType: string): Promise<void> {
       msgError("第三方登录未配置或未启用，请联系管理员");
     }
   } catch (e) {
+    const current = !disposed && !props.disabled && popupSessions.has(popupId);
     window.clearInterval(timer);
     channel?.close();
     popupSessions.delete(popupId);
-    popup.close();
-    loadingProvider.value = "";
-    msgError((e as Error)?.message || "第三方登录失败");
+    try {
+      if (!popup.closed) popup.close();
+    } catch {
+      // 浏览器已关闭窗口。
+    }
+    if (current) {
+      loadingProvider.value = "";
+      msgError((e as Error)?.message || "第三方登录失败");
+    }
   }
 }
 

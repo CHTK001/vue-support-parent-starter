@@ -233,7 +233,7 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
         <ReButton  icon="RefreshLeft" :disabled="!total" @click="reset">重置</ReButton>
         <span class="speed">
           速度
-          <ReSelect v-model="stepMs"  style="width: 96px" :options="SPEED_OPTIONS" />
+          <ReSelect v-model="stepMs" style="width: 140px; flex: 0 0 140px" :options="SPEED_OPTIONS" />
         </span>
       </div>
 

@@ -19,6 +19,7 @@
  * @since 4.0.0
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { InfoFilled } from "@element-plus/icons-vue";
 import { formatBytes, formatDateTime } from "@repo/utils/modules/format";
 import { message } from "@repo/core/msg";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
@@ -1151,7 +1152,15 @@ onBeforeUnmount(() => {
         <p class="dbb-target-note">目标数据源：{{ targetName(restoreTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
-          <ReInput v-model="restoreForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" clearable />
+          <ReInput v-model="restoreForm.scriptFile" placeholder="备份脚本绝对路径" clearable>
+            <template #suffix>
+              <el-tooltip content="备份脚本绝对路径，可按默认值修改" :trigger="['hover', 'focus', 'click']">
+                <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
+                  <InfoFilled aria-hidden="true" focusable="false" />
+                </button>
+              </el-tooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="dbb-form__switches">
           <div class="dbb-switch-line">
@@ -1195,7 +1204,15 @@ onBeforeUnmount(() => {
         <p class="dbb-target-note">目标数据源：{{ targetName(preflightTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
-          <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径，可按默认值修改" :disabled="preflighting" clearable />
+          <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径" :disabled="preflighting" clearable>
+            <template #suffix>
+              <el-tooltip content="备份脚本绝对路径，可按默认值修改" :trigger="['hover', 'focus', 'click']">
+                <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
+                  <InfoFilled aria-hidden="true" focusable="false" />
+                </button>
+              </el-tooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="dbb-form__switches">
           <div class="dbb-switch-line">
@@ -1588,6 +1605,30 @@ onBeforeUnmount(() => {
 .dbb-form__label {
   font-size: 13px;
   color: var(--el-text-color-primary);
+}
+.dbb-input-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.dbb-input-tip:hover,
+.dbb-input-tip:focus-visible {
+  color: var(--el-color-primary);
+}
+.dbb-input-tip > svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.dbb-input-tip:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 .dbb-form__switches {
   display: flex;

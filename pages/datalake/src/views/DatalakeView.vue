@@ -304,7 +304,7 @@ function rowClass({ row }: { row: DatalakePipeline }): string { return row.id ==
 .datalake-workspace { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); color: var(--text-primary); overflow: hidden; }
 .dl-toolbar, .dl-toolbar-actions, .dl-tabs, .dl-summary, .dl-filters, .dl-batch, .dl-detail-heading, .dl-detail-tabs, .dl-json-tools, .dl-registry-toolbar, .dl-sink-name, .dl-topic-list { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .dl-toolbar { justify-content: space-between; flex: 0 0 auto; flex-wrap: wrap; }
-.dl-toolbar-actions { margin-left: auto; }
+.dl-toolbar-actions { margin-left: auto; flex-wrap: wrap; }
 .dl-toolbar-actions :deep(.el-button + .el-button), .dl-batch :deep(.el-button + .el-button) { margin-left: 0; }
 .dl-tabs { gap: var(--space-1); }
 .dl-tabs button, .dl-detail-tabs button { display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--font-size-body); font-weight: 500; cursor: pointer; border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); white-space: nowrap; }
@@ -312,7 +312,7 @@ function rowClass({ row }: { row: DatalakePipeline }): string { return row.id ==
 .dl-tabs button span { font-size: var(--font-size-small); font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
 .dl-tabs button.active span { color: var(--brand-600); }
 .dl-tabs button:hover, .dl-detail-tabs button:hover { background: var(--bg-hover); }
-.dl-refresh-select { width: 116px; }
+.dl-refresh-select { width: 116px; flex: 0 0 116px; }
 .dl-file-input { display: none; }
 .dl-summary { flex-wrap: wrap; gap: var(--space-5); flex: 0 0 auto; color: var(--text-secondary); font-size: var(--font-size-small); }
 .dl-summary > span { white-space: nowrap; }

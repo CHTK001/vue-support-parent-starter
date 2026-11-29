@@ -9,7 +9,7 @@
  * 调用点：ScServiceManage.vue / ScServerDetailDrawer.vue / ScServerFormDrawer.vue。
  */
 import { getConfig } from '@repo/core';
-import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api';
+import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../api/serviceManage';
 
 /**
  * 兜底桶名（与 pages/filesystem 的 filestorageApi DEFAULT_BUCKET 对齐）。

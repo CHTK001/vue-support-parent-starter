@@ -1248,7 +1248,8 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
         node.resize(size.width, target);
       }
     }
-    node.setData(next);
+    // next 已保留未修改字段；整体替换避免深合并残留已清空的数组或业务参数。
+    node.setData(next, { overwrite: true });
   }
 
   /**

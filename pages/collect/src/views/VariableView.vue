@@ -9,12 +9,14 @@
 -->
 <script setup lang="ts">
 import { computed, onActivated, reactive, ref } from "vue";
+import { ElTooltip } from "element-plus";
 import { msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReInput from "@repo/ui/re-input";
-import ReSwitch from "@repo/ui/re-switch";
+import ReIcon from "@repo/ui/re-icon";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { deleteVariable, listVariables, saveVariable, updateVariable } from "../api/collectApi";
@@ -38,6 +40,7 @@ onActivated(() => {
 /** 后端读回密文值时下发的掩码，提交它即「保持原值不变」 */
 const MASK = "******";
 const NAME_RULE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const VALUE_MODES = [{ label: "明文", value: 0 }, { label: "密文", value: 1 }];
 
 const rows = ref<CollectVariable[]>([]);
 /** 搜索区里的草稿值与真正生效的条件：清单是一次性拉全的，所以过滤在前端做，但同样只在点「查询」时才生效 */
@@ -239,27 +242,39 @@ async function remove(input: Record<string, unknown>): Promise<void> {
             
             :disabled="Boolean(form.collectVariableId)"
             placeholder="如 accessToken"
-          />
+          >
+            <template #suffix>
+              <ElTooltip content="字母或下划线开头，可包含字母、数字和下划线，最多64个字符；保存后名称不可更改。" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="变量名填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">密文</span>
-          <ReSwitch v-model="form.collectVariableEncrypted" :active-value="1" :inactive-value="0"/>
-          <span class="collect-hint">密文以 b64 前缀存储，读取时只显示掩码</span>
+          <ReSegmented v-model="form.collectVariableEncrypted" :options="VALUE_MODES" aria-label="变量值显示方式" />
         </div>
         <div class="collect-form__item collect-form__item--stack">
           <span class="collect-form__label"><i class="req">*</i>值</span>
           <ReInput
             v-model="form.collectVariableValue"
-            
+            layout="modern"
+            :trim="false"
             :type="form.collectVariableEncrypted === 1 ? 'password' : 'textarea'"
             :rows="2"
-            show-password
+            :show-password="form.collectVariableEncrypted === 1"
             :placeholder="
               form.collectVariableId && form.collectVariableValue === MASK
                 ? `保持原值请保留 ${MASK}`
                 : '变量值，支持表达式以外的字面量'
             "
-          />
+          >
+            <template #suffix>
+              <ElTooltip content="按原文保存，保留首尾空格。密文读取时仅显示掩码；编辑时保留掩码表示不更换原值。" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="变量值填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">说明</span>

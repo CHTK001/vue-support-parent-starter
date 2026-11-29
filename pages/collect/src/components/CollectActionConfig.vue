@@ -23,8 +23,8 @@ const GROUPS: Array<{ list: string; actions: CollectActionKey[] }> = [
     list: "采集流程",
     actions: ["designFlow", "runFlow", "flowMore"],
   },
-  { list: "运行记录", actions: ["replay", "records", "logs", "deleteRun"] },
-  { list: "采集结果", actions: ["viewResult", "deleteRecord"] },
+  { list: "运行记录", actions: ["replay", "taskQuality", "records", "logs", "rerunTask", "deleteRun"] },
+  { list: "采集结果", actions: ["viewResult", "copyRecord", "deleteRecord"] },
   { list: "函数库", actions: ["editFunction", "testFunction", "deleteFunction"] },
   { list: "变量管理", actions: ["editVariable", "deleteVariable"] },
   { list: "执行通知", actions: ["editNotice", "testNotice", "deleteNotice"] },
@@ -35,8 +35,8 @@ const rows = computed<Array<Record<string, unknown>>>(() =>
 );
 
 const columns = computed<ReTableColumn[]>(() => [
-  { prop: "list", label: "列表", width: 140, slot: "list" },
-  { prop: "actions", label: "操作列（顺序即渲染顺序）", slot: "actions" },
+  { prop: "list", label: "列表", width: 120, slot: "list" },
+  { prop: "actions", label: "操作列（顺序即渲染顺序）", minWidth: 320, slot: "actions" },
 ]);
 
 function groupOf(row: unknown): { list: string; actions: CollectActionKey[] } {
@@ -47,8 +47,7 @@ function groupOf(row: unknown): { list: string; actions: CollectActionKey[] } {
 <template>
   <div class="collect-page collect-action-config">
     <p class="collect-action-config__hint">
-      采集侧全部列表的操作列定义集中在此（唯一来源）。新增或调整动作只需改
-      <code>constants/actionColumns.ts</code>，六个列表与本页同步生效。
+      查看各页面提供的操作及含义。执行具体操作时，请进入对应页面。
     </p>
 
     <ReTable
@@ -57,7 +56,7 @@ function groupOf(row: unknown): { list: string; actions: CollectActionKey[] } {
       :data="rows"
       :columns="columns"
       stripe
-      :config="{ pagination: { enable: false } }"
+      :config="{ pagination: { enable: false }, selection: { enable: false } }"
     >
       <template #list="{ row }">
         <span class="collect-action-config__list">{{ groupOf(row).list }}</span>

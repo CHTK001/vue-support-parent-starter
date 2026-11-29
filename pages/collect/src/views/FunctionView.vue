@@ -18,12 +18,14 @@
 -->
 <script setup lang="ts">
 import { computed, onActivated, reactive, ref } from "vue";
+import { ElTooltip } from "element-plus";
 import { msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReInput from "@repo/ui/re-input";
-import ReSwitch from "@repo/ui/re-switch";
+import ReIcon from "@repo/ui/re-icon";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import ReTime from "@repo/ui/re-time";
 import { costMs } from "@repo/utils";
@@ -47,6 +49,7 @@ onActivated(() => {
 
 /** 闭包写法示例，新建时直接填进去，改起来比看提示快 */
 const EXAMPLE_SCRIPT = "{ a, b -> a + b }";
+const ENABLED_OPTIONS = [{ label: "停用", value: 0 }, { label: "启用", value: 1 }];
 
 /** 内置函数名由 /designer/runtime 下发，别在前手抄一份（抄的那份已经和后端漂移过） */
 const builtinNames = ref<string[]>([]);
@@ -57,6 +60,7 @@ const enabledCount = computed(() => rows.value.filter(row => (row.collectFunctio
 const searchModel = ref<Record<string, unknown>>({ keyword: "" });
 const visible = ref(false);
 const saving = ref(false);
+const updatingEnabledId = ref<number | null>(null);
 const testing = ref(false);
 const testVisible = ref(false);
 const testTarget = ref<CollectFunction | null>(null);
@@ -101,7 +105,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectFunctionParameters", label: "形参", width: 62, slot: "args", align: "center" },
   { prop: "collectFunctionScript", label: "函数体", minWidth: 240, slot: "script", showOverflowTooltip: true },
   { prop: "collectFunctionDescription", label: "说明", minWidth: 140, slot: "description", showOverflowTooltip: true },
-  { prop: "collectFunctionEnabled", label: "启用", width: 76, slot: "enabled", align: "center" },
+  { prop: "collectFunctionEnabled", label: "启用", width: 112, slot: "enabled", align: "center" },
   { prop: "collectFunctionLastResult", label: "最近结果", minWidth: 220, slot: "last" },
   { prop: "action", label: "操作", width: 140, slot: "action", fixed: "right" },
 ]);
@@ -159,18 +163,24 @@ async function save(): Promise<void> {
   }
 }
 
-async function toggleEnabled(input: Record<string, unknown>, enabled: unknown): Promise<void> {
+async function toggleEnabled(input: Record<string, unknown>, enabled: string | number | boolean): Promise<void> {
   const row = input as unknown as CollectFunction;
-  if (!row.collectFunctionId) {
+  const next = Number(enabled);
+  if (!row.collectFunctionId || updatingEnabledId.value !== null || next === (row.collectFunctionEnabled ?? 1)) {
     return;
   }
+  updatingEnabledId.value = row.collectFunctionId;
+  let confirmed = false;
   try {
-    await updateFunction({ ...row, collectFunctionEnabled: Number(enabled) });
-    msgSuccess(Number(enabled) === 1 ? "已启用" : "已停用");
+    confirmed = await confirmAction(`确认${next === 1 ? "启用" : "停用"}函数「${row.collectFunctionName}」？`, "更改函数状态");
+    if (!confirmed) return;
+    await updateFunction({ ...row, collectFunctionEnabled: next });
+    msgSuccess(next === 1 ? "已启用" : "已停用");
   } catch (error) {
     msgError(errText(error));
   } finally {
-    await reload();
+    if (confirmed) await reload();
+    updatingEnabledId.value = null;
   }
 }
 
@@ -283,11 +293,13 @@ function showHelp(): void {
         </template>
         <template #description="{ row }">{{ row.collectFunctionDescription || "—" }}</template>
         <template #enabled="{ row }">
-          <ReSwitch
+          <ReSegmented
             :model-value="row.collectFunctionEnabled ?? 1"
-            :active-value="1"
-            :inactive-value="0"
-            @update:model-value="(v: unknown) => toggleEnabled(row, v)"
+            :options="ENABLED_OPTIONS"
+            :disabled="updatingEnabledId !== null"
+            size="small"
+            :aria-label="`函数 ${row.collectFunctionName} 启用状态`"
+            @update:model-value="(v: string | number | boolean) => toggleEnabled(row, v)"
           />
         </template>
         <template #last="{ row }">
@@ -315,21 +327,30 @@ function showHelp(): void {
       <div class="collect-form">
         <div class="collect-form__item">
           <span class="collect-form__label"><i class="req">*</i>函数名</span>
-          <ReInput v-model="form.collectFunctionName" maxlength="64" placeholder="小写字母开头，如 signName"/>
-          <span class="collect-hint collect-hint--muted">不能与内置函数同名，全流程唯一</span>
+          <ReInput v-model="form.collectFunctionName" maxlength="64" placeholder="小写字母开头，如 signName">
+            <template #suffix>
+              <ElTooltip content="小写字母开头，不能与内置函数同名；同一名称只能保存一个自定义函数。" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="函数名填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item collect-form__item--stack">
           <span class="collect-form__label"><i class="req">*</i>函数体</span>
           <ReInput
             v-model="form.collectFunctionScript"
+            layout="modern"
             class="script-input"
             type="textarea"
             :rows="6"
             :placeholder="EXAMPLE_SCRIPT"
-          />
-          <span class="collect-hint collect-hint--muted">
-            Groovy 闭包字面量，最后一条表达式即返回值；形参个数由闭包签名推导
-          </span>
+          >
+            <template #suffix>
+              <ElTooltip content="填写Groovy闭包，最后一条表达式作为返回值；参数数量由闭包签名自动识别，保存时检查语法。" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="函数体填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">说明</span>
@@ -337,7 +358,7 @@ function showHelp(): void {
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">启用</span>
-          <ReSwitch v-model="form.collectFunctionEnabled" :active-value="1" :inactive-value="0"/>
+          <ReSegmented v-model="form.collectFunctionEnabled" :options="ENABLED_OPTIONS" aria-label="函数启用状态" />
         </div>
       </div>
       <template #footer="{ cancel }">

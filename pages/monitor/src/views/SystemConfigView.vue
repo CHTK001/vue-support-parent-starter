@@ -6,7 +6,7 @@ import { onMounted, ref } from "vue";
 
 import {http, message} from "@repo/core";
 import { unwrapResult } from "@repo/utils";
-import { copyText } from "../utils/clipboard";
+import { copyText } from "@repo/utils";
 
 interface ConfigField {
   key: string;

@@ -5,8 +5,7 @@
  *
  *   - 笔画几何（path）: hanzi-writer-data@2.0.1，每字一个 JSON（1024 x 1024 网格，含样条参数），
  *     URL 形如 `https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/永.json`。
- *   - 笔顺标注（label）: cnchar 3.2.6（core） + cnchar-order 3.2.6（stroke name），
- *     调用 `CnChar.stroke(字, 'order', 'name')` 返回该字的笔画名。
+ *   - 标签按数据中的笔画顺序显示“第 N 笔”，不推测笔画名称。
  *
  * 坐标系：对话框 ViewBox 是 "0 0 100 100"，而 HanziWriter 的数据在 1024 x 1024 网格上、
  * y 值区间 0~900（在网格中向上为正），所以每一对坐标换算为：
@@ -26,7 +25,7 @@ interface HanziWriterStrokeData {
 
 /** 对话框需要的线段级数据 */
 export interface HanziStrokeMeta {
-  /** 笔画名称：“横”、“竖”、“横折钩”……（cnchar-order） */
+  /** 按真实数据顺序展示的笔画编号。 */
   label: string;
   /** 100x100 ViewBox 内的 SVG path */
   path: string;
@@ -43,21 +42,10 @@ const GRID_SIZE = 1024;
 const GRID_Y_MAX = 900;
 const VIEWBOX_SIZE = 100;
 
-const CNCHAR_CORE_URL = 'https://cdn.jsdelivr.net/npm/cnchar@3.2.6/cnchar.min.js';
-const CNCHAR_ORDER_URL = 'https://cdn.jsdelivr.net/npm/cnchar-order@3.2.6/cnchar.order.min.js';
 const HANZI_WRITER_DATA_URL = 'https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/';
 
 /** 每字一个 JSON 的加载结果（已解析），避免重复取数 */
-const geometryCache = new Map<string, string[] | null>();
-/** 笔画名，避免重复翻译 */
-const nameCache = new Map<string, string[]>();
-
-/** runtime 环境：cnchar 脚本只加载一次，core 先于 order（后者的 UMD 会直接调 window.CnChar.use） */
-let cncharReady: Promise<void> | null = null;
-
-function inBrowser(): boolean {
-  return typeof window !== 'undefined' && typeof document !== 'undefined';
-}
+const geometryCache = new Map<string, string[]>();
 
 function toViewBoxNumber(value: number): string {
   return String(Math.round(value * 100) / 100);
@@ -91,60 +79,11 @@ export function convertPath(path: string): string {
   return out.join('');
 }
 
-/** 取数前等 cnchar（如果已经在别的脚本里加载好，本错误主要是脚本重复挂好的问题） */
-async function ensureCnchar(): Promise<void> {
-  if (!inBrowser()) {
-    throw new Error('笔画标注数据只能在浏览器端运行');
-  }
-  const win = window as unknown as { CnChar?: unknown };
-  if (win.CnChar) return;
-  if (!cncharReady) {
-    cncharReady = (async () => {
-      await createScript(CNCHAR_CORE_URL);
-      await createScript(CNCHAR_ORDER_URL);
-      if (!win.CnChar) {
-        throw new Error('cnchar 运行库未提供 CnChar');
-      }
-    })();
-  }
-  return cncharReady;
-}
-
-function createScript(url: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = url;
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`笔画脚本加载失败: ${url}`));
-    document.head.appendChild(script);
-  });
-}
-
-/** 《笔画名 → 候选表》：`CnChar.stroke(字, 'order', 'name')` 返回 [[ '点','横折钩' ]] */
-function normalizeNames(result: unknown): string[] | null {
-  if (!Array.isArray(result) || result.length === 0) return null;
-  const list = result[0];
-  if (!Array.isArray(list)) return null;
-  return list;
-}
-
 async function ensureStrokeData(char: string): Promise<HanziStrokeData | null> {
-  const strokes = (geometryCache.get(char) ?? (await fetchGeometry(char))) ?? null;
-  let names: string[] | null | undefined = nameCache.get(char);
-  if (!names) {
-    try {
-      const win = window as unknown as { CnChar: { stroke: (char: string, ...args: string[]) => unknown } };
-      names = normalizeNames(win.CnChar.stroke(char, 'order', 'name'));
-    } catch {
-      names = null;
-    }
-    if (names) nameCache.set(char, names);
-  }
-
+  const strokes = geometryCache.get(char) ?? await fetchGeometry(char);
   if (!strokes) return null;
 
-  return { char, strokes: strokes.map((path, i) => ({ label: names?.[i] ?? `第${i + 1}笔`, path: convertPath(path) })) };
+  return { char, strokes: strokes.map((path, i) => ({ label: `第${i + 1}笔`, path: convertPath(path) })) };
 }
 
 /** 取汉字的 hanzi-writer-data JSON；没有数据或取数失败时返回 null */
@@ -153,8 +92,9 @@ async function fetchGeometry(char: string): Promise<string[] | null> {
     const response = await fetch(`${HANZI_WRITER_DATA_URL}${char}.json`);
     if (!response.ok) return null;
     const data = (await response.json()) as HanziWriterStrokeData;
-    const result = Array.isArray(data?.strokes) && data.strokes.length > 0 ? data.strokes : null;
-    geometryCache.set(char, result);
+    const result = Array.isArray(data?.strokes) && data.strokes.length > 0
+      && data.strokes.every(path => typeof path === 'string' && path.trim()) ? data.strokes : null;
+    if (result) geometryCache.set(char, result);
     return result;
   } catch {
     return null;

@@ -17,7 +17,7 @@
 import { computed, ref } from 'vue';
 import ReInput from '@repo/ui/re-input';
 import ReButton from '@repo/ui/re-button';
-import type { FilterTypeMeta } from '../../api';
+import type { FilterTypeMeta } from '../../api/serviceManage';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

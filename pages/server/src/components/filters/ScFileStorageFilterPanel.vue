@@ -6,7 +6,7 @@
  * 字段来源仍是后端 schema（新增字段会自动落到「其它参数」分区，不会丢配置）。
  */
 import { computed } from 'vue';
-import type { FilterTypeMeta, FilterParamSchema } from '../../api';
+import type { FilterTypeMeta, FilterParamSchema } from '../../api/serviceManage';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

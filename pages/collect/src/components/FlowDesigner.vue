@@ -114,11 +114,13 @@ const props = defineProps<{
   /**
    * 最近一次落库时间（UI 稿底栏「最近保存 15:07」）。
    *
-   * <p>由持有保存动作的宿主传入（FlowView 拿 {@code CollectFlow.updateTime}），
+   * <p>由持有保存动作的宿主传入（FlowView 优先取更新时间，首次保存取创建时间），
    * 设计器自己不发请求也不猜时间；没传就显示占位符。只读宿主（预览图 / 回放）
    * 不渲染属性面板，这个值用不到。</p>
    */
   savedAt?: string | number | Date | null;
+  /** 宿主的持久化与草稿状态；未传时保留按 savedAt 判断的兼容行为。 */
+  saveState?: "saved" | "dirty" | "draft";
   /**
    * 可插入的占位字段分组（全局变量 / 自定义函数等），透传给文本参数的「插入占位」入口。
    *
@@ -255,8 +257,9 @@ const savedLabel = computed(() => {
   return date.toTimeString().slice(0, 5);
 });
 
-/** 底栏右侧状态：有过保存时间才算「已自动保存」 */
-const isSaved = computed(() => !!props.savedAt);
+/** 保存状态由宿主的流程身份与未保存改动决定，时间只用于展示。 */
+const saveState = computed(() => props.saveState ?? (props.savedAt ? "saved" : "draft"));
+const saveStateLabel = computed(() => ({ saved: "已保存", dirty: "有未保存改动", draft: "未保存" })[saveState.value]);
 
 /** 空态主按钮「全览流程节点」：缩放到能装下整张图，让所有节点一次入画 */
 function overviewAll(): void {
@@ -1812,11 +1815,10 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
         <div class="overview">
           <div class="overview-head">
             <span class="overview-title">本流程概览</span>
-            <span v-if="isSaved" class="overview-saved">
-              <i class="overview-check" />
-              已有保存版本
+            <span class="overview-saved" :class="{ 'is-draft': saveState !== 'saved' }">
+              <i v-if="saveState === 'saved'" class="overview-check" />
+              {{ saveStateLabel }}
             </span>
-            <span v-else class="overview-saved is-draft">未保存</span>
           </div>
           <div class="overview-stats">
             <div class="overview-stat">

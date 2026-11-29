@@ -22,6 +22,8 @@ export const serverCommands: PageCommandsConfig = {
   groupLabelKey: "pageCommands.server.groupLabel",
   icon: "Monitor",
   matchPaths: [
+    "/services",
+    "/discovery",
     "/assets",
     "/host-control",
     "/terminal",
@@ -37,6 +39,8 @@ export const serverCommands: PageCommandsConfig = {
     "/host",
   ],
   commands: [
+    { id: "services", title: "服务管理", titleKey: "pageCommands.server.services", path: "/services", icon: "Link" },
+    { id: "discovery", title: "服务发现", titleKey: "pageCommands.server.discovery", path: "/discovery", icon: "Connection" },
     { id: "assets", title: "主机资产", titleKey: "pageCommands.server.assets", path: "/assets", icon: "Cpu" },
     { id: "host-control", title: "控制管理", titleKey: "pageCommands.server.host-control", path: "/host-control", icon: "Position" },
     { id: "terminal", title: "远程控制", titleKey: "pageCommands.server.terminal", path: "/terminal", icon: "Position" },

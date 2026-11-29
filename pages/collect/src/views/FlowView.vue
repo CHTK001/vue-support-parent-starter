@@ -52,6 +52,7 @@ import {
   validateDsl,
 } from "../api/collectApi";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
+import { statusTagType, statusText } from "../constants/taskStatus";
   // CollectTable 只在数据源中心定义（表元数据：表名 + 注释 + 类型）
   import type { CollectTable } from "@pages/datasource";
   import type {
@@ -105,11 +106,33 @@ const categoryOptions = ref<CollectOption[]>([]);
 const currentId = ref<number | null>(null);
 const currentFlow = ref<CollectFlow | null>(null);
 const dirty = ref(false);
+const saveState = computed<"saved" | "dirty" | "draft">(() => currentId.value ? (dirty.value ? "dirty" : "saved") : "draft");
 const saving = ref(false);
 const states = ref<Record<string, CollectTaskLog>>({});
 
 const activeTaskId = ref<number | null>(null);
 const activeTask = ref<CollectTask | null>(null);
+const executionFeedback = ref<{
+  tone: "info" | "success" | "warning" | "error";
+  title: string;
+  detail: string;
+  keepOnTerminal: boolean;
+  origin: "request" | "poll";
+} | null>(null);
+let taskReadSequence = 0;
+let lastAppliedTaskRead = 0;
+let lastTerminalFeedback = "";
+let flowViewEpoch = 0;
+
+function showExecutionFeedback(
+  tone: "info" | "success" | "warning" | "error",
+  title: string,
+  detail: string,
+  keepOnTerminal = false,
+  origin: "request" | "poll" = "request",
+): void {
+  executionFeedback.value = { tone, title, detail, keepOnTerminal, origin };
+}
 
 const propsVisible = ref(false);
 const categoryVisible = ref(false);
@@ -312,8 +335,14 @@ async function refreshTask(): Promise<void> {
   if (!taskId) {
     return;
   }
+  const sequence = ++taskReadSequence;
+  const epoch = flowViewEpoch;
   try {
     const [task, nodeStates] = await Promise.all([getTask(taskId), fetchNodeStates(taskId)]);
+    if (epoch !== flowViewEpoch || taskId !== activeTaskId.value || sequence < lastAppliedTaskRead) return;
+    if (activeTask.value && activeTask.value.collectTaskStatus !== "RUNNING" && task.collectTaskStatus === "RUNNING") return;
+    lastAppliedTaskRead = sequence;
+    if (executionFeedback.value?.origin === "poll") executionFeedback.value = null;
     activeTask.value = task;
     const map: Record<string, CollectTaskLog> = {};
     const viewing = Number(currentId.value ?? 0);
@@ -341,22 +370,33 @@ async function refreshTask(): Promise<void> {
         parts.push(`耗时 ${formatDuration(cost)}`);
       }
       const stat = parts.join(" · ");
-      if (task.collectTaskStatus === "SUCCESS") {
-        msgSuccess(`任务 ${task.collectTaskNo} 执行完成，${stat}`);
-      } else if (task.collectTaskStatus === "FAILURE") {
-        msgError(`任务 ${task.collectTaskNo} 失败：${task.collectTaskError || "见节点日志"}`);
-      } else {
-        msgInfo(`任务 ${task.collectTaskNo} 已${task.collectTaskStatus === "STOPPED" ? "停止" : "结束"}，${stat}`);
+      const terminalKey = `${taskId}:${task.collectTaskStatus}`;
+      if (lastTerminalFeedback !== terminalKey) {
+        lastTerminalFeedback = terminalKey;
+        if (!executionFeedback.value?.keepOnTerminal) {
+          if (task.collectTaskStatus === "SUCCESS") {
+            showExecutionFeedback("success", "执行完成", `任务 ${task.collectTaskNo}，${stat}`);
+          } else if (task.collectTaskStatus === "FAILURE") {
+            showExecutionFeedback("error", "执行失败", `任务 ${task.collectTaskNo}：${task.collectTaskError || "见节点日志"}`);
+          } else {
+            showExecutionFeedback("info", task.collectTaskStatus === "STOPPED" ? "任务已停止" : "任务已结束", `任务 ${task.collectTaskNo}，${stat}`);
+          }
+        }
       }
     }
   } catch (error) {
+    if (epoch !== flowViewEpoch || taskId !== activeTaskId.value || sequence < lastAppliedTaskRead) return;
+    if (activeTask.value && activeTask.value.collectTaskStatus !== "RUNNING") return;
+    lastAppliedTaskRead = sequence;
     stopPolling();
-    msgError(errText(error));
+    showExecutionFeedback("error", "任务状态读取失败", errText(error), true, "poll");
   }
 }
 
 /** 提交任务后开始轮询，1.5s 一次直到任务离开 RUNNING */
 function startPolling(taskId: number): void {
+  ++taskReadSequence;
+  lastTerminalFeedback = "";
   activeTaskId.value = taskId;
   activeTask.value = null;
   states.value = {};
@@ -382,11 +422,21 @@ function resumePolling(): void {
 
 onDeactivated(stopPolling);
 
-onUnmounted(stopPolling);
+onUnmounted(() => {
+  stopPolling();
+  ++flowViewEpoch;
+});
 
 /* -------------------------------- 流程切换 -------------------------------- */
 
 function applyFlow(flow: CollectFlow): void {
+  if (currentId.value !== flow.collectFlowId) {
+    ++flowViewEpoch;
+    stopPolling();
+    activeTaskId.value = null;
+    activeTask.value = null;
+    executionFeedback.value = null;
+  }
   currentId.value = flow.collectFlowId;
   currentFlow.value = flow;
   form.name = flow.collectFlowName ?? "";
@@ -443,6 +493,8 @@ async function selectFlow(flowId: unknown): Promise<void> {
     stopPolling();
     activeTaskId.value = null;
     activeTask.value = null;
+    executionFeedback.value = null;
+    ++taskReadSequence;
   } catch (error) {
     msgError(errText(error));
   }
@@ -456,9 +508,12 @@ async function selectFlow(flowId: unknown): Promise<void> {
  * 再问一遍只会让人有机会点「取消」，而删除又拦不住）。
  */
 function resetToNewFlow(): void {
+  ++flowViewEpoch;
   stopPolling();
   activeTaskId.value = null;
   activeTask.value = null;
+  executionFeedback.value = null;
+  ++taskReadSequence;
   currentId.value = null;
   currentFlow.value = null;
   inflight.value = 0;
@@ -642,13 +697,16 @@ async function doDryRun(): Promise<void> {
     return;
   }
   if (dsl.nodes?.some(node => node.shape === "datalake") && !(await confirmAction("当前流程含数据中台投递节点，试运行会真实写入管线目标，已成功的写入不会自动回滚。继续试运行？"))) return;
+  const epoch = flowViewEpoch;
   try {
     const task = await dryRun(dsl);
-    msgInfo(`试运行已提交：${task.collectTaskNo}`);
+    if (epoch !== flowViewEpoch) return;
+    showExecutionFeedback("info", "试运行已提交", task.collectTaskNo);
     startPolling(task.collectTaskId);
     void refreshInflight();
   } catch (error) {
-    msgError(errText(error));
+    if (epoch !== flowViewEpoch) return;
+    showExecutionFeedback("error", "试运行未受理", errText(error), true);
   }
 }
 
@@ -658,26 +716,36 @@ async function doRun(): Promise<void> {
     msgWarning("请先保存流程再运行");
     return;
   }
+  const epoch = flowViewEpoch;
   try {
     const task = await runFlow({ collectFlowId: currentId.value, persist: true });
-    msgInfo(`运行已提交：${task.collectTaskNo}`);
+    if (epoch !== flowViewEpoch) return;
+    showExecutionFeedback("info", "运行已提交", task.collectTaskNo);
     startPolling(task.collectTaskId);
     void refreshInflight();
   } catch (error) {
-    msgError(errText(error));
+    if (epoch !== flowViewEpoch) return;
+    showExecutionFeedback("error", "运行未受理", errText(error), true);
   }
 }
 
 async function doStop(): Promise<void> {
-  if (!activeTaskId.value) {
+  const taskId = activeTaskId.value;
+  if (!taskId) {
     return;
   }
+  const epoch = flowViewEpoch;
   try {
-    const stopped = await stopTask(activeTaskId.value);
-    msgInfo(stopped ? "已发送停止信号" : "该任务已不在本机执行队列中");
+    const stopped = await stopTask(taskId);
+    if (epoch !== flowViewEpoch || taskId !== activeTaskId.value) return;
+    if (!activeTask.value || activeTask.value.collectTaskStatus === "RUNNING") {
+      showExecutionFeedback(stopped ? "info" : "warning", stopped ? "已发送停止信号" : "任务已离开执行队列", stopped ? "正在等待执行器确认停止结果。" : "该任务已不在本机执行队列中，请刷新任务状态。任务的最终结果以节点日志为准。");
+    }
+    void refreshTask();
     void refreshInflight();
   } catch (error) {
-    msgError(errText(error));
+    if (epoch !== flowViewEpoch || taskId !== activeTaskId.value) return;
+    showExecutionFeedback("error", "停止请求失败", errText(error), true);
   }
 }
 
@@ -756,10 +824,11 @@ function onCronChange(expression: string, valid: boolean): void {
 /** 手动重取当前任务节点状态（任务结束后画布回显用） */
 async function refreshStates(): Promise<void> {
   if (!activeTaskId.value) {
-    msgInfo("还没有执行过任务");
+    showExecutionFeedback("info", "暂无执行任务", "运行或试运行后可查看节点状态。");
     return;
   }
   await refreshTask();
+  if (activeTask.value?.collectTaskStatus === "RUNNING" && !timer) resumePolling();
 }
 
 /** 顶部「自动优化」：整理节点位置并自适应画布 */
@@ -837,6 +906,32 @@ function moreAction(command: string): void {
       <ReButton v-else icon="Close" aria-label="退出流程设计" @click="closeDesigner">退出</ReButton>
     </div>
 
+    <section
+      v-if="executionFeedback || activeTaskId"
+      class="execution-feedback"
+      :class="executionFeedback ? `execution-feedback--${executionFeedback.tone}` : ''"
+      aria-label="执行状态与反馈"
+    >
+      <div class="execution-feedback__body">
+        <div v-if="activeTaskId" class="execution-feedback__task">
+          <span>当前任务 {{ activeTask?.collectTaskNo || `#${activeTaskId}` }}</span>
+          <ReTag :type="activeTask ? statusTagType(activeTask.collectTaskStatus) : 'info'">{{ activeTask ? statusText(activeTask.collectTaskStatus) : '读取状态中' }}</ReTag>
+        </div>
+        <div v-if="executionFeedback" :role="executionFeedback.tone === 'error' ? 'alert' : 'status'" aria-atomic="true">
+          <strong>{{ executionFeedback.title }}</strong>
+          <p class="execution-feedback__detail">{{ executionFeedback.detail }}</p>
+        </div>
+      </div>
+      <ReButton
+        v-if="executionFeedback"
+        layout="square"
+        icon="Close"
+        aria-label="关闭执行反馈"
+        native-type="button"
+        @click="executionFeedback = null"
+      />
+    </section>
+
     <div v-if="!embedded" class="collect-card collect-runtime">
       <span class="collect-pulse"/>
       <template v-if="runtime">
@@ -883,7 +978,8 @@ function moreAction(command: string): void {
         :load-tables="loadTables"
         :load-columns="loadColumns"
         :placeholder-groups="placeholderGroups"
-        :saved-at="currentFlow?.updateTime ?? null"
+        :saved-at="currentFlow?.updateTime ?? currentFlow?.createTime ?? null"
+        :save-state="saveState"
         @change="dirty = true"
       />
 
@@ -1010,6 +1106,49 @@ function moreAction(command: string): void {
 </template>
 
 <style scoped>
+.execution-feedback {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+  color: var(--text-primary);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+.execution-feedback--error {
+  border-color: var(--status-error-border);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+.execution-feedback--success {
+  border-color: color-mix(in srgb, var(--status-success) 35%, var(--border-default));
+}
+.execution-feedback--warning {
+  border-color: color-mix(in srgb, var(--status-warning) 35%, var(--border-default));
+}
+.execution-feedback__body {
+  flex: 1;
+  min-width: 0;
+  max-height: min(24dvh, 10rem);
+  overflow: auto;
+}
+.execution-feedback__task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.execution-feedback__detail {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* ===== 首屏装载失败横幅 ===== */
 .collect-error {
   display: flex;

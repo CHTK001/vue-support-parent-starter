@@ -399,6 +399,7 @@ const filteredOptions = computed(() => {
 /* ===== 分组 ===== */
 const groupedOptions = computed(() => {
   const opts = filteredOptions.value;
+  if (!opts.length) return [];
   const hasGroup = opts.some((o) => o.group);
   if (!hasGroup) return [{ label: "", items: opts }];
   const map = new Map<string, CardOption[]>();

@@ -15,6 +15,7 @@
  */
 import { computed, ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
+import { glueEngineLabel } from "../utils/jobFormat";
 
 /** 片段语言：与后端 sys_job_glue_type 一一对应（保留旧名以兼容既有调用） */
 export type GlueLang = "groovy" | "java" | "python";
@@ -52,7 +53,7 @@ const isFragment = computed(() => props.mode === "fragment");
 
 /** 弹层标题：形态 + 语言共同决定 */
 const dialogTitle = computed(() => {
-  const label = isJava.value ? "Java" : "Groovy";
+  const label = glueEngineLabel(props.lang);
   const shape = isFragment.value
     ? (isJava.value ? "方法体" : "片段")
     : (isJava.value ? "完整类" : "完整文件");

@@ -9,8 +9,8 @@
  * <table>
  *   <tr><th>能力</th><th>归属包</th></tr>
  *   <tr><td>数据源台账 + 各类数据源管理页</td><td>{@code @pages/datasource}</td></tr>
- *   <tr><td>主机资产 / 远控 / ACME / 会话 / 批量作业 / 片段 / 维护计划 / 发布管理</td><td>{@code @pages/server}</td></tr>
- *   <tr><td>服务管理（协议服务器节点）/ 在线节点 / 服务发现 / 抓包分析 / 告警 / 概览</td><td>{@code @pages/monitor}</td></tr>
+ *   <tr><td>主机资产 / 远控 / ACME / 会话 / 批量作业 / 片段 / 维护计划 / 发布管理 / 服务管理 / 服务发现</td><td>{@code @pages/server}</td></tr>
+ *   <tr><td>Agent 探针 / 在线节点 / 采集调度 / 抓包分析 / 告警 / 概览</td><td>{@code @pages/monitor}</td></tr>
  *   <tr><td>设备资产 / 提供商 / 分组</td><td>{@code @pages/device}</td></tr>
  *   <tr><td>文件资产</td><td>{@code @pages/filesystem}</td></tr>
  *   <tr><td>内网穿透（统一隧道管理，提供方在页内选）</td><td>{@code @pages/tunnel}</td></tr>
@@ -42,7 +42,7 @@ import { createDatasourceManageRoutes, createBackupRoutes } from "@pages/datasou
 // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表规则的
 // 运行期页面配置（保存即重建数据源、不重启生效），与台账页互补。
 import { createDatasourceHubRoutes } from "@pages/datasource-hub/src/routes";
-import { createServerHostRoutes } from "@pages/server/src/routes";
+import { createServerHostRoutes, createServerServiceRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
 import { createDockerRoutes } from "@pages/docker/src/routes";
 // 内网穿透：统一隧道管理页，通过 @pages/tunnel/src/routes 的 createTunnelRoutes 展开。
 import { createTunnelRoutes } from "@pages/tunnel/src/routes";
@@ -545,7 +545,13 @@ export const monitorRoutes: RouteConfigsTable[] = [
 
   // 监控侧：服务管理（协议服务器节点，进菜单）+ 服务发现 + 在线节点（隐藏）。
   // P2P 房间工作台不占菜单也不占路由：它是服务管理页里的一个工作区页签。
-  ...createMonitorRoutes({ activeMenu: "/services" }),
+  {
+    path: "/grp-service",
+    name: "GroupService",
+    meta: { title: "服务管理", icon: "Operation", showLink: true, rank: 15 },
+    children: [...createServerServiceRoutes(), ...createMonitorRoutes()],
+  },
+  ...createServerDiscoveryRoutes({ activeMenu: "/services" }),
   ...createMonitorManageRoutes({ activeMenu: "/services" }),
 
   // 数据源管理页：全部 showLink:false（不进侧边栏），由「数据中心」的「打开管理」进入，

@@ -309,6 +309,8 @@ export interface CollectTask {
 
 /** 节点质量（/task/quality 的节点明细） */
 export interface CollectQualityNode {
+  /** 节点来源流程；子流程内相同节点ID分别统计。 */
+  flowId: number | null;
   nodeId: string;
   nodeName: string | null;
   nodeShape: string | null;
@@ -318,8 +320,9 @@ export interface CollectQualityNode {
   skippedCount: number;
   avgCostMs: number | null;
   totalCostMs: number | null;
-  recordCount: number;
-  /** 成功率，0-100 */
+  /** 本次节点产出；历史未持久化可靠计数时为 null。 */
+  recordCount: number | null;
+  /** 成功执行次数 /（成功 + 失败执行次数），跳过不计，未执行时 null。 */
   successRate: number | null;
 }
 
@@ -334,20 +337,22 @@ export interface CollectTaskQuality {
   requestCount: number;
   requestSuccess: number;
   requestFailed: number;
-  recordCount: number;
-  newRecords: number;
-  duplicateRecords: number;
-  /** 入库率（入库数/请求成功数），0-100 */
+  /** 历史运行实际记录数，缺失时为 null。 */
+  recordCount: number | null;
+  /** 无可靠历史写入计数时为 null，不能以记录总数代替。 */
+  newRecords: number | null;
+  duplicateRecords: number | null;
+  /** 有可靠入库计数时才提供；未知为 null。 */
   insertRate: number | null;
-  /** 节点成功率，0-100 */
+  /** 成功节点组 /（成功 + 失败节点组），同组失败优先，跳过不计。 */
   nodeSuccessRate: number | null;
   totalCostMs: number | null;
   slowestNode: string | null;
   slowestNodeCostMs: number | null;
-  /** 质量评分 0-100 */
-  qualityScore: number;
-  /** EXCELLENT / GOOD / FAIR / POOR */
-  qualityLevel: string;
+  /** 质量评分 0-100；评估维度不足时为 null。 */
+  qualityScore: number | null;
+  /** EXCELLENT / GOOD / FAIR / POOR；未评估时为 null。 */
+  qualityLevel: string | null;
   errorSummary: string | null;
   nodes: CollectQualityNode[];
 }

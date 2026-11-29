@@ -9,7 +9,7 @@
  * 因此父组件只需回传当前值，不必先把默认值填满。
  */
 import { computed } from 'vue';
-import type { FilterParamSchema } from '../../api';
+import type { FilterParamSchema } from '../../api/serviceManage';
 
 const props = defineProps<{
   /** 字段 schema */

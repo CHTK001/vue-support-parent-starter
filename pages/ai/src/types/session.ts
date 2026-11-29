@@ -12,7 +12,7 @@ import type { Character } from './character'
 export interface SessionSettings {
     thinkingEffort?: string // 思考强度级别：'none' | 'on' | 'low' | 'medium' | 'high' | 'max' 等
     systemPrompt?: string
-    /** 决策模型供应商标识（sys_account_channel.provider_id）；空/缺省表示未配置决策模型 */
+    /** 历史聊天区遗留字段；运行时改读配置中心/用户配置 session.decision_provider_id */
     decisionProviderId?: string
     [key: string]: any
 }

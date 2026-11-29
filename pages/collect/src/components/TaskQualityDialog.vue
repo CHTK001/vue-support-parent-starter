@@ -76,9 +76,11 @@ async function load(taskId: number): Promise<void> {
 }
 
 /** 失败节点优先、其次按总耗时：排查先看哪条分支最贵 */
-const sortedNodes = computed<CollectQualityNode[]>(() => {
+const sortedNodes = computed<Array<CollectQualityNode & { qualityRowKey: string }>>(() => {
   const rows = [...(quality.value?.nodes ?? [])];
-  return rows.sort((a, b) => b.failedCount - a.failedCount || (b.totalCostMs ?? 0) - (a.totalCostMs ?? 0));
+  return rows
+    .sort((a, b) => b.failedCount - a.failedCount || (b.totalCostMs ?? 0) - (a.totalCostMs ?? 0))
+    .map((row) => ({ ...row, qualityRowKey: JSON.stringify([row.flowId ?? null, row.nodeId, row.nodeShape]) }));
 });
 
 const nodeColumns = computed<ReTableColumn[]>(() => [
@@ -86,7 +88,7 @@ const nodeColumns = computed<ReTableColumn[]>(() => [
   { prop: "nodeShape", label: "类型", width: 96, align: "center" },
   { prop: "runs", label: "执行/成功/失败/跳过", width: 176, slot: "runs", align: "center" },
   { prop: "avgCostMs", label: "平均耗时", width: 108, slot: "avg" },
-  { prop: "recordCount", label: "产出", width: 84 },
+  { prop: "recordCount", label: "产出", width: 84, slot: "records" },
   { prop: "successRate", label: "成功率", width: 96, slot: "rate" },
 ]);
 
@@ -122,6 +124,11 @@ function integer(value: number | null | undefined): string {
   return Number(value).toLocaleString("zh-CN");
 }
 
+/** 后端缺少可靠历史计数时只展示未知，不在页面估算。 */
+function measuredInteger(value: number | null | undefined): string {
+  return value == null ? "未知" : integer(value);
+}
+
 /** 重试当前任务 */
 function retry(): void {
   if (props.task) {
@@ -152,18 +159,19 @@ function retry(): void {
       <template v-else>
         <div class="quality-head">
           <div class="quality-score">
-            <span class="quality-score-num">{{ quality.qualityScore }}</span>
-            <span class="quality-score-unit">分</span>
-            <ReTag :type="levelTag(quality.qualityLevel)" effect="plain">{{ quality.qualityLevel || "—" }}</ReTag>
+            <span v-if="quality.qualityScore != null" class="quality-score-num">{{ quality.qualityScore }}</span>
+            <span v-else class="quality-score-pending">未评估</span>
+            <span v-if="quality.qualityScore != null" class="quality-score-unit">分</span>
+            <ReTag v-if="quality.qualityScore != null && quality.qualityLevel" :type="levelTag(quality.qualityLevel)" effect="plain">{{ quality.qualityLevel }}</ReTag>
           </div>
           <div class="quality-metrics">
             <div class="metric">
-              <span class="metric-label">节点成功率</span>
+              <span class="metric-label" title="按来源流程与节点分组；同组失败优先，跳过不计入分母">节点成功率</span>
               <span class="metric-value">{{ percent(quality.nodeSuccessRate) }}</span>
             </div>
             <div class="metric">
               <span class="metric-label">入库率</span>
-              <span class="metric-value">{{ percent(quality.insertRate) }}</span>
+              <span class="metric-value">{{ quality.insertRate == null ? "未知" : percent(quality.insertRate) }}</span>
             </div>
             <div class="metric">
               <span class="metric-label">请求成功/失败</span>
@@ -172,7 +180,7 @@ function retry(): void {
             <div class="metric">
               <span class="metric-label">记录 总数/新增/重复</span>
               <span class="metric-value">
-                {{ integer(quality.recordCount) }} / {{ integer(quality.newRecords) }} / {{ integer(quality.duplicateRecords) }}
+                {{ measuredInteger(quality.recordCount) }} / {{ measuredInteger(quality.newRecords) }} / {{ measuredInteger(quality.duplicateRecords) }}
               </span>
             </div>
             <div class="metric">
@@ -191,6 +199,10 @@ function retry(): void {
           </div>
         </div>
 
+        <p v-if="quality.qualityScore == null" class="quality-availability" role="status">
+          历史运行缺少可靠的新增、重复和节点产出统计，暂不评估质量分；未知不表示零。
+        </p>
+
         <div v-if="quality.errorSummary" class="quality-error">错误摘要：{{ quality.errorSummary }}</div>
 
         <ReTable
@@ -198,7 +210,9 @@ function retry(): void {
           :columns="nodeColumns"
           :pagination="false"
           :layout-table="{ maxHeight: 360 }"
-          row-key="nodeId"
+          table-id="collect-task-quality-nodes"
+          row-key="qualityRowKey"
+          :config="{ selection: { enable: false } }"
           empty-text="没有节点日志，无法按节点统计"
           stripe
         >
@@ -210,6 +224,7 @@ function retry(): void {
             <span v-else>—</span>
           </template>
           <template #rate="{ row }">{{ percent(row.successRate) }}</template>
+          <template #records="{ row }">{{ measuredInteger(row.recordCount) }}</template>
         </ReTable>
       </template>
     </div>
@@ -239,7 +254,7 @@ function retry(): void {
   align-items: baseline;
   gap: 6px;
   padding: 12px 18px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--el-fill-color-light);
   flex: 0 0 auto;
 }
@@ -247,6 +262,17 @@ function retry(): void {
   font-size: 40px;
   font-weight: 700;
   line-height: 1;
+}
+.quality-score-pending {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.quality-availability {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .quality-score-unit {
   color: var(--el-text-color-secondary);
@@ -279,7 +305,7 @@ function retry(): void {
 .quality-error {
   margin-bottom: 12px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--el-color-danger-light-9);
   color: var(--el-color-danger);
   font-size: 13px;

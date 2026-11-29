@@ -103,7 +103,7 @@ async function copyAll(): Promise<void> {
   font-size: 12px;
   line-height: 1.6;
   background: var(--el-fill-color-light);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .log-full__bar {
   display: flex;

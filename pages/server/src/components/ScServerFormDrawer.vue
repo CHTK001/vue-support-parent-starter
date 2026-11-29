@@ -5,7 +5,7 @@ import { message } from '@repo/core';
 import {
   createServerNode, getServerNode, updateServerNode, hotUpdateServerNode,
   type ProtocolMeta, type ServerNodeView,
-} from '../api';
+} from '../api/serviceManage';
 import { buildServerNodePayload, validateServerNodeForm, type ServerNodeFormModel } from '../utils/serverNodeForm';
 
 const props = defineProps<{

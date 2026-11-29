@@ -196,6 +196,11 @@ const useStateIcon = computed<boolean>(
   color: var(--el-color-primary, #409eff);
   background: var(--el-color-primary-light-9, #ecf5ff);
 }
+.rs-btn:focus-visible:not(.rs-btn--decorative):not(:disabled) {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
 /* 按压反馈：缩放要跟手。transform 单独给 0.08s（见 .rs-btn 的 transition），
    若跟颜色一样 0.2s，30px 的按钮会先「塌」下去再弹回，看着发黏。 */
 .rs-btn:active:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {

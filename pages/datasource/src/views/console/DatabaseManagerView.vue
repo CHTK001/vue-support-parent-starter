@@ -11547,7 +11547,7 @@ onBeforeUnmount(() => {
   border-color: var(--el-color-success-light-5);
 }
 .dbm-cell-save-btn:hover {
-  color: #fff;
+  color: var(--el-color-white);
   background: var(--el-color-success);
   border-color: var(--el-color-success);
 }
@@ -12100,12 +12100,12 @@ onBeforeUnmount(() => {
 .dbm-copy-act.primary {
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
-  color: #fff;
+  color: var(--el-color-white);
 }
 .dbm-copy-act.primary:hover:not(:disabled) {
   background: var(--el-color-primary-light-3);
   border-color: var(--el-color-primary-light-3);
-  color: #fff;
+  color: var(--el-color-white);
 }
 
 /* ============================================================

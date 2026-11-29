@@ -6,7 +6,7 @@ import type { Component } from "vue";
 import {
   isAdvancedParamName,
   isInputParam,
-  isLoopParamName,
+  loopParamsOf,
   isOutputParamName,
 } from "./nodes/paramContext";
 import type { NodeForm, NodeFormContext } from "./nodes/paramContext";
@@ -46,7 +46,7 @@ const hasOutput = computed(
       ? props.meta.params.some(isDatabaseOutput)
       : props.meta.params.some(p => isOutputParamName(p.name)) || props.meta.fieldEditor,
 );
-const hasLoop = computed(() => props.meta.params.some(p => isLoopParamName(p.name)));
+const hasLoop = computed(() => loopParamsOf(props.meta).length > 0);
 const hasAdvanced = computed(() =>
   props.meta.params.some(
     p =>

@@ -18,7 +18,7 @@
  * @since 4.0.0.42
  */
 
-import type { ServerFilterDescriptor, ServerNodeRequest } from '../api';
+import type { ServerFilterDescriptor, ServerNodeRequest } from '../api/serviceManage';
 
 /** 表单模型（与抽屉里的 ref 结构一致） */
 export interface ServerNodeFormModel {

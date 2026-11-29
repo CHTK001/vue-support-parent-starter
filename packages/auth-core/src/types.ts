@@ -67,6 +67,7 @@ export interface SecondFactorChallenge {
   maskedTarget: string;
   /** Unix 毫秒。 */
   expiresAt: number;
+  codeLength: number;
 }
 
 export interface LoginResult {

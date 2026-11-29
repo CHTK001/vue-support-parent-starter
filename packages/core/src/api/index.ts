@@ -101,6 +101,7 @@ export interface SecondFactorChallenge {
   maskedTarget: string;
   /** Unix 毫秒。 */
   expiresAt: number;
+  codeLength: number;
 }
 
 /** 验证码返回结构 */
@@ -199,6 +200,7 @@ export interface VerifyCodeSentResult {
   maskedTarget: string;
   expireSeconds: number;
   intervalSeconds: number;
+  codeLength: number;
 }
 
 /** 发送短信验证码（body: { phone, bizType }） */
@@ -206,6 +208,7 @@ export function sendSmsCode(data: Record<string, unknown>) {
   return loginHttp()
     .post(getConfig().url.smsSend)
     .data(data)
+    .retry(false)
     .then<ApiResult<VerifyCodeSentResult>>((r) => r.data);
 }
 
@@ -214,6 +217,7 @@ export function smsLogin(data: Record<string, unknown>) {
   return loginHttp()
     .post(getConfig().url.smsLogin)
     .data(data)
+    .retry(false)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
@@ -292,6 +296,7 @@ export function thirdLoginExchange(data: Record<string, unknown>) {
   return loginHttp()
     .post("/v2/user/third/login/exchange")
     .data(data)
+    .retry(false)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
@@ -322,6 +327,7 @@ export function thirdBindComplete(data: Record<string, unknown>) {
   return loginHttp()
     .post("/v2/user/third/bind/complete")
     .data(data)
+    .retry(false)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
@@ -336,7 +342,7 @@ export interface WechatMiniQrCode {
   /** 打开的小程序版本：release / trial / develop */
   envVersion?: string;
   /** 有效期（秒） */
-  expireSeconds?: number;
+  expireSeconds: number;
 }
 
 /** 取小程序登录码（服务端调微信 wxa/getwxacodeunlimit，未配置凭据时回错误文案） */
@@ -363,6 +369,8 @@ export function wechatMiniQrExchange(scene: string) {
   return loginHttp()
     .post("/v2/user/third/wechat_mini/qrcode/exchange")
     .query({ scene })
+    .timeout(15000)
+    .retry(false)
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 

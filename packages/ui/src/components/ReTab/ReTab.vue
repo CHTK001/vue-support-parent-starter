@@ -11,7 +11,7 @@
  * 需要 element-plus 原生 el-tabs 样式时显式传 variant="element"
  * （历史写法 variant="default" 仍按原生 el-tabs 兼容，见下方模板末尾分支）。
  */
-import { computed } from "vue";
+import { computed, nextTick, useId } from "vue";
 import { ElTabs, ElTabPane } from "element-plus";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import type { ReTabItem } from "./types";
@@ -107,6 +107,58 @@ const visibleTabs = computed<ReTabItem[]>(() =>
     : props.tabs,
 );
 
+const tabGroupId = `re-tab-${useId()}`;
+const panelId = `${tabGroupId}-panel`;
+const vertical = computed(() =>
+  (props.variant === "koi" || props.variant === "icon") &&
+  (props.tabPosition === "left" || props.tabPosition === "right"),
+);
+const enabledTabs = computed(() => visibleTabs.value.filter(tab => !tab.disabled));
+const keyboardEntry = computed(() => enabledTabs.value.find(tab => tab.name === activeName.value) ?? enabledTabs.value[0]);
+const activeTabId = computed(() => {
+  const index = props.tabs.findIndex(tab => tab.name === activeName.value);
+  return index < 0 ? undefined : `${tabGroupId}-${index}`;
+});
+
+/** 四种自绘布局共用一个键盘入口；Enter / Space 交给原生 button 点击语义。 */
+function itemAttributes(tab: ReTabItem): Record<string, string | number | boolean | undefined> {
+  return {
+    id: `${tabGroupId}-${props.tabs.indexOf(tab)}`,
+    type: "button",
+    role: props.navOnly ? undefined : "tab",
+    disabled: tab.disabled,
+    tabindex: !tab.disabled && keyboardEntry.value?.name === tab.name ? 0 : -1,
+    "aria-selected": props.navOnly ? undefined : activeName.value === tab.name,
+    "aria-pressed": props.navOnly ? activeName.value === tab.name : undefined,
+    "aria-disabled": !!tab.disabled,
+    "aria-controls": props.navOnly ? undefined : panelId,
+    "data-re-tab-name": tab.name,
+  };
+}
+
+function onItemKeydown(event: KeyboardEvent, tab: ReTabItem): void {
+  if (tab.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+  const enabled = enabledTabs.value;
+  const index = enabled.findIndex(item => item.name === tab.name);
+  if (index < 0) return;
+  let next: ReTabItem | undefined;
+  if (event.key === "Home") next = enabled[0];
+  else if (event.key === "End") next = enabled[enabled.length - 1];
+  else if (event.key === (vertical.value ? "ArrowUp" : "ArrowLeft")) next = enabled[(index - 1 + enabled.length) % enabled.length];
+  else if (event.key === (vertical.value ? "ArrowDown" : "ArrowRight")) next = enabled[(index + 1) % enabled.length];
+  if (!next) return;
+  event.preventDefault();
+  const nav = event.currentTarget instanceof HTMLElement ? event.currentTarget.parentElement : null;
+  const nextName = next.name;
+  if (nextName !== activeName.value) handleItemClick(next);
+  void nextTick(() => {
+    const button = Array.from(nav?.querySelectorAll<HTMLButtonElement>("button[data-re-tab-name]") ?? [])
+      .find(item => item.dataset.reTabName === nextName);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+}
+
 /** icon 布局：收起按钮图标（按方向指向展开侧） */
 const toggleIcon = computed<string>(() => {
   if (props.tabPosition === "right") return props.collapsed ? "ArrowLeft" : "ArrowRight";
@@ -131,19 +183,21 @@ function toggleCollapsed(): void {
     :class="{ 'is-stretch': stretch }"
     v-bind="$attrs"
   >
-    <div class="re-tab-capsule__nav">
-      <div
+    <div class="re-tab-capsule__nav" :role="navOnly ? 'group' : 'tablist'" :aria-orientation="navOnly ? undefined : 'horizontal'">
+      <button
         v-for="tab in tabs"
         :key="tab.name"
+        v-bind="itemAttributes(tab)"
         class="re-tab-capsule__item"
         :class="{ 'is-active': activeName === tab.name, 'is-disabled': tab.disabled }"
         @click="handleItemClick(tab)"
+        @keydown="onItemKeydown($event, tab)"
       >
         <ReIcon v-if="tab.icon" :name="tab.icon" class="re-tab-capsule__icon" />
         <span v-if="tab.label" class="re-tab-capsule__label">{{ tab.label }}</span>
-      </div>
+      </button>
     </div>
-    <div class="re-tab-capsule__panel" v-if="!navOnly">
+    <div class="re-tab-capsule__panel" v-if="!navOnly" :id="panelId" role="tabpanel" :aria-labelledby="activeTabId" tabindex="0">
       <template v-for="tab in tabs" :key="tab.name">
         <slot v-if="activeName === tab.name" :name="tab.name"></slot>
       </template>
@@ -157,19 +211,21 @@ function toggleCollapsed(): void {
     :class="[`re-tab--koi-${tabPosition}`, { 'is-stretch': stretch }]"
     v-bind="$attrs"
   >
-    <div class="re-tab-koi__nav">
-      <div
+    <div class="re-tab-koi__nav" :role="navOnly ? 'group' : 'tablist'" :aria-orientation="navOnly ? undefined : (vertical ? 'vertical' : 'horizontal')">
+      <button
         v-for="tab in tabs"
         :key="tab.name"
+        v-bind="itemAttributes(tab)"
         class="re-tab-koi__item"
         :class="{ 'is-active': activeName === tab.name, 'is-disabled': tab.disabled }"
         @click="handleItemClick(tab)"
+        @keydown="onItemKeydown($event, tab)"
       >
         <ReIcon v-if="tab.icon" :name="tab.icon" class="re-tab-koi__icon" />
         <span v-if="tab.label" class="re-tab-koi__label">{{ tab.label }}</span>
-      </div>
+      </button>
     </div>
-    <div class="re-tab-koi__panel" v-if="!navOnly">
+    <div class="re-tab-koi__panel" v-if="!navOnly" :id="panelId" role="tabpanel" :aria-labelledby="activeTabId" tabindex="0">
       <template v-for="tab in tabs" :key="tab.name">
         <slot v-if="activeName === tab.name" :name="tab.name"></slot>
       </template>
@@ -183,20 +239,22 @@ function toggleCollapsed(): void {
     :class="[`re-tab--icon-${tabPosition}`, { 'is-collapsed': collapsed, 'is-stretch': stretch }]"
     v-bind="$attrs"
   >
-    <div class="re-tab-icon__nav">
-      <div
+    <div class="re-tab-icon__nav" :role="navOnly ? 'group' : 'tablist'" :aria-orientation="navOnly ? undefined : (vertical ? 'vertical' : 'horizontal')">
+      <button
         v-for="tab in visibleTabs"
         :key="tab.name"
+        v-bind="itemAttributes(tab)"
         class="re-tab-icon__item"
         :class="{ 'is-active': activeName === tab.name, 'is-disabled': tab.disabled }"
         :title="tab.label"
         @click="handleItemClick(tab)"
+        @keydown="onItemKeydown($event, tab)"
       >
         <span class="re-tab-icon__tile">
           <ReIcon v-if="tab.icon" :name="tab.icon" class="re-tab-icon__icon" />
         </span>
         <span v-if="!collapsed && tab.label" class="re-tab-icon__label">{{ tab.label }}</span>
-      </div>
+      </button>
       <button
         v-if="collapsible"
         type="button"
@@ -207,7 +265,7 @@ function toggleCollapsed(): void {
         <ReIcon :name="toggleIcon" />
       </button>
     </div>
-    <div class="re-tab-icon__panel" v-if="!navOnly">
+    <div class="re-tab-icon__panel" v-if="!navOnly" :id="panelId" role="tabpanel" :aria-labelledby="activeTabId" tabindex="0">
       <template v-for="tab in tabs" :key="tab.name">
         <slot v-if="activeName === tab.name" :name="tab.name"></slot>
       </template>
@@ -221,13 +279,15 @@ function toggleCollapsed(): void {
     :class="{ 'is-stretch': stretch }"
     v-bind="$attrs"
   >
-    <div class="re-tab-underline__nav">
-      <div
+    <div class="re-tab-underline__nav" :role="navOnly ? 'group' : 'tablist'" :aria-orientation="navOnly ? undefined : 'horizontal'">
+      <button
         v-for="tab in tabs"
         :key="tab.name"
+        v-bind="itemAttributes(tab)"
         class="re-tab-underline__item"
         :class="{ 'is-active': activeName === tab.name, 'is-disabled': tab.disabled }"
         @click="handleItemClick(tab)"
+        @keydown="onItemKeydown($event, tab)"
       >
         <ReIcon v-if="tab.icon" :name="tab.icon" class="re-tab-underline__icon" />
         <span v-if="tab.label" class="re-tab-underline__label">{{ tab.label }}</span>
@@ -235,9 +295,9 @@ function toggleCollapsed(): void {
           v-if="tab.badge !== undefined && tab.badge !== null && tab.badge !== ''"
           class="re-tab-underline__badge"
         >{{ tab.badge }}</span>
-      </div>
+      </button>
     </div>
-    <div class="re-tab-underline__panel" v-if="!navOnly">
+    <div class="re-tab-underline__panel" v-if="!navOnly" :id="panelId" role="tabpanel" :aria-labelledby="activeTabId" tabindex="0">
       <template v-for="tab in tabs" :key="tab.name">
         <slot v-if="activeName === tab.name" :name="tab.name"></slot>
       </template>
@@ -281,6 +341,18 @@ function toggleCollapsed(): void {
 </template>
 
 <style scoped>
+.re-tab-capsule__item,
+.re-tab-koi__item,
+.re-tab-icon__item,
+.re-tab-underline__item {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
 .re-tab__label {
   display: inline-flex;
   align-items: center;
@@ -787,5 +859,14 @@ function toggleCollapsed(): void {
 .re-tab--icon-bottom .re-tab-icon__panel {
   margin-top: 0;
   margin-bottom: 12px;
+}
+
+.re-tab-capsule__item:focus-visible,
+.re-tab-koi__item:focus-visible,
+.re-tab-icon__item:focus-visible,
+.re-tab-underline__item:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>

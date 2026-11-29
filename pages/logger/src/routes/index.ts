@@ -2,8 +2,8 @@
  * 日志中心路由（@pages/logger）。
  *
  * <p>仿 {@code @pages/debug/src/routes} 的「路由工厂」口径：产出**自带分组**的
- * 路由树（分组「日志中心」+ 五个叶子），由宿主（monitor 壳）一行展开 ——
- * 视图 / API / 路由三者同源，宿主不抄第二份。五个叶子复用本包 views/，
+ * 路由树（分组「日志中心」+ 六个叶子），由宿主（monitor 壳）一行展开 ——
+ * 视图 / API / 路由三者同源，宿主不抄第二份。六个叶子复用本包 views/，
  * 顶部导航由宿主布局承担，不挂独立运行用的 LoggerLayout。</p>
  *
  * <p>后端契约：/v2/logger REST + SSE，由 monitor 进程内 logger-starter 服务端
@@ -67,6 +67,12 @@ export function createLoggerRoutes(options: LoggerRoutesOptions = {}): RouteConf
           name: "LoggerStats",
           component: () => import("../views/StatsView.vue"),
           meta: { title: "统计概览", icon: "TrendCharts", showLink: true, rank: 1 },
+        },
+        {
+          path: "/logger/blocked",
+          name: "LoggerBlocked",
+          component: () => import("../views/BlockedView.vue"),
+          meta: { title: "SDK 封锁管理", icon: "Lock", showLink: true, rank: 6 },
         },
       ],
     },

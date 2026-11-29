@@ -41,8 +41,8 @@ import {
   type FrpRuleItem,
   type FrpRuleManage,
   type ServerNodeView,
-} from '../api';
-import { confirmThen } from '../utils/confirmThen';
+} from '../api/serviceManage';
+import { confirmThen } from '@repo/core';
 
 const props = defineProps<{
   /** FRP 节点 ID */

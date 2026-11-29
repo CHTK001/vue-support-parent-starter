@@ -4,7 +4,7 @@
  */
 import { type Component } from "vue";
 import { RouterLink, RouterView } from "vue-router";
-import { Cpu, Connection, Monitor, Search, TrendCharts } from "@element-plus/icons-vue";
+import { Cpu, Connection, Lock, Monitor, Search, TrendCharts } from "@element-plus/icons-vue";
 
 interface MenuOption {
   path: string;
@@ -18,6 +18,7 @@ const menus: MenuOption[] = [
   { path: "/search", title: "日志检索", icon: Search },
   { path: "/apps", title: "应用实例", icon: Cpu },
   { path: "/trace", title: "链路追踪", icon: Connection },
+  { path: "/blocked", title: "SDK 封锁管理", icon: Lock },
 ];
 </script>
 

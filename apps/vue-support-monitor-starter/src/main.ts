@@ -62,8 +62,10 @@ import "@pages/logger/src/styles/tokens.css";
 import "@pages/logger/src/styles/logger.css";
 // 日志中心鉴权桥接：包内 http/SSE 自身不带登录态，由宿主注入令牌提供器 ——
 // REST 走 Authorization 头，SSE（EventSource 带不了头）走 x-oauth-token 查询参数。
-import { setLoggerTokenProvider } from "@pages/logger/src/api/http";
+import { setLoggerTokenProvider, setLoggerTransportAdapter } from "@pages/logger/src/api/http";
+import type { LoggerTransportRequest } from "@pages/logger/src/api/http";
 import { getAccessToken } from "@repo/utils";
+import type { AxiosRequestConfig } from "axios";
 // 顶栏告警角标数据源：业务只提供「取数 + 归一化」，UI/轮询/挂载由 koi ReAlerts 封装
 import { registerHeaderAlertSource } from "@repo/theme/koi/layouts/components/Header/components/alertSourceRegistry";
 import { monitorAlertSource } from "./alerts/monitorAlertSource";
@@ -117,6 +119,38 @@ const app = await createContextApp({
   appName: "vue-support-monitor-starter",
   title: "监控管理平台",
   mode: "router",
+  // 在主题安装与 mount 前安装日志 SDK 的宿主传输桥，避免首屏请求绕过鉴权 / codec 管线。
+  extend: (_vueApp, context) => {
+    const loggerHttpInstance = context.http.getInstance();
+    setLoggerTransportAdapter((request: LoggerTransportRequest) => {
+      const config: AxiosRequestConfig & { hc: LoggerTransportRequest["hc"] } = {
+        url: request.url,
+        method: request.method,
+        headers: request.headers,
+        data: request.body,
+        signal: request.signal,
+        validateStatus: () => true,
+        hc: request.hc,
+      };
+      return loggerHttpInstance.request(config).then((response) => ({
+        status: response.status,
+        data: response.data,
+      })).catch((error: unknown) => {
+        // 统一响应拦截器对失败信封会 reject 一个 Error；把原始 HTTP 状态和数据
+        // 带回 SDK，使 429 能触发本地暂停，且不让日志请求影响业务请求。
+        const source = error as {
+          response?: { status?: number; data?: unknown };
+          status?: number;
+          data?: unknown;
+        };
+        if (source.response) {
+          source.status = source.response.status;
+          source.data = source.response.data;
+        }
+        throw error;
+      });
+    });
+  },
 })
   .widgets([
     actuatorContribution,

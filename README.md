@@ -255,9 +255,9 @@ export const monitorCommands: PageCommandsConfig = {
   groupLabel: "监控管理",
   groupLabelKey: "pageCommands.monitor.groupLabel", // 可选 i18n key，取不到回落 groupLabel
   icon: "Monitor",
-  matchPaths: ["/services", "/alarms", "/tshark"], // 生效路由前缀
+  matchPaths: ["/agents", "/alarms", "/workbench"], // 生效路由前缀
   commands: [
-    { id: "services", title: "服务管理", titleKey: "pageCommands.monitor.services", path: "/services", icon: "Link" },
+    { id: "agents", title: "Agent 探针", titleKey: "pageCommands.monitor.agents", path: "/agents", icon: "Monitor" },
     { id: "alarms", title: "告警中心", path: "/alarms", keywords: ["alarm", "告警"] },
   ],
 };

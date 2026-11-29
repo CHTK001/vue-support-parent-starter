@@ -172,6 +172,8 @@ button:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px;
 </style>
 
 <style>
-.pipeline-editor.el-dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); margin: 16px auto; display: flex; flex-direction: column; }
-.pipeline-editor > .el-dialog__body { min-height: 0; overflow: auto; }
+.el-dialog.pipeline-editor:not(.re-dialog):not(.koi-dialog-shell) { max-width: calc(100vw - var(--space-6)); max-height: calc(100dvh - var(--space-4) - var(--space-4)); margin: var(--space-4) auto; margin-top: var(--space-4) !important; display: flex; flex-direction: column; overflow: hidden; }
+.el-dialog.pipeline-editor:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header,
+.el-dialog.pipeline-editor:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__footer { flex: 0 0 auto; }
+.el-dialog.pipeline-editor:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__body { flex: 1 1 auto; min-height: 0; overflow: auto; }
 </style>

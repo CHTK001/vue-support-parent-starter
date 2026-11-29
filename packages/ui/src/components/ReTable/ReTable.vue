@@ -1361,31 +1361,11 @@ function onSearchModelUpdate(value: Record<string, unknown>): void {
   emit("update:searchModel", value);
 }
 /**
- * 重新加载远程数据，但**避开与 watch(internalParamsKey) 的重复**。
- *
- * <p>为什么需要这个：搜索按钮的流程是「emit('search') → 页面同步改 params →
- * 组件重新加载」。页面改完 params 会让 {@code watch(internalParamsKey)} 自己
- * 排一次 dsReload，如果这里再排一次，<strong>一次搜索就打两遍接口</strong>。
- * 早先这里是直接同步 reload()，于是变成「先用旧条件打一遍（props 还没更新），
- * 再由 watch 用新条件打一遍」—— 既重复又有一遍是脏数据。</p>
- *
- * <p>为什么不能干脆删掉这里的 reload：watch 有两道闸门
- * （{@code isRemote} 与 {@code paginationCfg.value.autoReload}），而
- * {@code UserManage.vue} 就是 {@code :auto-reload="false"} + 内置搜索 ——
- * 对它来说 watch 永不触发，这里是搜索唯一的驱动。</p>
- *
- * <p>所以判据是「watch 这次会不会自己加载」，会就交给它，不会才补一次。
- * 比较的是 {@code internalParamsKey} 而不是 params 本身：key 与 watch 同源，
- * 才能和 watch 的触发条件对齐。</p>
+ * 搜索显式刷新与页面的 goto / params watcher 共用本批调度。
+ * autoReload 关闭时仍保留搜索的主动取数入口。
  */
 function reloadUnlessWatchWill(): void {
-  const keyBefore = internalParamsKey.value;
-  nextTick(() => {
-    const watchWillReload = isRemote.value && paginationCfg.value.autoReload && internalParamsKey.value !== keyBefore;
-    if (!watchWillReload) {
-      void reload();
-    }
-  });
+  void reload();
 }
 
 function onBuiltinSearch(): void {
@@ -1871,7 +1851,7 @@ watch(activePaginationMode, (val, old) => {
     internalPage.value = 1;
     emit("update:page", 1);
   } else if (isRemote.value && paginationCfg.value.autoReload) {
-    nextTick(() => { void dsReload(); });
+    void scheduleReload();
   }
   if (paginationCfg.value.modeSwitch === true && paginationCfg.value.modePersist !== false) {
     saveColumnState();
@@ -3091,7 +3071,10 @@ function loadColumnState(): void {
         if (typeof full.pageSize === "number" && isAllowedPageSize(full.pageSize)) {
           // 还要过一次上限钳制：存档是历史数据，可能存着上限提高前写下的超大值，
           // 只靠上面的档位校验挡不住（pageSizes 为空时 isAllowedPageSize 恒真）
-          emit("update:pageSize", clampPageSize(full.pageSize, "localStorage 存档"));
+          const restoredPageSize = clampPageSize(full.pageSize, "localStorage 存档");
+          // 首批取数在 setup 期立即执行，先同步内部值，不能等待父级 v-model 回流。
+          internalPageSize.value = restoredPageSize;
+          emit("update:pageSize", restoredPageSize);
         }
       }
       if (full.settings) {
@@ -3120,7 +3103,7 @@ function loadColumnState(): void {
         // 首批取数读到的 internalPage 已是恢复后的页码（buildRemoteSource 读的就是它）。
         // 以前这里按 restoredPage 也补一次，于是"进第 2 页要打两次接口"。
         if (restoredSearch && isRemote.value && paginationCfg.value.autoReload) {
-          void dsReload();
+          void scheduleReload();
         }
       });
     }
@@ -4304,6 +4287,29 @@ const { loading: dataLoading, data: dataList, reload: dsReload } = useDataSource
   sourceRef,
 );
 
+/** 同一轮 Vue 更新只取最终状态；显式刷新标志合并，已发起后的新请求仍独立执行。 */
+let pendingReload: { promise: Promise<void>; bypassCache: boolean; firstPaint: boolean } | null = null;
+let reloadDisposed = false;
+onBeforeUnmount(() => { reloadDisposed = true; });
+function scheduleReload(bypassCache = false, firstPaint = false): Promise<void> {
+  if (reloadDisposed) return Promise.resolve();
+  if (pendingReload) {
+    pendingReload.bypassCache ||= bypassCache;
+    pendingReload.firstPaint ||= firstPaint;
+    return pendingReload.promise;
+  }
+  const batch = { promise: Promise.resolve(), bypassCache, firstPaint };
+  batch.promise = nextTick(async () => {
+    if (batch.firstPaint) await yieldToMain();
+    pendingReload = null;
+    if (reloadDisposed) return;
+    if (batch.bypassCache) bypassCacheOnce = true;
+    await dsReload();
+  });
+  pendingReload = batch;
+  return batch.promise;
+}
+
 /**
  * 首批数据（重新）落地 = 滚动分页回到起点：清空此前追加的批次与重置追加状态。
  *
@@ -4337,18 +4343,26 @@ watch(internalParamsKey, (key) => {
   if (!isRemote.value || !paginationCfg.value.autoReload) return;
   if (key === lastParamsKey.value) return;
   lastParamsKey.value = key;
+  internalPage.value = 1;
   if (paginationCfg.value.page !== 1) {
     emit("update:page", 1);
   }
   // params 变化后等 props 更新再重新加载
-  nextTick(() => { void dsReload(); });
+  void scheduleReload();
 });
 
 /** page 变化 → 重新加载远程数据 */
 watch(() => paginationCfg.value.page, (p, oldP) => {
+  // 恢复时内部页码与条数已就绪；父级回流只同步 props，不再补一次首屏请求。
+  if (isRestoringState) return;
   if (!isRemote.value || !paginationCfg.value.autoReload) return;
   if (p === oldP) return;
-  nextTick(() => { void dsReload(); });
+  void scheduleReload();
+});
+
+/** 父级直接改变条数也需查询；与分页器 / goto 的同批请求合并。 */
+watch(internalPageSize, () => {
+  if (!isRestoringState && isRemote.value && paginationCfg.value.autoReload) void scheduleReload();
 });
 
 /** internalPage 变化（用户点击分页 / 方向键）→ 落盘 + 同步并 reload */
@@ -4362,7 +4376,7 @@ watch(internalPage, (p, oldP) => {
   if (isRestoringState) return;
   if (!isRemote.value || !paginationCfg.value.autoReload) return;
   emit("update:page", p);
-  nextTick(() => { void dsReload(); });
+  void scheduleReload();
 });
 
 /** 页码点击：RePagination 只在合法页码时 emit，这里仍做一次越界钳制作为兜底 */
@@ -4482,7 +4496,7 @@ function onSizeChange(s: number): void {
   // emit 的也是钳制后的值：否则父级 v-model 拿到 1000、回流进 props 又被 watch 钳一次，
   // 出现「内部是 200、父级以为是 1000」的不一致
   emit("update:pageSize", size);
-  if (paginationCfg.value.page !== 1) {
+  if (internalPage.value !== 1) {
     internalPage.value = 1;
     emit("update:page", 1);
   }
@@ -4490,13 +4504,12 @@ function onSizeChange(s: number): void {
   void restoreSelection();
   // 等 props 更新后重新加载远程数据
   if (isRemote.value && paginationCfg.value.autoReload) {
-    nextTick(() => { void dsReload(); });
+    void scheduleReload();
   }
 }
 
 async function reload(): Promise<void> {
   // 显式刷新 = 强制走网络（拿到响应后照常写回存档），缓存只在条件/页码自然变化时命中
-  bypassCacheOnce = true;
   // 滚动分页的刷新 = 回第 1 批重新来（追加的批次随旧条件作废）。
   // 本地模式 dsReload 可能不换数组引用（watch dataList 不触发），这里显式重置兜底。
   resetScrollPaging();
@@ -4504,8 +4517,7 @@ async function reload(): Promise<void> {
   // 否则点击刷新后，浏览器要等到接口回来才开始处理后续任务，用户看到的是
   // 「按下去什么都没发生，过一会儿整页冻住」—— 正是「刷新卡死」的观感来源。
   // 让完这一帧后，loading 动画已经在屏幕上转，取数期间界面依然流畅。
-  await yieldToMain();
-  await dsReload();
+  await scheduleReload(true, true);
 }
 
 /** ========== 内置自动刷新 ========== */
@@ -4602,8 +4614,7 @@ function startAutoRefresh(): void {
     if (!dataLoading.value) {
       autoRefreshCountdown.value = Math.max(1, Math.round(autoRefreshMs.value / 1000));
       // 轮询的目的就是拿最新数据：绕过缓存，否则整个 TTL 内都只是在读同一份存档
-      bypassCacheOnce = true;
-      void dsReload();
+      void scheduleReload(true);
     }
   }, autoRefreshMs.value);
   autoRefreshTickTimer = setInterval(() => {
@@ -4625,7 +4636,6 @@ onDeactivated(stopAutoRefresh);
  */
 async function goto(page?: number, size?: number): Promise<void> {
   // 与 reload 同属「显式定位」：绕过缓存强制取数，避免增删改后跳到旧档
-  bypassCacheOnce = true;
   // 滚动模式不提供页码跳转：程序化 goto 统一回到第 1 批（size 仍可调整批大小）。
   const targetPage = isScrollPaging.value ? 1 : page;
   if (typeof targetPage === "number" && targetPage > 0) {
@@ -4638,8 +4648,7 @@ async function goto(page?: number, size?: number): Promise<void> {
     emit("update:pageSize", clamped);
   }
   resetScrollPaging();
-  await nextTick();
-  await dsReload();
+  await scheduleReload(true);
 }
 
 /** 表格尺寸：紧凑模式 → small；mini 是比 small 更紧凑的第三档 */

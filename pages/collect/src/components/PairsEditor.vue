@@ -28,8 +28,14 @@ watch(
   () => props.modelValue,
   value => {
     const incoming = (value ?? []).map(row => ({ key: row.key, value: row.value }));
-    // 父级提交时会过滤空键行，回写不能把用户正在填的空行抹掉，故本地空行始终保留
-    const drafts = rows.value.filter(row => row.key.trim() === "");
+    // 节点参数会过滤空键，流程属性则原样回写；只补回父级尚未包含的本地草稿。
+    const echoedDrafts = incoming.filter(row => row.key.trim() === "");
+    const drafts = rows.value.filter(row => row.key.trim() === "").filter(row => {
+      const echoed = echoedDrafts.findIndex(item => item.key === row.key && item.value === row.value);
+      if (echoed < 0) return true;
+      echoedDrafts.splice(echoed, 1);
+      return false;
+    });
     rows.value = [...incoming, ...drafts];
   },
   { immediate: true },
@@ -70,6 +76,7 @@ function removeRow(index: number): void {
       />
       <ReInput
         class="pair-value"
+        :trim="false"
         :placeholder="valuePlaceholder"
         :model-value="row.value"
         @update:model-value="(value: unknown) => (row.value = String(value ?? ''))"

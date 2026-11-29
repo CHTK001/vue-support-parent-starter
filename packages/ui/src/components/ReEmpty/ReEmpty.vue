@@ -20,7 +20,10 @@
 
   <!-- plot 布局：hairline plot 图挂载到 .re-empty__figure；始终保留（非 plot 布局下 v-show 隐藏，
        这样 layout 切换时图宿主始终存在，图的生命周期才由 mount/destroy 单独控制） -->
-  <div v-show="layout === 'plot'" class="re-empty__figure" ref="figureEl" />
+  <div v-show="layout === 'plot' && !plotFailed" class="re-empty__figure" ref="figureEl" />
+  <div v-if="layout === 'plot' && plotFailed" class="re-empty__fallback" role="status">
+    <slot name="description">{{ description || "暂无数据" }}</slot>
+  </div>
 
   <!-- 默认 el-empty 布局 -->
   <el-empty
@@ -77,22 +80,39 @@ const props = withDefaults(
 /** 图挂载的位置；plot 布局下是唯一的根元素 */
 const figureEl = ref<HTMLDivElement>();
 const figure = ref<Figure | null>(null);
+const plotFailed = ref(false);
+let figureGeneration = 0;
+let disposed = false;
 
 /** 挂载 plot 图（SSR 安全：没有 DOM 时不创建） */
 async function mountFigure() {
   // SSR 安全：无 DOM 时不创建。
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined" || disposed || props.layout !== "plot") return;
   const el = figureEl.value;
   if (!el) return;
+  const generation = ++figureGeneration;
+  plotFailed.value = false;
   // @lucasmarkes/hairline 是可选依赖：仅 "plot" 布局需要，动态 import
   // 避免包未安装时阻塞整个 ReEmpty 的模块加载。
-  const { plot } = await import("@lucasmarkes/hairline");
-  figure.value = plot(el, { theme: "auto" });
-  if (props.description) figure.value.update({ label: props.description });
+  try {
+    const { plot } = await import("@lucasmarkes/hairline");
+    if (disposed || generation !== figureGeneration || props.layout !== "plot" || figureEl.value !== el || !el.isConnected) return;
+    figure.value?.destroy();
+    figure.value = plot(el, { theme: "auto" });
+    if (props.description) figure.value.update({ label: props.description });
+  } catch {
+    // 可选插图加载失败时仍展示业务空态；离开页面后的迟到结果不能重新挂图。
+    if (!disposed && generation === figureGeneration && props.layout === "plot") {
+      figure.value?.destroy();
+      figure.value = null;
+      plotFailed.value = true;
+    }
+  }
 }
 
 /** 销毁图（幂等：停止动画，卸下 svg / aria / 属性） */
 function unmountFigure() {
+  ++figureGeneration;
   figure.value?.destroy();
   figure.value = null;
 }
@@ -101,7 +121,10 @@ onMounted(() => {
   if (props.layout === "plot") nextTick(mountFigure);
 });
 
-onBeforeUnmount(unmountFigure);
+onBeforeUnmount(() => {
+  disposed = true;
+  unmountFigure();
+});
 
 watch(
   () => props.layout,
@@ -140,5 +163,9 @@ watch(
   max-width: var(--re-empty-figure-width, 336px);
   box-sizing: border-box;
   margin-inline: auto;
+}
+.re-empty__fallback {
+  color: var(--text-secondary);
+  text-align: center;
 }
 </style>

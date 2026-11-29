@@ -33,7 +33,17 @@ const props = defineProps<{
   panel?: string;
 }>();
 
-const emit = defineEmits<{ (event: "update:modelValue", value: boolean): void }>();
+const emit = defineEmits<{
+  (event: "update:modelValue", value: boolean): void;
+  (event: "closed"): void;
+}>();
+const content = ref<HTMLElement | null>(null);
+
+/** 使用 ElDialog 的真实 opened 生命周期，避免先前下拉菜单的关闭过程抢回初焦点。 */
+function focusActivePanel(): void {
+  if (!props.modelValue) return;
+  content.value?.querySelector<HTMLButtonElement>('button[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+}
 
 const TABS = [
   { name: "global", label: "全局配置" },
@@ -91,8 +101,10 @@ watch(
     :title="`采集器配置 · ${panelLabel(tab)}`"
     footer-hidden
     @update:model-value="emit('update:modelValue', $event)"
+    @opened="focusActivePanel"
+    @closed="emit('closed')"
   >
-    <div class="collector-config">
+    <div ref="content" class="collector-config">
       <ReTab v-model="tab" :tabs="TABS" variant="capsule" stretch>
         <template #global>
           <CollectActionConfig />
@@ -124,6 +136,31 @@ watch(
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+/* 页签单独滚动，避免浏览器为露出末尾页签而滚动整个资源面板。 */
+.collector-config :deep(.re-tab--capsule) {
+  min-width: 0;
+  max-width: 100%;
+}
+.collector-config :deep(.re-tab-capsule__nav) {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow-x: auto;
+}
+.collector-config :deep(.re-tab-capsule__panel) {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .collector-config :deep(.re-tab-capsule__nav) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+    border-radius: var(--radius-lg);
+  }
+  .collector-config :deep(.re-tab-capsule__item) {
+    min-width: 0;
+    padding-inline: var(--space-2);
+  }
 }
 </style>
 

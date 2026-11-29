@@ -7,7 +7,8 @@
  * path 一律为真实路由路径，禁止臆造死链。</p>
  *
  * <p>monitor 壳经 {@code createMonitorRoutes()} / {@code createMonitorManageRoutes()}
- * 挂载服务管理组与隐藏管理页；告警 / 概览由宿主路由表声明。
+ * 提供 Agent 探针与隐藏管理页；告警 / 概览由宿主路由表声明。
+ * 服务管理与服务发现命令由 {@code @pages/server} 提供。
  * 抓包与 PCAP 分析命令由 {@code @pages/debug} 提供。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
@@ -19,18 +20,14 @@ export const monitorCommands: PageCommandsConfig = {
   groupLabelKey: "pageCommands.monitor.groupLabel",
   icon: "Monitor",
   matchPaths: [
-    "/services",
     "/agents",
-    "/discovery",
     "/online-nodes",
     "/alarms",
     "/alarm-policies",
     "/workbench",
   ],
   commands: [
-    { id: "services", title: "服务管理", titleKey: "pageCommands.monitor.services", path: "/services", icon: "Link" },
     { id: "agents", title: "Agent 探针", titleKey: "pageCommands.monitor.agents", path: "/agents", icon: "Monitor" },
-    { id: "discovery", title: "服务发现", titleKey: "pageCommands.monitor.discovery", path: "/discovery", icon: "Connection" },
     { id: "online-nodes", title: "在线节点", titleKey: "pageCommands.monitor.online-nodes", path: "/online-nodes", icon: "Connection" },
     { id: "alarms", title: "告警中心", titleKey: "pageCommands.monitor.alarms", path: "/alarms", icon: "Bell" },
     { id: "alarm-policies", title: "告警策略", titleKey: "pageCommands.monitor.alarm-policies", path: "/alarm-policies", icon: "Operation" },

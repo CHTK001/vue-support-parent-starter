@@ -41,7 +41,7 @@
       <el-form-item>
         <div class="login-sms-code">
           <el-input ref="secondFactorInput" v-model="secondFactorCode" aria-label="二次认证短信验证码" autocomplete="one-time-code"
-            inputmode="numeric" maxlength="6" placeholder="请输入短信验证码" size="large"
+            inputmode="numeric" :maxlength="secondFactor.codeLength" :placeholder="`请输入${secondFactor.codeLength}位短信验证码`" size="large"
             class="login-input login-sms-code__input" :disabled="secondFactorExpired || verifyingSecondFactor"
             @keydown.enter.prevent="handleSecondFactorComplete">
             <template #prefix><el-icon :size="16"><Message /></el-icon></template>
@@ -141,7 +141,7 @@
 
     <el-form v-else-if="!systemUnavailable" ref="loginFormRef" :model="loginForm" :rules="loginRules" class="login-form">
       <!-- 登录类型选择卡片：只在 app.yaml loginConfig.types 配了多项时出现 -->
-      <ReLoginTypePicker v-if="loginTypes.length > 1" v-model="activeLoginType" :disabled="loading" />
+      <ReLoginTypePicker v-if="loginTypes.length > 1" v-model="activeLoginType" :disabled="loading || sendingSmsCode" />
 
       <!--
         登录方式切换：账号密码 / 短信验证码，两个入口平级。
@@ -338,7 +338,8 @@
               type="text"
               name="smsCode"
               autocomplete="one-time-code"
-              maxlength="6"
+              :maxlength="smsCodeLength ?? 6"
+              inputmode="numeric"
               placeholder="请输入短信验证码"
               size="large"
               class="login-input login-sms-code__input"
@@ -351,7 +352,7 @@
             <el-button
               class="login-sms-code__send"
               size="large"
-              :disabled="smsCountdown > 0"
+              :disabled="loading || smsCountdown > 0"
               :loading="sendingSmsCode"
               @click="handleSendSmsCode"
             >
@@ -400,7 +401,7 @@
       </el-dialog>
 
       <!-- 第三方登录（与个人中心绑定面板共用 /v2/setting/sso/providers 配置源） -->
-      <ReThirdLogin :disabled="loading" :key="activeLoginType" @callback="handlePopupThirdCallback" @result="handleMiniLoginResult" />
+      <ReThirdLogin :disabled="loading || sendingSmsCode" :key="activeLoginType" @callback="handlePopupThirdCallback" @result="handleMiniLoginResult" />
     </el-form>
   </div>
 </template>
@@ -508,10 +509,16 @@ const loginModes = [
 /** 手机号 / 验证码规则与后端 {@code SmsLoginRequest} 的 @Pattern 保持一致，先在本地拦一道 */
 const SMS_PHONE_PATTERN = /^1[3-9]\d{9}$/;
 const SMS_CODE_PATTERN = /^\d{4,6}$/;
+const validCodeLength = (length: unknown): length is number =>
+  typeof length === "number" && Number.isInteger(length) && length >= 4 && length <= 6;
+const matchesCodeLength = (code: string, length: number | null) =>
+  SMS_CODE_PATTERN.test(code) && (length === null || code.length === length);
 
 /** 短信登录表单（不入 el-form 校验：手机号/验证码不是账号密码字段） */
 const smsForm = reactive({ phone: "", code: "" });
+const smsCodeLength = ref<number | null>(null);
 const sendingSmsCode = ref(false);
+let smsGeneration = 0;
 /** 重发倒计时（秒），大于 0 时禁止再点发送 */
 const smsCountdown = ref(0);
 let smsCountdownTimer: ReturnType<typeof setInterval> | undefined;
@@ -546,7 +553,7 @@ const startSmsCountdown = (seconds: number) => {
 
 /** 切换登录方式：清掉另一侧的输入，避免验证码在两种方式之间串用 */
 const switchLoginMode = (mode: "password" | "sms") => {
-  if (loading.value || mode === loginMode.value) return;
+  if (loading.value || sendingSmsCode.value || mode === loginMode.value) return;
   loginMode.value = mode;
   loginForm.securityCode = "";
   smsForm.code = "";
@@ -564,6 +571,16 @@ watch(smsLoginAvailable, (available) => {
 
 onBeforeUnmount(stopSmsCountdown);
 
+watch(() => smsForm.phone, () => {
+  smsGeneration++;
+  sendingSmsCode.value = false;
+  smsCodeLength.value = null;
+  smsForm.code = "";
+  stopSmsCountdown();
+  smsCountdown.value = 0;
+  smsSliderPassed.value = false;
+}, { flush: "sync" });
+
 /**
  * 发送短信验证码入口（登录场景固定 bizType=login，与 SmsCodeServiceImpl 的校验键一致）。
  *
@@ -571,6 +588,7 @@ onBeforeUnmount(stopSmsCountdown);
  * 未开启（或本会话已拼对过）则直接发送。</p>
  */
 const handleSendSmsCode = async () => {
+  if (loading.value || disposed) return;
   const phone = smsForm.phone.trim();
   if (!SMS_PHONE_PATTERN.test(phone)) {
     msgWarning("请输入正确的手机号");
@@ -595,27 +613,35 @@ const handleSmsSliderSuccess = async () => {
 
 /** 真正发送短信验证码，倒计时采用本次响应的重发间隔。 */
 const doSendSmsCode = async (phone: string) => {
+  if (loading.value || disposed || phone !== smsForm.phone.trim()) return;
   if (!SMS_PHONE_PATTERN.test(phone)) {
     msgWarning("请输入正确的手机号");
     return;
   }
   if (smsCountdown.value > 0 || sendingSmsCode.value) return;
+  const generation = ++smsGeneration;
+  const current = () => !disposed && generation === smsGeneration;
   sendingSmsCode.value = true;
   try {
     // 验证码签在所选入口的后端上：登录请求必须发往同一地址，否则校验必然失败
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
     const res = await sendSmsCode({ phone, bizType: "login" });
+    if (!current()) return;
     const seconds = res?.data?.intervalSeconds;
-    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+    const length = res?.data?.codeLength;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0 || !validCodeLength(length)) {
       msgError(res?.msg || "验证码发送失败");
       return;
     }
+    smsCodeLength.value = length;
+    smsForm.code = "";
     msgSuccess("验证码已发送，请查收");
     startSmsCountdown(seconds);
   } catch (error) {
+    if (!current()) return;
     msgError((error as Error)?.message || "验证码发送失败");
   } finally {
-    sendingSmsCode.value = false;
+    if (current()) sendingSmsCode.value = false;
   }
 };
 
@@ -626,15 +652,16 @@ const doSendSmsCode = async (phone: string) => {
  * setToken → roles/perms → refreshDefaultSetting → initAuthRouter → 目标页。</p>
  */
 const handleSmsLogin = async () => {
-  if (loading.value) return;
+  if (loading.value || sendingSmsCode.value || disposed || secondFactor.value) return;
+  const generation = loginGeneration;
   const phone = smsForm.phone.trim();
   const code = smsForm.code.trim();
   if (!SMS_PHONE_PATTERN.test(phone)) {
     msgWarning("请输入正确的手机号");
     return;
   }
-  if (!SMS_CODE_PATTERN.test(code)) {
-    msgWarning("请输入短信验证码");
+  if (!matchesCodeLength(code, smsCodeLength.value)) {
+    msgWarning(smsCodeLength.value ? `请输入${smsCodeLength.value}位短信验证码` : "请输入短信验证码");
     return;
   }
   try {
@@ -643,6 +670,7 @@ const handleSmsLogin = async () => {
     resetRouter();
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
     const res = await smsLogin({ phone, code });
+    if (!loginCurrent(generation)) return;
     const result = res?.data;
     if (result?.bindToken) {
       smsForm.code = "";
@@ -657,10 +685,11 @@ const handleSmsLogin = async () => {
     }
     await acceptLoginResult(result, { username: phone });
   } catch (error) {
+    if (!loginCurrent(generation)) return;
     resetActiveBaseUrl();
     msgError((error as Error)?.message || "短信登录失败，请重试");
   } finally {
-    loading.value = false;
+    if (loginCurrent(generation)) loading.value = false;
   }
 };
 // 品牌 Logo：支持 app.yaml 配置（本地资源路径或外部 URL），为空时回退内置 logo
@@ -703,6 +732,11 @@ const secondFactorExpired = computed(() => !!secondFactor.value && secondFactor.
 let secondFactorTimer: ReturnType<typeof setInterval> | undefined;
 let continuation: LoginContinuation = {};
 let disposed = false;
+let loginGeneration = 0;
+let captchaGeneration = 0;
+function loginCurrent(generation: number) {
+  return !disposed && generation === loginGeneration;
+}
 
 function clearSecondFactor() {
   if (secondFactorTimer) clearInterval(secondFactorTimer);
@@ -727,9 +761,10 @@ async function cancelSecondFactor() {
 /** 所有入口仅由此处建立正式登录态。挑战响应不触发权限或路由请求。 */
 async function acceptLoginResult(result: LoginResult | undefined, context: LoginContinuation = {}) {
   if (disposed) return;
+  const generation = loginGeneration;
   if (result?.secondFactor) {
     const challenge = result.secondFactor;
-    if (!challenge.challengeToken || challenge.channel !== "SMS" || !Number.isFinite(challenge.expiresAt) || challenge.expiresAt <= Date.now()) {
+    if (!challenge.challengeToken || challenge.channel !== "SMS" || !Number.isFinite(challenge.expiresAt) || challenge.expiresAt <= Date.now() || !validCodeLength(challenge.codeLength)) {
       throw new Error("二次认证挑战无效，请重新登录");
     }
     clearSecondFactor();
@@ -743,7 +778,9 @@ async function acceptLoginResult(result: LoginResult | undefined, context: Login
     loginForm.password = "";
     smsForm.code = "";
     await stripThirdCallbackQuery();
+    if (!loginCurrent(generation)) return;
     await nextTick();
+    if (!loginCurrent(generation)) return;
     secondFactorInput.value?.focus();
     return;
   }
@@ -766,11 +803,12 @@ async function acceptLoginResult(result: LoginResult | undefined, context: Login
   if (userStore.loginName !== username) tabsStore.$reset();
   if (username) userStore.setLoginName(username);
   keepAliveStore.$reset();
-  if (context.credential) persistLoginCredential(context.credential.username, context.credential.password);
   clearThirdCallbackSearchParams();
   await nextTick();
+  if (!loginCurrent(generation)) return;
   await initAuthRouter(router);
-  if (disposed) return;
+  if (!loginCurrent(generation)) return;
+  if (context.credential) persistLoginCredential(context.credential.username, context.credential.password);
   if (props.forced) emit("success");
   else await router.replace(context.redirect || HOME_URL);
 }
@@ -784,7 +822,10 @@ async function handleSecondFactorSend() {
     const response = await sendSecondFactorCode(challenge.challengeToken);
     if (disposed || secondFactor.value !== challenge) return;
     const seconds = response.data?.intervalSeconds;
-    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) throw new Error(response.msg || "验证码发送失败");
+    const length = response.data?.codeLength;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0 || !validCodeLength(length)) throw new Error(response.msg || "验证码发送失败");
+    challenge.codeLength = length;
+    secondFactorCode.value = "";
     const deadline = Date.now() + seconds * 1000;
     if (secondFactorTimer) clearInterval(secondFactorTimer);
     const tick = () => {
@@ -805,8 +846,8 @@ async function handleSecondFactorSend() {
 async function handleSecondFactorComplete() {
   const challenge = secondFactor.value;
   if (!challenge || Date.now() >= challenge.expiresAt || verifyingSecondFactor.value || sendingSecondFactor.value) return;
-  if (!SMS_CODE_PATTERN.test(secondFactorCode.value.trim())) {
-    secondFactorError.value = "请输入4至6位短信验证码";
+  if (!matchesCodeLength(secondFactorCode.value.trim(), challenge.codeLength)) {
+    secondFactorError.value = `请输入${challenge.codeLength}位短信验证码`;
     secondFactorInput.value?.focus();
     return;
   }
@@ -825,19 +866,23 @@ async function handleSecondFactorComplete() {
 }
 
 async function handleMiniLoginResult(result: LoginResult) {
-  if (loading.value || secondFactor.value) return;
+  if (loading.value || secondFactor.value || disposed) return;
+  const generation = loginGeneration;
   loading.value = true;
   try {
     await acceptLoginResult(result);
   } catch (error) {
-    msgError((error as Error).message || "小程序登录失败");
+    if (loginCurrent(generation)) msgError((error as Error).message || "小程序登录失败");
   } finally {
-    loading.value = false;
+    if (loginCurrent(generation)) loading.value = false;
   }
 }
 
 onBeforeUnmount(() => {
   disposed = true;
+  loginGeneration++;
+  smsGeneration++;
+  captchaGeneration++;
   clearSecondFactor();
 });
 
@@ -950,23 +995,38 @@ const loginRules: any = reactive<FormRules<ILoginUser>>({
 
 /** 获取验证码 */
 const handleCaptcha = async () => {
+  if (disposed || loading.value || secondFactor.value) return;
+  const generation = ++captchaGeneration;
   userStore.setToken({});
   // 验证码由所选入口的后端签发，必须把入口地址先交给请求层，否则会拿到默认站点的验证码
   setActiveBaseUrl(activeLoginEntry.value.baseUrl);
   try {
     const res = await getCaptcha();
+    if (disposed || generation !== captchaGeneration) return;
     const data = res?.data as any;
     loginForm.codeKey = data?.verifyCodeKey ?? data?.codeKey ?? "";
     loginForm.captchaPicture = data?.verifyCodeBase64 ?? data?.captchaPicture ?? "";
   } catch (error) {
-    console.log(error);
+    if (disposed || generation !== captchaGeneration) return;
     msgError(t("msg.yzmFail"));
   }
 };
 
 /** 切换登录类型＝换一个后端：旧验证码在新站点上无效，清空并重新拉取 */
 watch(activeLoginType, () => {
+  loginGeneration++;
+  smsGeneration++;
+  captchaGeneration++;
+  loading.value = false;
+  sendingSmsCode.value = false;
+  smsCodeLength.value = null;
+  smsSliderVisible.value = false;
+  smsSliderPassed.value = false;
   clearSecondFactor();
+  bindMode.value = false;
+  bindToken.value = "";
+  bindLoading.value = false;
+  bindForm.password = "";
   setActiveBaseUrl(activeLoginEntry.value.baseUrl);
   smsForm.code = "";
   stopSmsCountdown();
@@ -982,7 +1042,7 @@ watch(activeLoginType, () => {
   // 不同入口的账号口令互不通用：切过去就回填该入口自己记住的那份
   fillRememberedLogin();
   if (loginConfig.value.captcha) void handleCaptcha();
-});
+}, { flush: "sync" });
 
 // 系统是否可用：loadDefaultSetting 已静默降级（远程配置失败保留本地配置），
 // 仅当加载流程本身出现非预期异常时才标记系统不可用。
@@ -1003,6 +1063,7 @@ const loadSettingAndInit = async () => {
 
 /** 系统不可用时手动重试 */
 const retryLoadSetting = async () => {
+  if (retrying.value || disposed) return;
   retrying.value = true;
   try {
     await loadSettingAndInit();
@@ -1035,9 +1096,12 @@ const stripThirdCallbackQuery = async () => {
  * @param redirect      登录成功后的跳转目标（可空）
  */
 const consumeThirdLogin = async (redirectParam: string, redirect: string) => {
+  if (disposed) return;
+  const generation = loginGeneration;
   try {
     loading.value = true;
     const res = await thirdLoginExchange({ redirectParam });
+    if (!loginCurrent(generation)) return;
     const result = res?.data;
     if (!result?.accessToken && !result?.secondFactor && !result?.bindToken) {
       // 凭证为一次性（服务端先核销后解密），失败无法重试：提示后剥参留在登录页
@@ -1047,10 +1111,11 @@ const consumeThirdLogin = async (redirectParam: string, redirect: string) => {
     }
     await acceptLoginResult(result, { redirect });
   } catch (error) {
+    if (!loginCurrent(generation)) return;
     msgError((error as Error)?.message || "三方登录失败，请重试");
     await stripThirdCallbackQuery();
   } finally {
-    loading.value = false;
+    if (loginCurrent(generation)) loading.value = false;
   }
 };
 
@@ -1097,9 +1162,12 @@ const bindPlatformLabel = computed(
  * @param redirect 绑定成功后的跳转目标（可空）
  */
 const enterBindMode = async (token: string, redirect: string) => {
+  if (disposed) return;
+  const generation = loginGeneration;
   try {
     loading.value = true;
     const res = await thirdBindPending({ bindToken: token });
+    if (!loginCurrent(generation)) return;
     const info = res?.data;
     if (!info?.thirdPartyType) {
       // 凭证缺失/过期：剥参留在登录页，用户需重新发起三方登录
@@ -1112,10 +1180,11 @@ const enterBindMode = async (token: string, redirect: string) => {
     bindRedirect.value = redirect || "";
     bindMode.value = true;
   } catch (error) {
+    if (!loginCurrent(generation)) return;
     msgError((error as Error)?.message || "绑定凭证已失效，请重新发起第三方登录");
     await stripThirdCallbackQuery();
   } finally {
-    loading.value = false;
+    if (loginCurrent(generation)) loading.value = false;
   }
 };
 
@@ -1141,7 +1210,7 @@ const handlePopupThirdCallback = async (
 
 /** 绑定并登录：表单校验通过后提交 */
 const handleBindComplete = () => {
-  if (!bindFormRef.value) return;
+  if (!bindFormRef.value || bindLoading.value || disposed) return;
   bindFormRef.value.validate(async (valid: any) => {
     if (!valid) {
       msgError(t("msg.validFail"));
@@ -1161,14 +1230,18 @@ const handleBindComplete = () => {
  * 业务失败即失效：回登录视图让用户重新发起三方登录。</p>
  */
 const submitBind = async () => {
-  if (bindLoading.value) return;
+  if (bindLoading.value || disposed || !bindMode.value || !bindToken.value) return;
+  const generation = loginGeneration;
+  const username = bindForm.username.trim();
+  const redirect = bindRedirect.value;
   try {
     bindLoading.value = true;
     const res = await thirdBindComplete({
       bindToken: bindToken.value,
-      username: bindForm.username.trim(),
+      username,
       password: bindForm.password,
     });
+    if (!loginCurrent(generation)) return;
     const result = res?.data;
     if (!result?.accessToken && !result?.secondFactor) {
       msgError(res?.msg || "绑定失败，请检查账号密码");
@@ -1177,12 +1250,19 @@ const submitBind = async () => {
       await stripThirdCallbackQuery();
       return;
     }
-    await acceptLoginResult(result, { username: bindForm.username.trim(), redirect: bindRedirect.value });
+    await acceptLoginResult(result, { username, redirect });
   } catch (error) {
-    // 网络类异常：凭证可能仍在有效期，留在绑定视图可重试
-    msgError((error as Error)?.message || "绑定失败，请重试");
+    if (!loginCurrent(generation)) return;
+    // 请求可能已核销凭证并提交绑定，避免重放同一凭证。
+    bindMode.value = false;
+    bindToken.value = "";
+    msgError((error as Error)?.message || "绑定结果未确认，请重新发起登录");
+    await stripThirdCallbackQuery();
   } finally {
-    bindLoading.value = false;
+    if (loginCurrent(generation)) {
+      bindForm.password = "";
+      bindLoading.value = false;
+    }
   }
 };
 
@@ -1198,6 +1278,7 @@ const cancelBind = async () => {
 // 进入页面加载管理员信息
 onMounted(async () => {
   await loadSettingAndInit();
+  if (disposed) return;
   // 上次勾选过「记住账号密码」时回填该入口的账号与口令
   fillRememberedLogin();
 
@@ -1232,7 +1313,7 @@ onMounted(async () => {
 
 /** 登录 */
 const handleKoiLogin = () => {
-  if (!loginFormRef.value) return;
+  if (!loginFormRef.value || loading.value || disposed || secondFactor.value) return;
   if (loginConfig.value.slider && !sliderPassed.value) {
     msgWarning(t("menu.login.sliderRequired"));
     return;
@@ -1255,6 +1336,7 @@ const handleOtpConfirm = async (code: string) => {
 /** 执行登录请求 */
 const submitLogin = async (otpCode: string) => {
   if (loading.value || disposed || secondFactor.value) return;
+  const generation = loginGeneration;
   const loginName = loginForm.loginName;
   const password = loginForm.password;
   const securityCode = loginForm.securityCode;
@@ -1280,12 +1362,14 @@ const submitLogin = async (otpCode: string) => {
       ...(tenantCode ? { tenantCode } : {}),
       ...(otpCode ? { otpCode } : {}),
     });
+    if (!loginCurrent(generation)) return;
     if (!response.data) throw new Error(response.msg || "账号或密码错误");
     await acceptLoginResult(response.data, {
       username: loginName,
       credential: { username: loginName, password: String(password) },
     });
   } catch (error: any) {
+    if (!loginCurrent(generation)) return;
     sliderPassed.value = false;
     sliderRef.value?.reset();
     // 登录失败：撤销入口地址，避免停留在错误站点（例如租户站点 500）上反复重试
@@ -1298,7 +1382,7 @@ const submitLogin = async (otpCode: string) => {
     }
     msgError(errorMsg);
   } finally {
-    loading.value = false;
+    if (loginCurrent(generation)) loading.value = false;
   }
 };
 </script>

@@ -83,19 +83,19 @@ function isMappingParam(name: string): boolean {
 /**
  * 是否「输入参数」页签里的参数。
  *
- * <p>分区判定与 NodeFormTabs 共用 paramContext 里的同一份名单，另外摘掉两个
- * 「数据格式」参数 —— 它们由本组件顶部的分段控件渲染（entry / link 两个 shape）。</p>
+ * <p>分区判定与 NodeFormTabs 共用 paramContext 里的同一份名单，另外摘掉
+ * 数据录入的「数据格式」参数 —— 它由本组件顶部的分段控件渲染。</p>
  *
  * @param param 参数元数据
  * @returns 是则 true
  */
 function isRegularInput(p: CollectParamMeta): boolean {
-  return isInputParam(p) && p.name !== "format" && p.name !== "sourceFormat";
+  return isInputParam(p) && p.name !== "format";
 }
 
 const inputFields = computed(() => {
   if (props.meta.shape === "database") {
-    return fields.value.filter(p => p.name === "source");
+    return fields.value.filter(p => isRegularInput(p) && !DATABASE_OUTPUT_NAMES.has(p.name));
   }
   return fields.value.filter(isRegularInput);
 });
@@ -204,25 +204,6 @@ const entryFormat = computed({
   set: (value: string) => emit("set-param", ENTRY_FORMAT_PARAM, value),
 });
 
-/** 链接节点：上游数据类型参数 */
-const LINK_FORMAT_OPTIONS = [
-  { label: "HTML 页面", value: "html" },
-  { label: "JSON 数据", value: "json" },
-  { label: "纯文本", value: "text" },
-];
-const LINK_FORMAT_PARAM: CollectParamMeta = {
-  name: "sourceFormat",
-  label: "数据格式",
-  type: "select",
-  options: ["html", "json", "text"],
-  defaultValue: "html",
-  required: false,
-  tip: "上游节点产出的数据类型：HTML 用选择器抽取链接，JSON/文本按对应解析。",
-};
-const linkFormat = computed({
-  get: () => valueOf("sourceFormat") || "html",
-  set: (value: string) => emit("set-param", LINK_FORMAT_PARAM, value),
-});
 </script>
 
 <template>
@@ -336,22 +317,6 @@ const linkFormat = computed({
         v-model="entryFormat"
         class="format-seg"
         :options="ENTRY_FORMAT_OPTIONS"
-        block
-      />
-    </div>
-
-    <!-- 链接节点：上游数据类型（HTML / JSON / 文本） -->
-    <div v-else-if="meta.shape === 'link'" class="field field-wide">
-      <div class="field-label">
-        {{ LINK_FORMAT_PARAM.label }}
-        <el-tooltip :content="LINK_FORMAT_PARAM.tip ?? undefined" placement="top" :show-after="200" :teleported="true">
-          <span class="label-tip"><ReIcon name="InfoFilled" :size="13" /></span>
-        </el-tooltip>
-      </div>
-      <ReSegmented
-        v-model="linkFormat"
-        class="format-seg"
-        :options="LINK_FORMAT_OPTIONS"
         block
       />
     </div>

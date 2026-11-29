@@ -11,7 +11,7 @@ import { computed } from 'vue';
 import ReInput from '@repo/ui/re-input';
 import ReInputNumber from '@repo/ui/re-input-number';
 import ReSelect from '@repo/ui/re-select';
-import type { FilterTypeMeta } from '../../api';
+import type { FilterTypeMeta } from '../../api/serviceManage';
 import { normalizeFilterType } from './index';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

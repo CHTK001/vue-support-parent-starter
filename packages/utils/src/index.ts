@@ -26,6 +26,7 @@ export * from "./modules/token";
 export * from "./modules/loginCredential";
 export * from "./modules/userDisplay";
 export * from "./modules/costMs";
+export * from "./modules/clipboard";
 export * from "./modules/dexie";
 export * from "./modules/scheduler";
 export * from "./modules/md5";

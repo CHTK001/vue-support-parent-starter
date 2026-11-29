@@ -138,6 +138,9 @@
                         <template v-else-if="currentTabValue === 'default-models'">
                             <DefaultModelSettings />
                         </template>
+                        <template v-else-if="currentTabValue === 'decision-config'">
+                            <DecisionModelSettings :global-save="true" />
+                        </template>
                         <template v-else-if="currentTabValue === 'face-config'">
                             <DefaultModelSettings :groups="['face']" />
                         </template>
@@ -286,6 +289,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch, nextTick, defineAsyncComponent } from 'vue'
 import DefaultModelSettings from './DefaultModelSettings.vue'
+import DecisionModelSettings from './DecisionModelSettings.vue'
 import PaperConfigPanel from './PaperConfigPanel.vue'
 import GeneralSettings from './GeneralSettings.vue'
 
@@ -383,6 +387,7 @@ const groupMap = computed<Record<string, string>>(() => ({
     // 模型配置：默认模型 + 各能力的独立模型菜单，统一归到「模型配置」分组。
     // 原先它们全挤在「常规」里，与通用/浏览器/外观混在一起，找模型要翻很久。
     'default-models': t('settings.system.groups.modelConfig'),
+    'decision-config': t('settings.system.groups.modelConfig'),
     'face-config': t('settings.system.groups.modelConfig'),
     'reid-config': t('settings.system.groups.modelConfig'),
     'image-search-config': t('settings.system.groups.modelConfig'),
@@ -487,9 +492,15 @@ const sidebarItems = computed(() => [
     },
 
     {
-        // 从默认模型页拆出的独立配置：人脸识别
-        // 检测/特征/活体/属性等模型字段原本混在默认模型页里，与文本对话模型放在一起
-        // 很难找；拆出后与左侧导航的「人脸识别」能力页一一对应。
+        // 全局决策默认值由管理员维护，用户覆盖位于会话配置。
+        label: '决策模型配置',
+        path: 'decision-config',
+        icon: BrainCircuit20Regular,
+        roles: ['primary'],
+        adminOnly: true,
+    },
+    {
+        // 从默认模型页拆出的人脸识别配置。
         label: '人脸识别配置',
         path: 'face-config',
         icon: Person20Regular,

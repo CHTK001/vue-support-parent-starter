@@ -3178,7 +3178,9 @@ onBeforeUnmount(() => {
           <div class="cr-guide__demo">
             <span>
               不想从零写？先下载示例 jar（<code class="cr-mono">demo.jar</code>），点「上传安装」装进来，
-              看它出现在模块档案里、服务登记里多一条 <code class="cr-mono">GreetingService</code>。
+              看它出现在模块档案里。示例启动后会在 OSGi 框架注册 <code class="cr-mono">GreetingService</code>；
+              当前服务总线只展示宿主可识别的接口，自带接口的注册可通过 <code class="cr-mono">/osgi/stats</code>
+              的 <code class="cr-mono">registeredServiceTypes</code> 核对。
             </span>
             <a class="cr-guide__dl" :href="demoJarHref" download="demo.jar">
               <ReButton size="small" icon="Download">下载 demo.jar</ReButton>
@@ -3187,9 +3189,11 @@ onBeforeUnmount(() => {
         </div>
 
         <section class="cr-guide__step">
-          <h3>① 定义服务接口（放在契约包，bundle 内不携带）</h3>
+          <h3>① 定义服务接口（示例 bundle 自带并导出）</h3>
           <p>
-            接口包由宿主经 <code class="cr-mono">org.osgi.framework.system.packages.extra</code> 导出进框架类空间。
+            下载的示例把 <code class="cr-mono">demo.api</code> 放在 bundle 内，通过
+            <code class="cr-mono">Export-Package</code> 导出，因此可直接安装。
+            接入宿主已有契约时，才改为导入宿主已导出的接口包，并从插件中排除该契约的重复类。
             要引用 chua 契约类型时依赖 <code class="cr-mono">com.chua:utils-support-osgi-bundle-starter</code>（
             <code class="cr-mono">provided</code> 作用域），<b>不要</b>依赖
             <code class="cr-mono">spring-support-osgi-starter</code> 或
@@ -3215,7 +3219,7 @@ import org.osgi.framework.BundleActivator;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 
-import java.util.Map;
+import java.util.Hashtable;
 
 public class DemoActivator implements BundleActivator {
 
@@ -3223,10 +3227,12 @@ public class DemoActivator implements BundleActivator {
 
     @Override
     public void start(BundleContext context) {
+        Hashtable&lt;String, Object&gt; props = new Hashtable&lt;&gt;();
+        props.put("service.ranking", 100);
         registration = context.registerService(
                 GreetingService.class,
                 name -&gt; "你好，" + name + "，这是 demo 插件",
-                Map.of("service.ranking", 100));
+                props);
     }
 
     @Override
@@ -3253,7 +3259,8 @@ Bundle-SymbolicName: demo.greeting;singleton:=true
 Bundle-Version: 1.0.0
 Bundle-Name: Demo Greeting Plugin
 Bundle-Activator: demo.impl.DemoActivator
-Import-Package: demo.api,org.osgi.framework
+Export-Package: demo.api;version="1.0.0"
+Import-Package: org.osgi.framework
 Require-Capability: osgi.ee;filter:="(&amp;(osgi.ee=JavaSE)(version=17))"</pre>
         </section>
 

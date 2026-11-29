@@ -2,23 +2,13 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
-
-/** 单笔演示数据：path 均为 100x100 坐标系，第一组坐标即起点 */
-interface HanziStrokeMeta {
-  label: string;
-  path: string;
-}
-
-interface HanziStrokeData {
-  char: string;
-  strokes: HanziStrokeMeta[];
-}
+import type { HanziStrokeData } from "../utils/strokeData";
 
 const props = withDefaults(
   defineProps<{
     modelValue: boolean;
     character: string;
-    /** 预留外部笔画数据源；返回 null 时使用内置演示，内置也没有则显示占位 */
+    /** 真实笔画数据源；返回 null 时显示可重试空态。 */
     loadStrokeData?: (char: string) => Promise<HanziStrokeData | null>;
   }>(),
   {
@@ -28,67 +18,6 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void }>();
-
-const BUILTIN: Record<string, HanziStrokeData> = {
-  永: {
-    char: "永",
-    strokes: [
-      { label: "点", path: "M52 18 C56 16 61 18 62 21 C63 25 58 29 52 32 C48 34 44 34 43 32" },
-      { label: "横折钩", path: "M34 43 L78 43 L78 58 L68 72 L46 67" },
-      { label: "横撇", path: "M35 40 L50 64 L50 80 L46 84 L42 80" },
-      { label: "竖钩", path: "M50 40 L50 88 L47 91" },
-      { label: "提", path: "M28 62 L43 52" },
-      { label: "撇", path: "M61 49 L74 64 L69 70" },
-      { label: "短撇", path: "M64 73 L79 66" },
-      { label: "捺", path: "M57 72 L78 87 L80 89" },
-    ],
-  },
-  汉: {
-    char: "汉",
-    strokes: [
-      { label: "点", path: "M39 18 C44 15 52 17 53 23 C54 28 49 31 42 33" },
-      { label: "点", path: "M59 22 L66 28" },
-      { label: "提", path: "M54 38 L69 43" },
-      { label: "横撇", path: "M46 37 L45 56 L62 60" },
-      { label: "捺", path: "M54 64 L75 88 L78 91" },
-      { label: "竖提", path: "M62 40 L62 78 L58 82" },
-      { label: "撇", path: "M67 41 L80 57" },
-      { label: "点", path: "M70 66 L75 76" },
-    ],
-  },
-  字: {
-    char: "字",
-    strokes: [
-      { label: "点", path: "M47 15 C52 13 58 16 58 21 C58 25 53 28 47 30" },
-      { label: "点", path: "M62 18 L69 24" },
-      { label: "横钩", path: "M36 25 L75 25 L75 35 L65 40" },
-      { label: "横撇", path: "M37 39 L52 58 L58 63" },
-      { label: "横撇", path: "M60 43 L72 59 L78 63" },
-      { label: "竖钩", path: "M42 62 L42 89 L38 92" },
-      { label: "横", path: "M26 65 L64 65" },
-      { label: "横", path: "M27 80 L64 80" },
-    ],
-  },
-  中: {
-    char: "中",
-    strokes: [
-      { label: "竖", path: "M49 14 L49 88 L45 91" },
-      { label: "横折", path: "M31 24 L70 24 L70 70 L31 70" },
-      { label: "横", path: "M31 50 L70 50" },
-      { label: "横", path: "M25 83 L75 83" },
-    ],
-  },
-  国: {
-    char: "国",
-    strokes: [
-      { label: "竖", path: "M37 12 L37 88 L34 91" },
-      { label: "横折", path: "M37 20 L72 20 L72 84 L37 84" },
-      { label: "横", path: "M43 34 L67 34 L67 70 L43 70" },
-      { label: "横", path: "M47 43 L63 43 L63 61 L47 61" },
-      { label: "横", path: "M33 93 L78 93" },
-    ],
-  },
-};
 
 const visible = computed({
   get: () => props.modelValue,
@@ -102,45 +31,55 @@ const activeTab = ref<"split" | "animate">("split");
 const currentStroke = ref(0);
 const playing = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
+let loadSeq = 0;
 
 function charOf(): string {
   return (props.character || "").trim().charAt(0);
 }
 
 async function load(): Promise<void> {
+  const seq = ++loadSeq;
   const ch = charOf();
-  if (!ch) return;
-  loading.value = true;
+  stop();
+  loading.value = false;
   error.value = "";
   data.value = null;
   currentStroke.value = 0;
-  stop();
+  if (!ch) return;
+  loading.value = true;
   try {
     const external = props.loadStrokeData ? await props.loadStrokeData(ch) : null;
-    const builtin = BUILTIN[ch] ?? null;
-    data.value = external ?? builtin;
-    if (!data.value) {
-      error.value = `尚未内置“${ch}”的笔画数据，可接入 strokeDataProvider / loadStrokeData 提供真实笔顺`;
+    if (seq !== loadSeq || !props.modelValue) return;
+    if (external?.char === ch && external.strokes.length) {
+      data.value = external;
+    } else {
+      error.value = `暂时无法加载“${ch}”的真实笔顺，请稍后重试。`;
     }
-  } catch (e) {
-    error.value = `读取笔画数据失败：${e instanceof Error ? e.message : String(e)}`;
+  } catch {
+    if (seq === loadSeq && props.modelValue) {
+      error.value = `暂时无法加载“${ch}”的真实笔顺，请稍后重试。`;
+    }
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
 watch(
-  () => props.modelValue,
-  (open) => {
+  () => [props.modelValue, props.character] as const,
+  ([open]) => {
+    activeTab.value = "split";
     if (open) void load();
+    else {
+      ++loadSeq;
+      stop();
+      loading.value = false;
+      data.value = null;
+      error.value = "";
+      currentStroke.value = 0;
+    }
   },
   { immediate: true },
 );
-
-function startPoint(path: string): { x: number; y: number } {
-  const m = path.match(/[MmLl]\s*([-\d.]+)[,\s]+([-\d.]+)/);
-  return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 10, y: 10 };
-}
 
 function play(): void {
   if (!data.value || playing.value) return;
@@ -177,7 +116,10 @@ function reset(): void {
   currentStroke.value = 0;
 }
 
-onBeforeUnmount(stop);
+onBeforeUnmount(() => {
+  ++loadSeq;
+  stop();
+});
 </script>
 
 <template>
@@ -223,10 +165,6 @@ onBeforeUnmount(stop);
                 class="hs-stroke"
                 :class="{ 'is-muted': idx !== currentStroke }"
               />
-              <text class="hs__num" :x="Math.min(96, Math.max(1, startPoint(stroke.path).x + 1))" :y="Math.max(9, startPoint(stroke.path).y - 2)">
-                {{ idx + 1 }}
-              </text>
-              <circle class="hs__dot" :cx="startPoint(stroke.path).x" :cy="startPoint(stroke.path).y" r="1.8" />
             </template>
           </svg>
           <div class="hs__steps">
@@ -272,7 +210,10 @@ onBeforeUnmount(stop);
         </template>
       </template>
 
-      <div v-else-if="error" class="hs__empty">{{ error }}</div>
+      <div v-else-if="error" class="hs__empty" role="alert">
+        <p>{{ error }}</p>
+        <ReButton icon="Refresh" @click="load">重试</ReButton>
+      </div>
     </div>
   </ReDialog>
 </template>
@@ -306,7 +247,7 @@ onBeforeUnmount(stop);
   border: 1px solid var(--el-border-color);
   background: var(--el-bg-color);
   color: var(--el-text-color-regular);
-  border-radius: var(--el-radius-sm, 6px);
+  border-radius: var(--radius-sm);
   padding: 5px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -321,11 +262,11 @@ onBeforeUnmount(stop);
   height: 300px;
   background: var(--el-fill-color-lighter);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-sm, 6px);
+  border-radius: var(--radius-sm);
 }
 .hs-stroke {
   fill: none;
-  stroke: #aab3c0;
+  stroke: var(--text-tertiary);
   stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -346,15 +287,6 @@ onBeforeUnmount(stop);
   stroke-width: 6;
   opacity: 1;
 }
-.hs__num {
-  fill: var(--el-color-primary);
-  font-size: 8px;
-  font-weight: 700;
-  pointer-events: none;
-}
-.hs__dot {
-  fill: #f53f3f;
-}
 .hs__steps {
   display: flex;
   flex-wrap: wrap;
@@ -363,13 +295,13 @@ onBeforeUnmount(stop);
 .hs__step {
   border: 1px solid var(--el-border-color);
   background: var(--el-bg-color);
-  border-radius: var(--el-radius-sm, 6px);
+  border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
 }
 .hs__step.is-active {
-  color: #fff;
+  color: var(--text-inverse);
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
 }
@@ -378,7 +310,14 @@ onBeforeUnmount(stop);
   gap: 8px;
 }
 .hs__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
   color: var(--el-text-color-secondary);
   padding: 24px 0;
+}
+.hs__empty p {
+  margin: 0;
 }
 </style>

@@ -99,11 +99,15 @@ const canPlus = computed(() => {
   return props.max === undefined || next <= props.max;
 });
 
-/** 提交草稿：合法则回写 model，非法则回显原值 */
+/** 提交草稿：清空回写未填写，合法数字回写 model，非法则回显原值 */
 function commit(): void {
   const raw = draft.value;
   draft.value = undefined;
-  if (raw === undefined || raw === "") return;
+  if (raw === undefined) return;
+  if (raw === "") {
+    model.value = undefined;
+    return;
+  }
   const n = Number(raw);
   if (Number.isNaN(n)) return;
   model.value = roundPrecision(clamp(n));

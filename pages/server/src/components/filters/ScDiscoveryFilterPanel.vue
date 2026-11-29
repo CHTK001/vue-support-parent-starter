@@ -13,7 +13,7 @@ import {
   type DiscoveryInstance,
   type FilterTypeMeta,
   type FilterParamSchema,
-} from '../../api';
+} from '../../api/serviceManage';
 import ScFilterFieldRow from './ScFilterFieldRow.vue';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

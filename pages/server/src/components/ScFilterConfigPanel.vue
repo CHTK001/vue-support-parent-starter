@@ -14,7 +14,7 @@
  * 参数草稿由独立标签持有，保存结果由统一动作层处理。
  */
 import { computed } from 'vue';
-import type { FilterTypeMeta } from '../api';
+import type { FilterTypeMeta } from '../api/serviceManage';
 import { hasFilterDetail } from '../utils/filterDetail';
 import { resolveFilterPanel } from './filters';
 

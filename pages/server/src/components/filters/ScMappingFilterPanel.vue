@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue';
 import ReInput from '@repo/ui/re-input';
-import type { FilterTypeMeta } from '../../api';
+import type { FilterTypeMeta } from '../../api/serviceManage';
 import { normalizeFilterType } from './index';
 import ScFilterSectionCard from './ScFilterSectionCard.vue';
 

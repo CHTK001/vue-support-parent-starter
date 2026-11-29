@@ -10,11 +10,14 @@
  * （远程执行器 / 本地节点）→ 接入新执行器条带
  * → 处理器注册表。（无页头/hero，直接进入内容）
  */
-import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onActivated, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
+import { useDataSource } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReIcon from "@repo/ui/re-icon";
+import RePanelError from "@repo/ui/re-panel-error";
+import type { PanelState } from "@repo/ui/re-panel-error";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import type { ReTableColumn } from "@repo/ui/re-table";
@@ -29,17 +32,6 @@ defineOptions({ name: "CollectRemoteNode" });
 
 const router = useRouter();
 
-const nodes = ref<JobNode[]>([]);
-const executors = ref<JobExecutor[]>([]);
-const summary = ref<JobSummary | null>(null);
-const todayLogs = ref<JobLog[]>([]);
-const jobs = ref<JobRuntime[]>([]);
-const loading = ref(false);
-const error = ref("");
-const logError = ref("");
-const jobError = ref("");
-const logTruncated = ref(false);
-const jobTruncated = ref(false);
 const docVisible = ref(false);
 const copied = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -49,13 +41,58 @@ const LOG_MAX_PAGES = 4;
 const JOB_PAGE_SIZE = 500;
 const JOB_MAX_PAGES = 20;
 
+const resources = {
+  summary: useDataSource<JobSummary>(async () => {
+    const value = await getSummary();
+    if (!value || typeof value !== "object") throw new Error("调度概览返回的数据格式异常");
+    return value;
+  }),
+  nodes: useDataSource<JobNode[]>(async () => {
+    const value = await listNodes();
+    if (!Array.isArray(value)) throw new Error("执行节点返回的数据格式异常");
+    return value;
+  }),
+  executors: useDataSource<JobExecutor[]>(async () => {
+    const value = await listExecutors();
+    if (!Array.isArray(value)) throw new Error("处理器清单返回的数据格式异常");
+    return value;
+  }),
+  logs: useDataSource<{ rows: JobLog[]; truncated: boolean }>(loadTodayLogs),
+  jobs: useDataSource<{ rows: JobRuntime[]; truncated: boolean }>(loadJobs),
+};
+type ResourceKey = keyof typeof resources;
+const resourceKeys = Object.keys(resources) as ResourceKey[];
+const resourceLabels: Record<ResourceKey, string> = {
+  summary: "本地节点概览", nodes: "远程执行节点", executors: "处理器清单", logs: "今日执行记录", jobs: "处理器关联作业",
+};
+const states = computed(() => Object.fromEntries(resourceKeys.map(key => {
+  const resource = resources[key];
+  return [key, resource.error.value ? "error" : resource.loading.value && resource.data.value === null ? "loading" : "ready"];
+})) as Record<ResourceKey, PanelState>);
+const errors = computed(() => Object.fromEntries(resourceKeys.map(key => {
+  const resource = resources[key];
+  return [key, resource.error.value
+    ? `${errText(resource.error.value)}；${resource.data.value === null ? "尚未取得数据" : "正在显示上次成功结果"}` : ""];
+})) as Record<ResourceKey, string>);
+const nodes = computed(() => resources.nodes.data.value ?? []);
+const executors = computed(() => resources.executors.data.value ?? []);
+const summary = resources.summary.data;
+const todayLogs = computed(() => resources.logs.data.value?.rows ?? []);
+const jobs = computed(() => resources.jobs.data.value?.rows ?? []);
+const logTruncated = computed(() => resources.logs.data.value?.truncated ?? false);
+const jobTruncated = computed(() => resources.jobs.data.value?.truncated ?? false);
+const registryReady = computed(() => resources.nodes.data.value !== null || resources.executors.data.value !== null);
+const registryComplete = computed(() => resources.nodes.data.value !== null && resources.executors.data.value !== null
+  && !resources.nodes.error.value && !resources.executors.error.value);
+const associationsReady = computed(() => resources.jobs.data.value !== null && !resources.jobs.error.value);
+
 interface ProcessorRow {
   name: string;
   nodeLabel: string;
   tone: "remote" | "local";
   typeLabel: string;
-  jobCount: number;
-  status: "在线" | "空闲";
+  jobCount: number | null;
+  status: "在线" | "空闲" | "待确认";
 }
 
 /** 今日 0 点的时间戳，驱动“今日执行作业”与当日分桶 */
@@ -70,87 +107,51 @@ function isDispatchLog(log: JobLog): boolean {
   return code === "SUCCESS" || code === "FAILURE";
 }
 
-async function loadTodayLogs(): Promise<JobLog[]> {
+async function loadTodayLogs(): Promise<{ rows: JobLog[]; truncated: boolean }> {
   const all: JobLog[] = [];
+  let truncated = false;
   for (let pageNum = 1; pageNum <= LOG_MAX_PAGES; pageNum++) {
     const page = await pageJobLogs({ pageNum, pageSize: LOG_PAGE_SIZE, startTime: todayStart() });
-    const rows = Array.isArray(page?.data) ? page.data : [];
+    if (!page || !Array.isArray(page.data) || !Number.isFinite(page.total)) throw new Error("今日执行记录返回的数据格式异常");
+    const rows = page.data;
     all.push(...rows);
     const total = Number(page?.total ?? 0);
     if (rows.length < LOG_PAGE_SIZE || all.length >= total) {
       break;
     }
     if (pageNum === LOG_MAX_PAGES) {
-      logTruncated.value = true;
+      truncated = true;
     }
   }
-  return all;
+  return { rows: all, truncated };
 }
 
-async function loadJobs(): Promise<JobRuntime[]> {
+async function loadJobs(): Promise<{ rows: JobRuntime[]; truncated: boolean }> {
   const all: JobRuntime[] = [];
+  let truncated = false;
   for (let pageNum = 1; pageNum <= JOB_MAX_PAGES; pageNum++) {
     const page = await pageJobs({ pageNum, pageSize: JOB_PAGE_SIZE });
-    const rows = Array.isArray(page?.data) ? page.data : [];
+    if (!page || !Array.isArray(page.data) || !Number.isFinite(page.total)) throw new Error("处理器关联作业返回的数据格式异常");
+    const rows = page.data;
     all.push(...rows);
     const total = Number(page?.total ?? 0);
     if (rows.length < JOB_PAGE_SIZE || all.length >= total) {
       break;
     }
     if (pageNum === JOB_MAX_PAGES) {
-      jobTruncated.value = true;
+      truncated = true;
     }
   }
-  return all;
+  return { rows: all, truncated };
 }
 
+async function retryResource(key: ResourceKey): Promise<void> {
+  if (!resources[key].loading.value) await resources[key].reload();
+}
 async function load(): Promise<void> {
-  loading.value = true;
-  error.value = "";
-  logError.value = "";
-  jobError.value = "";
-  logTruncated.value = false;
-  jobTruncated.value = false;
-  try {
-    const [sum, nodeList, executorList] = await Promise.all([
-      getSummary().catch((e) => {
-        error.value = errText(e);
-        return null as JobSummary | null;
-      }),
-      listNodes().catch((e) => {
-        error.value = errText(e);
-        return [] as JobNode[];
-      }),
-      listExecutors().catch((e) => {
-        error.value = errText(e);
-        return [] as JobExecutor[];
-      }),
-    ]);
-    summary.value = sum;
-    nodes.value = nodeList;
-    executors.value = executorList;
-
-    const [today, jobList] = await Promise.all([
-      loadTodayLogs().catch(() => {
-        logError.value = "今日执行记录取数失败，计数与趋势按已读数据展示";
-        return [] as JobLog[];
-      }),
-      loadJobs().catch(() => {
-        jobError.value = "处理器关联作业取数失败，关联数显示为 0";
-        return [] as JobRuntime[];
-      }),
-    ]);
-    todayLogs.value = today;
-    jobs.value = jobList;
-  } catch (e) {
-    error.value = errText(e);
-  } finally {
-    loading.value = false;
-  }
+  await Promise.all(resourceKeys.map(retryResource));
 }
-
 let firstActivate = true;
-onMounted(load);
 onActivated(() => {
   if (firstActivate) {
     firstActivate = false;
@@ -183,10 +184,10 @@ const todayFailure = computed(() =>
  *
  * <p>「处理器注册」不列：下方注册表表头已经写了「共 N 个」，重复一遍只会让人怀疑两处口径不一致。</p>
  */
-const nodeFacts = computed<{ label: string; value: string }[]>(() => [
-  { label: "远程节点", value: `${remoteCount.value} 个` },
-  { label: "本机处理器", value: `${localHandlers.value.length} 个` },
-  { label: "今日派发", value: `${todayDispatch.value} 次` },
+const nodeFacts = computed<{ key: ResourceKey; label: string; value: string }[]>(() => [
+  { key: "nodes", label: "远程节点", value: resources.nodes.data.value !== null ? `${remoteCount.value} 个` : "—" },
+  { key: "executors", label: "本机处理器", value: resources.executors.data.value !== null ? `${localHandlers.value.length} 个` : "—" },
+  { key: "logs", label: "今日派发", value: resources.logs.data.value !== null ? `${todayDispatch.value} 次` : "—" },
 ]);
 
 function processorType(name: string, source: JobExecutor["source"]): string {
@@ -240,8 +241,8 @@ const processorRows = computed<ProcessorRow[]>(() => {
         : `${summary.value?.nodeId || "本节点"} 本地`,
       tone: isRemote ? "remote" : "local",
       typeLabel: processorType(item.name, item.source),
-      jobCount,
-      status: jobCount > 0 ? "在线" : "空闲",
+      jobCount: resources.jobs.data.value !== null ? jobCount : null,
+      status: !associationsReady.value || !registryComplete.value ? "待确认" : jobCount > 0 ? "在线" : "空闲",
     });
   }
 
@@ -257,8 +258,8 @@ const processorRows = computed<ProcessorRow[]>(() => {
         nodeLabel: `${remoteNodeName(node)} 远程`,
         tone: "remote",
         typeLabel: processorType(name, "REMOTE"),
-        jobCount,
-        status: jobCount > 0 ? "在线" : "空闲",
+        jobCount: resources.jobs.data.value !== null ? jobCount : null,
+        status: !associationsReady.value || !registryComplete.value ? "待确认" : jobCount > 0 ? "在线" : "空闲",
       });
     }
   }
@@ -267,6 +268,8 @@ const processorRows = computed<ProcessorRow[]>(() => {
 });
 
 const processorSummary = computed(() => {
+  if (!associationsReady.value || !registryComplete.value) return "状态待确认";
+  if (!processorRows.value.length) return "没有已注册处理器";
   const idle = processorRows.value.filter((row) => row.status === "空闲").length;
   return idle > 0 ? `${idle} 个空闲` : "全部在线";
 });
@@ -286,8 +289,8 @@ const localCardRows = computed(() => {
     { label: "节点类型", value: "本地节点（内置）" },
     { label: "分组", value: s?.group || "—" },
     { label: "扫描节奏", value: s ? `${s.scanIntervalMs} ms · 预读 ${s.preReadMs} ms` : "—" },
-    { label: "今日派发", value: `${todayDispatch.value} 次 · 失败 ${todayFailure.value}` },
-    { label: "本机处理器", value: String(localHandlers.value.length) },
+    { label: "今日派发", value: resources.logs.data.value !== null ? `${todayDispatch.value} 次 · 失败 ${todayFailure.value}` : "—" },
+    { label: "本机处理器", value: resources.executors.data.value !== null ? String(localHandlers.value.length) : "—" },
   ];
 });
 
@@ -338,13 +341,13 @@ const processorColumns: ReTableColumn[] = [
   { prop: "name", label: "处理器名称", minWidth: 190, slot: "name", showOverflowTooltip: true },
   { prop: "nodeLabel", label: "所在节点", minWidth: 180, slot: "node", showOverflowTooltip: true },
   { prop: "typeLabel", label: "类型", width: 100 },
-  { prop: "jobCount", label: "关联作业", width: 100 },
+  { prop: "jobCount", label: "关联作业", width: 100, slot: "jobCount" },
   { prop: "status", label: "状态", width: 90, slot: "status" },
 ];
 </script>
 
 <template>
-  <div v-loading="loading" class="node-page">
+  <div class="node-page">
     <SchedulerNavigation />
     <!--
       概览事实：小卡片。原先是一条蓝底横条，把「远程 0 个」这个事实和
@@ -354,7 +357,8 @@ const processorColumns: ReTableColumn[] = [
     <div class="node-facts">
       <div v-for="fact in nodeFacts" :key="fact.label" class="node-fact">
         <span class="node-fact__label">{{ fact.label }}</span>
-        <span class="node-fact__value">{{ fact.value }}</span>
+        <RePanelError v-if="states[fact.key] === 'loading'" state="loading" :rows="1" :animated="false" />
+        <span v-else class="node-fact__value">{{ fact.value }}</span>
       </div>
     </div>
 
@@ -366,11 +370,11 @@ const processorColumns: ReTableColumn[] = [
       </button>
     </p>
 
-    <div v-if="error" class="node-banner node-banner--error">
-      <ReIcon name="WarningFilled" :size="14" class="node-banner__error-icon" />
-      <span>{{ error }}</span>
-      <ReButton class="node-banner__retry" text size="small" @click="load">重试</ReButton>
-    </div>
+    <template v-for="key in resourceKeys" :key="key">
+      <RePanelError v-if="states[key] === 'error'" state="error" :title="`${resourceLabels[key]}获取失败`"
+        :message="errors[key]" :retry-loading="resources[key].loading.value" compact @retry="retryResource(key)" />
+    </template>
+    <RePanelError v-if="states.summary === 'loading'" state="loading" :rows="3" :animated="false" />
 
     <!-- 节点卡片网格 -->
     <div class="node-grid">
@@ -459,7 +463,8 @@ const processorColumns: ReTableColumn[] = [
             {{ handler }}
           </ReTag>
         </div>
-        <span v-else class="node-card__none">本机暂无已注册处理器</span>
+        <span v-else-if="states.executors === 'ready'" class="node-card__none">本机暂无已注册处理器</span>
+        <span v-else class="node-card__none">本机处理器清单待获取</span>
 
         <footer class="node-card__foot">
           <ReButton type="success" icon="DataAnalysis" @click="go('/collect/job-overview')">
@@ -507,19 +512,23 @@ const processorColumns: ReTableColumn[] = [
         <span class="node-registry__title">
           <ReIcon name="Cpu" :size="15" />
           <b>处理器注册表</b>
-          <span class="node-registry__count">共 {{ processorRows.length }} 个 · {{ processorSummary }}</span>
+          <span v-if="registryReady" class="node-registry__count">
+            {{ states.nodes === 'ready' && states.executors === 'ready' ? '共' : '已读取' }} {{ processorRows.length }} 个 · {{ processorSummary }}
+          </span>
         </span>
         <button type="button" class="node-registry__link" @click="go('/collect/job-log')">
           作业日志 <ReIcon name="Right" :size="12" />
         </button>
       </header>
+      <RePanelError v-if="states.nodes === 'loading' || states.executors === 'loading'" state="loading" :rows="3" :animated="false" />
       <div class="node-table">
         <ReTable
+          v-if="registryReady"
           :data="processorRows as unknown as Record<string, unknown>[]"
           :columns="processorColumns"
           row-key="name"
           :layout-table="{ minHeight: 0 }"
-          empty-text="没有已注册处理器"
+          :empty-text="states.nodes === 'ready' && states.executors === 'ready' ? '没有已注册处理器' : '尚未取得完整处理器清单，请重试'"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
           <template #name="{ row }">
@@ -538,9 +547,10 @@ const processorColumns: ReTableColumn[] = [
               {{ row.status }}
             </ReTag>
           </template>
+          <template #jobCount="{ row }">{{ row.jobCount ?? '—' }}</template>
         </ReTable>
       </div>
-      <p v-if="logError || jobError" class="node-registry__note">{{ logError || jobError }}</p>
+      <p v-if="logTruncated" class="node-registry__note">今日执行记录超过已读上限，计数按已读部分统计。</p>
       <p v-if="jobTruncated" class="node-registry__note">处理器关联作业超过已读台账上限，关联数按已读部分统计。</p>
     </section>
 

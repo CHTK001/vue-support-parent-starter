@@ -186,7 +186,10 @@
             <el-icon v-else><Fingerprint24Regular /></el-icon>
           </template>
           <template #suffix>
-            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            <button type="button" class="rc-model-picker" :aria-label="`选择${item.label}`"
+              :title="`选择${item.label}`" @click.stop="openModelPicker(item)">
+              <el-icon><ArrowDown /></el-icon>
+            </button>
           </template>
         </el-input>
         <el-input-number
@@ -329,7 +332,7 @@ const REID_FIELDS: FieldSpec[] = [
   {
     field: 'reid_feature_dimension',
     label: 'ReID 特征维度',
-    description: '留空复用人脸特征维度；ReID 模型输出维度不同时必须填，否则向量库写入会错位',
+    description: '已登记的模型自动采用实际输出维度；未知模型使用此项，留空时回落人脸特征维度',
     type: 'number',
     min: 1,
     max: 8192,
@@ -873,12 +876,9 @@ const pickerEmptyText = computed(() => (
     : '没有可用的人脸特征模型'
 ))
 
-/** 当前字段已配置的值；SYSTEM_DEFAULT 视为未配置 */
+/** 当前字段的生效模型值，来源标签不能覆盖后端返回的非空值。 */
 const currentModelValue = (field: string): string => {
-  const item = meta.value[field]
-  const raw = String(values.value[field] ?? '')
-  if (!raw || item?.origin === 'SYSTEM_DEFAULT') return ''
-  return raw
+  return String(values.value[field] ?? '')
 }
 
 /**
@@ -935,6 +935,23 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.rc-model-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.rc-model-picker:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 .reid-config-page {
   display: flex;
   flex-direction: column;

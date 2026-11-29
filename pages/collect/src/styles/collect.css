@@ -313,6 +313,32 @@
   font-style: normal;
 }
 
+.collect-input-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: help;
+}
+
+.collect-input-tip:hover,
+.collect-input-tip:focus-visible {
+  background: var(--bg-fill);
+  color: var(--brand-600);
+}
+
+.collect-input-tip:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
 /* ---------------- 结果提示条 ---------------- */
 
 .collect-callout {

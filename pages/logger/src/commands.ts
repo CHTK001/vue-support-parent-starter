@@ -7,7 +7,7 @@
  * path 一律为真实路由路径，禁止臆造死链。</p>
  *
  * <p>monitor 壳经 {@code createLoggerRoutes()} 挂载「日志中心」分组；
- * /logger 前缀覆盖全部五个叶子页。</p>
+ * /logger 前缀覆盖全部六个叶子页。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
@@ -53,6 +53,13 @@ export const loggerCommands: PageCommandsConfig = {
       titleKey: "pageCommands.logger.stats",
       path: "/logger/stats",
       icon: "DataAnalysis",
+    },
+    {
+      id: "blocked",
+      title: "SDK 封锁管理",
+      titleKey: "pageCommands.logger.blocked",
+      path: "/logger/blocked",
+      icon: "Lock",
     },
   ],
 };

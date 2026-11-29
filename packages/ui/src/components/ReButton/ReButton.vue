@@ -260,7 +260,7 @@ function onClick(e: MouseEvent): void {
     v-if="layout === 'square' && visible && labelText && !decorative"
     class="re-button__tip-wrap"
   >
-    <ElTooltip :content="labelText" placement="top">
+    <ElTooltip :content="labelText" placement="top" :trigger-keys="[]">
       <SquareLayout
         :type="type"
         :size="size"
@@ -325,7 +325,7 @@ function onClick(e: MouseEvent): void {
     v-else-if="visible && iconOnly && props.showText === false && labelText"
     class="re-button__tip-wrap"
   >
-    <ElTooltip :content="labelText" placement="top">
+    <ElTooltip :content="labelText" placement="top" :trigger-keys="[]">
       <ElButton
         :type="type"
         :size="elSize"

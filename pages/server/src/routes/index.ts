@@ -12,6 +12,26 @@
  */
 import type { RouteConfigsTable } from "@repo/core";
 
+/** 服务分组内的服务器节点管理页，由宿主组合其他业务模块的同组入口。 */
+export function createServerServiceRoutes(): RouteConfigsTable[] {
+  return [{
+    path: "/services",
+    name: "Services",
+    component: () => import("../views/ScServiceManage.vue"),
+    meta: { title: "服务管理", icon: "Link", showLink: true, rank: 15 },
+  }];
+}
+
+/** 服务发现隐藏入口，保持服务管理菜单高亮。 */
+export function createServerDiscoveryRoutes(options: { activeMenu?: string } = {}): RouteConfigsTable[] {
+  return [{
+    path: "/discovery",
+    name: "Discovery",
+    component: () => import("../views/DiscoveryView.vue"),
+    meta: { title: "服务发现", icon: "Connection", showLink: false, activeMenu: options.activeMenu || "/services" },
+  }];
+}
+
 export const serverRoutes: RouteConfigsTable[] = [
   {
     path: "/server",

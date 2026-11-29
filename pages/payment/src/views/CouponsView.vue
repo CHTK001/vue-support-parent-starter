@@ -8,11 +8,11 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { computed, onUnmounted, reactive, ref } from "vue";
+import { computed, defineAsyncComponent, onUnmounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
-import ReDialog from "@repo/ui/re-dialog";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import CouponTemplateTicket from "../components/CouponTemplateTicket.vue";
 import { ReAlert, ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
@@ -33,12 +33,12 @@ import {
 } from "../api/paymentApi";
 import {
   COUPON_STATUS_TAG,
-  ENABLED_STATUS_TAG,
   enumLabel,
   fmtAmount,
   fmtTime,
 } from "./payCommon";
 
+const ReDialog = defineAsyncComponent(() => import("@repo/ui/re-dialog"));
 const activeTab = ref("templates");
 const templateAccessMessage = ref("");
 const couponAccessMessage = ref("");
@@ -390,24 +390,27 @@ function resetCouponFilters(): void {
 </script>
 
 <template>
-  <div class="pay-page">
-    <div class="pay-card">
+  <div class="pay-page pay-page--coupons">
+    <PaymentSummary v-if="activeTab === 'templates'" scope="模板总数为当前查询结果 · 状态数量仅统计本页" :loading="templateLoading" :items="[
+      { label: '匹配模板', value: templateReady ? templateTotal : null, unit: '个' },
+      { label: '本页已启用', value: templateReady ? templateRows.filter((row: CouponTemplateVO) => row.status === 'ENABLED').length : null, unit: '个', tone: 'brand' },
+      { label: '本页已停用', value: templateReady ? templateRows.filter((row: CouponTemplateVO) => row.status === 'DISABLED').length : null, unit: '个' },
+    ]" />
+    <PaymentSummary v-else scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading" :items="[
+      { label: '匹配优惠券', value: couponReady ? couponTotal : null, unit: '张' },
+      { label: '本页未使用', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'UNUSED').length : null, unit: '张', tone: 'brand' },
+      { label: '本页已使用', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'USED').length : null, unit: '张', tone: 'success' },
+      { label: '本页已过期', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'EXPIRED').length : null, unit: '张' },
+    ]" />
+    <div class="pay-card pay-card--coupons">
+      <ReButton v-if="activeTab === 'templates'" class="pay-coupons-create" type="primary" @click="openCreateTemplate">新建模板</ReButton>
       <el-tabs v-model="activeTab">
         <!-- 优惠券模板 -->
         <el-tab-pane label="优惠券模板" name="templates">
           <ReAlert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
-            <template #default><ReButton type="primary" :loading="templateLoading" @click="retryTemplates">重新检查</ReButton></template>
+            <template #default><ReButton type="primary" :loading="templateLoading" @click="retryTemplates">重试</ReButton></template>
           </ReAlert>
-          <PaymentSummary scope="模板总数为当前查询结果 · 启用数量仅统计本页" :loading="templateLoading || !templateReady" :items="[
-            { label: '匹配模板', value: templateTotal, unit: '个' },
-            { label: '本页已启用', value: templateRows.filter((row: CouponTemplateVO) => row.status === 'ENABLED').length, unit: '个', tone: 'brand' },
-            { label: '本页已停用', value: templateRows.filter((row: CouponTemplateVO) => row.status === 'DISABLED').length, unit: '个' },
-          ]" />
-          <nav class="pay-queue" aria-label="优惠券模板状态快捷筛选">
-            <button type="button" :aria-pressed="!templateFilters.status" @click="templateFilters.status = ''; loadTemplates(1)">全部模板</button>
-            <button v-for="state in COUPON_TEMPLATE_STATUSES" :key="state.value" type="button" :aria-pressed="templateFilters.status === state.value" @click="templateFilters.status = state.value; loadTemplates(1)">{{ state.label }}</button>
-          </nav>
-          <el-form inline :model="templateFilters" @submit.prevent>
+          <el-form inline class="pay-coupons-filters" :model="templateFilters" @submit.prevent>
             <ReFormItem label="商户ID">
               <el-input
                 v-model="templateFilters.merchantId"
@@ -439,92 +442,41 @@ function resetCouponFilters(): void {
             <div class="pay-filter-actions">
               <ReButton type="primary" :loading="templateLoading" @click="loadTemplates(1)">查询</ReButton>
               <ReButton @click="resetTemplateFilters">重置</ReButton>
-              <ReButton type="primary" plain @click="openCreateTemplate">新建模板</ReButton>
             </div>
           </el-form>
-
-          <div class="pay-toolbar">
-            <span class="pay-toolbar-title">优惠券模板</span>
-            <span class="pay-toolbar-tip">{{ templateReady ? `共 ${templateTotal} 条` : (templateLoading ? '加载中…' : '未取得查询结果') }}</span>
-          </div>
+          <nav class="pay-queue" aria-label="优惠券模板状态快捷筛选">
+            <button type="button" :aria-pressed="!templateFilters.status" @click="templateFilters.status = ''; loadTemplates(1)">全部模板</button>
+            <button v-for="state in COUPON_TEMPLATE_STATUSES" :key="state.value" type="button" :aria-pressed="templateFilters.status === state.value" @click="templateFilters.status = state.value; loadTemplates(1)">{{ state.label }}</button>
+            <span class="pay-coupons-result" role="status">{{ templateReady ? `共 ${templateTotal} 条` : (templateLoading ? '加载中…' : '未取得查询结果') }}</span>
+          </nav>
+          <div v-if="!templateReady && !templateAccessMessage" class="pay-empty" role="status" :aria-busy="templateLoading">正在加载模板…</div>
           <ReTable
+            v-show="templateReady"
             ref="templateTable"
             :loader="loadTemplatePage"
             :loading="templateLoading"
             v-model:page="templatePageNo"
             v-model:page-size="templatePageSize"
             :page-sizes="[10, 20, 50]"
-            engine="element"
-            class="pay-table"
+            layout="view"
+            row-key="id"
+            :layout-view="{ showIndex: false, hoverable: false, gap: 8 }"
+            :empty-text="templateAccessMessage ? '查询失败，请重新检查' : (templateLoading ? '正在加载模板…' : '暂无优惠券模板')"
+            :aria-busy="templateLoading"
+            aria-label="优惠券模板列表"
+            class="pay-table pay-coupon-list"
             :toolbar="false"
             :layout-table="{ fill: false, minHeight: 0 }"
             :config="{ selection: { enable: false } }"
           >
-            <el-table-column prop="name" label="模板名称" min-width="160" show-overflow-tooltip />
-            <el-table-column label="类型" width="100">
-              <template #default="{ row }">
-                <ReTag size="small" :type="row.type === 'CASH' ? 'primary' : 'warning'">
-                  {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="优惠金额" width="110" align="right">
-              <template #default="{ row }">
-                <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="最低订单额" width="120" align="right">
-              <template #default="{ row }">
-                <span class="pay-amount">{{ fmtAmount(row.minOrderAmount) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="发放/总量" width="110" align="right">
-              <template #default="{ row }">
-                {{ row.issuedCount ?? 0 }} / {{ row.totalCount ? row.totalCount : "不限" }}
-              </template>
-            </el-table-column>
-            <el-table-column label="每人限领" width="90" align="right">
-              <template #default="{ row }">{{ row.perUserLimit > 0 ? row.perUserLimit : 1 }}</template>
-            </el-table-column>
-            <el-table-column label="有效期" min-width="210" show-overflow-tooltip>
-              <template #default="{ row }">
-                <template v-if="row.validStartAt && row.validEndAt">
-                  {{ fmtTime(row.validStartAt) }} ~ {{ fmtTime(row.validEndAt) }}
-                </template>
-                <template v-else-if="row.validDays">领取后 {{ row.validDays }} 天有效</template>
-                <template v-else>-</template>
-              </template>
-            </el-table-column>
-            <el-table-column label="商户" width="90">
-              <template #default="{ row }">{{ row.merchantId ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="100">
-              <template #default="{ row }">
-                <ReTag :type="ENABLED_STATUS_TAG[row.status] ?? 'info'" size="small">
-                  {{ enumLabel(COUPON_TEMPLATE_STATUSES, row.status) }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="创建时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="190" fixed="right">
-              <template #default="{ row }">
-                <ReButton layout="square" icon="EditPen" tip="编辑" :aria-label="`编辑模板${row.name}`" @click="openEditTemplate(row)" />
-                <ReButton
-                  layout="square"
-                  type="primary"
-                  icon="Present"
-                  tip="发券"
-                  :aria-label="`向用户发放${row.name}`"
-                  :disabled="row.status !== 'ENABLED' || row.merchantId == null || (row.totalCount > 0 && row.issuedCount >= row.totalCount)"
-                  @click="openIssue(row)"
-                />
-                <ReButton layout="square" type="danger" icon="Delete" :tip="row.issuedCount > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${row.name}`" :disabled="row.issuedCount > 0" @click="onDeleteTemplate(row)" />
-              </template>
-            </el-table-column>
-            <template #empty>
-              <div class="pay-empty">{{ templateAccessMessage ? '查询失败，请重新检查' : (templateLoading ? '正在加载模板…' : '暂无优惠券模板') }}</div>
+            <template #view="{ row }">
+              <CouponTemplateTicket
+                v-if="templateReady"
+                :template="row as unknown as CouponTemplateVO"
+                @edit="openEditTemplate"
+                @issue="openIssue"
+                @delete="onDeleteTemplate"
+              />
             </template>
           </ReTable>
         </el-tab-pane>
@@ -532,19 +484,9 @@ function resetCouponFilters(): void {
         <!-- 用户优惠券 -->
         <el-tab-pane label="用户优惠券" name="coupons" lazy>
           <ReAlert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
-            <template #default><ReButton type="primary" :loading="couponLoading" @click="retryCoupons">重新检查</ReButton></template>
+            <template #default><ReButton type="primary" :loading="couponLoading" @click="retryCoupons">重试</ReButton></template>
           </ReAlert>
-          <PaymentSummary scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading || !couponReady" :items="[
-            { label: '匹配优惠券', value: couponTotal, unit: '张' },
-            { label: '本页未使用', value: couponRows.filter((row: CouponVO) => row.status === 'UNUSED').length, unit: '张', tone: 'brand' },
-            { label: '本页已使用', value: couponRows.filter((row: CouponVO) => row.status === 'USED').length, unit: '张', tone: 'success' },
-            { label: '本页已过期', value: couponRows.filter((row: CouponVO) => row.status === 'EXPIRED').length, unit: '张' },
-          ]" />
-          <nav class="pay-queue" aria-label="用户优惠券状态快捷筛选">
-            <button type="button" :aria-pressed="!couponFilters.status" @click="couponFilters.status = ''; loadCoupons(1)">全部优惠券</button>
-            <button v-for="state in COUPON_STATUSES" :key="state.value" type="button" :aria-pressed="couponFilters.status === state.value" @click="couponFilters.status = state.value; loadCoupons(1)">{{ state.label }}</button>
-          </nav>
-          <el-form inline :model="couponFilters" @submit.prevent>
+          <el-form inline class="pay-coupons-filters" :model="couponFilters" @submit.prevent>
             <ReFormItem label="商户ID">
               <el-input
                 v-model="couponFilters.merchantId"
@@ -587,12 +529,14 @@ function resetCouponFilters(): void {
               <ReButton @click="resetCouponFilters">重置</ReButton>
             </div>
           </el-form>
-
-          <div class="pay-toolbar">
-            <span class="pay-toolbar-title">用户优惠券</span>
-            <span class="pay-toolbar-tip">{{ couponReady ? `共 ${couponTotal} 条` : (couponLoading ? '加载中…' : '未取得查询结果') }}</span>
-          </div>
+          <nav class="pay-queue" aria-label="用户优惠券状态快捷筛选">
+            <button type="button" :aria-pressed="!couponFilters.status" @click="couponFilters.status = ''; loadCoupons(1)">全部优惠券</button>
+            <button v-for="state in COUPON_STATUSES" :key="state.value" type="button" :aria-pressed="couponFilters.status === state.value" @click="couponFilters.status = state.value; loadCoupons(1)">{{ state.label }}</button>
+            <span class="pay-coupons-result" role="status">{{ couponReady ? `共 ${couponTotal} 条` : (couponLoading ? '加载中…' : '未取得查询结果') }}</span>
+          </nav>
+          <div v-if="!couponReady && !couponAccessMessage" class="pay-empty" role="status" :aria-busy="couponLoading">正在加载优惠券…</div>
           <ReTable
+            v-show="couponReady"
             ref="couponTable"
             :loader="loadCouponPage"
             :loading="couponLoading"
@@ -658,24 +602,27 @@ function resetCouponFilters(): void {
 
     <!-- 模板新建/编辑 -->
     <ReDialog
+      v-if="templateDialogVisible"
       v-model="templateDialogVisible"
       :title="editingTemplateId == null ? '新建优惠券模板' : '编辑优惠券模板'"
-      width="640px"
+      width="min(640px, calc(100vw - 24px))"
+      class="pay-coupon-dialog"
+      responsive
       destroy-on-close
       :close-on-click-modal="!templateSubmitting"
       :close-on-press-escape="!templateSubmitting"
       :show-close="!templateSubmitting"
     >
       <ReAlert v-if="templateRulesLocked" title="此模板已发放，仅可修改名称、备注和启停状态。" type="info" :closable="false" show-icon />
-      <el-form :model="templateForm" :disabled="templateSubmitting" label-width="140px" @submit.prevent="submitTemplate">
+      <el-form class="pay-coupon-form" :model="templateForm" :disabled="templateSubmitting" label-width="140px" @submit.prevent="submitTemplate">
         <ReFormItem label="商户ID" required :error="templateErrors.merchantId">
-          <el-input v-model="templateForm.merchantId" inputmode="numeric" placeholder="所属商户ID" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.merchantId" style="width: 220px" />
+          <el-input v-model="templateForm.merchantId" inputmode="numeric" placeholder="所属商户ID" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.merchantId" />
         </ReFormItem>
         <ReFormItem label="模板名称" required :error="templateErrors.name">
-          <el-input v-model="templateForm.name" placeholder="如：双十一满减券" :aria-invalid="!!templateErrors.name" style="width: 320px" />
+          <el-input v-model="templateForm.name" placeholder="如：双十一满减券" :aria-invalid="!!templateErrors.name" />
         </ReFormItem>
         <ReFormItem label="优惠券类型" required :error="templateErrors.type">
-          <el-select v-model="templateForm.type" :disabled="templateRulesLocked" style="width: 220px">
+          <el-select v-model="templateForm.type" :disabled="templateRulesLocked">
             <ReOption
               v-for="item in COUPON_TYPES"
               :key="item.value"
@@ -685,20 +632,20 @@ function resetCouponFilters(): void {
           </el-select>
         </ReFormItem>
         <ReFormItem label="优惠金额" required :error="templateErrors.amount">
-          <el-input v-model="templateForm.amount" inputmode="decimal" placeholder="如 10.00" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.amount" style="width: 220px" />
+          <el-input v-model="templateForm.amount" inputmode="decimal" placeholder="如 10.00" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.amount" />
         </ReFormItem>
         <ReFormItem label="最低订单金额" :error="templateErrors.minOrderAmount">
-          <el-input v-model="templateForm.minOrderAmount" inputmode="decimal" placeholder="使用门槛" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.minOrderAmount" style="width: 220px">
+          <el-input v-model="templateForm.minOrderAmount" inputmode="decimal" placeholder="使用门槛" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.minOrderAmount">
             <template #suffix><el-tooltip content="留空表示无最低订单金额限制。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="最低订单金额说明"><el-icon aria-hidden="true"><InfoFilled /></el-icon></button></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem label="发放总量" :error="templateErrors.totalCount">
-          <el-input v-model="templateForm.totalCount" inputmode="numeric" placeholder="总量" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.totalCount" style="width: 220px">
+          <el-input v-model="templateForm.totalCount" inputmode="numeric" placeholder="总量" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.totalCount">
             <template #suffix><el-tooltip content="留空或0表示不限总量；已发放数量仍会累计。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="发放总量说明"><el-icon aria-hidden="true"><InfoFilled /></el-icon></button></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem label="每人限领" :error="templateErrors.perUserLimit">
-          <el-input v-model="templateForm.perUserLimit" inputmode="numeric" placeholder="默认1张" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.perUserLimit" style="width: 220px">
+          <el-input v-model="templateForm.perUserLimit" inputmode="numeric" placeholder="默认1张" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.perUserLimit">
             <template #suffix><el-tooltip content="正整数，留空按每人限领1张；已过期或已使用的历史发放同样计入限领。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="每人限领说明"><el-icon aria-hidden="true"><InfoFilled /></el-icon></button></el-tooltip></template>
           </el-input>
         </ReFormItem>
@@ -706,32 +653,32 @@ function resetCouponFilters(): void {
           <ReSegmented :model-value="validityMode" :options="validityOptions" :disabled="templateRulesLocked || templateSubmitting" aria-label="优惠券有效期方式" @change="changeValidityMode" />
         </ReFormItem>
         <ReFormItem v-if="validityMode === 'days'" label="领取后有效天数" required :error="templateErrors.validDays">
-          <el-input v-model="templateForm.validDays" inputmode="numeric" placeholder="1至36500天" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.validDays" style="width: 220px" />
+          <el-input v-model="templateForm.validDays" inputmode="numeric" placeholder="1至36500天" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.validDays" />
         </ReFormItem>
         <ReFormItem v-else label="固定有效期" required :error="templateErrors.validity">
+          <div class="pay-coupon-validity">
           <ReDatePicker
             v-model="templateForm.validStartAt"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="开始时间"
             :disabled="templateRulesLocked"
-            style="width: 180px"
           />
-          <span style="margin: 0 4px">~</span>
+          <span>至</span>
           <ReDatePicker
             v-model="templateForm.validEndAt"
             type="datetime"
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="结束时间"
             :disabled="templateRulesLocked"
-            style="width: 180px"
           />
+          </div>
         </ReFormItem>
         <ReFormItem label="状态">
           <ReSegmented v-model="templateForm.status" :options="COUPON_TEMPLATE_STATUSES" :disabled="templateSubmitting" aria-label="优惠券模板状态" />
         </ReFormItem>
         <ReFormItem label="备注">
-          <el-input v-model="templateForm.remark" type="textarea" :rows="2" style="width: 320px" />
+          <el-input v-model="templateForm.remark" type="textarea" :rows="2" />
         </ReFormItem>
       </el-form>
       <template #footer>
@@ -741,7 +688,7 @@ function resetCouponFilters(): void {
     </ReDialog>
 
     <!-- 发券 -->
-    <ReDialog v-model="issueVisible" title="发放优惠券" width="560px" destroy-on-close :close-on-click-modal="!issueSubmitting" :close-on-press-escape="!issueSubmitting" :show-close="!issueSubmitting">
+    <ReDialog v-if="issueVisible" v-model="issueVisible" title="发放优惠券" width="min(560px, calc(100vw - 24px))" class="pay-coupon-dialog" responsive destroy-on-close :close-on-click-modal="!issueSubmitting" :close-on-press-escape="!issueSubmitting" :show-close="!issueSubmitting">
       <ReDescriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
         <ReDescriptionsItem label="模板">{{ issueTemplate.name }}</ReDescriptionsItem>
         <ReDescriptionsItem label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</ReDescriptionsItem>
@@ -750,7 +697,7 @@ function resetCouponFilters(): void {
           {{ issueTemplate.totalCount ? Math.max(issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0), 0) : "不限" }}
         </ReDescriptionsItem>
       </ReDescriptions>
-      <el-form :model="issueForm" :disabled="issueSubmitting" label-width="100px" @submit.prevent="submitIssue">
+      <el-form class="pay-coupon-form" :model="issueForm" :disabled="issueSubmitting" label-width="100px" @submit.prevent="submitIssue">
         <ReFormItem label="用户ID" required :error="issueError">
           <el-input
             v-model="issueForm.userIds"
@@ -761,10 +708,10 @@ function resetCouponFilters(): void {
           />
         </ReFormItem>
         <ReFormItem label="操作人">
-          <el-input v-model="issueForm.operator" placeholder="操作人" style="width: 220px" />
+          <el-input v-model="issueForm.operator" placeholder="操作人" />
         </ReFormItem>
         <ReFormItem label="备注">
-          <el-input v-model="issueForm.remark" placeholder="备注" style="width: 320px" />
+          <el-input v-model="issueForm.remark" placeholder="备注" />
         </ReFormItem>
       </el-form>
       <template #footer>

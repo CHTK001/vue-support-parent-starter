@@ -36,15 +36,16 @@
    工具条的批量启停/批量删除对勾选行逐个执行并逐行报错，任一失败不会中断整批。
 -->
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { msgError, msgInfo, msgSuccess } from "@repo/core";
+import { msgError, msgInfo, msgSuccess, useDataSource } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
 import ReDialog from "@repo/ui/re-dialog";
 import ReForm from "@repo/ui/re-form";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
+import RePanelError from "@repo/ui/re-panel-error";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTable from "@repo/ui/re-table";
@@ -88,7 +89,6 @@ import {
   ALARM_TYPE_OPTIONS,
   DEFAULT_GLUE_ENGINE,
   DISPATCH_OPTIONS,
-  FALLBACK_GLUE_ENGINES,
   FORM_MSG_DURATION,
   GLUE_BEAN,
   GLUE_ENGINE_LABELS,
@@ -174,7 +174,21 @@ const selectedRows = ref<JobRuntime[]>([]);
 const selectedCount = computed(() => selectedRows.value.length);
 
 /** 本节点已注册执行器清单（@Job 扫描 + 三方注入），表单选项与「未注册」标记都以此为准 */
-const executors = ref<JobExecutor[]>([]);
+const executorResource = useDataSource<JobExecutor[]>(async () => {
+  const value = await listExecutors();
+  if (!Array.isArray(value)) throw new Error("处理器清单返回的数据格式异常");
+  return value;
+});
+const summaryResource = useDataSource<JobSummary>(async () => {
+  const value = await getSummary();
+  if (!value || typeof value !== "object") throw new Error("调度概览返回的数据格式异常");
+  return value;
+});
+const executors = computed(() => executorResource.data.value ?? []);
+const executorLoading = executorResource.loading;
+const executorError = computed(() => executorResource.error.value ? errText(executorResource.error.value) : "");
+const executorReady = computed(() => executorResource.data.value !== null && !executorResource.error.value);
+const summaryError = computed(() => summaryResource.error.value ? errText(summaryResource.error.value) : "");
 const registeredNames = computed(() => new Set(executors.value.map(item => item.name)));
 const executorOptions = computed<ReOption[]>(() =>
   executors.value.map(item => ({
@@ -209,7 +223,15 @@ const executorCardOptions = computed<ReOption[]>(() =>
 );
 
 /** 可用脚本引擎（SPI 运行时枚举）：驱动「语言」下拉，装了新引擎自动出现 */
-const glueEngines = ref<string[]>([]);
+const glueResource = useDataSource<string[]>(async () => {
+  const listed = await listGlueEngines();
+  if (!Array.isArray(listed)) throw new Error("脚本引擎清单返回的数据格式异常");
+  return [...new Set(listed.map(name => String(name ?? "")).filter(Boolean).map(name => name.toLowerCase()))];
+});
+const glueEngines = computed(() => glueResource.data.value ?? []);
+const glueLoading = glueResource.loading;
+const glueError = computed(() => glueResource.error.value ? errText(glueResource.error.value) : "");
+const glueReady = computed(() => glueResource.data.value !== null && !glueResource.error.value);
 /** 用户上次选过的语言：切「脚本 / 片段」时保持不变，首次默认 groovy */
 const lastGlueEngine = ref(DEFAULT_GLUE_ENGINE);
 
@@ -218,24 +240,13 @@ const glueEngineOptions = computed<ReOption[]>(() =>
   glueEngines.value.map(engine => ({ label: GLUE_ENGINE_LABELS[engine] ?? engine, value: engine })),
 );
 
-/** 取语言下拉选项值；请求失败或空列表静默回落到内置清单，保证下拉始终可用 */
+/** 引擎可用性只认运行时枚举；失败时保留草稿与上次结果，不假设安装了某种语言。 */
 async function loadGlueEngines(): Promise<void> {
-  try {
-    const listed = await listGlueEngines();
-    // 统一小写：后端 SPI 注册表归一后的扩展名可能是大写（JAVA / GROOVY），
-    // 而 glueType 的口径是小写（java / groovy），不归一会出现「下拉值选不中选项」。
-    const engines = Array.isArray(listed)
-      ? [...new Set(listed.map(name => String(name ?? "")).filter(Boolean).map(name => name.toLowerCase()))]
-      : [];
-    glueEngines.value = engines.length ? engines : [...FALLBACK_GLUE_ENGINES];
-  } catch {
-    glueEngines.value = [...FALLBACK_GLUE_ENGINES];
-  }
-  // 默认语言不在枚举里（例如只装了 java）时，退到清单首项，避免下拉显示空值
-  if (!glueEngines.value.includes(lastGlueEngine.value)) {
-    lastGlueEngine.value = glueEngines.value[0] ?? DEFAULT_GLUE_ENGINE;
-  }
+  if (!glueLoading.value) await glueResource.reload();
 }
+watch(glueEngines, engines => {
+  if (engines.length && !engines.includes(lastGlueEngine.value)) lastGlueEngine.value = engines[0]!;
+});
 
 const columns = computed<ReTableColumn[]>(() => [
   { prop: "jobName", label: "任务名", minWidth: 80, slot: "name", showOverflowTooltip: true },
@@ -257,33 +268,37 @@ const columns = computed<ReTableColumn[]>(() => [
 
 /** 注册表里没有同名处理器 = 这一轮派发必然记处理器未注册；本机不领取的远程行与脚本任务除外 */
 function executorMissing(job: JobRuntime): boolean {
-  return Boolean(job.jobKey) && !isScriptJob(job)
+  return executorReady.value && (job.dispatchMode !== "REMOTE" || summaryResource.data.value !== null && !summaryResource.error.value)
+    && Boolean(job.jobKey) && !isScriptJob(job)
     && !registeredNames.value.has(job.jobKey) && !remoteIdleFor(job);
 }
 
 /** 本节点运行态：概览接口一次给全（执行器清单 + 本机不领取的远程任务数），写入后随列表一起回读 */
-const summary = ref<JobSummary | null>(null);
+const summary = summaryResource.data;
 
 async function loadExecutors(): Promise<void> {
-  try {
-    const [listed, stat] = await Promise.all([listExecutors(), getSummary()]);
-    executors.value = listed ?? [];
-    summary.value = stat ?? null;
-  } catch (error) {
-    msgError(errText(error));
-  }
+  await Promise.all([retryExecutors(), retrySummary()]);
+}
+async function retryExecutors(): Promise<void> {
+  if (!executorLoading.value) await executorResource.reload();
+}
+async function retrySummary(): Promise<void> {
+  if (!summaryResource.loading.value) await summaryResource.reload();
 }
 
 /** 远程行的归属：本机不是调度中心时，启用的远程任务在这里既不领取也不下发，只会静默不出日志 */
-const remoteIdleHere = computed(() => summary.value?.unclaimedRemoteJobs ?? 0);
+const remoteIdleHere = computed(() => summaryError.value ? 0 : summary.value?.unclaimedRemoteJobs ?? 0);
 const remoteOwnedByMe = computed(() => summary.value?.remoteDispatchOwnedByMe === true);
-const remoteTagTip = computed(() => (remoteOwnedByMe.value
+const remoteTagTip = computed(() => (!summary.value || summaryResource.error.value
+  ? "远程分发：调度节点归属暂未取得，请重试读取调度概览"
+  : remoteOwnedByMe.value
   ? "远程分发：本节点作为调度中心把它下发给连接的执行器节点"
   : "远程分发：本机不领取也不下发，这一行只在调度中心节点上跑；要让本机执行请把分发改成本地"));
 
 /** 单行是否在本机根本不会跑：启用的远程行 + 本节点不是下发方 */
 function remoteIdleFor(job: JobRuntime): boolean {
-  return job.dispatchMode === "REMOTE" && job.enabled === true && !remoteOwnedByMe.value;
+  return summary.value !== null && !summaryResource.error.value
+    && job.dispatchMode === "REMOTE" && job.enabled === true && !remoteOwnedByMe.value;
 }
 
 async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
@@ -737,6 +752,11 @@ const glueSourceTitle = computed(() => {
 
 /** 正文区占位：脚本与片段的写法要求不同，提示必须分开说 */
 const glueSourcePlaceholder = computed(() => {
+  if (glueLang.value === "python") {
+    return taskKind.value === "fragment"
+      ? "点击编辑 Python 片段：只写语句或 execute(ctx) / main(ctx) 入口，返回值即结果"
+      : "点击编辑完整 Python 脚本：可 import、定义函数与类，入口为 execute(ctx) / main(ctx)";
+  }
   if (taskKind.value === "fragment") {
     return glueLang.value === "java"
       ? "点击编辑：只写 @Job 方法的方法体（不要写 package / class / import / @Job），后端会合成完整类"
@@ -1048,6 +1068,11 @@ function describeOverwriteDiff(existing: JobRuntime, next: JobSave): string {
 }
 
 async function submit(): Promise<void> {
+  if (formMode.value !== "flow" && isScriptForm.value
+    && (!glueReady.value || !glueEngines.value.includes(glueEngine.value))) {
+    msgError(glueError.value || "请先取得可用脚本引擎清单并选择已安装的引擎，正文草稿已保留");
+    return;
+  }
   /** 流程调度编辑：走采集流程接口，画布 dsl 原样回写 */
   if (formMode.value === "flow") {
     const dsl = form.flowDsl;
@@ -1192,6 +1217,7 @@ async function submit(): Promise<void> {
 
 /** keep-alive 命中后挂载只跑一次，重进页面靠激活钩子取新数据（执行器清单可能被新流程改写） */
 let firstActivation = true;
+let pageActive = true;
 
 /**
  * 首次挂载取一次执行器清单。
@@ -1199,31 +1225,33 @@ let firstActivation = true;
  * <p>执行器清单原来只挂在 {@code onActivated} 上，但只有被 keep-alive 缓存的视图才会触发它：
  * 系统管理宿主（route.mode=remote）下实测进入调度管理只请求了 {@code /v2/job/page}，
  * {@code /v2/job/executors} 从未发出，于是「新建任务 → 对象」的任务选择器永远是
- * 「暂无匹配选项」，对象类型任务根本建不出来。挂到 onMounted 上补齐这条路径。</p>
+ * 「暂无匹配选项」，对象类型任务根本建不出来。数据源在 setup 即发起首取，不依赖 keep-alive。</p>
  */
-onMounted(() => {
-  void loadExecutors();
-  // 语言下拉由 SPI 运行时枚举驱动；只在挂载时取一次，失败静默回落到内置清单
-  void loadGlueEngines();
-});
+// 三份辅助数据由 useDataSource 首次取数，避免 mounted / activated 重复请求。
 
 onActivated(() => {
+  pageActive = true;
+  applyCreateQuery();
   if (firstActivation) {
     firstActivation = false;
-    // 首次挂载已由 onMounted 取过清单，这里不重复请求（keep-alive 下两个钩子都会触发）
+    // 数据源已开始首取，这里不重复请求。
     return;
   }
   void loadExecutors();
   reloadJobs();
 });
+onDeactivated(() => {
+  pageActive = false;
+  formVisible.value = false;
+});
 
 /** 从「远程节点」处理器标签跳入：?create=1[&task=处理器] 预填并打开新建弹层。
  * 注意：这里不能开完就 router.replace 清参——外壳按 route.fullPath 作 key
  * （koi Main/index.vue），清参会销毁重建本组件，弹层活不过约 290ms（实测）。
- * 清参改由下方 watch(formVisible) 在弹层关闭后执行，保留「防重复弹」。 */
+ * 清参由 onFormClosed 在弹层离场后执行，缓存的非激活实例不响应预填。 */
 function applyCreateQuery(): void {
   const create = String(route.query.create ?? "");
-  if (create !== "1") {
+  if (!pageActive || formVisible.value || create !== "1") {
     return;
   }
   const task = String(route.query.task ?? "").trim();
@@ -1235,15 +1263,15 @@ function applyCreateQuery(): void {
   }
 }
 
-// 同路由仅 query 变化（远程节点标签跳转）不会触发 mounted/activated，必须监听 query
-watch(() => route.query, () => applyCreateQuery(), { immediate: true });
+// 等路由渲染完成再响应 query，避免尚未停用的旧缓存实例同步打开第二份 teleport 弹层。
+watch(() => route.query, () => void nextTick(applyCreateQuery), { immediate: true });
 
-// 弹层关闭后再清 create/task：既防重复弹，又不让清参把开着的弹层重建掉
-watch(formVisible, (visible) => {
-  if (!visible && String(route.query.create ?? "") === "1") {
+// 等弹层离场结束再清参：宿主按 fullPath 缓存页面，过早换路由会留下旧实例的 teleport 弹层。
+function onFormClosed(): void {
+  if (pageActive && String(route.query.create ?? "") === "1") {
     void router.replace({ path: route.path });
   }
-});
+}
 </script>
 
 <template>
@@ -1271,6 +1299,12 @@ watch(formVisible, (visible) => {
         {{ jobsLoading ? '正在重试' : '重试' }}
       </ReButton>
     </div>
+    <RePanelError v-if="executorError" state="error" title="处理器清单获取失败"
+      :message="`${executorError}；${executorResource.data.value === null ? '尚未取得注册状态' : '保留上次处理器清单，当前注册状态待刷新'}`"
+      :retry-loading="executorLoading" compact @retry="retryExecutors" />
+    <RePanelError v-if="summaryError" state="error" title="调度节点概览获取失败"
+      :message="`${summaryError}；远程任务归属暂未确认`"
+      :retry-loading="summaryResource.loading.value" compact @retry="retrySummary" />
       <ReTable
         ref="tableRef"
         class="job-table"
@@ -1524,6 +1558,7 @@ watch(formVisible, (visible) => {
       top="6vh"
       :footer-hidden="false"
       @ok="submit"
+      @closed="onFormClosed"
     >
       <ReForm
         v-if="formMode === 'flow'"
@@ -1586,13 +1621,24 @@ watch(formVisible, (visible) => {
           <ReSelect
             v-model="glueEngineModel"
             :data="glueEngineOptions"
+            :loading="glueLoading"
+            :disabled="!glueReady || glueLoading || !glueEngines.length"
             :clearable="false"
-            placeholder="选择脚本引擎"
+            :placeholder="glueLoading ? '正在读取可用引擎' : glueError ? '引擎清单获取失败，请重试' : '选择脚本引擎'"
           />
           <em class="task-form__help">
             引擎清单来自本进程的 SPI 运行时枚举（{{ taskKind === 'fragment' ? '写方法体' : '写完整文件' }}）
           </em>
         </label>
+        <RePanelError v-if="taskKind !== 'bean' && glueError" state="error" title="脚本引擎清单获取失败"
+          :message="`${glueError}；代码草稿已保留，请重试后选择实际安装的引擎`"
+          :retry-loading="glueLoading" compact @retry="loadGlueEngines" />
+        <p v-if="taskKind !== 'bean' && glueReady && !glueEngines.length" class="task-form__help">
+          当前后端没有已安装的脚本引擎。
+          <ReButton text size="small" :loading="glueLoading" @click="loadGlueEngines">重新读取</ReButton>
+        </p>
+        <RePanelError v-if="executorError" state="error" title="处理器清单获取失败"
+          :message="`${executorError}；已填写的任务和回调保持不变`" :retry-loading="executorLoading" compact @retry="retryExecutors" />
 
         <section class="task-form__section">
           <h3>基本信息</h3>
@@ -1607,10 +1653,12 @@ watch(formVisible, (visible) => {
               <ReSelect
                 v-model="form.jobKey"
                 :data="executorCardOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
                 layout="card"
                 filterable
                 :clearable="false"
-                placeholder="从已注册任务里选择"
+                :placeholder="executorLoading ? '正在读取已注册任务' : executorError ? '处理器清单获取失败，请重试' : '从已注册任务里选择'"
               />
               <em v-if="formErrors.jobKey" class="task-form__error">{{ formErrors.jobKey }}</em>
               <em v-else class="task-form__help">〔@Job〕/〔注入〕为本节点处理器，〔执行器〕为在线执行器上报的远端处理器</em>
@@ -1620,7 +1668,7 @@ watch(formVisible, (visible) => {
             <label v-else class="task-form__field">
               <span>任务标识</span>
               <ReInput
-                v-model="form.jobKey"
+                :model-value="formMode === 'create' ? '' : form.jobKey"
                 disabled
                 :placeholder="formMode === 'create' ? '保存时由系统生成' : ''"
               />
@@ -1642,7 +1690,7 @@ watch(formVisible, (visible) => {
             </label>
             <label class="task-form__field">
               <span>分组</span>
-              <ReInput v-model="form.group" maxlength="32" :placeholder="`留空按本调度中心分组（${summary?.group || 'default'}）登记`" />
+              <ReInput v-model="form.group" maxlength="32" :placeholder="summary?.group ? `留空按本调度中心分组（${summary.group}）登记` : '留空由后端按调度中心分组登记'" />
               <em class="task-form__help">
                 只有与调度中心同分组的任务才会被自动派发；留空会自动落到本中心分组，
                 填成其它分组则只登记台账、不会自动运行（手动触发仍可用）。
@@ -1746,6 +1794,8 @@ watch(formVisible, (visible) => {
               <ReSelect
                 v-model="form.retryCallbackBean"
                 :data="executorOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
                 filterable
                 clearable
                 placeholder="每次重试前调用的处理器，留空不回调"
@@ -1757,6 +1807,8 @@ watch(formVisible, (visible) => {
               <ReSelect
                 v-model="form.exceptionCallbackBean"
                 :data="executorOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
                 filterable
                 clearable
                 placeholder="最终失败时调用的处理器，留空不回调"

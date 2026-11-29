@@ -1,5 +1,6 @@
 <template>
   <div class="session-config-page">
+    <DecisionModelSettings />
     <SettingsCard title="会话配置" subtitle="配置会话的行为开关（只影响你自己的会话）">
       <SettingsRow
         label="AI 联想下一个任务"
@@ -333,6 +334,7 @@ import { normalizeThinkingPhrases, setCustomThinkingPhrases } from '../../utils/
 import { usePopup } from '../../composables/usePopup'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import DecisionModelSettings from './DecisionModelSettings.vue'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { adminApi } from '@/framework/context'
 import { ArrowDown } from '@element-plus/icons-vue'

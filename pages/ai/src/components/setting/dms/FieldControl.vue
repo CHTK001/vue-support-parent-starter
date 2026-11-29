@@ -28,7 +28,10 @@
       <OpenAI v-else class="w-4 h-4" />
     </template>
     <template #suffix>
-      <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+      <button type="button" class="field-model-trigger" aria-label="选择模型" title="选择模型"
+        @click.stop="$emit('pick-model')">
+        <el-icon aria-hidden="true"><ArrowDown /></el-icon>
+      </button>
     </template>
   </el-input>
 
@@ -108,3 +111,24 @@ defineEmits<{
   'pick-model': []
 }>()
 </script>
+
+<style scoped>
+.field-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.field-model-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+</style>

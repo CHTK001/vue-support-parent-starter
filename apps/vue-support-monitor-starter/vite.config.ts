@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { NextFunction } from "connect";
+import type { Connect } from "vite";
 import { createReadStream, existsSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,7 +98,7 @@ function serveFileViewerOfficeWorkers(): PluginOption {
       // 不存在的 .js 路径会直接 404，若放在 post 钩子里就永远轮不到本
       // 中间件接管 /vendor/iwork|hangul|wordperfect/*。
       server.middlewares.use(
-        (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
+        (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
           const pathname = (req.url || "").split("?")[0];
           const hit = assets[pathname];
           if (hit) {
@@ -140,7 +140,7 @@ function servePreviewShellAssets(): PluginOption {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(
-        (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
+        (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
           const raw = req.url || "";
           const pathname = raw.split("?")[0];
           if (!pathname.startsWith("/assets/")) {
@@ -882,6 +882,12 @@ export default createVite({
   // 以下 UserConfig 级字段必须放进 config：createVite 只透传 server / config，
   // 顶层 cacheDir / optimizeDeps 会被工厂忽略（见 createVite.ts CreateViteOptions）。
   config: {
+    // 跳过无副作用 barrel 的未使用导出，减少构建解析；保留动态入口和副作用。
+    build: {
+      rollupOptions: {
+        experimental: { lazyBarrel: true },
+      },
+    },
     // element-plus 2.14.x 起移除了 loading-directive / loading-service 独立组件目录
     //（样式统一并入 components/loading），但 ElementPlusResolver（unplugin-vue-components）
     // 与依赖预构建产物仍按旧路径注入 import('element-plus/es/components/loading-*/style/css')。

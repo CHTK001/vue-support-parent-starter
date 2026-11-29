@@ -7,7 +7,7 @@ import {
   getServerNode, startServerNode, stopServerNode, restartServerNode,
   hotUpdateServerNode, toggleServerFilter, updateServerFilterParams,
   type FilterTypeMeta, type ServerFilterDescriptor, type ServerNodeRequest, type ServerNodeView,
-} from '../api';
+} from '../api/serviceManage';
 import { sameFilterParams } from '../utils/filterParams';
 import ScServerDetailBody from './ScServerDetailBody.vue';
 import ScServerOperLogPanel from './ScServerOperLogPanel.vue';

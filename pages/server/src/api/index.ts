@@ -661,3 +661,4 @@ export * from './hostFile';
 // ===== ACME 证书 =====
 // 实现见 acmeApi.ts，统一从本文件转出。
 export * from './acmeApi';
+export * from './serviceManage';

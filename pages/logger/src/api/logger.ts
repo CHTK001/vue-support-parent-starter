@@ -10,6 +10,8 @@
  *   GET    /stats/stream 统计完整快照 SSE（event: "stats" / "stats-error" / "heartbeat"，按筛选条件共享服务端快照）
  *   DELETE /events   清除日志事件（可带 app / level 过滤）
  *   POST   /ingest   浏览器/JS 日志推送入口（配合 GET /sdk.js 的零依赖 SDK）
+ *   GET    /trace/blocked   管理员查看仍处于封锁期的 SDK 身份
+ *   POST   /trace/unblock   管理员按应用或用户解除封锁
  *
  * 信封 { code, message, data }，code === 0 成功（解包见 ./http.ts）。
  */
@@ -28,7 +30,7 @@ export interface LoggerEvent {
   logger?: string;
   message?: string;
   stacktrace?: string;
-  /** 链路追踪标识：后端从 MDC / 浏览器 x-trace-id 头提取 */
+  /** 普通事件可带 traceId；SDK ingest 会忽略客户端提交的值，生命周期 trace 由服务端签发。 */
   traceId?: string;
   mdc?: Record<string, unknown> | null;
 }
@@ -84,6 +86,14 @@ export interface LoggerTraceSummary {
   apps?: string[];
   /** 涉及的实例列表 */
   instances?: string[];
+}
+
+/** 当前仍被持久化频控封锁的用户 / 应用 / 业务类别。 */
+export interface LoggerBlockedEntry {
+  userId?: string;
+  app?: string;
+  category?: "trace" | "ingest" | string;
+  blockedUntil?: number | string;
 }
 
 /** 级别展示顺序（配色见 styles/tokens.css 的 --log-level-*） */
@@ -165,6 +175,29 @@ export function openStatsStream(handlers: StatsStreamHandlers): () => void {
  */
 export function fetchTraces(app?: string, limit = 50): Promise<LoggerTraceSummary[]> {
   return loggerHttp.get<LoggerTraceSummary[]>("/traces", { app: app || undefined, limit });
+}
+
+export function fetchBlockedTraces(signal?: AbortSignal): Promise<LoggerBlockedEntry[]> {
+  return loggerHttp.get<LoggerBlockedEntry[]>("/trace/blocked", undefined, signal);
+}
+
+export function unblockTrace(scope: "app" | "user", value: string, signal?: AbortSignal): Promise<number> {
+  return loggerHttp.post<number>("/trace/unblock", { scope, value }, signal);
+}
+
+/**
+ * 通过宿主认证 / codec 传输桥提交浏览器日志；Authorization 由 tokenProvider 注入，
+ * x-logger-app 仍必须由调用方明确提供，避免把应用身份混入用户令牌。
+ */
+export function ingestLoggerEvents(
+  app: string,
+  events: LoggerEvent[],
+  signal?: AbortSignal,
+  ingestToken?: string,
+): Promise<number> {
+  const headers: Record<string, string> = { "x-logger-app": app };
+  if (ingestToken) headers["x-logger-token"] = ingestToken;
+  return loggerHttp.post<number>("/ingest", { events }, signal, headers);
 }
 
 export function clearEvents(params?: { app?: string; instance?: string; level?: string[] }): Promise<unknown> {

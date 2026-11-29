@@ -3,12 +3,60 @@
  *
  * - 统一 base：/v2/logger（dev 由 vite 代理转发到 LOGGER_API_TARGET）；
  * - 响应信封：{ code, message, data }，code === 0 / "0" / "00000"（后端统一返回值信封）视为成功，直接返回 data；
- * - 失败统一 ElMessage 轻提示（同文案 2 秒节流，避免并发失败刷屏），
+ * - 失败统一 ElMessage 轻提示（同文案 2 秒节流，避免并发失败刷屏），保留后端错误信封；
  *   异常继续抛给调用方（调用方无需重复弹错，静默 catch 即可）。
  */
 import { ElMessage } from "element-plus";
 
 const BASE = "/v2/logger";
+
+export interface LoggerTransportRequest {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: unknown;
+  signal?: AbortSignal;
+  hc: { codec: boolean; showLoading: boolean; retry: boolean; noToast: boolean };
+}
+
+export interface LoggerTransportResponse {
+  status: number;
+  data: unknown;
+}
+
+export type LoggerTransportAdapter = (request: LoggerTransportRequest) => Promise<LoggerTransportResponse>;
+
+/** 可供页面按 status / data 读取的日志接口错误；取消请求不包装为业务错误。 */
+export class LoggerHttpError extends Error {
+  readonly status: number;
+  readonly data: unknown;
+  readonly cause?: unknown;
+
+  constructor(message: string, status: number, data?: unknown, cause?: unknown) {
+    super(message);
+    this.name = "LoggerHttpError";
+    this.status = status;
+    this.data = data;
+    this.cause = cause;
+  }
+}
+
+let hostTransport: LoggerTransportAdapter | null = null;
+
+declare global {
+  interface Window {
+    __LOGGER_SDK_TRANSPORT__?: LoggerTransportAdapter;
+  }
+}
+
+/** 安装宿主 Axios/codec 传输桥；SDK 脚本与管理 API 共用同一请求管线。 */
+export function setLoggerTransportAdapter(adapter: LoggerTransportAdapter | null): void {
+  hostTransport = adapter;
+  if (typeof window !== "undefined") {
+    if (adapter) window.__LOGGER_SDK_TRANSPORT__ = adapter;
+    else delete window.__LOGGER_SDK_TRANSPORT__;
+  }
+}
 
 /**
  * 宿主注入的令牌提供器。
@@ -52,6 +100,33 @@ function toastError(text: string): void {
   ElMessage.error(text);
 }
 
+function isCanceled(cause: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (!cause || typeof cause !== "object") return false;
+  const value = cause as { code?: string; name?: string; message?: string };
+  return value.code === "ERR_CANCELED" || value.name === "CanceledError"
+    || value.name === "AbortError" || value.message === "canceled" || value.message === "aborted";
+}
+
+function responseMessage(data: unknown, fallback: string): string {
+  if (!data || typeof data !== "object") return fallback;
+  const value = data as { message?: unknown; msg?: unknown; error?: unknown; data?: unknown };
+  for (const candidate of [value.message, value.msg, value.error]) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate;
+  }
+  if (value.data && typeof value.data === "object") {
+    const nested = value.data as { message?: unknown; msg?: unknown };
+    for (const candidate of [nested.message, nested.msg]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate;
+    }
+  }
+  return fallback;
+}
+
+function makeHttpError(status: number, data: unknown, cause?: unknown): LoggerHttpError {
+  return new LoggerHttpError(responseMessage(data, `日志服务请求失败（HTTP ${status}）`), status, data, cause);
+}
+
 /** 查询参数序列化：数组转逗号分隔（对应后端 level 多值口径），空值跳过 */
 function buildQuery(params?: Record<string, unknown>): string {
   if (!params) return "";
@@ -66,49 +141,107 @@ function buildQuery(params?: Record<string, unknown>): string {
 
 async function request<T>(
   path: string,
-  options: { method?: string; params?: Record<string, unknown>; body?: unknown } = {},
+  options: {
+    method?: string;
+    params?: Record<string, unknown>;
+    body?: unknown;
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<T> {
-  const { method = "GET", params, body } = options;
-  const headers: Record<string, string> = {};
+  const { method = "GET", params, body, signal, headers: extraHeaders } = options;
+  const headers: Record<string, string> = { ...extraHeaders };
   const token = tokenProvider?.();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  let response: Response;
-  try {
-    response = await fetch(`${BASE}${path}${buildQuery(params)}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (cause) {
-    toastError("网络异常：日志服务不可达");
-    throw cause;
-  }
-  if (!response.ok) {
-    toastError(`日志服务请求失败（HTTP ${response.status}）`);
-    throw new Error(`logger http ${response.status}`);
-  }
+  const url = `${BASE}${path}${buildQuery(params)}`;
   let payload: Envelope<T>;
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch (cause) {
-    toastError("日志服务返回了无法解析的数据");
-    throw cause;
+  if (hostTransport) {
+    let response: LoggerTransportResponse;
+    try {
+      response = await hostTransport({
+        url,
+        method,
+        headers,
+        body,
+        signal,
+        hc: { codec: true, showLoading: false, retry: false, noToast: true },
+      });
+    } catch (cause) {
+      if (isCanceled(cause, signal)) throw cause;
+      const source = cause as {
+        response?: { status?: number; data?: unknown };
+        status?: number;
+        data?: unknown;
+        message?: string;
+      };
+      const response = source.response;
+      const status = source.status ?? response?.status ?? 0;
+      const data = source.data ?? response?.data;
+      const error = cause instanceof LoggerHttpError
+        ? cause
+        : makeHttpError(status, data, cause);
+      toastError(error.message || source.message || "日志服务请求失败");
+      throw error;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      const error = makeHttpError(response.status, response.data);
+      toastError(error.message);
+      throw error;
+    }
+    payload = response.data as Envelope<T>;
+  } else {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+        credentials: "same-origin",
+      });
+    } catch (cause) {
+      if (!isCanceled(cause, signal)) toastError("网络异常：日志服务不可达");
+      throw cause;
+    }
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch (cause) {
+      if (isCanceled(cause, signal)) throw cause;
+      if (!response.ok) {
+        const error = makeHttpError(response.status, undefined, cause);
+        toastError(error.message);
+        throw error;
+      }
+      toastError("日志服务返回了无法解析的数据");
+      throw cause;
+    }
+    if (!response.ok) {
+      const error = makeHttpError(response.status, data);
+      toastError(error.message);
+      throw error;
+    }
+    payload = data as Envelope<T>;
   }
   const ok =
     payload?.code === 0 || payload?.code === "0" || payload?.code === "00000" || payload?.success === true;
   if (!ok) {
-    toastError(payload?.message || "日志服务返回错误");
-    throw new Error(payload?.message || "logger api error");
+    const error = makeHttpError(200, payload, undefined);
+    toastError(error.message);
+    throw error;
   }
   return payload.data as T;
 }
 
 export const loggerHttp = {
-  get<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-    return request<T>(path, { params });
+  get<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    return request<T>(path, { params, signal });
   },
-  del<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-    return request<T>(path, { method: "DELETE", params });
+  post<T>(path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
+    return request<T>(path, { method: "POST", body, signal, headers });
+  },
+  del<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    return request<T>(path, { method: "DELETE", params, signal });
   },
 };

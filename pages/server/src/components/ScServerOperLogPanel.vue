@@ -23,7 +23,7 @@ import {
   listServerOperLogs,
   type ServerOperLog,
   type ServerOperLogQuery,
-} from '../api';
+} from '../api/serviceManage';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import RePagination from '@repo/ui/re-pagination';
 

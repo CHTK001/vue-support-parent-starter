@@ -11,11 +11,14 @@
   失败集中在哪个时段、哪些启用任务其实没有处理器。因此每个面板都带一个直达对应明细页的入口。
 -->
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { useDataSource } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReEcharts from "@repo/ui/re-echarts";
 import ReIcon from "@repo/ui/re-icon";
+import RePanelError from "@repo/ui/re-panel-error";
+import type { PanelState } from "@repo/ui/re-panel-error";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTable from "@repo/ui/re-table";
@@ -48,7 +51,7 @@ import type {
   JobRuntime,
   JobSummary,
 } from "../types/job";
-import { useCollectView, errText } from "../composables/useCollectView";
+import { errText } from "../composables/useCollectView";
 import { cronDesc, isFlowRow, scheduleText } from "../utils/jobFormat";
 import { fmtDuration, fmtFireShort, fmtMs } from "../utils/time";
 import { resolveHostPath } from "../utils/hostPath";
@@ -71,38 +74,90 @@ const LEDGER_MAX_PAGES = 20;
 /** 最近派发样本的页大小：趋势已改走后端聚合，日志分页只喂列表与图上标注 */
 const LOG_PAGE_SIZE = 500;
 
-const summary = ref<JobSummary | null>(null);
-/** 传输链路健康指标：取数失败只让对应面板显示提示，不拖垮整页 */
-const linkMetrics = ref<JobLinkMetrics | null>(null);
-const jobs = ref<JobRuntime[]>([]);
-const logs = ref<JobLog[]>([]);
-const logTruncated = ref(false);
-/** 后端按小时聚合的 24 小时趋势（替代把窗口内日志全量拉回前端分桶） */
-const trend = ref<JobLogTrendPoint[]>([]);
-/** 近 24 小时失败次数 Top N */
-const failureTop = ref<JobFailureTopItem[]>([]);
-/** 近 24 小时耗时统计（平均 / 最大 / P95） */
-const durationStats = ref<JobDurationStats | null>(null);
-const nodes = ref<JobNode[]>([]);
-const executors = ref<JobExecutor[]>([]);
-const registryError = ref("");
+/** 每个接口独立落地；公共数据源保留上次成功结果并隔离过期响应。 */
+const resources = {
+  summary: useDataSource<JobSummary>(async () => {
+    const value = await getSummary();
+    if (!value || typeof value !== "object") throw new Error("调度概览返回的数据格式异常");
+    return value;
+  }),
+  jobs: useDataSource<JobRuntime[]>(loadJobs),
+  logs: useDataSource<{ rows: JobLog[]; truncated: boolean }>(loadLogs),
+  trend: useDataSource<JobLogTrendPoint[]>(async () => {
+    const value = await getJobLogTrend();
+    if (!Array.isArray(value)) throw new Error("调度趋势返回的数据格式异常");
+    return value;
+  }),
+  failureTop: useDataSource<JobFailureTopItem[]>(async () => {
+    const value = await getJobFailureTop({ limit: 8 });
+    if (!Array.isArray(value)) throw new Error("失败任务排名返回的数据格式异常");
+    return value.filter(item => Number(item.failures) > 0);
+  }),
+  duration: useDataSource<JobDurationStats>(async () => {
+    const value = await getJobDurationStats();
+    if (!value || typeof value !== "object") throw new Error("执行耗时统计返回的数据格式异常");
+    return value;
+  }),
+  nodes: useDataSource<JobNode[]>(async () => {
+    const value = await listNodes();
+    if (!Array.isArray(value)) throw new Error("执行节点返回的数据格式异常");
+    return value;
+  }),
+  executors: useDataSource<JobExecutor[]>(async () => {
+    const value = await listExecutors();
+    if (!Array.isArray(value)) throw new Error("处理器清单返回的数据格式异常");
+    return value;
+  }),
+  link: useDataSource<JobLinkMetrics>(async () => {
+    const value = await getLinkMetrics();
+    if (!value || typeof value !== "object") throw new Error("传输链路指标返回的数据格式异常");
+    return value;
+  }),
+};
+type ResourceKey = keyof typeof resources;
+const resourceKeys = Object.keys(resources) as ResourceKey[];
+const states = computed(() => Object.fromEntries(resourceKeys.map(key => {
+  const resource = resources[key];
+  return [key, resource.error.value ? "error" : resource.loading.value && resource.data.value === null ? "loading" : "ready"];
+})) as Record<ResourceKey, PanelState>);
+const errors = computed(() => Object.fromEntries(resourceKeys.map(key => {
+  const resource = resources[key];
+  return [key, resource.error.value
+    ? `${errText(resource.error.value)}；${resource.data.value === null ? "尚未取得数据" : "正在显示上次成功结果"}`
+    : ""];
+})) as Record<ResourceKey, string>);
+const summary = resources.summary.data;
+const linkMetrics = resources.link.data;
+const jobs = computed(() => resources.jobs.data.value ?? []);
+const logs = computed(() => resources.logs.data.value?.rows ?? []);
+const logTruncated = computed(() => resources.logs.data.value?.truncated ?? false);
+const trend = computed(() => resources.trend.data.value ?? []);
+const failureTop = computed(() => resources.failureTop.data.value ?? []);
+const durationStats = resources.duration.data;
+const nodes = computed(() => resources.nodes.data.value ?? []);
+const executors = computed(() => resources.executors.data.value ?? []);
+const loading = computed(() => resourceKeys.some(key => resources[key].loading.value));
+const hasResourceError = computed(() => resourceKeys.some(key => states.value[key] === "error"));
 const updatedAt = ref("");
 const autoRefresh = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /** 台账分页拉全，供「即将触发」排序与启停计数 */
-async function loadJobs(): Promise<void> {
+async function loadJobs(): Promise<JobRuntime[]> {
   const all: JobRuntime[] = [];
   for (let pageNum = 1; pageNum <= LEDGER_MAX_PAGES; pageNum++) {
     const page = await pageJobs({ pageNum, pageSize: LEDGER_PAGE_SIZE });
-    const rows = Array.isArray(page?.data) ? page.data : [];
+    if (!page || !Array.isArray(page.data) || !Number.isFinite(page.total)) {
+      throw new Error("调度作业返回的数据格式异常");
+    }
+    const rows = page.data;
     all.push(...rows);
     const total = Number(page?.total ?? 0);
     if (rows.length < LEDGER_PAGE_SIZE || pageNum * LEDGER_PAGE_SIZE >= total) {
       break;
     }
   }
-  jobs.value = all;
+  return all;
 }
 
 /**
@@ -111,74 +166,24 @@ async function loadJobs(): Promise<void> {
  * 趋势数据改由后端按小时聚合（loadTrend），不再把窗口内日志整表拉回浏览器；
  * 这里的样本只保证「最近派发」列表与标注有真实数据，样本外不参与统计。
  */
-async function loadLogs(): Promise<void> {
+async function loadLogs(): Promise<{ rows: JobLog[]; truncated: boolean }> {
   const startTime = Date.now() - FAILURE_WINDOW_MS;
   const page = await pageJobLogs({ pageNum: 1, pageSize: LOG_PAGE_SIZE, startTime });
-  const rows = Array.isArray(page?.data) ? page.data : [];
-  logs.value = rows;
-  logTruncated.value = Number(page?.total ?? 0) > rows.length;
+  if (!page || !Array.isArray(page.data) || !Number.isFinite(page.total)) {
+    throw new Error("最近派发返回的数据格式异常");
+  }
+  return { rows: page.data, truncated: page.total > page.data.length };
 }
 
-/** 近 24 小时按小时聚合的执行趋势（后端算好桶，前端只补零） */
-async function loadTrend(): Promise<void> {
-  try {
-    trend.value = await getJobLogTrend();
-  } catch {
-    trend.value = [];
-  }
+async function retryResource(key: ResourceKey): Promise<void> {
+  if (!resources[key].loading.value) await resources[key].reload();
 }
 
-/** 近 24 小时失败次数 Top N：取数失败只让对应面板显示空态，不拖垮整页 */
-async function loadFailureTop(): Promise<void> {
-  try {
-    const rows = await getJobFailureTop({ limit: 8 });
-    // 后端聚合可能带回 0 次失败的历史成功任务（聚合口径未按 executeCode=FAILURE 过滤），
-    // 前端按 count>0 兜底，别让「失败榜」出现从没失败过的任务
-    failureTop.value = rows.filter(item => Number(item.failures) > 0);
-  } catch {
-    failureTop.value = [];
-  }
+async function reload(): Promise<void> {
+  await Promise.all(resourceKeys.map(retryResource));
 }
 
-/** 近 24 小时耗时统计（平均 / 最大 / P95）：同上，失败不拖垮整页 */
-async function loadDurationStats(): Promise<void> {
-  try {
-    durationStats.value = await getJobDurationStats();
-  } catch {
-    durationStats.value = null;
-  }
-}
-
-/** 执行器与处理器清单：辅助面板，取数失败只让对应面板显示提示，不拖垮整页 */
-async function loadRegistry(): Promise<void> {
-  try {
-    nodes.value = await listNodes();
-  } catch (error) {
-    nodes.value = [];
-    registryError.value = errText(error);
-  }
-  try {
-    executors.value = await listExecutors();
-  } catch {
-    executors.value = [];
-  }
-}
-
-const { loading, error, reload } = useCollectView(async () => {
-  // 空洞位依次是 loadJobs/loadLogs/loadRegistry/loadTrend/loadFailureTop/loadDurationStats（无返回值）；
-  // 链路指标取不到时置空只影响本面板
-  const [sum, , , , , , , link] = await Promise.all([
-    getSummary(),
-    loadJobs(),
-    loadLogs(),
-    loadRegistry(),
-    loadTrend(),
-    loadFailureTop(),
-    loadDurationStats(),
-    getLinkMetrics().catch(() => null),
-  ]);
-  summary.value = sum;
-  linkMetrics.value = link;
+watch(() => resourceKeys.map(key => resources[key].data.value), () => {
   updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
 });
 
@@ -190,11 +195,9 @@ onActivated(() => {
     return;
   }
   void reload();
-  if (autoRefresh.value) {
-    toggleAuto(true);
-  }
+  resumeAutoRefresh();
 });
-onDeactivated(() => toggleAuto(false));
+onDeactivated(pauseAutoRefresh);
 
 /* ============ 图表配色：canvas 不认 CSS 变量，读真实色值 ============ */
 
@@ -246,6 +249,7 @@ interface KpiPart {
 
 interface Kpi {
   key: string;
+  resource?: "summary" | "trend";
   title: string;
   value: string;
   desc: string;
@@ -273,7 +277,7 @@ const kpis = computed<Kpi[]>(() => {
     parts,
     gradient: ratioGradient(parts),
   });
-  return [
+  const cards: Kpi[] = [
     {
       key: "total",
       title: "台账任务",
@@ -328,6 +332,14 @@ const kpis = computed<Kpi[]>(() => {
       ]),
     },
   ];
+  return cards.map(card => {
+    const key = card.key === "fail" ? "trend" : "summary";
+    const resource = resources[key];
+    if (resource.data.value !== null) return { ...card, resource: key,
+      desc: resource.error.value ? "本次读取失败，显示上次成功统计" : card.desc };
+    return { ...card, resource: key, value: "—", tone: "brand",
+      desc: resource.error.value ? "数据获取失败，可在下方重试" : "正在加载…" };
+  });
 });
 
 /* ============ 状态卡 ============ */
@@ -363,7 +375,7 @@ const facts = computed<{ label: string; value: string }[]>(() => {
 const stripAlert = computed<string>(() => {
   const s = summary.value;
   if (!s) {
-    return "未取到调度概览，说明 job-starter 治理接口在当前后端未启用";
+    return "";
   }
   if (!s.leader) {
     return `${s.role ?? "—"} 角色 · 本节点不是 Leader，到点任务不会被派发`;
@@ -682,23 +694,33 @@ function executorOf(row: JobLog): string {
   return row.nodeId || row.address || "—";
 }
 
-/** 切换自动刷新：定时器随组件与 keep-alive 激活态起停 */
-function toggleAuto(value: unknown): void {
-  if (timer) {
+/** 暂停当前页面的定时器，保留用户选择的自动刷新偏好。 */
+function pauseAutoRefresh(): void {
+  if (timer !== null) {
     clearInterval(timer);
     timer = null;
-  }
-  if (value === true) {
-    timer = setInterval(() => void reload(), 5000);
   }
 }
 
-onUnmounted(() => {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
+/** 页面激活时恢复定时器；慢请求未结束时跳过本拍，避免周期刷新重叠。 */
+function resumeAutoRefresh(): void {
+  pauseAutoRefresh();
+  if (autoRefresh.value) {
+    timer = setInterval(() => {
+      if (!loading.value) {
+        void reload();
+      }
+    }, 5000);
   }
-});
+}
+
+/** 同步受控开关与用户偏好，再按当前偏好起停定时器。 */
+function toggleAuto(value: string | number | boolean): void {
+  autoRefresh.value = value === true;
+  resumeAutoRefresh();
+}
+
+onUnmounted(pauseAutoRefresh);
 
 /**
  * 跳到指定页面。
@@ -711,17 +733,15 @@ function go(path: string): void {
 </script>
 
 <template>
-  <div v-loading="loading && !!summary" class="collect-page sched-center ov-page">
+  <div class="collect-page sched-center ov-page">
     <SchedulerNavigation />
-    <!-- 首屏骨架：summary 未回时以结构化骨架替代整页转圈；刷新（已有数据）仍走 v-loading 遮罩 -->
-    <ReSkeleton v-if="loading && !summary" :rows="9" animated loading class="ov-boot"/>
-    <div v-else class="ov-body">
+    <div class="ov-body">
     <!-- 页头：标题 / 数据时间 / 自动刷新开关（.ov-head 系列样式此前已定义但模板一直没渲染） -->
     <header class="ov-head">
       <div>
         <div class="ov-head__row">
           <h1 class="ov-head__title">调度总览</h1>
-          <span v-if="stripAlert" class="ov-badge is-warn">有异常</span>
+          <span v-if="stripAlert || hasResourceError" class="ov-badge is-warn">有异常</span>
         </div>
         <p class="ov-head__sub">
           <template v-if="updatedAt">数据更新于 {{ updatedAt }}</template>
@@ -729,22 +749,17 @@ function go(path: string): void {
         </p>
       </div>
       <div class="ov-head__actions">
+        <ReButton text icon="Refresh" :loading="loading" @click="reload">刷新</ReButton>
         <span class="ov-head__sub">自动刷新（5s）</span>
         <ReSwitch :model-value="autoRefresh" @update:model-value="toggleAuto"/>
       </div>
     </header>
 
-    <!-- 装载失败：整页数据没取到时给出重试入口，而不是只弹一条会消失的 toast -->
-    <p v-if="error" class="ov-alert" role="alert">
-      概览装载失败：{{ error }}
-      <button type="button" class="ov-link" @click="reload">重试</button>
-    </p>
-
-    <!-- 执行器清单取数失败：只影响执行器面板，但要让用户知道它为什么是空的 -->
-    <p v-if="registryError" class="ov-alert">执行器清单获取失败：{{ registryError }}</p>
+    <RePanelError v-if="states.summary === 'error'" state="error" title="调度概览获取失败"
+      :message="errors.summary" :retry-loading="resources.summary.loading.value" compact @retry="retryResource('summary')" />
 
     <!-- 异常提醒条：只在真有问题时出现，正常时整行不渲染 -->
-    <p v-if="!error && stripAlert" class="ov-alert">{{ stripAlert }}</p>
+    <p v-if="!resources.summary.error.value && stripAlert" class="ov-alert">{{ stripAlert }}</p>
 
     <!-- KPI -->
     <div class="ov-kpis">
@@ -760,11 +775,12 @@ function go(path: string): void {
           <span class="ov-kpi__icon" :class="`is-${kpi.tone}`">
             <ReIcon :name="kpi.icon" :size="15"/>
           </span>
-          <span class="ov-kpi__value">{{ kpi.value }}</span>
+          <ReSkeleton v-if="kpi.resource && states[kpi.resource] === 'loading'" :rows="1" :animated="false" loading />
+          <span v-else class="ov-kpi__value">{{ kpi.value }}</span>
         </span>
         <span class="ov-kpi__title">{{ kpi.title }}</span>
         <span class="ov-kpi__desc">{{ kpi.desc }}</span>
-        <span class="ov-kpi__visual">
+        <span v-if="kpi.resource && resources[kpi.resource].data.value !== null" class="ov-kpi__visual">
           <OvSpark
             v-if="kpi.visual.kind === 'spark'"
             :values="kpi.visual.values"
@@ -790,7 +806,7 @@ function go(path: string): void {
           <ReIcon name="TrendCharts" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">近 24 小时调度趋势</h2>
           <span class="ov-panel__spacer"/>
-          <span class="ov-legend">
+          <span v-if="resources.trend.data.value !== null" class="ov-legend">
             <span class="ov-legend__item">
               <i class="ov-legend__dot is-brand"/>累计派发 <b>{{ hourly.totalDispatch }}</b>
             </span>
@@ -802,7 +818,9 @@ function go(path: string): void {
             作业日志 <ReIcon name="Right" :size="12"/>
           </button>
         </header>
-        <div class="ov-chart">
+        <RePanelError :state="states.trend" title="调度趋势获取失败" :message="errors.trend"
+          :retry-loading="resources.trend.loading.value" :animated="false" compact @retry="retryResource('trend')" />
+        <div v-if="resources.trend.data.value !== null" class="ov-chart">
           <!-- 高度交给容器（见 .ov-chart）：写死 240px 会让这一块比同排面板矮一截 -->
           <ReEcharts :option="trendOption" height="100%"/>
         </div>
@@ -819,13 +837,14 @@ function go(path: string): void {
             <h2 class="ov-panel__title">运行时参数</h2>
           </header>
           <div class="ov-panel__body">
+            <RePanelError :state="states.summary" title="运行时参数获取失败" :message="errors.summary"
+              :retry-loading="resources.summary.loading.value" :animated="false" compact @retry="retryResource('summary')" />
             <dl v-if="runtimeRows.length" class="ov-kv">
               <template v-for="item in runtimeRows" :key="item.label">
                 <dt>{{ item.label }}</dt>
                 <dd>{{ item.value }}</dd>
               </template>
             </dl>
-            <p v-else class="collect-hint collect-hint--muted">未取到运行时参数，说明调度治理接口在当前后端不可用。</p>
           </div>
         </section>
 
@@ -836,13 +855,14 @@ function go(path: string): void {
             <h2 class="ov-panel__title">传输链路健康</h2>
           </header>
           <div class="ov-panel__body">
+            <RePanelError :state="states.link" title="传输链路指标获取失败" :message="errors.link"
+              :retry-loading="resources.link.loading.value" :animated="false" compact @retry="retryResource('link')" />
             <dl v-if="linkRows.length" class="ov-kv">
               <template v-for="item in linkRows" :key="item.label">
                 <dt>{{ item.label }}</dt>
                 <dd>{{ item.value }}</dd>
               </template>
             </dl>
-            <p v-else class="collect-hint collect-hint--muted">未取到链路指标，说明后端尚未提供 /metrics 出口。</p>
           </div>
         </section>
 
@@ -853,6 +873,8 @@ function go(path: string): void {
             <h2 class="ov-panel__title">执行器</h2>
           </header>
           <div class="ov-panel__body">
+            <RePanelError :state="states.nodes" title="执行器清单获取失败" :message="errors.nodes"
+              :retry-loading="resources.nodes.loading.value" :animated="false" compact @retry="retryResource('nodes')" />
             <ul v-if="nodes.length" class="ov-exec">
               <li v-for="node in nodes" :key="node.clientId" class="ov-exec__row">
                 <i class="ov-exec__dot" :class="node.online ? 'is-online' : 'is-offline'"/>
@@ -862,7 +884,7 @@ function go(path: string): void {
                 <span class="ov-exec__meta">{{ node.role ?? "EXECUTOR" }} · {{ node.handlerCount }} 个处理器</span>
               </li>
             </ul>
-            <p v-else class="collect-hint collect-hint--muted">
+            <p v-else-if="resources.nodes.data.value !== null" class="collect-hint collect-hint--muted">
               暂无在线远程执行器。执行器以 EXECUTOR 角色启动并连上本调度中心后出现在这里。
             </p>
             <button type="button" class="ov-dashed" @click="go('/collect/remote-node')">
@@ -875,9 +897,11 @@ function go(path: string): void {
         <section class="ov-panel">
           <header class="ov-panel__head">
             <ReIcon name="Cpu" :size="14" class="ov-panel__icon"/>
-            <h2 class="ov-panel__title">已注册处理器 · {{ summary?.registeredHandlers ?? 0 }}</h2>
+            <h2 class="ov-panel__title">已注册处理器<span v-if="resources.executors.data.value !== null"> · {{ executors.length }}</span></h2>
           </header>
           <div class="ov-panel__body">
+            <RePanelError :state="states.executors" title="处理器清单获取失败" :message="errors.executors"
+              :retry-loading="resources.executors.loading.value" :animated="false" compact @retry="retryResource('executors')" />
             <div v-if="executors.length" class="ov-chips">
               <span
                 v-for="executor in executors.slice(0, 14)"
@@ -892,7 +916,7 @@ function go(path: string): void {
                 等 {{ executors.length }} 个
               </span>
             </div>
-            <p v-else class="collect-hint collect-hint--muted">本节点没有已注册处理器。</p>
+            <p v-else-if="resources.executors.data.value !== null" class="collect-hint collect-hint--muted">本节点没有已注册处理器。</p>
           </div>
         </section>
       </div>
@@ -911,6 +935,8 @@ function go(path: string): void {
           </button>
         </header>
         <div class="ov-panel__body">
+          <RePanelError :state="states.failureTop" title="失败任务排名获取失败" :message="errors.failureTop"
+            :retry-loading="resources.failureTop.loading.value" :animated="false" compact @retry="retryResource('failureTop')" />
           <ol v-if="failureTop.length" class="ov-top">
             <li v-for="(item, index) in failureTop" :key="item.jobKey" class="ov-top__row">
               <span class="ov-top__rank" :class="{ 'is-top': index < 3 }">{{ index + 1 }}</span>
@@ -921,7 +947,7 @@ function go(path: string): void {
               <span class="ov-top__count">{{ item.failures }} 次</span>
             </li>
           </ol>
-          <p v-else class="collect-hint collect-hint--muted">近 24 小时没有失败派发。</p>
+          <p v-else-if="resources.failureTop.data.value !== null" class="collect-hint collect-hint--muted">近 24 小时没有失败派发。</p>
         </div>
       </section>
 
@@ -930,9 +956,11 @@ function go(path: string): void {
           <ReIcon name="Timer" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">执行耗时统计</h2>
           <span class="ov-panel__spacer"/>
-          <span class="collect-hint collect-hint--muted">近 24 小时 · {{ durationStats?.total ?? 0 }} 条日志</span>
+          <span v-if="durationStats" class="collect-hint collect-hint--muted">近 24 小时 · {{ durationStats.total }} 条日志</span>
         </header>
         <div class="ov-panel__body">
+          <RePanelError :state="states.duration" title="执行耗时统计获取失败" :message="errors.duration"
+            :retry-loading="resources.duration.loading.value" :animated="false" compact @retry="retryResource('duration')" />
           <div v-if="durationStats && durationStats.avgCostMs != null" class="ov-dur">
             <div class="ov-dur__item">
               <span class="ov-dur__label">平均耗时</span>
@@ -949,7 +977,7 @@ function go(path: string): void {
               </span>
             </div>
           </div>
-          <p v-else class="collect-hint collect-hint--muted">窗口内没有记录耗时的日志。</p>
+          <p v-else-if="durationStats" class="collect-hint collect-hint--muted">窗口内没有记录耗时的日志。</p>
         </div>
       </section>
     </div>
@@ -965,7 +993,10 @@ function go(path: string): void {
             调度工作台 <ReIcon name="Right" :size="12"/>
           </button>
         </header>
+        <RePanelError :state="states.jobs" title="即将触发任务获取失败" :message="errors.jobs"
+          :retry-loading="resources.jobs.loading.value" :animated="false" compact @retry="retryResource('jobs')" />
         <ReTable
+          v-if="resources.jobs.data.value !== null"
           :data="upcoming as unknown as Record<string, unknown>[]"
           :columns="upcomingColumns"
           row-key="jobKey"
@@ -1016,14 +1047,17 @@ function go(path: string): void {
           <ReIcon name="Tickets" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">最近派发记录</h2>
           <span class="ov-panel__spacer"/>
-          <span class="collect-hint collect-hint--muted">
-            近 24 小时 · {{ hourly.totalFailure > 0 ? `${hourly.totalFailure} 次失败` : "全部成功" }}
+          <span v-if="resources.trend.data.value !== null" class="collect-hint collect-hint--muted">
+            {{ resources.trend.error.value ? '上次统计' : '近 24 小时' }} · {{ hourly.totalFailure > 0 ? `${hourly.totalFailure} 次失败` : hourly.totalDispatch > 0 ? "全部成功" : "没有派发记录" }}
           </span>
           <button v-if="hourly.totalFailure > 0" type="button" class="ov-link" @click="go('/collect/job-log')">
             查看失败
           </button>
         </header>
+        <RePanelError :state="states.logs" title="最近派发记录获取失败" :message="errors.logs"
+          :retry-loading="resources.logs.loading.value" :animated="false" compact @retry="retryResource('logs')" />
         <ReTable
+          v-if="resources.logs.data.value !== null"
           :data="recentDispatches as unknown as Record<string, unknown>[]"
           :columns="dispatchColumns"
           row-key="logId"

@@ -18,7 +18,7 @@
         <span class="up-stat-value">{{ multiCount }}</span>
         <span class="up-stat-label">多版本条目</span>
       </div>
-      <div class="up-stat is-err">
+      <div class="up-stat is-run">
         <span class="up-stat-value">{{ activeDownloadCount() }}</span>
         <span class="up-stat-label">下载中</span>
       </div>

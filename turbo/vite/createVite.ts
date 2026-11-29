@@ -23,6 +23,7 @@
  */
 import { defineConfig, type Plugin, type PluginOption, type UserConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { vueBuildScriptAstRetention } from "./vueBuildScriptAstRetention";
 // react 框架支持：framework: 'react' 时启用；依赖来自根 package.json / workspace catalog
 import react from "@vitejs/plugin-react";
 import vueSetupExtend from "vite-plugin-vue-setup-extend";
@@ -304,7 +305,9 @@ export interface CreateViteOptions {
   /** dev server 基线覆盖（含 proxy，如转发 /system/api 到后端） */
   server?: UserConfig["server"];
   /** 其余直接透传给 defineConfig */
-  config?: Omit<UserConfig, "root" | "plugins" | "resolve" | "css" | "server" | "define">;
+  config?: Omit<UserConfig, "root" | "plugins" | "resolve" | "css" | "server" | "define"> & {
+    resolve?: Pick<NonNullable<UserConfig["resolve"]>, "alias">;
+  };
   /** Electron 桌面应用模式：设置 base: './'，调整输出目录 */
   electron?: boolean;
   /** Tauri 桌面应用模式：设置 base: './'，调整输出目录 */
@@ -1032,6 +1035,13 @@ const buildVendorChunks = (): Exclude<UserConfig["build"], undefined> => {
   return {
     rollupOptions: {
       output: {
+        /**
+         * 显式分组不递归收依赖时，仍须保留源码模块的初始化顺序。
+         * AntV 顶层注册会调用共享 Lodash；布局包还自带 CJS module holder。
+         * 它们被分到不同 chunk 后可能成环，严格顺序通过初始化包装保留语义，
+         * 不改变分组、应用入口或懒加载边界，也不把业务组件移进 vendor。
+         */
+        strictExecutionOrder: true,
         codeSplitting: {
           /**
            * 关掉「递归吞依赖」。
@@ -1069,7 +1079,10 @@ type RollupOutput = NonNullable<NonNullable<UserConfig["build"]>["rollupOptions"
 const mergeBuild = (userBuild: UserConfig["build"]): UserConfig["build"] => {
   const shared = buildVendorChunks();
   if (!userBuild) return shared;
-  const sharedOut = (shared.rollupOptions?.output ?? {}) as { codeSplitting?: unknown };
+  const sharedOut = (shared.rollupOptions?.output ?? {}) as {
+    codeSplitting?: unknown;
+    strictExecutionOrder?: boolean;
+  };
   const rawOut = userBuild.rollupOptions?.output;
   const userOut = (Array.isArray(rawOut) ? rawOut[0] : rawOut) as Record<string, unknown> | undefined;
   const userHasChunks = Boolean(
@@ -1081,7 +1094,10 @@ const mergeBuild = (userBuild: UserConfig["build"]): UserConfig["build"] => {
       ...userBuild.rollupOptions,
       output: {
         ...(userOut ?? {}),
-        ...(userHasChunks ? {} : { codeSplitting: sharedOut.codeSplitting }),
+        ...(userHasChunks ? {} : {
+          codeSplitting: sharedOut.codeSplitting,
+          strictExecutionOrder: sharedOut.strictExecutionOrder,
+        }),
       } as RollupOutput,
     },
   };
@@ -1175,7 +1191,8 @@ export function createVite(options: CreateViteOptions = {}): UserConfig {
     plugins.push(react());
   } else {
     // 默认 vue（保持向后兼容）
-    plugins.push(vue(vaporPluginOptions(options)));
+    const vuePlugin = vue(vaporPluginOptions(options));
+    plugins.push(vuePlugin, vueBuildScriptAstRetention(vuePlugin));
     if (options.vueSetupExtend ?? false) {
       plugins.push(vueSetupExtend());
     }
@@ -1224,10 +1241,9 @@ const isDesktop = options.electron || options.tauri;
 
   // 构建分包（lib 分离部署）：合并用户 build 与共享 manualChunks，
   // 并把 options.config 里的 build 拆出来，防止展开顺序覆盖分包注入。
-  // options.config 的类型声明 Omit 掉了 resolve，但应用运行期确实会传
-  //（monitor 用 config.resolve.alias 重写 element-plus loading 样式路径），
-  // 这里按 UserConfig 取出 resolve 与 build，剩余字段继续透传。
-  const appConfig = (options.config ?? {}) as UserConfig;
+  // 应用通过 config.resolve.alias 追加别名（monitor 用于 loading 样式路径），
+  // 取出 resolve 与 build 单独合并，剩余字段继续透传。
+  const appConfig = options.config ?? {};
   const { build: userConfigBuild, resolve: userConfigResolve, ...restConfig } = appConfig;
   const mergedBuild = mergeBuild(userConfigBuild);
 

@@ -1,17 +1,12 @@
 /**
  * @pages/monitor 的路由收敛口 —— 监控侧能力只此一份声明。
  *
- * <p><strong>为什么要有这一层</strong>：宿主应用（{@code apps/vue-support-monitor-starter}）
- * 此前在自己的 {@code routes.ts} 里逐条抄视图路径。抄两份必然漂 ——
- * 「服务管理」页从 {@code @pages/server} 迁到本包时，宿主那份抄件就成了死链，
- * 症状是侧边栏点「服务管理」白屏，而编译与构建都是绿的。</p>
- *
  * <p><strong>收敛后的形状</strong>：路由表由本包声明，宿主只做合并 ——
- * {@link createMonitorRoutes} 产出分组路由，{@link createMonitorManageRoutes} 产出
+ * {@link createMonitorRoutes} 产出分组内的监控入口，{@link createMonitorManageRoutes} 产出
  * 各类管理页（隐藏路由，由列表页「打开管理」进入）。</p>
  *
- * <p><strong>边界</strong>：本包只管「监控侧」的能力（服务管理 / 在线节点 / 抓包 / 告警 /
- * 时序指标等）。主机资产、远控、ACME 属于 {@code @pages/server}；
+ * <p><strong>边界</strong>：本包负责 Agent 探针、在线节点、告警、采集调度与时序指标。
+ * 服务管理、服务发现、主机资产、远控、ACME 属于 {@code @pages/server}；
  * 数据源台账、数据库管理、备份与数据同步属于 {@code @pages/datasource}，宿主只做拼装。</p>
  *
  * @author CH
@@ -19,7 +14,7 @@
  */
 import type { RouteConfigsTable } from "@repo/core";
 
-/** {@link createMonitorRoutes} 的可选项 */
+/** {@link createMonitorManageRoutes} 的可选项 */
 export interface MonitorRoutesOptions {
   /**
    * 侧边栏高亮回指的路由路径。
@@ -32,59 +27,16 @@ export interface MonitorRoutesOptions {
 }
 
 /**
- * 生成监控侧的业务路由树（分组结构），宿主合并进自己的路由树即可。
- *
- * <p>分组父节点没有 component 也没有 redirect，只是侧边栏的分组标题；
- * 真正注册成路由的是带 component 的叶子节点（框架会平铺挂到 layout 之下）。</p>
- *
- * @param options 可选项，主要是 activeMenu
- * @returns 可直接展开进宿主路由树的数组
+ * 生成监控侧的可见入口，由宿主组合进服务管理分组。
+ * @returns 可展开进分组 children 的路由数组
  */
-export function createMonitorRoutes(options: MonitorRoutesOptions = {}): RouteConfigsTable[] {
-  const activeMenu = options.activeMenu || "/services";
-
+export function createMonitorRoutes(): RouteConfigsTable[] {
   return [
-    // ==================== 服务管理 ====================
-    // 协议服务器节点（Server 接口 + ServerFilter 编排）的增删改查、启停与热更新。
-    // 视图与 API 都在本包，宿主只挂路由。
-    // P2P 房间不单独占菜单：它是服务侧的一种能力，在工作区里以页签打开
-    // （ScServiceManage.vue 的 kind === 'room'）。
     {
-      path: "/grp-service",
-      name: "GroupService",
-      meta: { title: "服务管理", icon: "Operation", showLink: true, rank: 15 },
-      children: [
-        {
-          path: "/services",
-          name: "Services",
-          component: () => import("./views/ScServiceManage.vue"),
-          meta: { title: "服务管理", icon: "Link", showLink: true, rank: 15 },
-        },
-        {
-          // Agent 探针列表：登记了探针标识的监控目标 + 在线状态/最后心跳/采集配置。
-          // 数据面是 /ms/monitor/agent（AgentEndpointController），归监控侧，故挂本包。
-          path: "/agents",
-          name: "Agents",
-          component: () => import("./views/agents/ScAgentList.vue"),
-          meta: { title: "Agent 探针", icon: "Monitor", showLink: true, rank: 15 },
-        },
-      ],
-    },
-
-    // ==================== 模板管理（已并入账号管理） ====================
-    // 模板库（hiprint 绘制/消息/组卷模板）不再是独立菜单：它是「账号管理」页里的
-    // 一个视图（账号资产 / 模板管理 / 消息模板），页面与路由都由 @pages/account 提供。
-    // 原先的 /grp-template 分组 + /templates（TemplateManageView.vue）已删除，
-    // 避免侧边栏出现两个模板入口、以及监控侧再抄一份模板台账。
-
-    // ==================== 隐藏路由（不进菜单，仍可访问） ====================
-    {
-      // 服务发现：协议服务器上挂载的发现插件实例列表。
-      // 归监控侧（数据源是服务端发现的实时实例，不是台账），故挂本包。
-      path: "/discovery",
-      name: "Discovery",
-      component: () => import("./views/DiscoveryView.vue"),
-      meta: { title: "服务发现", icon: "Connection", showLink: false, activeMenu },
+      path: "/agents",
+      name: "Agents",
+      component: () => import("./views/agents/ScAgentList.vue"),
+      meta: { title: "Agent 探针", icon: "Monitor", showLink: true, rank: 15 },
     },
   ];
 }

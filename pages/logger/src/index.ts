@@ -3,5 +3,5 @@
  */
 export { default as LoggerApp } from "./App.vue";
 export { router } from "./router";
-export { fetchApps, fetchEvents, fetchStats, clearEvents, openLogStream, normLevel, LOG_LEVELS } from "./api/logger";
-export type { LoggerEvent, LoggerAppInfo, LoggerStats, LoggerEventsPage, FetchEventsParams } from "./api/logger";
+export { fetchApps, fetchEvents, fetchStats, fetchBlockedTraces, unblockTrace, clearEvents, openLogStream, normLevel, LOG_LEVELS } from "./api/logger";
+export type { LoggerEvent, LoggerAppInfo, LoggerStats, LoggerEventsPage, FetchEventsParams, LoggerBlockedEntry } from "./api/logger";

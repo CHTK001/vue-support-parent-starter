@@ -142,8 +142,11 @@ function integer(value: number | null | undefined): string {
   return Number(value).toLocaleString("zh-CN");
 }
 
-/** 柱宽：执行次数占比，最少 4% 让「有 1 次」也看得见 */
+/** 柱宽：零次不绘柱，正数最少 4% 让「有 1 次」也看得见 */
 function barWidth(runCount: number): string {
+  if (runCount <= 0) {
+    return "0%";
+  }
   return `${Math.max(4, Math.round((runCount / trendMax.value) * 100))}%`;
 }
 
@@ -239,8 +242,10 @@ function pickFlow(value: unknown): void {
 
         <div class="stats-section-title">节点耗时 TopN</div>
         <ReTable
+          table-id="collect-task-stats-nodes"
           :data="nodeRows as unknown as Record<string, unknown>[]"
           :columns="nodeColumns"
+          :config="{ selection: { enable: false } }"
           :pagination="false"
           :layout-table="{ maxHeight: 300 }"
           row-key="nodeId"
@@ -294,7 +299,7 @@ function pickFlow(value: unknown): void {
   flex-direction: column;
   gap: 4px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--el-fill-color-light);
   min-width: 0;
 }
@@ -341,21 +346,21 @@ function pickFlow(value: unknown): void {
 .trend-bar-wrap {
   flex: 1 1 auto;
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
 }
 .trend-bar {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
   height: 14px;
-  border-radius: 4px;
-  background: var(--el-color-primary-light-5);
-  flex: 0 0 auto;
+  border-radius: var(--radius-sm);
+  background: var(--brand-100);
 }
 .trend-text {
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  position: relative;
+  display: block;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 </style>

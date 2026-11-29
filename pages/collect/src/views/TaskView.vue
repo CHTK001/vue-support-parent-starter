@@ -146,7 +146,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectTaskNodeCount", label: "节点/请求/结果", width: 126, slot: "counts", align: "center" },
   { prop: "collectTaskExecutorId", label: "执行器", width: 200, showOverflowTooltip: true },
   { prop: "collectTaskError", label: "错误", minWidth: 160, slot: "error", showOverflowTooltip: true },
-  { prop: "action", label: "操作", width: 210, slot: "action", fixed: "right" },
+  { prop: "action", label: "操作", width: 250, slot: "action", fixed: "right" },
 ]);
 
 const logColumns = computed<ReTableColumn[]>(() => [
@@ -461,9 +461,11 @@ onActivated(() => {
       footer-hidden
     >
       <ReTable
+        table-id="collect-task-logs"
         :loading="logsLoading"
         :data="logs"
         :columns="logColumns"
+        :config="{ selection: { enable: false } }"
         :pagination="false"
         :layout-table="{ fill: true }"
         row-key="collectTaskLogId"

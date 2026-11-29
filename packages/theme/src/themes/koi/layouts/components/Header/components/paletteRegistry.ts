@@ -188,7 +188,7 @@ export interface PageCommandItem {
   /** 额外匹配词：关键字搜索时与 title / hint / path 一起参与 includes 匹配 */
   keywords?: readonly string[];
   /**
-   * 展示标题的 i18n key（如 {@code pageCommands.monitor.services}）。
+   * 展示标题的 i18n key（如 {@code pageCommands.server.services}）。
    * 渲染层优先按 key 取当前语言文案，取不到回落 {@link title} 原文。
    */
   titleKey?: string;

@@ -14,12 +14,15 @@
 -->
 <script setup lang="ts">
 import { computed, onActivated, reactive, ref } from "vue";
+import { ElTooltip } from "element-plus";
 import { msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReEmpty from "@repo/ui/re-empty";
 import ReInput from "@repo/ui/re-input";
+import ReIcon from "@repo/ui/re-icon";
 import ReSelect from "@repo/ui/re-select";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { formatDuration } from "@repo/ui/re-time";
@@ -60,11 +63,13 @@ const TIMINGS: { value: string; label: string; tag: "success" | "danger" | "warn
 /** 标题与正文里可用的模板变量 */
 const TEMPLATE_VARS = "${flowName} ${flowId} ${taskId} ${taskNo} ${status} ${statusText} ${trigger} "
   + "${cost} ${nodeCount} ${requestCount} ${recordCount} ${error} ${beginTime} ${endTime} ${executorId}";
+const ENABLED_OPTIONS = [{ label: "停用", value: 0 }, { label: "启用", value: 1 }];
 
 const rows = ref<CollectNotice[]>([]);
 const channels = ref<CollectNotifyChannel[]>([]);
 const visible = ref(false);
 const saving = ref(false);
+const updatingEnabledId = ref<number | null>(null);
 const testingId = ref<number | null>(null);
 const form = reactive({
   collectNoticeId: null as number | null,
@@ -97,7 +102,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectNoticeChannel", label: "渠道", width: 100, slot: "channel" },
   { prop: "collectNoticeTarget", label: "接收目标", minWidth: 200, showOverflowTooltip: true },
   { prop: "collectNoticeTiming", label: "时机", width: 110, slot: "timing", align: "center" },
-  { prop: "collectNoticeEnabled", label: "启用", width: 76, slot: "enabled", align: "center" },
+  { prop: "collectNoticeEnabled", label: "启用", width: 112, slot: "enabled", align: "center" },
   { prop: "collectNoticeLastResult", label: "最近结果", minWidth: 220, slot: "last" },
   { prop: "collectNoticeLastTime", label: "最近发送", width: 176 },
   { prop: "action", label: "操作", width: 140, slot: "action", fixed: "right" },
@@ -247,18 +252,24 @@ async function save(): Promise<void> {
   }
 }
 
-async function toggleEnabled(input: Record<string, unknown>, enabled: unknown): Promise<void> {
+async function toggleEnabled(input: Record<string, unknown>, enabled: string | number | boolean): Promise<void> {
   const row = input as unknown as CollectNotice;
-  if (!row.collectNoticeId) {
+  const next = Number(enabled);
+  if (!row.collectNoticeId || updatingEnabledId.value !== null || next === (row.collectNoticeEnabled ?? 1)) {
     return;
   }
+  updatingEnabledId.value = row.collectNoticeId;
+  let confirmed = false;
   try {
-    await updateNotice({ ...row, collectNoticeEnabled: Number(enabled) });
-    msgSuccess(Number(enabled) === 1 ? "已启用" : "已停用");
+    confirmed = await confirmAction(`确认${next === 1 ? "启用" : "停用"}通知「${row.collectNoticeName}」？`, "更改通知状态");
+    if (!confirmed) return;
+    await updateNotice({ ...row, collectNoticeEnabled: next });
+    msgSuccess(next === 1 ? "已启用" : "已停用");
   } catch (error) {
     msgError(errText(error));
   } finally {
-    await reload();
+    if (confirmed) await reload();
+    updatingEnabledId.value = null;
   }
 }
 
@@ -339,6 +350,14 @@ function showHelp(): void {
         </span>
       </template>
 
+      <template #empty="{ description }">
+        <ReEmpty class="notice-empty" role="status" :image-size="88" :description="description">
+          <p class="notice-empty__hint">
+            {{ filtering ? '调整查询条件，或点击「重置」查看全部通知。' : '点击上方「新建通知」，配置接收渠道和通知时机。' }}
+          </p>
+        </ReEmpty>
+      </template>
+
       <template #channel="{ row }">
         <ReTag  effect="plain">{{ channelLabels[row.collectNoticeChannel as string] ?? row.collectNoticeChannel }}</ReTag>
       </template>
@@ -348,12 +367,13 @@ function showHelp(): void {
         </ReTag>
       </template>
       <template #enabled="{ row }">
-        <ReSwitch
-          
+        <ReSegmented
           :model-value="row.collectNoticeEnabled ?? 1"
-          :active-value="1"
-          :inactive-value="0"
-          @update:model-value="(v: unknown) => toggleEnabled(row, v)"
+          :options="ENABLED_OPTIONS"
+          :disabled="updatingEnabledId !== null"
+          size="small"
+          :aria-label="`通知 ${row.collectNoticeName} 启用状态`"
+          @update:model-value="(v: string | number | boolean) => toggleEnabled(row, v)"
         />
       </template>
       <template #last="{ row }">
@@ -399,31 +419,48 @@ function showHelp(): void {
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label"><i class="req">*</i>接收目标</span>
-          <ReInput v-model="form.collectNoticeTarget"  :placeholder="targetHint"/>
+          <ReInput v-model="form.collectNoticeTarget" :placeholder="targetHint">
+            <template #suffix>
+              <ElTooltip :content="targetHint" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="接收目标填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">触发时机</span>
-          <ReSelect v-model="form.collectNoticeTiming"  style="width: 100%" :options="timingOptions"/>
-          <span class="collect-hint collect-hint--muted">手动停止与跳过的任务只有「每次执行后」会发</span>
+          <ReSelect v-model="form.collectNoticeTiming" style="width: 100%" :options="timingOptions"/>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">标题模板</span>
-          <ReInput v-model="form.collectNoticeSubject"  placeholder="留空用默认：【数据采集】${flowName} ${statusText}"/>
+          <ReInput v-model="form.collectNoticeSubject" placeholder="留空使用默认标题">
+            <template #suffix>
+              <ElTooltip content="留空使用默认标题：【数据采集】${flowName} ${statusText}。正文说明中可查看全部模板变量。" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="标题模板填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item collect-form__item--stack">
           <span class="collect-form__label">正文模板</span>
           <ReInput
             v-model="form.collectNoticeContent"
+            layout="modern"
             class="content-input"
             type="textarea"
             :rows="4"
             placeholder="留空用平台默认正文，支持 ${} 变量"
-          />
-          <span class="collect-hint collect-hint--muted collect-vars">{{ TEMPLATE_VARS }}</span>
+          >
+            <template #suffix>
+              <ElTooltip :content="`留空使用默认正文。手动停止与跳过的任务仅在「每次执行后」通知；试运行不发通知。可用模板变量：${TEMPLATE_VARS}`" :trigger="['hover', 'focus', 'click']" placement="top">
+                <button type="button" class="collect-input-tip" aria-label="正文模板填写说明"><ReIcon name="InfoFilled" :size="14" /></button>
+              </ElTooltip>
+            </template>
+          </ReInput>
         </div>
         <div class="collect-form__item">
           <span class="collect-form__label">启用</span>
-          <ReSwitch v-model="form.collectNoticeEnabled" :active-value="1" :inactive-value="0"/>
+          <ReSegmented v-model="form.collectNoticeEnabled" :options="ENABLED_OPTIONS" aria-label="通知启用状态" />
         </div>
       </div>
       <template #footer="{ cancel }">
@@ -442,6 +479,26 @@ function showHelp(): void {
  */
 .notice-page {
   gap: var(--gap-md, 12px);
+}
+
+.notice-empty {
+  max-width: 100%;
+}
+
+.notice-empty :deep(.el-empty__description p) {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.notice-empty__hint {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .content-input :deep(textarea) {

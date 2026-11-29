@@ -452,7 +452,12 @@ function checkApiResponse(
     // 用 createApiFailureError 把原有字段挂回 Error 实例，`err.code / err.msg / err.success / err.ok`
     // 的既有调用方无需改动；同时 `e.message` 也有了可读文案，且失败业务数据
     // 保留在 `err.data` 上。
-    const err = createApiFailureError(data, i18n.global.t("msg.requestFailed"));
+    const err = createApiFailureError(data, i18n.global.t("msg.requestFailed")) as Error & {
+      response?: AxiosResponse<unknown>;
+    };
+    // 保留原始响应，供复用统一 Axios 管线的轻量适配器读取 status/data。
+    // 尤其是 logger SDK 的 429 必须进入本地暂停逻辑，不能因这里包装成普通 Error 而丢失。
+    err.response = response;
     return Promise.reject(err);
   }
   // 解内层业务包装：后端分页接口返回 {code:"00000", data:{code:0, data:{total,data}}}，

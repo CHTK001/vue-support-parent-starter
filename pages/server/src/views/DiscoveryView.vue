@@ -55,7 +55,7 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams } from "@repo/ui/re
 import {
   getDiscoveryStatus, queryDiscoveryInstances, listDiscoveryProtocols,
   type DiscoveryStatus, type DiscoveryInstance,
-} from "../api";
+} from "../api/serviceManage";
 
 /** 发现服务状态 */
 const status = ref<DiscoveryStatus | null>(null);

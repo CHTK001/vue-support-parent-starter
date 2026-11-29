@@ -785,7 +785,6 @@ onActivated(() => {
 
         <h4 class="log-detail__title">执行消息</h4>
         <pre class="log-detail__message">{{ detail.message || "（无执行消息）" }}</pre>
->
       </div>
 
     </ReDialog>

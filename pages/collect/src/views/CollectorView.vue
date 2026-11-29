@@ -1,6 +1,6 @@
 <!-- 采集工作台：服务端分页清单与当前对象详情，复用已有流程、调度和排查能力。 -->
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { getRouter, msgError, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -52,6 +52,10 @@ const previewVisible = ref(false);
 const previewFlowId = ref<number | null>(null);
 const configVisible = ref(false);
 const configPanel = ref("variable");
+const configTrigger = ref<{ $el?: HTMLElement } | null>(null);
+const configDropdownVisible = ref(false);
+let pendingConfigPanel: string | null = null;
+let configOpenSequence = 0;
 const statsVisible = ref(false);
 const versionsVisible = ref(false);
 const compactActions = ref(window.matchMedia("(max-width: 600px)").matches);
@@ -132,7 +136,34 @@ function idleText(flow: CollectFlow): string { return flow.collectFlowExecCount 
 function openDesign(id: number | null): void { designFlowId.value = id; designVisible.value = true; }
 function openEdit(flow: CollectFlow): void { editFlowId.value = flow.collectFlowId; editVisible.value = true; }
 function openPreview(flow: CollectFlow): void { previewFlowId.value = flow.collectFlowId; previewVisible.value = true; }
-function openConfig(panel: string): void { configPanel.value = panel; configVisible.value = true; }
+function openConfig(panel: string): void {
+  configOpenSequence++;
+  pendingConfigPanel = null;
+  configPanel.value = panel;
+  configVisible.value = true;
+}
+/** Dropdown 先释放自己的焦点层，再打开资源弹窗，避免菜单回焦覆盖弹窗初焦点。 */
+function requestConfig(panel: string): void {
+  if (configDropdownVisible.value) pendingConfigPanel = panel;
+  else openConfig(panel);
+}
+async function onConfigDropdownVisible(visible: boolean): Promise<void> {
+  configDropdownVisible.value = visible;
+  if (visible || pendingConfigPanel === null) return;
+  const panel = pendingConfigPanel;
+  const sequence = ++configOpenSequence;
+  pendingConfigPanel = null;
+  await nextTick();
+  if (!viewActive || sequence !== configOpenSequence) return;
+  openConfig(panel);
+}
+function restoreConfigFocus(): void {
+  if (!viewActive || configVisible.value) return;
+  const trigger = configTrigger.value?.$el;
+  if (trigger instanceof HTMLButtonElement && trigger.isConnected && trigger.getClientRects().length) {
+    trigger.focus({ preventScroll: true });
+  }
+}
 function gotoRuns(flow: CollectFlow): void { void getRouter().push({ name: "CollectRun", query: { flowId: String(flow.collectFlowId) } }); }
 function gotoRecords(flow: CollectorRow): void {
   const task = latest(flow);
@@ -205,7 +236,7 @@ function applyDeepLink(): void {
 }
 let firstActivate = true;
 onActivated(() => { viewActive = true; if (firstActivate) firstActivate = false; else reload(); applyDeepLink(); });
-onDeactivated(() => { viewActive = false; configVisible.value = false; });
+onDeactivated(() => { viewActive = false; configOpenSequence++; pendingConfigPanel = null; configVisible.value = false; });
 watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate: true, flush: "post" });
 </script>
 
@@ -220,7 +251,7 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
         <template #toolbar>
           <span class="list-caption">共 {{ total }} 个采集器</span>
           <ReButton icon="Refresh" @click="reload">刷新</ReButton>
-          <ElDropdown trigger="click" @command="(command: string) => openConfig(command)"><ReButton icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
+          <ElDropdown trigger="click" @command="(command: string) => requestConfig(command)" @visible-change="onConfigDropdownVisible"><ReButton ref="configTrigger" icon="Setting">资源与设置</ReButton><template #dropdown><ElDropdownMenu>
             <ElDropdownItem command="global">全局配置总览</ElDropdownItem><ElDropdownItem command="settings">运行参数</ElDropdownItem>
             <ElDropdownItem command="variable" divided>全局变量</ElDropdownItem><ElDropdownItem command="function">函数库</ElDropdownItem><ElDropdownItem command="notice">执行通知</ElDropdownItem>
             <ElDropdownItem command="delivery" divided>投递与订阅</ElDropdownItem>
@@ -261,7 +292,7 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, { immediate:
     <FlowDesignDialog v-model="designVisible" :flow-id="designFlowId" :title="designFlowId ? '流程设计' : '新建采集器'" @saved="reload" />
     <FlowEditDialog v-model="editVisible" :flow-id="editFlowId" @saved="reload" />
     <FlowPreviewDialog v-model="previewVisible" :flow-id="previewFlowId" />
-    <CollectorConfigDialog v-model="configVisible" :panel="configPanel" />
+    <CollectorConfigDialog v-model="configVisible" :panel="configPanel" @closed="restoreConfigFocus" />
     <FlowVersionDrawer v-model="versionsVisible" :flow-id="selectedId" @rolledback="reload" />
     <TaskStatsDrawer v-model="statsVisible" :flow-id="selectedId" />
   </div>

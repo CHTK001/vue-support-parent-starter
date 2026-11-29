@@ -35,7 +35,7 @@
               v-for="item in visibleFields(group)"
               :key="item.field"
               :label="getFieldLabel(item)"
-              :description="item.description"
+              :description="fieldDescription(group.group, item)"
               :tip="getFieldTip(item)"
               :badge="modelFieldBadge(group.group, item.field)"
               :badge-tone="modelFieldBadgeTone(group.group, item.field)"
@@ -90,7 +90,7 @@
             v-for="item in advancedFields(group)"
             :key="item.field"
             :label="getFieldLabel(item)"
-            :description="item.description"
+            :description="fieldDescription(group.group, item)"
             :tip="getFieldTip(item)"
             :badge="modelFieldBadge(group.group, item.field)"
             :badge-tone="modelFieldBadgeTone(group.group, item.field)"
@@ -190,6 +190,20 @@ const modelConfig = useModelConfigStore()
 
 // 配置分组定义
 const settingGroups = ref([])
+/** 建库维度由后端解析；保存模型或维度后刷新。 */
+const faceRuntimeConfig = ref(null)
+const loadFaceRuntimeConfig = async () => {
+    if (!displayGroups.value.some(group => group.group === 'face')) return
+    try {
+        faceRuntimeConfig.value = await apiService.getFaceRuntimeConfig()
+    } catch (error) {
+        faceRuntimeConfig.value = null
+        console.error('读取人脸实际维度失败:', error)
+    }
+}
+const fieldDescription = (group, item) => group === 'face' && item.field === 'feature_dimension'
+    ? '已声明维度的模型自动采用其输出维度；此值仅用于未知模型。更换特征模型前，请确认历史底库兼容。'
+    : item.description
 
 /**
  * 拆分菜单复用本组件时传入要渲染的分组；不传则渲染默认模型页全部分组。
@@ -1397,6 +1411,12 @@ const fieldSourceOf = (group, field) => {
  */
 const fieldReadout = (group, item) => {
     const field = item.field
+    if (group === 'face' && field === 'feature_dimension' && faceRuntimeConfig.value) {
+        const config = faceRuntimeConfig.value
+        return config.source === 'MODEL'
+            ? `实际采用：${config.effectiveDimension} 维（模型输出）；备用配置：${config.configuredDimension} 维`
+            : `实际采用：${config.effectiveDimension} 维（备用配置；模型未声明维度）`
+    }
     const value = getFieldValue(group, field)
     const meta = fieldMeta[group]?.[field]
     const isModel = isModelField(group, field)
@@ -1612,7 +1632,13 @@ const loadLocalModels = async () => {
             const existing = new Set(models.value.map((m) => m.id))
             const fresh = local.filter((m) => !existing.has(m.id))
             models.value.push(...fresh)
-            providers.value.push({ id: 'onnx', name: 'ONNX 本地推理', models: fresh })
+            // 供应商分组按 id 渲染；重复的 onnx 分组会把同一批候选完整显示两遍。
+            const provider = providers.value.find((item) => item.id === 'onnx')
+            if (provider) {
+                provider.models.push(...fresh)
+            } else if (fresh.length) {
+                providers.value.push({ id: 'onnx', name: 'ONNX 本地推理', models: fresh })
+            }
             console.info(`[设置] 并入本地推理模型 ${fresh.length} 个`)
         }
     } catch (error) {
@@ -1847,6 +1873,7 @@ const saveGroupSettings = async (group) => {
         notify.success('设置已保存')
         // 重新拉取合并视图：拿回 overridden/defaultValue，界面上「继承全局」状态才会刷新
         await loadGroupValues(group)
+        if (group === 'face') await loadFaceRuntimeConfig()
         // 这几个分组的模型是人脸识别 / 以图搜图 / 图像上色的门禁判据，保存后即时刷新，
         // 侧栏徽标与各页面的可用性不用等刷新页面就跟着变
         if (group === 'face' || group === 'image_search' || group === 'image' || group === 'runtime') {
@@ -1869,6 +1896,7 @@ const loadAllGroupValues = async () => {
 onMounted(async () => {
     await loadSettingDefinitions()
     await loadAllGroupValues()
+    await loadFaceRuntimeConfig()
     await loadModels()
     await loadUsageParsers()
     // 风险点判据依赖底库条目数，必须在渲染前拿到，否则首屏一闪而过没有红点
