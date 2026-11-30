@@ -41,13 +41,19 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
-import FileCollabEditor from "../components/collab/FileCollabEditor.vue";
-import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
 import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
+
+// 按文档类型异步加载编辑器：office-engine（xlsx/docx 渲染，含 workers 与字体资源）
+// 只会在 excel/word 文档下被拉取，text 文档的打开路径完全不碰它。
+// 异步组件的「加载中」由外层 ReLoader 的整页加载态兜住（首帧前 doc 尚未返回）。
+// 编辑器替换点：接入 MROffice 等新引擎只需换掉下方 loader，自动保存
+// （useCollabAutosave）、快照备份与协同协议都不依赖具体编辑器实现。
+const FileCollabEditor = defineAsyncComponent(() => import("../components/collab/FileCollabEditor.vue"));
+const TextCollabEditor = defineAsyncComponent(() => import("../components/collab/TextCollabEditor.vue"));
 
 const route = useRoute();
 const doc = ref<FileCollabInfo | null>(null);

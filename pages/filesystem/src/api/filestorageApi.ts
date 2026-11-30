@@ -2182,7 +2182,7 @@ export interface CollabChangeEvent {
   version: number;
   /** 变更时间戳 */
   updatedAt: number;
-  /** 变更类型：snapshot / access / rename / create / delete */
+  /** 变更类型：snapshot / restore / access / rename / create / delete */
   kind: string;
 }
 
@@ -2506,6 +2506,44 @@ export async function saveFileCollabSnapshot(
       // 不能省：省掉就会是 application/x-www-form-urlencoded，后端读到空 body
       .headers({ "Content-Type": "text/plain;charset=UTF-8" })
       .data(snapshot)
+      .then<FileCollabInfo>((r) => unwrapTask<FileCollabInfo>(r));
+  } catch (e) {
+    throw new Error(toErrorMessage(e, "保存协同快照"));
+  }
+}
+
+/**
+ * 保存协同快照（二进制上传）。
+ *
+ * <p>office-engine 产出的是真实 xlsx/docx 字节：直接上传 {@code arrayBuffer}
+ * 比在 JS 侧先 Base64 少约 33% 的报文膨胀，也避免整份文档多驻留一份大字符串。
+ * {@code ooxml1:} 前缀由服务端补齐，预览 / 导出 / 历史读取仍共用同一种快照格式。</p>
+ *
+ * @param id              协同文档号
+ * @param bytes           xlsx / docx 原始字节
+ * @param expectedVersion 期望的当前版本
+ * @param userId          当前用户标识（后端据此校验写权限）
+ * @param hubSeq          实时协同快照点（{@code session.rev}），同文本接口
+ * @return 更新后的文档（含新版本）
+ */
+export async function saveFileCollabSnapshotBinary(
+  id: string,
+  bytes: ArrayBuffer | Blob,
+  expectedVersion: number,
+  userId?: string,
+  hubSeq?: number,
+): Promise<FileCollabInfo> {
+  try {
+    const params = new URLSearchParams();
+    params.set("expectedVersion", String(expectedVersion));
+    params.set("userId", userId ?? collabCurrentUserId());
+    if (hubSeq != null && hubSeq > 0) {
+      params.set("hubSeq", String(hubSeq));
+    }
+    return await uploadTaskHttp()
+      .put(`${FILE_COLLAB_BASE}/${id}/snapshot/raw?${params.toString()}`)
+      .headers({ "Content-Type": "application/octet-stream" })
+      .data(bytes)
       .then<FileCollabInfo>((r) => unwrapTask<FileCollabInfo>(r));
   } catch (e) {
     throw new Error(toErrorMessage(e, "保存协同快照"));

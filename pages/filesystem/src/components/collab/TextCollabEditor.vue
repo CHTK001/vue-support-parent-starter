@@ -1,8 +1,11 @@
 <!--
   协同文本编辑器 —— 纯文本协同编辑（快照式，type = text）。
 
-  快照 = 纯文本字符串；版本乐观锁 + 5s 轮询兜底（与 Word/Excel 编辑器同契约）。
+  快照 = 纯文本字符串；版本乐观锁 + SSE 推送 + 15s 轮询兜底（与 Word/Excel 编辑器同契约）。
   简单 textarea，右下角显示字符数。
+
+  <p><b>自动保存</b>：调度与脏标记由 {@code composables/useCollabAutosave.ts} 统一提供
+  （excel / word / text 共用一份），本组件只负责「把 textarea 内容发给后端」。</p>
 -->
 
 <template>
@@ -16,7 +19,7 @@
              silent —— 直接写 @click="refreshSnapshot" 会让「手动刷新」被当成静默，
              冲突提示与成功提示都不会出现 -->
         <ReButton size="small" text @click="refreshSnapshot(false)">刷新</ReButton>
-        <ReButton size="small" :loading="saving" type="primary" @click="saveNow">保存</ReButton>
+        <ReButton size="small" :loading="saving" type="primary" @click="onSaveClick">保存</ReButton>
       </div>
     </div>
     <div class="tc-editor-body">
@@ -41,7 +44,7 @@ import {
   saveFileCollabSnapshot,
   subscribeFileCollab,
 } from "../../api/filestorageApi";
-import { nextAutoSaveDelay, shouldPollCollab } from "../../utils/collabAutosave";
+import { useCollabAutosave, type CollabSaveContext } from "../../composables/useCollabAutosave";
 import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
@@ -56,91 +59,54 @@ const initialVersion = defineModel<number>("initialVersion", { default: 0 });
 
 const text = ref(initialSnapshot.value);
 const currentVersion = ref(initialVersion.value);
-const saving = ref(false);
-const saveState = ref<"saved" | "dirty" | "saving" | "conflict">("saved");
-const saveStatusText = ref(`已同步 · v${initialVersion.value}`);
 
-let dirtyFlag = false;
-/** 本轮「首次变脏」的时刻：自动保存最长等待以它为起点 */
-let dirtySince = 0;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let disposed = false;
 
-function renderSaveStatus(): void {
-  switch (saveState.value) {
-    case "saved": saveStatusText.value = `已同步 · v${currentVersion.value}`; break;
-    case "dirty": saveStatusText.value = "有未保存改动"; break;
-    case "saving": saveStatusText.value = "保存中…"; break;
-    case "conflict": saveStatusText.value = "保存冲突，请刷新"; break;
+/**
+ * 把当前 textarea 内容写进协同服务。
+ *
+ * <p>调度、脏标记与重试都在 {@link useCollabAutosave} 里，这里只负责这一件事；
+ * 失败向上抛，由控制器转 conflict 并暂停自动重试。</p>
+ *
+ * @param ctx 保存上下文（是否自动触发，决定要不要弹「已保存」）
+ */
+async function save(ctx: CollabSaveContext): Promise<void> {
+  try {
+    const updated = await saveFileCollabSnapshot(props.collabId, text.value, currentVersion.value);
+    currentVersion.value = updated.version;
+    if (!ctx.auto) message.success("已保存");
+  } catch (e) {
+    if (!disposed) {
+      message.warning(e instanceof Error ? e.message : "保存失败（可能与他人冲突）");
+    }
+    throw e;
   }
 }
 
+const {
+  dirty,
+  saving,
+  state: saveState,
+  statusText: saveStatusText,
+  markDirty,
+  saveNow,
+  flushOnUnmount,
+  reset,
+  canPoll,
+} = useCollabAutosave({
+  save,
+  savedText: () => `已同步 · v${currentVersion.value}`,
+});
+
+/** 输入即标脏（顺带安排一次延迟保存） */
 function onInput(): void {
   markDirty();
 }
 
-/** 自动保存定时器 */
-let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
-
-/**
- * 标脏并安排一次延迟自动保存。
- *
- * <p>空闲延迟 + 最长等待：连续输入期间不发请求，但最多
- * {@link COLLAB_AUTOSAVE_MAX_WAIT_MS} 一定强制写一次（否则一直打字就永远不保存）。</p>
- *
- * <p>{@code dirtySince} 只在「本轮第一次变脏」时落笔，之后每次输入都按它重算剩余时间
- * —— 写成每次输入都重置 dirtySince 就等于永远等不到最长等待。</p>
- */
-function markDirty(): void {
-  const now = Date.now();
-  if (!dirtyFlag) {
-    dirtySince = now;
-    dirtyFlag = true;
-    if (saveState.value !== "saving") {
-      saveState.value = "dirty";
-      renderSaveStatus();
-    }
-  }
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => {
-    autoSaveTimer = null;
-    void saveNow(true);
-  }, nextAutoSaveDelay(dirtySince, now));
-}
-
-async function saveNow(auto = false): Promise<void> {
-  if (saving.value) {
-    // 已有保存在飞：等它结束后补一次，避免这次改动被漏掉
-    if (dirtyFlag && !autoSaveTimer) {
-      autoSaveTimer = setTimeout(() => {
-        autoSaveTimer = null;
-        void saveNow(true);
-      }, 800);
-    }
-    return;
-  }
-  if (auto && !dirtyFlag) return;
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
-  }
-  saving.value = true;
-  saveState.value = "saving";
-  renderSaveStatus();
-  try {
-    const updated = await saveFileCollabSnapshot(props.collabId, text.value, currentVersion.value);
-    currentVersion.value = updated.version;
-    dirtyFlag = false;
-    saveState.value = "saved";
-    renderSaveStatus();
-    if (!auto) message.success("已保存");
-  } catch (e) {
-    saveState.value = "conflict";
-    renderSaveStatus();
-    message.warning(e instanceof Error ? e.message : "保存失败（可能与他人冲突）");
-  } finally {
-    saving.value = false;
-  }
+/** 用户点「保存」：走控制器（重复保存有门禁，失败已在 save 内提示） */
+function onSaveClick(): void {
+  void saveNow(false).catch(() => undefined);
 }
 
 /**
@@ -148,15 +114,16 @@ async function saveNow(auto = false): Promise<void> {
  *
  * @param silent       静默模式（轮询/SSE 触发时不打扰用户）
  * @param knownVersion 已知的最新版本（SSE 推送里带了版本号，省掉一次版本探针）
+ * @param force        版本回退推送：服务端内容已被整体替换，本地未保存改动按放弃处理
  */
-async function refreshSnapshot(silent = false, knownVersion?: number): Promise<void> {
+async function refreshSnapshot(silent = false, knownVersion?: number, force = false): Promise<void> {
   try {
     // 有版本提示（SSE）就直接用，否则先只问版本号：没变就结束，不拉全文
     const version = knownVersion ?? (await getFileCollabVersion(props.collabId)).version;
     if (version === currentVersion.value) {
       return;
     }
-    if (dirtyFlag) {
+    if (dirty.value && !force) {
       if (!silent) {
         message.warning("本地有未保存改动，为避免覆盖他人内容请先保存或放弃本地改动");
       }
@@ -169,8 +136,8 @@ async function refreshSnapshot(silent = false, knownVersion?: number): Promise<v
     }
     text.value = latest.snapshot ?? "";
     currentVersion.value = latest.version;
-    saveState.value = "saved";
-    renderSaveStatus();
+    // 内容整体换成服务端版本，本地脏标记与编辑序号一起归零
+    reset();
     if (!silent) message.success(`已刷新到他人保存的版本 v${latest.version}`);
   } catch (e) {
     if (!silent) message.error(e instanceof Error ? e.message : "刷新内容失败");
@@ -186,32 +153,29 @@ onMounted(() => {
     if (disposed || change.version <= currentVersion.value) {
       return;
     }
-    void refreshSnapshot(true, change.version);
+    // 版本回退是服务端把内容整体换掉，没有对应的实时操作帧：
+    // 必须强制重拉，否则 live 会话会一直显示被回退前的旧内容。
+    void refreshSnapshot(true, change.version, change.kind === "restore");
   });
   // 兜底通道：SSE 断连/被代理掐断时，每 15s 问一次版本号（几十字节）
   pollTimer = setInterval(() => {
-    if (disposed || !shouldPollCollab(document.visibilityState === "visible", saving.value, dirtyFlag)) {
+    if (disposed || !canPoll(document.visibilityState === "visible")) {
       return;
     }
     void refreshSnapshot(true);
   }, 15000);
 });
 
-onBeforeUnmount(() => {
+onBeforeUnmount(async () => {
   disposed = true;
   if (pollTimer) clearInterval(pollTimer);
   if (unsubscribe) {
     unsubscribe();
     unsubscribe = null;
   }
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
-  }
-  // 离开前补一次保存，避免用户直接关标签页丢内容
-  if (dirtyFlag && !saving.value) {
-    void saveNow(true);
-  }
+  // 离开前把未落盘的改动补一次：flushOnUnmount 会停掉定时器后直接跑一次保存
+  // 并等它写完，避免用户直接关标签页/切路由丢内容。
+  await flushOnUnmount();
 });
 </script>
 

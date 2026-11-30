@@ -35,12 +35,16 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
-import FileCollabEditor from "../components/collab/FileCollabEditor.vue";
 import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
 import { fileSvg } from "../utils/fileKind";
+
+// 只读分享页按类型异步加载：office-engine 仅 excel/word 文档才拉取，
+// text 文档直接渲染 <pre> 快照，不加载编辑器 chunk。
+// 编辑器替换点：接 MROffice 等新引擎只需换掉这行 loader，只读协同协议不变。
+const FileCollabEditor = defineAsyncComponent(() => import("../components/collab/FileCollabEditor.vue"));
 
 const route = useRoute();
 const doc = ref<FileCollabInfo | null>(null);

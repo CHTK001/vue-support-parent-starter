@@ -389,7 +389,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
   ArrowLeft, Box, Clock, Close, CopyDocument, Delete, Download, EditPen, FolderAdd,
@@ -397,8 +397,6 @@ import {
 } from "@element-plus/icons-vue";
 import { message } from "@repo/core";
 import ReLoader from "@repo/ui/re-loader";
-import FileCollabEditor from "../components/collab/FileCollabEditor.vue";
-import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
 import { docxFileName } from "../utils/collabDocx";
 import { snapshotToBlob } from "../utils/collabExport";
@@ -434,6 +432,12 @@ import { listUsersForPicker } from "./collabUserApi";
 import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
+
+// 编辑器按文档类型异步加载：office-engine（xlsx/docx 渲染，含 workers 与字体资源）
+// 只会在表格/文档类协同下被拉取，纯文本协同走 TextCollabEditor，不带 office-engine 的 chunk。
+// 编辑器替换点：接入 MROffice 等新引擎只需换掉下方 loader，自动保存与备份链路不变。
+const FileCollabEditor = defineAsyncComponent(() => import("../components/collab/FileCollabEditor.vue"));
+const TextCollabEditor = defineAsyncComponent(() => import("../components/collab/TextCollabEditor.vue"));
 
 /* ==================== 基础状态 ==================== */
 

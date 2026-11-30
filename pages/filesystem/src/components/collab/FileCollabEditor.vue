@@ -12,7 +12,9 @@
   {@code snapshotToBlob} 转成字节，用户首次保存后自动升级。</p>
 
   <p><b>保存策略</b>：不做实时保存。用户停手约 3s 才写一次（连续输入零请求），
-  但连续输入最多 15s 一定强制写一次（见 {@code utils/collabAutosave.ts}）。
+  但连续输入最多 15s 一定强制写一次。调度与脏标记状态机由
+  {@code composables/useCollabAutosave.ts} 统一提供（excel / word / text 共用一份），
+  本组件只负责「把当前文档变成字节并写进服务端」。
   写入动作复用引擎自己的保存链路（工具栏 Save / Ctrl+S 同一条），因为它保存完
   会把引擎内部的 dirty 状态清零；直接调 {@code client.call("save")} 不会清零，
   第二次编辑就再也收不到 dirty 回调，自动保存会静默失效。</p>
@@ -49,7 +51,7 @@
           size="small"
           :loading="saving"
           data-testid="fc-collab-save"
-          @click="saveNow()"
+          @click="onSaveClick"
         >保存</ReButton>
         <ReButton size="small" text data-testid="fc-collab-refresh" @click="refreshSnapshot(false, undefined, true)">从服务器刷新</ReButton>
       </template>
@@ -79,13 +81,13 @@ import {
   getFileCollabHubState,
   getFileCollabVersion,
   registerFileCollabHubSnapshot,
-  saveFileCollabSnapshot,
+  saveFileCollabSnapshotBinary,
   subscribeFileCollab,
   type CollabDocType,
   type FileCollabInfo,
 } from "../../api/filestorageApi";
-import { nextAutoSaveDelay, shouldPollCollab } from "../../utils/collabAutosave";
-import { blobToOfficeSnapshot, officeMimeOf } from "../../utils/collabOffice";
+import { useCollabAutosave, type CollabSaveContext } from "../../composables/useCollabAutosave";
+import { officeMimeOf } from "../../utils/collabOffice";
 import { snapshotToOfficeBytes } from "../../utils/collabExport";
 import { CollabHubTransport } from "../../utils/collabHubTransport";
 import { localizeOfficeEngine, type OfficeEngineZhHandle } from "../../utils/officeEngineZh";
@@ -124,14 +126,37 @@ const loadingText = ref("正在加载文档引擎…");
 
 /** 当前已加载版本号（乐观锁基准） */
 const currentVersion = ref(initialVersion.value);
-/** 保存中 */
-const saving = ref(false);
-/** 保存状态：saved / dirty / saving / conflict */
-const saveState = ref<"saved" | "dirty" | "saving" | "conflict">("saved");
-const saveStatusText = ref(`已同步 · v${initialVersion.value}`);
 
 /** 卸载标记 */
 let disposed = false;
+/** 正在卸载：补存不再等协同定序，也不再弹提示 */
+let unmounting = false;
+/** 引擎保存完成回调：点工具栏 Save 后由 onSave 把字节交回这里 */
+let engineSaveResolve: ((file: Blob | null) => void) | null = null;
+
+/**
+ * 共享自动保存控制器（调度与脏标记都在这里，本组件只管「怎么变成字节」）。
+ *
+ * <p>参数里直接引用下面声明的 {@link save}：函数声明会提升，回调要等真正保存时
+ * 才执行，所以不存在初始化顺序问题。</p>
+ */
+const {
+  dirty,
+  saving,
+  state: saveState,
+  statusText: saveStatusText,
+  seq,
+  markDirty,
+  confirmSaved,
+  saveNow,
+  flushOnUnmount,
+  reset,
+  canPoll,
+} = useCollabAutosave({
+  save,
+  isReadonly: () => props.readonly === true,
+  savedText: () => `已同步 · v${currentVersion.value}`,
+});
 
 /** 引擎界面汉化句柄（工具栏 / 菜单文案由 office-engine 写死成英文） */
 let zhHandle: OfficeEngineZhHandle | null = null;
@@ -166,16 +191,8 @@ function disposeEngineI18n(): void {
   }
   zhHandle?.dispose();
   zhHandle = null;
-}/** 是否已有未保存改动 */
-let dirtyFlag = false;
-/** 本轮「首次变脏」的时刻：自动保存最长等待以它为起点 */
-let dirtySince = 0;
-/** 编辑序号：每次编辑自增，用于判断「保存期间是否又有新编辑」 */
-let dirtySeq = 0;
-/** 最近一次成功保存对应的编辑序号 */
-let savedSeq = 0;
-/** 自动保存定时器 */
-let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+}
+
 /** 轮询定时器 */
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 /** 就绪兜底定时器（异常时也不能永久转圈） */
@@ -232,24 +249,6 @@ function renderHubState(): void {
 function collabType(): CollabDocType {
   if (props.docType) return props.docType;
   return /\.docx?$/i.test(props.fileName) ? "word" : "excel";
-}
-
-/** 保存状态文案 */
-function renderSaveStatus(): void {
-  switch (saveState.value) {
-    case "saved":
-      saveStatusText.value = `已同步 · v${currentVersion.value}`;
-      break;
-    case "dirty":
-      saveStatusText.value = "有未保存改动";
-      break;
-    case "saving":
-      saveStatusText.value = "保存中…";
-      break;
-    case "conflict":
-      saveStatusText.value = "保存冲突，请刷新";
-      break;
-  }
 }
 
 /**
@@ -330,25 +329,50 @@ async function waitHubIdle(timeoutMs = 4000): Promise<boolean> {
   return true;
 }
 
+/** 保存请求串行链：引擎 save 回调与卸载补存可能同时到达，并发提交会互相踩版本 */
+let pushChain: Promise<void> = Promise.resolve();
+
 /**
  * 把引擎当前内容写进协同服务（版本乐观锁）。
  *
- * @param file 引擎产出的文件字节
+ * <p>所有保存请求排队执行：后到的等前一条落定再提交，避免两条请求拿着同一个
+ * {@code currentVersion} 并发提交而互相拒绝。失败向上抛，由自动保存控制器转
+ * conflict 并暂停重试。</p>
+ *
+ * @param file    引擎产出的文件字节
+ * @param unmount 是否卸载补存（不等协同定序、不弹提示）
  */
-async function pushBlob(file: Blob): Promise<void> {
-  const seqAtStart = dirtySeq;
-  saving.value = true;
-  saveState.value = "saving";
-  renderSaveStatus();
+async function pushBlob(file: Blob, unmount = false): Promise<void> {
+  const next = pushChain.then(() => writeBlob(file, unmount));
+  // 链本身不能因为一次失败就断掉：后续保存还得继续
+  pushChain = next.catch(() => undefined);
+  await next;
+}
+
+/**
+ * 真正写一次协同快照。
+ *
+ * @param file    引擎产出的文件字节
+ * @param unmount 是否卸载补存
+ */
+async function writeBlob(file: Blob, unmount: boolean): Promise<void> {
+  // 快照点的 seq 必须与文件内容对齐：先等本地批次全部定序，再取 lastSeq。
+  // 超时也继续保存，但只写文件、不登记 hub 快照，避免把「文档内容对应的 seq」
+  // 指到一个文件里并不包含的位置。卸载时不能再等（引擎与连接马上销毁）。
+  const t = transport;
+  const settled = unmount ? t != null && t.pending === 0 : await waitHubIdle();
+  const hubSeq = settled && t ? t.lastSeq : 0;
+  const hubCtx = settled && t ? t.context() : [];
   try {
-    // 快照点的 seq 必须与文件内容对齐：先等本地批次全部定序，再取 lastSeq。
-    // 超时也继续保存，但只写文件、不登记 hub 快照，避免把「文档内容对应的 seq」
-    // 指到一个文件里并不包含的位置。
-    const settled = await waitHubIdle();
-    const hubSeq = settled && transport ? transport.lastSeq : 0;
-    const hubCtx = settled && transport ? transport.context() : [];
-    const snapshot = await blobToOfficeSnapshot(file);
-    const updated = await saveFileCollabSnapshot(props.collabId, snapshot, currentVersion.value, undefined, hubSeq);
+    // 直接上传文件字节：`ooxml1:` 前缀由服务端补齐，省掉 JS 侧一次 Base64
+    // （大文档能少约 33% 的报文与一份等量字符串内存）
+    const updated = await saveFileCollabSnapshotBinary(
+      props.collabId,
+      await file.arrayBuffer(),
+      currentVersion.value,
+      undefined,
+      hubSeq,
+    );
     currentVersion.value = updated.version;
     if (hubSeq > 0) {
       // ctx 单独 POST：条目数组塞进 URL 会撞网关长度上限
@@ -359,23 +383,27 @@ async function pushBlob(file: Blob): Promise<void> {
         // 属于「多算一次」而不是丢内容，下一次保存会自动纠正。
       }
     }
-    savedSeq = seqAtStart;
-    // 保存期间用户又改了：这一版已经落后，仍算「有未保存改动」
-    dirtyFlag = dirtySeq !== savedSeq;
-    saveState.value = dirtyFlag ? "dirty" : "saved";
-    renderSaveStatus();
-    if (dirtyFlag) scheduleAutoSave(250);
   } catch (e) {
-    // 不吞错：抛回引擎，引擎就不会把 dirty 清零，避免「保存失败却显示已同步」
-    saveState.value = "conflict";
-    renderSaveStatus();
-    suppressEngineError = true;
-    ElMessage.warning(e instanceof Error ? e.message : "保存失败（可能与他人冲突）");
-    // 冲突/网络错误都不自动重试（会一直撞版本），等用户手动刷新或再改一次
+    // 不吞错：控制器收到后转 conflict，避免「保存失败却显示已同步」
+    reportSaveFailure(e);
     throw e;
-  } finally {
-    saving.value = false;
   }
+}
+
+/**
+ * 保存失败：提示一次，再把错误抛给自动保存控制器。
+ *
+ * <p>同时抑制引擎 onError 的通用提示（错误已在这里说明），卸载补存则静默放弃。</p>
+ *
+ * @param e 失败原因
+ */
+function reportSaveFailure(e: unknown): void {
+  if (unmounting) return;
+  suppressEngineError = true;
+  // 工具栏 Save / Ctrl+S 不经过自动保存控制器：引擎已把自身 dirty 清零，
+  // 这里必须把控制器状态也置为 conflict，否则状态条会错误地停在「已同步」。
+  saveState.value = "conflict";
+  ElMessage.warning(e instanceof Error ? e.message : "保存失败（可能与他人冲突）");
 }
 
 /**
@@ -401,65 +429,77 @@ function triggerEngineSave(): boolean {
   return true;
 }
 
-/** 安排一次延迟自动保存（连续输入时不断顺延，最长 15s 强制写一次） */
-function scheduleAutoSave(delay?: number): void {
-  if (props.readonly) return;
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
-  }
-  autoSaveTimer = setTimeout(() => {
-    autoSaveTimer = null;
-    void saveNow(true);
-  }, delay ?? nextAutoSaveDelay(dirtySince, Date.now()));
+/**
+ * 等待引擎回填文件字节的超时（毫秒）。
+ *
+ * <p>点工具栏 Save 后字节要等 worker 序列化完才回来，大文档可能要数秒；这段时间
+ * 控制器处于 saving 态，不会并发发起第二次保存，所以给足预算，超时按「未写入」处理。</p>
+ */
+const ENGINE_SAVE_TIMEOUT_MS = 15000;
+
+/**
+ * 走引擎自己的保存链路取回文件字节。
+ *
+ * <p>为什么不直接 {@code client.call("save")}：见 {@link triggerEngineSave}。</p>
+ *
+ * @param timeoutMs 等待引擎回填的最长时间
+ * @returns 引擎产出的文件；按钮不可用或引擎无响应时为 null
+ */
+function saveThroughEngine(timeoutMs = ENGINE_SAVE_TIMEOUT_MS): Promise<Blob | null> {
+  return new Promise<Blob | null>((resolve) => {
+    let settled = false;
+    const finish = (file: Blob | null): void => {
+      if (settled) return;
+      settled = true;
+      engineSaveResolve = null;
+      resolve(file);
+    };
+    // 先挂回填再点按钮：引擎同步回填时也不会丢
+    engineSaveResolve = finish;
+    if (!triggerEngineSave()) {
+      finish(null);
+      return;
+    }
+    window.setTimeout(() => finish(null), timeoutMs);
+  });
 }
 
-/** 标脏并安排自动保存 */
-function markDirty(): void {
-  if (props.readonly) return;
-  const now = Date.now();
-  dirtySeq += 1;
-  if (!dirtyFlag) {
-    dirtyFlag = true;
-    dirtySince = now;
-  }
-  if (saveState.value !== "saving" && saveState.value !== "conflict") {
-    saveState.value = "dirty";
-    renderSaveStatus();
-  }
-  scheduleAutoSave();
-}
-
-/** 立即保存（版本乐观锁） */
-async function saveNow(auto = false): Promise<void> {
-  if (props.readonly) return;
-  if (auto && !dirtyFlag) return;
-  if (saving.value) {
-    // 已有一次保存在飞：等它结束后补一次，别把这次改动漏掉
-    if (dirtyFlag) scheduleAutoSave(800);
-    return;
-  }
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
+/**
+ * 共享自动保存控制器要求的一次保存（编辑器无关契约）。
+ *
+ * <p>卸载补存不再等协同定序（引擎与连接马上销毁）；非卸载时先等本地批次定序，
+ * 未定序就返回 {@code false} 让控制器补排，绝不把「文件内容超前于 seq」写进服务端。</p>
+ *
+ * @param _ctx 保存上下文（序号 / 是否自动触发），本编辑器无需区分
+ * @returns 未真正写入时返回 false
+ */
+async function save(_ctx: CollabSaveContext): Promise<void | boolean> {
+  // 卸载补存：DOM 已在拆，点不到工具栏 Save，只能直接问 worker 要字节
+  if (unmounting) {
+    const c = client.value;
+    if (!c) return false;
+    return pushBlob((await c.call("save")) as Blob, true);
   }
   // 协同层还有未定序的本地改动时先等它们落地：写进文件的字节里包含的操作
   // 必须都已经有 seq，否则新加入者会把它们再应用一遍。
-  if (!(await waitHubIdle())) {
-    scheduleAutoSave(600);
+  if (!(await waitHubIdle())) return false;
+  // 优先走引擎保存链路：它保存完会把 dirty 清零
+  const produced = await saveThroughEngine();
+  if (produced) {
+    await pushBlob(produced);
     return;
   }
-  // 走引擎保存链路：它保存完会把 dirty 清零
-  if (triggerEngineSave()) return;
   // 兜底（工具栏不可用）：直接问 worker 要字节
   const c = client.value;
-  if (!c) return;
-  try {
-    const blob = (await c.call("save")) as Blob;
-    await pushBlob(blob);
-  } catch {
-    // 错误已在 pushBlob / 引擎里提示
-  }
+  if (!c) return false;
+  const file = (await c.call("save")) as Blob;
+  if (!file) return false;
+  await pushBlob(file);
+}
+
+/** 用户点「保存」：走控制器（有只读/重复保存门禁，失败已由 {@link reportSaveFailure} 提示） */
+function onSaveClick(): void {
+  void saveNow(false).catch(() => undefined);
 }
 
 /**
@@ -476,7 +516,7 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
       if (!silent && force) ElMessage.info("当前已是最新版本");
       return;
     }
-    if (dirtyFlag && !force) {
+    if (dirty.value && !force) {
       if (!silent) {
         ElMessage.warning("本地有未保存改动，为避免覆盖他人内容请先保存或放弃本地改动");
       }
@@ -514,11 +554,8 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
       },
     });
     currentVersion.value = latest.version;
-    dirtyFlag = false;
-    dirtySeq = 0;
-    savedSeq = 0;
-    saveState.value = "saved";
-    renderSaveStatus();
+    // 拉到新内容 = 本地基线整体换掉，脏标记与序号一起归零
+    reset();
     if (!silent) ElMessage.success(`已刷新到他人保存的版本 v${latest.version}`);
   } catch (e) {
     if (!silent) ElMessage.error(e instanceof Error ? e.message : "刷新快照失败");
@@ -596,24 +633,29 @@ async function initEngine(): Promise<void> {
           markDirty();
           return;
         }
-        // 引擎在「保存完成」时回调 false；如果保存期间又有新编辑，
-        // 这一版已经落后，不能把本地脏标记清掉。
-        if (dirtySeq !== savedSeq) {
-          dirtyFlag = true;
-          saveState.value = "dirty";
-          renderSaveStatus();
-          scheduleAutoSave(250);
-          return;
-        }
-        dirtyFlag = false;
-        dirtySince = 0;
-        if (saveState.value !== "conflict") {
-          saveState.value = "saved";
-          renderSaveStatus();
-        }
+        // 引擎保存完成只代表字节已产出；真正清脏要等网络写入成功（见 onSave）。
+        // 这里提前 confirm 会在写入失败时把状态条错误地留在「已同步」。
       },
       onSave: async (file) => {
-        await pushBlob(file);
+        // 由 saveThroughEngine 触发的保存：把字节交回调用方，由它统一走 pushBlob，
+        // 避免同一次保存提交两遍。用户直接点引擎工具栏 Save 时没有等待者，
+        // 说明是引擎主动保存（含 Ctrl+S），就地写入服务端。
+        const resolve = engineSaveResolve;
+        if (resolve) {
+          engineSaveResolve = null;
+          resolve(file);
+          return;
+        }
+        // 工具栏保存：引擎产出字节时的编辑序号，写成功才确认覆盖到这里；
+        // 写入期间的新编辑 seq 更大，confirmSaved 会保持脏并补排一次。
+        const covered = seq.value;
+        try {
+          await pushBlob(file);
+          confirmSaved(covered);
+        } catch {
+          // 状态已由 reportSaveFailure 置为 conflict；这里吞掉 rejection，
+          // 避免引擎把同一次失败再报成未处理异常。
+        }
       },
     });
   } catch (e) {
@@ -639,19 +681,17 @@ onMounted(async () => {
   // 主通道：SSE 变更推送 —— 别人一保存就立刻知道，不用等轮询
   unsubscribe = subscribeFileCollab(props.collabId, (change) => {
     if (disposed || change.version <= currentVersion.value) return;
-    // 实时协同在线时内容已通过操作流到达本端，重建文档只会打断输入与光标位置；
-    // 只有协同不在线（离线/异常）才退回到「拉整份快照」这条老路。
-    if (hubState.value === "live") {
+    // 版本回退没有对应的实时操作帧（服务端直接换了整份内容），
+    // 即使协同在线也必须重拉，否则会继续显示回退前的旧内容。
+    if (hubState.value === "live" && change.kind !== "restore") {
       currentVersion.value = change.version;
-      saveState.value = dirtyFlag ? "dirty" : "saved";
-      renderSaveStatus();
       return;
     }
-    void refreshSnapshot(true, change.version);
+    void refreshSnapshot(true, change.version, change.kind === "restore");
   });
   // 兜底通道（SSE 断连时保同步）：15s 一次，只问版本号
   pollTimer = setInterval(() => {
-    if (disposed || !shouldPollCollab(document.visibilityState === "visible", saving.value, dirtyFlag)) {
+    if (disposed || !canPoll(document.visibilityState === "visible")) {
       return;
     }
     if (hubState.value === "live") return;
@@ -659,7 +699,7 @@ onMounted(async () => {
   }, 15000);
 });
 
-onBeforeUnmount(() => {
+onBeforeUnmount(async () => {
   disposed = true;
   disposeEngineI18n();
   stopHubObserver();
@@ -672,51 +712,24 @@ onBeforeUnmount(() => {
     unsubscribe();
     unsubscribe = null;
   }
-  if (autoSaveTimer) {
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
-  }
   const v = viewer.value;
-  const c = client.value;
-  viewer.value = null;
-  client.value = null;
-  // 卸载前把未落盘的改动补一次：先问 worker 要字节（destroy 之后再问就没了），
-  // 写完再销毁 React 根。加超时兜底，别让路由切换卡在一个坏掉的文档上。
-  if (dirtyFlag && !props.readonly && c) {
-    const flush = (c.call("save") as Promise<Blob>)
-      .then((blob) => pushBlobUnmount(blob))
-      .catch(() => undefined);
-    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 4000));
-    void Promise.race([flush, timeout]).finally(() => {
-      v?.destroy();
-      transport?.close();
-      transport = null;
-    });
-    return;
-  }
-  v?.destroy();
-  transport?.close();
-  transport = null;
-});
-
-/**
- * 卸载途中的补存：不再更新 UI 状态，只把字节写进服务端。
- *
- * @param blob 引擎产出的文件
- */
-async function pushBlobUnmount(blob: Blob): Promise<void> {
+  // 卸载前把未落盘的改动补一次：flushOnUnmount 会停掉所有定时器后直接跑一次保存
+  // （不等协同定序、失败静默），viewer/client/transport 必须等它写完再销毁。
+  // 加超时兜底，别让路由切换卡在一个坏掉的文档上。
+  unmounting = true;
   try {
-    const t = transport;
-    const hubSeq = t && t.pending === 0 ? t.lastSeq : 0;
-    const snapshot = await blobToOfficeSnapshot(blob);
-    await saveFileCollabSnapshot(props.collabId, snapshot, currentVersion.value, undefined, hubSeq);
-    if (hubSeq > 0 && t) {
-      await registerFileCollabHubSnapshot(props.collabId, hubSeq, t.context()).catch(() => undefined);
-    }
-  } catch {
-    // 卸载时的补存失败只能放弃：组件已经不可见，弹提示反而打断用户下一步操作
+    await Promise.race([
+      flushOnUnmount(),
+      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+    ]);
+  } finally {
+    viewer.value = null;
+    client.value = null;
+    v?.destroy();
+    transport?.close();
+    transport = null;
   }
-}
+});
 </script>
 
 <style scoped>
