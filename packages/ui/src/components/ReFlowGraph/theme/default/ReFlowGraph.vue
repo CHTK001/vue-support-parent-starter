@@ -1118,7 +1118,7 @@ defineExpose({
         </div>
         <div v-if="!ui.nodes && !readonly" class="flow-empty">
           <div class="flow-empty-title">从左侧拖入节点开始编排</div>
-          <div class="flow-empty-sub">拖动节点边缘的圆点可连线，空格 + 拖拽平移画布，Ctrl + 滚轮缩放</div>
+          <div class="flow-empty-sub">拖动节点边缘的圆点可连线，拖拽空白处平移画布，Ctrl + 滚轮缩放</div>
         </div>
         <!-- 多选对齐 / 等距分布工具条：框选 ≥2 个节点时浮出 -->
         <div v-if="alignCount >= 2" class="flow-align-bar">
