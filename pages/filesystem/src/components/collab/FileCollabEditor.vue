@@ -683,11 +683,16 @@ onMounted(async () => {
     if (disposed || change.version <= currentVersion.value) return;
     // 版本回退没有对应的实时操作帧（服务端直接换了整份内容），
     // 即使协同在线也必须重拉，否则会继续显示回退前的旧内容。
-    if (hubState.value === "live" && change.kind !== "restore") {
+    if (change.kind === "restore") {
+      ElMessage.warning("文档已被回退到历史版本，正在重新加载…");
+      void refreshSnapshot(false, change.version, true);
+      return;
+    }
+    if (hubState.value === "live") {
       currentVersion.value = change.version;
       return;
     }
-    void refreshSnapshot(true, change.version, change.kind === "restore");
+    void refreshSnapshot(true, change.version);
   });
   // 兜底通道（SSE 断连时保同步）：15s 一次，只问版本号
   pollTimer = setInterval(() => {

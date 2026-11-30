@@ -155,7 +155,12 @@ onMounted(() => {
     }
     // 版本回退是服务端把内容整体换掉，没有对应的实时操作帧：
     // 必须强制重拉，否则 live 会话会一直显示被回退前的旧内容。
-    void refreshSnapshot(true, change.version, change.kind === "restore");
+    if (change.kind === "restore") {
+      message.warning("文档已被回退到历史版本，正在重新加载…");
+      void refreshSnapshot(false, change.version, true);
+      return;
+    }
+    void refreshSnapshot(true, change.version);
   });
   // 兜底通道：SSE 断连/被代理掐断时，每 15s 问一次版本号（几十字节）
   pollTimer = setInterval(() => {
