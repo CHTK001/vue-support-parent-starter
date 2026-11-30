@@ -33,6 +33,8 @@ import { History } from "@antv/x6-plugin-history";
 import { MiniMap } from "@antv/x6-plugin-minimap";
 import { Export } from "@antv/x6-plugin-export";
 import type {
+  FlowEdgeCreatePatch,
+  FlowEdgeUpdatePatch,
   FlowEngineOptions,
   FlowGraphEngine as FlowGraphEngineContract,
   FlowInteractionPatch,
@@ -1072,6 +1074,68 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
   }
 
   /**
+   * 在两个已有节点之间建立一条连线（脚本化建图，供「追加步骤 / 插入步骤」用）。
+   *
+   * <p>端点端口缺省时按两端相对位置与节点形状选择（与 {@link setData} 同一套规则）；
+   * 方向不合法（源 top / 目标 bottom）或两端不是节点时返回 {@code null}。</p>
+   *
+   * @param patch 连线业务参数
+   * @returns 新建连线的业务数据；只读模式或校验不通过时返回 null
+   */
+  addEdge(patch: FlowEdgeCreatePatch): FlowEdge | null {
+    if (this.opts.readonly || patch.from === patch.to) {
+      return null;
+    }
+    const source = this.graph.getCellById(patch.from);
+    const target = this.graph.getCellById(patch.to);
+    if (!source?.isNode() || !target?.isNode()) {
+      return null;
+    }
+    const src = source as X6Node;
+    const dst = target as X6Node;
+    const ports = pickFlowPorts(
+      { x: src.position().x, y: src.position().y },
+      { x: dst.position().x, y: dst.position().y },
+      patch.fromPort,
+      patch.toPort,
+      {
+        fromType: (src.getData() as { flowType?: string } | undefined)?.flowType,
+        toType: (dst.getData() as { flowType?: string } | undefined)?.flowType,
+        diamondTypes: this.diamondTypes,
+        fromSize: src.size(),
+        toSize: dst.size(),
+      },
+    );
+    if (!isDagTerminalAllowed(ports.fromPort, ports.toPort)) {
+      return null;
+    }
+    const edge = this.graph.addEdge(
+      buildFlowEdgeMetadata({
+        id: patch.id ?? uid("edge"),
+        from: patch.from,
+        to: patch.to,
+        fromPort: ports.fromPort,
+        toPort: ports.toPort,
+        kind: patch.kind,
+        label: patch.label,
+        transfer: patch.transfer,
+        data: patch.data,
+      }),
+    );
+    return readFlowEdge(edge);
+  }
+
+  /**
+   * 把一组操作并入同一次撤销记录（X6 走 History 插件的 batch 分组）。
+   *
+   * @param name batch 名称（X6 历史面板里可辨识）
+   * @param fn 批量操作
+   */
+  batchUpdate(name: string, fn: () => void): void {
+    this.graph.batchUpdate(name, fn);
+  }
+
+  /**
    * 浏览器 client 坐标 → 画布局部坐标。
    *
    * 调色板的 HTML5 `dragover/drop` 给的是 client 坐标，必须过这一层换算；
@@ -1253,20 +1317,55 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
   }
 
   /**
-   * 局部更新一条连线：改语义色、标签、虚实（是否传递变量）与业务参数。
+   * 局部更新一条连线：改语义色、标签、虚实（是否传递变量）、业务参数或端点。
+   *
+   * <p>改端点（`from` / `to`）会按两端新位置重新选端口；只改端口（`fromPort` /
+   * `toPort`）时保留另一端当前端口。端点不合法时整次更新不生效。</p>
    *
    * @param id 连线 id
    * @param patch 待改字段；未给的字段沿用线上的既有值
    */
   updateEdge(
     id: string,
-    patch: { kind?: FlowEdgeKind; label?: string; transfer?: boolean; data?: Record<string, unknown> },
+    patch: FlowEdgeUpdatePatch,
   ) {
     const cell = this.graph.getCellById(id);
     if (!cell?.isEdge()) {
       return;
     }
     const edge = cell as X6Edge;
+    if (patch.from != null || patch.to != null || patch.fromPort != null || patch.toPort != null) {
+      const sourceId = patch.from ?? edge.getSourceCellId();
+      const targetId = patch.to ?? edge.getTargetCellId();
+      if (!sourceId || !targetId) {
+        return;
+      }
+      const source = this.graph.getCellById(sourceId);
+      const target = this.graph.getCellById(targetId);
+      if (!source?.isNode() || !target?.isNode()) {
+        return;
+      }
+      const src = source as X6Node;
+      const dst = target as X6Node;
+      const ports = pickFlowPorts(
+        { x: src.position().x, y: src.position().y },
+        { x: dst.position().x, y: dst.position().y },
+        patch.fromPort ?? (edge.getSource() as { port?: string }).port,
+        patch.toPort ?? (edge.getTarget() as { port?: string }).port,
+        {
+          fromType: (src.getData() as { flowType?: string } | undefined)?.flowType,
+          toType: (dst.getData() as { flowType?: string } | undefined)?.flowType,
+          diamondTypes: this.diamondTypes,
+          fromSize: src.size(),
+          toSize: dst.size(),
+        },
+      );
+      if (!isDagTerminalAllowed(ports.fromPort, ports.toPort)) {
+        return;
+      }
+      edge.setSource({ cell: src, port: ports.fromPort });
+      edge.setTarget({ cell: dst, port: ports.toPort });
+    }
     const data = (edge.getData() ?? {}) as {
       flowKind?: FlowEdgeKind;
       flowTransfer?: boolean;

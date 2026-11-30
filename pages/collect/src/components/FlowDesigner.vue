@@ -1,5 +1,5 @@
 <!--
-  采集流程图设计器：ReFlowGraph（X6）画布 + 元数据驱动的属性面板。
+  采集流程图设计器：ReFlowGraph（X6 / Three.js 2.5D 可切换）画布 + 元数据驱动的属性面板。
 
   画布能力全部来自 @repo/ui 的 ReFlowGraph：调色板拖拽入板、四向磁吸正交连线、框选、
   撤销重做、就地改名、右键菜单、缩略图、缩放适配、结构预检。本组件只做三件事：
@@ -18,6 +18,7 @@ import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReInput from "@repo/ui/re-input";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import { formatDuration } from "@repo/ui/re-time";
@@ -58,6 +59,7 @@ import type {
   FlowEdgeKind,
   FlowGraphData,
   FlowGraphEngine,
+  FlowGraphEngineKind,
   FlowNode,
   FlowNodeTypeDef,
   FlowSelection,
@@ -225,6 +227,20 @@ const graphData = ref<FlowGraphData>({ nodes: [], edges: [] });
 const graphVersion = ref(0);
 const flow = ref<FlowLevel>(emptyDsl());
 const engine = shallowRef<FlowGraphEngine | null>(null);
+/**
+ * 渲染内核：默认 X6 平面，可在画布工具条切到 Three.js 2.5D。
+ *
+ * <p>切换只换渲染实例，节点与连线的业务数据由 ReFlowGraph 内部交接；
+ * 选区、撤销历史与临时菜单随实例重建清空。</p>
+ */
+const engineKind = ref<FlowGraphEngineKind>("x6");
+const engineOptions = [
+  { label: "平面", value: "x6" },
+  { label: "2.5D", value: "25d" },
+];
+function changeEngine(value: string | number | boolean) {
+  engineKind.value = value === "25d" ? "25d" : "x6";
+}
 /**
  * ReFlowGraph 组件实例。
  *
@@ -1309,7 +1325,18 @@ function onEdgeConnected(edge: FlowEdge): void {
   readEdgeForm({ ...edge, kind: "normal", label: "", transfer: true, data: {} });
 }
 
+/**
+ * 已就绪过的引擎实例数。
+ *
+ * <p>第一次 ready 需要把 `initialDsl` 灌进空画布；切换内核时新实例已经承接了
+ * 当前图（含未保存修改），再拿 `initialDsl` 回灌会把这些修改冲掉，所以只在
+ * 首次 ready 走声明式灌图，后续数据变化由 `initialDsl` watcher 负责。</p>
+ */
+let readyCount = 0;
+
 function onReady(instance: FlowGraphEngine): void {
+  const switched = readyCount > 0;
+  readyCount += 1;
   engine.value = instance;
   applying = true;
   try {
@@ -1320,7 +1347,9 @@ function onReady(instance: FlowGraphEngine): void {
   // 引擎与数据谁先到是随机的（X6 初始化 vs 详情接口），两条路必须在这里汇合：
   // 只在 onReady 读 props.initialDsl 会在「引擎先到」时读到 null 而整个跳过，
   // 只在 watcher 里灌又会在「引擎未就绪」时被跳过——两者互相错开就永远画不出图。
-  requestLoad(props.initialDsl ?? wantedDsl);
+  if (!switched) {
+    requestLoad(props.initialDsl ?? wantedDsl);
+  }
   applyStates();
   refreshStartPresence();
   lockStartPosition(instance);
@@ -1542,19 +1571,17 @@ function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "no
   if (!eng || !source || !metaMap.value[shape] || source.shape === "end") return;
   const sourceNode = eng.getData().nodes.find(node => node.id === source.id);
   if (!sourceNode) return;
-  const graph = eng.graph;
-  graph.batchUpdate("append-step", () => {
+  const data = { condition: "", exceptionFlow: mode === "exception" ? "1" : "2" };
+  eng.batchUpdate("append-step", () => {
     const added = eng.addNode(shape, sourceNode.x + 108, sourceNode.y + 190);
     if (!added) return;
     const seed = seedOf(shape);
     uniqueOutput(seed.params, added.id, eng.getData());
     eng.updateNode(added.id, { data: { ...seed, presentation: presentationOf(shape, seed.params, seed.fields) } });
-    const data = { condition: "", exceptionFlow: mode === "exception" ? "1" : "2" };
-    const incoming = graph.addEdge({
-      shape: "flow-edge", source: { cell: source.id, port: "bottom" }, target: { cell: added.id, port: "top" },
-      data: { flowKind: mode === "exception" ? "exception" : "normal", flowTransfer: true, flowData: data },
-    });
-    eng.updateEdge(incoming.id, { kind: mode === "exception" ? "exception" : "normal", label: mode === "exception" ? "异常时" : "", data });
+    const incoming = eng.addEdge({ from: source.id, to: added.id, fromPort: "bottom", toPort: "top" });
+    if (incoming) {
+      eng.updateEdge(incoming.id, { kind: mode === "exception" ? "exception" : "normal", label: mode === "exception" ? "异常时" : "", data });
+    }
     if (mode === "branch") {
       // 判断后的两路用独立终点占位，可替换终点或重新连线，不自动制造等待汇合。
       const result = seed.params.find(param => param.name === "outputVariable")?.value || "conditionResult";
@@ -1562,7 +1589,8 @@ function appendStep(shape: string, mode: "normal" | "exception" | "branch" = "no
         const terminal = eng.addNode("end", sourceNode.x + (index ? 280 : -60), sourceNode.y + 390);
         if (!terminal) continue;
         eng.updateNode(terminal.id, { label: index ? "条件为假" : "条件为真" });
-        const edge = graph.addEdge({ shape: "flow-edge", source: { cell: added.id, port: index ? "bottom" : "right" }, target: { cell: terminal.id, port: "top" } });
+        const edge = eng.addEdge({ from: added.id, to: terminal.id, fromPort: index ? "bottom" : "right", toPort: "top" });
+        if (!edge) continue;
         eng.updateEdge(edge.id, { kind: "condition", label: index ? "假" : "真", transfer: true, data: { condition, exceptionFlow: "2" } });
       }
     }
@@ -1580,20 +1608,22 @@ function insertStep(shape: string): void {
   const eng = engine.value;
   const selected = edgeForm.value;
   if (!eng || !selected || !insertOptions.value.some(meta => meta.shape === shape)) return;
-  const original = eng.graph.getCellById(selected.id);
+  const original = eng.getData().edges.find(edge => edge.id === selected.id);
   const target = eng.getData().nodes.find(node => node.id === selected.to);
-  if (!original?.isEdge() || !target) return;
+  if (!original || !target) return;
   let insertedId = "";
-  eng.graph.batchUpdate("insert-step", () => {
+  eng.batchUpdate("insert-step", () => {
     const added = eng.addNode(shape, target.x, target.y);
     if (!added) return;
     insertedId = added.id;
     const seed = seedOf(shape);
     uniqueOutput(seed.params, added.id, eng.getData());
     eng.updateNode(added.id, { data: { ...seed, presentation: presentationOf(shape, seed.params, seed.fields) } });
-    original.setTarget({ cell: added.id, port: "top" });
-    const edge = eng.graph.addEdge({ shape: "flow-edge", source: { cell: added.id, port: "bottom" }, target: { cell: target.id, port: "top" } });
-    eng.updateEdge(edge.id, { kind: "normal", transfer: true, data: { condition: "", exceptionFlow: "2" } });
+    eng.updateEdge(original.id, { to: added.id, toPort: "top" });
+    const edge = eng.addEdge({ from: added.id, to: target.id, fromPort: "bottom", toPort: "top" });
+    if (edge) {
+      eng.updateEdge(edge.id, { kind: "normal", transfer: true, data: { condition: "", exceptionFlow: "2" } });
+    }
     autoOptimize();
   });
   if (insertedId) eng.selectNode(insertedId);
@@ -1617,6 +1647,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
     <ReFlowGraph
       ref="graphRef"
       :data="graphData"
+      :engine="engineKind"
       :node-types="nodeTypes"
       :properties-title="panelTitle"
       :editable="!readonly"
@@ -1631,6 +1662,16 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
       @select="onSelect"
       @edge-connected="onEdgeConnected"
     >
+      <template #toolbar>
+        <!-- 渲染内核切换：数据与业务规则不变，只换画布实现 -->
+        <ReSegmented
+          :model-value="engineKind"
+          :options="engineOptions"
+          size="small"
+          aria-label="画布内核"
+          @update:model-value="changeEngine"
+        />
+      </template>
       <template #properties>
         <!--
           执行前校验警报：后端执行器未启用的节点类型在此列出。

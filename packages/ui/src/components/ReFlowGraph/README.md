@@ -151,7 +151,8 @@ activeEngine.value = activeEngine.value === "x6" ? "25d" : "x6";
 两个引擎共用节点尺寸、类型元信息、端口方向、DAG 检查、拓扑排版与 `FlowGraphData`。
 `nodeComponent` 只由 X6 渲染；2.5D 使用内置卡片。2.5D 的 `toJSON()` / `fromJSON()`
 使用稳定的 `{ nodes, edges }` 业务数据格式，X6 的原生 JSON 仍是 X6 图形快照，不能跨引擎复用；
-跨引擎持久化请使用 `getData()` / `setData()`。2.5D 是轻量 2.5D 视图，不提供 X6 的 Vue
+跨引擎持久化请使用 `getData()` / `setData()`。2.5D 首次载入（含切换内核后重建实例）会把相机
+对准全图，之后的缩放与平移保持用户操作结果。2.5D 是轻量 2.5D 视图，不提供 X6 的 Vue
 foreignObject 节点、自定义 X6 工具组或 X6 原生 JSON 能力。
 
 ### 预览操作栏
@@ -252,8 +253,10 @@ provide / inject 都不跨应用**。需要内容就靠 `node.getData()` 读业�
 ```ts
 graph                      // FlowEngineGraph 通用适配接口；具体内核的原生图 API 不属于共享契约
 setData(data) addNode(type, x?, y?) getData()
-updateNode(id, { label?, data?, color?, iconPath? })
-updateEdge(id, { kind?, label?, transfer?, data? })
+addEdge({ from, to, fromPort?, toPort?, kind?, label?, transfer?, data?, id? })
+updateNode(id, { label?, data?, color?, iconPath?, image?, strokeColor?, strokeWidth?, stateText?, looping? })
+updateEdge(id, { kind?, label?, transfer?, data?, from?, to?, fromPort?, toPort? })
+batchUpdate(name, fn)                // 整组操作只落一条撤销记录
 removeNodes(ids) removeEdges(ids) removeSelected()
 copySelected(cut) paste() selectNode(id) focusNode(id) nodeClientRect(id)
 alignSelected(mode)                  // 多选对齐 / 等距分布（left/center-x/…/distribute-y）

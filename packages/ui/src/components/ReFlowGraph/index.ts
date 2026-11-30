@@ -29,6 +29,8 @@ export { themed as install };
 export default component;
 
 export type {
+  FlowEdgeCreatePatch,
+  FlowEdgeUpdatePatch,
   FlowEngineGraph,
   FlowEngineHandlers,
   FlowEngineOptions,

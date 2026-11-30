@@ -423,7 +423,7 @@ export const demoGroups: DemoGroup[] = [
         },
         note: "ECharts 原生 option",
       },
-      { name: "ReFlowGraph", note: "资金流线图（G6）" },
+      { name: "ReFlowGraph", note: "流程设计器：X6 平面 / Three.js 2.5D 双内核，改 engine 参数即可切换" },
       {
         name: "ReRelationGraph",
         props: {

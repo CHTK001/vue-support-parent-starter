@@ -55,6 +55,28 @@ export interface FlowEdgeUpdatePatch {
   label?: string;
   transfer?: boolean;
   data?: Record<string, unknown>;
+  /** 重接起点节点（插入步骤等场景） */
+  from?: string;
+  /** 重接终点节点 */
+  to?: string;
+  /** 起点端口；不给则按两端相对位置重新选择 */
+  fromPort?: string;
+  /** 终点端口；不给则按两端相对位置重新选择 */
+  toPort?: string;
+}
+
+/** `addEdge` 接受的业务参数：只描述两端与业务语义，不含内核图形配置。 */
+export interface FlowEdgeCreatePatch {
+  from: string;
+  to: string;
+  fromPort?: string;
+  toPort?: string;
+  kind?: FlowEdgeKind;
+  label?: string;
+  transfer?: boolean;
+  data?: Record<string, unknown>;
+  /** 指定连线 id；缺省由内核生成（批量重建时用来保持引用稳定） */
+  id?: string;
 }
 
 /**
@@ -233,6 +255,17 @@ export interface FlowGraphEngine {
 
   /** 在画布中心添加一个节点（如果 x/y 缺省，自动落点） */
   addNode(type: string, x?: number, y?: number): FlowNode | null;
+
+  /** 在已有节点之间建立一条连线；端点缺失或方向不合规则返回 null。 */
+  addEdge(patch: FlowEdgeCreatePatch): FlowEdge | null;
+
+  /**
+   * 把一组操作并入同一次撤销记录。
+   *
+   * <p>X6 直接走 `graph.batchUpdate` 的历史分组；2.5D 在回调期间暂停逐条记录，
+   * 结束时只落一条快照，宿主可继续按「一次撤销退回整步」使用。</p>
+   */
+  batchUpdate(name: string, fn: () => void): void;
 
   /** 把 clientX/clientY 换算成画布（图面）坐标 */
   toLocalPoint(clientX: number, clientY: number): { x: number; y: number };

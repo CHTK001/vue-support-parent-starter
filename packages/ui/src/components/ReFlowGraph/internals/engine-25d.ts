@@ -7,6 +7,8 @@
 import * as THREE from "three";
 import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
 import type {
+  FlowEdgeCreatePatch,
+  FlowEdgeUpdatePatch,
   FlowEngineGraph,
   FlowEngineHandler,
   FlowEngineHandlers,
@@ -33,7 +35,6 @@ import {
 import type {
   FlowAlignMode,
   FlowEdge,
-  FlowEdgeKind,
   FlowGraphData,
   FlowNode,
   FlowSelection,
@@ -164,6 +165,9 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private dragging?: DragState;
   private connectionPreview?: THREE.Line;
   private historyDisabled = false;
+  private batchDepth = 0;
+  private batchStart?: EngineSnapshot;
+  private batchHistoryDisabled = false;
   private positionChangeBatch = 0;
   private readonlyMode = false;
   private gridVisible: boolean;
@@ -176,6 +180,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private squirrelLayer: SVGSVGElement | null = null;
   private squirrelTracks = new Map<string, SVGPathElement>();
   private courierVisibility?: ReturnType<typeof observeCourierVisibility>;
+  private pendingInitialFit = true;
   private renderFrame = 0;
   private disposed = false;
   private pointerDownHit?: EntityHit;
@@ -348,6 +353,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.refreshTrace();
     this.historyDisabled = wasHistoryDisabled;
     this.rebuildAll();
+    this.fitInitialView();
     this.emitSelection();
     this.emit("cell:added", { cells: [...this.nodes.values(), ...this.edges.values()] });
     this.emit("cell:changed", { cells: [...this.nodes.values(), ...this.edges.values()] });
@@ -386,6 +392,74 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     return copy(node);
   }
 
+  /**
+   * 在两个已有节点之间建立一条连线（脚本化建图，供「追加步骤 / 插入步骤」用）。
+   *
+   * <p>端口缺省时按两端相对位置与节点形状选择；方向不合法或端点不存在时返回 null。
+   * 与交互连线不同，这里不触发 `edge:connected`，避免宿主的「新连线」处理器
+   * 覆盖调用方刚设好的语义（异常边 / 条件边）。</p>
+   *
+   * @param patch 连线业务参数
+   * @returns 新建连线的业务数据
+   */
+  addEdge(patch: FlowEdgeCreatePatch): FlowEdge | null {
+    if (this.readonlyMode || patch.from === patch.to) return null;
+    const from = this.nodes.get(patch.from);
+    const to = this.nodes.get(patch.to);
+    if (!from || !to) return null;
+    const fromVisual = this.visuals.get(patch.from)!;
+    const toVisual = this.visuals.get(patch.to)!;
+    const ports = pickFlowPorts({ x: from.x, y: from.y }, { x: to.x, y: to.y }, patch.fromPort, patch.toPort, {
+      fromType: from.type, toType: to.type, diamondTypes: this.diamondTypes,
+      fromSize: { width: fromVisual.width, height: fromVisual.height },
+      toSize: { width: toVisual.width, height: toVisual.height },
+    });
+    if (!isDagTerminalAllowed(ports.fromPort, ports.toPort)) return null;
+    const id = patch.id ?? makeId("edge");
+    if (this.edges.has(id)) return null;
+    const before = this.captureSnapshot();
+    const edge: FlowEdge = {
+      id, from: patch.from, to: patch.to, fromPort: ports.fromPort, toPort: ports.toPort,
+      kind: patch.kind ?? "normal", label: patch.label ?? "", transfer: patch.transfer !== false,
+      data: copy(patch.data ?? {}),
+    };
+    this.edges.set(id, edge);
+    this.rebuildEdges();
+    this.record(before);
+    this.emit("cell:added", { cell: copy(edge) });
+    this.emitChange();
+    return copy(edge);
+  }
+
+  /**
+   * 把一组操作并入同一次撤销记录。
+   *
+   * <p>2.5D 没有 X6 的 History 分组，改为回调期间暂停逐条记录、结束时只落一条快照。
+   * 嵌套调用只由最外层收尾，保证「插入步骤 + 自动布局」仍是一次撤销。</p>
+   *
+   * @param _name 批次名（X6 用于历史面板展示；2.5D 不区分）
+   * @param fn 批量操作
+   */
+  batchUpdate(_name: string, fn: () => void): void {
+    if (this.batchDepth === 0) {
+      this.batchStart = this.captureSnapshot();
+      this.batchHistoryDisabled = this.historyDisabled;
+      this.historyDisabled = true;
+    }
+    this.batchDepth += 1;
+    try {
+      fn();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0) {
+        const start = this.batchStart;
+        this.batchStart = undefined;
+        this.historyDisabled = this.batchHistoryDisabled;
+        if (start) this.record(start);
+      }
+    }
+  }
+
   toLocalPoint(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -419,14 +493,37 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.emitChange();
   }
 
-  updateEdge(id: string, patch: { kind?: FlowEdgeKind; label?: string; transfer?: boolean; data?: Record<string, unknown> }): void {
+  updateEdge(id: string, patch: FlowEdgeUpdatePatch): void {
     const edge = this.edges.get(id);
     if (!edge) return;
+    const nextFrom = patch.from ?? edge.from;
+    const nextTo = patch.to ?? edge.to;
+    const from = this.nodes.get(nextFrom);
+    const to = this.nodes.get(nextTo);
+    if (!from || !to || nextFrom === nextTo) return;
+    let fromPort = edge.fromPort;
+    let toPort = edge.toPort;
+    if (patch.from != null || patch.to != null || patch.fromPort != null || patch.toPort != null) {
+      const fromVisual = this.visuals.get(nextFrom)!;
+      const toVisual = this.visuals.get(nextTo)!;
+      const ports = pickFlowPorts({ x: from.x, y: from.y }, { x: to.x, y: to.y }, patch.fromPort ?? fromPort, patch.toPort ?? toPort, {
+        fromType: from.type, toType: to.type, diamondTypes: this.diamondTypes,
+        fromSize: { width: fromVisual.width, height: fromVisual.height },
+        toSize: { width: toVisual.width, height: toVisual.height },
+      });
+      if (!isDagTerminalAllowed(ports.fromPort, ports.toPort)) return;
+      fromPort = ports.fromPort;
+      toPort = ports.toPort;
+    }
     const before = this.captureSnapshot();
     if (patch.kind != null) edge.kind = patch.kind;
     if (patch.label != null) edge.label = patch.label;
     if (patch.transfer != null) edge.transfer = patch.transfer;
     if (patch.data) edge.data = copy(patch.data);
+    edge.from = nextFrom;
+    edge.to = nextTo;
+    edge.fromPort = fromPort;
+    edge.toPort = toPort;
     this.rebuildEdges();
     this.record(before);
     this.emit("edge:changed", { edge: copy(edge) });
@@ -658,6 +755,20 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   }
 
   fitCenter(): void { if (!this.nodes.size && !this.edges.size) return; this.fit(); }
+
+  /**
+   * 首次有数据时把相机对准全图。
+   *
+   * <p>2.5D 的世界原点是画布中心，而 X6 以左上角为原点：同一份 `FlowGraphData`
+   * 在切换内核或首次挂载后若不重新取景，节点会整体偏出可视区。只在首次灌图
+   * （含切换内核后重建实例）时执行一次，之后尊重宿主的缩放与平移。</p>
+   */
+  private fitInitialView(): void {
+    if (!this.pendingInitialFit || !this.nodes.size) return;
+    if (this.container.clientWidth <= 0 || this.container.clientHeight <= 0) return;
+    this.pendingInitialFit = false;
+    this.fit();
+  }
 
   tidy(): number {
     const nodes = [...this.nodes.values()];
@@ -1261,7 +1372,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.renderer.setSize(width, height, false);
     this.camera.left = -width / 2; this.camera.right = width / 2;
     this.camera.top = height / 2; this.camera.bottom = -height / 2;
-    this.camera.updateProjectionMatrix(); this.updateCamera(); this.buildGrid(); this.render();
+    this.camera.updateProjectionMatrix(); this.updateCamera(); this.buildGrid(); this.fitInitialView(); this.render();
   }
 
   private updateCamera(): void {

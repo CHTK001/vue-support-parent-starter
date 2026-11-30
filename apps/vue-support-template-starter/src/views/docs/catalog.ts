@@ -62,7 +62,34 @@ set('ReRailSplit', { width: 240, min: 160, rightMin: 100 })
 set('ReProgress', { progress: .66, showText: true, height: 8 })
 set('ReIconSelect', { modelValue: 'HomeFilled' })
 examples.set('ReScrollNav', { name: 'ReScrollNav', props: { height: '44px', alwaysShowButtons: true }, children: ['概览', '组件', '参数', '事件', '插槽', '代码', '接入'].map(label => ({ name: 'button', slot: label })) })
-set('ReFlowGraph', { height: '320px', data: { nodes: [{ id: 'start', type: 'start', x: 60, y: 80, label: '开始' }, { id: 'finish', type: 'end', x: 360, y: 80, label: '完成' }], edges: [{ id: 'demo-edge', from: 'start', to: 'finish' }] } })
+set('ReFlowGraph', {
+  height: '400px',
+  engine: 'x6',
+  showToolbar: false,
+  showPalette: false,
+  showProperties: false,
+  nodeTypes: [
+    { type: 'start', label: '开始', color: 'var(--status-success)', fixed: true },
+    { type: 'task', label: '处理', color: 'var(--brand-500)' },
+    { type: 'condition', label: '判断', color: 'var(--status-warning)' },
+    { type: 'end', label: '结束', color: 'var(--status-error)' },
+  ],
+  data: {
+    nodes: [
+      { id: 'start', type: 'start', label: '开始', x: 150, y: 16 },
+      { id: 'load', type: 'task', label: '读取数据', x: 150, y: 100 },
+      { id: 'check', type: 'condition', label: '校验通过？', x: 210, y: 184 },
+      { id: 'ok', type: 'task', label: '写入结果', x: 20, y: 304 },
+      { id: 'fail', type: 'task', label: '记录异常', x: 300, y: 304 },
+    ],
+    edges: [
+      { id: 'edge-start', from: 'start', to: 'load', fromPort: 'bottom', toPort: 'top' },
+      { id: 'edge-load', from: 'load', to: 'check', fromPort: 'bottom', toPort: 'top' },
+      { id: 'edge-ok', from: 'check', to: 'ok', fromPort: 'bottom', toPort: 'top', label: '通过' },
+      { id: 'edge-fail', from: 'check', to: 'fail', fromPort: 'right', toPort: 'top', label: '异常', transfer: false },
+    ],
+  },
+})
 set('ReChart', { type: 'bar', height: '300px', categories: ['一月', '二月', '三月', '四月'], series: [{ name: '访问量', data: [120, 200, 150, 180] }] })
 examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts', note: examples.get('ReCharts')?.note })
 set('ReRouterTopology', {
