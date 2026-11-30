@@ -54,21 +54,6 @@
         </span>
       </div>
 
-      <div class="bar-filters" role="group" aria-label="按状态过滤">
-        <button
-          v-for="cell in kpiCells"
-          :key="cell.key"
-          type="button"
-          class="filter"
-          :class="{ 'is-on': cell.on }"
-          :title="cell.hint"
-          @click="cell.run()"
-        >
-          <span class="filter-label">{{ cell.label }}</span>
-          <b class="filter-n" :class="cell.tone">{{ cell.value }}</b>
-        </button>
-      </div>
-
       <div class="bar-acts">
         <!-- 页面级推送状态灯：全页实时提醒共用一条 SSE，灯色一眼看出通没通；断开时点击可手动重连 -->
         <button type="button" class="sse-led" :class="'is-' + sseState" :title="sseHint" :aria-label="sseHint" @click="reconnectSse">
@@ -91,6 +76,21 @@
           <ReIcon name="Select" :size="14" />
         </button>
         <ReButton show-text size="small" icon="Plus" type="primary" @click="openCreate">{{ createLabel }}</ReButton>
+      </div>
+
+      <div class="bar-filters" role="group" aria-label="按状态过滤">
+        <button
+          v-for="cell in kpiCells"
+          :key="cell.key"
+          type="button"
+          class="filter"
+          :class="{ 'is-on': cell.on }"
+          :title="cell.hint"
+          @click="cell.run()"
+        >
+          <span class="filter-label">{{ cell.label }}</span>
+          <b class="filter-n" :class="cell.tone">{{ cell.value }}</b>
+        </button>
       </div>
     </header>
 
@@ -3765,11 +3765,13 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 .bar-filters {
-  flex: 1;
+  /* 状态胶囊独占第二行：避免胶囊在行内换行把自身撑成 84px、而 26px 的搜索/筛选/动作垂直居中，
+     出现「胶囊一行在上、搜索一行在中」的错位 */
+  flex: 0 0 100%;
   min-width: 0;
   display: flex;
   align-items: center;
-  /* 胶囊多（账号类型/状态/厂商…）时窄视口放不下一行：允许换行对齐，禁止横向截断 */
+  /* 窄视口放不下一行时在自身行内换行，仍保持同一高度与左边对齐 */
   flex-wrap: wrap;
   gap: 4px;
   min-height: 26px;
@@ -3826,6 +3828,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 第一行右端固定动作区：筛选/胶囊再多也不会把动作挤到第二行 */
+  margin-left: auto;
 }
 /* 行内所有控件统一 26px：搜索框 / 过滤胶囊 / 图标按钮 / 新建按钮落在同一条水平线上 */
 .bar-acts :deep(.el-button) {
