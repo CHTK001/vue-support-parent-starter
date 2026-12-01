@@ -655,6 +655,17 @@ function fmtTime(time?: string | null): string {
   return time.replace('T', ' ').replace(/\.\d+.*$/, '')
 }
 
+/**
+ * 导出文件时间戳：本地时区 `YYYY-MM-DDHHmmss`。
+ *
+ * <p>此前用 {@code toISOString()} 取的是 UTC 时间，导出文件名比本地时间慢 8 小时，
+ * 与过车 / 门禁导出的本地时间口径不一致；导出是给人看的，统一用本地时间。</p>
+ */
+function exportStamp(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
 /** CSV 单元格转义（RFC 4180）：逗号、引号、换行都必须包起来 */
 function csvCell(value: unknown): string {
   const text = value == null ? '' : String(value)
@@ -679,7 +690,7 @@ function onExport(): void {
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = `device-alarm-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
+  link.download = `device-alarm-${exportStamp(new Date())}.csv`
   link.click()
   URL.revokeObjectURL(link.href)
 }
