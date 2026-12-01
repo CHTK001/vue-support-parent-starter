@@ -33,6 +33,7 @@ import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu"
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
+  Aim,
   ArrowLeft,
   ArrowRight,
   Box,
@@ -130,6 +131,7 @@ import PreviewOfficePanel from "../components/PreviewOfficePanel.vue";
 import PreviewMediaPanel from "../components/PreviewMediaPanel.vue";
 import ArchivePreviewPanel from "../components/ArchivePreviewPanel.vue";
 import InlineRenameLabel from "../components/InlineRenameLabel.vue";
+import FileScanProgress from "../components/FileScanProgress.vue";
 import { clearImageMetaCache, peekImageMeta, probeImageMeta, type ImageMeta } from "../utils/imageMeta";
 import {
   THUMB_EDGE,
@@ -814,6 +816,12 @@ async function applyConnectionAndReload(): Promise<void> {
 const currentPath = ref("");
 const objects = ref<StorageObject[]>([]);
 const loading = ref(false);
+/** 首次进入会话时展示的扫描卡（+ 路径栏「重新扫描文件」手动触发） */
+const SCAN_SEEN_KEY = "fs:scan-seen";
+const scanVisible = ref(false);
+const scanFinishing = ref(false);
+const scanRound = ref(0);
+const scanFileCount = ref(0);
 /** 当前列表页（1 起） */
 const page = ref(1);
 /** 主列表分页大小：每页对象个数（服务端切片 limit，默认 200） */
@@ -5712,6 +5720,17 @@ async function closeManagedLink(row: OneTimeLinkItem): Promise<void> {
 }
 
 onMounted(async () => {
+  // 首次进入文件管理：先展示扫描卡（真实文件加载在后台并行），刷新页面不重复弹；
+  // 路径栏「重新扫描文件」可随时再次打开。
+  try {
+    if (sessionStorage.getItem(SCAN_SEEN_KEY) !== "1") {
+      sessionStorage.setItem(SCAN_SEEN_KEY, "1");
+      scanVisible.value = true;
+      scanRound.value += 1;
+    }
+  } catch {
+    // 隐私模式禁用 sessionStorage：不阻断页面，只是不弹首次扫描卡
+  }
   document.addEventListener("keydown", onFileKeydown);
   // 先请求 filesystem-starter 的配置接口，拿到当前部署形态与地址（embedded/standalone）。
   // 成功则以配置接口为准；失败（旧后端 404/403）回退 app.yaml/localStorage/origin，
@@ -5745,7 +5764,14 @@ onMounted(async () => {
   // 播种初始历史：起始目录就是历史栈的第一条，否则后退/前进的索引会整体错位一格
   recordHistory(currentPath.value);
   void (async () => {
-    await loadObjects();
+    try {
+      await loadObjects();
+    } catch {
+      // 加载失败也收尾扫描卡，错误由列表/提示链路呈现
+    } finally {
+      scanFileCount.value = listTotal.value || objects.value.length;
+      scanFinishing.value = true;
+    }
     // 列表就绪后在空闲时段预热 Office 预览依赖（chunk 与具体文件无关，
     // 提前拉好，第一次点「预览」就只剩取字节 + 解析）；
     // 省流量模式 / 弱网下会自行跳过。
@@ -5760,6 +5786,31 @@ onMounted(async () => {
   loadRecycle();
   bindDragEvents();
 });
+
+/**
+ * 打开扫描卡并重新加载当前目录（路径栏「重新扫描文件」/卡片内「重新扫描」）。
+ *
+ * <p>卡片的百分比与文件数是视觉节奏，真实加载完成时由 finishing 触达 100%。</p>
+ */
+function openScan(): void {
+  scanRound.value += 1;
+  scanFinishing.value = false;
+  scanFileCount.value = listTotal.value || objects.value.length;
+  scanVisible.value = true;
+  void loadObjects()
+    .then(() => {
+      scanFileCount.value = listTotal.value || objects.value.length;
+      scanFinishing.value = true;
+    })
+    .catch(() => {
+      scanFinishing.value = true;
+    });
+}
+
+/** 关闭扫描卡（完成后打开文件管理 / 跳过） */
+function closeScan(): void {
+  scanVisible.value = false;
+}
 
 // 界面状态变化即按当前桶落盘（切桶时由下面的 watch 负责先给旧桶补一次）
 watch([viewMode, currentPath, sortKey, sortOrder], () => {
@@ -5986,6 +6037,16 @@ onUnmounted(() => {
             @click="loadObjects"
           >
             <el-icon :size="16" :class="{ 'is-spin': loading }"><Refresh /></el-icon>
+          </button>
+          <button
+            type="button"
+            class="fs-icon-btn"
+            title="重新扫描文件"
+            aria-label="重新扫描文件"
+            data-testid="fs-rescan"
+            @click="openScan"
+          >
+            <el-icon :size="16"><Aim /></el-icon>
           </button>
           <div class="fs-crumbs">
             <!-- 回收站不是文件路径上的一级，breadcrumbs 只按 currentPath 推导，
@@ -7710,6 +7771,16 @@ onUnmounted(() => {
         </div>
       </div>
     </ReDialog>
+
+    <FileScanProgress
+      v-if="scanVisible"
+      :key="scanRound"
+      :file-count="scanFileCount"
+      :finishing="scanFinishing"
+      @rescan="openScan"
+      @open="closeScan"
+      @skip="closeScan"
+    />
   </div>
 </template>
 
