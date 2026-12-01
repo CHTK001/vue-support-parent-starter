@@ -2269,8 +2269,17 @@ function closeFocus(): void {
 
 onMounted(() => {
   void reloadAll();
+  // 空闲预取 edit/share 路由 chunk（不含 office 编辑器）：新标签页打开时命中缓存。
+  // 延迟到列表首屏渲染后，避免和列表数据/封面抢占首屏带宽。
+  window.setTimeout(preloadRouteChunks, 1500);
   // 用户下拉延后到打开「新建 / 权限」对话框时再拉，进页面不需要它
 });
+
+/** 预取编辑/分享路由 chunk（text 编辑器随 EditView 静态加载；office 仍按悬停/点击预取） */
+function preloadRouteChunks(): void {
+  void import("../views/FileCollabEditView.vue");
+  void import("../views/FileCollabShareView.vue");
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
