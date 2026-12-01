@@ -29,6 +29,47 @@
   font-size: 12px;
 }
 
+.tpl-section-title {
+  margin: 22px 0 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ── 分组切换 ─────────────────────────────────── */
+.tpl-group-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.tpl-group-nav__link {
+  padding: 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.tpl-group-nav__link:hover {
+  border-color: var(--brand-500);
+  color: var(--text-primary);
+}
+
+.tpl-group-nav__link.is-active {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-500);
+  font-weight: 600;
+}
+
+.tpl-group-nav__link:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
 /* ── 总览入口卡片 ─────────────────────────────── */
 .tpl-overview-grid {
   display: grid;

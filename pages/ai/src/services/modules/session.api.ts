@@ -1,5 +1,16 @@
 import type { ApiContext } from "./api-context";
-import type { Session, SessionGroup, SessionListResponse, SearchSessionResponse, SidebarSessionsResponse } from "@/types/session";
+import type {
+  Session,
+  SessionGroup,
+  SessionListResponse,
+  SearchSessionResponse,
+  SidebarSessionsResponse,
+  SessionManagementArchive,
+  SessionManagementDetail,
+  SessionManagementMessagePage,
+  SessionManagementPage,
+  SessionManagementScope,
+} from "@/types/session";
 import { characterApi } from "./character.api";
 
 /**
@@ -359,6 +370,27 @@ export interface SessionApi {
   }>;
   getWorkspacePath(sessionId: string): Promise<{ workspacePath: string }>;
   getSessionTodo(sessionId: string): Promise<{ items: Array<{ content: string; status: string }> }>;
+
+  /**
+   * 会话管理（只读）列表。
+   *
+   * <p>独立于聊天入口 `/sessions`：不补建会话、不恢复上下文，总数覆盖
+   * 「范围 + 归档 + 关键字」的完整筛选；`scope=all` 仅管理员可用。</p>
+   */
+  fetchManagedSessions(params: {
+    scope?: SessionManagementScope;
+    archive?: SessionManagementArchive;
+    keyword?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<SessionManagementPage>;
+  /** 会话管理（只读）详情：已存在且有权读取，否则 404 */
+  fetchManagedSession(sessionId: string): Promise<SessionManagementDetail>;
+  /** 会话管理（只读）消息：按创建时间升序的已持久化正文 */
+  fetchManagedSessionMessages(
+    sessionId: string,
+    params?: { keyword?: string; page?: number; pageSize?: number },
+  ): Promise<SessionManagementMessagePage>;
 }
 
 export const sessionApi: SessionApi = {
@@ -565,5 +597,44 @@ export const sessionApi: SessionApi = {
 
   async getSessionTodo(this: ApiContext, sessionId: string) {
     return await this._request(`/sessions/${sessionId}/todo`);
+  },
+
+  async fetchManagedSessions(
+    this: ApiContext,
+    params: {
+      scope?: 'mine' | 'all';
+      archive?: 'all' | 'active' | 'archived';
+      keyword?: string;
+      page?: number;
+      pageSize?: number;
+    },
+  ) {
+    const search = new URLSearchParams();
+    if (params?.scope) search.append('scope', params.scope);
+    if (params?.archive) search.append('archive', params.archive);
+    if (params?.keyword) search.append('keyword', params.keyword);
+    if (params?.page) search.append('page', String(params.page));
+    if (params?.pageSize) search.append('pageSize', String(params.pageSize));
+    const query = search.toString();
+    return await this._request(`/session-management${query ? `?${query}` : ''}`);
+  },
+
+  async fetchManagedSession(this: ApiContext, sessionId: string) {
+    return await this._request(`/session-management/${encodeURIComponent(sessionId)}`);
+  },
+
+  async fetchManagedSessionMessages(
+    this: ApiContext,
+    sessionId: string,
+    params?: { keyword?: string; page?: number; pageSize?: number },
+  ) {
+    const search = new URLSearchParams();
+    if (params?.keyword) search.append('keyword', params.keyword);
+    if (params?.page) search.append('page', String(params.page));
+    if (params?.pageSize) search.append('pageSize', String(params.pageSize));
+    const query = search.toString();
+    return await this._request(
+      `/session-management/${encodeURIComponent(sessionId)}/messages${query ? `?${query}` : ''}`,
+    );
   },
 };

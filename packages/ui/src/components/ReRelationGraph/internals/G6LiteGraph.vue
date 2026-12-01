@@ -545,12 +545,17 @@ const clearSelection = () => {
 
 const applySelectionStates = () => {
   if (!graph || !alive) return;
+  const beforeNodes = selectedNodes.value.length;
+  const beforeEdges = selectedEdges.value.length;
   selectedNodes.value = selectedNodes.value.filter((id) => graph!.hasNode(id));
   selectedEdges.value = selectedEdges.value.filter((id) => Boolean(renderedEdgeIdOf(id)));
   for (const id of selectedNodes.value) graph.setItemState(id, "selected", true);
   for (const id of selectedEdges.value) {
     const renderId = renderedEdgeIdOf(id);
     if (renderId) graph.setItemState(renderId, "selected", true);
+  }
+  if (beforeNodes !== selectedNodes.value.length || beforeEdges !== selectedEdges.value.length) {
+    emitSelection();
   }
 };
 
@@ -758,6 +763,7 @@ const getNode = (id: string) =>
   nodesState.value.find((node) => String(node.id) === String(id)) ?? null;
 
 const setNodes = (nodes: RelationNode[]) => {
+  if (pathModeState.value) clearPath();
   nodesState.value = nodes.map((node) => ({ ...node }));
   const ids = new Set(nodesState.value.map((node) => String(node.id)));
   const before = edgesState.value.length;
@@ -770,12 +776,14 @@ const setNodes = (nodes: RelationNode[]) => {
 };
 
 const setEdges = (edges: RelationEdge[]) => {
+  if (pathModeState.value) clearPath();
   edgesState.value = edges.map((edge) => ({ ...edge }));
   void pushFullData();
   emit("edges-change", getEdges());
 };
 
 const setData = (data: { nodes?: RelationNode[]; edges?: RelationEdge[] }) => {
+  if (pathModeState.value) clearPath();
   if (data.nodes) nodesState.value = data.nodes.map((node) => ({ ...node }));
   if (data.edges) edgesState.value = data.edges.map((edge) => ({ ...edge }));
   const ids = new Set(nodesState.value.map((node) => String(node.id)));
@@ -816,6 +824,7 @@ const removeNodes = (id: string | string[]) => {
   if (!ids.size) return;
   const removedNodes = nodesState.value.filter((node) => ids.has(String(node.id)));
   if (!removedNodes.length) return;
+  if (pathModeState.value) clearPath();
   const removedEdges = edgesState.value.filter(
     (edge) => ids.has(String(edge.source)) || ids.has(String(edge.target)),
   );
@@ -899,6 +908,7 @@ const removeEdges = (
   const keys = new Set(list.map((item) => edgeIdForTarget(edgesState.value, item)));
   const removed = edgesState.value.filter((edge) => keys.has(edgeIdOf(edge)));
   if (!removed.length) return;
+  if (pathModeState.value) clearPath();
   edgesState.value = edgesState.value.filter((edge) => !keys.has(edgeIdOf(edge)));
   if (graph && alive) {
     const renderIds: string[] = [];
@@ -1147,11 +1157,18 @@ const setLayout = (
 const applyTheme = () => {
   colors = readColors();
   if (!graph || !alive) return;
-  graph.updateOptions({
-    theme: buildTheme(),
-    node: buildNodeConfig(),
-    edge: buildEdgeConfig(),
-  });
+  try {
+    graph.updateOptions({
+      theme: buildTheme(),
+      node: buildNodeConfig(),
+      edge: buildEdgeConfig(),
+    });
+    // updateOptions 只替换配置；refresh 同步重算样式并重绘，保证明暗切换后
+    // 分组色 / 文字色 / 边框色立即生效（不重跑布局）。
+    graph.refresh();
+  } catch {
+    /* 画布已销毁（快速切换主题 + 卸载），忽略 */
+  }
 };
 
 const initGraph = async () => {

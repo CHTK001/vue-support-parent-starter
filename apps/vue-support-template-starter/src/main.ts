@@ -4,8 +4,7 @@ import type { App as VueApp } from "vue";
 import * as ElementPlusIcons from "@element-plus/icons-vue";
 import { ElConfigProvider, ElLoadingDirective } from "element-plus";
 import DocsApp from "./DocsApp.vue";
-import ReDocsPage from "./views/docs/ReDocsPage.vue";
-import LoginDemoPage from "./views/demo/LoginDemoPage.vue";
+import { docsRoutes } from "./router";
 import "@repo/theme/styles/tokens.css";
 import "@repo/theme/koi/styles/index.scss";
 import "element-plus/theme-chalk/dark/css-vars.css";
@@ -25,17 +24,16 @@ import "element-plus/es/components/pagination/style/css";
 import "element-plus/es/components/popover/style/css";
 import "element-plus/es/components/table/style/css";
 import "element-plus/es/components/tooltip/style/css";
+// 展厅页沿用的 tpl- 版式（组件总览与分组示例）；.tpl- 前缀，不与组件库样式冲突。
+import "./styles/template.css";
 import "./styles/docs-standalone.css";
 
 document.documentElement.classList.add("docs-standalone");
 
+// 文档与展厅共用一个 hash 路由表：/ 是组件文档，其余是专项展厅（懒加载）。
 const docsRouter = createRouter({
   history: createWebHashHistory(),
-  routes: [
-    { path: "/", name: "component-docs", component: ReDocsPage },
-    { path: "/login-demo", name: "login-demo", component: LoginDemoPage },
-    { path: "/:pathMatch(.*)*", redirect: "/" },
-  ],
+  routes: docsRoutes,
 });
 
 /** Keep the documentation app's minimal Element Plus integration independent of Koi's shell. */

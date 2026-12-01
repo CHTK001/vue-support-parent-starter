@@ -183,6 +183,70 @@ export interface SidebarSessionsResponse {
 }
 
 /**
+ * 会话管理（只读）查看范围。
+ *
+ * <p>与聊天入口的「我的会话」解耦：{@code all} 仅管理员可用，且服务端只读。</p>
+ */
+export type SessionManagementScope = 'mine' | 'all'
+
+/** 会话管理归档筛选 */
+export type SessionManagementArchive = 'all' | 'active' | 'archived'
+
+/**
+ * 会话管理列表项。
+ *
+ * <p>独立于 {@link Session}：管理视图只返回会话元信息，不含设置、工作目录、
+ * MCP 绑定或任何凭据字段，避免把聊天侧的完整会话对象带进只读页面。</p>
+ */
+export interface SessionManagementItem {
+    id: string
+    title: string
+    /** 归属账号编号；管理员查看全部用户时据此区分 */
+    userId: string
+    modelId: string
+    characterId: string
+    /** 是否已归档 */
+    archived: boolean
+    /** 创建时间（毫秒时间戳，缺失为 null） */
+    createdAt: number | null
+    /** 更新时间（毫秒时间戳，缺失为 null） */
+    updatedAt: number | null
+}
+
+/** 会话管理分页结果；scope 为服务端确认后的范围，canViewAll 表示当前账号是否可切换全部用户 */
+export interface SessionManagementPage {
+    items: SessionManagementItem[]
+    total: number
+    page: number
+    pageSize: number
+    scope: SessionManagementScope
+    canViewAll: boolean
+}
+
+/** 会话管理详情：会话元信息 + 已持久化消息总数 */
+export interface SessionManagementDetail {
+    session: SessionManagementItem
+    messageCount: number
+}
+
+/** 会话管理消息：仅已持久化的只读正文 */
+export interface SessionManagementMessage {
+    id: string
+    role: string
+    content: string
+    modelName: string
+    createdAt: number | null
+}
+
+/** 会话管理消息分页结果 */
+export interface SessionManagementMessagePage {
+    items: SessionManagementMessage[]
+    total: number
+    page: number
+    pageSize: number
+}
+
+/**
  * 搜索结果项（扩展 Session，附带匹配信息）
  */
 export interface SearchSessionResult extends Session {
