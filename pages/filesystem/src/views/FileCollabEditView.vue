@@ -23,6 +23,7 @@
     <div class="ce-body">
       <FileCollabEditor
         v-if="doc.type === 'excel' || doc.type === 'word'"
+        :key="doc.id"
         :collab-id="doc.id"
         :file-name="doc.fileName"
         :doc-type="doc.type"
@@ -31,6 +32,7 @@
       />
       <TextCollabEditor
         v-else
+        :key="doc.id"
         :collab-id="doc.id"
         :file-name="doc.fileName"
         :initial-snapshot="snapshot"
@@ -41,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import { fileSvg } from "../utils/fileKind";
@@ -68,15 +70,39 @@ function collabIcon(c: FileCollabInfo): string {
   return fileSvg(c.fileName || "file.txt", false);
 }
 
-onMounted(async () => {
-  const id = String(route.params.id ?? "");
+/** 加载请求序号：后发请求覆盖先发，避免旧文档的慢响应覆盖新文档 */
+let loadToken = 0;
+
+onMounted(() => {
+  void loadDoc(route.params.id);
+});
+
+// 同一标签页内 /edit/:id 参数变化时组件会被复用：必须重新加载并靠 :key 重建编辑器
+watch(() => route.params.id, (id) => {
+  void loadDoc(id);
+});
+
+/**
+ * 加载（或切换）协同文档。
+ *
+ * @param rawId 路由参数中的文档号
+ */
+async function loadDoc(rawId: unknown): Promise<void> {
+  const id = String(rawId ?? "");
+  const token = ++loadToken;
+  doc.value = null;
+  snapshot.value = "";
+  version.value = 0;
+  errorText.value = "";
   if (!id) {
     errorText.value = "缺少文档标识";
     loading.value = false;
     return;
   }
+  loading.value = true;
   try {
     const detail = await getFileCollab(id);
+    if (token !== loadToken) return;
     if (detail.canWrite === false) {
       errorText.value = "当前账号没有该协同文档的编辑权限";
       doc.value = null;
@@ -86,12 +112,15 @@ onMounted(async () => {
     snapshot.value = detail.snapshot ?? "";
     version.value = detail.version ?? 0;
   } catch (e) {
+    if (token !== loadToken) return;
     errorText.value = (e as Error)?.message ?? "";
     doc.value = null;
   } finally {
-    loading.value = false;
+    if (token === loadToken) {
+      loading.value = false;
+    }
   }
-});
+}
 </script>
 
 <style scoped>
@@ -102,31 +131,31 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--el-bg-color-page, #f5f7fa);
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  background: var(--el-bg-color-page);
+  color: var(--text-secondary, var(--el-text-color-secondary));
 }
 .ce-page {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color-page, #f5f7fa);
+  background: var(--el-bg-color-page);
 }
 .ce-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 18px;
-  background: var(--el-bg-color, #fff);
-  border-bottom: 1px solid var(--border-subtle, var(--el-border-color-lighter, #e8ebf0));
+  background: var(--el-bg-color);
+  border-bottom: 1px solid var(--border-subtle, var(--el-border-color-lighter));
 }
 .ce-icon { display: inline-flex; }
 .ce-icon :deep(svg) { width: 22px; height: 22px; }
-.ce-name { font-weight: 600; color: var(--text-primary, var(--el-text-color-primary, #303133)); }
+.ce-name { font-weight: 600; color: var(--text-primary, var(--el-text-color-primary)); }
 .ce-meta {
   margin-left: auto;
   font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary, var(--el-text-color-secondary));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

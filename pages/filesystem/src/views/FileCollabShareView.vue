@@ -22,6 +22,7 @@
     <div class="cs-body">
       <FileCollabEditor
         v-if="doc.type === 'excel' || doc.type === 'word'"
+        :key="doc.id"
         :collab-id="doc.id"
         :file-name="doc.fileName"
         :doc-type="doc.type"
@@ -35,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from "vue";
+import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
@@ -60,20 +61,45 @@ function visibilityLabel(c: FileCollabInfo): string {
   return c.visibility === "PUBLIC" ? "公开" : `私有（${c.allowedUserIds?.length ?? 0} 人）`;
 }
 
-onMounted(async () => {
-  const id = String(route.params.id ?? "");
+/** 加载请求序号：后发请求覆盖先发，避免旧文档慢响应覆盖新文档 */
+let loadToken = 0;
+
+onMounted(() => {
+  void loadDoc(route.params.id);
+});
+
+// 同一标签页内 /share/:id 参数变化时复用组件：重新加载并靠 :key 重建 office 编辑器
+watch(() => route.params.id, (id) => {
+  void loadDoc(id);
+});
+
+/**
+ * 加载（或切换）只读分享文档。
+ *
+ * @param rawId 路由参数中的文档号
+ */
+async function loadDoc(rawId: unknown): Promise<void> {
+  const id = String(rawId ?? "");
+  const token = ++loadToken;
+  doc.value = null;
   if (!id) {
     loading.value = false;
     return;
   }
+  loading.value = true;
   try {
-    doc.value = await getFileCollab(id);
+    const detail = await getFileCollab(id);
+    if (token !== loadToken) return;
+    doc.value = detail;
   } catch {
+    if (token !== loadToken) return;
     doc.value = null;
   } finally {
-    loading.value = false;
+    if (token === loadToken) {
+      loading.value = false;
+    }
   }
-});
+}
 </script>
 
 <style scoped>

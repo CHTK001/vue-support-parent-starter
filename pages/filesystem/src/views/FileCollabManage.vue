@@ -338,6 +338,7 @@
         <template v-if="previewCollab">
           <div v-if="previewCollab.type === 'excel' || previewCollab.type === 'word'" class="cm-preview-excel">
             <FileCollabEditor
+              :key="previewCollab.id"
               :collab-id="previewCollab.id"
               :file-name="previewCollab.fileName"
               :doc-type="previewCollab.type"
@@ -376,6 +377,7 @@
           <div class="cm-focus-body">
             <FileCollabEditor
               v-if="focusCollab && (focusCollab.type === 'excel' || focusCollab.type === 'word')"
+              :key="focusCollab.id"
               :collab-id="focusCollab.id"
               :file-name="focusCollab.fileName"
               :doc-type="focusCollab.type"
@@ -384,6 +386,7 @@
             />
             <TextCollabEditor
               v-else-if="focusCollab"
+              :key="focusCollab.id"
               :collab-id="focusCollab.id"
               :file-name="focusCollab.fileName"
               v-model:initial-snapshot="focusSnapshot"
