@@ -325,13 +325,16 @@ export const demoGroups: DemoGroup[] = [
       {
         name: "ReTags",
         props: {
-          modelValue: "overview",
-          tabs: [
-            { name: "overview", label: "概览" },
-            { name: "settings", label: "设置" },
+          items: [
+            { name: "code", label: "代码", icon: "Document", active: true },
+            { name: "design", label: "设计", icon: "Brush" },
+            { name: "data", label: "数据", icon: "Histogram" },
+            { name: "locked", label: "未开放", icon: "Lock", disabled: true },
           ],
+          itemSize: 30,
+          iconSize: 15,
         },
-        note: "工作区页签入口（与 ReTabs 同一实现，旧入口名保持兼容）",
+        note: "叠放图标标签组（悬停展开；旧 tabs 用法仍兼容）",
       },
       {
         name: "ReSplitLayout",

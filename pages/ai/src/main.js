@@ -423,6 +423,14 @@ const routes = [
         component: () => import("./components/management/SkillsPage.vue"),
       },
       {
+        // 会话管理（只读）：本人会话（含归档）+ 管理员可切换全部账号。
+        // 独立于聊天入口，不提供发送/停止/修改；数据走 /v2/session-management。
+        path: "session-management",
+        name: "SessionManagement",
+        meta: { title: "会话管理", requiresAuth: true },
+        component: () => import("./components/management/SessionManagementPage.vue"),
+      },
+      {
         path: "capabilities/:pipeline",
         name: "Capabilities",
         meta: { title: "视觉管线", requiresAuth: true },

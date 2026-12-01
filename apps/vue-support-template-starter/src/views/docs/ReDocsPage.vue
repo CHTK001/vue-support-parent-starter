@@ -12,6 +12,7 @@ import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
 import ReErrorState from '@repo/ui/re-error-state'
 import { guides } from './guides'
 import { categories, examples, exampleCode, requirements, cloneExample, compatibilityAliases, componentRelations } from './catalog'
+import { showcaseLinks } from '../../router'
 import type { DemoNode } from '../../demos'
 import type { DocProp } from './types'
 
@@ -95,6 +96,11 @@ function pick(name: string) {
 /** 页面示例入口：登录页模板（独立路由，不混入组件目录） */
 function openLoginDemo(): void {
   void router.push({ path: '/login-demo' })
+}
+
+/** 专项展厅入口（大屏、总览、设计对比等，与 router 的 showcaseLinks 同源） */
+function openShowcase(path: string): void {
+  void router.push({ path })
 }
 
 function ownsValue(key: string) {
@@ -370,6 +376,12 @@ onBeforeUnmount(() => {
           </ReButton>
         </section>
         <p v-if="!filtered.length" class="docs-muted">没有找到组件，试试其他关键词。</p>
+        <section class="docs-showcase">
+          <h2>专项展厅</h2>
+          <RouterLink v-for="link in showcaseLinks" :key="link.path" :to="link.path" class="docs-showcase__link">
+            <span class="docs-item__name">{{ link.label }}<small>{{ link.description }}</small></span>
+          </RouterLink>
+        </section>
       </nav>
     </aside>
 
@@ -388,6 +400,8 @@ onBeforeUnmount(() => {
           </nav>
         </div>
         <div class="docs-heading__actions">
+          <ReButton layout="el" @click="openShowcase('/overview')">组件总览</ReButton>
+          <ReButton layout="el" @click="openShowcase('/bigscreen')">大屏展厅</ReButton>
           <ReButton layout="el" @click="openLoginDemo">登录页示例</ReButton>
           <ReButton layout="el" @click="darkToggle">切换明暗</ReButton>
         </div>
@@ -499,6 +513,12 @@ onBeforeUnmount(() => {
 .docs-aside { display:flex; flex-direction:column; min-width:0; max-height:100dvh; position:sticky; top:0; border-right:1px solid var(--border-default); background:var(--bg-container); }
 .docs-brand { display:flex; align-items:center; gap:12px; padding:20px 18px; }.docs-brand__symbol { display:grid; place-items:center; width:36px; height:36px; background:var(--brand-500); color:var(--text-inverse); border-radius:var(--radius-md); font-weight:700; }.docs-brand strong { display:block; font-size:14px; }.docs-brand small { display:block; color:var(--text-tertiary); font-size:11px; margin-top:3px; }.docs-count { margin-left:auto; font-size:12px; color:var(--text-tertiary); }
 .docs-search { display:block; margin:0 14px 12px; }.docs-list { overflow:auto; padding:0 10px 24px; }.docs-list h2 { margin:22px 10px 8px; font-size:11px; color:var(--text-tertiary); letter-spacing:.08em; }.docs-item { display:flex; align-items:center; justify-content:flex-start; gap:8px; width:100%; border:0; padding:9px 12px; background:transparent; color:var(--text-secondary); text-align:left; font:inherit; font-size:13px; cursor:pointer; border-radius:var(--radius-sm); }.docs-item > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.docs-item > span:last-child { margin-left:auto; }.docs-item:hover { background:var(--bg-hover); }.docs-item.active { color:var(--brand-500); background:var(--brand-50); font-weight:600; }.docs-item__badge { flex:none; padding:2px 6px; border:1px solid var(--border-default); border-radius:999px; color:var(--text-tertiary); font-size:10px; font-weight:500; line-height:1.2; }
+.docs-showcase { margin-top:6px; padding-top:4px; border-top:1px dashed var(--border-default); }
+.docs-showcase__link { display:flex; align-items:center; gap:8px; padding:9px 12px; border-radius:var(--radius-sm); color:var(--text-secondary); font-size:13px; text-decoration:none; }
+.docs-showcase__link .docs-item__name { min-width:0; }
+.docs-showcase__link small { display:block; margin-top:2px; color:var(--text-tertiary); font-size:11px; line-height:1.5; white-space:normal; }
+.docs-showcase__link:hover { background:var(--bg-hover); color:var(--text-primary); }
+.docs-showcase__link:focus-visible { outline:2px solid var(--brand-500); outline-offset:2px; }
 .docs-main { min-width:0; padding:26px clamp(18px,3vw,44px) 48px; }.docs-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; } .docs-heading__actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }.docs-eyebrow { color:var(--brand-500); font-size:12px; }.docs-heading h1 { font-size:28px; letter-spacing:-.04em; margin:7px 0; }.docs-heading p { color:var(--text-secondary); font-size:13px; line-height:1.6; margin:8px 0 20px; }.docs-alias-note { margin-top:-12px!important; color:var(--text-tertiary)!important; }.docs-alias-note button { border:0; padding:0; background:transparent; color:var(--brand-500); font:inherit; cursor:pointer; }.docs-related { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:-6px 0 18px; }.docs-related>span { color:var(--text-tertiary); font-size:11px; }.docs-related button { display:flex; align-items:center; gap:7px; padding:5px 9px; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--bg-container); color:var(--text-primary); cursor:pointer; }.docs-related button:hover { border-color:var(--brand-500); background:var(--bg-hover); }.docs-related strong { color:var(--brand-500); font-size:11px; }.docs-related small { color:var(--text-tertiary); font-size:10px; }.docs-tabs { display:flex; align-items:center; gap:24px; border-bottom:1px solid var(--border-default); margin-bottom:26px; }.docs-tabs button { border:0; background:transparent; color:var(--text-secondary); padding:12px 0; font:inherit; font-size:13px; cursor:pointer; border-bottom:2px solid transparent; }.docs-tabs button.active { color:var(--brand-500); border-bottom-color:var(--brand-500); }.docs-tabs>code { margin-left:auto; font-size:11px; color:var(--text-tertiary); }
 .docs-section-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }.docs-section-heading p { margin:7px 0 0; }.docs-main h2 { font-size:16px; font-weight:600; margin:0 0 14px; }.docs-main h2 span { font-size:12px; color:var(--text-tertiary); font-weight:400; }.docs-preview { min-height:190px; display:flex; align-items:center; justify-content:center; position:relative; padding:24px 0; min-width:0; }.docs-preview>* { max-width:100%; }.docs-preview--wide { display:block; }.docs-preview-actions { display:flex; gap:12px; align-items:center; margin-top:16px; }.docs-preview :deep(.re-loader) { min-height:160px; width:100%; }.docs-preview :deep(.re-image-compare) { height:260px; }.docs-preview :deep(.re-input),.docs-preview :deep(.el-select),.docs-preview :deep(.re-select) { width:min(340px,100%); }.docs-activity { display:block; min-height:20px; font-size:12px; color:var(--text-tertiary); border-top:1px solid var(--border-default); padding:10px 0; overflow-wrap:anywhere; }
 .docs-controls,.docs-events { border-top:1px solid var(--border-default); padding:17px 0 22px; }.docs-controls summary { font-size:14px; font-weight:600; cursor:pointer; }.docs-controls summary span { color:var(--text-tertiary); font-size:12px; font-weight:400; margin-left:12px; }.docs-controls-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; margin-top:18px; }.docs-control { display:flex; flex-direction:column; align-items:stretch; gap:7px; font-size:12px; color:var(--text-secondary); min-width:0; }.docs-control__label { display:flex; justify-content:space-between; align-items:center; gap:8px; }.docs-control__label>span { display:flex; align-items:center; gap:6px; overflow-wrap:anywhere; }.docs-control :deep(.el-select),.docs-control :deep(.el-input-number),.docs-control :deep(.rm-number) { width:100%; }.docs-control__type { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-tertiary); }.docs-control__description,.docs-control__hint { white-space:normal; line-height:1.7; color:var(--text-secondary); }.docs-control__hint { color:var(--text-tertiary); }.docs-control__error { color:var(--status-error); }.docs-required { color:var(--status-warning); font-size:10px; }

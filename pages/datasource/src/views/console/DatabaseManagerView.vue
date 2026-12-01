@@ -13062,11 +13062,13 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: none;
   min-width: 0;
   font-size: 12px;
   color: var(--text-secondary);
 }
 .dbm-crumb {
+  flex: none;
   min-width: 0;
   max-width: 200px;
   overflow: hidden;

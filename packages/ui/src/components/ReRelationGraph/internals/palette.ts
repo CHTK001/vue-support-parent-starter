@@ -10,7 +10,14 @@
  * 加节点、换布局、改分组顺序都不会让颜色跳变。</p>
  */
 
-/** 分组调色板（沿用 G6 官方 bubble-sets 示例的六色） */
+/**
+ * 分组调色板（沿用 G6 官方 bubble-sets 示例的六色）。
+ *
+ * <p><b>唯一权威来源是 koi 令牌 {@code --graph-group-1..6}（tokens.css）</b>，
+ * 本数组只作为「无令牌环境」的回落：非 koi 宿主、SSR、单元测试。
+ * Canvas / WebGL 不接受 CSS 变量，产品环境请用 {@link resolveGroupPalette}
+ * 在运行时解析令牌，不要直接依赖这里的字面值。</p>
+ */
 export const GROUP_PALETTE = [
   "#1783FF",
   "#00C9C9",

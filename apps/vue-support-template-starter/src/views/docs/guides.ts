@@ -111,4 +111,15 @@ export const guides: Record<string, ComponentGuide> = {
   ReRailSplit: g('可拖拽双栏', '为左右栏提供宽度调整、键盘微调、复位与持久化。', '列表与详情或参数与预览双栏统一使用；不重写页面拖动逻辑。', ['左右内容放在同一 flex 容器，中间插入 ReRailSplit。', 'v-model:width 绑定左栏宽度，min / max / rightMin 设置边界。', 'storageKey 区分页面，readRailWidth 读取保存宽度。'], ['拖拽、方向键和双击复位在真实宿主验证。', '窄屏由页面折叠为上下排列并隐藏分隔条。']),
 }
 guides.ReCharts = { ...guides.ReChart, title: '统一图表（兼容入口）', purpose: 'ReChart 的兼容名称；新代码优先使用 ReChart。' }
-guides.ReTags = { ...guides.ReTabs, title: '工作区页签（兼容入口）', purpose: 'ReTabs 的兼容名称；新代码优先使用 ReTabs。' }
+guides.ReTags = g(
+  '叠放图标标签组',
+  '把一组图标标签收起成叠放条，悬停、聚焦或点击时展开，适合工具栏筛选与状态切换。',
+  '图标型标签组用它；多页签工作区（可关闭、右键菜单）用 ReTabs，轻量固定页签用 ReTab。',
+  [
+    'items 提供 name / label / icon，active 标记当前项，disabled 标记不可用项。',
+    'itemSize、iconSize、overlap、gap 控制尺寸与间距，shape 选择圆角或圆形。',
+    'expandOnHover 默认开启；expandDirection=auto 按视口与滚动容器选择展开方向。',
+    '旧调用方的 tabs 与 v-model 继续转发给 ReTabs；新代码优先使用 items。',
+  ],
+  ['悬停查看展开方向，移开恢复叠放。', '用 Tab 键聚焦容器与标签，检查焦点环与提示。', '把容器放进 overflow 裁切区域，确认展开方向自动避让。'],
+)

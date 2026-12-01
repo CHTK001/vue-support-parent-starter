@@ -7,7 +7,6 @@ export const categories = new Map<string, string>()
 /** Public install names kept for backwards compatibility but rendered from one canonical implementation. */
 export const compatibilityAliases = new Map<string, string>([
   ['ReCharts', 'ReChart'],
-  ['ReTags', 'ReTabs'],
 ])
 /**
  * 相似组件的比较入口。它们不是同一个实现的别名：保留独立契约，
@@ -27,7 +26,8 @@ export const componentRelations = new Map<string, Array<{ name: string; reason: 
     { name: 'ReStatCard', reason: '单张可插槽指标卡' },
   ]],
   ['ReTab', [{ name: 'ReTabs', reason: '工作区页签与保活面板' }]],
-  ['ReTabs', [{ name: 'ReTab', reason: '轻量固定页签切换' }]],
+  ['ReTabs', [{ name: 'ReTab', reason: '轻量固定页签切换' }, { name: 'ReTags', reason: '叠放图标标签组，同时兼容页签契约' }]],
+  ['ReTags', [{ name: 'ReTabs', reason: '多页签工作区（可关闭、右键菜单、面板常驻）' }]],
   ['ReEmpty', [{ name: 'ReEmptyState', reason: '标题、图标和操作插槽空态' }]],
   ['ReEmptyState', [{ name: 'ReEmpty', reason: 'Element Plus / modern / plot 空态' }]],
   ['ReLoading', [{ name: 'ReLoader', reason: '局部遮罩、骨架与替换内容' }]],
@@ -47,7 +47,7 @@ function collectDocumentedNames(nodes: DemoNode[]) {
   }
 }
 for (const group of demoGroups) collectDocumentedNames(group.items)
-for (const name of ['ReCharts', 'ReTags', 'ReRouterTopology']) documentedComponentNames.add(name)
+for (const name of ['ReCharts', 'ReRouterTopology']) documentedComponentNames.add(name)
 /** 覆盖预览参数时保留分组里的说明文字，并保留可编辑的组合示例子节点。 */
 const set = (name: string, props: Record<string, unknown>, slot?: string) => {
   const previous = examples.get(name)
@@ -75,7 +75,21 @@ const tabExampleNodes = examples.get('ReTabs')?.children ?? []
 const tabOptions = tabExampleNodes.map((node, index) => ({ name: String(node.props?.name ?? `tab-${index + 1}`), label: String(node.props?.label ?? `页签 ${index + 1}`) }))
 set('ReTabs', { modelValue: tabOptions[0]?.name ?? '', tabs: tabOptions }, '页签内容随当前选择切换。')
 examples.get('ReTabs')!.children = undefined
-set('ReTags', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] }, '页签面板内容，切换后保持挂载。')
+set('ReTags', {
+  items: [
+    { name: 'code', label: '代码', icon: 'Document', active: true },
+    { name: 'design', label: '设计', icon: 'Brush' },
+    { name: 'data', label: '数据', icon: 'Histogram' },
+    { name: 'locked', label: '未开放', icon: 'Lock', disabled: true },
+  ],
+  itemSize: 30,
+  iconSize: 15,
+  overlap: 10,
+  gap: 6,
+  shape: 'rounded',
+  expandOnHover: true,
+  expandDirection: 'auto',
+})
 set('ReSkeleton', { rows: 4, animated: true, loading: true })
 set('ReStateIcon', { active: true, preset: 'check' })
 set('RePanelError', { state: 'error', title: '加载失败', message: '检查配置后可以重新尝试。' })
@@ -173,7 +187,7 @@ set('ReRouterTopology', {
 categories.set('ReRouterTopology', '图表与三维'); categories.set('ReCharts', '图表与三维')
 examples.get('ReChart')!.note = '统一图表门面；ReCharts 是同契约的兼容入口。'
 examples.get('ReCharts')!.note = '兼容入口：与 ReChart 共用实现和参数，推荐新代码使用 ReChart。'
-examples.get('ReTags')!.note = '兼容入口：与 ReTabs 共用实现，推荐新代码使用 ReTabs。'
+examples.get('ReTags')!.note = '叠放图标标签组：悬停、聚焦或点击展开，active 显示勾选，disabled 降色；旧 tabs 用法仍可用。'
 const images = DEMO_IMAGES
 set('ReAlbum', { items: images.map((src, i) => ({ id: i + 1, src, label: `图片 ${i + 1}` })), columns: 2 })
 set('ReImageCompare', { leftImage: images[0], rightImage: images[1], leftLabel: '之前', rightLabel: '之后' })

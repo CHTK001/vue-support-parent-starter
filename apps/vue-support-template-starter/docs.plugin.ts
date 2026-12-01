@@ -15,7 +15,8 @@ const packageFile = path.join(repo, 'packages/ui/package.json')
 const read = (file: string) => fs.readFileSync(file, 'utf8')
 const sourceOverrides: Record<string, string> = {
   ReRouterTopology: 'ReChart/TopologyChart.vue', ReCharts: 'ReChart/ReChart.vue',
-  ReTags: 'ReTabs/ReTabs.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue',
+  // ReTags 是独立的叠放图标标签实现（同时兼容旧工作区页签契约），不是 ReTabs 别名。
+  ReTags: 'ReTags/ReTags.vue', ReIcon: 'ReIcon/theme/default/ReIcon.vue',
   // Dialog/Drawer 在文档页默认演示 koi 窗口壳：这两个组件的主题装配走 getConfig，
   // 文档站按源码直取实现文件，不指定就会落到 default 主题的 el/modern 版本。
   ReDialog: 'ReDialog/theme/koi/ReDialog.vue',
