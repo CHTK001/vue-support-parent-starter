@@ -2012,7 +2012,29 @@ async function copyShareUrl(): Promise<void> {
   }
 }
 
+/**
+ * 预取打开协同所需的 chunk。
+ *
+ * <p>新标签页与当前页共享浏览器 HTTP 缓存：点击打开时先把路由与对应编辑器模块拉下来，
+ * 新标签页启动时可命中缓存，减少首屏等待。text 编辑器随 EditView 静态加载，
+ * 只有 excel/word 才额外预取 office-engine 所在编辑器 chunk。</p>
+ *
+ * @param kind edit/share
+ * @param type 文档类型
+ */
+function preloadCollabChunks(kind: "edit" | "share", type: string | undefined): void {
+  if (kind === "edit") {
+    void import("../views/FileCollabEditView.vue");
+  } else {
+    void import("../views/FileCollabShareView.vue");
+  }
+  if (type === "excel" || type === "word") {
+    void import("../components/collab/FileCollabEditor.vue");
+  }
+}
+
 function openShareTab(): void {
+  preloadCollabChunks("share", shareCollab.value?.type);
   window.open(shareUrl.value, "_blank");
 }
 
@@ -2166,6 +2188,7 @@ function openFullscreenEditor(c: FileCollabInfo): void {
   }
   const base = window.location.origin + window.location.pathname;
   const url = `${base}#/file-collabs/edit/${c.id}`;
+  preloadCollabChunks("edit", c.type);
   const win = window.open(url, "_blank");
   if (!win) {
     message.warning("浏览器拦截了新标签页，已在当前页打开专注编辑");
@@ -2190,6 +2213,7 @@ async function openEditor(c: FileCollabInfo): Promise<void> {
     await openPreview(c);
     return;
   }
+  preloadCollabChunks("edit", c.type);
   opening.value = true;
   let target = c;
   try {

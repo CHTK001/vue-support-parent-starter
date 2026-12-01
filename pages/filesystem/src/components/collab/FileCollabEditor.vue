@@ -574,14 +574,13 @@ async function initEngine(): Promise<void> {
     loadingText.value = type === "word" ? "正在解析 Word 文档…" : "正在解析 Excel 工作簿…";
     // 协同基线：文档文件里已经包含到哪一批操作。必须在 mount() 之前定值——
     // 它参与引擎的 collabKey，首帧之后再改会导致会话重建。
-    let base = 0;
-    try {
-      base = (await getFileCollabHubState(props.collabId)).snapshotSeq ?? 0;
-    } catch {
-      // 房间还不存在（从没人协同编辑过）时按 0 处理，等同「原始上传」
-    }
-    if (disposed) return;
+    // 先发 hub 请求再准备字节：base64 解码 / 旧格式转换期间把这次网络 RTT 盖掉。
+    const hubPromise = getFileCollabHubState(props.collabId)
+      .then((state) => state.snapshotSeq ?? 0)
+      .catch(() => 0);
     const bytes = await snapshotToOfficeBytes(type, initialSnapshot.value ?? "");
+    const base = await hubPromise;
+    if (disposed) return;
     const fileName = props.fileName || (type === "word" ? "document.docx" : "workbook.xlsx");
     const src = new File([bytes as unknown as BlobPart], fileName, { type: officeMimeOf(type) });
 
