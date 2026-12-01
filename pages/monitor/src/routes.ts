@@ -67,7 +67,7 @@ export function createMonitorManageRoutes(options: MonitorRoutesOptions = {}): R
       path: "/collect-tasks",
       name: "CollectTasks",
       component: () => import("./views/tasks/ScTaskList.vue"),
-      meta: { title: "采集调度", icon: "Timer", showLink: false, activeMenu },
+      meta: { title: "采集调度", icon: "Timer", showLink: false, activeMenu, reuseOnQueryChange: true },
     },
   ];
 }

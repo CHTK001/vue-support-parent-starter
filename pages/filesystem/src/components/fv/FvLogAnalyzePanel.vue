@@ -201,7 +201,7 @@ const fieldItems = (): Array<{ label: string; value: string }> => {
         <ReButtonGroup
           class="fv-log__views"
           density="compact"
-          aria-label="日志查看方式"
+          ariaLabel="日志查看方式"
           :model-value="view"
           :options="viewOptions"
           @update:model-value="setView"

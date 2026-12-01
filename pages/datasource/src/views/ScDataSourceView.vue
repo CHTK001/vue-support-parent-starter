@@ -16,7 +16,7 @@
  * @since 4.0.0.42
  */
 import { message } from "@repo/core";
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElCheckbox } from "element-plus";
 // 组件全部显式引入：本页被采集台与监控台共用，两个应用都不保证全局注册 Re*，
@@ -154,6 +154,17 @@ const list = ref<DataSourceInfo[]>([]);
 const loading = ref(false);
 const relationshipListReady = ref(false);
 const types = ref<string[]>([]);
+
+/**
+ * 后端是否提供「共享给采集平台」能力。
+ *
+ * <p>当前台账 VO 带 {@code sharedCollect} 字段时，说明后端已部署对应迁移与
+ * {@code /{id}/shared-collect} 端点；老后端不返回该字段，也没有对应列。
+ * 此时不展示入口，避免用户点到必然 404 的菜单。</p>
+ */
+const sharedCollectSupported = computed(() =>
+  list.value.some(item => Object.prototype.hasOwnProperty.call(item, "sharedCollect")),
+);
 
 /** 系统数据源伪条目：应用主库（app）不是台账里的行，始终固定在左栏首位 */
 const SYSTEM_DATASOURCE: DataSourceInfo = {
@@ -770,14 +781,11 @@ const applyJdbcExtraParams = (): boolean => {
 
 // 测试连接
 const testing = ref<number | null>(null);
+let listTestRequestSeq = 0;
+let listLoadRequestSeq = 0;
+let datasourceViewDisposed = false;
 /** 正在置顶/取消置顶的数据源 ID（切换按钮加载态） */
 const tryingTop = ref<number | null>(null);
-// 说明：这里原先有一个会话级 ref（detectedVersion）存「最近一次检测到的版本」。
-// 它不随选中数据源重置，导致切到别的源时版本行仍显示上一个源的版本；
-// 现在版本由后端回写台账 datasource_info_version，展示统一走 versionLabel(item)。
-/** 最近一次「立即检测」识别出的服务端版本（jdbc 等；未识别为 null）。
- *  检测结果即填即显：右侧面板的「版本」行与测试提示共用它。 */
-const detectedVersion = ref<string | null>(null);
 
 // 左栏筛选 / 右栏选中（纯前端交互状态）
 /** 左栏与页头共享的搜索关键词 */
@@ -824,6 +832,7 @@ const closeWorkspaceTab = (name: string) => {
 };
 /** 当前选中的数据源 ID；未选中时详情回落到列表第一条 */
 const currentId = ref<number | null>(null);
+watch(currentId, () => { ++listTestRequestSeq; }, { flush: "sync" });
 /** 是否选中系统数据源（应用主库）；与「未显式选择」回落第一条台账不同 */
 const systemSelected = ref(false);
 /** 概览趋势里的最新采样点，供趋势下方「其它信息」面板展示服务器指标 */
@@ -998,6 +1007,29 @@ const selectType = (t: string) => {
 /** 弹窗内「测试连接」：仅编辑态（已有 id）可用，新建态需先保存 */
 const dialogTesting = ref(false);
 const dialogTestResult = ref<DataSourceTestResult | null>(null);
+const dialogFormDirty = computed(() => {
+  const saved = editing.value;
+  if (!saved) return false;
+  const current = { ...form.value, sharedCollect: form.value.sharedCollect === 1 ? 1 : 0 };
+  const original = { ...saved, sharedCollect: saved.sharedCollect === 1 ? 1 : 0 };
+  const keys = new Set([...Object.keys(current), ...Object.keys(original)]);
+  if ([...keys].some(key => JSON.stringify(current[key as keyof typeof current]) !== JSON.stringify(original[key as keyof typeof original]))) {
+    return true;
+  }
+  const savedParams = saved.type === "jdbc" ? parseJdbcExtraParams(saved.database ?? "") : [];
+  return JSON.stringify(extraParams.value) !== JSON.stringify(savedParams);
+});
+let dialogTestRequestSeq = 0;
+onBeforeUnmount(() => {
+  datasourceViewDisposed = true;
+  ++listTestRequestSeq;
+  ++listLoadRequestSeq;
+  ++dialogTestRequestSeq;
+});
+watch(() => JSON.stringify([dialogVisible.value, editing.value?.id, form.value, extraParams.value]), () => {
+  ++dialogTestRequestSeq;
+  dialogTestResult.value = null;
+}, { flush: "sync" });
 /** 弹窗内「高级设置」折叠态（备注等可选字段） */
 const advancedOpen = ref(false);
 
@@ -1005,17 +1037,25 @@ const advancedOpen = ref(false);
  * 弹窗内测试连接。
  *
  * <p>后端连通性测试按已落库的 id 进行（{@code testDataSource(id)}），
- * 新建态还没有 id，故先提示保存；编辑态直接调用并内联展示结果。</p>
+ * 新建态还没有 id，故先提示保存；编辑态有未保存修改时也不可测试旧配置。</p>
  */
 const testInDialog = async () => {
+  if (dialogTesting.value || testing.value !== null || batchTesting.value || datasourceViewDisposed) return;
   const id = editing.value?.id;
   if (id == null) {
     message.info("请先保存数据源，再测试连接");
     return;
   }
+  if (dialogFormDirty.value) {
+    message.info("当前连接配置有未保存的修改，请先保存再测试");
+    return;
+  }
+  const seq = ++dialogTestRequestSeq;
   dialogTesting.value = true;
+  dialogTestResult.value = null;
   try {
     const result = await testDataSource(id);
+    if (seq !== dialogTestRequestSeq) return;
     dialogTestResult.value = result;
     if (result?.success) {
       message.success(result.message || "连接成功");
@@ -1023,9 +1063,9 @@ const testInDialog = async () => {
       message.error(result?.message || "连接失败");
     }
     // 后端在测试时回写连接延迟，重新拉一次让其它视图同步最新值
-    await load();
+    if (seq === dialogTestRequestSeq) await load();
   } catch (e) {
-    message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === dialogTestRequestSeq) message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     dialogTesting.value = false;
   }
@@ -1033,9 +1073,12 @@ const testInDialog = async () => {
 
 /** 加载数据源列表 */
 const load = async () => {
+  if (datasourceViewDisposed) return;
+  const seq = ++listLoadRequestSeq;
   loading.value = true;
   try {
     const [data, typeList] = await Promise.all([fetchDataSources(), fetchDataSourceTypes()]);
+    if (seq !== listLoadRequestSeq || datasourceViewDisposed) return;
     // 系统数据源（应用主库 app）不是台账行，不并入列表参与过滤/计数/批量，
     // 由左栏模板在列表区上方固定渲染一条只读伪条目（见 SYSTEM_DATASOURCE）。
     list.value = data ?? [];
@@ -1043,9 +1086,9 @@ const load = async () => {
     syncSelection(list.value);
     relationshipListReady.value = true;
   } catch (e) {
-    message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === listLoadRequestSeq && !datasourceViewDisposed) message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
-    loading.value = false;
+    if (seq === listLoadRequestSeq && !datasourceViewDisposed) loading.value = false;
   }
 };
 
@@ -1390,11 +1433,13 @@ const batchTesting = ref(false);
  * （连接延迟、最近测试时间由后端在测试时回写，随 load() 回填左栏徽标）。
  */
 const batchTest = async () => {
+  const selection = selectionIds.value;
   const targets = [...selectionIds.value];
-  if (!targets.length || batchTesting.value) return;
+  if (!targets.length || batchTesting.value || testing.value !== null || dialogTesting.value || datasourceViewDisposed) return;
   batchTesting.value = true;
   try {
     const results = await Promise.allSettled(targets.map((id) => testDataSource(id)));
+    if (datasourceViewDisposed) return;
     const ok = results.filter((r) => r.status === "fulfilled" && r.value?.success).length;
     const fail = results.length - ok;
     if (fail > 0) {
@@ -1402,7 +1447,7 @@ const batchTest = async () => {
     } else {
       message.success(`已连通 ${ok} 个数据源`);
     }
-    clearSelection();
+    if (selectionIds.value === selection) clearSelection();
     await load();
   } finally {
     batchTesting.value = false;
@@ -1548,11 +1593,13 @@ const ctxMenuItems = computed(() => {
       icon: "Top",
       divided: true,
     },
-    {
-      key: "shared",
-      label: item?.sharedCollect === 1 ? "取消共享给采集平台" : "共享给采集平台",
-      icon: "Share",
-    },
+    ...(sharedCollectSupported.value
+      ? [{
+          key: "shared",
+          label: item?.sharedCollect === 1 ? "取消共享给采集平台" : "共享给采集平台",
+          icon: "Share",
+        }]
+      : []),
   ];
   // JDBC 内核能力：用户管理入口对全部 JDBC 数据源显示（MySQL/MariaDB 原生支持，
   // 其余内核进入面板后由 DbUserManagePanel 的 supported=false 降级提示，避免入口
@@ -2037,19 +2084,21 @@ const schemaColumnDefs = computed<ReTableColumn[]>(() => [
 
 /** 测试连接 */
 const test = async (item: DataSourceInfo) => {
+  if (testing.value !== null || dialogTesting.value || batchTesting.value || datasourceViewDisposed) return;
   if (item.id == null) {
     message.warning("数据源缺少 ID，无法测试");
     return;
   }
-  testing.value = item.id;
+  const id = item.id;
+  const seq = ++listTestRequestSeq;
+  testing.value = id;
   try {
-    const result = await testDataSource(item.id);
+    const result = await testDataSource(id);
+    if (seq !== listTestRequestSeq || datasourceViewDisposed) return;
     // 后端在测试时把连接延迟/会话延迟/服务端版本回写台账，这里重新拉一次：
     // 概览卡片与「版本」行都从台账取，保证显示的就是这一条自己的数据
     await load();
-    // 检测回填：仅对刚测过的这一条生效，切换数据源后即失效；
-    // 版本是探测结果，右栏「版本」行与测试提示共用它。
-    detectedVersion.value = result?.version || null;
+    if (seq !== listTestRequestSeq || datasourceViewDisposed) return;
     if (result?.success) {
       const detail = describeLatency(result);
       const versionHint = result?.version ? `，服务端版本 ${result.version}` : "";
@@ -2058,7 +2107,7 @@ const test = async (item: DataSourceInfo) => {
       message.error(result?.message || "连接失败");
     }
   } catch (e) {
-    message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === listTestRequestSeq && !datasourceViewDisposed) message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     testing.value = null;
   }
@@ -2787,12 +2836,7 @@ const configRows = computed<DatasourceDetailRow[]>(() => {
   // 曾经这里读的是前端一个会话级 ref：切数据源不重置，于是检测过 ClickHouse 之后
   // 点任何别的源都显示 ClickHouse 的版本 —— 现在统一读台账，切谁显示谁的。
 
-  let versionText = "—";
-  if (item.type === "influxdb") {
-    versionText = influxVersionLabel(item.version);
-  } else if (detectedVersion.value) {
-    versionText = `${detectedVersion.value}（检测）`;
-  }
+  const versionText = versionLabel(item);
   const calciteIds = calciteMemberIds(item);
   return [
     { label: "地址", value: formatAddress(item), mono: true },
@@ -3982,7 +4026,7 @@ onMounted(load);
             </template>
             <!-- 连接测试：编辑态直接测已落库数据源；新建态需先保存（后端按 id 测试） -->
             <div class="ds-create__test">
-              <ReButton size="small" :loading="dialogTesting" :disabled="!editing" @click="testInDialog">
+              <ReButton size="small" :loading="dialogTesting" :disabled="!editing || dialogFormDirty" @click="testInDialog">
                 <template #icon><ReIcon name="Connection" :size="12" /></template>
                 测试连接
               </ReButton>
@@ -3991,6 +4035,7 @@ onMounted(load);
                 {{ dialogTestResult.success ? (dialogTestResult.message || "连接成功") : (dialogTestResult.message || "连接失败") }}
               </span>
               <span v-else-if="!editing" class="ds-create__test-hint">保存数据源后即可测试连接</span>
+              <span v-else-if="dialogFormDirty" class="ds-create__test-hint">请先保存修改，再测试连接</span>
             </div>
             <!-- 高级设置：备注等可选字段 -->
             <div class="ds-create__advanced">
@@ -4002,7 +4047,7 @@ onMounted(load);
                 <ReFormItem label="备注" class="is-full">
                   <ReInput v-model="form.remark" placeholder="可选备注信息" />
                 </ReFormItem>
-                <ReFormItem label="共享给采集平台" class="is-full">
+                <ReFormItem v-if="sharedCollectSupported" label="共享给采集平台" class="is-full">
                   <ReSwitch
                     :model-value="form.sharedCollect ?? 0"
                     :active-value="1"

@@ -210,21 +210,6 @@ export default {
         name: "个人中心",
       },
     },
-    hotsport: {
-      auth: "热点监控",
-      dashboard: {
-        name: "监控概览",
-      },
-      traces: {
-        name: "追踪列表",
-      },
-      dependencies: {
-        name: "依赖拓扑",
-      },
-      leaks: {
-        name: "资源泄漏",
-      },
-    },
     monitor: {
       auth: "监控管理",
       scheduled: {
@@ -1260,23 +1245,6 @@ export default {
       groupLabel: "调试中心",
       debug: "调试中心",
     },
-    hotsport: {
-      groupLabel: "系统指标",
-      dashboard: "总览看板",
-      traces: "调用链路",
-      dependencies: "依赖拓扑",
-      topology: "系统拓扑",
-      services: "服务列表",
-      endpoints: "端点分析",
-      errors: "错误排行",
-      leaks: "资源泄漏",
-      jvm: "JVM 指标",
-      logs: "日志",
-      "realtime-log": "实时日志",
-      alerts: "告警中心",
-      agent: "Agent 中心",
-      settings: "接口设置",
-    },
     home: {
       groupLabel: "图像工作台",
       home: "图像工作台",
@@ -1445,49 +1413,6 @@ export default {
     sys_yes_no: {
       yes: "是",
       no: "否",
-    },
-  },
-  hotsport: {
-    refresh: "刷新",
-    graph: "关系图",
-    list: "列表",
-    dashboard: {
-      title: "实时调用拓扑",
-      trend: "近期调用趋势",
-      transmissionCount: "调用次数",
-      traceCount: "追踪链路",
-      dependencyCount: "依赖节点",
-      leakCount: "泄漏告警",
-      fetchStatsError: "获取统计数据失败",
-    },
-    traces: {
-      title: "实时追踪 (Spans)",
-      className: "类名",
-      method: "方法",
-      durationMs: "耗时(ms)",
-      status: "状态",
-      startTime: "开始时间",
-      empty: "暂无数据",
-      fetchError: "获取追踪数据失败",
-    },
-    dependencies: {
-      title: "服务依赖关系",
-      source: "源服务",
-      target: "目标服务",
-      callCount: "调用次数",
-      errorCount: "错误数",
-      avgDurationMs: "平均耗时(ms)",
-      lastCallAt: "最后调用",
-      fetchError: "获取依赖数据失败",
-    },
-    leaks: {
-      title: "资源泄漏检测",
-      resourceType: "资源类型",
-      resourceName: "资源名称",
-      stack: "堆栈",
-      view: "查看",
-      noStack: "无堆栈",
-      fetchError: "获取泄漏数据失败",
     },
   },
   policy: {

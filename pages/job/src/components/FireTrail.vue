@@ -172,7 +172,7 @@ const layout = computed(() => {
 
 /* 已经过去的点：落在填色区上，用白色半透明把「节奏」托出来 */
 .fire-trail__dot--past {
-  background: color-mix(in srgb, var(--el-bg-color, #fff) 78%, transparent);
+  background: color-mix(in srgb, var(--el-bg-color) 78%, transparent);
 }
 
 /* 还没到的点：落在空轨道上，用中性色 —— 不抢「现在」的注意力 */
@@ -187,9 +187,9 @@ const layout = computed(() => {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   border: 1px solid color-mix(in srgb, var(--text-tertiary, var(--el-text-color-placeholder)) 30%, transparent);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  box-shadow: var(--shadow-sm);
   transform: translate(-50%, -50%);
 }
 

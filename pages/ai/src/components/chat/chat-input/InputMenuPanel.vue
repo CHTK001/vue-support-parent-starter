@@ -711,7 +711,7 @@ function onSearchKeydown(event: KeyboardEvent): void {
 .im-check.is-on {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary);
-  color: var(--el-color-white, #fff);
+  color: var(--el-color-white);
 }
 
 /* ── 页脚 ── */

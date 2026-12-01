@@ -67,7 +67,7 @@ const tipText = computed(() => (props.dialect ? DIALECT_TIPS[props.dialect] : "è
   align-items: flex-start;
   gap: 5px;
   margin-left: 8px;
-  color: var(--status-warning, var(--el-color-warning, #e6a23c));
+  color: var(--status-warning, var(--el-color-warning));
   line-height: 1.5;
 }
 

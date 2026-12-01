@@ -399,8 +399,8 @@ const pillText = computed(() => {
   min-width: 0;
   overflow: hidden;
   margin-bottom: 6px;
-  background: var(--bg-container, #fff);
-  border: 1px solid var(--border-default, var(--el-border-color-lighter, #e2e9f3));
+  background: var(--bg-container);
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
   border-radius: var(--radius-lg, 12px);
 }
 
@@ -413,7 +413,7 @@ const pillText = computed(() => {
   gap: 8px;
   height: 34px;
   padding: 0 8px 0 12px;
-  background: var(--bg-elevated, var(--bg-fill, #f8fafc));
+  background: var(--bg-elevated, var(--bg-fill));
   font-size: 12.5px;
   color: var(--text-secondary, var(--el-text-color-secondary));
   user-select: none;
@@ -436,8 +436,8 @@ const pillText = computed(() => {
   flex-shrink: 0;
   padding: 0 6px;
   border-radius: var(--el-radius-xs, 4px);
-  border: 1px solid var(--border-default, var(--el-border-color-lighter, #e2e9f3));
-  background: var(--bg-container, #fff);
+  border: 1px solid var(--border-default, var(--el-border-color-lighter));
+  background: var(--bg-container);
   font-size: 11px;
   line-height: 16px;
   color: var(--text-tertiary, var(--el-text-color-placeholder));
@@ -563,7 +563,7 @@ const pillText = computed(() => {
 }
 
 .mab-chev:hover {
-  background: var(--bg-container, #fff);
+  background: var(--bg-container);
   color: var(--el-text-color-primary);
 }
 
@@ -611,8 +611,8 @@ const pillText = computed(() => {
    限高滚动并自动跟到最后一行（见脚本里的 watch）。 */
 .mab-cmd__live,
 .mab-cmd__detail {
-  border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter, #eef2f8));
-  background: var(--bg-elevated, var(--el-fill-color-lighter, #f8fafc));
+  border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  background: var(--bg-elevated, var(--el-fill-color-lighter));
 }
 
 .mab-cmd__pre {
@@ -635,8 +635,8 @@ const pillText = computed(() => {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter, #eef2f8));
-  background: color-mix(in srgb, var(--el-color-primary) 5%, var(--bg-container, #fff));
+  border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  background: color-mix(in srgb, var(--el-color-primary) 5%, var(--bg-container));
   font-size: 12.5px;
   color: var(--text-secondary, var(--el-text-color-secondary));
   min-width: 0;
@@ -671,7 +671,7 @@ const pillText = computed(() => {
   padding: 0 10px;
   border-radius: var(--el-radius-full, 999px);
   border: 1px solid color-mix(in srgb, var(--el-color-primary) 35%, transparent);
-  background: var(--bg-container, #fff);
+  background: var(--bg-container);
   color: var(--el-color-primary);
   font-size: 12px;
   font-weight: 700;
@@ -680,7 +680,7 @@ const pillText = computed(() => {
 }
 
 .mab-primary:hover {
-  background: color-mix(in srgb, var(--el-color-primary) 8%, var(--bg-container, #fff));
+  background: color-mix(in srgb, var(--el-color-primary) 8%, var(--bg-container));
 }
 
 .mab-primary:disabled {

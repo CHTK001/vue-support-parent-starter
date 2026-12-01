@@ -1566,8 +1566,8 @@ watch(
   color: var(--text-primary);
 }
 .form-nav-item.is-on {
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font-weight: 600;
 }
 /* 校验失败定位：出错分区标题闪烁一次，把视线引过去（动画结束自动回落本色） */
@@ -1577,8 +1577,8 @@ watch(
 @keyframes form-section-flash {
   0%,
   55% {
-    color: var(--el-color-danger, #f56c6c);
-    border-left-color: var(--el-color-danger, #f56c6c);
+    color: var(--el-color-danger);
+    border-left-color: var(--el-color-danger);
   }
 }
 .account-form {
@@ -1607,10 +1607,10 @@ watch(
 }
 .preset-chip {
   padding: 2px 12px;
-  border: 1px solid var(--el-color-primary-light-5, #94c4ff);
+  border: 1px solid var(--el-color-primary-light-5);
   border-radius: 999px;
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font: inherit;
   font-size: 12px;
   line-height: 1.6;
@@ -1618,8 +1618,8 @@ watch(
   transition: border-color 0.15s var(--ease-out, ease), background 0.15s var(--ease-out, ease);
 }
 .preset-chip:hover {
-  border-color: var(--el-color-primary, #1877ff);
-  background: var(--el-color-primary-light-8, #dbe9ff);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-8);
 }
 .hint-block {
   margin: -4px 0 10px 8px;

@@ -84,7 +84,7 @@
         </template>
         <!-- 行展开：按车牌关联车辆档案（车主 / 有效期，过期高亮） -->
         <template #expand="{ row }">
-          <ReVehicleArchive :plate="row.plateNo" />
+          <ReVehicleArchive v-if="row.plateNo" :plate="row.plateNo" />
         </template>
       </ReTable>
     </section>

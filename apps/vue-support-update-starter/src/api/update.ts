@@ -19,6 +19,8 @@ export interface UpdateStatus {
 export interface UpdateSettings {
   /** 软件目录（可编辑，保存后后端热切换，无需重启进程） */
   softwareDir?: string | null;
+  /** 已安装软件更新的临时下载目录；留空 = 软件目录/.tmp */
+  tempDir?: string | null;
   /** 是否按本地软件名和版本统一重命名安装包文件 */
   packageRenameEnabled?: boolean;
   connectTimeoutSeconds?: number | null;
@@ -368,7 +370,23 @@ export const getJobs = () => http.get<unknown, Job[]>("/jobs");
 export const getJob = (id: string) =>
   http.get<unknown, Job>("/jobs/get", { params: { id } });
 
+export interface TempFileSummary {
+  dir: string;
+  exists: boolean;
+  files: number;
+  sizeBytes: number;
+}
+
+export interface TempCleanResult {
+  dir: string;
+  deleted: number;
+  sizeBytes: number;
+  errors: string[];
+}
+
 export const getSettings = () => http.get<unknown, SettingsSnapshot>("/settings");
+export const getTempSummary = () => http.get<unknown, TempFileSummary>("/temp/summary");
+export const cleanTempFiles = () => http.post<unknown, TempCleanResult>("/temp/clean");
 
 // ---------- 命令类 ----------
 

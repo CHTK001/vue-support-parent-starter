@@ -60,8 +60,8 @@ const issueDisabled = computed(() => props.template.status !== "ENABLED"
     <div class="pay-coupon-ticket__actions">
       <ReTag :type="ENABLED_STATUS_TAG[template.status] ?? 'info'" size="small">{{ enumLabel(COUPON_TEMPLATE_STATUSES, template.status) }}</ReTag>
       <div>
-        <ReButton plain :aria-label="`编辑模板${template.name}`" @click="$emit('edit', template)">编辑</ReButton>
-        <ReButton type="primary" plain :disabled="issueDisabled" :aria-label="`向用户发放${template.name}`" @click="$emit('issue', template)">发券</ReButton>
+        <ReButton layout="square" icon="Edit" :tip="`编辑模板${template.name}`" :aria-label="`编辑模板${template.name}`" @click="$emit('edit', template)" />
+        <ReButton layout="square" type="primary" icon="Promotion" :disabled="issueDisabled" :tip="issueDisabled ? '当前模板不可发放' : '向用户发放优惠券'" :aria-label="`向用户发放${template.name}`" @click="$emit('issue', template)" />
         <ReButton layout="square" type="danger" icon="Delete" :tip="template.issuedCount > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${template.name}`" :disabled="template.issuedCount > 0" @click="$emit('delete', template)" />
       </div>
     </div>

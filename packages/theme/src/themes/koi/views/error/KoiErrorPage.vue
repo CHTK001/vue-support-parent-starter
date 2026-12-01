@@ -6,14 +6,21 @@
         <div class="koi-error-page__code">{{ code }}</div>
         <p class="koi-error-page__msg">{{ message }}</p>
         <div class="koi-error-page__actions">
-          <el-button class="koi-error-btn koi-error-btn--primary" @click="handleHome">
-            <el-icon><HomeFilled /></el-icon>
-            <span>返回首页</span>
-          </el-button>
-          <el-button class="koi-error-btn koi-error-btn--ghost" @click="handleBack">
-            <el-icon><ArrowLeft /></el-icon>
-            <span>返回上页</span>
-          </el-button>
+          <ReButton
+            class="koi-error-btn koi-error-btn--primary"
+            type="primary"
+            icon="HomeFilled"
+            @click="handleHome"
+          >
+            返回首页
+          </ReButton>
+          <ReButton
+            class="koi-error-btn koi-error-btn--ghost"
+            icon="ArrowLeft"
+            @click="handleBack"
+          >
+            返回上页
+          </ReButton>
         </div>
       </div>
     </div>
@@ -23,7 +30,7 @@
 <script setup lang="ts" name="KoiErrorPage">
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowLeft, HomeFilled } from "@element-plus/icons-vue";
+import ReButton from "@repo/ui/re-button";
 import { HOME_URL } from "@repo/config";
 import img403 from "@repo/assets/images/error/403.png";
 import img404 from "@repo/assets/images/error/404.png";
@@ -102,14 +109,14 @@ const handleBack = () => router.back();
 .koi-error-page__code {
   font-size: 32px;
   font-weight: 700;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   letter-spacing: 4px;
 }
 
 .koi-error-page__msg {
   margin: 8px 0 24px;
   font-size: 14px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 
 .koi-error-page__actions {
@@ -119,11 +126,32 @@ const handleBack = () => router.back();
 }
 
 .koi-error-btn {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .koi-error-btn--primary {
+  color: var(--text-inverse);
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
+}
+
+.koi-error-btn--primary:hover,
+.koi-error-btn--primary:focus {
+  color: var(--text-inverse);
+  background: var(--el-color-primary-dark-2);
+  border-color: var(--el-color-primary-dark-2);
+}
+
+.koi-error-btn--ghost {
+  color: var(--text-primary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+}
+
+.koi-error-btn--ghost:hover,
+.koi-error-btn--ghost:focus {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
 }
 </style>

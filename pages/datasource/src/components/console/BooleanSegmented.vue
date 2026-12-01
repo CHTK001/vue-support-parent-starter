@@ -119,10 +119,10 @@ const currentTitle = computed(() => (props.modelValue ? props.onLabel : props.of
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 1.5px solid var(--el-border-color, #dcdfe6);
+  border: 1.5px solid var(--el-border-color);
   border-radius: var(--el-radius-sm, 6px);
-  background: var(--el-fill-color-extra-light, var(--el-bg-color, #fff));
-  color: var(--el-text-color-placeholder, #c0c4cc);
+  background: var(--el-fill-color-extra-light, var(--el-bg-color));
+  color: var(--el-text-color-placeholder);
   cursor: pointer;
   flex: none;
   transition:
@@ -137,17 +137,17 @@ const currentTitle = computed(() => (props.modelValue ? props.onLabel : props.of
 
 /* 未选中 hover：灰阶加深，不染主色（主色只给选中态） */
 .dbm-bool-square:hover:not(.dbm-bool-square--active):not(:disabled) {
-  border-color: var(--el-border-color-dark, #cdd0d6);
-  color: var(--el-text-color-secondary, #909399);
-  background: var(--el-fill-color-light, #f5f7fa);
+  border-color: var(--el-border-color-dark);
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
 }
 
 /* 开启态：实心主色块 + 白图标 + 轻投影，与文字分段/ReRadio square 同一口径 */
 .dbm-bool-square--active {
-  border-color: var(--el-color-primary, #409eff);
-  background: color-mix(in srgb, var(--el-color-primary, #409eff) 72%, var(--el-color-black, #000));
-  color: var(--el-color-white, #fff);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--el-color-primary, #409eff) 30%, transparent);
+  border-color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 72%, var(--el-color-black));
+  color: var(--el-color-white);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
 }
 
 .dbm-bool-square:disabled {

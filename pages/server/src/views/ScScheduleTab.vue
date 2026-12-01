@@ -218,7 +218,7 @@ function openDraft(item?: ScheduleItem): void {
   white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-primary, #111);
+  color: var(--text-primary);
 }
 .sched__search {
   flex: 1 1 140px;
@@ -230,10 +230,10 @@ function openDraft(item?: ScheduleItem): void {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--el-fill-color-light, #f9fafb);
+  background: var(--el-fill-color-light);
   border-radius: 10px;
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
-  border: 1px solid var(--border-subtle, rgba(0, 0, 0, .06));
+  border: 1px solid var(--el-border-color-extra-light);
+  border: 1px solid var(--border-subtle);
   & > .sched__row,
   & > .sched__row--head {
     display: grid;
@@ -245,13 +245,13 @@ function openDraft(item?: ScheduleItem): void {
     background: var(--bg-card, #fff);
     font-size: 11.5px;
     font-weight: 600;
-    color: var(--text-secondary, #5c6270);
+    color: var(--text-secondary);
   }
 }
 .sched__row {
-  background: var(--bg-container, #fff);
-  border-top: 1px solid var(--border-subtle, rgba(0, 0, 0, .04));
-  &:hover { background: var(--brand-50, #f5f3ff); }
+  background: var(--bg-container);
+  border-top: 1px solid var(--border-subtle);
+  &:hover { background: var(--brand-50); }
   &--head > .sched__cell {
     font-weight: 600;
   }
@@ -261,8 +261,8 @@ function openDraft(item?: ScheduleItem): void {
   align-items: center;
   padding: 10px 12px;
   font-size: 12px;
-  color: var(--text-primary, #111);
-  border-right: 1px solid var(--border-subtle, rgba(0, 0, 0, .04));
+  color: var(--text-primary);
+  border-right: 1px solid var(--border-subtle);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -284,8 +284,8 @@ function openDraft(item?: ScheduleItem): void {
   background: var(--el-color-success-light-9);
   border-radius: 999px;
   &.is-off {
-    color: var(--el-text-color-placeholder, #a8abb2);
-    background: var(--el-fill-color-light, #f3f4f6);
+    color: var(--el-text-color-placeholder);
+    background: var(--el-fill-color-light);
   }
 }
 .sched__form {
@@ -300,7 +300,7 @@ function openDraft(item?: ScheduleItem): void {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--text-secondary, #5c6270);
+  color: var(--text-secondary);
   > *:not(:first-child) { width: 100%; }
   > :first-child { font-size: 11.5px; }
 }
@@ -308,7 +308,7 @@ function openDraft(item?: ScheduleItem): void {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.6;
-  color: var(--text-tertiary, #909399);
+  color: var(--text-tertiary);
 }
 .sched__empty {
   display: flex;
@@ -316,6 +316,6 @@ function openDraft(item?: ScheduleItem): void {
   justify-content: center;
   height: 120px;
   font-size: 12px;
-  color: var(--text-tertiary, #909399);
+  color: var(--text-tertiary);
 }
 </style>

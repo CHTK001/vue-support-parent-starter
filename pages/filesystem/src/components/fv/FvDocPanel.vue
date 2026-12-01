@@ -328,7 +328,7 @@ function onRenderError(err: unknown): void {
   width: 100%;
   height: 100%;
   padding: 24px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   text-align: center;
 }
@@ -337,8 +337,8 @@ function onRenderError(err: unknown): void {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid var(--el-border-color-lighter, #ebeef5);
-  border-top-color: var(--el-color-primary, #409eff);
+  border: 2px solid var(--el-border-color-lighter);
+  border-top-color: var(--el-color-primary);
   animation: fv-doc-spin 0.8s linear infinite;
 }
 
@@ -361,12 +361,12 @@ function onRenderError(err: unknown): void {
   background:
     linear-gradient(
       135deg,
-      color-mix(in srgb, var(--el-color-warning, #e6a23c) 8%, var(--el-fill-color-lighter, #fafafa)) 0%,
-      color-mix(in srgb, var(--el-color-danger, #f56c6c) 4%, var(--el-fill-color-lighter, #fafafa)) 100%
+      color-mix(in srgb, var(--el-color-warning) 8%, var(--el-fill-color-lighter)) 0%,
+      color-mix(in srgb, var(--el-color-danger) 4%, var(--el-fill-color-lighter)) 100%
     );
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--el-color-warning, #e6a23c) 20%, transparent),
-    0 8px 32px color-mix(in srgb, var(--el-color-warning, #e6a23c) 14%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--el-color-warning) 20%, transparent),
+    0 8px 32px color-mix(in srgb, var(--el-color-warning) 14%, transparent);
 }
 
 .fv-doc-panel__icon {
@@ -378,23 +378,23 @@ function onRenderError(err: unknown): void {
   border-radius: 50%;
   background: linear-gradient(
     135deg,
-    var(--el-color-warning-light-9, #fdf6ec) 0%,
-    color-mix(in srgb, var(--el-color-warning, #e6a23c) 20%, var(--el-color-warning-light-9, #fdf6ec)) 100%
+    var(--el-color-warning-light-9) 0%,
+    color-mix(in srgb, var(--el-color-warning) 20%, var(--el-color-warning-light-9)) 100%
   );
-  color: var(--el-color-warning, #e6a23c);
+  color: var(--el-color-warning);
   font-size: 18px;
   font-weight: 700;
-  box-shadow: 0 0 16px color-mix(in srgb, var(--el-color-warning, #e6a23c) 40%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--el-color-warning) 40%, transparent);
 }
 
 .fv-doc-panel__title {
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
   font-size: 14px;
   font-weight: 600;
 }
 
 .fv-doc-panel__desc {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   line-height: 1.7;
   word-break: break-word;
@@ -409,8 +409,8 @@ function onRenderError(err: unknown): void {
 /* ---- 选中颜色 + 细滚动条 ---- */
 .fv-doc-panel ::selection,
 .fv-doc-panel *::selection {
-  background: var(--el-color-primary-light-8, rgba(64, 158, 255, 0.18));
-  color: var(--el-text-color-primary, #303133);
+  background: var(--el-color-primary-light-8);
+  color: var(--el-text-color-primary);
 }
 
 .fv-doc-panel::-webkit-scrollbar {
@@ -421,10 +421,10 @@ function onRenderError(err: unknown): void {
   background: transparent;
 }
 .fv-doc-panel::-webkit-scrollbar-thumb {
-  background: var(--el-border-color, #dcdfe6);
+  background: var(--el-border-color);
   border-radius: 999px;
 }
 .fv-doc-panel::-webkit-scrollbar-thumb:hover {
-  background: var(--el-border-color-darker, #c4c7ce);
+  background: var(--el-border-color-darker);
 }
 </style>

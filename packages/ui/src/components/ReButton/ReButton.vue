@@ -46,7 +46,13 @@
  *   <ReButton auth="user:add" type="primary">新增用户</ReButton>
  *   <ReButton layout="modern" type="primary">现代按钮</ReButton>
  */
-import { computed, defineAsyncComponent, inject, useSlots, type Component } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  inject,
+  useSlots,
+  type Component,
+} from "vue";
 import { ElButton, ElIcon, ElTooltip } from "element-plus";
 import { useAttrs } from "vue";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
@@ -71,7 +77,15 @@ const props = withDefaults(
      * `type || 'default'` 拼类名，传 `"default"` 与传 `""` 渲染完全一致，因此放宽
      * 联合类型只是让这些既有写法通过类型检查，不改任何视觉与行为。</p>
      */
-    type?: "primary" | "success" | "warning" | "info" | "danger" | "text" | "default" | "";
+    type?:
+      | "primary"
+      | "success"
+      | "warning"
+      | "info"
+      | "danger"
+      | "text"
+      | "default"
+      | "";
     /**
      * 尺寸档：large / default / small 直通 Element；
      * `mini` 是 square / modern 两个布局的额外档位（24px），用于塞进 mini 密度表格的操作列 ——
@@ -83,7 +97,7 @@ const props = withDefaults(
     circle?: boolean;
     loading?: boolean;
     disabled?: boolean;
-    /** 图标名（自动用 ReIcon 渲染，也可直接传图标组件对象） */
+    /** 图标名或图标组件；square 未配置图标及两态来源时显示 MoreFilled，可用 icon 覆盖。 */
     icon?: string | Component;
     link?: boolean;
     text?: boolean;
@@ -140,7 +154,16 @@ const props = withDefaults(
   }>(),
   {
     layout: "el",
-    type: undefined as undefined | "primary" | "success" | "warning" | "danger" | "info" | "text" | "default" | "",
+    type: undefined as
+      | undefined
+      | "primary"
+      | "success"
+      | "warning"
+      | "danger"
+      | "info"
+      | "text"
+      | "default"
+      | "",
     size: undefined as undefined | "large" | "default" | "small" | "mini",
     plain: false,
     round: false,
@@ -177,7 +200,13 @@ const slotText = computed<string>(() => {
   const nodes = slots.default?.();
   if (!nodes || nodes.length === 0) return "";
   return nodes
-    .map((n) => (typeof n === "string" ? n : (typeof n.children === "string" ? n.children : "")))
+    .map((n) =>
+      typeof n === "string"
+        ? n
+        : typeof n.children === "string"
+          ? n.children
+          : "",
+    )
     .join("")
     .trim();
 });
@@ -212,12 +241,18 @@ const labelText = computed<string>(() => {
  *    那样会让所有带 icon 的按钮都变成 icon-only，把插槽文字吞成 tooltip。
  */
 const iconOnly = computed<boolean>(
-  () => Boolean(props.icon) && (labelText.value.trim() === "" || props.showText === false),
+  () =>
+    Boolean(props.icon) &&
+    (labelText.value.trim() === "" || props.showText === false),
 );
 
 /** 图标是组件对象时直接渲染组件，字符串走 ReIcon */
-const iconIsComponent = computed<boolean>(() => typeof props.icon !== "string" && props.icon != null);
-const iconName = computed<string>(() => (typeof props.icon === "string" ? props.icon : ""));
+const iconIsComponent = computed<boolean>(
+  () => typeof props.icon !== "string" && props.icon != null,
+);
+const iconName = computed<string>(() =>
+  typeof props.icon === "string" ? props.icon : "",
+);
 
 /**
  * 透传给 el-button 的尺寸。
@@ -339,14 +374,23 @@ function onClick(e: MouseEvent): void {
         :bg="bg"
         :native-type="nativeType"
         :aria-label="labelText"
-        :style="iconOnly ? { width: props.iconSize + 'px', height: props.iconSize + 'px' } : undefined"
+        :style="
+          iconOnly
+            ? { width: props.iconSize + 'px', height: props.iconSize + 'px' }
+            : undefined
+        "
         :class="{ 're-button--icon-only': iconOnly }"
         v-bind="$attrs"
         @click="onClick"
       >
         <template v-if="!loading">
           <slot name="icon">
-            <ReIcon v-if="icon && !iconIsComponent" :name="iconName" :size="animIconSize" class="re-button__icon" />
+            <ReIcon
+              v-if="icon && !iconIsComponent"
+              :name="iconName"
+              :size="animIconSize"
+              class="re-button__icon"
+            />
             <ElIcon v-else-if="iconIsComponent" class="re-button__icon">
               <component :is="icon" />
             </ElIcon>
@@ -375,7 +419,12 @@ function onClick(e: MouseEvent): void {
   >
     <template v-if="!loading">
       <slot name="icon">
-        <ReIcon v-if="icon && !iconIsComponent" :name="iconName" :size="animIconSize" class="re-button__icon" />
+        <ReIcon
+          v-if="icon && !iconIsComponent"
+          :name="iconName"
+          :size="animIconSize"
+          class="re-button__icon"
+        />
         <ElIcon v-else-if="iconIsComponent" class="re-button__icon">
           <component :is="icon" />
         </ElIcon>

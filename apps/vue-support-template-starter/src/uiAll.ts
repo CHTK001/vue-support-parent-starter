@@ -93,6 +93,7 @@ export const UI_ALL_COMPONENTS: string[] = [
   "ReCron",
   "ReEmpty",
   "ReEmptyState",
+  "ReErrorState",
   "ReErrorBar",
   "RePanelError",
   "ReSkeleton",

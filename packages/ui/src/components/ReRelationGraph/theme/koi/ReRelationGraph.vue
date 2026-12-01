@@ -2,14 +2,14 @@
 /**
  * ReRelationGraph · koi 主题
  *
- * <p>与 default 主题共用同一个 G6 核心；差异只体现在类名与主题变量上，
- * 保证「换主题不改行为」。</p>
+ * <p>与 default 主题共用同一个核心入口（{@link GraphCore}，按 {@code engine} 分发
+ * G6 / G6 Lite）；差异只体现在类名与主题变量上，保证「换主题不改行为」。</p>
  *
  * @author CH
  * @since 4.0.0.42
  */
 import { ref } from "vue";
-import G6Graph from "../../internals/G6Graph.vue";
+import GraphCore from "../../internals/GraphCore.vue";
 import { forwardCore, type CoreHandle } from "../../internals/exposeCore";
 
 defineOptions({ name: "ReRelationGraph", inheritAttrs: false });
@@ -20,7 +20,7 @@ defineExpose(forwardCore(core));
 </script>
 
 <template>
-  <G6Graph ref="core" v-bind="$attrs" class="rrg-theme-koi">
+  <GraphCore ref="core" v-bind="$attrs" class="rrg-theme-koi">
     <template v-if="$slots['node-content']" #node-content="scope">
       <slot name="node-content" v-bind="scope" />
     </template>
@@ -36,5 +36,5 @@ defineExpose(forwardCore(core));
     <template v-if="$slots['context-menu']" #context-menu="scope">
       <slot name="context-menu" v-bind="scope" />
     </template>
-  </G6Graph>
+  </GraphCore>
 </template>

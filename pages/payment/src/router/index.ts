@@ -15,6 +15,7 @@ import MerchantChannelsView from "../views/MerchantChannelsView.vue";
 import GlobalConfigView from "../views/GlobalConfigView.vue";
 import ReconciliationView from "../views/ReconciliationView.vue";
 import CouponsView from "../views/CouponsView.vue";
+import CouponTemplatesView from "../views/CouponTemplatesView.vue";
 import ProfitSharingView from "../views/ProfitSharingView.vue";
 import PayScoreOrdersView from "../views/PayScoreOrdersView.vue";
 import OrderPartitionConfigView from "../views/OrderPartitionConfigView.vue";
@@ -80,7 +81,13 @@ export const paymentRoutes: RouteConfigsTable[] = [
       path: "/coupons",
       name: "PaymentCoupons",
       component: CouponsView,
-      meta: { title: "优惠券", icon: "Discount", showLink: true, rank: 9 },
+      meta: { title: "用户优惠券", icon: "Discount", showLink: true, rank: 9 },
+    },
+    {
+      path: "/coupon-templates",
+      name: "PaymentCouponTemplates",
+      component: CouponTemplatesView,
+      meta: { title: "优惠券模板", icon: "Ticket", showLink: true, rank: 10 },
     },
   ]),
   group("/grp-payment-settings", "GroupPaymentSettings", "配置与运维", "Setting", [
@@ -88,26 +95,26 @@ export const paymentRoutes: RouteConfigsTable[] = [
       path: "/global-config",
       name: "PaymentGlobalConfig",
       component: GlobalConfigView,
-      meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 10 },
+      meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 11 },
     },
     {
       path: "/order-partitions",
       name: "PaymentOrderPartitions",
       component: OrderPartitionConfigView,
-      meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 11 },
+      meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 12 },
     },
     {
       path: "/ops-dashboard",
       name: "PaymentOpsDashboard",
       component: OpsDashboardView,
-      meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 12 },
+      meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
     },
   ]),
   {
     path: "/profit-sharing",
     name: "PaymentProfitSharing",
     component: ProfitSharingView,
-    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 13 },
+    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 14 },
   },
   {
     path: "/:pathMatch(.*)*",

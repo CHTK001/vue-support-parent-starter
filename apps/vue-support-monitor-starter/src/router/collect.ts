@@ -12,13 +12,16 @@ const entries: Record<string, { title: string; rank: number }> = {
   "/collect/collector": { title: "采集任务", rank: 1 },
   "/collect/run": { title: "运行记录", rank: 2 },
   "/collect/record": { title: "采集结果", rank: 3 },
-  "/collect/job": { title: "调度运维", rank: 4 },
+  "/collect/search": { title: "结果检索", rank: 4 },
+  "/collect/job-overview": { title: "调度概览", rank: 5 },
+  "/collect/job": { title: "调度作业", rank: 6 },
+  "/collect/remote-node": { title: "执行节点", rank: 7 },
+  "/collect/job-log": { title: "作业日志", rank: 8 },
 };
 const routes = leaves([...collectRoutes, ...jobRoutes])
   .filter(route => !["/collect/datasource/list", "/collect/-ovx", "/datalake/console"].includes(route.path))
   .map(route => {
     const entry = entries[route.path];
-    const scheduler = ["/collect/job", "/collect/job-overview", "/collect/job-log", "/collect/remote-node"].includes(route.path);
     return {
       ...route,
       meta: {
@@ -27,10 +30,9 @@ const routes = leaves([...collectRoutes, ...jobRoutes])
         showLink: Boolean(entry),
         isVisible: entry ? "1" : "0",
         datasourceApiModule: "collect",
-        activeMenu: entry ? route.path : scheduler ? "/collect/job"
+        activeMenu: entry ? route.path
           : route.path === "/collect/search" ? "/collect/record"
             : route.path === "/collect/task" ? "/collect/run" : "/collect/collector",
-        ...(scheduler ? { collectWorkspace: "operations" } : {}),
       },
     } as RouteConfigsTable;
   });

@@ -7,8 +7,8 @@
         <span class="up-stat-label">{{ categoryLabel }}条目</span>
       </div>
       <div class="up-stat is-ok">
-        <span class="up-stat-value">{{ installedCount }}</span>
-        <span class="up-stat-label">已安装</span>
+        <span class="up-stat-value">{{ backedUpCount }}</span>
+        <span class="up-stat-label">已备份</span>
       </div>
       <div class="up-stat is-run">
         <span class="up-stat-value">{{ updCount }}</span>
@@ -28,8 +28,8 @@
       </div>
     </div>
 
-    <!-- 左对象右档案：一个软件一行，有更新的行在原位展开可下载版本。 -->
-    <div class="up-split-layout up-software-layout">
+    <!-- 左对象右档案：一个软件一行，可下载版本在右侧详情卡展开。 -->
+    <div class="up-split-layout up-software-layout" :style="{ '--up-rail-width': railWidth + 'px' }">
       <section class="up-object-list" :aria-label="pageTitle + '列表'">
         <div class="up-object-list__head">
           <span>{{ pageTitle }}</span>
@@ -46,69 +46,75 @@
                 type="button"
                 class="up-object-main"
                 :aria-pressed="selectedRow?.name === row.name"
-                @click="selectedName = row.name"
+                @click="selectRow(row.name)"
               >
                 <img v-if="iconOf(row)" class="up-logo" :src="iconOf(row)" :alt="row.name" @error="onIconError(row.name)" />
                 <span v-else class="up-logo-fallback">{{ initialOf(row) }}</span>
                 <span class="up-object-item__body">
                   <span class="up-object-item__title">{{ row.name }}</span>
                   <span class="up-object-item__meta">{{ platformText(row.platform) }} · {{ row.localVersions.join(" / ") || "未记录本地版本" }}</span>
-                  <span class="up-object-item__meta">{{ row.localVersions[0] || "?" }} → {{ row.latestVersions.join(" / ") || "待解析" }}</span>
+                  <span class="up-object-item__meta">{{ row.localVersions[0] || "?" }} → {{ latestVersionText(row) }}</span>
                 </span>
               </button>
               <span class="up-object-item__action">
-                <el-tag :type="installedFor(row) ? 'success' : 'info'" effect="plain" size="small">
-                  {{ installedLabel(row) }}
+                <el-tag :type="row.localVersions.length ? 'success' : 'info'" effect="plain" size="small">
+                  {{ row.localVersions.length ? "已备份 " + row.localVersions.length : "未备份" }}
                 </el-tag>
               </span>
-              <button
-                v-if="hasUpdate(row)"
-                type="button"
-                class="up-expand-button"
-                :aria-expanded="expandedName === row.name"
-                @click="toggleVersions(row)"
-              >
-                {{ expandedName === row.name ? "收起版本" : "展开版本" }}
-              </button>
             </div>
 
-            <div v-if="expandedName === row.name && hasUpdate(row)" class="up-version-list">
-              <div class="up-version-summary">
-                <span>{{ versionSummary(row) }}</span>
-                <span>点击版本直接下载</span>
-              </div>
-              <button
-                v-for="version in downloadableVersions(row)"
-                :key="version.version"
-                type="button"
-                class="up-version-item"
-                :disabled="isDownloading(row.name)"
-                @click="downloadVersion(row, version)"
-              >
-                <span class="up-version-item__name">{{ version.version }}</span>
-                <el-tag v-if="version.prerelease" size="small" type="warning" effect="plain">预发布</el-tag>
-                <span v-else />
-                <span class="up-version-item__meta">{{ fmtDate(version.publishedAt) || "发布时间未提供" }}</span>
-                <span class="up-version-item__meta">{{ version.source || row.source || "包源" }}</span>
-              </button>
-              <div v-if="!versionLoadingFor(row) && !versionErrorFor(row) && !downloadableVersions(row).length" class="up-inline-empty">
-                没有可重复下载的版本；已下载版本不会在此重复列出。
-              </div>
-            </div>
           </div>
         </div>
 
         <!-- 扩展操作固定在左侧列表下方。 -->
         <div class="up-toolbar up-left-toolbar">
-          <el-button :type="activeFilterCount ? 'primary' : 'default'" @click="searchVisible = true">
-            搜索<span v-if="activeFilterCount"> · {{ activeFilterCount }}</span>
-          </el-button>
-          <el-button :loading="checkSubmitting" @click="doCheck">联网检查更新</el-button>
-          <el-button type="primary" :loading="updateSubmitting" @click="doUpdate">下载全部更新</el-button>
-          <el-button :loading="initSubmitting" @click="doInit">init 目录规整</el-button>
+          <ReButton
+            layout="square"
+            icon="Search"
+            :type="activeFilterCount ? 'primary' : 'default'"
+            :tip="activeFilterCount ? '搜索 · ' + activeFilterCount + ' 个筛选' : '搜索'"
+            :aria-label="activeFilterCount ? '搜索，已启用 ' + activeFilterCount + ' 个筛选' : '搜索'"
+            @click="searchVisible = true"
+          />
+          <ReButton
+            layout="square"
+            icon="Refresh"
+            :loading="checkSubmitting"
+            tip="检查备份版本"
+            aria-label="检查备份版本"
+            @click="doCheck"
+          />
+          <ReButton
+            layout="square"
+            type="primary"
+            icon="Download"
+            :loading="updateSubmitting"
+            tip="备份全部"
+            aria-label="备份全部"
+            @click="doUpdate"
+          />
+          <ReButton
+            layout="square"
+            icon="FolderOpened"
+            :loading="initSubmitting"
+            tip="init 目录规整"
+            aria-label="init 目录规整"
+            @click="doInit"
+          />
           <span v-if="swMsg" class="up-msg" :class="msgCls">{{ swMsg }}</span>
         </div>
       </section>
+
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="up-rail-split"
+        storage-key="update.software.rail.width.v1"
+        :min="240"
+        :max="520"
+        :default-width="330"
+        :right-min="420"
+        label="拖拽调整软件列表宽度"
+      />
 
       <el-card shadow="never" class="up-data-card up-detail-card">
         <template v-if="selectedRow">
@@ -118,46 +124,92 @@
               <span v-else class="up-logo-fallback">{{ initialOf(selectedRow) }}</span>
               <h2 class="up-detail-title">{{ selectedRow.name }}</h2>
             </div>
-            <el-tag :type="statusTagType(selectedRow.status)" effect="light">{{ statusText(selectedRow.status) }}</el-tag>
+            <el-tag :type="statusTagType(selectedStatus(selectedRow))" effect="light">{{ statusText(selectedStatus(selectedRow)) }}</el-tag>
           </div>
           <p class="up-detail-subtitle">{{ selectedRow.source || categoryLabel + "清单" }} · {{ selectedRow.records.length }} 个版本记录</p>
           <div class="up-detail-metrics">
             <div class="up-detail-metric">
-              <span class="up-detail-metric__label">安装状态</span>
-              <span class="up-detail-metric__value">{{ installedLabel(selectedRow) }}</span>
+              <span class="up-detail-metric__label">本地备份版本</span>
+              <span class="up-detail-metric__value">{{ selectedRow.localVersions.join(" / ") || "—" }}</span>
             </div>
             <div class="up-detail-metric">
-              <span class="up-detail-metric__label">已安装版本</span>
-              <span class="up-detail-metric__value">{{ installedVersionOf(selectedRow) || "—" }}</span>
-            </div>
-            <div class="up-detail-metric">
-              <span class="up-detail-metric__label">当前使用版本</span>
-              <span class="up-detail-metric__value">{{ selectedRow.activeVersion || selectedRow.localVersions.join(" / ") || "—" }}</span>
+              <span class="up-detail-metric__label">备份文件数</span>
+              <span class="up-detail-metric__value">{{ selectedRow.files.length }}</span>
             </div>
             <div class="up-detail-metric">
               <span class="up-detail-metric__label">可用最新版本</span>
-              <span class="up-detail-metric__value up-brand-value">{{ selectedRow.latestVersions.join(" / ") || "待解析" }}</span>
+              <span class="up-detail-metric__value up-brand-value">{{ latestVersionText(selectedRow) }}</span>
             </div>
             <div class="up-detail-metric">
               <span class="up-detail-metric__label">平台 / 分类</span>
               <span class="up-detail-metric__value">{{ platformText(selectedRow.platform) }} · {{ categoryLabel }}</span>
             </div>
             <div class="up-detail-metric">
-              <span class="up-detail-metric__label">下载任务</span>
+              <span class="up-detail-metric__label">备份任务</span>
               <span class="up-detail-metric__value">{{ dlText(selectedRow.name) }}</span>
             </div>
           </div>
           <div v-if="selectedRow.errors.length" class="up-meta up-err">{{ selectedRow.errors.join("；") }}</div>
+
+          <section class="up-detail-versions" aria-label="官方与三方版本">
+            <div class="up-detail-versions__head">
+              <div class="up-detail-versions__title">
+                <strong>官方 / 三方版本</strong>
+                <span>{{ versionSummary(selectedRow) }}</span>
+              </div>
+              <div class="up-detail-versions__actions">
+                <span class="up-detail-versions__hint">点击版本下载备份</span>
+                <ReButton
+                  layout="square"
+                  icon="Refresh"
+                  :loading="versionLoadingFor(selectedRow)"
+                  tip="获取新版本"
+                  aria-label="获取新版本"
+                  @click="refreshVersions"
+                />
+              </div>
+            </div>
+            <div v-if="versionLoadingFor(selectedRow)" class="up-inline-empty">正在获取官方 / 三方版本…</div>
+            <div v-else-if="versionErrorFor(selectedRow)" class="up-inline-empty up-err">
+              {{ versionErrorFor(selectedRow) }}
+            </div>
+            <div v-else-if="!catalogVersions(selectedRow).length" class="up-inline-empty">
+              暂无官方 / 三方版本；点击右上角刷新图标重新获取。
+            </div>
+            <div v-else class="up-detail-versions__list">
+              <div
+                v-for="version in catalogVersions(selectedRow)"
+                :key="version.version"
+                class="up-detail-version-item"
+              >
+                <span class="up-detail-version-item__name">{{ version.version }}</span>
+                <el-tag v-if="isLocalVersion(selectedRow, version)" size="small" type="success" effect="plain">本地已有</el-tag>
+                <el-tag v-else-if="version.prerelease" size="small" type="warning" effect="plain">预发布</el-tag>
+                <span v-else />
+                <span class="up-detail-version-item__meta">{{ fmtDate(version.publishedAt) || "发布时间未提供" }}</span>
+                <span class="up-detail-version-item__meta">{{ version.source || selectedRow.source || "包源" }}</span>
+                <ReButton
+                  layout="square"
+                  type="primary"
+                  icon="Download"
+                  :disabled="isDownloading(selectedRow.name) || isLocalVersion(selectedRow, version) || !version.downloadUrl"
+                  :tip="isLocalVersion(selectedRow, version) ? '本地已有' : '下载备份'"
+                  :aria-label="'下载备份 ' + selectedRow.name + ' ' + version.version"
+                  @click="downloadVersion(selectedRow, version)"
+                />
+              </div>
+            </div>
+          </section>
+
           <div class="up-detail-actions">
             <el-button @click="showDetail(selectedRow.name)">软件详情</el-button>
-            <el-button @click="showLocalVersions(selectedRow.name)">版本与环境</el-button>
             <el-button
               v-if="hasUpdate(selectedRow)"
               type="primary"
               :loading="isDownloading(selectedRow.name)"
               @click="downloadLatest(selectedRow)"
             >
-              下载最新版
+              下载备份
             </el-button>
           </div>
         </template>
@@ -185,7 +237,6 @@
     <!-- 软件详情：公共信息 + 同名多包明细。 -->
     <el-dialog v-model="detailVisible" :title="'软件详情：' + detailName" width="720px">
       <el-descriptions v-if="detail" :column="1" border size="small">
-        <el-descriptions-item label="激活版本">{{ detail.activeVersion || '-' }}</el-descriptions-item>
         <el-descriptions-item label="官网">{{ detail.record?.officialSite || '-' }}</el-descriptions-item>
         <el-descriptions-item label="发布页">{{ detail.record?.releasePage || '-' }}</el-descriptions-item>
         <el-descriptions-item label="本地版本记录数">{{ detail.localVersions?.length ?? 0 }}</el-descriptions-item>
@@ -215,53 +266,6 @@
       </template>
     </el-dialog>
 
-    <!-- 本地版本与环境切换，与上方“可下载版本”分开。 -->
-    <el-dialog v-model="versionVisible" :title="'版本与环境切换：' + versionName" width="780px">
-      <div class="up-meta up-ver-note">
-        切换会把该版本登记为“当前使用”，并在 .updater/current 下重建入口文件；
-        后续安装 / 取用都指向这个版本。
-      </div>
-      <ReTable
-        :data="versionRows"
-        :columns="versionColumns"
-        :settings="{ border: true }"
-        :config="{ pagination: { enable: false }, toolbar: { enable: false }, selection: { enable: false } }"
-        empty-text="该条目还没有本地版本记录，先下载一次安装包。"
-        :layout-table="{ fill: false, minHeight: 0 }"
-        table-id="update-software-versions"
-      >
-        <template #col-version="{ row }">
-          <span class="up-name-cell">
-            <span class="up-name-text">{{ asRecord(row).localVersion || "?" }}</span>
-            <el-tag v-if="isActiveVersion(asRecord(row))" type="primary" effect="light" size="small">当前使用</el-tag>
-          </span>
-        </template>
-        <template #col-status="{ row }">
-          <span class="up-st">
-            <i class="up-dot" :class="statusDot(asRecord(row).status)" />
-            {{ statusText(asRecord(row).status) }}
-          </span>
-        </template>
-        <template #col-file="{ row }">
-          <span class="up-mono">{{ fileOf(asRecord(row)) }}</span>
-        </template>
-        <template #col-ops="{ row }">
-          <el-button
-            size="small"
-            :type="isActiveVersion(asRecord(row)) ? 'success' : 'primary'"
-            :disabled="isActiveVersion(asRecord(row)) || switching === asRecord(row).localVersion"
-            :loading="switching === asRecord(row).localVersion"
-            @click="useVersion(asRecord(row))"
-          >
-            {{ isActiveVersion(asRecord(row)) ? "已在使用" : "切换使用" }}
-          </el-button>
-        </template>
-      </ReTable>
-      <template #footer>
-        <span class="up-msg" :class="verMsgCls">{{ verMsg }}</span>
-        <el-button @click="versionVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -281,7 +285,6 @@ import {
   getSoftwareDetail,
   getVersions,
   initDir,
-  selectVersion,
   type SoftwareRecord,
   type SoftwareDetail,
   type InstalledApp,
@@ -296,6 +299,8 @@ import { submitJob } from "@/utils/jobs";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   category: "software" | "library";
@@ -303,6 +308,7 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
+const railWidth = ref(readRailWidth("update.software.rail.width.v1", 330));
 const pageTitle = computed(() => props.title);
 const categoryLabel = computed(() => (props.category === "library" ? "动态库" : "软件"));
 const emptyText = computed(() =>
@@ -338,6 +344,9 @@ const STATUS_PRIORITY = [
 const searchModel = ref<Record<string, unknown>>({ keyword: "", platform: "", status: "" });
 const searchVisible = ref(false);
 const selectedName = ref("");
+function selectRow(name: string) {
+  selectedName.value = name;
+}
 const activeFilterCount = computed(() =>
   ["keyword", "platform", "status"].filter((key) => String(searchModel.value[key] || "").trim()).length,
 );
@@ -405,7 +414,6 @@ function platformText(platform?: string): string {
 interface AggregatedSoftwareRow {
   name: string;
   records: SoftwareRecord[];
-  activeVersion?: string;
   localVersions: string[];
   latestVersions: string[];
   status: string;
@@ -415,8 +423,6 @@ interface AggregatedSoftwareRow {
   platform: string;
   source?: string;
 }
-
-const activeMap = ref<Record<string, string>>({});
 
 function unique(values: Array<string | undefined>): string[] {
   return [...new Set(values.filter((value): value is string => !!value))];
@@ -439,12 +445,23 @@ const grouped = computed<AggregatedSoftwareRow[]>(() => {
         break;
       }
     }
+    const localVersions = unique(records.map((record) => record.localVersion));
+    const latestVersions = unique(records.map((record) => record.latestVersion));
+    // 同软件可能有多条包记录；只要最新版本已经全部落盘，就不再被其它记录的
+    // NEW_VERSION_AVAILABLE 顶成“有新版本”。
+    const localSet = new Set(localVersions.map(normalizedVersion));
+    const latestBackedUp = latestVersions.length > 0
+      && latestVersions.every((version) => localSet.has(normalizedVersion(version)));
+    const failed = statuses.some((value) => ["DOWNLOAD_FAILED", "CHECK_FAILED", "NEEDS_MANUAL"].includes(value));
+    if (latestBackedUp && !failed) {
+      status = records.some((record) => record.status === "UPDATED" || !!record.downloadedFile)
+        ? "UPDATED" : "UP_TO_DATE";
+    }
     return {
       name,
       records,
-      activeVersion: activeMap.value[name],
-      localVersions: unique(records.map((record) => record.localVersion)),
-      latestVersions: unique(records.map((record) => record.latestVersion)),
+      localVersions,
+      latestVersions,
       status,
       errors: unique(records.map((record) => record.error)),
       files: unique(records.map((record) => record.downloadedFile || record.packageFile)),
@@ -476,14 +493,28 @@ const selectedRow = computed(
   () => filteredRows.value.find((row) => row.name === selectedName.value) || filteredRows.value[0] || null,
 );
 
-const updCount = computed(() => categoryRows.value.filter((row) => row.status === "NEW_VERSION_AVAILABLE").length);
+const updCount = computed(() => categoryRows.value.filter((row) => hasUpdate(row)).length);
 const multiCount = computed(() => categoryRows.value.filter((row) => row.localVersions.length > 1).length);
 const failCount = computed(
   () => categoryRows.value.filter((row) => row.status === "CHECK_FAILED" || row.status === "DOWNLOAD_FAILED").length,
 );
 
+/** 版本目录已加载时，以“目录里是否还有未落盘版本”为准，避免旧状态残留。 */
 function hasUpdate(row: AggregatedSoftwareRow): boolean {
-  return row.status === "NEW_VERSION_AVAILABLE";
+  if (row.status !== "NEW_VERSION_AVAILABLE") return false;
+  const catalog = catalogVersions(row);
+  if (catalog.length && catalog.every((version) => isLocalVersion(row, version))) return false;
+  return true;
+}
+
+function selectedStatus(row: AggregatedSoftwareRow): string {
+  return row.status === "NEW_VERSION_AVAILABLE" && !hasUpdate(row) ? "UP_TO_DATE" : row.status;
+}
+
+function latestVersionText(row: AggregatedSoftwareRow): string {
+  const catalog = catalogVersions(row);
+  if (catalog.length) return catalog[0].version;
+  return row.latestVersions.join(" / ") || "待解析";
 }
 
 function normName(value: string): string {
@@ -562,19 +593,7 @@ function installedFor(row: AggregatedSoftwareRow): InstalledApp | undefined {
   return installedBySoftware.value.get(row.name);
 }
 
-function installedVersionOf(row: AggregatedSoftwareRow): string {
-  const app = installedFor(row);
-  return app?.installedVersion || app?.version || "";
-}
-
-function installedLabel(row: AggregatedSoftwareRow): string {
-  const app = installedFor(row);
-  if (!app) return "未安装";
-  const version = installedVersionOf(row);
-  return version ? "已安装 " + version : "已安装";
-}
-
-const installedCount = computed(() => categoryRows.value.filter((row) => !!installedFor(row)).length);
+const backedUpCount = computed(() => categoryRows.value.filter((row) => row.localVersions.length > 0).length);
 
 // ---------- 图标：真实系统图标优先，提供商 favicon 兜底 ----------
 
@@ -627,13 +646,12 @@ async function loadIcons() {
   await loadCatalogSystemIcons(requests);
 }
 
-// ---------- 可下载版本：只展示尚未下载的版本 ----------
+// ---------- 官方 / 三方版本目录 ----------
 
-const expandedName = ref("");
 const versionCache = ref<Record<string, VersionInfo[]>>({});
 const versionLoading = ref<Record<string, boolean>>({});
 const versionError = ref<Record<string, string>>({});
-let versionRequest = 0;
+const versionRequests = new Map<string, number>();
 
 function versionKey(row: AggregatedSoftwareRow): string {
   return row.name + "\u0000" + (row.source || "");
@@ -643,15 +661,13 @@ function normalizedVersion(version: string): string {
   return version.trim().toLowerCase().replace(/^v(?=\d)/, "");
 }
 
-function downloadableVersions(row: AggregatedSoftwareRow): VersionInfo[] {
-  const local = new Set(
-    [...row.localVersions, row.activeVersion || ""].filter(Boolean).map(normalizedVersion),
-  );
-  const sourceBacked = !!row.source && row.source !== "registry";
-  return (versionCache.value[versionKey(row)] || []).filter(
-    (version) => !local.has(normalizedVersion(version.version))
-      && (sourceBacked || !!version.downloadUrl),
-  );
+function catalogVersions(row: AggregatedSoftwareRow): VersionInfo[] {
+  return versionCache.value[versionKey(row)] || [];
+}
+
+function isLocalVersion(row: AggregatedSoftwareRow, version: VersionInfo): boolean {
+  const local = new Set(row.localVersions.filter(Boolean).map(normalizedVersion));
+  return local.has(normalizedVersion(version.version));
 }
 
 function versionLoadingFor(row: AggregatedSoftwareRow): boolean {
@@ -664,51 +680,52 @@ function versionErrorFor(row: AggregatedSoftwareRow): string {
 
 function versionSummary(row: AggregatedSoftwareRow): string {
   const key = versionKey(row);
-  if (versionLoading.value[key]) return "正在读取版本目录…";
+  if (versionLoading.value[key]) return "正在获取版本目录…";
   if (versionError.value[key]) return versionError.value[key];
-  return downloadableVersions(row).length + " 个可下载版本";
+  return catalogVersions(row).length + " 个版本";
 }
 
-async function loadVersions(row: AggregatedSoftwareRow) {
+async function loadVersions(row: AggregatedSoftwareRow, force = false) {
   const key = versionKey(row);
-  const request = ++versionRequest;
+  if (!force && key in versionCache.value) return;
+  const request = (versionRequests.get(key) || 0) + 1;
+  versionRequests.set(key, request);
   versionLoading.value = { ...versionLoading.value, [key]: true };
   versionError.value = { ...versionError.value, [key]: "" };
   try {
     const source = row.source && row.source !== "registry" ? row.source : undefined;
     const catalog = await getVersions(row.name, 100, source);
-    if (request !== versionRequest || expandedName.value !== row.name) return;
+    if (versionRequests.get(key) !== request || selectedRow.value?.name !== row.name) return;
     versionCache.value = { ...versionCache.value, [key]: catalog.versions || [] };
   } catch (error) {
-    if (request !== versionRequest || expandedName.value !== row.name) return;
+    if (versionRequests.get(key) !== request || selectedRow.value?.name !== row.name) return;
     versionError.value = { ...versionError.value, [key]: "版本查询失败: " + errMsg(error) };
   } finally {
-    if (request === versionRequest) {
+    if (versionRequests.get(key) === request) {
       versionLoading.value = { ...versionLoading.value, [key]: false };
     }
   }
 }
 
-function toggleVersions(row: AggregatedSoftwareRow) {
-  if (!hasUpdate(row)) return;
-  if (expandedName.value === row.name) {
-    expandedName.value = "";
-    versionRequest++;
-    return;
-  }
-  expandedName.value = row.name;
-  if (!(versionKey(row) in versionCache.value)) void loadVersions(row);
+function refreshVersions() {
+  const row = selectedRow.value;
+  if (!row) return;
+  void loadVersions(row, true);
 }
+
+watch(selectedRow, (row) => {
+  if (row) void loadVersions(row);
+}, { immediate: true });
 
 async function downloadVersion(row: AggregatedSoftwareRow, version: VersionInfo) {
   if (isDownloading(row.name)) return;
-  swMsg.value = "正在提交下载任务：" + row.name + " " + version.version;
+  swMsg.value = "正在提交备份任务：" + row.name + " " + version.version;
   try {
     // VersionInfo.source 在 registry 目录里是发布页 URL，不是 PackageSource.id；
     // 只有清单记录里的 npm/maven/winget 等真实源标识才允许回传。
     const source = row.source && row.source !== "registry" ? row.source : undefined;
     const job = await startDownloadJob(row.name, version.version, { source });
-    swMsg.value = job ? "已提交下载任务 " + job.id + "：" + job.title : row.name + " 已在下载中";
+    swMsg.value = job ? "已提交备份任务 " + job.id + "：" + job.title : row.name + " 已在备份中";
     router.push("/jobs");
   } catch (error) {
     swMsg.value = "提交失败: " + errMsg(error);
@@ -764,53 +781,6 @@ async function showDetail(name: string) {
   }
 }
 
-const versionVisible = ref(false);
-const versionName = ref("");
-const switching = ref("");
-const verMsg = ref("");
-const verMsgCls = computed(() => (verMsg.value.includes("失败") ? "err" : verMsg.value ? "ok" : ""));
-
-const versionRows = computed(() =>
-  (grouped.value.find((row) => row.name === versionName.value)?.records || []) as unknown as Record<string, unknown>[],
-);
-
-const versionColumns = computed<ReTableColumn[]>(() => [
-  { prop: "localVersion", label: "版本", width: 140 },
-  { prop: "status", label: "状态", width: 120 },
-  { prop: "file", label: "本地文件", minWidth: 260, showOverflowTooltip: true },
-  { prop: "ops", label: "操作", width: 120, fixed: "right" },
-]);
-
-function fileOf(record: SoftwareRecord): string {
-  return record.downloadedFile || record.packageFile || "-";
-}
-
-function isActiveVersion(record: SoftwareRecord): boolean {
-  return !!record.localVersion && activeMap.value[versionName.value] === record.localVersion;
-}
-
-function showLocalVersions(name: string) {
-  versionName.value = name;
-  verMsg.value = "";
-  versionVisible.value = true;
-}
-
-async function useVersion(record: SoftwareRecord) {
-  const version = record.localVersion || "";
-  verMsg.value = "正在切换到 " + version + "…";
-  switching.value = version;
-  try {
-    await selectVersion(versionName.value, version);
-    verMsg.value = versionName.value + " 已切换到 " + version;
-    await loadAll(true);
-  } catch (error) {
-    verMsg.value = "切换失败: " + errMsg(error);
-    ElMessage.error(verMsg.value);
-  } finally {
-    switching.value = "";
-  }
-}
-
 // ---------- 页面扩展操作 ----------
 
 async function loadAll(force = false) {
@@ -820,11 +790,6 @@ async function loadAll(force = false) {
     software.value = snapshot.software;
     installedApps.value = snapshot.installedApps;
     providers.value = snapshot.providers;
-    activeMap.value = snapshot.activeMap;
-    const expandedRow = grouped.value.find((row) => row.name === expandedName.value);
-    if (expandedName.value && (!expandedRow || !hasUpdate(expandedRow))) {
-      expandedName.value = "";
-    }
     void loadIcons();
   } catch (error) {
     swMsg.value = "清单加载失败: " + errMsg(error);
@@ -849,14 +814,14 @@ async function doCheck() {
 async function doUpdate() {
   const pending = categoryRows.value.filter((row) => hasUpdate(row));
   if (!pending.length) {
-    ElMessage.info("当前没有可更新的" + categoryLabel.value);
+    ElMessage.info("当前没有待备份的" + categoryLabel.value);
     return;
   }
   try {
     await ElMessageBox.confirm(
-      "确认提交下载全部可更新" + categoryLabel.value + "？共 " + pending.length + " 项，将逐项联网下载新版本安装包，进度可在「任务」页查看。",
-      "下载全部更新",
-      { type: "warning", confirmButtonText: "确认下载", cancelButtonText: "取消" },
+      "确认下载全部待备份" + categoryLabel.value + "？共 " + pending.length + " 项，将逐项联网下载安装包，进度可在「任务」页查看。",
+      "备份全部",
+      { type: "warning", confirmButtonText: "确认备份", cancelButtonText: "取消" },
     );
   } catch {
     return;
@@ -872,7 +837,7 @@ async function doUpdate() {
       }
     }
     if (submitted) {
-      swMsg.value = "已提交 " + submitted + " 个下载任务";
+      swMsg.value = "已提交 " + submitted + " 个备份任务";
       router.push("/jobs");
     }
   } finally {
@@ -920,19 +885,19 @@ function dlText(name: string): string {
     return "下载中" + (task.message ? " · " + task.message : "");
   }
   const row = grouped.value.find((item) => item.name === name);
-  return row ? statusText(row.status) : "-";
+  return row ? statusText(selectedStatus(row)) : "-";
 }
 
 async function downloadLatest(row: AggregatedSoftwareRow) {
-  swMsg.value = "正在提交下载任务：" + row.name;
+  swMsg.value = "正在提交备份任务：" + row.name;
   try {
     const job = await startDownloadJob(row.name, row.latestVersions[0] || null, { source: row.source });
     if (!job) {
-      swMsg.value = row.name + " 已在下载中";
+      swMsg.value = row.name + " 已在备份中";
       router.push("/jobs");
       return;
     }
-    swMsg.value = "已提交下载任务 " + job.id + "：" + job.title;
+    swMsg.value = "已提交备份任务 " + job.id + "：" + job.title;
     router.push("/jobs");
   } catch (error) {
     swMsg.value = "提交失败: " + errMsg(error);

@@ -1,7 +1,7 @@
 /**
  * /v2/logger 后端契约封装。
  *
- * 契约（后端部署在 194 monitor 8082，本仓无后端源码）：
+ * 契约（后端由 spring-support-logger-starter 提供，部署在 194 monitor 8082）：
  *   GET    /apps     应用/实例清单（app、instance、lastSeen、eventCount、errorCount）
  *   GET    /events   cursor 分页日志查询（level 可逗号多值；返回 { items, cursor }，cursor 空 = 没有更多）
  *   GET    /traces   链路追踪摘要（按 traceId 聚合：条数/错误数/起止/耗时/涉及应用实例）
@@ -12,6 +12,9 @@
  *   POST   /ingest   浏览器/JS 日志推送入口（配合 GET /sdk.js 的零依赖 SDK）
  *   GET    /trace/blocked   管理员查看仍处于封锁期的 SDK 身份
  *   POST   /trace/unblock   管理员按应用或用户解除封锁
+ *   GET    /trace/providers 当前已安装的链路 SPI 实现名（可选依赖，缺失时为空）
+ *   GET    /trace/spans     按所选 SPI 查询后端真实 Span（可选依赖，缺失时降级）
+ *   GET/POST /trace/diagnostics 管理员受限方法诊断实现名 / 结构化诊断请求（可选依赖）
  *
  * 信封 { code, message, data }，code === 0 成功（解包见 ./http.ts）。
  */
@@ -32,6 +35,10 @@ export interface LoggerEvent {
   stacktrace?: string;
   /** 普通事件可带 traceId；SDK ingest 会忽略客户端提交的值，生命周期 trace 由服务端签发。 */
   traceId?: string;
+  /** SkyWalking 的真实关联标识，与 Logger traceId 分开保存。 */
+  skywalkingTraceId?: string;
+  skywalkingSegmentId?: string;
+  skywalkingSpanId?: string | number;
   mdc?: Record<string, unknown> | null;
 }
 
@@ -80,7 +87,7 @@ export interface LoggerTraceSummary {
   firstTs?: number;
   /** 结束时间（毫秒） */
   lastTs?: number;
-  /** 持续时长（毫秒，lastTs - firstTs） */
+  /** 浏览器阶段事件提供请求耗时；旧事件无该字段时回退 lastTs - firstTs（毫秒） */
   durationMs?: number;
   /** 涉及的应用列表 */
   apps?: string[];
@@ -119,11 +126,11 @@ export interface FetchEventsParams {
   endTs?: string | number;
 }
 
-export function fetchApps(): Promise<LoggerAppInfo[]> {
-  return loggerHttp.get<LoggerAppInfo[]>("/apps");
+export function fetchApps(signal?: AbortSignal): Promise<LoggerAppInfo[]> {
+  return loggerHttp.get<LoggerAppInfo[]>("/apps", undefined, signal);
 }
 
-export function fetchEvents(params: FetchEventsParams): Promise<LoggerEventsPage> {
+export function fetchEvents(params: FetchEventsParams, signal?: AbortSignal): Promise<LoggerEventsPage> {
   const { level, startTs, endTs, ...rest } = params;
   return loggerHttp.get<LoggerEventsPage>("/events", {
     ...rest,
@@ -133,7 +140,7 @@ export function fetchEvents(params: FetchEventsParams): Promise<LoggerEventsPage
     //（URL 同步用的键仍是 startTs / endTs，与后端参数名解耦）。
     start: startTs === undefined ? undefined : Number(startTs),
     end: endTs === undefined ? undefined : Number(endTs),
-  });
+  }, signal);
 }
 
 /**
@@ -173,8 +180,8 @@ export function openStatsStream(handlers: StatsStreamHandlers): () => void {
  * @param app   应用过滤
  * @param limit 返回条数上限（1~200，默认 50）
  */
-export function fetchTraces(app?: string, limit = 50): Promise<LoggerTraceSummary[]> {
-  return loggerHttp.get<LoggerTraceSummary[]>("/traces", { app: app || undefined, limit });
+export function fetchTraces(app?: string, limit = 50, signal?: AbortSignal): Promise<LoggerTraceSummary[]> {
+  return loggerHttp.get<LoggerTraceSummary[]>("/traces", { app: app || undefined, limit }, signal);
 }
 
 export function fetchBlockedTraces(signal?: AbortSignal): Promise<LoggerBlockedEntry[]> {

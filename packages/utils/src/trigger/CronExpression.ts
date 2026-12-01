@@ -342,8 +342,8 @@ export class CronExpression {
         break;
       }
       result.push(next);
+      // nextExecutionTime 已查找严格晚于游标的时刻，这里不能再多推进一秒。
       current = new Date(next);
-      current.setSeconds(current.getSeconds() + 1);
     }
     return result;
   }

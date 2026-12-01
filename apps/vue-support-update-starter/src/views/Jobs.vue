@@ -41,7 +41,7 @@
       </template>
     </ReSearch>
 
-    <div class="up-split-layout">
+    <div class="up-split-layout" :style="{ '--up-rail-width': railWidth + 'px' }">
       <section class="up-object-list" aria-label="任务列表">
         <div class="up-object-list__head"><span>执行记录</span><span>{{ filteredJobs.length }}</span></div>
         <div v-if="!filteredJobs.length" class="up-inline-empty">{{ loading ? "正在读取任务…" : "暂无匹配任务，检查与下载进度会在此显示。" }}</div>
@@ -57,12 +57,33 @@
               </span>
               <i class="up-dot" :class="jobStateDot(job.state)" />
             </button>
-            <el-button class="up-job-row__delete" type="danger" text size="small"
-              :loading="deletingId === job.id" :disabled="clearing || (deletingId !== '' && deletingId !== job.id)"
-              :aria-label="'删除任务 ' + job.title" @click.stop="removeJob(job)">删除</el-button>
+            <span class="up-job-row__delete">
+              <ReButton
+                layout="square"
+                type="danger"
+                icon="Delete"
+                :loading="deletingId === job.id"
+                :disabled="clearing || (deletingId !== '' && deletingId !== job.id)"
+                tip="删除任务"
+                :aria-label="'删除任务 ' + job.title"
+                @click.stop="removeJob(job)"
+              />
+            </span>
           </div>
         </div>
       </section>
+
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="up-rail-split"
+        storage-key="update.jobs.rail.width.v1"
+        :min="240"
+        :max="520"
+        :default-width="320"
+        :right-min="420"
+        label="拖拽调整任务列表宽度"
+      />
+
       <el-card shadow="never" class="up-data-card up-detail-card">
         <template v-if="current">
           <div class="up-detail-head">
@@ -115,8 +136,11 @@ import { errMsg } from "@/api/http";
 import { jobCancellable, jobStateDot, jobStateText, fmtTime } from "@/utils/tags";
 import { acceptJobsSnapshot, clearJobSnapshot, fetchJobsSnapshot, forgetJob, rememberJob, submitJob, taskState } from "@/utils/jobs";
 import ReSearch from "@repo/ui/re-search";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
+import ReButton from "@repo/ui/re-button";
 
 const jobs = computed(() => taskState.jobs);
+const railWidth = ref(readRailWidth("update.jobs.rail.width.v1", 320));
 const selectedId = ref(taskState.lastCreatedId);
 const cancelling = ref("");
 const deletingId = ref("");
@@ -446,6 +470,7 @@ onUnmounted(() => {
 }
 
 .up-job-row__delete {
+  display: inline-flex;
   opacity: 0;
   pointer-events: none;
 }
@@ -454,5 +479,12 @@ onUnmounted(() => {
 .up-job-row:focus-within .up-job-row__delete {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: none) {
+  .up-job-row__delete {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 </style>

@@ -78,16 +78,50 @@
                 layout="square"
                 icon="Download"
                 type="success"
-                tip="下载对应版本并安装"
+                tip="选择版本安装"
                 :disabled="!asApp(row).matchedType"
                 :loading="!!rowDownload(row)"
-                @click="doInstall(row)"
+                @click="openInstallVersions(row)"
               />
             </div>
           </template>
         </ReTable>
       </div>
     </el-card>
+
+    <el-dialog v-model="installVersionsVisible" :title="'安装更新：' + installTargetName" width="640px">
+      <div v-if="installVersionsLoading" class="up-inline-empty">正在获取可用版本…</div>
+      <div v-else class="up-install-versions">
+        <div class="up-install-version up-install-version--latest">
+          <div class="up-install-version__body">
+            <strong>最新版</strong>
+            <span class="up-meta">由安装源解析当前最新版本</span>
+          </div>
+          <ReButton type="primary" icon="Download" @click="installVersion(null)">安装最新版</ReButton>
+        </div>
+        <div v-if="installVersionsError" class="up-inline-empty up-err">{{ installVersionsError }}</div>
+        <template v-else>
+          <div v-for="version in installVersions" :key="version.version" class="up-install-version">
+            <div class="up-install-version__body">
+              <strong>{{ version.version }}</strong>
+              <span class="up-meta">{{ fmtDate(version.publishedAt) || "发布时间未提供" }} · {{ version.source || "包源" }}</span>
+            </div>
+            <el-tag v-if="isInstalledVersion(version)" type="success" effect="plain" size="small">已安装</el-tag>
+            <ReButton
+              type="primary"
+              icon="Download"
+              :disabled="isInstalledVersion(version) || !!rowDownload(installTarget)"
+              @click="installVersion(version.version)"
+            >
+              安装
+            </ReButton>
+          </div>
+        </template>
+      </div>
+      <template #footer>
+        <el-button @click="installVersionsVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -110,10 +144,13 @@ import {
   getInstalled,
   getInstalledPage,
   getInstalledIcons,
+  getVersions,
   syncInstalled,
   type InstalledApp,
+  type VersionInfo,
 } from "@/api/update";
 import { errMsg } from "@/api/http";
+import { fmtDate } from "@/utils/tags";
 import { downloads, downloadFor, downloadLabel, startDownloadJob } from "@/utils/downloads";
 import { submitJob } from "@/utils/jobs";
 import ReTable from "@repo/ui/re-table";
@@ -443,34 +480,58 @@ function rowDownload(row: unknown) {
   return downloadFor(insKey(row), asApp(row).matchedType);
 }
 
+const installVersionsVisible = ref(false);
+const installTarget = ref<InstalledApp | null>(null);
+const installTargetName = ref("");
+const installVersions = ref<VersionInfo[]>([]);
+const installVersionsLoading = ref(false);
+const installVersionsError = ref("");
+
 /**
- * 下载该软件对应的版本，下载完成后由后端在任务内静默安装。
- *
- * 后端只认注册表里的软件名（= matchedType），displayName 无法解析，
- * 因此这里用 matchedType 作为下载目标，版本取行上的 latestVersion（为空 = 最新版）。
+ * 选择版本后直接安装：更新包下载到系统设置里的临时目录，
+ * 下载完成后后端立即静默安装；安装器串行执行。
  */
-async function doInstall(row: unknown) {
+async function openInstallVersions(row: unknown) {
   const app = row as InstalledApp;
   const name = app.matchedType;
   if (!name) {
-    ElMessage.error("该行未识别出软件类型，无法下载对应版本");
+    ElMessage.error("该行未识别出软件类型，无法选择安装版本");
     return;
   }
-  const version = app.latestVersion || "";
-  const tail = version ? " " + version : " 最新版";
+  installTarget.value = app;
+  installTargetName.value = app.displayName;
+  installVersions.value = [];
+  installVersionsError.value = "";
+  installVersionsVisible.value = true;
+  installVersionsLoading.value = true;
   try {
-    await ElMessageBox.confirm(
-      "将把「" + app.displayName + "」" + tail + "下载到软件目录，下载完成后在后台静默安装。是否继续？",
-      "下载并安装",
-      { confirmButtonText: "下载并安装", cancelButtonText: "取消", type: "warning" },
-    );
-  } catch {
-    return; // 用户取消
+    const catalog = await getVersions(name, 100);
+    installVersions.value = catalog.versions || [];
+  } catch (e) {
+    installVersionsError.value = "版本获取失败: " + errMsg(e);
+  } finally {
+    installVersionsLoading.value = false;
   }
+}
+
+function normalizedVersion(value?: string | null): string {
+  return String(value || "").trim().toLowerCase().replace(/^v(?=\d)/, "");
+}
+
+function isInstalledVersion(version: VersionInfo): boolean {
+  const installed = normalizedVersion(installTarget.value?.installedVersion || installTarget.value?.version);
+  return !!installed && installed === normalizedVersion(version.version);
+}
+
+async function installVersion(version?: string | null) {
+  const app = installTarget.value;
+  const name = app?.matchedType;
+  if (!app || !name) return;
   try {
-    const job = await startDownloadJob(name, version || null, { install: true, key: insKey(row) });
+    const job = await startDownloadJob(name, version || null, { install: true, key: insKey(app) });
     if (!job) return; // 同名任务已在跑，按钮为 loading 态
-    insMsg.value = "已提交下载并安装任务 " + job.id + "，请到「任务」页查看进度";
+    installVersionsVisible.value = false;
+    insMsg.value = "已提交安装任务 " + job.id + "，请到「任务」页查看进度";
     msgCls.value = "ok";
     void router.push("/jobs");
   } catch (e) {

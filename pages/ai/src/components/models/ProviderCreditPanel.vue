@@ -95,6 +95,16 @@
         已尝试：{{ attempted }}
       </span>
 
+      <!-- 折叠态也要露出登录入口：没有令牌时用户不必先展开详情卡才能登录 -->
+      <button
+        v-if="accountLogin && needLogin"
+        class="pc-login__btn pc-bar__login"
+        type="button"
+        :disabled="loginLoading"
+        @click.stop="handleCreditLogin"
+        @keydown.stop
+      >{{ loginLoading ? '打开中…' : '登录' }}</button>
+
       <!-- .stop：刷新只刷新，不触发整条栏的展开 / 收起 -->
       <button class="pc-reload pc-bar__reload" type="button" :disabled="loading" @click.stop="load(true)" @keydown.stop>
         {{ loading ? '查询中…' : '刷新' }}
@@ -841,6 +851,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** 点失败读数卡的「去配置余额密钥」：宿主打开供应商编辑并聚焦余额段 */
   (e: 'edit-provider', payload: { focusSection?: 'balance' }): void
+  /** 账密登录成功、令牌已追加为余额密钥：宿主可重拉供应商行，刷新标签与表单回显 */
+  (e: 'logged-in'): void
 }>()
 
 /** 单条 Key 读数（后端 creditOfKey 的行结构） */
@@ -1353,6 +1365,8 @@ const loginTip = ref('')
 /** 实时登录画面：远程=服务端浏览器推流到 iframe；本机（mode=local）=服务端已直接弹出有头窗口 */
 const liveLogin = reactive({
   visible: false,
+  /** 发起本次登录的供应商：切供应商时用它取消旧会话，不误用新 ID */
+  providerId: '',
   sessionToken: '',
   liveUrl: '',
   mode: '' as '' | 'local' | 'cdp',
@@ -1372,13 +1386,14 @@ const stopLiveLoginPoll = () => {
 /** 关闭登录画面弹层：进行中的会话通知后端释放无头浏览器（终态会话是空操作） */
 const closeLiveLogin = () => {
   stopLiveLoginPoll()
-  const providerId = String(props.providerId || '').trim()
+  const providerId = String(liveLogin.providerId || props.providerId || '').trim()
   if (liveLogin.sessionToken && liveLogin.status === 'pending' && providerId) {
     adminApi
       .delete(`/api/providers/${encodeURIComponent(providerId)}/credit/login/live/${encodeURIComponent(liveLogin.sessionToken)}`)
       .catch(() => {})
   }
   liveLogin.visible = false
+  liveLogin.providerId = ''
   liveLogin.sessionToken = ''
   liveLogin.liveUrl = ''
   liveLogin.mode = ''
@@ -1389,16 +1404,20 @@ const closeLiveLogin = () => {
 
 /** 轮询登录会话状态；成功后重拉面板，追加的令牌立刻参与查询 */
 const pollLiveLoginStatus = async () => {
-  const providerId = String(props.providerId || '').trim()
-  if (!liveLogin.sessionToken || !providerId) {
+  const providerId = String(liveLogin.providerId || props.providerId || '').trim()
+  const sessionToken = liveLogin.sessionToken
+  if (!sessionToken || !providerId) {
     stopLiveLoginPoll()
     return
   }
   try {
     const body: any = await adminApi.get(
-      `/api/providers/${encodeURIComponent(providerId)}/credit/login/live/${encodeURIComponent(liveLogin.sessionToken)}/status`,
+      `/api/providers/${encodeURIComponent(providerId)}/credit/login/live/${encodeURIComponent(sessionToken)}/status`,
     )
     const data = body?.data ?? body
+    // 轮询期间切了供应商或关闭了弹层：旧会话的结果不能落到新面板上
+    const currentProviderId = String(liveLogin.providerId || props.providerId || '').trim()
+    if (liveLogin.sessionToken !== sessionToken || currentProviderId !== providerId) return
     liveLogin.status = data?.status || 'pending'
     liveLogin.message = String(data?.message || '')
     liveLogin.tokenMask = String(data?.token_mask || '')
@@ -1410,6 +1429,7 @@ const pollLiveLoginStatus = async () => {
     loginOk.value = true
     loginTip.value = `登录成功：会话令牌已追加为余额密钥${liveLogin.tokenMask ? `（${liveLogin.tokenMask}）` : ''}`
     await load(true)
+    emit('logged-in')
     closeLiveLogin()
   } else if (liveLogin.status === 'failed' || liveLogin.status === 'unknown') {
     stopLiveLoginPoll()
@@ -1439,12 +1459,24 @@ const handleCreditLogin = async () => {
       { timeout: 60000 },
     )
     const data = body?.data ?? body
+    // 开登录画面的请求在飞行中切了供应商：不要把它挂到新供应商上；若后端已创建
+    // 会话，立即释放浏览器，避免无头会话空转到回收
+    if (String(props.providerId || '').trim() !== providerId) {
+      const staleToken = data?.session_token ? String(data.session_token) : ''
+      if (staleToken) {
+        adminApi
+          .delete(`/api/providers/${encodeURIComponent(providerId)}/credit/login/live/${encodeURIComponent(staleToken)}`)
+          .catch(() => {})
+      }
+      return
+    }
     const mode = data?.mode === 'local' ? 'local' : 'cdp'
     if (!data?.ok || !data?.session_token || (mode !== 'local' && !data?.live_url)) {
       loginOk.value = false
       loginTip.value = String(data?.message || '无法打开登录画面')
       return
     }
+    liveLogin.providerId = providerId
     liveLogin.sessionToken = data.session_token
     liveLogin.liveUrl = String(data.live_url || '')
     liveLogin.mode = mode
@@ -2915,9 +2947,14 @@ const refreshTrend = () => {
 }
 
 watch(() => props.providerId, () => {
+  // 登录弹层属于上一家供应商：切走即取消旧会话，避免用新 ID 轮询 / 释放
+  if (liveLogin.sessionToken) closeLiveLogin()
   rows.value = []
   meta.value = {}
   error.value = ''
+  // 上一家的登录结论不能带到新供应商：成功提示与失败原因都属于原来那一行
+  loginTip.value = ''
+  loginOk.value = false
   history.value = []
   expanded.value = false
   trendDays.value = readStoredTrendDays()
@@ -3424,6 +3461,12 @@ onMounted(loadFresh)
   border-color: var(--el-color-warning);
 }
 .pc-bar__reload { margin-left: auto; }
+/* 折叠态登录按钮：和详情卡的登录按钮同一视觉，但更紧凑，不抢余额读数 */
+.pc-bar__login {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 11.5px;
+}
 
 .pc {
   position: relative;

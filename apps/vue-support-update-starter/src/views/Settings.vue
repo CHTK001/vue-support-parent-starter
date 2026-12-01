@@ -64,6 +64,29 @@
                     />
                     <span class="up-meta">保存后立即生效并持久化，无需重启服务</span>
                   </el-form-item>
+                  <el-form-item label="临时目录" class="up-dir-item">
+                    <el-input
+                      v-model="form.tempDir"
+                      placeholder="留空 = 软件目录/.tmp"
+                      clearable
+                    />
+                    <span class="up-meta">已安装软件更新先下载到这里，安装完成后可清理</span>
+                  </el-form-item>
+                  <el-form-item label="临时文件">
+                    <div class="up-temp-actions">
+                      <ReButton
+                        icon="Delete"
+                        type="danger"
+                        plain
+                        :loading="tempCleaning"
+                        tip="删除临时目录中的下载文件"
+                        @click="cleanTemp"
+                      >
+                        清理临时文件
+                      </ReButton>
+                      <span class="up-meta">{{ tempSummaryText }}</span>
+                    </div>
+                  </el-form-item>
                   <el-form-item label="包名统一重命名">
                     <el-switch v-model="form.packageRenameEnabled" />
                     <span class="up-meta">开启后按本地软件名和版本统一重命名安装包，目标冲突时不覆盖</span>
@@ -147,10 +170,18 @@
  *
  * 顶部统计直接映射表单当前值（保存后的真实配置），不构造额外状态。
  */
-import { onMounted, onBeforeUnmount, reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
-import { getSettings, saveSettings, type UpdateSettings } from "@/api/update";
+import { computed, onMounted, onBeforeUnmount, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  cleanTempFiles,
+  getSettings,
+  getTempSummary,
+  saveSettings,
+  type TempFileSummary,
+  type UpdateSettings,
+} from "@/api/update";
 import { errMsg } from "@/api/http";
+import ReButton from "@repo/ui/re-button";
 
 const sMsg = ref("");
 const msgCls = ref("");
@@ -159,6 +190,7 @@ const loading = ref(false);
 
 const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "autoCheckEnabled">> & {
   softwareDir: string;
+  tempDir: string;
   packageRenameEnabled: boolean;
   connectTimeoutSeconds: number;
   requestTimeoutSeconds: number;
@@ -173,6 +205,7 @@ const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "au
   autoCheckIntervalMinutes: number;
 }>({
   softwareDir: "",
+  tempDir: "",
   packageRenameEnabled: false,
   connectTimeoutSeconds: 0,
   requestTimeoutSeconds: 0,
@@ -189,10 +222,63 @@ const form = reactive<Required<Pick<UpdateSettings, "searchEngineFallback" | "au
   autoCheckIntervalMinutes: 360,
 });
 
+const tempSummary = ref<TempFileSummary | null>(null);
+const tempCleaning = ref(false);
+
+const tempSummaryText = computed(() => {
+  const s = tempSummary.value;
+  if (!s) return "临时目录信息暂不可用";
+  const size = formatBytes(s.sizeBytes);
+  return s.files > 0 ? `${s.dir} · ${s.files} 个文件 · ${size}` : `${s.dir} · 暂无临时文件`;
+});
+
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0 B";
+  if (value < 1024) return value + " B";
+  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
+  if (value < 1024 * 1024 * 1024) return (value / 1024 / 1024).toFixed(1) + " MB";
+  return (value / 1024 / 1024 / 1024).toFixed(2) + " GB";
+}
+
+async function loadTempSummary() {
+  try {
+    tempSummary.value = await getTempSummary();
+  } catch {
+    tempSummary.value = null;
+  }
+}
+
+/** 只清理配置的临时目录；后端会拒绝软件目录及其父目录。 */
+async function cleanTemp() {
+  try {
+    await ElMessageBox.confirm(
+      "确认删除临时目录中的全部下载文件？软件目录中的备份包不会删除。",
+      "清理临时文件",
+      { type: "warning", confirmButtonText: "确认清理", cancelButtonText: "取消" },
+    );
+  } catch {
+    return;
+  }
+  tempCleaning.value = true;
+  try {
+    const r = await cleanTempFiles();
+    if (r.errors?.length) {
+      ElMessage.warning(`已删除 ${r.deleted} 个文件，${r.errors.length} 个未删除`);
+    } else {
+      ElMessage.success(`已删除 ${r.deleted} 个临时文件，释放 ${formatBytes(r.sizeBytes)}`);
+    }
+    await loadTempSummary();
+  } catch (e) {
+    ElMessage.error("清理失败: " + errMsg(e));
+  } finally {
+    tempCleaning.value = false;
+  }
+}
+
 // ---------- 分区锚点导航 ----------
 
 const sections = [
-  { id: "sec-dir", title: "软件目录", desc: "清单与下载产物的落盘目录，保存后热切换" },
+  { id: "sec-dir", title: "软件目录", desc: "备份包、更新临时目录与文件落盘策略，保存后热切换" },
   { id: "sec-timeout", title: "超时与重试", desc: "联网解析与下载的时间上限、失败重试策略" },
   { id: "sec-search", title: "检索与解析", desc: "检索结果条数、版本解析深度与搜索引擎兜底" },
   { id: "sec-network", title: "网络代理", desc: "User-Agent 与出网代理（留空 = 直连）" },
@@ -241,6 +327,7 @@ async function reload() {
     const s = await getSettings();
     const c = s.settings || {};
     form.softwareDir = s.dir || c.softwareDir || "";
+    form.tempDir = c.tempDir || "";
     form.packageRenameEnabled = !!c.packageRenameEnabled;
     form.connectTimeoutSeconds = c.connectTimeoutSeconds ?? 0;
     form.requestTimeoutSeconds = c.requestTimeoutSeconds ?? 0;
@@ -255,6 +342,7 @@ async function reload() {
     form.searchEngineFallback = !!c.searchEngineFallback;
     form.autoCheckEnabled = !!c.autoCheckEnabled;
     form.autoCheckIntervalMinutes = c.autoCheckIntervalMinutes ?? 360;
+    void loadTempSummary();
     sMsg.value = "已重新加载当前配置";
     msgCls.value = "ok";
     return true;
@@ -278,6 +366,7 @@ async function save() {
   }
   const body: UpdateSettings = {
     softwareDir: dir,
+    tempDir: form.tempDir.trim(),
     packageRenameEnabled: !!form.packageRenameEnabled,
     connectTimeoutSeconds: +form.connectTimeoutSeconds,
     requestTimeoutSeconds: +form.requestTimeoutSeconds,
@@ -469,6 +558,13 @@ onBeforeUnmount(() => {
 
 .up-dir-item :deep(.el-input) {
   max-width: 620px;
+}
+
+.up-temp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .up-settings-form .up-meta {

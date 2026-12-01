@@ -28,9 +28,9 @@ export default defineComponent({
       const icon = option?.icon;
       const scope = { item };
       const content = slots.default?.(scope) ?? slots.icon?.(scope) ?? (
-        typeof icon === "string"
+        typeof icon === "string" && icon.trim()
           ? h(ReIcon, { name: icon, size: props.iconSize, "aria-hidden": "true" })
-          : icon ? h(icon, { "aria-hidden": "true" }) : label
+          : icon && typeof icon !== "string" ? h(icon, { "aria-hidden": "true" }) : Array.from(label.trim())[0] || "?"
       );
       return h(ElTooltip, {
          placement: "top",

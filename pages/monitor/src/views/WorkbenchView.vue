@@ -1261,7 +1261,7 @@ onBeforeUnmount(() => {
             <div v-for="lv in LEVELS" :key="lv" class="legend-item">
               <span class="legend-dot" :style="{ background: LEVEL_COLORS[lv] }" />
               <span class="legend-label">{{ lv }} · {{ LEVEL_LABELS[lv] }}</span>
-              <span class="tag" :class="`sev-${lv}`">{{ levelCounts[lv] }}</span>
+              <span class="tag" :class="`sev-${lv}`">{{ levelCounts[lv] ?? 0 }}</span>
             </div>
           </div>
         </div>
@@ -1551,7 +1551,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: background 0.16s var(--ease-out);
 }
-.cap-chip:hover { background: var(--bg-hover, rgba(0, 0, 0, 0.04)); }
+.cap-chip:hover { background: var(--bg-hover); }
 .cap-dot {
   width: 6px;
   height: 6px;
@@ -1713,7 +1713,7 @@ onBeforeUnmount(() => {
   transition: background 0.16s var(--ease-out);
 }
 .host-row:last-child { border-bottom: 0; }
-.host-row:hover { background: var(--bg-hover, rgba(0, 0, 0, 0.03)); }
+.host-row:hover { background: var(--bg-hover); }
 .host-row:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .host-dot { width: 7px; height: 7px; border-radius: 50%; }
 .host-dot.is-on { background: var(--status-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent); }

@@ -133,10 +133,10 @@ onMounted(load)
   gap: 12px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--status-error, #f56c6c);
+  border: 1px solid var(--status-error);
   border-radius: var(--radius-sm, 4px);
-  background: color-mix(in srgb, var(--status-error, #f56c6c) 8%, transparent);
-  color: var(--status-error, #f56c6c);
+  background: color-mix(in srgb, var(--status-error) 8%, transparent);
+  color: var(--status-error);
   font-size: 13px;
 }
 

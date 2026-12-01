@@ -29,6 +29,8 @@
       // 这里按 osgi 包实际 import 面显式列映射（re-* 子入口不能靠 * 通配，见根
       // tsconfig 的生成段注释）。
       "@repo/config": ["../../packages/config/src"],
+      "@repo/assets": ["../../packages/assets/src"],
+      "@repo/assets/*": ["../../packages/assets/src/*"],
       "@repo/pinia": ["../../packages/pinia/src"],
       "@repo/pinia/*": ["../../packages/pinia/src/*"],
       // 监控大屏卡片契约包（@repo/monitor-cards）：领域包与宿主共用的类型 + 注册表。

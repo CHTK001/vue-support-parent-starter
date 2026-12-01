@@ -459,7 +459,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
       {
         path: "/proxy",
         name: "Proxy",
-        component: () => import("@pages/monitor/src/views/ProxyView.vue"),
+        component: () => import("@pages/server/src/views/ProxyView.vue"),
         meta: { title: "代理管理", icon: "Connection", showLink: true, rank: 31 },
       },
       {
@@ -469,11 +469,10 @@ export const monitorRoutes: RouteConfigsTable[] = [
         meta: { title: "分组管理", icon: "Menu", showLink: false, rank: 32 },
       },
       {
-        // monitor 自己的「系统配置」（Settings Console）：读 /ms/server/config、
-        // /ms/server/sip/**，都在本应用后端里。
+        // 服务器配置（Settings Console）：配置与 SIP 运行管理归 server 页面模块。
         path: "/system-config",
         name: "SystemConfigView",
-        component: () => import("@pages/monitor/src/views/SystemConfigView.vue"),
+        component: () => import("@pages/server/src/views/SystemConfigView.vue"),
         meta: { title: "系统配置", icon: "Tools", showLink: true, rank: 34 },
       },
       {

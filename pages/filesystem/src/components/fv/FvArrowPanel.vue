@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 0 0 8px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #6e7781);
+  color: var(--el-text-color-secondary);
 }
 .fv-arrow__meta {
   white-space: nowrap;
@@ -378,10 +378,10 @@ onBeforeUnmount(() => {
 .fv-arrow__btn {
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  background: var(--el-bg-color, #fff);
-  color: var(--el-text-color-regular, #444c56);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
   font-size: 12px;
   cursor: pointer;
 }
@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 .fv-arrow__btn:not(:disabled):hover {
-  background: var(--el-fill-color-light, #f5f7fa);
+  background: var(--el-fill-color-light);
 }
 .fv-arrow__mask {
   display: flex;
@@ -400,7 +400,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .fv-arrow__mask-text {
-  color: var(--el-text-color-secondary, #6e7781);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .fv-arrow__body {
@@ -413,7 +413,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-md, 8px);
 }
 .fv-arrow__table {
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
 .fv-arrow__table th,
 .fv-arrow__table td {
   padding: 6px 10px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-bottom: 1px solid var(--el-border-color-lighter);
   text-align: left;
   vertical-align: top;
   max-width: 360px;
@@ -437,8 +437,8 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-primary, #303133);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   font-weight: 600;
 }
 .fv-arrow__col-name {
@@ -449,22 +449,22 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   font-weight: 400;
   font-size: 11px;
-  color: var(--el-text-color-secondary, #6e7781);
+  color: var(--el-text-color-secondary);
 }
 .fv-arrow__idx {
   width: 1%;
   white-space: nowrap;
-  color: var(--el-text-color-secondary, #6e7781);
+  color: var(--el-text-color-secondary);
   text-align: right;
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: var(--el-fill-color-lighter);
 }
 .fv-arrow__null {
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
 }
 .fv-arrow__empty {
   padding: 24px;
   text-align: center;
   font-size: 13px;
-  color: var(--el-text-color-secondary, #6e7781);
+  color: var(--el-text-color-secondary);
 }
 </style>

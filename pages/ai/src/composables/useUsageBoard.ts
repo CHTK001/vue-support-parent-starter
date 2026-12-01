@@ -996,6 +996,10 @@ export function useUsageBoard() {
     };
   });
 
+  const failureSuccessColor = ref<string>();
+  const failureDangerColor = ref<string>();
+  const failureWarningColor = ref<string>();
+
   /**
    * 失败分析图：成功/失败按天堆叠柱 + 失败率折线（右轴）。
    *
@@ -1028,9 +1032,9 @@ export function useUsageBoard() {
         { type: "value", name: "失败率", nameTextStyle: { fontSize: 10 }, axisLabel: { fontSize: 10, formatter: "{value}%" }, max: 100, splitLine: { show: false } },
       ],
       series: [
-        { name: "成功", type: "bar", stack: "calls", barMaxWidth: 18, itemStyle: { color: "#67C23A", borderRadius: [3, 3, 0, 0] }, data: success },
-        { name: "失败", type: "bar", stack: "calls", barMaxWidth: 18, itemStyle: { color: "#F56C6C", borderRadius: [3, 3, 0, 0] }, data: failed },
-        { name: "失败率", type: "line", yAxisIndex: 1, smooth: true, showSymbol: true, symbolSize: 5, data: rate, lineStyle: { width: 2 }, color: "#E6A23C" },
+        { name: "成功", type: "bar", stack: "calls", barMaxWidth: 18, itemStyle: { color: failureSuccessColor.value, borderRadius: [3, 3, 0, 0] }, data: success },
+        { name: "失败", type: "bar", stack: "calls", barMaxWidth: 18, itemStyle: { color: failureDangerColor.value, borderRadius: [3, 3, 0, 0] }, data: failed },
+        { name: "失败率", type: "line", yAxisIndex: 1, smooth: true, showSymbol: true, symbolSize: 5, data: rate, lineStyle: { width: 2 }, color: failureWarningColor.value },
       ],
     };
   });
@@ -1723,6 +1727,9 @@ export function useUsageBoard() {
     textPrimary.value = cs.getPropertyValue("--el-text-color-primary").trim() || "#1d2129";
     textSecondary.value = cs.getPropertyValue("--el-text-color-secondary").trim() || "#4e5969";
     textPlaceholder.value = cs.getPropertyValue("--el-text-color-placeholder").trim() || "#909399";
+    failureSuccessColor.value = cs.getPropertyValue("--el-color-success").trim() || undefined;
+    failureDangerColor.value = cs.getPropertyValue("--el-color-danger").trim() || undefined;
+    failureWarningColor.value = cs.getPropertyValue("--el-color-warning").trim() || undefined;
   }
   let themeObserver: MutationObserver | null = null;
   onMounted(() => {

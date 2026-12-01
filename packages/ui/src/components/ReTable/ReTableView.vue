@@ -307,6 +307,7 @@ function indexText(index: number): string {
 }
 .re-table__view-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   overflow: auto;
   padding-right: 2px;

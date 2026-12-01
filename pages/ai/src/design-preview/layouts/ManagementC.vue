@@ -392,7 +392,7 @@ function stateOf(r: SpecRow): string {
   cursor: pointer;
 }
 
-.sp-btn--primary { background: var(--brand-600); color: var(--el-color-white, #ffffff); }
+.sp-btn--primary { background: var(--brand-600); color: var(--el-color-white); }
 .sp-btn--ghost { background: var(--bg-container); border-color: var(--border-default); color: var(--text-secondary); }
 
 .sp-detail__grid {

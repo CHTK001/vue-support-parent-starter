@@ -1,0 +1,25 @@
+/**
+ * 浮层阴影（编排化视觉）
+ *
+ * Element Plus 的浮层阴影变量（--el-box-shadow / --el-box-shadow-light /
+ * --el-box-shadow-lighter / --el-box-shadow-dark）默认是偏硬的单层阴影，
+ * 与 koi 体系「近距描边 + 远距弥散」的柔光口径不一致。本文件把它们重映射到
+ * koi 的 --shadow-overlay / --shadow-overlay-soft，让 el-dialog / el-drawer /
+ * el-popover 等浮层与 Re* 组件的浮层阴影统一。
+ *
+ * 特异度说明（改动前先读）：
+ *   Element Plus 的 dark 模式样式（element-plus/theme-chalk/dark/css-vars.css）
+ *   以 `html.dark` 为选择器（特异度 0,1,1），若本文件只写 `:root`，
+ *   暗色下会被 EP 的同名变量反超。因此这里同时声明 `:root` 与 `html.dark`
+ *   两套，明暗都拿到 koi 的浮层阴影。
+ */
+
+:root,
+html.dark {
+  /* 浮层主阴影：远距弥散为主，近距柔光兜底 */
+  --el-box-shadow: var(--shadow-overlay);
+  --el-box-shadow-dark: var(--shadow-overlay);
+  /* 轻量浮层阴影：次级弹层 / 小浮层用更克制的双层柔光 */
+  --el-box-shadow-light: var(--shadow-overlay-soft);
+  --el-box-shadow-lighter: var(--shadow-overlay-soft);
+}

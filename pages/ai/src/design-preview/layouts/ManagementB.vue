@@ -169,7 +169,7 @@ function labelOf(s?: string): string {
 
 .cd-btn--primary {
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   box-shadow: 0 6px 16px color-mix(in srgb, var(--brand-600) 22%, transparent);
 }
 

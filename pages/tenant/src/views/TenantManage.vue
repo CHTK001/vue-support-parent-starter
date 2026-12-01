@@ -1397,16 +1397,16 @@ onUnmounted(() => {
   margin: -4px 0 18px;
   padding: 8px 12px;
   border-radius: var(--el-radius-base, 6px);
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-secondary, #909399);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.7;
 }
 .tenant-code-hint code {
   padding: 0 4px;
   border-radius: 3px;
-  background: var(--el-fill-color, #f0f2f5);
-  color: var(--el-color-primary, #409eff);
+  background: var(--el-fill-color);
+  color: var(--el-color-primary);
   font-family: var(--el-font-family-mono, monospace);
 }
 
@@ -1414,7 +1414,7 @@ onUnmounted(() => {
 .tenant-ds-option-host {
   float: right;
   margin-left: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
@@ -1424,8 +1424,8 @@ onUnmounted(() => {
   margin-left: 8px;
   padding: 0 6px;
   border-radius: 8px;
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning, #e6a23c);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
   font-size: 12px;
 }
 
@@ -1440,10 +1440,10 @@ onUnmounted(() => {
   padding: 0 11px;
   height: 32px;
   line-height: 30px;
-  border: 1px solid var(--el-border-color, #dcdfe6);
+  border: 1px solid var(--el-border-color);
   border-radius: var(--el-border-radius-base, 4px);
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-regular, #606266);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1453,15 +1453,15 @@ onUnmounted(() => {
   margin: -4px 0 18px;
   padding: 8px 12px;
   border-radius: var(--el-radius-base, 6px);
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-secondary, #909399);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.7;
 }
 
 /* 回显里的失败原因：和普通说明区分开，否则「配置不可用」会被当成提示忽略 */
 .tenant-ds-hint__error {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--el-color-danger);
   font-weight: 500;
 }
 
@@ -1476,18 +1476,18 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .endpoint-dialog__name {
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 .endpoint-dialog__code {
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-text-color-regular, #606266);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
   font-family: var(--el-font-family-mono, monospace);
   font-size: 12px;
 }
@@ -1495,8 +1495,8 @@ onUnmounted(() => {
 .endpoint-dialog__empty {
   padding: 14px 12px;
   border-radius: var(--el-radius-base, 6px);
-  background: var(--el-fill-color-lighter, #fafafa);
-  color: var(--el-text-color-secondary, #909399);
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -1509,19 +1509,19 @@ onUnmounted(() => {
 }
 .endpoint-row__label {
   flex: 0 0 84px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 .endpoint-row__value {
   flex: 1;
   min-width: 0;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
   word-break: break-all;
 }
 .endpoint-row__value--url {
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--el-fill-color-light, #f5f7fa);
-  color: var(--el-color-primary, #409eff);
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
   font-family: var(--el-font-family-mono, monospace);
   user-select: all;
 }

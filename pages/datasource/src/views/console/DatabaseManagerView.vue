@@ -8,13 +8,68 @@
          左侧吃下表名 + 字段-注释-类型 + 数据模式 + 新增/导出/刷新/清空，
          右侧在刷新树之后跟上分页条 —— 网格上方不再单独占行，数据区多出一整行。 -->
     <div class="dbm-toolbar re-surface re-surface--dense">
+      <!-- IDE 活动图标行：位置对齐 VSCode「活动栏置顶」的截图。
+           每个图标都绑定既有动作，不新增业务能力。 -->
+      <div class="dbm-ide-actions" role="toolbar" aria-label="控制台快捷入口">
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Coin"
+          tip="资源管理器"
+          aria-label="资源管理器"
+          :type="showSidebar ? 'primary' : ''"
+          data-testid="dbm-ide-explorer"
+          @click="showSidebar = !showSidebar"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Search"
+          tip="搜索表 / 视图 / 字段"
+          aria-label="搜索表 / 视图 / 字段"
+          data-testid="dbm-ide-search"
+          @click="focusTreeSearch"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="EditPen"
+          tip="新建查询"
+          aria-label="新建查询"
+          data-testid="dbm-ide-new-query"
+          @click="openNewQuery"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Refresh"
+          tip="刷新连接树"
+          aria-label="刷新连接树"
+          data-testid="dbm-ide-refresh"
+          @click="refreshTree"
+        />
+        <span class="dbm-ide-actions__spacer" />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Setting"
+          tip="列显示设置"
+          aria-label="列显示设置"
+          data-testid="dbm-ide-columns"
+          @click="openColumnViewDialog"
+        />
+      </div>
       <!-- 表数据视图的名字 / 模式 / 动作已上迁到这里：网格上方不再单独占一整行工具条，
             数据区因此多出一整行。标记 dbm-table-toolbar 锚类是为了让验收套件
             （.dbm-table-toolbar 下的按钮选择器）继续命中这簇控件；分页器在
             右侧簇的 .dbm-pager-bar 里，套件按其自身作用域选择，不走本锚类。 -->
       <template v-if="activeTabObj && activeTabObj.type === 'table'">
         <div class="dbm-toolbar-left dbm-table-toolbar">
-          <span class="dbm-table-name">{{ qualified(activeTabObj) }}</span>
+          <span class="dbm-crumbs" data-testid="dbm-crumbs">
+            <span class="dbm-crumb">{{ currentDatasourceName }}</span>
+            <span class="dbm-crumb-sep" aria-hidden="true">›</span>
+            <span class="dbm-table-name dbm-crumb dbm-crumb--current">{{ qualified(activeTabObj) }}</span>
+          </span>
           <ReButton
             layout="square"
             icon="ZoomIn"
@@ -84,6 +139,13 @@
       <div class="dbm-toolbar-right">
         <!-- 刷新连接树必须保持 DOM 第一位：套件用 .dbm-toolbar-right .rs-btn :first 命中它 -->
         <ReButton layout="square" icon="Refresh" tip="刷新连接树" data-testid="dsm-btn-refresh" @click="refreshTree" />
+        <ReButton
+          layout="square"
+          :icon="dbCredentials ? 'FilterFilled' : 'Filter'"
+          :tip="dbCredentials ? `按 Bean ${dbBeanId} / 账号 ${dbCredentials.username || '默认账号'} 筛选可见库` : '按数据源 Bean 与数据库账号筛选可见库'"
+          data-testid="dbm-credential-filter"
+          @click="openCredentialFilter"
+        />
         <!-- 隐藏 / 显示左侧连接树：300px 的树在宽表下吃掉近三分之一横向空间，
              列一多就只能横向滚。开关状态与表头/行显示同级，落在 dbm-view-pref 里，
              F5 后保持。放在刷新之后而不是之前 —— 上面的 .rs-btn :first 契约不能破。 -->
@@ -208,8 +270,8 @@
         <span v-if="txId" class="dbm-tx-chip" data-testid="dbm-tx-chip">
           <ReIcon name="WarningFilled" :size="13" class="dbm-tx-chip__icon" />
           <span class="dbm-tx-chip__text">未提交事务 · {{ txDatabase || "默认库" }}</span>
-          <ReButton layout="square" type="success" icon="Select" tip="提交事务" :disabled="txBusy" @click="commitTx" />
-          <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" :disabled="txBusy" @click="rollbackTx" />
+          <ReButton layout="square" type="success" icon="Select" tip="提交事务" :disabled="txBusy || queryInFlight > 0" @click="commitTx" />
+          <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" :disabled="txBusy || queryInFlight > 0" @click="rollbackTx" />
         </span>
         <span class="dbm-ds-chip" data-testid="dbm-ds-chip">
           <ReIcon name="Coin" :size="13" />
@@ -222,12 +284,23 @@
       <!-- 左侧连接树 -->
       <!-- v-show 而非 v-if：保留树的展开状态与滚动位置，切回来不用重新点开 -->
       <div v-show="showSidebar" class="dbm-sidebar" @contextmenu.prevent="onSidebarContextMenu">
+        <!-- 资源管理器标题行：与 VSCode 的 EXPLORER 标题同位置，
+             右侧动作只在 hover 时显形，避免和树里的图标抢注意力。 -->
+        <div class="dbm-explorer-head">
+          <span class="dbm-explorer-title" :title="currentDatasourceName">{{ currentDatasourceName }}</span>
+          <div class="dbm-explorer-actions">
+            <ReButton layout="square" size="small" icon="Plus" tip="新建查询" aria-label="新建查询" @click="openNewQuery" />
+            <ReButton layout="square" size="small" icon="Refresh" tip="刷新连接树" aria-label="刷新连接树" @click="refreshTree" />
+            <ReButton layout="square" size="small" icon="Fold" tip="收起左侧树" aria-label="收起左侧树" @click="showSidebar = false" />
+          </div>
+        </div>
         <!-- 树头部：搜索 + 计数。层级 / 右键菜单 / 懒加载都沿用原实现，
              搜索只做过滤与自动展开，清空后回到原来的展开状态。 -->
         <div class="dbm-tree-head">
           <div class="dbm-tree-search" :class="{ 'is-active': !!treeQuery }">
             <ReIcon name="Search" :size="13" class="dbm-tree-search__icon" />
             <input
+              ref="treeSearchRef"
               v-model="treeQuery"
               class="dbm-tree-search__input"
               type="text"
@@ -461,7 +534,7 @@
       <!-- 右侧内容区 -->
       <div class="dbm-content" @contextmenu="onContentBlankContextMenu">
         <!-- 标签页（第九批：支持右键关闭当前/其他/全部） -->
-        <div class="dbm-tabs" v-if="tabs.length > 0" @contextmenu.prevent>
+        <div class="dbm-tabs" @contextmenu.prevent>
           <div
             v-for="tab in tabs"
             :key="tab.id"
@@ -479,6 +552,17 @@
             <span class="dbm-tab-title" :title="tab.title">{{ tab.title }}</span>
             <ReIcon name="Close" size="12" class="dbm-tab-close" @click.stop="closeTab(tab.id)" />
           </div>
+          <!-- 页签条常驻 + 号：与 VSCode 的新建标签位置一致，动作复用「新建查询」 -->
+          <ReButton
+            layout="square"
+            size="small"
+            icon="Plus"
+            tip="新建查询"
+            aria-label="新建查询"
+            class="dbm-tab-add"
+            data-testid="dbm-tab-add"
+            @click="openNewQuery"
+          />
         </div>
 
         <!-- 表数据视图：表名/模式/动作/分页已全部上迁到顶部工具条（要求 1），
@@ -488,26 +572,40 @@
                网格上方只剩可选的当前页查找条，数据区多出一整行。 -->
           <!-- 当前页查找：只搜已加载的这一页，不改服务端过滤条件。
                Enter 下一个、Shift+Enter 上一个、Esc 关闭。 -->
-          <div v-if="findOpen" class="dbm-find-bar" data-testid="dbm-find-bar">
-            <ReIcon name="ZoomIn" :size="13" class="dbm-find-icon" />
-            <span class="dbm-find-input-wrap">
-              <ReInput
-                v-model="findQuery"
-                data-testid="dbm-find-input"
-                class="dbm-filter-input"
-                placeholder="在当前页查找（Enter 下一个 / Esc 关闭）"
-                clearable
-                @keyup.enter="onFindEnter"
-                @keyup.esc="closeFind"
-              />
-            </span>
-            <span class="dbm-find-count" data-testid="dbm-find-count">
-              {{ findMatches.length ? `${findCursor + 1}/${findMatches.length}` : "0/0" }}
-            </span>
-            <ReButton layout="square" icon="ArrowUp" tip="上一个（Shift+Enter）" @click="stepFind(-1)" />
-            <ReButton layout="square" icon="ArrowDown" tip="下一个（Enter）" @click="stepFind(1)" />
-            <ReButton layout="square" icon="Close" tip="关闭（Esc）" @click="closeFind" />
-          </div>
+          <ReSearch
+            v-if="findOpen"
+            class="dbm-find-bar"
+            data-testid="dbm-find-bar"
+            title="当前页查找"
+            :show-search-btn="false"
+            :show-reset-btn="false"
+            padding="0"
+            :bordered="false"
+          >
+            <template #default>
+              <span class="dbm-find-input-wrap">
+                <ReIcon name="ZoomIn" :size="13" class="dbm-find-icon" />
+                <ReInput
+                  v-model="findQuery"
+                  data-testid="dbm-find-input"
+                  class="dbm-filter-input"
+                  placeholder="在当前页查找（Enter 下一个 / Esc 关闭）"
+                  aria-label="在当前页查找"
+                  clearable
+                  @keyup.enter="onFindEnter"
+                  @keyup.esc="closeFind"
+                />
+              </span>
+            </template>
+            <template #actions>
+              <span class="dbm-find-count" data-testid="dbm-find-count" aria-live="polite">
+                {{ findMatches.length ? `${findCursor + 1}/${findMatches.length}` : "0/0" }}
+              </span>
+              <ReButton layout="square" icon="ArrowUp" tip="上一个（Shift+Enter）" aria-label="查找上一个" @click="stepFind(-1)" />
+              <ReButton layout="square" icon="ArrowDown" tip="下一个（Enter）" aria-label="查找下一个" @click="stepFind(1)" />
+              <ReButton layout="square" icon="Close" tip="关闭（Esc）" aria-label="关闭当前页查找" @click="closeFind" />
+            </template>
+          </ReSearch>
           <!-- 行/单元格操作走右键菜单（无操作列）；列可拖拽调序 —— ReTable 默认关闭，控制台这里开 -->
           <!-- 表头右键用 ReTable 的 @header-contextmenu 事件（不是原生 @contextmenu）：
                它把「右键的是哪一列」一起给出来，「设置列宽…」「调整列宽以适应内容」
@@ -776,9 +874,9 @@
         <div v-if="activeTabObj && activeTabObj.type === 'query'" class="dbm-query-view">
           <div class="dbm-query-editor">
             <div class="dbm-query-toolbar">
-              <ReButton layout="square" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" @click="executeQuery" />
-              <ReButton layout="square" icon="Files" tip="执行脚本（逐条出结果）" @click="executeScript" />
-              <ReButton layout="square" icon="Tickets" tip="执行计划" @click="executeExplain" />
+              <ReButton layout="square" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" :disabled="activeQueryRunning" @click="executeQuery" />
+              <ReButton layout="square" icon="Files" tip="执行脚本（逐条出结果）" :disabled="activeQueryRunning" @click="executeScript" />
+              <ReButton layout="square" icon="Tickets" tip="执行计划" :disabled="activeQueryRunning" @click="executeExplain" />
               <ReButton layout="square" icon="Operation" tip="查询参数" @click="openParamDialog" />
               <!-- 事务开关：关着时一切照旧（各自独立自动提交），
                    开着时执行会挂进一个未提交的事务，由「提交/回滚」收尾 -->
@@ -833,6 +931,7 @@
             </div>
             <DbSqlEditor
               v-model="activeSqlModel"
+              syntax="koi"
               :tables="getTablesForDb(activeTabObj.database || activeDatabase).map(t => t.name)"
               :column-resolver="resolveColumnsForTable"
               class="dbm-sql-component"
@@ -1051,6 +1150,7 @@
           plain
           icon="Delete"
           tip="删除该对象"
+          :disabled="objectSaving || objectDeleting"
           @click="deleteCurrentObject"
         />
         <ReButton
@@ -1059,7 +1159,8 @@
           icon="Check"
           tip="保存定义"
           :loading="objectSaving"
-          @click="saveObjectDefinition"
+          :disabled="objectDeleting"
+          @click="() => saveObjectDefinition()"
         />
       </div>
       <div v-if="objectLoading" class="dbm-import-preview-hint">正在读取定义…</div>
@@ -1069,6 +1170,7 @@
         type="textarea"
         class="dbm-mono dbm-object-editor"
         :rows="26"
+        :disabled="objectDeleting"
         placeholder="CREATE PROCEDURE / FUNCTION / TRIGGER / EVENT …"
       />
     </div>
@@ -1106,6 +1208,24 @@
           <ReIcon name="Grid" size="64" class="dbm-empty-icon" />
           <p class="dbm-empty-text">从左侧选择表查看数据，或点击"新建查询"执行 SQL</p>
         </div>
+      </div>
+    </div>
+
+    <!-- IDE 状态栏：与 VSCode 同位置；只展示真实状态，不伪造统计 -->
+    <div class="dbm-statusbar" data-testid="dbm-statusbar">
+      <div class="dbm-statusbar__group">
+        <span class="dbm-statusbar__item">{{ currentDatasourceName }}</span>
+        <span v-if="activeTabObj?.database" class="dbm-statusbar__item">{{ activeTabObj.database }}</span>
+        <span v-if="activeTabObj" class="dbm-statusbar__item">{{ activeTabObj.title }}</span>
+      </div>
+      <div class="dbm-statusbar__group">
+        <span v-if="activeTabObj?.type === 'table'" class="dbm-statusbar__item">{{ tableData.rows.length }} 行</span>
+        <span v-if="activeTabObj?.type === 'table'" class="dbm-statusbar__item">第 {{ tableData.page }} 页</span>
+        <span v-if="selection.length" class="dbm-statusbar__item">已选 {{ selection.length }} 行</span>
+        <span v-if="txId" class="dbm-statusbar__item is-warning">未提交事务</span>
+        <span class="dbm-statusbar__item" :class="{ 'is-error': !!bootError }">
+          {{ bootError ? "连接失败" : bootLoading ? "连接中…" : "就绪" }}
+        </span>
       </div>
     </div>
 
@@ -1862,6 +1982,32 @@
       @created="(db: string) => loadTables(db)"
     />
 
+    <!-- 按数据库账号筛选可见库：凭据只保留在当前组件内存中。 -->
+    <ReDialog v-model="credentialFilterVisible" title="按数据库账号筛选可见库" width="440px">
+      <div class="dbm-create-form">
+        <div class="dbm-form-item">
+          <label>运行时数据源 Bean</label>
+          <ReSelect v-model="credentialBeanId" placeholder="请选择 DataSource Bean" filterable :loading="credentialSourceLoading" data-testid="dbm-credential-bean">
+            <ReOption v-for="source in dbSources" :key="source.id" :label="source.id" :value="source.id" />
+          </ReSelect>
+        </div>
+        <div class="dbm-form-item">
+          <label>数据库账号</label>
+          <ReInput v-model="credentialDraft.username" placeholder="留空则使用数据源已配置账号" data-testid="dbm-credential-username" />
+        </div>
+        <div class="dbm-form-item">
+          <label>数据库密码</label>
+          <ReInput v-model="credentialDraft.password" type="password" show-password placeholder="请输入数据库密码" data-testid="dbm-credential-password" />
+        </div>
+        <p class="dbm-hint">账号仅用于本次连接与可见库筛选，不保存到数据源配置。</p>
+      </div>
+      <template #footer>
+        <ReButton data-testid="dbm-credential-clear" @click="clearCredentialFilter">清除筛选</ReButton>
+        <ReButton @click="credentialFilterVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="credentialFilterLoading" data-testid="dbm-credential-apply" @click="applyCredentialFilter">应用并刷新</ReButton>
+      </template>
+    </ReDialog>
+
     <!-- 新建数据库弹窗 -->
     <ReDialog v-model="createDbVisible" title="新建数据库" width="480px">
       <div class="dbm-create-form">
@@ -2366,6 +2512,7 @@ import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import RePagination from "@repo/ui/re-pagination";
+import ReSearch from "@repo/ui/re-search";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "../../components/console/ConsoleSwitch.vue";
 import BooleanSegmented from "../../components/console/BooleanSegmented.vue";
@@ -2401,6 +2548,10 @@ import { useRoute, onBeforeRouteLeave } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import {
   fetchDbDatabases,
+  fetchDbSources,
+  fetchVisibleDbDatabases,
+  type DbConnectionProperties,
+  type DbSourceInfo,
   fetchDbTables,
   fetchTableColumns,
   fetchTableData,
@@ -2612,7 +2763,15 @@ const datasourceOptions = computed<CollectOption[]>(() =>
 
 /** 选中数据源：组件给的是字符串，这里转回 number —— 本页的 id 要直接喂给各 API */
 function onDatasourcePick(value: string): void {
-  currentDatasourceId.value = Number(value) || 0;
+  const datasourceId = Number(value) || 0;
+  if (datasourceId === currentDatasourceId.value) return;
+  void (async () => {
+    const objectTabs = tabs.value
+      .filter(tab => tab.type === "object")
+      .map(tab => tab.id);
+    if (!await guardObjectDefinitions(objectTabs, "切换数据源前，请先处理未保存的定义。")) return;
+    currentDatasourceId.value = datasourceId;
+  })();
 }
 
 // 连接树
@@ -2628,6 +2787,27 @@ const tablesByDb = reactive<Record<string, DbTableInfo[]>>({});
  * 用户才知道数据在路上。</p>
  */
 const tablesLoading = reactive<Record<string, boolean>>({});
+let datasourceGeneration = 0;
+let treeRequestSequence = 0;
+const tableRequestSequences = new Map<string, number>();
+const objectSummaryRequestSequences = new Map<string, number>();
+const objectListRequestSequences = new Map<string, number>();
+
+function datasourceRequestIsCurrent(datasourceId: number, generation: number): boolean {
+  return !dbmDisposed
+    && datasourceGeneration === generation
+    && currentDatasourceId.value === datasourceId;
+}
+
+function advanceDatasourceGeneration(): void {
+  datasourceGeneration++;
+  treeRequestSequence++;
+  tableRequestSequences.clear();
+  objectSummaryRequestSequences.clear();
+  objectListRequestSequences.clear();
+  Object.keys(tablesLoading).forEach(key => { tablesLoading[key] = false; });
+  Object.keys(objectListLoading).forEach(key => { objectListLoading[key] = false; });
+}
 
 /* ==================== 数据库对象（存储过程 / 函数 / 触发器 / 事件） ==================== */
 
@@ -2648,11 +2828,20 @@ const objectListLoading = reactive<Record<string, boolean>>({});
 /** 拉取某库的对象清单与计数（展开分类节点时调用）。 */
 async function loadDbObjects(db: string): Promise<void> {
   if (!db) return;
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
+  const requestKey = `${datasourceId}:${db}`;
+  const requestSequence = (objectSummaryRequestSequences.get(requestKey) ?? 0) + 1;
+  objectSummaryRequestSequences.set(requestKey, requestSequence);
   try {
-    const summary = await fetchDbObjectSummary(currentDatasourceId.value, db);
+    const summary = await fetchDbObjectSummary(datasourceId, db);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectSummaryRequestSequences.get(requestKey) !== requestSequence) return;
     objectCounts[db] = summary.counts as unknown as Record<string, number>;
     objectErrors[db] = (summary.errors ?? {}) as unknown as Record<string, string>;
   } catch (e) {
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectSummaryRequestSequences.get(requestKey) !== requestSequence) return;
     objectCounts[db] = { procedure: 0, function: 0, trigger: 0, event: 0 };
     objectErrors[db] = {};
   }
@@ -2663,16 +2852,29 @@ async function loadDbObjectList(db: string, category: DbObjectCategory): Promise
   if (!db) return;
   if (!objectsByDb[db]) objectsByDb[db] = {};
   const key = objectNodeKey(db, category);
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
+  const requestKey = `${datasourceId}:${key}`;
+  const requestSequence = (objectListRequestSequences.get(requestKey) ?? 0) + 1;
+  objectListRequestSequences.set(requestKey, requestSequence);
   objectListLoading[key] = true;
   try {
-    objectsByDb[db][category] = await fetchDbObjects(category, currentDatasourceId.value, db);
+    const objects = await fetchDbObjects(category, datasourceId, db);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectListRequestSequences.get(requestKey) !== requestSequence) return;
+    objectsByDb[db][category] = objects;
   } catch (e) {
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectListRequestSequences.get(requestKey) !== requestSequence) return;
     objectsByDb[db][category] = [];
     const hint = String((e as Error)?.message ?? e);
     if (!objectErrors[db]) objectErrors[db] = {};
     objectErrors[db][category] = hint;
   } finally {
-    objectListLoading[key] = false;
+    if (datasourceRequestIsCurrent(datasourceId, generation)
+      && objectListRequestSequences.get(requestKey) === requestSequence) {
+      objectListLoading[key] = false;
+    }
   }
 }
 
@@ -2717,15 +2919,38 @@ async function toggleObjectNode(db: string, category: DbObjectCategory): Promise
 }
 
 /** 对象页签正在编辑的定义 */
-const objectDefinition = ref("");
-/** 对象定义是否已改动 */
-const objectDirty = ref(false);
-/** 读定义中 */
-const objectLoading = ref(false);
-/** 保存中 */
-const objectSaving = ref(false);
-/** 新建对象时的默认骨架 */
-const objectTemplate = ref("");
+interface ObjectDefinitionState {
+  datasourceId: number;
+  definition: string;
+  savedDefinition: string;
+  dirty: boolean;
+  loading: boolean;
+  saving: boolean;
+  deleting: boolean;
+  requestId: number;
+}
+
+/** 每个对象页签各自持有工作副本与已保存基线。 */
+const objectDefinitionStates = reactive(new Map<string, ObjectDefinitionState>());
+const objectDefinitionGuards = new Set<string>();
+function objectState(tabId = activeTab.value): ObjectDefinitionState | undefined {
+  return objectDefinitionStates.get(tabId);
+}
+const objectDefinition = computed({
+  get: () => objectState()?.definition ?? "",
+  set: (definition: string) => {
+    const state = objectState();
+    if (!state || state.deleting) return;
+    state.definition = definition;
+    state.dirty = definition !== state.savedDefinition;
+  },
+});
+const objectDirty = computed(() => !!objectState()?.dirty);
+const anyObjectDefinitionDirty = computed(() => [...objectDefinitionStates.values()].some(state => state.dirty));
+const hasPendingObjectDefinition = computed(() => [...objectDefinitionStates.values()].some(state => state.dirty || state.saving || state.deleting));
+const objectLoading = computed(() => !!objectState()?.loading);
+const objectSaving = computed(() => !!objectState()?.saving);
+const objectDeleting = computed(() => !!objectState()?.deleting);
 
 /**
  * 打开对象定义页签。
@@ -2734,6 +2959,61 @@ const objectTemplate = ref("");
  * @param name 对象名（新建时为空）
  * @param db 所属库
  */
+async function guardObjectDefinition(tabId: string, action: string): Promise<boolean> {
+  const state = objectState(tabId);
+  if (state?.saving || state?.deleting) return false;
+  if (!state?.dirty) return true;
+  return guardObjectDefinitions([tabId], action);
+}
+
+async function guardObjectDefinitions(tabIds: string[], action: string): Promise<boolean> {
+  const candidates = [...new Set(tabIds)]
+    .map(tabId => ({ tabId, state: objectState(tabId) }))
+    .filter((entry): entry is { tabId: string; state: ObjectDefinitionState } => !!entry.state);
+  if (candidates.some(({ state }) => state.saving || state.deleting)) return false;
+  const pending = candidates.filter(({ state }) => state.dirty);
+  if (pending.length === 0) return true;
+  if (pending.some(({ tabId, state }) => state.saving || state.deleting || objectDefinitionGuards.has(tabId))) return false;
+  pending.forEach(({ tabId }) => objectDefinitionGuards.add(tabId));
+  try {
+    const names = pending
+      .map(({ tabId }) => tabs.value.find(tab => tab.id === tabId)?.title ?? "对象定义")
+      .join("、");
+    let choice: "save" | "discard";
+    try {
+      await ElMessageBox.confirm(
+        `以下定义有未保存的修改：${names}。${action}`,
+        "未保存的对象定义",
+        {
+          confirmButtonText: "保存并继续",
+          cancelButtonText: "放弃修改",
+          distinguishCancelAndClose: true,
+          closeOnClickModal: false,
+          type: "warning",
+        },
+      );
+      choice = "save";
+    } catch (e) {
+      if (e !== "cancel") return false;
+      choice = "discard";
+    }
+    if (pending.some(({ tabId, state }) => objectDefinitionStates.get(tabId) !== state || state.saving || state.deleting)) return false;
+    if (choice === "save") {
+      for (const { tabId, state } of pending) {
+        if (!await saveObjectDefinition(tabId) || state.dirty) return false;
+      }
+      return true;
+    }
+    for (const { state } of pending) {
+      state.definition = state.savedDefinition;
+      state.dirty = false;
+    }
+    return true;
+  } finally {
+    pending.forEach(({ tabId }) => objectDefinitionGuards.delete(tabId));
+  }
+}
+
 async function openObjectDefinition(category: DbObjectCategory, name: string, db: string): Promise<void> {
   const tab: Tab = {
     id: `${category}:${db}.${name}`,
@@ -2744,24 +3024,55 @@ async function openObjectDefinition(category: DbObjectCategory, name: string, db
     objectName: name,
   };
   const existing = tabs.value.find(t => t.id === tab.id);
+  if (!await guardObjectDefinitionBeforeSwitch(tab.id, "打开其他对象定义前，")) return;
   if (!existing) {
     tabs.value.push(tab);
   }
   activeTab.value = tab.id;
-  objectDirty.value = false;
+  if (objectDefinitionStates.has(tab.id)) return;
+  const initialState: ObjectDefinitionState = {
+    datasourceId: currentDatasourceId.value,
+    definition: "",
+    savedDefinition: "",
+    dirty: false,
+    loading: !!name,
+    saving: false,
+    deleting: false,
+    requestId: 0,
+  };
+  objectDefinitionStates.set(tab.id, initialState);
+  // Reactive Map 会代理对象值；后续身份比较统一使用 Map 返回的代理。
+  const state = objectDefinitionStates.get(tab.id)!;
   if (name) {
-    objectLoading.value = true;
+    const datasourceId = currentDatasourceId.value;
+    const requestId = ++state.requestId;
     try {
-      objectDefinition.value = await fetchDbObjectDefinition(category, name, currentDatasourceId.value, db);
+      const definition = await fetchDbObjectDefinition(category, name, datasourceId, db);
+      if (state.requestId !== requestId || objectDefinitionStates.get(tab.id) !== state
+        || currentDatasourceId.value !== datasourceId
+        || !tabs.value.some(item => item.id === tab.id)) return;
+      state.definition = definition;
+      state.savedDefinition = definition;
     } catch (e) {
-      message.error(`读取定义失败: ${String((e as Error)?.message ?? e)}`);
-      objectDefinition.value = "";
+      if (state.requestId === requestId && objectDefinitionStates.get(tab.id) === state
+        && currentDatasourceId.value === datasourceId) {
+        message.error(`读取定义失败: ${String((e as Error)?.message ?? e)}`);
+      }
     } finally {
-      objectLoading.value = false;
+      if (state.requestId === requestId) state.loading = false;
     }
   } else {
-    objectDefinition.value = objectTemplateOf(category, db);
+    const definition = objectTemplateOf(category, db);
+    state.definition = definition;
+    state.savedDefinition = definition;
   }
+}
+
+/** 当前页签离开前的对象守卫；非对象页签或仍留在当前对象时不提示。 */
+async function guardObjectDefinitionBeforeSwitch(nextTabId: string, action: string): Promise<boolean> {
+  const current = activeTabObj.value;
+  if (!current || current.type !== "object" || current.id === nextTabId) return true;
+  return guardObjectDefinition(current.id, action);
 }
 
 
@@ -2816,32 +3127,42 @@ function objectTemplateOf(category: DbObjectCategory, db: string): string {
 /**
  * 保存对象定义（存在同名则先删后建）。
  */
-async function saveObjectDefinition(): Promise<void> {
-  const tab = activeTabObj.value;
-  if (!tab || tab.type !== "object" || !tab.objectCategory) return;
-  const definition = objectDefinition.value.trim();
+async function saveObjectDefinition(tabId = activeTab.value): Promise<boolean> {
+  const tab = tabs.value.find(item => item.id === tabId);
+  const state = objectState(tabId);
+  if (!tab || tab.type !== "object" || !tab.objectCategory) return false;
+  if (!state) return false;
+  if (state.saving) return false;
+  if (objectDefinitionStates.get(tabId) !== state) return false;
+  const submittedDefinition = state.definition;
+  const definition = submittedDefinition.trim();
   if (!definition) {
     message.warning("定义不能为空");
-    return;
+    return false;
   }
-  objectSaving.value = true;
+  const datasourceId = state.datasourceId;
+  state.saving = true;
   try {
     await saveDbObject(
       tab.objectCategory,
       definition,
-      { datasourceId: currentDatasourceId.value, database: tab.database },
+      { datasourceId, database: tab.database },
       true
     );
+    if (objectDefinitionStates.get(tabId) !== state) return false;
     message.success("已保存");
-    objectDirty.value = false;
-    if (tab.database) {
+    state.savedDefinition = submittedDefinition;
+    state.dirty = state.definition !== submittedDefinition;
+    if (tab.database && currentDatasourceId.value === datasourceId) {
       await loadDbObjects(tab.database);
       await loadDbObjectList(tab.database, tab.objectCategory);
     }
+    return true;
   } catch (e) {
     message.error(`保存失败: ${String((e as Error)?.message ?? e)}`);
+    return false;
   } finally {
-    objectSaving.value = false;
+    state.saving = false;
   }
 }
 
@@ -2851,26 +3172,51 @@ async function saveObjectDefinition(): Promise<void> {
 async function deleteCurrentObject(): Promise<void> {
   const tab = activeTabObj.value;
   if (!tab || tab.type !== "object" || !tab.objectCategory || !tab.objectName) return;
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
+  const state = objectDefinitionStates.get(tab.id);
+  if (!state) return;
+  if (!await guardObjectDefinition(tab.id, "删除此对象前，请先处理未保存的定义。")) return;
+  if (!datasourceRequestIsCurrent(datasourceId, generation)
+    || objectDefinitionStates.get(tab.id) !== state
+    || !tabs.value.includes(tab)) return;
+  state.deleting = true;
   try {
-    await message.confirm(`确定删除 ${categoryLabel(tab.objectCategory)}「${tab.objectName}」？`, "确认删除");
-  } catch {
-    return;
-  }
-  try {
+    try {
+      await message.confirm(`确定删除 ${categoryLabel(tab.objectCategory)}「${tab.objectName}」？`, "确认删除");
+    } catch {
+      return;
+    }
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectDefinitionStates.get(tab.id) !== state
+      || !tabs.value.includes(tab)) return;
     await dropDbObject(
       tab.objectCategory,
       tab.objectName,
-      { datasourceId: currentDatasourceId.value, database: tab.database },
+      { datasourceId, database: tab.database },
       true
     );
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || objectDefinitionStates.get(tab.id) !== state
+      || !tabs.value.includes(tab)) return;
     message.success("已删除");
     if (tab.database) {
       await loadDbObjects(tab.database);
-      await loadDbObjectList(tab.database, tab.objectCategory);
+      if (datasourceRequestIsCurrent(datasourceId, generation)) {
+        await loadDbObjectList(tab.database, tab.objectCategory);
+      }
     }
-    closeTab(tab.id);
+    if (datasourceRequestIsCurrent(datasourceId, generation)
+      && objectDefinitionStates.get(tab.id) === state
+      && tabs.value.includes(tab)) {
+      await closeTab(tab.id, true);
+    }
   } catch (e) {
-    message.error(`删除失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)) {
+      message.error(`删除失败: ${String((e as Error)?.message ?? e)}`);
+    }
+  } finally {
+    state.deleting = false;
   }
 }
 /** 当前选中的库，跨库查看数据/执行 SQL 都以它为准 */
@@ -2888,6 +3234,13 @@ const columnLoading = reactive<Record<string, boolean>>({});
 // ==================== 树：搜索过滤 ====================
 /** 侧栏搜索词：命中库 / 表 / 视图 / 字段名与备注 */
 const treeQuery = ref("");
+/** 搜索框引用：活动栏的「搜索」图标把焦点交给它，不另造一套搜索弹层 */
+const treeSearchRef = ref<HTMLInputElement | null>(null);
+/** 活动栏搜索入口：树被隐藏时先展开，再把焦点落到搜索框 */
+function focusTreeSearch(): void {
+  showSidebar.value = true;
+  void nextTick(() => treeSearchRef.value?.focus());
+}
 /** 归一化后的搜索词（空串表示不过滤） */
 function treeKeyword(): string {
   return treeQuery.value.trim().toLowerCase();
@@ -3763,10 +4116,11 @@ function refreshTableInTree(database?: string): void {
 
 /** 切换数据源 → 重载树与库列表 */
 watch(currentDatasourceId, () => {
+  advanceDatasourceGeneration();
   // 启动 / 内嵌宿主切换时的赋值由 loadDatasources 自己收尾，这里不再重拉一次树
   if (loadingDatasources.value) return;
   void onDatasourceChange();
-});
+}, { flush: "sync" });
 
 /** 新建库对话框里选了字符集 → 刷新可选排序规则 */
 watch(newDbCharset, () => {
@@ -6000,6 +6354,144 @@ async function removeColumn(row: DbColumnInfo) {
 
 // SQL 查询
 const queryResult = reactive<DbQueryResult>({});
+interface QueryTabExecutionState {
+  result: DbQueryResult;
+  resultSets: DbStatementResult[];
+  activeResultSet: number;
+  loading: boolean;
+  requestId: number;
+}
+interface QueryTarget {
+  tabId: string;
+  sql: string;
+  datasourceId: number;
+  database?: string;
+}
+interface QueryExecutionContext extends QueryTarget {
+  transactionWanted: boolean;
+  timeoutMs: number;
+  startedAt: number;
+  requestId: number;
+  state: QueryTabExecutionState;
+}
+const queryStates = reactive(new Map<string, QueryTabExecutionState>());
+function queryState(tabId: string): QueryTabExecutionState {
+  let state = queryStates.get(tabId);
+  if (!state) {
+    state = {
+      result: {},
+      resultSets: [],
+      activeResultSet: 0,
+      loading: false,
+      requestId: 0,
+    };
+    queryStates.set(tabId, state);
+  }
+  // Map 是 reactive 的：读取刚写入的 raw state 会得到 proxy。始终返回 Map 读出的实例，
+  // 使 context 身份检查与后续响应式更新使用同一个对象。
+  return queryStates.get(tabId)!;
+}
+const activeQueryRunning = computed(() => queryStates.get(activeTab.value)?.loading ?? false);
+
+function displayQueryState(tabId: string): void {
+  const state = queryStates.get(tabId);
+  if (!state) {
+    Object.assign(queryResult, {
+      columns: undefined, rows: undefined, rowCount: undefined, truncated: undefined,
+      affectedRows: undefined, message: undefined,
+    });
+    resultSets.value = [];
+    activeResultSet.value = 0;
+    return;
+  }
+  Object.assign(queryResult, {
+    columns: undefined, rows: undefined, rowCount: undefined, truncated: undefined,
+    affectedRows: undefined, message: undefined,
+  }, state.result);
+  resultSets.value = state.resultSets;
+  activeResultSet.value = state.activeResultSet;
+  fitQueryResultColumns();
+}
+
+watch(activeTab, id => {
+  const tab = tabs.value.find(item => item.id === id);
+  if (tab?.type === "query") displayQueryState(id);
+  else displayQueryState("");
+}, { flush: "sync" });
+
+function createQueryExecutionContext(sql: string): QueryExecutionContext | undefined {
+  if (dbmDisposed) return undefined;
+  if (txBusy.value || adoptingTx) {
+    message.info("事务正在处理中，请稍后执行 SQL");
+    return undefined;
+  }
+  if (queryInFlight.value > 0 && (txWanted.value || txId.value)) {
+    message.info("请等待在途 SQL 完成后再执行事务操作");
+    return undefined;
+  }
+  const tab = activeTabObj.value;
+  if (!tab || tab.type !== "query") return undefined;
+  const state = queryState(tab.id);
+  if (state.loading) return undefined;
+  const requestId = ++state.requestId;
+  const context: QueryExecutionContext = {
+    tabId: tab.id,
+    sql,
+    datasourceId: currentDatasourceId.value,
+    database: tab.database || activeDatabase.value || undefined,
+    transactionWanted: txWanted.value,
+    timeoutMs: execTimeoutMs(),
+    startedAt: Date.now(),
+    requestId,
+    state,
+  };
+  state.loading = true;
+  queryInFlight.value++;
+  state.result = { columns: [], rows: [], rowCount: 0, truncated: false };
+  state.resultSets = [];
+  state.activeResultSet = 0;
+  displayQueryState(context.tabId);
+  return context;
+}
+
+function queryContextIsCurrent(context: QueryExecutionContext): boolean {
+  return queryTargetIsCurrent(context)
+    && queryStates.get(context.tabId) === context.state
+    && context.state.requestId === context.requestId;
+}
+
+function queryTargetIsCurrent(target: QueryTarget): boolean {
+  return !dbmDisposed
+    && currentDatasourceId.value === target.datasourceId
+    && tabs.value.some(tab => tab.id === target.tabId && tab.type === "query"
+      && tab.sql === target.sql
+      // An implicit database is resolved when the request starts. A later tree selection
+      // must not invalidate that tab's in-flight result or redirect its saved context.
+      && (!tab.database || tab.database === target.database));
+}
+
+function publishQueryState(context: QueryExecutionContext): void {
+  if (queryContextIsCurrent(context) && activeTab.value === context.tabId) {
+    displayQueryState(context.tabId);
+  }
+}
+
+function finishQueryExecution(context: QueryExecutionContext): boolean {
+  queryInFlight.value--;
+  if (context.state.requestId === context.requestId) context.state.loading = false;
+  const current = queryContextIsCurrent(context);
+  if (current) publishQueryState(context);
+  if (dbmDisposed) void releaseTxOnUnmount();
+  return current;
+}
+/** 当前仍在途的 SQL 请求数，事务收尾须等待它们结束。 */
+const queryInFlight = ref(0);
+/** 卸载后不再发起 SQL；待在途操作完成再兜底回滚。 */
+let dbmDisposed = false;
+watch(currentDatasourceId, () => {
+  queryStates.clear();
+  displayQueryState("");
+}, { flush: "sync" });
 /**
  * 多结果集（仅「执行脚本」会产生多条）。
  *
@@ -6036,20 +6528,29 @@ const queryColumns = computed(() =>
  * @param i 结果集下标
  */
 function selectResultSet(i: number): void {
+  const state = queryStates.get(activeTab.value);
+  if (!state || i < 0 || i >= state.resultSets.length) return;
+  state.activeResultSet = i;
   activeResultSet.value = i;
-  showResultSet(resultSets.value[i]);
+  state.result = resultFromStatement(state.resultSets[i]);
+  showResultSet(state.resultSets[i]);
 }
 
-/** 把某个结果集写进 {@link queryResult}（结果区只认这一个） */
-function showResultSet(r: DbStatementResult | undefined): void {
-  Object.assign(queryResult, {
+function resultFromStatement(r: DbStatementResult | undefined): DbQueryResult {
+  return {
     columns: r?.columns,
     rows: r?.rows,
     rowCount: r?.rowCount,
     truncated: r?.truncated,
     affectedRows: r?.affectedRows,
     message: r?.message,
-  });
+  };
+}
+
+/** 把某个结果集写进 {@link queryResult}（结果区只认这一个） */
+function showResultSet(r: DbStatementResult | undefined): void {
+  const result = resultFromStatement(r);
+  Object.assign(queryResult, result);
   fitQueryResultColumns();
 }
 
@@ -6150,6 +6651,14 @@ const paramDialogVisible = ref(false);
 const paramNames = ref<string[]>([]);
 /** 变量取值 */
 const paramValues = reactive<Record<string, string>>({});
+/** 参数只适用于扫描时的编辑器和目标，切换或改写后必须重新扫描。 */
+let paramTarget: QueryTarget | undefined;
+let paramScanSeq = 0;
+watch(() => [currentDatasourceId.value, activeTab.value, activeTabObj.value?.sql, queryTargetDatabase()], () => {
+  ++paramScanSeq;
+  paramTarget = undefined;
+  paramDialogVisible.value = false;
+}, { flush: "sync" });
 /** 当前查询页签的目标库，批量/参数执行都要用它 */
 function queryTargetDatabase(): string | undefined {
   return activeTabObj.value?.database || activeDatabase.value || undefined;
@@ -6161,13 +6670,20 @@ function queryTargetDatabase(): string | undefined {
  * 成本会体现在每次按键的延迟上。</p>
  */
 async function openParamDialog(): Promise<void> {
-  const sql = activeTabObj.value?.sql ?? "";
+  const tab = activeTabObj.value;
+  const sql = tab?.sql ?? "";
   if (!sql.trim()) {
     message.info("先写点 SQL 再填参数");
     return;
   }
+  if (!tab || tab.type !== "query" || dbmDisposed) return;
+  const target: QueryTarget = {
+    tabId: tab.id, sql, datasourceId: currentDatasourceId.value, database: queryTargetDatabase(),
+  };
+  const seq = ++paramScanSeq;
   try {
     const names = await scanSqlParams(sql);
+    if (seq !== paramScanSeq || activeTab.value !== target.tabId || !queryTargetIsCurrent(target)) return;
     paramNames.value = Array.isArray(names) ? names : [];
     // 已填过的值默认带回来：调试时反复改一个变量是常态
     for (const k of Object.keys(paramValues)) {
@@ -6176,13 +6692,18 @@ async function openParamDialog(): Promise<void> {
     for (const n of paramNames.value) {
       if (paramValues[n] === undefined) paramValues[n] = "";
     }
+    paramTarget = target;
     paramDialogVisible.value = true;
   } catch (e) {
-    message.error(`扫描参数失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === paramScanSeq && queryTargetIsCurrent(target)) message.error(`扫描参数失败: ${String((e as Error)?.message ?? e)}`);
   }
 }
 /** 填完参数直接执行（关弹窗） */
 async function runWithParams(): Promise<void> {
+  if (!paramTarget || activeTab.value !== paramTarget.tabId || !queryTargetIsCurrent(paramTarget)) {
+    message.info("SQL 或目标已变化，请重新扫描参数");
+    return;
+  }
   const missing = paramNames.value.filter(n => paramValues[n] === undefined || paramValues[n] === "");
   if (missing.length > 0) {
     message.warning(`请填写参数：${missing.join("、")}`);
@@ -6205,6 +6726,70 @@ const headerMenuRef = ref<InstanceType<typeof ReContextMenu> | null>(null);
 const createTableVisible = ref(false);
 /** 新建表的目标库，来自左侧树选中节点 */
 const newTableDatabase = ref("");
+
+/** 当前可见库筛选使用的运行时 Bean 与临时数据库账号；切换数据源时清空。 */
+const dbBeanId = ref("");
+const dbCredentials = ref<DbConnectionProperties | null>(null);
+const dbSources = ref<DbSourceInfo[]>([]);
+const credentialFilterVisible = ref(false);
+const credentialFilterLoading = ref(false);
+const credentialSourceLoading = ref(false);
+const credentialBeanId = ref("");
+const credentialDraft = reactive<DbConnectionProperties>({ username: "", password: "" });
+
+async function openCredentialFilter(): Promise<void> {
+  credentialDraft.username = dbCredentials.value?.username ?? "";
+  credentialDraft.password = dbCredentials.value?.password ?? "";
+  credentialBeanId.value = dbBeanId.value;
+  credentialFilterVisible.value = true;
+  credentialSourceLoading.value = true;
+  try {
+    dbSources.value = await fetchDbSources();
+    if (!credentialBeanId.value) {
+      credentialBeanId.value = dbSources.value.find(source => source.defaultSource)?.id
+        ?? dbSources.value[0]?.id
+        ?? "";
+    }
+  } catch (error) {
+    message.error(`加载运行时数据源失败：${String((error as Error)?.message ?? error)}`);
+  } finally {
+    credentialSourceLoading.value = false;
+  }
+}
+
+async function applyCredentialFilter(): Promise<void> {
+  const beanId = credentialBeanId.value.trim();
+  const username = credentialDraft.username?.trim() ?? "";
+  const password = credentialDraft.password ?? "";
+  if (!beanId) {
+    message.warning("请选择运行时数据源 Bean");
+    return;
+  }
+  if (!username && password) {
+    message.warning("填写数据库密码时必须同时填写账号");
+    return;
+  }
+  credentialFilterLoading.value = true;
+  try {
+    dbBeanId.value = beanId;
+    dbCredentials.value = { username, password };
+    credentialFilterVisible.value = false;
+    await loadTree();
+  } finally {
+    credentialFilterLoading.value = false;
+    credentialDraft.password = "";
+  }
+}
+
+async function clearCredentialFilter(): Promise<void> {
+  dbBeanId.value = "";
+  dbCredentials.value = null;
+  credentialBeanId.value = "";
+  credentialDraft.username = "";
+  credentialDraft.password = "";
+  credentialFilterVisible.value = false;
+  await loadTree();
+}
 
 // 初始化
 onMounted(async () => {
@@ -6257,14 +6842,18 @@ const { loadingDatasources, bootLoading, bootError, loadDatasources } = useDbmDa
  * 这里按「当前库里真实存在的表」对一遍，而不是等上限触发 ——
  * 等上限触发时，被挤掉的往往是用户**最近还在用**的那几张。</p>
  */
-async function pruneStaleTablePrefs(): Promise<void> {
+async function pruneStaleTablePrefs(
+  datasourceId = currentDatasourceId.value,
+  generation = datasourceGeneration,
+): Promise<void> {
   const db = activeDatabase.value;
-  if (!db) return;
+  if (!db || !datasourceRequestIsCurrent(datasourceId, generation)) return;
   try {
     // 优先用树上已经加载好的清单：为清理偏好再打一次 /tables 不值当，
     // 而且换数据源时 activeDatabase 还指着**上一个库**，那次请求问的是错的库。
     const loaded = tablesByDb[db];
-    const tables = loaded ?? (await fetchDbTables(currentDatasourceId.value, db));
+    const tables = loaded ?? (await fetchDbTables(datasourceId, db));
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     const exist = new Set((tables || []).map(t => `${db}.${t.name}`));
     if (exist.size === 0) return;
     const removed = pruneTablePrefs(exist);
@@ -6306,13 +6895,11 @@ watch(
     if (id === old || !id || !embedded) {
       return;
     }
-    // 内嵌模式下数据源由宿主决定，用户没得选，因此不存在「选到一半改主意」，
-    // 直接整体重置：清空树缓存、库选中、已打开的表页签，再重新拉树。
-    Object.keys(tablesByDb).forEach(k => delete tablesByDb[k]);
-    Object.keys(tableColumnsCache).forEach(k => delete tableColumnsCache[k]);
+    // 宿主应先调用 exposed beforeDatasourceChange()；取消时必须保留原 prop。
+    // prop 已变化后这里只落实宿主确认过的切换，不在子组件里伪恢复旧数据源。
+    advanceDatasourceGeneration();
+    clearDatasourceTreeCaches();
     resetTableCaches();
-    expandedNodes.value = new Set(["root"]);
-    expandedTables.value = new Set();
     activeDatabase.value = "";
     activeTable.value = "";
     tabs.value = [];
@@ -6340,45 +6927,90 @@ function notifyTxForeignDatasource(): void {
 }
 
 async function onDatasourceChange() {
-  Object.keys(tablesByDb).forEach(k => delete tablesByDb[k]);
+  clearDatasourceTreeCaches();
   resetTableCaches();
   activeDatabase.value = "";
+  activeTable.value = "";
   tabs.value = [];
   activeTab.value = "";
   notifyTxForeignDatasource();
   await loadTree();
 }
 
+function clearDatasourceTreeCaches(): void {
+  // Bean 与数据库账号属于具体服务器，切数据源后不能把上一台的凭据带过去。
+  dbBeanId.value = "";
+  dbCredentials.value = null;
+  Object.keys(tablesByDb).forEach(key => delete tablesByDb[key]);
+  Object.keys(objectsByDb).forEach(key => delete objectsByDb[key]);
+  Object.keys(objectCounts).forEach(key => delete objectCounts[key]);
+  Object.keys(objectErrors).forEach(key => delete objectErrors[key]);
+  Object.keys(tableColumnsCache).forEach(key => delete tableColumnsCache[key]);
+  Object.keys(tablesLoading).forEach(key => delete tablesLoading[key]);
+  Object.keys(objectListLoading).forEach(key => delete objectListLoading[key]);
+  objectDefinitionStates.forEach(state => { state.requestId++; });
+  objectDefinitionStates.clear();
+  expandedNodes.value = new Set(["root"]);
+  expandedTables.value = new Set();
+  expandedObjects.value = new Set();
+  databases.value = [];
+}
+
 
 async function loadTree() {
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
+  const requestSequence = ++treeRequestSequence;
   try {
-    databases.value = await fetchDbDatabases(currentDatasourceId.value);
+    const loadedDatabases = dbCredentials.value && dbBeanId.value
+      ? await fetchVisibleDbDatabases(dbBeanId.value, dbCredentials.value)
+      : await fetchDbDatabases(datasourceId);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || treeRequestSequence !== requestSequence) return;
     // 文件库（SQLite）没有「库」概念，接口返回 []：兜一个空串占位库，
     // 让树有根、首节点展开后走 fetchDbTables(id, "") 直连默认库拉表
-    if (!databases.value.length) {
-      databases.value = [""];
-    }
+    databases.value = loadedDatabases.length ? loadedDatabases : [""];
     if (databases.value.length > 0) {
-      expandedNodes.value.add("db:" + databases.value[0]);
-      await loadTables(databases.value[0]);
+      const firstDatabase = databases.value[0];
+      expandedNodes.value.add("db:" + firstDatabase);
+      activeDatabase.value = firstDatabase;
+      const loaded = await loadTables(firstDatabase, datasourceId, generation);
+      if (!loaded || !datasourceRequestIsCurrent(datasourceId, generation)
+        || treeRequestSequence !== requestSequence) return;
       // 表清单刚到，顺手按它清理已失效的每表偏好 —— 复用刚才那份清单，
       // 不要再单独打一次 /tables。
-      await pruneStaleTablePrefs();
+      await pruneStaleTablePrefs(datasourceId, generation);
     }
   } catch (e) {
-    message.error(`加载数据库树失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)
+      && treeRequestSequence === requestSequence) {
+      message.error(`加载数据库树失败: ${String((e as Error)?.message ?? e)}`);
+    }
   }
 }
 
-async function loadTables(db: string) {
+async function loadTables(db: string, datasourceId = currentDatasourceId.value, generation = datasourceGeneration): Promise<boolean> {
+  const requestKey = `${datasourceId}:${db}`;
+  const requestSequence = (tableRequestSequences.get(requestKey) ?? 0) + 1;
+  tableRequestSequences.set(requestKey, requestSequence);
   tablesLoading[db] = true;
   try {
-    tablesByDb[db] = await fetchDbTables(currentDatasourceId.value, db);
-    activeDatabase.value = db;
+    const tables = await fetchDbTables(datasourceId, db);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)
+      || tableRequestSequences.get(requestKey) !== requestSequence) return false;
+    tablesByDb[db] = tables;
+    return true;
   } catch (e) {
-    message.error(`加载 ${db} 表列表失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)
+      && tableRequestSequences.get(requestKey) === requestSequence) {
+      message.error(`加载 ${db} 表列表失败: ${String((e as Error)?.message ?? e)}`);
+    }
+    return false;
   } finally {
-    tablesLoading[db] = false;
+    if (datasourceRequestIsCurrent(datasourceId, generation)
+      && tableRequestSequences.get(requestKey) === requestSequence) {
+      tablesLoading[db] = false;
+    }
   }
 }
 
@@ -6441,10 +7073,8 @@ function refreshTree() {
  * @param tableName 表名
  * @param database 所属库
  */
-function selectTable(tableName: string, database: string) {
-  activeTable.value = tableName;
-  activeDatabase.value = database;
-  openTableData(tableName, database);
+function selectTable(tableName: string, database: string): void {
+  void openTableData(tableName, database);
 }
 
 /**
@@ -6452,12 +7082,15 @@ function selectTable(tableName: string, database: string) {
  * @param tableName 表名
  * @param database 所属库，缺省用当前选中库
  */
-function openTableData(tableName: string, database = activeDatabase.value) {
+async function openTableData(tableName: string, database = activeDatabase.value): Promise<void> {
   if (!tableName) {
     message.warning("请先在左侧选择一个表");
     return;
   }
   const id = "table-" + database + "." + tableName;
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
+  activeTable.value = tableName;
+  activeDatabase.value = database;
   let tab = tabs.value.find(t => t.id === id);
   if (!tab) {
     tab = { id, type: "table", title: tabTitle(tableName, database), tableName, database };
@@ -6496,7 +7129,9 @@ function openTableData(tableName: string, database = activeDatabase.value) {
  *
  * @param id 页签 ID
  */
-function selectTab(id: string) {
+async function selectTab(id: string): Promise<void> {
+  if (id === activeTab.value) return;
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
   activeTab.value = id;
   const tab = activeTabObj.value;
   if (tab?.type === "table") {
@@ -6518,13 +7153,14 @@ function selectTab(id: string) {
  * @param tableName 表名
  * @param database 所属库，缺省用当前选中库
  */
-function openTableDesign(tableName: string, database = activeDatabase.value) {
+async function openTableDesign(tableName: string, database = activeDatabase.value): Promise<void> {
   if (!tableName) {
     message.warning("请先在左侧选择一个表");
     return;
   }
-  designSubTab.value = "columns";
   const id = "design-" + database + "." + tableName;
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
+  designSubTab.value = "columns";
   let tab = tabs.value.find(t => t.id === id);
   if (!tab) {
     tab = { id, type: "design", title: tabTitle(tableName, database) + " - 设计", tableName, database };
@@ -6591,13 +7227,14 @@ const qualifiedEr = computed(() => {
  *
  * @param database 库名；缺省用当前选中库
  */
-function openErDiagram(database = activeDatabase.value) {
+async function openErDiagram(database = activeDatabase.value): Promise<void> {
   if (!database) {
     message.warning("请先在左侧选择一个库");
     return;
   }
-  erDialogDatabase.value = "";
   const id = "er-" + database;
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
+  erDialogDatabase.value = "";
   let tab = tabs.value.find(t => t.id === id);
   if (!tab) {
     tab = { id, type: "er", title: tabTitle(database, "") + " - ER 图", database };
@@ -7444,10 +8081,10 @@ async function openErColumns(name: string): Promise<void> {
 }
 
 /** 从 ER 图打开该表的数据页签 */
-function openErTableData(tableName: string) {
+async function openErTableData(tableName: string): Promise<void> {
   if (!tableName) return;
-  erColumnsVisible.value = false;
-  openTableData(tableName, erDialogDatabase.value || activeTabObj.value?.database || activeDatabase.value);
+  await openTableData(tableName, erDialogDatabase.value || activeTabObj.value?.database || activeDatabase.value);
+  if (activeTabObj.value?.tableName === tableName) erColumnsVisible.value = false;
 }
 
 /**
@@ -7481,8 +8118,9 @@ function exportErDot(): void {
 /**
  * 新建 SQL 查询页签
  */
-function openNewQuery() {
+async function openNewQuery(): Promise<void> {
   const id = "query-" + Date.now();
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
   const tab: Tab = { id, type: "query", title: "查询 " + (tabs.value.filter(t => t.type === "query").length + 1), sql: "", database: activeDatabase.value };
   tabs.value.push(tab);
   activeTab.value = id;
@@ -7494,13 +8132,15 @@ function openNewQuery() {
  * <p>用户是连接级对象，不挂在某个库下 —— 库右键进到这里时只负责打开面板，
  * 面板内部按当前数据源查询 {@code mysql.user}。重复打开复用已有页签。</p>
  */
-function openUsersTab() {
+async function openUsersTab(): Promise<void> {
   const existing = tabs.value.find(t => t.type === "users");
   if (existing) {
+    if (!await guardObjectDefinitionBeforeSwitch(existing.id, "切换页签前，请先处理未保存的定义。")) return;
     activeTab.value = existing.id;
     return;
   }
   const id = "users-" + Date.now();
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
   const tab: Tab = { id, type: "users", title: "用户管理" };
   tabs.value.push(tab);
   activeTab.value = id;
@@ -7510,16 +8150,23 @@ function openUsersTab() {
  * 关闭页签
  * @param id 页签 ID
  */
-function closeTab(id: string) {
-  const idx = tabs.value.findIndex(t => t.id === id);
-  if (idx < 0) return;
+async function closeTab(id: string, skipObjectGuard = false): Promise<void> {
+  const tab = tabs.value.find(t => t.id === id);
+  if (!tab) return;
+  if (!skipObjectGuard && !await guardObjectDefinition(id, "关闭此页签前，请先处理未保存的定义。")) return;
+  const idx = tabs.value.indexOf(tab);
+  if (dbmDisposed || idx < 0) return;
   tabs.value.splice(idx, 1);
+  queryStates.delete(id);
+  const objectStateForTab = objectDefinitionStates.get(id);
+  if (objectStateForTab) objectStateForTab.requestId++;
+  objectDefinitionStates.delete(id);
   // 页签没了，快照也没有再用的机会，顺手放掉（否则关一堆表后内存一直涨）
   tabDataCache.delete(id);
   if (activeTab.value === id) {
     const next = tabs.value[Math.min(idx, tabs.value.length - 1)];
     if (next) {
-      selectTab(next.id);
+      await selectTab(next.id);
     } else {
       activeTab.value = "";
     }
@@ -7888,27 +8535,27 @@ async function loadTableDesign(tab: Tab, force = false) {
 }
 
 async function executeQuery() {
-  const tab = activeTabObj.value;
-  if (!tab?.sql) return;
-  Object.assign(queryResult, { columns: [], rows: [], rowCount: 0, truncated: false, affectedRows: undefined, message: undefined });
-  resultSets.value = [];
-  activeResultSet.value = 0;
-  const started = Date.now();
+  const sql = activeTabObj.value?.sql;
+  if (!sql?.trim()) return;
+  const context = createQueryExecutionContext(sql);
+  if (!context) return;
   try {
-    const tx = await ensureTx();
-    const result = await executeDbSql(tab.sql, currentDatasourceId.value, queryTargetDatabase(), tx || undefined, execTimeoutMs());
-    Object.assign(queryResult, result);
-    resultSets.value = [{ ...result }];
-    activeResultSet.value = 0;
-    pushQueryHistory(tab.sql, describeResult(result));
-    fitQueryResultColumns();
+    const tx = await ensureTx(context);
+    if (!queryContextIsCurrent(context)) return;
+    const result = await executeDbSql(context.sql, context.datasourceId, context.database, tx || undefined, context.timeoutMs);
+    if (!queryContextIsCurrent(context)) return;
+    context.state.result = result;
+    context.state.resultSets = [{ ...result }];
+    pushQueryHistory(context.sql, describeResult(result));
   } catch (e) {
+    if (!queryContextIsCurrent(context)) return;
     const msg = "执行失败: " + String((e as Error)?.message ?? e);
-    queryResult.message = msg;
+    context.state.result.message = msg;
     // 失败也要入历史：调试时最想回看的恰恰是「刚才那条报错的」
-    pushQueryHistory(tab.sql, "失败");
+    pushQueryHistory(context.sql, "失败");
+  } finally {
+    if (finishQueryExecution(context) && activeTab.value === context.tabId) message.info(`耗时 ${Date.now() - context.startedAt} ms`);
   }
-  message.info(`耗时 ${Date.now() - started} ms`);
 }
 
 
@@ -7942,34 +8589,55 @@ let adoptingTx = false;
  *
  * @returns 事务 ID；没开事务时返回空串
  */
-async function ensureTx(): Promise<string> {
-  if (!txWanted.value) return "";
-  const db = queryTargetDatabase();
-  const ds = currentDatasourceId.value;
-  if (txId.value && txDatabase.value === db && txDatasource.value === ds) return txId.value;
-  if (txId.value) {
-    // 目标（数据源或库）变了：旧事务的改动落在另一个目标上，硬接下去会让提交与改动对不上。
-    // 先回滚并如实告知，不静默丢弃用户的改动。
-    const where = `${txDatabase.value || "默认库"}${txDatasource.value !== null && txDatasource.value !== ds ? `（数据源 #${txDatasource.value}）` : ""}`;
-    try {
-      await rollbackDbTx(txId.value);
-      message.warning(`目标已切换，原事务已回滚（改动在 ${where}）`);
-    } catch {
-      message.warning("目标已切换，但原事务回滚失败，请刷新页面确认");
-    }
-    txId.value = "";
+async function ensureTx(context: QueryExecutionContext): Promise<string> {
+  if (txBusy.value) throw new Error("事务正在处理中，请稍后重试");
+  if (dbmDisposed) throw new Error("页面已离开，已取消 SQL 执行");
+  const { datasourceId: ds, database: db, transactionWanted: wanted } = context;
+  if (!wanted) {
+    if (txId.value) throw new Error("仍有未提交事务，请先提交或回滚，再使用自动提交");
+    return "";
   }
+  const targetDatabase = db || "";
+  if (txId.value && txDatabase.value === targetDatabase && txDatasource.value === ds) return txId.value;
   txBusy.value = true;
   try {
-    const started = await beginDbTx(ds, db);
+    if (txId.value) {
+      // 目标（数据源或库）变了：先成功回滚旧事务，失败就保留状态并阻断新目标执行。
+      const oldTxId = txId.value;
+      const where = `${txDatabase.value || "默认库"}${txDatasource.value !== null && txDatasource.value !== ds ? `（数据源 #${txDatasource.value}）` : ""}`;
+      try {
+        await rollbackDbTx(oldTxId);
+      } catch (e) {
+        message.warning("目标已切换，但原事务回滚失败，请刷新页面确认");
+        throw new Error(`原事务回滚失败，已阻止在新目标执行 SQL: ${String((e as Error)?.message ?? e)}`);
+      }
+      clearTxState();
+      message.warning(`目标已切换，原事务已回滚（改动在 ${where}）`);
+    }
+    if (!queryContextIsCurrent(context)) throw new Error("SQL 执行目标已变化，已取消开启事务");
+    const started = await beginDbTx(ds, targetDatabase || undefined);
+    if (!started.txId) throw new Error("服务端未返回事务 ID");
     txId.value = started.txId;
-    txDatabase.value = started.database || db || "";
+    txDatabase.value = started.database || targetDatabase;
     txDatasource.value = ds;
+    if (!queryContextIsCurrent(context)) {
+      try {
+        await rollbackDbTx(started.txId);
+        clearTxState();
+      } catch (e) {
+        if (!dbmDisposed) message.warning(`SQL 执行目标已变化，自动回滚新事务失败，请手动收尾：${String((e as Error)?.message ?? e)}`);
+      }
+      throw new Error("SQL 执行目标已变化，已取消执行");
+    }
     message.success(`已开启事务（库：${txDatabase.value || "默认"}），执行后请提交或回滚`);
   } catch (e) {
-    message.error(`开启事务失败: ${String((e as Error)?.message ?? e)}`);
+    if (queryContextIsCurrent(context) && !String((e as Error)?.message ?? e).startsWith("原事务回滚失败")) {
+      message.error(`开启事务失败: ${String((e as Error)?.message ?? e)}`);
+    }
+    throw e;
   } finally {
     txBusy.value = false;
+    if (dbmDisposed) void releaseTxOnUnmount();
   }
   return txId.value;
 }
@@ -7988,16 +8656,22 @@ function clearTxState(): void {
 
 /** 提交当前事务 */
 async function commitTx(): Promise<void> {
-  if (!txId.value) return;
+  if (!txId.value || txBusy.value || adoptingTx || dbmDisposed) return;
+  if (queryInFlight.value > 0) {
+    message.info("SQL 执行完成后才能提交事务");
+    return;
+  }
+  const tx = txId.value;
   txBusy.value = true;
   try {
-    await commitDbTx(txId.value);
+    await commitDbTx(tx);
     message.success("事务已提交");
     clearTxState();
   } catch (e) {
     message.error(`提交失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     txBusy.value = false;
+    if (dbmDisposed) void releaseTxOnUnmount();
   }
 }
 
@@ -8008,27 +8682,34 @@ async function commitTx(): Promise<void> {
  * 一屏改动的代价不该由误点承担。</p>
  */
 async function rollbackTx(): Promise<void> {
-  if (!txId.value) return;
+  if (!txId.value || txBusy.value || adoptingTx || dbmDisposed) return;
+  if (queryInFlight.value > 0) {
+    message.info("SQL 执行完成后才能回滚事务");
+    return;
+  }
+  const tx = txId.value;
+  txBusy.value = true;
   try {
-    await message.confirm(
+    try {
+      await message.confirm(
       "回滚会撤销本事务里的全部未提交改动，且不可恢复。确定回滚？",
       "回滚事务",
       "回滚",
       "取消",
       "warning",
-    );
-  } catch {
-    return;
-  }
-  txBusy.value = true;
-  try {
-    await rollbackDbTx(txId.value);
+      );
+    } catch {
+      return;
+    }
+    if (dbmDisposed || txId.value !== tx) return;
+    await rollbackDbTx(tx);
     message.success("事务已回滚");
     clearTxState();
   } catch (e) {
     message.error(`回滚失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
     txBusy.value = false;
+    if (dbmDisposed) void releaseTxOnUnmount();
   }
 }
 
@@ -8048,9 +8729,16 @@ async function rollbackTx(): Promise<void> {
  * @returns true 可以继续；false 用户取消，或收尾失败（此时事务仍在，不能继续）
  */
 async function guardPendingTx(action: string): Promise<boolean> {
+  if (txBusy.value || adoptingTx || dbmDisposed) return false;
+  if (queryInFlight.value > 0) {
+    message.warning("SQL 仍在执行，暂不能离开页面");
+    return false;
+  }
   const tx = txId.value;
   if (!tx) return true;
   const dbText = txDatabase.value || "默认库";
+  txBusy.value = true;
+  try {
   let choice: "commit" | "rollback";
   try {
     await ElMessageBox.confirm(
@@ -8070,7 +8758,7 @@ async function guardPendingTx(action: string): Promise<boolean> {
     if (e !== "cancel") return false;
     choice = "rollback";
   }
-  txBusy.value = true;
+  if (dbmDisposed || txId.value !== tx) return false;
   try {
     if (choice === "commit") await commitDbTx(tx);
     else await rollbackDbTx(tx);
@@ -8078,12 +8766,14 @@ async function guardPendingTx(action: string): Promise<boolean> {
     // 收尾失败就**不能放行**：放行等于把用户丢进「事务还开着但已经看不到」的处境
     message.error(`${choice === "commit" ? "提交" : "回滚"}失败: ${String((e as Error)?.message ?? e)}`);
     return false;
-  } finally {
-    txBusy.value = false;
   }
   clearTxState();
   message.success(choice === "commit" ? "事务已提交" : "事务已回滚");
   return true;
+  } finally {
+    txBusy.value = false;
+    if (dbmDisposed) void releaseTxOnUnmount();
+  }
 }
 
 /**
@@ -8097,13 +8787,17 @@ async function guardPendingTx(action: string): Promise<boolean> {
  * 走到这里说明是刷新 / 关浏览器这类拦不住的动作，静默回滚好过留一条孤儿连接。</p>
  */
 async function releaseTxOnUnmount(): Promise<void> {
+  if (!dbmDisposed || queryInFlight.value > 0 || txBusy.value || adoptingTx) return;
   const tx = txId.value;
   if (!tx) return;
-  clearTxState();
+  txBusy.value = true;
   try {
     await rollbackDbTx(tx);
+    clearTxState();
   } catch {
     // 页面正在卸载，报不出来也没人看；后端的空闲回收会兜底
+  } finally {
+    txBusy.value = false;
   }
 }
 
@@ -8122,12 +8816,13 @@ async function releaseTxOnUnmount(): Promise<void> {
  * 每收掉一个，下次切数据源/刷新会再接管下一个。</p>
  */
 async function adoptOrphanTx(): Promise<void> {
-  if (adoptingTx) return;
+  if (adoptingTx || txId.value || txBusy.value || queryInFlight.value > 0 || dbmDisposed) return;
+  const dsId = currentDatasourceId.value;
   adoptingTx = true;
   try {
     const list = await fetchDbTxStatus();
     if (!list || list.length === 0) return;
-    const dsId = currentDatasourceId.value;
+    if (dbmDisposed || dsId !== currentDatasourceId.value || txId.value || txBusy.value || queryInFlight.value > 0) return;
     const mine = list.find(s => s.datasourceId === dsId);
     if (!mine) return;
     txId.value = mine.txId;
@@ -8142,6 +8837,7 @@ async function adoptOrphanTx(): Promise<void> {
     // 查不到不影响使用：只是失去了一次自检机会
   } finally {
     adoptingTx = false;
+    if (dbmDisposed) void releaseTxOnUnmount();
   }
 }
 
@@ -8153,43 +8849,36 @@ async function adoptOrphanTx(): Promise<void> {
  * （在后端实现），所以同一条 SQL 在两条路径下行为一致。</p>
  */
 async function executeScript(): Promise<void> {
-  const tab = activeTabObj.value;
-  if (!tab?.sql?.trim()) return;
-  Object.assign(queryResult, { columns: [], rows: [], rowCount: 0, truncated: false, affectedRows: undefined, message: undefined });
-  resultSets.value = [];
-  activeResultSet.value = 0;
-  const started = Date.now();
-  try {
-    const tx = await ensureTx();
-    const batch = await executeDbSqlBatch(tab.sql, currentDatasourceId.value, queryTargetDatabase(), undefined, undefined, tx || undefined, execTimeoutMs());
-    applyBatchResult(batch);
-    pushQueryHistory(tab.sql, describeBatch(batch));
-  } catch (e) {
-    queryResult.message = "执行失败: " + String((e as Error)?.message ?? e);
-    pushQueryHistory(tab.sql, "失败");
-  }
-  message.info(`耗时 ${Date.now() - started} ms`);
+  await executeQueryScript();
 }
 
 /** 带参数执行脚本（参数弹窗的「执行」） */
 async function executeScriptWithParams(): Promise<void> {
-  const tab = activeTabObj.value;
-  if (!tab?.sql?.trim()) return;
   const params: Record<string, string> = {};
   for (const n of paramNames.value) params[n] = paramValues[n];
-  Object.assign(queryResult, { columns: [], rows: [], rowCount: 0, truncated: false, affectedRows: undefined, message: undefined });
-  resultSets.value = [];
-  activeResultSet.value = 0;
-  const started = Date.now();
+  await executeQueryScript(params);
+}
+
+/** 普通脚本与参数脚本共享目标快照、事务和页签结果状态。 */
+async function executeQueryScript(params?: Record<string, string>): Promise<void> {
+  const sql = activeTabObj.value?.sql ?? "";
+  if (!sql.trim()) return;
+  const context = createQueryExecutionContext(sql);
+  if (!context) return;
   try {
-    const batch = await executeDbSqlBatch(tab.sql, currentDatasourceId.value, queryTargetDatabase(), params, undefined, undefined, execTimeoutMs());
-    applyBatchResult(batch);
-    pushQueryHistory(tab.sql, describeBatch(batch));
+    const tx = await ensureTx(context);
+    if (!queryContextIsCurrent(context)) return;
+    const batch = await executeDbSqlBatch(context.sql, context.datasourceId, context.database, params, undefined, tx || undefined, context.timeoutMs);
+    if (!queryContextIsCurrent(context)) return;
+    applyBatchResult(context, batch);
+    pushQueryHistory(context.sql, describeBatch(batch));
   } catch (e) {
-    queryResult.message = "执行失败: " + String((e as Error)?.message ?? e);
-    pushQueryHistory(tab.sql, "失败");
+    if (!queryContextIsCurrent(context)) return;
+    context.state.result.message = "执行失败: " + String((e as Error)?.message ?? e);
+    pushQueryHistory(context.sql, "失败");
+  } finally {
+    if (finishQueryExecution(context) && activeTab.value === context.tabId) message.info(`耗时 ${Date.now() - context.startedAt} ms`);
   }
-  message.info(`耗时 ${Date.now() - started} ms`);
 }
 
 /**
@@ -8198,9 +8887,10 @@ async function executeScriptWithParams(): Promise<void> {
  * <p>有失败时**停在第一条失败的结果集上**：用户第一眼要看到的是「错在哪」，
  * 而不是脚本第一段的正常输出。</p>
  *
+ * @param context 本次执行上下文
  * @param batch 批量结果
  */
-function applyBatchResult(batch: DbBatchResult): void {
+function applyBatchResult(context: QueryExecutionContext, batch: DbBatchResult): void {
   const sets = batch.results || [];
   // 失败那条语句**不在** results 里：后端在它出错的位置就把整批短路了，
   // results 只含「已成功执行」的那些。所以要把失败的那条补成一个条目，
@@ -8210,12 +8900,12 @@ function applyBatchResult(batch: DbBatchResult): void {
   const all: DbStatementResult[] = failedIndex >= 0 && sets.length === failedIndex
     ? [...sets, { message: batch.message || "该语句执行失败" }]
     : sets;
-  resultSets.value = all;
+  context.state.resultSets = all;
   const target = failedIndex >= 0 ? Math.min(failedIndex, all.length - 1) : 0;
-  activeResultSet.value = Math.max(0, target);
-  showResultSet(all[activeResultSet.value]);
+  context.state.activeResultSet = Math.max(0, target);
+  context.state.result = resultFromStatement(all[context.state.activeResultSet]);
   if (all.length === 0) {
-    queryResult.message = batch.message || "脚本里没有可执行的语句";
+    context.state.result.message = batch.message || "脚本里没有可执行的语句";
   }
 }
 
@@ -8227,8 +8917,8 @@ function applyBatchResult(batch: DbBatchResult): void {
  * 而报的是语法错误，看不出是「你选了多条」。所以这里先判一下并给明确提示。</p>
  */
 async function executeExplain(): Promise<void> {
-  const tab = activeTabObj.value;
-  const sql = (tab?.sql ?? "").trim();
+  const editorSql = activeTabObj.value?.sql ?? "";
+  const sql = editorSql.trim();
   if (!sql) {
     message.info("先写点 SQL 再看执行计划");
     return;
@@ -8242,17 +8932,24 @@ async function executeExplain(): Promise<void> {
     message.warning("执行计划只支持单条语句：脚本含多条时，请先只选中要分析的那条");
     return;
   }
-  const started = Date.now();
+  const context = createQueryExecutionContext(editorSql);
+  if (!context) return;
   try {
     // 用单条端点而不是批量：EXPLAIN 只需要一条的结果，批量会让页签多出一个壳
-    const result = await executeDbSql(`EXPLAIN ${sql}`, currentDatasourceId.value, queryTargetDatabase(), undefined, execTimeoutMs());
-    Object.assign(queryResult, result);
-    resultSets.value = [{ ...result }];
-    activeResultSet.value = 0;
-    fitQueryResultColumns();
-    message.success(`执行计划已生成（${Date.now() - started} ms）`);
+    const tx = await ensureTx(context);
+    if (!queryContextIsCurrent(context)) return;
+    const result = await executeDbSql(`EXPLAIN ${sql}`, context.datasourceId, context.database, tx || undefined, context.timeoutMs);
+    if (!queryContextIsCurrent(context)) return;
+    context.state.result = result;
+    context.state.resultSets = [{ ...result }];
+    if (activeTab.value === context.tabId) message.success(`执行计划已生成（${Date.now() - context.startedAt} ms）`);
   } catch (e) {
-    message.error(`生成执行计划失败: ${String((e as Error)?.message ?? e)}`);
+    if (!queryContextIsCurrent(context)) return;
+    const msg = `生成执行计划失败: ${String((e as Error)?.message ?? e)}`;
+    context.state.result.message = msg;
+    if (activeTab.value === context.tabId) message.error(msg);
+  } finally {
+    finishQueryExecution(context);
   }
 }
 
@@ -8457,25 +9154,47 @@ function onTabContextMenu(e: MouseEvent, tabId: string) {
  * 关闭除指定页签外的全部页签，并把激活页签切到留下的那一个。
  * @param tabId 要保留的页签 ID
  */
-function closeOtherTabs(tabId: string) {
-  const keep = tabs.value.find(t => t.id === tabId);
-  tabs.value = tabs.value.filter(t => t.id === tabId);
-  // 只留一个页签：其余页签的数据快照一起作废
-  for (const key of [...tabDataCache.keys()]) {
-    if (key !== tabId) tabDataCache.delete(key);
+async function closeOtherTabs(tabId: string): Promise<void> {
+  if (!tabs.value.some(tab => tab.id === tabId)) return;
+  const closingIds = tabs.value.filter(tab => tab.id !== tabId).map(tab => tab.id);
+  const closingIdSet = new Set(closingIds);
+  if (!await guardObjectDefinitions(closingIds, "关闭其他页签前，请先处理未保存的定义。")) return;
+  if (dbmDisposed || !tabs.value.some(tab => tab.id === tabId)) return;
+  tabs.value = tabs.value.filter(tab => !closingIdSet.has(tab.id));
+  // 仅清理确认前快照中的页签；等待期间新开的页签保留。
+  for (const id of closingIds) {
+    tabDataCache.delete(id);
+    const query = queryStates.get(id);
+    if (query) query.requestId++;
+    queryStates.delete(id);
+    const definition = objectDefinitionStates.get(id);
+    if (definition) definition.requestId++;
+    objectDefinitionStates.delete(id);
   }
-  if (keep) {
-    selectTab(keep.id);
-  } else {
-    activeTab.value = "";
-  }
+  if (activeTab.value !== tabId) await selectTab(tabId);
 }
 
 /** 关闭全部页签（与逐个点 × 的终态一致：内容区回到空态） */
-function closeAllTabs() {
-  tabs.value = [];
-  activeTab.value = "";
-  tabDataCache.clear();
+async function closeAllTabs(): Promise<void> {
+  const closingIds = tabs.value.map(tab => tab.id);
+  const closingIdSet = new Set(closingIds);
+  if (!await guardObjectDefinitions(closingIds, "关闭全部页签前，请先处理未保存的定义。")) return;
+  if (dbmDisposed) return;
+  tabs.value = tabs.value.filter(tab => !closingIdSet.has(tab.id));
+  for (const id of closingIds) {
+    tabDataCache.delete(id);
+    const query = queryStates.get(id);
+    if (query) query.requestId++;
+    queryStates.delete(id);
+    const definition = objectDefinitionStates.get(id);
+    if (definition) definition.requestId++;
+    objectDefinitionStates.delete(id);
+  }
+  if (!tabs.value.some(tab => tab.id === activeTab.value)) {
+    const next = tabs.value[0];
+    if (next) await selectTab(next.id);
+    else activeTab.value = "";
+  }
 }
 
 /**
@@ -9039,13 +9758,17 @@ function openCreateTable(database?: string) {
  */
 async function deleteView(viewName: string, database?: string) {
   const db = database || contextMenu.database || activeDatabase.value;
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
   try {
     await message.confirm(`确定要删除视图 ${db ? db + "." : ""}${viewName} 吗？此操作不可恢复！`, "删除确认");
   } catch {
     return;
   }
+  if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
   try {
-    await dropDbView(viewName, currentDatasourceId.value, db);
+    await dropDbView(viewName, datasourceId, db);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     message.success(`视图 ${viewName} 已删除`);
     // 视图没了：它的列元数据与数据快照都不该再被命中
     invalidateTableMeta(db, viewName);
@@ -9054,24 +9777,31 @@ async function deleteView(viewName: string, database?: string) {
     } else {
       await refreshTree();
     }
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     tabs.value = tabs.value.filter(t => !(t.tableName === viewName && (t.database || "") === (db || "")));
     if (!tabs.value.some(t => t.id === activeTab.value)) {
       activeTab.value = tabs.value[0]?.id || "";
     }
   } catch (e) {
-    message.error(`删除视图失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)) {
+      message.error(`删除视图失败: ${String((e as Error)?.message ?? e)}`);
+    }
   }
 }
 
 async function deleteTable(tableName: string, database?: string) {
   const db = database || contextMenu.database || activeDatabase.value;
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
   try {
     await message.confirm(`确定要删除表 ${db ? db + "." : ""}${tableName} 吗？此操作不可恢复！`, "删除确认");
   } catch {
     return;
   }
+  if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
   try {
-    await dropDbTable(tableName, currentDatasourceId.value, db);
+    await dropDbTable(tableName, datasourceId, db);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     message.success(`表 ${tableName} 已删除`);
     // 表没了：列元数据与数据快照一起作废（同名表被重建时不能拿旧结构顶上）
     invalidateTableMeta(db, tableName);
@@ -9080,12 +9810,15 @@ async function deleteTable(tableName: string, database?: string) {
     } else {
       await refreshTree();
     }
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     tabs.value = tabs.value.filter(t => !(t.tableName === tableName && (t.database || "") === (db || "")));
     if (!tabs.value.some(t => t.id === activeTab.value)) {
       activeTab.value = tabs.value[0]?.id || "";
     }
   } catch (e) {
-    message.error(`删除表失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)) {
+      message.error(`删除表失败: ${String((e as Error)?.message ?? e)}`);
+    }
   }
 }
 
@@ -9094,18 +9827,47 @@ async function deleteTable(tableName: string, database?: string) {
  * @param database 库名
  */
 async function deleteDatabase(database: string) {
+  const datasourceId = currentDatasourceId.value;
+  const generation = datasourceGeneration;
+  const objectTabs = tabs.value
+    .filter(tab => tab.type === "object" && tab.database === database)
+    .map(tab => tab.id);
+  if (!await guardObjectDefinitions(objectTabs, `删除数据库 ${database} 前，请先处理未保存的定义。`)) return;
+  if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
   try {
     await message.confirm(`确定要删除数据库 ${database} 吗？该库下的所有表都会被删除，此操作不可恢复！`, "删除确认");
   } catch {
     return;
   }
+  if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
   try {
-    await dropDbDatabase(database, currentDatasourceId.value);
+    await dropDbDatabase(database, datasourceId);
+    if (!datasourceRequestIsCurrent(datasourceId, generation)) return;
     message.success(`数据库 ${database} 已删除`);
     // 整个库没了：该库下所有表的列元数据与数据快照一并作废
     invalidateTableMeta(database);
     delete tablesByDb[database];
+    delete objectsByDb[database];
+    delete objectCounts[database];
+    delete objectErrors[database];
+    for (const key of expandedObjects.value) {
+      if (key.startsWith(`obj:${database}:`)) expandedObjects.value.delete(key);
+    }
+    expandedNodes.value.delete(`db:${database}`);
+    for (const key of expandedTables.value) {
+      if (key.startsWith(`${database}.`)) expandedTables.value.delete(key);
+    }
+    const removedTabs = tabs.value.filter(t => (t.database || "") === database);
     tabs.value = tabs.value.filter(t => (t.database || "") !== database);
+    for (const tab of removedTabs) {
+      const query = queryStates.get(tab.id);
+      if (query) query.requestId++;
+      queryStates.delete(tab.id);
+      const object = objectDefinitionStates.get(tab.id);
+      if (object) object.requestId++;
+      objectDefinitionStates.delete(tab.id);
+      tabDataCache.delete(tab.id);
+    }
     if (!tabs.value.some(t => t.id === activeTab.value)) {
       activeTab.value = tabs.value[0]?.id || "";
     }
@@ -9115,7 +9877,9 @@ async function deleteDatabase(database: string) {
     }
     await loadTree();
   } catch (e) {
-    message.error(`删除数据库失败: ${String((e as Error)?.message ?? e)}`);
+    if (datasourceRequestIsCurrent(datasourceId, generation)) {
+      message.error(`删除数据库失败: ${String((e as Error)?.message ?? e)}`);
+    }
   }
 }
 
@@ -9306,8 +10070,9 @@ async function copyText(text: string): Promise<void> {
  * @param sql      初始 SQL
  * @param database 目标库
  */
-function openQueryWithSql(sql: string, database?: string): void {
+async function openQueryWithSql(sql: string, database?: string): Promise<void> {
   const id = "query-" + Date.now();
+  if (!await guardObjectDefinitionBeforeSwitch(id, "切换页签前，请先处理未保存的定义。")) return;
   const tab: Tab = {
     id,
     type: "query",
@@ -10039,7 +10804,22 @@ watch(currentDatasourceId, () => {
  * <p>内嵌在数据源中心时本组件不是路由组件，这个守卫不会触发，
  * 由宿主的页签切换 + 卸载兜底覆盖。</p>
  */
-onBeforeRouteLeave(async () => await guardPendingTx("离开页面前，"));
+onBeforeRouteLeave(async () => {
+  const objectTabs = tabs.value.filter(tab => tab.type === "object").map(tab => tab.id);
+  if (!await guardObjectDefinitions(objectTabs, "离开页面前，请先处理未保存的定义。")) return false;
+  return guardPendingTx("离开页面前，");
+});
+
+/**
+ * 嵌入宿主变更 datasourceId 前必须先 await 此守卫；返回 false 时宿主应保留原 prop。
+ * 仓内入口当前仅使用独立路由，未发现直接嵌入调用方。
+ */
+async function beforeDatasourceChange(): Promise<boolean> {
+  const objectTabs = tabs.value.filter(tab => tab.type === "object").map(tab => tab.id);
+  return guardObjectDefinitions(objectTabs, "切换数据源前，请先处理未保存的定义。");
+}
+
+defineExpose({ beforeDatasourceChange });
 
 /**
  * 关浏览器 / 刷新页面时的最后一层拦截。
@@ -10051,13 +10831,15 @@ onBeforeRouteLeave(async () => await guardPendingTx("离开页面前，"));
  * @param e 浏览器事件；设置 {@code returnValue} 才会真的弹原生确认框
  */
 function onBeforeUnloadGuard(e: BeforeUnloadEvent): void {
-  if (!txId.value) return;
+  if (!txId.value && !txBusy.value && queryInFlight.value === 0 && !hasPendingObjectDefinition.value) return;
   e.preventDefault();
   // 部分浏览器（Chrome < 119）仍读 returnValue 才认为是「要拦」
   e.returnValue = "";
 }
 
 onBeforeUnmount(() => {
+  dbmDisposed = true;
+  ++paramScanSeq;
   document.removeEventListener("keydown", onCopyPasteShortcut);
   document.removeEventListener("click", onDocumentClickCloseRemark);
   window.removeEventListener("beforeunload", onBeforeUnloadGuard);
@@ -11863,21 +12645,28 @@ onBeforeUnmount(() => {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* 当前页查找：夹在过滤条与网格之间的一条窄栏，只占 32px */
+/* 当前页查找：复用 ReSearch 的字段/动作插槽，保持为夹在过滤条与网格间的窄栏。 */
 .dbm-find-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   height: 32px;
-  margin: 0 14px 4px;
-  padding: 0 8px;
+  margin: 0 14px 4px !important;
+  padding: 0 8px !important;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-sm, 6px);
   background: var(--el-fill-color-light);
 }
+.dbm-find-bar :deep(.koi-search__topbar) { display: none; }
+.dbm-find-bar :deep(.koi-search__body) { align-items: center; gap: 6px; height: 100%; }
+.dbm-find-bar :deep(.koi-search__fields) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.dbm-find-bar :deep(.koi-search__actions) { align-items: center; gap: 6px; }
 .dbm-find-icon { flex: none; color: var(--el-text-color-secondary); }
-.dbm-find-input-wrap { flex: 1 1 auto; min-width: 0; display: block; }
-.dbm-find-input-wrap :deep(.el-input) { width: 100%; }
+.dbm-find-input-wrap { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; gap: 6px; }
+.dbm-find-input-wrap :deep(.el-input) { flex: 1 1 auto; width: 100%; min-width: 0; }
 .dbm-find-count {
   flex: none;
   min-width: 42px;
@@ -12146,6 +12935,393 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 .dbm-tree::-webkit-scrollbar-thumb:hover { background: var(--el-text-color-disabled); }
+
+/* ============================================================
+   IDE 布局皮肤（koi 令牌）
+   结构：顶部活动图标 + 资源管理器 + 页签 + 编辑器区 + 状态栏。
+   颜色全部走系统 koi 变量（--bg-* / --border-* / --text-* / --brand-* /
+   --status-* / --shadow-* / --scroll-thumb），不新增页面私有色值。
+   只作用于本控制台根节点；弹窗/抽屉被 Teleport 到 body，仍走应用主题。
+   ============================================================ */
+.dbm {
+  gap: 0;
+  padding: 0;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  /* vxe 只读 --vxe-ui-* 变量；在 .dbm 上声明后，表格按最近祖先解析到 koi 值 */
+  --vxe-ui-layout-background-color: var(--bg-elevated);
+  --vxe-ui-font-color: var(--text-primary);
+  --vxe-ui-font-primary-color: var(--text-primary);
+  --vxe-ui-font-lighten-color: var(--text-secondary);
+  --vxe-ui-font-darken-color: var(--text-primary);
+  --vxe-ui-font-disabled-color: var(--text-tertiary);
+  --vxe-ui-input-border-color: var(--border-default);
+  --vxe-ui-base-popup-border-color: var(--border-default);
+  --vxe-ui-table-border-color: var(--border-default);
+  --vxe-ui-table-header-background-color: var(--bg-container);
+  --vxe-ui-table-header-font-color: var(--text-primary);
+  --vxe-ui-table-row-hover-background-color: var(--bg-hover);
+  --vxe-ui-table-row-striped-background-color: color-mix(in srgb, var(--text-primary) 3%, var(--bg-elevated));
+  --vxe-ui-table-row-hover-striped-background-color: var(--bg-hover);
+  --vxe-ui-table-row-current-background-color: color-mix(in srgb, var(--brand-500) 16%, var(--bg-elevated));
+  --vxe-ui-table-row-hover-current-background-color: color-mix(in srgb, var(--brand-500) 24%, var(--bg-elevated));
+  --vxe-ui-table-column-hover-background-color: var(--bg-hover);
+  --vxe-ui-table-column-current-background-color: color-mix(in srgb, var(--brand-500) 16%, var(--bg-elevated));
+  --vxe-ui-table-cell-area-background-color: color-mix(in srgb, var(--brand-500) 16%, transparent);
+  --vxe-ui-table-cell-area-border-color: var(--brand-500);
+  --vxe-ui-table-cell-active-area-background-color: color-mix(in srgb, var(--brand-500) 24%, transparent);
+  --vxe-ui-table-cell-active-area-border-color: var(--brand-500);
+  --vxe-ui-loading-background-color: color-mix(in srgb, var(--bg-container) 65%, transparent);
+  /* ReTable 令牌跟随 IDE 皮肤（表头底色 / 斑马纹 / 边框 / 行悬停） */
+  --rt-bg-header: var(--bg-container);
+  --rt-bg-strip: color-mix(in srgb, var(--text-primary) 3%, var(--bg-elevated));
+  --rt-border: var(--border-default);
+  --rt-bg-row-hover: var(--bg-hover);
+}
+
+/* ---------- 顶栏：活动图标行（对齐截图左上角） ---------- */
+.dbm .dbm-toolbar {
+  flex: none;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: var(--bg-container);
+  box-shadow: none;
+  transition: none;
+  /* IDE 顶栏保持单行：空间不足时横向滚动，不把工具条撑成两行 */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.dbm .dbm-toolbar-left,
+.dbm .dbm-toolbar-right { flex-wrap: nowrap; }
+/* 覆盖 .re-surface--dense:hover 的浅色悬停底色 */
+.dbm .dbm-toolbar:hover {
+  background: var(--bg-container);
+  box-shadow: none;
+}
+.dbm-ide-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.dbm-ide-actions__spacer { width: 10px; }
+.dbm-ide-actions :deep(.rs-btn) {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  margin: 0 1px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.dbm-ide-actions :deep(.rs-btn:hover) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.dbm-toolbar > .dbm-toolbar-right { margin-left: auto; }
+/* 顶栏里的工具按钮压到 26px，和活动图标同一基线 */
+.dbm-toolbar :deep(.rs-btn) {
+  height: 26px;
+  min-height: 26px;
+  margin: 0 1px;
+  border-color: transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.dbm-toolbar :deep(.rs-btn:hover) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.dbm-toolbar :deep(.rs-btn--primary) {
+  border-color: transparent;
+  background: var(--brand-500);
+  color: var(--text-inverse);
+}
+.dbm-toolbar :deep(.rs-btn--danger) { color: var(--status-error); }
+/* 活动图标：当前态用主色图标，不铺主色块（放在工具条规则之后覆盖） */
+.dbm-ide-actions :deep(.rs-btn--primary),
+.dbm-ide-actions :deep(.rs-btn--primary:hover) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--brand-500);
+}
+.dbm-toolbar-sep { background: var(--border-default); }
+
+/* 面包屑：数据源 › 库.表 */
+.dbm-crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.dbm-crumb {
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbm-crumb--current { color: var(--text-primary); }
+.dbm-crumb-sep { color: var(--text-tertiary); }
+.dbm-table-name {
+  padding-left: 0;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.dbm-table-name::before { display: none; }
+.dbm-ds-chip {
+  border: 1px solid var(--border-default);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.dbm-tx-chip {
+  border: 1px solid color-mix(in srgb, var(--status-warning) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  color: var(--status-warning);
+}
+
+/* ---------- 左侧资源管理器 ---------- */
+.dbm-body { gap: 0; }
+.dbm-sidebar {
+  width: 300px;
+  border: 0;
+  border-right: 1px solid var(--border-default);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-container);
+}
+.dbm-explorer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 30px;
+  padding: 0 8px 0 16px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.dbm-explorer-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbm-explorer-actions {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.dbm-explorer-head:hover .dbm-explorer-actions,
+.dbm-explorer-head:focus-within .dbm-explorer-actions { opacity: 1; }
+.dbm-explorer-actions :deep(.rs-btn) {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  margin: 0;
+  border-color: transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.dbm-explorer-actions :deep(.rs-btn:hover) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.dbm-tree-head {
+  padding: 2px 12px 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+.dbm-tree-search {
+  height: 26px;
+  padding: 0 8px;
+  border-color: var(--bg-fill);
+  border-radius: 2px;
+  background: var(--bg-fill);
+}
+.dbm-tree-search:hover { border-color: var(--border-default); }
+.dbm-tree-search:focus-within,
+.dbm-tree-search.is-active {
+  border-color: var(--brand-500);
+  background: var(--bg-fill);
+  box-shadow: none;
+}
+.dbm-tree-search__icon { color: var(--text-tertiary); }
+.dbm-tree-search:focus-within .dbm-tree-search__icon,
+.dbm-tree-search.is-active .dbm-tree-search__icon { color: var(--text-primary); }
+.dbm-tree-search__input { color: var(--text-primary); }
+.dbm-tree-search__input::placeholder { color: var(--text-tertiary); }
+.dbm-tree-search__clear:hover { background: var(--bg-hover); color: var(--text-primary); }
+.dbm-tree { padding: 2px 0 12px; }
+.dbm-tree-node {
+  min-height: 22px;
+  padding: 0 8px 0 6px;
+  gap: 6px;
+  border-radius: 0;
+  color: var(--text-primary);
+}
+.dbm-tree-node:hover { background: var(--bg-hover); }
+.dbm-tree-node.active {
+  background: color-mix(in srgb, var(--brand-500) 16%, var(--bg-container));
+  box-shadow: none;
+}
+.dbm-tree-node.active:hover { background: color-mix(in srgb, var(--brand-500) 24%, var(--bg-container)); }
+.dbm-tree-node.active .dbm-tree-label {
+  color: var(--text-primary);
+  font-weight: 400;
+}
+.dbm-tree-label { color: var(--text-primary); }
+.dbm-tree-count,
+.dbm-tree-type,
+.dbm-tree-remark { color: var(--text-tertiary); }
+.dbm-object-category-node.is-first { border-top-color: var(--border-default); }
+.dbm-tree::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
+.dbm-tree::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+/* ---------- 右侧编辑器区 ---------- */
+.dbm-content {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-elevated);
+}
+.dbm-tabs {
+  align-items: stretch;
+  gap: 0;
+  height: 35px;
+  padding: 0;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-container);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.dbm-tab {
+  height: 35px;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  border: 0;
+  border-right: 1px solid var(--border-default);
+  border-radius: 0;
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.dbm-tab:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.dbm-tab.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 400;
+  box-shadow: inset 0 1px 0 var(--brand-500);
+}
+.dbm-tab .dbm-tab-close { opacity: 0; pointer-events: none; }
+.dbm-tab:hover .dbm-tab-close,
+.dbm-tab.active .dbm-tab-close { opacity: 0.8; pointer-events: auto; }
+.dbm-tab-close:hover { color: var(--text-primary); }
+.dbm-tabs :deep(.dbm-tab-add) {
+  width: 35px;
+  height: 35px;
+  min-width: 35px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.dbm-tabs :deep(.dbm-tab-add:hover) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+/* 编辑器区：网格贴边；查询视图保留一点阅读留白 */
+.dbm-table-view { padding: 0; gap: 0; }
+.dbm-query-view { padding: 8px 10px; gap: 8px; }
+.dbm-design-view,
+.dbm-object-view,
+.dbm-users-view { padding: 10px 12px; }
+.dbm-empty { background: var(--bg-elevated); }
+.dbm-empty-text { color: var(--text-secondary); }
+.dbm-empty-icon { color: var(--text-tertiary); }
+.dbm-hint { color: var(--text-tertiary); }
+
+/* 表格（表数据 / 设计网格 / 查询结果共用）：表头 / 斑马纹 / 选中行 */
+.dbm :deep(.re-table) {
+  --rt-padding: 0;
+  --rt-radius: 0;
+  --rt-radius-md: 0;
+  background: var(--bg-elevated);
+}
+.dbm :deep(.vxe-table) { font-size: 12px; border-radius: 0; }
+.dbm :deep(.vxe-table--header-wrapper) { background: var(--bg-container); }
+.dbm :deep(.vxe-header--column) {
+  background-color: var(--bg-container);
+  color: var(--text-primary);
+}
+.dbm :deep(.vxe-body--row.row--hover > .vxe-body--column) {
+  background-color: var(--bg-hover);
+}
+.dbm :deep(.vxe-table--striped tr.vxe-body--row:nth-child(even) > .vxe-body--column) {
+  background-color: var(--bg-fill);
+}
+.dbm :deep(.vxe-table--render-default .vxe-table--border-line) {
+  border-color: var(--border-default);
+}
+
+/* ---------- 底部状态栏 ---------- */
+.dbm-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.dbm-statusbar__group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.dbm-statusbar__item {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  max-width: 320px;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbm-statusbar__item.is-warning { color: var(--status-warning); }
+.dbm-statusbar__item.is-error { color: var(--status-error); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dbm-toolbar :deep(.rs-btn),
+  .dbm-ide-actions :deep(.rs-btn),
+  .dbm-explorer-actions :deep(.rs-btn),
+  .dbm-tab { transition: none; }
+}
 </style>
 
 <!-- 非 scoped：结构同步弹窗被 ReDialog Teleport 到 body，scoped 的 [data-v] 属性

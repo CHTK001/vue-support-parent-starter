@@ -108,7 +108,7 @@ const ariaLabel = computed(() =>
   padding: 0 3px;
   font-size: 10px;
   line-height: 1.2;
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -461,7 +461,7 @@ watch(
   flex: 0 0 auto;
   padding: 0 6px;
   border-radius: var(--r-sm, 8px);
-  background: var(--el-color-primary-light-9, #ecf5ff);
+  background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   font-size: 12px;
   line-height: 18px;
@@ -522,8 +522,8 @@ watch(
 }
 
 .next-task__item-main:hover {
-  border-color: var(--el-color-primary-light-5, #a0cfff);
-  background: var(--el-color-primary-light-9, #ecf5ff);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
 }
 
 .next-task__item-title {

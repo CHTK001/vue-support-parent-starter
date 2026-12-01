@@ -1067,7 +1067,7 @@ defineExpose({ loadFiles, openFile, doPreview, doSave, hasChange, openAdd, metas
 
 .ngc-directive-popper .ngc-directive-option__name {
   font-weight: 600;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .ngc-directive-popper .ngc-directive-option__desc {
@@ -1079,7 +1079,7 @@ defineExpose({ loadFiles, openFile, doPreview, doSave, hasChange, openAdd, metas
   font-size: 12px;
   line-height: 1.45;
   font-weight: 400;
-  color: var(--text-secondary, #5c6270);
+  color: var(--text-secondary);
   white-space: normal;
 }
 
@@ -1090,6 +1090,6 @@ defineExpose({ loadFiles, openFile, doPreview, doSave, hasChange, openAdd, metas
   white-space: nowrap;
   font-size: 11px;
   font-weight: 400;
-  color: var(--text-tertiary, #8a90a0);
+  color: var(--text-tertiary);
 }
 </style>

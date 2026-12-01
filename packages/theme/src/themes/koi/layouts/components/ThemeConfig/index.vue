@@ -277,7 +277,7 @@
                   <!-- 中间文字：加粗标题 + 色值 -->
                   <div class="msg-status-item__text">
                     <el-tooltip :content="t(`themeConfig.statusUsage.${item.type}`)" placement="top">
-                      <span class="msg-status-item__label">{{ t(item.labelKey) }} ⓘ</span>
+                      <span class="msg-status-item__label">{{ t(item.labelKey) }}<el-icon :size="12" class="msg-status-item__info" aria-hidden="true"><InfoFilled /></el-icon></span>
                     </el-tooltip>
                     <span class="msg-status-item__hex">{{ t(`themeConfig.statusUsage.${item.type}`) }}</span>
                     <span class="msg-status-item__hex">{{ item.color }}</span>
@@ -916,7 +916,7 @@ import ReSettingPerformance from "./components/ReSettingPerformance.vue";
 import { isHeaderFlagKey } from "../Header/components/headerKeys";
 import { TAB_MIN_WIDTH_RANGE, useTabsBarSettings } from "../Tabs/tabsSettings";
 import { sectionsForTab, resolveSectionComponent } from "./registry";
- import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight } from "@element-plus/icons-vue";
+ import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight, InfoFilled } from "@element-plus/icons-vue";
 const { t } = useI18n();
 const globalStore = useGlobalStore();
 const appConfig = getConfig();
@@ -2264,10 +2264,20 @@ html.dark .theme-color-custom-card {
   }
 
   &__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-size: 13px;
     font-weight: 700;
     color: var(--el-text-color-primary);
     line-height: 1.3;
+  }
+
+  /* 标签后的说明图标：统一用 Element 图标，不再用「ⓘ」字符 */
+  &__info {
+    flex: none;
+    font-weight: 400;
+    color: var(--el-text-color-secondary);
   }
 
   &__hex {

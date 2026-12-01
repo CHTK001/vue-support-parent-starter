@@ -1971,13 +1971,13 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 .field-label {
   margin-bottom: 3px;
   font-size: 12px;
-  /* 写死的 #86909c 不跟随主题；改用 koi 体系令牌 */
+  /* 旧实现写死浅灰、不跟随主题；改用 koi 体系令牌 */
   color: var(--el-text-color-secondary);
 }
 
 .req {
   margin-left: 2px;
-  /* 写死的 #e5484d → danger 令牌 */
+  /* 旧实现写死红色；改用 danger 令牌 */
   color: var(--el-color-danger);
 }
 
@@ -1992,13 +1992,13 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   /* 长说明 / 长表达式必须换行，否则撑出横向滚动条 */
   overflow-wrap: anywhere;
   word-break: break-word;
-  /* 原为 #a3abb6：比任何主题令牌都浅，暗色下几乎不可读；secondary 是可访问性下限 */
+  /* 旧实现比任何主题令牌都浅，暗色下几乎不可读；secondary 是可访问性下限 */
   color: var(--el-text-color-secondary);
 }
 
 .field-tip code {
   padding: 0 3px;
-  /* 原为 #4f7cff / #f2f6ff：改用主色令牌 */
+  /* 旧实现为固定蓝底蓝字；改用主色令牌 */
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
   border-radius: var(--radius-sm);
@@ -2014,7 +2014,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   /* 失败信息可能很长，必须换行 */
   overflow-wrap: anywhere;
   word-break: break-word;
-  /* 原为 #4e5969 / #f5f7fa：改用令牌 */
+  /* 旧实现为固定灰字灰底；改用令牌 */
   color: var(--el-text-color-regular);
   background: var(--el-fill-color-light);
   border-radius: var(--radius-sm);
@@ -2026,19 +2026,19 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 }
 
 .field-state.state-SUCCESS {
-  /* 原为 #068a52 / #e8f8f0 */
+  /* 旧实现为固定绿字绿底 */
   color: var(--el-color-success);
   background: var(--el-color-success-light-9);
 }
 
 .field-state.state-FAILURE {
-  /* 原为 #c9403f / #fff1f0 */
+  /* 旧实现为固定红字红底 */
   color: var(--el-color-danger);
   background: var(--el-color-danger-light-9);
 }
 
 .field-state.state-RUNNING {
-  /* 原为 #2f5fd8 / #eef3ff */
+  /* 旧实现为固定蓝字蓝底 */
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
 }
@@ -2046,7 +2046,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
 .pane-hint {
   padding: 18px 4px;
   font-size: 12px;
-  /* 原为 #a4abb5：同 field-tip，secondary 为下限 */
+  /* 同 field-tip：旧实现过浅，secondary 为下限 */
   color: var(--el-text-color-secondary);
   text-align: center;
 }

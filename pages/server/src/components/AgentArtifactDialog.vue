@@ -306,7 +306,7 @@ function useResult() {
 }
 
 .aad-result {
-  border: 1px solid var(--border, #e5e7eb);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
   display: flex;

@@ -134,7 +134,7 @@ function pick(row: TsharkAnomaly) {
   color: var(--el-text-color-placeholder);
 }
 .insight-summary__cell.is-danger .insight-summary__value { color: var(--el-color-danger); }
-.insight-summary__cell.is-warning .insight-summary__value { color: var(--metric-disk, #f59e0b); }
+.insight-summary__cell.is-warning .insight-summary__value { color: var(--metric-disk); }
 .insight-summary__cell.is-info .insight-summary__value { color: var(--ts-run); }
 .insight-scope {
   padding: 0 14px;
@@ -166,7 +166,7 @@ function pick(row: TsharkAnomaly) {
   --insight-c: var(--el-text-color-secondary);
 }
 .insight-row.is-danger { --insight-c: var(--el-color-danger); }
-.insight-row.is-warning { --insight-c: var(--metric-disk, #f59e0b); }
+.insight-row.is-warning { --insight-c: var(--metric-disk); }
 .insight-row.is-info { --insight-c: var(--ts-run); }
 .insight-row:hover {
   background: color-mix(in srgb, var(--insight-c) 6%, var(--el-bg-color));

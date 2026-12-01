@@ -290,6 +290,15 @@ const WEB_CHAT_BUILTIN_SCRIPTS: WebChatScriptEntry[] = [
     description: '基于 DDColor fp16 ONNX（onnxruntime-web CDN 加载）把黑白照片本地还原成彩色，首次运行需下载约 108MB 权重。',
   },
   {
+    path: '/web-chat/imagine.js',
+    label: '浏览器文生图（Imagine）',
+    type: 'image',
+    source: 'builtin',
+    recommended: false,
+    created: '2026-12-01',
+    description: '基于 MiniT2I int8 ONNX（onnxruntime-web WebGPU）在页面内 4 步生成 512×512 图像，首次运行需下载约 314MB 权重。',
+  },
+  {
     path: '/web-chat/ocr.js',
     label: '浏览器 OCR 识别（Tesseract）',
     type: 'ocr',

@@ -677,8 +677,8 @@ async function viewMessage(email: any): Promise<void> {
   font-size: 12px;
   line-height: 1.7;
   color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light, #f5f7fa);
-  border: 1px solid var(--el-border-color-extra-light, #eef0f6);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-extra-light);
   border-radius: 8px;
   padding: 8px 10px;
 }

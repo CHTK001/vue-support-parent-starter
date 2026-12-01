@@ -264,7 +264,7 @@ function previewImage(): void {
           <b class="hfd-kpi-value">{{ kindLabel(kind) }}</b>
         </div>
         <div class="hfd-kpi">
-          <span class="hfd-kpi-label">存储位置</span>
+          <span class="hfd-kpi-label">条目类别</span>
           <b class="hfd-kpi-value hfd-kpi-value--sm">{{ item.directory ? "目录" : "文件" }}</b>
         </div>
       </section>
@@ -443,7 +443,7 @@ function previewImage(): void {
   color: var(--text-tertiary);
   cursor: pointer;
   padding: 5px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
 }
 .hfd-x:hover { background: var(--bg-fill); color: var(--text-primary); }
@@ -455,7 +455,7 @@ function previewImage(): void {
   gap: 6px;
   width: 100%;
   border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-fill);
   color: var(--text-secondary);
   padding: 5px 8px;
@@ -549,7 +549,7 @@ function previewImage(): void {
   gap: 8px;
   width: 100%;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-fill);
   padding: 7px 9px;
   font-size: 11px;
@@ -575,7 +575,7 @@ function previewImage(): void {
   gap: 8px;
   width: 100%;
   border: 1px dashed var(--border-secondary);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
   padding: 8px 10px;
   font-size: 11.5px;
@@ -646,7 +646,7 @@ function previewImage(): void {
   border: 1px solid var(--border-secondary);
   background: var(--bg-container);
   color: var(--text-secondary);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 5px 12px;
   font-size: 12px;
   font-weight: 550;
@@ -660,14 +660,14 @@ function previewImage(): void {
 .hfd-btn--primary {
   border-color: transparent;
   background: var(--brand-gradient, linear-gradient(135deg, var(--brand-500), var(--brand-600)));
-  color: #fff;
-  box-shadow: var(--shadow-brand, 0 2px 8px rgba(109, 93, 252, 0.35));
+  color: var(--el-color-white);
+  box-shadow: var(--shadow-brand);
 }
 .hfd-btn--primary:hover {
   border-color: transparent;
-  color: #fff;
+  color: var(--el-color-white);
   background: var(--brand-gradient, linear-gradient(135deg, var(--brand-500), var(--brand-600)));
-  box-shadow: var(--shadow-brand-hover, 0 4px 14px rgba(109, 93, 252, 0.45));
+  box-shadow: var(--shadow-brand);
   filter: brightness(1.05);
 }
 .hfd-btn--danger:hover {

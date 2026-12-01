@@ -165,7 +165,7 @@ watch(() => [props.path, props.file?.relativePath], () => { if (visible.value) l
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--rm-bg, var(--bg-container, #fff));
+  background: var(--rm-bg, var(--bg-container));
 }
 
 .kb-read__empty {

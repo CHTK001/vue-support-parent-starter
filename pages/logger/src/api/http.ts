@@ -147,9 +147,11 @@ async function request<T>(
     body?: unknown;
     signal?: AbortSignal;
     headers?: Record<string, string>;
+    /** 调用方自行承载错误状态时不再额外弹全局提示（如可选 SPI 目录探测）。 */
+    silent?: boolean;
   } = {},
 ): Promise<T> {
-  const { method = "GET", params, body, signal, headers: extraHeaders } = options;
+  const { method = "GET", params, body, signal, headers: extraHeaders, silent = false } = options;
   const headers: Record<string, string> = { ...extraHeaders };
   const token = tokenProvider?.();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -181,12 +183,12 @@ async function request<T>(
       const error = cause instanceof LoggerHttpError
         ? cause
         : makeHttpError(status, data, cause);
-      toastError(error.message || source.message || "日志服务请求失败");
+      if (!silent) toastError(error.message || source.message || "日志服务请求失败");
       throw error;
     }
     if (response.status < 200 || response.status >= 300) {
       const error = makeHttpError(response.status, response.data);
-      toastError(error.message);
+      if (!silent) toastError(error.message);
       throw error;
     }
     payload = response.data as Envelope<T>;
@@ -201,7 +203,7 @@ async function request<T>(
         credentials: "same-origin",
       });
     } catch (cause) {
-      if (!isCanceled(cause, signal)) toastError("网络异常：日志服务不可达");
+      if (!silent && !isCanceled(cause, signal)) toastError("网络异常：日志服务不可达");
       throw cause;
     }
     let data: unknown;
@@ -211,15 +213,15 @@ async function request<T>(
       if (isCanceled(cause, signal)) throw cause;
       if (!response.ok) {
         const error = makeHttpError(response.status, undefined, cause);
-        toastError(error.message);
+        if (!silent) toastError(error.message);
         throw error;
       }
-      toastError("日志服务返回了无法解析的数据");
+      if (!silent) toastError("日志服务返回了无法解析的数据");
       throw cause;
     }
     if (!response.ok) {
       const error = makeHttpError(response.status, data);
-      toastError(error.message);
+      if (!silent) toastError(error.message);
       throw error;
     }
     payload = data as Envelope<T>;
@@ -228,20 +230,20 @@ async function request<T>(
     payload?.code === 0 || payload?.code === "0" || payload?.code === "00000" || payload?.success === true;
   if (!ok) {
     const error = makeHttpError(200, payload, undefined);
-    toastError(error.message);
+    if (!silent) toastError(error.message);
     throw error;
   }
   return payload.data as T;
 }
 
 export const loggerHttp = {
-  get<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-    return request<T>(path, { params, signal });
+  get<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal, silent = false): Promise<T> {
+    return request<T>(path, { params, signal, silent });
   },
-  post<T>(path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
-    return request<T>(path, { method: "POST", body, signal, headers });
+  post<T>(path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>, silent = false): Promise<T> {
+    return request<T>(path, { method: "POST", body, signal, headers, silent });
   },
-  del<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-    return request<T>(path, { method: "DELETE", params, signal });
+  del<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal, silent = false): Promise<T> {
+    return request<T>(path, { method: "DELETE", params, signal, silent });
   },
 };

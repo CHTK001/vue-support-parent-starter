@@ -567,6 +567,10 @@ export type ReTableSearch = boolean | ReTableSearchConfig;
  * 只需开关时传 {@code true}，要调间隔 / 默认开启 / 倒计时显隐时传对象。</p>
  */
 export type ReTableAutoRefresh = boolean | {
+  /** 临时暂停轮询，保留当前档位；用于编辑弹层或写操作期间。 */
+  paused?: boolean;
+  /** 浏览器标签页隐藏时暂停，默认 true。 */
+  pauseWhenHidden?: boolean;
   /** 默认轮询间隔（ms），下限 1000 */
   interval?: number;
   /** 挂载即按 interval 开启（默认 false，关闭态由用户在浮层里选档） */

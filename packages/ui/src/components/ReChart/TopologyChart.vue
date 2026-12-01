@@ -579,18 +579,14 @@ watch(nodeIndex, index => {
 .re-chart-topology__wires {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  /* Keep animated paths behind the DOM cards. The SVG still spans the full
+   * measured stage, but it must never paint over a label or collapse button. */
+  z-index: 0;
   pointer-events: none;
   overflow: visible;
 }
-.re-chart-topology__group-toggle {
-  display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px;
-  padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer;
-}
-.re-chart-topology__group-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: var(--radius-sm); }
+.re-chart-topology__group-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
 .re-chart-topology__group-count { margin-left: 2px; color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.re-chart-topology__chevron { flex-shrink: 0; color: var(--text-tertiary); transform: rotate(-90deg); }
-.re-chart-topology__chevron.is-open { transform: rotate(0); }
 .re-chart-topology__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .re-chart-topology__status { font-size: 11px; color: var(--text-secondary); text-align: right; }
 .re-chart-topology__children {
@@ -600,13 +596,24 @@ watch(nodeIndex, index => {
   gap: 12px;
 }
 .re-chart-topology__children > .is-group { grid-column: 1 / -1; }
-/* 分组仅表达层级，不在独立节点外再包一层卡片。 */
+/* 服务分组本身也是可交互卡片；子节点以缩进卡片表达层级，避免把分组标题
+ * 与普通文字混在连线和节点之间。 */
 .re-chart-topology__node.is-group-head {
-  border: 0;
-  padding: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
+  border-color: color-mix(in srgb, var(--topology-node-color) 38%, var(--border-default));
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px;
+}
+.re-chart-topology__item.is-group > .re-chart-topology__children {
+  position: relative;
+  margin-left: 18px;
+  padding-left: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--topology-node-color) 28%, var(--border-default));
+}
+.re-chart-topology__item.is-group > .re-chart-topology__children > .re-chart-topology__item > .re-chart-topology__node {
+  background: var(--bg-page);
+  border-color: color-mix(in srgb, var(--topology-node-color) 20%, var(--border-default));
+  box-shadow: var(--shadow-xs, var(--shadow-sm));
 }
 .re-chart-topology__node.is-group-head .re-chart-topology__node-detail { margin-top: 0; }
 .re-chart-topology__item.is-group:not(.is-expanded) > .re-chart-topology__node { width: fit-content; min-width: 140px; max-width: 100%; }

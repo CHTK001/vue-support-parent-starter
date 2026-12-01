@@ -42,7 +42,7 @@ const props = defineProps<{ data: OvData }>();
 
 不写死十六进制颜色，一律取令牌（`packages/theme/src/styles/tokens.css`），暗色主题自动跟随：
 
-- 品牌：`--brand-500 #6d5dfc`、`--brand-600`、`--brand-400`、`--brand-100`、`--brand-50`、`--brand-gradient`
+- 品牌：`--brand-500`（品牌主色）、`--brand-600`、`--brand-400`、`--brand-100`、`--brand-50`、`--brand-gradient`
 - 面：`--bg-page`、`--bg-container`、`--bg-elevated`、`--bg-fill`、`--bg-hover`
 - 线：`--border-subtle`、`--border-default`
 - 字：`--text-primary`、`--text-secondary`、`--text-tertiary`、`--text-inverse`

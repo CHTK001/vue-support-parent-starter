@@ -533,13 +533,13 @@ export interface MerchantPaymentConfigDTO {
 
 /** 商户钱包限额入参 */
 export interface MerchantWalletLimitDTO {
-  singleRechargeLimit?: string;
-  dailyRechargeLimit?: string;
-  singleWithdrawLimit?: string;
-  dailyWithdrawLimit?: string;
-  singleTransferLimit?: string;
-  dailyTransferLimit?: string;
-  balanceLimit?: string;
+  singleRechargeLimit?: string | null;
+  dailyRechargeLimit?: string | null;
+  singleWithdrawLimit?: string | null;
+  dailyWithdrawLimit?: string | null;
+  singleTransferLimit?: string | null;
+  dailyTransferLimit?: string | null;
+  balanceLimit?: string | null;
 }
 
 /** 渠道配置入参 */

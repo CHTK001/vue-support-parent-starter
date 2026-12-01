@@ -88,6 +88,9 @@
               </div>
               <div class="reid-found-sub">
                 检出 {{ observeResult.faceCount }} 张脸 · 命中既有轨迹 {{ observeResult.matched }} · 新建轨迹 {{ observeResult.newTracks }}
+                <template v-if="observeResult.persistedCount != null">
+                  · 已入库 {{ observeResult.persistedCount }}
+                </template>
               </div>
               <!-- 分流统计：清晰脸走识别、模糊脸走重识别，两条路一起跑 -->
               <div class="reid-found-split">
@@ -100,6 +103,9 @@
                 <!-- 不合规：低于 ReID 阈值，明确提示且不落库（不是一条结果行） -->
                 <span v-if="observeResult.invalidCount" class="reid-split-item is-invalid">
                   <i class="reid-split-dot" />不合规 {{ observeResult.invalidCount }}
+                </span>
+                <span v-if="observeResult.persistenceFailures" class="reid-split-item is-invalid">
+                  <i class="reid-split-dot" />入库失败 {{ observeResult.persistenceFailures }}
                 </span>
               </div>
             </div>
@@ -741,7 +747,13 @@ async function runObserve() {
     // 原样保留后端给的框（含 score / matchType / faceName）：只把可空的 trackId 归一成 null，
     // 叠加层要按 matchType 分「人脸识别 / 重识别 / 未命中」三种框样式
     faces.value = (result.faces ?? []).map((f) => ({ ...f, trackId: f.trackId ?? null }));
-    message.success(`观测完成：检出 ${result.faceCount} 张脸`);
+    if (result.persistenceFailures) {
+      message.warning(`观测完成，但有 ${result.persistenceFailures} 条记录未入库`);
+    } else if (result.persistedCount != null) {
+      message.success(`观测并入库完成：${result.persistedCount} 条`);
+    } else {
+      message.success(`观测完成：检出 ${result.faceCount} 张脸`);
+    }
     // 右侧回到「观测记录」：本次入库的行必须在右栏可见。
     // 不复位页签时，此前检索过的 hit 档会继续显示上一张图的逐脸结果，
     // 与本帧刚写入的轨迹自相矛盾。

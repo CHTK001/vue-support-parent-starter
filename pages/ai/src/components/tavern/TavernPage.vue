@@ -1303,7 +1303,7 @@ onMounted(loadGroups)
 .tv-msg-route {
   font-size: 10.5px;
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9, #f0f6ff);
+  background: var(--el-color-primary-light-9);
   padding: 1px 7px;
   border-radius: var(--el-radius-sm, 6px);
   max-width: 100px;
@@ -1314,7 +1314,7 @@ onMounted(loadGroups)
 }
 .tv-msg-route.is-unknown {
   color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9, #fdf6ec);
+  background: var(--el-color-warning-light-9);
 }
 
 /* 气泡 */
@@ -1368,7 +1368,7 @@ onMounted(loadGroups)
 }
 .b-self {
   background: var(--el-color-primary);
-  /* 原值 var(--el-color-white, #fff)：--el-color-white 恒有值，兜底是死代码 */
+  /* 原值 var(--el-color-white)：--el-color-white 恒有值，兜底是死代码 */
   color: var(--el-color-white);
 }
 .tv-plain { white-space: pre-wrap; }
@@ -1506,7 +1506,7 @@ onMounted(loadGroups)
   transition: all var(--el-transition-duration-fast, 0.2s) ease;
 }
 .tv-send.ready {
-  /* 原值 var(--el-color-white, #fff)：--el-color-white 恒有值，兜底是死代码 */
+  /* 原值 var(--el-color-white)：--el-color-white 恒有值，兜底是死代码 */
   color: var(--el-color-white);
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);

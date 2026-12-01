@@ -827,6 +827,11 @@ export default createVite({
         target: apiTarget,
         changeOrigin: true,
       },
+      // 统一数据库接口：列表 / 建删库 / SQL / 结构查询。
+      "/v1/db": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       // 统一账号（/api/accounts，spring-support-account-starter）在 monitor 后端自身。
       // 必须排在下面的 /api/account 之前：Vite 代理按前缀首个匹配生效，
       // 否则 /api/accounts 会被 /api/account 抢到外部账号服务上（404 / 串数据）。

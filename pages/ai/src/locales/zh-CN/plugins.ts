@@ -431,7 +431,7 @@ export default {
     empty: '尚未安装任何 npm 插件',
     installTitle: '安装 npm 插件',
     nameLabel: '包名',
-    namePlaceholder: '例如 @magpie-community/middleware-think-tags',
+    namePlaceholder: '例如 {\'@\'}magpie-community/middleware-think-tags',
     versionLabel: '版本（可选）',
     versionPlaceholder: '留空安装最新版本',
     installBtn: '安装',

@@ -49,18 +49,18 @@ function toggle() {
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   cursor: pointer;
   transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
 }
 .market-fav:hover {
-  color: var(--el-color-warning, #e6a23c);
-  background: color-mix(in srgb, var(--el-color-warning, #e6a23c) 12%, transparent);
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
 }
 .market-fav:active { transform: scale(0.92); }
-.market-fav--on { color: var(--el-color-warning, #e6a23c); }
+.market-fav--on { color: var(--el-color-warning); }
 .market-fav:focus-visible {
-  outline: 2px solid var(--el-color-primary, #409eff);
+  outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
 }
 </style>

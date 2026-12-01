@@ -38,7 +38,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onDeactivated, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { msgError, msgInfo, msgSuccess, useDataSource } from "@repo/core";
+import { msgError, msgInfo, msgSuccess, msgWarning, useDataSource } from "@repo/core";
+import { CronExpression } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
 import ReDialog from "@repo/ui/re-dialog";
@@ -47,7 +48,8 @@ import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import RePanelError from "@repo/ui/re-panel-error";
 import ReSelect from "@repo/ui/re-select";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
@@ -75,7 +77,6 @@ import {
 } from "../types/job";
 import type { CollectFlow } from "@pages/collect";
 import FireCountdown from "../components/FireCountdown.vue";
-import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 import FireTrail from "../components/FireTrail.vue";
 import ScriptSourceField from "../components/ScriptSourceField.vue";
 import JobDetailDialog from "../components/JobDetailDialog.vue";
@@ -155,9 +156,17 @@ const tableRef = ref<{
   reload: () => void;
   goto: (page?: number) => void;
   clearAllSelection: () => void;
+  pruneSelection: (keys: string[]) => void;
 } | null>(null);
 
 const busyKey = ref("");
+const saving = ref(false);
+const statusOptions = [{ label: "启用", value: true }, { label: "停用", value: false }];
+const quickStatus = computed(() => searchModel.value.status === 1 ? "enabled" : searchModel.value.status === 0 ? "disabled" : "all");
+function selectQuickStatus(value: string | number | boolean): void {
+  searchModel.value = { ...searchModel.value, status: value === "enabled" ? 1 : value === "disabled" ? 0 : "" };
+  tableRef.value?.goto(1);
+}
 
 /** 取数状态与表格数据分开：失败不代表空台账，刷新失败时继续展示上次成功结果。 */
 const jobsLoading = ref(true);
@@ -252,7 +261,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "jobName", label: "任务名", minWidth: 80, slot: "name", showOverflowTooltip: true },
   { prop: "scheduleType", label: "调度表达式", width: 186, slot: "schedule" },
   { prop: "jobKey", label: "执行器", minWidth: 60, slot: "executor", showOverflowTooltip: true },
-  { prop: "enabled", label: "状态开关", width: 84, slot: "status", align: "center" },
+  { prop: "enabled", label: "状态开关", width: 132, slot: "status", align: "center" },
   { prop: "nextFireTime", label: "下次触发", width: 180, slot: "next" },
   /* 触发轨迹：左过去、右未来各 N 个点，一眼看出这条 cron 是「刚跑过」还是「很久不动」。
      与「下次触发」列分工——那一列回答「还有多久」，这一列回答「节奏长什么样」。 */
@@ -334,6 +343,7 @@ function onJobsLoaded(): void {
   jobsError.value = "";
   jobsLastLoadedAt.value = Date.now();
   jobsLoading.value = false;
+  void loadExecutors();
 }
 
 /** 行状态类：停用行灰底；启用且最近一次执行失败时红底（最近执行结果由后端 /page 批量回填） */
@@ -411,6 +421,8 @@ async function withRow(job: JobRuntime, action: () => Promise<unknown>): Promise
 }
 
 async function toggle(job: JobRuntime, enabled: boolean): Promise<void> {
+  if (busyKey.value || enabled === job.enabled) return;
+  if (!enabled && !(await confirmAction(`确认停用「${job.jobName || job.jobKey}」的自动调度？已派发的执行不会因此取消。`, "停用调度"))) return;
   await withRow(job, async () => {
     if (isFlowRow(job)) {
       const flowId = flowIdOf(job);
@@ -419,7 +431,7 @@ async function toggle(job: JobRuntime, enabled: boolean): Promise<void> {
       }
       await setFlowStatus(flowId, enabled ? 1 : 0);
     } else {
-      await setJobStatus(job.jobKey, enabled);
+      if (await setJobStatus(job.jobKey, enabled) !== true) throw new Error("调度状态变更未被受理");
     }
     msgSuccess(enabled ? "已启用调度" : "已停止调度");
   });
@@ -430,7 +442,7 @@ async function runNow(job: JobRuntime): Promise<void> {
     // 两类任务都只走调度派发：直接调采集接口会让这一跑在台账和作业日志里查无此事
     // 接口只回布尔，本次耗时由前端实测（发起 → 返回的往返），让「点了没反应」有感知
     const started = performance.now();
-    await triggerJob(job.jobKey);
+    if (await triggerJob(job.jobKey) !== true) throw new Error("立即触发未被受理，请刷新核对任务后再试");
     const costMs = Math.max(1, Math.round(performance.now() - started));
     const verb = isFlowRow(job) ? "已请求立即运行，等待调度派发" : "已请求立即触发，等待调度器下一轮派发";
     msgInfo(`${verb} · 接口耗时 ${costMs} ms`);
@@ -463,52 +475,67 @@ async function remove(job: JobRuntime): Promise<void> {
     return;
   }
   await withRow(job, async () => {
-    await deleteJob(job.jobKey);
+    if (await deleteJob(job.jobKey) !== true) throw new Error("删除未被受理，请刷新核对任务后再试");
     msgSuccess("任务已删除");
   });
   await loadExecutors();
 }
 
-/**
- * 批量启停：流程行回落采集流程接口（台账镜像由后端同步），其余行走调度治理接口。
- * 逐行执行并逐行报错，单行失败不影响整批；缺流程 ID 的镜像行跳过并计数。
- *
- * @param enabled true 启用，false 停用
- */
-async function batchToggle(enabled: boolean): Promise<void> {
-  const rows = selectedRows.value;
-  if (!rows.length || busyKey.value) {
-    return;
-  }
+type BatchAction = "enable" | "disable" | "remove";
+const batchLabels: Record<BatchAction, string> = { enable: "启用", disable: "停用", remove: "删除" };
+const batchResult = ref<{ action: BatchAction; total: number; success: number; failures: { job: JobRuntime; message: string }[] } | null>(null);
+const batchProgress = ref({ done: 0, total: 0 });
+
+/** 三个工作槽共享队列；流程写入口保持分流，只重试明确失败的任务。 */
+async function executeBatch(action: BatchAction, input: JobRuntime[]): Promise<void> {
+  if (busyKey.value || !input.length) return;
+  const rows = [...new Map(input.map(job => [job.jobKey, job])).values()];
+  const result = { action, total: rows.length, success: 0, failures: [] as { job: JobRuntime; message: string }[] };
   busyKey.value = "__batch__";
-  let done = 0;
-  let skipped = 0;
-  try {
-    for (const job of rows) {
+  batchResult.value = null;
+  batchProgress.value = { done: 0, total: rows.length };
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < rows.length) {
+      const job = rows[cursor++]!;
       try {
         if (isFlowRow(job)) {
-          const flowId = flowIdOf(job);
-          if (!flowId) {
-            skipped++;
-            continue;
-          }
-          await setFlowStatus(flowId, enabled ? 1 : 0);
+          const id = flowIdOf(job);
+          if (!id) throw new Error("缺少流程 ID，请到流程设计页核对");
+          if (action === "remove") await deleteFlow(id);
+          else await setFlowStatus(id, action === "enable" ? 1 : 0);
         } else {
-          await setJobStatus(job.jobKey, enabled);
+          const accepted = action === "remove" ? await deleteJob(job.jobKey) : await setJobStatus(job.jobKey, action === "enable");
+          if (accepted !== true) throw new Error("服务端未受理本次操作，请刷新核对后再试");
         }
-        done++;
+        result.success++;
       } catch (error) {
-        msgError(`${job.jobName || job.jobKey}：${errText(error)}`);
+        result.failures.push({ job, message: errText(error) });
+      } finally {
+        batchProgress.value.done++;
       }
     }
-    msgSuccess(`已${enabled ? "启用" : "停用"} ${done} 个任务`
-      + (skipped ? `，${skipped} 个缺少流程 ID 的镜像行已跳过` : ""));
-    clearSelection();
-    await loadExecutors();
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, rows.length) }, worker));
+    batchResult.value = result;
+    tableRef.value?.pruneSelection(result.failures.map(item => item.job.jobKey));
+    const text = `批量${batchLabels[action]}：成功 ${result.success} 项，失败 ${result.failures.length} 项`;
+    if (result.failures.length) (result.success ? msgWarning : msgError)(text);
+    else msgSuccess(text);
     reloadJobs();
+    await loadExecutors();
   } finally {
     busyKey.value = "";
   }
+}
+
+/** 停用与删除均在发送任何写请求之前确认。 */
+async function batchToggle(enabled: boolean): Promise<void> {
+  const rows = [...selectedRows.value];
+  if (!rows.length || busyKey.value) return;
+  if (!enabled && !(await confirmAction(`确认停用选中的 ${rows.length} 个任务？已派发的执行不会因此取消。`, "批量停用"))) return;
+  await executeBatch(enabled ? "enable" : "disable", rows);
 }
 
 /**
@@ -516,7 +543,7 @@ async function batchToggle(enabled: boolean): Promise<void> {
  * 逐行执行并逐行报错。
  */
 async function batchRemove(): Promise<void> {
-  const rows = selectedRows.value;
+  const rows = [...selectedRows.value];
   if (!rows.length || busyKey.value) {
     return;
   }
@@ -532,33 +559,14 @@ async function batchRemove(): Promise<void> {
   if (!(await confirmAction(`确认删除勾选的 ${rows.length} 个任务？含 ${parts.join("、")}。`, "批量删除"))) {
     return;
   }
-  busyKey.value = "__batch__";
-  let done = 0;
-  try {
-    for (const job of rows) {
-      try {
-        if (isFlowRow(job)) {
-          const flowId = flowIdOf(job);
-          if (!flowId) {
-            msgError(`${job.jobName || job.jobKey}：缺少流程 ID，已跳过`);
-            continue;
-          }
-          await deleteFlow(flowId);
-        } else {
-          await deleteJob(job.jobKey);
-        }
-        done++;
-      } catch (error) {
-        msgError(`${job.jobName || job.jobKey}：${errText(error)}`);
-      }
-    }
-    msgSuccess(`已删除 ${done} 个任务`);
-    clearSelection();
-    await loadExecutors();
-    reloadJobs();
-  } finally {
-    busyKey.value = "";
-  }
+  await executeBatch("remove", rows);
+}
+
+async function retryBatch(): Promise<void> {
+  const result = batchResult.value;
+  if (!result || busyKey.value) return;
+  if (result.action !== "enable" && !(await confirmAction(`确认仅重试 ${result.failures.length} 个${batchLabels[result.action]}失败项？`, "重试失败项"))) return;
+  await executeBatch(result.action, result.failures.map(item => item.job));
 }
 
 
@@ -595,7 +603,9 @@ async function copy(job: JobRuntime): Promise<void> {
   }
   openEdit(job);
   formMode.value = "create";
-  form.jobKey = `${job.jobKey}-copy`;
+  form.jobKey = "";
+  form.originJobKey = "";
+  form.version = 0;
   form.jobName = `${job.jobName || job.jobKey}-副本`;
   form.enabled = false;
   cronBroken.value = false;
@@ -1068,6 +1078,16 @@ function describeOverwriteDiff(existing: JobRuntime, next: JobSave): string {
 }
 
 async function submit(): Promise<void> {
+  if (saving.value || busyKey.value) return;
+  saving.value = true;
+  try { await submitForm(); } finally { saving.value = false; }
+}
+
+function validCron(expression: string): boolean {
+  try { new CronExpression(expression); return true; } catch { return false; }
+}
+
+async function submitForm(): Promise<void> {
   if (formMode.value !== "flow" && isScriptForm.value
     && (!glueReady.value || !glueEngines.value.includes(glueEngine.value))) {
     msgError(glueError.value || "请先取得可用脚本引擎清单并选择已安装的引擎，正文草稿已保留");
@@ -1085,7 +1105,7 @@ async function submit(): Promise<void> {
       msgError("流程名称不能为空");
       return;
     }
-    if (cronBroken.value) {
+    if (form.flowCron.trim() && !validCron(form.flowCron.trim())) {
       msgError("cron 表达式不合法");
       return;
     }
@@ -1140,13 +1160,20 @@ async function submit(): Promise<void> {
   } else if (!jobKey) {
     formErrors.jobKey = "请从已注册任务中选择一个执行对象";
   }
-  if (form.scheduleType === "CRON" && cronBroken.value) {
+  if (form.scheduleType === "CRON" && String(form.scheduleTime ?? "").trim() && !validCron(String(form.scheduleTime).trim())) {
     formErrors.scheduleTime = "cron 表达式不合法，请检查格式（6 段，例如 0 0/30 * * * ?）";
   } else if (form.scheduleType !== "NONE" && !String(form.scheduleTime ?? "").trim()) {
     // 提示要同时说清「哪个字段」和「另一条路怎么走」：默认调度类型就是 CRON，
     // 不写清字段名和替代选项时，用户只看到一句「必须给调度配置」会不知道从哪改起。
     formErrors.scheduleTime = `调度类型选了「${SCHEDULE_NAME[form.scheduleType] ?? form.scheduleType}」，`
       + `请填写：${SCHEDULE_TIME_HINT[form.scheduleType] ?? "调度配置"}；不需要自动调度请把调度类型改成「不自动调度」`;
+  }
+  if (["FIXED", "DELAY"].includes(form.scheduleType) && !/^[1-9]\d*$/.test(String(form.scheduleTime ?? "").trim())) {
+    formErrors.scheduleTime = "调度间隔必须是大于 0 的整数毫秒";
+  }
+  for (const key of ["failRetry", "retryInterval", "executeTimeout"] as const) {
+    const value = form[key];
+    if (value != null && (!Number.isSafeInteger(value) || value < 0)) formErrors[key] = "请输入不小于 0 的整数";
   }
   if (isScriptTask && !String(form.glueSource ?? "").trim()) {
     formErrors.glueSource = "代码片段任务必须填写正文";
@@ -1170,6 +1197,7 @@ async function submit(): Promise<void> {
   const originJobKey = formMode.value === "edit" ? String(form.originJobKey ?? "").trim() : "";
   const payload: JobSave = {
     ...form,
+    version: formMode.value === "edit" ? form.version : undefined,
     jobKey,
     originJobKey: originJobKey && originJobKey !== jobKey ? originJobKey : undefined,
     jobName,
@@ -1199,7 +1227,7 @@ async function submit(): Promise<void> {
     }
   }
   try {
-    await saveJob(payload);
+    if (!await saveJob(payload)) throw new Error("服务端未受理保存，请核对后重试");
     msgSuccess(formMode.value === "create" ? `已登记任务 ${jobKey}` : "任务已更新");
     // 连续新建：保存成功（只是填表信息变了）保留弹层，打开一张已擦净的草稿继续写，
     // 编辑则关窗，别把新建和编辑的流出差异混在一起。
@@ -1276,9 +1304,11 @@ function onFormClosed(): void {
 
 <template>
   <div class="collect-page job-page">
-    <SchedulerNavigation />
+    <ReErrorState v-if="jobsError" size="compact" title="调度作业加载失败"
+      :description="`${jobsError}；${jobsLastLoadedAt ? '保留上次成功列表，本次查询尚未更新' : '尚未取得任务与总数'}`"
+      :loading="jobsLoading" retry-text="重试" @retry="reloadJobs" />
     <div
-      v-if="jobsLoading || jobsError"
+      v-if="jobsLoading && !jobsError"
       class="job-load-state"
       :class="{ 'job-load-state--error': jobsError && !jobsLoading }"
       role="status"
@@ -1305,6 +1335,17 @@ function onFormClosed(): void {
     <RePanelError v-if="summaryError" state="error" title="调度节点概览获取失败"
       :message="`${summaryError}；远程任务归属暂未确认`"
       :retry-loading="summaryResource.loading.value" compact @retry="retrySummary" />
+    <div v-if="busyKey === '__batch__'" role="status" aria-live="polite" class="job-batch-result">
+      正在处理 {{ batchProgress.done }} / {{ batchProgress.total }} 项（最多并发 3 项）
+    </div>
+    <section v-if="batchResult" class="job-batch-result" aria-label="批量操作结果" aria-live="polite">
+      <strong>批量{{ batchLabels[batchResult.action] }}：成功 {{ batchResult.success }} 项，失败 {{ batchResult.failures.length }} 项</strong>
+      <template v-if="batchResult.failures.length">
+        <ReButton icon="RefreshRight" :disabled="Boolean(busyKey)" @click="retryBatch">仅重试失败项</ReButton>
+        <details><summary>查看失败明细</summary><ul><li v-for="item in batchResult.failures" :key="item.job.jobKey">{{ item.job.jobName || item.job.jobKey }}：{{ item.message }}</li></ul></details>
+      </template>
+      <ReButton text :disabled="Boolean(busyKey)" @click="batchResult = null">收起结果</ReButton>
+    </section>
       <ReTable
         ref="tableRef"
         class="job-table"
@@ -1322,7 +1363,7 @@ function onFormClosed(): void {
         v-model:page-size="query.pageSize"
         v-model:search-model="searchModel"
         :search="SEARCH"
-        auto-refresh
+        :auto-refresh="{ defaultOn: true, interval: 30000, paused: formVisible || Boolean(busyKey) || saving }"
         :config="{ pagination: { hideWhenEmpty: jobsLastLoadedAt === null } }"
         :page-sizes="[10, 20, 50, 100]"
         :empty-text="jobsEmptyState.description"
@@ -1330,13 +1371,14 @@ function onFormClosed(): void {
         @search-reset="tableRef?.goto(1)"
       >
         <template #toolbar>
+          <ReSegmented :model-value="quickStatus" :options="[{ label: '全部', value: 'all' }, { label: '启用', value: 'enabled' }, { label: '停用', value: 'disabled' }]" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus" />
           <ReButton text type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
           <template v-if="selectedCount">
             <span class="job-toolbar-selected">已选 {{ selectedCount }} 项</span>
             <ReButton text type="success" icon="CircleCheck" :disabled="Boolean(busyKey)" @click="batchToggle(true)">批量启用</ReButton>
             <ReButton text type="warning" icon="CircleClose" :disabled="Boolean(busyKey)" @click="batchToggle(false)">批量停用</ReButton>
             <ReButton text type="danger" icon="Delete" :disabled="Boolean(busyKey)" @click="batchRemove">批量删除</ReButton>
-            <ReButton text icon="RefreshLeft" @click="clearSelection">清空选择</ReButton>
+            <ReButton text icon="RefreshLeft" :disabled="Boolean(busyKey)" @click="clearSelection">清空选择</ReButton>
           </template>
           <span v-if="remoteIdleHere > 0" class="job-toolbar-hint">
             {{ remoteIdleHere }} 个远程任务由调度中心下发，本机不领取
@@ -1426,13 +1468,12 @@ function onFormClosed(): void {
         </ReTag>
       </template>
       <template #status="{ row }">
-        <ReSwitch
+        <ReSegmented
           :model-value="row.enabled === true"
-          :disabled="busyKey === row.jobKey"
-          :loading="busyKey === row.jobKey"
-          
+          :options="statusOptions"
+          :disabled="Boolean(busyKey) || saving"
           aria-label="启用自动调度"
-          @change="toggle(row as unknown as JobRuntime, $event === true)"
+          @update:model-value="toggle(row as unknown as JobRuntime, $event === true)"
         />
       </template>
       <!-- 倒计时放在行内组件里自己跳：父组件不持有「当前时刻」，整张表不会每秒重渲染一遍 -->
@@ -1470,6 +1511,7 @@ function onFormClosed(): void {
           size="small"
           icon="View"
           tip="查看任务详情"
+          aria-label="查看任务详情"
           @click="detailRef?.open(row as unknown as JobRuntime)"
         />
         <ReButton
@@ -1477,6 +1519,7 @@ function onFormClosed(): void {
           size="small"
           icon="VideoPlay"
           type="primary"
+          aria-label="立即触发任务"
           :disabled="Boolean(busyKey) || row.enabled !== true"
           :tip="
             row.enabled === true
@@ -1489,6 +1532,7 @@ function onFormClosed(): void {
           layout="square"
           size="small"
           icon="Edit"
+          aria-label="编辑任务"
           :disabled="Boolean(busyKey)"
           :tip="isFlowRow(row as unknown as JobRuntime) ? '编辑流程调度' : '编辑任务'"
           @click="openEdit(row as unknown as JobRuntime)"
@@ -1498,6 +1542,7 @@ function onFormClosed(): void {
           size="small"
           icon="Tickets"
           tip="作业日志"
+          aria-label="作业日志"
           :disabled="Boolean(busyKey)"
           @click="openLogs(row as unknown as JobRuntime)"
         />
@@ -1557,6 +1602,7 @@ function onFormClosed(): void {
       width="820px"
       top="6vh"
       :footer-hidden="false"
+      :confirm-loading="saving"
       @ok="submit"
       @closed="onFormClosed"
     >
@@ -1734,7 +1780,7 @@ function onFormClosed(): void {
             </label>
             <div class="task-form__switch-field">
               <span>登记后启用</span>
-              <el-switch v-model="form.enabled" />
+              <ReSegmented v-model="form.enabled" :options="statusOptions" aria-label="自动调度状态" />
               <em class="task-form__help">关闭表示只登记台账，不进入自动调度</em>
             </div>
             <label
@@ -1777,6 +1823,7 @@ function onFormClosed(): void {
             <label class="task-form__field">
               <span>失败重试</span>
               <ReInputNumber v-model="form.failRetry" :min="0" :max="5" controls-position="right" />
+              <em v-if="formErrors.failRetry" class="task-form__error">{{ formErrors.failRetry }}</em>
             </label>
             <label class="task-form__field">
               <span>重试间隔（秒）</span>
@@ -1787,6 +1834,7 @@ function onFormClosed(): void {
                 controls-position="right"
                 :disabled="Number(form.failRetry ?? 0) <= 0"
               />
+              <em v-if="formErrors.retryInterval" class="task-form__error">{{ formErrors.retryInterval }}</em>
               <em class="task-form__help">0 为立即重试；需先设置失败重试次数</em>
             </label>
             <label class="task-form__field">
@@ -1817,6 +1865,7 @@ function onFormClosed(): void {
             <label class="task-form__field">
               <span>执行超时（秒）</span>
               <ReInputNumber v-model="form.executeTimeout" :min="0" :max="3600" controls-position="right" />
+              <em v-if="formErrors.executeTimeout" class="task-form__error">{{ formErrors.executeTimeout }}</em>
               <em class="task-form__help">0 为不限</em>
             </label>
             <label class="task-form__field">
@@ -1891,6 +1940,16 @@ function onFormClosed(): void {
   overflow-y: auto;
 }
 
+.job-batch-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+.job-batch-result details { flex-basis: 100%; }
+.job-batch-result summary { cursor: pointer; }
+
 .job-table {
   width: 100%;
   /* 不再吃掉剩余高度：让表格按内容撑开，由 .job-page 滚动 */
@@ -1945,7 +2004,8 @@ function onFormClosed(): void {
 }
 
 .job-page .job-table :deep(tr.job-row--failed td) {
-  background-color: color-mix(in srgb, var(--status-error, var(--el-color-danger)) 7%, var(--bg-container, #fff)) !important;
+  background-color:
+    color-mix(in srgb, var(--status-error, var(--el-color-danger)) 7%, var(--bg-container)) !important;
 }
 
 .job-toolbar-selected,

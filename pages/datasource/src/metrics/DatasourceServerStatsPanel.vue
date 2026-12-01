@@ -351,7 +351,7 @@ const nginxRows = computed(() => {
   margin: 0;
   font-size: clamp(13px, 0.85rem + 0.2vw, 14px);
   font-weight: 600;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .ds-server-stats__refresh {
@@ -364,12 +364,12 @@ const nginxRows = computed(() => {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-tertiary, #6b7280);
+  color: var(--text-tertiary);
   cursor: pointer;
 
   &:hover {
-    background: var(--bg-hover, #f2f3f7);
-    color: var(--text-primary, #1f2430);
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 
   &:disabled {
@@ -394,14 +394,14 @@ const nginxRows = computed(() => {
 .ds-server-stats__tag {
   margin-left: auto;
   font-size: 12px;
-  color: var(--text-tertiary, #6b7280);
+  color: var(--text-tertiary);
 
   &.is-live {
     color: var(--status-success, var(--el-color-success));
   }
 
   &.is-waiting {
-    color: var(--text-tertiary, #6b7280);
+    color: var(--text-tertiary);
   }
 }
 
@@ -415,25 +415,25 @@ const nginxRows = computed(() => {
 .ds-server-stats__item {
   min-width: 0;
   padding: 7px 0;
-  border-bottom: 1px solid var(--border-subtle, #eef0f6);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .ds-server-stats__item dt {
   font-size: clamp(11px, 0.7rem + 0.2vw, 12px);
-  color: var(--text-secondary, #5c6270);
+  color: var(--text-secondary);
 }
 
 .ds-server-stats__item dd {
   margin: 3px 0 0;
   font-size: clamp(13px, 0.85rem + 0.35vw, 15px);
   font-weight: 600;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   &.is-empty {
-    color: var(--text-tertiary, #6b7280);
+    color: var(--text-tertiary);
     font-weight: 400;
   }
 
@@ -453,11 +453,11 @@ const nginxRows = computed(() => {
   margin: 8px 0 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, #5c6270);
+  color: var(--text-secondary);
 
   span {
     font-weight: 400;
-    color: var(--text-tertiary, #6b7280);
+    color: var(--text-tertiary);
   }
 }
 
@@ -475,7 +475,7 @@ const nginxRows = computed(() => {
   min-width: 0;
   padding: 4px 0;
   font-size: 12px;
-  border-bottom: 1px solid var(--border-subtle, #eef0f6);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .ds-server-stats__url-key {
@@ -483,18 +483,18 @@ const nginxRows = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .ds-server-stats__url-hit {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary, #5c6270);
+  color: var(--text-secondary);
 
   i {
     margin-left: 6px;
     font-style: normal;
-    color: var(--text-tertiary, #6b7280);
+    color: var(--text-tertiary);
   }
 }
 
@@ -502,14 +502,14 @@ const nginxRows = computed(() => {
   margin: 0;
   font-size: 12px;
   line-height: 1.7;
-  color: var(--text-tertiary, #6b7280);
+  color: var(--text-tertiary);
 }
 
 .ds-server-stats__note {
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--text-tertiary, #6b7280);
+  color: var(--text-tertiary);
 }
 
 @media (max-width: 520px) {

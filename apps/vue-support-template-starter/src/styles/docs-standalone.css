@@ -1,0 +1,19 @@
+html.docs-standalone,
+html.docs-standalone body,
+html.docs-standalone #app {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+html.docs-standalone body {
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+html.docs-standalone #app {
+  min-height: 100dvh;
+}

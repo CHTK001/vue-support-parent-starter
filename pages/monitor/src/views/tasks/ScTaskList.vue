@@ -19,7 +19,7 @@
     <ReCard layout="simple" :radius="12" :padding="14" shadow="never">
       <div class="filter-bar">
         <ReSelect v-model="filters.monitorId" placeholder="选择资产" class="filter-select" clearable filterable
-          :data="monitors.map(m => ({ label: `${m.monitorName} (${m.monitorHost})`, value: m.id }))" />
+          :data="monitors.map(m => ({ label: `${m.monitorName} (${m.monitorHost})`, value: String(m.id) }))" />
         <ReSelect v-model="filters.taskType" placeholder="任务类型" class="filter-select" clearable
           :data="[{ label: '全部', value: '' }, { label: '健康检查', value: 'HEALTH' }, { label: '指标采集', value: 'COLLECT' }, { label: '告警任务', value: 'ALERT' }, { label: '自定义', value: 'CUSTOM' }]" />
         <span class="filter-divider"></span>
@@ -149,6 +149,8 @@ const { filters } = usePersistentFilters({
   defaults: { monitorId: '', taskType: '' },
   queryKeys: ['monitorId', 'taskType'],
 })
+// 旧持久化数据可能保留数字 ID，统一到 URL 与选项使用的字符串类型。
+filters.monitorId = String(filters.monitorId ?? '')
 
 const summary = computed(() => [
   { label: '任务总数', value: tasks.value.length, color: 'var(--el-color-primary)' },
@@ -167,7 +169,7 @@ const statMeta = computed(() => [
 
 const filtered = computed(() => {
   let r = tasks.value
-  if (filters.monitorId) r = r.filter(x => x.monitorId === filters.monitorId)
+  if (filters.monitorId) r = r.filter(x => String(x.monitorId) === String(filters.monitorId))
   if (filters.taskType) r = r.filter(x => x.taskType === filters.taskType)
   return r
 })
@@ -241,21 +243,27 @@ const normalizeTask = (raw: any) => {
   }
 }
 
+let listRequestId = 0
 const fetchList = async () => {
+  const requestId = ++listRequestId
   loading.value = true
   try {
     const [t, m] = await Promise.all([
       filters.monitorId ? getTasks(Number(filters.monitorId)) : getTasks(),
       getMonitors(),
     ])
+    if (requestId !== listRequestId) return
     tasks.value = (t || []).map(normalizeTask)
     monitors.value = m
     monitorMap.value = new Map(m.map((x: any) => [x.id, x]))
     // 数据变化后重绘分布图（容器 v-if 刚挂载时需等 DOM 更新完成）
     await nextTick()
     renderChart()
-  } catch (e: any) { message.error(e.message || '加载失败') }
-  finally { loading.value = false }
+  } catch (e: any) {
+    if (requestId === listRequestId) message.error(e.message || '加载失败')
+  } finally {
+    if (requestId === listRequestId) loading.value = false
+  }
 }
 
 /** 筛选变更即时重查：切换资产后按新 monitorId 重新拉取任务列表（此前只在挂载时查一次，切筛选不刷新） */
@@ -299,7 +307,7 @@ watch(showDialog, open => {
     cronNext.value = ''
   }
 })
-onBeforeUnmount(() => { if (cronTimer) clearTimeout(cronTimer) })
+onBeforeUnmount(() => { listRequestId++; if (cronTimer) clearTimeout(cronTimer) })
 
 const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT', taskEnabled: 1, collectConfig: '', provider: 'LOCAL' }; showDialog.value = true; calcCron() } /* provider 缺省 LOCAL：DDL NOT NULL 无默认，缺字段 insert 失败；调度端 ProviderType.of(null) 亦兜底 LOCAL */
 const editRow = (row: any) => { editId.value = row.id; form.value = { ...row }; showDialog.value = true; calcCron() }

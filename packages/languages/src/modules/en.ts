@@ -208,21 +208,6 @@ export default {
         name: "Personage Center"
       }
     },
-    hotsport: {
-      auth: "Hotsport Monitor",
-      dashboard: {
-        name: "Dashboard"
-      },
-      traces: {
-        name: "Traces"
-      },
-      dependencies: {
-        name: "Dependencies"
-      },
-      leaks: {
-        name: "Leaks"
-      }
-    },
     monitor: {
       auth: "System Monitor",
       scheduled: {
@@ -1251,23 +1236,6 @@ export default {
       groupLabel: "Debug Center",
       debug: "Debug Center",
     },
-    hotsport: {
-      groupLabel: "System Metrics",
-      dashboard: "Overview Dashboard",
-      traces: "Traces",
-      dependencies: "Dependencies",
-      topology: "Topology",
-      services: "Services",
-      endpoints: "Endpoints",
-      errors: "Errors",
-      leaks: "Resource Leaks",
-      jvm: "JVM Metrics",
-      logs: "Logs",
-      "realtime-log": "Realtime Logs",
-      alerts: "Alerts",
-      agent: "Agent Center",
-      settings: "Settings",
-    },
     home: {
       groupLabel: "Image Studio",
       home: "Image Studio",
@@ -1436,49 +1404,6 @@ export default {
     sys_yes_no: {
       yes: "yes",
       no: "no"
-    }
-  },
-  hotsport: {
-    refresh: "Refresh",
-    graph: "Graph",
-    list: "List",
-    dashboard: {
-      title: "Live Call Topology",
-      trend: "Recent Call Trend",
-      transmissionCount: "Calls",
-      traceCount: "Traces",
-      dependencyCount: "Dependencies",
-      leakCount: "Leaks",
-      fetchStatsError: "Failed to fetch stats"
-    },
-    traces: {
-      title: "Live Traces (Spans)",
-      className: "Class",
-      method: "Method",
-      durationMs: "Duration (ms)",
-      status: "Status",
-      startTime: "Start Time",
-      empty: "No data",
-      fetchError: "Failed to fetch traces"
-    },
-    dependencies: {
-      title: "Service Dependencies",
-      source: "Source",
-      target: "Target",
-      callCount: "Calls",
-      errorCount: "Errors",
-      avgDurationMs: "Avg (ms)",
-      lastCallAt: "Last Call",
-      fetchError: "Failed to fetch dependencies"
-    },
-    leaks: {
-      title: "Resource Leak Detection",
-      resourceType: "Resource Type",
-      resourceName: "Resource Name",
-      stack: "Stack",
-      view: "View",
-      noStack: "No stack",
-      fetchError: "Failed to fetch leaks"
     }
   },
   policy: {

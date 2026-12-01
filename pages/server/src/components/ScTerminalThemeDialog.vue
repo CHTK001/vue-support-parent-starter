@@ -499,7 +499,7 @@ async function onSave(): Promise<void> {
 
       <!-- 逐色编辑：界面色 / 标准色 / 明亮色 -->
       <section class="tt-group" aria-label="配色编辑器">
-        <div class="tt-editor-head"><ReButtonGroup v-model="activeGroup" :options="groupOptions" density="compact" aria-label="颜色分组" /><span>{{ editingGroup.rows.length }} 项</span></div>
+        <div class="tt-editor-head"><ReButtonGroup v-model="activeGroup" :options="groupOptions" density="compact" ariaLabel="颜色分组" /><span>{{ editingGroup.rows.length }} 项</span></div>
         <p class="tt-group-hint">{{ editingGroup.hint }}</p>
         <div class="tt-rows">
           <div v-for="row in editingGroup.rows" :key="row.key" class="tt-row">

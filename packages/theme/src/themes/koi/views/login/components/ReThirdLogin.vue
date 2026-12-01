@@ -1,39 +1,33 @@
 <template>
-  <div v-if="providers.length || providersError" class="third-login">
+  <div v-if="providers.length" class="third-login">
     <div class="third-login__divider">
       <span class="third-login__line"></span>
       <span class="third-login__text">第三方登录</span>
       <span class="third-login__line"></span>
     </div>
     <div class="third-login__list">
-      <template v-if="providersError">
-        <span role="alert">第三方登录入口加载失败</span>
-        <el-button text :loading="providersLoading" :disabled="disabled" @click="loadProviders">重试</el-button>
-      </template>
-      <template v-else>
-        <el-button
-          v-for="p in providers"
-          :key="p"
-          circle
-          :title="providerLabel(p)"
-          :aria-label="`${providerLabel(p)}登录`"
-          :disabled="disabled || !!loadingProvider"
-          class="third-login__btn"
-          @click="handleLogin(p)"
+      <el-button
+        v-for="p in providers"
+        :key="p"
+        circle
+        :title="providerLabel(p)"
+        :aria-label="`${providerLabel(p)}登录`"
+        :disabled="disabled || !!loadingProvider"
+        class="third-login__btn"
+        @click="handleLogin(p)"
+      >
+        <!-- 加载中只显示 spinner（不再与图标/文字同显）；平时显示平台官方品牌图标，无图形的平台回退两字缩写 -->
+        <el-icon v-if="loadingProvider === p" class="is-loading" :size="16"><Loading /></el-icon>
+        <svg
+          v-else-if="BRAND_ICONS[p]"
+          class="third-login__icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
         >
-          <!-- 加载中只显示 spinner（不再与图标/文字同显）；平时显示平台官方品牌图标，无图形的平台回退两字缩写 -->
-          <el-icon v-if="loadingProvider === p" class="is-loading" :size="16"><Loading /></el-icon>
-          <svg
-            v-else-if="BRAND_ICONS[p]"
-            class="third-login__icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path :d="BRAND_ICONS[p] ?? ''" fill="currentColor" />
-          </svg>
-          <span v-else class="third-login__abbr">{{ providerAbbr(p) }}</span>
-        </el-button>
-      </template>
+          <path :d="BRAND_ICONS[p] ?? ''" fill="currentColor" />
+        </svg>
+        <span v-else class="third-login__abbr">{{ providerAbbr(p) }}</span>
+      </el-button>
     </div>
 
     <!--
@@ -157,8 +151,6 @@ const MINI_POLL_INTERVAL = 2000;
 
 const providers = ref<string[]>([]);
 const loadingProvider = ref("");
-const providersLoading = ref(false);
-const providersError = ref(false);
 
 interface PopupSession {
   popup: Window;
@@ -203,21 +195,18 @@ function providerAbbr(p: string): string {
 }
 
 async function loadProviders(): Promise<void> {
-  if (disposed || providersLoading.value) return;
-  providersLoading.value = true;
+  if (disposed) return;
   try {
     const res = await getThirdPartyProviders();
     if (disposed) return;
     const data = (res as unknown as { data?: unknown })?.data ?? (res as unknown as string[]);
-    if (!Array.isArray(data) || data.some((item) => typeof item !== "string")) throw new Error("登录入口响应无效");
-    providers.value = data as string[];
-    providersError.value = false;
+    if (!Array.isArray(data)) throw new Error("登录入口响应无效");
+    // 单个平台不可用不影响其它入口；全部不可用时 providers 为空，整块不渲染。
+    providers.value = [...new Set(data.filter((item): item is string => typeof item === "string" && !!item.trim()))];
   } catch {
     if (disposed) return;
+    // 第三方登录是可选入口：配置获取失败或没有可用平台时整块隐藏，不在登录页暴露错误。
     providers.value = [];
-    providersError.value = true;
-  } finally {
-    if (!disposed) providersLoading.value = false;
   }
 }
 

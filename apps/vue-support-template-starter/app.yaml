@@ -3,7 +3,7 @@
 # 纯前端组件总览应用：全量安装 @repo/ui 的 Re* 组件，不依赖任何后端。
 # openAuth=false 关闭登录守卫，打开即可浏览全部组件示例。
 app:
-  title: UI 组件模板
+  title: Vue 组件文档
   openAuth: false
 
 # 文档站只读取本地配置，不向不存在的业务后端拉取设置。

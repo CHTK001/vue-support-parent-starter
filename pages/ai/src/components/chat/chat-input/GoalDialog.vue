@@ -291,7 +291,7 @@ async function togglePause(): Promise<void> {
 .gd-btn--primary {
   border-color: transparent;
   background: var(--el-color-primary);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
 }
 
 .gd-btn--primary:disabled {

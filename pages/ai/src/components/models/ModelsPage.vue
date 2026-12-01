@@ -74,6 +74,16 @@
             </el-input>
           </div>
 
+          <!-- 运行态：首次读取占位；刷新失败保留旧读数并提示重试 -->
+          <div v-if="concurrencyError" class="mw-runtime-alert" role="status">
+            <span class="mw-runtime-alert-text">
+              {{ concurrencyError }}<template v-if="concurrencyStale">（显示上次读数）</template>
+            </span>
+            <button type="button" class="mw-runtime-retry" @click="refreshConcurrency">重试</button>
+          </div>
+          <div v-else-if="concurrencyLoading && !concurrencyHasData" class="mw-runtime-alert is-loading" role="status">
+            读取并发状态…
+          </div>
           <ul class="mw-list">
             <template v-for="group in visibleProviderGroups" :key="group.vendor">
             <!-- 多渠道厂商：先给一行厂商组头（可折叠），组内子菜单列各接入点；
@@ -146,6 +156,16 @@
                       <span class="mw-cap-n">{{ c.n }}</span>
                     </span>
                   </span>
+                  <!--
+                    运行态：并发占用 / 生效上限 / 排队数。数据只在管理员可见，
+                    计数是本进程口径；刷新失败时保留最后一次读数并显式标「过期」。
+                  -->
+                  <span
+                    v-if="runtimeVisible(p)"
+                    class="mw-item-runtime"
+                    :class="{ 'is-busy': waitingOf(p.id), 'is-stale': concurrencyStale }"
+                    :title="runtimeTitle(p.id)"
+                  >{{ runtimeText(p.id) }}</span>
                 </div>
                 <!--
                   卡片右侧汇总：标签/数值两行 + 竖向细条，贴在状态点左边。
@@ -222,6 +242,12 @@
             :model-presets="modelPresets"
             :can-write="canWrite"
             :refresh-tick="creditRefreshTick"
+            :concurrency="statusOf(currentProvider.id)"
+            :concurrency-loading="concurrencyLoading"
+            :concurrency-error="concurrencyError"
+            :concurrency-stale="concurrencyStale"
+            :concurrency-updated-at="concurrencyUpdatedAt"
+            @refresh-concurrency="refreshConcurrency"
             @changed="reload"
             @edit-provider="handleEditProvider"
             @delete-provider="handleDeleteProvider(currentProvider)"
@@ -350,6 +376,7 @@ import { aiNewsApi, modelApi } from '../../services/javaApi'
 import { adminApi } from '@/framework/context'
 import { message, isAdmin } from '@repo/core'
 import { usePopup } from '../../composables/usePopup'
+import { useProviderConcurrency } from '../../composables/useProviderConcurrency'
 import { PROVIDER_TEMPLATES, sortTemplatesByHot, resolveVendorName, isKeylessChannelProvider } from './model.constants'
 import ProviderLogo from './ProviderLogo.vue'
 import { mapProvider, mapModel, inferModelType } from './model.utils'
@@ -407,6 +434,50 @@ const batchDeleting = ref(false)
  * setup 时读一次可能还是空角色，管理员会看到只读视图；onMounted 再取一次。</p>
  */
 const canWrite = ref(isAdmin())
+
+// 供应商并发运行态（仅管理员可读；非管理员不轮询、不占位）
+const {
+  statusOf,
+  loading: concurrencyLoading,
+  error: concurrencyError,
+  stale: concurrencyStale,
+  updatedAt: concurrencyUpdatedAt,
+  hasData: concurrencyHasData,
+  refresh: refreshConcurrency,
+} = useProviderConcurrency(() => canWrite.value)
+
+/** 路由组本身不持有调用（成员各自计数），只在真实渠道行展示运行态 */
+const runtimeVisible = (p: any) =>
+  !!statusOf(p?.id)
+  && !String(p?.rawPlatform || p?.provider || '').toLowerCase().includes('router-group')
+
+/** 该供应商当前是否有调用在客户端边界排队 */
+const waitingOf = (providerId: string) => (statusOf(providerId)?.waiting ?? 0) > 0
+
+/** 左栏运行态文案：占用 / 生效上限 / 排队 */
+const runtimeText = (providerId: string) => {
+  const status = statusOf(providerId)
+  if (!status) return ''
+  const usage = status.unlimited ? `运行 ${status.active} · 不限` : `运行 ${status.active}/${status.limit}`
+  return status.waiting > 0 ? `${usage} · 排队 ${status.waiting}` : usage
+}
+
+/** 运行态悬浮说明：口径 + 最近刷新时间 */
+const runtimeTitle = (providerId: string) => {
+  const status = statusOf(providerId)
+  if (!status) return ''
+  const lines = [
+    `本进程正在执行 ${status.active} 个调用`,
+    status.unlimited ? '当前未配置并发上限' : `当前生效上限 ${status.limit}`,
+    status.waiting > 0 ? `${status.waiting} 个调用正在排队等待名额` : '当前没有调用排队',
+    '计数覆盖本进程，不跨实例聚合',
+  ]
+  if (concurrencyStale.value) lines.push('刷新失败，显示的是上次成功读数')
+  else if (concurrencyUpdatedAt.value) {
+    lines.push(`更新于 ${new Date(concurrencyUpdatedAt.value).toLocaleTimeString()}`)
+  }
+  return lines.join('\n')
+}
 
 const isSelected = (p: any) => selectedProviders.value.some((x: any) => x.id === p.id)
 
@@ -972,6 +1043,8 @@ const creditRefreshTick = ref(0)
 const handleSaved = async () => {
   await reload()
   creditRefreshTick.value++
+  // 渠道配置可能改了并发上限：立即重取运行态，不等下一个轮询周期
+  void refreshConcurrency()
 }
 
 // 账号渠道 provider 表单内「前往渠道管理页绑定账号」的跳转入口
@@ -1291,6 +1364,57 @@ onMounted(async () => {
 .mw-cap.kind-image { color: var(--el-color-warning); }
 .mw-cap.kind-video { color: var(--el-color-danger); }
 .mw-cap.kind-audio { color: var(--el-color-info); }
+/* 运行态：并发占用 / 上限 / 排队。常规态用次要文字色，排队时转 warning，过期时加虚线框 */
+.mw-item-runtime {
+  align-self: flex-start;
+  margin-top: 2px;
+  white-space: nowrap;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  border-radius: 4px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  font-variant-numeric: tabular-nums;
+}
+.mw-item-runtime.is-busy {
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 14%, transparent);
+}
+.mw-item-runtime.is-stale {
+  border: 1px dashed color-mix(in srgb, var(--el-color-warning) 45%, transparent);
+}
+/* 刷新失败条：保留旧读数时提示「显示上次读数」，提供就地重试 */
+.mw-runtime-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 40%, transparent);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--el-color-warning) 10%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--el-color-warning);
+}
+.mw-runtime-alert.is-loading {
+  border-color: var(--border-subtle, var(--color-surface-border));
+  background: var(--el-fill-color-light);
+  color: var(--color-text-disabled);
+}
+.mw-runtime-alert-text { flex: 1; min-width: 0; }
+.mw-runtime-retry {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.mw-runtime-retry:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
 
 .mw-list {
   list-style: none;

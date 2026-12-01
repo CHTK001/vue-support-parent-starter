@@ -30,6 +30,12 @@ const dialogVisible = ref(false)
 const isEditMode = ref(false)
 const providerId = ref('')
 const providerType = ref('')
+/** 编辑态库里的原始平台标识：品牌推断后的 providerType 可能与库值不同，转内置时以它为准 */
+const originalPlatform = ref('')
+/** 用户是否显式改过平台标识（如把自定义供应商转内置）：只有这时编辑态才提交 platform */
+const platformDirty = ref(false)
+/** 余额口径请求序号：地址/代理快速变化时丢弃旧响应 */
+let creditKindsSeq = 0
 const testing = ref(false)
 const testResult = ref<null | { success: boolean; message: string }>(null)
 // 试拉模型预览：创建前用表单里的地址 / Key 真连一次上游，看能拉到哪些模型（不入库）
@@ -113,6 +119,75 @@ const canLogin = computed(() => !!creditKindSpec.value.canLogin)
 const creditKindFallbackLabels = computed(() => creditKindChainLabels.value.slice(1))
 /** 候选链是否含「自定义」实现（决定自定义接口地址 / 字段映射的说明文案） */
 const customAvailable = computed(() => (creditKindSpec.value.chain || []).includes('custom'))
+
+/**
+ * 自动识别出的中转网关内置平台 id。
+ *
+ * <p>余额候选链里出现 {@code new-api} / {@code sub2api}，说明后端已按站点指纹
+ * 认出站点所属的开源网关；手动「检测协议」命中 gateway 时同样给出建议。
+ * 用户可一键把自定义供应商转为对应内置平台，保存后平台标识、图标与余额口径统一。</p>
+ */
+const detectedGatewayTemplateId = computed(() => {
+  const chain = creditKindSpec.value.chain || []
+  if (chain.includes('sub2api') || detectGateway.value?.name === 'sub2api') return 'sub2api'
+  if (chain.includes('new-api') || detectGateway.value?.name === 'new-api') return 'newapi'
+  return ''
+})
+
+/** 识别出的内置平台展示名（与模板库一致） */
+const detectedGatewayTemplateLabel = computed(() => {
+  if (detectedGatewayTemplateId.value === 'sub2api') return 'Sub2API'
+  if (detectedGatewayTemplateId.value === 'newapi') return 'New API'
+  return ''
+})
+
+/** 当前真正生效的平台：编辑态看库里的原值，新建态看表单值 */
+const currentPlatformForAdopt = computed(() => {
+  const platform = isEditMode.value
+    ? (originalPlatform.value || providerType.value)
+    : (providerType.value || '')
+  return String(platform || '').trim().toLowerCase()
+})
+
+/** 是否还可以转内置：已经是该内置平台时不再重复提示 */
+const canAdoptGateway = computed(
+  () => !!detectedGatewayTemplateId.value && currentPlatformForAdopt.value !== detectedGatewayTemplateId.value,
+)
+
+/**
+ * 把当前自定义供应商切到识别出的内置平台。
+ *
+ * <p>只改平台标识，保留用户填写的地址 / Key / 协议 / 余额配置；保存后生效。
+ * 不做静默转换：平台标识会影响图标、模板与后续能力判断，必须由用户确认。</p>
+ */
+const adoptGateway = () => {
+  const templateId = detectedGatewayTemplateId.value
+  if (!templateId) return
+  providerType.value = templateId
+  originalPlatform.value = templateId
+  platformDirty.value = true
+  selectedTemplate.value = null
+  activeVariantId.value = ''
+  void loadCreditKinds()
+  message.success(`已切换为内置 ${detectedGatewayTemplateLabel.value}，保存后生效`)
+}
+
+/** 是否允许从内置平台改回自定义（内置主要是标识与口径统一，不是强制锁定） */
+const canRevertGateway = computed(
+  () => ['newapi', 'new-api', 'oneapi', 'one-api', 'sub2api', 'sub-api']
+    .includes(currentPlatformForAdopt.value),
+)
+
+/** 改回自定义平台：保存后仍按站点指纹自动识别余额，不影响查询能力 */
+const revertGateway = () => {
+  providerType.value = 'custom'
+  originalPlatform.value = 'custom'
+  platformDirty.value = true
+  selectedTemplate.value = null
+  activeVariantId.value = ''
+  void loadCreditKinds()
+  message.info('已改回自定义平台，保存后生效')
+}
 
 /**
  * 自定义映射左侧的下拉项：后端组装余额读数需要的字段。
@@ -723,14 +798,19 @@ const creditKindLocked = computed(() => !!creditKindSpec.value.locked || !!credi
  * 空规格（模板降级为「保存后确定」），不阻塞表单填写。</p>
  */
 const loadCreditKinds = async () => {
+  const seq = ++creditKindsSeq
   try {
     const params = new URLSearchParams()
     if (providerId.value) params.set('provider_id', providerId.value)
     else {
       if (form.apiUrl.trim()) params.set('base_url', form.apiUrl.trim())
       params.set('platform', providerType.value || 'custom')
+      // 自建网关的指纹探测也要走表单代理：只给地址不给代理时，需要代理的站点会识别失败
+      if (form.proxyUrl.trim()) params.set('proxy', form.proxyUrl.trim())
     }
     const res: any = await adminApi.get(`/api/providers/credit-kinds?${params.toString()}`)
+    // 地址/代理快速变化、切换供应商时，旧请求的迟到结果不能覆盖新口径
+    if (seq !== creditKindsSeq) return
     const data = res?.data ?? res
     if (data && typeof data === 'object' && !Array.isArray(data)) {
       creditKindSpec.value = {
@@ -744,14 +824,16 @@ const loadCreditKinds = async () => {
       }
     }
   } catch {
-    creditKindSpec.value = { ...EMPTY_CREDIT_KIND_SPEC }
+    if (seq === creditKindsSeq) creditKindSpec.value = { ...EMPTY_CREDIT_KIND_SPEC }
   }
 }
 
-/** 新建 / 模板行：上游地址变化会改变后端可认出的余额口径，防抖刷新类型清单 */
+/** 新建 / 模板行：上游地址或代理变化都会改变后端可认出的余额口径，防抖刷新类型清单 */
 let creditKindsTimer: ReturnType<typeof setTimeout> | null = null
-watch(() => form.apiUrl, () => {
+watch(() => [form.apiUrl, form.proxyUrl], () => {
   if (isEditMode.value || !dialogVisible.value) return
+  // 旧地址的识别结果不能用来决定新地址是否转内置：先清空，等新请求落定
+  creditKindSpec.value = { ...EMPTY_CREDIT_KIND_SPEC }
   if (creditKindsTimer) clearTimeout(creditKindsTimer)
   creditKindsTimer = setTimeout(() => {
     creditKindsTimer = null
@@ -760,6 +842,10 @@ watch(() => form.apiUrl, () => {
 })
 
 const resetForm = () => {
+  // 重开表单 / 换供应商时作废仍在飞行中的口径请求
+  creditKindsSeq++
+  platformDirty.value = false
+  originalPlatform.value = ''
   Object.assign(form, {
     name: '', protocol: 'openai', apiUrl: '', apiKey: '', proxyUrl: '',
     loadStrategy: 'failover', autoSwitchOnRateLimit: true, customHeaders: '',
@@ -848,6 +934,8 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   providerId.value = provider.id
   const brand = provider.provider || provider.platform || 'custom'
   providerType.value = brand
+  // rawPlatform 是库里的真实平台；provider.provider 是品牌推断值，不能用来判断是否已内置
+  originalPlatform.value = String(provider.rawPlatform || provider.platform || brand || '').toLowerCase()
   form.name = provider.name
   form.protocol = provider.protocol || 'openai'
   form.apiUrl = provider.apiUrl || provider.base_url || provider.url || ''
@@ -1525,17 +1613,22 @@ const handleSave = async () => {
     // 「把代理清掉」。以前只在非空时才带 proxy，用户从自定义改回直连永远清不掉，
     // 后端 body.containsKey("proxy") 才写库，所以空串要显式发出去。
     updateData.proxy = form.proxyUrl.trim()
-    // 管理员可编辑所有字段：始终提交名称与协议
+    // 管理员可编辑所有字段：始终提交名称与协议。平台只在用户显式点过
+    // 「转为内置」时提交，避免普通编辑把品牌推断出的 platform 写回覆盖库里原值。
     updateData.name = form.name
+    if (platformDirty.value) updateData.platform = providerType.value
     updateData.protocol = form.protocol
     await apiService.updateProvider(providerId.value, updateData)
     message.success(t('settings.models.providerUpdated'))
   } else {
-    // 依据名称 / 地址推断品牌，避免把自定义添加的 DeepSeek 等存成协议图标
+    // 依据名称 / 地址推断品牌，避免把自定义添加的 DeepSeek 等存成协议图标。
+    // 但用户已把自动识别的网关转成内置 new-api / sub2api 时，必须尊重显式平台，
+    // 不能被名称推断改回 custom 或别的品牌。
     const inferred = resolveProviderBrand({ name: form.name, base_url: form.apiUrl })
     // 免登录渠道的 platform 必须就是模板 id（后端按它去 ChatClient SPI 里找内置客户端），
-    // 不能交给品牌推断：DuckDuckGo 名字变体很多，推断成 custom 就调不通
-    const platformVal = isKeylessChannelProviderFlag.value
+    // 不能交给品牌推断：DuckDuckGo 名字变体很多，推断成 custom 就调不通。
+    // 用户显式点过「转为内置 / 改回自定义」时同样以用户选择为准，不被品牌推断覆盖。
+    const platformVal = isKeylessChannelProviderFlag.value || platformDirty.value
       ? String(providerType.value || '').toLowerCase()
       : (inferred !== 'custom' ? inferred : providerType.value)
     // 路由组没有真实上游：base_url 留空（后端对 router-group 不做必填校验），凭证也空
@@ -1548,6 +1641,9 @@ const handleSave = async () => {
         || isWebProvider.value
         ? 'none' : auth.authScheme,
       enabled: true, initial_model: null,
+      // 接入协议必须随创建一起落库：只在编辑时提交会让新建供应商的
+      // OpenAI / OpenAI Response 开关失效，实际调用仍回落到平台默认协议。
+      protocol: isLocalProvider.value ? undefined : form.protocol,
       extra: buildExtra(),
     }
     // 账号渠道 provider 凭据由渠道管理页绑定（sys_ai_provider_connection），表单不采集 api_key
@@ -2153,6 +2249,23 @@ const protocolOptions = [
                 <span class="pf-credit-chain__label">失败依次回落</span>
                 <span v-for="(label, i) in creditKindFallbackLabels" :key="i" class="pf-credit-chain__item">{{ label }}</span>
               </div>
+              <!-- 自动识别到开源网关（new-api / sub2api）时给出转内置入口：余额已经按
+                   指纹口径解析，转内置再把平台标识 / 图标 / 模板统一 -->
+              <p v-if="detectedGatewayTemplateId" class="pf-note">
+                已自动识别为 <b>{{ detectedGatewayTemplateLabel }}</b> 网关；转内置只改平台标识（图标 / 模板统一），
+                余额仍按该网关口径解析，已填的余额地址 / 字段映射会保留。
+                <template v-if="canAdoptGateway">
+                  <ReButton link type="primary" size="small" @click="adoptGateway">
+                    转为内置{{ detectedGatewayTemplateLabel }}
+                  </ReButton>
+                </template>
+                <template v-else>
+                  当前平台已是内置口径。
+                  <ReButton v-if="canRevertGateway" link type="info" size="small" @click="revertGateway">
+                    改为自定义
+                  </ReButton>
+                </template>
+              </p>
               <p class="pf-note">
                 查询口径由后端按这家供应商已实现的能力固定（不可选）：每个 Key 单独查一次，
                 前一段算剩余、后一段算已用，总量是两者之和。

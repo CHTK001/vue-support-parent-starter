@@ -12,7 +12,6 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReTable from "@repo/ui/re-table";
-import ResultNavigation from "../components/ResultNavigation.vue";
 import { deleteRecord, listFlows, rebuildSearchIndex, searchRecords } from "../api/collectApi";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
@@ -178,7 +177,6 @@ async function rebuild(): Promise<void> {
 
 <template>
   <div class="collect-page search-page">
-    <ResultNavigation :scope="submittedScope" />
     <!--
       页面只有一张表：没有页头，也没有统计卡。
       表格是 ref 受控的 ReTable（v-model:search-model / loader），筛选走内置 ReSearch，

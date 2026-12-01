@@ -7,9 +7,9 @@
  * <p>路由工厂：{@link createMonitorRoutes} / {@link createMonitorManageRoutes}
  * （来自 ./routes，视图与 API 同源）。</p>
  *
- * <p>监控侧 API 桶：./api 聚合了资产 / 告警 / 服务管理 / AI / 在线节点等，
- * 另保留 ./api/monitorApi —— 从监控台 app 搬迁来的完整 API 段（含主机运行时 / 主机画像等），
- * 由宿主深导入使用。</p>
+ * <p>监控侧 API 桶：./api 聚合监控资产 / 告警 / AI / 在线节点等，
+ * ./api/monitorApi 只保留监控项、采集任务、告警与指标契约，
+ * 主机运维与协议服务器接口由 @pages/server 提供。</p>
  *
  * @author CH
  * @since 4.0.0.45

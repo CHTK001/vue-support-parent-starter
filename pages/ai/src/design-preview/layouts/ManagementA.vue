@@ -226,7 +226,7 @@ function toggleAll(e: Event): void {
 
 .mg-btn--primary {
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
 }
 
 .mg-btn--primary:hover { background: var(--brand-700); }
@@ -425,7 +425,7 @@ function toggleAll(e: Event): void {
 }
 
 .mg-dot[data-s='on'] { background: var(--status-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 12%, transparent); }
-.mg-dot[data-s='warn'] { background: var(--status-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning, #f59e0b) 14%, transparent); }
+.mg-dot[data-s='warn'] { background: var(--status-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent); }
 
 .mg-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 
@@ -454,7 +454,7 @@ function toggleAll(e: Event): void {
 }
 
 .mg-state[data-s='on'] { background: color-mix(in srgb, var(--status-success) 10%, transparent); color: var(--el-color-success); }
-.mg-state[data-s='warn'] { background: color-mix(in srgb, var(--status-warning, #f59e0b) 12%, transparent); color: var(--el-color-warning); }
+.mg-state[data-s='warn'] { background: color-mix(in srgb, var(--status-warning) 12%, transparent); color: var(--el-color-warning); }
 
 /* ---------- 底部 ---------- */
 .mg-foot {

@@ -75,8 +75,28 @@ export interface HttpClient {
 
 /** 解包后端统一响应 {code,data,msg}：命中则取 data，其它形态原样返回 */
 export function unwrapBody(body: unknown): unknown {
-  if (body && typeof body === 'object' && 'code' in body && 'data' in body) {
-    return (body as { data: unknown }).data;
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    const envelope = body as Record<string, unknown>;
+    const wrapped = typeof envelope.success === 'boolean' || typeof envelope.ok === 'boolean'
+      || ('data' in envelope && ('code' in envelope || typeof envelope.status === 'number'));
+    if (wrapped) {
+      // ApiResult 成功时 code 为 null；框架 ReturnCode.SUCCESS/OK 的成功码均为 00000。
+      const failedCode = envelope.code !== undefined && envelope.code !== null && envelope.code !== '' && envelope.code !== '00000';
+      const failedStatus = typeof envelope.status === 'number' && (envelope.status < 200 || envelope.status >= 300);
+      if (envelope.success === false || envelope.ok === false || failedCode || failedStatus) {
+        const detail = envelope.error || envelope.msg || envelope.message;
+        const error = new Error(typeof detail === 'string' && detail ? detail : '请求失败') as Error & {
+          code?: unknown; status?: number; response?: { data: unknown; status?: number }; data?: unknown;
+        };
+        error.code = envelope.code;
+        if (typeof envelope.status === 'number') error.status = envelope.status;
+        error.response = { data: body, status: error.status };
+        error.data = envelope.data;
+        throw error;
+      }
+      // 保持历史解包行为：只剥离带 code + data 的一层，ApiResult 仍交由领域 API 消费。
+      if ('code' in envelope && 'data' in envelope) return envelope.data;
+    }
   }
   return body;
 }
@@ -184,7 +204,7 @@ export function createClient(getHttp: () => Http, options: { unwrap?: boolean } 
         // HTTP 非 2xx（如登记 500）时 axios 抛「Request failed with status code 500」，
         // 后端真实 msg 在 e.response.data 里 —— 不替换的话页面只能看到笼统状态码，
         // 无法区分「模型没加载」「图片解码失败」「后端 5xx 抖动」等实际原因。
-        const err = e as { response?: { data?: unknown }; message?: string };
+        const err = e as { response?: { data?: unknown }; message?: string; code?: unknown };
         const respData = err?.response?.data;
         let backendMsg: unknown;
         if (respData && typeof respData === 'object') {
@@ -202,6 +222,8 @@ export function createClient(getHttp: () => Http, options: { unwrap?: boolean } 
           };
           const status = (e as { response?: { status?: number } }).response?.status;
           if (status !== undefined) wrapped.status = status;
+          wrapped.code = err.code ?? (respData && typeof respData === 'object'
+            ? (respData as { code?: unknown }).code : undefined);
           // 保留原始响应体：调用方需要读结构化字段（如 knowledge-base 问答失败下发的
           // detail：生效模型/脱敏地址/失败节点）。只带 message 会让这些排查信息丢失。
           if (respData !== undefined) wrapped.response = err.response;

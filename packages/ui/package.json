@@ -311,6 +311,10 @@
       "types": "./src/components/ReEmptyState/index.ts",
       "default": "./src/components/ReEmptyState/index.ts"
     },
+    "./re-error-state": {
+      "types": "./src/components/ReErrorState/index.ts",
+      "default": "./src/components/ReErrorState/index.ts"
+    },
     "./re-error-bar": {
       "types": "./src/components/ReErrorBar/index.ts",
       "default": "./src/components/ReErrorBar/index.ts"
@@ -450,6 +454,7 @@
   "dependencies": {
     "@antv/g": "^6.1.28",
     "@antv/g6": "^5.1.1",
+    "@antv/g6-lite": "^0.1.0",
     "@antv/x6": "^2.18.1",
     "@antv/x6-plugin-clipboard": "^2.1.6",
     "@antv/x6-plugin-export": "^2.1.5",
@@ -532,6 +537,4 @@
     "rimraf": "catalog:",
     "typescript": "catalog:",
     "vue": "catalog:",
-    "vue-tsc": "catalog:"
-  }
-}
+ 

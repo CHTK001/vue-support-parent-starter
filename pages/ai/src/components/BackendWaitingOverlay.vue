@@ -36,7 +36,7 @@ defineProps<{
 </script>
 
 <style scoped>
-/* 令牌口径：颜色一律走 --el-*。原 var(--color-text-secondary, #909399) /
+/* 令牌口径：颜色一律走 --el-*。原 var(--color-text-secondary) /
    var(--color-danger, #f56c6c) 这两个 --color-* 在 refactor.css 里并不存在，
    一直靠写死的 hex 兜底在渲染，换肤后完全对不上。 */
 .backend-waiting-overlay {
@@ -63,7 +63,7 @@ defineProps<{
 }
 
 .logo-spin {
-  /* 原值 var(--color-primary, #409eff) → 主色令牌 */
+  /* 原值 var(--color-primary) → 主色令牌 */
   color: var(--el-color-primary);
 }
 
@@ -85,14 +85,14 @@ defineProps<{
 .loading-title {
   font-size: 20px;
   font-weight: 600;
-  /* 原值 var(--color-text, #303133) → 主文字色令牌 */
+  /* 原值 var(--color-text) → 主文字色令牌 */
   color: var(--el-text-color-primary);
   margin: 0 0 8px;
 }
 
 .loading-desc {
   font-size: 14px;
-  /* 原值 var(--color-text-secondary, #909399) → 次级文字色令牌 */
+  /* 原值 var(--color-text-secondary) → 次级文字色令牌 */
   color: var(--el-text-color-secondary);
   margin: 0;
 }
@@ -112,7 +112,7 @@ defineProps<{
 
 .error-text {
   font-size: 14px;
-  /* 原值 var(--color-text-secondary, #909399) → 次级文字色令牌 */
+  /* 原值 var(--color-text-secondary) → 次级文字色令牌 */
   color: var(--el-text-color-secondary);
   margin: 0;
   line-height: 1.6;

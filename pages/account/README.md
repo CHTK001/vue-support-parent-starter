@@ -49,3 +49,16 @@ monitor 侧已经接好，关键点：
   （`template/types/hiprint.d.ts` 声明了 `jquery` / `vue-plugin-hiprint` / `window.hiprint`）
 - 路由：`/account-assets` 挂 `ScAccountAssets.vue`，并把 `templateChildRoutes`
   （设计器 / 预览 / 打印机 / 调用日志）以隐藏路由合并进去
+
+## 凭据页面（AppKey / AK·SK）
+
+| 页面 | 路由 | 关键交互 |
+| --- | --- | --- |
+| 账号资产 · AppKey 分段 | `/account-assets?segment=APPKEY` | 新增返回一次性 `sk_` Secret；列表 / 详情只显示 `ak_`；轮换、启停、编辑、删除（删除前确认） |
+| 密钥管理 | `/secret-assets` | 新建 / 编辑 AK（AccessKeyId）与 SK（AccessKeySecret）；Secret 只写不读，编辑留空或 `****` 保留原值；删除前确认 |
+
+后端契约与验收记录见 `spring-api-support-common-account-starter/README.md` §3.1。2026-11-30 接口验收通过
+（创建 / 列表不回显 / 轮换 / 更新 / 删除，AppKey 与密钥库两条链路）；UI 新增 → 一次性 Secret →
+列表 / 详情回显亦实测通过。当前 monitor 部署未配置 `account.security.secret-key`，落库为明文——
+前端不回显 Secret，但部署侧应补加密配置。
+

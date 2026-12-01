@@ -2,8 +2,12 @@
   <div class="up-page">
     <div class="up-stat-row">
       <div class="up-stat">
+        <span class="up-stat-value">{{ localResults.length }}</span>
+        <span class="up-stat-label">本次本机命中</span>
+      </div>
+      <div class="up-stat">
         <span class="up-stat-value">{{ snapshot.records.length }}</span>
-        <span class="up-stat-label">已管理动态库</span>
+        <span class="up-stat-label">部署记录</span>
       </div>
       <div class="up-stat is-ok">
         <span class="up-stat-value">{{ installedCount }}</span>
@@ -19,19 +23,19 @@
       </div>
     </div>
 
-    <div class="up-split-layout up-software-layout up-library-layout">
+    <div class="up-split-layout up-software-layout up-library-layout" :style="{ '--up-rail-width': railWidth + 'px' }">
       <section class="up-object-list" aria-label="动态库列表">
         <div class="up-object-list__head">
           <span>{{ modeLabel }}</span>
           <span>{{ currentRows.length }}</span>
         </div>
-        <div class="up-library-modes" role="group" aria-label="动态库列表来源">
-          <button type="button" :class="{ active: mode === 'managed' }" @click="setMode('managed')">已管理</button>
-          <button type="button" :class="{ active: mode === 'local' }" @click="setMode('local')">本机命中</button>
-          <button type="button" :class="{ active: mode === 'online' }" @click="setMode('online')">在线结果</button>
+        <div class="up-library-modes">
+          <ReSegmented v-model="modeValue" :options="modeOptions" />
         </div>
 
-        <div v-if="loading && !currentRows.length" class="up-inline-empty">正在读取动态库…</div>
+        <div v-if="(loading || scanning) && !currentRows.length" class="up-inline-empty">
+          {{ scanning ? "正在使用 Native 引擎扫描本机动态库…" : "正在读取动态库…" }}
+        </div>
         <div v-else-if="!currentRows.length" class="up-inline-empty">{{ emptyText }}</div>
         <div v-else class="up-object-list__items">
           <button
@@ -57,13 +61,27 @@
         </div>
 
         <div class="up-toolbar up-left-toolbar">
-          <el-button :disabled="!engineAvailable" @click="openSearch('local')">本机检索</el-button>
-          <el-button type="primary" @click="openSearch('online')">在线检索</el-button>
-          <el-button @click="openInstall()">安装动态库</el-button>
-          <el-button :loading="loading" @click="load">刷新</el-button>
+          <ReButton type="primary" :loading="scanning" :disabled="!engineAvailable" @click="scanLocalAll">
+            扫描本机动态库
+          </ReButton>
+          <ReButton :disabled="!engineAvailable" @click="openSearch('local')">按名称检索</ReButton>
+          <ReButton @click="openSearch('online')">缺库下载</ReButton>
+          <ReButton @click="openInstall()">手动安装</ReButton>
+          <ReButton :loading="loading" @click="load">刷新</ReButton>
           <span v-if="pageMsg" class="up-msg" :class="msgCls">{{ pageMsg }}</span>
         </div>
       </section>
+
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="up-rail-split"
+        storage-key="update.library.rail.width.v1"
+        :min="240"
+        :max="520"
+        :default-width="330"
+        :right-min="420"
+        label="拖拽调整动态库列表宽度"
+      />
 
       <el-card shadow="never" class="up-data-card up-detail-card">
         <template v-if="mode === 'managed' && selectedRecord">
@@ -241,26 +259,44 @@ import { rememberJob, taskState } from "@/utils/jobs";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
+import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
 
 const router = useRouter();
+const railWidth = ref(readRailWidth("update.library.rail.width.v1", 330));
 const snapshot = ref<LibrarySnapshot>({ records: [], engine: {}, targets: [] });
 const loading = ref(false);
 const pageMsg = ref("");
 const msgCls = computed(() => (pageMsg.value.includes("失败") ? "err" : pageMsg.value ? "ok" : ""));
-const mode = ref<"managed" | "local" | "online">("managed");
+const mode = ref<"managed" | "local" | "online">("local");
+const modeOptions = [
+  { label: "本机动态库", value: "local" },
+  { label: "缺库下载", value: "online" },
+  { label: "部署记录", value: "managed" },
+];
+const modeValue = computed({
+  get: () => mode.value,
+  set: (value: string | number | boolean) => {
+    mode.value = String(value) as typeof mode.value;
+    const rows = currentRows.value;
+    selectedKey.value = rows.length ? rowKey(rows[0]) : "";
+  },
+});
 const selectedKey = ref("");
 const localResults = ref<LibrarySearchResult[]>([]);
 const onlineResults = ref<SearchEntry[]>([]);
+const scanning = ref(false);
 
 const engineAvailable = computed(() => snapshot.value.engine.available === true);
 const engineLabel = computed(() => String(snapshot.value.engine.label || snapshot.value.engine.id || "未加载"));
 const installedCount = computed(() => snapshot.value.records.filter((record) => record.status === "INSTALLED").length);
 const issueCount = computed(() => snapshot.value.records.filter((record) => record.status !== "INSTALLED").length);
-const modeLabel = computed(() => ({ managed: "已管理动态库", local: "本机文件命中", online: "在线包源结果" })[mode.value]);
+const modeLabel = computed(() => ({ managed: "部署记录", local: "本机动态库", online: "缺库下载" })[mode.value]);
 const emptyText = computed(() => ({
-  managed: "还没有部署记录。可先在线检索动态库，再选择目标目录安装。",
-  local: "尚未检索。点击左下角“本机检索”查找 DLL / SO / DYLIBS。",
-  online: "尚未检索。点击左下角“在线检索”从真实包源查找动态库。",
+  managed: "还没有部署记录。可先扫描本机动态库，缺库时再在线下载。",
+  local: "尚未扫描。点击左下角“扫描本机动态库”使用 Native 引擎查找 DLL。",
+  online: "尚未检索。点击左下角“缺库下载”从真实包源查找缺失动态库。",
 })[mode.value]);
 
 const currentRows = computed(() => {
@@ -272,12 +308,6 @@ const currentRows = computed(() => {
 const selectedRecord = computed(() => snapshot.value.records.find((record) => record.id === selectedKey.value) || null);
 const selectedLocal = computed(() => localResults.value.find((item) => item.path === selectedKey.value) || null);
 const selectedOnline = computed(() => onlineResults.value.find((entry) => onlineKey(entry) === selectedKey.value) || null);
-
-function setMode(next: "managed" | "local" | "online") {
-  mode.value = next;
-  const rows = currentRows.value;
-  selectedKey.value = rows.length ? rowKey(rows[0]) : "";
-}
 
 function rowKey(row: LibraryRecord | LibrarySearchResult | SearchEntry): string {
   if ("id" in row) return row.id;
@@ -454,6 +484,24 @@ async function doSearch() {
   }
 }
 
+async function scanLocalAll() {
+  if (!engineAvailable.value || scanning.value) return;
+  scanning.value = true;
+  pageMsg.value = "正在使用 " + engineLabel.value + " 扫描本机动态库…";
+  try {
+    const result = await searchLibraries("*.dll", "", 500);
+    localResults.value = result.items || [];
+    mode.value = "local";
+    selectedKey.value = localResults.value[0]?.path || "";
+    pageMsg.value = "Native 扫描命中 " + localResults.value.length + " 个动态库"
+      + (localResults.value.length >= 500 ? "（已达单次上限 500）" : "");
+  } catch (error) {
+    pageMsg.value = "扫描失败: " + errMsg(error);
+  } finally {
+    scanning.value = false;
+  }
+}
+
 const installVisible = ref(false);
 const installing = ref(false);
 const installForm = reactive({ name: "", version: "", source: "registry", targetDir: "", flatten: true });
@@ -554,5 +602,7 @@ async function copyPath(path: string) {
   }
 }
 
-load();
+void load().then(() => {
+  if (engineAvailable.value) void scanLocalAll();
+});
 </script>

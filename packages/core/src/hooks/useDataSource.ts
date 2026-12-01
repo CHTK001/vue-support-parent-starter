@@ -57,7 +57,10 @@ async function fetchByUrl<T = unknown>(url: string): Promise<T> {
  * 通用动态数据加载
  * @param source 数据源（静态 / url / 函数），可传入 Ref
  */
-export function useDataSource<T = unknown>(source: Ref<ReDataSource<T>> | ReDataSource<T>) {
+export function useDataSource<T = unknown>(
+  source: Ref<ReDataSource<T>> | ReDataSource<T>,
+  options: { onResolved?: (value: T) => void } = {},
+) {
   const loading = ref(false);
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref<Error | undefined>(undefined);
@@ -97,6 +100,7 @@ export function useDataSource<T = unknown>(source: Ref<ReDataSource<T>> | ReData
       // 让帧期间又发起了新请求 → 本次结果已过期，丢弃
       if (mine !== seq) return;
       data.value = next;
+      if (mine === seq) options.onResolved?.(next);
     } catch (e) {
       if (mine !== seq) return;
       error.value = e instanceof Error ? e : new Error(String(e));
@@ -112,6 +116,12 @@ export function useDataSource<T = unknown>(source: Ref<ReDataSource<T>> | ReData
     } finally {
       if (mine === seq) loading.value = false;
     }
+  };
+
+  /** 缓存页失活时作废在途结果，包括已返回但仍在等待让帧落地的结果。 */
+  const invalidate = (): void => {
+    seq++;
+    loading.value = false;
   };
 
   const reload = async (): Promise<void> => {
@@ -136,5 +146,5 @@ export function useDataSource<T = unknown>(source: Ref<ReDataSource<T>> | ReData
     });
   }
 
-  return { loading, data, error, reload };
+  return { loading, data, error, reload, invalidate };
 }

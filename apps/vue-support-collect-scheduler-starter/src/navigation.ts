@@ -3,7 +3,6 @@ import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Head
 /** 采集宿主的信息架构；不改变各业务模块的能力归属。 */
 export const resourceTabs = [
   { name: "/collect/resources", label: "数据连接", icon: "Coin" },
-  { name: "/collect/remote-node", label: "执行节点", icon: "Connection" },
   { name: "/collect/osgi", label: "扩展插件", icon: "Box" },
 ];
 
@@ -18,6 +17,11 @@ export const collectNavigationCommands: PageCommandsConfig = {
     { id: "runs", title: "运行记录", path: "/collect/run", icon: "Timer" },
     { id: "results", title: "采集结果", path: "/collect/record", icon: "Files" },
     { id: "resources", title: "资源管理", path: "/collect/resources", icon: "Coin" },
-    { id: "operations", title: "调度运维", path: "/collect/job", icon: "AlarmClock" },
+    { id: "dashboard", title: "平台概览", path: "/collect/dashboard", icon: "Odometer" },
+    { id: "search", title: "结果检索", path: "/collect/search", icon: "Search" },
+    { id: "job-overview", title: "调度概览", path: "/collect/job-overview", icon: "DataAnalysis" },
+    { id: "jobs", title: "调度作业", path: "/collect/job", icon: "AlarmClock" },
+    { id: "remote-node", title: "执行节点", path: "/collect/remote-node", icon: "Connection" },
+    { id: "job-log", title: "作业日志", path: "/collect/job-log", icon: "Tickets" },
   ],
 };

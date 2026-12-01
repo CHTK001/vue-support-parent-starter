@@ -233,7 +233,7 @@ function handleLabelClick(effort: string): void {
   left: 0;
   bottom: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--brand-400, #60a5fa) 0%, var(--brand-600, #2563eb) 100%);
+  background: linear-gradient(90deg, var(--brand-400) 0%, var(--brand-600) 100%);
 }
 
 .te-dot {
@@ -243,13 +243,13 @@ function handleLabelClick(effort: string): void {
   height: 6px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: var(--el-color-white, #ffffff);
+  background: var(--el-color-white);
   border: 1px solid var(--border-default, var(--el-border-color));
   box-shadow: 0 0 0 1px var(--border-default, var(--el-border-color));
   pointer-events: none;
 }
 .te-dot-filled {
-  background: color-mix(in srgb, var(--el-color-white, #ffffff) 40%, transparent);
+  background: color-mix(in srgb, var(--el-color-white) 40%, transparent);
   border-color: transparent;
   box-shadow: none;
 }
@@ -261,14 +261,14 @@ function handleLabelClick(effort: string): void {
   height: 16px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: var(--el-color-white, #ffffff);
+  background: var(--el-color-white);
   border: 2px solid var(--color-primary, var(--el-color-primary));
   box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
   pointer-events: none;
   transition: box-shadow 0.15s ease;
 }
 .te-thumb.is-dragging {
-  box-shadow: 0 0 0 5px var(--color-primary-0f, rgba(37, 99, 235, 0.1)), 0 1px 4px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
+  box-shadow: 0 0 0 5px var(--color-primary-0f), 0 1px 4px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
 }
 
 /* ---------- 档位标签 ---------- */

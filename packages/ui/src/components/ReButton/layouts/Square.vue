@@ -19,11 +19,20 @@ defineOptions({ name: "ReButtonSquare", inheritAttrs: true });
 const props = withDefaults(
   defineProps<{
     /** 语义色；`"default"` 与 `""` 等价（类名侧统一走 `type || 'default'`） */
-    type?: "primary" | "success" | "warning" | "info" | "danger" | "text" | "default" | "";
+    type?:
+      | "primary"
+      | "success"
+      | "warning"
+      | "info"
+      | "danger"
+      | "text"
+      | "default"
+      | "";
     size?: "large" | "default" | "small" | "mini";
     plain?: boolean;
     loading?: boolean;
     disabled?: boolean;
+    /** 图标名或组件；未配置图标及两态来源时显示 MoreFilled。 */
     icon?: string | Component;
     /**
      * 动画图标（{@code anim:<lib>:<icon>}）的尺寸 px。
@@ -82,8 +91,9 @@ function onClick(e: MouseEvent): void {
   emit("click", e);
 }
 
-const iconIsComponent = computed<boolean>(() => typeof props.icon !== "string" && props.icon != null);
-const iconName = computed<string>(() => (typeof props.icon === "string" ? props.icon : ""));
+const iconIsComponent = computed<boolean>(
+  () => typeof props.icon !== "string" && props.icon != null,
+);
 
 /** 图标是不是动画图标（`anim:<lib>:<icon>`） */
 const isAnimIcon = computed<boolean>(() => iconName.value.startsWith("anim:"));
@@ -96,7 +106,14 @@ const isAnimIcon = computed<boolean>(() => iconName.value.startsWith("anim:"));
  * 组件对象形态的图标（{@code iconIsComponent}）不参与两态解析。
  */
 const useStateIcon = computed<boolean>(
-  () => !iconIsComponent.value && Boolean(props.activeIcon || props.inactiveIcon || props.preset),
+  () =>
+    !iconIsComponent.value &&
+    Boolean(props.activeIcon || props.inactiveIcon || props.preset),
+);
+const iconName = computed<string>(() =>
+  typeof props.icon === "string"
+    ? props.icon || (useStateIcon.value ? "" : "MoreFilled")
+    : "",
 );
 </script>
 
@@ -107,7 +124,7 @@ const useStateIcon = computed<boolean>(
   <component
     :is="decorative ? 'span' : 'button'"
     :type="decorative ? undefined : (nativeType as any)"
-    :disabled="decorative ? undefined : (disabled || loading)"
+    :disabled="decorative ? undefined : disabled || loading"
     :aria-hidden="decorative ? 'true' : undefined"
     :class="[
       'rs-btn',
@@ -129,7 +146,10 @@ const useStateIcon = computed<boolean>(
            加载中再叠一个持续旋转，比「图标消失、换成另一个圈」更连贯，
            也让用户一眼看出「还是这个按钮，正在转」。
          两者都保留 spinner 的语义（旋转 = 进行中），只是形态不同。 -->
-    <span v-if="loading && (useStateIcon || isAnimIcon)" class="rs-btn__spinner rs-btn__spinner--icon">
+    <span
+      v-if="loading && (useStateIcon || isAnimIcon)"
+      class="rs-btn__spinner rs-btn__spinner--icon"
+    >
       <StateIcon
         v-if="useStateIcon"
         :active="active"
@@ -140,11 +160,24 @@ const useStateIcon = computed<boolean>(
         :size="animIconSize"
         class="rs-btn__icon"
       />
-      <ReIcon v-else :name="iconName" :size="animIconSize" class="rs-btn__icon" />
+      <ReIcon
+        v-else
+        :name="iconName"
+        :size="animIconSize"
+        class="rs-btn__icon"
+      />
     </span>
     <span v-else-if="loading" class="rs-btn__spinner">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="30 70" stroke-linecap="round" />
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-dasharray="30 70"
+          stroke-linecap="round"
+        />
       </svg>
     </span>
     <template v-else>
@@ -158,7 +191,12 @@ const useStateIcon = computed<boolean>(
         :size="animIconSize"
         class="rs-btn__icon"
       />
-      <ReIcon v-else-if="icon && !iconIsComponent" :name="iconName" :size="animIconSize" class="rs-btn__icon" />
+      <ReIcon
+        v-else-if="iconName && !iconIsComponent"
+        :name="iconName"
+        :size="animIconSize"
+        class="rs-btn__icon"
+      />
       <ElIcon v-else-if="iconIsComponent" class="rs-btn__icon">
         <component :is="icon" />
       </ElIcon>
@@ -241,7 +279,9 @@ const useStateIcon = computed<boolean>(
   border-color: var(--el-border-color, #dcdfe6);
   color: var(--el-text-color-secondary, #909399);
 }
-.rs-btn--default:hover:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
+.rs-btn--default:hover:not(.rs-btn--decorative):not(.is-disabled):not(
+    :disabled
+  ) {
   border-color: var(--el-color-primary-light-3, #a0cfff);
   color: var(--el-color-primary, #409eff);
   background: var(--el-color-primary-light-9, #ecf5ff);
@@ -250,7 +290,9 @@ const useStateIcon = computed<boolean>(
   border-color: var(--el-color-primary, #409eff);
   color: var(--el-color-primary, #409eff);
 }
-.rs-btn--primary:hover:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
+.rs-btn--primary:hover:not(.rs-btn--decorative):not(.is-disabled):not(
+    :disabled
+  ) {
   background: var(--el-color-primary, #409eff);
   color: var(--rm-on-primary);
 }
@@ -258,14 +300,18 @@ const useStateIcon = computed<boolean>(
   border-color: var(--el-color-danger, #f56c6c);
   color: var(--el-color-danger, #f56c6c);
 }
-.rs-btn--danger:hover:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
+.rs-btn--danger:hover:not(.rs-btn--decorative):not(.is-disabled):not(
+    :disabled
+  ) {
   background: var(--el-color-danger, #f56c6c);
   color: #fff;
 }
 .rs-btn--plain.rs-btn--primary {
   background: var(--el-color-primary-light-9, #ecf5ff);
 }
-.rs-btn--plain.rs-btn--primary:hover:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
+.rs-btn--plain.rs-btn--primary:hover:not(.rs-btn--decorative):not(
+    .is-disabled
+  ):not(:disabled) {
   background: var(--el-color-primary, #409eff);
   color: #fff;
 }
@@ -307,21 +353,37 @@ const useStateIcon = computed<boolean>(
   flex: none;
   display: block;
 }
-.rs-btn--size-small .rs-btn__spinner svg { width: 12px; height: 12px; }
-.rs-btn--size-large .rs-btn__spinner svg { width: 17px; height: 17px; }
+.rs-btn--size-small .rs-btn__spinner svg {
+  width: 12px;
+  height: 12px;
+}
+.rs-btn--size-large .rs-btn__spinner svg {
+  width: 17px;
+  height: 17px;
+}
 @keyframes rs-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 .rs-btn__icon {
   display: inline-flex;
   flex-shrink: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rs-btn { transition: none; }
-  .rs-btn:active:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) { transform: none; }
+  .rs-btn {
+    transition: none;
+  }
+  .rs-btn:active:not(.rs-btn--decorative):not(.is-disabled):not(:disabled) {
+    transform: none;
+  }
   /* 旋转动画本身要停：spinner 靠 animation 而非 transition 驱动，
      只写 transition: none 是停不下来的（此前漏了这条，reduced-motion 下仍在转）。 */
-  .rs-btn__spinner { animation: none; }
+  .rs-btn__spinner {
+    animation: none;
+  }
 }
 </style>

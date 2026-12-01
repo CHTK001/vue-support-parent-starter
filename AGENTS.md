@@ -7,6 +7,12 @@
 
 Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
+## UpdateProvider 页面定位（2026-12-01 用户定版）
+
+- **动态库页（下载与修复）以本机库检索为主**：默认进入 Native 文件检索，扫描本机动态库；只有服务器缺库时才走在线下载/部署。部署记录是辅助入口，不是首页主轴。
+- **软件目录是软件备份库**：页面负责把安装包下载并留存到软件目录，操作文案用“备份/已备份/下载备份”，不要按“安装更新器”定位。
+- **已安装页更新直接安装**：更新包先落到系统设置的可配置临时目录，安装阶段串行（一次一个），安装完成后由用户在设置页清理临时文件；临时目录不得等于软件目录或其父目录。
+
 ## AI 应用 UI 重构范围（用户 2026-11-28 明确）
 
 - `vue-support-ai-starter` 的整体框架保持原样；只重构各菜单进入后的内部页面和组件。
@@ -44,12 +50,20 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - 令牌唯一来源：`packages/theme/src/styles/tokens.css`——`--brand-*`（品牌）、`--bg-*`/`--border-*`/`--text-*`（中性）、`--status-*`/`--pulse-*`（状态）、`--sev-p*`（告警级别）、`--metric-*`（指标）、`--proto-*`（协议）、`--shadow-*`/`--radius-*`/`--focus-ring`/`--ease-out` 等；Element Plus 组件变量使用 koi 主题映射后的 `--el-*`（`packages/theme/src/themes/koi/styles/`）。
 - 需要新令牌时先进 tokens.css 的 koi 体系再在页面引用，不要页面私设；主题相关改动须在明暗两套主题下都验证。
 - **嵌入组件不再外加边距（2026-11-24 用户定版）**：Re* / Element Plus 等组件自带内边距与留白（如 el-card 的 body padding、ReTable 的容器留白、el-form 的项间距），把组件嵌入页面/卡片/区块时，**不要在外层容器再叠一层 padding/margin 把它包起来**——双重边距是布局发虚、对不齐的常见根因。调整间距只在布局层用 flex/grid `gap` 排布，或用组件自身暴露的间距变量；禁止「组件自带边距 + 包裹 div 再加边距」的写法。
+- **多栏布局优先复用 `packages/ui` 组件（2026-11-30 用户定版）**：列表 + 详情主从分栏统一用 `@repo/ui/re-rail-split` 的 `ReRailSplit` 处理拖拽、双击复位与宽度持久化，页面只负责左右栏内容；需要多面板 / 页签拆分的工作台用 `ReSplitLayout`。不得在业务页用自定义 grid + 拖动逻辑重做同一套分栏能力，否则宽度持久化、键盘微调、窄屏折叠等功能会反复缺失。
+
+## 备份中心与失败状态（2026-11-30）
+
+- 8848 当前后端的 `/ms/datasource/database-backup/*` 返回 404，历史兼容路径 `/ms/monitor/database-backup/*` 返回 200；备份中心 API 统一使用后者，后端新实现继续兼容该路径。
+- 面板/页面级失败、服务器不可用、网络失败、鉴权失败与资源不存在统一使用 `@repo/ui/re-error-state`；不要再手写错误文案加裸重试按钮，也不要求一次性替换所有存量页面。
+- 备份中心左侧操作区不再保留独立方形刷新按钮；目标、任务状态与历史失败时由 `ReErrorState` 提供就地重试。
 
 ## 交付闸门
 
 `pnpm build` / 类型检查通过；改动页面的关键控件必须真点验证（含删除类：点到确认框后取消）；写入类操作验证后必须还原数据。
 
 - **定向类型检查跑法**：node 直跑 `node_modules/.pnpm/vue-tsc@*/node_modules/vue-tsc/bin/vue-tsc.js -p <包级tsconfig> --noEmit`；tsconfig 放工作区 `temp/`（include 触碰文件 + `pages/ai/src/types/**/*.d.ts`，extends `pages/ai/tsconfig.json`），勿跑 pages/ai 全量（3GB 内存红线）。`pnpm --dir <app> exec vue-tsc` 会误报 Command not found；本机 `bash` 解析到无发行版的 WSL，不可用。（2026-11-24 pages/server 实证两坑）`temp/<子目录>/` 下的 tsconfig：include 相对路径要写 `../../vue-support-parent-starter/...`（从 temp 子目录起算，写 `../` 会 TS18003 无输入）；须显式 `"types": []`——extends 链带来的 `vite/client` 按 typeRoots 从 temp 目录向上解析，找不到 vue-support-parent-starter/node_modules 即 TS2688。验证「零新增错误」用基线对照：备份改动文件 → `git checkout -- <改动文件>` 还原 HEAD → 同一 tsconfig 复跑 → 从备份恢复，两轮错误集一致即本改动零新增（基线里 packages/theme、packages/ui 源码有既有 TS7006，会经 paths 映射被拉进程序，属背景噪声）。注意（2026-11-25 实证）：新增行会使后续报错行号整体后移，两轮错误集应按「文件＋错误码＋消息」归一后再比（忽略行列号）；include 只含触碰文件时，被传递 import 而未入 include 的 .vue 会报 TS7016（同为背景噪声，全量 include 下不存在）；.vue 改动的基线还原可用「逆向 edit 叠加 + SHA256 前后复核」替代 git checkout（不碰工作区 git 状态，同工作区 AGENTS.md 2026-11-24 口径）。
+- **pages/server 定向检查必须借宿主配置**（2026-11-30 实证）：`pages/server/tsconfig.json` 只继承根配置，缺 `@pages/room` 等宿主 paths；直接拿它检查 `ScServiceManage.vue`（内含 `import { RoomView } from '@pages/room'`）会报 `TS2307: Cannot find module '@pages/room'`。正确做法是 temp tsconfig `extends apps/vue-support-monitor-starter/tsconfig.json`（真实宿主，含 room / filesystem / server 映射），再按上面的 include + `types: []` 规则跑；判断目标文件是否真的进了程序用 `vue-tsc --listFilesOnly`，不要只看诊断数。
 - **模板 el-switch 回调必须显式标型**：`@update:model-value="(v: string | number | boolean) => ..."`，否则 vue-tsc noImplicitAny 报 TS7006（口径同 LocalTools.vue）。
 - **Element Plus 图标名先查包再写**：`@element-plus/icons-vue` 没有 `HotOutlined` 这类 Ant 风格名，热门类图标是 `HotWater`；写错会构建失败，且多会话同文件并发时易互相覆盖（2026-11-23 价格页实证）。拿不准先查 `node_modules/@element-plus/icons-vue/dist/types/components/`。
 
@@ -63,6 +77,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **ReInputNumber** 默认 modern 布局：输入框是 `.rm-number__input`，aria-label 落在根容器上。
 - **ReTable 内置自动刷新**默认关闭（`autoRefresh` 不传 `defaultOn: true` 就不起轮询）：开关是 ReSwitch popover（`.re-switch-popover__trigger` 触发、`.re-switch-popover` 浮层），档位文案「不自动刷新 / 每 5 秒 / 每 10 秒 / 每 30 秒 / 每 1 分钟」；「已开启」徽标在浮层内，浮层关闭后读不到，验开启态要在浮层打开时读或用行为断言（不刷新页面等行数增长）。
 - **hash 路由应用内导航别用 `page.goto('#/x')`**：首次落点可能停在骨架屏、误用 history 路径会把应用拽回首页；像用户一样点侧边栏 `.el-menu-item`，失败再退 `location.hash`。`page.goto` 对「仅 hash 不同」的同文档导航**不保证**触发 vue-router（route watch 不触发、`addTab` 不执行，URL 却已变）——需要真实路由副作用的导航直接 `location.hash = h` 赋值（触发 hashchange/popstate）再轮询。
+- **菜单点击后 hash 不变 ≠ 菜单坏了（2026-11-30 collect 集成验收实证）**：宿主菜单是 `@click="router.push(path)"`，而 `router.push` 在目标页 chunk 按需编译完成前不会更新 hash——`location.hash` 赋值同理，会停在旧页（表现为「点了没反应」）。探针必须「点菜单后轮询 60s 等 hash/目标根节点」，或先 `router.push` 焐热一次再断言；判点击是否投递用 document 捕获阶段监听 `closest('.el-menu-item')`，不要凭 2~3 秒内 hash 未变就判缺陷。
 - **pinia 持久化 state 的 E2E 造数/读数必须走应用 store 实例（2026-11-25 命令面板边界验收实证）**：`@repo/pinia` 经 `pinia-plugin-persistedstate` + `StorageWrapper` 落盘，真实键是 `<namespace>:<userId>:<storeKey>`（如 admin 登录态下 tabs = `system:2:tabs`，值为明文 JSON）；裸 `localStorage.setItem('tabs', …)` 对应用不可见，读也读不到应用写回的数据。探针造数走 `document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('<store>').setXxx(...)`、读数同路取 store 字段，reload 后断言 store 从该键水合，才算落在真实持久化链路上。
 - **pages/device 厂商接入页验收坑（2026-11-23 云曜凭据验收实证）**：设备壳 `apps/vue-support-device-starter` 的 src 只有 main.ts，真身在 `pages/device`；19092 免登录直进工作台。侧边栏菜单点击在 vendors 描述符加载出来之前不触发导航，退 `location.hash = '#/device/provider'` 可靠；`DeviceProviderView`（138KB）冷编译慢，等「新增凭据」按钮要放宽到 90s；该按钮 `:disabled="!vendors.length"`——`fetchVendors` 失败会静默置空（按钮永远禁用），重试手段是整页 reload 后再等；海康云曜平台的显示名是「海康云**耀**」（code=cloud-yao），按「云曜」文本匹配下拉项会落空。
 - **插件市场四面板 v-show 全挂载坑（2026-11-23 标题 tip 验收实证）**：pm-tab 切换的四市场面板常驻挂载，`page.locator('.pm-card').filter({ has: ... }).first()` 按 DOM 序会取到**隐藏面板**里的元素（resolved 但不可见，hover/click 30s 超时）；必须用 `.pm-card:visible` 作用域，或在 `page.evaluate` 内按 `offsetParent !== null` 过滤后再断言。
@@ -75,6 +90,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **ReInput 透传原生监听会双触发（2026-11-24 服务发现页 diag 实证）**：`ReInput.vue` 与 `layouts/Modern.vue` 都设 `inheritAttrs: true`，却又显式 `v-bind="$attrs"` 向内转发（ReInput L225→ModernLayout、L265→内层 el-input；Modern L201）——`@keyup.enter` 这类原生监听同时挂在组件根 div 与内层元素上，keyup 冒泡逐级触发 handler，**一次回车发出两个相同请求**（同毫秒双请求；对照按钮 click 仅 +1；ReInput L381 注释自称「根节点不重复继承」与 L19 代码矛盾）。页面侧用时间窗去重规避（DiscoveryView `onUriSpecEnter`）；治本 = 两层 `inheritAttrs: false` + 保留显式转发，需专项修复并回归所有透传原生监听的表单页。
 - **ReDialog modern 布局真实 DOM 根是 `.rm-dialog`，不是 `.el-dialog`（2026-11-25 组件展示页实证）**：弹窗 `waitFor`/截图/关闭断言一律按 `.rm-dialog` 定位，关闭按钮是 `.rm-dialog__close`，按 el 惯例猜 `.el-dialog` 会落空超时。**ReBadge 模板 ref 拿到的是组件实例**：`ref="root"` 落在 el-badge 实例而非 DOM 元素上，`root.value.querySelector` 挂载即抛 TypeError、breath 类永不生效——已修（新增 `rootEl()` 兼容取 `$el`，a9e351dc8）；其余 Re* 包装组件的模板 ref 按同口径自查。**ReBadge breath 二次修复（2026-11-25）**：EP 红点真实类名是 `.el-badge__content.is-dot`，**不存在 `.el-badge__dot`**——`applyBreath()` 用旧类名 querySelector 恒 null、CSS `.re-badge--breath.el-badge__dot` 同样落空，呼吸动画整体失效（a9e351dc8 只修了 ref 解包，选择器仍错）；已改为 `.el-badge__content.is-dot` + `.re-badge--breath.el-badge__content`。
 - **ReTag 真实 DOM 是 ElTag，不是 `.rm-tag*`（2026-11-25 组件展示页实证）**：ReTag 的 `layout="modern"` 变体已废弃（layouts/Modern.vue 仅存档未挂载），默认渲染走 el-tag 透传——标签根是 `.el-tag`、关闭按钮是 `.el-tag__close`，按 modern 布局惯例猜 `.rm-tag__close` 会落空误判「组件坏了」。
+- **ReFlowGraph 箭头断言取 `.x6-graph-svg`（2026-11-30 服务管理验收实证）**：根容器里第一个 `<svg>` 往往是「适应画布」按钮的图标，按 `root.querySelector('svg')` 会得到 0 箭头假红；正确靶点是 `root.querySelector('.x6-graph-svg')`，断言 `.x6-edge` 数量、每条边内 `path[marker-end]` 与 `marker` 定义。X6 2.19 的箭头是 `<marker>` + `marker-end="url(#...)"`，不是独立 polygon。
 - **update-provider 验收：联网检查任务整段持 `writeLock`，期间保存类写入排队数分钟（2026-11-24 六页指挥台验收实证）**：`update-provider/.../WebServerMain.java` 的 `submitCheckJob` 用 `synchronized (writeLock)` 包住整个 `provider.checkUpdates(dir)`（联网解析 2.5~4 分钟），于是 `POST /api/providers`（保存）、`/api/installed/sync`、`updateAll` 等同样取 `writeLock` 的写接口**在检查任务运行期间一律排队不返回**，前端按钮无 loading、页面无提示 → 表现为「点了没反应」，任务结束后立刻恢复 200（线程转储里看不到 BLOCKED，因为等待者与持有者都停在 `HttpFetch` 重试上）。验收口径：**把「联网检查更新」提交放到写入段之后**（或写入前轮询 `/api/jobs` 等 RUNNING 清空）；不要据此判页面假红。建议（未实施）：后端把锁收窄到清单落盘一段，前端保存按钮补 loading + 「保存中…」。
 - **宿主壳按 fullPath 重建页面组件，组件内 UI 状态活不过一次检索（2026-11-24 logger P2 验收实证）**：页面 `doSearch()` 里 `router.replace` 改 query 后，route-view 会**重挂载页面组件**（实例 uid 变化）——`activeQuick` 这类组件内激活标记随旧实例销毁，表现为「点击快捷项后 URL 已带时间参数、但激活态 ~400ms 内消失」，watch/一次性标记等组件内修法全部无效。诊断手段：`page.evaluate` 直读 `el.__vueParentComponent.setupState` 对比点击前后的 uid 与状态值。修法：UI 派生态改为由「已提交条件」推导的 computed——提交条件经 URL 回写并在新实例 `presetFromRoute` 还原，激活态跨重挂载/刷新/分享链接成立。另：hash 参数值被宿主壳 codec 加密（`enc1~…`、键名明文，加密在依赖壳层），URL 断言只查键名，真实值断言落在业务接口的明文请求参数上。
 
@@ -83,6 +99,10 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **el-slider 按钮本 EP 版本不落 `aria-valuenow`（2026-11-25 koi 壁纸调节验收实证）**：`getAttribute('aria-valuenow')` 恒 null，`Number(null)=0` 会产出假数据；值断言读值标签文本（如 `.wp-tune__value` 的 `2px`），写入断言抓 PUT 请求体——`page.on('request')` 回调的 `r` 是 Request 本体，没有 `r.request()`。koi 个人中心路由是 `personagePath`（默认 `/personage`）不是 `/mine`，侧栏无入口，用 `location.hash='#/personage'` 导航后等目标页签可见。另：194 好窗口判活必须同时验 http_code——curl `000`（连接拒绝）时 `time_total` 也 <2.5s，只看时延会把坏窗口误判 GOOD；坏窗口可 ~9 分钟自愈，只等不重启。
 - **vxe-table 暗色切换必须同步根元素 `data-vxe-ui-theme` 属性（2026-11-25 组件展示页实证）**：vxe 只认该属性切明暗配色（真实宿主由 `packages/theme/src/useTheme.ts` 统一同步），脱离 useTheme 的独立页面/测试壳只加 `html.dark` 时，表头会跟 Element Plus 变深而数据行仍停在 light 白底。切暗色两者都要设：`classList.add("dark")` + `setAttribute("data-vxe-ui-theme","dark")`。
 - **ReTable 非 fill 模式内联 minHeight 440px 兜底（2026-11-25 组件展示页实证）**：未传 `height/maxHeight` 且非 fill 时，`heightMinStyle` 会给 vxe 表格内联 `min-height:440px`（`tableMinHeight` 兜底值），5 行小表卡片底部空出 ~150px。内容自适应的页面显式传 `:layout-table="{ fill: false, minHeight: 0 }"` 压掉。另：`node_modules/.pnpm/vue-tsc@*/...` 这类通配路径 PowerShell 不展开（node 收到字面 `*` 报 MODULE_NOT_FOUND），直跑要写具体版本目录（如 `vue-tsc@2.2.12_typescript@5.9.3`）。
+
+- **长验收用常驻 Chrome + CDP 分段（2026-11-30 实证）**：Playwright `connectOverCDP` 连接后 Node 进程**不会自行退出**（CDP WebSocket 保活），脚本末尾必须显式 `process.exit(0)`，否则外部只看到「命令超时被停」而误判为脚本卡死；端口看门狗只清 node/java，`chrome.exe --remote-debugging-port=9222 --user-data-dir=<temp>` 不受影响，适合作为跨分段保持登录态的载体（登录一次，后续分段复用 Cookie，不必反复提交凭据）；每段控制在 90 秒内，段间重新连接即可。
+
+- **设备记录页写链路验收三坑（2026-12-01 第七轮实证）**：① EP `ElMessage` 的 toast 是 `position: fixed`，`offsetParent` 恒为 null——按 `offsetParent !== null` 过滤可见性会把 toast 全部漏掉，写操作后的「成功提示」恒假红；改判 `getComputedStyle` 的 display/visibility/opacity。② 门禁搜索 6 个筛选项超出 ReSearch 折叠上限时，关键词/时间被收起（input 在 DOM 但不可见，Playwright `fill` 25s 超时）——操作前先点 `.koi-search__expand`（文案「展开」）。③ 194 慢窗口下「PUT 已发出且库已更新，但列表刷新/KPI/toast 超过 20s 未落定」：写后断言预算放宽到 toast 20~30s、行态/KPI 30~40s，慢窗口只重跑该段、不放松判定口径。
 
 ## 提交
 

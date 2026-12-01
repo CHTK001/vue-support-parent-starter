@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import ReButton from '../../ReButton'
 import type { TopologyNode } from '../types'
 
 defineOptions({ name: 'TopologyNodeItem' })
@@ -32,17 +33,10 @@ const childrenId = `topology-children-${useId()}`
         </div>
       </slot>
       <slot v-else name="node" :node="node" :collapsed="isCollapsed(node)" :toggle="() => toggle(node)">
-        <button v-if="node.children?.length" type="button" class="re-chart-topology__group-toggle"
-          :aria-expanded="!isCollapsed(node)" :aria-controls="childrenId"
-          :aria-label="`${isCollapsed(node) ? '展开' : '收起'}${node.label}`" @click="toggle(node)">
+        <div class="re-chart-topology__node-head">
           <span class="re-chart-topology__icon"><slot name="node-icon" :node="node"><span class="re-chart-topology__node-dot" /></slot></span>
           <span class="re-chart-topology__node-label" :title="node.label">{{ node.label }}</span>
-          <span class="re-chart-topology__group-count">{{ node.children.length }}</span>
-          <span class="re-chart-topology__chevron" :class="{ 'is-open': !isCollapsed(node) }" aria-hidden="true">⌄</span>
-        </button>
-        <div v-else class="re-chart-topology__node-head">
-          <span class="re-chart-topology__icon"><slot name="node-icon" :node="node"><span class="re-chart-topology__node-dot" /></slot></span>
-          <span class="re-chart-topology__node-label" :title="node.label">{{ node.label }}</span>
+          <span v-if="node.children?.length" class="re-chart-topology__group-count">{{ node.children.length }}</span>
         </div>
         <div v-if="node.detail" class="re-chart-topology__node-detail" :title="node.detail">{{ node.detail }}</div>
         <div v-if="node.meta?.length || node.badge" class="re-chart-topology__node-meta">
@@ -52,6 +46,12 @@ const childrenId = `topology-children-${useId()}`
       </slot>
       <div v-if="node.statusText" class="re-chart-topology__status">{{ node.statusText }}</div>
       <slot name="node-footer" :node="node" />
+      <div v-if="node.children?.length" class="re-chart-topology__group-actions">
+        <ReButton layout="square" size="small" :icon="isCollapsed(node) ? 'ArrowDown' : 'ArrowUp'"
+          :tip="`${isCollapsed(node) ? '展开' : '收起'}${node.label}`"
+          :aria-expanded="!isCollapsed(node)" :aria-controls="childrenId"
+          :aria-label="`${isCollapsed(node) ? '展开' : '收起'}${node.label}`" @click="toggle(node)" />
+      </div>
     </div>
     <div v-if="node.children?.length && !isCollapsed(node)" :id="childrenId" class="re-chart-topology__children" role="group" :aria-label="node.label">
       <TopologyNodeItem v-for="child in node.children" :key="child.id" :node="child" :parent="node"

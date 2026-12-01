@@ -262,7 +262,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-select-toggle:hover {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--text-secondary, var(--color-text));
 }
 
@@ -298,7 +298,7 @@ function fmtTime(ts?: number): string {
   top: 1px;
   width: 3px;
   height: 7px;
-  border: solid var(--el-color-white, #ffffff);
+  border: solid var(--el-color-white);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
@@ -326,7 +326,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-batch__ghost:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 .ph-batch__count {
@@ -346,7 +346,7 @@ function fmtTime(ts?: number): string {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--el-color-danger);
   font-size: 11.5px;
   line-height: 16px;
   cursor: pointer;
@@ -354,7 +354,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-batch__danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--el-color-danger, #f56c6c) 12%, transparent);
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
 
 .ph-batch__danger:disabled {
@@ -382,7 +382,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-more:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--text-secondary, var(--color-text));
 }
 
@@ -456,7 +456,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-filter__clear:hover {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   color: var(--text-primary, var(--el-text-color-primary));
 }
 
@@ -485,7 +485,7 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-item.is-active {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 /* 行号：弱化的两位序号；当前键盘高亮行把行号点亮成主色 */
@@ -552,8 +552,8 @@ function fmtTime(ts?: number): string {
 }
 
 .ph-item__del:hover {
-  background: color-mix(in srgb, var(--el-color-danger, #f56c6c) 12%, transparent);
-  color: var(--el-color-danger, #f56c6c);
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+  color: var(--el-color-danger);
 }
 
 .ph-foot {

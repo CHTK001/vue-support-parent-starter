@@ -112,6 +112,10 @@ export interface ReidObserveResult {
   reidMatches?: number;
   /** 其中判为「不合规」的数量（低于 ReID 阈值，不落库、不出结果行） */
   invalidCount?: number;
+  /** 本次成功写入底库的观测数量 */
+  persistedCount?: number;
+  /** 满足分流条件但未能写入底库的数量 */
+  persistenceFailures?: number;
   /** 逐张脸的检测框（供叠加层画框） */
   faces?: ReidFaceBox[];
 }
@@ -389,6 +393,10 @@ export const reidApi: ReidApi = {
       invalidCount: Number(
         data?.invalidCount ?? faces.filter((f) => f.matchType === "INVALID").length,
       ),
+      persistedCount:
+        typeof data?.persistedCount === "number" ? data.persistedCount : undefined,
+      persistenceFailures:
+        typeof data?.persistenceFailures === "number" ? data.persistenceFailures : undefined,
       faces,
     };
   },

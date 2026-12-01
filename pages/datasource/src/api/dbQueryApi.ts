@@ -1,4 +1,5 @@
 import { http, unwrapResult } from "@repo/utils";
+import { scanSqlParamNames } from "../utils/dbmSqlParams";
 
 /** 与 dbManageApi 同款解包：把 ReturnResult 的 data 取出来 */
 const unwrap = <T>(res: any): T => unwrapResult<T>(res);
@@ -157,9 +158,20 @@ export const fetchDbTxStatus = () =>
  * @param sql 待扫描 SQL
  * @returns 按出现顺序去重的变量名
  */
-export const scanSqlParams = (sql: string) =>
-  http()
-    .post("/ms/monitor/db/scan-params")
-    .noToast(true)
-    .data({ sql })
-    .then(r => unwrap<string[]>(r));
+export const scanSqlParams = async (sql: string): Promise<string[]> => {
+  try {
+    const result = await http()
+      .post("/ms/monitor/db/scan-params")
+      .noToast(true)
+      .data({ sql });
+    return unwrap<string[]>(result);
+  } catch (error) {
+    // 老后端可能还没有纯扫描端点；此时只回退「参数名提示」，实际执行仍由
+    // 后端参数绑定完成。404 以外的错误继续抛出，避免把网络/鉴权故障伪装成成功。
+    const message = String((error as Error)?.message ?? error);
+    if (!/status code 404|No static resource|no handler|资源不存在/i.test(message)) {
+      throw error;
+    }
+    return scanSqlParamNames(sql);
+  }
+};

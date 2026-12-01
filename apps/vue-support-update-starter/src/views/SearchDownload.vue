@@ -41,7 +41,7 @@
     </ReSearch>
 
     <!-- 方案 03：左侧检索对象，右侧常驻档案、版本选择与下载操作。 -->
-    <div class="up-split-layout up-search-layout">
+    <div class="up-split-layout up-search-layout" :style="{ '--up-rail-width': railWidth + 'px' }">
       <section class="up-object-list" aria-label="检索结果">
         <div class="up-object-list__head">
           <span>检索结果</span>
@@ -73,6 +73,17 @@
           </button>
         </div>
       </section>
+
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="up-rail-split"
+        storage-key="update.search.rail.width.v1"
+        :min="240"
+        :max="520"
+        :default-width="320"
+        :right-min="420"
+        label="拖拽调整检索结果宽度"
+      />
 
       <el-card shadow="never" class="up-data-card up-detail-card">
         <template v-if="selectedEntry">
@@ -172,8 +183,10 @@ import { errMsg } from "@/api/http";
 import { fmtDate } from "@/utils/tags";
 import { startDownloadJob, isDownloading } from "@/utils/downloads";
 import ReSearch from "@repo/ui/re-search";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 
 const router = useRouter();
+const railWidth = ref(readRailWidth("update.search.rail.width.v1", 320));
 
 const results = ref<SearchEntry[]>([]);
 const selectedEntry = ref<SearchEntry | null>(null);

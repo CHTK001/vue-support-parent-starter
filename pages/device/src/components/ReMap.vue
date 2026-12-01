@@ -255,13 +255,13 @@ defineExpose({
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  border: 2px solid var(--el-color-white, #fff);
+  border: 2px solid var(--el-color-white);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 .re-map-device-pin.is-on {
-  background: var(--el-color-success, #67c23a);
+  background: var(--el-color-success);
 }
 .re-map-device-pin.is-off {
-  background: var(--el-color-info, #909399);
+  background: var(--el-color-info);
 }
 </style>

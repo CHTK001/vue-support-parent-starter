@@ -210,7 +210,7 @@ watch(() => props.visible, (visible) => {
 }
 
 .te-item.is-active {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 /* 主标签 + 副标题：主标签是英文档位名，副标题是当前语言的解释 */

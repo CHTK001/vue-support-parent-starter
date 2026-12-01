@@ -2,9 +2,9 @@
   调度总览：调度中心的落地页，只看「这一台节点在调度链路里的健康度」。
 
   数据全部来自现网接口：
-  - 节点身份与计数取 /v2/scheduler/summary 一份概览
+  - 节点身份与计数取宿主配置的 jobApi 下 /summary 一份概览
   - 台账分页拉全后本地算「即将触发」（启用任务按 nextFireTime 升序取前 N）
-  - 近 24 小时日志（不限状态码）分页拉全，一份数据同时喂「每小时趋势」与「最近派发」列表
+  - 所选窗口的趋势走后端聚合，最近一页真实日志喂「最近派发」列表与图上标注
   - 执行器与处理器清单取 /nodes 与 /executors，两个辅助面板取数失败不影响整页
 
   与平台总览的分工：平台总览回答「采集平台整体怎么样」，本页只回答调度面——谁在派发、下一拍是什么、
@@ -20,13 +20,12 @@ import ReIcon from "@repo/ui/re-icon";
 import RePanelError from "@repo/ui/re-panel-error";
 import type { PanelState } from "@repo/ui/re-panel-error";
 import ReSkeleton from "@repo/ui/re-skeleton";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import FireCountdown from "../components/FireCountdown.vue";
-import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 import OvSpark from "../components/OvSpark.vue";
 import {
   getJobDurationStats,
@@ -64,8 +63,23 @@ defineOptions({ name: "CollectJobOverview" });
 const router = useRouter();
 
 /** 日志观测窗口与趋势分桶粒度 */
-const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+const windowHours = ref(24);
+const windowEnd = ref(Date.now());
+const observeWindow = computed(() => ({ startTime: windowEnd.value - windowHours.value * HOUR_MS, endTime: windowEnd.value }));
+const windowOptions = [1, 6, 24, 72].map(value => ({ label: `${value}h`, value }));
+let pageActive = true;
+
+type ObserveWindow = { startTime: number; endTime: number };
+type WindowResourceKey = "logs" | "trend" | "failureTop" | "duration";
+
+/** 返回值与请求窗口一起落地；读取失败时旧结果继续使用它自己的时间边界。 */
+function windowResource<T>(loader: (range: ObserveWindow) => Promise<T>) {
+  return useDataSource(async () => {
+    const range = { ...observeWindow.value };
+    return { value: await loader(range), range };
+  });
+}
 
 /** 台账分页拉全的页大小与页数上限（单页上限 500 由后端约定） */
 const LEDGER_PAGE_SIZE = 500;
@@ -82,19 +96,19 @@ const resources = {
     return value;
   }),
   jobs: useDataSource<JobRuntime[]>(loadJobs),
-  logs: useDataSource<{ rows: JobLog[]; truncated: boolean }>(loadLogs),
-  trend: useDataSource<JobLogTrendPoint[]>(async () => {
-    const value = await getJobLogTrend();
+  logs: windowResource(loadLogs),
+  trend: windowResource<JobLogTrendPoint[]>(async range => {
+    const value = await getJobLogTrend(range);
     if (!Array.isArray(value)) throw new Error("调度趋势返回的数据格式异常");
     return value;
   }),
-  failureTop: useDataSource<JobFailureTopItem[]>(async () => {
-    const value = await getJobFailureTop({ limit: 8 });
+  failureTop: windowResource<JobFailureTopItem[]>(async range => {
+    const value = await getJobFailureTop({ ...range, limit: 8 });
     if (!Array.isArray(value)) throw new Error("失败任务排名返回的数据格式异常");
     return value.filter(item => Number(item.failures) > 0);
   }),
-  duration: useDataSource<JobDurationStats>(async () => {
-    const value = await getJobDurationStats();
+  duration: windowResource<JobDurationStats>(async range => {
+    const value = await getJobDurationStats(range);
     if (!value || typeof value !== "object") throw new Error("执行耗时统计返回的数据格式异常");
     return value;
   }),
@@ -129,18 +143,41 @@ const errors = computed(() => Object.fromEntries(resourceKeys.map(key => {
 const summary = resources.summary.data;
 const linkMetrics = resources.link.data;
 const jobs = computed(() => resources.jobs.data.value ?? []);
-const logs = computed(() => resources.logs.data.value?.rows ?? []);
-const logTruncated = computed(() => resources.logs.data.value?.truncated ?? false);
-const trend = computed(() => resources.trend.data.value ?? []);
-const failureTop = computed(() => resources.failureTop.data.value ?? []);
-const durationStats = resources.duration.data;
+const logs = computed(() => resources.logs.data.value?.value.rows ?? []);
+const logTruncated = computed(() => resources.logs.data.value?.value.truncated ?? false);
+const trend = computed(() => resources.trend.data.value?.value ?? []);
+const failureTop = computed(() => resources.failureTop.data.value?.value ?? []);
+const durationStats = computed(() => resources.duration.data.value?.value ?? null);
 const nodes = computed(() => resources.nodes.data.value ?? []);
 const executors = computed(() => resources.executors.data.value ?? []);
 const loading = computed(() => resourceKeys.some(key => resources[key].loading.value));
 const hasResourceError = computed(() => resourceKeys.some(key => states.value[key] === "error"));
 const updatedAt = ref("");
-const autoRefresh = ref(false);
+const autoRefresh = ref(true);
 let timer: ReturnType<typeof setInterval> | null = null;
+
+function resourceWindow(key: WindowResourceKey): ObserveWindow {
+  return resources[key].data.value?.range ?? observeWindow.value;
+}
+
+function sameWindow(left: ObserveWindow, right: ObserveWindow): boolean {
+  return left.startTime === right.startTime && left.endTime === right.endTime;
+}
+
+function windowLabelFor(key: WindowResourceKey): string {
+  const range = resourceWindow(key);
+  const hours = Math.round((range.endTime - range.startTime) / HOUR_MS);
+  return sameWindow(range, observeWindow.value) ? `近 ${hours} 小时` : `上次 ${hours} 小时窗口`;
+}
+
+function windowRangeText(key: WindowResourceKey): string {
+  const range = resourceWindow(key);
+  return `统计区间：${fmtMs(range.startTime)} — ${fmtMs(range.endTime)}`;
+}
+
+const dispatchMatchesTrend = computed(() => resources.logs.data.value !== null
+  && resources.trend.data.value !== null
+  && sameWindow(resourceWindow("logs"), resourceWindow("trend")));
 
 /** 台账分页拉全，供「即将触发」排序与启停计数 */
 async function loadJobs(): Promise<JobRuntime[]> {
@@ -166,9 +203,8 @@ async function loadJobs(): Promise<JobRuntime[]> {
  * 趋势数据改由后端按小时聚合（loadTrend），不再把窗口内日志整表拉回浏览器；
  * 这里的样本只保证「最近派发」列表与标注有真实数据，样本外不参与统计。
  */
-async function loadLogs(): Promise<{ rows: JobLog[]; truncated: boolean }> {
-  const startTime = Date.now() - FAILURE_WINDOW_MS;
-  const page = await pageJobLogs({ pageNum: 1, pageSize: LOG_PAGE_SIZE, startTime });
+async function loadLogs(range: ObserveWindow): Promise<{ rows: JobLog[]; truncated: boolean }> {
+  const page = await pageJobLogs({ pageNum: 1, pageSize: LOG_PAGE_SIZE, ...range });
   if (!page || !Array.isArray(page.data) || !Number.isFinite(page.total)) {
     throw new Error("最近派发返回的数据格式异常");
   }
@@ -180,7 +216,28 @@ async function retryResource(key: ResourceKey): Promise<void> {
 }
 
 async function reload(): Promise<void> {
+  if (loading.value) return;
+  windowEnd.value = Date.now();
   await Promise.all(resourceKeys.map(retryResource));
+}
+
+function selectWindow(value: string | number | boolean): void {
+  const hours = Number(value);
+  if (loading.value || ![1, 6, 24, 72].includes(hours) || hours === windowHours.value) return;
+  windowHours.value = hours;
+  void reload();
+}
+
+function openWindowLogs(source: WindowResourceKey, executeCode?: string, jobKey?: string): void {
+  const range = resourceWindow(source);
+  void router.push({ path: resolveHostPath(router, "/collect/job-log"), query: {
+    ...(jobKey ? { jobKey } : {}), ...(executeCode ? { executeCode } : {}),
+    startTime: String(range.startTime), endTime: String(range.endTime),
+  } });
+}
+
+function openFailureLogs(jobKey?: string, source: WindowResourceKey = "trend"): void {
+  openWindowLogs(source, "FAILURE", jobKey);
 }
 
 watch(() => resourceKeys.map(key => resources[key].data.value), () => {
@@ -190,6 +247,8 @@ watch(() => resourceKeys.map(key => resources[key].data.value), () => {
 /** keep-alive 命中后挂载只跑一次，重进页面靠激活钩子重取 */
 let firstActivation = true;
 onActivated(() => {
+  pageActive = true;
+  resumeAutoRefresh();
   if (firstActivation) {
     firstActivation = false;
     return;
@@ -197,7 +256,7 @@ onActivated(() => {
   void reload();
   resumeAutoRefresh();
 });
-onDeactivated(pauseAutoRefresh);
+onDeactivated(() => { pageActive = false; pauseAutoRefresh(); });
 
 /* ============ 图表配色：canvas 不认 CSS 变量，读真实色值 ============ */
 
@@ -220,22 +279,26 @@ onUnmounted(() => {
   themeObserver = null;
 });
 
-/** 读一个 koi 令牌的真实值（canvas 用）；读不到时回落兜底色 */
-function koiColor(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
+/** 读 koi 令牌的真实值（canvas 用）；按「koi 令牌 → --el-* 映射」链兜底，不在 JS 里写死色值 */
+function koiColor(...names: string[]): string {
+  const style = getComputedStyle(document.documentElement);
+  for (const name of names) {
+    const value = style.getPropertyValue(name).trim();
+    if (value) return value;
+  }
+  return "";
 }
 
 const chartPalette = computed(() => {
   void themeTick.value; // 建立依赖：暗色类名变化时整体重算
   return {
-    brand: koiColor("--brand-500", "#6d5dfc"),
-    error: koiColor("--status-error", "#ff4c4c"),
-    axis: koiColor("--text-secondary", "#5c6270"),
-    axisLine: koiColor("--border-default", "#e3e6ef"),
-    split: koiColor("--border-subtle", "#eef0f6"),
-    tipBg: koiColor("--bg-elevated", "#fbfbff"),
-    tipText: koiColor("--text-primary", "#1f2430"),
+    brand: koiColor("--brand-500", "--el-color-primary"),
+    error: koiColor("--status-error", "--el-color-danger"),
+    axis: koiColor("--text-secondary", "--el-text-color-regular"),
+    axisLine: koiColor("--border-default", "--el-border-color"),
+    split: koiColor("--border-subtle", "--el-border-color-lighter"),
+    tipBg: koiColor("--bg-elevated", "--el-bg-color-overlay"),
+    tipText: koiColor("--text-primary", "--el-text-color-primary"),
   };
 });
 
@@ -308,7 +371,7 @@ const kpis = computed<Kpi[]>(() => {
     },
     {
       key: "fail",
-      title: "24 小时失败",
+      title: `${windowLabelFor("trend")}失败`,
       value: num(h.totalFailure),
       desc: h.totalFailure > 0 ? "看「最近派发」定位" : "暂无失败派发",
       icon: "WarningFilled",
@@ -448,23 +511,23 @@ const jobNames = computed<Record<string, string>>(() => {
 });
 
 /**
- * 近 24 小时按整点分桶（右端是当前整点）。
+ * 按已成功读取的滚动窗口铺出整点桶，保留两端的不足一小时区间。
  *
  * 分桶数据来自后端聚合（trend，桶起点 = 整点毫秒），这里只负责：
- * 1. 固定铺出 24 个桶并把窗口内没有日志的桶补零；
+ * 1. 从起点所在整点到终点所在整点（闭区间），只对已取得的聚合结果补零；
  * 2. 保持「派发 = SUCCESS + FAILURE」的旧口径 —— SKIPPED 等其它状态不计入派发，
  *    否则「未注册处理器」的跳过行会把派发数撑大。
  */
 const hourly = computed(() => {
-  const end = new Date();
-  end.setMinutes(0, 0, 0);
-  const base = end.getTime() - 23 * HOUR_MS;
+  const range = resourceWindow("trend");
+  const base = Math.floor(range.startTime / HOUR_MS) * HOUR_MS;
+  const bucketCount = Math.floor(range.endTime / HOUR_MS) - Math.floor(range.startTime / HOUR_MS) + 1;
   const labels: string[] = [];
   const dispatch: number[] = [];
   const failure: number[] = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < bucketCount; i++) {
     const hour = new Date(base + i * HOUR_MS);
-    labels.push(`${String(hour.getHours()).padStart(2, "0")}:00`);
+    labels.push(`${bucketCount > 25 ? `${hour.getMonth() + 1}/${hour.getDate()} ` : ""}${String(hour.getHours()).padStart(2, "0")}:00`);
     dispatch.push(0);
     failure.push(0);
   }
@@ -480,7 +543,7 @@ const hourly = computed(() => {
   let cumFailure = 0;
   const cumD: number[] = [];
   const cumF: number[] = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < bucketCount; i++) {
     cumDispatch += dispatch[i];
     cumFailure += failure[i];
     cumD.push(cumDispatch);
@@ -491,11 +554,9 @@ const hourly = computed(() => {
 
 /** 触发时刻落在哪个桶；窗口外返回 -1 */
 function hourIndexAt(time: number): number {
-  const end = new Date();
-  end.setMinutes(0, 0, 0);
-  const base = end.getTime() - 23 * HOUR_MS;
-  const index = Math.floor((time - base) / HOUR_MS);
-  return index >= 0 && index < 24 ? index : -1;
+  const range = resourceWindow("trend");
+  if (time < range.startTime || time > range.endTime) return -1;
+  return Math.floor(time / HOUR_MS) - Math.floor(range.startTime / HOUR_MS);
 }
 
 /**
@@ -505,6 +566,7 @@ function hourIndexAt(time: number): number {
  * 样本口径：logs 现在只拉最近一页（趋势已走后端聚合），标注反映的是这一页样本。
  */
 const notableFires = computed(() => {
+  if (!dispatchMatchesTrend.value) return [];
   const counts = new Map<string, { count: number; last: number }>();
   for (const log of logs.value) {
     const key = log.jobKey ?? "";
@@ -705,12 +767,12 @@ function pauseAutoRefresh(): void {
 /** 页面激活时恢复定时器；慢请求未结束时跳过本拍，避免周期刷新重叠。 */
 function resumeAutoRefresh(): void {
   pauseAutoRefresh();
-  if (autoRefresh.value) {
+  if (autoRefresh.value && pageActive && !document.hidden) {
     timer = setInterval(() => {
       if (!loading.value) {
         void reload();
       }
-    }, 5000);
+    }, 30000);
   }
 }
 
@@ -720,7 +782,8 @@ function toggleAuto(value: string | number | boolean): void {
   resumeAutoRefresh();
 }
 
-onUnmounted(pauseAutoRefresh);
+onMounted(() => { document.addEventListener("visibilitychange", resumeAutoRefresh); resumeAutoRefresh(); });
+onUnmounted(() => { pageActive = false; document.removeEventListener("visibilitychange", resumeAutoRefresh); pauseAutoRefresh(); });
 
 /**
  * 跳到指定页面。
@@ -734,7 +797,6 @@ function go(path: string): void {
 
 <template>
   <div class="collect-page sched-center ov-page">
-    <SchedulerNavigation />
     <div class="ov-body">
     <!-- 页头：标题 / 数据时间 / 自动刷新开关（.ov-head 系列样式此前已定义但模板一直没渲染） -->
     <header class="ov-head">
@@ -749,9 +811,10 @@ function go(path: string): void {
         </p>
       </div>
       <div class="ov-head__actions">
+        <ReSegmented :model-value="windowHours" :options="windowOptions" :disabled="loading" aria-label="日志观测时间窗" @update:model-value="selectWindow" />
         <ReButton text icon="Refresh" :loading="loading" @click="reload">刷新</ReButton>
-        <span class="ov-head__sub">自动刷新（5s）</span>
-        <ReSwitch :model-value="autoRefresh" @update:model-value="toggleAuto"/>
+        <span class="ov-head__sub">自动刷新（30s）</span>
+        <ReSegmented :model-value="autoRefresh" :options="[{ label: '开启', value: true }, { label: '关闭', value: false }]" aria-label="概览自动刷新" @update:model-value="toggleAuto"/>
       </div>
     </header>
 
@@ -769,7 +832,7 @@ function go(path: string): void {
         type="button"
         class="ov-kpi"
         :title="`查看${kpi.title}`"
-        @click="go(kpi.path)"
+        @click="kpi.key === 'fail' ? openFailureLogs() : go(kpi.path)"
       >
         <span class="ov-kpi__top">
           <span class="ov-kpi__icon" :class="`is-${kpi.tone}`">
@@ -804,7 +867,7 @@ function go(path: string): void {
       <section class="ov-panel">
         <header class="ov-panel__head">
           <ReIcon name="TrendCharts" :size="14" class="ov-panel__icon"/>
-          <h2 class="ov-panel__title">近 24 小时调度趋势</h2>
+          <h2 class="ov-panel__title" :title="windowRangeText('trend')">{{ windowLabelFor('trend') }}调度趋势</h2>
           <span class="ov-panel__spacer"/>
           <span v-if="resources.trend.data.value !== null" class="ov-legend">
             <span class="ov-legend__item">
@@ -814,9 +877,9 @@ function go(path: string): void {
               <i class="ov-legend__dot is-error"/>累计失败 <b>{{ hourly.totalFailure }}</b>
             </span>
           </span>
-          <button type="button" class="ov-link" @click="go('/collect/job-log')">
+          <ReButton text class="ov-link" @click="openWindowLogs('trend')">
             作业日志 <ReIcon name="Right" :size="12"/>
-          </button>
+          </ReButton>
         </header>
         <RePanelError :state="states.trend" title="调度趋势获取失败" :message="errors.trend"
           :retry-loading="resources.trend.loading.value" :animated="false" compact @retry="retryResource('trend')" />
@@ -824,8 +887,9 @@ function go(path: string): void {
           <!-- 高度交给容器（见 .ov-chart）：写死 240px 会让这一块比同排面板矮一截 -->
           <ReEcharts :option="trendOption" height="100%"/>
         </div>
+        <p v-if="resources.trend.data.value !== null" class="ov-panel__note">{{ windowRangeText('trend') }}</p>
         <p v-if="logTruncated" class="ov-panel__note">
-          近 24 小时日志超过 {{ LOG_PAGE_SIZE }} 条，「最近派发」列表只展示最新一批；趋势计数为后端全量聚合，不受影响。
+          {{ windowLabelFor('logs') }}日志超过 {{ LOG_PAGE_SIZE }} 条，「最近派发」列表只展示最新一批；趋势计数为后端全量聚合，不受影响。
         </p>
       </section>
 
@@ -929,10 +993,10 @@ function go(path: string): void {
           <ReIcon name="WarningFilled" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">失败任务 Top N</h2>
           <span class="ov-panel__spacer"/>
-          <span class="collect-hint collect-hint--muted">近 24 小时 · 按失败次数排序</span>
-          <button type="button" class="ov-link" @click="go('/collect/job-log')">
+          <span class="collect-hint collect-hint--muted" :title="windowRangeText('failureTop')">{{ windowLabelFor('failureTop') }} · 按失败次数排序</span>
+          <ReButton text class="ov-link" @click="openFailureLogs(undefined, 'failureTop')">
             作业日志 <ReIcon name="Right" :size="12"/>
-          </button>
+          </ReButton>
         </header>
         <div class="ov-panel__body">
           <RePanelError :state="states.failureTop" title="失败任务排名获取失败" :message="errors.failureTop"
@@ -940,14 +1004,15 @@ function go(path: string): void {
           <ol v-if="failureTop.length" class="ov-top">
             <li v-for="(item, index) in failureTop" :key="item.jobKey" class="ov-top__row">
               <span class="ov-top__rank" :class="{ 'is-top': index < 3 }">{{ index + 1 }}</span>
-              <span class="ov-top__name" :title="item.jobKey">
+              <ReButton text class="ov-top__name" :title="item.jobKey" :aria-label="`查看${jobNames[item.jobKey] || item.jobKey}失败日志`" @click="openFailureLogs(item.jobKey, 'failureTop')">
                 {{ jobNames[item.jobKey] || item.jobKey }}
-              </span>
+              </ReButton>
               <span class="ov-top__time">{{ item.lastFailureTime ? fmtMs(item.lastFailureTime) : "—" }}</span>
               <span class="ov-top__count">{{ item.failures }} 次</span>
             </li>
           </ol>
-          <p v-else-if="resources.failureTop.data.value !== null" class="collect-hint collect-hint--muted">近 24 小时没有失败派发。</p>
+          <p v-else-if="resources.failureTop.data.value !== null" class="collect-hint collect-hint--muted">{{ windowLabelFor('failureTop') }}没有失败派发。</p>
+          <p v-if="resources.failureTop.data.value !== null" class="ov-panel__note">{{ windowRangeText('failureTop') }}</p>
         </div>
       </section>
 
@@ -956,7 +1021,7 @@ function go(path: string): void {
           <ReIcon name="Timer" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">执行耗时统计</h2>
           <span class="ov-panel__spacer"/>
-          <span v-if="durationStats" class="collect-hint collect-hint--muted">近 24 小时 · {{ durationStats.total }} 条日志</span>
+          <span v-if="durationStats" class="collect-hint collect-hint--muted" :title="windowRangeText('duration')">{{ windowLabelFor('duration') }} · {{ durationStats.total }} 条日志</span>
         </header>
         <div class="ov-panel__body">
           <RePanelError :state="states.duration" title="执行耗时统计获取失败" :message="errors.duration"
@@ -978,6 +1043,7 @@ function go(path: string): void {
             </div>
           </div>
           <p v-else-if="durationStats" class="collect-hint collect-hint--muted">窗口内没有记录耗时的日志。</p>
+          <p v-if="durationStats" class="ov-panel__note">{{ windowRangeText('duration') }}</p>
         </div>
       </section>
     </div>
@@ -1047,12 +1113,12 @@ function go(path: string): void {
           <ReIcon name="Tickets" :size="14" class="ov-panel__icon"/>
           <h2 class="ov-panel__title">最近派发记录</h2>
           <span class="ov-panel__spacer"/>
-          <span v-if="resources.trend.data.value !== null" class="collect-hint collect-hint--muted">
-            {{ resources.trend.error.value ? '上次统计' : '近 24 小时' }} · {{ hourly.totalFailure > 0 ? `${hourly.totalFailure} 次失败` : hourly.totalDispatch > 0 ? "全部成功" : "没有派发记录" }}
+          <span v-if="resources.logs.data.value !== null" class="collect-hint collect-hint--muted" :title="windowRangeText('logs')">
+            {{ windowLabelFor('logs') }}<template v-if="dispatchMatchesTrend"> · {{ hourly.totalFailure > 0 ? `${hourly.totalFailure} 次失败` : hourly.totalDispatch > 0 ? "全部成功" : "没有派发记录" }}</template>
           </span>
-          <button v-if="hourly.totalFailure > 0" type="button" class="ov-link" @click="go('/collect/job-log')">
+          <ReButton v-if="dispatchMatchesTrend && hourly.totalFailure > 0" text class="ov-link" @click="openFailureLogs(undefined, 'logs')">
             查看失败
-          </button>
+          </ReButton>
         </header>
         <RePanelError :state="states.logs" title="最近派发记录获取失败" :message="errors.logs"
           :retry-loading="resources.logs.loading.value" :animated="false" compact @retry="retryResource('logs')" />
@@ -1062,7 +1128,7 @@ function go(path: string): void {
           :columns="dispatchColumns"
           row-key="logId"
           :layout-table="{ minHeight: 0 }"
-          empty-text="近 24 小时没有派发记录"
+          :empty-text="`${windowLabelFor('logs')}没有派发记录`"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
           <template #time="{ row }">
@@ -1093,12 +1159,9 @@ function go(path: string): void {
  * 由 @repo/app 统一注入，monitor 与 collect-scheduler 两个宿主 app 共享），
  * 不写死十六进制，暗色主题自动跟随。
  *
- * 间距（--cc-gap / --cc-gap-sm）与动效时长（--cc-duration）koi 体系没有对应令牌，
- * 它们定义在 pages/collect/src/styles/collect.css 的 :root 里。本包是独立发布的
- * pages 模块：vue-support-system-starter 只挂 @pages/job、不加载 collect.css，
- * 裸写 var(--cc-gap) 会让 gap 在 computed-value-time 失效、退化成 normal(0)，
- * KPI 栅格与三栏主区整块塌成无间距。所以这里一律带兜底值，
- * 与同包 scheduler.css 的既有写法一致；宿主加载了 collect.css 时取值不变。
+ * 调度页使用 scheduler.css 在 .sched-center 上声明的 --sched-gap 系列 koi 令牌，
+ * pages/job 可独立挂载，不依赖 pages/collect 的样式副作用；这样 KPI 栅格与三栏主区
+ * 在不同宿主中保持同一节奏。
  * 缓动直接用 koi 的 --ease-out（与 --cc-ease 同值）。
  * ==================================== */
 
@@ -1107,7 +1170,7 @@ function go(path: string): void {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
   flex-wrap: wrap;
 }
 
@@ -1136,7 +1199,7 @@ function go(path: string): void {
 .ov-head__actions {
   display: flex;
   align-items: center;
-  gap: var(--cc-gap-sm, 8px);
+  gap: var(--sched-gap-sm);
 }
 
 .ov-badge {
@@ -1174,7 +1237,7 @@ function go(path: string): void {
 .ov-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 @media (max-width: 1280px) {
@@ -1291,7 +1354,7 @@ function go(path: string): void {
 .ov-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 .ov-fact {
@@ -1353,20 +1416,20 @@ function go(path: string): void {
 .ov-main {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 .ov-bottom {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 /* 观测增强行：失败 TopN 与耗时统计，分栏比例与底部一致（宽列放排名列表） */
 .ov-mid {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 @media (max-width: 1280px) {
@@ -1384,7 +1447,7 @@ function go(path: string): void {
 .ov-rail {
   display: flex;
   flex-direction: column;
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
   min-width: 0;
 }
 
@@ -1612,7 +1675,7 @@ function go(path: string): void {
 .ov-dur {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cc-gap-sm, 8px);
+  gap: var(--sched-gap-sm);
 }
 
 .ov-dur__item {

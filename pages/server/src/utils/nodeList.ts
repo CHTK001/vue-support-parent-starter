@@ -99,7 +99,9 @@ function normalizeReason(raw: unknown): string {
  */
 export function deriveStatusMeta(node: ServerNodeView | null | undefined): NodeStatusMeta {
   const status = node?.status ?? "";
-  const known = status in STATUS_TEXT;
+  // 用 hasOwnProperty 而不是 `in`：后端可能写入历史/手工值，若恰好是
+  // toString / __proto__ 这类原型键，`in` 会误判为已知并渲染出函数/空 tone。
+  const known = Object.prototype.hasOwnProperty.call(STATUS_TEXT, status);
   return {
     // 未知状态显式标注，不让红点/绿点替它撒谎
     text: known ? STATUS_TEXT[status] : `未知(${status || "空"})`,

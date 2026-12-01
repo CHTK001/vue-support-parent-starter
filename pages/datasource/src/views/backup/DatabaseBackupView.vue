@@ -26,10 +26,13 @@ import { ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInput from "@repo/ui/re-input";
 import ReSegmented from "@repo/ui/re-segmented";
 import BackupHistoryTable from "./BackupHistoryTable.vue";
+import { fetchDataSources } from "../../api";
+import { isJdbcFamilyType } from "../../jdbcTypes";
 import {
   APP_DATABASE_BACKUP,
   deleteDatabaseBackupFiles,
@@ -327,16 +330,15 @@ function relTarget(row: BackupHistoryRow): string {
 }
 
 /**
- * 从历史行推导默认恢复脚本：{backupPath}/database-{dbName}-{yyyyMMddHHmmss}.sql
- * （文件名规则与 utils DatabaseBackupStrategy 的 TS_FMT/FILE_PREFIX 同口径）。
- * 时间戳取 startTime 的纯数字；推导值允许在弹窗里手改。
+ * 新批次使用固定脚本名 database.sql；归档路径直接作为恢复来源。
+ * 旧日期目录无法确定具体脚本，留空交由用户填写真实路径，避免猜测文件名。
  * @param row 历史行
  */
 function deriveScriptFile(row: BackupHistoryRow): string {
   const dir = (row.backupPath || "").replace(/[\\/]+$/, "");
-  const ts = (row.startTime || "").replace(/\D/g, "").slice(0, 14);
-  const db = row.dbName || "db";
-  return `${dir}/database-${db}-${ts}.sql`;
+  if (/\.(sql|zip)$/i.test(dir)) return dir;
+  const batchName = dir.split(/[\\/]/).pop() || "";
+  return /^database-\d{4}-\d{2}-\d{2}-\d{14,23}-/.test(batchName) ? `${dir}/database.sql` : "";
 }
 
 // ==================== 进度面板 ====================
@@ -476,6 +478,41 @@ let targetRequestId = 0;
 let historyRequestId = 0;
 let statusRequestId = 0;
 
+/**
+ * 加载备份目标。
+ *
+ * <p>旧后端没有 /targets 时，用真实数据源台账补出可选 JDBC 目标，
+ * 归属仍是数据源中心，不在页面里伪造备份能力。</p>
+ */
+async function loadBackupTargets(): Promise<BackupTarget[]> {
+  try {
+    return (await fetchBackupTargets()) ?? [];
+  } catch (error) {
+    const text = errText(error);
+    if (!/404|S0503C0000|资源不存在/.test(text)) throw error;
+    const rows = await fetchDataSources();
+    const defaults: BackupTarget = {
+      id: APP_DATABASE_BACKUP,
+      name: "应用主库",
+      type: "default",
+      defaultTarget: true,
+      available: true,
+    };
+    const jdbc = (rows ?? [])
+      .filter(row => row.id != null && row.status !== 0 && isJdbcFamilyType(row.type))
+      .map<BackupTarget>(row => ({
+        id: String(row.id),
+        datasourceId: row.id,
+        name: row.name,
+        type: row.type,
+        dbName: row.database && !row.database.startsWith("jdbc:") ? row.database : undefined,
+        jdbcUrl: row.jdbcUrl ?? undefined,
+        available: !!(row.jdbcUrl || row.database),
+      }));
+    return [defaults, ...jdbc];
+  }
+}
+
 /** 刷新全部（刷新按钮） */
 async function refreshAll(): Promise<void> {
   if (refreshingAll.value) return;
@@ -490,7 +527,7 @@ async function refreshAll(): Promise<void> {
   void loadStatus();
   try {
     try {
-      const nextTargets = (await fetchBackupTargets()) ?? [];
+      const nextTargets = await loadBackupTargets();
       if (!viewAlive) return;
       targets.value = nextTargets;
       if (!targets.value.some((target) => target.id === selectedTargetId.value)) {
@@ -948,10 +985,16 @@ onBeforeUnmount(() => {
           description="该数据源没有可解析的 JDBC 连接，备份、恢复和预检操作已禁用。"
         />
 
-        <div v-if="configError" role="alert">
-          <p class="dbb-error">{{ configError }}</p>
-          <ReButton @click="refreshAll">重试加载目标</ReButton>
-        </div>
+        <ReErrorState
+          v-if="configError"
+          type="error"
+          size="compact"
+          title="备份目标加载失败"
+          :description="configError"
+          retry-text="重新加载"
+          :loading="refreshingAll"
+          @retry="refreshAll"
+        />
         <div class="dbb-control__details" :aria-busy="loading">
           <div class="dbb-control__detail">
             <span class="dbb-control__label">数据库</span>
@@ -984,15 +1027,6 @@ onBeforeUnmount(() => {
 
         <div class="dbb-control__actions">
           <ReButton
-            icon="RefreshRight"
-            layout="square"
-            title="刷新目标、配置与历史"
-            aria-label="刷新目标、配置与历史"
-            :loading="loading || refreshingAll"
-            :disabled="refreshingAll || restoreVisible || preflightVisible"
-            @click="refreshAll"
-          />
-          <ReButton
             icon="VideoPlay"
             type="primary"
             :loading="starting"
@@ -1009,10 +1043,16 @@ onBeforeUnmount(() => {
       <div class="dbb-main" role="region" aria-label="备份任务与历史">
         <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
         <div v-if="statusLoading && !progress.phase" class="dbb-loading" role="status" aria-busy="true">正在加载任务状态…</div>
-        <div v-else-if="statusError" role="alert">
-          <p class="dbb-error">{{ statusError }}</p>
-          <ReButton @click="loadStatus()">重试任务状态</ReButton>
-        </div>
+        <ReErrorState
+          v-else-if="statusError"
+          type="server"
+          size="compact"
+          title="任务状态加载失败"
+          :description="statusError"
+          retry-text="重新加载"
+          :loading="statusLoading"
+          @retry="loadStatus()"
+        />
         <section v-if="progress.phase" class="dbb-panel dbb-progress">
           <div class="dbb-progress__head">
             <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
@@ -1061,10 +1101,16 @@ onBeforeUnmount(() => {
             <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
           </div>
           <div v-if="historyLoading" class="dbb-table-empty dbb-loading" role="status" aria-busy="true">正在加载备份历史…</div>
-          <div v-else-if="historyError" class="dbb-table-empty" role="alert">
-            <p class="dbb-error">{{ historyError }}</p>
-            <ReButton @click="configReady ? loadHistory() : refreshAll()">重试加载历史</ReButton>
-          </div>
+          <ReErrorState
+            v-else-if="historyError"
+            type="error"
+            size="compact"
+            title="备份历史加载失败"
+            :description="historyError"
+            retry-text="重新加载"
+            :loading="historyLoading"
+            @retry="configReady ? loadHistory() : refreshAll()"
+          />
           <div v-else-if="!filteredHistory.length" class="dbb-table-empty">
             <ReEmpty
               :description="!historyScopeAvailable

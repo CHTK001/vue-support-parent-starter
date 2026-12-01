@@ -10,7 +10,7 @@
  * <p>数据源管理页的合并同理：路由表与「类型→路径」映射在 @pages/datasource 声明，
  * 本文件只做合并，不抄第二份。</p>
  *
- * <p>原始路由由各 pages 模块维护；宿主在本文件组合成五个业务入口，main.ts 只装配。</p>
+ * <p>原始路由由各 pages 模块维护；宿主在本文件组合成独立业务入口，main.ts 只装配。</p>
  *
  * <p>为什么不把平台总览塞进任一侧：它既读采集指标（流程/任务/结果/变量/数据源）
  * 又读调度概览（/v2/scheduler/summary），放哪边都会造成两个 pages 互相依赖成环。
@@ -39,10 +39,13 @@ const visible: Record<string, { title: string; icon: string; rank: number }> = {
   "/collect/collector": { title: "采集任务", icon: "Download", rank: 0 },
   "/collect/run": { title: "运行记录", icon: "Timer", rank: 1 },
   "/collect/record": { title: "采集结果", icon: "Files", rank: 2 },
-  "/collect/job": { title: "调度运维", icon: "AlarmClock", rank: 4 },
+  "/collect/search": { title: "结果检索", icon: "Search", rank: 5 },
+  "/collect/job-overview": { title: "调度概览", icon: "DataAnalysis", rank: 6 },
+  "/collect/job": { title: "调度作业", icon: "AlarmClock", rank: 7 },
+  "/collect/remote-node": { title: "执行节点", icon: "Connection", rank: 8 },
+  "/collect/job-log": { title: "作业日志", icon: "Tickets", rank: 9 },
 };
-const resourcePaths = new Set(["/collect/datasource/list", "/collect/remote-node", "/collect/osgi"]);
-const operationsPaths = new Set(["/collect/job", "/collect/job-overview", "/collect/job-log"]);
+const resourcePaths = new Set(["/collect/datasource/list", "/collect/osgi"]);
 const pageTitles: Record<string, string> = {
   "/collect/search": "全文检索",
   "/collect/datasource/list": "数据连接",
@@ -56,8 +59,7 @@ const pageTitles: Record<string, string> = {
 const moduleRoutes = leaves([...collectRoutes, ...jobRoutes, ...osgiRoutes]).map(route => {
   const item = visible[route.path];
   const resource = resourcePaths.has(route.path);
-  const operations = operationsPaths.has(route.path);
-  const activeMenu = resource ? "/collect/resources" : operations ? "/collect/job"
+  const activeMenu = resource ? "/collect/resources"
     : route.path === "/collect/search" ? "/collect/record"
       : route.path === "/collect/task" ? "/collect/run" : "/collect/collector";
   return {
@@ -72,12 +74,11 @@ const moduleRoutes = leaves([...collectRoutes, ...jobRoutes, ...osgiRoutes]).map
       activeMenu: item ? route.path : activeMenu,
       // 资源页只挂载当前模块，切走即卸载，避免隐藏插件页面继续轮询。
       ...(resource ? { keepAlive: false } : {}),
-      ...(operations ? { collectWorkspace: "operations" } : {}),
     },
   } as RouteConfigsTable;
 });
 
-/** 宿主完整路由：五个侧栏入口 + 页内功能 + 隐藏兼容路径。 */
+/** 宿主完整路由：独立侧栏入口 + 页内功能 + 隐藏兼容路径。 */
 export const hostRoutes: RouteConfigsTable[] = [
   {
     // 框架登录成功跳 HOME_URL（/home），直接进入采集任务。
@@ -90,7 +91,7 @@ export const hostRoutes: RouteConfigsTable[] = [
     path: "/collect/dashboard",
     name: "CollectDashboard",
     component: () => import("./views/DashboardView.vue"),
-    meta: { title: "平台概览", icon: "Odometer", showLink: false, keepAlive: true, isVisible: "0", activeMenu: "/collect/job", collectWorkspace: "operations" },
+    meta: { title: "平台概览", icon: "Odometer", showLink: true, keepAlive: true, isVisible: "1", rank: 4 },
   },
   ...moduleRoutes.filter(route => visible[route.path] && route.path !== "/collect/job"),
   {

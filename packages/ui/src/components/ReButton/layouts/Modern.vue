@@ -22,7 +22,15 @@ defineOptions({ name: "ReButtonModern", inheritAttrs: true });
 const props = withDefaults(
   defineProps<{
     /** 语义色；`"default"` 与 `""` 等价 */
-    type?: "primary" | "success" | "warning" | "info" | "danger" | "text" | "default" | "";
+    type?:
+      | "primary"
+      | "success"
+      | "warning"
+      | "info"
+      | "danger"
+      | "text"
+      | "default"
+      | "";
     size?: "large" | "default" | "small" | "mini";
     plain?: boolean;
     round?: boolean;
@@ -60,13 +68,17 @@ function onClick(e: MouseEvent): void {
   emit("click", e);
 }
 
-const iconIsComponent = computed<boolean>(() => typeof props.icon !== "string" && props.icon != null);
-const iconName = computed<string>(() => (typeof props.icon === "string" ? props.icon : ""));
+const iconIsComponent = computed<boolean>(
+  () => typeof props.icon !== "string" && props.icon != null,
+);
+const iconName = computed<string>(() =>
+  typeof props.icon === "string" ? props.icon : "",
+);
 </script>
 
 <template>
   <button
-    :type="(nativeType as any)"
+    :type="nativeType as any"
     :disabled="disabled || loading"
     :class="[
       'rm-btn',
@@ -88,12 +100,24 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
   >
     <span v-if="loading" class="rm-btn__spinner">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="30 70" stroke-linecap="round" />
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-dasharray="30 70"
+          stroke-linecap="round"
+        />
       </svg>
     </span>
     <template v-else>
       <span class="rm-btn__content">
-        <ReIcon v-if="icon && !iconIsComponent" :name="iconName" class="rm-btn__icon" />
+        <ReIcon
+          v-if="icon && !iconIsComponent"
+          :name="iconName"
+          class="rm-btn__icon"
+        />
         <ElIcon v-else-if="iconIsComponent" class="rm-btn__icon">
           <component :is="icon" />
         </ElIcon>
@@ -176,21 +200,53 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
   box-shadow: none;
 }
 
-.rm-btn--success { background: var(--rm-success); border-color: transparent; color: var(--rm-text-white); }
-.rm-btn--success:hover:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-success) 90%, #000000); }
-.rm-btn--success:active:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-success) 82%, #000000); }
+.rm-btn--success {
+  background: var(--rm-success);
+  border-color: transparent;
+  color: var(--rm-text-white);
+}
+.rm-btn--success:hover:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-success) 90%, #000000);
+}
+.rm-btn--success:active:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-success) 82%, #000000);
+}
 
-.rm-btn--warning { background: var(--rm-warning); border-color: transparent; color: var(--rm-text-white); }
-.rm-btn--warning:hover:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-warning) 90%, #000000); }
-.rm-btn--warning:active:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-warning) 82%, #000000); }
+.rm-btn--warning {
+  background: var(--rm-warning);
+  border-color: transparent;
+  color: var(--rm-text-white);
+}
+.rm-btn--warning:hover:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-warning) 90%, #000000);
+}
+.rm-btn--warning:active:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-warning) 82%, #000000);
+}
 
-.rm-btn--danger { background: var(--rm-danger); border-color: transparent; color: var(--rm-text-white); }
-.rm-btn--danger:hover:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-danger) 90%, #000000); }
-.rm-btn--danger:active:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-danger) 82%, #000000); }
+.rm-btn--danger {
+  background: var(--rm-danger);
+  border-color: transparent;
+  color: var(--rm-text-white);
+}
+.rm-btn--danger:hover:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-danger) 90%, #000000);
+}
+.rm-btn--danger:active:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-danger) 82%, #000000);
+}
 
-.rm-btn--info { background: var(--rm-info); border-color: transparent; color: var(--rm-text-white); }
-.rm-btn--info:hover:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-info) 90%, #000000); }
-.rm-btn--info:active:not(.is-disabled):not(:disabled) { background: color-mix(in srgb, var(--rm-info) 82%, #000000); }
+.rm-btn--info {
+  background: var(--rm-info);
+  border-color: transparent;
+  color: var(--rm-text-white);
+}
+.rm-btn--info:hover:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-info) 90%, #000000);
+}
+.rm-btn--info:active:not(.is-disabled):not(:disabled) {
+  background: color-mix(in srgb, var(--rm-info) 82%, #000000);
+}
 
 .rm-btn--default:hover:not(.is-disabled):not(:disabled) {
   color: var(--rm-primary);
@@ -212,14 +268,42 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
   background: var(--rm-primary);
   color: var(--rm-on-primary);
 }
-.rm-btn--plain.rm-btn--success { background: var(--rm-success-light); color: var(--rm-success); box-shadow: none; }
-.rm-btn--plain.rm-btn--success:hover:not(.is-disabled):not(:disabled) { background: var(--rm-success); color: var(--rm-text-white); }
-.rm-btn--plain.rm-btn--warning { background: var(--rm-warning-light); color: var(--rm-warning); box-shadow: none; }
-.rm-btn--plain.rm-btn--warning:hover:not(.is-disabled):not(:disabled) { background: var(--rm-warning); color: var(--rm-text-white); }
-.rm-btn--plain.rm-btn--danger { background: var(--rm-danger-light); color: var(--rm-danger); box-shadow: none; }
-.rm-btn--plain.rm-btn--danger:hover:not(.is-disabled):not(:disabled) { background: var(--rm-danger); color: var(--rm-text-white); }
-.rm-btn--plain.rm-btn--info { background: var(--rm-info-light); color: var(--rm-info); box-shadow: none; }
-.rm-btn--plain.rm-btn--info:hover:not(.is-disabled):not(:disabled) { background: var(--rm-info); color: var(--rm-text-white); }
+.rm-btn--plain.rm-btn--success {
+  background: var(--rm-success-light);
+  color: var(--rm-success);
+  box-shadow: none;
+}
+.rm-btn--plain.rm-btn--success:hover:not(.is-disabled):not(:disabled) {
+  background: var(--rm-success);
+  color: var(--rm-text-white);
+}
+.rm-btn--plain.rm-btn--warning {
+  background: var(--rm-warning-light);
+  color: var(--rm-warning);
+  box-shadow: none;
+}
+.rm-btn--plain.rm-btn--warning:hover:not(.is-disabled):not(:disabled) {
+  background: var(--rm-warning);
+  color: var(--rm-text-white);
+}
+.rm-btn--plain.rm-btn--danger {
+  background: var(--rm-danger-light);
+  color: var(--rm-danger);
+  box-shadow: none;
+}
+.rm-btn--plain.rm-btn--danger:hover:not(.is-disabled):not(:disabled) {
+  background: var(--rm-danger);
+  color: var(--rm-text-white);
+}
+.rm-btn--plain.rm-btn--info {
+  background: var(--rm-info-light);
+  color: var(--rm-info);
+  box-shadow: none;
+}
+.rm-btn--plain.rm-btn--info:hover:not(.is-disabled):not(:disabled) {
+  background: var(--rm-info);
+  color: var(--rm-text-white);
+}
 
 /* ---- Link / Text ---- */
 .rm-btn--link,
@@ -230,23 +314,41 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
   height: auto;
   box-shadow: none;
 }
-.rm-btn--link { color: var(--rm-primary); }
-.rm-btn--link:hover:not(.is-disabled):not(:disabled) { color: var(--rm-primary-hover); }
-.rm-btn--link:active:not(.is-disabled):not(:disabled) { color: var(--rm-primary-active); }
-.rm-btn--text:hover:not(.is-disabled):not(:disabled) { color: var(--rm-primary); transform: none; box-shadow: none; }
+.rm-btn--link {
+  color: var(--rm-primary);
+}
+.rm-btn--link:hover:not(.is-disabled):not(:disabled) {
+  color: var(--rm-primary-hover);
+}
+.rm-btn--link:active:not(.is-disabled):not(:disabled) {
+  color: var(--rm-primary-active);
+}
+.rm-btn--text:hover:not(.is-disabled):not(:disabled) {
+  color: var(--rm-primary);
+  transform: none;
+  box-shadow: none;
+}
 
 /* ---- Round / Circle ---- */
-.rm-btn--round { border-radius: var(--rm-radius-full); }
+.rm-btn--round {
+  border-radius: var(--rm-radius-full);
+}
 .rm-btn--circle {
   border-radius: 50%;
   width: var(--rm-height);
   padding: 0;
 }
-.rm-btn--circle.rm-btn--small { width: var(--rm-height-sm); }
-.rm-btn--circle.rm-btn--large { width: var(--rm-height-lg); }
+.rm-btn--circle.rm-btn--small {
+  width: var(--rm-height-sm);
+}
+.rm-btn--circle.rm-btn--large {
+  width: var(--rm-height-lg);
+}
 
 /* ---- Bg ---- */
-.rm-btn--bg.rm-btn--default { background: var(--rm-bg-subtle); }
+.rm-btn--bg.rm-btn--default {
+  background: var(--rm-bg-subtle);
+}
 
 /* ---- Disabled ---- */
 .rm-btn.is-disabled,
@@ -257,18 +359,34 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
 }
 
 /* ---- Loading ---- */
-.rm-btn.is-loading { cursor: wait; opacity: 0.85; }
+.rm-btn.is-loading {
+  cursor: wait;
+  opacity: 0.85;
+}
 .rm-btn__spinner {
   display: inline-flex;
   animation: rm-spin 0.8s linear infinite;
 }
-.rm-btn__spinner svg { width: 16px; height: 16px; }
-.rm-btn--small .rm-btn__spinner svg { width: 14px; height: 14px; }
-.rm-btn--large .rm-btn__spinner svg { width: 18px; height: 18px; }
+.rm-btn__spinner svg {
+  width: 16px;
+  height: 16px;
+}
+.rm-btn--small .rm-btn__spinner svg {
+  width: 14px;
+  height: 14px;
+}
+.rm-btn--large .rm-btn__spinner svg {
+  width: 18px;
+  height: 18px;
+}
 
 @keyframes rm-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .rm-btn__content {
@@ -296,6 +414,8 @@ const iconName = computed<string>(() => (typeof props.icon === "string" ? props.
   }
   /* 旋转动画本身要停：spinner 靠 animation 而非 transition 驱动，
      只写 transition: none 停不下来（此前误把它归进上面那条）。 */
-  .rm-btn__spinner { animation: none; }
+  .rm-btn__spinner {
+    animation: none;
+  }
 }
 </style>

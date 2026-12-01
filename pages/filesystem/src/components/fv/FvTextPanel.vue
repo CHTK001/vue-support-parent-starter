@@ -226,7 +226,7 @@ function onBaseError(err: unknown): void {
   width: 100%;
   height: 100%;
   padding: 24px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   text-align: center;
 }
@@ -236,9 +236,9 @@ function onBaseError(err: unknown): void {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--el-color-primary, #409eff) 20%, transparent);
-  border-top-color: var(--el-color-primary, #409eff);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--el-color-primary, #409eff) 50%, transparent);
+  border: 2px solid color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+  border-top-color: var(--el-color-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--el-color-primary) 50%, transparent);
   animation: fv-text-spin 0.8s linear infinite;
 }
 
@@ -257,8 +257,8 @@ function onBaseError(err: unknown): void {
 /* ---- 选中颜色 + 细滚动条 ---- */
 .fv-text-panel ::selection,
 .fv-text-panel *::selection {
-  background: var(--el-color-primary-light-8, rgba(64, 158, 255, 0.18));
-  color: var(--el-text-color-primary, #303133);
+  background: var(--el-color-primary-light-8);
+  color: var(--el-text-color-primary);
 }
 
 .fv-text-panel::-webkit-scrollbar {
@@ -269,10 +269,10 @@ function onBaseError(err: unknown): void {
   background: transparent;
 }
 .fv-text-panel::-webkit-scrollbar-thumb {
-  background: var(--el-border-color, #dcdfe6);
+  background: var(--el-border-color);
   border-radius: 999px;
 }
 .fv-text-panel::-webkit-scrollbar-thumb:hover {
-  background: var(--el-border-color-darker, #c4c7ce);
+  background: var(--el-border-color-darker);
 }
 </style>

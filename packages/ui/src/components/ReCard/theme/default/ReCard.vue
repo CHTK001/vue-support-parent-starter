@@ -5,7 +5,7 @@
  * 透传 el-card 全部能力。
  * 增强：
  *   - layout：default（标准带框） / simple（无边框、hover 浮起，圆角更大，玻璃质感）
- *   - radius：自定义圆角（默认 8）
+ *   - radius：自定义圆角（默认 12）
  *   - hoverable：hover 时浮起（box-shadow + translateY）
  *   - bordered：是否显示边框
  *   - header / footer 插槽
@@ -49,7 +49,7 @@ const props = withDefaults(
     subtitle: "",
     shadow: "never",
     bodyStyle: undefined,
-    radius: 8,
+    radius: 12,
     hoverable: false,
     bordered: true,
     padding: 16,
@@ -78,7 +78,7 @@ const mergedBodyStyle = computed<Record<string, string>>(() => ({
   <ElCard
     v-bind="$attrs"
     :header="finalHeader || undefined"
-    :shadow="isSimple ? 'hover' : shadow"
+    :shadow="isSimple || finalHoverable ? 'hover' : shadow"
     :body-style="mergedBodyStyle"
     :class="[
       're-card',
@@ -114,13 +114,17 @@ const mergedBodyStyle = computed<Record<string, string>>(() => ({
   --re-card-shadow-color: 15, 23, 42;
   border-radius: var(--re-card-radius, 12px);
   overflow: hidden;
-  transition: border-color var(--rm-transition);
+  transition:
+    border-color var(--rm-transition),
+    transform var(--rm-transition),
+    box-shadow var(--rm-transition);
 }
 .re-card :deep(.el-card__body) {
   padding: var(--re-card-padding, 16px);
 }
 .re-card--hoverable:hover {
   border-color: var(--rm-border-hover);
+  transform: translateY(-2px);
 }
 .re-card--bordered {
   border: 1px solid var(--rm-border);
@@ -135,6 +139,7 @@ const mergedBodyStyle = computed<Record<string, string>>(() => ({
 }
 .re-card--simple:hover {
   background: var(--rm-bg-hover);
+  transform: translateY(-2px);
 }
 .re-card__header-inner {
   display: flex;

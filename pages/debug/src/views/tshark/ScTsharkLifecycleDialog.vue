@@ -757,8 +757,8 @@ function formatMs(ms: number): string {
   --lc-seg-c: var(--el-color-warning);
   background: var(--el-color-warning);
 }
-.seg-transfer { --lc-seg-c: var(--metric-jvm, #14b8a6); background: var(--metric-jvm, #14b8a6); }
-.seg-close { --lc-seg-c: var(--metric-disk, #f59e0b); background: var(--metric-disk, #f59e0b); }
+.seg-transfer { --lc-seg-c: var(--metric-jvm); background: var(--metric-jvm); }
+.seg-close { --lc-seg-c: var(--metric-disk); background: var(--metric-disk); }
 .lc-phases__item .lc-dot {
   width: 7px;
   height: 7px;
@@ -801,8 +801,8 @@ function formatMs(ms: number): string {
 .lc-dot.phase-tcp { background: var(--ts-run); }
 .lc-dot.phase-tls { background: var(--el-color-primary); }
 .lc-dot.phase-http { background: var(--el-color-success); }
-.lc-dot.phase-data { background: var(--metric-jvm, #14b8a6); }
-.lc-dot.phase-close { background: var(--metric-disk, #f59e0b); }
+.lc-dot.phase-data { background: var(--metric-jvm); }
+.lc-dot.phase-close { background: var(--metric-disk); }
 .lc-phase {
   display: inline-flex;
   align-items: center;
@@ -886,9 +886,9 @@ function formatMs(ms: number): string {
 .lc-step.phase-tcp { --lc-c: var(--ts-run); }
 .lc-step.phase-tls { --lc-c: var(--el-color-primary); }
 .lc-step.phase-http { --lc-c: var(--el-color-success); }
-.lc-step.phase-data { --lc-c: var(--metric-jvm, #14b8a6); }
-.lc-step.phase-close { --lc-c: var(--metric-disk, #f59e0b); }
-.lc-step.is-retrans { --lc-c: var(--metric-disk, #f59e0b); }
+.lc-step.phase-data { --lc-c: var(--metric-jvm); }
+.lc-step.phase-close { --lc-c: var(--metric-disk); }
+.lc-step.is-retrans { --lc-c: var(--metric-disk); }
 .lc-step.is-reset { --lc-c: var(--el-color-danger); }
 .lc-step__line {
   position: absolute;

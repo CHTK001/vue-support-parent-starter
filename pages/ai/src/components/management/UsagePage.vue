@@ -788,15 +788,15 @@
             <div class="usage-treemap-detail__metric-value">{{ board.formatNumber(board.treemapSelected.requests) }}</div>
           </div>
           <div class="usage-treemap-detail__metric">
-            <div class="usage-treemap-detail__metric-label">输入词数</div>
+            <div class="usage-treemap-detail__metric-label">输入 Token</div>
             <div class="usage-treemap-detail__metric-value">{{ board.fmtToken(board.treemapSelected.promptTokens) }}</div>
           </div>
           <div class="usage-treemap-detail__metric">
-            <div class="usage-treemap-detail__metric-label">输出词数</div>
+            <div class="usage-treemap-detail__metric-label">输出 Token</div>
             <div class="usage-treemap-detail__metric-value">{{ board.fmtToken(board.treemapSelected.completionTokens) }}</div>
           </div>
           <div class="usage-treemap-detail__metric">
-            <div class="usage-treemap-detail__metric-label">词数总计</div>
+            <div class="usage-treemap-detail__metric-label">总 Token</div>
             <div class="usage-treemap-detail__metric-value">{{ board.fmtToken(board.treemapSelected.totalTokens) }}</div>
           </div>
         </div>
@@ -843,7 +843,7 @@
               <th class="usage-treemap-all__num">当前口径</th>
               <th class="usage-treemap-all__num">占比</th>
               <th class="usage-treemap-all__num">请求</th>
-              <th class="usage-treemap-all__num">词数</th>
+              <th class="usage-treemap-all__num">总 Token</th>
               <th class="usage-treemap-all__num">费用</th>
             </tr>
           </thead>

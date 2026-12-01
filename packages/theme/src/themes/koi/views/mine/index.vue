@@ -1,5 +1,9 @@
 <template>
-  <el-card shadow="never" :body-style="{ padding: '20px' }" class="m-10px">
+  <el-card
+    shadow="never"
+    :body-style="{ padding: '20px', display: 'flex', flexDirection: 'column' }"
+    class="mine-page-shell m-10px"
+  >
   <div class="mine-page">
     <el-row :gutter="20">
       <!-- 左侧：头像 + 用户信息 -->
@@ -1382,6 +1386,35 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
+/* 页面壳高度：外层卡片至少补足内容区可视高度（el-main 内容高减去上下各 10px 外边距），
+   页面内容更高时继续随内容增长，由 el-main 滚动，不固定高度、不裁切。
+   卡片 body 的 flex 列布局由 :body-style 提供，下面的 flex 链才能把高度传给右侧页签卡片。 */
+.mine-page-shell {
+  min-height: calc(100% - 20px);
+  /* 外层壳只负责留白与高度，不再铺白色：页面统一用系统页面底色，
+     白色留给内容卡片，避免卡片和背景同色、整页一片白。 */
+  background: transparent;
+  border-color: transparent;
+}
+
+.mine-page {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.mine-page > .el-row {
+  flex: 1 0 auto;
+}
+
+.mine-page > .el-row > .el-col {
+  display: flex;
+}
+
+.mine-page > .el-row > .el-col > .el-card {
+  flex: 1;
+}
+
 .mine-page :deep(.re-avatar-crop__trigger) {
   width: 104px;
   height: 104px;

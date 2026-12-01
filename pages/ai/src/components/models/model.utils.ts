@@ -178,6 +178,8 @@ export { resolveProviderBrand }
 // 从模型 capabilities 推断接入协议
 function deriveProtocol(p: any, modelsArr: any[]): string {
   if (p.protocol) return p.protocol
+  // 新建/编辑供应商时协议落在 extra.protocol（渠道级），旧数据才回退模型能力节点
+  if (p.extra?.protocol) return p.extra.protocol
   for (const m of modelsArr) {
     const caps = Array.isArray(m.capabilities) ? m.capabilities : []
     for (const c of caps) {
@@ -215,7 +217,7 @@ export function mapProvider(p: any): any {
     // 页面里不少分支（路由组面板 / 能力页）按 providerId 取 ID，
     // 只给 id 会让这些分支的 v-if 永远不成立。
     providerId: p.provider_id || p.id,
-    apiUrl: p.base_url || p.apiUrl,
+    apiUrl: p.base_url || p.baseUrl || p.apiUrl || p.api_url,
     protocol: deriveProtocol(p, modelsArr),
     models: modelsArr,
     api_keys: apiKeysArr,

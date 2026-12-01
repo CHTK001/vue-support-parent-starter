@@ -24,10 +24,10 @@
         tool?.className || '',
       ]"
       :data-tool-id="tool.id"
-      @click.stop="(e) => handleToolClick(tool, e)"
+      @click.stop="(e: MouseEvent) => handleToolClick(tool, e)"
       @dblclick.stop.prevent
-      @mouseenter="(e) => handleToolHover(tool, e, true)"
-      @mouseleave="(e) => handleToolHover(tool, e, false)"
+      @mouseenter="(e: MouseEvent) => handleToolHover(tool, e, true)"
+      @mouseleave="(e: MouseEvent) => handleToolHover(tool, e, false)"
     >
       <span
         v-if="
@@ -161,10 +161,10 @@
       :class="[{ active: isToolActive(subTool.id) }, subTool.className]"
       :data-tool-id="subTool.id"
       @click.stop.prevent="
-        (e) => handleSubmenuItemClick(submenuState.parentTool!, subTool, e)
+        (e: MouseEvent) => handleSubmenuItemClick(submenuState.parentTool!, subTool, e)
       "
-      @mouseenter="(e) => handleToolHover(subTool, e, true)"
-      @mouseleave="(e) => handleToolHover(subTool, e, false)"
+      @mouseenter="(e: MouseEvent) => handleToolHover(subTool, e, true)"
+      @mouseleave="(e: MouseEvent) => handleToolHover(subTool, e, false)"
     >
       <span
         v-if="

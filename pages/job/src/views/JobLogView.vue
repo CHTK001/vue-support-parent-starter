@@ -15,7 +15,7 @@
    「导出 CSV」按当前筛选条件分页拉全后交给 @repo/ui 的导出能力落盘，导的是整个结果集而非当前页。
 -->
 <script setup lang="ts">
-import { computed, onActivated, ref } from "vue";
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -23,7 +23,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReIcon from "@repo/ui/re-icon";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReStatCard from "@repo/ui/re-stat-card";
-import ReSwitch from "@repo/ui/re-switch";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
@@ -35,7 +36,6 @@ import { costMs, statusTagType, statusText, triggerTagType, triggerText } from "
 import { COLLECT_FLOW_GROUP, type JobLog, type JobLogContent, type JobSummary } from "../types/job";
 import { confirmAction, errText } from "../composables/useCollectView";
 import { fmtMs } from "../utils/time";
-import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 
 defineOptions({ name: "CollectJobLog" });
 
@@ -67,22 +67,70 @@ const query = ref({ page: 1, pageSize: 20 });
  * 从调度工作台「查看日志」跳转带过来的 jobKey：作为搜索区初值，首次进入即按该任务过滤。
  * 只读一次而不清 query，保证直接刷新地址仍保持同一筛选；缓存命中时由 onActivated 再接管。
  */
-const routedJobKey = typeof route.query.jobKey === "string" ? route.query.jobKey.trim() : "";
+function routeFilters(): Record<string, unknown> {
+  const text = (key: string) => typeof route.query[key] === "string" ? String(route.query[key]).trim() : "";
+  const time = (key: string) => text(key) && Number.isFinite(Number(text(key))) && Number(text(key)) > 0 ? Number(text(key)) : undefined;
+  return {
+    keyword: text("keyword"), jobKey: text("jobKey"),
+    executeCode: CODE_OPTIONS.some(option => option.value === text("executeCode")) ? text("executeCode") : "",
+    rangeDays: RANGE_OPTIONS.some(option => option.value === Number(text("rangeDays"))) ? Number(text("rangeDays")) : "",
+    customRange: text("fromDate") && text("toDate") ? [text("fromDate"), text("toDate")] : null,
+    startTime: time("startTime"), endTime: time("endTime"),
+  };
+}
+const routedJobKey = String(routeFilters().jobKey ?? "");
 
 /** 内置搜索区的实时草稿值 */
-const searchModel = ref<Record<string, unknown>>({
-  keyword: "",
-  executeCode: "",
-  jobKey: routedJobKey,
-  rangeDays: "",
-  customRange: null,
-});
+const searchModel = ref<Record<string, unknown>>(routeFilters());
+const quickResult = computed(() => String(searchModel.value.executeCode || "ALL"));
+const preciseRange = computed(() => !searchModel.value.rangeDays && !searchModel.value.customRange
+  && Number(searchModel.value.startTime) > 0 && Number(searchModel.value.endTime) > 0
+  ? `${fmtMs(Number(searchModel.value.startTime))} — ${fmtMs(Number(searchModel.value.endTime))}` : "");
+
+let pageActive = true;
+let filterNavigation: Promise<void> | null = null;
+let logsLoadGeneration = 0;
+
+/** 只保存可分享的检索条件；宿主按 fullPath 重建时由同一 URL 恢复。 */
+function rememberFilters(): void {
+  // 提交条件即作废旧请求，不等下一轮 loader 开始才隔离迟到响应。
+  logsLoadGeneration++;
+  const params = searchModel.value;
+  const next: Record<string, string> = {};
+  for (const key of ["keyword", "jobKey", "executeCode", "rangeDays", "startTime", "endTime"]) {
+    if (params[key] !== undefined && params[key] !== null && params[key] !== "") next[key] = String(params[key]);
+  }
+  if (Array.isArray(params.customRange) && params.customRange.length === 2) {
+    next.fromDate = String(params.customRange[0]); next.toDate = String(params.customRange[1]);
+  }
+  if (JSON.stringify(Object.entries(next).sort()) !== JSON.stringify(Object.entries(route.query).sort())) {
+    // ReTable 会同步调度搜索；等导航及视图更新完成，再由仍激活的实例取数。
+    // fullPath 作 key 的宿主会创建新实例，旧实例不应再多发一次相同查询。
+    const pending = router.replace({ path: route.path, query: next })
+      .then(() => nextTick())
+      .catch((error) => { if (pageActive) msgError(errText(error)); });
+    filterNavigation = pending;
+    void pending.then(() => { if (filterNavigation === pending) filterNavigation = null; });
+  }
+}
+function selectQuickResult(value: string | number | boolean): void {
+  searchModel.value = { ...searchModel.value, executeCode: value === "ALL" ? "" : String(value) };
+  rememberFilters();
+  tableRef.value?.goto(1);
+}
+function clearPreciseRange(): void {
+  searchModel.value = { ...searchModel.value, startTime: undefined, endTime: undefined };
+  rememberFilters();
+  tableRef.value?.goto(1);
+}
 
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void; clearAllSelection: () => void } | null>(null);
 const summary = ref<JobSummary | null>(null);
 const retentionDays = ref(30);
 const hitTotal = ref(0);
 const exporting = ref(false);
+const logsError = ref("");
+const logsReady = ref(false);
 
 /** 导出复用 @repo/ui 的 CSV 能力：这里只拼数据与列标题，编码 / BOM / 下载都交给它 */
 const { exportToCsv } = useTableExport({ enabled: true });
@@ -111,8 +159,9 @@ const taskOptions = computed<ReOption[]>(() => {
   // 「查看日志」下钻带来的 jobKey 可能不在台账选项里（台账异步加载还没回来，或任务已被删），
   // 而 el-select 对「值没有匹配选项」会直接清掉选中值 —— 那样首次进入就过滤不上，
   // 明明带了 jobKey 却显示「全部任务」。这里把它并进选项，保证选中态成立。
-  if (routedJobKey && !options.some((item) => item.value === routedJobKey)) {
-    options.unshift({ label: routedJobKey, value: routedJobKey });
+  const selected = String(searchModel.value.jobKey || routedJobKey);
+  if (selected && !options.some((item) => item.value === selected)) {
+    options.unshift({ label: selected, value: selected });
   }
   return options;
 });
@@ -152,7 +201,7 @@ const kpis = computed(() => {
     {
       key: "hit",
       title: "当前条件命中",
-      value: hitTotal.value.toLocaleString("zh-CN"),
+      value: logsReady.value ? hitTotal.value.toLocaleString("zh-CN") : "—",
       desc: `每页 ${query.value.pageSize} 条`,
       icon: "Tickets",
       color: "var(--el-color-primary)",
@@ -266,21 +315,40 @@ function resolveRange(params: Record<string, unknown>): { startTime?: number; en
       return { startTime: start, endTime: end };
     }
   }
-  return { startTime: startOfRange(params.rangeDays) };
+  if (params.rangeDays) return { startTime: startOfRange(params.rangeDays) };
+  const start = Number(params.startTime), end = Number(params.endTime);
+  if (start > 0 && end >= start) return { startTime: start, endTime: end };
+  return {};
 }
 
 async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
-  const result = await pageJobLogs({
-    pageNum: page,
-    pageSize,
-    keyword: params.keyword as string | undefined,
-    jobKey: params.jobKey as string | undefined,
-    executeCode: params.executeCode as string | undefined,
-    ...resolveRange(params),
-  });
-  const rows = Array.isArray(result?.data) ? result.data : [];
-  hitTotal.value = Number(result?.total ?? 0);
-  return { total: hitTotal.value, data: rows as unknown as Record<string, unknown>[] };
+  const generation = ++logsLoadGeneration;
+  try {
+    while (filterNavigation) await filterNavigation;
+    if (!pageActive || generation !== logsLoadGeneration) throw new Error("页面或检索条件已变化，本次查询已取消");
+    const result = await pageJobLogs({
+      pageNum: page,
+      pageSize,
+      keyword: params.keyword as string | undefined,
+      jobKey: params.jobKey as string | undefined,
+      executeCode: params.executeCode as string | undefined,
+      ...resolveRange(params),
+    });
+    if (!pageActive || generation !== logsLoadGeneration) throw new Error("页面或检索条件已变化，本次查询已取消");
+    if (!result || !Array.isArray(result.data) || !Number.isFinite(result.total) || result.total < 0) throw new Error("作业日志返回的数据格式异常");
+    return { total: result.total, data: result.data as unknown as Record<string, unknown>[] };
+  } catch (error) {
+    if (pageActive && generation === logsLoadGeneration) logsError.value = errText(error);
+    throw error;
+  }
+}
+
+/** 与 ReTable 接受的最新一轮保持一致，迟到响应不能覆盖命中总数或清掉错误。 */
+function onLogsLoaded(result: RePageResult): void {
+  if (!pageActive) return;
+  hitTotal.value = result.total;
+  logsReady.value = true;
+  logsError.value = "";
 }
 
 async function reloadAll(): Promise<void> {
@@ -322,11 +390,11 @@ async function handleRerun(row: JobLog): Promise<void> {
   rerunningKey.value = row.jobKey;
   try {
     const ok = await triggerJob(row.jobKey);
-    if (ok) {
+    if (ok === true) {
       msgSuccess(`已重新派发：${row.jobKey}，结果以新一轮日志为准`);
       await reloadAll();
     } else {
-      msgInfo("派发命令已受理，请稍后在本页查看新一轮执行结果");
+      msgError("重新派发未被受理，请刷新核对任务后再试");
     }
   } catch (error) {
     msgError(errText(error));
@@ -358,7 +426,7 @@ async function handleBatchRerun(): Promise<void> {
   try {
     for (const key of keys) {
       try {
-        if (await triggerJob(key)) {
+        if (await triggerJob(key) === true) {
           success++;
         } else {
           rejected.push(key);
@@ -551,14 +619,9 @@ async function exportLogs(): Promise<void> {
  */
 let firstActivation = true;
 onActivated(() => {
-  // 从工作台「查看日志」跳来：带 jobKey 时先把搜索区切到该任务再取数，随后抹掉 query 防止重复套用
-  const incoming = typeof route.query.jobKey === "string" ? route.query.jobKey.trim() : "";
-  if (incoming && incoming !== String(searchModel.value.jobKey ?? "")) {
-    searchModel.value = { ...searchModel.value, jobKey: incoming };
-    void router.replace({ path: route.path, query: {} });
-    void reloadAll();
-    return;
-  }
+  pageActive = true;
+  // URL 是已提交条件，保留精确时间窗与结果码；不清除下钻参数。
+  searchModel.value = routeFilters();
   if (firstActivation) {
     firstActivation = false;
     void Promise.all([loadSummary(), loadLedger()]);
@@ -566,11 +629,16 @@ onActivated(() => {
   }
   void reloadAll();
 });
+function leavePage(): void {
+  pageActive = false;
+  logsLoadGeneration++;
+}
+onDeactivated(leavePage);
+onBeforeUnmount(leavePage);
 </script>
 
 <template>
   <div class="collect-page job-log ">
-    <SchedulerNavigation />
     <div class="collect-stats">
       <ReStatCard
         size="compact"
@@ -584,6 +652,12 @@ onActivated(() => {
           <ReIcon :name="item.icon" :size="16" :style="{ color: item.color }"/>
         </template>
       </ReStatCard>
+    </div>
+
+    <ReErrorState v-if="logsError" size="compact" title="作业日志加载失败" :description="`${logsError}；${logsReady ? '保留上次成功结果' : '尚未取得日志与总数'}`" @retry="reloadAll" />
+    <div v-if="preciseRange" class="collect-hint" role="status">
+      下钻时间窗：{{ preciseRange }}
+      <ReButton text @click="clearPreciseRange">清除时间窗</ReButton>
     </div>
 
     <ReTable
@@ -603,11 +677,13 @@ onActivated(() => {
       empty-text="还没有派发记录，去「调度工作台」启用一个任务或手动触发一次"
       stripe
       show-selection
-      @selection-change="onSelectionChange"
-      @search="query.page !== 1 && tableRef?.goto(1)"
-      @search-reset="tableRef?.goto(1)"
+       @selection-change="onSelectionChange"
+       @load="onLogsLoaded"
+       @search="rememberFilters(); query.page !== 1 && tableRef?.goto(1)"
+       @search-reset="rememberFilters(); tableRef?.goto(1)"
     >
       <template #toolbar>
+        <ReSegmented :model-value="quickResult" :options="[{ label: '全部', value: 'ALL' }, { label: '失败', value: 'FAILURE' }, { label: '跳过', value: 'SKIPPED' }, { label: '成功', value: 'SUCCESS' }]" aria-label="日志结果快捷筛选" @update:model-value="selectQuickResult" />
         <span class="collect-hint">保留</span>
         <ReInputNumber v-model="retentionDays"  :min="0" :max="3650" controls-position="right"
                        style="width: 104px" aria-label="日志保留天数"/>

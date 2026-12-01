@@ -24,7 +24,8 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import type { CompletionContext } from "@codemirror/autocomplete";
 import { sql } from "@codemirror/lang-sql";
-import { defaultHighlightStyle, syntaxHighlighting, StreamLanguage } from "@codemirror/language";
+import { HighlightStyle, defaultHighlightStyle, syntaxHighlighting, StreamLanguage } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import type { StreamParser } from "@codemirror/language";
 
 const props = withDefaults(
@@ -33,6 +34,12 @@ const props = withDefaults(
     modelValue: string;
     /** 编辑器语言：sql（默认，表/字段补全）| flux | cypher | redis | mongo —— 查询统一走本组件 */
     language?: "sql" | "flux" | "cypher" | "redis" | "mongo";
+    /**
+     * 语法配色与编辑器密度：default（既有控制台，CodeMirror 默认高亮）|
+     * koi（JDBC 控制台 IDE 布局：koi 品牌/状态/指标令牌 + 紧凑内距）。
+     * 颜色仍由 koi 明暗主题决定，不随该值切暗色皮肤。
+     */
+    syntax?: "default" | "koi";
     /** 动态补全候选（flux：bucket/测量名；cypher：标签/关系类型），与内置关键字合并去重 */
     keywords?: string[];
     /** 占位提示，缺省按语言给默认文案 */
@@ -47,8 +54,32 @@ const props = withDefaults(
      */
     maxHeight?: string;
   }>(),
-  { maxHeight: "320px" },
+  { maxHeight: "320px", syntax: "default" },
 );
+
+/**
+ * IDE 布局的语法配色：直接输出 koi 变量引用，由 CSS 在绘制时解析。
+ * 不写死色值，也不需要读取一次快照——明暗主题切换时高亮自动跟随。
+ */
+function buildKoiHighlightStyle(): HighlightStyle {
+  const token = (name: string): string => `var(${name})`;
+  return HighlightStyle.define([
+    { tag: tags.keyword, color: token("--brand-500") },
+    { tag: [tags.atom, tags.bool, tags.url, tags.labelName], color: token("--brand-400") },
+    { tag: [tags.literal, tags.inserted], color: token("--status-success") },
+    { tag: [tags.string, tags.deleted], color: token("--status-warning") },
+    { tag: [tags.regexp, tags.escape, tags.special(tags.string)], color: token("--status-error") },
+    { tag: [tags.definition(tags.variableName), tags.local(tags.variableName)], color: token("--text-primary") },
+    { tag: [tags.typeName, tags.namespace, tags.className], color: token("--metric-net") },
+    { tag: [tags.special(tags.variableName), tags.macroName], color: token("--metric-jvm") },
+    { tag: tags.definition(tags.propertyName), color: token("--text-primary") },
+    { tag: tags.comment, color: token("--text-tertiary"), fontStyle: "italic" },
+    { tag: tags.number, color: token("--status-success") },
+    { tag: tags.operator, color: token("--text-secondary") },
+    { tag: tags.punctuation, color: token("--text-secondary") },
+    { tag: tags.invalid, color: token("--status-error") },
+  ]);
+}
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void;
@@ -416,7 +447,7 @@ onMounted(() => {
         ...historyKeymap,
       ]),
       languageCompartment.of(buildLanguageExt()),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+      syntaxHighlighting(props.syntax === "koi" ? buildKoiHighlightStyle() : defaultHighlightStyle, { fallback: true }),
       cmPlaceholder(props.placeholder ?? defaultPlaceholder()),
       EditorView.updateListener.of(update => {
         if (!update.docChanged) return;
@@ -428,14 +459,16 @@ onMounted(() => {
         "&": {
           fontSize: "12px",
           border: "1px solid var(--el-border-color-lighter)",
-          borderRadius: "var(--el-radius-lg, 12px)",
+          borderRadius: props.syntax === "koi" ? "2px" : "var(--el-radius-lg, 12px)",
           backgroundColor: "var(--el-fill-color-extra-light, var(--el-fill-color-light))",
           overflow: "hidden",
         },
         "&.cm-focused": {
           outline: "none",
           borderColor: "var(--el-color-primary)",
-          boxShadow: "0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent)",
+          boxShadow: props.syntax === "koi"
+            ? "0 0 0 1px var(--el-color-primary)"
+            : "0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent)",
         },
         ".cm-scroller": {
           maxHeight: props.maxHeight ?? "320px",
@@ -443,8 +476,8 @@ onMounted(() => {
           lineHeight: "1.6",
         },
         ".cm-content": {
-          padding: "12px 14px",
-          minHeight: "180px",
+          padding: props.syntax === "koi" ? "8px 10px" : "12px 14px",
+          minHeight: props.syntax === "koi" ? "120px" : "180px",
           color: "var(--el-text-color-primary)",
           fontFamily: MONO_FONT,
         },
@@ -462,8 +495,16 @@ onMounted(() => {
         },
         ".cm-gutterElement": { fontFamily: MONO_FONT },
         ".cm-placeholder": { fontFamily: MONO_FONT },
-        ".cm-activeLine": { backgroundColor: "transparent" },
-        ".cm-activeLineGutter": { backgroundColor: "transparent" },
+        ".cm-activeLine": {
+          backgroundColor: props.syntax === "koi"
+            ? "color-mix(in srgb, var(--bg-hover) 60%, transparent)"
+            : "transparent",
+        },
+        ".cm-activeLineGutter": {
+          backgroundColor: props.syntax === "koi"
+            ? "color-mix(in srgb, var(--bg-hover) 60%, transparent)"
+            : "transparent",
+        },
         ".cm-tooltip": {
           border: "1px solid var(--el-border-color-lighter)",
           backgroundColor: "var(--el-bg-color-overlay, var(--el-bg-color))",

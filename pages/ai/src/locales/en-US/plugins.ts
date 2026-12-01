@@ -431,7 +431,7 @@ export default {
     empty: 'No npm plugins installed yet',
     installTitle: 'Install npm Plugin',
     nameLabel: 'Package name',
-    namePlaceholder: 'e.g. @magpie-community/middleware-think-tags',
+    namePlaceholder: 'e.g. {\'@\'}magpie-community/middleware-think-tags',
     versionLabel: 'Version (optional)',
     versionPlaceholder: 'Leave empty for the latest version',
     installBtn: 'Install',

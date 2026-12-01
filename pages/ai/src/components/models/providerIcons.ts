@@ -553,7 +553,7 @@ const NAME_BRANDS: Array<[string, string]> = [
 
 /**
  * 从供应商对象解析品牌 id（用于 ProviderLogo）。
- * 优先用 base_url 域名匹配，其次名称匹配，最后 platform。
+ * 优先用 base_url / baseUrl 域名匹配，其次名称匹配，最后 platform。
  */
 export function resolveProviderBrand(p: any): string {
   if (!p) return 'custom'
@@ -561,7 +561,7 @@ export function resolveProviderBrand(p: any): string {
   if (rawId === 'agent') return 'agent'
 
   // 1) 域名优先
-  const rawUrl = String(p.base_url || p.apiUrl || p.api_url || '')
+  const rawUrl = String(p.base_url || p.baseUrl || p.apiUrl || p.api_url || '')
   let host = rawUrl.toLowerCase()
   try { host = new URL(rawUrl).host.toLowerCase() } catch { /* keep raw */ }
   for (const [token, brand] of DOMAIN_BRANDS) {

@@ -124,7 +124,13 @@ function expireText(item: AgentApprovalItem): string {
   return t('chat.agent.approvalExpiresIn', { time: clock });
 }
 
-/** 风险徽标文案（未知等级不显示徽标） */
+/**
+ * 风险徽标文案（未知等级不显示徽标）。
+ *
+ * 后端 ToolRiskPolicy 输出 low/medium/high/dangerous 小写词表，历史事件可能出现
+ * critical；统一按大写匹配，两种取值都要覆盖，否则最危险的 dangerous 会落到
+ * default、卡片上没有任何风险提示。
+ */
 function riskLabel(item: AgentApprovalItem): string {
   switch ((item.riskLevel || '').toUpperCase()) {
     case 'LOW':
@@ -133,6 +139,8 @@ function riskLabel(item: AgentApprovalItem): string {
       return t('chat.agent.riskMedium');
     case 'HIGH':
       return t('chat.agent.riskHigh');
+    case 'DANGEROUS':
+      return t('chat.agent.riskDangerous');
     case 'CRITICAL':
       return t('chat.agent.riskCritical');
     default:
@@ -148,6 +156,7 @@ function riskClass(item: AgentApprovalItem): string {
     case 'MEDIUM':
       return 'is-medium';
     case 'HIGH':
+    case 'DANGEROUS':
     case 'CRITICAL':
       return 'is-high';
     default:

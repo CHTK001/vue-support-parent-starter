@@ -641,9 +641,9 @@ onUnmounted(() => {
 @use "../components/opsdesk/_ops-kit.scss";
 
 .op-btn.is-primary {
-  color: var(--el-color-primary, #5a4bd9);
-  border-color: var(--el-color-primary-light-5, #b3a9fe);
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
   font-weight: 600;
 }
 </style>

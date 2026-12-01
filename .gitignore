@@ -210,6 +210,13 @@ Temp/
 **/dummy-non-existing-folder/
 edge-labels.png
 hmr-state.png
+# 文档
+**/docs/
+# 组件文档站的 docs 是应用源码目录。
+!apps/vue-support-template-starter/src/views/docs/
+!apps/vue-support-template-starter/src/views/docs/**
+**/__tests__/
+**/viewdocs/
 
 # UI 点击验收的工作区（.ui-click-sweep / 备份目录）
 **/.ui-click-sweep/
@@ -481,4 +488,3 @@ apps/vue-support-ai-starter/public/images/boy_book_512.webp
 apps/vue-support-ai-starter/public/images/girl_book_512.webp
 apps/vue-support-ai-starter/public/images/chat_banner.webp
 apps/vue-support-ai-starter/public/vite.svg
-

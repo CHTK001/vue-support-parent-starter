@@ -2,8 +2,8 @@
   OSGi 插件管理 —— 控制室（Control Room）。
 
   版式为三舱常驻操作台：左舱是框架体征（运行铭牌、体征仪表、桥接/验收
-  开关、验收拒绝记录、运维开关与车辆段·部署目录），中舱是模块清单
-  （搜索 / 状态筛选 / 排序 / 批量启停卸载 / 生命周期状态带 / 服务总线），
+  开关、验收拒绝记录、运维开关与车辆段·部署目录），中舱是实时架构预览 +
+  模块清单（搜索 / 状态筛选 / 排序 / 批量启停卸载 / 生命周期状态带 / 服务总线），
   右舱是实时操作日志流。三舱铺满一屏，任何信息都不用切页就能看到。
 
   本页没有传统页头：页面身份由左舱顶部的框架运行铭牌承担。
@@ -38,9 +38,12 @@ import { downloadCsv, downloadTextFile, fileTimestamp, usePersistentFilters } fr
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
 import { ReOption } from "@repo/ui/re-kit";
+import OsgiArchGraph from "../components/OsgiArchGraph.vue";
+import { stateColor, stateText } from "../utils/osgiState";
 import {
   OsgiError,
   batchStartBundles,
@@ -105,6 +108,8 @@ const { filters } = usePersistentFilters({
     logOnlyProblem: false,
     logOpen: false,
     svcHeight: 178,
+    archOpen: true,
+    archHeight: 340,
     installStart: true,
     sortKey: "default" as SortKey,
   },
@@ -180,6 +185,200 @@ const snapshot = ref<OsgiSnapshot | null>(null);
 /** 服务注册表（服务总线面板） */
 const services = ref<OsgiService[]>([]);
 
+type ReadKey = "bundles" | "jars" | "stats" | "snapshot" | "services" | "history" | "actions";
+type ReadState = { loading: boolean; error: string; updatedAt: number };
+const readStates = reactive<Record<ReadKey, ReadState>>({
+  bundles: { loading: false, error: "", updatedAt: 0 },
+  jars: { loading: false, error: "", updatedAt: 0 },
+  stats: { loading: false, error: "", updatedAt: 0 },
+  snapshot: { loading: false, error: "", updatedAt: 0 },
+  services: { loading: false, error: "", updatedAt: 0 },
+  history: { loading: false, error: "", updatedAt: 0 },
+  actions: { loading: false, error: "", updatedAt: 0 },
+});
+/** 实时事件到达后，标记上次 HTTP 快照待对账。 */
+const reconciliationPending = ref(false);
+const readSequences: Record<ReadKey, number> = {
+  bundles: 0,
+  jars: 0,
+  stats: 0,
+  snapshot: 0,
+  services: 0,
+  history: 0,
+  actions: 0,
+};
+/** Socket 状态事件版本：事件抵达后，所有在途读取必须放弃提交旧快照。 */
+let stateEventVersion = 0;
+const readEventVersions: Record<ReadKey, number> = {
+  bundles: 0,
+  jars: 0,
+  stats: 0,
+  snapshot: 0,
+  services: 0,
+  history: 0,
+  actions: 0,
+};
+let viewActive = true;
+
+function isCurrentRead(key: ReadKey, seq: number): boolean {
+  return viewActive && seq === readSequences[key] && readEventVersions[key] === stateEventVersion;
+}
+
+/** 每个数据区各自记录成功时间；失败时保留最后一份成功数据。 */
+function beginRead(key: ReadKey): number {
+  const seq = ++readSequences[key];
+  readEventVersions[key] = stateEventVersion;
+  readStates[key].loading = true;
+  return seq;
+}
+
+function completeRead(key: ReadKey, seq: number): boolean {
+  if (!isCurrentRead(key, seq)) return false;
+  readStates[key].loading = false;
+  readStates[key].error = "";
+  readStates[key].updatedAt = Date.now();
+  return true;
+}
+
+function failRead(key: ReadKey, seq: number, error: unknown): boolean {
+  if (!isCurrentRead(key, seq)) return false;
+  readStates[key].loading = false;
+  readStates[key].error = errText(error);
+  return true;
+}
+
+/** 过期响应也结束自己的忙碌状态，但不得清除后来请求的 loading。 */
+function finishRead(key: ReadKey, seq: number): void {
+  if (viewActive && seq === readSequences[key]) readStates[key].loading = false;
+  resumePendingReconciliation();
+}
+
+function readStateText(key: ReadKey): string {
+  const state = readStates[key];
+  if (state.updatedAt > 0) {
+    const prefix = reconciliationPending.value
+      ? "实时事件待对账 · "
+      : state.loading
+        ? "更新中 · "
+        : state.error
+          ? "更新失败 · "
+          : "数据";
+    return `${prefix}显示截至 ${formatTime(state.updatedAt)}`;
+  }
+  if (state.loading) return "正在读取真实数据…";
+  return "尚无成功读取的数据";
+}
+
+const hasPendingRead = computed(() => Object.values(readStates).some(state => state.loading));
+
+const bundlesReady = computed(() => readStates.bundles.updatedAt > 0);
+const jarsReady = computed(() => readStates.jars.updatedAt > 0);
+const statsReady = computed(() => readStates.stats.updatedAt > 0);
+const snapshotReady = computed(() => readStates.snapshot.updatedAt > 0);
+const servicesReady = computed(() => readStates.services.updatedAt > 0);
+const historyReady = computed(() => readStates.history.updatedAt > 0);
+const actionsReady = computed(() => readStates.actions.updatedAt > 0);
+const readLabels: Record<ReadKey, string> = {
+  bundles: "模块清单", jars: "部署目录", stats: "框架体征", snapshot: "桥接快照",
+  services: "服务登记", history: "体征趋势", actions: "操作统计",
+};
+
+function readErrorDescription(key: ReadKey): string {
+  return `${readStates[key].error} · ${readStateText(key)}`;
+}
+
+/** 架构预览只聚合自身所需的三类读取失败；其余观测区独立显示。 */
+const archError = computed(() =>
+  (["bundles", "services", "snapshot"] as ReadKey[])
+    .map(key => readStates[key].error && `${readLabels[key]}：${readStates[key].error}`)
+    .filter(Boolean)
+    .join("；"),
+);
+const archUpdatedAt = computed(() => {
+  const times = (["bundles", "services", "snapshot"] as ReadKey[])
+    .map(key => readStates[key].updatedAt)
+    .filter(timestamp => timestamp > 0);
+  return times.length ? Math.min(...times) : 0;
+});
+const archRetrying = computed(() =>
+  readStates.bundles.loading || readStates.services.loading || readStates.snapshot.loading,
+);
+const archReady = computed(() => bundlesReady.value && servicesReady.value && snapshotReady.value);
+const serviceRegistrationCount = computed<number | null>(() =>
+  servicesReady.value ? serviceRows.value.length : null,
+);
+
+function retryArchitecture(): void {
+  void Promise.all([reload(), loadServicesState(), loadReadResource("snapshot", getSnapshot, value => {
+    snapshot.value = value ?? null;
+  })]);
+}
+
+const frameworkStatusText = computed(() => {
+  if (!snapshotReady.value) return "OSGi 框架状态未知";
+  if (snapshot.value?.frameworkActive === false) return "OSGi 框架未活跃";
+  if (snapshot.value?.frameworkActive === true) return "OSGi 框架运行中";
+  return "OSGi 框架状态未知";
+});
+
+const frameworkLedColor = computed(() => {
+  if (!snapshotReady.value || snapshot.value?.frameworkActive === undefined) return "var(--text-tertiary)";
+  return snapshot.value.frameworkActive ? "var(--status-success)" : "var(--status-error)";
+});
+
+const frameworkVersionText = computed(() => {
+  const version = framework.value?.version || snapshot.value?.frameworkVersion || stats.value?.frameworkVersion;
+  return version ? `v${version}` : "v—";
+});
+
+const bridgeStatusText = computed(() => {
+  if (!snapshotReady.value) return "未知";
+  if (snapshot.value?.bridgeAvailable === true) return "可用";
+  if (snapshot.value?.bridgeAvailable === false) return "未装配";
+  return "未知";
+});
+
+const acceptanceStatusText = computed(() => {
+  if (!snapshotReady.value) return "未知";
+  if (snapshot.value?.acceptanceEnabled === true) return "开启";
+  if (snapshot.value?.acceptanceEnabled === false) return "关闭";
+  return "未知";
+});
+
+const lifecycleInvalidationText = computed(() => {
+  if (!snapshotReady.value) return "未知";
+  if (snapshot.value?.invalidateOnBundleLifecycle === true) return "开";
+  if (snapshot.value?.invalidateOnBundleLifecycle === false) return "关";
+  return "未知";
+});
+
+/** 各观测区就地重试，不用整页遮罩阻断其它已成功区域。 */
+function retryRead(key: ReadKey): void {
+  switch (key) {
+    case "bundles":
+      void reload();
+      break;
+    case "jars":
+      void reloadJars();
+      break;
+    case "stats":
+      void loadReadResource("stats", listStats, value => { stats.value = value ?? null; });
+      break;
+    case "snapshot":
+      void loadReadResource("snapshot", getSnapshot, value => { snapshot.value = value ?? null; });
+      break;
+    case "services":
+      void loadServicesState();
+      break;
+    case "history":
+      void loadReadResource("history", listStatsHistory, value => { statHistory.value = value ?? []; });
+      break;
+    case "actions":
+      void loadReadResource("actions", listActionStats, value => { actionStats.value = value ?? []; });
+      break;
+  }
+}
+
 /** 搜索关键字（符号名 / ID / 文件名 模糊匹配，纯前端展示过滤） */
 const searchText = computed({
   get: () => filters.searchText,
@@ -221,8 +420,31 @@ const guideOpen = ref(false);
 const demoJarHref = `${import.meta.env.BASE_URL}demo/demo.jar`;
 /** 详情读取中 */
 const inspectLoading = ref(false);
+/** 详情读取失败；切换目标或关闭抽屉时立即失效旧请求 */
+const inspectError = ref("");
+let inspectReadSeq = 0;
 /** bundle 详情（基本信息 + Manifest 头 + 已注册服务类型） */
 const inspectDetail = ref<OsgiBundleDetail | null>(null);
+const inspectUpdatedAt = ref(0);
+const inspectNeedsReconcile = ref(false);
+const inspectReadNote = computed(() => {
+  if (!inspectUpdatedAt.value) return inspectLoading.value ? "正在读取模块详情…" : "尚无成功读取的详情";
+  const prefix = inspectNeedsReconcile.value
+    ? "实时事件待对账 · "
+    : inspectLoading.value
+      ? "更新中 · "
+      : inspectError.value
+        ? "更新失败 · "
+        : "";
+  return `${prefix}详情截至 ${formatTime(inspectUpdatedAt.value)}`;
+});
+let inspectDataTarget = "";
+watch(inspectOpen, open => {
+  if (!open) {
+    inspectReadSeq += 1;
+    inspectLoading.value = false;
+  }
+}, { flush: "sync" });
 /** 拖拽悬停于上传坞时点亮（通电反馈） */
 const dockHot = ref(false);
 
@@ -389,9 +611,10 @@ function lastFailureReason(symbolicName: string): string {
 }
 
 /** 验收拒绝记录条数（0 = 无拒绝） */
-const rejectedCount = computed(() => {
+const rejectedCount = computed<number | undefined>(() => {
+  if (!snapshotReady.value) return undefined;
   const rejected = snapshot.value?.rejected;
-  return rejected ? Object.keys(rejected).length : 0;
+  return rejected ? Object.keys(rejected).length : undefined;
 });
 
 /** 验收拒绝明细文本（格式化 JSON，展开面板阅读用） */
@@ -419,15 +642,15 @@ const framework = computed(() => rows.value.find(row => row.bundleId === 0));
  */
 const chips = computed(() => {
   return [
-    { label: "framework", value: snapshot.value?.frameworkVersion || stats.value?.frameworkVersion || "—" },
-    { label: "bundles", value: String(stats.value?.totalBundles ?? rows.value.length) },
+    { label: "framework", value: frameworkVersionText.value },
+    { label: "bundles", value: String(stats.value?.totalBundles ?? (readStates.bundles.updatedAt ? rows.value.length : "—")) },
     { label: "serviceRefs", value: String(stats.value?.heldServiceReferences ?? "—") },
     { label: "definitions", value: String(snapshot.value?.definitionCount ?? "—") },
-    { label: "jars", value: String(jars.value.length) },
+    { label: "jars", value: String(readStates.jars.updatedAt ? jars.value.length : "—") },
     { label: "autoStartFailures", value: String(stats.value?.autoStartFailures ?? "—") },
-    { label: "bridge", value: snapshot.value?.bridgeAvailable ? "✓" : "—" },
-    { label: "acceptance", value: snapshot.value?.acceptanceEnabled ? "✓" : "—" },
-    { label: "rejected", value: String(rejectedCount.value) },
+    { label: "bridge", value: bridgeStatusText.value },
+    { label: "acceptance", value: acceptanceStatusText.value },
+    { label: "rejected", value: rejectedCount.value === undefined ? "—" : String(rejectedCount.value) },
   ];
 });
 
@@ -439,33 +662,6 @@ const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
   { key: "version", label: "版本" },
   { key: "state", label: "状态" },
 ];
-
-/**
- * 状态 → 配色（LED 与生命周期状态带共用）：
- * ACTIVE=--status-success、STARTING=--status-warning、RESOLVED=--brand-500、
- * STOPPING=--brand-400、INSTALLED=--metric-net、UNINSTALLED=--status-error。
- *
- * @param state OSGi bundle 状态
- * @return CSS 颜色值（var(...) 形式）
- */
-function stateColor(state: string): string {
-  switch (state) {
-    case "ACTIVE":
-      return "var(--status-success)";
-    case "STARTING":
-      return "var(--status-warning)";
-    case "RESOLVED":
-      return "var(--brand-500)";
-    case "STOPPING":
-      return "var(--brand-400)";
-    case "INSTALLED":
-      return "var(--metric-net)";
-    case "UNINSTALLED":
-      return "var(--status-error)";
-    default:
-      return "var(--text-tertiary)";
-  }
-}
 
 /** 生命周期状态带（中舱底部）：按固定顺序给出各状态计数，只保留非零段 */
 const stateStrip = computed(() =>
@@ -505,18 +701,18 @@ function pickStrip(state: string): void {
  * 左舱框架体征仪表：bundle 总数 / 持有服务引用 / 桥接定义 / 自动启动失败。
  *
  * <p>比率一律按真实数据计算（引用与定义相对 bundle 总数、失败相对总数），
- * 不用摆拍常数；取不到的统计按 0 处理，读数不会编造。</p>
+ * 不用摆拍常数；取不到的统计保留未知，不用 0 冒充真实读数。</p>
  */
 const meters = computed(() => {
-  const total = Math.max(1, stats.value?.totalBundles ?? 0);
-  const refs = stats.value?.heldServiceReferences ?? 0;
-  const defs = snapshot.value?.definitionCount ?? 0;
-  const fail = stats.value?.autoStartFailures ?? 0;
+  const total = stats.value?.totalBundles;
+  const refs = stats.value?.heldServiceReferences;
+  const defs = snapshot.value?.definitionCount;
+  const fail = stats.value?.autoStartFailures;
   return [
-    { key: "bundles", label: "Bundle 总数", value: stats.value?.totalBundles ?? 0, ratio: 1 },
-    { key: "refs", label: "持有服务引用", value: refs, ratio: Math.min(1, refs / total) },
-    { key: "defs", label: "桥接定义", value: defs, ratio: Math.min(1, defs / total) },
-    { key: "fail", label: "自动启动失败", value: fail, ratio: fail / total },
+    { key: "bundles", label: "Bundle 总数", value: total ?? "—", ratio: total === undefined ? null : 1 },
+    { key: "refs", label: "持有服务引用", value: refs ?? "—", ratio: refs === undefined || total === undefined ? null : Math.min(1, refs / Math.max(1, total)) },
+    { key: "defs", label: "桥接定义", value: defs ?? "—", ratio: defs === undefined || total === undefined ? null : Math.min(1, defs / Math.max(1, total)) },
+    { key: "fail", label: "自动启动失败", value: fail ?? "—", ratio: fail === undefined || total === undefined ? null : fail / Math.max(1, total) },
   ];
 });
 
@@ -622,6 +818,114 @@ function onSvcResizeEnd(): void {
 /** 双击分隔条：高度复位到默认值 */
 function resetSvcHeight(): void {
   svcHeight.value = SVC_HEIGHT_DEFAULT;
+}
+
+/** 架构预览展开开关（中舱诊断头下方） */
+const archOpen = computed({
+  get: () => filters.archOpen,
+  set: value => {
+    filters.archOpen = value;
+  },
+});
+
+/** 架构预览高度下限 / 上限 / 默认值（px，可拖拽调整并持久化） */
+const ARCH_HEIGHT_MIN = 180;
+const ARCH_HEIGHT_MAX = 560;
+const ARCH_HEIGHT_DEFAULT = 340;
+/** 架构预览高度 */
+const archHeight = computed({
+  get: () => filters.archHeight,
+  set: value => {
+    filters.archHeight = Math.min(ARCH_HEIGHT_MAX, Math.max(ARCH_HEIGHT_MIN, Math.round(value)));
+  },
+});
+
+/** 架构预览拖拽起点（null = 未在拖拽） */
+let archDragStart: { y: number; height: number } | null = null;
+
+/**
+ * 架构预览分隔条按下：分隔条在画布下方，向下拖增大高度。
+ *
+ * @param event 指针事件
+ */
+function onArchResizeStart(event: PointerEvent): void {
+  if (!archOpen.value) {
+    return;
+  }
+  event.preventDefault();
+  archDragStart = { y: event.clientY, height: archHeight.value };
+  window.addEventListener("pointermove", onArchResizeMove);
+  window.addEventListener("pointerup", onArchResizeEnd);
+  window.addEventListener("pointercancel", onArchResizeEnd);
+}
+
+/** 拖拽中：向下为正 */
+function onArchResizeMove(event: PointerEvent): void {
+  if (!archDragStart) {
+    return;
+  }
+  archHeight.value = archDragStart.height + (event.clientY - archDragStart.y);
+}
+
+/** 拖拽结束：摘掉 window 级监听 */
+function onArchResizeEnd(): void {
+  archDragStart = null;
+  window.removeEventListener("pointermove", onArchResizeMove);
+  window.removeEventListener("pointerup", onArchResizeEnd);
+  window.removeEventListener("pointercancel", onArchResizeEnd);
+}
+
+/** 双击分隔条：架构预览高度复位 */
+function resetArchHeight(): void {
+  archHeight.value = ARCH_HEIGHT_DEFAULT;
+}
+
+/** 折叠 / 展开架构预览；收起时先结束可能仍在进行的拖拽 */
+function toggleArch(): void {
+  if (archOpen.value) {
+    onArchResizeEnd();
+  }
+  archOpen.value = !archOpen.value;
+}
+
+/** 非系统 bundle 数量（架构预览与面板头共用） */
+const archBundleCount = computed(() =>
+  bundlesReady.value ? rows.value.filter(row => row.bundleId !== 0).length : null,
+);
+
+/** 服务接口类型数 */
+const archServiceTypeCount = computed(() =>
+  servicesReady.value ? new Set(services.value.map(svc => svc.type)).size : null,
+);
+
+/**
+ * 架构图点击模块：按符号名打开现有模块档案抽屉。
+ *
+ * @param symbolicName bundle 符号名
+ */
+function openBundleByName(symbolicName: string): void {
+  const row = rows.value.find(item => item.symbolicName === symbolicName);
+  if (row) {
+    openInspect(row);
+  }
+}
+
+/**
+ * 架构图点击服务接口：展开服务总线并定位到该类型的首条登记。
+ *
+ * @param type 服务接口全名
+ */
+function focusServiceType(type: string): void {
+  servicesOpen.value = true;
+  const target = services.value.find(svc => svc.type === type);
+  serviceOpenId.value = target?.osgiServiceId ?? null;
+  if (target) {
+    nextTick(() => {
+      document
+        .querySelector(`[data-osgi-svc="${target.osgiServiceId}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  }
 }
 
 /** 筛选项定义（V02 线路徽章） */
@@ -832,24 +1136,6 @@ function stateLevel(state: string): number {
 }
 
 /**
- * 状态中文名，未知状态原样返回。
- *
- * @param state OSGi bundle 状态
- * @return 展示文本
- */
-function stateText(state: string): string {
-  const labels: Record<string, string> = {
-    ACTIVE: "运行中",
-    RESOLVED: "已解析",
-    INSTALLED: "已安装",
-    STARTING: "启动中",
-    STOPPING: "停止中",
-    UNINSTALLED: "已卸载",
-  };
-  return labels[state] ?? state;
-}
-
-/**
  * 状态标签色（固定口径）：
  * INSTALLED=info、RESOLVED=primary、STARTING=warning、ACTIVE=success、
  * STOPPING=primary-light、UNINSTALLED=danger。
@@ -934,6 +1220,7 @@ async function inspectUninstall(): Promise<void> {
   }
   const name = row.symbolicName;
   await remove(row);
+  if (!viewActive || !inspectOpen.value || inspectName.value !== name) return;
   if (!rows.value.some(item => item.symbolicName === name)) {
     inspectOpen.value = false;
     return;
@@ -962,14 +1249,37 @@ function inspectDownload(): void {
  * @param symbolicName bundle 符号名
  */
 async function loadInspect(symbolicName: string): Promise<void> {
+  if (!viewActive || !inspectOpen.value) return;
+  const seq = ++inspectReadSeq;
+  const eventVersion = stateEventVersion;
   inspectLoading.value = true;
-  inspectDetail.value = null;
+  inspectError.value = "";
+  if (inspectDataTarget !== symbolicName) {
+    inspectDetail.value = null;
+    inspectUpdatedAt.value = 0;
+    inspectDataTarget = symbolicName;
+    inspectNeedsReconcile.value = false;
+  }
   try {
-    inspectDetail.value = (await getBundleDetail(symbolicName)) ?? null;
+    const detail = await getBundleDetail(symbolicName);
+    if (!detail) throw new Error("未取得模块详情，请重新读取");
+    if (viewActive && inspectOpen.value && inspectName.value === symbolicName && seq === inspectReadSeq && eventVersion === stateEventVersion) {
+      inspectDetail.value = detail;
+      inspectUpdatedAt.value = Date.now();
+      inspectNeedsReconcile.value = false;
+    }
   } catch (error) {
-    msgError(errText(error));
+    if (viewActive && inspectOpen.value && inspectName.value === symbolicName && seq === inspectReadSeq && eventVersion === stateEventVersion) {
+      inspectError.value = errText(error);
+    }
   } finally {
-    inspectLoading.value = false;
+    if (viewActive && seq === inspectReadSeq) inspectLoading.value = false;
+  }
+}
+
+function retryInspect(): void {
+  if (inspectOpen.value && inspectName.value) {
+    void loadInspect(inspectName.value);
   }
 }
 
@@ -1052,7 +1362,14 @@ const inspectJar = computed(() => (inspectName.value ? jarOf(inspectName.value) 
 
 /** 详情抽屉关闭后清空状态，避免下次打开闪现上一次的内容 */
 function onInspectClosed(): void {
+  if (inspectOpen.value) return;
+  inspectReadSeq += 1;
+  inspectLoading.value = false;
+  inspectError.value = "";
   inspectDetail.value = null;
+  inspectUpdatedAt.value = 0;
+  inspectNeedsReconcile.value = false;
+  inspectDataTarget = "";
   inspectName.value = "";
 }
 
@@ -1066,33 +1383,41 @@ function jarOf(symbolicName: string): OsgiJar | undefined {
   return jars.value.find(jar => jar.symbolicName === symbolicName);
 }
 
-async function reload(): Promise<void> {
+async function reload(): Promise<boolean> {
+  if (!viewActive) return false;
+  const seq = beginRead("bundles");
   loading.value = true;
   const body = listBody.value;
   const scrollTop = body?.scrollTop ?? 0;
   const prevState = new Map(rows.value.map(row => [row.symbolicName, row.state]));
   try {
     const next = (await listBundles()) ?? [];
+    if (!isCurrentRead("bundles", seq)) return false;
     rows.value = next;
     endpointDown.value = false;
     loadError.value = "";
+    completeRead("bundles", seq);
     markStateChanged(prevState, next);
     if (body && scrollTop > 0) {
       // 行数可能增删，恢复到旧位置附近即可；等 DOM 提交后再写回
       void nextTick(() => {
-        if (listBody.value) {
+        if (isCurrentRead("bundles", seq) && listBody.value) {
           listBody.value.scrollTop = scrollTop;
         }
       });
     }
+    return true;
   } catch (error) {
-    loadError.value = errText(error);
-    msgError(errText(error));
-    if (error instanceof OsgiError && (error.status === 404 || error.status === 405)) {
+    if (failRead("bundles", seq, error)) loadError.value = errText(error);
+    if (isCurrentRead("bundles", seq) && error instanceof OsgiError && (error.status === 404 || error.status === 405)) {
       endpointDown.value = true;
     }
+    return false;
   } finally {
-    loading.value = false;
+    if (viewActive && seq === readSequences.bundles) {
+      loading.value = false;
+    }
+    finishRead("bundles", seq);
   }
 }
 
@@ -1102,14 +1427,24 @@ async function reload(): Promise<void> {
  * <p>与 bundle 清单分开请求：bundle 列表在运行时一直在变，而 jar 列表只在
  * 上传/删除后变化。两个请求任一失败都不该让另一块显示成空。</p>
  */
-async function reloadJars(): Promise<void> {
+async function reloadJars(): Promise<boolean> {
+  if (!viewActive) return false;
+  const seq = beginRead("jars");
   jarLoading.value = true;
   try {
-    jars.value = (await listJars()) ?? [];
+    const next = (await listJars()) ?? [];
+    if (!isCurrentRead("jars", seq)) return false;
+    jars.value = next;
+    completeRead("jars", seq);
+    return true;
   } catch (error) {
-    msgError(errText(error));
+    failRead("jars", seq, error);
+    return false;
   } finally {
-    jarLoading.value = false;
+    if (viewActive && seq === readSequences.jars) {
+      jarLoading.value = false;
+    }
+    finishRead("jars", seq);
   }
 }
 
@@ -1119,33 +1454,55 @@ async function reloadJars(): Promise<void> {
  * <p>三块都是只读观测数据，任一失败只影响对应遥测读数与服务总线，
  * 不牵连模块墙（bundle 清单）的展示。</p>
  */
-async function loadMetrics(): Promise<void> {
+async function loadMetrics(): Promise<boolean> {
+  const results = await Promise.all([
+    loadReadResource("stats", listStats, value => { stats.value = value ?? null; }),
+    loadReadResource("snapshot", getSnapshot, value => { snapshot.value = value ?? null; }),
+    loadServicesState(),
+    loadReadResource("history", listStatsHistory, value => { statHistory.value = value ?? []; }),
+    loadReadResource("actions", listActionStats, value => { actionStats.value = value ?? []; }),
+  ]);
+  return results.every(Boolean);
+}
+
+/** 每个只读区独立提交；失败保留最后一次成功读数。 */
+async function loadReadResource<T>(key: ReadKey, request: () => Promise<T>, commit: (value: T) => void): Promise<boolean> {
+  if (!viewActive) return false;
+  const seq = beginRead(key);
   try {
-    stats.value = (await listStats()) ?? null;
-  } catch {
-    // 统计取不到时读数显示 —，模块墙不受影响
+    const value = await request();
+    if (!isCurrentRead(key, seq)) return false;
+    commit(value);
+    completeRead(key, seq);
+    return true;
+  } catch (error) {
+    failRead(key, seq, error);
+    return false;
+  } finally {
+    finishRead(key, seq);
   }
+}
+
+/**
+ * 读取服务登记并写回页面状态。
+ *
+ * <p>整表刷新与 bundle 状态推送后的增量刷新共用；用请求序号保证
+ * 晚到的旧响应不会覆盖新结果。</p>
+ */
+async function loadServicesState(): Promise<boolean> {
+  if (!viewActive) return false;
+  const seq = beginRead("services");
   try {
-    snapshot.value = (await getSnapshot()) ?? null;
-  } catch {
-    // 快照取不到时读数显示 —，模块墙不受影响
-  }
-  try {
-    services.value = (await listServices()) ?? [];
-  } catch {
-    services.value = [];
-  }
-  try {
-    statHistory.value = (await listStatsHistory()) ?? [];
-  } catch {
-    // 趋势采样取不到时展示空态，不影响其它遥测面板
-    statHistory.value = [];
-  }
-  try {
-    actionStats.value = (await listActionStats()) ?? [];
-  } catch {
-    // 操作统计取不到时展示空态，不影响其它遥测面板
-    actionStats.value = [];
+    const list = (await listServices()) ?? [];
+    if (!isCurrentRead("services", seq)) return false;
+    services.value = list;
+    completeRead("services", seq);
+    return true;
+  } catch (error) {
+    failRead("services", seq, error);
+    return false;
+  } finally {
+    finishRead("services", seq);
   }
 }
 
@@ -1191,19 +1548,32 @@ function markStateChanged(prev: Map<string, string>, next: OsgiBundle[]): void {
 
 /** 刷新全部数据：变更操作后调用，避免「卸载了但车辆段还显示在框架中」 */
 async function reloadAll(): Promise<void> {
+  if (!viewActive) return;
   const seq = ++reloadSeq;
-  await Promise.all([reload(), reloadJars()]);
-  if (seq !== reloadSeq) {
-    return; // 期间又发起了更新的刷新，本次不再重复拉低频遥测
+  const eventVersion = stateEventVersion;
+  try {
+    const results = await Promise.all([reload(), reloadJars(), loadMetrics()]);
+    if (viewActive && seq === reloadSeq && eventVersion === stateEventVersion && results.every(Boolean)) {
+      lastRefreshAt.value = Date.now();
+    }
+  } finally {
+    resumePendingReconciliation();
   }
-  await loadMetrics();
-  lastRefreshAt.value = Date.now();
 }
 
 /** 轻量刷新：只刷易变的模块与 jar 清单（自动刷新降频轮次用） */
 async function refreshFast(): Promise<void> {
-  await Promise.all([reload(), reloadJars()]);
-  lastRefreshAt.value = Date.now();
+  if (!viewActive) return;
+  const seq = ++reloadSeq;
+  const eventVersion = stateEventVersion;
+  try {
+    const results = await Promise.all([reload(), reloadJars()]);
+    if (viewActive && seq === reloadSeq && eventVersion === stateEventVersion && results.every(Boolean)) {
+      lastRefreshAt.value = Date.now();
+    }
+  } finally {
+    resumePendingReconciliation();
+  }
 }
 
 /**
@@ -1704,6 +2074,7 @@ function toLogEntry(raw: unknown): OsgiLogEntry | null {
  * @param raw socket 载荷（整帧 {@code {module,event,data}} 或已取出的 data 均可）
  */
 function applyStateEvent(raw: unknown): void {
+  if (!viewActive) return;
   const frame = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const data = (
     frame.data && typeof frame.data === "object" ? frame.data : frame
@@ -1713,41 +2084,52 @@ function applyStateEvent(raw: unknown): void {
   if (!action || !symbolicName) {
     return;
   }
+  stateEventVersion += 1;
+  inspectNeedsReconcile.value = true;
   const newState = typeof data.newState === "string" ? data.newState : "";
   const index = rows.value.findIndex(row => row.symbolicName === symbolicName);
   if (action === "removed" || action === "uninstalled" || newState === "UNINSTALLED") {
     if (index >= 0) {
       rows.value.splice(index, 1);
     }
+    queueReconciliation();
     return;
   }
   if (index >= 0 && newState) {
     rows.value[index] = { ...rows.value[index], state: newState };
+    queueReconciliation();
   } else if (index < 0 && action === "installed") {
-    scheduleBundlesRefresh();
+    queueReconciliation();
+  } else {
+    // 未知模块或不带状态的事件也要对账，避免旧 HTTP 快照覆盖实时事件。
+    queueReconciliation();
   }
 }
 
-/** 安装推送触发的整表刷新定时器（短窗口合并连续安装事件） */
-let bundlesRefreshTimer: number | undefined;
+/** Socket 重连或读取期间的事件触发一次对账刷新。 */
+let reconcileTimer: number | undefined;
 
-/**
- * 合并触发一次整表刷新。
- *
- * <p>状态推送只做原地更新；「安装」带来的新行仍需整表补齐。批量安装会连发
- * 多条事件，用 300ms 防抖合并成一次 reload，避免短时间重复拉全表；
- * 正在加载时跳过本次（在途 reload 完成后清单已是最新）。</p>
- */
-function scheduleBundlesRefresh(): void {
-  if (bundlesRefreshTimer !== undefined) {
-    return;
+function queueReconciliation(delay = 250): void {
+  if (!viewActive) return;
+  reconciliationPending.value = true;
+  if (reconcileTimer !== undefined) window.clearTimeout(reconcileTimer);
+  reconcileTimer = window.setTimeout(() => {
+    reconcileTimer = undefined;
+    if (!viewActive || !reconciliationPending.value || hasPendingRead.value) return;
+    reconciliationPending.value = false;
+    const eventVersion = stateEventVersion;
+    void reloadAll().then(() => {
+      if (viewActive && eventVersion === stateEventVersion && !reconciliationPending.value && !hasPendingRead.value) {
+        void refreshInspectDetail();
+      }
+    });
+  }, delay);
+}
+
+function resumePendingReconciliation(): void {
+  if (viewActive && reconciliationPending.value && !hasPendingRead.value && reconcileTimer === undefined) {
+    queueReconciliation(100);
   }
-  bundlesRefreshTimer = window.setTimeout(() => {
-    bundlesRefreshTimer = undefined;
-    if (!loading.value) {
-      void reload();
-    }
-  }, 300);
 }
 
 /**
@@ -1765,10 +2147,18 @@ function bindLogChannel(): void {
   }
   logChannelReady.value = true;
   logChannelConnected.value = socket.connected.value;
+  let wasConnected = socket.connected.value;
   stopConnectedWatch = watch(socket.connected, value => {
     logChannelConnected.value = value;
-  });
+    if (value && !wasConnected) {
+      stateEventVersion += 1;
+      inspectNeedsReconcile.value = true;
+      queueReconciliation();
+    }
+    wasConnected = value;
+  }, { flush: "sync" });
   unsubscribeLog = socket.subscribe("osgi", "operation-log", (msg: unknown) => {
+    if (!viewActive) return;
     const entry = toLogEntry(msg);
     if (entry) {
       appendLog(entry);
@@ -2364,11 +2754,18 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  viewActive = false;
+  stateEventVersion += 1;
+  for (const key of Object.keys(readSequences) as ReadKey[]) {
+    readSequences[key] += 1;
+  }
+  inspectReadSeq += 1;
   if (refreshTimer !== undefined) {
     window.clearInterval(refreshTimer);
     refreshTimer = undefined;
   }
   onSvcResizeEnd();
+  onArchResizeEnd();
   window.clearTimeout(searchTimer);
   window.clearTimeout(changedTimer);
   document.removeEventListener("visibilitychange", onPageVisibilityChange);
@@ -2379,17 +2776,18 @@ onBeforeUnmount(() => {
   unsubscribeLog = undefined;
   unsubscribeState?.();
   unsubscribeState = undefined;
-  if (bundlesRefreshTimer !== undefined) {
-    window.clearTimeout(bundlesRefreshTimer);
-    bundlesRefreshTimer = undefined;
+  if (reconcileTimer !== undefined) {
+    window.clearTimeout(reconcileTimer);
+    reconcileTimer = undefined;
   }
+  reconciliationPending.value = false;
 });
 </script>
 
 <template>
   <div class="cr-page">
     <!-- 端点警示条：后端 OSGi 管理端点不可用时常驻提示（对齐生产口径） -->
-    <div v-if="endpointDown || loadError" class="cr-api-warning" role="alert">
+    <div v-if="endpointDown" class="cr-api-warning" role="alert">
       <span aria-hidden="true">⚠</span>
       <span>{{ loadError || "OSGi 管理端点不可用，请确认后端已开启 plugin.osgi.endpoint.enabled=true" }}</span>
     </div>
@@ -2400,17 +2798,24 @@ onBeforeUnmount(() => {
         <div class="cr-frame">
           <div class="cr-frame__state">
             <i
-              class="cr-led cr-led--breath"
-              :style="{ background: snapshot?.frameworkActive === false ? 'var(--status-error)' : 'var(--status-success)' }"
+              class="cr-led"
+              :class="{ 'cr-led--breath': snapshot?.frameworkActive === true && !readStates.snapshot.error }"
+              :style="{ background: frameworkLedColor }"
             ></i>
-            <span>{{ snapshot?.frameworkActive === false ? "OSGi 框架未活跃" : "OSGi 框架运行中" }}</span>
+            <span>{{ frameworkStatusText }}</span>
           </div>
           <div class="cr-frame__ver cr-mono">
-            {{ snapshot?.frameworkVersion ? `v${snapshot.frameworkVersion}` : "v—" }}
+            {{ frameworkVersionText }}
           </div>
         </div>
 
-        <div class="cr-meters">
+        <ReErrorState
+          v-if="readStates.stats.error" size="compact" title="框架体征读取失败"
+          :description="readErrorDescription('stats')" :loading="readStates.stats.loading"
+          @retry="retryRead('stats')"
+        />
+        <div v-else class="cr-read-note" role="status">{{ readStateText('stats') }}</div>
+        <div class="cr-meters" :aria-busy="readStates.stats.loading">
           <div v-for="m in meters" :key="m.key" class="cr-meter">
             <div class="cr-meter__top">
               <span class="cr-meter__label">{{ m.label }}</span>
@@ -2418,6 +2823,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="cr-meter__bar">
               <i
+                v-if="m.ratio !== null"
                 :style="{
                   width: `${Math.round(Math.min(1, m.ratio) * 100)}%`,
                   background: m.key === 'fail' ? 'var(--status-warning)' : 'var(--brand-500)',
@@ -2434,8 +2840,14 @@ onBeforeUnmount(() => {
               近 {{ trendSeries.spanMinutes }} 分钟 · {{ statHistory.length }} 点
             </span>
           </div>
-          <div v-if="!trendSeries" class="cr-none">暂无采样数据（默认每分钟采集一次，宿主重启后重新积累）</div>
-          <template v-else>
+          <ReErrorState
+            v-if="readStates.history.error" size="compact" title="体征趋势读取失败"
+            :description="readErrorDescription('history')" :loading="readStates.history.loading"
+            @retry="retryRead('history')"
+          />
+          <div v-else class="cr-read-note" role="status">{{ readStateText('history') }}</div>
+          <div v-if="historyReady && !readStates.history.error && !trendSeries" class="cr-none">暂无采样数据（默认每分钟采集一次，宿主重启后重新积累）</div>
+          <template v-if="trendSeries">
             <svg
               class="cr-trend__svg"
               :viewBox="`0 0 ${TREND_W} ${TREND_H}`"
@@ -2471,8 +2883,14 @@ onBeforeUnmount(() => {
 
         <div class="cr-section cr-actions">
           <div class="cr-section__title">操作统计</div>
-          <div v-if="actionBars.length === 0" class="cr-none">暂无插件操作记录（上传 / 启停 / 卸载后开始累计）</div>
-          <ul v-else class="cr-action-stats">
+          <ReErrorState
+            v-if="readStates.actions.error" size="compact" title="操作统计读取失败"
+            :description="readErrorDescription('actions')" :loading="readStates.actions.loading"
+            @retry="retryRead('actions')"
+          />
+          <div v-else class="cr-read-note" role="status">{{ readStateText('actions') }}</div>
+          <div v-if="actionsReady && !readStates.actions.error && actionBars.length === 0" class="cr-none">暂无插件操作记录（上传 / 启停 / 卸载后开始累计）</div>
+          <ul v-if="actionBars.length > 0" class="cr-action-stats">
             <li v-for="a in actionBars" :key="a.action" class="cr-action-stats__row">
               <span class="cr-action-stats__name cr-mono" :title="a.action">{{ a.action }}</span>
               <span class="cr-action-stats__track">
@@ -2486,22 +2904,29 @@ onBeforeUnmount(() => {
 
         <div class="cr-section">
           <div class="cr-section__title">桥接 · 验收</div>
+          <ReErrorState
+            v-if="readStates.snapshot.error" size="compact" title="桥接快照读取失败"
+            :description="readErrorDescription('snapshot')" :loading="readStates.snapshot.loading"
+            @retry="retryRead('snapshot')"
+          />
+          <div v-else class="cr-read-note" role="status">{{ readStateText('snapshot') }}</div>
           <div class="cr-chips">
             <span class="cr-badge" :class="{ 'is-on': snapshot?.bridgeAvailable }">
-              桥接 {{ snapshot?.bridgeAvailable ? "可用" : "未装配" }}
+              桥接 {{ bridgeStatusText }}
             </span>
             <span class="cr-badge" :class="{ 'is-on': snapshot?.acceptanceEnabled }">
-              验收 {{ snapshot?.acceptanceEnabled ? "开启" : "关闭" }}
+              验收 {{ acceptanceStatusText }}
             </span>
             <span class="cr-badge" :class="{ 'is-on': snapshot?.invalidateOnBundleLifecycle }">
-              生命周期失效 {{ snapshot?.invalidateOnBundleLifecycle ? "开" : "关" }}
+              生命周期失效 {{ lifecycleInvalidationText }}
             </span>
           </div>
         </div>
 
         <div class="cr-section">
-          <div class="cr-section__title">验收拒绝记录（{{ rejectedCount }}）</div>
-          <div v-if="rejectedCount === 0" class="cr-none">无拒绝记录</div>
+          <div class="cr-section__title">验收拒绝记录（{{ rejectedCount ?? '—' }}）</div>
+          <div v-if="rejectedCount === undefined" class="cr-none">尚无拒绝记录读数</div>
+          <div v-else-if="rejectedCount === 0" class="cr-none">无拒绝记录</div>
           <ul v-else class="cr-rejected">
             <li v-for="(reason, name) in snapshot?.rejected ?? {}" :key="name">
               <span class="cr-rejected__name cr-mono">{{ name }}</span>
@@ -2530,7 +2955,7 @@ onBeforeUnmount(() => {
             <span v-if="pageHidden">后台暂停中</span>
           </div>
           <div class="cr-ops__btns">
-            <ReButton icon="Refresh" :loading="loading" :disabled="loading" @click="reloadAll">手动刷新</ReButton>
+            <ReButton icon="Refresh" :loading="hasPendingRead" :disabled="hasPendingRead" @click="reloadAll">手动刷新</ReButton>
             <ReButton icon="Refresh" :loading="refreshing" :disabled="refreshing || globalBusy" @click="onRefreshFramework">
               框架 Refresh
             </ReButton>
@@ -2546,7 +2971,7 @@ onBeforeUnmount(() => {
           @dragleave.prevent="dockHot = false"
           @drop.prevent="onDockDrop"
         >
-          <div class="cr-section__title">车辆段 · 部署目录（{{ filteredJars.length }}）</div>
+          <div class="cr-section__title">车辆段 · 部署目录（{{ jarsReady ? filteredJars.length : '—' }}）</div>
           <div class="cr-depot__tools">
             <el-input v-model="traySearch" placeholder="搜索文件名 / 符号名" clearable size="small" />
             <ReButton
@@ -2573,8 +2998,14 @@ onBeforeUnmount(() => {
             <span class="cr-depot__progress-label">{{ uploadProgressLabel }}</span>
             <el-progress :percentage="uploadPercentSafe" :stroke-width="6" />
           </div>
-          <div v-if="filteredJars.length === 0" class="cr-none">部署目录暂无匹配的 jar 文件</div>
-          <ul v-else class="cr-jars">
+          <ReErrorState
+            v-if="readStates.jars.error" size="compact" title="部署目录读取失败"
+            :description="readErrorDescription('jars')" :loading="readStates.jars.loading"
+            @retry="retryRead('jars')"
+          />
+          <div v-else class="cr-read-note" role="status">{{ readStateText('jars') }}</div>
+            <div v-if="jarsReady && !readStates.jars.error && filteredJars.length === 0" class="cr-none">{{ jars.length ? '没有匹配的 jar 文件，请调整筛选条件' : '部署目录暂无 jar 文件' }}</div>
+          <ul v-if="filteredJars.length > 0" class="cr-jars">
             <li v-for="jar in filteredJars" :key="jar.fileName" class="cr-jar">
               <i class="cr-led" :style="{ background: jar.installed ? 'var(--status-success)' : 'var(--border-default)' }"></i>
               <span class="cr-jar__name cr-mono" :title="jar.fileName">{{ jar.fileName }}</span>
@@ -2617,53 +3048,124 @@ onBeforeUnmount(() => {
             </div>
             <h1 v-if="failedStarts.size > 0">检测到 {{ failedStarts.size }} 个启动异常</h1>
             <h1 v-else-if="snapshot?.frameworkActive === false">OSGi 框架未活跃</h1>
-            <h1 v-else>框架运行正常</h1>
+            <h1 v-else-if="archError">部分观测读取失败</h1>
+            <h1 v-else>{{ frameworkStatusText }}</h1>
             <p v-if="failedStarts.size > 0">
               失败模块已在档案清单中标记。点击模块名可打开完整档案，点击失败原因可直接聚焦对应操作记录。
             </p>
             <p v-else-if="snapshot?.frameworkActive === false">
               当前快照显示框架未处于活跃状态，请先检查端点与宿主生命周期。
             </p>
+            <p v-else-if="archError">
+              读取失败的区域保留最近成功数据，可在对应区域重试；各区数据时间独立标注。
+            </p>
+            <p v-else-if="frameworkStatusText === 'OSGi 框架状态未知'">
+              尚未取得框架活跃状态读数；下方清单、桥接和服务区域会分别显示各自的读取状态。
+            </p>
             <p v-else>
-              模块、桥接定义与服务登记均来自当前宿主快照；下方清单是可操作的模块档案入口。
+              模块、桥接定义与服务登记分别读取；下方清单可打开模块档案。
             </p>
             <div class="cr-focus__actions">
-              <ReButton size="small" icon="Refresh" :loading="loading" :disabled="loading" @click="reloadAll">刷新快照</ReButton>
+              <ReButton size="small" icon="Refresh" :loading="hasPendingRead" :disabled="hasPendingRead" @click="reloadAll">刷新快照</ReButton>
               <ReButton size="small" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
               <ReButton
                 size="small"
                 text
-                :disabled="rejectedCount === 0"
+                :disabled="rejectedCount === undefined || rejectedCount === 0"
                 @click="rejectOpen = !rejectOpen"
               >
-                拒绝记录 {{ rejectedCount }}
+                拒绝记录 {{ rejectedCount ?? '—' }}
               </ReButton>
             </div>
-            <pre v-if="rejectOpen && rejectedCount > 0" class="cr-focus__rejected cr-mono">{{ rejectedText }}</pre>
+            <pre v-if="rejectOpen && rejectedCount !== undefined && rejectedCount > 0" class="cr-focus__rejected cr-mono">{{ rejectedText }}</pre>
           </div>
           <div class="cr-focus__signals">
             <div class="cr-signal cr-signal--primary">
               <span>模块档案</span>
-              <strong class="cr-mono">{{ stats?.totalBundles ?? rows.length }}</strong>
+              <strong class="cr-mono">{{ stats?.totalBundles ?? (bundlesReady ? rows.length : '—') }}</strong>
               <small>bundle 总数</small>
             </div>
             <div class="cr-signal">
               <span>服务映射</span>
-              <strong class="cr-mono">{{ serviceRows.length }}</strong>
+              <strong class="cr-mono">{{ serviceRegistrationCount ?? '—' }}</strong>
               <small>当前登记</small>
             </div>
             <div class="cr-signal">
               <span>桥接状态</span>
-              <strong>{{ snapshot?.bridgeAvailable ? "可用" : "—" }}</strong>
+              <strong>{{ bridgeStatusText }}</strong>
               <small>{{ snapshot?.definitionCount ?? "—" }} 个定义</small>
             </div>
             <div class="cr-signal" :class="{ 'is-alert': problemCount > 0 }">
               <span>操作时间线</span>
               <strong class="cr-mono">{{ problemCount }}</strong>
-              <small>异常 / 警告</small>
+              <small>本地已接收异常 / 警告</small>
             </div>
           </div>
         </section>
+
+        <!-- 架构预览：ReFlowGraph 实时绘制宿主 → 框架 → 模块 / 服务 → 桥接 -->
+        <section class="cr-arch" aria-label="OSGi 实时架构预览">
+          <div class="cr-arch__head">
+            <span class="cr-arch__title">
+              <span class="cr-kicker">架构预览</span>
+              <strong>实时拓扑</strong>
+              <span class="cr-arch__live" :class="{ 'is-off': !!archError }">
+                <i
+                  class="cr-led"
+                  :class="{ 'cr-led--breath': archReady && !archError && !archRetrying }"
+                  :style="{ background: archError ? 'var(--status-error)' : archReady ? 'var(--status-success)' : 'var(--text-tertiary)' }"
+                ></i>
+                {{ archRetrying ? "同步中" : archError ? "读取失败" : archReady ? "已同步" : "等待读取" }}
+              </span>
+            </span>
+            <span
+              class="cr-arch__meta cr-mono"
+              title="架构图最多展开 3 个模块与 3 类服务，已选节点保持稳定；此处为完整计数"
+            >
+              {{ archBundleCount ?? '—' }} 模块 · {{ archServiceTypeCount ?? '—' }} 类服务 · {{ serviceRegistrationCount ?? '—' }} 条登记
+              <template v-if="snapshot?.definitionCount !== undefined"> · {{ snapshot.definitionCount }} 定义</template>
+            </span>
+            <ReButton
+              size="small"
+              :icon="archOpen ? Fold : Expand"
+              :aria-label="archOpen ? '收起架构预览' : '展开架构预览'"
+              :aria-expanded="archOpen"
+              aria-controls="osgi-arch-canvas"
+              @click="toggleArch"
+            >
+              {{ archOpen ? "收起" : "展开" }}
+            </ReButton>
+          </div>
+          <div v-if="archOpen" id="osgi-arch-canvas" class="cr-arch__canvas" :style="{ height: `${archHeight}px` }">
+            <OsgiArchGraph
+              :bundles="rows"
+              :services="services"
+              :snapshot="snapshot"
+              :framework-version="framework?.version ?? ''"
+              :loading="archRetrying"
+              :bundles-ready="bundlesReady"
+              :services-ready="servicesReady"
+              :snapshot-ready="snapshotReady"
+              :error="archError"
+              :updated-at="archUpdatedAt"
+              :retry-loading="archRetrying"
+              @retry="retryArchitecture"
+              @open-bundle="openBundleByName"
+              @open-service="focusServiceType"
+            />
+          </div>
+          <div
+            v-if="archOpen"
+            class="cr-arch__resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖拽调整架构预览高度，双击复位"
+            :title="`拖拽调整高度（当前 ${archHeight}px，双击复位）`"
+            @pointerdown="onArchResizeStart"
+            @dblclick="resetArchHeight"
+          ></div>
+        </section>
+
         <div class="cr-toolbar">
           <div class="cr-toolbar__identity">
             <span class="cr-kicker">模块档案</span>
@@ -2716,8 +3218,14 @@ onBeforeUnmount(() => {
           <span class="cr-act">操作</span>
         </div>
 
-        <div ref="listBody" class="cr-body">
-          <template v-if="loading">
+        <ReErrorState
+          v-if="readStates.bundles.error" size="compact" title="模块清单读取失败"
+          :description="readErrorDescription('bundles')" :loading="readStates.bundles.loading"
+          @retry="retryRead('bundles')"
+        />
+        <div v-else class="cr-read-note" role="status">{{ readStateText('bundles') }}</div>
+        <div ref="listBody" class="cr-body" :aria-busy="readStates.bundles.loading">
+          <template v-if="loading && !bundlesReady">
             <div v-for="i in 6" :key="`sk${i}`" class="cr-row">
               <span class="cr-cb"></span>
               <span class="cr-id"><i class="cr-skel" style="width: 24px"></i></span>
@@ -2727,9 +3235,9 @@ onBeforeUnmount(() => {
               <span class="cr-act"></span>
             </div>
           </template>
-          <div v-else-if="filteredRows.length === 0" class="cr-empty">
-            <strong>没有匹配的模块</strong>
-            <span>调整搜索词或状态筛选后重试</span>
+          <div v-else-if="bundlesReady && !readStates.bundles.error && filteredRows.length === 0" class="cr-empty">
+            <strong>{{ rows.length ? '没有匹配的模块' : '框架未返回任何模块' }}</strong>
+            <span>{{ rows.length ? '调整搜索词或状态筛选后重试' : '模块清单已成功读取' }}</span>
           </div>
           <template v-else>
             <div
@@ -2819,7 +3327,9 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <div class="cr-strip" role="group" aria-label="按生命周期状态筛选模块">
+        <div v-if="!bundlesReady || readStates.bundles.error" class="cr-none" role="status">{{ readStateText('bundles') }}</div>
+        <div v-else-if="rows.length === 0" class="cr-none" role="status">当前没有生命周期状态可筛选</div>
+        <div v-else class="cr-strip" role="group" aria-label="按生命周期状态筛选模块">
           <button
             v-for="s in stateStrip"
             :key="s.state"
@@ -2835,7 +3345,7 @@ onBeforeUnmount(() => {
 
         <div class="cr-services">
           <button type="button" class="cr-services__head" @click="servicesOpen = !servicesOpen">
-            <span>服务总线 · {{ serviceRows.length }} 条登记</span>
+            <span>服务总线 · {{ serviceRegistrationCount ?? '—' }} 条登记</span>
             <i class="cr-services__arrow" :class="{ 'is-open': servicesOpen }" aria-hidden="true">▾</i>
           </button>
           <div
@@ -2849,12 +3359,19 @@ onBeforeUnmount(() => {
             @dblclick="resetSvcHeight"
           ></div>
           <div v-if="servicesOpen" class="cr-services__body" :style="{ height: `${svcHeight}px` }">
-            <div v-if="serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
+            <ReErrorState
+              v-if="readStates.services.error" size="compact" title="服务登记读取失败"
+              :description="readErrorDescription('services')" :loading="readStates.services.loading"
+              @retry="retryRead('services')"
+            />
+            <div v-else class="cr-read-note" role="status">{{ readStateText('services') }}</div>
+            <div v-if="servicesReady && !readStates.services.error && serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
             <div
               v-for="item in serviceRows"
               :key="item.svc.osgiServiceId"
               class="cr-svc"
               :class="{ 'is-open': serviceOpenId === item.svc.osgiServiceId }"
+              :data-osgi-svc="item.svc.osgiServiceId"
             >
               <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
                 <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
@@ -2992,8 +3509,13 @@ onBeforeUnmount(() => {
 
     <!-- 模块详情抽屉：基本信息 + 部署来源 + 已注册服务 + Manifest 头 -->
     <el-drawer v-model="inspectOpen" :title="inspectName || '模块详情'" size="min(480px, 100vw)" append-to-body @closed="onInspectClosed">
-      <div v-if="inspectLoading" class="cr-none">详情读取中…</div>
-      <template v-else-if="inspectDetail">
+      <ReErrorState
+        v-if="inspectError" size="compact" title="模块详情读取失败"
+        :description="`${inspectError} · ${inspectReadNote}`" :loading="inspectLoading"
+        @retry="retryInspect"
+      />
+      <div v-else class="cr-read-note" role="status">{{ inspectReadNote }}</div>
+      <template v-if="inspectDetail">
         <div class="cr-drawer__actions">
           <ReButton
             size="small"
@@ -3016,34 +3538,42 @@ onBeforeUnmount(() => {
         <div class="cr-drawer__section">
           <div class="cr-drawer__title">基本信息</div>
           <div class="cr-kv"><span>bundleId</span><code class="cr-mono">{{ inspectDetail.bundleId ?? "—" }}</code></div>
-          <div class="cr-kv"><span>符号名</span><code class="cr-mono">{{ inspectDetail.symbolicName }}</code></div>
-          <div class="cr-kv"><span>版本</span><code class="cr-mono">{{ inspectDetail.version }}</code></div>
+          <div class="cr-kv"><span>符号名</span><code class="cr-mono">{{ inspectDetail.symbolicName || '—' }}</code></div>
+          <div class="cr-kv"><span>版本</span><code class="cr-mono">{{ inspectDetail.version || '—' }}</code></div>
           <div class="cr-kv">
             <span>状态</span>
             <ReTag :type="stateTagType(inspectDetail.state ?? '')" size="small">{{ stateText(inspectDetail.state ?? "") }}</ReTag>
           </div>
-          <div class="cr-kv"><span>安装位置</span><code class="cr-mono cr-kv__wrap">{{ inspectDetail.location }}</code></div>
+          <div class="cr-kv"><span>安装位置</span><code class="cr-mono cr-kv__wrap">{{ inspectDetail.location || '—' }}</code></div>
         </div>
         <div class="cr-drawer__section">
           <div class="cr-drawer__title">部署目录 jar</div>
+          <ReErrorState
+            v-if="readStates.jars.error" size="compact" title="部署目录读取失败"
+            :description="readErrorDescription('jars')" :loading="readStates.jars.loading"
+            @retry="retryRead('jars')"
+          />
+          <div v-else class="cr-read-note" role="status">{{ readStateText('jars') }}</div>
           <div v-if="inspectJar" class="cr-kv">
             <span>文件</span>
             <code class="cr-mono cr-kv__wrap">
               {{ inspectJar.fileName }}（{{ formatSize(inspectJar.size) }} · {{ formatTime(inspectJar.lastModified) }}）
             </code>
           </div>
-          <div v-else class="cr-none">部署目录中没有该符号名的 jar 文件</div>
+          <div v-else-if="jarsReady" class="cr-none">部署目录中没有该符号名的 jar 文件</div>
         </div>
         <div class="cr-drawer__section">
-          <div class="cr-drawer__title">已注册服务（{{ inspectServiceTypes.length }}）</div>
-          <div v-if="inspectServiceTypes.length === 0" class="cr-none">该模块未注册任何服务</div>
+          <div class="cr-drawer__title">已注册服务（{{ inspectDetail.registeredServiceTypes ? inspectServiceTypes.length : '—' }}）</div>
+          <div v-if="!inspectDetail.registeredServiceTypes" class="cr-none">详情未提供服务登记读数</div>
+          <div v-else-if="inspectServiceTypes.length === 0" class="cr-none">该模块未注册任何服务</div>
           <ul v-else class="cr-drawer__list">
             <li v-for="t in inspectServiceTypes" :key="t" class="cr-mono">{{ t }}</li>
           </ul>
         </div>
         <div class="cr-drawer__section">
-          <div class="cr-drawer__title">Manifest 头（{{ inspectHeaders.length }}）</div>
-          <div v-if="inspectHeaders.length === 0" class="cr-none">无 Manifest 头</div>
+          <div class="cr-drawer__title">Manifest 头（{{ inspectDetail.headers ? inspectHeaders.length : '—' }}）</div>
+          <div v-if="!inspectDetail.headers" class="cr-none">详情未提供 Manifest 头</div>
+          <div v-else-if="inspectHeaders.length === 0" class="cr-none">无 Manifest 头</div>
           <div v-for="g in manifestGroups.groups" :key="g.key" class="cr-manifest__group">
             <div class="cr-manifest__label">{{ g.label }}（{{ g.entries.length }}）</div>
             <div class="cr-manifest__items">
@@ -3063,7 +3593,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </template>
-      <div v-else class="cr-none">未读取到模块详情</div>
+      <div v-else-if="!inspectLoading && !inspectError" class="cr-none">未读取到模块详情</div>
     </el-drawer>
 
     <!-- 批量操作结果面板：失败项逐条留痕（消息条放不下长清单） -->
@@ -3493,6 +4023,12 @@ demo.impl.DefaultGreetingService</pre>
 .cr-none {
   font-size: 12px;
   color: var(--text-tertiary);
+}
+.cr-read-note {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 /* ---- 体征趋势（内联 SVG 折线） ---- */
 .cr-dot {
@@ -4058,6 +4594,77 @@ demo.impl.DefaultGreetingService</pre>
 .cr-signal.is-alert strong {
   color: var(--sev-p2-text);
 }
+/* 架构预览：诊断头与模块工具条之间的实时拓扑带 */
+.cr-arch {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+.cr-arch__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cr-arch__title {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.cr-arch__title strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.cr-arch__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.cr-arch__live .cr-led {
+  width: 6px;
+  height: 6px;
+}
+.cr-arch__live.is-off {
+  color: var(--status-error-text);
+}
+.cr-arch__meta {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-arch__canvas {
+  position: relative;
+  min-height: 0;
+  max-height: 56vh;
+  border-top: 1px solid var(--border-subtle);
+}
+.cr-arch__resizer {
+  height: 6px;
+  margin: 0 14px;
+  border-radius: 3px;
+  background: var(--border-subtle);
+  cursor: ns-resize;
+  touch-action: none;
+  transition: background 0.15s var(--ease-out);
+}
+.cr-arch__resizer:hover,
+.cr-arch__resizer:active {
+  background: var(--brand-500);
+}
+
 .cr-toolbar {
   display: flex;
   align-items: center;

@@ -35,8 +35,13 @@ const unwrap = <T>(res: any): T => unwrapResult<T>(res);
  */
 export const APP_DATABASE_BACKUP = "default";
 
-/** 备份中心接口根路径（后端同时兼容历史路径 /ms/monitor/database-backup） */
-const B = "/ms/datasource/database-backup";
+/**
+ * 备份中心接口根路径。
+ *
+ * <p>8848 当前后端实例只暴露历史兼容路径；新后端同时兼容该路径，
+ * 因此这里统一使用 /ms/monitor/database-backup，避免开发环境请求新路径时 404。</p>
+ */
+const B = "/ms/monitor/database-backup";
 
 // ==================== 类型 ====================
 

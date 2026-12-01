@@ -191,9 +191,9 @@ function onChange(value: unknown): void {
   padding: 0 4px;
   font-size: 11px;
   line-height: 16px;
-  color: var(--el-color-warning, #e6a23c);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  border: 1px solid var(--el-color-warning-light-7, #f5dab1);
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
   border-radius: 4px;
 }
 

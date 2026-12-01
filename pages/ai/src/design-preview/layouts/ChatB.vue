@@ -343,7 +343,7 @@ const groups = computed(() => {
   justify-content: center;
   border-radius: 8px;
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-size: 9.5px;
   font-weight: 700;
 }
@@ -359,7 +359,7 @@ const groups = computed(() => {
 .dc-row[data-role='user'] .dc-bubble {
   background: var(--brand-600);
   border-color: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   border-bottom-right-radius: 4px;
 }
 
@@ -455,7 +455,7 @@ const groups = computed(() => {
   border: 0;
   border-radius: 999px;
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-size: 11.5px;
   font-weight: 550;
   cursor: pointer;

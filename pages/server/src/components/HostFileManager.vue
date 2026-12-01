@@ -1825,8 +1825,8 @@ loadDrives();
   background: transparent; text-align: left; cursor: default;
 }
 .we-col-row:hover { background: var(--el-fill-color); }
-.we-col-row.selected { background: var(--el-color-primary); color: #fff; }
-.we-col-row.selected .we-col-caret { color: #fff; }
+.we-col-row.selected { background: var(--el-color-primary); color: var(--text-inverse); }
+.we-col-row.selected .we-col-caret { color: var(--text-inverse); }
 .we-col-glyph { display: inline-flex; flex-shrink: 0; }
 .we-col-name {
   flex: 1; min-width: 0; font-size: 12.5px;

@@ -288,6 +288,25 @@ export interface ModelApi {
   updateProvider(providerId: string, data: any): Promise<any>;
   getProviderTemplates(): Promise<any[]>;
   getModelPresets(): Promise<any[]>;
+  /** 供应商并发运行态（进程内计数；仅管理员可读） */
+  providerConcurrency(): Promise<
+    Array<{
+      /** 渠道标识 */
+      providerId: string;
+      /** 正在执行的调用数 */
+      active: number;
+      /** 生效上限；0 表示不限 */
+      limit: number;
+      /** 在客户端边界排队等待的调用数 */
+      waiting: number;
+      /** limit<=0 时为 true */
+      unlimited: boolean;
+      /** 后端快照时间戳 */
+      observedAt: number;
+      /** 计数口径，当前为 process（不跨实例聚合） */
+      scope: string;
+    }>
+  >;
 }
 
 /**
@@ -659,5 +678,28 @@ export const modelApi: ModelApi = {
 
   async getModelPresets(this: ApiContext) {
     return await this._request("/models/presets");
+  },
+
+  /**
+   * 供应商并发运行状态（仅管理员可读，服务端 {@code @Permission("admin")}）。
+   *
+   * <p>读的是账号模块进程内计数：active 为已取得名额的调用数，waiting 为在客户端边界
+   * 排队等待的调用数，limit=0 表示不限；计数不跨进程聚合，页面据此标注口径。</p>
+   */
+  async providerConcurrency(): Promise<
+    Array<{
+      providerId: string;
+      active: number;
+      limit: number;
+      waiting: number;
+      unlimited: boolean;
+      observedAt: number;
+      scope: string;
+    }>
+  > {
+    const body: any = await rawApi.get('/api/providers/concurrency');
+    const payload = body && typeof body === 'object' && 'data' in body ? body.data : body;
+    if (body?.success === false) throw new Error(body?.error || body?.msg || '读取并发状态失败');
+    return Array.isArray(payload) ? payload : [];
   },
 };

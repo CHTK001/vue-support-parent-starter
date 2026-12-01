@@ -374,7 +374,10 @@ defineExpose({
     svg {
       width: 32px;
       height: 32px;
-      color: var(--el-text-color-primary);
+      /* The shield is rendered on the brand fill in both themes. Keep its
+       * currentColor strokes on the inverse token so the mark stays white
+       * when the page switches between light and dark mode. */
+      color: var(--text-inverse);
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
     }
   }

@@ -202,12 +202,12 @@ const controlStyle = computed(() => {
   50% { transform: scale(0.8); opacity: 0.6; }
 }
 .set-row-risk.is-high {
-  background: var(--el-color-danger, #f56c6c);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-danger, #f56c6c) 20%, transparent);
+  background: var(--el-color-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-danger) 20%, transparent);
 }
 .set-row-risk.is-medium {
-  background: var(--el-color-warning, #e6a23c);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-warning, #e6a23c) 20%, transparent);
+  background: var(--el-color-warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-warning) 20%, transparent);
 }
 /* 无 label prop 但有 label 插槽时，插槽内容自己负责省略 */
 .set-row-label > :deep(*) { min-width: 0; }
@@ -218,13 +218,13 @@ const controlStyle = computed(() => {
 }
 /* 必选/必填：红底红字，与「风险红点」同色系但不闪烁（不是告警，是口径说明） */
 .set-row-badge.is-danger {
-  color: var(--el-color-danger, #f56c6c);
-  background: color-mix(in srgb, var(--el-color-danger, #f56c6c) 12%, transparent);
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
 /* 选配：灰底灰字，只做口径提示，视觉上让位于必选 */
 .set-row-badge.is-muted {
-  color: var(--el-text-color-secondary, #909399);
-  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
 }
 /*
   说明文字：过长时折叠成 N 行（默认 3 行）。

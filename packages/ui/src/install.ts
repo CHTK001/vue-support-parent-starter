@@ -105,6 +105,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReCron: () => import("./components/ReCron"),
   ReEmpty: () => import("./components/ReEmpty"),
   ReEmptyState: () => import("./components/ReEmptyState"),
+  ReErrorState: () => import("./components/ReErrorState"),
   ReErrorBar: () => import("./components/ReErrorBar"),
   RePanelError: () => import("./components/RePanelError"),
   ReSkeleton: () => import("./components/ReSkeleton"),

@@ -15,13 +15,12 @@
  * 右侧分析区复用同一份真实事件数据展示事件树、时间轴和流程图。事件树的每个事件节点
  * 挂一个详情子节点，点击事件行（expand-on-click-node）即展开内联详情。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReTree from "@repo/ui/re-tree";
 import type { ReTreeItem } from "@repo/ui/re-tree";
 import ReSplitLayout from "@repo/ui/re-split-layout";
 import type { SplitNode } from "@repo/ui/re-split-layout";
-import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowEdge, FlowGraphData, FlowNode, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
 import { LOG_LEVELS, fetchApps, fetchEvents, fetchTraces, normLevel, openLogStream, type LoggerAppInfo, type LoggerEvent, type LoggerTraceSummary } from "../api/logger";
 import { formatTs } from "../utils/format";
@@ -32,6 +31,27 @@ import { cacheTraceEvents, inflightEvents, traceEventsCache } from "../utils/tra
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
+import ReErrorState from "@repo/ui/re-error-state";
+
+// 非首屏重组件按需加载；chunk 加载失败时用统一失败态，不留下空白面板。
+const SpanTracePanel = defineAsyncComponent({
+  loader: () => import("../components/SpanTracePanel.vue"),
+  delay: 200,
+  timeout: 20000,
+  errorComponent: ReErrorState,
+});
+const MethodDiagnosticPanel = defineAsyncComponent({
+  loader: () => import("../components/MethodDiagnosticPanel.vue"),
+  delay: 200,
+  timeout: 20000,
+  errorComponent: ReErrorState,
+});
+const ReFlowGraph = defineAsyncComponent({
+  loader: () => import("@repo/ui/re-flow-graph"),
+  delay: 200,
+  timeout: 20000,
+  errorComponent: ReErrorState,
+});
 
 const route = useRoute();
 const viewRoot = ref<HTMLElement | null>(null);
@@ -81,6 +101,18 @@ function measureWorkspace(): void {
   workspaceWidth.value = viewRoot.value?.clientWidth ?? 0;
 }
 
+/** 优先使用浏览器响应阶段实测耗时；旧链路或缺少响应阶段时回退事件时间范围。 */
+function traceDuration(events: LoggerEvent[], firstTs: number, lastTs: number): number {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const mdc = events[index].mdc;
+    if (!mdc || mdc.phase !== "response") continue;
+    if (mdc.durationMs == null || mdc.durationMs === "") continue;
+    const duration = Number(mdc.durationMs);
+    if (Number.isFinite(duration) && duration >= 0) return duration;
+  }
+  return Math.max(0, lastTs - firstTs);
+}
+
 /** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 */
 type TraceNode = ReTreeItem & {
   key: string;
@@ -110,20 +142,28 @@ const appFilter = ref("");
 const errorOnly = ref(false);
 const limit = ref(50);
 const loading = ref(false);
+const tracesError = ref("");
 const selected = ref<LoggerTraceSummary | null>(null);
 const traceEvents = ref<LoggerEvent[]>([]);
+const durationLabel = computed(() => traceEvents.value.some((event) =>
+  event.mdc?.phase === "response" && event.mdc.durationMs != null && event.mdc.durationMs !== ""
+    && Number.isFinite(Number(event.mdc.durationMs)),
+) ? "请求耗时" : "首末事件间隔");
 const detailLoading = ref(false);
+const eventsError = ref("");
 
 /* ==================== 详情区视图：事件树 / 时间轴（默认）/ 流程图 ==================== */
 
-/** 三种视图共用事件筛选与详情选择。 */
-const viewMode = ref<"tree" | "timeline" | "flow">("timeline");
+/** 四种视图共用事件筛选与详情选择；方法诊断独立于链路选择，走工具条抽屉。 */
+const viewMode = ref<"tree" | "timeline" | "flow" | "spans">("timeline");
+const diagnosticVisible = ref(false);
 
 /** el-segmented 视图切换选项 */
 const VIEW_MODES = [
   { label: "事件树", value: "tree" },
   { label: "时间轴", value: "timeline" },
   { label: "流程图", value: "flow" },
+  { label: "后端 Span", value: "spans" },
 ];
 
 /** 单次拉取上限（后端 cursor 分页；返回 cursor 非空 = 还有更多被截断） */
@@ -213,6 +253,9 @@ function eventKey(event: LoggerEvent): string {
     event.logger ?? "",
     event.message ?? "",
     event.stacktrace ?? "",
+    event.skywalkingTraceId ?? "",
+    event.skywalkingSegmentId ?? "",
+    event.skywalkingSpanId ?? "",
     event.mdc ?? null,
   ]);
 }
@@ -291,7 +334,7 @@ function syncQuery(patch: { traceId?: string; view?: string }): void {
       else params.delete("traceId");
     }
     if (patch.view !== undefined) {
-      if (patch.view && patch.view !== "timeline") params.set("view", patch.view);
+     if (patch.view && patch.view !== "timeline") params.set("view", patch.view);
       else params.delete("view");
     }
     const qs = params.toString();
@@ -323,6 +366,8 @@ onBeforeUnmount(() => {
   disposed = true;
   tracesReqSeq++;
   traceEventsReqSeq++;
+  tracesController?.abort();
+  appsController.abort();
   layoutObserver?.disconnect();
   layoutObserver = null;
   window.removeEventListener("resize", measureWorkspace);
@@ -334,14 +379,14 @@ onBeforeUnmount(() => {
 const flowNodeTypes = computed<FlowNodeTypeDef[]>(() => {
   void themeTick.value; // 主题切换时重算（html.dark / data-theme 变化）
   const css = typeof document !== "undefined" ? getComputedStyle(document.documentElement) : null;
-  const pick = (name: string, fallback: string): string => css?.getPropertyValue(name).trim() || fallback;
+  const pick = (name: string): string => css?.getPropertyValue(name).trim() || css?.getPropertyValue("--text-secondary").trim() || "";
   return [
-    { type: "error", label: "错误", color: pick("--log-level-error", "#f56c6c") },
-    { type: "warn", label: "警告", color: pick("--log-level-warn", "#e6a23c") },
-    { type: "info", label: "信息", color: pick("--log-level-info", "#409eff") },
-    { type: "debug", label: "调试", color: pick("--log-level-debug", "#909399") },
-    { type: "trace", label: "跟踪", color: pick("--log-level-trace", "#b8bec9") },
-    { type: "other", label: "其他", color: pick("--log-level-debug", "#909399") },
+    { type: "error", label: "错误", color: pick("--log-level-error") },
+    { type: "warn", label: "警告", color: pick("--log-level-warn") },
+    { type: "info", label: "信息", color: pick("--log-level-info") },
+    { type: "debug", label: "调试", color: pick("--log-level-debug") },
+    { type: "trace", label: "跟踪", color: pick("--log-level-trace") },
+    { type: "other", label: "其他", color: pick("--log-level-debug") },
   ];
 });
 
@@ -520,12 +565,16 @@ function ensureTraceEvents(traceId: string): Promise<{ items: LoggerEvent[]; tru
   const inflight = inflightEvents.get(traceId);
   if (inflight) return inflight;
   const task = (async () => {
-    const resp = await fetchEvents({ traceId, limit: EVENTS_LIMIT });
-    const items = sortedEvents(resp.items ?? []);
-    // cursor 非空 = 后端还有更多页，本次加载被截断
-    const truncated = Boolean(resp.cursor);
-    cacheTraceEvents(traceId, items, truncated);
-    return { items, truncated };
+    // 共享请求由自身期限管理，单个视图取消不得中断其他消费者。
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 90000);
+    try {
+      const resp = await fetchEvents({ traceId, limit: EVENTS_LIMIT }, controller.signal);
+      const items = sortedEvents(Array.isArray(resp?.items) ? resp.items : []);
+      const truncated = Boolean(resp?.cursor);
+      cacheTraceEvents(traceId, items, truncated);
+      return { items, truncated };
+    } finally { window.clearTimeout(timeout); }
   })();
   inflightEvents.set(traceId, task);
   // 清理链不吞调用方错误：调用方各自 await task 并自行 catch
@@ -574,16 +623,28 @@ function formatDuration(ms?: number): string {
  * 全局旧响应落地把过滤结果冲掉）。
  */
 let tracesReqSeq = 0;
+let tracesController: AbortController | undefined;
+const appsController = new AbortController();
 
 async function loadTraces(): Promise<void> {
   const seq = ++tracesReqSeq;
+  tracesController?.abort();
+  const controller = new AbortController();
+  tracesController = controller;
+  const timeout = window.setTimeout(() => controller.abort(), 90000);
   loading.value = true;
+  tracesError.value = "";
   try {
-    const data = (await fetchTraces(appFilter.value || undefined, limit.value)) ?? [];
-    if (seq === tracesReqSeq) traces.value = data;
-  } catch {
-    // 错误提示由 http 层统一弹出
+    const data = await fetchTraces(appFilter.value || undefined, limit.value, controller.signal);
+    if (seq === tracesReqSeq) traces.value = Array.isArray(data) ? data : [];
+  } catch (cause) {
+    if (seq === tracesReqSeq) {
+      tracesError.value = controller.signal.aborted
+        ? "链路列表加载超过 90 秒，已停止等待；可重试或缩小应用过滤范围"
+        : cause instanceof Error ? cause.message : "链路列表加载失败";
+    }
   } finally {
+    window.clearTimeout(timeout);
     if (seq === tracesReqSeq) loading.value = false;
   }
 }
@@ -607,12 +668,15 @@ let traceEventsReqSeq = 0;
 async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
   detailLoading.value = true;
+  // 切换链路时先清掉旧摘要字段，加载失败也不会把上一条链路的耗时/条数显示成当前链路。
+  selected.value = { traceId };
   // 保留跟随开关意图；新链路加载成功前不接收旧链路事件，也不显示旧详情。
   stopFollow?.();
   stopFollow = null;
   liveConnected.value = false;
   traceEvents.value = [];
   eventsTruncated.value = false;
+  eventsError.value = "";
   activeEventIndex.value = -1;
   drawerEvent.value = null;
   drawerIndex.value = -1;
@@ -634,7 +698,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
         errorCount: events.filter((item) => normLevel(item.level) === "ERROR").length,
         firstTs,
         lastTs,
-        durationMs: Math.max(0, lastTs - firstTs),
+        durationMs: traceDuration(events, firstTs, lastTs),
         apps: Array.from(new Set(events.map((item) => item.app || "").filter(Boolean))),
         instances: Array.from(new Set(events.map((item) => item.instance || "").filter(Boolean))),
       };
@@ -645,11 +709,27 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     drawerIndex.value = drawerEvent.value ? events.indexOf(drawerEvent.value) : -1;
     // 跟随中切换链路：旧订阅按旧 traceId 过滤，需重建
     restartFollow();
-  } catch {
-    // 错误提示由 http 层统一弹出
+  } catch (cause) {
+    if (seq === traceEventsReqSeq) {
+      const aborted = cause instanceof Error && (cause.name === "AbortError" || cause.message === "aborted");
+      eventsError.value = aborted
+        ? "链路事件加载超过 90 秒，已停止等待；可重试或缩小时间范围"
+        : cause instanceof Error ? cause.message : "链路事件加载失败";
+      // 没有事件就没有可跟随的链路，避免开关停在「连接中…」。
+      stopFollowing();
+    }
   } finally {
     if (seq === traceEventsReqSeq) detailLoading.value = false;
   }
+}
+
+/** 重试链路事件：清掉失败的空缓存与在途记录，避免复用旧 Promise。 */
+function retryTraceEvents(): void {
+  const traceId = summary.value?.traceId;
+  if (!traceId) return;
+  traceEventsCache.delete(traceId);
+  inflightEvents.delete(traceId);
+  void loadTraceEvents(traceId);
 }
 
 /** 瀑布时间轴几何：left = 相对首条偏移占比，width = 与下一条间隔占比（保底可见） */
@@ -724,8 +804,8 @@ onMounted(async () => {
   // 宿主壳按 fullPath 重挂载页面组件时 route.query 仍是旧值（replaceState 不触发 router
   // 解析）；壳层还可能把 hash 值加密成 enc1~（键名明文，解密在壳层）——密文不能当
   // traceId 查询。因此优先取壳层已解密的 route.query，否则回退解析真实 URL 的 hash 参数。
-  const routeView = route.query.view === "tree" || route.query.view === "flow" ? route.query.view : hashQueryParam("view");
-  if (routeView === "tree" || routeView === "flow") viewMode.value = routeView;
+  const routeView = ["tree", "flow", "spans"].includes(String(route.query.view)) ? route.query.view : hashQueryParam("view");
+  if (routeView === "tree" || routeView === "flow" || routeView === "spans") viewMode.value = routeView;
   // 检索页「查看链路」等入口：?traceId=xxx 直达（预填进搜索区草稿）
   const routeTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
   const queryTraceId = [routeTraceId, hashQueryParam("traceId")].find((v) => v && !v.startsWith("enc1~")) ?? "";
@@ -734,7 +814,7 @@ onMounted(async () => {
   }
   // 应用目录不阻塞列表或 TraceId 直查；所有事件入口仍共享缓存与在途请求。
   await Promise.allSettled([
-    fetchApps().then((data) => { if (!disposed) apps.value = data ?? []; }),
+    fetchApps(appsController.signal).then((data) => { if (!disposed) apps.value = Array.isArray(data) ? data : []; }),
     loadTraces(),
     ...(queryTraceId ? [selectByTraceId(queryTraceId)] : []),
   ]);
@@ -781,6 +861,7 @@ onMounted(async () => {
         <ReButton type="primary" @click="applyFilters">搜索</ReButton>
         <ReButton @click="resetFilters">重置</ReButton>
         <ReButton @click="loadTraces">刷新</ReButton>
+        <ReButton title="管理员受限方法诊断（不依赖当前链路）" @click="diagnosticVisible = true">方法诊断</ReButton>
       </div>
     </div>
 
@@ -790,10 +871,12 @@ onMounted(async () => {
     <section v-if="activeTab.id === 'tree'" class="trace-tree-card" aria-label="链路列表">
       <div class="trace-tree-head">
         <span class="trace-tree-title">链路列表</span>
-        <span class="trace-tree-count">共 {{ filteredTraces.length }} 条</span>
+        <span class="trace-tree-count" role="status">{{ loading ? "加载中…" : tracesError ? "加载失败" : `共 ${filteredTraces.length} 条` }}</span>
       </div>
       <div v-loading="loading" class="trace-tree-wrap">
+        <ReErrorState v-if="tracesError" size="compact" :description="tracesError" retry-text="重试" @retry="loadTraces" />
         <ReTree
+          v-else
           node-key="id"
           :data="treeData"
           :props="{ children: 'children', label: 'label' }"
@@ -839,7 +922,7 @@ onMounted(async () => {
           </span>
         </div>
         <div class="trace-summary-stats">
-          <div><strong>{{ formatDuration(summary.durationMs) }}</strong><span>首末事件间隔</span></div>
+          <div><strong>{{ formatDuration(summary.durationMs) }}</strong><span>{{ durationLabel }}</span></div>
           <div><strong>{{ summary.count ?? 0 }}</strong><span>日志事件</span></div>
           <div :class="{ 'has-errors': Number(summary.errorCount) > 0 }"><strong>{{ summary.errorCount ?? 0 }}</strong><span>错误事件</span></div>
         </div>
@@ -856,7 +939,7 @@ onMounted(async () => {
           :options="VIEW_MODES"
           size="small"
           aria-label="链路事件视图"
-           @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'tree' ? 'tree' : v === 'flow' ? 'flow' : 'timeline')"
+           @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'spans' ? 'spans' : v === 'tree' ? 'tree' : v === 'flow' ? 'flow' : 'timeline')"
         />
         <span class="follow-switch" title="开启后通过 SSE 订阅该链路（服务端按 traceId 过滤），新事件实时追加">
           <el-switch :model-value="following" :disabled="detailLoading" size="small" aria-label="实时跟随当前链路" @update:model-value="onFollowChange" />
@@ -889,10 +972,12 @@ onMounted(async () => {
       </div>
 
       <div class="trace-analysis-body">
+      <SpanTracePanel v-if="viewMode === 'spans'" :key="summary.traceId" :logger-trace-id="summary.traceId ?? ''" :events="traceEvents" />
       <!-- 事件树视图：事件节点与详情节点位于右侧分析区，不再挤占左侧链路根列表 -->
-      <template v-if="viewMode === 'tree'">
+      <template v-else-if="viewMode === 'tree'">
         <div v-loading="detailLoading" class="trace-event-tree">
-          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
+          <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="eventTreeData.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReTree
             v-else
@@ -932,7 +1017,8 @@ onMounted(async () => {
           节点颜色对应日志级别，点击节点查看该事件完整详情。
         </p>
         <div v-loading="detailLoading" class="trace-flow">
-          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
+          <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <ReFlowGraph
             v-else
@@ -960,7 +1046,8 @@ onMounted(async () => {
       <!-- 时间轴视图（默认）：点行展开详情，窄容器改用抽屉 -->
       <template v-else>
         <div v-loading="detailLoading" class="trace-timeline">
-          <ReEmpty v-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
+          <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
+          <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
           <p v-if="eventsTruncated" class="flow-truncated">
             事件较多：已加载前 {{ EVENTS_LIMIT }} 条（后端单次上限），完整链路请按应用 / 时间范围缩小后查看。
@@ -988,7 +1075,7 @@ onMounted(async () => {
         </div>
       </template>
       </div>
-       <p class="trace-panel-foot">{{ viewMode === "tree" ? "展开事件查看字段，点击事件可打开详情" : viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
+       <p class="trace-panel-foot">{{ viewMode === "spans" ? "Span 来自所选链路 SPI，未安装或后端不可用不影响日志视图" : viewMode === "tree" ? "展开事件查看字段，点击事件可打开详情" : viewMode === "flow" ? "点击节点查看完整事件；连线仅表示发生顺序" : "条带表示相邻日志间隔，不代表服务 span 耗时" }}</p>
     </section>
     <section v-else-if="activeTab.id === 'analysis'" class="trace-detail trace-detail-empty" aria-label="链路分析">
       <ReEmpty description="从左侧选择链路，或输入 TraceId 直查" :image-size="80" />
@@ -1034,6 +1121,11 @@ onMounted(async () => {
         :relative-ms="drawerRelativeMs"
         :gap-ms="drawerGapMs"
       />
+    </el-drawer>
+
+    <!-- 方法诊断独立于当前链路：不根据日志应用/实例猜项目或进程 -->
+    <el-drawer v-model="diagnosticVisible" title="方法诊断（管理员）" size="min(760px, 100vw)" append-to-body class="trace-diagnostic-drawer">
+      <MethodDiagnosticPanel />
     </el-drawer>
   </div>
 </template>

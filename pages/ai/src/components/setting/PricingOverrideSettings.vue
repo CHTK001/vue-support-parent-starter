@@ -250,6 +250,6 @@ onMounted(load)
 .unit-hint {
   margin-left: 8px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 </style>

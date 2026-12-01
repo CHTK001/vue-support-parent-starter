@@ -110,7 +110,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   justify-content: center;
   border-radius: 8px;
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -326,7 +326,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   border: 0;
   border-radius: 9px;
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-size: 14px;
   cursor: pointer;
 }

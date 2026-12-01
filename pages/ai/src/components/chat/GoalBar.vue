@@ -223,7 +223,7 @@ const budgetClass = computed(() => {
   padding: 3px 8px 3px 10px;
   border: 1px solid var(--border-default, var(--color-input-border, var(--el-border-color)));
   border-radius: var(--radius-lg, 12px);
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 4%, var(--color-surface, var(--el-bg-color)));
+  background: color-mix(in srgb, var(--text-primary) 4%, var(--color-surface, var(--el-bg-color)));
   color: var(--color-text);
   font-size: 12.5px;
   line-height: 18px;
@@ -231,15 +231,15 @@ const budgetClass = computed(() => {
 }
 
 .goal-bar--paused {
-  --goal-color: var(--el-color-warning, #d97706);
+  --goal-color: var(--el-color-warning);
 }
 
 .goal-bar--done {
-  --goal-color: var(--el-color-success, #3da35d);
+  --goal-color: var(--el-color-success);
 }
 
 .goal-bar--failed {
-  --goal-color: var(--el-color-danger, #dc2626);
+  --goal-color: var(--el-color-danger);
 }
 
 .goal-bar__icon {
@@ -283,7 +283,7 @@ const budgetClass = computed(() => {
   height: 2px;
   overflow: hidden;
   border-radius: 0 0 var(--radius-lg, 12px) var(--radius-lg, 12px);
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   pointer-events: none;
 }
 
@@ -320,7 +320,7 @@ const budgetClass = computed(() => {
 }
 
 .goal-bar__action:hover {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   color: var(--text-primary, var(--color-text));
 }
 
@@ -349,7 +349,7 @@ const budgetClass = computed(() => {
 .goal-bar__close:hover,
 .goal-bar__close:focus-visible {
   background: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
-  color: var(--el-color-danger, #dc2626);
+  color: var(--el-color-danger);
   opacity: 1;
 }
 

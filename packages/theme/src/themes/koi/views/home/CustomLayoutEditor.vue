@@ -3,16 +3,16 @@
     <HomePreview
       :widgets="widgets"
       :grid="grid"
-      @update:grid="(v) => emit('update:grid', v)"
-      @remove="(id) => emit('remove', id)"
-      @edit="(id) => emit('edit', id)"
+      @update:grid="onGridUpdate"
+      @remove="onRemove"
+      @edit="onEdit"
     >
       <template #default="{ widget }">
         <slot name="widget" :widget="widget" />
       </template>
     </HomePreview>
 
-    <WidgetLibrary :catalog="catalog" @add="(type) => emit('add', type)" />
+    <WidgetLibrary :catalog="catalog" @add="onAdd" />
   </div>
 </template>
 
@@ -46,6 +46,23 @@ const emit = defineEmits<{
   (e: "add", type: WidgetType): void;
   (e: "edit", id: string): void;
 }>();
+
+/* 模板内联箭头在类型程序里拿不到父组件的上下文类型（TS7006），这里把事件转发收到脚本侧 */
+function onGridUpdate(v: GridPosition[]): void {
+  emit("update:grid", v);
+}
+
+function onRemove(id: string): void {
+  emit("remove", id);
+}
+
+function onEdit(id: string): void {
+  emit("edit", id);
+}
+
+function onAdd(type: WidgetType): void {
+  emit("add", type);
+}
 </script>
 
 <style lang="scss" scoped>

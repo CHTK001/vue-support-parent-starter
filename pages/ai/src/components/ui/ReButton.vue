@@ -17,30 +17,40 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { PropType } from 'vue'
-import type { ComponentSize } from 'element-plus'
-import ReButtonBase from '@repo/ui/re-button'
+import { computed } from "vue";
+import type { PropType } from "vue";
+import type { ComponentSize } from "element-plus";
+import ReButtonBase from "@repo/ui/re-button";
 
 const props = defineProps({
   type: {
     type: String as PropType<
-      '' | 'default' | 'text' | 'primary' | 'success' | 'info' | 'warning' | 'danger'
+      | ""
+      | "default"
+      | "text"
+      | "primary"
+      | "success"
+      | "info"
+      | "warning"
+      | "danger"
     >,
-    default: 'primary',
+    default: "primary",
   },
-  size: { type: String as PropType<ComponentSize | ''>, default: 'default' },
+  size: { type: String as PropType<ComponentSize | "">, default: "default" },
   loading: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   plain: { type: Boolean, default: false },
   round: { type: Boolean, default: true },
   circle: { type: Boolean, default: false },
-  icon: { type: [String, Object] as PropType<string | object>, default: undefined },
-})
+  icon: {
+    type: [String, Object] as PropType<string | object>,
+    default: undefined,
+  },
+});
 
-defineEmits(['click'])
+defineEmits(["click"]);
 
-const buttonType = computed(() => (props.type === 'default' ? '' : props.type))
+const buttonType = computed(() => (props.type === "default" ? "" : props.type));
 </script>
 
 <style scoped>
@@ -60,7 +70,8 @@ const buttonType = computed(() => (props.type === 'default' ? '' : props.type))
    颜色改从文字色混色而来，暗色模式下不会出现「黑影糊在深底上」 */
 .re-button:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--el-text-color-primary) 15%, transparent);
+  box-shadow: 0 4px 12px
+    color-mix(in srgb, var(--el-text-color-primary) 15%, transparent);
 }
 
 .re-button:active {
@@ -70,14 +81,23 @@ const buttonType = computed(() => (props.type === 'default' ? '' : props.type))
 /* 语义色：渐变两端分别取「本色 / 本色 dark-2」两档令牌。
    原来写死的是紫色系渐变，主题切换后会与主色打架，必须跟主题走。 */
 .re-button--primary:not(.is-link) {
-  background: linear-gradient(135deg, var(--el-color-primary) 0%, var(--el-color-primary-dark-2) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--el-color-primary) 0%,
+    var(--el-color-primary-dark-2) 100%
+  );
   border: none;
   color: var(--el-color-white);
 }
 
 .re-button--primary:not(.is-link):hover {
-  background: linear-gradient(135deg, var(--el-color-primary-dark-2) 0%, var(--el-color-primary) 100%);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+  background: linear-gradient(
+    135deg,
+    var(--el-color-primary-dark-2) 0%,
+    var(--el-color-primary) 100%
+  );
+  box-shadow: 0 6px 20px
+    color-mix(in srgb, var(--el-color-primary) 40%, transparent);
 }
 
 /* plain 浅底：主色低透明度混色，暗色下由底色透出，仍与文字保持对比 */
@@ -88,19 +108,31 @@ const buttonType = computed(() => (props.type === 'default' ? '' : props.type))
 }
 
 .re-button--success:not(.is-link) {
-  background: linear-gradient(135deg, var(--el-color-success) 0%, var(--el-color-success-dark-2) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--el-color-success) 0%,
+    var(--el-color-success-dark-2) 100%
+  );
   border: none;
   color: var(--el-color-white);
 }
 
 .re-button--warning:not(.is-link) {
-  background: linear-gradient(135deg, var(--el-color-warning) 0%, var(--el-color-warning-dark-2) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--el-color-warning) 0%,
+    var(--el-color-warning-dark-2) 100%
+  );
   border: none;
   color: var(--el-color-white);
 }
 
 .re-button--danger:not(.is-link) {
-  background: linear-gradient(135deg, var(--el-color-danger) 0%, var(--el-color-danger-dark-2) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--el-color-danger) 0%,
+    var(--el-color-danger-dark-2) 100%
+  );
   border: none;
   color: var(--el-color-white);
 }

@@ -26,3 +26,29 @@ export const groupColorOf = (group: string, palette: readonly string[] = GROUP_P
   for (let i = 0; i < group.length; i++) hash = (hash * 31 + group.charCodeAt(i)) >>> 0;
   return palette[hash % palette.length] ?? GROUP_PALETTE[0];
 };
+
+/** koi 分组色令牌，顺序与 {@link GROUP_PALETTE} 一致（唯一来源：tokens.css） */
+export const GROUP_COLOR_TOKENS = [
+  "--graph-group-1",
+  "--graph-group-2",
+  "--graph-group-3",
+  "--graph-group-4",
+  "--graph-group-5",
+  "--graph-group-6",
+] as const;
+
+/**
+ * 解析当前主题下的分组调色板。
+ *
+ * <p>Canvas / WebGL 不接受 CSS 变量，必须先经 {@code getComputedStyle} 解析成具体色值
+ * 再交给图形库。令牌缺失时（非 koi 宿主、SSR、单元测试）回落到
+ * {@link GROUP_PALETTE}，保证无令牌环境仍能渲染；产品环境以 koi 令牌为准。</p>
+ */
+export const resolveGroupPalette = (el?: Element | null): readonly string[] => {
+  if (typeof window === "undefined" || typeof getComputedStyle === "undefined") {
+    return GROUP_PALETTE;
+  }
+  const style = getComputedStyle(el ?? document.documentElement);
+  const colors = GROUP_COLOR_TOKENS.map((name) => style.getPropertyValue(name).trim());
+  return colors.every(Boolean) ? colors : GROUP_PALETTE;
+};

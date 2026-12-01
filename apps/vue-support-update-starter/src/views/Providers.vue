@@ -35,7 +35,7 @@
     </ReSearch>
 
     <!-- 方案 03：提供商对象列表 + 常驻档案 / 编辑表单。 -->
-    <div class="up-split-layout up-provider-layout">
+    <div class="up-split-layout up-provider-layout" :style="{ '--up-rail-width': railWidth + 'px' }">
       <section class="up-object-list" aria-label="提供商配置">
         <div class="up-object-list__head">
           <span>提供商配置</span>
@@ -69,6 +69,17 @@
           <el-button @click="sourcesVisible = true">包源能力（SPI）</el-button>
         </div>
       </section>
+
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="up-rail-split"
+        storage-key="update.providers.rail.width.v1"
+        :min="240"
+        :max="520"
+        :default-width="330"
+        :right-min="420"
+        label="拖拽调整提供商列表宽度"
+      />
 
       <el-card shadow="never" class="up-data-card up-detail-card up-provider-card">
         <template v-if="editorOpen">
@@ -231,7 +242,9 @@ import { errMsg } from "@/api/http";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReSearch from "@repo/ui/re-search";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 
+const railWidth = ref(readRailWidth("update.providers.rail.width.v1", 330));
 const providers = ref<ProviderConfig[]>([]);
 const router = useRouter();
 const loading = ref(false);

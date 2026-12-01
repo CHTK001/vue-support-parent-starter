@@ -499,9 +499,9 @@ onMounted(load);
 .settings-hint.is-lock {
   padding: 8px 12px;
   border-radius: var(--apm-radius, 8px);
-  border: 1px dashed var(--el-color-warning-light-5, #e6a23c);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning-dark-2, #b88230);
+  border: 1px dashed var(--el-color-warning-light-5);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
 }
 
 .settings-wide {
@@ -532,9 +532,9 @@ onMounted(load);
   border-radius: var(--apm-radius, 8px);
   font-size: 13px;
   line-height: 1.6;
-  border: 1px solid var(--el-color-warning-light-5, #e6a23c);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning-dark-2, #b88230);
+  border: 1px solid var(--el-color-warning-light-5);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
 }
 
 /* 弹框内高度必须写死：面板里的表格按 height:100% 撑，

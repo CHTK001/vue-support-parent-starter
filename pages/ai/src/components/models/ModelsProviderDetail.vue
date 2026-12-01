@@ -64,6 +64,46 @@
             <el-icon :size="13"><SpeedOutlined /></el-icon>
             <span class="d-band-url-text">{{ providerLimits.summary }}</span>
           </div>
+          <!--
+            并发运行态：本进程正在执行的调用数 / 生效上限 / 排队数。
+            读不到时不用 0 冒充真实值：有旧读数就标「刷新失败」，没有就给出原因和重试。
+          -->
+          <div
+            v-if="!isOnnx && !isRouterGroup && canWrite && provider?.id !== 'agent'"
+            class="d-band-runtime"
+            :class="{ 'is-busy': (concurrency?.waiting ?? 0) > 0, 'is-stale': concurrencyStale }"
+            role="status"
+            aria-live="polite"
+          >
+            <template v-if="concurrency">
+              <span class="d-band-runtime-item">
+                运行 <b>{{ concurrency.active }}</b>
+                <template v-if="concurrency.unlimited">· 不限</template>
+                <template v-else>/ {{ concurrency.limit }}</template>
+              </span>
+              <span class="d-band-runtime-sep" aria-hidden="true"></span>
+              <span class="d-band-runtime-item" :class="{ 'is-warn': concurrency.waiting > 0 }">
+                {{ concurrency.waiting > 0 ? `排队 ${concurrency.waiting}` : '无排队' }}
+              </span>
+              <span v-if="concurrencyStale" class="d-band-runtime-note is-warn">
+                刷新失败 · 显示上次读数
+              </span>
+              <span v-else-if="runtimeUpdatedText" class="d-band-runtime-note">
+                更新于 {{ runtimeUpdatedText }}
+              </span>
+            </template>
+            <span v-else-if="concurrencyLoading" class="d-band-runtime-note">读取并发状态…</span>
+            <span v-else class="d-band-runtime-note is-warn">
+              {{ concurrencyError || '暂无并发读数' }}
+            </span>
+            <button
+              type="button"
+              class="d-band-runtime-refresh"
+              :disabled="concurrencyLoading"
+              :title="concurrencyLoading ? '正在读取' : '立即刷新并发状态'"
+              @click="emit('refresh-concurrency')"
+            >刷新</button>
+          </div>
         </div>
         <div class="d-band-actions">
           <!--
@@ -714,6 +754,7 @@
       :provider-id="provider.providerId"
       :refresh-tick="props.refreshTick ?? 0"
       @edit-provider="emit('edit-provider', $event)"
+      @logged-in="emit('changed')"
     />
     <!-- 未配置余额密钥且没有账密登录入口时，显示补充密钥的引导。 -->
     <div v-else-if="creditHintVisible && provider?.providerId" class="credit-missing-hint">
@@ -861,6 +902,7 @@ import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
 import { modelApi } from '@/services/javaApi'
 import { usePopup } from '../../composables/usePopup'
+import type { ProviderConcurrencyStatus } from '../../composables/useProviderConcurrency'
 import {
   getModelDisplayName, getModelAvatarPath,
   CONTEXT_SIZE_TAGS, matchesContextTags,
@@ -897,9 +939,26 @@ const props = defineProps<{
   canWrite?: boolean
   /** 保存后刷新信号：透传给余额面板，保存成功后强制重拉余额 */
   refreshTick?: number
+  /** 供应商并发运行态（进程内计数；null 表示尚未取到） */
+  concurrency?: ProviderConcurrencyStatus | null
+  /** 首次读取中（还没有任何读数） */
+  concurrencyLoading?: boolean
+  /** 最近一次刷新失败原因 */
+  concurrencyError?: string | null
+  /** 刷新失败且仍展示旧读数 */
+  concurrencyStale?: boolean
+  /** 最近一次成功刷新的时间戳 */
+  concurrencyUpdatedAt?: number
 }>()
 
 const canWrite = computed(() => props.canWrite !== false)
+
+/** 最近一次成功刷新的本地时间（只在有读数时展示，避免把「0 条」误读成当前状态） */
+const runtimeUpdatedText = computed(() => {
+  const ts = props.concurrencyUpdatedAt
+  if (!ts) return ''
+  return new Date(ts).toLocaleTimeString()
+})
 
 const emit = defineEmits<{
   back: []
@@ -907,6 +966,8 @@ const emit = defineEmits<{
   /** opts.focusSection='balance'：从「去配置」入口进来，编辑表单直接聚焦余额密钥 */
   'edit-provider': [opts?: { focusSection?: 'balance' }]
   'delete-provider': []
+  /** 用户点运行态「刷新」：由列表页统一重取，避免详情单独打接口 */
+  'refresh-concurrency': []
 }>()
 
 const { t } = useI18n()
@@ -1314,8 +1375,14 @@ let creditLoginRequest = 0
 const loadCreditLoginAvailability = async () => {
   const requestId = ++creditLoginRequest
   const providerId = String(props.provider?.providerId || '').trim()
+  const platform = String(props.provider?.rawPlatform || props.provider?.platform || '').toLowerCase()
+  const hasUpstream = !!String(props.provider?.apiUrl || '').trim()
+    || !!String(props.provider?.extra?.credit_url || '').trim()
   creditLoginAvailable.value = false
-  if (!providerId || !canWrite.value) {
+  // 已有余额密钥时面板本来就挂载，无需再问登录能力；本地推理 / 路由组没有余额概念，
+  // 也不发这个管理端请求，避免每次切换供应商都多一次无用调用。
+  if (!providerId || !canWrite.value || hasCreditKey.value || !hasUpstream
+    || platform === 'router-group' || platform.includes('onnx')) {
     creditLoginAvailabilityLoading.value = false
     return
   }
@@ -1388,8 +1455,8 @@ const isKeyless = computed(() => {
  * （免登录 / 本地推理 / 路由组）。全部按真实数据动态判定，不具备的维度不占位：</p>
  * <ul>
  *   <li>余额：配了余额密钥（extra.credit_key）且有上游地址 → 「支持余额」；
- *       有上游但没配密钥 → 「余额未配置」（与底部 credit-missing-hint 同口径，
- *       只是挪到顶部当标签看，不提供点击入口）；</li>
+ *       有上游、没配密钥但支持账密登录 → 「账密登录」；两者都不满足 → 「余额未配置」
+ *       （与底部 credit-missing-hint 同口径，只是挪到顶部当标签看，不提供点击入口）；</li>
  *   <li>价格：任一模型同步到价格（price_*_per_musd）→ 「支持价格」；
  *       有模型但一个价都没有 → 「价格未同步」；</li>
  *   <li>身份：路由组 / 本地推理只标身份，不再标余额价格（概念上不存在）。</li>
@@ -1411,7 +1478,9 @@ const capabilityTags = computed(() => {
   }
   if (hasCreditKey.value && hasCreditUpstream.value) {
     tags.push({ label: '支持余额', type: 'success', title: '已配置余额密钥，可查询余额与用量' })
-  } else if (hasCreditUpstream.value) {
+  } else if (hasCreditUpstream.value && creditLoginAvailable.value) {
+    tags.push({ label: '账密登录', type: 'primary', title: '未配置余额密钥，可通过「登录」按钮打开上游门户获取会话令牌' })
+  } else if (hasCreditUpstream.value && !creditLoginAvailabilityLoading.value) {
     tags.push({ label: '余额未配置', type: 'info', title: '有上游地址但未配置余额密钥（extra.credit_key），暂不能查询余额' })
   }
   const priceCount = props.models.filter((m) => modelPriceOf(m).known).length
@@ -3033,6 +3102,41 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   font-family: inherit;
   cursor: help;
 }
+/* 并发运行态：与地址/限制摘要同列；数字用等宽，排队时整行转 warning */
+.d-band-runtime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-gray);
+}
+.d-band-runtime-item { font-variant-numeric: tabular-nums; }
+.d-band-runtime-item b { font-weight: 700; color: var(--color-text); }
+.d-band-runtime-item.is-warn { color: var(--el-color-warning); font-weight: 600; }
+.d-band-runtime-sep {
+  width: 1px;
+  height: 10px;
+  background: var(--border-subtle, var(--color-surface-border));
+}
+.d-band-runtime-note { color: var(--color-text-disabled); }
+.d-band-runtime-note.is-warn { color: var(--el-color-warning); }
+.d-band-runtime.is-stale .d-band-runtime-item { color: var(--color-text-disabled); }
+.d-band-runtime-refresh {
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.d-band-runtime-refresh:hover { text-decoration: underline; }
+.d-band-runtime-refresh:disabled { color: var(--color-text-disabled); cursor: default; text-decoration: none; }
+.d-band-runtime-refresh:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
 
 /* 能力标签行：名称下方、与地址/限制摘要同一列；放得下一行，放不下自动换行 */
 .d-band-tags {

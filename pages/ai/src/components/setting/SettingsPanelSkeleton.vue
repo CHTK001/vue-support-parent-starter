@@ -40,13 +40,13 @@ defineOptions({ name: 'SettingsPanelSkeleton' })
     max-width: 880px;
     padding: 22px 24px;
     border-radius: 12px;
-    background: var(--el-bg-color, #fff);
-    border: 1px solid var(--el-border-color-lighter, #e4e7ed);
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
 }
 
 .settings-skeleton__row {
     border-radius: 6px;
-    background: var(--el-fill-color-light, #f0f2f5);
+    background: var(--el-fill-color-light);
     animation: settings-skeleton-pulse 1.4s ease-in-out infinite;
 }
 

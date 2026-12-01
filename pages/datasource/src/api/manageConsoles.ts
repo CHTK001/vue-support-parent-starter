@@ -32,6 +32,44 @@ export interface DbTableInfo {
   remark?: string;
 }
 
+/** 本次数据库连接的临时账号；不写入数据源台账。 */
+export interface DbConnectionProperties {
+  username?: string;
+  password?: string;
+}
+
+/** 当前进程注册的运行时数据源。 */
+export interface DbSourceInfo {
+  id: string;
+  kind: "runtime";
+  dataSourceType?: string | null;
+  current: boolean;
+  defaultSource: boolean;
+}
+
+/** 数据库基本信息。 */
+export interface DbInfo {
+  databaseName: string;
+  productName?: string | null;
+  productVersion?: string | null;
+  driverName?: string | null;
+  catalog?: string | null;
+  schema?: string | null;
+  tableCount: number;
+  viewCount: number;
+}
+
+/** 表结构聚合。 */
+export interface DbTableDetail {
+  tableName: string;
+  type?: string | null;
+  remark?: string | null;
+  ddl?: string | null;
+  columns: DbColumnInfo[];
+  indexes: Record<string, unknown>[];
+  foreignKeys: Record<string, unknown>[];
+}
+
 /**
  * 表列信息
  * @author CH
@@ -113,6 +151,83 @@ export const fetchDbDatabases = (datasourceId?: number) =>
     .get("/ms/monitor/db/databases")
     .noToast(true)
     .query({ datasourceId })
+    .then(r => unwrap<string[]>(r));
+
+/** 列举当前进程实际注册的运行时数据源 Bean。 */
+export const fetchDbSources = () =>
+  http()
+    .get("/v1/db/_meta/sources")
+    .noToast(true)
+    .then(r => unwrap<DbSourceInfo[]>(r));
+
+const dbConnectionHeaders = (properties?: DbConnectionProperties): Record<string, string> => properties?.username ? {
+  "X-DB-Username": properties.username,
+  "X-DB-Password": properties.password ?? "",
+} : {};
+
+/** 获取数据库基本信息。 */
+export const fetchDbInfo = (db: string, datasourceId?: string, properties?: DbConnectionProperties) =>
+  http()
+    .get(`/v1/db/${encodeURIComponent(db)}`)
+    .noToast(true)
+    .query({ datasourceId })
+    .headers(dbConnectionHeaders(properties))
+    .then(r => unwrap<DbInfo>(r));
+
+/** 获取指定库的表和视图列表。 */
+export const fetchDbTablesV1 = (db: string, datasourceId?: string, properties?: DbConnectionProperties) =>
+  http()
+    .get(`/v1/db/${encodeURIComponent(db)}/tables`)
+    .noToast(true)
+    .query({ datasourceId })
+    .headers(dbConnectionHeaders(properties))
+    .then(r => unwrap<DbTableInfo[]>(r));
+
+/** 获取表结构聚合。 */
+export const fetchDbTableDetail = (db: string, table: string, datasourceId?: string, properties?: DbConnectionProperties) =>
+  http()
+    .get(`/v1/db/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}`)
+    .noToast(true)
+    .query({ datasourceId })
+    .headers(dbConnectionHeaders(properties))
+    .then(r => unwrap<DbTableDetail>(r));
+
+/** 获取表数据分页。 */
+export const fetchDbTableDataV1 = (
+  db: string,
+  table: string,
+  datasourceId?: string,
+  properties?: DbConnectionProperties,
+  query: { page?: number; pageSize?: number; orderBy?: string; orderDir?: string; count?: boolean; where?: string; filters?: string } = {},
+) =>
+  http()
+    .get(`/v1/db/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}/data`)
+    .noToast(true)
+    .query({
+      datasourceId,
+      page: query.page,
+      pageSize: query.pageSize,
+      orderBy: query.orderBy,
+      orderDir: query.orderBy ? query.orderDir || "ASC" : undefined,
+      count: query.count,
+      where: query.where,
+      filters: query.filters,
+    })
+    .headers(dbConnectionHeaders(properties))
+    .then(r => unwrap<DbTableDataResult>(r));
+
+/**
+ * 按临时数据库账号列举可见库。
+ *
+ * <p>账号密码仅用于本次请求，不持久化；空账号时沿用数据源已配置账号。
+ * GET 请求通过专用请求头传递，避免口令进入 URL 与代理日志。</p>
+ */
+export const fetchVisibleDbDatabases = (datasourceId?: string, properties?: DbConnectionProperties) =>
+  http()
+    .get("/v1/db")
+    .noToast(true)
+    .query({ datasourceId })
+    .headers(dbConnectionHeaders(properties))
     .then(r => unwrap<string[]>(r));
 
 /**

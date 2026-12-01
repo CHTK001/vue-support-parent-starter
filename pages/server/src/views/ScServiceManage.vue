@@ -130,6 +130,15 @@ let listRequest = 0;
 let refreshPending = false;
 let disposed = false;
 
+/**
+ * 用户显式关闭全部页签后，后台刷新不得自动重开第一个服务。
+ *
+ * <p>列表首批加载成功时自动选中第一条是首屏体验；但「关闭全部」的语义是
+ * 回到工作区空态。SSE 只推状态变化，刷新后若仍按 {@code selectedId == null}
+ * 自动选中，会把用户刚关掉的页签重新弹出来。用户再次点行或菜单时清除此标记。</p>
+ */
+const workspaceClosed = ref(false);
+
 async function loadServicePage(reset = false): Promise<void> {
   if (disposed || (!reset && (listLoading.value || !listHasMore.value))) return;
   const request = ++listRequest;
@@ -153,7 +162,7 @@ async function loadServicePage(reset = false): Promise<void> {
     listTotal.value = result.total;
     listExhausted.value = result.records.length < 20;
     if (reset && listViewport.value) listViewport.value.scrollTop = 0;
-    if (selectedId.value == null && result.records.length) {
+    if (selectedId.value == null && !workspaceClosed.value && result.records.length) {
       openOverview(result.records[0]);
     }
   } catch (e) {
@@ -260,6 +269,7 @@ function filterHint(f: ServerFilterDescriptor): string {
  * @param node 目标服务
  */
 function openOverview(node: ServerNodeView): void {
+  workspaceClosed.value = false;
   selectedId.value = node.id;
   const name = overviewTabName(node.id);
   const exist = openTabs.value.find(t => t.name === name);
@@ -284,6 +294,7 @@ function openOverview(node: ServerNodeView): void {
 }
 
 function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void {
+  workspaceClosed.value = false;
   const meta = {
     orchestration: { label: '请求编排', icon: 'Connection' },
     plugins: { label: '插件管理', icon: 'Grid' },
@@ -309,6 +320,7 @@ function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' 
  * @param filter 过滤器描述（来自 /server/page 行数据）
  */
 function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilterDescriptor): void {
+  workspaceClosed.value = false;
   selectedId.value = node.id;
   const name = filterTabName(node.id, filter);
   const exist = openTabs.value.find(t => t.name === name);
@@ -343,6 +355,7 @@ function closeTab(name: string): void {
   if (idx < 0 || !openTabs.value[idx].closable) return;
   const rest = openTabs.value.filter(t => t.name !== name);
   openTabs.value = rest;
+  if (!rest.length) workspaceClosed.value = true;
   if (activeTab.value === name) {
     activeTab.value = rest[Math.max(0, idx - 1)]?.name ?? '';
   }
@@ -356,6 +369,7 @@ watch(activeTab, name => {
 
 /** 关闭全部后回到工作区空态。 */
 function closeAllTabs(): void {
+  workspaceClosed.value = true;
   openTabs.value = [];
   activeTab.value = '';
 }
@@ -705,7 +719,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             />
           </div>
           <div class="svm-rail__filters">
-            <ReSelect v-model="vm.protocol" :data="[{ label: '全部协议', value: '' }, ...vm.protocolOptions]" aria-label="协议筛选" />
+            <ReSelect v-model="vm.protocol" :data="[{ label: '全部协议', value: '' }, ...vm.protocolOptions]" aria-label="协议筛选" placeholder="全部协议" />
             <ReSelect v-model="vm.sort" :data="sortOptions" aria-label="服务排序" />
           </div>
         </header>

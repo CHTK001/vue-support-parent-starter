@@ -189,7 +189,7 @@ defineProps<{ board: any }>();
 .time-pill:hover { color: var(--u-primary); background: color-mix(in srgb, var(--u-primary) 8%, transparent); }
 .time-pill.active {
   background: var(--u-primary);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-weight: 600;
   box-shadow: 0 2px 6px var(--u-primary-shadow, rgba(22, 93, 255, 0.28));
 }

@@ -11,7 +11,7 @@
  *
  * <p>路由模式：hash（框架默认，应用不再单独配置 routerMode）；菜单由路由树自动推导。</p>
  */
-import { createContextApp } from "@repo/app";
+import { createContextApp, type AppInstaller } from "@repo/app";
 import { useGlobalStore, useUserStore } from "@repo/pinia";
 // F2 命令面板权限联动：页面命令按当前登录用户权限过滤
 import { hasPerm } from "@repo/core";
@@ -115,42 +115,44 @@ registerHeaderAlertSource(monitorAlertSource);
 // 契约层（theme/paletteRegistry）不依赖鉴权实现；未声明 permission 的命令始终可见。
 setPageCommandPermissionChecker((permission) => hasPerm(permission));
 
+const installLoggerTransport: AppInstaller = (_vueApp, context) => {
+  const loggerHttpInstance = context.http.getInstance();
+  setLoggerTransportAdapter((request: LoggerTransportRequest) => {
+    const config: AxiosRequestConfig & { hc: LoggerTransportRequest["hc"] } = {
+      url: request.url,
+      method: request.method,
+      headers: request.headers,
+      data: request.body,
+      signal: request.signal,
+      validateStatus: () => true,
+      hc: request.hc,
+    };
+    return loggerHttpInstance.request(config).then((response) => ({
+      status: response.status,
+      data: response.data,
+    })).catch((error: unknown) => {
+      // 统一响应拦截器对失败信封会 reject 一个 Error；把原始 HTTP 状态和数据
+      // 带回 SDK，使 429 能触发本地暂停，且不让日志请求影响业务请求。
+      const source = error as {
+        response?: { status?: number; data?: unknown };
+        status?: number;
+        data?: unknown;
+      };
+      if (source.response) {
+        source.status = source.response.status;
+        source.data = source.response.data;
+      }
+      throw error;
+    });
+  });
+};
+
 const app = await createContextApp({
   appName: "vue-support-monitor-starter",
   title: "监控管理平台",
   mode: "router",
   // 在主题安装与 mount 前安装日志 SDK 的宿主传输桥，避免首屏请求绕过鉴权 / codec 管线。
-  extend: (_vueApp, context) => {
-    const loggerHttpInstance = context.http.getInstance();
-    setLoggerTransportAdapter((request: LoggerTransportRequest) => {
-      const config: AxiosRequestConfig & { hc: LoggerTransportRequest["hc"] } = {
-        url: request.url,
-        method: request.method,
-        headers: request.headers,
-        data: request.body,
-        signal: request.signal,
-        validateStatus: () => true,
-        hc: request.hc,
-      };
-      return loggerHttpInstance.request(config).then((response) => ({
-        status: response.status,
-        data: response.data,
-      })).catch((error: unknown) => {
-        // 统一响应拦截器对失败信封会 reject 一个 Error；把原始 HTTP 状态和数据
-        // 带回 SDK，使 429 能触发本地暂停，且不让日志请求影响业务请求。
-        const source = error as {
-          response?: { status?: number; data?: unknown };
-          status?: number;
-          data?: unknown;
-        };
-        if (source.response) {
-          source.status = source.response.status;
-          source.data = source.response.data;
-        }
-        throw error;
-      });
-    });
-  },
+  extend: installLoggerTransport,
 })
   .widgets([
     actuatorContribution,

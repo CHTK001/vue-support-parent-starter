@@ -1,0 +1,330 @@
+/** 构建期契约读取器。仅分析源码，不导入或执行组件的运行时代码。 */
+import fs from 'node:fs'
+import path from 'node:path'
+import ts from 'typescript'
+import { parse } from 'vue/compiler-sfc'
+import type { DocMeta, DocProp, DocOption, DocSlot, DocMethod, DocStructure } from './src/views/docs/types'
+
+const text = (node: ts.Node) => node.getText().trim()
+const nameOf = (node: { name?: ts.PropertyName | ts.BindingName }) => node.name ? text(node.name).replace(/^["']|["']$/g, '') : ''
+const formatFlags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope
+
+export function createContractReader(repo: string, files: string[]) {
+  const virtual = new Map<string, string>()
+  const actual = (file: string) => path.normalize(file.replace(/\.__docs\.ts$/, ''))
+  const virtualPath = (file: string) => file.endsWith('.vue') ? file + '.__docs.ts' : file
+  const scripts = (file: string) => {
+    if (!file.endsWith('.vue')) return fs.readFileSync(file, 'utf8')
+    const content = fs.readFileSync(file, 'utf8')
+    const { descriptor } = parse(content)
+    let result = content.replace(/[^\r\n]/g, ' ')
+    for (const block of [descriptor.script, descriptor.scriptSetup]) if (block) result = result.slice(0, block.loc.start.offset) + block.content + result.slice(block.loc.end.offset)
+    return result + '\nexport {}'
+  }
+  for (const file of files) virtual.set(virtualPath(file), scripts(file))
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true,
+    strict: true, noEmit: true, types: [], allowSyntheticDefaultImports: true,
+    baseUrl: repo, paths: { '@repo/ui/*': ['packages/ui/src/components/*'] },
+  }
+  const host = ts.createCompilerHost(options)
+  const originalGet = host.getSourceFile.bind(host)
+  host.getSourceFile = (file, version, onError, fresh) => virtual.has(path.normalize(file))
+    ? ts.createSourceFile(file, virtual.get(path.normalize(file))!, version, true, ts.ScriptKind.TS)
+    : originalGet(file, version, onError, fresh)
+  const macroFile = path.join(repo, '__component_docs_macros__.d.ts')
+  virtual.set(macroFile, ['defineProps', 'defineEmits', 'defineExpose', 'defineSlots', 'defineModel', 'withDefaults'].map(name => `declare const ${name}: typeof import('vue')['${name}'];`).join('\n'))
+  host.resolveModuleNames = (names, containing) => names.map(name => {
+    // 宿主应用的路由和业务装配不参与 API 类型展开，避免把整站模块图拉进构建期分析。
+    if (name.startsWith('@repo/') && !name.startsWith('@repo/ui/')) return undefined
+    if (name.endsWith('.vue')) {
+      const file = path.resolve(path.dirname(actual(containing)), name)
+      if (!virtual.has(virtualPath(file)) && fs.existsSync(file)) virtual.set(virtualPath(file), scripts(file))
+      if (virtual.has(virtualPath(file))) return { resolvedFileName: virtualPath(file), extension: ts.Extension.Ts }
+      return undefined
+    }
+    return ts.resolveModuleName(name, containing, options, ts.sys).resolvedModule
+  })
+  const program = ts.createProgram([...files.map(virtualPath), macroFile], options, host)
+  const checker = program.getTypeChecker()
+  const source = (node?: ts.Node) => node ? path.relative(repo, actual(node.getSourceFile().fileName)).replaceAll('\\', '/') + ':' + (node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1) : ''
+  const cleanDocumentation = (value: string) => value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  const commentText = (value: string | readonly ts.JSDocComment[] | undefined) => {
+    if (!value) return ''
+    if (typeof value === 'string') return value
+    return value.map(item => 'text' in item ? item.text : item.getText()).join('')
+  }
+  const comment = (node?: ts.Node) => {
+    if (!node) return ''
+    const parts = ts.getJSDocCommentsAndTags(node).flatMap(item => {
+      if (ts.isJSDoc(item)) return [commentText(item.comment)]
+      const tag = item.tagName.text.toLowerCase()
+      // @description/@remarks are used by Element Plus declarations. Keep
+      // meaningful tags such as @deprecated, but do not turn @default or
+      // @type metadata into user-facing parameter descriptions.
+      return ['description', 'desc', 'remarks', 'detail', 'summary', 'returns', 'return', 'deprecated'].includes(tag)
+        ? [commentText(item.comment)]
+        : []
+    })
+    return cleanDocumentation(parts.filter(Boolean).join(' '))
+  }
+  const docs = (symbol?: ts.Symbol, declaration?: ts.Node) => cleanDocumentation([
+    symbol ? ts.displayPartsToString(symbol.getDocumentationComment(checker)) : '',
+    comment(declaration),
+  ].filter(Boolean).join(' '))
+  const documented = (symbol?: ts.Symbol, declaration?: ts.Node) => docs(symbol, declaration)
+  const typeText = (type: ts.Type, node?: ts.Node) => checker.typeToString(type, node, formatFlags)
+  const getType = (symbol: ts.Symbol, node: ts.Node) => checker.getTypeOfSymbolAtLocation(symbol, symbol.valueDeclaration || symbol.declarations?.[0] || node)
+  const symbolOf = (node: ts.Node) => {
+    const value = checker.getSymbolAtLocation(node)
+    return value && value.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(value) : value
+  }
+  function resolve(node: ts.Node, seen = new Set<ts.Node>()): ts.Node {
+    if (seen.has(node)) return node
+    seen.add(node)
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) return resolve(node.expression, seen)
+    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
+      const symbol = symbolOf(ts.isPropertyAccessExpression(node) ? node.name : node)
+      const declaration = symbol?.valueDeclaration || symbol?.declarations?.[0]
+      if (declaration && ts.isVariableDeclaration(declaration)) return declaration.initializer ? resolve(declaration.initializer, seen) : declaration.type || node
+      if (declaration && ts.isPropertyAssignment(declaration)) return resolve(declaration.initializer, seen)
+    }
+    if (ts.isCallExpression(node) && /(?:buildProps|defineProps|Object\.freeze)$/.test(text(node.expression)) && node.arguments[0]) return resolve(node.arguments[0], seen)
+    return node
+  }
+  function entries(node: ts.Node): Array<{name: string; value: ts.Node; node: ts.Node}> {
+    const resolved = resolve(node)
+    if (ts.isArrayLiteralExpression(resolved)) return []
+    if (ts.isObjectLiteralExpression(resolved)) return resolved.properties.flatMap(item => {
+      if (ts.isSpreadAssignment(item)) return entries(item.expression)
+      if (ts.isPropertyAssignment(item)) return [{ name: nameOf(item), value: item.initializer, node: item }]
+      if (ts.isShorthandPropertyAssignment(item)) return [{ name: nameOf(item), value: item.name, node: item }]
+      if (ts.isMethodDeclaration(item)) return [{ name: nameOf(item), value: item, node: item }]
+      return []
+    })
+    if (ts.isTypeLiteralNode(resolved)) return resolved.members.flatMap(item => ts.isPropertySignature(item) && item.type ? [{ name: nameOf(item), value: item.type, node: item }] : [])
+    return checker.getPropertiesOfType(checker.getTypeAtLocation(resolved)).flatMap(symbol => {
+      const declaration = symbol.valueDeclaration || symbol.declarations?.[0]
+      if (declaration && ts.isPropertySignature(declaration) && declaration.type) return [{ name: symbol.name, value: declaration.type, node: declaration }]
+      return []
+    })
+  }
+  function literalOptions(type: ts.Type): DocOption[] {
+    const parts = type.isUnion() ? type.types : [type]
+    if (parts.some(part => !(part.isLiteral() || part.flags & (ts.TypeFlags.BooleanLiteral | ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Never)))) return []
+    return parts.flatMap<DocOption>(part => {
+      if (part.isStringLiteral() || part.isNumberLiteral()) return [{ value: part.value, label: String(part.value) }]
+      if (part.flags & ts.TypeFlags.BooleanLiteral) return [{ value: typeText(part) === 'true', label: typeText(part) }]
+      return []
+    })
+  }
+  function fields(type: ts.Type, node: ts.Node): DocProp[] {
+    return checker.getPropertiesOfType(type).map(symbol => {
+      const declaration = symbol.declarations?.[0]
+      const memberType = getType(symbol, node)
+       return { name: symbol.name, type: typeText(memberType, declaration), required: !(symbol.flags & ts.SymbolFlags.Optional), default: null, description: documented(symbol, declaration), options: literalOptions(memberType), source: source(declaration) }
+    })
+  }
+  function runtimeType(node: ts.Node): { type: ts.Type; display: string } {
+    const resolved = resolve(node)
+    if (ts.isAsExpression(node) && ts.isTypeReferenceNode(node.type) && /PropType$/.test(text(node.type.typeName)) && node.type.typeArguments?.[0]) {
+      const type = checker.getTypeFromTypeNode(node.type.typeArguments[0])
+      return { type, display: typeText(type, node) }
+    }
+    const type = ts.isTypeNode(resolved) ? checker.getTypeFromTypeNode(resolved) : checker.getTypeAtLocation(resolved)
+    const constructors = (candidate: ts.Type): ts.Type[] => {
+      if (candidate.isUnion()) return candidate.types.flatMap(constructors)
+      const element = checker.getIndexTypeOfType(candidate, ts.IndexKind.Number)
+      if (element && !(candidate.flags & ts.TypeFlags.StringLike)) return constructors(element)
+      return [...checker.getSignaturesOfType(candidate, ts.SignatureKind.Construct), ...checker.getSignaturesOfType(candidate, ts.SignatureKind.Call)].map(signature => checker.getReturnTypeOfSignature(signature))
+    }
+    const values = constructors(type)
+    const display = values.map(value => typeText(value, node).replace(/\bString\b/g, 'string').replace(/\bNumber\b/g, 'number').replace(/\bBoolean\b/g, 'boolean').replace(/\bObject\b/g, 'Record<string, unknown>')).filter(value => value !== 'any')
+    return { type: values[0] || type, display: [...new Set(display)].join(' | ') || typeText(type, node) }
+  }
+
+  function readContract(name: string, file: string): DocMeta {
+    const ast = program.getSourceFile(virtualPath(file))
+    if (!ast) throw new Error(`[component-docs] 无法分析组件源码：${file}`)
+    const props = new Map<string, DocProp>(), events = new Map<string, { name: string; type: string; description: string }>()
+    const slots = new Map<string, DocSlot>(), methods = new Map<string, DocMethod>(), structures = new Map<string, DocStructure>()
+    const defaults = new Map<string, string>()
+    const types: Array<{type: ts.Type; node: ts.Node; label: string}> = []
+    const passthrough = new Set<string>()
+    const exported = ast.statements.find(ts.isExportAssignment)
+    const exportedValue = exported ? resolve(exported.expression) : undefined
+    const rootOptions = exportedValue && ts.isCallExpression(exportedValue) ? exportedValue.arguments[0] : exportedValue
+    const addType = (type: ts.Type, node: ts.Node, label: string) => types.push({ type, node, label })
+    function addTypedProps(node: ts.TypeNode) {
+      const type = checker.getTypeFromTypeNode(node)
+      for (const field of fields(type, node)) props.set(field.name, field)
+      for (const symbol of checker.getPropertiesOfType(type)) addType(getType(symbol, node), symbol.declarations?.[0] || node, symbol.name)
+    }
+    function addRuntimeProps(node: ts.Node) {
+      for (const item of entries(node)) {
+        const options = entries(item.value)
+        const option = (key: string) => options.find(entry => entry.name === key)?.value
+        const defaultNode = option('default')
+        const typeOption = option('type') || (options.length ? undefined : item.value)
+        const inferred = checker.getBaseTypeOfLiteralType(checker.getTypeAtLocation(defaultNode || item.value))
+        const runtime = typeOption ? runtimeType(typeOption) : {type: inferred, display: defaultNode && /^(?:true|false|[\d.]+|["'])/.test(text(defaultNode)) ? typeText(inferred, defaultNode) : 'unknown'}
+        // .d.ts 的 default 只给类型时，不能把 string/boolean 猜成实际默认值。
+        const defaultValue = defaultNode && !ts.isTypeNode(defaultNode) ? text(defaultNode) : null
+       props.set(item.name, { name: item.name, type: runtime.display, required: option('required') ? text(option('required')!) === 'true' : false, default: defaultValue, description: comment(item.node), options: literalOptions(runtime.type), source: source(item.node) })
+        addType(runtime.type, item.node, item.name)
+      }
+    }
+    function addEvents(node: ts.TypeNode | undefined, runtime?: ts.Node) {
+      if (node) {
+        const type = checker.getTypeFromTypeNode(node)
+        for (const signature of checker.getSignaturesOfType(type, ts.SignatureKind.Call)) {
+          const [event, ...args] = signature.parameters
+          if (!event) continue
+          for (const value of literalOptions(getType(event, node))) if (typeof value.value === 'string') {
+            events.set(value.value, {name: value.value, type: args.map(symbol => `${symbol.name}: ${typeText(getType(symbol, node), node)}`).join(', ') || '无参数', description: comment(signature.declaration || node)})
+          }
+          for (const argument of args) addType(getType(argument, node), node, argument.name)
+        }
+        for (const symbol of checker.getPropertiesOfType(type)) {
+          const eventType = getType(symbol, node)
+           events.set(symbol.name, { name: symbol.name, type: typeText(eventType, node), description: documented(symbol, symbol.valueDeclaration || symbol.declarations?.[0]) })
+          addType(eventType, node, symbol.name)
+        }
+      }
+      if (runtime) {
+        const resolved = resolve(runtime)
+        if (ts.isArrayLiteralExpression(resolved)) for (const item of resolved.elements) if (ts.isStringLiteral(item)) events.set(item.text, {name: item.text, type: '未声明负载类型', description: ''})
+        for (const item of entries(runtime)) {
+          const type = checker.getTypeAtLocation(item.value)
+          const signature = checker.getSignaturesOfType(type, ts.SignatureKind.Call)[0]
+          events.set(item.name, {name: item.name, type: signature ? signature.parameters.map(symbol => `${symbol.name}: ${typeText(getType(symbol, item.value), item.value)}`).join(', ') || '无参数' : typeText(type, item.value), description: comment(item.node)})
+        }
+      }
+    }
+    function addExpose(node: ts.Node) {
+      for (const item of entries(node)) {
+        const type = checker.getTypeAtLocation(item.value)
+        const symbol = ts.isIdentifier(item.value) ? symbolOf(item.value) : undefined
+        const signature = checker.getSignaturesOfType(type, ts.SignatureKind.Call)[0]
+         methods.set(item.name, {name:item.name, type:typeText(type,item.value), description:comment(item.node) || documented(symbol, symbol?.valueDeclaration || item.node), source:source(symbol?.valueDeclaration || item.node), kind:signature ? 'method' : 'state'})
+        addType(type, item.value, item.name)
+      }
+    }
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node)) {
+        const callee = text(node.expression)
+        if (callee === 'withDefaults' && node.arguments[1]) for (const entry of entries(node.arguments[1])) defaults.set(entry.name, text(entry.value))
+        if (callee === 'defineProps') {
+          if (node.typeArguments?.[0]) addTypedProps(node.typeArguments[0])
+          if (node.arguments[0]) addRuntimeProps(node.arguments[0])
+        }
+        if (callee === 'defineEmits') addEvents(node.typeArguments?.[0], node.arguments[0])
+        if (callee === 'defineSlots' && node.typeArguments?.[0]) {
+          const slotType = checker.getTypeFromTypeNode(node.typeArguments[0])
+          for (const symbol of checker.getPropertiesOfType(slotType)) {
+            const type = getType(symbol, node), signature = checker.getSignaturesOfType(type, ts.SignatureKind.Call)[0]
+            const slotProps = signature?.parameters[0]
+            const payload = slotProps ? getType(slotProps, node) : undefined
+             slots.set(symbol.name, {name:symbol.name,type:payload ? typeText(payload,node) : '无作用域参数',bindings:[],description:documented(symbol, symbol.declarations?.[0]),source:source(symbol.declarations?.[0])})
+            if (payload) addType(payload, node, `#${symbol.name}`)
+          }
+        }
+        if ((callee === 'defineExpose' || callee === 'expose' && rootOptions && node.pos >= rootOptions.pos && node.end <= rootOptions.end) && node.arguments[0]) addExpose(node.arguments[0])
+        if (callee === 'defineModel') {
+          const key = node.arguments[0] && ts.isStringLiteral(node.arguments[0]) ? node.arguments[0].text : 'modelValue'
+          const option = node.arguments.find(ts.isObjectLiteralExpression)
+          const initial = option && entries(option).find(entry => entry.name === 'default')
+          const type = node.typeArguments?.[0]
+          props.set(key, {name:key,type:type ? text(type) : 'unknown',required:false,default:initial ? text(initial.value) : null,description:'双向绑定值；通过 v-model 更新父级状态。',options:type ? literalOptions(checker.getTypeFromTypeNode(type)) : [],source:source(node)})
+          events.set(`update:${key}`, {name:`update:${key}`,type:props.get(key)!.type,description:`更新 ${key}，由 v-model 自动接收。`})
+        }
+      }
+      // 只读取组件装配对象，避免把内部请求对象或子组件 props 当成公共 API。
+      const componentOptions = node === rootOptions && ts.isObjectLiteralExpression(node) ? node : undefined
+      if (componentOptions) {
+        for (const option of componentOptions.properties) if (ts.isPropertyAssignment(option)) {
+          if (nameOf(option) === 'props') addRuntimeProps(option.initializer)
+          if (nameOf(option) === 'emits') addEvents(undefined, option.initializer)
+          if (nameOf(option) === 'methods' && ts.isObjectLiteralExpression(option.initializer)) addExpose(option.initializer)
+        }
+      }
+      // 无 defineSlots 的渲染函数仍公开 slots.default / slots.icon 等入口。
+      if (ts.isPropertyAccessExpression(node) && /^(?:slots|\$slots)$/.test(text(node.expression))) {
+        const slot = node.name.text
+         if (!slots.has(slot)) slots.set(slot,{name:slot,type:'由调用位置传入（见插槽字段）',bindings:[],description:'',source:source(node)})
+      }
+      ts.forEachChild(node, visit)
+    }
+    if (name !== 'ReKit') visit(ast)
+    for (const prop of props.values()) if (defaults.has(prop.name)) { prop.default = defaults.get(prop.name)!; prop.required = false }
+
+    const content = fs.readFileSync(file, 'utf8')
+    if (file.endsWith('.vue')) {
+      const { descriptor } = parse(content)
+      const walk = (node: any) => {
+        if (node.type === 1 && node.tag === 'slot') {
+          const staticName = node.props.find((prop: any) => prop.type === 6 && prop.name === 'name')?.value?.content
+          const dynamic = node.props.find((prop: any) => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'name')
+          const key = staticName || (dynamic ? `动态：${dynamic.exp?.content || 'name'}` : 'default')
+           const bindings = node.props.filter((prop: any) => prop.type === 7 && prop.name === 'bind' && prop.arg?.content !== 'name').map((prop: any) => `${prop.arg?.content || '...scope'}: ${prop.exp?.content || 'unknown'}`)
+           const existing = slots.get(key)
+           if (existing) existing.bindings = [...new Set([...existing.bindings, ...bindings])]
+           else slots.set(key, {name:key,type:bindings.length ? '模板绑定表达式（未声明 TypeScript 作用域类型）' : '无作用域参数',bindings,description:'',source:source(ast)})
+        }
+        if (node.children) for (const child of node.children) walk(child)
+        if (node.branches) for (const child of node.branches) walk(child)
+      }
+      if (descriptor.template?.ast) walk(descriptor.template.ast)
+    }
+    if (/\$attrs|\battrs\b/.test(content) && /v-bind|mergeProps|\.\.\.attrs/.test(content)) passthrough.add('源码显式转发 attrs；未声明的原生属性和监听由实际根节点或底层组件接收。不同 layout 的接收节点可能不同。')
+    if (/v-slots="\$slots"|v-bind="slotProps"|\.\.\.slots/.test(content)) passthrough.add('源码转发底层插槽；静态表列出已声明或实际引用的名称，动态名称按运行时数据生成。')
+    if (name === 'ReSegmented') {
+      // 此实现以已弃用的 segmentedProps 运行时对象装配；公开类型给出精确负载与选项类型。
+      const typesFile = path.join(path.dirname(file), 'types.ts')
+      const typeAst = program.getSourceFile(typesFile)
+      const declaration = typeAst?.statements.find(node => ts.isInterfaceDeclaration(node) && node.name.text === 'ReSegmentedProps')
+      if (declaration && ts.isInterfaceDeclaration(declaration)) {
+        for (const field of fields(checker.getTypeAtLocation(declaration), declaration)) {
+          const previous = props.get(field.name)
+          props.set(field.name, {...previous,...field,default:previous?.default ?? null,source:field.source})
+        }
+        for (const symbol of checker.getPropertiesOfType(checker.getTypeAtLocation(declaration))) addType(getType(symbol,declaration),declaration,symbol.name)
+      }
+       for (const [key,value] of Object.entries({direction:'"horizontal"',options:'() => []',props:'() => ({ label: "label", value: "value", disabled: "disabled" })',block:'false',validateEvent:'true'})) if (props.has(key)) props.get(key)!.default = value
+      for (const event of events.values()) event.type = 'value: string | number | boolean'
+       slots.set('default',{name:'default',type:'{ item: ReSegmentedOption }',bindings:[],description:'自定义选项内容；收到原始选项。icon 布局中优先于 icon 插槽。'})
+       slots.set('icon',{name:'icon',type:'{ item: ReSegmentedOption }',bindings:[],description:'icon 布局的图标内容，未提供 default 插槽时使用。'})
+       slots.set('tip',{name:'tip',type:'{ item: ReSegmentedOption }',bindings:[],description:'icon 布局的悬浮提示内容。'})
+    }
+    const visited = new Set<ts.Type>()
+    function collect(type: ts.Type, node: ts.Node, label: string, depth = 0) {
+      if (visited.has(type) || depth > 8) return
+      visited.add(type)
+      if (type.isUnion()) { type.types.forEach(value => collect(value,node,label,depth)); return }
+      if (type.isIntersection()) { type.types.forEach(value => collect(value,node,label,depth)); return }
+      if (checker.isArrayType(type) || checker.isTupleType(type)) {
+        checker.getTypeArguments(type as ts.TypeReference).forEach(value => collect(value,node,label+'[]',depth+1)); return
+      }
+      const symbol = type.aliasSymbol || type.getSymbol()
+      const declarations = symbol?.declarations || []
+      const declaration = declarations.find(item => actual(item.getSourceFile().fileName).startsWith(path.join(repo,'packages/ui/src/components')))
+      const anonymous = !symbol || symbol.name === '__type'
+      if (!declaration && !anonymous) return
+      const members = checker.getPropertiesOfType(type)
+      if (members.length && (type.flags & ts.TypeFlags.Object) && checker.getSignaturesOfType(type,ts.SignatureKind.Call).length === 0) {
+        const key = anonymous ? label : symbol!.name
+        if (!structures.has(key)) structures.set(key, {name:key,description:docs(symbol),source:source(declaration || node),fields:fields(type,node)})
+        for (const member of members) collect(getType(member,node),member.declarations?.[0] || node,`${key}.${member.name}`,depth+1)
+      }
+      for (const signature of checker.getSignaturesOfType(type,ts.SignatureKind.Call)) {
+        collect(checker.getReturnTypeOfSignature(signature),node,label+' 返回值',depth+1)
+        for (const parameter of signature.parameters) collect(getType(parameter,node),node,parameter.name,depth+1)
+      }
+    }
+    for (const item of types) collect(item.type,item.node,item.label)
+    const readme = [path.join(path.dirname(file),'readme.md'),path.join(path.dirname(file),'README.md'),path.join(repo,'packages/ui/src/components',name,'readme.md'),path.join(repo,'packages/ui/src/components',name,'README.md')].find(candidate=>fs.existsSync(candidate))
+    return {name,source:path.relative(repo,file).replaceAll('\\','/'),note:'',props:[...props.values()],events:[...events.values()],slots:[...slots.keys()],slotDetails:[...slots.values()],methods:[...methods.values()],structures:[...structures.values()],passthrough:[...passthrough],readme:readme ? fs.readFileSync(readme,'utf8') : ''}
+  }
+  return Object.assign(readContract, { dependencies: program.getSourceFiles().map(file => actual(file.fileName)).filter(file => fs.existsSync(file) && file.startsWith(repo) && !file.includes(`${path.sep}node_modules${path.sep}`)) })
+}

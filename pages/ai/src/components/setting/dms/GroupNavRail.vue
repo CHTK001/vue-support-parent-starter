@@ -79,7 +79,7 @@ defineEmits<{ select: [group: string] }>()
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease;
 }
-.dms-rail__item:hover { background: var(--el-fill-color, #f7f8fa); color: var(--el-text-color-primary); }
+.dms-rail__item:hover { background: var(--el-fill-color); color: var(--el-text-color-primary); }
 .dms-rail__item.is-on {
   background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
   color: var(--el-color-primary);

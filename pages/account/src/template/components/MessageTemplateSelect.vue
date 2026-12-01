@@ -277,13 +277,13 @@ defineExpose({ reload })
 .msg-template-select__code {
   font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text-tertiary, #94a3b8);
+  color: var(--text-tertiary);
 }
 .msg-template-select__tag {
   margin-left: 6px;
   font-size: 10px;
-  color: var(--el-color-primary, #409eff);
-  border: 1px solid color-mix(in srgb, var(--el-color-primary, #409eff) 35%, transparent);
+  color: var(--el-color-primary);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 35%, transparent);
   border-radius: 4px;
   padding: 0 4px;
 }
@@ -291,10 +291,10 @@ defineExpose({ reload })
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-tertiary, #94a3b8);
+  color: var(--text-tertiary);
 }
 .msg-template-select__tip.is-error {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--el-color-danger);
 }
 .msg-template-select__retry {
   margin-left: 6px;
@@ -302,7 +302,7 @@ defineExpose({ reload })
   background: transparent;
   padding: 0;
   font-size: 12px;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   cursor: pointer;
   text-decoration: underline;
 }

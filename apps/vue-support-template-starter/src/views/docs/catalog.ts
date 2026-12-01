@@ -4,12 +4,55 @@ import type { ReThreeContext } from '@repo/ui/re-three'
 /** 示例在本地运行；不设置业务 URL 或调用外部服务。 */
 export const examples = new Map<string, DemoNode>()
 export const categories = new Map<string, string>()
+/** Public install names kept for backwards compatibility but rendered from one canonical implementation. */
+export const compatibilityAliases = new Map<string, string>([
+  ['ReCharts', 'ReChart'],
+  ['ReTags', 'ReTabs'],
+])
+/**
+ * 相似组件的比较入口。它们不是同一个实现的别名：保留独立契约，
+ * 只在文档里明确职责边界，避免调用方因为名称接近而选错组件。
+ */
+export const componentRelations = new Map<string, Array<{ name: string; reason: string }>>([
+  ['ReStat', [
+    { name: 'ReStatCard', reason: '单张可插槽指标卡' },
+    { name: 'ReStatsCard', reason: '多张指标卡集合，含趋势与点击' },
+  ]],
+  ['ReStatCard', [
+    { name: 'ReStat', reason: '轻量动态数值' },
+    { name: 'ReStatsCard', reason: '批量指标卡集合' },
+  ]],
+  ['ReStatsCard', [
+    { name: 'ReStat', reason: '单项数值展示' },
+    { name: 'ReStatCard', reason: '单张可插槽指标卡' },
+  ]],
+  ['ReTab', [{ name: 'ReTabs', reason: '工作区页签与保活面板' }]],
+  ['ReTabs', [{ name: 'ReTab', reason: '轻量固定页签切换' }]],
+  ['ReEmpty', [{ name: 'ReEmptyState', reason: '标题、图标和操作插槽空态' }]],
+  ['ReEmptyState', [{ name: 'ReEmpty', reason: 'Element Plus / modern / plot 空态' }]],
+  ['ReLoading', [{ name: 'ReLoader', reason: '局部遮罩、骨架与替换内容' }]],
+  ['ReLoader', [{ name: 'ReLoading', reason: '全屏加载遮罩' }]],
+  ['ReChart', [{ name: 'ReRouterTopology', reason: '独立拓扑入口，复用 topology 视图' }]],
+  ['ReRouterTopology', [{ name: 'ReChart', reason: '统一图表门面中的 topology 类型' }]],
+])
 for (const group of demoGroups) for (const item of group.items) {
   if (!examples.has(item.name)) examples.set(item.name, item)
   categories.set(item.name, group.title)
 }
-/** 覆盖预览参数时保留分组里的说明文字，避免文档描述退化成通用文案；组合件的 children 一律不带入。 */
-const set = (name: string, props: Record<string, unknown>, slot?: string) => examples.set(name, { name, props, slot, note: examples.get(name)?.note })
+const documentedComponentNames = new Set<string>()
+function collectDocumentedNames(nodes: DemoNode[]) {
+  for (const node of nodes) {
+    documentedComponentNames.add(node.name)
+    if (node.children) collectDocumentedNames(node.children)
+  }
+}
+for (const group of demoGroups) collectDocumentedNames(group.items)
+for (const name of ['ReCharts', 'ReTags', 'ReRouterTopology']) documentedComponentNames.add(name)
+/** 覆盖预览参数时保留分组里的说明文字，并保留可编辑的组合示例子节点。 */
+const set = (name: string, props: Record<string, unknown>, slot?: string) => {
+  const previous = examples.get(name)
+  examples.set(name, { name, props, slot, note: previous?.note, children: previous?.children })
+}
 set('ReButton', { type: 'primary', layout: 'modern', disabled: false, loading: false }, '保存设置')
 set('ReButtonGroup', { modelValue: 'day', ariaLabel: '时间粒度', options: [{ value: 'day', label: '日' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }, { value: 'year', label: '年', disabled: true }] })
 set('ReInput', { modelValue: '', placeholder: '试着输入一些内容', clearable: true, disabled: false })
@@ -19,8 +62,8 @@ set('ReTable', {
   columns: [{ prop: 'name', label: '名称', minWidth: 160, fixed: 'left' }, { prop: 'status', label: '状态', width: 140 }, { prop: 'version', label: '版本', width: 140 }],
   config: { selection: { enable: false }, pagination: { remember: false } }, layoutTable: { fill: false, minHeight: 0 }, page: 1, pageSize: 5, showIndex: true,
 })
-set('ReDialog', { modelValue: false, title: '编辑组件信息', layout: 'modern', width: 'min(560px, 92vw)', showFooter: true }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态。')
-  set('ReDrawer', { modelValue: false, title: '组件配置', size: 'min(480px, 92vw)', appendToBody: true, showFooter: true, showClose: true, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
+set('ReDialog', { modelValue: false, title: '编辑组件信息', subtitle: 'Koi 窗口壳', width: 560, footerHidden: false }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态。')
+set('ReDrawer', { modelValue: false, title: '组件配置', size: 480, appendToBody: true, footerHidden: false, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
 set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，查看组件交互。')
 set('ReProgressDialog', { modelValue: false, title: '处理进度', snapshot: { percentage: 64, currentTitle: '处理本地演示数据', currentDescription: '这是本地文档快照，可点击取消关闭。', status: 'RUNNING', cancellable: true }, cancellable: true, cancelText: '取消演示' })
 set('ReLoading', { loading: false, text: '正在加载组件…' }, '点击「展示加载」查看实际动画，2 秒后自动结束。')
@@ -28,7 +71,10 @@ set('ReLoader', { loading: true, variant: 'rings', mode: 'overlay', text: '正�
 set('ReTimeline', { items: [{ id: 1, title: '安装组件', description: '通过 install 接入组件库', time: '09:00' }, { id: 2, title: '准备完成', description: '在页面中使用组件', time: '09:05' }] })
 set('ReCountup', { value: 2026, duration: 1200 })
 set('ReTab', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] })
-set('ReTabs', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] })
+const tabExampleNodes = examples.get('ReTabs')?.children ?? []
+const tabOptions = tabExampleNodes.map((node, index) => ({ name: String(node.props?.name ?? `tab-${index + 1}`), label: String(node.props?.label ?? `页签 ${index + 1}`) }))
+set('ReTabs', { modelValue: tabOptions[0]?.name ?? '', tabs: tabOptions }, '页签内容随当前选择切换。')
+examples.get('ReTabs')!.children = undefined
 set('ReTags', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] }, '页签面板内容，切换后保持挂载。')
 set('ReSkeleton', { rows: 4, animated: true, loading: true })
 set('ReStateIcon', { active: true, preset: 'check' })
@@ -40,8 +86,12 @@ set('ReFilter', { items: [{ prop: 'name', label: '名称', type: 'input' }, { pr
 set('ReStat', { title: '在线用户', value: 128 })
 set('ReStatCard', { title: 'CPU 使用率', value: '36%', desc: '本地展示数据' })
 set('ReStatsCard', { list: [{ title: '节点数', value: 12 }, { title: '任务数', value: 34 }], columns: 2 })
+examples.get('ReStat')!.note = '动态数值与趋势展示，适合单项指标。'
+examples.get('ReStatCard')!.note = '单张指标卡：自定义标题、数值、说明与图标插槽。'
+examples.get('ReStatsCard')!.note = '指标卡列表：支持告警级别、趋势线、进度环和点击事件。'
 set('ReIpText', { ip: '10.20.30.40' })
 set('ReIcon', { name: 'HomeFilled', size: 32 })
+set('ReSegmented', { modelValue: 'vue', options: [{ label: 'Vue', value: 'vue' }, { label: 'React', value: 'react' }, { label: 'Svelte', value: 'svelte' }] })
 set('ReCode', {})
 set('ReCountdown', { duration: 3600, total: 3600000, layout: 'clock' })
 set('ReTypeIt', { strings: ['Vue 组件文档', '参数与预览保持同步'], speed: 70, loop: true })
@@ -58,6 +108,7 @@ function renderThree({ scene, THREE }: ReThreeContext) {
 }
 set('ReThree', { height: '300px', autoRotate: true, render: renderThree })
 set('ReSplitLayout', { defaultLayout: { type: 'split', direction: 'horizontal', sizes: [50, 50], children: [{ type: 'panel', id: 'left', tabs: [{ id: 'overview', label: '概览', closable: false }], activeTabId: 'overview' }, { type: 'panel', id: 'right', tabs: [{ id: 'settings', label: '配置', closable: false }], activeTabId: 'settings' }] } })
+examples.get('ReSplitLayout')!.children = undefined
 set('ReRailSplit', { width: 240, min: 160, rightMin: 100 })
 set('ReProgress', { progress: .66, showText: true, height: 8 })
 set('ReIconSelect', { modelValue: 'HomeFilled' })
@@ -94,15 +145,20 @@ set('ReChart', { type: 'bar', height: '300px', categories: ['一月', '二月', 
 examples.set('ReCharts', { ...examples.get('ReChart')!, name: 'ReCharts', note: examples.get('ReCharts')?.note })
 set('ReRouterTopology', {
   height: '440px', motion: { enabled: true, duration: 7 },
+  layout: { columns: [{ key: 'client', label: '调用方' }, { key: 'router', label: '路由分组' }, { key: 'provider', label: '服务分组' }] },
   data: {
     nodes: [
       { id: 'web', kind: 'client', label: 'Web 客户端', detail: '/chat', status: 'active' },
       { id: 'app', kind: 'client', label: 'App 客户端', detail: '/m', status: 'active' },
       { id: 'router', kind: 'router', label: '路由分组', detail: 'default', status: 'active' },
-      { id: 'provider', kind: 'provider', label: '模型提供商', detail: 'OpenAI 兼容', status: 'active' },
-      { id: 'model-a', kind: 'model', label: '模型 A', status: 'active' },
-      { id: 'model-b', kind: 'model', label: '模型 B', status: 'idle' },
-      { id: 'model-c', kind: 'model', label: '模型 C', status: 'limited' },
+      {
+        id: 'provider', kind: 'provider', label: '服务分组 · OpenAI', detail: '3 个模型 · 点击展开', status: 'active',
+        children: [
+          { id: 'model-a', kind: 'model', label: '模型 A', detail: '主线路', status: 'active' },
+          { id: 'model-b', kind: 'model', label: '模型 B', detail: '备用线路', status: 'idle' },
+          { id: 'model-c', kind: 'model', label: '模型 C', detail: '受限线路', status: 'limited' },
+        ],
+      },
     ],
     edges: [
       { from: 'web', to: 'router', active: true },
@@ -115,12 +171,17 @@ set('ReRouterTopology', {
   },
 })
 categories.set('ReRouterTopology', '图表与三维'); categories.set('ReCharts', '图表与三维')
+examples.get('ReChart')!.note = '统一图表门面；ReCharts 是同契约的兼容入口。'
+examples.get('ReCharts')!.note = '兼容入口：与 ReChart 共用实现和参数，推荐新代码使用 ReChart。'
+examples.get('ReTags')!.note = '兼容入口：与 ReTabs 共用实现，推荐新代码使用 ReTabs。'
 const images = DEMO_IMAGES
 set('ReAlbum', { items: images.map((src, i) => ({ id: i + 1, src, label: `图片 ${i + 1}` })), columns: 2 })
 set('ReImageCompare', { leftImage: images[0], rightImage: images[1], leftLabel: '之前', rightLabel: '之后' })
 set('ReImageGroup', { srcList: images, columns: 2, lazy: false })
-set('ReCarousel', { items: images, interval: 3000 })
-for (const name of ['ReForm', 'ReTabs', 'ReCarousel']) { const item = examples.get(name)!; delete item.children }
+const carouselChildren = examples.get('ReCarousel')?.children ?? []
+const carouselItems = carouselChildren.length ? carouselChildren.map((node, index) => node.slot ?? `第 ${index + 1} 页`) : ['组件文档', '即时预览', '可调参数']
+set('ReCarousel', { items: carouselItems, interval: 3000, arrow: 'always' })
+examples.get('ReCarousel')!.children = undefined
 export const requirements: Record<string, string> = {
   ReKit: '这是安装插件，提供 ReFormItem、ReRow、ReCol、ReRadio、ReAvatar 等组件。使用 app.use(ReKit) 安装，再在页面中组合使用。',
   ReElementPicker: '通过 visible 启停页面元素选择，通过 select 事件获取结果。此组件会捕获页面点击，请在独立业务容器中启用，避免影响文档导航。',
@@ -140,40 +201,168 @@ export function cloneExample(value: unknown): unknown {
   return value
 }
 export function entryPath(name: string) {
+  if (['ReFormItem', 'ReRadio', 'ReRadioGroup', 'ReAvatar', 'ReRow', 'ReCol'].includes(name)) return '@repo/ui/re-kit'
   if (name === 'ReCountup') return '@repo/ui/re-countup'
   if (name === 'ReCountdown') return '@repo/ui/re-countdown'
   if (name === 'ReCanvasUi') return '@repo/ui/re-canvas-ui'
   return '@repo/ui/' + name.replace(/^Re/, 're').replace(/[A-Z]/g, s => '-' + s.toLowerCase())
 }
-/** 代码与预览共用参数，避免示例代码与效果脱节。 */
-export function exampleCode(name: string, values: Record<string, unknown>, slot: string, children?: DemoNode[]) {
-  if (name === 'ReKit') return "import ReKit from '@repo/ui/re-kit'\napp.use(ReKit)\n// 模板中使用 <ReAvatar>Re</ReAvatar> 等组件"
-  const imports = name === 'ReRouterTopology' ? "import { ReRouterTopology } from '@repo/ui/re-chart'" : `import ${name} from '${entryPath(name)}'`
-  const definitions: string[] = [], attributes: string[] = []
+function kebabCase(value: string) {
+  return value.replace(/[A-Z]/g, character => `-${character.toLowerCase()}`)
+}
+
+function safeIdentifier(value: string) {
+  return `preview${value.replace(/[^A-Za-z0-9_$]/g, '_').replace(/^[0-9]/, '_$&')}`
+}
+
+function serializeValue(value: unknown): string {
+  if (value instanceof Date) return `new Date(${JSON.stringify(value.toISOString())})`
+  if (Array.isArray(value)) return `[${value.map(serializeValue).join(', ')}]`
+  if (value && typeof value === 'object') {
+    return `{ ${Object.entries(value).map(([key, entry]) => `${JSON.stringify(key)}: ${serializeValue(entry)}`).join(', ')} }`
+  }
+  return JSON.stringify(value) ?? 'undefined'
+}
+
+function escapeTemplateText(value: string) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+function renderScopedText(value: string, allowed: Set<string>) {
+  const pattern = /{{\s*([\w.]+)\s*}}/g
+  let cursor = 0
+  let output = ''
+  for (const match of value.matchAll(pattern)) {
+    const index = match.index ?? cursor
+    output += escapeTemplateText(value.slice(cursor, index))
+    const expression = match[1]
+    output += allowed.has(expression) ? `{{ ${expression} }}` : escapeTemplateText(match[0])
+    cursor = index + match[0].length
+  }
+  return output + escapeTemplateText(value.slice(cursor))
+}
+
+function renderChild(node: DemoNode, imports: Set<string>, definitions: Map<string, string>): string {
+  if (!node || typeof node.name !== 'string' || !/^(?:[A-Z][A-Za-z0-9]*|div|span|p|button|label|input)$/.test(node.name)) {
+    return escapeTemplateText(node?.slot || '')
+  }
+  if (/^[A-Z]/.test(node.name) && !documentedComponentNames.has(node.name)) return escapeTemplateText(node.slot || '')
+  if (/^[A-Z]/.test(node.name)) imports.add(node.name)
+  const props = Object.entries(node.props || {}).map(([key, value]) => {
+    if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(key) || /^on/i.test(key)) return ''
+    const identifier = safeIdentifier(`${node.name}_${key}_${definitions.size}`)
+    const model = key === 'modelValue'
+    definitions.set(identifier, `const ${identifier} = ${model ? `ref(${serializeValue(value)})` : serializeValue(value)}`)
+    if (model) return ` v-model="${identifier}"`
+    return ` :${kebabCase(key)}="${identifier}"`
+  }).join('')
+  const content = node.children?.map(child => renderChild(child, imports, definitions)).join('\n') || escapeTemplateText(node.slot || '')
+  return `<${node.name}${props}>${content}</${node.name}>`
+}
+
+/** Props、事件、插槽从同一份文档草稿序列化为可复制的 Vue 单文件组件。 */
+export function exampleCode(
+  name: string,
+  values: Record<string, unknown>,
+  slots: Record<string, string>,
+  events: Array<{ name: string }>,
+  functionSources: Record<string, string>,
+) {
+  if (name === 'ReKit') return [
+    "import { createApp } from 'vue'",
+    "import ReKit from '@repo/ui/re-kit'",
+    'import App from \'./App.vue\'',
+    '',
+    'createApp(App).use(ReKit).mount(\'#app\')',
+  ].join('\n')
+
+  const importedComponents = new Set<string>([name])
+  const definitions = new Map<string, string>()
+  const attributes: string[] = []
+  const updateEvents = new Map(events.map(event => [event.name, event.name.startsWith('update:') ? event.name.slice('update:'.length) : '']))
+  const modelKeys = new Set<string>()
+
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue
-    const model = key === 'modelValue' ? 'v-model' : key === 'page' || key === 'currentPage' || key === 'pageSize' || (name === 'ReRailSplit' && key === 'width') ? `v-model:${key.replace(/[A-Z]/g, s => '-' + s.toLowerCase())}` : ''
-    if (model) { definitions.push(`const ${key} = ref(${JSON.stringify(value)})`); attributes.push(`${model}="${key}"`) }
-    else {
-      const kebab = key.replace(/[A-Z]/g, s => '-' + s.toLowerCase())
-      if (typeof value === 'string') attributes.push(`${kebab}="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`)
-      else if (typeof value === 'function') {
-        definitions.push(name === 'ReThree' && key === 'render' ? `function render({ scene, THREE }) {\n  const color = getComputedStyle(document.documentElement).getPropertyValue('--brand-500').trim()\n  scene.add(new THREE.Mesh(\n    new THREE.TorusKnotGeometry(42, 12, 96, 12),\n    new THREE.MeshStandardMaterial({ color, metalness: 0.15, roughness: 0.4 })\n  ))\n}` : `const ${key} = async () => ({ default: { render: () => h('p', '异步组件已加载') } })`)
-        attributes.push(`:${kebab}="${key}"`)
-      }
-      else { definitions.push(`const ${key} = ${JSON.stringify(value, null, 2)}`); attributes.push(`:${kebab}="${key}"`) }
+    const identifier = safeIdentifier(key)
+    if (typeof value === 'function') {
+      definitions.set(identifier, `const ${identifier} = ${functionSources[key] || value.toString()}`)
+    } else {
+      definitions.set(identifier, `const ${identifier} = ${serializeValue(value)}`)
+    }
+
+    const hasUpdate = updateEvents.has(`update:${key}`) || (key === 'modelValue' && events.length === 0)
+    if (hasUpdate) {
+      definitions.set(identifier, `const ${identifier} = ref(${typeof value === 'function' ? 'undefined' : serializeValue(value)})`)
+      modelKeys.add(key)
+      attributes.push(`v-model${key === 'modelValue' ? '' : `:${kebabCase(key)}`}="${identifier}"`)
+    } else {
+      attributes.push(`:${kebabCase(key)}="${identifier}"`)
     }
   }
-  const renderChild = (node: DemoNode): string => `<${node.name}${Object.entries(node.props || {}).map(([k, v]) => ` :${k}='${JSON.stringify(v)}'`).join('')}>${node.children?.map(renderChild).join('') || node.slot || ''}</${node.name}>`
-  let content = children?.map(renderChild).join('\n    ') || slot.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  if (name === 'ReTab') content = '<template #overview><p>这里是概览内容</p></template>\n    <template #settings><p>这里是设置内容</p></template>'
-  if (name === 'ReTabs') content = '<template #default="{ tab }"><p>{{ tab.label }}面板内容，切换后保持挂载。</p></template>'
-  if (name === 'ReSplitLayout') content = '<template #panel="{ activeTab }"><p>{{ activeTab.label }}面板，可拖拽调整宽度。</p></template>'
-  const open = `<${name}${attributes.length ? '\n    ' + attributes.join('\n    ') + '\n  ' : ''}`
-  let trigger = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name) ? '  <button @click="modelValue = true">打开示例</button>\n' : ''
-  let element = `${open}${name === 'ReProgressDialog' ? ' @cancel="modelValue = false" @close="modelValue = false"' : name === 'ReDialog' ? ' @ok="modelValue = false"' : name === 'ReDrawer' ? ' @confirm="modelValue = false"' : ''}${content ? `>\n    ${content}\n  </${name}>` : ' />'}`
-  if (name === 'ReContextMenu') { definitions.push('const menu = ref()'); trigger = '  <button @click="(e) => menu.open(e.clientX, e.clientY)">打开右键菜单</button>\n'; element = element.replace('<ReContextMenu', '<ReContextMenu ref="menu"') }
-  if (name === 'ReRailSplit') element = `<div style="display: flex; height: 160px">\n    <div :style="{ width: width + 'px' }">左侧内容</div>\n    ${element}\n    <div>右侧内容</div>\n  </div>`
-  if (name === 'ReSplitLayout') element = `<div style="height: 240px">\n    ${element}\n  </div>`
-  return `<script setup>\nimport { ref, h } from 'vue'\n${imports}\n${definitions.join('\n')}\n</script>\n\n<template>\n${trigger}  ${element}\n</template>`
+
+  const listeners: string[] = []
+  for (const event of events) {
+    const modelKey = updateEvents.get(event.name)
+    if (modelKey && modelKeys.has(modelKey)) continue
+    const handler = safeIdentifier(`on_${event.name}`)
+    if (!definitions.has(handler)) definitions.set(handler, `function ${handler}(...args: unknown[]) {\n  console.log(${JSON.stringify(event.name)}, ...args)\n}`)
+    listeners.push(`@${event.name}="${handler}"`)
+  }
+
+  const childImportNames = new Set<string>()
+  const childDefinitions = new Map<string, string>()
+  let defaultContent = ''
+  const defaultDraft = slots.default || ''
+  try {
+    const nodes: unknown = JSON.parse(defaultDraft)
+    if (Array.isArray(nodes)) defaultContent = nodes.map(node => renderChild(node as DemoNode, childImportNames, childDefinitions)).join('\n    ')
+    else defaultContent = escapeTemplateText(defaultDraft)
+  } catch {
+    defaultContent = escapeTemplateText(defaultDraft)
+  }
+
+  const slotTemplates = Object.entries(slots)
+    .filter(([slotName, value]) => slotName !== 'default' && Boolean(slotName) && Boolean(value.trim()))
+    .map(([slotName, text]) => {
+      if (name === 'ReSplitLayout' && slotName === 'panel') return `  <template #panel="{ activeTab, panel }"><p>${renderScopedText(text, new Set(['activeTab.label', 'activeTab.id', 'panel.id']))}</p></template>`
+      return `  <template #${slotName}>${escapeTemplateText(text)}</template>`
+    })
+  if (name === 'ReTabs') {
+    defaultContent = ''
+    slotTemplates.unshift(`  <template #default="{ tab }"><p>${renderScopedText(slots.default || '', new Set(['tab.label', 'tab.name']))}</p></template>`)
+  } else if (name === 'ReCarousel') {
+    defaultContent = ''
+    slotTemplates.unshift(`  <template #default="{ item, index, active }"><span>${renderScopedText(slots.default || '', new Set(['item', 'index', 'active']))}</span></template>`)
+  }
+  const hasDefaultSlot = Boolean(defaultContent)
+  const componentAttrs = [...attributes, ...listeners]
+  let element = `<${name}${componentAttrs.length ? `\n  ${componentAttrs.join('\n  ')}\n` : ''}${hasDefaultSlot || slotTemplates.length ? `>\n  ${hasDefaultSlot ? `  ${defaultContent}\n` : ''}${slotTemplates.length ? `${slotTemplates.join('\n')}\n` : ''}</${name}>` : ' />'}`
+  const wrappers: string[] = []
+  const needsOverlayTrigger = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name)
+  if (needsOverlayTrigger && modelKeys.has('modelValue')) wrappers.push(`  <button @click="${safeIdentifier('modelValue')} = true">打开示例</button>`)
+
+  for (const childName of childImportNames) importedComponents.add(childName)
+  const imports = [...importedComponents].map(componentName => {
+    if (componentName === 'ReRouterTopology') return "import { ReRouterTopology } from '@repo/ui/re-chart'"
+    if (componentName === 'ReKit') return "import ReKit from '@repo/ui/re-kit'"
+    const exported = componentName === 'ReFormItem' || componentName === 'ReRadio' || componentName === 'ReRadioGroup' || componentName === 'ReAvatar' || componentName === 'ReRow' || componentName === 'ReCol'
+      ? `{ ${componentName} }`
+      : componentName
+    return `import ${exported} from '${entryPath(componentName)}'`
+  })
+
+  if (name === 'ReContextMenu') {
+    definitions.set('previewMenu', 'const previewMenu = ref()')
+    wrappers.unshift('  <button @click="previewMenu?.open?.($event.clientX, $event.clientY)">打开右键菜单</button>')
+    element = element.replace(`<${name}`, `<${name} ref="previewMenu"`)
+  }
+  if (name === 'ReRailSplit') element = `<div style="display: flex; height: 160px">\n  <div :style="{ width: ${safeIdentifier('width')} + 'px' }">左侧内容</div>\n  ${element}\n  <div>右侧内容</div>\n</div>`
+  if (name === 'ReSplitLayout') element = `<div style="height: 240px">\n  ${element}\n</div>`
+  if (name === 'ReCarousel') element = `<div style="width: 100%; height: 220px">\n  ${element}\n</div>`
+
+  const hasRefs = definitions.size > 0 && [...definitions.values()].some(definition => definition.startsWith('const ') && /ref\(/.test(definition))
+  const body = [...definitions.values(), ...childDefinitions.values()].join('\n\n')
+  const refImport = hasRefs ? "import { ref } from 'vue'\n" : ''
+  return `<script setup lang="ts">\n${refImport}${imports.join('\n')}\n\n${body}\n</script>\n\n<template>\n${[...wrappers, `  ${element}`].join('\n')}\n</template>`
 }

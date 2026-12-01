@@ -360,7 +360,7 @@ defineExpose({ close });
   padding: 10px 12px;
   border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   border-radius: 10px;
-  background: var(--bg-container, #fff);
+  background: var(--bg-container);
 }
 
 .ds-metrics__card-label {

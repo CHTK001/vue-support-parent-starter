@@ -433,7 +433,7 @@ const railItems = computed(() => RAIL.filter((t) => (t.visible ? t.visible() : t
   height: 100%;
   padding: 18px;
   box-sizing: border-box;
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
 }
 
 .cz-body {
@@ -544,7 +544,7 @@ const railItems = computed(() => RAIL.filter((t) => (t.visible ? t.visible() : t
   background: color-mix(in srgb, var(--media-black) 55%, transparent);
 }
 
-.cz-mask-text { font-size: 14px; color: var(--el-color-white, #fff); }
+.cz-mask-text { font-size: 14px; color: var(--el-color-white); }
 
 /* 失败提示 */
 .cz-error {

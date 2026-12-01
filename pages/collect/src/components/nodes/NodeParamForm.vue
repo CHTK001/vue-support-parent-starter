@@ -392,7 +392,7 @@ const entryFormat = computed({
   gap: 4px;
   margin-bottom: 3px;
   font-size: 12px;
-  /* 写死的 #86909c 不跟随主题；改用 koi 体系令牌 */
+  /* 旧实现写死浅灰、不跟随主题；改用 koi 体系令牌 */
   color: var(--el-text-color-secondary);
 }
 

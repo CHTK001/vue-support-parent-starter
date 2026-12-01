@@ -1,24 +1,65 @@
-/**
- * vue-support-template-starter 入口 —— UI 组件全量模板 / 演示壳。
- *
- * <p>与 monitor 壳同款装配（mode: "router" + koi 主题默认安装），差异只有一点：
- * 组件不走 preset 子集，而是通过 {@link ./uiAll.ts} 的全量清单显式安装 ——
- * 目标是「全部 Re* 组件在一个应用里可见、可点、可比对」。</p>
- *
- * <p>纯前端展示应用：app.yaml 关闭鉴权（openAuth: false），不配置任何后端代理；
- * 业务组件（ReChat / ReRagManager 等）在无服务接入时由 Gallery 的错误边界
- * 展示占位说明，不影响其余组件浏览。</p>
- */
 import { createContextApp } from "@repo/app";
-import { UI_ALL_COMPONENTS } from "./uiAll";
-import { templateRoutes } from "./router";
-import "./styles/template.css";
+import { createRouter, createWebHashHistory } from "vue-router";
+import type { App as VueApp } from "vue";
+import * as ElementPlusIcons from "@element-plus/icons-vue";
+import { ElConfigProvider, ElLoadingDirective } from "element-plus";
+import DocsApp from "./DocsApp.vue";
+import ReDocsPage from "./views/docs/ReDocsPage.vue";
+import LoginDemoPage from "./views/demo/LoginDemoPage.vue";
+import "@repo/theme/styles/tokens.css";
+import "@repo/theme/koi/styles/index.scss";
+import "element-plus/theme-chalk/dark/css-vars.css";
+import "element-plus/es/components/message/style/css";
+import "element-plus/es/components/message-box/style/css";
+import "element-plus/es/components/notification/style/css";
+import "element-plus/es/components/loading/style/css";
+import "element-plus/es/components/container/style/css";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/card/style/css";
+import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/empty/style/css";
+import "element-plus/es/components/form/style/css";
+import "element-plus/es/components/form-item/style/css";
+import "element-plus/es/components/menu/style/css";
+import "element-plus/es/components/pagination/style/css";
+import "element-plus/es/components/popover/style/css";
+import "element-plus/es/components/table/style/css";
+import "element-plus/es/components/tooltip/style/css";
+import "./styles/docs-standalone.css";
+
+document.documentElement.classList.add("docs-standalone");
+
+const docsRouter = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: "/", name: "component-docs", component: ReDocsPage },
+    { path: "/login-demo", name: "login-demo", component: LoginDemoPage },
+    { path: "/:pathMatch(.*)*", redirect: "/" },
+  ],
+});
+
+/** Keep the documentation app's minimal Element Plus integration independent of Koi's shell. */
+async function installDocs(app: VueApp): Promise<void> {
+  app.component("ElConfigProvider", ElConfigProvider);
+  app.directive("loading", ElLoadingDirective);
+
+  for (const [name, component] of Object.entries(ElementPlusIcons)) {
+    app.component(name, component);
+  }
+}
 
 await createContextApp({
   appName: "vue-support-template-starter",
-  title: "UI 组件模板",
-  mode: "router",
+  title: "Vue 组件文档",
+  mode: "single",
+  // This app owns its small docs-only router and Element Plus integration; skip
+  // the Koi shell installer so shared business routes and layouts never render here.
+  install: installDocs,
 })
-  .ui({ components: UI_ALL_COMPONENTS })
-  .routes(templateRoutes)
+  .app(DocsApp)
+  .use(docsRouter)
+  // 文档页自己按需 import 组件（virtual:re-component-docs 的 components[name]()），
+  // 只有示例插槽里会被 resolveComponent 解析的组合件/表单控件需要全局注册。
+  // 全量注册会让 installUi 在挂载前预载 99 个组件入口（实测 310 个 JS 请求 / 7.4s）。
+  .ui({ components: ["ReKit", "ReInput", "ReInputNumber"] })
   .mount("#app");

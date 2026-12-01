@@ -167,7 +167,7 @@
             同样失败，不鼓励盲目点重试）；纯超时/其它类只给重试入口。
           -->
           <ReAlert v-if="assistantMetadata?.finishReason === 'error'" :title="t('chat.turn.apiError')" type="error" :closable="false">
-            <div>{{ assistantMetadata.errorDetail }}</div>
+            <div>{{ safeErrorDetail }}</div>
             <div v-if="errorKind === 'no-client'" class="mt-1 text-xs opacity-80">
               {{ t('chat.turn.errorModelUnavailable') }}
             </div>
@@ -219,7 +219,7 @@
             <div v-if="assistantMetadata.finishReason === 'rate_limited'" class="max-iterations-notice mt-3">
               <ReAlert type="warning" :closable="false">
                 <template #title>
-                  <span>{{ assistantMetadata.errorDetail }}</span>
+                  <span>{{ safeErrorDetail }}</span>
                 </template>
                 <div v-if="isLast" class="flex items-center gap-3 mt-2">
                   <ReButton type="primary" @click="emit('continue', activeAssistant)">
@@ -479,7 +479,11 @@ const displayGroups = computed<DisplayGroup[]>(() => {
  * 用于把中间叙述与思考、工具调用交织展示。
  */
 const timelineItems = computed<DisplayItem[]>(() => {
-  return flattenContentsForTimeline(turnsCache.value);
+  const items = flattenContentsForTimeline(turnsCache.value);
+  // 失败轮的落库内容形如 "[error] <原始错误>"，只用于排障；错误详情已由
+  // safeErrorDetail 脱敏后在错误卡片展示，正文行不再重复渲染原始错误（可能含实现细节）。
+  if (assistantMetadata.value?.finishReason !== 'error') return items;
+  return items.filter((it) => !(it.type === 'content' && String(it.content || '').startsWith('[error] ')));
 });
 
 /**
@@ -772,6 +776,31 @@ const errorKind = computed<'no-client' | 'other'>(() => {
   return /no available chatclient|no chatclient|chatclient.*not available|无可用.*(chatclient|客户端)/i.test(detail)
     ? 'no-client'
     : 'other';
+});
+
+/**
+ * 展示用错误详情：内部实现类异常不下发展示。
+ *
+ * <p>历史数据或未脱敏的后端仍可能在 errorDetail 中留下类名、配置文件名与调用栈
+ * （如 opencode.json / McpManager），直接渲染会暴露底层实现。展示层做最后一道兜底，
+ * 「复制错误详情」仍保留原文，供用户报障。</p>
+ */
+const INTERNAL_ERROR_MARKERS = [
+  'com.chua.',
+  'opencode.json',
+  'McpManager',
+  'SkillManager',
+  'mcpServer(',
+  'skillPath(',
+  'workspace/.opencode',
+  'org.springframework',
+  'java.lang.',
+];
+const safeErrorDetail = computed<string>(() => {
+  const detail = String(assistantMetadata.value?.errorDetail || '');
+  if (!detail) return '';
+  const internal = /\n\s+at\s/.test(detail) || INTERNAL_ERROR_MARKERS.some((marker) => detail.includes(marker));
+  return internal ? t('chat.turn.errorDetailHidden') : detail;
 });
 
 /**

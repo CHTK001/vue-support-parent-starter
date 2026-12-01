@@ -4183,25 +4183,48 @@ function extractRecords(result: RePageResult): Array<Record<string, unknown>> {
  * <p>守卫写在每轮开头（开始取数时计轮次），只控制落盘顺序，不控制请求本身。</p>
  */
 let loadGen = 0;
+let remotePageActive = true;
+let remoteLifecycleGeneration = 0;
+let pendingRemoteLoad: {
+  records: Array<Record<string, unknown>>;
+  result: RePageResult;
+  total: number;
+  generation: number;
+  lifecycle: number;
+} | null = null;
+
+/** 行数据实际落地后再发布同批总数与成功事件，让帧期间被作废的响应不改变页面状态。 */
+function acceptRemoteResult(records: Array<Record<string, unknown>>): void {
+  const accepted = pendingRemoteLoad;
+  if (!accepted || accepted.records !== records || !remotePageActive
+    || accepted.generation !== loadGen || accepted.lifecycle !== remoteLifecycleGeneration) return;
+  pendingRemoteLoad = null;
+  remoteTotal.value = accepted.total;
+  emit("update:total", accepted.total);
+  emit("load", accepted.result);
+}
 
 function buildRemoteSource(): ReDataSource<Array<Record<string, unknown>>> {
   const run = async (): Promise<Array<Record<string, unknown>>> => {
     const mine = ++loadGen;
+    const lifecycle = remoteLifecycleGeneration;
     // 滚动分页固定从第 1 批开始：追加由 loadMoreForScroll 驱动，这里只能拿首批；
     // 否则「页码模式翻到第 3 页再切滚动」会把第 3 页当首批、后续批次全错位。
     const curPage = isScrollPaging.value ? 1 : (internalPage.value || paginationCfg.value.page || 1);
     const curSize = currentPageSize.value;
     try {
+      if (!remotePageActive) throw new Error("表格已离开，本次查询已取消");
       const { result, records, total } = await callLoader(curPage, curSize);
-      // 只有最新一轮的响应才负责写 total / load：旧批次就算迟来也不接盘
+      // keep-alive 失活后即使重新激活，上一生命周期的响应也不能落入数据源。
+      if (!remotePageActive || lifecycle !== remoteLifecycleGeneration) throw new Error("表格已离开，本次查询已取消");
+      // 这里只暂存元数据；total / load 与 useDataSource 接受行数据的时刻一致。
       if (mine !== loadGen) return records;
-      remoteTotal.value = total;
-      emit("update:total", total);
-      emit("load", result);
+      pendingRemoteLoad = { records, result, total, generation: mine, lifecycle };
       return records;
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
-      emit("load-error", err);
+      // 与成功事件使用同一代次：旧查询失败不能覆盖新查询的成功状态。
+      if (remotePageActive && lifecycle === remoteLifecycleGeneration && mine === loadGen) emit("load-error", err);
       throw err;
     }
   };
@@ -4219,6 +4242,7 @@ function buildRemoteSource(): ReDataSource<Array<Record<string, unknown>>> {
  */
 async function loadMoreForScroll(): Promise<void> {
   if (
+    !remotePageActive ||
     !isScrollPaging.value ||
     scrollResetting.value ||
     props.loading ||
@@ -4283,26 +4307,28 @@ const sourceRef = computed<ReDataSource<Array<Record<string, unknown>>>>(() => {
   return localRows.value;
 });
 
-const { loading: dataLoading, data: dataList, reload: dsReload } = useDataSource<Array<Record<string, unknown>>>(
+const { loading: dataLoading, data: dataList, reload: dsReload, invalidate: invalidateDataSource } = useDataSource<Array<Record<string, unknown>>>(
   sourceRef,
+  { onResolved: acceptRemoteResult },
 );
 
 /** 同一轮 Vue 更新只取最终状态；显式刷新标志合并，已发起后的新请求仍独立执行。 */
 let pendingReload: { promise: Promise<void>; bypassCache: boolean; firstPaint: boolean } | null = null;
 let reloadDisposed = false;
-onBeforeUnmount(() => { reloadDisposed = true; });
+onBeforeUnmount(() => { reloadDisposed = true; remotePageActive = false; remoteLifecycleGeneration++; loadGen++; scrollGeneration++; invalidateDataSource(); });
 function scheduleReload(bypassCache = false, firstPaint = false): Promise<void> {
-  if (reloadDisposed) return Promise.resolve();
+  if (reloadDisposed || !remotePageActive) return Promise.resolve();
   if (pendingReload) {
     pendingReload.bypassCache ||= bypassCache;
     pendingReload.firstPaint ||= firstPaint;
     return pendingReload.promise;
   }
+  const lifecycle = remoteLifecycleGeneration;
   const batch = { promise: Promise.resolve(), bypassCache, firstPaint };
   batch.promise = nextTick(async () => {
     if (batch.firstPaint) await yieldToMain();
     pendingReload = null;
-    if (reloadDisposed) return;
+    if (reloadDisposed || !remotePageActive || lifecycle !== remoteLifecycleGeneration) return;
     if (batch.bypassCache) bypassCacheOnce = true;
     await dsReload();
   });
@@ -4542,6 +4568,10 @@ let autoRefreshTickTimer: ReturnType<typeof setInterval> | null = null;
 const autoRefreshCountdown = ref<number>(0);
 /** 浮层底部是否显示倒计时：默认 true（关闭态无下一次，不显示；设 false 则只留静态说明） */
 const autoRefreshShowCountdown = computed<boolean>(() => autoRefreshCfg.value?.showCountdown ?? true);
+const autoRefreshDocumentHidden = ref(typeof document !== "undefined" && document.hidden);
+let autoRefreshPageActive = true;
+const autoRefreshPaused = computed(() => Boolean(autoRefreshCfg.value?.paused)
+  || (autoRefreshCfg.value?.pauseWhenHidden !== false && autoRefreshDocumentHidden.value));
 
 /**
  * 档位文案：主标题 + 副说明（参考图：每档一行主标题、一行灰色副说明）。
@@ -4581,7 +4611,7 @@ const autoRefreshOptions = computed<ReOption[]>(() =>
  */
 const autoRefreshStateText = computed<string>(() =>
   autoRefreshMs.value > 0
-    ? `自动刷新中：每 ${Math.round(autoRefreshMs.value / 1000)} 秒`
+    ? `自动刷新${autoRefreshPaused.value ? '已暂停' : '中'}：每 ${Math.round(autoRefreshMs.value / 1000)} 秒`
     : "自动刷新：已关闭",
 );
 
@@ -4607,7 +4637,7 @@ function stopAutoRefresh(): void {
 
 function startAutoRefresh(): void {
   stopAutoRefresh();
-  if (autoRefreshMs.value <= 0) return;
+  if (autoRefreshMs.value <= 0 || autoRefreshPaused.value || !autoRefreshPageActive) return;
   autoRefreshCountdown.value = Math.max(1, Math.round(autoRefreshMs.value / 1000));
   autoRefreshTimer = setInterval(() => {
     // 上一拍还在飞就跳过这一拍，慢接口下不堆请求；跳过不重置倒计时，下一拍继续
@@ -4623,13 +4653,33 @@ function startAutoRefresh(): void {
 }
 
 /* 换档即换表：ReSwitch 布局与档位菜单都写同一个 ref，这里统一起停，避免两条入口各起一次定时器 */
-watch(autoRefreshMs, startAutoRefresh);
+watch([autoRefreshMs, autoRefreshPaused], startAutoRefresh);
 
-onMounted(startAutoRefresh);
-onBeforeUnmount(stopAutoRefresh);
+function onAutoRefreshVisibility(): void {
+  autoRefreshDocumentHidden.value = document.hidden;
+}
+onMounted(() => {
+  document.addEventListener("visibilitychange", onAutoRefreshVisibility);
+  onAutoRefreshVisibility();
+  startAutoRefresh();
+});
+onBeforeUnmount(() => {
+  autoRefreshPageActive = false;
+  document.removeEventListener("visibilitychange", onAutoRefreshVisibility);
+  stopAutoRefresh();
+});
 /* keep-alive 缓存页离开时钩子不会卸载，必须停表，否则后台页面持续打接口 */
-onActivated(startAutoRefresh);
-onDeactivated(stopAutoRefresh);
+onActivated(() => { remotePageActive = true; autoRefreshPageActive = true; startAutoRefresh(); });
+onDeactivated(() => {
+  remotePageActive = false;
+  remoteLifecycleGeneration++;
+  loadGen++;
+  scrollGeneration++;
+  scrollLoadingMore.value = false;
+  invalidateDataSource();
+  autoRefreshPageActive = false;
+  stopAutoRefresh();
+});
 /**
  * 跳转到指定页/每页条数。
  * 使用 nextTick 确保 page/pageSize props 更新后再 reload。

@@ -15,6 +15,7 @@ export interface DecisionProvider {
   platform?: string;
   /** 决策模型名（渠道 extra.decision_model），可能未配置 */
   model?: string | null;
+  models?: string[];
 }
 
 export interface DecisionApi {
@@ -23,23 +24,37 @@ export interface DecisionApi {
   updateGlobalDecisionSettings(providerId: string): Promise<any>;
 }
 
+function decisionData(response: any): any {
+  let current = response;
+  for (let depth = 0; depth < 4; depth++) {
+    if (!current || typeof current !== 'object' || Array.isArray(current)) break;
+    const failedCode = current.code !== undefined && current.code !== null && current.code !== '' && current.code !== '00000';
+    const failedStatus = typeof current.status === 'number' && (current.status < 200 || current.status >= 300);
+    if (current.success === false || current.ok === false || failedCode || failedStatus) {
+      throw new Error(current.error || current.msg || current.message || '决策配置请求失败');
+    }
+    if ('data' in current) current = current.data;
+    else break;
+  }
+  return current;
+}
+
 export const decisionApi: DecisionApi = {
   async fetchGlobalDecisionSettings(this: ApiContext) {
-    const response = await this._request<any>('/decision-providers/settings/global');
-    return response?.data ?? response;
+    const response = await this._request<any>('/decision-providers/settings/global', { timeout: 15000, noToast: true });
+    const data = decisionData(response);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('决策配置响应格式不正确');
+    return data;
   },
   async updateGlobalDecisionSettings(this: ApiContext, providerId: string) {
-    return await this._request('/decision-providers/settings/global', {
+    return decisionData(await this._request('/decision-providers/settings/global', {
       method: 'PUT', data: { decision_provider_id: providerId },
-    });
+    }));
   },
   async listDecisionProviders(this: ApiContext): Promise<DecisionProvider[]> {
-    const res = await this._request<any>(`/decision-providers`);
-    // 兼容两种形态：拦截器已解包的数组 / 仍带 ReturnResult 外壳的 { data: [...] }
-    if (Array.isArray(res)) {
-      return res as DecisionProvider[];
-    }
-    const data = res?.data ?? res?.items;
-    return Array.isArray(data) ? (data as DecisionProvider[]) : [];
+    const res = await this._request<any>(`/decision-providers`, { timeout: 15000, noToast: true });
+    const data = decisionData(res);
+    if (!Array.isArray(data)) throw new Error('决策供应商目录响应格式不正确');
+    return data as DecisionProvider[];
   },
 };

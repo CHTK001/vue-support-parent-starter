@@ -126,7 +126,7 @@
               placement="top"
               :show-after="150"
             >
-              <span class="apm-tip" aria-label="说明">ⓘ</span>
+              <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
             </el-tooltip>
             <span class="apm-chip">SkyWalking</span>
             <span class="rel-edit__note">该发布下新项目默认继承</span>
@@ -148,7 +148,7 @@
                   placement="top"
                   :show-after="150"
                 >
-                  <span class="apm-tip" aria-label="说明">ⓘ</span>
+                  <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
                 </el-tooltip>
               </div>
               <div v-if="swMissingJar" class="apm-warn">
@@ -159,7 +159,7 @@
               <div class="apm-row">
                 <ReInput v-model="form.swServiceNamePrefix" placeholder="如 prod，最终为 prod-项目名" style="flex:1;min-width:0" />
                 <el-tooltip content="留空则服务名只取项目名。" placement="top" :show-after="150">
-                  <span class="apm-tip" aria-label="说明">ⓘ</span>
+                  <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
                 </el-tooltip>
               </div>
             </ReFormItem>
@@ -171,7 +171,7 @@
                   placement="top"
                   :show-after="150"
                 >
-                  <span class="apm-tip" aria-label="说明">ⓘ</span>
+                  <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
                 </el-tooltip>
               </div>
               <div v-if="swMissingBackend" class="apm-warn">
@@ -302,7 +302,7 @@
                 placement="top"
                 :show-after="150"
               >
-                <span class="apm-tip" aria-label="说明">ⓘ</span>
+                <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
               </el-tooltip>
             </div>
           </ReFormItem>
@@ -318,7 +318,7 @@
                 placement="top"
                 :show-after="150"
               >
-                <span class="apm-tip" aria-label="说明">ⓘ</span>
+                <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
               </el-tooltip>
             </div>
           </ReFormItem>
@@ -334,7 +334,7 @@
                 placement="top"
                 :show-after="150"
               >
-                <span class="apm-tip" aria-label="说明">ⓘ</span>
+                <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
               </el-tooltip>
             </div>
           </ReFormItem>
@@ -346,7 +346,7 @@
                 style="flex:1;min-width:0"
               />
               <el-tooltip content="留空则服务名只取项目名。" placement="top" :show-after="150">
-                <span class="apm-tip" aria-label="说明">ⓘ</span>
+                <span class="apm-tip" aria-label="说明"><el-icon :size="14"><InfoFilled /></el-icon></span>
               </el-tooltip>
             </div>
           </ReFormItem>
@@ -896,11 +896,11 @@ const anchorType = computed(() => {
   return allProjects.value.find(p => p.id === batchAnchorId.value)?.projectType;
 });
 
-/** 与基准项目同类型的全部项目 */
+/** 与基准项目类型相同、可作为实际升级目标的其它项目 */
 const sameTypeProjects = computed(() => {
   const t = anchorType.value;
   if (t == null) return [];
-  return allProjects.value.filter(p => p.projectType === t);
+  return allProjects.value.filter(p => p.projectType === t && p.id !== batchAnchorId.value);
 });
 
 /** 打开批量升级弹框：拉取所有发布下的项目 */
@@ -1294,7 +1294,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--text-tertiary, #9aa1ad);
 }
-/* 输入框 + 说明图标：说明收进 tip，行内只留一个 ⓘ */
+/* 输入框 + 说明图标：说明收进 tip，行内只留一个信息图标 */
 .apm-row {
   display: flex;
   align-items: center;

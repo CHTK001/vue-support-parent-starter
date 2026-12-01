@@ -283,11 +283,11 @@ onBeforeUnmount(() => {
 
 /* 本地别名：主强调 = koi 品牌紫，与宿主按钮 / 选中态同一色系 */
 .apm-shell {
-  --apm-sig: var(--brand-500, #6d5dfc);
-  --apm-sig-bg: var(--bg-page, var(--el-bg-color-page, #f6f7fb));
-  --apm-sig-surface: var(--bg-container, var(--el-bg-color, #fff));
-  --apm-sig-line: var(--border-subtle, var(--el-border-color-lighter, #eef0f6));
-  --apm-sig-text: var(--text-secondary, var(--el-text-color-regular, #5c6270));
+  --apm-sig: var(--brand-500);
+  --apm-sig-bg: var(--bg-page, var(--el-bg-color-page));
+  --apm-sig-surface: var(--bg-container, var(--el-bg-color));
+  --apm-sig-line: var(--border-subtle, var(--el-border-color-lighter));
+  --apm-sig-text: var(--text-secondary, var(--el-text-color-regular));
 }
 
 /* ==================== 骨架 ==================== */

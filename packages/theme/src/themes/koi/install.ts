@@ -47,6 +47,7 @@ import "element-plus/es/components/form-item/style/css";
 import "element-plus/es/components/menu/style/css";
 import "element-plus/es/components/pagination/style/css";
 import "element-plus/es/components/popover/style/css";
+import "element-plus/es/components/date-picker/style/css";
 import "element-plus/es/components/table/style/css";
 import "element-plus/es/components/tooltip/style/css";
 import * as ElementPlusIconsVue from "@element-plus/icons-vue";

@@ -8,14 +8,14 @@
     <SettingsCard title="用量统计">
       <SettingsRow v-for="item in switchItems" :key="item.field"
         :label="item.label" :description="item.desc">
-        <el-switch v-model="item.value" />
+        <ReSegmented v-model="item.value" :options="booleanOptions" />
       </SettingsRow>
     </SettingsCard>
 
     <!-- 聚合与调度 -->
     <SettingsCard title="聚合与调度">
       <SettingsRow label="余额定时刷新" description="开启后按下方「余额刷新间隔」自动刷新已启用供应商的余额快照；关闭后仅在打开余额面板或手动同步时查询">
-        <el-switch v-model="byField('credit_refresh_enabled').value" />
+        <ReSegmented v-model="byField('credit_refresh_enabled').value" :options="booleanOptions" />
       </SettingsRow>
       <SettingsRow label="余额刷新间隔" description="余额定时刷新的执行周期，最小 60 秒，默认 300（5 分钟）；保存后下一轮生效">
         <ReNumberInput v-model="byField('credit_refresh_interval').value"
@@ -32,10 +32,22 @@
           <ReOption v-for="p in usageParsers" :key="p.name" :label="parserLabel(p)" :value="p.name" />
         </el-select>
       </SettingsRow>
-      <SettingsRow label="用量解析目录"
-        description="逗号/分号分隔的附加用户主目录，支持 ~账号 简写（如 ~alice → C:\Users\alice），用于解析其它系统账号下的本地工具用量；当前用户主目录始终参与解析，无需填写。">
+      <SettingsRow label="用量解析目录">
         <el-input v-model="byField('usage_parse_dirs').value" clearable
-          placeholder="留空 = 仅解析当前用户主目录；多个目录用逗号/分号分隔，支持 ~账号 简写（如 ~alice）" />
+          placeholder="留空 = 仅解析当前用户主目录；多个目录用逗号/分号分隔，支持 ~账号 简写（如 ~alice）">
+          <template #suffix>
+            <span ref="parseDirsHelpTrigger">
+              <el-tooltip placement="top" :visible="parseDirsHelpOpen" :trigger-keys="[]"
+                :show-after="0" :hide-after="0"
+                content="逗号/分号分隔的附加用户主目录，支持 ~账号 简写（如 ~alice → C:\Users\alice），用于解析其它系统账号下的本地工具用量；当前用户主目录始终参与解析，无需填写。">
+                <ReButton text circle size="small" native-type="button" :icon="QuestionFilled"
+                  tip="用量解析目录说明" aria-label="用量解析目录说明"
+                  @focus="parseDirsHelpOpen = true" @click="parseDirsHelpOpen = true"
+                  @blur="parseDirsHelpOpen = false" @keydown.esc.stop="parseDirsHelpOpen = false" />
+              </el-tooltip>
+            </span>
+          </template>
+        </el-input>
       </SettingsRow>
       <div v-if="!parsersLoading && usageParsers.length === 0" class="parsers-empty">
         未读取到已注册的数据源解析器，白名单将按「全部启用」处理。
@@ -51,7 +63,7 @@
         </el-select>
       </SettingsRow>
       <SettingsRow label="货币自动换算" description="开启后切换货币按汇率换算金额，关闭则仅切换符号">
-        <el-switch v-model="byField('usage_currency_auto_convert').value" />
+        <ReSegmented v-model="byField('usage_currency_auto_convert').value" :options="booleanOptions" />
       </SettingsRow>
       <template v-if="byField('usage_currency_auto_convert').value">
         <SettingsRow label="美元汇率 (CNY / USD)" description="1 美元可兑换的人民币数量">
@@ -97,6 +109,7 @@
 import { message } from "@repo/core";
 import { http } from '@repo/utils';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { onClickOutside } from '@vueuse/core';
 
 import { usageApi } from '@/services/javaApi';
 import SettingsCard from './SettingsCard.vue';
@@ -104,6 +117,8 @@ import SettingsRow from './SettingsRow.vue';
 import ReNumberInput from '@/components/ui/ReNumberInput.vue';
 import { ReAlert, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
+import ReSegmented from '@repo/ui/re-segmented';
+import { QuestionFilled } from '@element-plus/icons-vue';
 
 interface SettingSchema {
   field: string;
@@ -150,6 +165,19 @@ const schema = reactive<SettingSchema[]>([
 // credit_refresh_enabled 在「聚合与调度」卡片单独渲染，不进「用量统计」的开关清单
 const switchItems = computed(() => schema.filter((i) => i.type === 'switch'
   && i.field !== 'usage_currency_auto_convert' && i.field !== 'credit_refresh_enabled'));
+
+/** 六个二态配置统一使用 Booleans 选项，保存时仍提交 JSON boolean。 */
+const booleanOptions: Array<{ label: string; value: boolean }> = [
+  { label: '开启', value: true },
+  { label: '关闭', value: false },
+];
+
+const parseDirsHelpTrigger = ref<HTMLElement | null>(null);
+const parseDirsHelpOpen = ref(false);
+onClickOutside(parseDirsHelpTrigger, () => {
+  parseDirsHelpOpen.value = false;
+});
+
 function byField(field: string) {
   return schema.find((i) => i.field === field)!;
 }

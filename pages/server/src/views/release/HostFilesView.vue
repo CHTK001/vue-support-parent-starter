@@ -26,6 +26,7 @@ import { message } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReButtonGroup, { type ReButtonGroupOption } from "@repo/ui/re-button-group";
 import ReIcon from "@repo/ui/re-icon";
+import ReFileIcon from "@repo/ui/re-file-icon";
 import ReDialog from "@repo/ui/re-dialog";
 import ReSectionHead from "@repo/ui/re-section-head";
 import {
@@ -1158,7 +1159,7 @@ onBeforeUnmount(() => {
               class="hf-view"
               density="compact"
               icon-only
-              aria-label="主机文件视图"
+              ariaLabel="主机文件视图"
               :model-value="view"
               :options="viewOptions"
               @update:model-value="setView"
@@ -1247,7 +1248,15 @@ onBeforeUnmount(() => {
     >
       <div class="hf-push">
         <div class="hf-push-file">
-          <span class="hf-push-file-icon"><ReIcon name="Box" :size="16" /></span>
+          <span class="hf-push-file-icon">
+            <ReFileIcon
+              :name="pushDialog.item?.name"
+              :ext="pushDialog.item?.ext"
+              :directory="pushDialog.item?.directory"
+              :kind="pushDialog.item?.kind"
+              :size="32"
+            />
+          </span>
           <div class="hf-push-file-text">
             <b :title="pushDialog.item?.name">{{ pushDialog.item?.name }}</b>
             <span class="dim">{{ pushDialog.item ? formatSize(pushDialog.item.size) : "" }}</span>
@@ -1341,7 +1350,7 @@ onBeforeUnmount(() => {
 
 .hf-card {
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--bg-container);
   padding: 10px 12px 12px;
   display: flex;
@@ -1395,7 +1404,7 @@ onBeforeUnmount(() => {
   width: 100%;
   text-align: left;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-fill);
   color: var(--text-secondary);
   padding: 5px 7px;
@@ -1427,7 +1436,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   padding: 4px 6px;
@@ -1446,7 +1455,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   padding: 3px 6px;
@@ -1528,7 +1537,7 @@ onBeforeUnmount(() => {
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -1593,7 +1602,7 @@ onBeforeUnmount(() => {
   min-width: 26px;
   min-height: 26px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .hf-view :deep(.re-button-group__option.is-active) {
   background: color-mix(in srgb, var(--brand-500) 12%, transparent);
@@ -1620,7 +1629,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-secondary);
   background: var(--bg-container);
   color: var(--text-secondary);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 2px 9px;
   font-size: 11.5px;
   cursor: pointer;
@@ -1680,9 +1689,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
-  color: #fff;
-  background: var(--brand-500);
 }
 .hf-push-file-text {
   display: flex;

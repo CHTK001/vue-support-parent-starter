@@ -1,6 +1,8 @@
-/** ReTags：统一工作区页签入口；与 ReTabs 共用实现，保留旧入口兼容。 */
+/** ReTags：叠放图标标签组；同时兼容原工作区页签契约。 */
 import type { App, Plugin } from "vue";
-import ReTags from "../ReTabs/ReTabs.vue";
+import ReTags from "./ReTags.vue";
+
+export type { ReTagsIconItem, ReTagsExpandDirection, ReTagsShape } from "./types";
 
 export type {
   ReTabsItem as ReTagsItem,

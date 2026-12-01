@@ -1487,10 +1487,10 @@ watch(sessionIdRef, () => {
 .cw-foot-btn--primary {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary);
-  color: var(--el-color-white, #fff);
+  color: var(--el-color-white);
 }
 .cw-foot-btn--primary:hover {
-  color: var(--el-color-white, #fff);
+  color: var(--el-color-white);
   filter: brightness(1.06);
 }
 .cw-foot-btn:disabled {

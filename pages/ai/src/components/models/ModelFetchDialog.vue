@@ -1415,7 +1415,7 @@ const doImport = async (rows: any[], isAll: boolean) => {
   z-index: 10;
   padding: 8px 0 10px;
   margin: -8px 0 2px;
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   /* 搜索框 + 「全部录入」并排：录入是主操作，不能藏在列表里 */
   display: flex;
   align-items: center;

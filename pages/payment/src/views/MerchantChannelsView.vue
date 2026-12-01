@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -16,6 +16,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
+import ReTags, { type ReTagsIconItem } from "@repo/ui/re-tags";
 import PaymentMethodLogo from "../components/PaymentMethodLogo.vue";
 import {
   MERCHANT_STATUSES,
@@ -25,6 +26,7 @@ import {
   type MerchantPaymentConfigVO,
   type MerchantVO,
   type MerchantWalletLimitVO,
+  type MerchantWalletLimitDTO,
   type PaymentMethodGuideVO,
   createChannel,
   createMerchant,
@@ -32,6 +34,7 @@ import {
   deleteMerchant,
   fetchChannelCatalog,
   fetchChannelList,
+  fetchMerchantDetail,
   fetchMerchantPage,
   fetchMerchantPaymentConfig,
   fetchMerchantWalletLimit,
@@ -55,8 +58,12 @@ const mPage = ref(1);
 const mSize = ref(10);
 const mLoading = ref(false);
 const merchantTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const merchantChannels = reactive<Record<number, MerchantChannelVO[] | undefined>>({});
+const merchantChannelErrors = reactive<Record<number, boolean>>({});
+let merchantPageVersion = 0;
 
 async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
+  const version = ++merchantPageVersion;
   mLoading.value = true;
   try {
     const result = await fetchMerchantPage({
@@ -67,6 +74,15 @@ async function loadMerchantPage({ page, pageSize }: ReTableLoadParams): Promise<
         ? undefined
         : Number(mFilters.status),
     });
+    for (const merchant of result.data ?? []) {
+      delete merchantChannels[merchant.id];
+      delete merchantChannelErrors[merchant.id];
+      void fetchChannelList({ merchantId: merchant.id }).then(result => {
+        if (version === merchantPageVersion) merchantChannels[merchant.id] = result;
+      }).catch(() => {
+        if (version === merchantPageVersion) merchantChannelErrors[merchant.id] = true;
+      });
+    }
     return {
       data: (result.data ?? []) as unknown as Record<string, unknown>[],
       total: result.total ?? 0,
@@ -209,7 +225,6 @@ const merchantConfigSubmitting = ref(false);
 const merchantConfigForm = reactive({
   defaultNotifyUrl: "",
   defaultReturnUrl: "",
-  paymentWalletEnabled: false,
 });
 const payCfgMerchant = ref<MerchantVO | null>(null);
 const payCfgSubmitting = ref(false);
@@ -229,7 +244,6 @@ async function openMerchantConfig(row: MerchantVO): Promise<void> {
   Object.assign(merchantConfigForm, {
     defaultNotifyUrl: row.defaultNotifyUrl ?? "",
     defaultReturnUrl: row.defaultReturnUrl ?? "",
-    paymentWalletEnabled: row.paymentWalletEnabled ?? false,
   });
   payCfgMerchant.value = row;
   Object.assign(payCfgForm, {
@@ -258,28 +272,36 @@ async function openMerchantConfig(row: MerchantVO): Promise<void> {
   }
 }
 
+function merchantSettings(merchant: MerchantVO, overrides: Partial<MerchantDTO>): MerchantDTO {
+  return {
+    merchantName: merchant.merchantName,
+    contactName: merchant.contactName ?? undefined,
+    contactPhone: merchant.contactPhone ?? undefined,
+    contactEmail: merchant.contactEmail ?? undefined,
+    businessLicense: merchant.businessLicense ?? undefined,
+    legalPerson: merchant.legalPerson ?? undefined,
+    defaultNotifyUrl: merchant.defaultNotifyUrl ?? undefined,
+    defaultReturnUrl: merchant.defaultReturnUrl ?? undefined,
+    paymentWalletEnabled: merchant.paymentWalletEnabled ?? false,
+    paymentAutoCloseEnabled: merchant.paymentAutoCloseEnabled ?? false,
+    paymentAutoCloseMinutes: merchant.paymentAutoCloseMinutes ?? 30,
+    paymentSplitTableEnabled: merchant.paymentSplitTableEnabled ?? false,
+    paymentProfitSharingEnabled: merchant.paymentProfitSharingEnabled ?? false,
+    paymentCouponEnabled: merchant.paymentCouponEnabled ?? false,
+    remark: merchant.remark ?? undefined,
+    ...overrides,
+  };
+}
+
 async function submitMerchantConfig(): Promise<void> {
   const merchant = merchantConfigMerchant.value;
   if (!merchant) return;
   merchantConfigSubmitting.value = true;
   try {
-    const updatedMerchant = await updateMerchant(merchant.id, {
-      merchantName: merchant.merchantName,
-      contactName: merchant.contactName ?? undefined,
-      contactPhone: merchant.contactPhone ?? undefined,
-      contactEmail: merchant.contactEmail ?? undefined,
-      businessLicense: merchant.businessLicense ?? undefined,
-      legalPerson: merchant.legalPerson ?? undefined,
+    const updatedMerchant = await updateMerchant(merchant.id, merchantSettings(merchant, {
       defaultNotifyUrl: merchantConfigForm.defaultNotifyUrl.trim(),
       defaultReturnUrl: merchantConfigForm.defaultReturnUrl.trim(),
-      paymentWalletEnabled: merchantConfigForm.paymentWalletEnabled,
-      paymentAutoCloseEnabled: merchant.paymentAutoCloseEnabled ?? false,
-      paymentAutoCloseMinutes: merchant.paymentAutoCloseMinutes ?? 30,
-      paymentSplitTableEnabled: merchant.paymentSplitTableEnabled ?? false,
-      paymentProfitSharingEnabled: merchant.paymentProfitSharingEnabled ?? false,
-      paymentCouponEnabled: merchant.paymentCouponEnabled ?? false,
-      remark: merchant.remark ?? undefined,
-    });
+    }));
     merchantConfigMerchant.value = updatedMerchant;
     ElMessage.success("商户配置已保存");
     await loadMerchants();
@@ -315,6 +337,9 @@ async function submitPayConfig(): Promise<void> {
 const limitVisible = ref(false);
 const limitMerchant = ref<MerchantVO | null>(null);
 const limitSubmitting = ref(false);
+const limitLoading = ref(false);
+const limitLoaded = ref(false);
+let limitLoadVersion = 0;
 const limitForm = reactive({
   singleRechargeLimit: "",
   dailyRechargeLimit: "",
@@ -336,28 +361,50 @@ const LIMIT_FIELDS: Array<{ key: keyof typeof limitForm; label: string }> = [
 ];
 
 async function openWalletLimit(row: MerchantVO): Promise<void> {
+  if (!walletLimitAvailable(row) || limitSubmitting.value) return;
+  const version = ++limitLoadVersion;
   limitMerchant.value = row;
+  limitLoaded.value = false;
+  limitLoading.value = true;
+  for (const f of LIMIT_FIELDS) limitForm[f.key] = "";
   limitVisible.value = true;
   try {
     const limit: MerchantWalletLimitVO = await fetchMerchantWalletLimit(row.id);
+    if (version !== limitLoadVersion || !walletLimitAvailable(row)) return;
     for (const f of LIMIT_FIELDS) {
-      limitForm[f.key] = (limit[f.key] as string | null) ?? "";
+      const value = limit[f.key];
+      limitForm[f.key] = value == null || Number(value) === 0 ? "" : String(value);
     }
+    limitLoaded.value = true;
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "读取钱包限额失败");
+    if (version === limitLoadVersion) ElMessage.error(error instanceof Error ? error.message : "读取钱包限额失败");
+  } finally {
+    if (version === limitLoadVersion) limitLoading.value = false;
   }
 }
 
 async function submitWalletLimit(): Promise<void> {
   const merchant = limitMerchant.value;
+  if (!walletLimitAvailable(merchant) || !limitLoaded.value || limitLoading.value || limitSubmitting.value) return;
   if (!merchant) return;
+  const body: MerchantWalletLimitDTO = {};
+  for (const f of LIMIT_FIELDS) {
+    const value = limitForm[f.key].trim();
+    if (value && !/^\d{1,16}(\.\d{1,2})?$/.test(value)) {
+      ElMessage.warning(`${f.label}须为非负金额，最多两位小数`);
+      return;
+    }
+    body[f.key] = !value || Number(value) === 0 ? null : value;
+  }
   limitSubmitting.value = true;
   try {
-    const body: Record<string, string | undefined> = {};
+    await saveMerchantWalletLimit(merchant.id, body);
+    const saved = await fetchMerchantWalletLimit(merchant.id);
     for (const f of LIMIT_FIELDS) {
-      body[f.key] = limitForm[f.key] || undefined;
+      if (body[f.key] === null ? saved[f.key] != null && Number(saved[f.key]) !== 0 : Number(saved[f.key]) !== Number(body[f.key])) {
+        throw new Error(`${f.label}保存后回读不一致，请重新读取确认`);
+      }
     }
-    await saveMerchantWalletLimit(merchant.id, body as never);
     ElMessage.success("钱包限额已保存");
     limitVisible.value = false;
   } catch (error) {
@@ -376,6 +423,70 @@ let channelLoadVersion = 0;
 const catalog = ref<PaymentMethodGuideVO[]>([]);
 const channelsVisible = ref(false);
 const channelOperating = ref<number | null>(null);
+const walletSubmitting = ref(false);
+const walletChannels = computed(() => channels.value.filter(channel => channel.channelType === "WALLET" && channel.channelSubType === "BALANCE"));
+const walletEnabled = computed(() => cLoaded.value && channelMerchant.value?.paymentWalletEnabled === true
+  && walletChannels.value.some(channel => channel.status === 1));
+
+function walletLimitAvailable(merchant: MerchantVO | null): boolean {
+  return merchant != null && merchant.id === channelMerchant.value?.id && walletEnabled.value
+    && !cLoading.value && !walletSubmitting.value;
+}
+
+async function changeWalletEnabled(value: string | number | boolean): Promise<void> {
+  const merchant = channelMerchant.value;
+  if (!merchant || walletSubmitting.value || !cLoaded.value || cLoading.value || typeof value !== "boolean"
+    || value === walletEnabled.value || !walletChannels.value.length) return;
+  try {
+    await ElMessageBox.confirm(`确认${value ? "开启" : "关闭"}当前商户的钱包支付？`, "钱包支付", { type: "warning" });
+  } catch {
+    return;
+  }
+  if (channelMerchant.value?.id !== merchant.id || !cLoaded.value || cLoading.value || walletSubmitting.value) return;
+  const configuredWalletChannels = [...walletChannels.value];
+  walletSubmitting.value = true;
+  try {
+    if (!value) {
+      await updateMerchant(merchant.id, merchantSettings(merchant, { paymentWalletEnabled: false }));
+      for (const channel of configuredWalletChannels.filter(channel => channel.status === 1)) await operateChannel(channel.id, "disable");
+    } else {
+      if (!configuredWalletChannels.some(channel => channel.status === 1)) await operateChannel(configuredWalletChannels[0]!.id, "enable");
+      await updateMerchant(merchant.id, merchantSettings(merchant, { paymentWalletEnabled: true }));
+    }
+    const [savedMerchant, savedChannels] = await Promise.all([
+      fetchMerchantDetail(merchant.id),
+      fetchChannelList({ merchantId: merchant.id }),
+    ]);
+    if (channelMerchant.value?.id === merchant.id) {
+      channelMerchant.value = savedMerchant;
+      channels.value = savedChannels;
+    }
+    if (merchantConfigMerchant.value?.id === merchant.id) merchantConfigMerchant.value = savedMerchant;
+    const savedWalletChannels = savedChannels.filter(channel => channel.channelType === "WALLET" && channel.channelSubType === "BALANCE");
+    if (savedMerchant.paymentWalletEnabled !== value || (value
+      ? !savedWalletChannels.some(channel => channel.status === 1)
+      : savedWalletChannels.some(channel => channel.status === 1))) throw new Error("钱包支付状态回读不一致，请刷新确认");
+    ElMessage.success(`钱包支付已${value ? "开启" : "关闭"}`);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "保存钱包支付状态失败，请刷新确认");
+    if (channelMerchant.value?.id === merchant.id) {
+      cLoaded.value = false;
+      try {
+        const [savedMerchant, savedChannels] = await Promise.all([
+          fetchMerchantDetail(merchant.id), fetchChannelList({ merchantId: merchant.id }),
+        ]);
+        if (channelMerchant.value?.id === merchant.id) {
+          channelMerchant.value = savedMerchant;
+          channels.value = savedChannels;
+          cLoaded.value = true;
+        }
+      } catch { /* 保持未读取状态，禁止继续按旧状态操作。 */ }
+    }
+  } finally {
+    walletSubmitting.value = false;
+    await loadMerchants();
+  }
+}
 const BOOLEAN_OPTIONS = [{ label: "关闭", value: false }, { label: "开启", value: true }];
 const STATUS_OPTIONS = [{ label: "禁用", value: 0 }, { label: "启用", value: 1 }];
 const PAYMENT_METHODS = [
@@ -393,11 +504,37 @@ function channelMethod(channel: Pick<MerchantChannelVO, "channelType" | "channel
     ?? (!channel.channelSubType ? PAYMENT_METHODS.find(method => method.channelType === channel.channelType) : undefined);
 }
 
+type MethodState = "active" | "disabled" | "unconfigured" | "loading" | "error";
+const METHOD_STATE_LABEL: Record<MethodState, string> = { active: "已启用", disabled: "已配置，已关闭", unconfigured: "未配置", loading: "读取中", error: "读取失败，请刷新" };
+const METHOD_STATE_RANK: Record<MethodState, number> = { active: 0, disabled: 1, unconfigured: 2, loading: 3, error: 3 };
+
+function methodState(merchant: MerchantVO | null, method: PaymentMethod, configured: MerchantChannelVO[] | undefined): MethodState {
+  if (!merchant || !configured) return "loading";
+  const matches = configured.filter(channel => channelMethod(channel)?.value === method.value);
+  if (!matches.length) return "unconfigured";
+  const enabled = matches.some(channel => channel.status === 1)
+    && (method.value !== "WALLET" || merchant.paymentWalletEnabled === true);
+  return enabled ? "active" : "disabled";
+}
+
+function merchantMethodItems(merchant: MerchantVO): ReTagsIconItem[] {
+  return PAYMENT_METHODS.map(method => {
+    const state = merchantChannelErrors[merchant.id] ? "error" : methodState(merchant, method, merchantChannels[merchant.id]);
+    return { name: method.value, label: method.label, title: `${method.label}：${METHOD_STATE_LABEL[state]}`,
+      active: state === "active", disabled: state === "disabled" || state === "unconfigured", rank: METHOD_STATE_RANK[state] };
+  }).sort((a, b) => a.rank - b.rank);
+}
+
+function methodLogoType(name: string): string {
+  return PAYMENT_METHODS.find(method => method.value === name)?.channelType ?? "";
+}
+
 const methodCards = computed(() => PAYMENT_METHODS.map(method => ({
   ...method,
-  channels: channels.value.filter(channel => channelMethod(channel)?.value === method.value),
-  guides: catalog.value.filter((guide: PaymentMethodGuideVO) => guide.channelType === method.channelType && method.subTypes.includes(guide.channelSubType ?? "")),
-})));
+  state: methodState(channelMerchant.value, method, cLoaded.value ? channels.value : undefined),
+  channels: channels.value.filter(channel => channelMethod(channel)?.value === method.value).sort((a, b) => b.status - a.status),
+  guides: catalog.value.filter(guide => guide.channelType === method.channelType && method.subTypes.includes(guide.channelSubType ?? "")),
+})).sort((a, b) => METHOD_STATE_RANK[a.state] - METHOD_STATE_RANK[b.state]));
 
 function openChannels(row: MerchantVO): void {
   channelMerchant.value = row;
@@ -417,6 +554,7 @@ async function loadChannels(): Promise<void> {
     const result = await fetchChannelList({ merchantId: merchant.id });
     if (version !== channelLoadVersion) return;
     channels.value = result;
+    merchantChannels[merchant.id] = result;
     cLoaded.value = true;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "加载渠道失败");
@@ -466,8 +604,8 @@ const editingMethod = ref<PaymentMethod>(PAYMENT_METHODS[0]!);
 // 仅保存本页各入口的展开状态，不影响渠道启停，也不清空收起的配置。
 const advancedOpen = reactive<Record<string, boolean>>({});
 const channelAdvancedOpen = computed({
-  get: () => advancedOpen[editingMethod.value.value] ?? false,
-  set: (value: boolean) => { advancedOpen[editingMethod.value.value] = value; },
+  get: () => advancedOpen[editingMethod.value.value] ? "advanced" : "",
+  set: (value: string | number) => { advancedOpen[editingMethod.value.value] = value === "advanced"; },
 });
 const channelEnabled = computed(() => channelForm.status === 1);
 type RequiredChannelField = "appId" | "merchantNo" | "apiKey" | "privateKey" | "publicKey" | "merchantSerialNumber";
@@ -481,7 +619,7 @@ function isSecretConfigured(field: "apiKey" | "privateKey" | "publicKey"): boole
   return channelEditing.value.publicKeyConfigured === true;
 }
 function channelFieldRequired(field: RequiredChannelField): boolean {
-  if (!channelEnabled.value || !requiredChannelFields.value.includes(field)) return false;
+  if (!requiredChannelFields.value.includes(field)) return false;
   return field === "apiKey" || field === "privateKey" || field === "publicKey"
     ? !isSecretConfigured(field)
     : true;
@@ -491,6 +629,29 @@ function credentialTip(field: "apiKey" | "privateKey" | "publicKey"): string {
   if (channelEnabled.value) return "渠道启用时必填，请填写平台提供的凭据。";
   return "凭据不会回显；启用渠道前请填写平台提供的凭据。";
 }
+const expandedFieldBaseline = ref<Record<string, string>>({});
+function rememberExpandedFields(): void {
+  expandedFieldBaseline.value = Object.fromEntries([
+    ["merchantSerialNumber", channelForm.merchantSerialNumber],
+    ...channelAdvancedFields.value.map(field => [field.key, channelForm[field.key]]),
+  ]);
+}
+
+// JSON 修改后同步可见字段；未知键及嵌套对象仍保留在原始 JSON 内。
+watch(() => channelForm.extConfig, value => {
+  try {
+    const parsed: unknown = JSON.parse(value || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+    const ext = parsed as Record<string, unknown>;
+    const keys = ["merchantSerialNumber", ...channelAdvancedFields.value.map(field => field.key)] as const;
+    for (const key of keys) {
+      if (channelForm[key] !== (expandedFieldBaseline.value[key] ?? "")) continue;
+      const current = String(ext[key] ?? "");
+      channelForm[key] = current;
+      expandedFieldBaseline.value[key] = current;
+    }
+  } catch { /* 输入中的不完整 JSON 由保存校验提示。 */ }
+}, { flush: "sync" });
 type AdvancedFieldKey = "refundNotifyUrl" | "h5Type" | "appName" | "appUrl" | "serverUrl" | "charset" | "format" | "signType";
 interface AdvancedField {
   key: AdvancedFieldKey;
@@ -526,9 +687,22 @@ const channelAdvancedFields = computed(() => {
       return [];
   }
 });
-const channelGuides = computed(() => catalog.value.filter((guide: PaymentMethodGuideVO) => guide.channelType === editingMethod.value.channelType
+const visibleAdvancedFields = computed(() => channelAdvancedFields.value.filter(field => field.key !== "serverUrl"));
+const channelGuides = computed(() => catalog.value.filter(guide => guide.channelType === editingMethod.value.channelType
   && editingMethod.value.subTypes.includes(guide.channelSubType ?? "")));
 const selectedGuide = computed(() => channelGuides.value.find(guide => guide.channelSubType === channelForm.channelSubType));
+
+function methodGuideTip(method: { guides: PaymentMethodGuideVO[] }): string {
+  return method.guides.map((guide: PaymentMethodGuideVO) => guide.summary).filter(Boolean).join("；");
+}
+
+function selectedGuideTip(guide: PaymentMethodGuideVO): string {
+  return [guide.summary, ...(guide.tips ?? []), ...(guide.requiredMaterials ?? [])].filter(Boolean).join("；");
+}
+
+function hasChannelGuide(channelSubType: string): boolean {
+  return channelGuides.value.some((guide: PaymentMethodGuideVO) => guide.channelSubType === channelSubType);
+}
 
 function openChannelCreate(method: PaymentMethod): void {
   if (!channelMerchant.value || !cLoaded.value) return;
@@ -559,6 +733,7 @@ function openChannelCreate(method: PaymentMethod): void {
     format: "",
     signType: "",
   });
+  rememberExpandedFields();
   channelVisible.value = true;
 }
 
@@ -601,6 +776,7 @@ function openChannelEdit(row: MerchantChannelVO): void {
       channelForm[field.key] = String(values[field.key] ?? "");
     }
   } catch { /* 原始 JSON 保留在高级配置中，由提交校验给出提示。 */ }
+  rememberExpandedFields();
   channelVisible.value = true;
 }
 
@@ -616,10 +792,14 @@ async function submitChannel(): Promise<void> {
     ElMessage.warning("扩展配置须为 JSON 对象");
     return;
   }
-  if (channelForm.channelType === "WECHAT") ext.merchantSerialNumber = channelForm.merchantSerialNumber.trim();
+  if (channelForm.channelType === "WECHAT"
+    && channelForm.merchantSerialNumber !== (expandedFieldBaseline.value.merchantSerialNumber ?? "")) {
+    ext.merchantSerialNumber = channelForm.merchantSerialNumber.trim();
+  }
   for (const field of channelAdvancedFields.value) {
+    if (channelForm[field.key] === (expandedFieldBaseline.value[field.key] ?? "")) continue;
     const value = channelForm[field.key].trim();
-    if (value || Object.hasOwn(ext, field.key)) ext[field.key] = value;
+    ext[field.key] = value;
   }
   const body: ChannelConfigDTO = {
     merchantId: merchant.id,
@@ -712,7 +892,7 @@ onMounted(() => {
     <div class="pay-card pay-card--merchant">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">商户管理</span>
-        <ReButton type="primary" @click="openMerchantCreate">新建商户</ReButton>
+        <ReButton layout="square" type="primary" icon="Plus" aria-label="新建商户" tip="新建商户" @click="openMerchantCreate" />
       </div>
       <el-form inline :model="mFilters" @submit.prevent>
         <ReFormItem label="商户名称">
@@ -724,8 +904,8 @@ onMounted(() => {
           </el-select>
         </ReFormItem>
         <ReFormItem>
-          <ReButton type="primary" :loading="mLoading" @click="loadMerchants(1)">查询</ReButton>
-          <ReButton @click="mFilters.merchantName = ''; mFilters.status = ''; loadMerchants(1)">重置</ReButton>
+          <ReButton layout="square" type="primary" icon="Search" aria-label="查询商户" tip="查询" :loading="mLoading" @click="loadMerchants(1)" />
+          <ReButton layout="square" icon="RefreshLeft" aria-label="重置商户筛选" tip="重置" @click="mFilters.merchantName = ''; mFilters.status = ''; loadMerchants(1)" />
         </ReFormItem>
       </el-form>
 
@@ -748,7 +928,24 @@ onMounted(() => {
         <el-table-column label="商户编号" width="150" show-overflow-tooltip>
           <template #default="{ row }"><span class="pay-no">{{ row.merchantNo ?? "-" }}</span></template>
         </el-table-column>
-        <el-table-column prop="merchantName" label="商户名称" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="merchantName" label="商户名称" min-width="210">
+          <template #default="{ row }">
+            <div class="pay-merchant-name">
+              <span>{{ row.merchantName }}</span>
+              <ReTags
+                class="pay-merchant-methods"
+                layout="stack"
+                aria-label="商户支付方式"
+                expand-direction="auto"
+                :items="merchantMethodItems(row)"
+              >
+                <template #icon="{ item }">
+                  <PaymentMethodLogo :type="methodLogoType(item.name)" :label="item.label" />
+                </template>
+              </ReTags>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="联系人" width="110">
           <template #default="{ row }">{{ row.contactName ?? "-" }}</template>
         </el-table-column>
@@ -777,12 +974,12 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <ReButton layout="square" icon="Edit" tip="编辑商户" @click="openMerchantEdit(row)" />
-            <ReButton layout="square" icon="Setting" tip="商户设置" @click="openMerchantConfig(row)" />
-            <ReButton layout="square" icon="CreditCard" tip="支付方式" @click="openChannels(row)" />
-            <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
-            <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
-            <ReButton layout="square" icon="Delete" type="danger" tip="删除商户" @click="onMerchantDelete(row)" />
+            <ReButton layout="square" icon="Edit" aria-label="编辑商户" tip="编辑商户" @click="openMerchantEdit(row)" />
+            <ReButton layout="square" icon="Setting" aria-label="商户设置" tip="商户设置" @click="openMerchantConfig(row)" />
+            <ReButton layout="square" icon="CreditCard" aria-label="支付方式" tip="支付方式" @click="openChannels(row)" />
+            <ReButton v-if="row.status !== 1" layout="square" icon="CircleCheck" type="success" aria-label="激活商户" tip="激活商户" @click="onMerchantOperate(row, 'activate')" />
+            <ReButton v-if="row.status === 1" layout="square" icon="Remove" type="warning" aria-label="停用商户" tip="停用商户" @click="onMerchantOperate(row, 'deactivate')" />
+            <ReButton layout="square" icon="Delete" type="danger" aria-label="删除商户" tip="删除商户" @click="onMerchantDelete(row)" />
           </template>
         </el-table-column>
         <template #empty>
@@ -796,30 +993,51 @@ onMounted(() => {
       <div class="pay-methods" :aria-busy="cLoading">
         <div class="pay-methods-context">
           <div><strong>{{ channelMerchant?.merchantName }}</strong><span class="pay-form-tip">选择支付方式配置收款参数，再启用渠道。</span></div>
-          <ReButton icon="Refresh" :loading="cLoading" @click="loadChannels">刷新</ReButton>
+          <ReButton layout="square" icon="Refresh" aria-label="刷新支付方式" tip="刷新" :loading="cLoading" @click="loadChannels" />
         </div>
         <p v-if="!cLoading && !cLoaded" role="alert" class="pay-form-tip">支付方式读取失败，请刷新后重试。</p>
         <div class="pay-method-grid">
-          <section v-for="method in methodCards" :key="method.value" class="pay-method-card" :data-method="method.value">
+          <section v-for="method in methodCards" :key="method.value" class="pay-method-card" :class="{ 'is-active': method.state === 'active', 'is-disabled': method.state === 'disabled' }" :data-method="method.value" :data-state="method.state">
             <div class="pay-method-card__head">
               <PaymentMethodLogo :type="method.channelType" :label="method.label" />
-              <div class="pay-method-card__heading"><strong>{{ method.label }}</strong><span class="pay-form-tip">{{ method.description }}</span></div>
-              <ReButton v-if="method.guides.length" layout="square" icon="InfoFilled" :aria-label="`${method.label}配置提示`" :tip="method.guides.map((guide: PaymentMethodGuideVO) => guide.summary).filter(Boolean).join('；')" />
+              <div class="pay-method-card__heading"><strong>{{ method.label }}</strong><span class="pay-form-tip">{{ method.description }}</span><ReTag v-if="cLoaded" :type="method.state === 'active' ? 'success' : 'info'" :icon="method.state === 'active' ? 'CircleCheckFilled' : undefined" size="small">{{ METHOD_STATE_LABEL[method.state] }}</ReTag></div>
+              <el-tooltip v-if="method.guides.length" :content="methodGuideTip(method)" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" :aria-label="`${method.label}配置提示`"><InfoFilled /></el-icon></el-tooltip>
             </div>
-            <template v-if="cLoaded">
+            <template v-if="method.value === 'WALLET'">
+              <template v-if="cLoaded">
+                <div class="pay-method-channel__actions">
+                  <ReSegmented :model-value="walletEnabled" :options="BOOLEAN_OPTIONS" :disabled="walletSubmitting || cLoading || !method.channels.length" aria-label="钱包支付状态" @change="changeWalletEnabled" />
+                  <ReButton layout="square" icon="Wallet" aria-label="钱包限额" :tip="walletEnabled ? '钱包限额' : '钱包关闭时不可设置限额'" :disabled="!walletLimitAvailable(channelMerchant)" @click="channelMerchant && openWalletLimit(channelMerchant)" />
+                  <template v-if="method.channels.length === 1 && method.channels[0]">
+                    <ReButton layout="square" icon="Edit" aria-label="编辑钱包配置" tip="编辑钱包配置" :disabled="walletSubmitting || cLoading" @click="openChannelEdit(method.channels[0])" />
+                    <ReButton layout="square" icon="Delete" type="danger" aria-label="删除钱包配置" tip="删除钱包配置" :disabled="walletSubmitting || cLoading" @click="onChannelDelete(method.channels[0])" />
+                  </template>
+                </div>
+                <template v-if="method.channels.length > 1">
+                  <div v-for="channel in method.channels" :key="channel.id" class="pay-method-channel__actions" :data-channel-id="channel.id">
+                    <span class="pay-form-tip">{{ channel.channelName || '钱包配置' }} · {{ channel.status === 1 ? '已启用' : '已禁用' }}</span>
+                    <ReButton layout="square" icon="Edit" :aria-label="`编辑钱包配置：${channel.channelName || channel.id}`" tip="编辑钱包配置" :disabled="walletSubmitting || cLoading" @click="openChannelEdit(channel)" />
+                    <ReButton layout="square" icon="Delete" type="danger" :aria-label="`删除钱包配置：${channel.channelName || channel.id}`" tip="删除钱包配置" :disabled="walletSubmitting || cLoading" @click="onChannelDelete(channel)" />
+                  </div>
+                </template>
+                <ReButton v-if="!method.channels.length" icon="Plus" :disabled="walletSubmitting || cLoading" @click="openChannelCreate(method)">配置钱包</ReButton>
+              </template>
+              <p v-else class="pay-form-tip">{{ cLoading ? '读取配置中…' : '配置未读取' }}</p>
+            </template>
+            <template v-else-if="cLoaded">
               <div v-for="channel in method.channels" :key="channel.id" class="pay-method-channel" :data-channel-id="channel.id">
                 <div class="pay-method-channel__name"><strong>{{ channel.channelName || method.label }}</strong><ReTag v-if="channel.sandboxMode === 1" type="warning" size="small">沙箱</ReTag></div>
                 <span class="pay-form-tip">{{ channel.channelSubType || '默认场景' }} · {{ channel.status === 1 ? '已启用' : '已禁用' }}</span>
                 <div class="pay-method-channel__actions">
                   <ReSegmented :model-value="channel.status" :options="STATUS_OPTIONS" :aria-label="`${channel.channelName || method.label}状态`" :disabled="channelOperating !== null || cLoading" @change="(value: string | number | boolean) => onChannelOperate(channel, value === 1 ? 'enable' : 'disable')" />
-                  <ReButton layout="square" icon="Edit" :tip="`编辑${channel.channelName || method.label}`" @click="openChannelEdit(channel)" />
-                  <ReButton layout="square" icon="Delete" type="danger" :tip="`删除${channel.channelName || method.label}`" @click="onChannelDelete(channel)" />
+                  <ReButton layout="square" icon="Edit" :aria-label="`编辑${channel.channelName || method.label}`" :tip="`编辑${channel.channelName || method.label}`" @click="openChannelEdit(channel)" />
+                  <ReButton layout="square" icon="Delete" type="danger" :aria-label="`删除${channel.channelName || method.label}`" :tip="`删除${channel.channelName || method.label}`" @click="onChannelDelete(channel)" />
                 </div>
               </div>
               <div v-if="!method.channels.length" class="pay-method-unconfigured"><span class="pay-form-tip">未配置</span><ReSegmented :model-value="0" :options="STATUS_OPTIONS" disabled :aria-label="`${method.label}状态，请先配置`" /></div>
             </template>
             <p v-else class="pay-form-tip">{{ cLoading ? '读取配置中…' : '配置未读取' }}</p>
-            <ReButton type="primary" plain :disabled="!cLoaded || cLoading" @click="openChannelCreate(method)">{{ method.channels.length ? '添加配置' : '配置' }}{{ method.label }}</ReButton>
+            <ReButton v-if="method.value !== 'WALLET'" layout="square" type="primary" icon="Plus" :aria-label="`${method.channels.length ? '添加配置' : '配置'}${method.label}`" :tip="`${method.channels.length ? '添加配置' : '配置'}${method.label}`" :disabled="!cLoaded || cLoading" @click="openChannelCreate(method)" />
           </section>
         </div>
       </div>
@@ -850,8 +1068,8 @@ onMounted(() => {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="merchantVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="merchantSubmitting" @click="submitMerchant">保存</ReButton>
+        <ReButton layout="square" icon="Close" aria-label="取消商户编辑" tip="取消" @click="merchantVisible = false" />
+        <ReButton layout="square" type="primary" icon="DocumentChecked" aria-label="保存商户" tip="保存" :loading="merchantSubmitting" @click="submitMerchant" />
       </template>
     </ReDialog>
 
@@ -873,21 +1091,17 @@ onMounted(() => {
           <el-form label-width="120px">
             <ReFormItem label="默认通知地址">
               <el-input v-model="merchantConfigForm.defaultNotifyUrl" placeholder="通知地址">
-                <template #suffix><el-tooltip content="通知地址优先级：订单请求 → 渠道 → 商户默认 → 全局回调模板。留空时回退到全局模板。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="默认通知地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+                <template #suffix><el-tooltip content="支持完整 HTTPS 地址或 /hooks/pay 等相对路径；相对路径拼接全局回调基址。优先级：订单请求 → 渠道 → 商户默认 → 后端固定通知路径，未使用全局路径模板。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="默认通知地址说明"><InfoFilled /></el-icon></el-tooltip></template>
               </el-input>
             </ReFormItem>
             <ReFormItem label="默认回跳地址">
               <el-input v-model="merchantConfigForm.defaultReturnUrl" placeholder="回跳地址">
-                <template #suffix><el-tooltip content="回跳地址优先级：订单请求 → 渠道 → 商户默认。留空时不设置商户默认地址。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="默认回跳地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+                <template #suffix><el-tooltip content="填写完整 HTTPS 地址，例如 https://shop.example.com/result。订单依次使用请求、渠道、商户默认地址；此处按原值传递，不自动拼接全局基址。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="默认回跳地址说明"><InfoFilled /></el-icon></el-tooltip></template>
               </el-input>
-            </ReFormItem>
-            <ReFormItem label="启用商户钱包">
-              <ReSegmented v-model="merchantConfigForm.paymentWalletEnabled" :options="BOOLEAN_OPTIONS" aria-label="启用商户钱包" />
             </ReFormItem>
           </el-form>
           <div class="pay-config-actions">
-            <ReButton type="primary" :loading="merchantConfigSubmitting" @click="submitMerchantConfig">保存商户配置</ReButton>
-            <ReButton @click="merchantConfigMerchant && openWalletLimit(merchantConfigMerchant)">钱包限额</ReButton>
+            <ReButton layout="square" type="primary" icon="DocumentChecked" aria-label="保存商户配置" tip="保存商户配置" :loading="merchantConfigSubmitting" @click="submitMerchantConfig" />
           </div>
         </section>
 
@@ -911,16 +1125,16 @@ onMounted(() => {
           </el-form>
           <p v-if="!payCfgLoading && !payCfgLoaded" class="pay-config-hint" role="alert">订单策略读取失败，请关闭抽屉后重新打开；读取成功前不能保存。</p>
           <div class="pay-config-actions">
-            <ReButton type="primary" :loading="payCfgSubmitting || payCfgLoading" :disabled="!payCfgLoaded" @click="submitPayConfig">保存订单策略</ReButton>
+            <ReButton layout="square" type="primary" icon="DocumentChecked" aria-label="保存订单支付策略" tip="保存订单策略" :loading="payCfgSubmitting || payCfgLoading" :disabled="!payCfgLoaded" @click="submitPayConfig" />
           </div>
         </section>
 
         <section class="pay-config-section pay-config-section--channels">
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">支付方式</span>
-            <ReButton type="primary" @click="openMerchantChannels">管理支付方式</ReButton>
+            <ReButton layout="square" type="primary" icon="CreditCard" aria-label="管理支付方式" tip="管理支付方式" @click="openMerchantChannels" />
           </div>
-          <p class="pay-config-hint">为该商户开通多种支付渠道；通知地址依次使用订单请求、渠道、商户默认值，最后回退到支付全局模板。回跳地址依次使用订单请求、渠道、商户默认值。</p>
+          <p class="pay-config-hint">为该商户配置支付渠道；钱包开关与限额在钱包支付内维护。通知地址依次使用订单请求、渠道、商户默认值，最后由全局基址与后端固定路径生成。</p>
         </section>
       </div>
     </ReDrawer>
@@ -932,16 +1146,17 @@ onMounted(() => {
       width="560px"
       destroy-on-close
     >
-      <el-form label-width="130px" class="pay-merchant-form" @submit.prevent>
+      <el-form label-width="130px" class="pay-merchant-form" :disabled="limitLoading || !limitLoaded || limitSubmitting || !walletLimitAvailable(limitMerchant)" :aria-busy="limitLoading" @submit.prevent="submitWalletLimit">
         <ReFormItem v-for="f in LIMIT_FIELDS" :key="f.key" :label="f.label">
-          <el-input v-model="limitForm[f.key]" placeholder="金额（元）">
-            <template #suffix><el-tooltip content="金额单位为元，留空表示不限额。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" :aria-label="`${f.label}说明`"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+          <el-input v-model="limitForm[f.key]" inputmode="decimal" placeholder="留空或 0 表示不限额">
+            <template #suffix><el-tooltip content="金额单位为元。留空或 0 会清除已有额度，按不限额保存；有效限额须大于 0。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" :aria-label="`${f.label}说明`"><InfoFilled /></el-icon></el-tooltip></template>
           </el-input>
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="limitVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="limitSubmitting" @click="submitWalletLimit">保存</ReButton>
+        <ReButton layout="square" icon="Close" aria-label="取消钱包限额编辑" tip="取消" @click="limitVisible = false" />
+        <ReButton v-if="!limitLoading && !limitLoaded" icon="Refresh" :disabled="!walletLimitAvailable(limitMerchant)" @click="limitMerchant && openWalletLimit(limitMerchant)">重新读取</ReButton>
+        <ReButton layout="square" type="primary" icon="DocumentChecked" aria-label="保存钱包限额" tip="保存" :loading="limitSubmitting" :disabled="limitLoading || !limitLoaded || !walletLimitAvailable(limitMerchant)" @click="submitWalletLimit" />
       </template>
     </ReDialog>
 
@@ -955,15 +1170,17 @@ onMounted(() => {
       <div class="pay-channel-context"><PaymentMethodLogo :type="channelForm.channelType" :label="editingMethod.label" /><span>{{ channelMerchant?.merchantName }}</span></div>
       <el-form label-width="140px" class="pay-channel-form" @submit.prevent>
         <ReFormItem v-if="channelGuides.length" label="支付场景">
+          <div class="pay-select-tip">
           <el-select v-model="channelForm.channelSubType" placeholder="选择支付场景" :disabled="!!channelEditing">
-            <ReOption v-if="channelForm.channelSubType && !channelGuides.some((guide: PaymentMethodGuideVO) => guide.channelSubType === channelForm.channelSubType)" :label="channelForm.channelSubType" :value="channelForm.channelSubType" />
+            <ReOption v-if="channelForm.channelSubType && !hasChannelGuide(channelForm.channelSubType)" :label="channelForm.channelSubType" :value="channelForm.channelSubType" />
             <ReOption v-for="guide in channelGuides" :key="guide.channelSubType ?? ''" :label="guide.title ?? guide.channelSubType ?? '默认场景'" :value="guide.channelSubType ?? ''" />
           </el-select>
-          <ReButton v-if="selectedGuide" layout="square" icon="InfoFilled" aria-label="支付场景配置提示" :tip="[selectedGuide.summary, ...(selectedGuide.tips ?? []), ...(selectedGuide.requiredMaterials ?? [])].filter(Boolean).join('；')" />
+          <el-tooltip v-if="selectedGuide" :content="selectedGuideTip(selectedGuide)" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="支付场景配置提示" @click.stop><InfoFilled /></el-icon></el-tooltip>
+          </div>
         </ReFormItem>
         <ReFormItem label="渠道名称">
           <el-input v-model="channelForm.channelName" placeholder="渠道名称">
-            <template #suffix><el-tooltip content="用于区分当前商户下同一支付方式的不同配置。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道名称说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+            <template #suffix><el-tooltip content="用于区分当前商户下同一支付方式的不同配置。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="渠道名称说明"><InfoFilled /></el-icon></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'ALIPAY' ? '支付宝应用 ID' : '应用 AppID'" :required="channelFieldRequired('appId')">
@@ -974,64 +1191,65 @@ onMounted(() => {
         </ReFormItem>
         <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="APIv3 密钥" :required="channelFieldRequired('apiKey')">
           <el-input v-model="channelForm.apiKey" placeholder="填写支付平台密钥" show-password autocomplete="new-password">
-            <template #suffix><el-tooltip :content="credentialTip('apiKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="APIv3密钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+            <template #suffix><el-tooltip :content="credentialTip('apiKey')" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="APIv3密钥说明"><InfoFilled /></el-icon></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)" :label="channelForm.channelType === 'WECHAT' ? '商户私钥' : '应用私钥'" :required="channelFieldRequired('privateKey')">
           <div class="pay-textarea-tip">
             <el-input v-model="channelForm.privateKey" type="textarea" :rows="3" placeholder="填写应用或商户私钥" />
-            <el-tooltip :content="credentialTip('privateKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="私钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+            <el-tooltip :content="credentialTip('privateKey')" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="私钥说明"><InfoFilled /></el-icon></el-tooltip>
           </div>
         </ReFormItem>
         <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝公钥" :required="channelFieldRequired('publicKey')">
           <div class="pay-textarea-tip">
             <el-input v-model="channelForm.publicKey" type="textarea" :rows="3" placeholder="填写支付宝公钥" />
-            <el-tooltip :content="credentialTip('publicKey')" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="支付宝公钥说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+            <el-tooltip :content="credentialTip('publicKey')" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="支付宝公钥说明"><InfoFilled /></el-icon></el-tooltip>
           </div>
         </ReFormItem>
         <ReFormItem v-if="channelForm.channelType === 'WECHAT'" label="商户证书序列号" :required="channelFieldRequired('merchantSerialNumber')">
           <el-input v-model="channelForm.merchantSerialNumber" placeholder="微信商户 API 证书序列号" />
         </ReFormItem>
+        <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="支付宝网关">
+          <el-input v-model="channelForm.serverUrl" placeholder="支付宝网关地址">
+            <template #suffix><el-tooltip content="留空使用生产或沙箱环境的默认网关，由沙箱模式决定。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="支付宝网关说明"><InfoFilled /></el-icon></el-tooltip></template>
+          </el-input>
+        </ReFormItem>
         <ReFormItem v-if="channelForm.channelType === 'ALIPAY'" label="沙箱模式">
           <ReSegmented v-model="channelForm.sandboxMode" :options="BOOLEAN_OPTIONS" aria-label="沙箱模式" />
         </ReFormItem>
-        <p v-if="channelForm.channelType === 'WALLET'" class="pay-form-tip">钱包支付无需第三方密钥。请同时在商户设置中开启钱包，并配置钱包限额。</p>
+        <p v-if="channelForm.channelType === 'WALLET'" class="pay-form-tip">钱包支付无需第三方密钥。钱包开关和限额在当前钱包支付卡片维护。</p>
         <ReFormItem v-if="channelForm.channelType !== 'WALLET'" label="回调地址">
           <el-input v-model="channelForm.notifyUrl" placeholder="回调地址">
-            <template #suffix><el-tooltip content="优先级：订单请求 → 渠道 → 商户默认 → 全局模板。留空时继承商户默认或全局模板。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道回调地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+            <template #suffix><el-tooltip content="填写完整 HTTPS 地址，例如 https://pay.example.com/hooks/pay；渠道地址按原值使用，不自动拼接相对路径。优先级：订单请求 → 渠道 → 商户默认 → 全局基址与后端固定通知路径。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="渠道回调地址说明"><InfoFilled /></el-icon></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem v-if="channelForm.channelType !== 'WALLET'" label="回跳地址">
           <el-input v-model="channelForm.returnUrl" placeholder="回跳地址">
-            <template #suffix><el-tooltip content="优先级：订单请求 → 渠道 → 商户默认。留空时不设置渠道回跳地址。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="渠道回跳地址说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+            <template #suffix><el-tooltip content="填写完整浏览器地址，例如 https://shop.example.com/result；按原值使用。优先级：订单请求 → 渠道 → 商户默认，未读取全局回跳值。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="渠道回跳地址说明"><InfoFilled /></el-icon></el-tooltip></template>
           </el-input>
         </ReFormItem>
         <ReFormItem label="状态">
           <ReSegmented v-model="channelForm.status" :options="STATUS_OPTIONS" aria-label="渠道状态" />
         </ReFormItem>
-        <p v-if="channelEnabled" class="pay-form-tip pay-channel-required-hint">启用时，带星号字段按平台规则必填；已配置的密钥不会回显，留空保留原凭据。</p>
-        <section class="pay-advanced-config" :data-advanced-method="editingMethod.value">
-          <ReFormItem label="高级配置">
-            <ReSegmented v-model="channelAdvancedOpen" :options="BOOLEAN_OPTIONS" :aria-label="`${editingMethod.label}高级配置`" />
-          </ReFormItem>
-          <div v-if="channelAdvancedOpen" class="pay-advanced-config__fields">
-            <ReFormItem v-for="field in channelAdvancedFields" :key="field.key" :label="field.label">
+        <el-collapse v-model="channelAdvancedOpen" accordion>
+          <el-collapse-item title="高级配置" name="advanced">
+            <ReFormItem v-for="field in visibleAdvancedFields" :key="field.key" :label="field.label">
               <el-input v-model="channelForm[field.key]" :placeholder="field.placeholder">
-                <template #suffix><el-tooltip :content="field.tip" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" :aria-label="`${field.label}说明`"><el-icon><InfoFilled /></el-icon></button></el-tooltip></template>
+                <template #suffix><el-tooltip :content="field.tip" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" :aria-label="`${field.label}说明`"><InfoFilled /></el-icon></el-tooltip></template>
               </el-input>
             </ReFormItem>
             <ReFormItem label="扩展配置 JSON">
               <div class="pay-textarea-tip">
                 <el-input v-model="channelForm.extConfig" type="textarea" :rows="3" placeholder="JSON 对象" />
-                <el-tooltip content="补充配置须为 JSON 对象；上方专用字段优先，其他已有字段会保留。" :trigger="['hover', 'focus', 'click']"><button type="button" class="pay-input-tip" aria-label="扩展配置说明"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+                <el-tooltip content="补充配置须为 JSON 对象；修改 JSON 会同步未手动修改的专用字段，其他字段与嵌套对象原样保留。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="扩展配置说明"><InfoFilled /></el-icon></el-tooltip>
               </div>
             </ReFormItem>
-          </div>
-        </section>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
-        <ReButton @click="channelVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="channelSubmitting" @click="submitChannel">保存</ReButton>
+        <ReButton layout="square" icon="Close" aria-label="取消支付渠道配置" tip="取消" @click="channelVisible = false" />
+        <ReButton layout="square" type="primary" icon="DocumentChecked" aria-label="保存支付渠道配置" tip="保存" :loading="channelSubmitting" @click="submitChannel" />
       </template>
     </ReDialog>
   </div>

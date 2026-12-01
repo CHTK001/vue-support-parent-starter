@@ -110,6 +110,16 @@
   --proto-vnc: #8b5cf6;
   --proto-rdp: #f59e0b;
 
+  /* 关系图谱分组色（ReRelationGraph 专用）
+     顺序与 internals/palette.ts 一致；G6 与 G6 Lite 都从这里取值，
+     明暗主题同值 —— 画布上的分组色不随主题变化，换主题/换引擎时同组仍同色。 */
+  --graph-group-1: #1783ff;
+  --graph-group-2: #00c9c9;
+  --graph-group-3: #f08f56;
+  --graph-group-4: #d580ff;
+  --graph-group-5: #786cff;
+  --graph-group-6: #ff85c0;
+
   /* 终端背景 */
   --terminal-bg: #0d1117;
   /* 终端前景文字：深底浅字，明暗主题共用 */
@@ -136,6 +146,8 @@
   --shadow-sm: 0 1px 2px rgba(15, 18, 33, 0.04);
   --shadow-md: 0 4px 12px rgba(15, 18, 33, 0.06);
   --shadow-lg: 0 8px 24px rgba(15, 18, 33, 0.08);
+  --shadow-overlay: 0 12px 32px -12px rgba(15, 18, 33, 0.24), 0 2px 8px rgba(15, 18, 33, 0.08);
+  --shadow-overlay-soft: 0 8px 24px -8px rgba(15, 18, 33, 0.18), 0 2px 6px rgba(15, 18, 33, 0.06);
   --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.25);
   --badge-glow: 0 0 6px rgba(109, 93, 252, 0.5);
   --alarm-glow-in: 0 0 0 0 rgba(240, 74, 93, 0.4);
@@ -295,6 +307,8 @@ html.dark {
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-overlay: 0 16px 40px -12px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-overlay-soft: 0 10px 28px -10px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
   --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.4);
   --badge-glow: 0 0 6px rgba(109, 93, 252, 0.6);
 

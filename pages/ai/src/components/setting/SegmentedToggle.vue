@@ -38,7 +38,7 @@ const active = computed(() => props.modelValue)
   display: inline-flex;
   gap: 4px;
   padding: 2px;
-  background: var(--el-fill-color-light, #f5f7fa);
+  background: var(--el-fill-color-light);
   border-radius: 6px;
 }
 .segmented-toggle__item {
@@ -47,10 +47,10 @@ const active = computed(() => props.modelValue)
   padding: 4px 10px;
   border-radius: 4px;
   cursor: pointer;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
 }
 .segmented-toggle__item.is-active {
-  background: var(--el-color-primary, #409eff);
-  color: var(--el-color-white, #ffffff);
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
 }
 </style>

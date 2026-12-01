@@ -7,13 +7,13 @@
 | --- | --- |
 | 全量组件分组 | `/template/overview` 及其分组入口 |
 | 组件统一样式（共享默认样式） | `/template/style` |
-| 组件文档（默认首页、实时调参 / API / 代码 / 接入说明） | `/template/docs` |
+| 组件文档（默认首页、实时预览 / 参数 / API / 代码） | `/` |
 | 参考图松鼠 SVG 动作、逐帧下载与拓扑效果 | `/template/squirrel` |
 | 五套组件设计对比 | `/template/design` |
 | 全部图表与小鸟 / 熊猫骨架 | `/template/charts` |
 | ReTable 固定列与虚拟滚动验证 | `/template/table-alignment` |
 
-唯一应用入口为 `src/main.ts`，沿用 `createContextApp().ui().routes().mount()` 装配；文档、拓扑、松鼠配置等页面均为 `.vue` 组件，通过 Vue Router 懒加载并进入侧边栏。没有额外的 HTML 演示入口。
+唯一应用入口为 `src/main.ts`。文档应用用 `createApp`、Vue Router hash 路由与共享 `installUi` 安装组件，不经过 `createContextApp`、业务路由、Koi 工作台布局、导航菜单或用户资料请求。根路由直接挂载 Vue 文档视图；共享 Vite 入口仍加载 `/src/main.ts`，不维护额外 HTML。
 
 根页面由 `createVite` 的公共模板提供，应用目录不维护独立 `index.html`；开发与构建均从同一个 `src/main.ts` 启动。
 
@@ -23,17 +23,17 @@
 pnpm --dir apps/vue-support-template-starter dev
 ```
 
-访问本项目 Vite 服务的根地址即可进入 `/#/template/docs`，例如 `/#/template/docs?component=ReTable` 可直接定位表格并在刷新后保留。松鼠配置为 `/#/template/squirrel`，通用拓扑为 `/#/template/charts`。不要通过其它应用的 `/@fs` 访问源码来代替正常应用入口。
+访问本项目 Vite 服务的根地址即可直接进入独立文档，例如 `/#/?component=ReTable` 可定位表格并在刷新后保留。不要通过其它应用的 `/@fs` 访问源码来代替正常应用入口。
 
 组件文档需要本项目 Vite 插件 `docs.plugin.ts` 解析 `virtual:re-component-docs`，其他应用 Vite 服务不会自动拥有该插件。`app.yaml` 关闭鉴权、远程配置、天气等后台能力，并留空 `urlConfig.me` 关闭启动时的用户资料刷新，不依赖业务后端。
 
 开发依赖预构建只处理第三方库。`@repo/core` / `@repo/utils` / `@repo/theme` 等工作区包沿源码图加载，共用配置、主题与路由注册表；不要将它们加入 `optimizeDeps.include`，否则会复制单例，造成基础路由缺失。
 
-文档目录以 `src/uiAll.ts` 为准，按需加载真实组件；API 从源码提取 Props、默认值、必填标记、注释、Events 与 Slots，在开发时随源文件变更刷新。已实现 TypeScript 宏、相对类型声明和少量 Options API 的解析，第三方继承或透传属性不伪装成已完整提取。`ReKit` 作为插件说明，带服务契约的业务组件展示接入要求。
+文档从 `src/uiAll.ts` 加载真实组件；Vite 文档插件会对照 `packages/ui/src/install.ts` 检查清单完整性，遗漏任一安装组件都会在开发加载阶段报错。Props、默认值、必填标记、注释、Events 和 Slots 以解析出的组件源码契约为准；TypeScript 类型继承、未静态声明的插槽及透传属性按实际源码说明，不会伪称完整。`ReKit` 是插件，不作为普通页面组件预览；元素选择器和需要真实宿主服务的组件展示其接入前提。
 
-覆盖率口径：`packages/ui/src/install.ts` 的 `componentLoaders` 是唯一事实来源（当前 98 项），`src/uiAll.ts` 必须与其逐项一致，缺一个组件安装契约就少一个可安装组件。`src/demos.ts` 的分组示例目前 101 条，多出的 3 条是 ReKit 组合件（`ReFormItem` / `ReRadio` / `ReRadioGroup`）——它们不是 install 键，只作为组合写法示例。`ReOption`、`RePageKit` 有独立目录但不是 install 键，不列入 `uiAll.ts`；`ReCharts`、`ReRouterTopology` 无独立目录但仍是 install 键（loader 在 `ReChart` 目录内），照常登记。组件实现目录中缺失的条目以 `install.ts` 为准，不以目录名推断。
+覆盖率口径：`packages/ui/src/install.ts` 中的 `componentLoaders` 键名是安装事实来源，`src/uiAll.ts` 与其逐项比较，不按组件目录名推断。ReKit 中的 `ReFormItem`、`ReRadio`、`ReRadioGroup` 等组合项不属于独立安装键，文档示例代码通过 ReKit 子入口导入；`ReCharts`、`ReRouterTopology` 无独立目录但仍有安装入口。
 
-`src/views/docs/catalog.ts` 维护本地示例数据。参数直接绑定真实组件，代码由当前示例参数生成；重置示例、JSON 校验、加载失败、深链接、异步切换均有独立处理。Dialog / Drawer / FilePicker 提供打开入口，加载遮罩可限时展示。新增组件需在 `src/uiAll.ts` 登记，并补充合理的非零尺寸、必要数据与插槽。
+`src/views/docs/catalog.ts` 维护本地示例数据。所有已提取 Props 都有对应编辑器：基础值、保留原始类型的字面量、JSON、日期和函数源码；JSON 插槽与组合示例也会同步到预览和代码草稿。函数源码只写入生成结果，不在文档页执行。组件真实事件记入事件日志；Dialog / Drawer / FilePicker 可反复打开，JSON 校验、加载失败、重置、异步切换和深链接分别处理。新增安装组件需通过清单一致性检查，并补充合理尺寸、本地数据和插槽。
 
 `/template/style` 展示 ReDialog（标准 / Modern / Koi）、ReDrawer（标准 / Koi）、
 ReTable、ReInput、ReSelect 和加载状态的共享默认样式，不加载设计对比页覆盖 CSS。

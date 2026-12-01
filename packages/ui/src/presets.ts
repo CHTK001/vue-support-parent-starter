@@ -64,6 +64,7 @@ export const CORE_PRESET: UiPreset = [
   "ReTagFilter",
   "ReTree",
   "ReEmptyState",
+  "ReErrorState",
   "ReTab",
   "ReKit",
   "ReProcessTask",

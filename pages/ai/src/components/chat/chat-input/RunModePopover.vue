@@ -158,7 +158,7 @@ watch(() => props.visible, (visible) => {
 }
 
 .rm-item.is-active {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 6%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 /* 6px 圆点：截图里「Build / Plan」左侧的彩色点，是形态唯一的高饱和元素 */
@@ -171,11 +171,11 @@ watch(() => props.visible, (visible) => {
 }
 
 .rm-dot.is-build {
-  background: var(--el-color-warning, #e6a23c);
+  background: var(--el-color-warning);
 }
 
 .rm-dot.is-plan {
-  background: var(--el-color-success, #3da35d);
+  background: var(--el-color-success);
 }
 
 .rm-item__label {

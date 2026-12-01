@@ -2952,7 +2952,7 @@ function retryTurn(m: UIMessage) {
   gap: 10px;
   padding: 10px 16px 8px;
   flex-shrink: 0;
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: var(--el-fill-color-lighter);
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .ws-reel-track {

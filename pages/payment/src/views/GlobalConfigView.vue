@@ -7,8 +7,10 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
+import { InfoFilled } from "@element-plus/icons-vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
 import {
   type PaymentGlobalConfigDTO,
   type PaymentGlobalConfigVO,
@@ -24,6 +26,8 @@ const updatedAt = ref<string | null>(null);
 const configKey = ref<string | null>(null);
 const samplePayNotifyUrl = ref<string | null>(null);
 const sampleRefundNotifyUrl = ref<string | null>(null);
+const loaded = ref(false);
+const BOOLEAN_OPTIONS = [{ label: "关闭", value: false }, { label: "开启", value: true }];
 
 const EMPTY_FORM = {
   paymentNotifyBaseUrl: "",
@@ -67,6 +71,7 @@ const dirty = computed(
 
 async function load(): Promise<void> {
   loading.value = true;
+  loaded.value = false;
   try {
     const cfg: PaymentGlobalConfigVO = await fetchGlobalConfig();
     configKey.value = cfg.configKey;
@@ -83,6 +88,7 @@ async function load(): Promise<void> {
     samplePayNotifyUrl.value = cfg.paymentSamplePayNotifyUrl;
     sampleRefundNotifyUrl.value = cfg.paymentSampleRefundNotifyUrl;
     updatedAt.value = cfg.updatedAt;
+    loaded.value = true;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "读取全局配置失败");
   } finally {
@@ -127,6 +133,7 @@ async function copyText(text: string | null, label: string): Promise<void> {
 }
 
 async function submit(): Promise<void> {
+  if (!loaded.value || loading.value || saving.value) return;
   if (!form.paymentNotifyBaseUrl.trim()) {
     ElMessage.warning("请填写支付回调地址基址");
     return;
@@ -157,14 +164,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="pay-page">
-    <div class="pay-card" v-loading="loading">
+  <div class="pay-page pay-page--config">
+    <div class="pay-card pay-card--config" :aria-busy="loading">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付全局配置</span>
         <span v-if="updatedAt" class="pay-toolbar-tip">最近更新：{{ fmtTime(updatedAt) }}</span>
       </div>
 
-      <el-form label-width="220px" class="pay-form" @submit.prevent>
+      <el-form label-width="220px" class="pay-form pay-global-form" :disabled="loading || saving || !loaded" @submit.prevent="submit">
         <ReDivider content-position="left">回调地址</ReDivider>
         <ReFormItem label="配置键">
           <span class="pay-no">{{ configKey ?? "-" }}</span>
@@ -173,52 +180,51 @@ onMounted(() => {
           <el-input
             v-model="form.paymentNotifyBaseUrl"
             placeholder="例如 https://pay.example.com"
-            style="width: 420px"
-          />
-          <div class="pay-form-tip">异步回调通知的基址，后端按其拼接各渠道回调地址</div>
+          >
+            <template #suffix><el-tooltip content="填写支付平台可访问的完整 HTTPS 地址，例如 https://pay.example.com。商户默认通知地址填写 /hooks/pay 时，会拼接成 https://pay.example.com/hooks/pay。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="回调基址说明"><InfoFilled /></el-icon></el-tooltip></template>
+          </el-input>
         </ReFormItem>
         <ReFormItem label="支付回跳地址">
           <el-input
             v-model="form.paymentReturnUrl"
             placeholder="支付完成后浏览器回跳地址"
-            style="width: 420px"
-          />
+          >
+            <template #suffix><el-tooltip content="填写完整浏览器地址。本字段保存为全局配置；当前订单创建链路依次读取订单请求、渠道和商户回跳地址，未读取此全局值。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="全局回跳地址说明"><InfoFilled /></el-icon></el-tooltip></template>
+          </el-input>
         </ReFormItem>
         <ReFormItem label="回调路径模板">
           <el-input
             v-model="form.paymentCallbackPathTemplate"
-            placeholder="例如 /api/payment/notify/{channel}"
-            style="width: 420px"
-          />
-          <div class="pay-form-tip">{channel} 等占位符由后端渲染</div>
+            placeholder="回调路径模板配置"
+          >
+            <template #suffix><el-tooltip content="当前支付通知解析器使用固定路径 /api/notify/{平台}/pay/{订单号}/{商户ID}，未读取本模板。请勿依赖占位符替换；示例地址以服务端回读为准。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="回调路径模板说明"><InfoFilled /></el-icon></el-tooltip></template>
+          </el-input>
         </ReFormItem>
         <ReDivider content-position="left">支付体验与提现规则</ReDivider>
         <ReFormItem label="支付页自动刷新间隔（秒）">
           <el-input-number v-model="form.paymentAutoRefreshSeconds" :min="1" :max="600" style="width: 160px" />
         </ReFormItem>
         <ReFormItem label="优惠券抵扣金额可提现">
-          <el-switch v-model="form.couponDeductWithdrawable" />
-          <span class="pay-form-tip" style="margin-left: 4px">
-            开启后，订单中由优惠券抵扣的部分也计入可提现余额
-          </span>
+          <ReSegmented v-model="form.couponDeductWithdrawable" :options="BOOLEAN_OPTIONS" aria-label="优惠券抵扣金额可提现" />
+          <el-tooltip content="开启后，订单中由优惠券抵扣的部分也计入可提现余额。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="优惠券抵扣提现规则说明"><InfoFilled /></el-icon></el-tooltip>
         </ReFormItem>
         <ReDivider content-position="left">维护信息</ReDivider>
         <ReFormItem label="备注">
-          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="备注" style="width: 420px" />
+          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="备注" />
         </ReFormItem>
 
         <ReFormItem v-if="samplePayNotifyUrl" label="支付回调示例地址">
           <span class="pay-no">{{ samplePayNotifyUrl }}</span>
-          <ReButton layout="square" icon="CopyDocument" tip="复制支付回调地址" @click="copyText(samplePayNotifyUrl, '支付回调地址')" />
+          <ReButton layout="square" icon="CopyDocument" aria-label="复制支付回调地址" tip="复制支付回调地址" @click="copyText(samplePayNotifyUrl, '支付回调地址')" />
         </ReFormItem>
         <ReFormItem v-if="sampleRefundNotifyUrl" label="退款回调示例地址">
           <span class="pay-no">{{ sampleRefundNotifyUrl }}</span>
-          <ReButton layout="square" icon="CopyDocument" tip="复制退款回调地址" @click="copyText(sampleRefundNotifyUrl, '退款回调地址')" />
+          <ReButton layout="square" icon="CopyDocument" aria-label="复制退款回调地址" tip="复制退款回调地址" @click="copyText(sampleRefundNotifyUrl, '退款回调地址')" />
         </ReFormItem>
       </el-form>
 
-      <div class="pay-toolbar" style="margin-top: 4px">
-        <ReButton type="primary" :loading="saving" @click="submit">保存配置</ReButton>
+      <div class="pay-toolbar">
+        <ReButton type="primary" :loading="saving" :disabled="loading || !loaded" @click="submit">保存配置</ReButton>
         <ReButton :disabled="loading || !dirty" @click="revertToBackend">撤销改动</ReButton>
         <ReButton :disabled="loading" @click="reloadWithConfirm">重新读取</ReButton>
         <span v-if="dirty" class="pay-form-tip">有未保存的改动</span>

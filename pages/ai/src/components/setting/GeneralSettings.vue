@@ -25,10 +25,20 @@
     <!-- Agent 设置 -->
     <SettingsCard :title="t('settings.general.agent')">
       <SettingsRow :label="t('settings.general.agentImpl')" :description="t('settings.general.agentImplDesc')">
-        <el-select v-model="agentImpl">
-          <ReOption label="OpenCode Server" value="opencode-server" />
-          <ReOption label="AgentScope" value="agentscope" />
-        </el-select>
+        <div class="agent-runtime-control">
+          <el-select v-model="agentImpl" aria-label="全局 Agent 引擎" :loading="runtimeProvidersLoading" :disabled="!agentRuntimeLoaded || agentRuntimeSaving">
+            <ReOption v-if="unlistedRuntime" :label="`${unlistedRuntime}（目录暂不可用）`" :value="unlistedRuntime" disabled />
+            <ReOption v-for="item in runtimeProviders" :key="item.id" :label="`${item.name}${item.available ? '' : '（不可用）'}`" :value="item.id" :disabled="!item.available" />
+          </el-select>
+          <p class="agent-runtime-note">执行引擎与渠道模型可独立组合；具体功能以引擎声明的能力为准。</p>
+          <p v-if="runtimeProvidersError" class="agent-runtime-error" role="status">{{ runtimeProvidersError }} <ReButton size="small" @click="loadRuntimeProviders">重试</ReButton></p>
+          <p v-if="runtimeSettingsError" class="agent-runtime-error" role="status">{{ runtimeSettingsError }} <ReButton size="small" @click="loadRuntimeSettings">重试配置</ReButton></p>
+          <p v-if="selectedRuntime?.reason" class="agent-runtime-note" role="status">{{ selectedRuntime.reason }}</p>
+          <p v-if="selectedRuntime?.features.includes('native-read-only')" class="agent-runtime-note" role="status">此引擎仅支持原生只读执行；使用该引擎的 Agent 需禁用 Shell 工具。</p>
+          <div v-if="selectedRuntime" class="agent-runtime-features" aria-label="全局引擎声明的能力">
+            <span v-for="feature in selectedRuntime.features" :key="feature">{{ runtimeFeatureLabel(feature) }}</span>
+          </div>
+        </div>
       </SettingsRow>
       <!-- opencode-server 由本机常驻的 opencode serve 单实例承载（127.0.0.1 HTTP + SSE）。
            首次使用会自动下载并启动；下载/启动失败时后端自动降级到 agentscope，
@@ -189,6 +199,8 @@ import { LOADER_ANIMATION_META, useLoaderAnimation } from '@repo/ui/re-loader'
 import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'
+import { boundedAgentRead, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from './agentSettings.config'
+import type { RuntimeProvider } from './agentSettings.config'
 
 const modelConfig = useModelConfigStore()
 const router = useRouter()
@@ -201,6 +213,28 @@ const selectedLanguage = ref(currentLocale.value)
 // 默认 opencode-server（本机常驻 opencode serve）；不可用时后端自动降级 agentscope
 const agentImpl = ref('opencode-server')
 const agentRuntimeLoaded = ref(false)
+const agentRuntimeSaving = ref(false)
+const runtimeProviders = ref<RuntimeProvider[]>([])
+const runtimeProvidersLoading = ref(false)
+const runtimeProvidersError = ref('')
+const runtimeSettingsError = ref('')
+const runtimeSettingsLoading = ref(false)
+const selectedRuntime = computed(() => runtimeProviders.value.find((item) => item.id === agentImpl.value))
+const unlistedRuntime = computed(() => agentImpl.value && !selectedRuntime.value ? agentImpl.value : '')
+let restoringAgentRuntime = false
+
+async function loadRuntimeProviders(): Promise<void> {
+  if (runtimeProvidersLoading.value) return
+  runtimeProvidersLoading.value = true
+  runtimeProvidersError.value = ''
+  try {
+    runtimeProviders.value = runtimeProvidersFromResponse(await boundedAgentRead(adminApi.get('/api/agents/runtime/providers', { timeout: 15000, noToast: true }), 'Agent 引擎目录'))
+  } catch (error: any) {
+    runtimeProvidersError.value = error?.message || '引擎目录读取失败'
+  } finally {
+    runtimeProvidersLoading.value = false
+  }
+}
 
 /** 引擎解析结果（对应 runtime 分组的 __runtime 块） */
 interface AgentEngineStatus {
@@ -226,6 +260,7 @@ interface AgentEngineStatus {
 const engineStatus = ref<AgentEngineStatus | null>(null)
 const opencodeAutoInstall = ref(true)
 const enginePreparing = ref(false)
+let engineStatusLoading = false
 let enginePollTimer: ReturnType<typeof setInterval> | null = null
 
 /** 降级目标显示名 */
@@ -254,9 +289,11 @@ const engineStateType = computed(() => {
 
 /** 读取引擎解析结果（设置页打开时初始化，准备过程中轮询） */
 async function loadEngineStatus() {
-  if (agentImpl.value !== 'opencode-server') return
+  if (agentImpl.value !== 'opencode-server' || engineStatusLoading) return
+  engineStatusLoading = true
   try {
-    const response = await apiService.fetchAgentEngineStatus()
+    const response = await boundedAgentRead(apiService.fetchAgentEngineStatus(), 'Agent 引擎状态')
+    if (agentImpl.value !== 'opencode-server') return
     const data = response?.data || response
     if (data && typeof data === 'object') {
       engineStatus.value = data
@@ -267,6 +304,9 @@ async function loadEngineStatus() {
   } catch (error) {
     // 状态查询失败不影响引擎下拉与会话链路，只是看不到可用性明细
     console.warn('获取 Agent 引擎状态失败:', error)
+    stopEnginePolling()
+  } finally {
+    engineStatusLoading = false
   }
 }
 
@@ -544,7 +584,7 @@ const onCompressionChange = (field: string, value: any) => {
  */
 const loadRuntimeMergedValues = async () => {
   try {
-    const response = await apiService.fetchMergedGroupSettings('runtime')
+    const response = await boundedAgentRead(apiService.fetchMergedGroupSettings('runtime'), '上下文压缩配置')
     const items = response?.data ?? response ?? []
     if (!Array.isArray(items)) return
     items.forEach((item) => {
@@ -570,10 +610,11 @@ const loadRuntimeMergedValues = async () => {
  * 按 COMPRESSION_FIELDS 回收压实现。
  */
 const loadCompressionSettings = async () => {
+  if (compressionLoading.value) return
   compressionLoading.value = true
   compressionLoadError.value = false
   try {
-    const response = await apiService._request('/global-setting-definitions')
+    const response = await boundedAgentRead(apiService._request('/global-setting-definitions', { timeout: 15000, noToast: true }), '上下文压缩定义')
     const groups = pickGroups(response)
     const runtime = groups.find((g: SettingDefinitionGroup) => g.group === 'runtime')
     if (runtime) {
@@ -727,9 +768,10 @@ const debouncedSave = useDebounceFn(async () => {
 
 // Agent 引擎切换独立保存到 runtime 分组，避免混进 system 分组自动保存
 watch(agentImpl, async (value, previous) => {
-  if (!agentRuntimeLoaded.value || value === previous) return
+  if (!agentRuntimeLoaded.value || restoringAgentRuntime || value === previous) return
+  agentRuntimeSaving.value = true
   try {
-    await apiService.updateGroupSettings('runtime', { agent_impl: value })
+    unwrapAgentResponse(await apiService.updateGroupSettings('runtime', { agent_impl: value }))
     notify.success(t('common.saveSuccess'), t('settings.general.updated'))
     // 切到 opencode 后立刻拉一次可用性：若本机未装会自动触发后台下载，
     // 页面随即开始轮询，管理员能看到「准备中 → 就绪 / 已降级」
@@ -737,7 +779,12 @@ watch(agentImpl, async (value, previous) => {
   } catch (error: any) {
     console.error('保存 Agent 引擎配置失败:', error)
     notify.error(t('common.saveFailed'), error.message || t('common.error.unknown'))
+    restoringAgentRuntime = true
     agentImpl.value = previous
+    restoringAgentRuntime = false
+    await loadRuntimeSettings()
+  } finally {
+    agentRuntimeSaving.value = false
   }
 }, { flush: 'sync' })
 
@@ -749,7 +796,7 @@ watch(() => settingsForm.workspaceBaseDir, () => {
 // 加载 system 分组设置
 const loadSettings = async () => {
   try {
-    const response = await apiService.fetchGroupSettings('system')
+    const response = await boundedAgentRead(apiService.fetchGroupSettings('system'), '通用设置')
     // 后端返回两层data嵌套：{ success: true, data: {...} }
     const data = response?.data || response
 
@@ -762,25 +809,32 @@ const loadSettings = async () => {
     notify.error(t('settings.general.loadFailed'), error.message || t('common.error.unknown'))
   }
 
-  // 加载 Agent 引擎实现（runtime 分组）
+}
+
+async function loadRuntimeSettings(): Promise<void> {
+  if (runtimeSettingsLoading.value) return
+  runtimeSettingsLoading.value = true
+  agentRuntimeLoaded.value = false
+  runtimeSettingsError.value = ''
   try {
-    const runtimeResponse = await apiService.fetchGroupSettings('runtime')
-    const runtimeData = runtimeResponse?.data || runtimeResponse
+    const runtimeResponse = await boundedAgentRead(apiService.fetchGroupSettings('runtime'), 'Agent 引擎配置')
+    const runtimeData = unwrapAgentResponse(runtimeResponse) as Record<string, any> | undefined
+    if (!runtimeData || typeof runtimeData !== 'object' || Array.isArray(runtimeData)) throw new Error('Agent 引擎配置响应格式不正确')
     const configuredAgentImpl = String(runtimeData?.agent_impl || '').trim().toLowerCase()
     // 旧配置值 opencode 已由后端统一映射为 opencode-server，界面按新值展示
     const normalizedAgentImpl = configuredAgentImpl === 'opencode' ? 'opencode-server' : configuredAgentImpl
-    agentImpl.value = ['agentscope', 'opencode-server'].includes(normalizedAgentImpl)
-      ? normalizedAgentImpl
-      : 'opencode-server'
+    agentImpl.value = normalizedAgentImpl || 'opencode-server'
     // 后端回带的解析结果：实际生效引擎、降级原因、opencode 可用性
     engineStatus.value = runtimeData?.__runtime || null
     if (typeof runtimeData?.opencode_auto_install === 'boolean') {
       opencodeAutoInstall.value = runtimeData.opencode_auto_install
     }
+    agentRuntimeLoaded.value = true
   } catch (error: any) {
     console.error('获取 Agent 引擎配置失败:', error)
+    runtimeSettingsError.value = error?.message || 'Agent 引擎配置读取失败'
   } finally {
-    agentRuntimeLoaded.value = true
+    runtimeSettingsLoading.value = false
     // 后端可能已在后台下载/启动（启动预热或上一轮遗留），继续轮询直到就绪或失败
     if (engineWorking.value) startEnginePolling()
   }
@@ -845,7 +899,7 @@ const handleSave = async () => {
 // 生命周期
 onMounted(async () => {
   // 通用设置与压缩配置并行加载：前者管 system 分组表单，后者管 runtime 分组合并值
-  await Promise.all([loadSettings(), loadCompressionSettings()])
+  await Promise.all([loadSettings(), loadRuntimeSettings(), loadCompressionSettings(), loadRuntimeProviders()])
 })
 
 // 离开页面时停掉引擎状态轮询，避免组件卸载后定时器继续打请求
@@ -855,6 +909,33 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.agent-runtime-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+.agent-runtime-note,
+.agent-runtime-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.agent-runtime-error { color: var(--status-error-text); }
+.agent-runtime-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.agent-runtime-features span {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
 /* 压缩字段控制区：控件 + 字段级「恢复默认」按钮并排；按钮常驻不随 hover 显隐 */
 .compression-control {
   display: flex;

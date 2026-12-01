@@ -723,7 +723,7 @@ onUnmounted(() => {
 .rt-chip.on {
   background: var(--u-primary);
   border-color: var(--u-primary);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
 }
 .rt-gw-node {
   width: 100%;

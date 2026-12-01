@@ -900,7 +900,7 @@ const mapColumns: ReTableColumn[] = [
   height: 100%;
   min-height: 0;
   padding: 0;
-  color: var(--text-primary, #1f2329);
+  color: var(--text-primary);
   font-size: 13px;
 }
 
@@ -924,7 +924,7 @@ const mapColumns: ReTableColumn[] = [
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--border-strong, #d0d3d6);
+  background: var(--border-strong);
   &.is-run { background: var(--success-500, #00b42a); }
   &.is-err { background: var(--danger-600, #d83931); }
 }
@@ -936,11 +936,11 @@ const mapColumns: ReTableColumn[] = [
 
 .sc-frp__count {
   font-size: 12px;
-  color: var(--text-secondary, #646a73);
+  color: var(--text-secondary);
 }
 
 .sc-frp__sep {
-  color: var(--border-strong, #d0d3d6);
+  color: var(--border-strong);
 }
 
 .mono {
@@ -979,8 +979,8 @@ const mapColumns: ReTableColumn[] = [
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: var(--bg-container, #fff);
-  border: 1px solid var(--border-subtle, #e8eaec);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg, 8px);
   overflow: hidden;
   &.sc-frp__card--rules { flex: 1; }
@@ -993,7 +993,7 @@ const mapColumns: ReTableColumn[] = [
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle, #e8eaec);
+  border-bottom: 1px solid var(--border-subtle);
 
   b { font-size: 13px; font-weight: 600; }
 
@@ -1002,7 +1002,7 @@ const mapColumns: ReTableColumn[] = [
     margin-top: 2px;
     font-size: 11px;
     font-weight: 400;
-    color: var(--text-tertiary, #8a9099);
+    color: var(--text-tertiary);
   }
 }
 
@@ -1028,7 +1028,7 @@ const mapColumns: ReTableColumn[] = [
     flex: none;
     width: 64px;
     font-size: 12px;
-    color: var(--text-secondary, #646a73);
+    color: var(--text-secondary);
   }
 }
 
@@ -1041,7 +1041,7 @@ const mapColumns: ReTableColumn[] = [
   margin: 2px 0 0;
   font-size: 11px;
   line-height: 1.6;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
 }
 
 .sc-frp__cfg-actions {
@@ -1094,27 +1094,27 @@ const mapColumns: ReTableColumn[] = [
   font-family: var(--el-font-family-mono, ui-monospace, Consolas, 'Courier New', monospace);
   font-size: 12px;
   line-height: 1.6;
-  color: var(--text-secondary, #646a73);
+  color: var(--text-secondary);
   border-left: 2px solid transparent;
-  &.fresh { background: color-mix(in srgb, var(--el-color-primary, #3370ff) 10%, var(--bg-container, #fff)); }
+  &.fresh { background: color-mix(in srgb, var(--el-color-primary) 10%, var(--bg-container)); }
 
   &.is-auth { border-left-color: var(--success-500, #00b42a); }
-  &.is-expose, &.is-map { border-left-color: var(--el-color-primary, #3370ff); }
+  &.is-expose, &.is-map { border-left-color: var(--el-color-primary); }
   &.is-revoke { border-left-color: var(--danger-600, #d83931); }
   &.is-apply { border-left-color: var(--warning-600, #ff7d00); }
-  &.is-system { border-left-color: var(--border-strong, #d0d3d6); }
+  &.is-system { border-left-color: var(--border-strong); }
 }
 
 .sc-frp__line-time {
   flex: none;
   font-size: 11px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
   width: 64px;
 }
 
 .sc-frp__line-text {
   min-width: 0;
-  color: var(--text-primary, #1f2329);
+  color: var(--text-primary);
 }
 
 .sc-frp__stream-empty {
@@ -1123,7 +1123,7 @@ const mapColumns: ReTableColumn[] = [
   bottom: 12px;
   margin: 0;
   font-size: 12px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
 }
 
 /* ============ 新建弹窗 ============ */
@@ -1136,24 +1136,24 @@ const mapColumns: ReTableColumn[] = [
   flex: 1;
   padding: 6px 10px;
   font-size: 12px;
-  color: var(--text-secondary, #646a73);
-  background: var(--bg-page, #f7f8fa);
-  border: 1px solid var(--border-subtle, #e8eaec);
+  color: var(--text-secondary);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius, 6px);
   cursor: pointer;
   transition: all 0.15s;
 
   &.on {
-    color: var(--brand-600, #3370ff);
-    background: var(--brand-50, #eaf1ff);
-    border-color: var(--brand-300, #9db9ff);
+    color: var(--brand-600);
+    background: var(--brand-50);
+    border-color: var(--brand-300);
   }
 }
 
 .sc-frp__tip {
   margin: 0;
   font-size: 12px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
   line-height: 1.6;
 }
 
@@ -1176,7 +1176,7 @@ const mapColumns: ReTableColumn[] = [
 
 .sc-frp__chips-label {
   font-size: 12px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
 }
 
 .sc-frp__chip {
@@ -1184,9 +1184,9 @@ const mapColumns: ReTableColumn[] = [
   padding: 2px 10px;
   font-size: 12px;
   font-family: var(--el-font-family-mono, ui-monospace, Consolas, 'Courier New', monospace);
-  color: var(--text-secondary, #646a73);
-  background: var(--bg-page, #f7f8fa);
-  border: 1px solid var(--border-subtle, #e8eaec);
+  color: var(--text-secondary);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
   border-radius: 999px;
   cursor: pointer;
   overflow: hidden;
@@ -1194,18 +1194,18 @@ const mapColumns: ReTableColumn[] = [
   white-space: nowrap;
   transition: all 0.15s;
 
-  &:hover { border-color: var(--brand-300, #9db9ff); }
+  &:hover { border-color: var(--brand-300); }
 
   &.on {
-    color: var(--brand-600, #3370ff);
-    background: var(--brand-50, #eaf1ff);
-    border-color: var(--brand-300, #9db9ff);
+    color: var(--brand-600);
+    background: var(--brand-50);
+    border-color: var(--brand-300);
   }
 }
 
 .sc-frp__chips-empty {
   font-size: 12px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
 }
 
 /* 规则表空态（#empty 插槽接管）：在 vxe 空块内居中显示一行说明文字 */
@@ -1219,13 +1219,13 @@ const mapColumns: ReTableColumn[] = [
   padding: 18px 12px;
   box-sizing: border-box;
   font-size: 13px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
   user-select: none;
 }
 
 .sc-frp__chips-clear {
   font-size: 12px;
-  color: var(--brand-600, #3370ff);
+  color: var(--brand-600);
   cursor: pointer;
 
   &:hover { text-decoration: underline; }
@@ -1266,19 +1266,19 @@ const mapColumns: ReTableColumn[] = [
 .sc-frp__sig-filter {
   padding: 2px 8px;
   font-size: 11px;
-  color: var(--text-secondary, #646a73);
+  color: var(--text-secondary);
   background: transparent;
-  border: 1px solid var(--border-subtle, #e8eaec);
+  border: 1px solid var(--border-subtle);
   border-radius: 999px;
   cursor: pointer;
   transition: all 0.15s;
 
-  &:hover { border-color: var(--brand-300, #9db9ff); }
+  &:hover { border-color: var(--brand-300); }
 
   &.on {
-    color: var(--brand-600, #3370ff);
-    background: var(--brand-50, #eaf1ff);
-    border-color: var(--brand-300, #9db9ff);
+    color: var(--brand-600);
+    background: var(--brand-50);
+    border-color: var(--brand-300);
   }
 }
 
@@ -1286,7 +1286,7 @@ const mapColumns: ReTableColumn[] = [
   flex: none;
   min-width: 56px;
   font-size: 11px;
-  color: var(--text-tertiary, #8a9099);
+  color: var(--text-tertiary);
 }
 
 .sc-frp__stream-unread {
@@ -1296,7 +1296,7 @@ const mapColumns: ReTableColumn[] = [
   padding: 2px 10px;
   font-size: 12px;
   color: var(--warning-600, #ff7d00);
-  background: var(--bg-container, #fff);
+  background: var(--bg-container);
   border: 1px solid var(--warning-600, #ff7d00);
   border-radius: 999px;
   opacity: 0.92;
@@ -1312,16 +1312,16 @@ const mapColumns: ReTableColumn[] = [
 .sc-frp__quick-port {
   padding: 1px 8px;
   font-size: 11px;
-  color: var(--text-secondary, #646a73);
-  background: var(--bg-page, #f7f8fa);
-  border: 1px solid var(--border-subtle, #e8eaec);
+  color: var(--text-secondary);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius, 6px);
   cursor: pointer;
   transition: all 0.15s;
 
   &:hover {
-    color: var(--brand-600, #3370ff);
-    border-color: var(--brand-300, #9db9ff);
+    color: var(--brand-600);
+    border-color: var(--brand-300);
   }
 }
 </style>

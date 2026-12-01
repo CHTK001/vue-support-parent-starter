@@ -1104,6 +1104,6 @@ onMounted(() => {
 .admin-only-desc {
     margin: 6px 0 0;
     font-size: 13px;
-    color: var(--el-text-color-secondary, #909399);
+    color: var(--el-text-color-secondary);
 }
 </style>

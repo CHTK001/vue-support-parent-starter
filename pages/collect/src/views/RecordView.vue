@@ -20,7 +20,6 @@ import { confirmAction, errText, useCollectView } from "../composables/useCollec
 import { loadStrokeData } from "../utils/strokeData";
 import FieldDefDialog from "../components/FieldDefDialog.vue";
 import HanziStrokeDialog from "../components/HanziStrokeDialog.vue";
-import ResultNavigation from "../components/ResultNavigation.vue";
 import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";
 import type { CollectFieldDef, CollectFlow, CollectRecord } from "../types/collect";
 
@@ -416,7 +415,6 @@ function reloadAfterFieldSave(): void {
 
 <template>
   <div class="collect-page record-page">
-    <ResultNavigation :scope="{ flowId: lastParams.collectRecordFlowId, taskId: lastParams.collectRecordTaskId }" />
     <!--
       页面只有一张表：没有页头，也没有统计卡。
       表格是 ref 受控的 ReTable（动态列 formatter / v-model:search-model / loader），

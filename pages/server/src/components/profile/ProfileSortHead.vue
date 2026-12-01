@@ -64,7 +64,7 @@ const emit = defineEmits<{
   font: inherit;
   font-size: 10.5px;
   line-height: 1.6;
-  color: var(--el-text-color-placeholder, #a8abb2);
+  color: var(--el-text-color-placeholder);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -72,7 +72,7 @@ const emit = defineEmits<{
 }
 .pf-sort:hover,
 .pf-sort.on {
-  color: var(--el-text-color-regular, #4a5162);
+  color: var(--el-text-color-regular);
 }
 .pf-sort.is-right {
   justify-content: flex-end;
@@ -103,6 +103,6 @@ const emit = defineEmits<{
 }
 .pf-sort.on .pf-sort-mark {
   opacity: 0.9;
-  color: var(--el-color-primary, #5a4bd9);
+  color: var(--el-color-primary);
 }
 </style>

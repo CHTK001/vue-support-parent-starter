@@ -54,6 +54,8 @@ export interface ThreadInfo {
   tid: number;
   cpu?: number;
   memory?: number;
+  /** 内存单位：新后端为 MB；旧后端无该字段时按百分比兼容展示 */
+  memoryUnit?: string;
   state?: string;
   name?: string;
   priority?: string;
@@ -183,6 +185,13 @@ export const killProcess = (pid: number, hostId?: number) =>
 export const fetchProcessChildren = (pid: number, hostId?: number) =>
   http()
     .get(`/ms/system/process/${pid}/children`)
+    .query(hostId ? { hostId } : {})
+    .then(r => unwrap<ProcessInfo[]>(r));
+
+/** 获取启动该进程的父进程（最多一条；父进程已退出或无权限时为空） */
+export const fetchProcessParent = (pid: number, hostId?: number) =>
+  http()
+    .get(`/ms/system/process/${pid}/parent`)
     .query(hostId ? { hostId } : {})
     .then(r => unwrap<ProcessInfo[]>(r));
 

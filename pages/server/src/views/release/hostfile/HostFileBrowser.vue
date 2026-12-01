@@ -317,7 +317,7 @@ function onDrop(event: DragEvent): void {
           </template>
         </div>
       </template>
-      <template #card="{ row }">
+      <template #card="{ row }: { row: ReleaseHostFileItem }">
         <button type="button" class="hfb-cell" :disabled="loading" @click.stop="emit('open', row as unknown as ReleaseHostFileItem)">
           <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
             <ReFileIcon :name="row.name" :ext="row.ext" :directory="row.directory" :kind="row.kind" :size="46" />
@@ -353,7 +353,7 @@ function onDrop(event: DragEvent): void {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--bg-container);
   overflow: auto;
 }
@@ -533,7 +533,7 @@ function onDrop(event: DragEvent): void {
   justify-content: center;
   gap: 6px;
   border: 2px dashed var(--brand-500);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--brand-500) 8%, var(--bg-container));
   color: var(--brand-500);
   font-size: 13px;

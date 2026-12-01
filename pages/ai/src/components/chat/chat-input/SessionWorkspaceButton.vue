@@ -139,7 +139,7 @@ function handleSelect(workspacePath: string | null) {
 }
 
 .swb-btn:hover {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--color-text);
 }
 
@@ -173,7 +173,7 @@ function handleSelect(workspacePath: string | null) {
 }
 
 .swb-chip:hover {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--text-secondary, var(--color-text));
 }
 

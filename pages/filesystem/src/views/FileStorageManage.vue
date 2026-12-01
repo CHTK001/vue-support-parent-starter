@@ -855,6 +855,16 @@ const sortKey = ref<SortKey>("name");
 /** 排序方向：asc 升序 / desc 降序 */
 const sortOrder = ref<SortOrder>("asc");
 
+/**
+ * 当前排序是否需要整目录扫描。
+ *
+ * <p>服务端列表接口只支持 limit/offset，没有排序参数：默认的「名称升序」可以按页
+ * 直接展示，但按大小/时间排序或名称降序时，只排当前页会得到「页内正确、跨页错误」
+ * 的假全局顺序。此时与筛选共用整目录扫描（上限 {@link FILTER_SCAN_LIMIT}），
+ * 并在状态栏明确提示扫描范围。</p>
+ */
+const sortNeedsFullScan = computed(() => sortKey.value !== "name" || sortOrder.value !== "asc");
+
 /* ================== 变体 B：侧栏胶囊过滤（搜索 / 类型 / 大小 / 日期 / 排序） ================== */
 
 /**
@@ -881,25 +891,28 @@ const filterSize = ref<FilterSizeKey>("all");
 const filterDate = ref<FilterDateKey>("all");
 
 /**
- * 过滤是否开启（排序不算：排序只在本地换序，不需要整目录数据）
+ * 过滤是否开启
  *
- * <p>它是「要不要整目录扫描」的唯一开关，见 {@link loadObjects}：开启时按
- * {@link FILTER_SCAN_LIMIT} 一次拉全目录再本地筛，关闭时回落到服务端 200 条分页。
- * 客户端筛选做不到「只筛当前页」——那样用户看到的是「本页里符合条件的」，
- * 而不是「这个目录里符合条件的」，所以必须整目录。</p>
+ * <p>客户端筛选做不到「只筛当前页」——那样用户看到的是「本页里符合条件的」，
+ * 而不是「这个目录里符合条件的」，所以开启过滤时必须整目录（上限
+ * {@link FILTER_SCAN_LIMIT}）；配合 {@link sortNeedsFullScan} 一起决定是否扫描，
+ * 见 {@link scanRequired}。</p>
  */
 const filterActive = computed(
   () => filterKeyword.value.trim() !== "" || filterType.value !== "all" || filterSize.value !== "all" || filterDate.value !== "all",
 );
 
+/** 任一项需要整目录数据（筛选或非默认排序）——这个开关变化才触发列表重载 */
+const scanRequired = computed(() => filterActive.value || sortNeedsFullScan.value);
+
 /**
- * 过滤态下的整目录扫描上限
+ * 整目录扫描上限（筛选或非默认排序时使用）
  *
- * <p>上限存在的意义是「不把 10 万条瓦片目录拉进浏览器」：超出部分不参与筛选，
- * 状态栏会明确写出「仅扫描前 N 项」，避免用户以为筛完就是全部。</p>
+ * <p>上限存在的意义是「不把 10 万条瓦片目录拉进浏览器」：超出部分不参与筛选/排序，
+ * 状态栏会明确写出实际加载范围，避免用户以为筛完/排完就是全部。</p>
  */
 const FILTER_SCAN_LIMIT = 1000;
-/** 本次列表是否为整目录扫描（过滤开启时为 true，状态栏据此隐藏分页并提示扫描口径） */
+/** 本次列表是否为整目录扫描（状态栏据此隐藏分页并提示扫描口径） */
 const scanMode = ref(false);
 
 /** 类型胶囊选项（模板按此渲染，顺序即展示顺序） */
@@ -1096,9 +1109,10 @@ const emptyText = computed(() => {
   return "当前目录为空";
 });
 
-// 过滤开关一变就必须重载：开启 → 整目录扫描，关闭 → 回服务端分页。
-// 只切类型/大小/日期（filterActive 仍为 true）不重载，本地筛即可，交互零延迟。
-watch(filterActive, () => {
+// 扫描范围变化就必须重载：筛选开启或排序需要整目录 → 一次拉全目录本地筛/排，
+// 关闭 → 回服务端分页。只切类型/大小/日期（filterActive 仍为 true）不重载，
+// 本地筛即可，交互零延迟。
+watch(scanRequired, () => {
   page.value = 1;
   void loadObjects();
 });
@@ -1516,7 +1530,8 @@ function toggleSort(key: "name" | "size" | "lastModified"): void {
     sortKey.value = key;
     sortOrder.value = "asc";
   }
-  // 排序变化后页内顺序变了，回到第一页展示
+  // 排序变化后回到第一页；默认排序 ↔ 整目录排序的切换由 sortNeedsFullScan
+  // 的 watch 触发重载，页码与数据不会再出现「显示第 1 页、内容是第 N 页」的错位。
   page.value = 1;
 }
 
@@ -1572,6 +1587,25 @@ function toggleSelect(name: string): void {
 /** 清空选中 */
 function clearSelect(): void {
   selected.value = new Set();
+}
+
+/**
+ * 过滤条件变化时清空选择。
+ *
+ * <p>过滤会把已选项从列表里隐藏，但 {@code selected} 仍按名称保留；批量删除/下载
+ * 又按未过滤的 {@code objects} 解析选中项，用户会对着「看不见的对象」执行写操作。
+ * 选择随过滤条件重置，保证屏幕上看到的选中态与实际操作对象一致。</p>
+ */
+watch([filterKeyword, filterType, filterSize, filterDate], () => {
+  clearSelect();
+  lastSelectedIndex = -1;
+});
+
+/** 全选当前列表可见项（过滤/排序后的结果，不含被过滤隐藏的条目） */
+function selectAllVisible(): void {
+  const items = sortedObjects.value;
+  selected.value = new Set(items.map((item) => item.name));
+  lastSelectedIndex = items.length ? items.length - 1 : -1;
 }
 
 /** 选中文件数 */
@@ -2006,6 +2040,36 @@ function cardMeta(item: StorageObject): string {
 
 /* ================== 目录导航 ================== */
 
+/**
+ * 按页累积整个目录（上限 maxItems）。
+ *
+ * <p>服务端对单次 {@code limit} 有上限，直接请求 1000 会返回列表查询失败；
+ * 因此整目录筛选/排序必须按 {@link PAGE_SIZE} 分页拉取，再用返回的 total 判断
+ * 是否取完。超过 maxItems 的部分不加载，由状态栏提示范围。</p>
+ *
+ * @param path     目录路径
+ * @param maxItems 最多加载条目数
+ * @return 条目与目录总数
+ */
+async function listAllObjects(
+  path: string,
+  maxItems: number,
+): Promise<{ items: StorageObject[]; total: number }> {
+  const items: StorageObject[] = [];
+  let total = 0;
+  while (items.length < maxItems) {
+    const paged = await listObjectsPaged(bucket.value, path, {
+      limit: Math.min(PAGE_SIZE, maxItems - items.length),
+      offset: items.length,
+    });
+    total = paged.total;
+    if (!paged.items.length) break;
+    items.push(...paged.items);
+    if (items.length >= total) break;
+  }
+  return { items: items.slice(0, maxItems), total };
+}
+
 async function loadObjects(): Promise<void> {
   const seq = ++loadSeq;
   activeLoadSeq = seq;
@@ -2022,15 +2086,17 @@ async function loadObjects(): Promise<void> {
     loadShowTimer = undefined;
   }, 300);
   try {
-    // 过滤开启 → 整目录扫描（一次拉 FILTER_SCAN_LIMIT 条，本地筛）；
-    // 过滤关闭 → 服务端分页，objects 只保留当前页 200 条，避免瓦片图目录一次性拉全量
+    // 过滤开启或排序需要整目录 → 按页累积到 FILTER_SCAN_LIMIT 条，本地筛/排；
+    // 否则服务端分页，objects 只保留当前页 200 条，避免瓦片图目录一次性拉全量
     //（列表 stat + 缩略图票据都只发生在当前页上）
-    const scan = filterActive.value;
+    const scan = scanRequired.value;
     scanMode.value = scan;
-    const paged = await listObjectsPaged(bucket.value, currentPath.value, {
-      limit: scan ? FILTER_SCAN_LIMIT : PAGE_SIZE,
-      offset: scan ? 0 : (page.value - 1) * PAGE_SIZE,
-    });
+    const paged = scan
+      ? await listAllObjects(currentPath.value, FILTER_SCAN_LIMIT)
+      : await listObjectsPaged(bucket.value, currentPath.value, {
+          limit: PAGE_SIZE,
+          offset: (page.value - 1) * PAGE_SIZE,
+        });
     // 旧请求（目录已切走）：直接丢弃，不碰列表、不报错
     if (activeLoadSeq !== seq) return;
     // 如果当前页已经越界（删除后总条数变少），跳到最后一页重载一次
@@ -2186,6 +2252,12 @@ function downloadSelected(): void {
 async function deleteSelected(): Promise<void> {
   if (selectedCount.value === 0) return;
   const targets = objects.value.filter((o) => selected.value.has(o.name));
+  if (!targets.length) {
+    // 目录已被他人刷新/删除时，selected 里可能只剩失效名称；不能按 0 项继续确认。
+    message.warning("选中项已不在当前目录，请重新选择");
+    clearSelect();
+    return;
+  }
   try {
     await message.confirm(`确认将选中的 ${targets.length} 个对象移入回收站？`, "移入回收站");
   } catch { return; }
@@ -3659,10 +3731,10 @@ async function ensureColumn(path: string): Promise<void> {
   if (colObjects.value[path] !== undefined) return;
   colLoading.value = { ...colLoading.value, [path]: true };
   try {
-    // 分页请求 + 只保留前 COLUMN_LIMIT 项：分栏列是横向铺开的缩略入口，
-    // 逐列 stat 全量（尤其瓦片图目录动辄上千项）会让侧向展开卡死；
-    // 服务端返回的 total 用来提示“还有更多”。
-    const paged = await listObjectsPaged(bucket.value, path, { limit: COLUMN_LIMIT, offset: 0 });
+    // 分页累积到 COLUMN_LIMIT：分栏列是横向铺开的缩略入口，逐列 stat 全量
+    // （尤其瓦片图目录动辄上千项）会让侧向展开卡死；服务端单次 limit 有上限，
+    // 不能直接要 500/1000，必须按 PAGE_SIZE 逐页取，total 用来提示“还有更多”。
+    const paged = await listAllObjects(path, COLUMN_LIMIT);
     const display = paged.items.filter((o) => o.name !== RECYCLE_DIR);
     colObjects.value = { ...colObjects.value, [path]: display.slice(0, COLUMN_LIMIT) };
     colTotals.value = { ...colTotals.value, [path]: paged.total };
@@ -5265,7 +5337,8 @@ watch(previewVisible, (v) => { v ? document.addEventListener("keydown", onPrevie
 onUnmounted(() => { document.removeEventListener("keydown", onPreviewKeydown); stopLinkManageTicker(); });
 
 /**
- * 文件列表快捷键：F2 行内重命名，Ctrl/Cmd+C/X/V 复制/剪切/粘贴。
+ * 文件列表快捷键：F2 行内重命名，Delete 移入回收站，Esc 取消选择，
+ * Ctrl/Cmd+A 全选，Ctrl/Cmd+C/X/V 复制/剪切/粘贴。
  *
  * <p>输入框、文本域、下拉框、内容可编辑元素以及 Element Plus 弹层打开时
  * 一律放行，避免把用户正在输入的按键当成文件操作。</p>
@@ -5308,9 +5381,27 @@ function onFileKeydown(e: KeyboardEvent): void {
     void startInlineRename();
     return;
   }
+  if (e.key === "Delete") {
+    // 分栏视图的选中项可能来自祖先列，而 deleteSelected 只按当前目录解析名称，
+    // 同名对象存在时可能删错；该视图暂不开放键盘批量删除，继续走右键菜单。
+    if (viewMode.value === "columns" || selectedCount.value === 0) return;
+    e.preventDefault();
+    void deleteSelected();
+    return;
+  }
+  if (e.key === "Escape") {
+    // 右键菜单自己处理 Esc 关闭，别顺手把选择也清掉。
+    if (ctxMenu.value.visible || selectedCount.value === 0) return;
+    e.preventDefault();
+    clearSelect();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey)) return;
   const key = e.key.toLowerCase();
-  if (key === "c") {
+  if (key === "a") {
+    e.preventDefault();
+    selectAllVisible();
+  } else if (key === "c") {
     e.preventDefault();
     onCopySelected();
   } else if (key === "x") {
@@ -5873,7 +5964,7 @@ onUnmounted(() => {
         </div>
       </aside>
 
-      <main class="fs-main">
+      <main class="fs-main" :class="{ 'fs-main--selected': selectedCount > 0 && viewMode !== 'columns' }">
         <!-- 路径栏：后退 / 刷新 / 面包屑 -->
         <div class="fs-pathbar">
           <button
@@ -5925,10 +6016,9 @@ onUnmounted(() => {
           <span v-if="bucketPrivate" class="fs-main__lock">
             <el-icon :size="12"><Lock /></el-icon>私有
           </span>
-          <span v-if="selectedCount > 0" class="fs-main__sel">已选 {{ selectedCount }} 项</span>
-
-          <!-- 上传/下载：原在搜索工具栏那一行，该行按需求整行删除后并入路径栏尾部，
-               保证上传入口不丢（那一整块曾被误删过一次，openUpload 一度成为孤儿） -->
+          <!-- 上传/链接管理：原在搜索工具栏那一行，该行按需求整行删除后并入路径栏尾部，
+               保证上传入口不丢（那一整块曾被误删过一次，openUpload 一度成为孤儿）。
+               选中项的数量与批量动作统一放在下方批量操作条，避免两处重复。 -->
           <button type="button" class="fs-tb-btn" title="上传" :disabled="nav !== 'all'" @click="openUpload">
             <el-icon :size="15"><Upload /></el-icon>上传
           </button>
@@ -5942,15 +6032,36 @@ onUnmounted(() => {
           >
             <el-icon :size="15"><Link /></el-icon>链接管理
           </button>
-          <button
-            v-if="selectedCount > 0 && nav === 'all'"
-            type="button"
-            class="fs-tb-btn"
-            title="下载选中"
-            @click="downloadSelected"
-          >
-            <el-icon :size="15"><Download /></el-icon>下载
-          </button>
+        </div>
+
+        <!-- 选中态批量操作条：把原先只存在于右键菜单的批量能力显式化；
+             取消选择后整条消失，不占用日常浏览空间。 -->
+        <div
+          v-if="nav === 'all' && selectedCount > 0 && viewMode !== 'columns'"
+          class="fs-batchbar"
+          role="toolbar"
+          aria-label="批量操作"
+        >
+          <span class="fs-batchbar__count">
+            已选 <b>{{ selectedCount }}</b> 项
+            <template v-if="selectedSize > 0">· {{ formatSize(selectedSize) }}</template>
+          </span>
+          <div class="fs-batchbar__actions">
+            <ReButton text size="small" :icon="Tickets" @click="selectAllVisible">全选</ReButton>
+            <ReButton text size="small" :icon="Download" :disabled="actionRunning" @click="downloadSelected">下载</ReButton>
+            <ReButton text size="small" :icon="CopyDocument" :disabled="actionRunning" @click="onCopySelected">复制</ReButton>
+            <ReButton text size="small" :icon="Scissor" :disabled="actionRunning" @click="onCutSelected">剪切</ReButton>
+            <ReButton
+              text
+              size="small"
+              :icon="Files"
+              :disabled="actionRunning || !clipboard || clipboard.keys.length === 0"
+              @click="onPaste()"
+            >粘贴</ReButton>
+            <ReButton text size="small" :icon="Box" :disabled="actionRunning" @click="onZipSelected">压缩</ReButton>
+            <ReButton text size="small" type="danger" :icon="Delete" :disabled="actionRunning" @click="deleteSelected">删除</ReButton>
+            <ReButton text size="small" :icon="Close" @click="clearSelect">取消</ReButton>
+          </div>
         </div>
 
         <!-- 工作区：列表 + 右侧常驻检查器（方案 01「双子栏 · 常驻检查器」）。
@@ -6407,9 +6518,9 @@ onUnmounted(() => {
             <template v-else>{{ listTotal > 0 ? listTotal : sortedObjects.length }} 个项</template>
             <template v-if="selectedCount > 0">（已选 {{ selectedCount }} 项）</template>
           </span>
-          <!-- 整目录扫描有上限：超出部分没参与筛选，必须写出来 -->
-          <span v-if="filterActive && scanMode && listTotal > FILTER_SCAN_LIMIT" class="fs-statusbar__scan">
-            仅扫描前 {{ FILTER_SCAN_LIMIT }} 项
+          <!-- 整目录扫描有上限：超出部分没参与筛选/排序，必须写出来 -->
+          <span v-if="scanMode && listTotal > FILTER_SCAN_LIMIT" class="fs-statusbar__scan">
+            仅加载前 {{ FILTER_SCAN_LIMIT }} 项（筛选/排序基于此范围）
           </span>
           <!-- 过滤态是整目录扫描，没有「当前页」可言，分页器一并隐藏 -->
           <div v-if="nav === 'all' && !scanMode && viewMode !== 'columns' && listTotal > PAGE_SIZE" class="fs-statusbar__pages">
@@ -7755,6 +7866,7 @@ onUnmounted(() => {
 }
 
 .fs-main {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -8052,13 +8164,6 @@ onUnmounted(() => {
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.fs-main__sel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-color-primary);
-  white-space: nowrap;
 }
 
 /* 胶囊按钮 */
@@ -10145,13 +10250,6 @@ onUnmounted(() => {
   font-weight: 700;
 }
 
-.fs-main__sel {
-  margin-left: auto;
-  padding: 2px 10px;
-  border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-color-primary-light-9);
-}
-
 .fs-main__lock {
   display: inline-flex;
   align-items: center;
@@ -10166,11 +10264,7 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.fs-main__lock + .fs-main__sel {
-  margin-left: 0;
-}
-
-/* 上传/下载按钮：原先挂在搜索工具栏上，该行删除后并入路径栏尾部，样式沿用 */
+/* 上传/链接管理按钮：原先挂在搜索工具栏上，该行删除后并入路径栏尾部，样式沿用 */
 .fs-tb-btn {
   display: inline-flex;
   align-items: center;
@@ -10205,6 +10299,70 @@ onUnmounted(() => {
 .fs-tb-btn--danger:hover:not(:disabled) {
   background: var(--el-color-danger-light-9);
   color: var(--el-color-danger);
+}
+
+/* 选中态批量操作条：悬浮在列表上方，不参与文档流。
+   内联插入会在首次选中时把整行下推，双击目录的第二次点击就会落空。 */
+.fs-batchbar {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 52px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-color-primary-light-9);
+  box-shadow: var(--el-box-shadow-light);
+  color: var(--el-color-primary);
+}
+
+.fs-batchbar__count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.fs-batchbar__count b {
+  font-size: 15px;
+}
+
+.fs-batchbar__actions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+/* 选中时为滚动内容留出底部空间：最后一行能滚到悬浮条上方，
+   只增加滚动高度，不改变已有行的位置。 */
+.fs-main--selected .fs-files {
+  padding-bottom: 104px;
+}
+
+@media (max-width: 640px) {
+  .fs-batchbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fs-batchbar__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .fs-main--selected .fs-files {
+    padding-bottom: 148px;
+  }
 }
 
 /* ===== 分栏视图（macOS Finder 风格） ===== */

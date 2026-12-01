@@ -6,9 +6,9 @@
  * 本页同时读 /summary 与 /executors 拼出本地节点卡与处理器注册表；今日执行作业来自当日日志，
  * 处理器关联作业数来自台账分页。这些接口失败只降级相应区域，不影响整页渲染。
  *
- * 页面结构：页首事实卡 + 说明注脚（取数失败时另出一条失败条）→ 节点卡片网格
- * （远程执行器 / 本地节点）→ 接入新执行器条带
- * → 处理器注册表。（无页头/hero，直接进入内容）
+ * 页面结构：页首接入文档条带（命令 + 文档入口）→ 事实卡 + 说明注脚
+ * （取数失败时另出一条失败条）→ 节点卡片网格（远程执行器 / 本地节点）
+ * → 处理器注册表（吃满剩余高度）。（无页头/hero，直接进入内容）
  */
 import { computed, onActivated, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -26,7 +26,6 @@ import type { JobExecutor, JobLog, JobNode, JobRuntime, JobSummary } from "../ty
 import { errText } from "../composables/useCollectView";
 import { fmtMs } from "../utils/time";
 import { resolveHostPath } from "../utils/hostPath";
-import SchedulerNavigation from "../components/SchedulerNavigation.vue";
 
 defineOptions({ name: "CollectRemoteNode" });
 
@@ -348,7 +347,36 @@ const processorColumns: ReTableColumn[] = [
 
 <template>
   <div class="node-page">
-    <SchedulerNavigation />
+    <!--
+      接入文档：置顶。原先它夹在节点网格与处理器注册表之间，要滚到页面中部才看得到；
+      这段本身就是「执行器怎么接进来」的说明 + 命令，按阅读顺序放到页首。
+      完整配置项说明仍在「查看接入文档」弹层里。
+    -->
+    <section class="node-access">
+      <span class="node-access__icon">
+        <ReIcon name="UploadFilled" :size="18" />
+      </span>
+      <div class="node-access__lead">
+        <h3>接入新执行器</h3>
+        <p>在另一台机器启动 Executor，凭接入令牌通过长链注册，即可远程下发作业。</p>
+        <button type="button" class="node-access__link" @click="docVisible = true">
+          查看接入文档 <ReIcon name="Right" :size="12" />
+        </button>
+      </div>
+      <div class="node-access__code">
+        <pre>{{ accessCommand }}</pre>
+        <ReButton
+          text
+          size="small"
+          type="primary"
+          :icon="copied ? 'CircleCheck' : 'CopyDocument'"
+          @click="copyExecutorCommand"
+        >
+          {{ copied ? "已复制" : "复制" }}
+        </ReButton>
+      </div>
+    </section>
+
     <!--
       概览事实：小卡片。原先是一条蓝底横条，把「远程 0 个」这个事实和
       「断开即消失 / 点标签建作业」这段说明挤在同一行里，事实反而最不显眼。
@@ -475,37 +503,6 @@ const processorColumns: ReTableColumn[] = [
       </article>
     </div>
 
-    <!--
-      接入新执行器：横向条带，独立于上方节点网格。
-      原来它是网格里的一张卡，与节点卡同排（align-items: stretch），
-      于是它那 34px 图标 + 三行说明 + 命令块撑出的高度被摊到同排节点卡上，
-      节点卡底部空出一大片。现在移出网格，节点卡只跟同构的节点卡比高度。
-    -->
-    <section class="node-access">
-      <span class="node-access__icon">
-        <ReIcon name="UploadFilled" :size="18" />
-      </span>
-      <div class="node-access__lead">
-        <h3>接入新执行器</h3>
-        <p>在另一台机器启动 Executor，凭接入令牌通过长链注册，即可远程下发作业。</p>
-        <button type="button" class="node-access__link" @click="docVisible = true">
-          查看接入文档 <ReIcon name="Right" :size="12" />
-        </button>
-      </div>
-      <div class="node-access__code">
-        <pre>{{ accessCommand }}</pre>
-        <ReButton
-          text
-          size="small"
-          type="primary"
-          :icon="copied ? 'CircleCheck' : 'CopyDocument'"
-          @click="copyExecutorCommand"
-        >
-          {{ copied ? "已复制" : "复制" }}
-        </ReButton>
-      </div>
-    </section>
-
     <!-- 处理器注册表 -->
     <section class="node-registry">
       <header class="node-registry__head">
@@ -527,7 +524,7 @@ const processorColumns: ReTableColumn[] = [
           :data="processorRows as unknown as Record<string, unknown>[]"
           :columns="processorColumns"
           row-key="name"
-          :layout-table="{ minHeight: 0 }"
+          :layout-table="{ fill: true }"
           :empty-text="states.nodes === 'ready' && states.executors === 'ready' ? '没有已注册处理器' : '尚未取得完整处理器清单，请重试'"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
         >
@@ -631,11 +628,22 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 <style scoped>
 /* 页面底：koi 令牌 + 宿主页色的兜底 */
 .node-page {
+  --sched-gap: var(--space-3);
+  --sched-gap-sm: var(--space-2);
+  --sched-gap-lg: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--cc-gap, 14px);
+  gap: var(--sched-gap);
   width: 100%;
-  min-height: 100%;
+  /*
+   * 高度用 100% 而不是 min-height：min-height 只保证「至少一屏」，
+   * 但内部 flex 子项拿不到确定基准，最后一块（处理器注册表）就会按内容收着，
+   * 页面底部留出一大块空背景。改为定高 + 自身滚动后，注册表卡片可以 flex:1
+   * 吃满剩余高度，页面再长也只在页面内滚，背景始终铺到底。
+   */
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
   box-sizing: border-box;
   background: var(--el-bg-color-page);
 }
@@ -650,7 +658,7 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 .node-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
 }
 
 .node-fact {
@@ -661,7 +669,7 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
   padding: 9px 14px;
   border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   border-radius: var(--radius-lg, 12px);
-  background: var(--bg-container, var(--el-bg-color, #ffffff));
+  background: var(--bg-container, var(--el-bg-color));
   box-shadow: var(--shadow-sm, var(--el-box-shadow-lighter));
 }
 
@@ -736,7 +744,7 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 }
 
 .node-banner--error {
-  background: color-mix(in srgb, var(--status-error, var(--el-color-danger)) 8%, var(--bg-container, var(--el-bg-color, #ffffff)));
+  background: color-mix(in srgb, var(--status-error, var(--el-color-danger)) 8%, var(--bg-container, var(--el-bg-color)));
   border-color: color-mix(in srgb, var(--status-error, var(--el-color-danger)) 25%, transparent);
   color: var(--status-error, var(--el-color-danger));
 }
@@ -759,7 +767,7 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 .node-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--cc-gap, 12px);
+  gap: var(--sched-gap);
   align-items: stretch;
 }
 
@@ -784,7 +792,7 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
   padding: 12px 14px;
   border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   border-radius: var(--radius-lg, 12px);
-  background: var(--bg-container, var(--el-bg-color, #ffffff));
+  background: var(--bg-container, var(--el-bg-color));
   box-shadow: var(--shadow-sm, var(--el-box-shadow-lighter));
 }
 
@@ -956,8 +964,8 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
   width: min(440px, 42%);
   padding: 8px 10px;
   border-radius: var(--radius-md, 8px);
-  background: var(--terminal-bg, #0d1117);
-  color: var(--text-inverse, #f2f4f8);
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
   overflow: hidden;
 }
 
@@ -999,10 +1007,19 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 }
 
 /* ============ 处理器注册表 ============ */
+/*
+ * 最后一块吃满页面剩余高度：页面是定高 flex 列，这里 flex:1 + 表格 fill，
+ * 底部不再露出空背景；内容再多也不会被压没 —— min-height 兜住最小可用高度，
+ * 超出后由 .node-page 自己纵向滚动。
+ */
 .node-registry {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 320px;
   border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
   border-radius: var(--radius-lg, 12px);
-  background: var(--bg-container, var(--el-bg-color, #ffffff));
+  background: var(--bg-container, var(--el-bg-color));
   box-shadow: var(--shadow-sm, var(--el-box-shadow-lighter));
   overflow: hidden;
 }
@@ -1055,7 +1072,19 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
 }
 
 .node-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 0 12px 10px;
+  /*
+   * 稳定告诉 ReTable「这层高度由 flex 分配、与表格内容无关」：
+   * 行数多到内容超过卡片时，ReTable 的 ancestorHasSpareRoom 会判「父链无余量」，
+   * 退回「表格上沿→滚动容器下沿」的像素补偿；而本页自身是可滚动的定高容器，
+   * 补偿值会随布局偏离卡片内高。声明 contain: size 后始终走 CSS height:100% 路径
+   * （ReTable 的 detectParentHeight 对 contain:size 直接判可用），表格永远等于卡片内高。
+   */
+  contain: size;
 }
 
 /* ReTable 自带卡片外壳，页面已有一层壳，这里拆掉避免双边框 */
@@ -1135,8 +1164,8 @@ plugin.job.sync.executor.server-url=tcp://调度中心地址:18081</code></pre>
   margin: 0;
   padding: 12px 14px;
   border-radius: var(--radius-md, 8px);
-  background: var(--terminal-bg, #0d1117);
-  color: var(--text-inverse, #f2f4f8);
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
   font-family: var(--cc-font-num, ui-monospace, "Cascadia Mono", Consolas, monospace);
   font-size: 12.5px;
   line-height: 1.9;

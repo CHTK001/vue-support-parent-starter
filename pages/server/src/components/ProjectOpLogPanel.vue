@@ -329,14 +329,14 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
   text-align: left;
   white-space: nowrap;
-  background: var(--bg-fill, #f7f8fa);
+  background: var(--bg-fill);
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .oplog-table td {
   padding: 9px 12px;
   color: var(--el-text-color-regular);
-  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f3f5);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
   vertical-align: top;
 }
 
@@ -345,7 +345,7 @@ onBeforeUnmount(() => {
 }
 
 .oplog-table tbody tr:hover td {
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: var(--el-fill-color-lighter);
 }
 
 .oplog-table tr.is-failed td.col-message {

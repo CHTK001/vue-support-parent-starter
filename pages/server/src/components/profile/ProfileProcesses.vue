@@ -22,7 +22,7 @@ import {
   processTone,
   type Tone,
 } from "../../utils/hostProfileUi";
-import { fetchProcessChildren, fetchProcessThreads, type ThreadInfo } from "../../api/hostRuntime";
+import { fetchProcessChildren, fetchProcessParent, fetchProcessThreads, fetchProcesses, type ThreadInfo } from "../../api/hostRuntime";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileProcessProperties from "./ProfileProcessProperties.vue";
 import type { StripItem } from "./types";
@@ -131,6 +131,14 @@ const inspectorId = `process-inspector-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}
 const threadsMap = ref<Map<number, ThreadInfo[]>>(new Map());
 /** 后端子进程列表缓存：pid → ProcessInfo[] */
 const childrenMap = ref<Map<number, Record<string, any>[]>>(new Map());
+/** 后端父进程缓存：pid → 父进程行（null 表示父进程已退出 / 无权限） */
+const parentMap = ref<Map<number, Record<string, any> | null>>(new Map());
+/** 父进程查询失败的 pid（与「父进程已退出」区分，避免版本不匹配时误报） */
+const parentFailed = ref<Set<number>>(new Set());
+/** 子进程查询失败的 pid（旧后端全表扫描超时等，与「没有子进程」区分） */
+const childrenFailed = ref<Set<number>>(new Set());
+/** 线程查询失败的 pid（接口不可达/超时，与「无线程」区分） */
+const threadsFailed = ref<Set<number>>(new Set());
 /** 正在拉取详情的 pid（防重复请求） */
 const loadingDetail = ref<number | null>(null);
 
@@ -236,26 +244,111 @@ function toggleRow(pid: number): void {
   loadDetail(pid);
 }
 
-/** 拉取进程的线程与子进程详情（后端 API，跨页可见） */
+/** 完整进程表短缓存：老后端没有 /parent 时用它按 ppid 反查父进程 */
+let fullListCache: { hostId?: number; at: number; rows: Record<string, any>[] } | null = null;
+
+/** 拉取当前主机完整进程表（5 秒内复用，避免连续展开多行时重复全表扫描） */
+async function fullProcessList(): Promise<Record<string, any>[]> {
+  const now = Date.now();
+  if (fullListCache && fullListCache.hostId === props.hostId && now - fullListCache.at < 5000) {
+    return fullListCache.rows;
+  }
+  const res = await fetchProcesses({ page: 1, pageSize: 10000, hostId: props.hostId });
+  const rows = (res?.list ?? []) as Record<string, any>[];
+  fullListCache = { hostId: props.hostId, at: now, rows };
+  return rows;
+}
+
+/**
+ * 解析启动该进程的父进程行。
+ *
+ * <p>新后端有 {@code /parent}；旧部署没有该端点（404），退回一次性拉完整进程表
+ * 按 ppid 反查。两条路都失败才返回 ok=false，由 UI 显示「查询失败」，
+ * 不能把接口失败误报成「父进程已退出」。</p>
+ *
+ * @param pid  进程号
+ * @param ppid 父进程号
+ * @returns ok=false 表示查询失败；rows 最多一条
+ */
+async function loadParent(pid: number, ppid: number): Promise<{ ok: boolean; rows: Record<string, any>[] }> {
+  if (ppid <= 0) return { ok: true, rows: [] };
+  try {
+    const rows = await fetchProcessParent(pid, props.hostId);
+    return { ok: true, rows: rows as Record<string, any>[] };
+  } catch {
+    // 旧后端无 /parent：退化为完整进程表反查
+  }
+  try {
+    const all = await fullProcessList();
+    return { ok: true, rows: all.filter(r => numOf(r.pid) === ppid).slice(0, 1) };
+  } catch {
+    return { ok: false, rows: [] };
+  }
+}
+
+/** 拉取进程的线程、子进程与父进程详情（后端 API，跨页可见） */
 async function loadDetail(pid: number): Promise<void> {
   if (loadingDetail.value === pid) return;
   // 已缓存则跳过
-  if (threadsMap.value.has(pid) && childrenMap.value.has(pid)) return;
+  if (threadsMap.value.has(pid) && childrenMap.value.has(pid) && parentMap.value.has(pid)) return;
   loadingDetail.value = pid;
+  const self = props.rows.find(r => numOf(r.pid) === pid);
+  const ppid = numOf(self?.ppid);
+  // 三路独立落地：子进程全表扫描可能很慢（旧后端 Windows 实测 >30s），
+  // 不能让它拖住线程和父进程的展示，否则详情区一直停在「查询中」。
+  const threadsTask = fetchProcessThreads(pid, props.hostId)
+    .then(rows => { threadsMap.value.set(pid, rows); threadsFailed.value.delete(pid); })
+    .catch(() => { threadsMap.value.set(pid, []); threadsFailed.value.add(pid); });
+  const childrenTask = fetchProcessChildren(pid, props.hostId)
+    .then(rows => { childrenMap.value.set(pid, rows); childrenFailed.value.delete(pid); })
+    .catch(() => { childrenMap.value.set(pid, []); childrenFailed.value.add(pid); });
+  const parentTask = loadParent(pid, ppid).then(res => {
+    if (res.ok) {
+      parentMap.value.set(pid, (res.rows?.[0] as Record<string, any> | undefined) ?? null);
+      parentFailed.value.delete(pid);
+    } else {
+      parentMap.value.delete(pid);
+      parentFailed.value.add(pid);
+    }
+  });
   try {
-    const [threads, children] = await Promise.all([
-      fetchProcessThreads(pid, props.hostId).catch(() => [] as ThreadInfo[]),
-      fetchProcessChildren(pid, props.hostId).catch(() => [] as Record<string, any>[]),
-    ]);
-    threadsMap.value.set(pid, threads);
-    childrenMap.value.set(pid, children);
-  } catch {
-    // 拉取失败不阻断展开，只是没有详情
-    threadsMap.value.set(pid, []);
-    childrenMap.value.set(pid, []);
+    await Promise.allSettled([threadsTask, childrenTask, parentTask]);
   } finally {
-    loadingDetail.value = null;
+    if (loadingDetail.value === pid) loadingDetail.value = null;
   }
+}
+
+/** 后端父进程行；null 表示父进程已退出或无权限读取 */
+function parentOf(pid: number): Record<string, any> | null {
+  return parentMap.value.get(pid) ?? null;
+}
+
+/**
+ * 父进程展示文本：回答「谁启动的」。
+ *
+ * <p>父进程行拿不到时明确写出「已退出或无权限」，不要只显示一个孤立的 PID，
+ * 也不要用同名进程冒充。</p>
+ *
+ * @param p 进程行
+ * @returns 父进程名 · 属主（PID）；无父进程时为「—」
+ */
+function parentLabel(p: ProcView): string {
+  const ppid = numOf(p.raw.ppid);
+  if (ppid <= 0) return "—";
+  if (!parentMap.value.has(p.pid) && !parentFailed.value.has(p.pid)) return "查询中…";
+  if (parentFailed.value.has(p.pid)) return `PID ${ppid}（查询失败）`;
+  const parent = parentOf(p.pid);
+  if (!parent) return `PID ${ppid}（已退出或无权限）`;
+  const name = String(parent.name ?? "未命名进程");
+  const user = String(parent.user ?? "").trim();
+  return `${name}${user ? ` · ${user}` : ""}（PID ${ppid}）`;
+}
+
+/** 父进程悬浮说明：命令行优先，回退可执行路径 */
+function parentTitle(p: ProcView): string {
+  const parent = parentOf(p.pid);
+  if (!parent) return "";
+  return String(parent.command || parent.path || "");
 }
 
 /** 后端子进程优先，本地页内子进程兜底 */
@@ -269,6 +362,13 @@ const threadExpanded = ref(false);
 /** 后端线程列表 */
 function threadsOf(pid: number): ThreadInfo[] {
   return threadsMap.value.get(pid) ?? [];
+}
+
+/** 线程内存：新后端带 memoryUnit=MB；旧后端无该字段时按百分比兼容展示，0/空显示「—」 */
+function threadMemText(t: ThreadInfo): string {
+  if (!t.memory) return "—";
+  if (t.memoryUnit === "MB") return fmtMemory(t.memory);
+  return `${fmt1(t.memory)}%`;
 }
 
 /** 线程状态色调 */
@@ -641,12 +741,16 @@ function onContextMenuSelect(command: string): void {
       <aside class="proc-inspector" aria-label="选中进程详情">
         <template v-if="inspectedProcess">
           <div class="proc-inspector__identity">
-            <span class="proc-inspector__eyebrow"><ReIcon name="Cpu" :size="14" />进程详情<button type="button" aria-label="收起进程详情" @click="expandedPid = null"><ReIcon name="Close" :size="16" /></button></span>
+            <span class="proc-inspector__eyebrow"><ReIcon name="Cpu" :size="14" />进程详情<button type="button" class="proc-inspector__end" aria-label="结束该进程" title="结束该进程" :disabled="inspectedProcess.pid <= 0 || busyKey === `kill-${inspectedProcess.pid}` || !!busyText" @click="emit('kill', inspectedProcess.raw)"><ReIcon name="SwitchButton" :size="16" /></button><button type="button" aria-label="收起进程详情" title="收起详情" @click="expandedPid = null"><ReIcon name="Close" :size="16" /></button></span>
             <strong>{{ inspectedProcess.raw.name || '未命名进程' }}</strong>
             <span class="proc-inspector__meta">PID {{ inspectedProcess.pid }}<span>·</span>{{ stateLabelOf(inspectedProcess.raw) === '—' ? '状态未采集' : stateLabelOf(inspectedProcess.raw) }}</span>
           </div>
           <div class="proc-inspector__metrics"><span><ReIcon name="Cpu" :size="15" /><small>CPU</small><b>{{ fmt1(inspectedProcess.raw.cpu) }}%</b></span><span><ReIcon name="Coin" :size="15" /><small>内存</small><b>{{ fmtMemory(inspectedProcess.raw.memory) }}</b></span></div>
-          <dl class="proc-inspector__facts"><div><dt>属主</dt><dd>{{ inspectedProcess.raw.user || '—' }}</dd></div><div><dt>父进程</dt><dd>{{ inspectedProcess.raw.ppid ?? '—' }}</dd></div><div><dt>启动时间</dt><dd>{{ inspectedProcess.raw.startTime || '—' }}</dd></div></dl>
+          <dl class="proc-inspector__facts">
+            <div><dt>属主</dt><dd>{{ inspectedProcess.raw.user || '—' }}</dd></div>
+            <div><dt>父进程</dt><dd :title="parentTitle(inspectedProcess)">{{ parentLabel(inspectedProcess) }}</dd></div>
+            <div><dt>启动时间</dt><dd>{{ inspectedProcess.raw.startTime || '—' }}</dd></div>
+          </dl>
           <div class="proc-inspector__command"><span>可执行路径</span><p>{{ inspectedProcess.raw.path || '未采集' }}</p><span>命令行</span><p>{{ inspectedProcess.raw.command || '未采集' }}</p></div>
           <button type="button" class="proc-inspector__properties" @click="propsRow = inspectedProcess.raw; propsVisible = true"><ReIcon name="View" :size="15" />完整属性 · 性能 / 网络 / 环境<ReIcon name="TopRight" :size="14" /></button>
         </template>
@@ -794,10 +898,17 @@ function onContextMenuSelect(command: string): void {
               <template v-if="threadsOf(p.pid).length">
                 <b class="pf-mono">{{ threadsOf(p.pid).length }}</b> 个
               </template>
-              <span v-if="loadingDetail === p.pid" class="pf-dim proc-detail-loading">加载中…</span>
+              <span v-if="loadingDetail === p.pid && !threadsMap.has(p.pid)" class="pf-dim proc-detail-loading">加载中…</span>
             </div>
             <template v-if="threadsOf(p.pid).length">
               <div class="proc-thread-list">
+                <div class="proc-thread proc-thread--head" aria-hidden="true">
+                  <span class="proc-thread__tid">TID</span>
+                  <span class="proc-thread__name">名称</span>
+                  <span class="proc-thread__state">状态</span>
+                  <span class="proc-thread__cpu">CPU</span>
+                  <span class="proc-thread__mem">内存</span>
+                </div>
                 <div
                   v-for="t in threadsOf(p.pid).slice(0, threadExpanded ? undefined : 15)"
                   :key="t.tid"
@@ -807,7 +918,7 @@ function onContextMenuSelect(command: string): void {
                   <span class="proc-thread__name pf-mono pf-ellipsis">{{ t.name || "—" }}</span>
                   <span class="proc-thread__state pf-pill" :class="threadStateTone(t.state)">{{ t.state || "—" }}</span>
                   <b class="proc-thread__cpu pf-mono">{{ t.cpu != null ? `${fmt1(t.cpu)}%` : "—" }}</b>
-                  <b class="proc-thread__mem pf-mono">{{ t.memory != null ? fmtMemory(t.memory) : "—" }}</b>
+                  <b class="proc-thread__mem pf-mono">{{ threadMemText(t) }}</b>
                 </div>
               </div>
               <button v-if="threadsOf(p.pid).length > 15" class="proc-thread-toggle pf-btn" @click="threadExpanded = !threadExpanded">
@@ -815,7 +926,7 @@ function onContextMenuSelect(command: string): void {
               </button>
             </template>
             <div v-else-if="!loadingDetail || loadingDetail !== p.pid" class="proc-threads__empty">
-              {{ (p.raw.threads ?? p.raw.threadCount) ? `已采集 ${p.raw.threads ?? p.raw.threadCount} 个线程（详情未拉取）` : "无线程信息" }}
+              {{ threadsFailed.has(p.pid) ? "线程查询失败（接口超时或无权限）" : ((p.raw.threads ?? p.raw.threadCount) ? `已采集 ${p.raw.threads ?? p.raw.threadCount} 个线程（详情未拉取）` : "无线程信息") }}
             </div>
           </div>
 
@@ -846,10 +957,12 @@ function onContextMenuSelect(command: string): void {
                 </span>
                 <span class="proc-child__name pf-mono pf-ellipsis">{{ c.raw.name || "—" }}</span>
                 <span class="proc-child__pid pf-mono pf-dim">PID {{ c.pid }}</span>
-                <b class="proc-child__val pf-mono">{{ c.valueText }}</b>
+                <b class="proc-child__cpu pf-mono">{{ fmt1(c.raw.cpu) }}%</b>
+                <b class="proc-child__mem pf-mono">{{ fmtMemory(c.raw.memory) }}</b>
               </div>
             </template>
-            <div v-else class="proc-children__empty">没有检测到子进程（或无权限读取）</div>
+            <div v-else-if="loadingDetail === p.pid && !childrenMap.has(p.pid)" class="proc-children__empty">子进程查询中…</div>
+            <div v-else class="proc-children__empty">{{ childrenFailed.has(p.pid) ? "子进程查询失败（接口超时或无权限）" : "没有检测到子进程（或无权限读取）" }}</div>
           </div>
           <div class="pf-actions proc-acts">
             <button
@@ -933,7 +1046,9 @@ function onContextMenuSelect(command: string): void {
 .proc-inspector { grid-area: 1 / 2; min-width: 0; overflow: auto; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
 .proc-inspector__identity { padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .proc-inspector__eyebrow { display: flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
-.proc-inspector__eyebrow button { display: grid; place-items: center; margin-left: auto; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }
+.proc-inspector__eyebrow button { display: grid; place-items: center; margin-left: 0; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }
+.proc-inspector__eyebrow .proc-inspector__end { margin-left: auto; color: var(--status-error-text); }
+.proc-inspector__eyebrow .proc-inspector__end:disabled { opacity: .5; cursor: not-allowed; }
 .proc-inspector__identity > strong { display: block; margin-top: var(--space-2); font-size: var(--font-size-title); font-weight: 600; overflow-wrap: anywhere; }
 .proc-inspector__meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--font-size-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .proc-inspector__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--border-subtle); }
@@ -1436,11 +1551,15 @@ function onContextMenuSelect(command: string): void {
   flex: none;
   font-size: 10.5px;
 }
-.proc-child__val {
+.proc-child__cpu,
+.proc-child__mem {
   flex: none;
-  width: 62px;
-  font-size: 11.5px;
+  width: 58px;
+  font-size: 11px;
   text-align: right;
+  color: var(--text-secondary);
+}
+.proc-child__mem {
   color: var(--text-primary);
 }
 
@@ -1485,6 +1604,22 @@ function onContextMenuSelect(command: string): void {
 }
 .proc-thread:hover {
   background: var(--bg-container);
+}
+.proc-thread--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  pointer-events: none;
+}
+.proc-thread--head:hover {
+  background: var(--bg-fill);
+}
+.proc-thread--head .proc-thread__state {
+  padding: 0;
+  background: none;
 }
 .proc-thread__tid {
   flex: none;

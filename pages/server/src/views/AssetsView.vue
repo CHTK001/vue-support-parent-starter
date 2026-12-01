@@ -2973,7 +2973,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
       />
 
       <!-- ==================== 右侧：多标签工作区 ==================== -->
-      <section class="as-work">
+      <!-- is-overview 只在「概览卡真的会渲染」时加：空态占位仍走 ReTabs 默认的居中 flex，
+           否则 .re-tabs__empty 被改成 block 后，空态文案会贴到左上角 -->
+      <section class="as-work" :class="{ 'is-overview': !openTabs.length && !isControl && !!statusHost }">
         <ReTags
           v-model="activeTab"
           :tabs="openTabs"
@@ -4427,6 +4429,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   align-items: center;
   gap: 8px;
   max-width: 420px;
+  /* 居中 flex 在容器比文案矮时会同时裁掉上下两端；限高并允许内部滚动，
+     正常高度下不出现滚动条，极矮窗口里快捷按钮仍可滚到可点位置 */
+  max-height: 100%;
+  overflow: auto;
   padding: 24px;
   color: var(--el-text-color-placeholder);
 }
@@ -4498,7 +4504,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; }
 .as--assets .as-work__bottom { height: var(--control-height-lg); box-sizing: border-box; }
 .as--overview .as-work :deep(.re-tabs__bar) { display: none; }
-.as--overview .as-work :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
+/* 仅概览卡用块级布局（从顶部开始、自己滚动）；空态没有概览主机时保持 flex 居中 */
+.as--overview .as-work.is-overview :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
 .as--overview .as-work :deep(.re-tabs__panels) { overflow: auto; }
 @media (max-width: 1100px) {
   .as--assets .as-dock { width: 158px; }

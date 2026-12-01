@@ -974,7 +974,7 @@ onMounted(() => {
   border-radius: var(--el-radius-lg, 12px);
   border: 1px solid var(--el-border-color-lighter);
   border-left-width: 3px;
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: var(--el-fill-color-lighter);
 }
 
 .rc-flow-tier.is-face {

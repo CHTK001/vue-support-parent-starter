@@ -635,7 +635,7 @@ watch(searchKw, () => {
 }
 
 .model-search:focus-within {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 4%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
 .model-search__ico {
@@ -698,7 +698,7 @@ watch(searchKw, () => {
 
 .model-add:hover {
   color: var(--text-primary, var(--el-text-color-primary));
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 /* ===== 模型列表 ===== */
@@ -727,12 +727,12 @@ watch(searchKw, () => {
 
 .model-item:hover,
 .model-item.is-active {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 5%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 /* 选中项：底色再加一档，并保留行尾的勾（勾才是「这就是当前项」的硬信号） */
 .model-item-active {
-  background: color-mix(in srgb, var(--text-primary, #0f172a) 7%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
 }
 
 .model-item__name {

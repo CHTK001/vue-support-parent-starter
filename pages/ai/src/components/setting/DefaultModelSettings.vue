@@ -1916,7 +1916,7 @@ onMounted(async () => {
 .lib-slot {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px dashed var(--el-border-color-lighter, #ebeef5);
+  border-top: 1px dashed var(--el-border-color-lighter);
 }
 
 .lib-slot-head {
@@ -1929,12 +1929,12 @@ onMounted(async () => {
 .lib-slot-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .lib-slot-desc {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 /* ============ 向量库配置（描述器驱动的动态表单） ============
@@ -1952,7 +1952,7 @@ onMounted(async () => {
 
 .vs-opt-sub {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .vs-actions {
@@ -1960,7 +1960,7 @@ onMounted(async () => {
   justify-content: flex-end;
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-extra-light, #f2f6fc);
+  border-top: 1px solid var(--el-border-color-extra-light);
 }
 
 /* ============ 高级选项折叠 ============ */
@@ -2111,16 +2111,16 @@ onMounted(async () => {
   cursor: help;
 }
 .dms-req.is-required {
-  color: var(--el-color-danger, #f56c6c);
-  background: color-mix(in srgb, var(--el-color-danger, #f56c6c) 12%, transparent);
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
 .dms-req.is-optional {
-  color: var(--el-text-color-secondary, #909399);
-  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
 }
 .dms-req.is-none {
-  color: var(--el-text-color-placeholder, #a8abb2);
-  background: var(--el-fill-color-lighter, #fafafa);
+  color: var(--el-text-color-placeholder);
+  background: var(--el-fill-color-lighter);
 }
 
 /* 关注视口内分组卡片高亮（配合滚动跟随） */

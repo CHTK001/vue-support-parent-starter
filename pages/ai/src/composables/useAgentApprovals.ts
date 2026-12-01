@@ -31,7 +31,7 @@ export interface AgentApprovalItem {
   toolCallId?: string
   /** 工具动作名（如 shell / file_write） */
   action?: string
-  /** 风险等级：LOW / MEDIUM / HIGH / CRITICAL */
+  /** 风险等级：low / medium / high / dangerous（历史事件可能为 CRITICAL） */
   riskLevel?: string
   /** 涉及资源（路径、命令等） */
   resources?: string[] | string

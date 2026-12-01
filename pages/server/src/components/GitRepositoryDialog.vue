@@ -561,7 +561,7 @@ defineExpose({ open, reload: load });</script>
   gap: 12px;
   flex-wrap: wrap;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-subtle, #eef0f6);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .git-head__main {
@@ -573,7 +573,7 @@ defineExpose({ open, reload: load });</script>
 }
 
 .git-head__ic {
-  color: var(--brand-600, #2563eb);
+  color: var(--brand-600);
   flex: none;
 }
 
@@ -583,7 +583,7 @@ defineExpose({ open, reload: load });</script>
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .git-head__ops {
@@ -603,7 +603,7 @@ defineExpose({ open, reload: load });</script>
   gap: 6px 18px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--bg-fill, #f7f8fa);
+  background: var(--bg-fill);
 }
 
 .git-kv__row {
@@ -616,12 +616,12 @@ defineExpose({ open, reload: load });</script>
 
 .git-kv__k {
   flex: 0 0 64px;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
   font-size: 12.5px;
 }
 
 .git-kv__sub {
-  color: var(--text-tertiary, #9aa1ad);
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 
@@ -650,7 +650,7 @@ defineExpose({ open, reload: load });</script>
   align-items: baseline;
   gap: 10px;
   padding: 7px 4px;
-  border-bottom: 1px solid var(--border-subtle, #eef0f6);
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
 }
 
@@ -660,7 +660,7 @@ defineExpose({ open, reload: load });</script>
 
 .git-commit__sha {
   flex: none;
-  color: var(--brand-600, #2563eb);
+  color: var(--brand-600);
 }
 
 .git-commit__msg {
@@ -669,13 +669,13 @@ defineExpose({ open, reload: load });</script>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .git-commit__meta {
   flex: none;
   font-size: 12px;
-  color: var(--text-tertiary, #9aa1ad);
+  color: var(--text-tertiary);
 }
 
 .git-branch {
@@ -683,7 +683,7 @@ defineExpose({ open, reload: load });</script>
   align-items: center;
   gap: 8px;
   padding: 7px 4px;
-  border-bottom: 1px solid var(--border-subtle, #eef0f6);
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
 }
 
@@ -701,8 +701,8 @@ defineExpose({ open, reload: load });</script>
 
 .git-change {
   padding: 4px 4px;
-  border-bottom: 1px dashed var(--border-subtle, #eef0f6);
-  color: var(--text-secondary, #6b7280);
+  border-bottom: 1px dashed var(--border-subtle);
+  color: var(--text-secondary);
 }
 
 .git-change:last-child {
@@ -716,7 +716,7 @@ defineExpose({ open, reload: load });</script>
   gap: 6px;
   padding: 36px 12px;
   text-align: center;
-  color: var(--text-secondary, #6b7280);
+  color: var(--text-secondary);
 }
 
 .git-empty--inline {
@@ -727,7 +727,7 @@ defineExpose({ open, reload: load });</script>
 .git-empty__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary, #1f2430);
+  color: var(--text-primary);
 }
 
 .git-empty__desc {
@@ -739,7 +739,7 @@ defineExpose({ open, reload: load });</script>
 
 .git-empty__path {
   margin: 4px 0 0;
-  color: var(--text-tertiary, #9aa1ad);
+  color: var(--text-tertiary);
 }
 
 @media (max-width: 760px) {

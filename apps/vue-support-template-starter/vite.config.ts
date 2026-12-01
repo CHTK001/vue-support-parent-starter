@@ -11,7 +11,7 @@ import { componentDocsPlugin } from './docs.plugin';
 
 const config = createVite({
   appName: "vue-support-template-starter",
-  title: "UI 组件模板",
+  title: "Vue 组件文档",
   plugins: [componentDocsPlugin()],
   alias: {
     "@": "apps/vue-support-template-starter/src",

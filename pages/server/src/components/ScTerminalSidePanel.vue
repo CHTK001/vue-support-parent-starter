@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
 
     <!-- 紧凑工具区，不再叠加独立标题栏。 -->
     <div class="stp-head">
-      <ReButtonGroup :model-value="tab" :options="tabOptions" aria-label="终端工具" density="compact" notify-on-reselect @change="onTab($event as 'files' | 'snippets')" />
+      <ReButtonGroup :model-value="tab" :options="tabOptions" ariaLabel="终端工具" density="compact" notify-on-reselect @change="onTab($event as 'files' | 'snippets')" />
       <div class="stp-head__actions">
         <ReButton layout="square" size="mini" icon="RefreshRight" :loading="tab === 'snippets' ? snippetLoading : fileLoading" :tip="tab === 'snippets' ? '刷新片段' : '刷新目录'" @click="tab === 'snippets' ? loadSnippets() : refresh()" />
         <ReButton layout="square" size="mini" icon="Close" tip="收起面板" @click="emit('update:visible', false)" />

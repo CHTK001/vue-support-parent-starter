@@ -175,7 +175,7 @@ function onBaseError(err: unknown): void {
   justify-content: center;
   width: 100%;
   height: 100%;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 </style>

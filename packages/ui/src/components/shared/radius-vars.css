@@ -28,9 +28,9 @@
 
 :root {
   /* ── 统一圆角令牌（默认值，与 koi 主题同档）──
-     xs    = 4px    极细元素（checkbox / segmented 内部）
-     sm    = 6px    控件（按钮 / 输入框 / 下拉 / tag / 分页）
-     md    = 8px    面板（popper / popover / alert / 表格）
+     xs    = 4px    局部小件（checkbox / segmented 内部）
+     sm    = 6px    标签（tag / 分页 / 级联菜单）
+     md    = 8px    标准控件（按钮 / 输入框 / 下拉）与面板（popper / popover / alert / 表格）
      lg    = 12px   卡片（card / notification / message-box）
      xl    = 16px   浮层（dialog）
      full  = 9999px 胶囊（round 按钮 / tag pill） */

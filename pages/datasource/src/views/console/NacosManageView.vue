@@ -1013,7 +1013,7 @@ onMounted(async () => {
 .dsm-key-list { flex: 1; padding: 6px 0; min-height: 80px; overflow-y: auto; }
 .dsm-scan-bar { position: sticky; top: 0; z-index: 2; height: 2px; overflow: hidden; background: transparent; opacity: 0; transition: opacity 0.15s; }
 .dsm-scan-bar.is-active { opacity: 1; }
-.dsm-scan-bar span { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, var(--brand-500, #409eff), transparent); transform: translateX(-100%); }
+.dsm-scan-bar span { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, var(--brand-500), transparent); transform: translateX(-100%); }
 .dsm-scan-bar.is-active span { animation: dsm-scan-slide 1s linear infinite; }
 @keyframes dsm-scan-slide { to { transform: translateX(350%); } }
 .dsm-tree { padding: 8px 0; }

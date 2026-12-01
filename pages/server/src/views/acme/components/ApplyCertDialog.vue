@@ -252,7 +252,7 @@ const showEabTip = computed(() => {
 
       <ReFormItem label="ACME 账户" required>
         <el-select v-model="form.acmeAccountId" filterable placeholder="请选择 ACME 账户" style="width:100%" :loading="accountLoading">
-          <ReOption v-for="a in accounts" :key="a.acmeAccountId" :value="a.acmeAccountId" :label="`${a.acmeAccountEmail} · ${serverLabel(a.acmeAccountServer)}`" />
+          <ReOption v-for="a in accounts" :key="a.acmeAccountId" :value="a.acmeAccountId!" :label="`${a.acmeAccountEmail} · ${serverLabel(a.acmeAccountServer)}`" />
         </el-select>
         <div v-if="showEabTip" class="field-hint">该 ACME 服务商需要 EAB 凭证，请在账户设置中补齐。</div>
       </ReFormItem>

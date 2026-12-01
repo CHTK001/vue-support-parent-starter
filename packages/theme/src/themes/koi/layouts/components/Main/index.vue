@@ -14,12 +14,12 @@
         <router-view v-slot="{ Component, route }">
           <template v-if="isNoneTransition">
             <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-              <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
+              <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
             </keep-alive>
           </template>
           <transition v-else :name="transition" mode="out-in" appear>
             <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-              <component :is="Component" :key="route.fullPath" v-if="isRouterShow" />
+              <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
             </keep-alive>
           </transition>
         </router-view>

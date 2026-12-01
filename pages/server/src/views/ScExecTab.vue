@@ -905,24 +905,24 @@ onMounted(refresh)
   height: 22px;
   padding: 0 9px;
   font-size: 11.5px;
-  color: var(--el-text-color-secondary, #5c6270);
-  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
 
 .run-chip b.is-ok {
-  color: var(--el-color-success, #2fbf71);
+  color: var(--el-color-success);
 }
 
 .run-chip b.is-fail {
-  color: var(--el-color-danger, #e5534b);
+  color: var(--el-color-danger);
 }
 
 .op-btn.is-primary {
-  color: var(--el-color-primary, #5a4bd9);
-  border-color: var(--el-color-primary-light-5, #b3a9fe);
-  background: var(--el-color-primary-light-9, #f6f4ff);
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
   font-weight: 600;
 }
 
@@ -934,10 +934,10 @@ onMounted(refresh)
   margin-bottom: 12px;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--el-text-color-secondary, #5c6270);
+  color: var(--el-text-color-secondary);
 }
 
 .is-danger {
-  color: var(--el-color-danger, #c9403a);
+  color: var(--el-color-danger);
 }
 </style>

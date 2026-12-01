@@ -11,8 +11,11 @@
 
 .sched-center {
   position: relative;
-  gap: 18px;
-  padding: 6px 4px 10px;
+  --sched-gap: var(--space-3);
+  --sched-gap-sm: var(--space-2);
+  --sched-gap-lg: var(--space-4);
+  gap: var(--sched-gap);
+  padding: var(--sched-gap-sm) var(--sched-gap-sm) var(--sched-gap);
   border-radius: var(--el-radius-xl);
   /*
    * 与调度工作台同样的高度问题：.collect-page 是 height:100% 的 flex 列且无 overflow，
@@ -81,14 +84,14 @@
   border: none !important;
   border-radius: var(--el-radius-full, 9999px);
   font-weight: 600;
-  color: var(--el-color-white, #fff) !important;
+  color: var(--text-inverse) !important;
   background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-light-3)) !important;
   box-shadow: var(--el-box-shadow-light);
 }
 
 .sched-center .el-button.sc-cta:hover,
 .sched-center .el-button.sc-cta:focus {
-  color: var(--el-color-white, #fff) !important;
+  color: var(--text-inverse) !important;
   background: linear-gradient(135deg, var(--el-color-primary-dark-2), var(--el-color-primary)) !important;
   box-shadow: var(--el-box-shadow);
 }

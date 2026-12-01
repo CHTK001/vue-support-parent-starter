@@ -113,6 +113,7 @@ import { CircleCheckFilled, Connection, Lock, RefreshRight, WarningFilled } from
 import giteeIcon from "../../../assets/third-party/gitee.svg?url";
 import githubIcon from "../../../assets/third-party/github.svg?url";
 import googleIcon from "../../../assets/third-party/google.svg?url";
+import microsoftIcon from "../../../assets/third-party/microsoft.svg?url";
 import {
   msgError,
   msgSuccess,
@@ -169,6 +170,7 @@ const PROVIDER_ICONS: Record<string, string> = {
   gitee: giteeIcon,
   github: githubIcon,
   google: googleIcon,
+  microsoft: microsoftIcon,
 };
 
 const providers = ref<string[]>([]);
@@ -505,8 +507,13 @@ onBeforeUnmount(() => {
 
 .third-bind__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  /* 固定列位而不是让单个来源铺满整行：宽屏 4 列、中屏 3 列、窄屏 2 列，
+     只剩一个来源时也只占一格，避免一行一张卡片的拉伸感。 */
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-page);
 }
 
 .provider-card {

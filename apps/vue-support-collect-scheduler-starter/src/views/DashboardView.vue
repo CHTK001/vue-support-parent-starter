@@ -22,7 +22,6 @@ import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import ReStatCard from "@repo/ui/re-stat-card";
-import SchedulerNavigation from "../../../../pages/job/src/components/SchedulerNavigation.vue";
 import {
   fetchRuntime,
   listFunctions,
@@ -330,7 +329,6 @@ function shortTime(value: unknown): string {
 
 <template>
   <div class="collect-page">
-    <SchedulerNavigation />
     <div class="collect-stats">
       <ReStatCard
         size="compact"

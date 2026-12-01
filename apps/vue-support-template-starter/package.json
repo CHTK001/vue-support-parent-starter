@@ -21,6 +21,8 @@
     "@repo/utils": "workspace:*",
     "@techui/scifi": "catalog:",
     "element-plus": "catalog:",
+    "highlight.js": "^11.11.1",
+    "marked": "^16.4.2",
     "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"

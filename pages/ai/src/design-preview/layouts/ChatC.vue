@@ -252,7 +252,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   color: var(--text-secondary);
 }
 
-.tc-msg[data-role='assistant'] .tc-msg__avatar { background: var(--brand-600); color: var(--el-color-white, #ffffff); }
+.tc-msg[data-role='assistant'] .tc-msg__avatar { background: var(--brand-600); color: var(--el-color-white); }
 
 .tc-msg__body { min-width: 0; flex: 1; }
 
@@ -333,7 +333,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
   border: 0;
   border-radius: var(--radius-md);
   background: var(--brand-600);
-  color: var(--el-color-white, #ffffff);
+  color: var(--el-color-white);
   font-size: 13px;
   cursor: pointer;
 }
@@ -404,7 +404,7 @@ const activeSession = computed(() => props.spec.sessions?.find((s) => s.active) 
 }
 
 .tc-todo.is-done { color: var(--text-tertiary); text-decoration: line-through; }
-.tc-todo.is-done .tc-todo__box { background: var(--status-success); border-color: var(--status-success); color: var(--el-color-white, #ffffff); }
+.tc-todo.is-done .tc-todo__box { background: var(--status-success); border-color: var(--status-success); color: var(--el-color-white); }
 .tc-todo.is-doing .tc-todo__box { border-color: var(--brand-600); background: var(--brand-50); }
 
 .tc-file {

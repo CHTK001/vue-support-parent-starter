@@ -514,7 +514,7 @@ function toRow(point: DeviceSeriesPoint): AccessRow {
     rid: `${point.deviceId}-${time}-${doorId}-${cardNo}`,
     time,
     deviceId: point.deviceId,
-    deviceName: device?.deviceInfoName || '—',
+    deviceName: device?.deviceInfoName || point.deviceId || '—',
     doorName: door?.deviceDoorName || (doorId ? `门 ${doorId}` : '—'),
     userName,
     cardNo: cardNo || '—',

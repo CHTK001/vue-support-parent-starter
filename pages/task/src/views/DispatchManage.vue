@@ -249,21 +249,21 @@ onMounted(() => {
 .task-page__title {
   font-size: 18px;
   font-weight: 600;
-  color: var(--text-primary, var(--el-text-color-primary, #303133));
+  color: var(--text-primary, var(--el-text-color-primary));
   line-height: 1.4;
 }
 
 .task-page__subtitle {
   margin-top: 4px;
   font-size: 13px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary, var(--el-text-color-secondary));
   line-height: 1.4;
 }
 
 .task-page__card {
   border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
-  border: 1px solid var(--border-subtle, var(--el-border-color-lighter, #ebeef5));
-  background: var(--bg-container, var(--el-bg-color, #fff));
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  background: var(--bg-container, var(--el-bg-color));
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.2s var(--ease-out, ease-out), transform 0.2s var(--ease-out, ease-out);
 }
@@ -283,20 +283,20 @@ onMounted(() => {
   gap: 6px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary, var(--el-text-color-primary, #303133));
+  color: var(--text-primary, var(--el-text-color-primary));
 }
 
 .task-page__card-icon {
-  color: var(--brand-500, var(--el-color-primary, #409eff));
+  color: var(--brand-500, var(--el-color-primary));
 }
 
 .task-page__card-count {
   font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary, var(--el-text-color-secondary));
 }
 
 .task-dim {
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary, var(--el-text-color-secondary));
   font-size: 12px;
 }
 
@@ -314,13 +314,13 @@ onMounted(() => {
 }
 
 .task-status-pill.on {
-  color: var(--status-success, var(--el-color-success, #67c23a));
-  background: color-mix(in srgb, var(--status-success, var(--el-color-success, #67c23a)) 8%, transparent);
+  color: var(--status-success, var(--el-color-success));
+  background: color-mix(in srgb, var(--status-success, var(--el-color-success)) 8%, transparent);
 }
 
 .task-status-pill.off {
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
-  background: var(--bg-fill, var(--el-fill-color, #f0f2f5));
+  color: var(--text-secondary, var(--el-text-color-secondary));
+  background: var(--bg-fill, var(--el-fill-color));
 }
 
 @media screen and (max-width: 768px) {

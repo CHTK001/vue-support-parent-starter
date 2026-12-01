@@ -3206,7 +3206,7 @@ onBeforeUnmount(() => {
   min-height: 40px;
   padding: 5px 10px;
   border-top: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter, #fafafa);
+  background: var(--el-fill-color-lighter);
   font-size: 12px;
   color: var(--el-text-color-regular);
   overflow: hidden;
