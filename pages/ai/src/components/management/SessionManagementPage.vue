@@ -421,7 +421,12 @@ async function loadMessages() {
   }
 }
 
+/** 消息过滤：同样对 ReInput 回车双触发做时间窗去重 */
+let lastMessageApplyAt = 0
 function applyMessageFilter() {
+  const now = Date.now()
+  if (now - lastMessageApplyAt < 300) return
+  lastMessageApplyAt = now
   appliedMessageKeyword.value = messageKeyword.value.trim()
   messagePage.value = 1
   void loadMessages()

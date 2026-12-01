@@ -590,9 +590,11 @@ const shortestPath = (
   if (options?.highlight !== false && pathModeState.value) clearPath();
 
   const adjacency = new Map<string, Array<{ id: string; next: string }>>();
+  const nodeIds = new Set(nodesState.value.map((node) => String(node.id)));
   for (const edge of edgesState.value) {
     const start = String(edge.source);
     const end = String(edge.target);
+    if (!nodeIds.has(start) || !nodeIds.has(end)) continue;
     const id = edgeIdOf(edge);
     if (!adjacency.has(start)) adjacency.set(start, []);
     adjacency.get(start)!.push({ id, next: end });
@@ -1083,8 +1085,12 @@ const countEdgeCrossings = (): number => {
 
 const selectAll = (): boolean => {
   if (!graph || !alive) return false;
-  const nodeIds = nodesState.value.map((node) => String(node.id));
-  const edgeIds = edgesState.value.map((edge) => edgeIdOf(edge));
+  const nodeIds = nodesState.value
+    .map((node) => String(node.id))
+    .filter((id) => graph!.hasNode(id));
+  const edgeIds = edgesState.value
+    .map((edge) => edgeIdOf(edge))
+    .filter((id) => Boolean(renderedEdgeIdOf(id)));
   for (const id of nodeIds) graph.setItemState(id, "selected", true);
   for (const id of edgeIds) {
     const renderId = renderedEdgeIdOf(id);
@@ -1148,8 +1154,12 @@ const setLayout = (
   type: string | { type: string; [key: string]: unknown },
   options?: Record<string, unknown>,
 ) => {
-  layoutState.value = type as LayoutType | { type: string; [key: string]: unknown };
-  if (options) layoutOptionsState.value = { ...layoutOptionsState.value, ...options };
+  layoutState.value =
+    typeof type === "string"
+      ? options
+        ? { type, ...options }
+        : (type as LayoutType)
+      : { ...type };
   emit("update:layout", typeof type === "string" ? type : String(type.type ?? DEFAULT_LAYOUT));
   void applyLayout();
 };

@@ -784,6 +784,19 @@ async function showDetail(name: string) {
 
 // ---------- 页面扩展操作 ----------
 
+let installedRequest = 0;
+async function loadInstalledApps() {
+  const request = ++installedRequest;
+  try {
+    const apps = await getInstalled();
+    if (request !== installedRequest) return;
+    installedApps.value = apps;
+    void loadIcons();
+  } catch {
+    // 已安装枚举失败不影响软件仓库与版本目录。
+  }
+}
+
 async function loadAll(force = false) {
   loading.value = true;
   try {
@@ -791,6 +804,7 @@ async function loadAll(force = false) {
     software.value = snapshot.software;
     installedApps.value = snapshot.installedApps;
     providers.value = snapshot.providers;
+    void loadInstalledApps();
     void loadIcons();
   } catch (error) {
     swMsg.value = "清单加载失败: " + errMsg(error);
