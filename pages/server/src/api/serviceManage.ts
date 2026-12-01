@@ -418,6 +418,145 @@ export interface DiscoveryStatus {
 export const getDiscoveryStatus = () =>
   http().get('/ms/monitor/discovery/status').then(r => unwrapResult<DiscoveryStatus>(r));
 
+// ===== scatter 组网（只读管理端点，后端 /scatter/*；需 scatter.management.enabled=true）=====
+/** scatter 节点口径（配置推导结果） */
+export interface ScatterNodeInfo {
+  nodeId: string;
+  host: string;
+  announceHost: string;
+  meshPort: number;
+  serverPort: number;
+  servicePath: string;
+  group: string;
+  contextPath: string;
+  businessServerId: string;
+  selfBalance: boolean;
+  balanceStrategy: string;
+  maxForwardBodyBytes: number;
+}
+
+/** scatter 组网观测快照（自节点视角） */
+export interface ScatterMeshStats {
+  nodeId?: string;
+  groupId?: string;
+  protocol?: string;
+  mode?: string;
+  memberCount?: number;
+  discoveryRounds?: number;
+  roundFailures?: number;
+  syncSuccesses?: number;
+  syncFailures?: number;
+  heartbeatsSent?: number;
+  heartbeatFailures?: number;
+  nodesAdded?: number;
+  nodesUpdated?: number;
+  nodesRemoved?: number;
+  lastRoundAtMillis?: number;
+  frames?: Record<string, number>;
+}
+
+/** self-balance 转发统计 */
+export interface ScatterForwardStats {
+  local: number;
+  forwarded: number;
+  failed: number;
+  retried: number;
+  skipped: number;
+  skippedByReason: Record<string, number>;
+  p95LatencyMillis: number;
+  avgLatencyMillis: number;
+  latencySamples: number;
+}
+
+/** 组网态势 */
+export interface ScatterManagementState {
+  writeEnabled: boolean;
+  drained: boolean;
+  strategyOverride: string | null;
+  effectiveStrategy: string;
+  currentWeight: number;
+}
+
+/** 运行期写操作返回的状态 */
+export interface ScatterAdminState {
+  drained: boolean;
+  strategyOverride: string | null;
+  effectiveStrategy: string;
+  currentWeight: number;
+  weightBeforeDrain: number;
+  writeEnabled: boolean;
+}
+
+export interface ScatterStatus {
+  node: ScatterNodeInfo;
+  mesh: ScatterMeshStats;
+  forward: ScatterForwardStats | null;
+  management: ScatterManagementState;
+}
+
+/** 成员条目（组网控制面条目与业务端点条目并存） */
+export interface ScatterMember {
+  serverId: string;
+  host: string;
+  port: number;
+  protocol: string;
+  weight: number;
+  seed: boolean;
+  self: boolean;
+  heartbeatFailures: number;
+  lastSeenAtMillis: number;
+}
+
+/** 服务池条目 */
+export interface ScatterPoolInstance {
+  id?: string;
+  serverId?: string;
+  host: string;
+  port: number;
+  protocol: string;
+  weight?: number;
+  uriSpec?: string;
+  env?: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** 服务池快照 */
+export interface ScatterPool {
+  servicePath: string;
+  total: number;
+  instances: ScatterPoolInstance[];
+}
+
+/** 组网态势（本宿主 JVM 视角） */
+export const getScatterStatus = () =>
+  http().get('/scatter/status').then(r => unwrapResult<ScatterStatus>(r));
+
+/** 组网成员表 */
+export const getScatterMembers = () =>
+  http().get('/scatter/members').then(r => unwrapResult<ScatterMember[]>(r));
+
+/** 组网服务池 */
+export const getScatterPool = () =>
+  http().get('/scatter/pool').then(r => unwrapResult<ScatterPool>(r));
+
+/** 排空本节点（暂停对外转发并降权为 0） */
+export const drainScatter = () =>
+  http().post('/scatter/admin/drain').then(r => unwrapResult<ScatterAdminState>(r));
+
+/** 解除排空并恢复原权重 */
+export const undrainScatter = () =>
+  http().post('/scatter/admin/undrain').then(r => unwrapResult<ScatterAdminState>(r));
+
+/** 运行期切换负载均衡策略（空值 = 恢复配置值） */
+export const setScatterStrategy = (value: string) =>
+  http()
+    .put(`/scatter/admin/strategy${value ? `?value=${encodeURIComponent(value)}` : ''}`)
+    .then(r => unwrapResult<ScatterAdminState>(r));
+
+/** 运行期调整业务端点权重 */
+export const setScatterWeight = (value: number) =>
+  http().put(`/scatter/admin/weight?value=${value}`).then(r => unwrapResult<ScatterAdminState>(r));
+
 // ===== 节点操作日志（GET /ms/monitor/server/oper-log/{id}）=====
 
 /** 节点操作日志列表项（对齐后端 ServerOperLogVO） */

@@ -48,7 +48,7 @@
  * @author CH
  * @since 4.0.0
  */
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import ReIcon from "@repo/ui/re-icon";
 import type { RePageResult, ReTableColumn, ReTableLoadParams } from "@repo/ui/re-table";
@@ -56,6 +56,17 @@ import {
   getDiscoveryStatus, queryDiscoveryInstances, listDiscoveryProtocols,
   type DiscoveryStatus, type DiscoveryInstance,
 } from "../api/serviceManage";
+
+/** 组网态势面板（按需异步加载：切到「组网」视图才拉取 chunk） */
+const ScatterGroupPanel = defineAsyncComponent(() => import("./ScatterGroupPanel.vue"));
+
+/** 视图模式：注册中心（原有发现插件）/ 组网（scatter 只读态势） */
+const viewMode = ref<"registry" | "scatter">("registry");
+/** 视图模式选项 */
+const VIEW_MODE_OPTIONS: { label: string; value: "registry" | "scatter" }[] = [
+  { label: "注册中心", value: "registry" },
+  { label: "组网（scatter）", value: "scatter" },
+];
 
 /** 发现服务状态 */
 const status = ref<DiscoveryStatus | null>(null);
@@ -915,6 +926,11 @@ onUnmounted(() => {
 
 <template>
   <div class="px disc-page">
+    <!-- 视图模式：注册中心（发现插件）/ 组网（scatter 态势） -->
+    <div class="disc-mode">
+      <ReSegmented v-model="viewMode" :options="VIEW_MODE_OPTIONS" />
+    </div>
+    <template v-if="viewMode === 'registry'">
     <!-- 状态卡片 -->
     <ReSectionHead description="服务发现能力由可选模块提供，未启用时降级返回空数据">
       <template #title>发现服务</template>
@@ -1282,10 +1298,17 @@ onUnmounted(() => {
         </div>
       </div>
     </el-drawer>
+    </template>
+
+    <ScatterGroupPanel v-if="viewMode === 'scatter'" />
   </div>
 </template>
 
 <style scoped lang="scss">
+.disc-mode {
+  display: flex;
+  align-items: center;
+}
 .card-h { font-size: 15px; font-weight: 600; }
 .px { display: flex; flex-direction: column; gap: 14px; }
 .status-layout {
