@@ -17,8 +17,9 @@
       <div class="tc-editor-actions">
         <!-- 显式传 false：@click 会把 MouseEvent 当第一参数传进来，而第一参数是
              silent —— 直接写 @click="refreshSnapshot" 会让「手动刷新」被当成静默，
-             冲突提示与成功提示都不会出现 -->
-        <ReButton size="small" text @click="refreshSnapshot(false)">刷新</ReButton>
+             冲突提示与成功提示都不会出现。第三参数 force：冲突后本地是脏的，
+             必须放弃本地内容才能拉回服务端版本，否则永远解不开 conflict。 -->
+        <ReButton size="small" text @click="refreshSnapshot(false, undefined, true)">刷新</ReButton>
         <ReButton size="small" :loading="saving" type="primary" @click="onSaveClick">保存</ReButton>
       </div>
     </div>
