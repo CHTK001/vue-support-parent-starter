@@ -102,6 +102,13 @@ const props = defineProps<{
   docType?: CollabDocType;
   /** 只读模式（分享 / 预览）：隐藏保存与刷新，不做轮询同步 */
   readonly?: boolean;
+  /**
+   * 打开方提前发起的 hub 快照序号请求（仅 office 文档）。
+   *
+   * <p>编辑器 chunk 往往还在下载，hub 请求可以提前并行；组件拿到时通常已就绪，
+   * 避免 mount 前再等一个 RTT。为空时组件自己请求。</p>
+   */
+  initialHubSeq?: Promise<number> | null;
 }>();
 
 /** 初始快照（打开时的最新版本，父组件传入避免首帧空窗） */
@@ -574,9 +581,11 @@ async function initEngine(): Promise<void> {
     loadingText.value = type === "word" ? "正在解析 Word 文档…" : "正在解析 Excel 工作簿…";
     // 协同基线：文档文件里已经包含到哪一批操作。必须在 mount() 之前定值——
     // 它参与引擎的 collabKey，首帧之后再改会导致会话重建。
-    // 先发 hub 请求再准备字节：base64 解码 / 旧格式转换期间把这次网络 RTT 盖掉。
-    const hubPromise = getFileCollabHubState(props.collabId)
-      .then((state) => state.snapshotSeq ?? 0)
+    // 打开方若已提前发起 hub 请求则直接复用；否则这里自己发。
+    // 先拿到 promise 再准备字节：base64 解码 / 旧格式转换期间把网络 RTT 盖掉。
+    const hubPromise = (props.initialHubSeq ?? getFileCollabHubState(props.collabId)
+      .then((state) => state.snapshotSeq ?? 0))
+      .then((seq) => seq ?? 0)
       .catch(() => 0);
     const bytes = await snapshotToOfficeBytes(type, initialSnapshot.value ?? "");
     const base = await hubPromise;

@@ -29,6 +29,7 @@
         :doc-type="doc.type"
         :initial-snapshot="snapshot"
         :initial-version="version"
+        :initial-hub-seq="hubSeqPromise"
       />
       <TextCollabEditor
         v-else
@@ -48,7 +49,7 @@ import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
-import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
+import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
 
 // office-engine 重依赖仍按类型异步加载；text 编辑器本身很轻，静态随视图一起加载，
 // 少一次动态 import 往返（它不引入 office-engine，纯文本路径依旧零引擎 chunk）。
@@ -62,6 +63,8 @@ const loading = ref(true);
 const errorText = ref("");
 const snapshot = ref("");
 const version = ref(0);
+/** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
+const hubSeqPromise = ref<Promise<number> | null>(null);
 
 function collabIcon(c: FileCollabInfo): string {
   const lower = (c.fileName || "").toLowerCase();
@@ -92,6 +95,7 @@ async function loadDoc(rawId: unknown): Promise<void> {
   doc.value = null;
   snapshot.value = "";
   version.value = 0;
+  hubSeqPromise.value = null;
   errorText.value = "";
   if (!id) {
     errorText.value = "缺少文档标识";
@@ -110,6 +114,12 @@ async function loadDoc(rawId: unknown): Promise<void> {
     doc.value = detail;
     snapshot.value = detail.snapshot ?? "";
     version.value = detail.version ?? 0;
+    if (detail.type === "excel" || detail.type === "word") {
+      // 与编辑器 chunk 下载并行；子组件 mount 时通常已拿到，省掉一次串行 RTT
+      hubSeqPromise.value = getFileCollabHubState(id)
+        .then((state) => state.snapshotSeq ?? 0)
+        .catch(() => 0);
+    }
   } catch (e) {
     if (token !== loadToken) return;
     errorText.value = (e as Error)?.message ?? "";

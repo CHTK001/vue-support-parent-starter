@@ -29,6 +29,7 @@
         readonly
         :initial-snapshot="doc.snapshot"
         :initial-version="doc.version"
+        :initial-hub-seq="hubSeqPromise"
       />
       <pre v-else class="cs-text">{{ doc.snapshot }}</pre>
     </div>
@@ -39,7 +40,7 @@
 import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
-import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
+import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
 import { fileSvg } from "../utils/fileKind";
 
 // 只读分享页按类型异步加载：office-engine 仅 excel/word 文档才拉取，
@@ -50,6 +51,8 @@ const FileCollabEditor = defineAsyncComponent(() => import("../components/collab
 const route = useRoute();
 const doc = ref<FileCollabInfo | null>(null);
 const loading = ref(true);
+/** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
+const hubSeqPromise = ref<Promise<number> | null>(null);
 
 function collabIcon(c: FileCollabInfo): string {
   const lower = (c.fileName || "").toLowerCase();
@@ -82,6 +85,7 @@ async function loadDoc(rawId: unknown): Promise<void> {
   const id = String(rawId ?? "");
   const token = ++loadToken;
   doc.value = null;
+  hubSeqPromise.value = null;
   if (!id) {
     loading.value = false;
     return;
@@ -91,6 +95,11 @@ async function loadDoc(rawId: unknown): Promise<void> {
     const detail = await getFileCollab(id);
     if (token !== loadToken) return;
     doc.value = detail;
+    if (detail.type === "excel" || detail.type === "word") {
+      hubSeqPromise.value = getFileCollabHubState(id)
+        .then((state) => state.snapshotSeq ?? 0)
+        .catch(() => 0);
+    }
   } catch {
     if (token !== loadToken) return;
     doc.value = null;
