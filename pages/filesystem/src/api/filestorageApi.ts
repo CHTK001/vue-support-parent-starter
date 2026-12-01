@@ -2745,6 +2745,32 @@ export async function restoreFileCollab(id: string, userId?: string): Promise<bo
 }
 
 /**
+ * 版本回退：把文档内容写成指定历史版本的新版本（不删除历史）。
+ *
+ * <p>与 {@link restoreFileCollab}（回收桶恢复）不是同一语义。回退会生成
+ * 当前版本 +1 的新快照，回退前内容保留在历史里，因此可以再次回退。</p>
+ *
+ * @param id      协同文档号
+ * @param version 要回退到的历史版本号
+ * @param userId  操作者用户标识（后端校验写权限）
+ * @return 回退后的文档（含新版本号）
+ */
+export async function restoreFileCollabVersion(
+  id: string,
+  version: number,
+  userId?: string,
+): Promise<FileCollabInfo> {
+  try {
+    const qs = `?userId=${encodeURIComponent(userId ?? collabCurrentUserId())}`;
+    return await uploadTaskHttp()
+      .post(`${FILE_COLLAB_BASE}/${id}/versions/${version}/restore${qs}`)
+      .then<FileCollabInfo>((r) => unwrapTask<FileCollabInfo>(r));
+  } catch (e) {
+    throw new Error(toErrorMessage(e, "回退协同版本"));
+  }
+}
+
+/**
  * 归档视图列表。
  *
  * @param userId  当前用户标识

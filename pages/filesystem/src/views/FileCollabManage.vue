@@ -289,7 +289,7 @@
     <el-dialog v-model="historyVisible" title="版本历史" width="640px" append-to-body>
       <div class="cm-history-hd">
         <span class="cm-history-name">{{ historyCollab?.fileName }}</span>
-        <span class="cm-history-hint">回退会复制所选版本为一个新文件</span>
+        <span class="cm-history-hint">「回退到此版本」会把当前文档写成新版本；「回退复制」会复制成一个新文件</span>
       </div>
       <div v-if="historyLoading" class="cm-history-empty">加载中…</div>
       <div v-else-if="historyEntries.length === 0" class="cm-history-empty">暂无历史版本</div>
@@ -298,7 +298,15 @@
           <span class="cm-history-ver">v{{ h.version }}</span>
           <span class="cm-history-time">{{ formatTime(h.updatedAt) }}</span>
           <span class="cm-history-size">{{ formatSize(h.size) }}</span>
-          <ReButton size="small" text type="primary" @click="rollbackVersion(h)">回退复制</ReButton>
+          <ReButton size="small" text type="primary" :disabled="restoringVersion > 0" @click="rollbackVersion(h)">回退复制</ReButton>
+          <ReButton
+            size="small"
+            text
+            type="warning"
+            :loading="restoringVersion === h.version"
+            :disabled="restoringVersion > 0 && restoringVersion !== h.version"
+            @click="restoreToVersion(h)"
+          >回退到此版本</ReButton>
         </div>
       </div>
     </el-dialog>
@@ -415,6 +423,7 @@ import {
   listTrashedFileCollabs,
   putObject,
   restoreFileCollab,
+  restoreFileCollabVersion,
   unarchiveFileCollab,
   updateFileCollabAccess,
   renameFileCollab,
@@ -2010,6 +2019,8 @@ const historyVisible = ref(false);
 const historyLoading = ref(false);
 const historyCollab = ref<FileCollabInfo | null>(null);
 const historyEntries = ref<CollabVersionEntry[]>([]);
+/** 正在回退的版本号（0 = 空闲）；只让目标行显示 loading */
+const restoringVersion = ref(0);
 
 async function openHistory(c: FileCollabInfo): Promise<void> {
   historyCollab.value = c;
@@ -2049,6 +2060,34 @@ async function rollbackVersion(h: CollabVersionEntry): Promise<void> {
     await reloadAll();
   } catch (e) {
     message.error(e instanceof Error ? e.message : "回退失败");
+  }
+}
+
+/** 回退版本：把当前文档内容写成该历史版本的新版本（不删除历史，可再次回退） */
+async function restoreToVersion(h: CollabVersionEntry): Promise<void> {
+  const c = historyCollab.value;
+  if (!c || restoringVersion.value > 0) return;
+  try {
+    await message.confirm(
+      `确认把「${c.fileName}」回退到 v${h.version}？当前内容会保留为历史版本，回退后可再次回退。`,
+      "回退版本",
+      "确认回退",
+      "取消",
+      "warning",
+    );
+  } catch {
+    return;
+  }
+  restoringVersion.value = h.version;
+  try {
+    const updated = await restoreFileCollabVersion(c.id, h.version, currentUserId.value);
+    historyVisible.value = false;
+    message.success(`已回退到 v${h.version}，当前版本 v${updated.version}`);
+    await reloadAll();
+  } catch (e) {
+    message.error(e instanceof Error ? e.message : "回退版本失败");
+  } finally {
+    restoringVersion.value = 0;
   }
 }
 
