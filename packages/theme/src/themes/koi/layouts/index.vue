@@ -14,9 +14,9 @@
     <!-- 水印篡改告警横幅：持续可见入口，点击展开最近事件明细（toast 只弹一次/60s） -->
     <div v-if="wmTampers.length" class="wm-alert">
       <button class="wm-alert__bar" type="button" @click="wmAlertOpen = !wmAlertOpen">
-        <span class="wm-alert__icon">!</span>
+        <span class="wm-alert__icon"><el-icon :size="12"><WarningFilled /></el-icon></span>
         <span class="wm-alert__text">水印防护触发 {{ wmTampers.length }} 次，均已自动恢复</span>
-        <span class="wm-alert__arrow" :class="{ open: wmAlertOpen }">▾</span>
+        <el-icon :size="12" class="wm-alert__arrow" :class="{ open: wmAlertOpen }"><ArrowDown /></el-icon>
       </button>
       <div v-if="wmAlertOpen" class="wm-alert__detail">
         <div class="wm-alert__latest">
@@ -46,6 +46,7 @@
 <script setup lang="ts" name="layout">
 import { useScreenStore } from "@repo/utils";
 import { computed, onMounted, ref, watch, type Component } from "vue";
+import { ArrowDown, WarningFilled } from "@element-plus/icons-vue";
 import ReSearchMenu from "./components/Header/components/ReSearchMenu.vue";
 // 全局主题配置
 import useGlobalStore from "@repo/pinia/modules/global";
@@ -215,15 +216,14 @@ const { isMobile } = useScreenStore();
 }
 .wm-alert__icon {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: var(--el-color-warning);
   color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
 }
 .wm-alert__text {
   flex: 1;

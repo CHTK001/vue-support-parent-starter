@@ -20,7 +20,7 @@ const sourceOverrides: Record<string, string> = {
   // 文档站按源码直取实现文件，不指定就会落到 default 主题的 el/modern 版本。
   ReDialog: 'ReDialog/theme/koi/ReDialog.vue',
   ReDrawer: 'ReDrawer/theme/koi/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue',
-  ReRelationGraph: 'ReRelationGraph/internals/G6Graph.vue',
+  ReRelationGraph: 'ReRelationGraph/internals/GraphCore.vue',
 }
 
 function sourceFile(name: string) {

@@ -100,6 +100,11 @@ const emit = defineEmits<{
   (e: "edge-mouseover", detail: { id: string; source: string; target: string; data?: unknown }): void;
   (e: "edge-mouseout", detail: { id: string; source: string; target: string; data?: unknown }): void;
   (e: "update:layout", value: string): void;
+  (e: "update:clickSelect", value: boolean): void;
+  (e: "update:highlight", value: boolean): void;
+  (e: "update:tooltip", value: boolean): void;
+  (e: "update:nodeTooltip", value: boolean): void;
+  (e: "update:edgeTooltip", value: boolean): void;
   (e: "selection-change", detail: { nodes: string[]; edges: string[]; combos: string[] }): void;
   (e: "path-change", detail: {
     from: string;
@@ -260,28 +265,28 @@ const buildNodeConfig = (): NodeConfig => ({
 });
 
 const edgeWidthOf = (edge: GraphEdge): number => {
-  const business = businessEdgeOf(edge.id);
+  const business = businessEdgeOf(String(edge.id ?? ""));
   return typeof business?.width === "number" ? business.width : props.edgeWidth;
 };
 
 const edgeDashedOf = (edge: GraphEdge): boolean => {
-  const business = businessEdgeOf(edge.id);
+  const business = businessEdgeOf(String(edge.id ?? ""));
   return typeof business?.dashed === "boolean" ? business.dashed : props.edgeDashed;
 };
 
 const edgeArrowOf = (edge: GraphEdge): boolean | "both" => {
-  const business = businessEdgeOf(edge.id);
+  const business = businessEdgeOf(String(edge.id ?? ""));
   return business?.arrow ?? props.edgeArrow;
 };
 
 const edgeColorOf = (edge: GraphEdge): string => {
-  const business = businessEdgeOf(edge.id);
+  const business = businessEdgeOf(String(edge.id ?? ""));
   return typeof business?.color === "string" && business.color ? business.color : colors.border;
 };
 
 const edgeLabelOf = (edge: GraphEdge): string | false => {
   if (!props.edgeLabel) return false;
-  const business = businessEdgeOf(edge.id);
+  const business = businessEdgeOf(String(edge.id ?? ""));
   return business?.label ? String(business.label) : false;
 };
 
@@ -577,6 +582,7 @@ const shortestPath = (
   const to = String(target);
   const result = { nodes: [] as string[], edges: [] as string[], found: false };
   if (!graph || !alive || !from || !to) return result;
+  if (options?.highlight !== false && pathModeState.value) clearPath();
 
   const adjacency = new Map<string, Array<{ id: string; next: string }>>();
   for (const edge of edgesState.value) {
@@ -1025,18 +1031,22 @@ const shortestPathFromSelection = () => {
 
 const countEdgeCrossings = (): number => {
   if (!graph || !alive) return 0;
-  const segments = edgesState.value
-    .map((edge) => {
-      const from = graph!.getElementPosition(String(edge.source));
-      const to = graph!.getElementPosition(String(edge.target));
-      if (!from || !to) return null;
-      return {
-        ends: [String(edge.source), String(edge.target)] as const,
-        a: [from.x, from.y] as const,
-        b: [to.x, to.y] as const,
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
+  interface CrossingSegment {
+    ends: readonly [string, string];
+    a: readonly [number, number];
+    b: readonly [number, number];
+  }
+  const segments: CrossingSegment[] = [];
+  for (const edge of edgesState.value) {
+    const from = graph.getElementPosition(String(edge.source));
+    const to = graph.getElementPosition(String(edge.target));
+    if (!from || !to) continue;
+    segments.push({
+      ends: [String(edge.source), String(edge.target)],
+      a: [from.x, from.y],
+      b: [to.x, to.y],
+    });
+  }
 
   const crosses = (
     p1: readonly [number, number],
@@ -1080,17 +1090,10 @@ const deleteSelection = (): boolean => {
   const nodeIds = new Set(selectedNodes.value.map(String));
   const edgeKeys = new Set(selectedEdges.value.map(String));
   if (!nodeIds.size && !edgeKeys.size) return false;
-  const removeEdgeList = edgesState.value.filter(
-    (edge) =>
-      edgeKeys.has(edgeIdOf(edge)) ||
-      nodeIds.has(String(edge.source)) ||
-      nodeIds.has(String(edge.target)),
-  );
+  // 先删节点（连带边，事件由 removeNodes 统一抛），再删「仅选中」的边；
+  // 已被节点连带删掉的边在 removeEdges 里找不到，不会重复发 edge-deleted。
   if (nodeIds.size) removeNodes([...nodeIds]);
   if (edgeKeys.size) removeEdges([...edgeKeys]);
-  // removeNodes 已抛过一遍 edge-deleted；这里只补「仅选中边」的那部分已由 removeEdges 抛，
-  // 不再重复发事件，避免业务侧同一 id 收到两次删除回调。
-  void removeEdgeList;
   return true;
 };
 
@@ -1300,12 +1303,8 @@ defineExpose({
     return graph;
   },
   get layout() {
-    return String(
-      (layoutState.value as { type?: string } | string) &&
-        (typeof layoutState.value === "string"
-          ? layoutState.value
-          : (layoutState.value as { type?: string }).type),
-    );
+    const value = layoutState.value;
+    return typeof value === "string" ? value : String(value.type ?? DEFAULT_LAYOUT);
   },
   setLayout,
   get layoutOptions() {

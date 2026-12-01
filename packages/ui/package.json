@@ -537,4 +537,6 @@
     "rimraf": "catalog:",
     "typescript": "catalog:",
     "vue": "catalog:",
- 
+    "vue-tsc": "catalog:"
+  }
+}

@@ -111,12 +111,18 @@ function onKeydown(event: KeyboardEvent): void {
 }
 watch(items, (current, previous) => {
   const hadFocus = contains(document.activeElement);
+  const hadChildFocus = childPanel.value?.contains(document.activeElement);
   const activeItem = previous[activeIndex.value];
+  const openedItem = previous[openIndex.value];
   const entry = navigable.value.find(({ item }) => item === activeItem || (item.command && item.command === activeItem?.command)) ?? navigable.value[0];
+  const openedEntry = navigable.value.find(({ item }) => item.children?.length && (item === openedItem || (item.command && item.command === openedItem?.command)));
   activeIndex.value = entry?.index ?? -1;
-  openIndex.value = -1;
+  openIndex.value = openedEntry?.index ?? -1;
   void nextTick(() => {
     place();
+    if (openedEntry) expand(openedEntry.index);
+    // 子菜单仍然存在时由该层接续焦点，父层不能把键盘用户拉回分组按钮。
+    if (hadChildFocus && openedEntry && childPanel.value) return;
     // 异步探测或权限变化会移除原按钮；焦点仍属于本菜单时才接续到有效项。
     if (hadFocus && (document.activeElement === document.body || contains(document.activeElement))) {
       if (entry && current[entry.index]) focusIndex(entry.index);
@@ -125,8 +131,10 @@ watch(items, (current, previous) => {
   });
 }, { deep: true });
 watch(() => [props.x, props.y, props.title, props.subtitle, props.minWidth, props.maxWidth] as const, () => {
-  openIndex.value = -1;
-  void nextTick(place);
+  void nextTick(() => {
+    place();
+    if (openIndex.value >= 0) expand(openIndex.value);
+  });
 });
 onMounted(place);
 defineExpose({ id: panelId, focus, contains });
@@ -157,7 +165,7 @@ defineExpose({ id: panelId, focus, contains });
       </button>
     </template>
     <Teleport to="body">
-      <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label"
+      <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="expandedItem.command ?? openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label"
         :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
         @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
     </Teleport>

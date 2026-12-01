@@ -78,7 +78,7 @@
                 layout="square"
                 icon="Download"
                 type="success"
-                tip="选择版本安装"
+                tip="安装 / 切换版本"
                 :disabled="!asApp(row).matchedType"
                 :loading="!!rowDownload(row)"
                 @click="openInstallVersions(row)"
@@ -89,7 +89,8 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="installVersionsVisible" :title="'安装更新：' + installTargetName" width="640px">
+    <el-dialog v-model="installVersionsVisible" :title="'安装 / 切换版本：' + installTargetName" width="640px">
+      <p class="up-meta">选择版本会执行该版本安装器，由安装器更新系统实际版本与环境；不会只改更新器记录。</p>
       <div v-if="installVersionsLoading" class="up-inline-empty">正在获取可用版本…</div>
       <div v-else class="up-install-versions">
         <div class="up-install-version up-install-version--latest">
@@ -113,7 +114,7 @@
               :disabled="isInstalledVersion(version) || !!rowDownload(installTarget)"
               @click="installVersion(version.version)"
             >
-              安装
+              安装 / 切换
             </ReButton>
           </div>
         </template>

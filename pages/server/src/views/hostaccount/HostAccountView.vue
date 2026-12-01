@@ -1327,7 +1327,7 @@ function isMailbox(a: HaAccount): boolean {
                 :title="`${a.name} ${a.hostIds.includes(h.id) ? '已绑定' : '未绑定'} ${h.name}，点击${a.hostIds.includes(h.id) ? '解绑' : '绑定'}`"
                 @click="toggleBindCell(a, h)"
               >
-                <span v-if="unknownHostIds.includes(h.id)">?</span>
+                <ReIcon v-if="unknownHostIds.includes(h.id)" name="QuestionFilled" :size="12" />
                 <ReIcon v-else-if="a.hostIds.includes(h.id)" name="Check" :size="12" />
                 <span v-else>·</span>
               </button>

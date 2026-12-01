@@ -7,7 +7,7 @@
           class="w-24 h-24 rounded-full flex items-center justify-center mx-auto relative overflow-hidden p-0 animate-bounce-in">
           <Avatar v-if="session" :src="session.character.avatarUrl" :name="session.character.title" type="assistant"
             round />
-          <div v-else class="text-4xl text-white">?</div>
+          <div v-else class="text-white"><el-icon :size="40"><UserFilled /></el-icon></div>
         </div>
         <div class="absolute bottom-1 right-1 w-5 h-5 bg-green-500 border-2 border-white rounded-full"></div>
       </div>
@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import Avatar from '../ui/Avatar.vue'
+import { UserFilled } from '@element-plus/icons-vue'
 
 defineProps<{
   session: any

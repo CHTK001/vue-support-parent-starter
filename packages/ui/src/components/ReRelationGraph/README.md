@@ -4,9 +4,37 @@
 主打「按分组聚簇 + 轮廓包裹」的关系可视化：节点用 `group`（势力 / 部门 / 集群）字段
 驱动配色与分组轮廓，默认使用**分组布局**让每组自动占据画布上一块独立区域。
 
-- 主题：`default` / `koi`（主题层只挂类名，能力全在核心 `G6Graph`）
+- 主题：`default` / `koi`（主题层只挂类名，能力全在核心 `GraphCore`）
 - 内置工具栏：`internals/GraphToolbar.vue`（图标 + Popover，可折叠、可停靠四角、三种外观）
 - 布局参数的「可感知字段」表：`internals/layoutSettings.ts`
+
+---
+
+## 零、引擎选择（`engine`）
+
+| `engine` | 说明 |
+| --- | --- |
+| `"g6"`（默认） | 完整 G6 5.1.1 内核：19 种布局、分组轮廓、combo 折叠、小地图、右键菜单、HTML 节点、框选、编辑历史与快捷键 |
+| `"g6-lite"` | 轻量 Canvas 引擎（`@antv/g6-lite`）：节点/边、基础布局、平移缩放、基础数据更新、点选与悬停高亮 |
+
+```vue
+<!-- 历史行为：完整 G6 -->
+<ReRelationGraph :nodes="nodes" :edges="edges" />
+<!-- 轻量场景：显式选择 Lite -->
+<ReRelationGraph engine="g6-lite" :nodes="nodes" :edges="edges" layout="dagre" />
+```
+
+- **必须显式选择**：组件不会按节点数量自动切换；省略 `engine` 与历史行为完全一致。
+- **切换即重建**：`engine` 变化时先卸载旧实例再挂新实例（`v-if + key`），不共享画布、事件与布局状态。
+- **Lite 布局**：`circular` / `concentric` / `grid` / `dagre` / `force` / `d3-force` / `force-atlas2` / `fruchterman`。
+  G6 专属布局按语义降级：`group → grid`，`fishbone` / 树类 / `antv-dagre → dagre`，
+  `radial → concentric`，`mds → force-atlas2`，`random → grid`。
+- **Lite 不支持（仅 G6 生效，不会静默假支持）**：分组轮廓（`groupType` / `groupVisible` /
+  `groupOptions`）、combo 折叠、小地图、右键浮层与 `contextmenu` 事件、`#node-content`
+  HTML 节点、框选（`brushSelect`）、编辑历史与快捷键、拖拽连线、内置工具栏。
+  对应命令式 API 返回空结果或 no-op。
+- **Lite 配色**：分组色从 koi 令牌 `--graph-group-1..6` 运行时解析（`resolveGroupPalette`），
+  文字 / 边框 / 背景同样取 `--text-*` / `--border-*` / `--bg-*`；明暗切换时自动重读并刷新。
 
 ---
 
