@@ -57,7 +57,6 @@
     />
     <ReTable
       v-else
-      ref="tableRef"
       :data="tableData"
       :columns="columns"
       :loading="loading"
@@ -218,7 +217,7 @@
  * <p>范围（本人 / 全部用户）以服务端返回的 {@code canViewAll} 为准：普通账号看不到
  * 切换控件，即使手工构造 {@code scope=all} 也会被后端 403 拒绝。</p>
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import ReTable from '@repo/ui/re-table'
@@ -245,7 +244,6 @@ import type {
 const loading = ref(false)
 const listError = ref('')
 const tableData = ref<SessionManagementItem[]>([])
-const tableRef = ref<any>(null)
 const canViewAll = ref(false)
 let listSeq = 0
 let appliedRows: SessionManagementItem[] = []
@@ -256,6 +254,8 @@ const keyword = ref('')
 const appliedKeyword = ref('')
 const archive = ref<SessionManagementArchive>('all')
 const scope = ref<SessionManagementScope>('mine')
+/** 显式搜索/刷新计数：值变化即让 ReTable 重新取数（autoReload 跟随 params） */
+const searchTick = ref(0)
 
 const scopeOptions = [
   { label: '我的会话', value: 'mine' },
@@ -272,6 +272,7 @@ const tableParams = computed(() => ({
   scope: scope.value,
   archive: archive.value,
   keyword: appliedKeyword.value,
+  tick: searchTick.value,
 }))
 
 const columns: ReTableColumn[] = [
@@ -316,13 +317,18 @@ async function loadPage({ page, pageSize }: { page: number; pageSize: number }) 
   }
 }
 
-/** 重新取数（筛选变化后重置到第一页） */
+/** 重新取数（用户显式刷新：条件不变也要再来一次） */
 function refresh() {
   listError.value = ''
-  void nextTick(() => tableRef.value?.reload?.(true))
+  searchTick.value += 1
 }
 
+/** 输入框回车会经 ReInput 的原生透传双触发，这里用时间窗去重，避免一次搜索打两遍接口 */
+let lastApplyAt = 0
 function applyFilter() {
+  const now = Date.now()
+  if (now - lastApplyAt < 300) return
+  lastApplyAt = now
   appliedKeyword.value = keyword.value.trim()
   refresh()
 }

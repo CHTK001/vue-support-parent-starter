@@ -390,6 +390,8 @@ export default {
   },
   themeConfig: {
     title: "主题配置",
+    /** 标签页休眠延迟（分钟）行标题：模板键 themeConfig.tabsSleepDelay，原先缺失会直出键名 */
+    tabsSleepDelay: "休眠延迟",
     menuEffect: { label: "菜单激活效果", sample: "工作台", bracket: "包裹边框", soft: "柔和填充", outline: "细线描边", solid: "品牌实色", rail: "品牌侧轨", spotlight: "聚光渐变" },
     tabs: {
       appearance: "外观",

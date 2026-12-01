@@ -94,7 +94,15 @@ export const buildLiteData = (
   nodes: RelationNode[],
   edges: RelationEdge[],
 ): LiteData => {
-  const nodeIds = new Set(nodes.map((n) => String(n.id)));
+  const nodeIds = new Set<string>();
+  const liteNodes: GraphData["nodes"] = [];
+  for (const node of nodes) {
+    const id = String(node?.id ?? "");
+    // Lite 的节点 id 必须唯一且非空；重复 / 空 id 会让引擎拒绝整图渲染。
+    if (!id || nodeIds.has(id)) continue;
+    nodeIds.add(id);
+    liteNodes.push({ id, data: { ...node } });
+  }
   const edgeLookup = new Map<string, RelationEdge>();
   const used = new Set<string>();
   const liteEdges: GraphEdge[] = [];
@@ -117,7 +125,7 @@ export const buildLiteData = (
   }
   return {
     data: {
-      nodes: nodes.map((node) => ({ id: String(node.id), data: { ...node } })),
+      nodes: liteNodes,
       edges: liteEdges,
     },
     edgeLookup,

@@ -668,7 +668,7 @@
 
                   <div v-if="tabsBar.sleepEnabled.value" class="config-item">
                     <div class="config-label">{{ t('themeConfig.tabsSleepDelay') }}</div>
-                    <ReInputNumber :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null | undefined) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
+                    <ReInputNumber class="config-input" :model-value="tabsBar.sleepDelay.value / 60000" :min="1" :max="60" suffix="min" @update:model-value="(v: number | null | undefined) => tabsBar.setPref('tabsSleepDelay', (v ?? 1) * 60000)" />
                   </div>
                    <ReSwitch
                      :title="t('themeConfig.switchBlocks.tabsMemoryTip.title')"
@@ -3197,6 +3197,9 @@ html.dark .koi-layout-double.koi-layout-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    /* 抽屉可缩得很窄：标签给最小宽度、控件允许换行，避免文字被挤成竖排 */
+    flex-wrap: wrap;
+    gap: 6px 12px;
     padding: 12px 0;
     border-bottom: 1px solid var(--el-border-color-extra-light);
 
@@ -3207,9 +3210,9 @@ html.dark .koi-layout-double.koi-layout-item {
     .config-label {
       display: flex;
       align-items: center;
-      flex: 1;
-      min-width: 0;
-      margin-right: 16px;
+      flex: 1 1 0;
+      min-width: 120px;
+      margin-right: 0;
       font-size: 14px;
       color: var(--el-text-color-primary);
       font-weight: 500;
@@ -3218,6 +3221,7 @@ html.dark .koi-layout-double.koi-layout-item {
 
     .config-input {
       width: 180px;
+      max-width: 100%;
       flex-shrink: 1;
     }
   }
@@ -3338,11 +3342,15 @@ html.dark .koi-layout-double.koi-layout-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* 与 .interface-config 内同口径：窄面板时控件换行，标签不被压成竖排 */
+  flex-wrap: wrap;
+  gap: 6px 12px;
   padding: 10px 0;
 
   .config-label {
-    flex: 1;
-    margin-right: 16px;
+    flex: 1 1 0;
+    min-width: 120px;
+    margin-right: 0;
     font-size: 14px;
     color: var(--el-text-color-primary);
     font-weight: 500;
@@ -3350,6 +3358,8 @@ html.dark .koi-layout-double.koi-layout-item {
 
   .config-input {
     width: 180px;
+    max-width: 100%;
+    flex-shrink: 1;
   }
 }
 

@@ -382,6 +382,7 @@ export default {
   },
   themeConfig: {
     title: "Theme Config",
+    tabsSleepDelay: "Sleep Delay",
     menuEffect: { label: "Active menu effect", sample: "Workspace", bracket: "Bracket", soft: "Soft fill", outline: "Outline", solid: "Solid", rail: "Brand rail", spotlight: "Spotlight" },
     tabs: {
       appearance: "Appearance",

@@ -13027,6 +13027,8 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
 }
 .dbm-toolbar > .dbm-toolbar-right { margin-left: auto; }
+/* 左侧簇按内容定宽：空间不足时由顶栏横向滚动，避免被右侧簇挤压/覆盖 */
+.dbm .dbm-toolbar-left { flex: none; }
 /* 顶栏里的工具按钮压到 26px，和活动图标同一基线 */
 .dbm-toolbar :deep(.rs-btn) {
   height: 26px;
@@ -13271,7 +13273,12 @@ onBeforeUnmount(() => {
   --rt-radius-md: 0;
   background: var(--bg-elevated);
 }
-.dbm :deep(.vxe-table) { font-size: 12px; border-radius: 0; }
+.dbm :deep(.vxe-table) {
+  font-size: 12px;
+  border-radius: 0;
+  /* ReTable 在 .re-table .vxe-table 上重设了 hover 变量；这里按 IDE 皮肤统一回 --bg-hover */
+  --vxe-ui-table-row-hover-background-color: var(--bg-hover);
+}
 .dbm :deep(.vxe-table--header-wrapper) { background: var(--bg-container); }
 .dbm :deep(.vxe-header--column) {
   background-color: var(--bg-container);

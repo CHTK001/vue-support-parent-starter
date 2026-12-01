@@ -1,6 +1,5 @@
 import { ref } from "vue";
 import {
-  getInstalled,
   getInstalledIcons,
   getProviders,
   getSoftware,
@@ -26,13 +25,13 @@ export function loadCatalogSnapshot(force = false): Promise<CatalogSnapshot> {
   if (!force && cached && Date.now() - cached.at < CACHE_MS) return Promise.resolve(cached.data);
   const request = Promise.all([
     getSoftware(),
-    getInstalled(),
     getProviders(),
-  ]).then(([manifest, installedApps, providers]) => {
+  ]).then(([manifest, providers]) => {
     const data: CatalogSnapshot = {
       software: manifest.software || [],
       activeMap: manifest.activeVersions || {},
-      installedApps,
+      // 已安装枚举在 Windows 上可能耗时数十秒，由页面后台补齐，先让目录可用。
+      installedApps: [],
       providers,
     };
     cached = { data, at: Date.now() };

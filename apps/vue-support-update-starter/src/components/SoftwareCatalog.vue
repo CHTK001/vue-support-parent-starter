@@ -282,6 +282,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  getInstalled,
   getSoftwareDetail,
   getVersions,
   initDir,

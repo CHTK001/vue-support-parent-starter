@@ -127,6 +127,14 @@ export function createSidebarMenuItems(ctx: SidebarMenuContext): SidebarMenuItem
       alwaysShow: true,
     },
     {
+      // 会话管理：只读查看已持久化会话与消息。本人默认可见（含已归档），
+      // 管理员可在页内切到「全部用户」；不提供任何写入入口。
+      key: 'session-management',
+      label: '会话管理',
+      icon: ChatMultiple24Regular,
+      showKey: 'showSessionManagementMenu',
+    },
+    {
       key: 'characters',
       label: t('ui.sidebar.navCharacters'),
       icon: ContactCard20Regular,

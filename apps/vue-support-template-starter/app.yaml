@@ -15,7 +15,8 @@ urlConfig:
   me: ""
 
 routeConfig:
-  homePath: /template/docs
+  # 文档站自己的 hash 路由（src/router）：`/` 是组件文档，其余路径是专项展厅。
+  homePath: /
 
 other:
   capabilities:

@@ -81,6 +81,12 @@
   padding: 0 12px;
   line-height: 20px;
 }
+/* 展开列：上面的通用 cell padding 会覆盖 EP 的 .el-table__expand-column .cell{padding:0}，
+   48px 展开列的内容宽度被吃掉后，EP 展开按钮 width:min(23px,100%) 解析为 0，按钮不可点击。
+   这里多带一个类提升优先级，恢复展开列零内边距。 */
+.re-table .el-table__cell.el-table__expand-column .cell {
+  padding: 0;
+}
 /* 表头文字一律不折行（与 vxe 侧同一条口径，见 ReTable.vue 同名注释）：
    element 的 .cell 默认 white-space: normal，长表头会折成两行把表头行撑高。
    .cell 自带 overflow:hidden + text-overflow:ellipsis，nowrap 后自然变成截断省略。 */

@@ -48,8 +48,31 @@ export function createContractReader(repo: string, files: string[]) {
   })
   const program = ts.createProgram([...files.map(virtualPath), macroFile], options, host)
   const checker = program.getTypeChecker()
-  const source = (node?: ts.Node) => node ? path.relative(repo, actual(node.getSourceFile().fileName)).replaceAll('\\', '/') + ':' + (node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1) : ''
+  const source = (node?: ts.Node) => {
+    if (!node) return ''
+    const file = actual(node.getSourceFile().fileName)
+    const relative = path.relative(repo, file).replaceAll('\\', '/')
+    // 继承自 node_modules 的声明（如 Element Plus 的 Props）只保留包内路径，避免长串相对路径挤满表格。
+    const readable = relative.startsWith('../') && relative.includes('node_modules/')
+      ? relative.slice(relative.lastIndexOf('node_modules/') + 'node_modules/'.length)
+      : relative
+    return `${readable}:${node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1}`
+  }
   const cleanDocumentation = (value: string) => value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  /**
+   * 合并多段说明：JSDoc 正文、@remarks 与 symbol 文档常常是同一句话，
+   * 直接拼接会重复。这里去空白、去掉已被包含的片段、用更完整的片段替换其子集。
+   */
+  const mergeParts = (values: string[]) => {
+    const collected: string[] = []
+    for (const value of values.map(item => cleanDocumentation(item)).filter(Boolean)) {
+      if (collected.some(existing => existing.includes(value))) continue
+      const subset = collected.findIndex(existing => value.includes(existing))
+      if (subset >= 0) collected.splice(subset, 1)
+      collected.push(value)
+    }
+    return collected.join(' ')
+  }
   const commentText = (value: string | readonly ts.JSDocComment[] | undefined) => {
     if (!value) return ''
     if (typeof value === 'string') return value
@@ -61,18 +84,19 @@ export function createContractReader(repo: string, files: string[]) {
       if (ts.isJSDoc(item)) return [commentText(item.comment)]
       const tag = item.tagName.text.toLowerCase()
       // @description/@remarks are used by Element Plus declarations. Keep
-      // meaningful tags such as @deprecated, but do not turn @default or
-      // @type metadata into user-facing parameter descriptions.
-      return ['description', 'desc', 'remarks', 'detail', 'summary', 'returns', 'return', 'deprecated'].includes(tag)
+      // meaningful tags but do not turn @default or @type metadata into
+      // user-facing parameter descriptions.
+      if (tag === 'deprecated') return [commentText(item.comment) ? `已废弃：${commentText(item.comment)}` : '已废弃']
+      return ['description', 'desc', 'remarks', 'detail', 'summary', 'returns', 'return'].includes(tag)
         ? [commentText(item.comment)]
         : []
     })
-    return cleanDocumentation(parts.filter(Boolean).join(' '))
+    return mergeParts(parts)
   }
-  const docs = (symbol?: ts.Symbol, declaration?: ts.Node) => cleanDocumentation([
+  const docs = (symbol?: ts.Symbol, declaration?: ts.Node) => mergeParts([
     symbol ? ts.displayPartsToString(symbol.getDocumentationComment(checker)) : '',
     comment(declaration),
-  ].filter(Boolean).join(' '))
+  ])
   const documented = (symbol?: ts.Symbol, declaration?: ts.Node) => docs(symbol, declaration)
   const typeText = (type: ts.Type, node?: ts.Node) => checker.typeToString(type, node, formatFlags)
   const getType = (symbol: ts.Symbol, node: ts.Node) => checker.getTypeOfSymbolAtLocation(symbol, symbol.valueDeclaration || symbol.declarations?.[0] || node)
@@ -150,6 +174,8 @@ export function createContractReader(repo: string, files: string[]) {
     const props = new Map<string, DocProp>(), events = new Map<string, { name: string; type: string; description: string }>()
     const slots = new Map<string, DocSlot>(), methods = new Map<string, DocMethod>(), structures = new Map<string, DocStructure>()
     const defaults = new Map<string, string>()
+    /** emit(...) 的实参类型：defineEmits 只声明名称时，用它补全回调参数。 */
+    const emitted = new Map<string, Array<{ name: string; type: string }>>()
     const types: Array<{type: ts.Type; node: ts.Node; label: string}> = []
     const passthrough = new Set<string>()
     const exported = ast.statements.find(ts.isExportAssignment)
@@ -214,6 +240,14 @@ export function createContractReader(repo: string, files: string[]) {
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node)) {
         const callee = text(node.expression)
+        // 记录 emit("事件名", 实参) 的实参类型，供声明了名称但没有负载类型的 emits 使用。
+        if (callee === 'emit' && node.arguments.length > 1 && ts.isStringLiteral(node.arguments[0])) {
+          const payload = node.arguments.slice(1).map((argument, index) => ({
+            name: ts.isIdentifier(argument) ? argument.text : `arg${index}`,
+            type: typeText(checker.getTypeAtLocation(argument), argument).trim(),
+          })).filter(item => item.type && !/^(?:any|unknown)$/.test(item.type) && !/[{}()]/.test(item.type))
+          if (payload.length) emitted.set(node.arguments[0].text, payload)
+        }
         if (callee === 'withDefaults' && node.arguments[1]) for (const entry of entries(node.arguments[1])) defaults.set(entry.name, text(entry.value))
         if (callee === 'defineProps') {
           if (node.typeArguments?.[0]) addTypedProps(node.typeArguments[0])
@@ -257,6 +291,11 @@ export function createContractReader(repo: string, files: string[]) {
       ts.forEachChild(node, visit)
     }
     if (name !== 'ReKit') visit(ast)
+    // emit 实参比「只声明事件名」的 emits 更准确；只补全已声明事件，不凭空新增。
+    for (const [event, payload] of emitted) {
+      const entry = events.get(event)
+      if (entry) entry.type = payload.map(item => `${item.name}: ${item.type}`).join(', ')
+    }
     for (const prop of props.values()) if (defaults.has(prop.name)) { prop.default = defaults.get(prop.name)!; prop.required = false }
 
     const content = fs.readFileSync(file, 'utf8')
@@ -291,8 +330,27 @@ export function createContractReader(repo: string, files: string[]) {
         }
         for (const symbol of checker.getPropertiesOfType(checker.getTypeAtLocation(declaration))) addType(getType(symbol,declaration),declaration,symbol.name)
       }
-       for (const [key,value] of Object.entries({direction:'"horizontal"',options:'() => []',props:'() => ({ label: "label", value: "value", disabled: "disabled" })',block:'false',validateEvent:'true'})) if (props.has(key)) props.get(key)!.default = value
-      for (const event of events.values()) event.type = 'value: string | number | boolean'
+       // 默认值以 Element Plus 自身的 segmentedProps 声明为准，不在文档侧硬编码；
+       // 已由 withDefaults 声明的组件自有默认值不变。
+      const imported = (local: string) => {
+        for (const statement of ast.statements) {
+          if (!ts.isImportDeclaration(statement)) continue
+          const bindings = statement.importClause?.namedBindings
+          if (!bindings || !ts.isNamedImports(bindings)) continue
+          const specifier = bindings.elements.find(element => element.name.text === local)
+          if (!specifier) continue
+          const symbol = symbolOf(specifier.name)
+          const value = symbol?.valueDeclaration
+          if (value && ts.isVariableDeclaration(value)) return value.initializer
+        }
+        return undefined
+      }
+      const nativeProps = imported('segmentedProps')
+      if (nativeProps) for (const entry of entries(nativeProps)) {
+        const option = entries(entry.value).find(item => item.name === 'default')
+        const prop = props.get(entry.name)
+        if (option && prop && prop.default === null) prop.default = text(option.value)
+      }
        slots.set('default',{name:'default',type:'{ item: ReSegmentedOption }',bindings:[],description:'自定义选项内容；收到原始选项。icon 布局中优先于 icon 插槽。'})
        slots.set('icon',{name:'icon',type:'{ item: ReSegmentedOption }',bindings:[],description:'icon 布局的图标内容，未提供 default 插槽时使用。'})
        slots.set('tip',{name:'tip',type:'{ item: ReSegmentedOption }',bindings:[],description:'icon 布局的悬浮提示内容。'})

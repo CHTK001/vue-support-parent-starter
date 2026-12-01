@@ -1044,6 +1044,8 @@ const currentActiveTab = computed(() => {
     return sessionIdStr === 'new-session' ? 'chat' : ''
   }
   if (routeName === 'Characters') return 'characters'
+  // 会话管理：只读会话/消息视图，与聊天「会话」是两条入口
+  if (routeName === 'SessionManagement') return 'session-management'
   if (routeName === 'Tavern') return 'tavern'
   if (routeName === 'WorldSim') return 'world-sim'
   if (routeName === 'SystemSettings') {
@@ -1448,6 +1450,7 @@ const selectSession = (session: any) => {
 // 处理导航点击：所有菜单先跳转（不拦截），模型门禁菜单的配置检查交给后台跑完再发提示
 const ROUTE_NAME_BY_TAB: Record<string, string> = {
   chat: 'Chat',
+  'session-management': 'SessionManagement',
   characters: 'Characters',
   tavern: 'Tavern',
   'world-sim': 'WorldSim',
