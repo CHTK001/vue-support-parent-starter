@@ -117,6 +117,7 @@
             :class="{ 'is-selected': isSelected(c) }"
             @click="onCardClick($event, c, i)"
             @dblclick="onCardDblClick(c)"
+            @mouseenter="schedulePreload(c)"
             @contextmenu.prevent.stop="openMenuAt($event, c, i)"
           >
             <button
@@ -2031,6 +2032,30 @@ function preloadCollabChunks(kind: "edit" | "share", type: string | undefined): 
   if (type === "excel" || type === "word") {
     void import("../components/collab/FileCollabEditor.vue");
   }
+}
+
+/**
+ * 已预取过的文档类型（同一类型只预取一次）
+ */
+const preloadedTypes = new Set<string>();
+let preloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 悬停卡片时延迟预取打开所需的 chunk。
+ *
+ * <p>200ms 防抖：只是鼠标划过不下载；停留/准备点击时把路由与对应编辑器
+ * （office 文档含 office-engine）提前拉下来，点击打开的新标签页可命中缓存。</p>
+ *
+ * @param c 协同文档
+ */
+function schedulePreload(c: FileCollabInfo): void {
+  if (preloadedTypes.has(c.type)) return;
+  if (preloadTimer) clearTimeout(preloadTimer);
+  preloadTimer = setTimeout(() => {
+    preloadTimer = null;
+    preloadedTypes.add(c.type);
+    preloadCollabChunks("edit", c.type);
+  }, 200);
 }
 
 function openShareTab(): void {
