@@ -15,7 +15,13 @@
  */
 import { getAccessToken, http, unwrapResult } from "@repo/utils";
 import type { DbColumnPayload } from "./dbManageApi";
-import { setDatasourceSchemaProvider, hubSchemaProvider, type CollectColumn, type DataSourceInfo } from "./index";
+import {
+  setDatasourceSchemaProvider,
+  hubSchemaProvider,
+  type CollectColumn,
+  type CollectTable,
+  type DataSourceInfo,
+} from "./index";
 import { fetchDataSource } from "./index";
 
 const unwrap = <T>(res: any): T => unwrapResult<T>(res);
@@ -1548,6 +1554,27 @@ export function registerMonitorSchemaProvider(): void {
     return [];
   }
 
+  /**
+   * 监控侧表元数据：与 {@link monitorTables} 命中同一个库，
+   * 但把 {@link DbTableInfo.remark}（真实表注释）一并带出。
+   *
+   * @param id 数据源 ID
+   * @returns 表名 + 表注释 + 表类型；未命中任何库时为空数组
+   */
+  async function monitorTableInfos(id: number): Promise<CollectTable[]> {
+    const hit = await resolveMonitorTables(id);
+    if (hit) {
+      schemaDatabaseCache.set(id, hit.database);
+      return hit.tables.map(table => ({
+        name: table.name,
+        comment: (table.remark ?? "").trim() || null,
+        type: table.type ?? null,
+      }));
+    }
+    schemaDatabaseCache.delete(id);
+    return [];
+  }
+
   setDatasourceSchemaProvider({
     async fetchTables(datasource) {
       const id = Number(datasource);
@@ -1564,8 +1591,7 @@ export function registerMonitorSchemaProvider(): void {
       if (!Number.isFinite(id) || id <= 0) {
         return (await hubSchemaProvider.fetchTableInfos?.(datasource)) ?? [];
       }
-      const names = await monitorTables(id);
-      return names.map(name => ({ name, comment: null, type: null }));
+      return monitorTableInfos(id);
     },
 
     async fetchColumns(datasource, table) {

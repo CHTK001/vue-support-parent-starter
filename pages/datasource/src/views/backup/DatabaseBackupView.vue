@@ -21,26 +21,44 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { formatBytes, formatDateTime } from "@repo/utils/modules/format";
-import { message } from "@repo/core/msg";
+import { message } from "@repo/core";
 import { ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReSkeleton from "@repo/ui/re-skeleton";
 import ReDialog from "@repo/ui/re-dialog";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReBadge from "@repo/ui/re-badge";
+import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 import ReInput from "@repo/ui/re-input";
+import ReInputNumber from "@repo/ui/re-input-number";
+import ReSelect from "@repo/ui/re-select";
 import ReSegmented from "@repo/ui/re-segmented";
 import BackupHistoryTable from "./BackupHistoryTable.vue";
-import { fetchDataSources } from "../../api";
+import { fetchDataSources, fetchDatasourceTableInfos } from "../../api";
+import type { CollectTable } from "../../api";
 import { isJdbcFamilyType } from "../../jdbcTypes";
 import {
   APP_DATABASE_BACKUP,
+  cancelDatabaseBackup,
   deleteDatabaseBackupFiles,
+  detectDatabaseTool,
+  downloadDatabaseTool,
+  enqueueDatabaseBackup,
   fetchBackupConfig,
   fetchBackupHistory,
+  fetchBackupQueue,
+  fetchBackupQueueSettings,
   fetchBackupTargets,
   fetchBackupStatus,
+  fetchDatabaseToolDownload,
+  fetchDatabaseTools,
+  mergeDatabaseBackup,
   preflightDatabaseRestore,
+  saveBackupQueueSettings,
+  saveDatabaseTool,
   subscribeBackupStream,
   triggerDatabaseBackup,
   triggerDatabaseRestore,
@@ -51,9 +69,13 @@ import type {
   BackupHistoryRow,
   BackupPreflightResult,
   BackupProgressEvent,
+  BackupQueueItem,
+  BackupQueueSettings,
   BackupStatus,
   BackupTarget,
   BackupVerifyResult,
+  DatabaseToolDownloadStatus,
+  DatabaseToolView,
 } from "../../api/databaseBackupApi";
 
 // ReTable / ReDialog 的公共入口已是异步外壳，模板按数据与弹窗可见性触发重组件加载。
@@ -70,6 +92,50 @@ const statusError = ref("");
 let statusPending: Promise<void> | null = null;
 const refreshingAll = ref(false);
 const starting = ref(false);
+/** 备份内容：full = 结构 + 数据，schema = 仅表结构 */
+const scopeMode = ref<"full" | "schema">("full");
+/**
+ * 备份范围：all = 整库（含全部表），tables = 只备份勾选的表。
+ *
+ * <p>范围决定「数据表」按钮：整库时按钮显示「全部表」并禁用，切到选表时才可打开选表弹窗；
+ * 两个方向的切换会同步已选清单（整库清空选择、切回选表恢复上次选择），避免按钮状态与实际
+ * 备份范围脱节。</p>
+ */
+const rangeMode = ref<"all" | "tables">("all");
+/** 选表范围下记住的已选表：切到整库时暂存，切回选表恢复 */
+const rememberedTables = ref<string[]>([]);
+/** 表选择弹窗 */
+const tablesVisible = ref(false);
+const tablesLoading = ref(false);
+const tableOptions = ref<CollectTable[]>([]);
+const selectedTables = ref<string[]>([]);
+const tableKeyword = ref("");
+const RANGE_OPTIONS = [
+  { label: "整库", value: "all" },
+  { label: "选表", value: "tables" },
+];
+const SCOPE_OPTIONS = [
+  { label: "结构+数据", value: "full" },
+  { label: "仅表结构", value: "schema" },
+];
+/** 中断恢复策略：按表续跑（B）/ 整任务重跑（A） */
+const resumeMode = ref<"RESUME" | "RESTART">("RESUME");
+const RESUME_OPTIONS = [
+  { label: "按表续跑", value: "RESUME" },
+  { label: "整任务重跑", value: "RESTART" },
+];
+/** 备份队列 */
+const queue = ref<BackupQueueItem[]>([]);
+const queueLoading = ref(false);
+/** 队列抽屉：入口是备份记录标题栏的图标按钮（含排队/执行中数量徽标） */
+const queueDrawerVisible = ref(false);
+/**
+ * 左侧控制栏宽度：交给 ReRailSplit 拖拽 / 双击复位 / ←→ 微调，
+ * 宽度偏好写入 localStorage 后刷新保持（沿用数据源页同一把尺）。
+ */
+const railWidth = ref(readRailWidth("datasource.backup.rail.width.v1", 288, 250, 440));
+/** 有排队/执行中的任务时轮询队列进度 */
+let queueTimer: ReturnType<typeof setInterval> | null = null;
 const targets = ref<BackupTarget[]>([]);
 const selectedTargetId = ref<string>(APP_DATABASE_BACKUP);
 const config = ref<BackupConfig>({});
@@ -87,6 +153,164 @@ const selectedDatasourceId = computed(() => selectedTarget.value?.datasourceId ?
 const selectedTargetAvailable = computed(
   () => !!selectedTarget.value && selectedTarget.value.available !== false,
 );
+/** 后端可备份目标（连接信息不可解析的目标不展示） */
+const backupTargets = computed(() => targets.value.filter((target) => target.available !== false));
+/** 当前目标是否支持恢复（SQLite 文件快照暂不支持恢复） */
+const restoreTargetAvailable = computed(
+  () => selectedTargetAvailable.value && selectedTarget.value?.restoreSupported !== false,
+);
+
+// ==================== 客户端工具配置 / 在线下载 ====================
+
+const toolsVisible = ref(false);
+const toolsLoading = ref(false);
+const tools = ref<DatabaseToolView[]>([]);
+const toolDrafts = reactive<Record<string, { binDir: string; downloadUrl: string }>>({});
+const toolBusy = reactive<Record<string, boolean>>({});
+const toolDownloads = reactive<Record<string, DatabaseToolDownloadStatus>>({});
+let toolPollTimer: number | undefined;
+
+/** 把工具配置同步到可编辑草稿。 */
+function syncToolDrafts(list: DatabaseToolView[]): void {
+  for (const tool of list) {
+    toolDrafts[tool.product] = {
+      binDir: tool.binDir ?? "",
+      downloadUrl: tool.downloadUrl ?? "",
+    };
+  }
+}
+
+/** 加载每库客户端工具配置与状态。 */
+async function loadTools(): Promise<void> {
+  toolsLoading.value = true;
+  try {
+    const list = await fetchDatabaseTools();
+    tools.value = list;
+    syncToolDrafts(list);
+  } catch (e) {
+    if (viewAlive) message.error(`加载客户端工具失败: ${errText(e)}`);
+  } finally {
+    toolsLoading.value = false;
+  }
+}
+
+/** 打开客户端工具配置弹窗。 */
+function openTools(): void {
+  toolsVisible.value = true;
+  void loadTools();
+}
+
+/** 用最新视图替换单行。 */
+function replaceTool(next: DatabaseToolView): void {
+  tools.value = tools.value.map((tool) => (tool.product === next.product ? next : tool));
+  syncToolDrafts(tools.value);
+}
+
+/** 保存工具配置。 */
+async function saveTool(tool: DatabaseToolView): Promise<void> {
+  const draft = toolDrafts[tool.product];
+  if (!draft) return;
+  toolBusy[tool.product] = true;
+  try {
+    const saved = await saveDatabaseTool(tool.product, {
+      binDir: draft.binDir.trim(),
+      downloadUrl: draft.downloadUrl.trim(),
+      toolMode: tool.toolMode,
+      version: tool.version,
+    });
+    replaceTool(saved);
+    message.success(`${tool.label} 工具配置已保存`);
+  } catch (e) {
+    message.error(`保存工具配置失败: ${errText(e)}`);
+  } finally {
+    toolBusy[tool.product] = false;
+  }
+}
+
+/** 检测工具是否可用并读取版本。 */
+async function detectTool(tool: DatabaseToolView): Promise<void> {
+  toolBusy[tool.product] = true;
+  try {
+    const detected = await detectDatabaseTool(tool.product);
+    replaceTool(detected);
+    message.success(detected.available ? `${tool.label} 已检测到客户端` : `${tool.label} 未检测到客户端`);
+  } catch (e) {
+    message.error(`检测工具失败: ${errText(e)}`);
+  } finally {
+    toolBusy[tool.product] = false;
+  }
+}
+
+/** 启动在线下载（仅 portable 工具）。 */
+async function downloadTool(tool: DatabaseToolView): Promise<void> {
+  const draft = toolDrafts[tool.product];
+  if (!draft || !draft.downloadUrl.trim()) {
+    message.warning("请先填写工具 zip 下载地址");
+    return;
+  }
+  toolBusy[tool.product] = true;
+  try {
+    const id = await downloadDatabaseTool(tool.product, draft.downloadUrl.trim());
+    toolDownloads[tool.product] = {
+      id,
+      product: tool.product,
+      url: draft.downloadUrl.trim(),
+      state: "RUNNING",
+      totalBytes: -1,
+      downloadedBytes: 0,
+      message: "正在下载",
+    };
+    startToolPolling();
+  } catch (e) {
+    message.error(`启动下载失败: ${errText(e)}`);
+  } finally {
+    toolBusy[tool.product] = false;
+  }
+}
+
+/** 开始轮询下载进度。 */
+function startToolPolling(): void {
+  if (toolPollTimer != null) return;
+  toolPollTimer = window.setInterval(() => { void pollToolDownloads(); }, 1000);
+}
+
+/** 轮询所有运行中的下载任务。 */
+async function pollToolDownloads(): Promise<void> {
+  const running = Object.values(toolDownloads).filter((task) => task.state === "RUNNING");
+  if (!running.length) {
+    stopToolPolling();
+    return;
+  }
+  for (const task of running) {
+    try {
+      const next = await fetchDatabaseToolDownload(task.id);
+      toolDownloads[task.product] = next;
+      if (next.state !== "RUNNING") {
+        if (next.state === "SUCCESS") {
+          message.success(`${task.product} 工具下载完成`);
+          await loadTools();
+        } else {
+          message.error(`${task.product} 工具下载失败: ${next.message || "未知错误"}`);
+        }
+      }
+    } catch {
+      // 轮询失败下一轮重试
+    }
+  }
+}
+
+/** 停止轮询。 */
+function stopToolPolling(): void {
+  if (toolPollTimer != null) {
+    window.clearInterval(toolPollTimer);
+    toolPollTimer = undefined;
+  }
+}
+
+onBeforeUnmount(stopToolPolling);
+watch(toolsVisible, (visible) => {
+  if (!visible) stopToolPolling();
+});
 const historyScopeAvailable = computed(
   () => (selectedDatasourceId.value ?? 0) > 0 || !!(config.value.dbName || selectedTarget.value?.dbName),
 );
@@ -237,7 +461,7 @@ function exportHistoryCsv(): void {
   a.download = `backup-history-${Date.now()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
-  message.success(`已导出 ${rows.length} 条备份历史`);
+  message.success(`已导出 ${rows.length} 条备份记录`);
 }
 
 /**
@@ -330,16 +554,68 @@ function relTarget(row: BackupHistoryRow): string {
 }
 
 /**
- * 新批次使用固定脚本名 database.sql；归档路径直接作为恢复来源。
- * 旧日期目录无法确定具体脚本，留空交由用户填写真实路径，避免猜测文件名。
+ * 把后端时间压成文件名里的 yyyyMMddHHmmss。
+ *
+ * <p>旧批次脚本名形如 {@code database-monitordb-20261202073120.sql}，
+ * 后缀是备份开始时间（startTime），不能用落库时间 createTime（会晚 1~2 分钟）。</p>
+ *
+ * @param value 后端时间字符串（ISO 或 yyyy-MM-dd HH:mm:ss）
+ * @returns 14 位时间戳；无法解析返回空串
+ */
+function compactTimestamp(value?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/.exec(value || "");
+  return m ? `${m[1]}${m[2]}${m[3]}${m[4]}${m[5]}${m[6]}` : "";
+}
+
+/**
+ * 从历史行推导可恢复的脚本路径。
+ *
+ * <p>三种目录形态：</p>
+ * <ul>
+ *   <li>backupPath 直接是 .sql/.zip：原样返回；</li>
+ *   <li>新批次 database-yyyy-MM-dd-&lt;ts&gt;-*：目录内固定 database.sql；</li>
+ *   <li>旧批次 yyyy-MM-dd：目录内 database-&lt;db&gt;-&lt;yyyyMMddHHmmss&gt;.sql（时间取 startTime）。</li>
+ * </ul>
+ *
  * @param row 历史行
+ * @returns 推导出的脚本绝对路径；无法确定返回空串
  */
 function deriveScriptFile(row: BackupHistoryRow): string {
   const dir = (row.backupPath || "").replace(/[\\/]+$/, "");
+  if (!dir) return "";
   if (/\.(sql|zip)$/i.test(dir)) return dir;
   const batchName = dir.split(/[\\/]/).pop() || "";
-  return /^database-\d{4}-\d{2}-\d{2}-\d{14,23}-/.test(batchName) ? `${dir}/database.sql` : "";
+  if (/^database-\d{4}-\d{2}-\d{2}-\d{14,23}-/.test(batchName)) return `${dir}/database.sql`;
+  const stamp = compactTimestamp(row.startTime);
+  const db = (row.dbName || "").trim().replace(/[\\/:*?"<>|]/g, "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(batchName) && stamp && db) {
+    return `${dir}/database-${db}-${stamp}.sql`;
+  }
+  return "";
 }
+
+/** 预检/恢复的脚本下拉候选：按备份历史推导，最新一个成功批次标记为「默认」。 */
+const scriptFileOptions = computed<Array<{ label: string; value: string }>>(() => {
+  const out: Array<{ label: string; value: string }> = [];
+  const seen = new Set<string>();
+  let markedDefault = false;
+  for (const row of history.value) {
+    const value = deriveScriptFile(row);
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    const ok = row.success !== 0;
+    const prefix = !markedDefault && ok ? "默认 · " : row.success === 0 ? "失败 · " : "";
+    if (!markedDefault && ok) markedDefault = true;
+    const name = value.split(/[\\/]/).pop() || value;
+    const when = (row.startTime || row.createTime || "").replace("T", " ").slice(0, 19);
+    out.push({
+      value,
+      label: `${prefix}${when ? when + " · " : ""}${row.dbName || "默认库"} · ${name}`,
+    });
+    if (out.length >= 30) break;
+  }
+  return out;
+});
 
 // ==================== 进度面板 ====================
 
@@ -530,10 +806,10 @@ async function refreshAll(): Promise<void> {
       const nextTargets = await loadBackupTargets();
       if (!viewAlive) return;
       targets.value = nextTargets;
-      if (!targets.value.some((target) => target.id === selectedTargetId.value)) {
+      if (!backupTargets.value.some((target) => target.id === selectedTargetId.value)) {
         selectedTargetId.value =
-          targets.value.find((target) => target.defaultTarget)?.id ??
-          targets.value[0]?.id ??
+          backupTargets.value.find((target) => target.defaultTarget)?.id ??
+          backupTargets.value[0]?.id ??
           APP_DATABASE_BACKUP;
       }
     } catch (e) {
@@ -586,7 +862,7 @@ async function loadHistory(): Promise<void> {
       requestVersion === targetRequestId &&
       requestTargetId === selectedTargetId.value
     ) {
-      historyError.value = `加载备份历史失败: ${errText(e)}`;
+      historyError.value = `加载备份记录失败: ${errText(e)}`;
     }
   } finally {
     if (viewAlive && requestId === historyRequestId && requestVersion === targetRequestId) historyLoading.value = false;
@@ -657,14 +933,324 @@ watch(running, (v) => {
 
 // ==================== 发起备份 ====================
 
+/** 表清单筛选：按表名或表注释过滤，未输入时显示全部 */
+const filteredTables = computed(() => {
+  const kw = tableKeyword.value.trim().toLowerCase();
+  if (!kw) return tableOptions.value;
+  return tableOptions.value.filter(
+    (t) => t.name.toLowerCase().includes(kw) || (t.comment ?? "").toLowerCase().includes(kw),
+  );
+});
+
+/** 整库范围的表数量文案（无表时给「0 张表」而不是空白） */
+const totalTableText = computed(() => `${tableOptions.value.length} 张表`);
+
+/** 数据表按钮文案：由备份范围决定，整库恒为「全部表」 */
+const scopeText = computed(() => {
+  if (rangeMode.value === "all") {
+    return tableOptions.value.length ? `全部表（${totalTableText.value}）` : "全部表";
+  }
+  return selectedTables.value.length ? `已选 ${selectedTables.value.length} 张表` : "请选择表";
+});
+
+/** 数据表按钮是否可用：整库时不可点（范围已包含全部表），选表时需目标可用且未在跑 */
+const tableButtonDisabled = computed(() => rangeMode.value === "all" || !selectedTargetAvailable.value || running.value);
+
+/** 选表范围是否还没选任何表：用于禁用提交，避免「选了选表却静默备份整库」 */
+const tableSelectionMissing = computed(() => rangeMode.value === "tables" && selectedTables.value.length === 0);
+
+/** 实际提交给后端的表清单：整库恒为空数组（后端按整库）*/
+const submitTables = computed(() => (rangeMode.value === "tables" ? selectedTables.value : []));
+
+/** 范围切换时同步已选清单：整库清空并暂存，切回选表恢复 */
+watch(rangeMode, (mode, previous) => {
+  if (mode === "all") {
+    rememberedTables.value = [...selectedTables.value];
+    selectedTables.value = [];
+    return;
+  }
+  if (previous === "all") {
+    selectedTables.value = [...rememberedTables.value];
+  }
+});
+
+/** 切换目标后清空选表：不同库的表清单不能沿用 */
+watch(selectedTargetId, () => {
+  selectedTables.value = [];
+  rememberedTables.value = [];
+  tableOptions.value = [];
+  tablesVisible.value = false;
+  tableKeyword.value = "";
+});
+
+/** 打开选表弹窗，按真实数据源拉取表清单（含表注释与表类型） */
+async function openTablePicker(): Promise<void> {
+  if (tableButtonDisabled.value) return;
+  tablesVisible.value = true;
+  tableKeyword.value = "";
+  // 默认目标（datasourceId 为空）同样可选表：/table-infos 不带 datasource 即应用主库
+  tablesLoading.value = true;
+  try {
+    tableOptions.value = await fetchDatasourceTableInfos(selectedDatasourceId.value);
+  } catch (e) {
+    tableOptions.value = [];
+    if (viewAlive) message.error(`加载表清单失败: ${errText(e)}`);
+  } finally {
+    tablesLoading.value = false;
+  }
+}
+
+/** 全选当前筛选结果（不覆盖已选中的其它表） */
+function selectAllTables(): void {
+  selectedTables.value = Array.from(
+    new Set([...selectedTables.value, ...filteredTables.value.map((t) => t.name)]),
+  );
+}
+
+/** 清空已选表 = 回到整库备份（范围与选择一起变，避免「清空了却还是选表范围」）
+ *
+ * <p>范围回到整库后数据表按钮即禁用，选表弹窗继续开着只会让人以为还能勾，
+ * 所以一并关闭弹窗，让界面与「整库备份」状态一致。</p>
+ */
+function clearSelectedTables(): void {
+  selectedTables.value = [];
+  rememberedTables.value = [];
+  rangeMode.value = "all";
+  tablesVisible.value = false;
+}
+
+// ==================== 备份队列 ====================
+
+/**
+ * 队列状态文案。
+ *
+ * <p>队列只保留未完成的任务：{@code PENDING} = 未开始，{@code RUNNING} = 进行中。
+ * 已完成（成功/失败/取消）的任务不再出现在队列里，而是作为一条备份记录落在「备份记录」列表。</p>
+ */
+function queueStatusText(status?: string | null): string {
+  const map: Record<string, string> = {
+    PENDING: "未开始",
+    RUNNING: "进行中",
+  };
+  return (status && map[status]) || status || "—";
+}
+
+/** 队列状态色 */
+function queueStatusType(status?: string | null): "success" | "warning" | "danger" | "info" {
+  if (status === "RUNNING") return "warning";
+  return "info";
+}
+
+/** 队列任务范围文案：选表数 + 仅结构标记 */
+function queueScope(task: BackupQueueItem["task"]): string {
+  const raw = task.taskTables;
+  let tables: string[] = [];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as string[];
+      tables = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      tables = [];
+    }
+  }
+  const scope = tables.length ? `${tables.length} 张表` : "全部表";
+  return task.taskIncludeData === 0 ? `${scope} · 仅结构` : scope;
+}
+
+/** 排队中 / 进行中的任务数：队列图标入口的徽标，0 时隐藏 */
+const activeQueueCount = computed(
+  () => queue.value.filter((row) => row.task.taskStatus === "PENDING" || row.task.taskStatus === "RUNNING").length,
+);
+
+/** 拉取队列（失败保留旧列表，不把队列渲染成空） */
+async function loadQueue(): Promise<void> {
+  queueLoading.value = true;
+  try {
+    queue.value = await fetchBackupQueue(20);
+  } catch {
+    // 队列是辅助信息，失败时不弹错打断主流程
+  } finally {
+    queueLoading.value = false;
+  }
+}
+
+/** 打开队列抽屉：每次打开都拉一次最新任务，避免看到旧快照 */
+async function openQueueDrawer(): Promise<void> {
+  queueDrawerVisible.value = true;
+  await Promise.all([loadQueue(), loadQueueSettings()]);
+}
+
+// ==================== 队列调度配置 ====================
+
+/** 队列调度配置：默认串行立即执行（上一个完成后立刻开始下一个） */
+const queueSettings = ref<BackupQueueSettings>({ mode: "IMMEDIATE", intervalSeconds: 0 });
+const queueSettingsLoading = ref(false);
+const queueSettingsSaving = ref(false);
+/** 间隔执行时的秒数草稿（切到间隔执行时用它，保存后才写回后端） */
+const queueIntervalDraft = ref<number>(60);
+const QUEUE_MODE_OPTIONS = [
+  { label: "立即执行", value: "IMMEDIATE" },
+  { label: "间隔执行", value: "INTERVAL" },
+];
+
+/** 调度策略文案 */
+const queueSettingsText = computed(() =>
+  queueSettings.value.mode === "INTERVAL"
+    ? `每个任务结束后等待 ${queueSettings.value.intervalSeconds} 秒再执行下一个`
+    : "上一个任务完成后立即执行下一个",
+);
+
+/** 读取队列调度配置（失败保留当前值，不把配置渲染成空） */
+async function loadQueueSettings(): Promise<void> {
+  queueSettingsLoading.value = true;
+  try {
+    const settings = await fetchBackupQueueSettings();
+    if (settings) {
+      queueSettings.value = {
+        mode: settings.mode === "INTERVAL" ? "INTERVAL" : "IMMEDIATE",
+        intervalSeconds: settings.intervalSeconds ?? 0,
+      };
+      if (queueSettings.value.mode === "INTERVAL" && queueSettings.value.intervalSeconds > 0) {
+        queueIntervalDraft.value = queueSettings.value.intervalSeconds;
+      }
+    }
+  } catch {
+    // 旧后端没有 /queue/settings 时保持默认（立即执行），不阻断队列查看
+  } finally {
+    queueSettingsLoading.value = false;
+  }
+}
+
+/** 保存队列调度配置：以接口回读为准，非法值由后端归一 */
+async function persistQueueSettings(mode: "IMMEDIATE" | "INTERVAL"): Promise<void> {
+  if (queueSettingsSaving.value) return;
+  const interval = mode === "INTERVAL" ? Math.max(1, Math.floor(queueIntervalDraft.value || 0)) : 0;
+  queueSettingsSaving.value = true;
+  try {
+    const saved = await saveBackupQueueSettings({ mode, intervalSeconds: interval });
+    if (saved) {
+      queueSettings.value = {
+        mode: saved.mode === "INTERVAL" ? "INTERVAL" : "IMMEDIATE",
+        intervalSeconds: saved.intervalSeconds ?? 0,
+      };
+      if (queueSettings.value.mode === "INTERVAL" && queueSettings.value.intervalSeconds > 0) {
+        queueIntervalDraft.value = queueSettings.value.intervalSeconds;
+      }
+    }
+    message.success(`队列调度已更新：${queueSettingsText.value}`);
+  } catch (e) {
+    message.error(`保存队列调度失败: ${errText(e)}`);
+    void loadQueueSettings();
+  } finally {
+    queueSettingsSaving.value = false;
+  }
+}
+
+/** 切换调度策略（立即执行直接保存；间隔执行先按草稿秒数保存） */
+function onQueueModeChange(mode: string | number | boolean): void {
+  void persistQueueSettings(mode === "INTERVAL" ? "INTERVAL" : "IMMEDIATE");
+}
+
+/** 修改间隔秒数（输入框 change 或回车提交时保存，避免每敲一个数字都打接口） */
+function applyQueueInterval(value?: number | undefined): void {
+  if (queueSettings.value.mode !== "INTERVAL") return;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    queueIntervalDraft.value = value;
+  }
+  void persistQueueSettings("INTERVAL");
+}
+
+// 有 PENDING/RUNNING 任务时每 5s 刷新队列进度；任务全部收口后停轮询并刷新备份记录
+// （完成的队列项会从队列消失、作为一条记录落到「备份记录」，所以收口时必须回读历史）
+watch(
+  queue,
+  (rows) => {
+    const active = rows.some((row) => row.task.taskStatus === "PENDING" || row.task.taskStatus === "RUNNING");
+    if (active && queueTimer == null) {
+      queueTimer = setInterval(() => void loadQueue(), 5000);
+    } else if (!active && queueTimer != null) {
+      clearInterval(queueTimer);
+      queueTimer = null;
+      void loadHistory();
+    }
+  },
+  { deep: true },
+);
+
+/** 加入备份队列（落表持久化；与立即备份共用单任务锁） */
+async function enqueueBackup(): Promise<void> {
+  // 队列允许在已有任务执行时继续入队，只挡「正在提交」与未就绪状态
+  if (starting.value || loading.value || !configReady.value || !selectedTargetAvailable.value || !config.value.enabled) return;
+  if (tableSelectionMissing.value) {
+    message.warning("已选择「选表」范围，请先勾选要备份的表");
+    return;
+  }
+  starting.value = true;
+  try {
+    await enqueueDatabaseBackup({
+      datasourceId: selectedDatasourceId.value,
+      tables: submitTables.value,
+      includeData: scopeMode.value === "full",
+      scope: submitTables.value.length ? "table" : "database",
+      mode: "auto",
+      resumeMode: resumeMode.value,
+    });
+    if (!viewAlive) return;
+    message.success(`已加入备份队列（${scopeText.value} · ${resumeMode.value === "RESUME" ? "按表续跑" : "整任务重跑"}）`);
+    // 队列任务由后台唤醒立即开跑；先刷新一次以便徽标与抽屉立刻反映新任务
+    await Promise.all([loadQueue(), loadHistory()]);
+  } catch (e) {
+    if (viewAlive) message.error(`加入队列失败: ${errText(e)}`);
+  } finally {
+    starting.value = false;
+  }
+}
+
+/** 取消尚未开始的队列任务 */
+async function cancelQueueTask(id: number): Promise<void> {
+  try {
+    await cancelDatabaseBackup(id);
+    message.success("已取消");
+    await loadQueue();
+  } catch (e) {
+    message.error(`取消失败: ${errText(e)}`);
+  }
+}
+
+/** 合并队列任务的已完成表脚本，并带入现有恢复弹窗（各表为独立快照） */
+async function mergeQueueTask(task: BackupQueueItem["task"]): Promise<void> {
+  if ((task.taskDatasourceId ?? null) !== (selectedDatasourceId.value ?? null)) {
+    message.warning("请先切换到该任务对应的数据源，再合并恢复");
+    return;
+  }
+  try {
+    const res = await mergeDatabaseBackup(task.id);
+    openRestoreWithScript(res.scriptFile);
+    // 合并脚本没有 manifest，关闭 SHA-256 校验避免预检必失败
+    restoreForm.verifyChecksum = false;
+    message.success(`已合并 ${res.tables} 张表（${formatBytes(res.bytes)}），请确认目标后执行恢复`);
+  } catch (e) {
+    message.error(`合并失败: ${errText(e)}`);
+  }
+}
+
 /** 立即备份（后端单任务锁，并发触发会报「已有任务在执行中」） */
 async function startBackup(): Promise<void> {
   if (starting.value || loading.value || refreshingAll.value || !configReady.value || statusLoading.value || statusError.value || !selectedTargetAvailable.value || !config.value.enabled || running.value) return;
+  if (tableSelectionMissing.value) {
+    message.warning("已选择「选表」范围，请先勾选要备份的表");
+    return;
+  }
   starting.value = true;
   try {
-    await triggerDatabaseBackup(selectedDatasourceId.value);
+    await triggerDatabaseBackup(selectedDatasourceId.value, {
+      tables: submitTables.value,
+      includeData: scopeMode.value === "full",
+      scope: submitTables.value.length ? "table" : "database",
+      mode: "auto",
+    });
     if (!viewAlive) return;
-    message.success("备份任务已提交，进度见下方进度面板");
+    message.success(`备份任务已提交（${scopeText.value}${scopeMode.value === "schema" ? " · 仅表结构" : ""}），进度见下方进度面板`);
     await loadStatus(true);
   } catch (e) {
     if (viewAlive) message.error(`发起备份失败: ${errText(e)}`);
@@ -689,6 +1275,20 @@ const restoreForm = reactive({
   confirmAck: false,
 });
 
+/** ReSelect 允许自由输入与清空，统一收敛为字符串表单值。 */
+function toStringValue(value: unknown): string {
+  if (value == null) return "";
+  return typeof value === "string" ? value : String(value);
+}
+
+/** 恢复脚本下拉：历史备份候选 + 允许直接输入绝对路径。 */
+const restoreScript = computed<string | number | (string | number)[] | null>({
+  get: () => restoreForm.scriptFile,
+  set: (value) => {
+    restoreForm.scriptFile = toStringValue(value);
+  },
+});
+
 /**
  * 以指定脚本打开恢复弹窗（预检通过后可一键带入）
  * @param scriptFile 恢复脚本路径
@@ -711,7 +1311,7 @@ function openRestoreWithScript(scriptFile: string): void {
  * @param row 历史行
  */
 function openRestore(row: BackupHistoryRow): void {
-  openRestoreWithScript(deriveScriptFile(row));
+  openRestoreWithScript(deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "");
 }
 
 /** dropBeforeCreate + skipEmptyCheck 同开 = 清库重建，页面动态升级警告 */
@@ -766,6 +1366,13 @@ const preflightForm = reactive({
   dryRun: false,
   verifyChecksum: true,
 });
+/** 预检脚本下拉：历史备份候选 + 允许直接输入绝对路径。 */
+const preflightScript = computed<string | number | (string | number)[] | null>({
+  get: () => preflightForm.scriptFile,
+  set: (value) => {
+    preflightForm.scriptFile = toStringValue(value);
+  },
+});
 const preflightResult = ref<BackupPreflightResult | null>(null);
 let preflightRequestId = 0;
 
@@ -785,7 +1392,7 @@ function openPreflight(row: BackupHistoryRow): void {
   if (refreshingAll.value || !selectedTargetAvailable.value) return;
   preflightTargetId.value = selectedTargetId.value;
   preflightDatasourceId.value = selectedDatasourceId.value;
-  preflightForm.scriptFile = deriveScriptFile(row);
+  preflightForm.scriptFile = deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "";
   preflightForm.dryRun = false;
   preflightForm.verifyChecksum = true;
   preflightResult.value = null;
@@ -906,6 +1513,8 @@ async function removeRow(row: BackupHistoryRow): Promise<void> {
 onMounted(() => {
   viewAlive = true;
   void refreshAll();
+  void loadQueue();
+  void loadQueueSettings();
   // 进度实时流：建连后由 ready 帧确认通道，进度帧事件名 progress
   sseClient = subscribeBackupStream({
     onProgress: onProgressEvent,
@@ -932,6 +1541,10 @@ onBeforeUnmount(() => {
   ++statusRequestId;
   sseClient?.close();
   sseClient = null;
+  if (queueTimer != null) {
+    clearInterval(queueTimer);
+    queueTimer = null;
+  }
   if (statusPollTimer != null) {
     clearInterval(statusPollTimer);
     statusPollTimer = null;
@@ -954,7 +1567,8 @@ onBeforeUnmount(() => {
     />
 
     <div class="dbb-workspace">
-      <aside class="dbb-panel dbb-control" aria-label="备份目标与操作">
+      <!-- 左栏宽度由 ReRailSplit 拖拽控制并持久化（双击复位、聚焦后 ←/→ 微调） -->
+      <aside class="dbb-panel dbb-control" :style="{ width: `${railWidth}px` }" aria-label="备份目标与操作">
         <div class="dbb-control__field">
           <label class="dbb-form__label" for="dbb-target">备份目标数据源</label>
           <el-select
@@ -967,13 +1581,15 @@ onBeforeUnmount(() => {
             @change="loadTargetData"
           >
             <ReOption
-              v-for="target in targets"
+              v-for="target in backupTargets"
               :key="target.id"
-              :label="`${target.name}${target.dbName ? ` · ${target.dbName}` : ''}`"
+              :label="`${target.name}${target.dbName ? ` · ${target.dbName}` : ''}${target.product ? ` · ${target.product}` : ''}`"
               :value="target.id"
               :disabled="target.available === false"
             />
           </el-select>
+          <p v-if="selectedTarget?.capabilityNote" class="dbb-target-note">{{ selectedTarget.capabilityNote }}</p>
+          <ReButton size="small" icon="Setting" class="dbb-tool-open" @click="openTools">客户端工具</ReButton>
         </div>
 
         <ReAlert
@@ -1026,11 +1642,43 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="dbb-control__actions">
+          <div class="dbb-scope">
+            <div class="dbb-scope__row">
+              <span class="dbb-control__label">备份范围</span>
+              <ReSegmented v-model="rangeMode" :options="RANGE_OPTIONS" size="small" :disabled="running" aria-label="备份范围" />
+            </div>
+            <div class="dbb-scope__row">
+              <span class="dbb-control__label">数据表</span>
+              <ReButton
+                icon="Grid"
+                size="small"
+                :disabled="tableButtonDisabled"
+                :tip="rangeMode === 'all' ? '整库备份包含全部表；切到「选表」后可按表勾选' : '打开表清单，按表勾选备份范围'"
+                @click="openTablePicker"
+              >
+                {{ scopeText }}
+              </ReButton>
+            </div>
+            <div class="dbb-scope__row">
+              <span class="dbb-control__label">导出内容</span>
+              <ReSegmented v-model="scopeMode" :options="SCOPE_OPTIONS" size="small" :disabled="running" aria-label="导出内容" />
+            </div>
+            <div class="dbb-scope__row">
+              <span class="dbb-control__label">中断恢复</span>
+              <ReSegmented v-model="resumeMode" :options="RESUME_OPTIONS" size="small" aria-label="中断恢复策略" />
+            </div>
+          </div>
+          <ReButton
+            icon="FolderAdd"
+            :loading="starting"
+            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || !selectedTargetAvailable || tableSelectionMissing"
+            @click="enqueueBackup"
+          >加入队列</ReButton>
           <ReButton
             icon="VideoPlay"
             type="primary"
             :loading="starting"
-            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable"
+            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable || tableSelectionMissing"
             @click="startBackup"
           >立即备份</ReButton>
         </div>
@@ -1040,9 +1688,36 @@ onBeforeUnmount(() => {
         </span>
       </aside>
 
+      <ReRailSplit
+        v-model:width="railWidth"
+        class="dbb-rail-split"
+        storage-key="datasource.backup.rail.width.v1"
+        :min="250"
+        :max="440"
+        :default-width="288"
+        :right-min="560"
+        label="拖拽调整备份控制栏宽度"
+      />
+
       <div class="dbb-main" role="region" aria-label="备份任务与历史">
-        <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示 -->
-        <div v-if="statusLoading && !progress.phase" class="dbb-loading" role="status" aria-busy="true">正在加载任务状态…</div>
+        <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示；
+             首次加载用与真实面板同盒形的骨架占位，避免加载完成后整栏跳动，
+             提示文案收进面板右侧，不再是一条悬空的裸文案。 -->
+        <div
+          v-if="statusLoading && !progress.phase"
+          class="dbb-panel dbb-progress dbb-progress--loading"
+          role="status"
+          aria-busy="true"
+          aria-live="polite"
+        >
+          <div class="dbb-progress__head">
+            <span class="dbb-skel dbb-skel--chip" aria-hidden="true"></span>
+            <span class="dbb-skel dbb-skel--chip dbb-skel--chip-wide" aria-hidden="true"></span>
+            <span class="dbb-progress__time dbb-loading">正在加载任务状态…</span>
+          </div>
+          <span class="dbb-skel dbb-skel--bar" aria-hidden="true"></span>
+          <span class="dbb-skel dbb-skel--line" aria-hidden="true"></span>
+        </div>
         <ReErrorState
           v-else-if="statusError"
           type="server"
@@ -1074,16 +1749,27 @@ onBeforeUnmount(() => {
           <p v-if="progress.errorMessage" class="dbb-error">{{ progress.errorMessage }}</p>
         </section>
 
-        <!-- 备份历史表 -->
+        <!-- 备份记录：备份队列已收进标题栏的图标入口（ReDrawer），主栏只保留记录表 -->
         <section class="dbb-panel dbb-table-card">
           <div class="dbb-table-head">
             <div>
-              <h2 class="dbb-table-head__title">备份历史</h2>
+              <h2 class="dbb-table-head__title">备份记录</h2>
               <p class="dbb-table-head__desc">
                 {{ selectedTarget?.name || "当前目标" }} · {{ loading ? "正在加载数据库信息…" : config.dbName || selectedTarget?.dbName || "数据库名未解析" }}
               </p>
             </div>
-            <span v-if="!historyLoading && !historyError" class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+            <div class="dbb-table-head__aside">
+              <span v-if="!historyLoading && !historyError" class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+              <ReBadge :value="activeQueueCount" :max="99" type="warning" :hidden="activeQueueCount === 0">
+                <ReButton
+                  icon="Tickets"
+                  layout="square"
+                  tip="备份队列"
+                  class="dbb-queue-entry"
+                  @click="openQueueDrawer"
+                />
+              </ReBadge>
+            </div>
           </div>
           <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
           <div v-if="!historyLoading && !historyError && history.length" class="dbb-toolbar">
@@ -1092,7 +1778,7 @@ onBeforeUnmount(() => {
               <ReOption label="仅成功" value="success" />
               <ReOption label="仅失败" value="failure" />
             </el-select>
-            <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small" aria-label="备份历史排序">
+            <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small" aria-label="备份记录排序">
               <ReOption label="最新优先" value="timeDesc" />
               <ReOption label="最久优先" value="timeAsc" />
               <ReOption label="耗时最长" value="costDesc" />
@@ -1100,12 +1786,15 @@ onBeforeUnmount(() => {
             <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
             <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
           </div>
-          <div v-if="historyLoading" class="dbb-table-empty dbb-loading" role="status" aria-busy="true">正在加载备份历史…</div>
+          <!-- 历史首次加载：骨架行占住表格区域，避免空态/表头闪烁 -->
+          <div v-if="historyLoading" class="dbb-table-skeleton" role="status" aria-busy="true" aria-label="正在加载备份记录">
+            <ReSkeleton loading animated :rows="6" />
+          </div>
           <ReErrorState
             v-else-if="historyError"
             type="error"
             size="compact"
-            title="备份历史加载失败"
+            title="备份记录加载失败"
             :description="historyError"
             retry-text="重新加载"
             :loading="historyLoading"
@@ -1115,7 +1804,7 @@ onBeforeUnmount(() => {
             <ReEmpty
               :description="!historyScopeAvailable
                 ? '未解析目标库名，无法安全筛选该目标的历史记录'
-                : history.length ? '没有符合筛选条件的备份记录' : '暂无备份历史，点击「立即备份」生成一次逻辑备份'"
+                : history.length ? '没有符合筛选条件的备份记录' : '暂无备份记录，点击「立即备份」生成一次逻辑备份'"
               :image-size="80"
             />
           </div>
@@ -1171,8 +1860,8 @@ onBeforeUnmount(() => {
             <template #col-actions="{ row }">
               <div class="dbb-ops">
                 <ReButton icon="Document" layout="square" title="校验产物（SHA-256）" aria-label="校验产物（SHA-256）" class="dbb-op" :disabled="refreshingAll" @click="verifyRow(row)" />
-                <ReButton icon="Search" layout="square" title="恢复预检" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !selectedTargetAvailable" @click="openPreflight(row)" />
-                <ReButton icon="RefreshLeft" layout="square" title="恢复" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !selectedTargetAvailable" @click="openRestore(row)" />
+                <ReButton icon="Search" layout="square" title="恢复预检" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable" @click="openPreflight(row)" />
+                <ReButton icon="RefreshLeft" layout="square" title="恢复" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable" @click="openRestore(row)" />
                 <ReButton
                   v-if="!isSuccess(row)"
                   icon="RefreshRight"
@@ -1192,21 +1881,67 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- 客户端工具：按数据库族配置 bin 目录、检测版本、在线下载 portable 客户端 -->
+    <ReDialog v-if="toolsVisible" v-model="toolsVisible" title="数据库客户端工具" width="min(780px, 94vw)" :close-on-click-modal="false">
+      <div class="dbb-tools">
+        <p class="dbb-muted">原生备份优先使用客户端工具；未安装时自动回落 JDBC。MySQL / PostgreSQL 支持下载 zip 后自动解压，SQL Server / Oracle 需手工安装。</p>
+        <p v-if="toolsLoading" class="dbb-loading" role="status" aria-busy="true">正在加载工具配置…</p>
+        <div v-for="tool in tools" :key="tool.product" class="dbb-tool">
+          <div class="dbb-tool__head">
+            <b>{{ tool.label }}</b>
+            <ReTag size="small" effect="plain" :type="tool.available ? 'success' : 'info'">
+              {{ tool.available ? "已就绪" : "未检测到" }}
+            </ReTag>
+            <span v-if="tool.version" class="dbb-muted dbb-tool__version">{{ tool.version }}</span>
+            <span class="dbb-muted dbb-tool__note">{{ tool.note }}</span>
+          </div>
+          <template v-if="toolDrafts[tool.product] && tool.toolMode !== 'none'">
+            <div class="dbb-tool__body">
+              <ReInput v-model="toolDrafts[tool.product].binDir" placeholder="客户端 bin 目录（留空走 PATH）" clearable />
+              <div v-if="tool.downloadable" class="dbb-tool__download">
+                <ReInput v-model="toolDrafts[tool.product].downloadUrl" placeholder="https:// 官方客户端 zip 地址" clearable />
+                <ReButton size="small" :loading="toolBusy[tool.product]" :disabled="!toolDrafts[tool.product].downloadUrl" @click="downloadTool(tool)">下载</ReButton>
+              </div>
+              <div class="dbb-tool__actions">
+                <ReButton size="small" :loading="toolBusy[tool.product]" @click="saveTool(tool)">保存</ReButton>
+                <ReButton size="small" :loading="toolBusy[tool.product]" @click="detectTool(tool)">检测</ReButton>
+              </div>
+              <div v-if="toolDownloads[tool.product]?.state === 'RUNNING'" class="dbb-tool__progress">
+                下载中… {{ Math.round((toolDownloads[tool.product].downloadedBytes || 0) / 1048576) }} MB
+                <span v-if="toolDownloads[tool.product].totalBytes > 0"> / {{ Math.round(toolDownloads[tool.product].totalBytes / 1048576) }} MB</span>
+              </div>
+            </div>
+          </template>
+          <p v-else class="dbb-muted">文件型数据库，无需外部客户端工具。</p>
+        </div>
+      </div>
+      <template #footer>
+        <ReButton @click="toolsVisible = false">关闭</ReButton>
+      </template>
+    </ReDialog>
+
     <!-- 恢复弹窗：危险操作，必须勾选风险确认（confirm=true） -->
     <ReDialog v-if="restoreVisible" v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false" :close-on-press-escape="!restoring" :show-close="!restoring">
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetName(restoreTargetId) }}</p>
         <div class="dbb-form__item">
-          <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
-          <ReInput v-model="restoreForm.scriptFile" placeholder="备份脚本绝对路径" clearable>
-            <template #suffix>
-              <el-tooltip content="备份脚本绝对路径，可按默认值修改" :trigger="['hover', 'focus', 'click']">
-                <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
-                  <InfoFilled aria-hidden="true" focusable="false" />
-                </button>
-              </el-tooltip>
-            </template>
-          </ReInput>
+          <label class="dbb-form__label dbb-form__label--tip">
+            脚本文件（.sql 或 .zip）
+            <el-tooltip content="可从历史备份中选择，或输入备份目录内的 .sql/.zip 绝对路径" :trigger="['hover', 'focus', 'click']">
+              <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
+                <InfoFilled aria-hidden="true" focusable="false" />
+              </button>
+            </el-tooltip>
+          </label>
+          <ReSelect
+            v-model="restoreScript"
+            class="dbb-script-picker"
+            :options="scriptFileOptions"
+            placeholder="选择历史备份脚本，或直接输入绝对路径"
+            filterable
+            allow-create
+            clearable
+          />
         </div>
         <div class="dbb-form__switches">
           <div class="dbb-switch-line">
@@ -1249,16 +1984,24 @@ onBeforeUnmount(() => {
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetName(preflightTargetId) }}</p>
         <div class="dbb-form__item">
-          <label class="dbb-form__label">脚本文件（.sql 或 .zip）</label>
-          <ReInput v-model="preflightForm.scriptFile" placeholder="备份脚本绝对路径" :disabled="preflighting" clearable>
-            <template #suffix>
-              <el-tooltip content="备份脚本绝对路径，可按默认值修改" :trigger="['hover', 'focus', 'click']">
-                <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
-                  <InfoFilled aria-hidden="true" focusable="false" />
-                </button>
-              </el-tooltip>
-            </template>
-          </ReInput>
+          <label class="dbb-form__label dbb-form__label--tip">
+            脚本文件（.sql 或 .zip）
+            <el-tooltip content="可从历史备份中选择，或输入备份目录内的 .sql/.zip 绝对路径" :trigger="['hover', 'focus', 'click']">
+              <button type="button" class="dbb-input-tip" aria-label="脚本路径说明">
+                <InfoFilled aria-hidden="true" focusable="false" />
+              </button>
+            </el-tooltip>
+          </label>
+          <ReSelect
+            v-model="preflightScript"
+            class="dbb-script-picker"
+            :options="scriptFileOptions"
+            placeholder="选择历史备份脚本，或直接输入绝对路径"
+            filterable
+            allow-create
+            clearable
+            :disabled="preflighting"
+          />
         </div>
         <div class="dbb-form__switches">
           <div class="dbb-switch-line">
@@ -1337,6 +2080,124 @@ onBeforeUnmount(() => {
         <ReButton @click="verifyVisible = false">关闭</ReButton>
       </template>
     </ReDialog>
+
+    <!-- 选表弹窗：只备份勾选的表；每条显示表注释 subtitle 与提示，整库项给出表数量 -->
+    <ReDialog v-if="tablesVisible" v-model="tablesVisible" title="选择要备份的表" width="min(760px, 94vw)" :close-on-click-modal="false">
+      <div class="dbb-tables">
+        <div class="dbb-tables__all">
+          <span class="dbb-tables__all-name">全部表</span>
+          <span class="dbb-muted">
+            共 {{ tableOptions.length }} 张表 · 整库备份包含该库全部表（含后续新增），按表勾选时只备份勾选项
+          </span>
+          <el-tooltip
+            placement="top"
+            :trigger="['hover', 'focus', 'click']"
+            content="整库备份：备份该库全部表，新增的表下次备份也会包含；切到「选表」并勾选后只备份勾选的表。"
+          >
+            <el-icon class="dbb-tables__tip" tabindex="0" aria-label="全部表说明"><InfoFilled /></el-icon>
+          </el-tooltip>
+        </div>
+        <div class="dbb-tables__bar">
+          <ReInput v-model="tableKeyword" placeholder="搜索表名或表注释" clearable />
+          <ReButton size="small" :disabled="tablesLoading || !filteredTables.length" @click="selectAllTables">全选</ReButton>
+          <ReButton size="small" :disabled="!selectedTables.length" @click="clearSelectedTables">清空</ReButton>
+          <span class="dbb-muted">已选 {{ selectedTables.length }} 张{{ selectedTables.length ? "" : "（空 = 全部表）" }}</span>
+        </div>
+        <div v-loading="tablesLoading" class="dbb-tables__list">
+          <el-checkbox-group v-model="selectedTables" class="dbb-tables__group">
+            <el-checkbox v-for="t in filteredTables" :key="t.name" :value="t.name" class="dbb-table-item">
+              <span class="dbb-table-item__body">
+                <span class="dbb-table-item__name">{{ t.name }}</span>
+                <span class="dbb-table-item__sub" :title="t.comment || ''">{{ t.comment || "无表注释" }}</span>
+              </span>
+              <el-tooltip
+                v-if="t.comment"
+                placement="top"
+                :trigger="['hover', 'focus', 'click']"
+                :content="`${t.name}：${t.comment}`"
+              >
+                <el-icon class="dbb-tables__tip" tabindex="0" :aria-label="`${t.name} 表注释`"><InfoFilled /></el-icon>
+              </el-tooltip>
+              <ReTag v-if="t.type" size="small" effect="plain" type="info">{{ t.type }}</ReTag>
+            </el-checkbox>
+          </el-checkbox-group>
+          <ReEmpty v-if="!tablesLoading && !filteredTables.length" description="没有匹配的表" :image-size="60" />
+        </div>
+      </div>
+      <template #footer>
+        <ReButton @click="tablesVisible = false">取消</ReButton>
+        <ReButton type="primary" @click="tablesVisible = false">确定</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 备份队列抽屉：入口是「备份记录」标题栏的队列图标（含未开始/进行中数量徽标）。
+         队列只保留未开始与进行中的任务；已完成的任务作为一条备份记录落在「备份记录」里。 -->
+    <ReDrawer v-model="queueDrawerVisible" title="备份队列" :size="820" :footer-hidden="true">
+      <div class="dbb-queue-panel">
+        <div class="dbb-queue-panel__head">
+          <p class="dbb-table-head__desc">
+            只显示未开始与进行中的任务 · 上一个任务完成后按下方的调度策略继续 · 已完成的结果在「备份记录」里查看
+          </p>
+          <ReButton icon="Refresh" :loading="queueLoading" @click="loadQueue">刷新</ReButton>
+        </div>
+        <div class="dbb-queue-panel__settings">
+          <div class="dbb-queue-panel__row">
+            <span class="dbb-control__label">调度策略</span>
+            <ReSegmented
+              :model-value="queueSettings.mode"
+              :options="QUEUE_MODE_OPTIONS"
+              size="small"
+              :disabled="queueSettingsLoading || queueSettingsSaving"
+              aria-label="队列调度策略"
+              @update:model-value="onQueueModeChange"
+            />
+            <template v-if="queueSettings.mode === 'INTERVAL'">
+              <span class="dbb-control__label dbb-queue-panel__gap">间隔</span>
+              <ReInputNumber
+                v-model="queueIntervalDraft"
+                :min="1"
+                :max="86400"
+                :step="1"
+                size="small"
+                aria-label="队列间隔秒数"
+                @change="applyQueueInterval"
+              />
+              <span class="dbb-muted">秒</span>
+            </template>
+            <span class="dbb-muted dbb-queue-panel__hint">{{ queueSettingsText }}</span>
+          </div>
+        </div>
+        <el-table :data="queue" size="small" empty-text="队列为空（没有未开始或进行中的任务）" class="dbb-queue-table">
+          <el-table-column label="#" width="64">
+            <template #default="{ row }">{{ row.task.id }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="96">
+            <template #default="{ row }">
+              <ReTag size="small" :type="queueStatusType(row.task.taskStatus)">{{ queueStatusText(row.task.taskStatus) }}</ReTag>
+            </template>
+          </el-table-column>
+          <el-table-column label="范围" min-width="150">
+            <template #default="{ row }">{{ queueScope(row.task) }}</template>
+          </el-table-column>
+          <el-table-column label="进度" width="120">
+            <template #default="{ row }">
+              {{ row.done }}/{{ row.total }}
+              <span v-if="row.failed" class="dbb-error">（失败 {{ row.failed }}）</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="恢复策略" width="110">
+            <template #default="{ row }">{{ row.task.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑" }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="200">
+            <template #default="{ row }">
+              <ReButton v-if="row.done > 0" size="small" @click="mergeQueueTask(row.task)">合并恢复</ReButton>
+              <ReButton v-if="row.task.taskStatus === 'PENDING'" size="small" @click="cancelQueueTask(row.task.id)">取消</ReButton>
+              <span v-if="row.task.taskStatus === 'RUNNING'" class="dbb-muted">进行中…</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </ReDrawer>
   </div>
 </template>
 
@@ -1375,12 +2236,51 @@ onBeforeUnmount(() => {
   .dbb-loading { animation: none; }
 }
 
+/*
+ * 加载骨架块：与真实进度面板同盒形（标签 chip / 进度条 / 明细行），
+ * 加载完成后高度接近、不整栏跳动；填充走 koi 中性令牌，明暗两套主题通用。
+ */
+.dbb-skel {
+  display: block;
+  border-radius: 6px;
+  background: var(--bg-fill);
+  animation: dbb-skel-breathe 1.4s var(--ease-out) infinite alternate;
+}
+.dbb-skel--chip {
+  width: 56px;
+  height: 20px;
+  border-radius: 999px;
+}
+.dbb-skel--chip-wide {
+  width: 88px;
+}
+.dbb-skel--bar {
+  height: 8px;
+  border-radius: 999px;
+}
+.dbb-skel--line {
+  width: 58%;
+  height: 12px;
+}
+@keyframes dbb-skel-breathe {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dbb-skel { animation: none; }
+}
+.dbb-progress--loading {
+  gap: 10px;
+}
+
+/* 左右两栏：左栏宽度由 ReRailSplit 拖拽（v-model:width）控制，
+   11px 的手柄宽度本身就是栏间距，因此这里 gap 为 0。 */
 .dbb-workspace {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
-  gap: 14px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
 }
 
 /* ---------- 通用面板 ---------- */
@@ -1393,6 +2293,8 @@ onBeforeUnmount(() => {
 
 /* ---------- 左侧数据源与备份控制 ---------- */
 .dbb-control {
+  /* 宽度由 railWidth 决定（ReRailSplit），flex-basis:auto 才会采用绑定的 width */
+  flex: 0 0 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1449,12 +2351,168 @@ onBeforeUnmount(() => {
 .dbb-control__actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .dbb-control__actions > *:last-child {
   flex: 1;
 }
+/* 备份范围：整行展示，避免和「立即备份」按钮挤在一行 */
+.dbb-scope {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.dbb-scope__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dbb-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dbb-tables__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dbb-tables__bar :deep(.el-input) {
+  flex: 1 1 auto;
+  min-width: 160px;
+}
+/* 整库项：表数量 + 说明，与逐表勾选区分开 */
+.dbb-tables__all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.dbb-tables__all-name {
+  flex: none;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.dbb-tables__all .dbb-muted {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* 表注释提示图标：只读信息，键盘可聚焦 */
+.dbb-tables__tip {
+  flex: none;
+  font-size: 14px;
+  color: var(--el-text-color-placeholder);
+  cursor: help;
+}
+.dbb-tables__tip:hover,
+.dbb-tables__tip:focus-visible {
+  color: var(--el-color-primary);
+}
+.dbb-tables__list {
+  max-height: 380px;
+  min-height: 120px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+.dbb-tables__list :deep(.el-checkbox-group) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 2px 12px;
+}
+/* 每张表：表名 + 表注释 subtitle，注释过长省略并保留 title */
+.dbb-tables__list :deep(.dbb-table-item) {
+  align-items: flex-start;
+  height: auto;
+  margin-right: 0;
+  padding: 4px 0;
+}
+.dbb-tables__list :deep(.dbb-table-item .el-checkbox__label) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 8px;
+  line-height: 1.4;
+}
+.dbb-table-item__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dbb-table-item__name {
+  font-family: var(--el-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbb-table-item__sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbb-queue-table {
+  margin-top: 8px;
+}
+/* 队列抽屉：说明、调度配置与表格从上到下排，表格占满剩余高度 */
+.dbb-queue-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.dbb-queue-panel__head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dbb-queue-panel__head .dbb-table-head__desc {
+  margin: 0;
+}
+/* 调度配置行：策略分段 + 间隔输入 + 口径说明 */
+.dbb-queue-panel__settings {
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.dbb-queue-panel__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dbb-queue-panel__gap {
+  margin-left: 4px;
+}
+.dbb-queue-panel__row :deep(.rm-number),
+.dbb-queue-panel__row :deep(.el-input-number) {
+  width: 108px;
+}
+.dbb-queue-panel__hint {
+  flex: 1 1 220px;
+  min-width: 0;
+}
 .dbb-main {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1551,10 +2609,35 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
   font-size: 12px;
 }
+/* 标题栏右侧：记录条数 + 备份队列图标入口，同一基线 */
+.dbb-table-head__aside {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dbb-table-head__aside .dbb-toolbar__count {
+  margin-left: 0;
+}
 .dbb-table-empty {
   flex: 1;
   display: grid;
   place-items: center;
+}
+
+/* 历史首屏骨架：占住表格区域，行骨架按真实表格行距排布 */
+.dbb-table-skeleton {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 8px;
+  overflow: hidden;
+}
+.dbb-table-skeleton :deep(.el-skeleton) {
+  --el-skeleton-animation-bg-color: var(--bg-fill);
+  --el-skeleton-animation-to-color: var(--bg-hover);
+}
+.dbb-table-skeleton :deep(.el-skeleton__p) {
+  height: 14px;
+  margin-top: 16px;
 }
 
 /* 历史工具条：筛选 / 排序 / 搜索 / 计数 / 导出（flex gap 排布，不叠组件边距） */
@@ -1651,6 +2734,66 @@ onBeforeUnmount(() => {
 .dbb-form__label {
   font-size: 13px;
   color: var(--el-text-color-primary);
+}
+.dbb-form__label--tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dbb-script-picker {
+  width: 100%;
+}
+
+/* ---------- 客户端工具配置 ---------- */
+.dbb-tool-open {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+.dbb-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 62vh;
+  overflow: auto;
+}
+.dbb-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+.dbb-tool__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dbb-tool__version,
+.dbb-tool__note {
+  font-size: 12px;
+}
+.dbb-tool__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dbb-tool__download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dbb-tool__download > *:first-child {
+  flex: 1;
+}
+.dbb-tool__actions {
+  display: flex;
+  gap: 8px;
+}
+.dbb-tool__progress {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .dbb-input-tip {
   display: inline-flex;
@@ -1770,9 +2913,19 @@ onBeforeUnmount(() => {
     height: auto;
     min-height: 100%;
   }
+  /* 窄屏放弃拖拽分栏：手柄隐藏，左栏与主栏纵向堆叠 */
   .dbb-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(400px, 1fr);
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dbb-control {
+    width: auto !important;
+  }
+  .dbb-rail-split {
+    display: none;
+  }
+  .dbb-main {
+    min-height: 400px;
   }
   .dbb-control__badges {
     flex-direction: row;

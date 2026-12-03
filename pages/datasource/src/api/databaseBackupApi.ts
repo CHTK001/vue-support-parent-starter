@@ -63,6 +63,18 @@ export interface BackupTarget {
   defaultTarget?: boolean;
   /** 连接信息是否可解析 */
   available?: boolean;
+  /** 数据库族（mysql / postgresql / h2 / sqlite / ...） */
+  product?: string;
+  /** 数据库级备份模式：native / file / jdbc */
+  databaseBackupModes?: string[];
+  /** 表级备份模式：native / jdbc */
+  tableBackupModes?: string[];
+  /** 原生客户端工具是否已安装 */
+  toolAvailable?: boolean;
+  /** 是否支持恢复 */
+  restoreSupported?: boolean;
+  /** 能力说明 */
+  capabilityNote?: string;
   /** 备注 */
   remark?: string;
   [key: string]: unknown;
@@ -325,15 +337,127 @@ export const fetchBackupHistory = (query: number | BackupHistoryQuery = 50) => {
 // ==================== 命令 ====================
 
 /**
+ * 一次备份的可选范围。
+ *
+ * @property tables     只备份这些表；空数组表示整库
+ * @property includeData 是否导出数据行；false = 仅表结构（默认 true）
+ */
+export interface BackupRunOptions {
+  tables?: string[];
+  includeData?: boolean;
+  /** 备份范围：database（整库/选表过滤）或 table（表级 SPI） */
+  scope?: "database" | "table";
+  /** 备份模式：auto（原生优先、失败兜底）/ native / jdbc */
+  mode?: "auto" | "native" | "jdbc";
+}
+
+/**
  * 触发一次数据库备份（异步执行，进度经 /stream 推送）。
  *
  * @param datasourceId 数据源中心 ID（可选，为空回落宿主默认库）
+ * @param options      选表与「仅结构」开关
  * @returns 是否受理
  */
-export const triggerDatabaseBackup = (datasourceId?: number | null) =>
+export const triggerDatabaseBackup = (datasourceId?: number | null, options: BackupRunOptions = {}) =>
   http()
     .post(`${B}/run${datasourceId != null ? `?datasourceId=${datasourceId}` : ""}`)
+    .data({
+      datasourceId: datasourceId ?? null,
+      tables: options.tables ?? [],
+      includeData: options.includeData !== false,
+      scope: options.scope ?? "database",
+      mode: options.mode ?? "auto",
+    })
     .then(r => unwrap<boolean>(r));
+
+/** 队列任务（task 为任务行，其余为表级进度计数） */
+export interface BackupQueueItem {
+  task: {
+    id: number;
+    taskDatasourceId?: number | null;
+    taskTables?: string | null;
+    taskIncludeData?: number | null;
+    taskResumeMode?: string | null;
+    taskStatus?: string | null;
+    taskAttempt?: number | null;
+    taskStartedAt?: string | null;
+    taskFinishedAt?: string | null;
+    taskBackupPath?: string | null;
+    taskError?: string | null;
+    createTime?: string | null;
+  };
+  total: number;
+  done: number;
+  failed: number;
+  pending: number;
+}
+
+/**
+ * 备份任务队列（最近任务 + 表级进度）。
+ *
+ * @param limit 最多返回条数
+ */
+export const fetchBackupQueue = (limit = 20) =>
+  http().get(`${B}/queue?limit=${limit}`).then(r => unwrap<BackupQueueItem[]>(r));
+
+/** 队列调度配置：串行立即执行（默认）或固定间隔执行。 */
+export interface BackupQueueSettings {
+  /** IMMEDIATE = 上一个完成后立刻执行下一个；INTERVAL = 每个任务结束后等待 intervalSeconds 秒 */
+  mode: "IMMEDIATE" | "INTERVAL" | string;
+  /** 固定间隔秒数（IMMEDIATE 时为 0） */
+  intervalSeconds: number;
+}
+
+/** 读取队列调度配置。 */
+export const fetchBackupQueueSettings = () =>
+  http().get(`${B}/queue/settings`).then(r => unwrap<BackupQueueSettings>(r));
+
+/** 保存队列调度配置（非法值由后端归一，按回读结果渲染）。 */
+export const saveBackupQueueSettings = (settings: BackupQueueSettings) =>
+  http()
+    .put(`${B}/queue/settings`)
+    .data({ mode: settings.mode, intervalSeconds: settings.intervalSeconds })
+    .then(r => unwrap<BackupQueueSettings>(r));
+
+/**
+ * 加入备份队列：落表持久化，后台定时执行；与「立即备份」共用单任务锁。
+ *
+ * @param options 目标、选表、结构/数据与中断恢复策略
+ * @returns 任务 ID
+ */
+export const enqueueDatabaseBackup = (
+  options: BackupRunOptions & { datasourceId?: number | null; resumeMode?: "RESUME" | "RESTART" } = {},
+) =>
+  http()
+    .post(`${B}/queue?resumeMode=${options.resumeMode ?? "RESUME"}`)
+    .data({
+      datasourceId: options.datasourceId ?? null,
+      tables: options.tables ?? [],
+      includeData: options.includeData !== false,
+      scope: options.scope ?? "database",
+      mode: options.mode ?? "auto",
+    })
+    .then(r => unwrap<number>(r));
+
+/** 重试失败/中断/取消的队列任务（按任务自身的 A/B 策略）。 */
+export const retryDatabaseBackup = (id: number) =>
+  http().post(`${B}/queue/${id}/retry`).then(r => unwrap<boolean>(r));
+
+/** 取消尚未开始的队列任务。 */
+export const cancelDatabaseBackup = (id: number) =>
+  http().post(`${B}/queue/${id}/cancel`).then(r => unwrap<boolean>(r));
+
+/** 队列任务的合并脚本结果 */
+export interface BackupMergeResult {
+  taskId: number;
+  tables: number;
+  bytes: number;
+  scriptFile: string;
+}
+
+/** 把队列任务下已完成表的脚本合并成一个 SQL（供现有恢复入口使用）。 */
+export const mergeDatabaseBackup = (id: number) =>
+  http().post(`${B}/queue/${id}/merge`).then(r => unwrap<BackupMergeResult>(r));
 
 /**
  * 触发一次数据库恢复（危险操作：params.confirm 必须为 true）。
@@ -403,3 +527,72 @@ export const subscribeBackupStream = (
         }
       },
     });
+
+// ==================== 客户端工具配置 / 在线下载 ====================
+
+/** 数据库客户端工具视图。 */
+export interface DatabaseToolView {
+  product: string;
+  label: string;
+  binDir?: string | null;
+  downloadUrl?: string | null;
+  toolMode?: string | null;
+  version?: string | null;
+  available?: boolean;
+  executable?: string | null;
+  note?: string | null;
+  downloadable?: boolean;
+}
+
+/** 工具保存入参。 */
+export interface DatabaseToolSavePayload {
+  binDir?: string | null;
+  downloadUrl?: string | null;
+  toolMode?: string | null;
+  version?: string | null;
+}
+
+/** 工具下载状态。 */
+export interface DatabaseToolDownloadStatus {
+  id: string;
+  product: string;
+  url: string;
+  state: "RUNNING" | "SUCCESS" | "FAILURE" | string;
+  totalBytes: number;
+  downloadedBytes: number;
+  message?: string | null;
+  binDir?: string | null;
+}
+
+/** 列举数据库客户端工具配置与检测状态。 */
+export const fetchDatabaseTools = () =>
+  http().get(`${B}/tools`).then(r => unwrap<DatabaseToolView[]>(r));
+
+/** 保存数据库客户端工具配置。 */
+export const saveDatabaseTool = (product: string, payload: DatabaseToolSavePayload) =>
+  http()
+    .put(`${B}/tools/${encodeURIComponent(product)}`)
+    .data({
+      binDir: payload.binDir ?? null,
+      downloadUrl: payload.downloadUrl ?? null,
+      toolMode: payload.toolMode ?? null,
+      version: payload.version ?? null,
+    })
+    .then(r => unwrap<DatabaseToolView>(r));
+
+/** 检测数据库客户端工具（定位可执行文件并读取版本）。 */
+export const detectDatabaseTool = (product: string) =>
+  http()
+    .post(`${B}/tools/${encodeURIComponent(product)}/detect`)
+    .then(r => unwrap<DatabaseToolView>(r));
+
+/** 启动工具在线下载（仅 portable 工具），返回任务 ID。 */
+export const downloadDatabaseTool = (product: string, url: string) =>
+  http()
+    .post(`${B}/tools/${encodeURIComponent(product)}/download`)
+    .query({ url })
+    .then(r => unwrap<string>(r));
+
+/** 查询工具下载状态。 */
+export const fetchDatabaseToolDownload = (id: string) =>
+  http().get(`${B}/tools/download/${encodeURIComponent(id)}`).then(r => unwrap<DatabaseToolDownloadStatus>(r));
