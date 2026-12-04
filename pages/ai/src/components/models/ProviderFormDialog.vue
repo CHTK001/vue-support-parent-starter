@@ -94,6 +94,8 @@ interface CreditKindSpec {
   canLogin: boolean
   /** 分级：official / openai / uncovered / relay / manual / none */
   level: string
+  /** 余额查询是否可直接复用渠道 API Key（true 时留空即继承 Key，无需另填） */
+  keyReusable?: boolean
 }
 
 /** 空规格：接口不可用 / 链为空时的兜底，保证表单可填 */
@@ -105,6 +107,7 @@ const EMPTY_CREDIT_KIND_SPEC: CreditKindSpec = {
   locked: false,
   canLogin: false,
   level: 'none',
+  keyReusable: false,
 }
 const creditKindSpec = ref<CreditKindSpec>({ ...EMPTY_CREDIT_KIND_SPEC })
 
@@ -115,6 +118,8 @@ const creditKindChainLabels = computed(() =>
   (creditKindSpec.value.chainLabels || []).filter(Boolean))
 /** 是否支持账密登录（决定「门户登录」区块与自动续期的展示） */
 const canLogin = computed(() => !!creditKindSpec.value.canLogin)
+/** 余额是否可直接复用渠道 API Key（DeepSeek / Sub2Api 这类 key 直查上游） */
+const creditKeyReusable = computed(() => !!creditKindSpec.value.keyReusable)
 /** 主类型之后的回落链文案（不含主类型本身；无回落时为空数组） */
 const creditKindFallbackLabels = computed(() => creditKindChainLabels.value.slice(1))
 /** 候选链是否含「自定义」实现（决定自定义接口地址 / 字段映射的说明文案） */
@@ -628,9 +633,18 @@ const buildExtra = () => {
   // 后端会把渠道 API Key 再次回填成余额密钥，导致「删了又回来」。
   // 账密登录例外：密钥由「登录」按钮截获回填，表单留空时保留库里的令牌，
   // 避免一次保存把刚回填的令牌抹成空串（「不再查询」）
-  extra.credit_key = canLogin.value
-    ? (creditKeysText() || String(origExtra.value.credit_key || ''))
-    : creditKeysText()
+  const creditKeysValue = creditKeysText()
+  if (creditKeyReusable.value && !creditKeysValue) {
+    // key 直查上游（DeepSeek / Sub2Api）：留空交给后端继承渠道 API Key；
+    // 若已有登录回填的令牌则保留，避免一次保存把刚截获的会话抹掉
+    const inherited = String(origExtra.value.credit_key || '').trim()
+    if (inherited) extra.credit_key = inherited
+    else delete extra.credit_key
+  } else {
+    extra.credit_key = canLogin.value
+      ? (creditKeysValue || String(origExtra.value.credit_key || ''))
+      : creditKeysValue
+  }
   // 账密登录：账号密码不落库（只出现在弹出的登录窗口里），历史残留的键一并清掉
   delete extra.credit_username
   delete extra.credit_password
@@ -2304,6 +2318,9 @@ const protocolOptions = [
                   {{ creditKindLabel || '保存后确定' }}
                 </span>
                 <span v-if="creditKindLocked" class="pf-credit-kind__tag">厂商官方口径</span>
+                <!-- 查询方式：只读展示。账号密码走 CDP 截获令牌；官方 Key 直接用渠道 Key 查余额 -->
+                <span v-if="creditKeyReusable" class="pf-credit-kind__tag">官方 Key（与渠道 Key 相同）</span>
+                <span v-else-if="canLogin" class="pf-credit-kind__tag">账号密码登录</span>
               </div>
               <div v-if="creditKindFallbackLabels.length" class="pf-credit-chain">
                 <span class="pf-credit-chain__label">失败依次回落</span>
@@ -2386,7 +2403,7 @@ const protocolOptions = [
                 <div v-for="(key, index) in creditKeyList" :key="index" class="key-row">
                   <el-input
                     v-model="creditKeyList[index]"
-                    placeholder="余额查询密钥，留空则不查询余额"
+                    :placeholder="creditKeyReusable ? '留空则直接使用上方 API Key（同一个 Key）' : '余额查询密钥，留空则不查询余额'"
                     :type="showCreditKey[index] ? 'text' : 'password'"
                     :ref="(el: any) => setCreditKeyRef(el, index)"
                   >
@@ -2419,10 +2436,16 @@ const protocolOptions = [
               </div>
               <p class="pf-note">
                 专用于查余额的令牌，支持多账号：每行一个，逐个查询、分别展示并汇总；
-                Moss 填门户 Cookie 里 moss_studio_prod_access_token 的值；留空则不查询余额（不再自动沿用 API Key）。
+                Moss 填门户 Cookie 里 moss_studio_prod_access_token 的值；
+                <template v-if="!creditKeyReusable">留空则不查询余额（不再自动沿用 API Key）。</template>
+              </p>
+              <p v-if="creditKeyReusable" class="pf-note">
+                该上游余额接口直接认渠道 API Key：<b>留空即可查询</b>，不必再填一份；
+                已配 Key 时也无需点「登录」。只有在需要过 Cloudflare 等网关时才用登录。
               </p>
               <p v-if="canLogin" class="pf-note">
-                账密登录模式下这里无需手填：「登录」按钮截获的会话令牌由后端自动回填，并直接用于余额查询。
+                账密登录模式下这里无需手填：「登录」按钮截获的会话令牌由后端自动回填，并直接用于余额查询；
+                该按钮保留给需要浏览器登录才能过网关的上游。
               </p>
               <p v-if="creditAkSk" class="pf-note">
                 AK/SK 签名型供应商可不填余额密钥：配齐下方 AccessKey / SecretKey 即可查余额，读数以「AK/SK」标识。
