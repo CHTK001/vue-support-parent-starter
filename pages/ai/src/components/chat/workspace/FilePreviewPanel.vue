@@ -10,7 +10,7 @@
                     class="preview-mode-btn-group shrink-0"
                     icon-only
                     density="compact"
-                    :aria-label="t('chat.workspace.preview') + ' / ' + t('chat.workspace.source')"
+                    :ariaLabel="t('chat.workspace.preview') + ' / ' + t('chat.workspace.source')"
                     :model-value="renderMode"
                     :options="previewModeOptions"
                     @update:model-value="setRenderMode"

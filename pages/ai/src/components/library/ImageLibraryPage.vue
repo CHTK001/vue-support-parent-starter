@@ -169,7 +169,7 @@
             <ReButtonGroup
               class="il-seg"
               density="compact"
-              aria-label="图像库视图"
+              ariaLabel="图像库视图"
               :options="viewOptions"
               :model-value="view"
               @update:model-value="setView"

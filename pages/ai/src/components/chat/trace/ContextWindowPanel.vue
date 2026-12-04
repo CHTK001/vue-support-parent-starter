@@ -47,7 +47,7 @@
           class="cw-mode-switch"
           density="compact"
           icon-only
-          aria-label="上下文窗口画法"
+          ariaLabel="上下文窗口画法"
           :model-value="viewMode"
           :options="viewModeOptions"
           @update:model-value="setViewMode"
