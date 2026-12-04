@@ -248,10 +248,10 @@
             <template #default="{ row }">{{ row.perRequestPrice != null ? fmtPrice(row.perRequestPrice) : '—' }}</template>
           </el-table-column>
           <el-table-column label="档位" width="80" align="center">
-            <template #default="{ row }">{{ tiersOf(row).length > 1 ? `共 ${tiersOf(row).length} 档` : '—' }}</template>
+            <template #default="{ row }">{{ tiersOf(asQuote(row)).length > 1 ? `共 ${tiersOf(asQuote(row)).length} 档` : '—' }}</template>
           </el-table-column>
           <el-table-column label="峰值" width="80" align="center">
-            <template #default="{ row }">{{ peakText(row) ? '有' : '—' }}</template>
+            <template #default="{ row }">{{ peakText(asQuote(row)) ? '有' : '—' }}</template>
           </el-table-column>
           <el-table-column label="来源" min-width="100">
             <template #default="{ row }">{{ sourceLabel(row.source) }}</template>
@@ -584,6 +584,9 @@ function asJson<T>(v: T | string | null | undefined): T | null {
 }
 
 /** 报价的分档清单（已折算 USD/百万 token；按次价 USD/次） */
+/** el-table 的 scoped slot 把 row 推成 DefaultRow，这里收回业务类型（仅类型断言，无运行时开销） */
+const asQuote = (row: unknown): ProviderQuote => row as ProviderQuote
+
 const tiersOf = (q: ProviderQuote): PriceTier[] => {
   const tiers = asJson<TiersPayload>(q.tiers)?.tiers
   return Array.isArray(tiers) ? tiers : []
