@@ -54,7 +54,7 @@
           <p v-if="settingsState === 'ready'" class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
           <div v-else class="agent-load-state" role="status" aria-live="polite">
             <span>{{ settingsState === 'loading' ? '正在读取 Agent 配置…' : 'Agent 配置读取失败，重试后可继续编辑。' }}</span>
-            <ReButton v-if="settingsState === 'error'" size="small" @click="loadSettings">重新加载配置</ReButton>
+            <ReButton v-if="settingsFailed" size="small" @click="loadSettings">重新加载配置</ReButton>
           </div>
 
           <div class="agent-saved-state">
@@ -519,6 +519,8 @@ const executionError = computed(() => {
 const baseline = ref<RuntimeBaseline>({ ...EMPTY_BASELINE })
 const baselineState = ref<'loading' | 'ready' | 'error'>('loading')
 const settingsState = ref<'loading' | 'ready' | 'error'>('loading')
+/** 模板的 v-else 分支会把 settingsState 收窄成 'loading'，用 computed 避开字面量比较（TS2367） */
+const settingsFailed = computed(() => settingsState.value === 'error')
 const settingsError = ref('')
 const statusLoading = ref(false)
 const testing = ref(false)
