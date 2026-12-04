@@ -51,6 +51,7 @@
       <ReUpload
         v-model="uploadFiles"
         class="ci-upload"
+        action="/api/upload"
         drag
         multiple
         :auto-upload="false"

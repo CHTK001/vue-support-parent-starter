@@ -221,7 +221,7 @@ import { computed, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import ReTable from '@repo/ui/re-table'
-import type { ReTableColumn } from '@repo/ui/re-table'
+import type { ReTableColumn, RePageResult } from '@repo/ui/re-table'
 import RePage from '@/components/ui/RePage.vue'
 import ReButton from '@repo/ui/re-button'
 import ReInput from '@repo/ui/re-input'
@@ -284,8 +284,12 @@ const columns: ReTableColumn[] = [
   { prop: 'actions', label: '操作', width: 110, slot: 'actions' },
 ]
 
+/** RePageResult 的泛型默认是 Record<string, unknown>，具体行类型在这里收口 */
+const pageResult = (rows: SessionManagementItem[]): RePageResult =>
+  ({ total: appliedTotal, records: rows as unknown as Record<string, unknown>[] })
+
 /** ReTable 远程取数：总数与分页共享同一份筛选条件（由后端完成） */
-async function loadPage({ page, pageSize }: { page: number; pageSize: number }) {
+async function loadPage({ page, pageSize }: { page: number; pageSize: number }): Promise<RePageResult> {
   const seq = ++listSeq
   loading.value = true
   listError.value = ''
@@ -299,19 +303,19 @@ async function loadPage({ page, pageSize }: { page: number; pageSize: number }) 
     })
     if (seq !== listSeq) {
       // 过期响应：交回上一次已落地的数据，不覆盖新筛选结果
-      return { total: appliedTotal, records: appliedRows }
+      return pageResult(appliedRows)
     }
     canViewAll.value = Boolean(res?.canViewAll)
     const items: SessionManagementItem[] = Array.isArray(res?.items) ? res.items : []
     appliedRows = items
     appliedTotal = Number(res?.total) || 0
     tableData.value = items
-    return { total: appliedTotal, records: items }
+    return pageResult(items)
   } catch (error: any) {
     if (seq === listSeq) {
       listError.value = describeError(error, '会话列表加载失败')
     }
-    return { total: appliedTotal, records: appliedRows }
+    return pageResult(appliedRows)
   } finally {
     if (seq === listSeq) loading.value = false
   }
