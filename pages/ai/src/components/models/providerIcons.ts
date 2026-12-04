@@ -20,6 +20,7 @@ import { fixFrontendAssetUrl } from '@/utils/url'
 export const PROVIDER_ICONS: Record<string, string> = {
   // ===== 国际主流 =====
   openai: 'openai.svg',
+  chatgpt: 'openai.svg',
   anthropic: 'anthropic.svg',
   google: 'google.svg',
   azure: 'azure.png',

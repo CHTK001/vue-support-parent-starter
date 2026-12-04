@@ -200,6 +200,8 @@ const CREDIT_FIELDS = [
 ]
 const apiKeyList = ref<string[]>([])
 const showKey = ref<Record<number, boolean>>({})
+/** ChatGPT accessToken 输入框显隐 */
+const showAccessToken = ref(false)
 /** 余额密钥多行列表：与 API Key 同一套「每行一个 + 密码态」交互，保存时按换行拼成 extra.credit_key */
 const creditKeyList = ref<string[]>([])
 const showCreditKey = ref<Record<number, boolean>>({})
@@ -339,6 +341,8 @@ const rowsFromLegacyExpression = (text: string): CreditMappingRow[] => {
 const isLocalProvider = computed(() => (providerType.value || '').toLowerCase().includes('onnx'))
 /** Web 浏览器推理提供商：没有上游地址与 Key，模型脚本由前端动态加载、浏览器里推理 */
 const isWebProvider = computed(() => isWebProviderId(providerType.value))
+/** ChatGPT / Codex 账号渠道：凭据是 access_token，协议固定 Responses */
+const isChatGptProvider = computed(() => (providerType.value || '').toLowerCase() === 'chatgpt')
 /** Web 内置脚本目录（与模型表单 js_path 下拉同源），在编辑页「Web 推理脚本」分区展示 */
 const webScriptCatalog = WEB_CHAT_SCRIPT_CATALOG.filter((s) => s.source === 'builtin')
 /** 本地模型路径（仅本地提供商使用，最终写入 apiKey 字段） */
@@ -359,6 +363,10 @@ const form = reactive({
   customHeaders: '',
   existingKeyCount: 0,
   existingKeyMask: '',
+  // ChatGPT / Codex 账号 token：与 API Key 分开录入，落库 credentials.access_token
+  accessToken: '',
+  existingAccessTokenMask: '',
+  hasExistingAccessToken: false,
   // 认证方式：UI 值（见 AUTH_SCHEMES），落库时拆成 auth_scheme + extra.auth_header/auth_prefix
   authMode: DEFAULT_AUTH_SCHEME,
   authHeader: 'api-key',
@@ -850,6 +858,7 @@ const resetForm = () => {
     name: '', protocol: 'openai', apiUrl: '', apiKey: '', proxyUrl: '',
     loadStrategy: 'failover', autoSwitchOnRateLimit: true, customHeaders: '',
     existingKeyCount: 0, existingKeyMask: '',
+    accessToken: '', existingAccessTokenMask: '', hasExistingAccessToken: false,
     authMode: DEFAULT_AUTH_SCHEME, authHeader: 'api-key', authPrefix: '',
     device: 'auto',
     endpoints: { openai: '', 'openai-response': '', anthropic: '' },
@@ -933,11 +942,13 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   isEditMode.value = true
   providerId.value = provider.id
   const brand = provider.provider || provider.platform || 'custom'
-  providerType.value = brand
+  const rawPlatform = String(provider.rawPlatform || provider.platform || '').toLowerCase()
+  // ChatGPT/Codex 渠道的品牌推断可能因改名落回 custom；平台以库里的 rawPlatform 为准
+  providerType.value = (rawPlatform === 'chatgpt' || rawPlatform === 'codex') ? 'chatgpt' : brand
   // rawPlatform 是库里的真实平台；provider.provider 是品牌推断值，不能用来判断是否已内置
   originalPlatform.value = String(provider.rawPlatform || provider.platform || brand || '').toLowerCase()
   form.name = provider.name
-  form.protocol = provider.protocol || 'openai'
+  form.protocol = isChatGptProvider.value ? 'openai-response' : (provider.protocol || 'openai')
   form.apiUrl = provider.apiUrl || provider.base_url || provider.url || ''
   // ONNX 的 base_url 是后端写死的占位值（ai.onnx.base-url，默认 http://127.0.0.1:8080/v1），
   // 与本地推理毫无关系；真实位置是 model_root（绝对路径）。表单里不回显占位 URL，
@@ -1021,6 +1032,10 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   form.authPrefix = provider.authPrefix || provider.extra?.auth_prefix || ''
   form.existingKeyCount = provider.api_key_count ?? provider.api_keys?.length ?? 0
   form.existingKeyMask = provider.api_key_mask || provider.apiKeyMask || ''
+  form.existingAccessTokenMask = provider.access_token_mask || ''
+  form.hasExistingAccessToken = !!(provider.has_access_token
+    || Number(provider.access_token_count || 0) > 0
+    || form.existingAccessTokenMask)
   // 清空过 Key 的供应商回显空列表时补一个空输入框，与「永远保留一个输入框」的编辑交互一致
   const loadedKeys = [...(provider.api_keys || provider.apiKeyList || [])]
   apiKeyList.value = loadedKeys.length ? loadedKeys : ['']
@@ -1181,6 +1196,10 @@ const applyDetectRow = (row: { protocol: string; url?: string }) => {
 }
 
 const handleTestConnection = async () => {
+  if (isChatGptProvider.value) {
+    testResult.value = { success: false, message: 'Codex 端点只支持 Responses 调用，不支持 /models 探测；请保存后直接用模型对话验证' }
+    return
+  }
   if (!form.apiUrl.trim()) {
     testResult.value = { success: false, message: t('settings.models.apiUrlFirst') }
     return
@@ -1256,6 +1275,10 @@ const handleTestConnection = async () => {
  * 让用户在保存前就知道这套配置能拉到哪些模型、省得存完再改。
  */
 const handleFetchPreview = async () => {
+  if (isChatGptProvider.value) {
+    previewResult.value = { ok: false, lines: ['Codex 端点没有 OpenAI 兼容模型目录；请保存后在模型管理里手工添加模型'] }
+    return
+  }
   if (!form.apiUrl.trim()) {
     previewResult.value = { ok: false, lines: [t('settings.models.apiUrlFirst')] }
     return
@@ -1588,6 +1611,12 @@ const handleSave = async () => {
     ? (localModelPath.value.trim() ? [localModelPath.value.trim()] : [])
     : apiKeyList.value.map(k => k.trim()).filter(Boolean)
   const auth = resolvedAuth.value
+  const chatgptToken = form.accessToken.trim()
+  if (isChatGptProvider.value && !chatgptToken
+      && !(isEditMode.value && form.hasExistingAccessToken)) {
+    message.warning('请填写 ChatGPT accessToken（Codex 登录态，eyJ 开头的 JWT）')
+    return
+  }
 
   if (isEditMode.value) {
     const updateData: any = {
@@ -1608,7 +1637,12 @@ const handleSave = async () => {
     // 但 Key 一个字节都没落库（用户报的「key 无法修改、无法保存」）。
     // 删光 Key 也必须显式提交空串：credentials 不在 body 里后端就整段跳过写入，
     // 旧 Key 会在下次打开表单时「复活」（用户报的「密钥删除保存不了，数据还原回去」）。
-    updateData.credentials = { api_key: newApiKeys.join(',') }
+    if (isChatGptProvider.value) {
+      // accessToken 留空 = 保留原 token；填新值才覆盖，避免普通编辑误清空
+      if (chatgptToken) updateData.credentials = { access_token: chatgptToken }
+    } else {
+      updateData.credentials = { api_key: newApiKeys.join(',') }
+    }
     // 代理必须「空也提交」：表单改成 直连 / 自定义 两态后，选直连的语义是
     // 「把代理清掉」。以前只在非空时才带 proxy，用户从自定义改回直连永远清不掉，
     // 后端 body.containsKey("proxy") 才写库，所以空串要显式发出去。
@@ -1628,7 +1662,7 @@ const handleSave = async () => {
     // 免登录渠道的 platform 必须就是模板 id（后端按它去 ChatClient SPI 里找内置客户端），
     // 不能交给品牌推断：DuckDuckGo 名字变体很多，推断成 custom 就调不通。
     // 用户显式点过「转为内置 / 改回自定义」时同样以用户选择为准，不被品牌推断覆盖。
-    const platformVal = isKeylessChannelProviderFlag.value || platformDirty.value
+    const platformVal = isChatGptProvider.value || isKeylessChannelProviderFlag.value || platformDirty.value
       ? String(providerType.value || '').toLowerCase()
       : (inferred !== 'custom' ? inferred : providerType.value)
     // 路由组没有真实上游：base_url 留空（后端对 router-group 不做必填校验），凭证也空
@@ -1649,7 +1683,10 @@ const handleSave = async () => {
     // 账号渠道 provider 凭据由渠道管理页绑定（sys_ai_provider_connection），表单不采集 api_key
     // 路由组同样不采集：成员留在模型库，成员自己的 Key 在成员行上维护
     // 免登录渠道也没有 Key：内置客户端按渠道自身登录态发请求
-    if (!isChannelProviderFlag.value && !isRouterGroupProvider.value && !isKeylessChannelProviderFlag.value
+    // ChatGPT/Codex 采集 access_token，不是 api_key：后端按 credentials.access_token 读取
+    if (isChatGptProvider.value) {
+      payload.credentials = { access_token: chatgptToken }
+    } else if (!isChannelProviderFlag.value && !isRouterGroupProvider.value && !isKeylessChannelProviderFlag.value
         && !isWebProvider.value) {
       payload.credentials = { api_key: effectiveApiKey }
     }
@@ -2083,15 +2120,38 @@ const protocolOptions = [
         </div>
 
         <div class="pf-line">
-          <span class="pf-line-label">API Key</span>
+          <span class="pf-line-label">{{ isChatGptProvider ? 'Access Token' : 'API Key' }}</span>
           <div class="pf-line-ctrl">
-            <div v-if="isEditMode && form.existingKeyCount > 0" class="pf-note">
+            <div v-if="!isChatGptProvider && isEditMode && form.existingKeyCount > 0" class="pf-note">
               已配置 <strong>{{ form.existingKeyCount }}</strong> 个 Key
               <template v-if="form.existingKeyMask">（{{ form.existingKeyMask }}）</template>
               ，留空保留原配置，填写新值则替换
             </div>
+            <div v-if="isChatGptProvider && isEditMode && form.hasExistingAccessToken" class="pf-note">
+              已配置 access_token
+              <template v-if="form.existingAccessTokenMask">（{{ form.existingAccessTokenMask }}）</template>
+              ，留空保留原配置，填写新值则替换
+            </div>
 
-            <div class="pf-keys">
+            <div v-if="isChatGptProvider" class="pf-keys">
+              <div class="key-row">
+                <el-input
+                  v-model="form.accessToken"
+                  placeholder="eyJ...（Codex access_token，不是 sk- API Key）"
+                  :type="showAccessToken ? 'text' : 'password'"
+                >
+                  <template #prefix><el-icon :size="14"><Key24Regular /></el-icon></template>
+                  <template #suffix>
+                    <button class="key-eye" type="button" @click="showAccessToken = !showAccessToken" :title="showAccessToken ? '隐藏' : '显示'">
+                      <el-icon :size="15"><Eye24Regular v-if="!showAccessToken" /><EyeOff24Regular v-else /></el-icon>
+                    </button>
+                  </template>
+                </el-input>
+              </div>
+              <p class="pf-note">Codex 账号 access_token；account_id 缺失时后端会从 JWT claim 解析。代理仍走下方「代理」设置。</p>
+            </div>
+
+            <div v-else class="pf-keys">
               <div v-for="(key, index) in apiKeyList" :key="index" class="key-row">
                 <el-input
                   v-model="apiKeyList[index]"
@@ -2117,7 +2177,7 @@ const protocolOptions = [
               </div>
             </div>
 
-            <div class="pf-inline">
+            <div v-if="!isChatGptProvider" class="pf-inline">
               <button class="pf-add" type="button" @click="addApiKey">
                 <el-icon :size="13"><Add24Regular /></el-icon>添加 Key
               </button>
@@ -2569,8 +2629,8 @@ const protocolOptions = [
           <ReButton @click="dialogVisible = false">取消</ReButton>
           <!-- 免登录渠道没有上游地址与 Key：连接测试必然报「请先填写地址」，直接不给入口；
                验证方式是用「从提供商获取模型列表」，它能列出内置客户端返回的模型 -->
-          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="testing" @click="handleTestConnection">测试连接</ReButton>
-          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag" :loading="previewLoading" @click="handleFetchPreview">
+          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag && !isChatGptProvider" :loading="testing" @click="handleTestConnection">测试连接</ReButton>
+          <ReButton v-if="!isLocalProvider && !isKeylessChannelProviderFlag && !isChatGptProvider" :loading="previewLoading" @click="handleFetchPreview">
             {{ t('settings.providerDetail.fetchPreview') }}
           </ReButton>
           <ReButton type="primary" @click="handleSave">保存</ReButton>

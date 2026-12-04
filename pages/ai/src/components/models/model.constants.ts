@@ -388,6 +388,9 @@ const TENCENT_TOKENHUB_VARIANTS: ProviderTemplateVariant[] = [
 export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // ===== 国际主流 =====
   { id: 'openai', name: 'OpenAI', description: 'GPT 系列模型官方 API', protocol: 'openai', defaultApiUrl: 'https://api.openai.com/v1', keywords: ['gpt', 'o1', 'o3', 'chatgpt'] },
+  // ChatGPT / Codex 账号渠道：认证是 access_token（JWT），不是 sk- API Key；
+  // 协议固定 Responses，默认指向 Codex 后端；代理与普通渠道同一套配置。
+  { id: 'chatgpt', name: 'ChatGPT (Codex)', description: 'Codex 账号 access_token 接入，Responses 语义（非 sk- API Key）', protocol: 'openai-response', defaultApiUrl: 'https://chatgpt.com/backend-api/codex', defaultAuthMode: 'bearer', keywords: ['chatgpt', 'codex', 'access_token', 'access-token', 'gpt'] },
   { id: 'anthropic', name: 'Anthropic', description: 'Claude 系列模型官方 API', protocol: 'anthropic', defaultApiUrl: 'https://api.anthropic.com/v1', keywords: ['claude'] },
   { id: 'google', name: 'Google Gemini', description: 'Google Gemini 模型，需代理', protocol: 'gemini', defaultApiUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', keywords: ['google', 'gemini', 'imagen'] },
   { id: 'xai', name: 'xAI', description: 'Grok 系列模型官方 API', protocol: 'openai', defaultApiUrl: 'https://api.x.ai/v1', keywords: ['grok', 'elon'] },
