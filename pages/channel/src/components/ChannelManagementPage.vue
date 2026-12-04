@@ -1764,7 +1764,9 @@ function applyChatProbePreset(text: string): void {
 }
 
 /** 提示词框内 Ctrl/⌘ + Enter 直接发送（与聊天软件一致的肌肉记忆） */
-function onChatProbeKeydown(event: KeyboardEvent): void {
+function onChatProbeKeydown(event: Event | KeyboardEvent): void {
+  // el-input 把 keydown 声明为 Event | KeyboardEvent，运行时必为 KeyboardEvent，这里收窄一次
+  if (!(event instanceof KeyboardEvent)) return
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault()
     void runChatProbe()
