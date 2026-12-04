@@ -84,3 +84,6 @@ declare module "@repo/languages/modules/en" {
   const messages: Record<string, any>;
   export default messages;
 }
+
+/** vue-sliding-puzzle —— 登录页滑块验证组件，上游未提供类型声明 */
+declare module "vue-sliding-puzzle";

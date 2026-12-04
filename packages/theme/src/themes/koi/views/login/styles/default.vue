@@ -46,7 +46,7 @@
 
             <div class="hero-tags flex flex-justify-center gap-8px flex-wrap animate-fade-in-up" style="animation-delay: 0.75s">
               <span class="hero-tag" v-for="tag in defaultTags" :key="tag.text">
-                <el-icon :size="13" class="hero-tag-icon"><component :is="ElementPlusIcons[tag.icon]" /></el-icon>
+                <el-icon :size="13" class="hero-tag-icon"><component :is="iconOf(tag.icon)" /></el-icon>
                 <span class="hero-tag-text">{{ translateConfigText(tag.text) }}</span>
               </span>
             </div>
@@ -78,6 +78,7 @@
 
 <script lang="ts" setup>
 import { computed, onMounted, ref, toRef } from "vue";
+import type { Component } from "vue";
 import * as ElementPlusIcons from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { resolveAssetUrl } from "@repo/assets";
@@ -86,6 +87,8 @@ import { translateConfigText } from "@repo/languages";
 import ReLoginForm from "../components/ReLoginForm.vue";
 
 const loginConfig = toRef(getConfig(), "login");
+/** 图标名 → 组件：ElementPlusIcons 的索引签名是字面量联合，模板用字符串索引会报 TS7053 */
+const iconOf = (name: string) => (ElementPlusIcons as unknown as Record<string, Component>)[name];
 const resolvedLogoUrl = computed(() => {
   const custom = loginConfig.value.logoUrl;
   if (custom && typeof custom === "string" && custom.trim() && !custom.includes("null")) {

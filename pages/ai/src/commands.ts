@@ -9,7 +9,7 @@
  * path 用 pages/ai/src/main.js 路由表的 canonical 路径（/chat/:sessionId? 的
  * 可直达入口是 redirect 目标 /chat/new-session）。</p>
  */
-import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
+import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry.ts";
 
 /** AI 控制台的页面命令 */
 export const aiCommands: PageCommandsConfig = {
