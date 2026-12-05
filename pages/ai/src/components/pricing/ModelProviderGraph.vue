@@ -12,7 +12,7 @@
         <label class="mp-graph__field">
           <span>展开层数</span>
           <el-select v-model="depth" size="small" class="mp-graph__depth" aria-label="关系图展开层数">
-            <ReOption v-for="d in depthOptions" :key="d" :label="`${d} 层`" :value="d" />
+            <el-option v-for="d in depthOptions" :key="d" :label="`${d} 层`" :value="d" />
           </el-select>
         </label>
         <ReButton v-if="focus" link type="primary" size="small" @click="focus = ''">取消聚焦</ReButton>
