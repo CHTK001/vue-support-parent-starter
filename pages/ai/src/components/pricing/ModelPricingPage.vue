@@ -146,6 +146,7 @@
                   <circle class="mp-range-dot mp-range-dot--low" :cx="`${rangePosition(row.min, rangeScale.max)}%`" cy="16" r="5" />
                 </template>
               </svg>
+              <span v-if="bestOf(row)" class="mp-range-best">最低 {{ bestOf(row)?.provider || '未标注' }}<template v-if="savePct(row)"> · 省 {{ savePct(row) }}%</template></span>
               <span class="mp-range-price"><b>{{ fmtPrice(row.min) }}</b><small>{{ row.max == null ? '未登记基准价' : `最高 ${fmtPrice(row.max)}` }}</small></span>
             </button>
           </div>
@@ -276,6 +277,7 @@
         <span>Token 价格：USD / 百万 · 按次价格：USD / 次 · 缺失值“—”不代表免费</span>
         <span v-if="overview.cnyPricingSkipped > 0">已跳过 {{ overview.cnyPricingSkipped }} 条非 USD 定价行（人工 CNY 单价不参与本页比价）</span>
       </p>
+      <ModelProviderGraph :models="models" />
     </div>
 
     <el-dialog v-model="detailVisible" :title="`${detailModel?.model ?? ''} · 完整报价明细`" width="min(960px, calc(100vw - 32px))" top="6vh" append-to-body destroy-on-close>
@@ -335,7 +337,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { message } from '@repo/core'
 import { Search, Refresh, HotWater } from '@element-plus/icons-vue'
 
@@ -456,6 +458,9 @@ interface Overview {
 }
 
 const PAGE_SIZE = 24
+
+/** 底部关系图：异步加载，避免 G6 进入首屏包 */
+const ModelProviderGraph = defineAsyncComponent(() => import('./ModelProviderGraph.vue'))
 
 const loading = ref(false)
 const models = ref<ModelCard[]>([])
@@ -584,7 +589,25 @@ function asJson<T>(v: T | string | null | undefined): T | null {
 }
 
 /** 报价的分档清单（已折算 USD/百万 token；按次价 USD/次） */
-/** el-table 的 scoped slot 把 row 推成 DefaultRow，这里收回业务类型（仅类型断言，无运行时开销） */
+/** 当前模型的最低报价点（用于「最低价提供商 / 省 X%」徽章） */
+const bestOf = (row: { points?: { provider?: string | null; price: number }[] }) => {
+  const points = (row.points || []).filter((p) => p.price != null)
+  if (!points.length) {
+    return null
+  }
+  return points.reduce((a, b) => (b.price < a.price ? b : a))
+}
+
+/** 最低价相对最高价的节省比例（整数百分比）；无最高价返回 null */
+const savePct = (row: { points?: { provider?: string | null; price: number }[]; max?: number | null }) => {
+  const best = bestOf(row)
+  if (!best || row.max == null || row.max <= 0) {
+    return null
+  }
+  return Math.round((1 - best.price / row.max) * 100)
+}
+
+/** 把 el-table 的 scoped slot 推成 DefaultRow，这里收回业务类型（仅类型断言，无运行时开销） */
 const asQuote = (row: unknown): ProviderQuote => row as ProviderQuote
 
 const tiersOf = (q: ProviderQuote): PriceTier[] => {
@@ -848,6 +871,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 .mp-range-price b { display: block; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 .mp-range-price small { display: block; font-size: 10px; color: var(--text-tertiary); margin-top: 2px; overflow-wrap: anywhere; }
 .mp-range-row.is-active .mp-range-price b { color: var(--el-color-primary); }
+.mp-range-best { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10px; line-height: 18px; color: var(--el-color-success); background: var(--el-color-success-light-9); white-space: nowrap; }
 .mp-range-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 20px; border-top: 1px solid var(--border-default); color: var(--text-tertiary); font-size: 10px; line-height: 1.8; }
 .mp-range-legend { display: inline-flex; align-items: center; gap: 6px; }
 .mp-range-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--el-color-primary); }
