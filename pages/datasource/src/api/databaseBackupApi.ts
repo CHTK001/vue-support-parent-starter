@@ -186,6 +186,13 @@ export interface BackupHistoryRow {
   backupPath?: string;
   /** manifest.json 路径 */
   manifestPath?: string;
+  /**
+   * 产物是否仍可恢复。
+   *
+   * <p>保留策略可能清理掉备份目录而历史记录仍在；后端按磁盘实况回填该标记，
+   * 为 false 时前端禁用「校验/预检/恢复」并标注「产物已清理」，避免用户点了才报错。</p>
+   */
+  available?: boolean;
   /** 产物文件数 */
   fileCount?: number;
   /** 产物总字节数 */

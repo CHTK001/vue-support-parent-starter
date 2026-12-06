@@ -600,6 +600,8 @@ const scriptFileOptions = computed<Array<{ label: string; value: string }>>(() =
   const seen = new Set<string>();
   let markedDefault = false;
   for (const row of history.value) {
+    // 产物已被清理的记录不能作为恢复脚本候选：选中后预检/恢复只会报「备份不存在」
+    if (row.available === false) continue;
     const value = deriveScriptFile(row);
     if (!value || seen.has(value)) continue;
     seen.add(value);
@@ -865,7 +867,10 @@ async function loadHistory(): Promise<void> {
       historyError.value = `加载备份记录失败: ${errText(e)}`;
     }
   } finally {
-    if (viewAlive && requestId === historyRequestId && requestVersion === targetRequestId) historyLoading.value = false;
+    // 只要仍是最后一次 loadHistory 请求就复位骨架：targetRequestId 变化代表目标已切换，
+    // 由新的 loadTargetData 接管 loading；旧请求若因版本不一致而不复位，会让骨架永久卡住
+    // （实测 historyLoading 停在 true，表格一直不渲染）。
+    if (viewAlive && requestId === historyRequestId) historyLoading.value = false;
   }
 }
 
@@ -1374,9 +1379,11 @@ const preflightScript = computed<string | number | (string | number)[] | null>({
   },
 });
 const preflightResult = ref<BackupPreflightResult | null>(null);
+/** 预检被后端拒绝时的可读原因：只弹 toast 的话用户关掉就再也看不到，必须留在弹窗内 */
+const preflightError = ref("");
 let preflightRequestId = 0;
 
-watch(preflightForm, () => { preflightResult.value = null; }, { flush: "sync" });
+watch(preflightForm, () => { preflightResult.value = null; preflightError.value = ""; }, { flush: "sync" });
 
 watch(preflightVisible, (visible) => {
   if (!visible) {
@@ -1414,6 +1421,7 @@ async function submitPreflight(): Promise<void> {
   const requestId = ++preflightRequestId;
   const requestTargetId = selectedTargetId.value;
   preflightResult.value = null;
+  preflightError.value = "";
   try {
     const result = await preflightDatabaseRestore({
       scriptFile: preflightForm.scriptFile.trim(),
@@ -1426,6 +1434,8 @@ async function submitPreflight(): Promise<void> {
     }
   } catch (e) {
     if (viewAlive && requestId === preflightRequestId && requestTargetId === selectedTargetId.value) {
+      // 弹窗内保留原因（如「备份不存在」），不依赖会被自动关闭的 toast
+      preflightError.value = `预检未执行：${errText(e)}`;
       message.error(`预检失败: ${errText(e)}`);
     }
   } finally {
@@ -1512,10 +1522,20 @@ async function removeRow(row: BackupHistoryRow): Promise<void> {
 
 onMounted(() => {
   viewAlive = true;
-  void refreshAll();
   void loadQueue();
   void loadQueueSettings();
-  // 进度实时流：建连后由 ready 帧确认通道，进度帧事件名 progress
+  // 首屏关键数据先取：SSE 是长连接，会长期占用同域一条 HTTP/1.1 连接；
+  // 若与 targets/config/history 同时发起，浏览器连接池被占满后首屏请求会排队
+  // （实测 /targets 从 2.5s 恶化到 40s，撞上 30s 超时后页面停在「正在加载」）。
+  // 因此先等 refreshAll 落定，再单独建立进度通道。
+  void refreshAll().finally(() => {
+    if (viewAlive) startProgressStream();
+  });
+});
+
+/** 建立备份进度 SSE；页面隐藏时断开，回到前台再重连，避免后台常驻占连接。 */
+function startProgressStream(): void {
+  if (!viewAlive || sseClient) return;
   sseClient = subscribeBackupStream({
     onProgress: onProgressEvent,
     onOpen: () => {
@@ -1530,10 +1550,28 @@ onMounted(() => {
       sseState.value = "closed";
     },
   });
-});
+}
+
+/** 关闭进度 SSE */
+function stopProgressStream(): void {
+  sseClient?.close();
+  sseClient = null;
+}
+
+/** 页面隐藏时释放长连接；恢复可见时重新建连 */
+function onVisibilityChange(): void {
+  if (document.visibilityState === "hidden") {
+    stopProgressStream();
+    sseState.value = "closed";
+    return;
+  }
+  if (viewAlive) startProgressStream();
+}
+document.addEventListener("visibilitychange", onVisibilityChange);
 
 onBeforeUnmount(() => {
   viewAlive = false;
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   ++targetRequestId;
   ++historyRequestId;
   ++verifyRequestId;
@@ -1840,6 +1878,7 @@ onBeforeUnmount(() => {
                 :title="`${row.backupPath || ''}（点击复制完整路径）`"
                 @click="copyRowPath(row)"
               >{{ relTarget(row) }}</span>
+              <ReTag v-if="row.available === false" size="small" type="info" effect="plain" class="dbb-path-gone">产物已清理</ReTag>
             </template>
             <template #col-size="{ row }">
               <span>{{ formatBytes(row.totalSizeBytes) }}</span>
@@ -1859,9 +1898,9 @@ onBeforeUnmount(() => {
             </template>
             <template #col-actions="{ row }">
               <div class="dbb-ops">
-                <ReButton icon="Document" layout="square" title="校验产物（SHA-256）" aria-label="校验产物（SHA-256）" class="dbb-op" :disabled="refreshingAll" @click="verifyRow(row)" />
-                <ReButton icon="Search" layout="square" title="恢复预检" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable" @click="openPreflight(row)" />
-                <ReButton icon="RefreshLeft" layout="square" title="恢复" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable" @click="openRestore(row)" />
+                <ReButton icon="Document" layout="square" :title="row.available === false ? '产物已不存在，无法校验' : '校验产物（SHA-256）'" aria-label="校验产物（SHA-256）" class="dbb-op" :disabled="refreshingAll || row.available === false" @click="verifyRow(row)" />
+                <ReButton icon="Search" layout="square" :title="row.available === false ? '产物已被清理，无法预检' : '恢复预检'" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable || row.available === false" @click="openPreflight(row)" />
+                <ReButton icon="RefreshLeft" layout="square" :title="row.available === false ? '产物已被清理，无法恢复' : '恢复'" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable || row.available === false" @click="openRestore(row)" />
                 <ReButton
                   v-if="!isSuccess(row)"
                   icon="RefreshRight"
@@ -2014,6 +2053,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="preflighting" class="dbb-loading" role="status" aria-busy="true">正在预检…</p>
+        <p v-else-if="preflightError" class="dbb-error" role="alert">{{ preflightError }}</p>
         <div v-else-if="preflightResult" class="dbb-preflight">
           <div class="dbb-preflight__head">
             <ReTag size="small" :type="preflightResult.success ? 'success' : 'danger'">
@@ -2677,6 +2717,11 @@ onBeforeUnmount(() => {
 }
 .dbb-path:hover {
   color: var(--el-color-primary);
+}
+/* 产物被清理的标记：紧跟路径之后，不抢主信息 */
+.dbb-path-gone {
+  margin-left: 6px;
+  vertical-align: middle;
 }
 .dbb-time {
   display: flex;
