@@ -119,9 +119,9 @@
                 <path d="M14.2 2.6v2.8h-2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="8" cy="8" r="0.85" fill="currentColor" />
               </svg>
-              <span class="resume-banner__text flex-1 min-w-0">{{ t('chat.panel.streamInterrupted') }}</span>
+              <span class="resume-banner__text flex-1 min-w-0">{{ reattachInProgress ? t('chat.panel.streamReconnecting') : t('chat.panel.streamInterrupted') }}</span>
               <ReButton size="small" text @click="dismissStreamRecovery">{{ t('chat.panel.streamDismiss') }}</ReButton>
-              <ReButton size="small" type="primary" plain @click="retryStreamRecovery">{{ t('chat.panel.streamReconnect') }}</ReButton>
+              <ReButton size="small" type="primary" plain :disabled="reattachInProgress" @click="retryStreamRecovery">{{ t('chat.panel.streamReconnect') }}</ReButton>
             </div>
           </Transition>
 
@@ -246,6 +246,7 @@ import { useMessageOperations } from '@/composables/useMessageOperations'
 import { useSessionTokenStats } from '@/composables/useSessionTokenStats'
 import { useKbDisplay } from '@/composables/useKbDisplay'
 import { useSessionEvents } from '@/composables/useSessionEvents'
+import { describeStreamError } from '@/utils/streamErrorCopy'
 
 // 组件导入
 import TurnItem from "./TurnItem.vue";
@@ -945,6 +946,8 @@ onMounted(() => {
 onUnmounted(() => {
   clearSkeletonTimers();
   document.removeEventListener('visibilitychange', onPageVisible)
+  // 停掉可能仍在退避窗口内的后台自动重接（避免卸载后定时器继续打订阅）
+  cancelAutoReattach();
 });
 
 /**
@@ -1502,29 +1505,157 @@ function onPageVisible() {
 const streamRecovery = ref<{ sessionId: string } | null>(null);
 /** 用户点「重新接入」后等待订阅结果：仅用于失败反馈，成功不打扰 */
 const streamRecoveryFeedbackPending = ref(false);
+/** 正在重新接入（手动或后台自动）：banner 切到「正在重新接入…」并临时禁用重接按钮 */
+const reattachInProgress = ref(false);
+/** 掉线前滚动锚点：重接成功后恢复到原读位（近尾→贴尾，否则滚回该消息顶） */
+const dropScrollAnchor = ref<{ messageId: string; offsetTop: number; nearBottom: boolean } | null>(null);
+/** 后台自动重接（有界、仅「观察」不重发）的跨调用状态 */
+let autoReattachState: { active: boolean; attempt: number } = { active: false, attempt: 0 };
+const AUTO_REATTACH_MAX = 3;
+const AUTO_REATTACH_BACKOFF_MS = [2000, 4000, 8000];
+
+/** 掉线瞬间捕获滚动锚点：活跃 assistant turn 的位置 + 是否贴近底部 */
+function captureScrollAnchor(sessionId: string) {
+  const container = scrollContainerRef.value?.getScrollElement?.() || null;
+  if (!container) {
+    dropScrollAnchor.value = null;
+    return;
+  }
+  const msgs = sessionStore.getMessages(sessionId) || [];
+  let lastAssistantId: string | null = null;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i]?.role === 'assistant') { lastAssistantId = msgs[i].id; break; }
+  }
+  if (!lastAssistantId) {
+    dropScrollAnchor.value = null;
+    return;
+  }
+  const el = container.querySelector(`[data-message-id="${lastAssistantId}"]`);
+  dropScrollAnchor.value = {
+    messageId: lastAssistantId,
+    offsetTop: el ? el.offsetTop : 0,
+    nearBottom: (container.scrollTop + container.clientHeight) >= container.scrollHeight - 60,
+  };
+}
+
+/** 重接时恢复滚动锚点（在 reattach 起始调用：此时部分内容已渲染，滚位即时有效） */
+function restoreScrollAnchor() {
+  const a = dropScrollAnchor.value;
+  const container = scrollContainerRef.value?.getScrollElement?.() || null;
+  dropScrollAnchor.value = null;
+  if (!container || !a) return;
+  if (a.nearBottom) {
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  } else {
+    const el = container.querySelector(`[data-message-id="${a.messageId}"]`);
+    if (el) container.scrollTo({ top: el.offsetTop, behavior: 'smooth' });
+  }
+}
+
+function cancelAutoReattach() {
+  autoReattachState.active = false;
+  autoReattachState.attempt = 0;
+}
+
+/**
+ * 有界自动「重新接入」（P0-D②）：传输层掉线后在后台退避重连。
+ * **只以订阅者身份观察同一轮流，绝不自动重发**（重发可能重复触发有副作用的命令）。
+ * - 'no_active_stream'：那轮已结束 → 静默收起 banner，不重试、不打扰。
+ * - 'ok'：已接上（订阅 Promise 持续到整轮流结束才返回）→ 收尾。
+ * - 'error'：仍不可达 → 退避后重试，最多 {@link AUTO_REATTACH_MAX} 次，耗尽才提示手点。
+ */
+function autoReattach(sid: string) {
+  if (autoReattachState.active) return;
+  autoReattachState = { active: true, attempt: 0 };
+  const step = async () => {
+    if (!autoReattachState.active) return;
+    // 用户切走 / 已有新流在跑 / 已手动重接 → 停止后台自动重接
+    if (sid !== currentSessionId.value || isStreaming.value) {
+      autoReattachState.active = false;
+      return;
+    }
+    autoReattachState.attempt += 1;
+    restoreScrollAnchor();
+    const result = await subscribeToActiveStream();
+    if (!autoReattachState.active) return;
+    if (result === 'no_active_stream') {
+      // 后端那轮已结束：静默收起（不打断、不报错）
+      streamRecovery.value = null;
+      reattachInProgress.value = false;
+      autoReattachState.active = false;
+      return;
+    }
+    if (result === 'ok') {
+      // 已成功观察（流结束后 resolve），收尾；banner 由新一轮流事件 / 流结束收尾
+      reattachInProgress.value = false;
+      autoReattachState.active = false;
+      return;
+    }
+    // 'error'：仍不可达，退避后重试（有界）
+    if (autoReattachState.attempt >= AUTO_REATTACH_MAX) {
+      reattachInProgress.value = false;
+      autoReattachState.active = false;
+      const copy = describeStreamError(new Error('stream reconnect failed'));
+      notify.error(copy.title, `${copy.detail} 自动重接已停止，可手动「重新接入」。`);
+      return;
+    }
+    const delay = AUTO_REATTACH_BACKOFF_MS[Math.min(autoReattachState.attempt, AUTO_REATTACH_BACKOFF_MS.length) - 1] ?? 8000;
+    window.setTimeout(() => {
+      if (autoReattachState.active) void step();
+    }, delay);
+  };
+  // 首拍也退避一下（给网络一点恢复窗口），避免掉线瞬间立即打过去
+  window.setTimeout(() => {
+    if (autoReattachState.active) void step();
+  }, AUTO_REATTACH_BACKOFF_MS[0]);
+}
 
 function markStreamInterrupted(sessionId: string | null | undefined) {
   if (!sessionId) return;
   // 用户已切到别的会话：错误已写进该会话的消息内容里，不再打扰当前会话
   if (sessionId !== currentSessionId.value) return;
+  // 掉线即捕获当前滚动锚点，供「重新接入」后恢复到原读位（保留光标位置）
+  captureScrollAnchor(sessionId);
   streamRecovery.value = { sessionId };
 }
 
 function dismissStreamRecovery() {
   streamRecovery.value = null;
+  reattachInProgress.value = false;
+  cancelAutoReattach();
 }
 
 function retryStreamRecovery() {
   const sid = streamRecovery.value?.sessionId;
   if (!sid) return;
-  streamRecovery.value = null;
   // 会话已切走或已有新流在跑：无需（也无法）恢复旧轮流
   if (sid !== currentSessionId.value || isStreaming.value) return;
+  // 手动重接：先停掉后台自动重接，避免双订阅
+  cancelAutoReattach();
   streamRecoveryFeedbackPending.value = true;
-  // 订阅 Promise 会持续到整轮流结束/失败；无论结果如何都清掉「等待反馈」标记
-  void subscribeToActiveStream().finally(() => {
-    streamRecoveryFeedbackPending.value = false;
-  });
+  reattachInProgress.value = true;
+  // 重新接入时刻立即恢复掉线前的读位（部分内容已渲染，滚位即时有效）
+  restoreScrollAnchor();
+  // 「正在重新接入…」时间盒化：无论成败 2.5s 后回落稳定 banner 态（避免长流期间恒显进行中）
+  window.setTimeout(() => { reattachInProgress.value = false; }, 2500);
+  void subscribeToActiveStream()
+    .then((result) => {
+      if (result === 'no_active_stream') {
+        // 后端那轮已结束：如实提示并收起（这是静默自动收尾之外唯一的可见反馈）
+        streamRecovery.value = null;
+        if (streamRecoveryFeedbackPending.value) {
+          toast.info(t('chat.panel.streamAlreadyEnded'));
+        }
+      } else if (result === 'ok') {
+        // 接上并已跑完：收起 banner
+        streamRecovery.value = null;
+      }
+      // 'error'：保持 banner 供再次手点，不额外打扰
+    })
+    .finally(() => {
+      streamRecoveryFeedbackPending.value = false;
+      reattachInProgress.value = false;
+    });
 }
 
 // 流式响应处理（委托给 composable 处理，用于 regenerate / continue）
@@ -1557,9 +1688,11 @@ async function handleStreamResponse(
       return
     }
     if (error.name !== 'AbortError') {
-      // 传输层中断（连接掉线等）：挂恢复条，用户可「重新接入」观察同一轮流
+      // 传输层中断（连接掉线等）：挂恢复条 + 后台有界自动重接（只观察不重发），文案脱敏
       markStreamInterrupted(streamingSessionId)
-      notify.error(t('common.error.unknown'), error.message)
+      void autoReattach(streamingSessionId)
+      const copy = describeStreamError(error)
+      notify.error(copy.title, copy.detail)
       console.error("请求错误:", error)
     }
   }
@@ -1612,17 +1745,52 @@ async function handleStreamResponseWithCreate(
     }
     if (error.streamAccepted === false) throw error;
     if (error.name !== 'AbortError') {
-      // 传输层中断（连接掉线等）：挂恢复条，用户可「重新接入」观察同一轮流
+      // 传输层中断（连接掉线等）：挂恢复条 + 后台有界自动重接（只观察不重发），文案脱敏
       markStreamInterrupted(streamingSessionId)
-      notify.error(t('common.error.unknown'), error.message)
+      void autoReattach(streamingSessionId)
+      const copy = describeStreamError(error)
+      notify.error(copy.title, copy.detail)
     }
   }
 }
 
 // 消息操作方法
-function abortResponse() {
-  if (currentSessionId.value) {
-    apiService.cancelResponse(currentSessionId.value);
+/**
+ * 停止请求成功后立即收口本地流状态。
+ *
+ * 后端 stop 接口会让 Agent 循环停止并最终发送 finish 事件，但这条事件
+ * 可能晚于按钮点击返回。输入框的停止按钮由 sessionStore 的 isStreaming
+ * 驱动；只等待 SSE finish 会让按钮在后端已经停止后继续显示一段时间，
+ * 也会让侧栏继续把会话标成运行中。因此这里在 stop 请求返回后同步清理
+ * 会话级和消息级状态，SSE 的最终收尾仍可安全地补充落库元数据。
+ */
+function clearLocalStreamingState(sessionId: string): void {
+  const messages = sessionStore.getMessages(sessionId) || [];
+  for (const message of messages as any[]) {
+    if (message?.state) {
+      message.state.isStreaming = false;
+      message.state.isThinking = false;
+      message.state.isSearching = false;
+    }
+    for (const content of message?.contents || []) {
+      if (!content?.state) continue;
+      content.state.isStreaming = false;
+      content.state.isThinking = false;
+      content.state.isSearching = false;
+    }
+  }
+}
+
+async function abortResponse() {
+  const sessionId = currentSessionId.value;
+  if (!sessionId) return;
+  try {
+    await apiService.cancelResponse(sessionId);
+  } finally {
+    // cancelResponse 已在网络失败时降级为本地中止；无论哪种结果，
+    // 当前页面都必须结束「运行中」视觉状态，避免停止按钮残留。
+    clearLocalStreamingState(sessionId);
+    sessionStore.setSessionIsStreaming(sessionId, false);
   }
 }
 
@@ -2126,9 +2294,11 @@ async function resumeConfirmation(payload: { replyId: string; confirmed: boolean
       return;
     }
     if ((error as Error).name !== 'AbortError') {
-      // 确认后恢复生成同样可能因传输层中断失败：同样挂恢复条
+      // 确认后恢复生成同样可能因传输层中断失败：同样挂恢复条 + 后台有界自动重接，文案脱敏
       markStreamInterrupted(sid)
-      notify.error(t('common.error.unknown'), error.message);
+      void autoReattach(sid)
+      const copy = describeStreamError(error as Error)
+      notify.error(copy.title, copy.detail);
     }
   }
 }

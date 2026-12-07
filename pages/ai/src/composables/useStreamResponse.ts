@@ -11,6 +11,7 @@ import { updateTokenStatsFromSSE } from "@/composables/useSessionTokenStats";
 import { isWebChatModel, webChatEventSource } from "@/services/webChatClient";
 import { ensurePlatformKeyForModel, platformOfModel } from "@/services/platformKey";
 import { markConfirmationTaken } from "@/composables/useAgentApprovals";
+import { describeStreamError } from "@/utils/streamErrorCopy";
 
 // 类型定义
 interface StreamingState {
@@ -629,7 +630,11 @@ export function useStreamResponse(sessionStore: any, apiService: any) {
     if (error.name !== "AbortError") {
       console.error("Error during streaming:", error);
       if (message && contentIndex !== undefined) {
-        message.contents[contentIndex].content = error.message;
+        // 脱敏 + 保留已收进度：不直接把原始 error.message（可能含 502/连接栈/上游 JSON）
+        // 覆盖正文，而是把可读错误文案「追加」到已收到的内容之后（P0-D② 保留已收进度）。
+        const copy = describeStreamError(error);
+        const content = message.contents[contentIndex];
+        content.content = (content.content ? `${content.content}\n\n` : "") + `[${copy.title}] ${copy.detail}`;
       }
 
       throw error;

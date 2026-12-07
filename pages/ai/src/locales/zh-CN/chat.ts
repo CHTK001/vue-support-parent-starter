@@ -285,6 +285,7 @@ export default {
     // 流式中断恢复条（2026-11-24）：回答中传输层断开时挂出，可重新接入同一轮流
     streamInterrupted: '回答传输中断，可重新接入继续接收',
     streamReconnect: '重新接入',
+    streamReconnecting: '正在重新接入…',
     streamDismiss: '忽略',
     streamAlreadyEnded: '后端已无进行中的回答，可直接继续提问',
     streamRetryFailed: '重新接入失败',
@@ -340,30 +341,6 @@ export default {
     clearRecords: '清空记录',
     exportRecords: '导出记录',
     importRecords: '导入记录',
-  },
-
-  // ── 会话上下文面板 ──
-  context: {
-    memory: '记忆体',
-    memoryRefresh: '刷新记忆',
-    memoryEmpty: '暂无记忆，对话中会自动沉淀',
-    memoryStats: '活跃 {active} / 上限 {capacity} · 可召回 {recallable}',
-    memoryScopeGlobal: '全局',
-    memoryScopeConversation: '本会话',
-    memorySourceManual: '手动',
-    memorySourceAuto: '自动',
-    memorySourceTool: '工具',
-    memorySourceImport: '导入',
-    memoryHit: '命中 {n}',
-    memoryDelete: '删除这条记忆',
-    memoryDeleteTitle: '删除记忆',
-    memoryDeleteDesc: '确定要删除这条记忆吗？后续对话不再注入，此操作不可撤销。',
-    memoryClearConversation: '清空本会话',
-    memoryClearTitle: '清空本会话记忆',
-    memoryClearDesc: '确定要清空本会话的会话级记忆吗？全局记忆不受影响，此操作不可撤销。',
-    memoryDeleted: '已删除该记忆',
-    memoryCleared: '已清空本会话记忆（{n} 条）',
-    memoryLoadFailed: '记忆加载失败',
   },
 
   // ── 侧边栏 ──

@@ -281,6 +281,7 @@ export default {
     // Stream interruption recovery banner (2026-11-24): transport dropped mid-answer
     streamInterrupted: 'The reply stream was interrupted — reconnect to keep receiving it',
     streamReconnect: 'Reconnect',
+    streamReconnecting: 'Reconnecting…',
     streamDismiss: 'Dismiss',
     streamAlreadyEnded: 'No active reply on the backend — you can simply ask again',
     streamRetryFailed: 'Reconnect failed',
@@ -332,30 +333,6 @@ export default {
     clearRecords: 'Clear Records',
     exportRecords: 'Export Records',
     importRecords: 'Import Records',
-  },
-
-  // ── 会话上下文面板 ──
-  context: {
-    memory: 'Memories',
-    memoryRefresh: 'Refresh memories',
-    memoryEmpty: 'No memories yet — they are captured during chat',
-    memoryStats: 'Active {active} / cap {capacity} · recallable {recallable}',
-    memoryScopeGlobal: 'Global',
-    memoryScopeConversation: 'This chat',
-    memorySourceManual: 'Manual',
-    memorySourceAuto: 'Auto',
-    memorySourceTool: 'Tool',
-    memorySourceImport: 'Import',
-    memoryHit: 'Hits {n}',
-    memoryDelete: 'Delete this memory',
-    memoryDeleteTitle: 'Delete Memory',
-    memoryDeleteDesc: 'Delete this memory? It will no longer be injected into replies. This cannot be undone.',
-    memoryClearConversation: 'Clear this chat',
-    memoryClearTitle: 'Clear This Chat\'s Memories',
-    memoryClearDesc: 'Delete all conversation-scoped memories of this chat? Global memories are kept. This cannot be undone.',
-    memoryDeleted: 'Memory deleted',
-    memoryCleared: 'Cleared this chat\'s memories ({n})',
-    memoryLoadFailed: 'Failed to load memories',
   },
 
   // ── 侧边栏 ──
