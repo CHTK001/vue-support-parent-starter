@@ -27,7 +27,7 @@
           <span class="mp-stat__num" data-stat="hot">{{ overview.hotCount ?? 0 }}</span>
           <span class="mp-stat__label">热门模型</span>
         </div>
-        <span class="mp-unit">USD · Token 单价 / 百万，按次单价 / 次</span>
+        <span class="mp-unit">USD · Token 单价 / 百万；按张 / 次、按小时、按秒单价按各自单位</span>
       </section>
 
       <!-- 筛选条：关键字 / 提供商 / 排序 -->
@@ -116,12 +116,14 @@
             <div class="mp-billing" role="group" aria-label="标尺计费单位">
               <button type="button" :aria-pressed="activeBilling === 'token'" :disabled="billingCounts.token === 0" @click="billing = 'token'">Token 单价 <small>{{ billingCounts.token }}</small></button>
               <button type="button" :aria-pressed="activeBilling === 'request'" :disabled="billingCounts.request === 0" @click="billing = 'request'">按次单价 <small>{{ billingCounts.request }}</small></button>
+              <button type="button" :aria-pressed="activeBilling === 'hour'" :disabled="billingCounts.hour === 0" @click="billing = 'hour'">按小时 <small>{{ billingCounts.hour }}</small></button>
+              <button type="button" :aria-pressed="activeBilling === 'second'" :disabled="billingCounts.second === 0" @click="billing = 'second'">按秒 <small>{{ billingCounts.second }}</small></button>
             </div>
           </header>
           <div class="mp-range-columns mp-range-axis" aria-hidden="true">
             <span>模型 / 提供商</span>
             <span class="mp-range-ticks"><span v-for="tick in rangeScale.ticks" :key="tick" :style="{ left: `${rangePosition(tick, rangeScale.max)}%` }">{{ fmtPrice(tick) }}</span></span>
-            <span>最低 → 最高 · USD / {{ activeBilling === 'request' ? '次' : '百万' }}</span>
+            <span>最低 → 最高 · USD / {{ activeBilling === 'request' ? '次' : activeBilling === 'hour' ? '小时' : activeBilling === 'second' ? '秒' : '百万' }}</span>
           </div>
           <div class="mp-range-list" role="group" aria-label="选择模型查看下方报价" tabindex="0">
             <button
@@ -131,7 +133,7 @@
               class="mp-range-columns mp-range-row"
               :class="{ 'is-active': selectedModel.model === row.model.model }"
               :aria-pressed="selectedModel.model === row.model.model"
-              :aria-label="`${row.model.model}，最低 ${fmtPrice(row.min)}，最高 ${fmtPrice(row.max)}，${activeBilling === 'request' ? 'USD / 次' : 'USD / 百万 tokens'}，查看下方报价`"
+              :aria-label="`${row.model.model}，最低 ${fmtPrice(row.min)}，最高 ${fmtPrice(row.max)}，${activeBilling === 'request' ? 'USD / 次' : activeBilling === 'hour' ? 'USD / 小时' : activeBilling === 'second' ? 'USD / 秒' : 'USD / 百万 tokens'}，查看下方报价`"
               @click="selectedModelName = row.model.model"
             >
               <span class="mp-range-model">
@@ -151,7 +153,7 @@
             </button>
           </div>
           <footer class="mp-range-foot">
-            <span class="mp-range-legend"><i />最低{{ activeBilling === 'request' ? '按次价' : '基准价' }}</span>
+            <span class="mp-range-legend"><i />最低{{ activeBilling === 'request' ? '按次价' : activeBilling === 'hour' ? '按小时价' : activeBilling === 'second' ? '按秒价' : '基准价' }}</span>
             <span class="mp-range-legend"><i class="is-secondary" />其他报价</span>
             <span>同价圆点重合</span>
             <span class="mp-range-hint">从零开始的线性标尺 · 点选模型查看下方报价 ↓</span>
@@ -183,12 +185,14 @@
 
           <div class="mp-quotes-scroll" role="region" :aria-label="`${selectedModel.model} 提供商报价，可横向滚动`" tabindex="0">
             <table class="mp-quotes" :class="{ 'mp-quotes--request': !selectedHasToken }">
-              <caption class="mp-sr-only">{{ selectedModel.model }} 报价对比，Token 价格为 USD / 百万，按次价格为 USD / 次。</caption>
+              <caption class="mp-sr-only">{{ selectedModel.model }} 报价对比，Token 价格为 USD / 百万，按张/次、按小时、按秒价格按各自单位。</caption>
               <thead>
                 <tr>
                   <th scope="col">提供商</th>
                   <template v-if="selectedHasToken"><th scope="col">输入 /M</th><th scope="col">输出 /M</th><th scope="col">缓存读 /M</th><th scope="col">缓存写 /M</th></template>
                   <th v-if="selectedHasRequest" scope="col">按次 / 次</th>
+                  <th v-if="selectedHasHour" scope="col">按小时 / 小时</th>
+                  <th v-if="selectedHasSecond" scope="col">按秒 / 秒</th>
                   <th scope="col">来源 / 官网</th>
                 </tr>
               </thead>
@@ -199,10 +203,12 @@
                       <span class="mp-provider-avatar" aria-hidden="true">{{ (q.provider || '?').trim().charAt(0) || '?' }}</span>
                       <span>{{ q.provider || '未标注' }}</span>
                     </span>
-                    <span v-if="q.cheapest" class="mp-cheapest">最低基准价</span>
+                    <span v-if="q.cheapest" class="mp-cheapest">{{ unitOf(q) === 'token' ? '最低基准价' : '同单位最低价' }}</span>
                   </th>
                   <template v-if="selectedHasToken"><td>{{ fmtPrice(q.input) }}</td><td><strong>{{ fmtPrice(q.output) }}</strong></td><td>{{ fmtPrice(q.cacheHit) }}</td><td>{{ fmtPrice(q.cacheWrite) }}</td></template>
-                  <td v-if="selectedHasRequest"><strong>{{ fmtPrice(q.perRequestPrice) }}</strong></td>
+                  <td v-if="selectedHasRequest"><strong>{{ unitOf(q) === 'request' ? fmtPrice(q.perRequestPrice) : '—' }}</strong></td>
+                  <td v-if="selectedHasHour"><strong>{{ unitOf(q) === 'hour' ? fmtPrice(q.perRequestPrice) : '—' }}</strong></td>
+                  <td v-if="selectedHasSecond"><strong>{{ unitOf(q) === 'second' ? fmtPrice(q.perRequestPrice) : '—' }}</strong></td>
                   <td><span class="mp-source">{{ sourceLabel(q.source) }}</span><a v-if="q.website" class="mp-site" :href="q.website" target="_blank" rel="noopener noreferrer" :aria-label="`打开 ${q.provider || '未标注'} 官网`">官网 ↗</a></td>
                 </tr>
               </tbody>
@@ -221,7 +227,7 @@
           <el-table-column label="模型" min-width="200">
             <template #default="{ row }">
               <span class="mp-table__model" :title="row.model">{{ row.model }}</span>
-              <span v-if="row.cheapest" class="mp-cheapest">最低基准价</span>
+              <span v-if="row.cheapest" class="mp-cheapest">{{ row.billingMode === 'token' || !row.billingMode ? '最低基准价' : '同单位最低价' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="提供商" min-width="120">
@@ -231,7 +237,7 @@
             </template>
           </el-table-column>
           <el-table-column label="计费" width="90">
-            <template #default="{ row }">{{ row.billingMode === 'image' ? '按张/次' : '按 token' }}</template>
+            <template #default="{ row }">{{ billingLabel(row.billingMode) }}</template>
           </el-table-column>
           <el-table-column label="输入 $/M" width="100" align="right">
             <template #default="{ row }">{{ fmtPrice(row.input) }}</template>
@@ -245,8 +251,8 @@
           <el-table-column label="缓存写 $/M" width="110" align="right">
             <template #default="{ row }">{{ fmtPrice(row.cacheWrite) }}</template>
           </el-table-column>
-          <el-table-column label="按次 $/次" width="100" align="right">
-            <template #default="{ row }">{{ row.perRequestPrice != null ? fmtPrice(row.perRequestPrice) : '—' }}</template>
+          <el-table-column label="非 token 单位价" width="140" align="right">
+            <template #default="{ row }">{{ row.perRequestPrice != null ? `${fmtPrice(row.perRequestPrice)} ${unitSuffix(row.billingMode)}` : '—' }}</template>
           </el-table-column>
           <el-table-column label="档位" width="80" align="center">
             <template #default="{ row }">{{ tiersOf(asQuote(row)).length > 1 ? `共 ${tiersOf(asQuote(row)).length} 档` : '—' }}</template>
@@ -274,7 +280,7 @@
       </div>
 
       <p class="mp-note">
-        <span>Token 价格：USD / 百万 · 按次价格：USD / 次 · 缺失值“—”不代表免费</span>
+        <span>Token 价格：USD / 百万 · 按张/按次、按小时、按秒价格按各自单位 · 缺失值“—”不代表免费</span>
         <span v-if="overview.cnyPricingSkipped > 0">已跳过 {{ overview.cnyPricingSkipped }} 条非 USD 定价行（人工 CNY 单价不参与本页比价）</span>
       </p>
       <ModelProviderGraph :models="models" />
@@ -282,7 +288,7 @@
 
     <el-dialog v-model="detailVisible" :title="`${detailModel?.model ?? ''} · 完整报价明细`" width="min(960px, calc(100vw - 32px))" top="6vh" append-to-body destroy-on-close>
       <div v-if="detailModel" class="mp-detail">
-        <p class="mp-detail__note">Token 单价为 USD / 百万，按次单价为 USD / 次。最低基准价不代表所有用量场景成本最低。</p>
+        <p class="mp-detail__note">Token 单价为 USD / 百万；按张/次、按小时、按秒单价按各自单位，互不折算比价。最低基准价不代表所有用量场景成本最低。</p>
         <section v-for="(q, qi) in detailModel.providers" :key="`${q.provider}-${qi}`" class="mp-detail__quote">
           <header class="mp-detail__head">
             <h3>{{ q.provider || '未标注' }}</h3>
@@ -520,32 +526,58 @@ const viewModes = [
   { value: 'range', label: '价格标尺' },
   { value: 'table', label: '表格' },
 ]
-type Billing = 'token' | 'request'
+type Billing = 'token' | 'request' | 'hour' | 'second'
 const billing = ref<Billing>('token')
 const validPrice = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 
+/** 报价计费单位；hour/second 与按张同属非 token 轴，互不折算成 USD/百万 token */
+const unitOf = (q: ProviderQuote): Billing => {
+  const mode = (q.billingMode || '').toLowerCase()
+  if (mode === 'image') return 'request'
+  if (mode === 'hour' || mode === 'hours' || mode === 'asr') return 'hour'
+  if (mode === 'second' || mode === 'seconds' || mode === 'video') return 'second'
+  if (mode === 'token') return 'token'
+  return q.perRequestPrice != null && !validPrice(q.price) ? 'request' : 'token'
+}
 const hasRequestQuotes = (model: ModelCard) =>
-  model.providers.some(q => q.billingMode === 'image' || validPrice(q.perRequestPrice))
+  model.providers.some(q => unitOf(q) === 'request' && validPrice(q.perRequestPrice))
+const hasHourQuotes = (model: ModelCard) =>
+  model.providers.some(q => unitOf(q) === 'hour' && validPrice(q.perRequestPrice))
+const hasSecondQuotes = (model: ModelCard) =>
+  model.providers.some(q => unitOf(q) === 'second' && validPrice(q.perRequestPrice))
 const hasTokenQuotes = (model: ModelCard) =>
-  model.providers.some(q => q.billingMode === 'token' || [q.price, q.input, q.output, q.cacheHit, q.cacheWrite].some(validPrice)) || !hasRequestQuotes(model)
+  model.providers.some(q => unitOf(q) === 'token' && [q.price, q.input, q.output, q.cacheHit, q.cacheWrite].some(validPrice))
+  || (!hasRequestQuotes(model) && !hasHourQuotes(model) && !hasSecondQuotes(model))
+const hasUnit = (model: ModelCard, unit: Billing) => unit === 'token' ? hasTokenQuotes(model)
+  : unit === 'request' ? hasRequestQuotes(model)
+  : unit === 'hour' ? hasHourQuotes(model) : hasSecondQuotes(model)
 const billingCounts = computed(() => ({
   token: models.value.filter(hasTokenQuotes).length,
   request: models.value.filter(hasRequestQuotes).length,
+  hour: models.value.filter(hasHourQuotes).length,
+  second: models.value.filter(hasSecondQuotes).length,
 }))
-// 筛选后某类报价为空时展示另一类；混合计费模型可在两种单位下分别查看。
-const activeBilling = computed<Billing>(() => billingCounts.value[billing.value] > 0 ? billing.value : billing.value === 'token' ? 'request' : 'token')
-const rangeModels = computed(() => models.value.filter(activeBilling.value === 'token' ? hasTokenQuotes : hasRequestQuotes))
+const BILLING_ORDER: Billing[] = ['token', 'request', 'hour', 'second']
+// 筛选后当前单位为空时回落到第一个有报价的单位；混合计费模型可在各单位下分别查看。
+const activeBilling = computed<Billing>(() => {
+  if (billingCounts.value[billing.value] > 0) return billing.value
+  return BILLING_ORDER.find(unit => billingCounts.value[unit] > 0) ?? 'token'
+})
+const rangeModels = computed(() => models.value.filter(m => hasUnit(m, activeBilling.value)))
 const selectedModelName = ref('')
 // 筛选后原模型不在结果中时，直接显示当前结果的首个模型；追加分页保持选择。
 const selectedModel = computed(() => rangeModels.value.find(m => m.model === selectedModelName.value) ?? rangeModels.value[0] ?? null)
 const selectedHasToken = computed(() => selectedModel.value != null && hasTokenQuotes(selectedModel.value))
 const selectedHasRequest = computed(() => selectedModel.value != null && hasRequestQuotes(selectedModel.value))
+const selectedHasHour = computed(() => selectedModel.value != null && hasHourQuotes(selectedModel.value))
+const selectedHasSecond = computed(() => selectedModel.value != null && hasSecondQuotes(selectedModel.value))
 
 /** Token 标尺只采用后端 price 基准价；不以缺失值或前端推算代替报价。 */
 const rangeRow = (model: ModelCard, unit: Billing) => {
   const points = model.providers.flatMap(q => {
-    const price = unit === 'request' ? q.perRequestPrice : q.price
+    if (unitOf(q) !== unit) return []
+    const price = unit === 'token' ? q.price : q.perRequestPrice
     return validPrice(price) ? [{ provider: q.provider, price }] : []
   })
   const prices = points.map(point => point.price)
@@ -638,7 +670,25 @@ const tierCountOf = (m: ModelCard): number => m.providers.reduce((n, q) => Math.
 
 /** 模型卡是否含按张/按次计价报价 */
 const isImage = (m: ModelCard): boolean =>
-  m.providers.some(q => q.billingMode === 'image' || q.perRequestPrice != null)
+  m.providers.some(q => unitOf(q) === 'request')
+
+/** 计费模式中文标签（表格「计费」列） */
+const billingLabel = (mode?: string | null): string => {
+  const value = (mode || '').toLowerCase()
+  if (value === 'image') return '按张/次'
+  if (value === 'hour' || value === 'hours' || value === 'asr') return '按小时'
+  if (value === 'second' || value === 'seconds' || value === 'video') return '按秒'
+  return '按 token'
+}
+
+/** 非 token 单位价后缀 */
+const unitSuffix = (mode?: string | null): string => {
+  const value = (mode || '').toLowerCase()
+  if (value === 'image') return '$/次'
+  if (value === 'hour' || value === 'hours' || value === 'asr') return '$/小时'
+  if (value === 'second' || value === 'seconds' || value === 'video') return '$/秒'
+  return ''
+}
 
 /** 卡片档位/峰值/计费徽标（V3：单档不显示，多档一行徽标 + 悬浮全价提示） */
 interface CardFlag { key: string; label: string; title: string }
@@ -663,6 +713,8 @@ const cardFlags = (m: ModelCard): CardFlag[] => {
     })
   }
   if (isImage(m)) flags.push({ key: 'image', label: '按次计费', title: '该模型含按张/按次计费报价' })
+  if (m.providers.some(q => unitOf(q) === 'hour')) flags.push({ key: 'hour', label: '按小时计费', title: '该模型含按音频小时计费报价（USD/小时）' })
+  if (m.providers.some(q => unitOf(q) === 'second')) flags.push({ key: 'second', label: '按秒计费', title: '该模型含按秒计费报价（USD/秒）' })
   return flags
 }
 
@@ -688,7 +740,7 @@ const quotePrices = (q: ProviderQuote) => [
   { label: '输出 /M', value: q.output },
   { label: '缓存读 /M', value: q.cacheHit },
   { label: '缓存写 /M', value: q.cacheWrite },
-  { label: '按次 $/次', value: q.perRequestPrice },
+  { label: unitOf(q) === 'token' ? '按次 $/次' : `单位价 ${unitSuffix(q.billingMode)}`, value: q.perRequestPrice },
 ]
 
 const tierSections = (q: ProviderQuote) => {
