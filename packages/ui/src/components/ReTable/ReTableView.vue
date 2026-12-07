@@ -12,9 +12,14 @@
  *   - #view 插槽：调用方完全接管单条视图的 DOM
  *
  * 能力：checkbox 选择、右键菜单、空态占位。
+ *
+ * <p>长列表虚拟化（@tanstack/vue-virtual）：行按 minHeight 契约渲染、
+ * 实际高度随内容变化，只渲染视口 ± overscan 的行，估计高度由 measureElement
+ * 实测纠偏。超过阈值（48 行）才启用，未达阈值行为与虚拟化引入前一致。</p>
  */
 import { computed, ref, type PropType } from "vue";
 import { ElCheckbox, ElEmpty } from "element-plus";
+import { useVirtualizer, type VirtualItem } from "@tanstack/vue-virtual";
 import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext, ReViewField, ReViewLayoutProps } from "./types";
 import ReEmpty from "../ReEmpty/ReEmpty.vue";
 
@@ -121,6 +126,55 @@ function onListScroll(e: Event): void {
   }
 }
 
+/**
+ * 视图模式虚拟化（@tanstack/vue-virtual）。
+ *
+ * <p>按「行」做单轴窗口化：行按 layout.minHeight 契约渲染、实际高度随内容
+ * 变化，只渲染视口 ± overscan 的行，估计高度由 measureElement 实测纠偏。
+ * 超过阈值（48 行）才启用，未达阈值保持全量渲染（行为与虚拟化引入前一致）。</p>
+ */
+const VIEW_VIRTUAL_GT = 48;
+const listRef = ref<HTMLElement | null>(null);
+
+const virtualActive = computed(() => props.rows.length > VIEW_VIRTUAL_GT);
+
+const virtualizer = useVirtualizer(
+  computed(() => ({
+    count: props.rows.length,
+    getScrollElement: () => listRef.value,
+    estimateSize: () => props.layout.minHeight ?? 72,
+    overscan: 2,
+  })),
+);
+
+interface VisibleRow {
+  row: Record<string, unknown>;
+  /** 全局行下标（序号 / 右键菜单 / #view 插槽 index 沿用原语义） */
+  index: number;
+  /** 虚拟化时行的绝对定位样式；全量渲染时为 null */
+  pos: Record<string, string> | null;
+}
+
+const visibleRows = computed<VisibleRow[]>(() => {
+  if (!virtualActive.value) {
+    return props.rows.map((row, index) => ({ row, index, pos: null }));
+  }
+  return virtualizer.value
+    .getVirtualItems()
+    .map((item: VirtualItem) => ({
+      row: props.rows[item.index] ?? {},
+      index: item.index,
+      pos: {
+        position: "absolute",
+        top: "0",
+        left: "0",
+        right: "0",
+        width: "100%",
+        transform: `translateY(${item.start}px)`,
+      },
+    }));
+});
+
 /** 渲染字段：未传 layout.fields 时用 columns 推导（跳过隐藏列） */
 const fields = computed<ReViewField[]>(() => {
   const custom = props.layout.fields;
@@ -211,61 +265,74 @@ function indexText(index: number): string {
       <ReEmpty layout="plot" :description="emptyText" />
     </div>
 
-    <div v-else class="re-table__view-list" :style="{ gap: `${layout.gap ?? 10}px` }" @scroll="onListScroll">
+    <div v-else ref="listRef" class="re-table__view-list" @scroll="onListScroll">
+      <!-- 虚拟化时撑出真实总高，行绝对定位落位；全量渲染时无外层高度约束 -->
       <div
-        v-for="(row, idx) in rows"
-        :key="keyOfRow(row, idx)"
-        class="re-table__view-item"
-        :class="{ 're-table__view-item--selected': isRowSelected(row, idx) }"
-        :style="{
-          minHeight: `${layout.minHeight ?? 72}px`,
-          borderRadius: `${layout.radius ?? 12}px`,
-          background: layout.background ?? 'var(--el-bg-color-overlay)',
-          cursor: layout.hoverable === false ? 'default' : 'pointer',
-        }"
-        @click="onRowClick(row)"
-        @contextmenu="(e: MouseEvent) => onRowContextmenu(row, idx, e)"
+        :style="
+          virtualActive
+            ? { height: `${virtualizer.getTotalSize()}px`, position: 'relative' }
+            : undefined
+        "
       >
-        <!-- 序号 -->
-        <span v-if="layout.showIndex !== false" class="re-table__view-index">{{ indexText(idx) }}</span>
+        <div
+          v-for="item in visibleRows"
+          :key="keyOfRow(item.row, item.index)"
+          :ref="virtualActive ? virtualizer.measureElement : undefined"
+          class="re-table__view-item"
+          :class="{ 're-table__view-item--selected': isRowSelected(item.row, item.index) }"
+          :style="[
+            {
+              minHeight: `${layout.minHeight ?? 72}px`,
+              borderRadius: `${layout.radius ?? 12}px`,
+              background: layout.background ?? 'var(--el-bg-color-overlay)',
+              cursor: layout.hoverable === false ? 'default' : 'pointer',
+            },
+            item.pos,
+          ]"
+          @click="onRowClick(item.row)"
+          @contextmenu="(e: MouseEvent) => onRowContextmenu(item.row, item.index, e)"
+        >
+          <!-- 序号 -->
+          <span v-if="layout.showIndex !== false" class="re-table__view-index">{{ indexText(item.index) }}</span>
 
-        <!-- 选择 -->
-        <ElCheckbox
-          v-if="selectable"
-          class="re-table__view-check"
-          :model-value="isRowSelected(row, idx)"
-          @click.stop
-          @change="(v: any) => toggleRow(row, idx, !!v)"
-        />
+          <!-- 选择 -->
+          <ElCheckbox
+            v-if="selectable"
+            class="re-table__view-check"
+            :model-value="isRowSelected(item.row, item.index)"
+            @click.stop
+            @change="(v: any) => toggleRow(item.row, item.index, !!v)"
+          />
 
-        <!-- 主体：默认模板 或 #view 插槽整体替换 -->
-        <div class="re-table__view-body">
-          <slot
-            name="view"
-            :row="row"
-            :index="idx"
-            :selected="isRowSelected(row, idx)"
-            :toggle="(v?: boolean) => toggleRow(row, idx, v)"
-            :fields="bodyFields"
-            :title-field="titleField"
-            :desc-field="descField"
-            :tag-fields="tagFields"
-            :render="renderValue"
-          >
-            <div class="re-table__view-head">
-              <span v-if="titleField" class="re-table__view-title">{{ renderValue(row, titleField) }}</span>
-              <span v-if="descField" class="re-table__view-desc">{{ renderValue(row, descField) }}</span>
-              <span v-if="tagFields.length" class="re-table__view-tags">
-                <span v-for="f in tagFields" :key="f.prop" class="re-table__view-tag">{{ renderTag(row, f) }}</span>
-              </span>
-            </div>
-            <div v-if="bodyFields.length" class="re-table__view-fields">
-              <span v-for="f in bodyFields" :key="f.prop" class="re-table__view-field" :style="f.width ? { width: `${f.width}px` } : undefined">
-                <span v-if="f.label" class="re-table__view-field-label">{{ f.label }}</span>
-                <span class="re-table__view-field-value" :class="{ 'is-time': f.type === 'time' }">{{ renderValue(row, f) }}</span>
-              </span>
-            </div>
-          </slot>
+          <!-- 主体：默认模板 或 #view 插槽整体替换 -->
+          <div class="re-table__view-body">
+            <slot
+              name="view"
+              :row="item.row"
+              :index="item.index"
+              :selected="isRowSelected(item.row, item.index)"
+              :toggle="(v?: boolean) => toggleRow(item.row, item.index, v)"
+              :fields="bodyFields"
+              :title-field="titleField"
+              :desc-field="descField"
+              :tag-fields="tagFields"
+              :render="renderValue"
+            >
+              <div class="re-table__view-head">
+                <span v-if="titleField" class="re-table__view-title">{{ renderValue(item.row, titleField) }}</span>
+                <span v-if="descField" class="re-table__view-desc">{{ renderValue(item.row, descField) }}</span>
+                <span v-if="tagFields.length" class="re-table__view-tags">
+                  <span v-for="f in tagFields" :key="f.prop" class="re-table__view-tag">{{ renderTag(item.row, f) }}</span>
+                </span>
+              </div>
+              <div v-if="bodyFields.length" class="re-table__view-fields">
+                <span v-for="f in bodyFields" :key="f.prop" class="re-table__view-field" :style="f.width ? { width: `${f.width}px` } : undefined">
+                  <span v-if="f.label" class="re-table__view-field-label">{{ f.label }}</span>
+                  <span class="re-table__view-field-value" :class="{ 'is-time': f.type === 'time' }">{{ renderValue(item.row, f) }}</span>
+                </span>
+              </div>
+            </slot>
+          </div>
         </div>
       </div>
     </div>

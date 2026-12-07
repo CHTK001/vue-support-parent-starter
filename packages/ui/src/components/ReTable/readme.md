@@ -31,7 +31,8 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 | `size` | `default` / `small` / `mini`，映射到引擎原生密度 |
 | `layoutTable` | `fill`、`height`、`maxHeight`、`minHeight`、`showHeader` |
 | `pagination` | 是否分页；`page` / `pageSize` 支持双向绑定 |
-| `config.selection` | `enable` 控制勾选列，`dragSelect` 控制拖框复选 |
+| `config.selection` | `enable` 控制勾选列，`dragSelect` 控制拖框复选（多选开启后也可在表格设置面板里切换） |
+| `searchTogglePosition` | 搜索显隐按钮位置：`auto`（默认，工具栏有其它按钮时并入工具栏，否则放分页条）/ `pagination` / `toolbar` |
 | `virtualScroll` / `virtualScrollX` | 纵向 / 横向虚拟滚动，需要确定的可用高度 |
 | `editable` | 开启编辑；列另需 `editable: true`，改动通过 edit-cache 管理 |
 | `expandable` / `showSummary` | 展开行与合计行 |
@@ -66,6 +67,10 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 `virtualScroll` 不传时，具有确定高度（`fill`、`height` 或 `maxHeight`）的普通表格会自动判断：当前显示超过80行时启用纵向虚拟滚动；指定 `rowHeight` 时以两屏行数为阈值，阈值限定在20～80行。判断依据是当前分页切片，默认每页50条的小表不会因为源数组很大而自动渲染整个数组。
 
 纯文本列自动使用省略方式跳过逐格量高；自定义单元格和编辑内容保留动态高度，只有显式指定 `rowHeight` 才按固定高度裁切。合并、展开行、树表和无确定高度的表格不自动开启。`virtualScroll: true` 保留手动启用及 `virtualScrollGt` 阈值；`false` 明确关闭，不会被自动策略覆盖。横向虚拟滚动继续按列数判断，Element引擎保留页码分页。
+
+## 卡片与视图模式虚拟化
+
+卡片模式（`layout: { columns: 3 }` 等栅格布局）与视图模式（`layout="view"`）均接入 `@tanstack/vue-virtual`：单页超过 48 条时做窗口化——卡片按「行带」（视口上下各 2 带）、视图按「行」（视口上下各 2 行），只渲染可视区 ± overscan 的单元，带内全量渲染；单元高度由实测纠偏，封面 / 字段数差异导致的变高条目不会累积错位。未达阈值、`columns: "auto"` 尚未完成容器测量、或无确定滚动高度时保持全量渲染，行为与虚拟化引入前一致。选择、右键菜单、`card-N` / `#view` 插槽与 `scroll-bottom` 触底追加不受影响。
 
 ## 固定列与样式约束
 

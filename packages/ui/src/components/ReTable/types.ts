@@ -168,6 +168,13 @@ export interface ReTableSettings {  /** 斑马纹 */
   highlightCurrentRow?: boolean;
   /** 十字高亮：悬停表体单元格时，同时高亮所在行与所在列（含表头列） */
   crosshairHighlight?: boolean;
+  /**
+   * 左键拖框复选（默认跟随 {@code config.selection.dragSelect}，缺省开启）。
+   *
+   * <p>表格设置面板里「拖拽选择」开关的落点：关闭后勾选列保留，只是不再支持
+   * 按住左键在勾选列内拖动框选区间行；仅 vxe 引擎生效。</p>
+   */
+  dragSelect?: boolean;
   /** 可调整列宽（需 border 模式，默认 true） */
   resizable?: boolean;
   /**

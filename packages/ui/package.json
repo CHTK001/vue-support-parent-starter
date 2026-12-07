@@ -478,6 +478,7 @@
     "@repo/pinia": "workspace:*",
     "@repo/utils": "workspace:*",
     "@repo/work": "workspace:*",
+    "@tanstack/vue-virtual": "^3.13.58",
     "@tiptap/core": "^3.26.0",
     "@tiptap/extension-blockquote": "^3.26.0",
     "@tiptap/extension-bold": "^3.26.0",

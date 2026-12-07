@@ -34,7 +34,8 @@
  *     （showCountdown 属性可关，默认开）；档位即状态（选中即生效并收起浮层），
  *     定时器随组件卸载 / keep-alive 失活停止
  *   - 列设置：popover 中可搜索 / 排序 / 隐藏 / 显示
- *   - 表格设置：popover 中切换斑马纹 / 边框 / 紧凑 / 高亮当前行 / 十字高亮 / 可调整列宽
+ *   - 表格设置：popover 中切换斑马纹 / 边框 / 紧凑 / 高亮当前行 / 十字高亮 / 可调整列宽 /
+ *     拖拽选择（开启多选且为 vxe 引擎时）
  *
  * 列配置持久化：
  *   - 传 tableId 后，会按 "re-table:<tableId>" 持久化到 storage（默认 localStorage）
@@ -620,6 +621,11 @@ const props = withDefaults(
     searchVisible?: boolean;
     /** 是否显示搜索区右上角的展开/收起切换按钮 */
     showSearchToggle?: boolean;
+    /**
+     * 搜索显隐按钮位置：pagination=分页条，toolbar=表格工具栏，
+     * auto=自动（默认）：工具栏行还有其它按钮时并入工具栏，工具栏行只剩它自己时放分页条。
+     */
+    searchTogglePosition?: "pagination" | "toolbar" | "auto";
     showSearchTitle?: boolean;
     showSelection?: boolean;
     /**
@@ -777,6 +783,7 @@ const props = withDefaults(
     showSearch: false,
     searchVisible: undefined,
     showSearchToggle: true,
+    searchTogglePosition: "auto",
     showSearchTitle: true,
     showSelection: false,
     // 别名与尺寸 / 边框：默认 undefined，便于区分「没传」与「显式传 false」
@@ -1304,7 +1311,12 @@ const searchConfig = computed<ReTableSearchConfig>(() => {
   return s && typeof s === "object" ? s : {};
 });
 
-/** 左键拖框复选开关（config.selection.dragSelect → vxe checkbox-config.range）：默认开启，显式传 false 关闭 */
+/**
+ * 左键拖框复选的**配置缺省值**（config.selection.dragSelect）：默认开启，显式传 false 关闭。
+ *
+ * <p>只用来决定勾选列是否随之长出（见 {@link selectionEnabled}）；运行时的实际开关
+ * 还要叠加表格设置面板里的「拖拽选择」，见 {@link dragSelectActive}。</p>
+ */
 const dragSelectEnabled = computed<boolean>(() => props.config?.selection?.dragSelect ?? true);
 
 /**
@@ -2463,7 +2475,7 @@ const vxeRowConfig = computed(() => ({
  * range=true 后按住左键在复选列内拖动即可框选区间行批量勾选 / 取消（按住
  * Ctrl 拖动则对区间行取反），选框样式与边缘自动滚动均由 vxe 内置。</p>
  */
-const vxeCheckboxConfig = computed(() => ({ reserve: true, range: dragSelectEnabled.value }));
+const vxeCheckboxConfig = computed(() => ({ reserve: true, range: dragSelectActive.value }));
 
 /**
  * 排序配置：与 element-plus 的「点表头即排序」语义对齐。
@@ -2880,6 +2892,18 @@ function onSettingChange<K extends keyof ReTableSettings>(key: K, value: ReTable
   emitSettings();
   saveColumnState();
 }
+
+/**
+ * 左键拖框复选是否生效：表格设置里的「拖拽选择」开关优先，
+ * 其次 {@code config.selection.dragSelect}，缺省开启。
+ *
+ * <p>与 {@link dragSelectEnabled} 的分工：后者只表达配置缺省值（并驱动勾选列是否长出），
+ * 这里的运行时开关只影响 vxe 的 checkbox-config.range —— 关掉它勾选列仍然保留，
+ * 多选还能用，只是不能按住左键框选。</p>
+ */
+const dragSelectActive = computed<boolean>(
+  () => localSettings.value.dragSelect ?? props.config?.selection?.dragSelect ?? true,
+);
 
 /* ==================== 十字高亮（表格设置开关） ==================== */
 
@@ -6042,7 +6066,7 @@ function onHeaderDragendCapture(): void {
 
 /** element 引擎不支持虚拟滚动 / 区域选择 / 拖框复选：开启只提示，不假装生效 */
 watch(
-  [() => props.virtualScroll, () => props.areaSelect, dragSelectEnabled, useVxe],
+  [() => props.virtualScroll, () => props.areaSelect, dragSelectActive, useVxe],
   ([virtual, area, dragSelect, vxe]) => {
     if (!vxe && (virtual || area || dragSelect) && import.meta.env.DEV) {
       console.warn("[ReTable] virtualScroll / areaSelect / dragSelect(拖框复选) 仅 vxe 引擎支持，当前为 element 引擎，已忽略。");
@@ -6545,6 +6569,52 @@ const batchEditTip = computed(() => {
 const iconDelete = Delete;
 const iconEdit = Edit;
 const iconCheck = Check;
+/**
+ * 搜索显隐按钮是否真的会渲染：内置搜索可用，且没有显式关掉开关按钮。
+ *
+ * <p>工具栏行 / 工具栏右侧 / 分页行三处入口共用这一条判断，避免出现
+ * 「行渲染了、按钮却没渲染」的空工具栏行。</p>
+ */
+const searchToggleVisible = computed<boolean>(
+  () => searchEnabled.value && (searchConfig.value.showToggle ?? true),
+);
+
+/**
+ * 工具栏行里除了「搜索显隐按钮」之外是否还有其它内容。
+ *
+ * <p>与模板里工具栏行的 {@code v-if} 保持同一组条件（去掉搜索开关那一项）。
+ * auto 位置据此判断：还有别的按钮 / 插槽内容时，开关并入工具栏；只剩它自己时，
+ * 没必要为它单开一行，落到分页行与其它工具钮同排。</p>
+ */
+const toolbarRowHasOtherContent = computed<boolean>(() =>
+  Boolean(
+    parentSlots.toolbar
+    || parentSlots["batch-actions"]
+    || showDragToggle.value
+    || legacyBatchDeleteVisible.value
+    || props.editable
+    || props.autoRefresh
+    || topRefreshVisible.value
+    || showPaginationModeSwitch.value
+    || showLayoutSwitch.value
+    || props.debug
+    || (toolbarEnabled.value && batchBarVisible.value && toolbarConfigPosition.value === "top"),
+  ),
+);
+
+/**
+ * 解析后的搜索显隐按钮位置。
+ *
+ * <p>{@code pagination} / {@code toolbar} 是显式指定；{@code auto}（默认）按
+ * {@link toolbarRowHasOtherContent} 自动落位：工具栏行还有别的按钮就并进工具栏
+ * （与其它方块钮同一 2px 间距），工具栏行只剩它自己时放分页行。</p>
+ */
+const searchTogglePlacement = computed<"pagination" | "toolbar">(() => {
+  const pos = props.searchTogglePosition;
+  if (pos === "toolbar" || pos === "pagination") return pos;
+  return toolbarRowHasOtherContent.value ? "toolbar" : "pagination";
+});
+
 const iconSelect = Select;
 </script>
 
@@ -6642,7 +6712,7 @@ const iconSelect = Select;
     <div ref="mainRef" class="re-table__main">
     <!-- 工具栏行：左侧 #toolbar 自定义按钮；右侧系统工具组（批量/拖拽/搜索/布局切换/自动刷新/刷新） -->
     <div
-      v-if="$slots.toolbar || $slots['batch-actions'] || searchEnabled || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
+      v-if="$slots.toolbar || $slots['batch-actions'] || (searchToggleVisible && searchTogglePlacement === 'toolbar') || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
       class="re-table__toolbar-row"
     >
       <div v-if="$slots.toolbar" class="re-table__toolbar-left">
@@ -6684,7 +6754,7 @@ const iconSelect = Select;
         />
       </div>
       <div
-        v-if="searchEnabled || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showLayoutSwitch || debug"
+        v-if="searchToggleVisible || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showLayoutSwitch || debug"
         class="re-table__toolbar-right"
       >
         <!-- 批量删除模式：右侧工具栏最左侧出现 取消 / 确认删除（与拖拽的取消/确认同位置，二者互斥） -->
@@ -6741,10 +6811,11 @@ const iconSelect = Select;
           @click="toggleDragMode"
         />
         <ReButton
-          v-if="searchEnabled && (searchConfig.showToggle ?? true)"
+          v-if="searchToggleVisible && searchTogglePlacement === 'toolbar'"
           layout="square"
           :icon="searchVisible ? 'Hide' : 'View'"
           :tip="searchVisible ? '隐藏搜索' : '显示搜索'"
+          :aria-label="searchVisible ? '隐藏搜索' : '显示搜索'"
           @click="searchVisible = !searchVisible"
         />
         <!-- 刷新：动画刷新图标（hover 播上游动效，loading 态整体旋转）
@@ -7527,6 +7598,18 @@ const iconSelect = Select;
                       @update:model-value="(v: any) => onSettingChange('crosshairHighlight', Boolean(v))"
                     />
                   </div>
+                  <!-- 拖拽选择：只在多选（勾选列）实际可用且引擎支持时出现。
+                       关掉后勾选列保留，只是不再支持按住左键框选区间行。 -->
+                  <div v-if="selectionEnabled && useVxe" class="settings-item">
+                    <div class="settings-item__label">
+                      <span class="settings-item__title">拖拽选择</span>
+                      <span class="settings-item__desc">按住左键在勾选列内拖动框选</span>
+                    </div>
+                    <ElSwitch
+                      :model-value="dragSelectActive"
+                      @update:model-value="(v: any) => onSettingChange('dragSelect', Boolean(v))"
+                    />
+                  </div>
                   <div class="settings-item">
                     <div class="settings-item__label">
                       <span class="settings-item__title">可调整列宽</span>
@@ -7562,6 +7645,16 @@ const iconSelect = Select;
             </ElPopover>
           </template>
         </ReTableToolbar>
+
+        <!-- 搜索显隐按钮放在分页栏右侧，与列设置/帮助等按钮成组 -->
+        <ReButton
+          v-if="searchToggleVisible && searchTogglePlacement === 'pagination'"
+          layout="square"
+          :icon="searchVisible ? 'Hide' : 'View'"
+          :tip="searchVisible ? '隐藏搜索' : '显示搜索'"
+          :aria-label="searchVisible ? '隐藏搜索' : '显示搜索'"
+          @click="searchVisible = !searchVisible"
+        />
 
         <!--
           快捷键帮助：替代原来分页行里的「刷新」（刷新在顶部工具栏已有，重复入口）。
@@ -8137,10 +8230,19 @@ const iconSelect = Select;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  /* 工具簇内部统一 2px：列设置 / 表格设置 / 刷新（ReTableToolbar 内部已是 2px）
+     与搜索开关 / 快捷键帮助必须同间距，否则后两枚看起来像独立的一簇。 */
+  gap: 2px;
   order: 2;
   margin-left: auto;
   width: 100%;
+}
+/* 分页区与右侧工具簇之间保留 12px 区块间距（行级 gap 已收窄到 2px，这里补回 10px）。
+   只认分页行里的直接子元素：顶部工具栏行（.re-table__toolbar-row）里的同名组件不受影响。 */
+.re-table__toolbar > .re-table__pagination,
+.re-table__toolbar > .re-table__scroll-pagination,
+.re-table__toolbar > .re-table-toolbar {
+  margin-left: 10px;
 }
 /* ============ 分页条（与表格同一套视觉语言） ============
    旧样式问题：总数在左、页码在右但都是 30px 方块 + 4px 小圆角，

@@ -1803,6 +1803,9 @@ importers:
       '@repo/work':
         specifier: workspace:*
         version: link:../work
+      '@tanstack/vue-virtual':
+        specifier: ^3.13.58
+        version: 3.13.58(vue@3.5.45(typescript@5.9.3))
       '@tiptap/core':
         specifier: ^3.26.0
         version: 3.31.3(@tiptap/pm@3.31.3)
@@ -6587,6 +6590,9 @@ packages:
   '@tanstack/query-core@5.104.5':
     resolution: {integrity: sha512-Q94gI8Opd+CbdVNOdj8ZCyV8WqLYitrDq1t96Xc8WZT6lY0r5iRnJLXYDxMex7EEf2v+mXvn4FcjaBKSxXZQ9A==}
 
+  '@tanstack/virtual-core@3.19.17':
+    resolution: {integrity: sha512-oPqgWxdEaEVPdksi76yQ0IuLWA/mPv/ThES3pbTVicrnHOhDAYJMWOrigfPwgTZO0LrebMM/TEW8/VqZWpNCrw==}
+
   '@tanstack/vue-query@5.104.5':
     resolution: {integrity: sha512-18ydCVbhHYb95vKKxixZ8y1cVE87dG/2d7ZQfj46YKFR0Ry9drJdGp/UYQ3p7IH7b+bdwfoZr6xsnD78jknKng==}
     peerDependencies:
@@ -6595,6 +6601,11 @@ packages:
     peerDependenciesMeta:
       '@vue/composition-api':
         optional: true
+
+  '@tanstack/vue-virtual@3.13.58':
+    resolution: {integrity: sha512:/dsSFmFXcNHI3+USmErugl8Ne/XrrqbGiq2aaJKercdKq+0XYiNTEhXoHeHNjKaS9lYUAR0V72upf/ZUQQ2Xyw==}
+    peerDependencies:
+      vue: ^2.7.0 || ^3.0.0
 
   '@techui/colors@2.0.1':
     resolution: {integrity: sha512-RW2iY7kKYacN6FfaFBr88u4J/uTXcdgGJwMY1it54RQx9ZxWoIqWQWPvFB1WYaooJECd2LcmTZddq77+gFk5FA==}
