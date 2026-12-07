@@ -12,7 +12,7 @@
     <!-- Agent列表：裸 el-table → ReTable（默认引擎已是 vxe；原表带 border 走
          ReTable 默认省略；页面无分页 → :pagination="false"；toolbar 关闭；无 height → minHeight 抑制）。 -->
     <ReTable
-      :data="agentList"
+      :data="agentRows"
       :columns="agentColumns"
       :loading="loading"
       :layout-table="{ minHeight: 0 }"
@@ -22,6 +22,21 @@
     >
       <template #col-id="{ row }">
         <span :title="row.id" class="agent-id">{{ row.id?.slice(0, 8) }}</span>
+      </template>
+      <template #col-runtime="{ row }">
+        <el-tooltip v-if="row.runtimeDetail" placement="top" :show-after="150">
+          <template #content>
+            <div class="agent-runtime-tip">{{ row.runtimeDetail }}</div>
+          </template>
+          <div class="agent-runtime" :class="{ 'is-inherit': !row.runtimeProvider }">
+            <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
+            <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
+          </div>
+        </el-tooltip>
+        <div v-else class="agent-runtime" :class="{ 'is-inherit': !row.runtimeProvider }">
+          <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
+          <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
+        </div>
       </template>
       <template #col-type="{ row }">
         <ReTag :type="row.type === 'master' ? 'warning' : 'info'" >
@@ -293,7 +308,7 @@
 
 <script setup lang="ts">
 import { usePopup } from "@/composables/usePopup";
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElAutocomplete } from 'element-plus';
 import { Plus, Refresh, Download, Edit, Delete, Share, Promotion } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
@@ -307,6 +322,8 @@ import ReButton from '@repo/ui/re-button';
 import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem, ReDivider } from '@repo/ui/re-kit';
 import ReTag from '@repo/ui/re-tag';
 import ReEmpty from '@repo/ui/re-empty';
+import { runtimeFeatureLabel } from '../setting/agentSettings.config';
+import type { RuntimeProvider } from '../setting/agentSettings.config';
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
 const popup = usePopup();
@@ -318,6 +335,7 @@ const agentColumns: ReTableColumn[] = [
   { prop: 'id', label: 'ID', width: 100, slot: 'id' },
   { prop: 'name', label: 'Agent名称', minWidth: 150 },
   { prop: 'description', label: '描述', minWidth: 200, showOverflowTooltip: true },
+  { prop: 'runtime', label: '运行引擎', width: 170, slot: 'runtime' },
   { prop: 'model', label: '绑定模型', minWidth: 120 },
   { prop: 'type', label: '类型', width: 100, slot: 'type' },
   { prop: 'status', label: '状态', width: 80, slot: 'status' },
@@ -361,6 +379,67 @@ const agentList = ref<any[]>([]);
 const loading = ref(false);
 
 /**
+ * Agent 引擎目录（含每个引擎支持的能力位）。
+ *
+ * <p>后端 `/api/agents/runtime/providers` 是能力位的唯一来源；列表页只做展示，
+ * 不在前端推断「某引擎支持什么」。取不到时引擎列退化为配置值，不伪造能力。</p>
+ */
+const runtimeProviders = ref<RuntimeProvider[]>([]);
+
+const runtimeById = computed(() => {
+  const map = new Map<string, RuntimeProvider>();
+  for (const provider of runtimeProviders.value) {
+    map.set(provider.id.toLowerCase(), provider);
+  }
+  return map;
+});
+
+const loadRuntimeProviders = async () => {
+  try {
+    const res: any = await agentApi.runtimeProviders();
+    runtimeProviders.value = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+  } catch {
+    // 目录读不到不阻断列表：引擎列仍显示配置值，只是没有能力位明细。
+    runtimeProviders.value = [];
+  }
+};
+
+/**
+ * 解析一条 Agent 的引擎展示信息。
+ *
+ * <p>`runtime_provider` 为空表示「继承平台选择」，显示继承而不是某个具体引擎；
+ * 显式指定但目录里不存在（未安装/已下线）时显示「未注册」，提示配置可能失效。</p>
+ *
+ * @param agent 归一化后的 Agent
+ * @return 展示文案、能力计数与悬浮明细
+ */
+const resolveRuntime = (agent: any) => {
+  const selected = String(agent.runtimeProvider || '').trim();
+  if (!selected) {
+    return { runtimeLabel: '继承平台', runtimeFeatures: '', runtimeDetail: '' };
+  }
+  const provider = runtimeById.value.get(selected.toLowerCase());
+  if (!provider) {
+    return {
+      runtimeLabel: selected,
+      runtimeFeatures: '',
+      runtimeDetail: `引擎 ${selected} 未注册（可能未安装或已下线）`,
+    };
+  }
+  const features = provider.features || [];
+  const detail = [
+    `${provider.name}（${provider.id}）`,
+    provider.available ? '可用' : `不可用${provider.reason ? `：${provider.reason}` : ''}`,
+    features.length ? features.map(runtimeFeatureLabel).join(' · ') : '未声明能力',
+  ].join('\n');
+  return {
+    runtimeLabel: provider.name,
+    runtimeFeatures: features.length ? `${features.length} 项能力` : '未声明能力',
+    runtimeDetail: detail,
+  };
+};
+
+/**
  * 后端 /api/agents/managed 出参是下划线蛇形（agent_id/parent_id/...），
  * 列表与表单用的是驼峰。这里统一归一化，避免字段名不一致导致「建了看不到」。
  */
@@ -372,6 +451,8 @@ const normalizeAgent = (a: any) => ({
   description: a.description,
   model: a.model,
   providerId: a.provider_id,
+  // 引擎来自 strategy.runtime_provider（与表单 normalizeForm 同口径）。
+  runtimeProvider: String((a.strategy || {}).runtime_provider || ''),
   // 有 parent_id 即为子 Agent（后端以层级而非类型字段区分）
   type: a.parent_id ? 'sub' : 'master',
   role: a.role,
@@ -384,6 +465,11 @@ const normalizeAgent = (a: any) => ({
   sortOrder: a.sort_order,
   subAgents: a.sub_agents || [],
 });
+
+// 引擎展示由派生计算得出：引擎目录晚于列表到达时会自动刷新，不会瞬时误判「未注册」。
+const agentRows = computed(() =>
+  agentList.value.map((agent) => ({ ...agent, ...resolveRuntime(agent) })),
+);
 
 /** 表单 → 后端请求体（后端只认蛇形键） */
 const toAgentPayload = (f: any) => ({
@@ -922,6 +1008,7 @@ onMounted(() => {
   loadPackages();
   loadMarketSources();
   loadModelOptions();
+  loadRuntimeProviders();
 });
 </script>
 
@@ -973,6 +1060,36 @@ onMounted(() => {
 .agent-id {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* 运行引擎列：名称 + 能力计数；继承/未注册用弱化色区分「非显式选择」。 */
+.agent-runtime {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: default;
+}
+
+.agent-runtime__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.agent-runtime__count {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.agent-runtime.is-inherit .agent-runtime__name {
+  color: var(--text-secondary);
+}
+
+.agent-runtime-tip {
+  max-width: 320px;
+  white-space: pre-line;
+  line-height: 1.6;
 }
 
 .orchestration-result {

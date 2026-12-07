@@ -199,6 +199,13 @@ export const agentApi = {
   /** 已注册 Agent 名称清单（`GET /api/agents/runtime/names`，字典序，供配置下拉选择） */
   runtimeNames: () => apiHttp.get('/api/agents/runtime/names'),
   /**
+   * Agent 运行引擎目录（`GET /api/agents/runtime/providers`）。
+   *
+   * 每项含 `id / name / available / features[] / reason`，与配置页同源。
+   * 列表页用它在 Agent 行上展示所选引擎与能力位，不在前端推断。
+   */
+  runtimeProviders: () => apiHttp.get('/api/agents/runtime/providers'),
+  /**
    * 当前生效的 Agent 运行时基线（`GET /api/agents/runtime/baseline`）。
    *
    * 与后端装配会话 Agent 时走同一个解析入口，因此页面显示的基线与真正生效的值同源。
