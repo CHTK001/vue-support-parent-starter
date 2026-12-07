@@ -5,9 +5,16 @@
       <div class="dsm-toolbar-left v11-hd-left">
         <span class="dsm-title st-page-title">数据同步</span>
         <span class="v11-hd-sum">
-          {{ tasks.length }} 任务 · {{ enabledTaskCount }} 启用 · {{ windowLabel }} {{ windowRuns.length }} 次执行
-          <template v-if="windowFailedCount"> · <b class="v11-danger">{{ windowFailedCount }} 次失败</b></template>
-          <template v-if="windowAvgCost != null"> · 平均 {{ formatCost(windowAvgCost) }}</template>
+          <template v-if="bootstrapped && !loadError">
+            {{ tasks.length }} 任务 · {{ enabledTaskCount }} 启用 · {{ windowLabel }} {{ windowRuns.length }} 次执行
+            <template v-if="windowFailedCount"> · <b class="v11-danger">{{ windowFailedCount }} 次失败</b></template>
+            <template v-if="windowAvgCost != null"> · 平均 {{ formatCost(windowAvgCost) }}</template>
+          </template>
+          <!-- 首载失败时不能报「0 任务 · 0 启用」：那是把失败伪装成空的真实值 -->
+          <span v-else-if="bootstrapped" class="v11-hd-na">统计不可用</span>
+          <span v-else class="v11-hd-skel" role="status" aria-busy="true" aria-label="同步统计加载中">
+            <i /><i /><i />
+          </span>
         </span>
       </div>
       <div class="dsm-toolbar-right st-head-actions">
@@ -18,7 +25,7 @@
             @click="windowKey = w.key"
           >{{ w.label }}</button>
         </div>
-        <span class="st-refreshed">{{ refreshedText || "— 分钟前更新" }}</span>
+        <span class="st-refreshed">{{ bootstrapped && !loadError ? refreshedText || "— 分钟前更新" : "—" }}</span>
         <ReButton layout="square" icon="Refresh" tip="刷新" :loading="loading" @click="refresh" />
         <ReButton @click="bulkImportVisible = true">
           <template #icon><ReIcon name="Upload" /></template>批量导入
@@ -29,10 +36,93 @@
       </div>
     </div>
 
-    <!-- ================= ① 数据流向：所选时间窗内「读了多少、写下多少、多少真正生效」 =================
-         数据全部来自真实执行日志（/datasync/logs 最近若干条）：源表读取 = 读行数合计，
-         写入目标 = 写行数合计，成功任务写入 = 仅成功执行的写行数；差额即丢弃量与失败量。 -->
-    <div v-if="!loading && !tasks.length" class="sync-empty">
+    <!-- ================= 首载骨架 / 失败态 / 空态 =================
+         首载只渲染骨架：任务列表返回前绝不渲染「0 任务 · 0 次执行」与「所选时间窗内还没有执行记录」这类
+         空数据看板，否则刷新时会先闪一帧假数据页、再跳成「建立第一条数据链路」（2026-12-03 用户反馈）。 -->
+    <div
+      v-if="!bootstrapped"
+      class="v11-boot"
+      role="status"
+      aria-busy="true"
+      aria-live="polite"
+      aria-label="正在加载数据同步"
+    >
+      <section class="v11-boot-band">
+        <div class="v11-fl-hd">
+          <div class="v11-boot-stack">
+            <i class="v11-skel v11-skel--fl" />
+            <i class="v11-skel v11-skel--fl-sub" />
+          </div>
+        </div>
+        <div class="v11-fl-stages">
+          <div v-for="n in 3" :key="`boot-stage-${n}`" class="v11-fst">
+            <div class="v11-boot-line">
+              <i class="v11-skel v11-skel--label" />
+              <i class="v11-skel v11-skel--num" />
+            </div>
+            <i class="v11-skel v11-skel--bar" />
+            <i class="v11-skel v11-skel--note" />
+          </div>
+        </div>
+        <div class="v11-fl-schema">
+          <i class="v11-skel v11-skel--row" />
+          <i class="v11-skel v11-skel--row" />
+          <i class="v11-skel v11-skel--row" />
+        </div>
+      </section>
+      <div class="v11-boot-main">
+        <div class="v11-left">
+          <section class="v11-card v11-topo">
+            <div class="v11-c-hd">
+              <i class="v11-skel v11-skel--sect" />
+              <i class="v11-skel v11-skel--pill" />
+            </div>
+            <div class="v11-boot-rows">
+              <div v-for="n in 4" :key="`boot-lane-${n}`" class="v11-boot-row">
+                <i class="v11-skel v11-skel--row-a" />
+                <i class="v11-skel v11-skel--row-b" />
+                <i class="v11-skel v11-skel--row-c" />
+              </div>
+            </div>
+          </section>
+          <section class="v11-card">
+            <div class="v11-c-hd">
+              <i class="v11-skel v11-skel--sect" />
+            </div>
+            <div class="v11-boot-rows">
+              <div v-for="n in 3" :key="`boot-run-${n}`" class="v11-boot-row">
+                <i class="v11-skel v11-skel--row-a" />
+                <i class="v11-skel v11-skel--row-b" />
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="v11-right">
+          <section class="v11-card">
+            <div class="v11-c-hd">
+              <i class="v11-skel v11-skel--sect" />
+            </div>
+            <div class="v11-boot-rows">
+              <div v-for="n in 4" :key="`boot-side-${n}`" class="v11-boot-row">
+                <i class="v11-skel v11-skel--row-a" />
+                <i class="v11-skel v11-skel--row-b" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <div v-else-if="!tasks.length && loadError" class="v11-load-error">
+      <ReErrorState
+        type="server"
+        title="同步任务加载失败"
+        :description="loadError"
+        retry-text="重新加载"
+        :loading="loading"
+        @retry="refresh"
+      />
+    </div>
+    <div v-else-if="!tasks.length" class="sync-empty">
       <span class="sync-empty__icon"><ReIcon name="Connection" :size="34" /></span>
       <h2>建立第一条数据链路</h2>
       <p>选择输入数据，配置字段映射与目标，再设置执行方式。</p>
@@ -40,7 +130,11 @@
       <ReButton type="primary" @click="openCreate"><template #icon><ReIcon name="Plus" /></template>新建任务</ReButton>
       <small>任务创建后，这里会显示真实链路、执行流水和当前任务详情。</small>
     </div>
-    <section v-if="tasks.length || loading" class="v11-card v11-flow">
+
+    <!-- ================= ① 数据流向：所选时间窗内「读了多少、写下多少、多少真正生效」 =================
+         数据全部来自真实执行日志（/datasync/logs 最近若干条）：源表读取 = 读行数合计，
+         写入目标 = 写行数合计，成功任务写入 = 仅成功执行的写行数；差额即丢弃量与失败量。 -->
+    <section v-if="bootstrapped && tasks.length" class="v11-card v11-flow">
       <div class="v11-fl-hd">
         <div>
           <b>数据流向</b>
@@ -68,6 +162,22 @@
           </div>
         </template>
       </div>
+      <div
+        v-else-if="runLogsLoading && !windowRuns.length"
+        class="v11-fl-stages"
+        role="status"
+        aria-busy="true"
+        aria-label="正在读取执行记录"
+      >
+        <div v-for="n in 3" :key="`fl-boot-${n}`" class="v11-fst">
+          <div class="v11-boot-line">
+            <i class="v11-skel v11-skel--label" />
+            <i class="v11-skel v11-skel--num" />
+          </div>
+          <i class="v11-skel v11-skel--bar" />
+          <i class="v11-skel v11-skel--note" />
+        </div>
+      </div>
       <div v-else-if="windowRuns.length" class="v11-fl-empty">
         <b>{{ windowLabel }} {{ windowRuns.length }} 次执行<template v-if="windowFailedCount"> · <em class="v11-danger">{{ windowFailedCount }} 次失败</em></template></b>
         <span>执行记录里没有读到 / 写入行数（历史记录未入库该字段），逐次结果与失败原因见下方执行流水。</span>
@@ -84,12 +194,16 @@
           <span class="v11-sb"><i :style="{ width: row.pct + '%' }" /></span>
           <b class="mono">{{ row.text }}</b>
         </div>
-        <div v-if="!targetWriteTop.length" class="v11-fsh v11-fsh-empty">暂无写入</div>
+        <div v-if="!targetWriteTop.length && runLogsLoading && !windowRuns.length" class="v11-boot-schema" role="status" aria-busy="true" aria-label="正在读取写入统计">
+          <i class="v11-skel v11-skel--row" />
+          <i class="v11-skel v11-skel--row" />
+        </div>
+        <div v-else-if="!targetWriteTop.length" class="v11-fsh v11-fsh-empty">暂无写入</div>
       </div>
     </section>
 
     <!-- ================= 主区左列：② 数据链路 + ③ 执行流水 ================= -->
-    <div v-if="tasks.length || loading" class="v11-main">
+    <div v-if="bootstrapped && tasks.length" class="v11-main">
       <div class="v11-left">
         <div class="v11-card v11-topo">
           <div class="v11-c-hd">
@@ -698,7 +812,7 @@
                   <div class="st-form-item">
                     <label>同步模式
                       <el-tooltip
-                        content="全量：每次执行读取全部源数据写入目标；增量：按增量字段水位只取新增/变更数据（由后端维护水位）。"
+                        content="全量：每次执行读取全部源数据写入目标；增量：按增量字段水位只取新增/变更数据（由后端维护水位）；CDC：读数据库变更日志（MySQL binlog）实时捕获增删改，需要源库先满足条件并通过检测。"
                         placement="top"
                       >
                         <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
@@ -712,7 +826,55 @@
                         label="增量（按增量字段水位取新数据）"
                         value="INCREMENTAL"
                       />
+                      <!-- CDC 依赖源库 binlog，只有 JDBC 源可用且必须先探测通过 -->
+                      <ReOption
+                        v-if="cdcSourceEligible"
+                        :label="cdcSelectable ? 'CDC（读 binlog 实时捕获增删改）' : 'CDC（需先完成能力检测）'"
+                        value="CDC"
+                        :disabled="!cdcSelectable"
+                      />
                     </el-select>
+                    <!-- CDC 能力检测：结果直接展开成「缺什么 + 怎么补」，不让用户对着「不支持」猜 -->
+                    <div v-if="cdcSourceEligible" class="st-cdc-probe">
+                      <div class="st-cdc-probe__head">
+                        <span class="st-cdc-probe__title">CDC 能力检测</span>
+                        <ReButton
+                          size="small"
+                          layout="link"
+                          :loading="cdcProbing"
+                          @click="probeCdc"
+                        >{{ cdcProbing ? "检测中…" : cdcCapability ? "重新检测" : "检测" }}</ReButton>
+                      </div>
+                      <ReAlert v-if="cdcProbeError" type="error" :closable="false" class="st-cdc-probe__alert">
+                        检测请求失败：{{ cdcProbeError }}
+                      </ReAlert>
+                      <ReAlert
+                        v-else-if="cdcCapability"
+                        :type="cdcCapability.available ? 'success' : 'warning'"
+                        :closable="false"
+                        class="st-cdc-probe__alert"
+                      >
+                        <div class="st-cdc-probe__detail">{{ cdcCapability.detail }}</div>
+                        <ul v-if="!cdcCapability.available && cdcCapability.reasons.length" class="st-cdc-probe__list">
+                          <li v-for="r in cdcCapability.reasons" :key="r">{{ r }}</li>
+                        </ul>
+                        <div v-if="!cdcCapability.available && cdcCapability.hints.length" class="st-cdc-probe__hints">
+                          <span class="st-cdc-probe__hints-title">修复建议：</span>
+                          <div v-for="h in cdcCapability.hints" :key="h" class="st-cdc-probe__hint">{{ h }}</div>
+                        </div>
+                        <div v-if="cdcCapability.checks.length" class="st-cdc-probe__checks">
+                          <ReTag
+                            v-for="c in cdcCapability.checks"
+                            :key="c.name"
+                            :type="c.passed ? 'success' : 'danger'"
+                            size="small"
+                          >{{ c.name }}: {{ c.actual || "-" }}</ReTag>
+                        </div>
+                      </ReAlert>
+                      <div v-else-if="!cdcProbing" class="st-cdc-probe__idle">
+                        选好源数据源后点「检测」，确认源库 binlog 是否满足 CDC 捕获条件。
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -1119,10 +1281,12 @@ import {
   fetchSyncRunLogStats,
   fetchSyncRunLogTrend,
   fetchSyncWriteModes,
+  fetchCdcCapability,
   previewSyncMapping,
   runSyncTask,
   updateSyncTask,
   validateSyncSource,
+  type CdcCapability,
   type SyncColumn,
   type SyncFieldMapping,
   type SyncRunLogStats,
@@ -1139,6 +1303,7 @@ import type { ReTabsItem } from "@repo/ui/re-tabs";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReTag from "@repo/ui/re-tag";
 
 defineOptions({ name: "SyncTaskView" });
@@ -1147,6 +1312,10 @@ defineOptions({ name: "SyncTaskView" });
 const tasks = ref<SyncTask[]>([]);
 /** 列表加载中 */
 const loading = ref(false);
+/** 是否已经拿到第一份任务列表：false 时只渲染骨架，不渲染「0 任务 / 0 次执行」的假数据面 */
+const bootstrapped = ref(false);
+/** 首屏任务列表的失败原因（已有任务数据时只走 toast，不覆盖已渲染的看板） */
+const loadError = ref("");
 /** 正在执行的任务 ID */
 const runningId = ref<number | null>(null);
 /** 数据源台账（仅取 jdbc） */
@@ -1545,6 +1714,50 @@ const incrementalSourceSupported = computed(
   () => form.sourceType === "JDBC" || form.sourceType === "HTTP_JSON" || form.sourceType === "HTTP_HTML",
 );
 
+/** CDC 能力探测结果：null = 还没探测（未选数据源或正在探测） */
+const cdcCapability = ref<CdcCapability | null>(null);
+/** CDC 探测请求进行中 */
+const cdcProbing = ref(false);
+/** CDC 探测的失败原因（网络/接口异常，与「不支持」区分开） */
+const cdcProbeError = ref("");
+/** 上次探测对应的数据源 ID：换源后结果作废，避免拿旧源结论误导 */
+let cdcProbedDatasourceId: number | null = null;
+
+/** 当前源数据源是否可能支持 CDC：只有选了 JDBC 源才有意义 */
+const cdcSourceEligible = computed(
+  () => form.sourceType === "JDBC" && Number(form.sourceDatasourceId ?? 0) > 0,
+);
+
+/** 是否允许选择 CDC 模式：必须探测明确通过 */
+const cdcSelectable = computed(() => cdcCapability.value?.available === true);
+
+/**
+ * 探测当前源数据源的 CDC 可用性。
+ *
+ * <p>只在用户显式点「检测」或切到 CDC 模式前调用，不在选源时自动打接口：
+ * 探测要连库执行 SHOW VARIABLES，静默高频调用会给源库添负担。</p>
+ */
+async function probeCdc(): Promise<void> {
+  const datasourceId = Number(form.sourceDatasourceId ?? 0);
+  if (!(datasourceId > 0)) {
+    cdcCapability.value = null;
+    cdcProbeError.value = "";
+    return;
+  }
+  cdcProbing.value = true;
+  cdcProbeError.value = "";
+  try {
+    const result = await fetchCdcCapability(datasourceId);
+    cdcCapability.value = result;
+    cdcProbedDatasourceId = datasourceId;
+  } catch (e) {
+    cdcCapability.value = null;
+    cdcProbeError.value = (e as Error)?.message || "未知错误";
+  } finally {
+    cdcProbing.value = false;
+  }
+}
+
 /**
  * 复合水位的可读说明：把选择顺序显式写出来。
  *
@@ -1570,6 +1783,21 @@ const anyIncrementalTarget = computed(() => form.targets.some(target => target.s
  */
 const onSyncModeChange = (mode: string | number | boolean | undefined) => {
   const target = activeTarget.value;
+  if (mode === "CDC") {
+    // 切到 CDC 后立刻用真实探测确认一次：不成立就退回全量，不让用户带着无效模式配到最后
+    if (!cdcCapability.value || cdcProbedDatasourceId !== Number(form.sourceDatasourceId ?? 0)) {
+      void probeCdc().then(() => {
+        if (!cdcSelectable.value) {
+          target.syncMode = "FULL";
+          message.warning("源库未通过 CDC 能力检测，已切回全量；请按提示修复后重试");
+        }
+      });
+    } else if (!cdcSelectable.value) {
+      target.syncMode = "FULL";
+      message.warning(cdcCapability.value?.detail || "源库未通过 CDC 能力检测，已切回全量");
+    }
+    return;
+  }
   if (mode !== "INCREMENTAL") {
     // 切到全量只让增量配置**失效**，不抹掉：后端保存全量时也刻意保留已存的增量配置
     // （见 applyModeAndHook），前端先清空反而会让用户切回来时白选一遍。
@@ -2354,6 +2582,7 @@ const loadDatasources = async () => {
 /** 拉任务列表 */
 const refresh = async () => {
   loading.value = true;
+  loadError.value = "";
   try {
     tasks.value = await fetchSyncTasks();
     // 「N 分钟前更新」的时间戳。
@@ -2368,9 +2597,14 @@ const refresh = async () => {
     }
     void loadRunFeeds();
   } catch (e) {
-    message.error("加载同步任务失败：" + (e as Error)?.message);
+    // 网络层失败（断网/被拦截/超时）常常没有可用 message，直接拼进提示会出现「失败：undefined」
+    const reason = (e as Error)?.message || "网络异常或服务暂不可用";
+    loadError.value = reason;
+    message.error("加载同步任务失败：" + reason);
   } finally {
     loading.value = false;
+    // 首屏无论成功与否都要退出骨架：失败态交给 loadError 分支，避免骨架永远停在加载中
+    bootstrapped.value = true;
   }
 };
 
@@ -2414,6 +2648,10 @@ const loadTables = async (id: number | null, target: boolean) => {
 const onSourceChange = async () => {
   pickedSourceTable.value = null;
   previewSourceColumns.value = [];
+  // 换源后旧的 CDC 结论作废：不同库的 binlog 配置可能完全不同
+  cdcCapability.value = null;
+  cdcProbeError.value = "";
+  cdcProbedDatasourceId = null;
   await loadTables(form.sourceDatasourceId, false);
 };
 
@@ -4372,6 +4610,19 @@ onUnmounted(() => {
 .st-form-item label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
 .st-label-row { display: inline-flex; align-items: center; gap: 4px; }
 .st-label-tip { color: var(--text-tertiary); cursor: help; vertical-align: -1px; }
+
+/* CDC 能力检测：结论与修复建议必须一眼可读，列表不压缩行距 */
+.st-cdc-probe { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.st-cdc-probe__head { display: inline-flex; align-items: center; gap: 8px; }
+.st-cdc-probe__title { font-size: 12px; color: var(--text-secondary); }
+.st-cdc-probe__alert { width: 100%; }
+.st-cdc-probe__detail { font-size: 12px; line-height: 1.6; }
+.st-cdc-probe__list { margin: 4px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.st-cdc-probe__hints { margin-top: 6px; font-size: 12px; line-height: 1.6; }
+.st-cdc-probe__hints-title { color: var(--text-secondary); }
+.st-cdc-probe__hint { font-family: var(--font-mono, monospace); font-size: 12px; word-break: break-all; }
+.st-cdc-probe__checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.st-cdc-probe__idle { font-size: 12px; color: var(--text-tertiary); }
 .st-req { color: var(--el-color-danger); margin-left: 2px; }
 .st-form-hint { font-size: 12px; line-height: 1.5; color: var(--text-tertiary); }
 .st-alert { margin-top: 2px; }
@@ -4654,6 +4905,113 @@ onUnmounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* ================= 首载骨架 / 失败态（2026-12-03 用户反馈：刷新时不许闪一帧「数据流向无数据页」） ================= */
+.v11-boot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+/* 与真实「数据流向」band / 主区同几何，骨架换真数据时不跳版 */
+.v11-boot-band {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) 206px;
+  align-items: center;
+  min-height: 118px;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--border-default);
+}
+.v11-boot-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+  gap: 0;
+}
+.v11-boot .v11-left .v11-card + .v11-card {
+  border-top: 1px solid var(--border-subtle);
+}
+.v11-boot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v11-boot-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.v11-boot-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 22px 18px;
+}
+.v11-boot-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.v11-boot-schema {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v11-load-error {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.v11-skel {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  animation: v11-skel-breathe 1.5s var(--ease-out) infinite;
+}
+@keyframes v11-skel-breathe {
+  0%,
+  100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.v11-skel--fl { width: 56px; height: 11px; }
+.v11-skel--fl-sub { width: 78px; height: 8px; }
+.v11-skel--label { width: 46px; height: 9px; }
+.v11-skel--num { width: 64px; height: 16px; margin-left: auto; }
+.v11-skel--bar { height: 7px; margin: 9px 0 8px; border-radius: 3px; }
+.v11-skel--note { width: 76px; height: 8px; }
+.v11-skel--sect { width: 88px; height: 12px; }
+.v11-skel--pill { width: 42px; height: 12px; border-radius: 999px; margin-left: auto; }
+.v11-skel--row { height: 10px; }
+.v11-skel--row-a { flex: 1 1 auto; max-width: 46%; height: 10px; }
+.v11-skel--row-b { flex: 0 0 26%; height: 10px; }
+.v11-skel--row-c { flex: 0 0 16%; height: 10px; }
+
+.v11-hd-na {
+  color: var(--text-secondary);
+}
+
+.v11-hd-skel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+.v11-hd-skel i {
+  display: block;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  animation: v11-skel-breathe 1.5s var(--ease-out) infinite;
+}
+.v11-hd-skel i:nth-child(1) { width: 46px; }
+.v11-hd-skel i:nth-child(2) { width: 54px; }
+.v11-hd-skel i:nth-child(3) { width: 88px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v11-skel,
+  .v11-hd-skel i { animation: none; }
 }
 </style>
 

@@ -469,6 +469,53 @@ export const fetchLocalFiles = (path?: string | null, files = true): Promise<Loc
 export const fetchSyncWriteModes = () =>
   http().get("/ms/monitor/datasync/write-modes").then(r => unwrap<SyncWriteMode[]>(r));
 
+/**
+ * CDC 可用性探测结果。
+ *
+ * <p>`available=false` 时 `reasons` / `hints` 一定有内容：界面要同时显示「当前缺什么」
+ * 与「怎么补」，只显示一句「不支持」用户无法自助修复。</p>
+ */
+export interface CdcCheck {
+  /** 检查项名称（如 log_bin） */
+  name: string;
+  /** 是否通过 */
+  passed: boolean;
+  /** 实际值 */
+  actual?: string | null;
+  /** 期望值说明 */
+  expect?: string | null;
+}
+
+/** CDC 可用性探测结果 */
+export interface CdcCapability {
+  /** 是否可用 */
+  available: boolean;
+  /** 捕获方式标识（mysql-binlog）；不可用时为空 */
+  kind?: string | null;
+  /** 一句话结论 */
+  detail: string;
+  /** 不可用原因 */
+  reasons: string[];
+  /** 修复建议 */
+  hints: string[];
+  /** 逐项检查明细 */
+  checks: CdcCheck[];
+}
+
+/**
+ * 探测指定数据源是否支持 CDC（变更数据捕获）。
+ *
+ * <p>只读探测，不会建立复制连接。建连失败也返回 200 + `available=false`，
+ * 原因在 `reasons` 里，不当作接口错误处理。</p>
+ *
+ * @param datasourceId 数据源 ID
+ * @returns 探测结果
+ */
+export const fetchCdcCapability = (datasourceId: number) =>
+  http()
+    .get(`/ms/monitor/datasync/cdc-capability?datasourceId=${datasourceId}`)
+    .then(r => unwrap<CdcCapability>(r));
+
 /** 批量导入：单条 CSV 列 → 目标列映射 */
 export interface BulkImportMapping {
   source: string;
