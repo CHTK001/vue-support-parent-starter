@@ -266,11 +266,14 @@ function indexText(index: number): string {
     </div>
 
     <div v-else ref="listRef" class="re-table__view-list" @scroll="onListScroll">
-      <!-- 虚拟化时撑出真实总高，行绝对定位落位；全量渲染时无外层高度约束 -->
+      <!-- 虚拟化时撑出真实总高，行绝对定位落位；全量渲染时无外层高度约束。
+           flex:none 不能省：列表容器是纵向 flex，占位 wrapper 若按默认
+           flex-shrink:1 会被压缩到容器高度，滚动范围塌陷（实测 3600px 占位
+           被压到 486px，50 行只能滚 162px）。 -->
       <div
         :style="
           virtualActive
-            ? { height: `${virtualizer.getTotalSize()}px`, position: 'relative' }
+            ? { height: `${virtualizer.getTotalSize()}px`, position: 'relative', flex: 'none' }
             : undefined
         "
       >

@@ -12,7 +12,7 @@
  * 估计高度由 measureElement 实测纠偏。行数未达阈值或 auto 列数未测量完成时
  * 保持全量渲染（行为与虚拟化引入前一致）。</p>
  */
-import { computed, onBeforeUnmount, onMounted, ref, type PropType } from "vue";
+import { computed, onBeforeUnmount, ref, watch, type PropType } from "vue";
 import { ElCheckbox, ElEmpty } from "element-plus";
 import { useVirtualizer, type VirtualItem } from "@tanstack/vue-virtual";
 import type { ReCardField, ReCardLayoutProps, ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext } from "./types";
@@ -302,14 +302,29 @@ const visibleBands = computed<VisibleBand[]>(() => {
     });
 });
 
-onMounted(() => {
-  if (!gridRef.value) return;
-  gridResizeObserver = new ResizeObserver((entries) => {
-    const entry = entries[0];
-    if (entry) containerWidth.value = entry.contentRect.width;
-  });
-  gridResizeObserver.observe(gridRef.value);
-});
+/**
+ * 容器宽度测量注册点。
+ *
+ * 不能只放 onMounted：卡片网格（gridRef）在「空态 → 有数据」切换时才首次
+ * 进入 DOM（v-else 分支），onMounted 跑在空态分支上时 gridRef 为 null 早退，
+ * 数据到达后无人补注册 —— containerWidth 恒 0，columns:"auto" 永久走 CSS
+ * auto-fill 兜底、auto 表的虚拟化也永不激活（验收实测缺陷）。
+ * 改为 watch gridRef：immediate 覆盖挂载即有网格的情形，网格晚出现自动补注册。
+ */
+watch(
+  gridRef,
+  (el) => {
+    gridResizeObserver?.disconnect();
+    gridResizeObserver = null;
+    if (!el) return;
+    gridResizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) containerWidth.value = entry.contentRect.width;
+    });
+    gridResizeObserver.observe(el);
+  },
+  { immediate: true },
+);
 
 onBeforeUnmount(() => {
   gridResizeObserver?.disconnect();
