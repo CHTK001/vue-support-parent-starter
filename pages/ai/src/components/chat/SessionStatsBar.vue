@@ -245,6 +245,24 @@
       </svg>
     </button>
 
+    <!-- 压缩上下文（P1-2）：占用 ≥60% 才给，复用后端 /compress，成功后环回读 -->
+    <button
+      v-if="canCompress"
+      type="button"
+      class="stats-compress-btn"
+      :class="{ 'is-busy': compressing }"
+      :disabled="compressing"
+      :title="t('chat.runStats.compressContext')"
+      :aria-label="t('chat.runStats.compressContext')"
+      @click="compressContext"
+    >
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 2H2v4" /><path d="M10 2h4v4" /><path d="M6 14H2v-4" /><path d="M10 14h4v-4" />
+      </svg>
+      <span>{{ compressing ? t('chat.runStats.compressing') : t('chat.runStats.compressContextShort') }}</span>
+    </button>
+
     <button
       type="button"
       class="stats-trace-btn"
@@ -283,6 +301,8 @@ import { useTurnStats } from '@/composables/useTurnStats';
 import TraceFlowDialog from './trace/TraceFlowDialog.vue';
 import { normalizeLiveTrace, type SessionTrace } from './trace/traceTypes';
 import { CONTEXT_KHAKI } from './contextPalette';
+import { apiService } from '@/services/ApiService';
+import { usePopup } from '@/composables/usePopup';
 
 const props = defineProps<{
   /** 当前会话的全部消息（activeMessages） */
@@ -309,10 +329,32 @@ const props = defineProps<{
 }>();
 
 /** 底部状态条向上抛的事件：点「上下文窗口」图标打开主区域面板 */
-const emit = defineEmits<{ 'open-context': [] }>();
+const emit = defineEmits<{ 'open-context': []; 'context-compressed': [] }>();
 
 /** 链路追踪弹框开关 */
 const traceVisible = ref(false);
+
+const { toast } = usePopup();
+
+/** 上下文压缩（P1-2）：复用后端 POST /sessions/{id}/compress，压缩后把占用率可见地打下来 */
+const compressing = ref(false);
+/** 占用 ≥60% 且确实有窗口才给「压缩」入口：低占用压缩无意义、还白跑一轮 */
+const canCompress = computed(() => num(props.contextTotal) > 0 && num(props.contextPercent) >= 60 && !!props.sessionId);
+
+async function compressContext() {
+  if (!props.sessionId || compressing.value) return;
+  compressing.value = true;
+  try {
+    await apiService.compressSession(String(props.sessionId));
+    toast.success(t('chat.runStats.compressDone'));
+    emit('context-compressed');
+  } catch (e: any) {
+    const msg = e?.message;
+    toast.error(msg ? t('chat.runStats.compressFailed', { msg }) : t('chat.runStats.compressFailedGeneric'));
+  } finally {
+    compressing.value = false;
+  }
+}
 
 /**
  * WS 实时轨迹：从当前会话消息的 traceLog 里抽出来。
@@ -744,6 +786,43 @@ const ringArc = computed(() => {
 /* 动效降级：只关本按钮自己的 transition，不影响 Element Plus 组件内部过渡 */
 @media (prefers-reduced-motion: reduce) {
   .stats-trace-btn {
+    transition: none;
+  }
+}
+
+/* 压缩上下文（P1-2）：icon + 短文案的小药丸，悬停/忙碌与 trace 按钮同一套主色反馈 */
+.stats-compress-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 8px;
+  margin-left: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-sm, 6px);
+  background: transparent;
+  color: var(--color-text-gray, var(--el-text-color-secondary));
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.stats-compress-btn:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-color-primary);
+}
+
+.stats-compress-btn.is-busy {
+  color: var(--el-color-primary);
+  opacity: 0.7;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-compress-btn {
     transition: none;
   }
 }

@@ -469,6 +469,13 @@ export default {
     bdUser: 'User input',
     bdHistory: 'Messages',
     bdTools: 'Tool defs',
+    // ── Context compression (reuses POST /sessions/{id}/compress; offered at ≥60% usage) ──
+    compressContext: 'Compress context',
+    compressContextShort: 'Compress',
+    compressing: 'Compressing…',
+    compressDone: 'Context compressed',
+    compressFailed: 'Compression failed: {msg}',
+    compressFailedGeneric: 'Compression failed, please retry',
   },
 
   // ── Rewind confirm dialog ──

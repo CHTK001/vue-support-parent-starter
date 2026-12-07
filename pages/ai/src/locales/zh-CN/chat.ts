@@ -477,6 +477,13 @@ export default {
     bdUser: '用户输入',
     bdHistory: '对话消息',
     bdTools: '工具定义',
+    // ── 压缩上下文（复用后端 POST /sessions/{id}/compress；占用 ≥60% 才给入口）──
+    compressContext: '压缩上下文',
+    compressContextShort: '压缩',
+    compressing: '压缩中…',
+    compressDone: '上下文已压缩',
+    compressFailed: '压缩失败：{msg}',
+    compressFailedGeneric: '压缩失败，请重试',
   },
 
   // ── 从此处回退确认框 ──

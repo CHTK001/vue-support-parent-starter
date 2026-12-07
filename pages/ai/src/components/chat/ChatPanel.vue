@@ -208,7 +208,8 @@
         :context-used="tokenStats?.usedTokens || 0"
         :context-total="tokenStats?.totalTokens || 0" :context-percent="tokenStats?.percentage || 0"
         :context-breakdown="tokenStats?.breakdown || null"
-        @open-context="emit('open-context')" />
+        @open-context="emit('open-context')"
+        @context-compressed="handleContextCompressed" />
     </div>
 
   </div>
@@ -367,7 +368,12 @@ const inputRestoreId = ref('');
 
 // 共享的 Token 统计（useSessionTokenStats 自动监听流状态刷新）
 const currentSessionIdRef = computed(() => currentSessionId.value);
-const { tokenStats } = useSessionTokenStats(currentSessionIdRef);
+const { tokenStats, fetchTokenStats } = useSessionTokenStats(currentSessionIdRef);
+
+/** 压缩上下文成功后回读 token-stats，让环形占用率立即反映压缩结果（P1-2） */
+function handleContextCompressed() {
+  void fetchTokenStats();
+}
 
 /**
  * 有效的会话 ID
