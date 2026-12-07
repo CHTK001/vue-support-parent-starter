@@ -518,6 +518,8 @@ export default createVite({
   // 使 "/src/..." 后缀落在真实的 pages/server/src/... 上；不可指向 pages/server/src（否则叠加成 src/src）。
   alias: {
     "@pages/server": "pages/server",
+    // 网络测速（@pages/speedtest）：页面根，业务深导入写 @pages/speedtest/src/...
+    "@pages/speedtest": "pages/speedtest",
     "@pages/system": "pages/system",
     "@pages/monitor": "pages/monitor",
     "@pages/collect": "pages/collect",

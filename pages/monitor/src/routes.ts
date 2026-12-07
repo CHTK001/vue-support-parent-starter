@@ -38,6 +38,12 @@ export function createMonitorRoutes(): RouteConfigsTable[] {
       component: () => import("./views/agents/ScAgentList.vue"),
       meta: { title: "Agent 探针", icon: "Monitor", showLink: true, rank: 15 },
     },
+    {
+      path: "/speedtest",
+      name: "SpeedTest",
+      component: () => import("@pages/speedtest/src/views/SpeedTestView.vue"),
+      meta: { title: "网络测速", icon: "DataLine", showLink: true, rank: 16 },
+    },
   ];
 }
 

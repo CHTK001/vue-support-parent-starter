@@ -40,6 +40,7 @@
     "@pages/room": "workspace:*",
     "@pages/remote": "workspace:*",
     "@pages/server": "workspace:*",
+    "@pages/speedtest": "workspace:*",
     "@pages/system": "workspace:*",
     "@pages/tunnel": "workspace:*",
     "@repo/app": "workspace:*",

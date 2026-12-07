@@ -11,6 +11,9 @@
       // 若这里的目标已含 src，会叠加成 src/src/... 而全部解析失败（TS2307）。
       "@pages/server/*": ["../../pages/server/*"],
       "@pages/server": ["../../pages/server/src/index.ts"],
+      // 网络测速（@pages/speedtest）：页面包自带视图/API/路由，宿主挂可见入口 /speedtest。
+      "@pages/speedtest/*": ["../../pages/speedtest/*"],
+      "@pages/speedtest": ["../../pages/speedtest/src/index.ts"],
       "@pages/docker/*": ["../../pages/docker/*"],
       "@pages/docker": ["../../pages/docker/src/index.ts"],
       "@pages/monitor/*": ["../../pages/monitor/*"],
@@ -118,6 +121,7 @@
     "../../packages/core/src/**/*.d.ts",
     "../../packages/theme/src/**/*.d.ts",
     "../../pages/server/src/**/*.d.ts",
+    "../../pages/speedtest/src/**/*.d.ts",
     "../../pages/message/src/**/*.d.ts",
     "../../pages/filesystem/src/**/*.d.ts",
     "../../pages/datasource/src/**/*.d.ts",
